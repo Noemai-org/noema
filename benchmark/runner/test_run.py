@@ -332,6 +332,14 @@ class RunCase(unittest.TestCase):
             paths = rig.noema.paths()
             self.assertLess(paths.index("/v1/admin/tenants/ten_synth/kill-switch"), paths.index("/v1/conversations"))
 
+    def test_the_first_input_names_the_pack_of_the_case(self) -> None:
+        # GW1, run gw1-run-2: the case file carries its pack (`pack_version`), and the first input of the conversation declares it, so a tenant bound to two packs reads the case with its own.
+        lc = plain_case()
+        with Rig() as rig:
+            run_case(rig.env, lc)
+            starts = [body for m, p, _, body in rig.noema.requests if m == "POST" and p == "/v1/conversations"]
+        self.assertEqual((starts[0] or {})["pack_ref"], lc.case["pack_version"])
+
     def test_the_outcome_digest_is_stable_across_reruns(self) -> None:
         with Rig() as rig:
             a, b = run_case(rig.env, plain_case()), run_case(rig.env, plain_case())

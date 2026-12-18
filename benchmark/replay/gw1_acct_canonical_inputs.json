@@ -46,7 +46,7 @@
       "case_id": "BEN-POL-0951"
     }
   ],
-  "inputs_sha256": "sha256:6c2a434db28e38d40edc934c74c0eedf3eb9ef4a3b9fb59883a103a1704239ab",
+  "inputs_sha256": "sha256:ebfbd8993ff4a3d4827cdd278f3112934488906fc9b1acad4d13c9aa851ffc83",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "acct@1.0.0"
 }

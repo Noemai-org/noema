@@ -30,6 +30,14 @@ class Api(unittest.TestCase):
             PublicApi(fake.url).start(USER_TOKEN, "req_0001", "hi")
             self.assertNotIn("locale_hint", fake.requests[0][3] or {})
 
+    def test_the_pack_the_case_names_is_declared_on_the_start(self) -> None:
+        # GW1, run gw1-run-2 (50282953302): a tenant bound to two packs picks the pack by the start's `pack_ref` (A1361); the runner sent none, so the acct cases were read by the fin pack (out of scope).
+        with FakeNoema() as fake:
+            PublicApi(fake.url).start(USER_TOKEN, "req_0001", "hi", pack_ref="acct@1.0.0")
+            self.assertEqual((fake.requests[0][3] or {})["pack_ref"], "acct@1.0.0")
+            PublicApi(fake.url).start(USER_TOKEN, "req_0002", "hi")
+            self.assertNotIn("pack_ref", fake.requests[1][3] or {})
+
     def test_a_follow_up_and_a_confirmation(self) -> None:
         with FakeNoema() as fake:
             api = PublicApi(fake.url)

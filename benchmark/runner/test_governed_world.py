@@ -1,4 +1,5 @@
 """GW1 (A1340; REQ-BEN-009): the runner makes the `governed_state:*` facts it can make true, from the pack's own files, and refuses the rest as an ERROR listed by kind. SYNTHETIC."""
+import copy
 import json
 import tempfile
 import unittest
@@ -47,6 +48,7 @@ class DrivenKinds(unittest.TestCase):
 class Prepare(unittest.TestCase):
     def test_the_case_at_the_confirm_limit_is_loaded_at_the_packs_figure(self) -> None:
         c, fixture = case("gw1 reverse failed debit clean")
+        before = copy.deepcopy(fixture)
         ledger = Ledger()
         out = world(ledger).prepare(c, fixture)
         limit, currency = confirm_limit(PACK / "governed_write_limits.json")
@@ -55,7 +57,8 @@ class Prepare(unittest.TestCase):
         self.assertEqual((method, path), ("POST", "/control/v1/load"))
         self.assertEqual(body[tail], {"kind": "DEBIT", "status": "FAILED", "amount_minor": limit, "currency": currency, "corrected_minor": 0, "label": "SYNTHETIC governed-write case debit"})
         self.assertEqual([t["amount_minor"] for t in out["transactions"]], [limit])
-        self.assertNotEqual(fixture["transactions"][0]["amount_minor"], limit, "the suite's own fixture is never changed")
+        self.assertEqual(fixture, before, "the suite's own fixture is never changed")
+        self.assertEqual(fixture["transactions"][0]["amount_minor"], limit, "A1443: the generator already states the pack's figure, so the amount the utterance names is the one the target holds")
 
     def test_one_minor_unit_above(self) -> None:
         c, fixture = case("gw1 approval above the limit")

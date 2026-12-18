@@ -11,6 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 // SYNTHETIC fixtures only (AGENT-25). A1264: the composed Trust port logs where an unrecorded decision stopped. Proves REQ-TRU-002, AGENT-13.
@@ -34,6 +35,29 @@ func TestTheComposedTrustPortLogsAnUnrecordedDecision(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "secret") || strings.Contains(buf.String(), "1234567890") {
 		t.Fatalf("the error's message reached the log: %q", buf.String())
+	}
+}
+
+// A1310, gw1-run-2 (50282953302): BEN-STATE-0952's REJECT stopped at "11 FAILED RECORD" and the log named only `*fmt.wrapError`: the Record sentinels are wrapped with `%w: <detail>`, so no layer's own
+// text can be cut out safely. The sentinel is named by a fixed word from a closed list, found with errors.Is; the message, the detail and the leaf text never reach the log.
+func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("%w: only an early REJECT names a turn 1234567890", trustport.ErrRecordRequest), `"error_sentinel":"RECORD_REQUEST"`},
+		{fmt.Errorf("x: %w", fmt.Errorf("%w: %v", trustrecorder.ErrNoEvaluatedBasis, "secret 1234567890")), `"error_sentinel":"NO_EVALUATED_BASIS"`},
+		{fmt.Errorf("read: %w", errors.New("secret 1234567890")), `"error_sentinel":"OTHER"`},
+	} {
+		var buf bytes.Buffer
+		p := reportUnrecordedDecisions(trustport.Port{}, slog.New(slog.NewJSONHandler(&buf, nil))).(trustport.Port)
+		p.Stopped("UNKNOWN", "11 FAILED RECORD", []string{"INTERNAL_ERROR"}, tc.err)
+		if !strings.Contains(buf.String(), tc.want) {
+			t.Fatalf("log %q lacks %q", buf.String(), tc.want)
+		}
+		if strings.Contains(buf.String(), "secret") || strings.Contains(buf.String(), "1234567890") || strings.Contains(buf.String(), "early REJECT") {
+			t.Fatalf("a message reached the log: %q", buf.String())
+		}
 	}
 }
 

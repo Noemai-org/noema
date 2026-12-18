@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 // reportUnrecordedDecisions makes the Trust port say, once per decision the intake did not record (UNKNOWN, a REJECT before T13), where the evaluation stopped: the outcome, the last gate
@@ -27,7 +29,30 @@ func reportUnrecordedDecisions(t orchestrator.Trust, l *slog.Logger) orchestrato
 // logUnrecorded is the one line, with the error described by errorLayers (the static text of each wrapping layer and the error's type, never its message; A1310).
 func logUnrecorded(l *slog.Logger, outcome, stoppedAt string, reasons []string, cause error) {
 	layers, leaf := errorLayers(cause)
-	l.Warn("trust decision not recorded", "outcome", outcome, "stopped_at", stoppedAt, "reasons", strings.Join(reasons, ","), "error_layers", layers, "error_leaf_class", leaf)
+	l.Warn("trust decision not recorded", "outcome", outcome, "stopped_at", stoppedAt, "reasons", strings.Join(reasons, ","), "error_layers", layers, "error_leaf_class", leaf, "error_sentinel", recordSentinel(cause))
+}
+
+// recordSentinels is the closed list of the errors the Record path gives (the adapter's and the Writer's), each by a fixed word. The words are the only text of the error that is logged (A1310): they name
+// which refusal it was, as `%w: <detail>` wraps hide it from errorLayers and the detail is never safe to print.
+var recordSentinels = []struct {
+	name string
+	err  error
+}{
+	{"RECORD_REQUEST", trustport.ErrRecordRequest}, {"RECORD_CONFLICT", trustport.ErrRecordConflict}, {"BASIS_DIGEST", trustport.ErrBasisDigest}, {"PLAN_HASH", trustport.ErrPlanHash},
+	{"NO_DEADLINE", trustport.ErrNoDeadline}, {"COMMIT", trustport.ErrCommit}, {"CONFIG", trustport.ErrConfig},
+	{"WRITER_REQUEST", trustrecorder.ErrRequest}, {"RESERVATION", trustrecorder.ErrReservation}, {"GRANTS_NEED_ALLOW", trustrecorder.ErrGrantsNeedAllow},
+	{"NO_EVALUATED_BASIS", trustrecorder.ErrNoEvaluatedBasis}, {"UNSUPPORTED", trustrecorder.ErrUnsupported}, {"DECISION_CONFLICT", trustrecorder.ErrDecisionConflict},
+	{"DISPOSITION_REQUIRED", trustrecorder.ErrDispositionRequired}, {"DISPOSITION_WITHOUT_STEPS", trustrecorder.ErrDispositionWithoutSteps}, {"DISPOSITION_NOT_VALID", trustrecorder.ErrDispositionNotValid},
+	{"STEP_OUTSIDE_ESCALATION", trustrecorder.ErrStepOutsideEscalation}, {"DECLINED_REQUEST_NOT_VALID", trustrecorder.ErrDeclinedRequestNotValid},
+}
+
+func recordSentinel(err error) string {
+	for _, s := range recordSentinels {
+		if errors.Is(err, s.err) {
+			return s.name
+		}
+	}
+	return "OTHER"
 }
 
 // routeStopped is the same report for a step decision of the escalation that was not recorded (A1310); a nil logger reports nothing.

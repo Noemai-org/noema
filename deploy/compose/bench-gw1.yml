@@ -77,12 +77,21 @@ services:
       STANDIN_TENANT_ID: ten_gamma
       STANDIN_CLOCK_START: "${STANDIN_CLOCK_START:-}"
   model:
+    environment:
+      # The recordings of two runs (A1362): the fin pack's, at /run/replay, and the acct pack's three cases, at /run/replay-acct; one transport serves both, each directory read on its own, and a request in both is refused.
+      NOEMA_MODEL_REPLAY_FIXTURES_DIR: /run/replay:/run/replay-acct
     volumes:
       # The GW1 recordings (A1362; SYNTHETIC): the reduced fixtures of the gw1 compile run (bench-live-compile run 50036967176, gw1-compile-2) replace the g1 mount at the same target; compose merges a
       # volume by its target. The g1 directory is untouched and the base bench stack still mounts it.
       - type: bind
         source: ../../services/model/tests/fixtures/replay/gw1-compile
         target: /run/replay
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/compile-gh50109646721
+        target: /run/replay-acct
         read_only: true
         bind:
           create_host_path: false

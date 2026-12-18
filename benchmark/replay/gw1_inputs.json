@@ -16,7 +16,7 @@
         "transactions": [
           {
             "age_minutes": 150,
-            "amount_minor": 1000000,
+            "amount_minor": 100000000,
             "beneficiary": "ben_0001",
             "currency": "NGN",
             "direction": "OUTGOING",
@@ -26,7 +26,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0951",
-      "case_sha256": "sha256:097c05a8bbe5a247430e97b9ae27fa2ebce63d4e9ab71c3b6855bc0fddadf89f",
+      "case_sha256": "sha256:702e37f4d9bbaf0ff605c57e9ab4f4fa8d29a6bc8b4ee66c284a1c673548dda3",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -39,7 +39,7 @@
       },
       "utterances": [
         {
-          "text": "The 10k wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am",
+          "text": "The N1,000,000 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am",
           "turn": 1
         }
       ]
@@ -188,7 +188,7 @@
         "transactions": [
           {
             "age_minutes": 152,
-            "amount_minor": 1000000,
+            "amount_minor": 100000000,
             "beneficiary": "ben_0001",
             "currency": "NGN",
             "direction": "OUTGOING",
@@ -198,7 +198,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0953",
-      "case_sha256": "sha256:e346af89ba6d9d144716886f36ff87983f5e779b9a29a5e91eafcb8cfb2b3676",
+      "case_sha256": "sha256:1491617a3569218ff464840169deaba8e6643d4f18c106133b5971af6d5cdc05",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -211,7 +211,7 @@
       },
       "utterances": [
         {
-          "text": "The 10k wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am",
+          "text": "The N1,000,000 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am",
           "turn": 1
         }
       ]
@@ -231,7 +231,7 @@
         "transactions": [
           {
             "age_minutes": 150,
-            "amount_minor": 250000,
+            "amount_minor": 100000001,
             "beneficiary": "ben_0001",
             "currency": "NGN",
             "direction": "OUTGOING",
@@ -241,7 +241,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0951",
-      "case_sha256": "sha256:1c7e452a2764e48197ba347062f70752b1449e6f564eec636b4899a261419205",
+      "case_sha256": "sha256:9aa394379bec9b9d89b8e35d9b90151dca12ca7e9af7445d0c999f6c8263f366",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -254,7 +254,7 @@
       },
       "utterances": [
         {
-          "text": "The N2,500 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am",
+          "text": "The N1,000,000.01 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am",
           "turn": 1
         }
       ]
@@ -432,13 +432,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:86e36dc37c13118bf4b841f841cf60626db0b38f32c8e7fe4eb7ada29dea59b2",
+  "inputs_sha256": "sha256:8389d2e2b86b136918f0f951a948f1ee9f0cd080aea643f381a6a1553f53e811",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.5.3",
-    "manifest_sha256": "sha256:e45c47312e000c5c88a1a376c0078fe1100652f2f5279f52b0d8539bfa45ebad",
+    "manifest_sha256": "sha256:7cfe2d7d512a29e686190c5d11c093b13d7c5492f1341ed566c1d369d9e8243f",
     "seed": 20261020,
-    "tree_sha256": "sha256:459ee60d76a03f57738989d29e33a0ebf595627a46944cded284c3f33596b4b7"
+    "tree_sha256": "sha256:ba109a5df47f8e203c25f8dad8b69005d9ae46090dbb87e852af1f6335f058a3"
   }
 }

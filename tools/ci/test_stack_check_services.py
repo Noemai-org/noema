@@ -139,7 +139,10 @@ class StackCheckServices(unittest.TestCase):
         gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]["model"]["volumes"]
         self.assertEqual([(v["target"], v["source"], v["read_only"]) for v in gw1],
                          [("/run/replay", "../../services/model/tests/fixtures/replay/gw1-compile", True),
-                          ("/run/compile/compile.json", "./bench-gw1-model-compile.json", True)])  # A1453, A1464: the recordings and the compile configuration naming the whole pack
+                          ("/run/replay-acct", "../../services/model/tests/fixtures/replay/compile-gh50109646721", True),
+                         ("/run/compile/compile.json", "./bench-gw1-model-compile.json", True)])  # A1453, A1464: the recordings (the fin pack's run and the acct pack's) and the compile configuration naming the whole pack, with the acct pack beside it
+        self.assertEqual(yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]["model"]["environment"]["NOEMA_MODEL_REPLAY_FIXTURES_DIR"], "/run/replay:/run/replay-acct")
+        self.assertEqual([p["pack_file"] for p in json.loads((COMPOSE / "bench-gw1-model-compile.json").read_text())["extra_packs"]], ["/run/pack/acct_v1.json"])
         self.assertEqual(json.loads((COMPOSE / "bench-gw1-model-compile.json").read_text())["pack_file"], "/run/pack/fintech_v1.json")
         self.assertEqual(json.loads((COMPOSE / "bench-model-compile.json").read_text())["pack_file"], "/run/pack/fintech_g1_compile.json", "the base stack compiles on the G1 recordings' pack")
         base = yaml.safe_load((COMPOSE / "bench-model.yml").read_text())["services"]["model"]["volumes"]

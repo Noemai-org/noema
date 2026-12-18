@@ -51,10 +51,12 @@ class PublicApi:
             if self.recorder is not None and client.last_status is not None and client.last_status < 300:
                 self.recorder.record(method, template, client.last_status)
 
-    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
+    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None, pack_ref: str | None = None) -> Conversation:
         body: Json = {"request_id": request_id, "channel": "text", "text": text}
         if locale_hint:
             body["locale_hint"] = locale_hint
+        if pack_ref:
+            body["pack_ref"] = pack_ref  # the pack the case names (A1361): a tenant bound to two packs reads the request with this one
         data, headers = self._call(token, "POST", "/v1/conversations", "/v1/conversations", body)
         # The answer's own `correlation_id` is the investigation's (A234; the Record's events are under it); the header is the request's, a different id (inputgateway/handler.go: "the investigation's correlation, which the
         # success body reports, is another thing"). The header stays the fallback for a body that has none.
