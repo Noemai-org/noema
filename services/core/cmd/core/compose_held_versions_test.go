@@ -18,7 +18,9 @@ func (connOnly) ReadEntity(context.Context, contracts.CommonV1TenantId, string, 
 
 type connWithVersions struct{ connOnly }
 
-func (connWithVersions) VersionToken(context.Context, string, string) (string, error) { return "t", nil }
+func (connWithVersions) VersionToken(context.Context, string, string) (string, error) {
+	return "t", nil
+}
 
 func TestAHeldReadTakesTheConnectorsVersionTokenWhenItCanGiveOne(t *testing.T) {
 	if heldVersions(connWithVersions{}) == nil {
