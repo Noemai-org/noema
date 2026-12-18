@@ -176,3 +176,58 @@ type failingRec struct{}
 func (failingRec) Record(context.Context, layer.Observation) (layer.Item, error) {
 	return layer.Item{}, errRecord
 }
+
+type fakeVersions struct {
+	token string
+	err   error
+	asked []string
+}
+
+func (f *fakeVersions) VersionToken(_ context.Context, tenant, subjectRef string) (string, error) {
+	f.asked = append(f.asked, tenant+"|"+subjectRef)
+	return f.token, f.err
+}
+
+// gw1-run-29 (A1425, INV-19): a pack whose mapping reads the target's version token and the answered marker from the payload gets both, from the target's own state read. The token is opaque; no
+// answer, an empty token or a control character is no token and the read is not complete, so no grant can be issued from it.
+func TestWithAVersionPortThePayloadCarriesTheTargetsTokenAndTheAnsweredMarker(t *testing.T) {
+	c, rec, v := &fakeConn{reading: oneRow()}, &fakeRec{}, &fakeVersions{token: "v-7"}
+	r := reader(c, rec)
+	r.Versions = v
+	if _, err := r.ReadTransaction(ctx(t), scope, "cor_1", "S1"); err != nil {
+		t.Fatal(err)
+	}
+	p := rec.got[0].Payload.(map[string]any)
+	if p["version_token"] != "v-7" || p["complete"] != true || p["status"] != "ACTIVE" {
+		t.Fatalf("payload %v", p)
+	}
+	if len(v.asked) != 1 || v.asked[0] != "ten_a|vert.subject:S1" {
+		t.Fatalf("asked %v", v.asked)
+	}
+}
+
+func TestAVersionTheTargetDoesNotGiveMakesTheReadNotComplete(t *testing.T) {
+	for name, v := range map[string]*fakeVersions{"error": {err: errors.New("x")}, "empty": {token: ""}, "control": {token: "a\nb"}} {
+		c, rec := &fakeConn{reading: oneRow()}, &fakeRec{}
+		r := reader(c, rec)
+		r.Versions = v
+		if _, err := r.ReadTransaction(ctx(t), scope, "cor_1", "S1"); err != nil {
+			t.Fatal(err)
+		}
+		p := rec.got[0].Payload.(map[string]any)
+		if _, has := p["version_token"]; has || p["complete"] != false {
+			t.Errorf("%s: payload %v", name, p)
+		}
+	}
+}
+
+func TestWithNoVersionPortThePayloadIsTheRowAlone(t *testing.T) {
+	c, rec := &fakeConn{reading: oneRow()}, &fakeRec{}
+	if _, err := reader(c, rec).ReadTransaction(ctx(t), scope, "cor_1", "S1"); err != nil {
+		t.Fatal(err)
+	}
+	p := rec.got[0].Payload.(map[string]any)
+	if _, has := p["complete"]; has || len(p) != 2 {
+		t.Fatalf("payload %v", p)
+	}
+}
