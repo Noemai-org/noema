@@ -14,4 +14,4 @@
 ^noema-casegen [0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3} seed [0-9]{1,9}: [0-9]{1,6} cases written to [-A-Za-z0-9_./:\\]+ \(manifest sha256:[0-9a-f]{64}\)$
 ^\| Generator and seed \| [A-Za-z0-9_. -]+, seed [0-9]{1,9} \|$
 ^[A-Z_]+: [0-9]{1,6} identical, [0-9]{1,6} different, [0-9]{1,6} not comparable, of [0-9]{1,6} selected \(runs [A-Za-z0-9_.-]+ and [A-Za-z0-9_.-]+, seed [0-9]{1,9}, commit [0-9a-f]{40}\)$
-^\s*"(used_magnitude|limit_magnitude|magnitude|magnitude_bound|amount_minor|amount|wanted_minor|candidate_minor|min_minor|max_minor|minor)":\s*[0-9]{1,9},?\s*$
+^\s*"(used_magnitude|limit_magnitude|magnitude)":\s*[0-9]{1,9},?\s*$

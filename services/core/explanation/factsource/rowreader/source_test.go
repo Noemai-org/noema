@@ -539,7 +539,7 @@ func TestTheSourceIsPureAndHoldsNoVocabulary(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	for _, banned := range []string{"float32", "float64", "time.Now(", "time.Since(", "math/rand", "net/http", "database/sql", "pgx", "\"fin.", "fin.cap", "fin.outcome", "counterparty", "Counterparty"} {
+	for _, banned := range []string{"float32", "float64", "time.Now(", "time.Since(", "math/rand", "net/http", "database/sql", "pgx", "\"sim.", "sim.cap", "sim.outcome", "counterparty", "Counterparty"} {
 		if strings.Contains(src, banned) {
 			t.Errorf("source.go holds %q", banned)
 		}

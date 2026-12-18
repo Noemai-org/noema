@@ -72,7 +72,7 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 		turns = runner
 	}
 	rec, _ := c.Ports.Recorder.(*orchestratorRecorder)
-	svc, gaps, err := buildGatewaySurface(ctx, env, clk, ids, c.Records, rec, turns, surfaceRunFailed(logger), c.Understanding.PackAdmission())
+	svc, gaps, err := buildGatewaySurface(ctx, env, clk, ids, c.Records, rec, turns, surfaceRunFailed(logger), loggedPackAdmission(logger, c.Understanding.Packs, c.Understanding.PackAdmission()))
 	if err != nil {
 		return c, nil, closeAll, err
 	}

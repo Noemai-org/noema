@@ -16,7 +16,7 @@ import (
 // SYNTHETIC fixtures only (AGENT-25). Proves REQ-TRU-009 (the plan); INV-02, INV-18, AGENT-09 (a param comes from a resolved slot or a pack value, never from text).
 
 const (
-	node   = "fin.intent.escalate"
+	node   = "sim.intent.escalate"
 	hash   = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	target = "txn_SYNTHETIC1"
 )
@@ -82,8 +82,8 @@ func build(g plangraphs.PackGraph, in plangraphs.IntentSlots) (*fakePack, plangr
 const maxText = 64
 
 const (
-	capCreate = "fin.cap.create_escalation_case"
-	capRoute  = "fin.cap.route_case"
+	capCreate = "sim.cap.create_escalation_case"
+	capRoute  = "sim.cap.route_case"
 )
 
 var allRunnable = plangraphs.PlanContext{Runnable: []string{capCreate, capRoute}}
@@ -330,7 +330,7 @@ func TestOnlyRunnableStepsArePlanned(t *testing.T) {
 
 func TestNoRunnableOrUnknownRunnableIsRefused(t *testing.T) {
 	_, a := build(packGraph(), intent())
-	for n, run := range map[string][]string{"none": nil, "empty": {}, "unknown": {capCreate, "fin.cap.not_in_graph"}, "only unknown": {"fin.cap.not_in_graph"}} {
+	for n, run := range map[string][]string{"none": nil, "empty": {}, "unknown": {capCreate, "sim.cap.not_in_graph"}, "only unknown": {"sim.cap.not_in_graph"}} {
 		if _, err := a.GraphWith(context.Background(), req(), plangraphs.PlanContext{Runnable: run}); !errors.Is(err, plangraphs.ErrNoRunnable) || !errors.Is(err, trustport.ErrPlanGraphInvalid) {
 			t.Fatalf("%s: err = %v, want ErrNoRunnable", n, err)
 		}
@@ -501,14 +501,14 @@ func TestReturnedParamsAreCopies(t *testing.T) {
 
 func TestOtherIntentNodesGraphIsNotReturned(t *testing.T) {
 	other := packGraph()
-	other.IntentNode = "fin.intent.other"
-	p := &fakePack{g: map[string]plangraphs.PackGraph{node: other, "fin.intent.unknown": other}}
+	other.IntentNode = "sim.intent.other"
+	p := &fakePack{g: map[string]plangraphs.PackGraph{node: other, "sim.intent.unknown": other}}
 	a := plangraphs.Adapter{Pack: p, Intents: &fakeIntents{in: intent()}, Contexts: fakeContexts{pc: allRunnable}, MaxTextBytes: maxText}
 	if _, err := graph(a, req()); !errors.Is(err, plangraphs.ErrWrongIntent) {
 		t.Fatalf("err = %v, want ErrWrongIntent", err)
 	}
 	r := req()
-	r.IntentNode = "fin.intent.nothing"
+	r.IntentNode = "sim.intent.nothing"
 	in := intent()
 	in.IntentNode = r.IntentNode
 	a = plangraphs.Adapter{Pack: p, Intents: &fakeIntents{in: in}, MaxTextBytes: maxText}
@@ -519,7 +519,7 @@ func TestOtherIntentNodesGraphIsNotReturned(t *testing.T) {
 
 func TestStoredIntentMustMatchTheRequest(t *testing.T) {
 	mut := map[string]func(*plangraphs.IntentSlots){
-		"node": func(i *plangraphs.IntentSlots) { i.IntentNode = "fin.intent.other" },
+		"node": func(i *plangraphs.IntentSlots) { i.IntentNode = "sim.intent.other" },
 		"hash": func(i *plangraphs.IntentSlots) {
 			i.IntentHash = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 		},

@@ -196,6 +196,21 @@ class FurtherSubmissions(unittest.TestCase):
         finally:
             r.__exit__(None, None, None)
 
+    def test_every_started_request_declares_its_pack(self) -> None:
+        """GW1, gw1-run-9: a tenant bound to two packs refuses a start that declares none. The further request and the second remedy read as the case's pack; the fin reversal of case 9 is a fin request beside an acct case (A1355)."""
+        cases = {"governed_event:release.requested.REJECT_PROHIBITED_CAPABILITY": None, "governed_event:second_remedy.refund.same_original": None, "governed_event:fin.reversal.same_tenant": governed_events.OWN_PACK["fin.reversal.same_tenant"]}
+        for event, own in cases.items():
+            lc = with_timeline(plain_case(), [event])
+            r = rig(Script(fresh_correlation=True))
+            try:
+                run_case(r.env, lc)
+                starts = [(b or {}) for m, p, _, b in r.noema.requests if (m, p) == ("POST", "/v1/conversations")]
+                packs = {b["text"]: b.get("pack_ref") for b in starts}
+                self.assertEqual(lc.case["pack_version"], packs[lc.case["utterances"][0]["text"]], event)
+                self.assertEqual(own or lc.case["pack_version"], packs[governed_events.text(event.split(":", 1)[1], lc.case["locale_mix"][0])], event)
+            finally:
+                r.__exit__(None, None, None)
+
     def test_start_together_runs_every_start_and_raises_the_first_error_after_all_end(self) -> None:
         self.assertEqual([1, 2], governed_events.start_together([lambda: 1, lambda: 2]))
         done: list[int] = []

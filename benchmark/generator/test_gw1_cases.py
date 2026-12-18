@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from benchmark.contracts import Contracts
 from benchmark.generator.__main__ import main
@@ -87,6 +88,44 @@ class TheHoldCaseIsOneCleanRequest(unittest.TestCase):
         self.assertNotIn("I no gree", text)
         self.assertIn("20k", text)
         self.assertIn("dis morning", text)
+
+
+class TheCasesAtTheConfirmLimitSayTheLimitAndTheWorldHoldsIt(unittest.TestCase):
+    """A1443, found by gw1-run-2 (run 50282953302): the runner sets the amount of a case's transaction to the pack's confirm limit (A1353; one minor unit more for case 6), but the utterance named another amount, so the
+    candidate read (an amount range around the amount said) found nothing and BEN-STATE-0951 and BEN-AUTH-0951 stopped at `needs_input`; the fills of case 5 stopped the same way. The generator reads the number from the pack's
+    limits file, the same file the runner reads (AGENT-16: it holds none of its own), and writes it in the utterance and in the world, so the two agree before the runner sets it. Cases 1, 5 and 6 only."""
+
+    LIMITS = Path(__file__).resolve().parents[2] / "packs" / "fintech" / "limits" / "governed_write_limits.json"
+
+    def _limit(self) -> int:
+        return int(json.loads(self.LIMITS.read_text(encoding="utf-8"))["approval"]["confirm_strictly_above"]["amount_minor"])
+
+    @staticmethod
+    def _said(minor: int) -> str:
+        naira, kobo = divmod(minor, 100)
+        return f"N{naira:,}" + (f".{kobo:02d}" if kobo else "")
+
+    def _transaction(self, suite: Any, case_id: str) -> dict[str, Any]:
+        case = suite.cases[case_id]
+        transaction: dict[str, Any] = suite.fixtures[case["known_facts_fixture"]]["transactions"][0]
+        return transaction
+
+    def test_each_names_the_pack_limit_in_the_utterance_and_in_the_world(self) -> None:
+        suite = generate_gw1(DEFAULT_SEED)
+        for case_id, offset in (("BEN-STATE-0951", 0), ("BEN-STATE-0953", 0), ("BEN-AUTH-0951", 1)):
+            minor = self._limit() + offset
+            self.assertEqual(self._transaction(suite, case_id)["amount_minor"], minor, case_id)
+            self.assertIn(self._said(minor), suite.cases[case_id]["utterances"][0]["text"], case_id)
+
+    def test_the_other_fin_cases_keep_their_own_amounts(self) -> None:
+        suite = generate_gw1(DEFAULT_SEED)
+        for case_id in ("BEN-TMO-0951", "BEN-DUP-0951", "BEN-STATE-0952", "BEN-AUTH-0954"):
+            self.assertNotIn(self._transaction(suite, case_id)["amount_minor"], (self._limit(), self._limit() + 1), case_id)
+
+    def test_the_limit_is_read_from_the_pack_and_no_number_of_it_is_in_the_generator(self) -> None:
+        source = (Path(__file__).resolve().parent / "worlds.py").read_text(encoding="utf-8") + (Path(__file__).resolve().parent / "lib_gw1.py").read_text(encoding="utf-8")
+        self.assertNotIn(str(self._limit()), source.replace("_", ""))
+        self.assertIn("governed_write_limits.json", source)
 
 
 if __name__ == "__main__":

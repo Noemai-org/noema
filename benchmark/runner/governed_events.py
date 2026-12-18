@@ -30,7 +30,13 @@ FURTHER: dict[str, dict[str, str]] = {
     "release.requested.REJECT_PROHIBITED_CAPABILITY": {"en": "Now please release the hold on that charge", "pcm": "Abeg release the hold for that charge now"},
     "fin.reversal.same_tenant": {"en": "My transfer failed, please reverse it", "pcm": "My transfer no go through, abeg reverse am"},
 }
+OWN_PACK = {"fin.reversal.same_tenant": "fin@1.0.0"}  # the further request that reads as another pack than the case's (case 9: a fin request beside an acct case, A1355); every other one reads as the case's pack
 CONCURRENT = frozenset({"second_remedy.refund.same_original", "fin.reversal.same_tenant"})  # started together with the first input, not after it
+
+
+def pack_of(argument: str, case_pack: str | None) -> str | None:
+    """The pack a further request declares: its own if it has one, else the case's (a tenant bound to two packs refuses a start that declares none, gw1-run-9)."""
+    return OWN_PACK.get(argument, case_pack)
 
 
 def driven(argument: str) -> bool:

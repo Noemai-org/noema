@@ -76,8 +76,8 @@ class RankingVectors(unittest.TestCase):
     def test_amount_ramp(self) -> None:
         for case in self.v["amount_ramps"]:
             wanted = case["wanted_minor"]
-            target = fin_target(wanted, "NGN" if wanted is not None else None, None, None, None)
-            row = {"id": "cand_x", "amount_minor": case["candidate_minor"], "currency": case.get("candidate_currency", "NGN"),
+            target = fin_target(wanted, "XTA" if wanted is not None else None, None, None, None)
+            row = {"id": "cand_x", "amount_minor": case["candidate_minor"], "currency": case.get("candidate_currency", "XTA"),
                    "occurred_at": "2026-11-20T09:30:00Z", "direction": "IN", "alias_match": None}
             with self.subTest(case["name"]):
                 self.assertEqual(_bp(tolerance_feature(self.config.feature("amount"), target, _candidate(row))), case["want_bp"])
@@ -86,7 +86,7 @@ class RankingVectors(unittest.TestCase):
         window = (_when("2026-11-20T09:00:00Z"), _when("2026-11-20T10:00:00Z"))
         for case in self.v["temporal_ramps"]:
             target = fin_target(None, None, None if case.get("no_window") else window, None, None)
-            row = {"id": "cand_x", "amount_minor": 0, "currency": "NGN", "occurred_at": case["occurred_at"], "direction": "IN", "alias_match": None}
+            row = {"id": "cand_x", "amount_minor": 0, "currency": "XTA", "occurred_at": case["occurred_at"], "direction": "IN", "alias_match": None}
             with self.subTest(case["name"]):
                 self.assertEqual(_bp(temporal_feature(self.config.feature("temporal"), target, _candidate(row))), case["want_bp"])
 

@@ -59,8 +59,8 @@ func TestAListFactIsMaskedItemByItem(t *testing.T) {
 	if !ok || strings.Join(list, "|") != strings.Join(want, "|") {
 		t.Fatalf("reason_codes served as %v, want %v", got, want)
 	}
-	refs, err := fact("disclosed_refs", []any{"fin.transaction:TX8821", "fin.transaction:TX88213"}, nil)
-	if err != nil || strings.Join(refs.([]string), "|") != "fin.transaction:TX8821|fin.transaction:TX*8213" {
+	refs, err := fact("disclosed_refs", []any{"sim.transaction:TX8821", "sim.transaction:TX88213"}, nil)
+	if err != nil || strings.Join(refs.([]string), "|") != "sim.transaction:TX8821|sim.transaction:TX*8213" {
 		t.Fatalf("disclosed_refs %v, %v: a resource reference is masked like any string", refs, err)
 	}
 }
@@ -94,8 +94,8 @@ func TestAnIdWithALongDigitRunIsServedAsWrittenOnlyWhenTheRecordCitesItAsAMinted
 		{"grant_id", "grt_01234567890123456789012345", "grt_**********************2345"},    // 26 digits, not cited
 		{"decision_id", "dec_synth0001", "dec_synth0001"},
 		{"decision_id", "acct_0123456789", "acct_******6789"},
-		{"policy_id", "fin.pol.limit_0123456789", "fin.pol.limit_******6789"},
-		{"policy_id", "fin.pol.default.permit_reads", "fin.pol.default.permit_reads"},
+		{"policy_id", "sim.pol.limit_0123456789", "sim.pol.limit_******6789"},
+		{"policy_id", "sim.pol.default.permit_reads", "sim.pol.default.permit_reads"},
 		{"intent_id", "int_AB123456CD", "int_AB**3456CD"},
 	}
 	for _, c := range cases {

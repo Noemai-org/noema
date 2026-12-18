@@ -2,6 +2,7 @@ package reconstruct
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -182,11 +183,31 @@ func maskText(s string) string { return payloadguard.MaskText(s) }
 
 // errProjection marks a Record object that cannot be served under the contract. The endpoint refuses rather than serve
 // a partial or invalid narrative.
-type errProjection struct{ detail string }
+type errProjection struct{ detail, why string }
 
 func (e *errProjection) Error() string { return "reconstruct: cannot project the Record: " + e.detail }
 
-func projErr(format string, a ...any) error { return &errProjection{fmt.Sprintf(format, a...)} }
+func projErr(format string, a ...any) error {
+	why := format
+	if len(a) > 0 { // the fact key the rule names is one of the code's own (snake_case); any other value stays a placeholder
+		if k, ok := a[0].(string); ok && whyKeyRe.MatchString(k) {
+			why = strings.Replace(format, "%s", k, 1)
+		}
+	}
+	return &errProjection{detail: fmt.Sprintf(format, a...), why: why}
+}
+
+var whyKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,40}$`)
+
+// Why is the fixed text of the rule that refused a reconstruction as unprojectable: the format of the refusal, with the fact key it names when that is one of the code's own, and never a value of the
+// Record (AGENT-13, A1310). It is empty for any other error. The access path logs it so a refusal says which rule it was.
+func Why(err error) string {
+	var pe *errProjection
+	if errors.As(err, &pe) {
+		return pe.why
+	}
+	return ""
+}
 
 // fact checks one value against the contract and returns it in the form it is served.
 func fact(key string, v any, known map[string]bool) (any, error) {

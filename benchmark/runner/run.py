@@ -51,6 +51,12 @@ class CaseError(Exception):
         self.code = code
 
 
+def _case_pack(case: Json) -> str | None:
+    """The pack the case file names (`pack_version`, `<vertical>@<x.y.z>`), declared on the case's own first input; none if the case names none or not in that form."""
+    pack = case.get("pack_version")
+    return pack if isinstance(pack, str) and re.fullmatch(r"[a-z][a-z0-9]*@[0-9]+\.[0-9]+\.[0-9]+", pack) else None
+
+
 def _request_id(env: RunEnv, case: Json, label: str) -> str:
     """A ClientRequestId (REQ-INP-003): a lower-case UUID derived from the run, the case and the turn, so a repeat asks with the same ID and another run does not."""
     return str(uuid.uuid5(uuid.NAMESPACE_URL, f"noema-bench:{env.run_id}:{case['case_id']}:{label}"))
@@ -310,12 +316,12 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     turns.sent += 1 + len(together)  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
     if together:
         def starter(label: str, text: str) -> Callable[[], Any]:
-            return lambda: env.api.start(token, _request_id(env, case, label), text, locale_hint=locale)
+            return lambda: env.api.start(token, _request_id(env, case, label), text, locale_hint=locale, pack_ref=governed_events.pack_of(label.removeprefix("race-"), _case_pack(case)))
 
-        starts = [starter("t1", texts[0]), *[starter(f"race-{a}", governed_events.text(a, locale)) for a in together]]
+        starts = [lambda: env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale, pack_ref=_case_pack(case)), *[starter(f"race-{a}", governed_events.text(a, locale)) for a in together]]
         conv, *raced = governed_events.start_together(starts)
     else:
-        conv, raced = env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale), []
+        conv, raced = env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale, pack_ref=_case_pack(case)), []
     env.correlations[case["case_id"]] = conv.correlation_id
     for document_id in triggers:
         _publish_after_grant(env, case, conv, document_id)
@@ -337,7 +343,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     token = _drive(env, token, case, after, conv)
     for a in later:
         turns.sent += 1
-        follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale)
+        follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale, pack_ref=governed_events.pack_of(a, _case_pack(case)))
         _settle(env, token, case, follow)
         _settle(env, token, case, follow)
         raced.append(follow)

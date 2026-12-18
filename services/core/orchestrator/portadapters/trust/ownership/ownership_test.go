@@ -29,10 +29,10 @@ const (
 	alice         = "usr_alice"
 	bob           = "usr_bob"
 	corr          = "corr_synth01"
-	kind          = "fin.transaction"
-	otherKind     = "fin.account"
-	ownNode       = "fin.intent.lookup"
-	freeNode      = "fin.intent.free"
+	kind          = "sim.transaction"
+	otherKind     = "sim.account"
+	ownNode       = "sim.intent.lookup"
+	freeNode      = "sim.intent.free"
 	leak          = "row-secret-TX0001-ten_demo-usr_alice-postgres://u:pw@db"
 	capRows       = 20 // the contract's maxItems of candidates-response.v1
 )
@@ -571,7 +571,7 @@ func TestErrorsHaveFixedTextAndKeepTheCause(t *testing.T) {
 		if err.Error() != c.want.Error() {
 			t.Errorf("%s: text %q is not the fixed text %q", c.name, err.Error(), c.want.Error())
 		}
-		for _, banned := range []string{"ten_", "usr_", "corr_", "cand_", "TX0001", "TX0003", "TX9999", "postgres", "row-secret", "secret", "pw@", "fin.", leak} {
+		for _, banned := range []string{"ten_", "usr_", "corr_", "cand_", "TX0001", "TX0003", "TX9999", "postgres", "row-secret", "secret", "pw@", "sim.", leak} {
 			if strings.Contains(err.Error(), banned) {
 				t.Errorf("%s: text %q carries %q", c.name, err.Error(), banned)
 			}

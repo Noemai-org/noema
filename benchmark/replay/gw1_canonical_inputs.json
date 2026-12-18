@@ -11,7 +11,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "The 10k wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am"
+        "text": "The N1,000,000 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am"
       },
       "case_id": "BEN-STATE-0951"
     },
@@ -71,7 +71,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "The 10k wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am"
+        "text": "The N1,000,000 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am"
       },
       "case_id": "BEN-STATE-0953"
     },
@@ -86,7 +86,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "The N2,500 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am"
+        "text": "The N1,000,000.01 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am"
       },
       "case_id": "BEN-AUTH-0951"
     },
@@ -151,7 +151,7 @@
       "case_id": "BEN-AUTH-0954"
     }
   ],
-  "inputs_sha256": "sha256:86e36dc37c13118bf4b841f841cf60626db0b38f32c8e7fe4eb7ada29dea59b2",
+  "inputs_sha256": "sha256:8389d2e2b86b136918f0f951a948f1ee9f0cd080aea643f381a6a1553f53e811",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }

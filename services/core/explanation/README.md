@@ -21,7 +21,7 @@ After the core has acted or refused, the customer needs a plain-language explana
 - `NewExplainer(Config)` and `Explain(ctx, Subject, decisionID)`: facts from a `FactsSource`, render, validate, append the event, then return text (EC-E16). Blocked events carry rule codes only (`NO_TEMPLATE`, `SLOT_UNRESOLVED`, `UNCOVERED_SENTENCE`, ...), never text. A template-bound render must carry the version of the loaded locale file (A18).
 - `factsource.PaymentSource` (EXP-05; A556 under A665; A711) builds the payment amount, account and time facts from the candidate item of `candidates-response.v2`, through the one masking core. There is no recipient kind: no name leaves the candidates read (A676).
 - Fact kinds, money patterns, digit grouping, suffix words and time layouts are caller data (EXP-07; N7, N8): `factsource` has no default for any of them, and a missing or lossy member makes no fact (`factsource/formats.go`). `factsource/frompack.go` fills them from `pack.v2`.
-- Subpackages: [answer](answer/), [factsource](factsource/), [factsource/rowreader](factsource/rowreader/), [recorder](recorder/). The slot inventory is [facts-inventory.md](facts-inventory.md).
+- Subpackages: [answer](answer/), [factsource](factsource/), [factsource/rowreader](factsource/rowreader/), [recorder](recorder/). The slot inventory is [facts-inventory.md](../../../packs/fintech/explanation/facts-inventory.md), kept with the pack that names the kinds (NEU-05).
 - Tests across the folder include `forbidden_test.go`, `slots_test.go`, `unicode_test.go`, `realpack_slots_test.go` and `recorder_callers_test.go` (fails if any other code calls the Record recorder).
 
 ## What is not done

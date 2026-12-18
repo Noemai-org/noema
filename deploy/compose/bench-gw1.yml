@@ -76,13 +76,29 @@ services:
       STANDIN_PRINCIPAL_KEY_FILE: /run/standin/principal/key
       STANDIN_TENANT_ID: ten_gamma
       STANDIN_CLOCK_START: "${STANDIN_CLOCK_START:-}"
+  # The pack sets of the GW1 tenants (A1469): every tenant is bound to the fin pack and the acct pack. `make bench-up` builds its Compose environment from BENCH_TENANT_PACKS and BENCH_PACK_SET_MANIFESTS, whose
+  # defaults name the fin pack alone and override what the workflow exports, so the one-shot bound fin@1 only and the acct cases were refused at pack admission (run gw1-run-8: tenant_pack_set held fin@1 for
+  # every tenant). The overlay names both packs for the one-shot that binds the sets and for the core that reads them; the manifest paths only locate the manifests, and the hashes are pinned at the bind. SYNTHETIC.
+  tenants-provision:
+    environment:
+      NOEMA_TENANT_PACKS: "ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1"
+      NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
   model:
+    environment:
+      # The recordings of two runs (A1362): the fin pack's, at /run/replay, and the acct pack's three cases, at /run/replay-acct; one transport serves both, each directory read on its own, and a request in both is refused.
+      NOEMA_MODEL_REPLAY_FIXTURES_DIR: /run/replay:/run/replay-acct
     volumes:
       # The GW1 recordings (A1362; SYNTHETIC): the reduced fixtures of the gw1 compile run (bench-live-compile run 50036967176, gw1-compile-2) replace the g1 mount at the same target; compose merges a
       # volume by its target. The g1 directory is untouched and the base bench stack still mounts it.
       - type: bind
         source: ../../services/model/tests/fixtures/replay/gw1-compile
         target: /run/replay
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/compile-gh50109646721
+        target: /run/replay-acct
         read_only: true
         bind:
           create_host_path: false
@@ -199,6 +215,7 @@ services:
       - core_trust_keys:/run/core-trust-keys:ro
   core:
     environment:
+      NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"  # the pack sets above (A1469)
       NOEMA_GOVERNED_BINDING_FILE: /run/gw1/binding.json
       NOEMA_GOVERNED_TARGETS_FILE: /run/gw1/targets.json
       NOEMA_STANDIN_TENANT_URLS: "ten_alpha=http://hostility-proxy:8080,ten_beta=http://standin-beta:8093,ten_gamma=http://standin-gamma:8093"  # A1402: one stand-in per tenant; ten_alpha stays behind the proxy

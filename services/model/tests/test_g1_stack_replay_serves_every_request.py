@@ -18,6 +18,8 @@ from benchmark.compile_acceptance import build  # type: ignore[import-not-found,
 
 ROOT = Path(__file__).resolve().parents[3]
 G1_RECORDINGS = ROOT / "services" / "model" / "tests" / "fixtures" / "replay" / "g1-compile"
+GW1_RECORDINGS = ROOT / "services" / "model" / "tests" / "fixtures" / "replay" / "gw1-compile"
+GW1_INPUTS = ROOT / "benchmark" / "replay" / "gw1_inputs.json"
 G1_CONFIG = ROOT / "deploy" / "compose" / "bench-model-compile.json"
 GW1_CONFIG = ROOT / "deploy" / "compose" / "bench-gw1-model-compile.json"
 MOUNT = "/run/pack/"  # bench-model.yml binds ../../packs here
@@ -75,3 +77,18 @@ def test_the_gw1_stack_mounts_its_own_compile_configuration_on_the_whole_pack() 
     assert "source: ./bench-gw1-model-compile.json\n        target: /run/compile/compile.json\n        read_only: true" in code
     assert pack_of(GW1_CONFIG) == ROOT / "packs" / "fintech_v1.json"
     assert len(intent_ids(pack_of(GW1_CONFIG))) == 5
+
+
+def test_every_request_of_the_ten_gw1_cases_has_a_recording_on_the_gw1_stacks_compile_pack(tmp_path: Path, monkeypatch: Any) -> None:
+    """A1462: the ten cases through the real compile pipeline, on the GW1 stack's own compile configuration, over the real replay transport and the committed gw1-compile recordings. The three acct cases
+    run here on the whole pack too: their requests are the ones the fixtures hold (kept once, A1461), the acct pack's own recordings being a different run."""
+    pack = pack_of(GW1_CONFIG)
+    ref = next(iter(build.PACKS))
+    monkeypatch.setitem(build.PACKS, ref, (pack, *build.PACKS[ref][1:]))
+    transport = Counting(GW1_RECORDINGS)
+    argv = ["--g1", "--record-only-inputs", str(GW1_INPUTS), "--pack-ref", ref, "--provider", "openai", "--hard-stop-usd", "5", "--prior-spent-micros", "326693", "--out", str(tmp_path / "out"),
+            "--run-id", "gw1-replay-check"]
+    code = cli.main(argv, {"OPENAI_API_KEY": "synthetic-not-a-key"},
+                    lambda dry, env, guard, recorder, args: build.build_backend(False, env, guard, recorder, args, inner=transport))
+    assert (transport.misses, code) == ([], 0)
+    assert transport.served == 45  # 45 requests, 43 recordings: three cases share one request
