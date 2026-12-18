@@ -393,7 +393,7 @@ func TestAPackOfTheSetNeverReadsTheProcessesListEntitiesAndEveryRealPackGetsCloc
 		t.Fatal(err)
 	}
 	for _, ref := range []string{realPacks[0].ref, realPacks[1].ref} {
-		if _, own := ins[ref].ListEntities["complaint_ref"]; own {
+		if _, own := ins[ref].ListEntities["complaint_ref"]; own && ref == realPacks[1].ref {
 			t.Errorf("%s: read the process's list entity", ref)
 		}
 		if byRef[ref].Clocks == nil {

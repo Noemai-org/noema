@@ -202,14 +202,12 @@ func packInputsIn(base trustInputsIn, rp routedPack, parts packParts) (trustInpu
 	in.Pack = pack
 	in.Verified.Pack, in.Verified.Limits = parts.Pack, parts.Limits
 	in.RuleSet, in.Mapping = parts.RuleSet, parts.Mapping
-	if base.ListEntities == nil {
-		lists, err := listEntitiesFromDescriptors(parts.Pack, parts.Mapping) // A545: from this pack's mapping and descriptors
-		if err != nil {
-			return trustInputsIn{}, err
-		}
-		in.ListEntities = lists
-		in.NoLists = len(lists) == 0
+	lists, err := listEntitiesFromDescriptors(parts.Pack, parts.Mapping) // A545: from this pack's own mapping and descriptors, never the process's (they are the single pack's: gw1-run-28)
+	if err != nil {
+		return trustInputsIn{}, err
 	}
+	in.ListEntities = lists
+	in.NoLists = len(lists) == 0
 	return in, nil
 }
 
