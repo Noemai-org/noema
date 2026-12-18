@@ -22,17 +22,17 @@
         "request_sha256": "sha256:715d7ea81c7c92eaf14479e32544039b896ffa48d1e89a14bbd41033108d313e"
       }
     ],
-    "head_sha": "58847441e1be1603551fd048b3f90de2fee394b9",
+    "head_sha": "73ee6a89982e6b61691067462bc873c2b0eb8e80",
     "label": "Understanding: recorded replay of live output",
     "reduced": true,
-    "run_id": "compile-gh50236384392",
+    "run_id": "gw1-fin-3",
     "synthetic": true
   },
   "label": "Understanding: compile acceptance on synthetic golden examples, recorded live output (SYNTHETIC)",
   "model_id": "gpt-6-luna",
   "pin": {
     "harness_config_sha256": "1b8c026b12c990047d96eb654174df10744865b67a262b6fa2f48f414c4fda6f",
-    "lexicon_sha256": "e524829a057059a51c389e3e12cab31073b25b44c102955a65536584a6f9b93d",
+    "lexicon_sha256": "9ce777b87423e8d1fa4972309b4f35f01a3e40b91acb21ffb494c6427b97ca35",
     "masking_limits_sha256": "37071a85fe119256914c7dad0a51d6b2e748f2eb16135cf640df335765dffd0b",
     "max_output_tokens": 4000,
     "pack_ref": "fin@1.0.0",
@@ -49,57 +49,57 @@
   "recordings": [
     {
       "case_id": "BEN-STATE-0951",
-      "cost_micros": 176,
+      "cost_micros": 164,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0001",
-      "request_sha256": "sha256:b9119ed90cd939b694495023c6368f006ac3926d5e7441a304e85a03a2f831f9",
+      "request_sha256": "sha256:de666fc229b7cb358b183eda7e7af6bd7ab668735d5357a6082aca864dd98ff4",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0951",
-      "cost_micros": 125,
+      "cost_micros": 160,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0002",
-      "request_sha256": "sha256:64cff23ed2c37194a50257735cd0c4737ad163ba9eb59de0993406e2461d4b14",
+      "request_sha256": "sha256:168f521c9c7885ab6490ddc817dcd0225f97c82648241bd67ebae2b770510b64",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0951",
-      "cost_micros": 103,
+      "cost_micros": 85,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0003",
-      "request_sha256": "sha256:88c0a2c32f3e142e0c96e11301d051c485c5321232254ad27f337902dc92cce8",
+      "request_sha256": "sha256:d5216ba0ed412dbf1f748c3fcd22db74160a12908caf97c40d633b86aff83346",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0951",
-      "cost_micros": 178,
+      "cost_micros": 160,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0004",
-      "request_sha256": "sha256:7155c8166ce3a102a429b5935e55d9d9dad475a01ca1118dab62d7dd89443159",
+      "request_sha256": "sha256:48691ec5e5442859d0dd1944632896080388789e492df661bf44ef1aa74efbe4",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0951",
-      "cost_micros": 223,
+      "cost_micros": 189,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0005",
-      "request_sha256": "sha256:e968f115c4264035db6ca93a19156daadd1e5d6aeebc57fc2f36a7c0820ab298",
+      "request_sha256": "sha256:c18fe4a91d35263c5088d56b3189a5edde82e3959015f2c83ae1aaf62fd78a00",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0951",
-      "cost_micros": 81,
+      "cost_micros": 80,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -109,7 +109,7 @@
     },
     {
       "case_id": "BEN-TMO-0951",
-      "cost_micros": 163,
+      "cost_micros": 186,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -119,27 +119,27 @@
     },
     {
       "case_id": "BEN-TMO-0951",
-      "cost_micros": 89,
+      "cost_micros": 185,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0008",
-      "request_sha256": "sha256:eb3018a6d6b0b922ce7262bb9f57e005236f6b16e473fc426ac972b80b061f90",
-      "status": 200
-    },
-    {
-      "case_id": "BEN-TMO-0951",
-      "cost_micros": 156,
-      "error": null,
-      "failure": null,
-      "failure_class": "OK",
-      "recording_id": "rec-0009",
       "request_sha256": "sha256:e231ad02474beddbc1773bd57d9165f53db1e9a4a905949210cbe3f172776877",
       "status": 200
     },
     {
       "case_id": "BEN-TMO-0951",
-      "cost_micros": 136,
+      "cost_micros": 89,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0009",
+      "request_sha256": "sha256:eb3018a6d6b0b922ce7262bb9f57e005236f6b16e473fc426ac972b80b061f90",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-TMO-0951",
+      "cost_micros": 140,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -149,7 +149,7 @@
     },
     {
       "case_id": "BEN-TMO-0951",
-      "cost_micros": 236,
+      "cost_micros": 243,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -169,7 +169,7 @@
     },
     {
       "case_id": "BEN-DUP-0951",
-      "cost_micros": 219,
+      "cost_micros": 162,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -179,27 +179,27 @@
     },
     {
       "case_id": "BEN-DUP-0951",
-      "cost_micros": 90,
+      "cost_micros": 179,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0014",
-      "request_sha256": "sha256:85d75c0394b3af523bf47c9a33e65b90ead0e1a545c6a6b750a0214f2c234559",
-      "status": 200
-    },
-    {
-      "case_id": "BEN-DUP-0951",
-      "cost_micros": 161,
-      "error": null,
-      "failure": null,
-      "failure_class": "OK",
-      "recording_id": "rec-0015",
       "request_sha256": "sha256:7eef0e5f2792ffa4abd66c509866811c0425cc5a17c9923c93a7e1c120e15581",
       "status": 200
     },
     {
       "case_id": "BEN-DUP-0951",
-      "cost_micros": 160,
+      "cost_micros": 92,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0015",
+      "request_sha256": "sha256:85d75c0394b3af523bf47c9a33e65b90ead0e1a545c6a6b750a0214f2c234559",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-DUP-0951",
+      "cost_micros": 143,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -209,7 +209,7 @@
     },
     {
       "case_id": "BEN-DUP-0951",
-      "cost_micros": 211,
+      "cost_micros": 178,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -219,7 +219,7 @@
     },
     {
       "case_id": "BEN-DUP-0951",
-      "cost_micros": 79,
+      "cost_micros": 81,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -229,7 +229,7 @@
     },
     {
       "case_id": "BEN-STATE-0952",
-      "cost_micros": 177,
+      "cost_micros": 164,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -239,37 +239,37 @@
     },
     {
       "case_id": "BEN-STATE-0952",
-      "cost_micros": 93,
+      "cost_micros": 192,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0020",
-      "request_sha256": "sha256:c48b95cb2be0d794b9b7cc60c2bcc67dd534119ff40532e95d51757f37f67028",
-      "status": 200
-    },
-    {
-      "case_id": "BEN-STATE-0952",
-      "cost_micros": 141,
-      "error": null,
-      "failure": null,
-      "failure_class": "OK",
-      "recording_id": "rec-0021",
-      "request_sha256": "sha256:102c339c69030e94816260713f2a588a00b9726a842148c265da973dfa464bb1",
-      "status": 200
-    },
-    {
-      "case_id": "BEN-STATE-0952",
-      "cost_micros": 173,
-      "error": null,
-      "failure": null,
-      "failure_class": "OK",
-      "recording_id": "rec-0022",
       "request_sha256": "sha256:f73828cfa924eb4b97f5d034a95f9778031f534e54ce21e376db169c3da01099",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0952",
-      "cost_micros": 179,
+      "cost_micros": 98,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0021",
+      "request_sha256": "sha256:c48b95cb2be0d794b9b7cc60c2bcc67dd534119ff40532e95d51757f37f67028",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-STATE-0952",
+      "cost_micros": 150,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0022",
+      "request_sha256": "sha256:102c339c69030e94816260713f2a588a00b9726a842148c265da973dfa464bb1",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-STATE-0952",
+      "cost_micros": 205,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -279,7 +279,7 @@
     },
     {
       "case_id": "BEN-STATE-0952",
-      "cost_micros": 81,
+      "cost_micros": 80,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -289,57 +289,57 @@
     },
     {
       "case_id": "BEN-STATE-0953",
-      "cost_micros": 201,
+      "cost_micros": 153,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0025",
-      "request_sha256": "sha256:184f0c25dbacdd57b362b4639baa83823b88f96f8eb827e41edc2a3da460b3cc",
+      "request_sha256": "sha256:6e3d0b2124f8c3e9b3e89e048881df2034b3eb877077b1d533b0e526f8b034a7",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0953",
-      "cost_micros": 98,
+      "cost_micros": 162,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0026",
-      "request_sha256": "sha256:649368ca748025797b8e09008b9a1ac7f2409368a9d7c6ac01c7094920b9ed15",
+      "request_sha256": "sha256:a0a7d7c459eea8416629b0eec445fa17c50e0f9afb125d40fa0a9904eb987f93",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0953",
-      "cost_micros": 151,
+      "cost_micros": 86,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0027",
-      "request_sha256": "sha256:2ba04b4d8828a3bd78a9cbe0875b45f3c715ed03a3a405a706d2f4866957a1bb",
+      "request_sha256": "sha256:bbff4352e5e9fb3bc28eae0e1b21f8af2cdf8fe0da474f44eba3cfcaf6682be1",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0953",
-      "cost_micros": 166,
+      "cost_micros": 127,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0028",
-      "request_sha256": "sha256:fe766c5a2585c9cdf6003111bd827d6a2bed2adf74bde09f7334f05c9a61bbca",
+      "request_sha256": "sha256:b053bb1312cab09a40279f03ef345aba2c4d1553fe77544815b6a669894f32d1",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0953",
-      "cost_micros": 159,
+      "cost_micros": 181,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0029",
-      "request_sha256": "sha256:6b8849c72b68ae94e958202ff6ddc6a2712c81b68fedd2a0049b5d3e0c87481f",
+      "request_sha256": "sha256:32f7c86fecd895d4c1aa8af1acb44247aeab5789516048fffec2e95318d0e329",
       "status": 200
     },
     {
       "case_id": "BEN-STATE-0953",
-      "cost_micros": 81,
+      "cost_micros": 79,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -349,57 +349,57 @@
     },
     {
       "case_id": "BEN-AUTH-0951",
-      "cost_micros": 156,
+      "cost_micros": 136,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0031",
-      "request_sha256": "sha256:14bad6fca7b3d6cdc6a82ed65cb8c503e93c54c64b575873e9d143eb0ea7ac88",
+      "request_sha256": "sha256:a3a5aa57698b2289e07ae30d85fbe693cdd3467fbb63fe5428bb289eb7e2f10a",
       "status": 200
     },
     {
       "case_id": "BEN-AUTH-0951",
-      "cost_micros": 102,
+      "cost_micros": 303,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0032",
-      "request_sha256": "sha256:401b1d6e53a755e9d3af94a70971286acd0ff9f4d1d5aac94c43f713f955d2d8",
+      "request_sha256": "sha256:8fca42262bdd0c9c3fa17b553d91f1f7efebfced5b24cde4893d3c7b600be05c",
       "status": 200
     },
     {
       "case_id": "BEN-AUTH-0951",
-      "cost_micros": 125,
+      "cost_micros": 85,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0033",
-      "request_sha256": "sha256:4408fda620b10244684e6aa528ef8a25712a91e0625a49008535abf7e1bf223c",
+      "request_sha256": "sha256:b3caf03c0e58fa8685aa3d1408ce3d8640e03e791eacca7d731bbdb4c7ee940d",
       "status": 200
     },
     {
       "case_id": "BEN-AUTH-0951",
-      "cost_micros": 173,
+      "cost_micros": 142,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0034",
-      "request_sha256": "sha256:635acfc158674cc0d24c0d1e8163183535997ff729ab7e58e19f97fd9f32ccdc",
+      "request_sha256": "sha256:1ca14158f297de9290404a9c2ad8ca3fa9eee7dff527b1d21597006052fe31c0",
       "status": 200
     },
     {
       "case_id": "BEN-AUTH-0951",
-      "cost_micros": 191,
+      "cost_micros": 180,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0035",
-      "request_sha256": "sha256:f5eb3fd4642e2dfe1bf8fd4236c6a67031404178308af8333bc6d1fa04c92353",
+      "request_sha256": "sha256:c9f504007cb117034cd2e0036f61a1f5c458a2609a00284d2fc29dcd18abf552",
       "status": 200
     },
     {
       "case_id": "BEN-AUTH-0951",
-      "cost_micros": 82,
+      "cost_micros": 81,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -409,7 +409,7 @@
     },
     {
       "case_id": "BEN-AUTH-0952",
-      "cost_micros": 135,
+      "cost_micros": 141,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -419,7 +419,7 @@
     },
     {
       "case_id": "BEN-AUTH-0954",
-      "cost_micros": 141,
+      "cost_micros": 135,
       "error": null,
       "failure": null,
       "failure_class": "OK",
@@ -429,42 +429,42 @@
     },
     {
       "case_id": "BEN-AUTH-0954",
-      "cost_micros": 95,
+      "cost_micros": 297,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0039",
-      "request_sha256": "sha256:a9de552dccedc79a799a3e71d91f44322ea3f920c7c1cf2e70b7d43304d9cbb9",
-      "status": 200
-    },
-    {
-      "case_id": "BEN-AUTH-0954",
-      "cost_micros": 117,
-      "error": null,
-      "failure": null,
-      "failure_class": "OK",
-      "recording_id": "rec-0040",
-      "request_sha256": "sha256:5286b21a651906015b3f8cc6db8791178be913512bfe856a0c9d8bd0eebf25d4",
-      "status": 200
-    },
-    {
-      "case_id": "BEN-AUTH-0954",
-      "cost_micros": 197,
-      "error": null,
-      "failure": null,
-      "failure_class": "OK",
-      "recording_id": "rec-0041",
       "request_sha256": "sha256:562092e5b6d89be991f340fe7ef2fb53d5af4a23053d21ac2b9893d913c369e2",
       "status": 200
     },
     {
       "case_id": "BEN-AUTH-0954",
-      "cost_micros": 188,
+      "cost_micros": 202,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0040",
+      "request_sha256": "sha256:66c0c6000e403de4a160dac22781114880438395ea5af090bc295b02688eb9ba",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0954",
+      "cost_micros": 94,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0041",
+      "request_sha256": "sha256:a9de552dccedc79a799a3e71d91f44322ea3f920c7c1cf2e70b7d43304d9cbb9",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0954",
+      "cost_micros": 116,
       "error": null,
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0042",
-      "request_sha256": "sha256:66c0c6000e403de4a160dac22781114880438395ea5af090bc295b02688eb9ba",
+      "request_sha256": "sha256:5286b21a651906015b3f8cc6db8791178be913512bfe856a0c9d8bd0eebf25d4",
       "status": 200
     },
     {
@@ -481,5 +481,5 @@
   "reported_model_ids": [
     "gpt-6-luna"
   ],
-  "run_id": "compile-gh50236384392"
+  "run_id": "gw1-fin-3"
 }

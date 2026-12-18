@@ -5,23 +5,23 @@
   "failure": null,
   "failure_class": "OK",
   "fixture": {
-    "head_sha": "58847441e1be1603551fd048b3f90de2fee394b9",
+    "head_sha": "73ee6a89982e6b61691067462bc873c2b0eb8e80",
     "label": "Understanding: recorded replay of live output",
     "labels": {
       "reason": "OK",
       "usable_as_fixture": true
     },
-    "original_file_sha256": "31d1bf61c84d5e71099958674baa5988cd09dcf13446391ffbade70673f5a192",
+    "original_file_sha256": "27123d39c4a59097176652e277205db617d3d0185390ccc9d08d6799359c0562",
     "original_recording_id": "rec-0045",
     "reply_message_sha256": "2fbc781835fff6609e9c33ccd562d120d36c74f6f40deb107a8f761477aba526",
     "request_canonical_sha256": "fea01b98d9d7cb390544d321a609fb5d7f6539335be19d599b833fe2d32af48a",
-    "run_id": "compile-gh50236384392",
+    "run_id": "gw1-fin-3",
     "synthetic": true
   },
   "model_id": "gpt-6-luna",
   "projected_micros": 2226,
   "provider": "openai",
-  "recorded_at": "2026-12-18T06:04:19Z",
+  "recorded_at": "2026-12-18T12:10:50Z",
   "recording_id": "rec-0043",
   "reply": {
     "model": "gpt-6-luna",
@@ -36,7 +36,7 @@
             "type": "output_text"
           }
         ],
-        "id": "msg_056eed3a5f00dcd3016b24cce37b2887d29d35e5afab847a92",
+        "id": "msg_095fc62ed71b43ef016b2522ca176887d2895ce31ddcea2f06",
         "phase": "final_answer",
         "role": "assistant",
         "status": "completed",
@@ -134,7 +134,7 @@
     }
   },
   "request_sha256": "sha256:3b44335a9d190f3125fa611b07a168a514e3a09756c2d140792ed378811528f7",
-  "run_id": "compile-gh50236384392",
+  "run_id": "gw1-fin-3",
   "status": 200,
   "url_path": "/v1/responses"
 }
