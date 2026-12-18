@@ -1,0 +1,74 @@
+{
+ "units": [
+  {
+   "code": "UAA",
+   "minor_exponent": 2,
+   "display_patterns": [
+    "{major}.{minor} UAA"
+   ]
+  },
+  {
+   "code": "UAB",
+   "minor_exponent": 0,
+   "display_patterns": [
+    "{major} UAB"
+   ]
+  }
+ ],
+ "candidate_features": [
+  {
+   "key": "amount_minor",
+   "value_type": "INTEGER",
+   "filter": "RANGE",
+   "source_role": "QUANTITY_MINOR"
+  },
+  {
+   "key": "currency",
+   "value_type": "STRING",
+   "source_role": "UNIT"
+  },
+  {
+   "key": "occurred_at",
+   "value_type": "STRING",
+   "filter": "WINDOW",
+   "source_role": "OCCURRED_AT"
+  },
+  {
+   "key": "counterparty",
+   "value_type": "STRING",
+   "filter": "TEXT",
+   "source_role": "PARTY_NAME"
+  },
+  {
+   "key": "direction",
+   "value_type": "STRING",
+   "filter": "EQUALS",
+   "values": [
+    "OUTGOING",
+    "INCOMING"
+   ],
+   "source_role": "DIRECTION"
+  },
+  {
+   "key": "account_last4",
+   "value_type": "STRING",
+   "source_role": "CONTAINER_SUFFIX"
+  },
+  {
+   "key": "counterparty_ordinal",
+   "value_type": "STRING",
+   "source_role": "PARTY_ORDINAL"
+  }
+ ],
+ "understanding": {
+  "ranking": {
+   "features": [
+    {
+     "id": "recipient",
+     "kind": "alias",
+     "field": "counterparty"
+    }
+   ]
+  }
+ }
+}

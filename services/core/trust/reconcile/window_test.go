@@ -59,9 +59,9 @@ func win(s int64) *int64 { return &s }
 
 func pair() []reconcile.Evidence {
 	return []reconcile.Evidence{
-		{ID: "ev_switch", Source: "fin.src.switch", Entity: "switch", Status: reconcile.Known, EffectiveAt: switchAt, ExpiresAt: 9000, Required: true,
+		{ID: "ev_switch", Source: "sim.src.switch", Entity: "switch", Status: reconcile.Known, EffectiveAt: switchAt, ExpiresAt: 9000, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("FAILED")}},
-		{ID: "ev_credit", Source: "fin.src.ledger", Entity: "credit", Status: reconcile.Known, EffectiveAt: creditAt, ExpiresAt: 9000, Required: true,
+		{ID: "ev_credit", Source: "sim.src.ledger", Entity: "credit", Status: reconcile.Known, EffectiveAt: creditAt, ExpiresAt: 9000, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("CREDITED")}},
 	}
 }
@@ -142,7 +142,7 @@ func TestRES05ANegativeWindowDoesNotLoad(t *testing.T) {
 func TestRES05AnExpiredPairWinsOverAPairInsideItsWindow(t *testing.T) {
 	rs := ruleSetWith(t, pairLabel, win(syntheticWs))
 	ev := append(pair(),
-		reconcile.Evidence{ID: "ev_debit", Source: "fin.src.ledger", Entity: "debit", Status: reconcile.Known, EffectiveAt: switchAt, ExpiresAt: 9000, Required: true,
+		reconcile.Evidence{ID: "ev_debit", Source: "sim.src.ledger", Entity: "debit", Status: reconcile.Known, EffectiveAt: switchAt, ExpiresAt: 9000, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("NOT_POSTED")}})
 	// credit CREDITED with no debit and no reversal is "credit_without_debit"; it has no window, so it is contradictory at once, whatever the first pair does.
 	res, err := reconcile.Reconcile(rs, ev, deadline-1)
@@ -199,9 +199,9 @@ func TestRES05NoGrantInsideTheWindowAndTheFreezeListAfterIt(t *testing.T) {
 func TestRES05NoVerdictInsideTheWindowEvenIfARuleWouldGiveOne(t *testing.T) {
 	rs := ruleSetWith(t, "reversal_conflict", win(syntheticWs))
 	ev := []reconcile.Evidence{
-		{ID: "ev_reversal", Source: "fin.src.ledger", Entity: "reversal", Status: reconcile.Known, EffectiveAt: switchAt, ExpiresAt: 9000, Required: true,
+		{ID: "ev_reversal", Source: "sim.src.ledger", Entity: "reversal", Status: reconcile.Known, EffectiveAt: switchAt, ExpiresAt: 9000, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("POSTED"), "original_debit_linked": predicate.Bool(true)}},
-		{ID: "ev_debit", Source: "fin.src.ledger", Entity: "debit", Status: reconcile.Known, EffectiveAt: creditAt, ExpiresAt: 9000, Required: true,
+		{ID: "ev_debit", Source: "sim.src.ledger", Entity: "debit", Status: reconcile.Known, EffectiveAt: creditAt, ExpiresAt: 9000, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("NOT_POSTED")}},
 	}
 	inside, err := reconcile.Reconcile(rs, ev, deadline-1)
@@ -286,11 +286,11 @@ func min64(a, b int64) int64 {
 func TestA659AWaitingAnswerIsAlwaysInsufficientEvidence(t *testing.T) {
 	rs := ruleSetWith(t, "switch_successful_credit_not_credited", win(syntheticWs))
 	ev := []reconcile.Evidence{
-		{ID: "ev_switch", Source: "fin.src.switch", Entity: "switch", Status: reconcile.Known, EffectiveAt: switchAt, ExpiresAt: 99999, Required: true,
+		{ID: "ev_switch", Source: "sim.src.switch", Entity: "switch", Status: reconcile.Known, EffectiveAt: switchAt, ExpiresAt: 99999, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("SUCCESSFUL")}},
-		{ID: "ev_credit", Source: "fin.src.ledger", Entity: "credit", Status: reconcile.Known, EffectiveAt: creditAt, ExpiresAt: 99999, Required: true,
+		{ID: "ev_credit", Source: "sim.src.ledger", Entity: "credit", Status: reconcile.Known, EffectiveAt: creditAt, ExpiresAt: 99999, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("NOT_CREDITED"), "terminal": predicate.Bool(false)}},
-		{ID: "ev_settlement", Source: "fin.src.ledger", Entity: "settlement", Status: reconcile.Known, EffectiveAt: creditAt, ExpiresAt: 99999, Required: false,
+		{ID: "ev_settlement", Source: "sim.src.ledger", Entity: "settlement", Status: reconcile.Known, EffectiveAt: creditAt, ExpiresAt: 99999, Required: false,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("PENDING"), "expected_by": predicate.Time(deadline + 1000)}},
 	}
 	for _, now := range []int64{creditAt, deadline - 1} {
@@ -310,13 +310,13 @@ func TestRES05AMixedResultKeepsTheWaitingPairOutOfTheFreezingSet(t *testing.T) {
 	const expiredPair, waitingPair = "switch_failed_credit_credited", "reversal_conflict"
 	rs := ruleSetWithWindows(t, map[string]int64{expiredPair: 100, waitingPair: 600})
 	ev := []reconcile.Evidence{
-		{ID: "ev_switch", Source: "fin.src.switch", Entity: "switch", Status: reconcile.Known, EffectiveAt: 1000, ExpiresAt: 99999, Required: true,
+		{ID: "ev_switch", Source: "sim.src.switch", Entity: "switch", Status: reconcile.Known, EffectiveAt: 1000, ExpiresAt: 99999, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("FAILED")}},
-		{ID: "ev_credit", Source: "fin.src.ledger", Entity: "credit", Status: reconcile.Known, EffectiveAt: 1200, ExpiresAt: 99999, Required: true,
+		{ID: "ev_credit", Source: "sim.src.ledger", Entity: "credit", Status: reconcile.Known, EffectiveAt: 1200, ExpiresAt: 99999, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("CREDITED")}},
-		{ID: "ev_reversal", Source: "fin.src.ledger", Entity: "reversal", Status: reconcile.Known, EffectiveAt: 1050, ExpiresAt: 99999, Required: true,
+		{ID: "ev_reversal", Source: "sim.src.ledger", Entity: "reversal", Status: reconcile.Known, EffectiveAt: 1050, ExpiresAt: 99999, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("POSTED"), "original_debit_linked": predicate.Bool(true)}},
-		{ID: "ev_debit", Source: "fin.src.ledger", Entity: "debit", Status: reconcile.Known, EffectiveAt: 1100, ExpiresAt: 99999, Required: true,
+		{ID: "ev_debit", Source: "sim.src.ledger", Entity: "debit", Status: reconcile.Known, EffectiveAt: 1100, ExpiresAt: 99999, Required: true,
 			Fields: map[string]predicate.Value{"state": predicate.Enum("NOT_POSTED")}},
 	}
 	const now = int64(1200) // the first pair's window ended at 1100; the second's ends at 1650

@@ -42,7 +42,7 @@ const (
 	cdWinFrom    = "2026-11-18T09:00:00Z"
 	cdWinTo      = "2026-11-18T10:00:00Z"
 	cdPackUnit   = "points"
-	cdCurrency   = "NGN"
+	cdCurrency   = "UAA"
 	cdAmountBase = 2_000_000
 )
 

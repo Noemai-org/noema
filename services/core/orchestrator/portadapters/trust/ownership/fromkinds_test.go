@@ -11,9 +11,9 @@ import (
 )
 
 func TestNodesFromKindsGivesOneNodePerEntryAndCopies(t *testing.T) {
-	in := map[string]string{ownNode: kind, "fin.intent.second": otherKind}
+	in := map[string]string{ownNode: kind, "sim.intent.second": otherKind}
 	got := ownershipport.NodesFromKinds(in)
-	want := map[string]ownershipport.Node{ownNode: {ResourceKind: kind}, "fin.intent.second": {ResourceKind: otherKind}}
+	want := map[string]ownershipport.Node{ownNode: {ResourceKind: kind}, "sim.intent.second": {ResourceKind: otherKind}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("NodesFromKinds = %v; want %v", got, want)
 	}

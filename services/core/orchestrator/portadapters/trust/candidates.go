@@ -424,7 +424,7 @@ type candTerms struct {
 	from, to         time.Time // the intent's window widened by the pack's tolerance
 	ranged           bool
 	rangeLo, rangeHi int64
-	currency         contracts.MoneyV1CurrencyCode
+	currency         string
 }
 
 type candStoredSlot struct {
@@ -477,7 +477,7 @@ func candReadTerms(doc []byte, principalID string, n CandidateNode) (candTerms, 
 			return candTerms{}, err
 		}
 		if present {
-			if err := t.readAmount(as, n.AmountToleranceBP); err != nil {
+			if err := t.readAmount(as, n.AmountToleranceBP, n.Fields); err != nil {
 				return candTerms{}, err
 			}
 		}
@@ -522,22 +522,21 @@ func candText(raw json.RawMessage) (string, bool) {
 }
 
 // readAmount reads a Quantity slot: a whole positive number of minor units within the contract's bounds, and a unit. The range is the amount widened outward by the pack's
-// tolerance, and only for a unit that is a currency of the contract; for any other unit the search has no amount filter, which is wider and never narrower.
-func (t *candTerms) readAmount(s candStoredSlot, toleranceBP int) error {
+// tolerance, and only for a unit the pack declares in `units[]`; for any other unit the search has no amount filter, which is wider and never narrower.
+func (t *candTerms) readAmount(s candStoredSlot, toleranceBP int, fields candidatefields.Table) error {
 	qty, err := strconv.ParseInt(string(bytes.TrimSpace(s.Value)), 10, 64)
 	unit, unitOK := candText(s.Unit)
 	if s.Type != "Quantity" || err != nil || qty < 1 || qty > candMaxMinor || !unitOK || unit == "" {
 		return refuseCandidates(ErrCandidatesIntent, nil)
 	}
 	t.search.HasAmount, t.search.AmountMinor, t.search.Unit = true, qty, unit
-	var cur contracts.MoneyV1CurrencyCode
-	if json.Unmarshal([]byte(strconv.Quote(unit)), &cur) != nil {
+	if !fields.HasUnit(unit) {
 		return nil
 	}
 	// Integer arithmetic that rounds the tolerance up: qty*bp/candBPUnit without the overflow of the product.
 	bp := int64(toleranceBP)
 	spread := qty/candBPUnit*bp + (qty%candBPUnit*bp+candBPUnit-1)/candBPUnit
-	t.ranged, t.currency = true, cur
+	t.ranged, t.currency = true, unit
 	t.rangeLo, t.rangeHi = qty-spread, min(qty+spread, candMaxMinor) // spread is at most qty: the tolerance is at most one whole
 	return nil
 }
@@ -574,7 +573,7 @@ func candSearchRequest(tenantID, principalID, correlationID string, n CandidateN
 			Min  int64  `json:"min"`
 			Max  int64  `json:"max"`
 			Unit string `json:"unit"`
-		}{candFilterRange, t.rangeLo, t.rangeHi, string(t.currency)})
+		}{candFilterRange, t.rangeLo, t.rangeHi, t.currency})
 	}
 	// The Party slot's surface form goes in the contract's TEXT filter, on the resolved path and the unresolved path alike (A1309). The reader keeps it for the core's own name match and never
 	// forwards it to the target (REQ-CTX-007, AGENT-09).
