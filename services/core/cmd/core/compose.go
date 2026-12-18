@@ -69,6 +69,10 @@ type Components struct {
 	EscalationQueues orchestrator.EscalationQueues
 	// PolicyFacts is the fact source of Trust's policies, for the worker's runnable question (A1047). Nil when Trust's inputs are not wired.
 	PolicyFacts intakeadapters.FactSource
+	// packRoutes and packFacts are the router of the tenants' pack sets and the policy fact source of each pack (by pack_ref), for the worker's runnable question of a node of a pack other
+	// than the single one (GW1, A1359). Nil without a pack set.
+	packRoutes *packRouter
+	packFacts  map[string]intakeadapters.FactSource
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
 	AccessLog *slog.Logger
 	// TrustUnbuilt names the Trust adapters that are not yet built when Trust is configured but cannot be plugged (the named, expected gaps of UnbuiltAdaptersError). It is not a
@@ -444,6 +448,12 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				ev.Pack = pack.PackBytes()
 			}
 			c.PolicyFacts = wired.Inputs.PolicyFacts
+			if wired.RoutedInputs != nil {
+				c.packRoutes, c.packFacts = wired.RoutedInputs.router, make(map[string]intakeadapters.FactSource, len(wired.RoutedInputs.byRef))
+				for ref, in := range wired.RoutedInputs.byRef {
+					c.packFacts[ref] = in.PolicyFacts
+				}
+			}
 			c.PackSets = wired.PackSets
 			c.EvidenceRead = wired.read.reader
 			adapters = wired.fill(adapters)
