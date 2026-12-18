@@ -95,3 +95,19 @@ func TestAWriteHoldingTheTokenOfBeforeTheSwapIsRefusedByTheVersionAndOneHoldingT
 		t.Fatalf("nothing was written: %v", f)
 	}
 }
+
+// A1482-trace: a verified pending contact of a kind makes that kind the profile's current kind, so the pack's same-kind rule sees a clean update, and the update itself is still not done. SYNTHETIC.
+func TestAVerifiedPendingContactMakesItsKindTheProfilesCurrentKind(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	if found, err := st.SetPendingContact(ctx, "CUS-2001", "phone", "+0000000009", true); err != nil || !found {
+		t.Fatalf("set: %v %v", found, err)
+	}
+	s, _, err := st.ReadState(ctx, "CUS-2001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Facts["current_channel_kind"] != "PHONE" || s.Facts["contact_updated"] != "NO" {
+		t.Fatalf("facts: %v", s.Facts)
+	}
+}
