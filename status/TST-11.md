@@ -12,3 +12,12 @@
 ## Pre-work for the next agent
 - Exact next step: read the three packages' times at the merged head; if they dropped, the next candidates by time are `orchestrator/portadapters/trust` (220 s), `cmd/core` (198 s) and `platform/redaction` (192 s), each needing its own look at how it migrates.
 - Do not touch: `testpg.NewMigratedDatabase`'s single-template rule (a second key is refused).
+
+### Follow-up 2 measured (head f5208ce25, run 50340694553, 31 checks success)
+
+| Package | Before (main run 50286143582) | After (this head) |
+|---|---|---|
+| trust/recorder | 197 s | 95.7 s |
+| record/chain | 179 s | 84.7 s |
+
+`platform/db` took 263.9 s in this run's `tests (1)` on a loaded runner (main run: 225 s), so the weight file `tools/ci/go_shard_weights.json` (107 s) is stale; refreshing it needs `tools/ci/` approval and is not done.
