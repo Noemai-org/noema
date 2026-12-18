@@ -68,7 +68,7 @@ Updated 2026-11-06. Plan task RCV-02: owner C1+AG; REQ-RCV-003, REQ-RCV-002; Nee
 - Note 3: `Outcome.BudgetSpent` is the signal; nothing in the POC escalates on it yet, because the recovery workflow (Temporal, US-16) is not built. The controller test asserts the signal.
 
 
-## Session 2026-12-18 18:30 WAT · RCV-02 · audit and the restart property (A1477), Voice Engineer
+## Session 2026-12-18 17:36 WAT · RCV-02 · audit and the restart property (A1477), Voice Engineer
 
 ### Audit: done_when "US-16 passes; property test: no third dispatch ever" (REQ-RCV-003, REQ-RCV-002; the card's "every retry needs a non-ACHIEVED verdict and a new ALLOW" is REQ-RCV-001's AC)
 
