@@ -26,8 +26,15 @@ func loggedPackAdmission(l *slog.Logger, reg *packRegistry, inner func(tenantID,
 	return func(tenantID, declared string) error {
 		err := inner(tenantID, declared)
 		if err != nil {
-			l.Warn("pack admission refused", "tenant_id", tenantID, "declared", declared, "bound", strings.Join(reg.boundRefs(tenantID), ","))
+			l.Warn("pack admission refused", "tenant_id", tenantID, "declared", declared, "bound", strings.Join(reg.boundRefs(tenantID), ","), "set_refs", strings.Join(reg.setRefsOf(tenantID), ","))
 		}
 		return err
 	}
+}
+
+// setRefsOf is the set refs the tenant's set was given (`<vertical>@<major>`), or none for a tenant with no set.
+func (r *packRegistry) setRefsOf(tenantID string) []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return append([]string(nil), r.setRefs[tenantID]...)
 }

@@ -129,6 +129,7 @@ type packRegistry struct {
 	legacy  packParts
 	legacyI map[string]*interpreter.Interpreter // the legacy Interpreter of each tenant that has an orchestrator login
 	tenants map[string]map[string]tenantPack    // tenant -> full pack ref -> the pack of its set
+	setRefs map[string][]string                 // tenant -> the set refs the tenant's set was given, for the diagnostic of a refused declaration
 }
 
 var (
@@ -143,7 +144,9 @@ func newPackRegistry(legacy packParts) *packRegistry {
 // bind builds the packs of each tenant's set (loadPackParts) and gives each its Interpreter with make. It swaps them in whole: on any error nothing changes and the tenants keep what they had.
 func (r *packRegistry) bind(sets map[string]packset.Set, lim packBuildLimits, epoch *epochport.Setup, make func(tenant string, p packParts) (tenantPack, error)) error {
 	next := map[string]map[string]tenantPack{}
+	nextRefs := map[string][]string{}
 	for tenant, set := range sets {
+		nextRefs[tenant] = set.Refs()
 		packs := map[string]tenantPack{}
 		for _, ref := range set.Refs() {
 			p, err := loadPackParts(set, ref, lim, epoch)
@@ -165,7 +168,7 @@ func (r *packRegistry) bind(sets map[string]packset.Set, lim packBuildLimits, ep
 		next[tenant] = packs
 	}
 	r.mu.Lock()
-	r.tenants = next
+	r.tenants, r.setRefs = next, nextRefs
 	r.mu.Unlock()
 	return nil
 }
