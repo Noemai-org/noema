@@ -224,7 +224,7 @@ func TestEveryProhibitedCapabilityOfThePackIsRefusedAtT4BeforeAnyRead(t *testing
 
 // INV-18, BD-08: a capability the pack's registry does not know has no adapter and is refused the same way, whatever its name suggests.
 func TestACapabilityTheRegistryDoesNotKnowIsRefusedAtT4BeforeAnyRead(t *testing.T) {
-	for _, id := range []string{"fin.cap.buy_airtime", "fin.cap.send_money", "x.unknown.cap", "FIN.CAP.TRANSFER_FUNDS", " fin.cap.transfer_funds", "fin.cap.transfer_funds "} {
+	for _, id := range []string{"sim.cap.buy_airtime", "sim.cap.send_money", "x.unknown.cap", "FIN.CAP.TRANSFER_FUNDS", " sim.cap.transfer_funds", "sim.cap.transfer_funds "} {
 		w := newRefusalWorld(t, firstNodeWithProfile(t).ID, id, true)
 		res := w.evaluate("customer")
 		requireRefusedBeforeAnyRead(t, id, w, res, "PROHIBITED_CAPABILITY", decide.T4Capability)

@@ -1,6 +1,6 @@
 package trustport
 
-// A794, A799, A800 (interim, relayed; REQ-RES-002; INV-12, INV-20): a freeze row carries a cause in its payload, CONTRADICTION or REVERSAL. A reversal freeze is lifted only by an
+// A794, A799, A800 (interim, relayed; REQ-RES-002; INV-12, INV-20): a freeze row carries a cause in its payload, CONTRADICTION or REVERSAL. A compensation freeze is lifted only by an
 // operator-resolved decision, which `admin` writes through EL's route (A802), never Trust; no Trust escalation or resolution lifts it. A row with no cause (every row written before
 // the member existed) reads as a contradiction; an unknown cause reads as unknown, which is frozen. All data is SYNTHETIC.
 
@@ -14,7 +14,7 @@ import (
 
 func (w *frzWorld) setCause(t *testing.T, cause reconcile.FreezeCause) {
 	t.Helper()
-	fs := reconcile.FreezeSet{TenantID: recTenant, CorrelationID: frzCorr, Target: frzTarget, RulesetID: "fin.recon.rules@2", RuleID: "R9@2", Evidence: []string{"ev_A1"}, Cause: cause}
+	fs := reconcile.FreezeSet{TenantID: recTenant, CorrelationID: frzCorr, Target: frzTarget, RulesetID: "sim.recon.rules@2", RuleID: "R9@2", Evidence: []string{"ev_A1"}, Cause: cause}
 	if err := w.row.RecordFreezeSet(recCtx(t), fs); err != nil {
 		t.Fatal(err)
 	}
@@ -27,22 +27,22 @@ func TestTheCauseIsInThePayloadOfTheFreezeRow(t *testing.T) {
 		t.Errorf("cause %v; want CONTRADICTION written explicitly", got)
 	}
 	w2 := newFrzWorld(t)
-	w2.setCause(t, reconcile.CauseReversal)
+	w2.setCause(t, reconcile.CauseCompensation)
 	if got := payloadOf(t, w2.events(t)[0])["cause"]; got != "REVERSAL" {
 		t.Errorf("cause %v; want REVERSAL", got)
 	}
 }
 
-func TestAReversalFreezeIsNotLiftedByATrustEscalationOrResolution(t *testing.T) {
+func TestACompensationFreezeIsNotLiftedByATrustEscalationOrResolution(t *testing.T) {
 	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseReversal)
+	w.setCause(t, reconcile.CauseCompensation)
 	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 70))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, by := range []reconcile.ClearedBy{reconcile.ClearedByEscalation, reconcile.ClearedByResolution} {
 		if err := w.row.RecordFreezeCleared(recCtx(t), reconcile.FreezeLift{TenantID: recTenant, Target: frzTarget, By: by, DecisionID: esc.DecisionID}); !errors.Is(err, ErrClearingDecision) {
-			t.Errorf("%s: error %v; want ErrClearingDecision (a reversal freeze is never lifted automatically)", by, err)
+			t.Errorf("%s: error %v; want ErrClearingDecision (a compensation freeze is never lifted automatically)", by, err)
 		}
 	}
 	if got := w.state(t); got != reconcile.FreezeRecorded {
@@ -53,7 +53,7 @@ func TestAReversalFreezeIsNotLiftedByATrustEscalationOrResolution(t *testing.T) 
 func TestARowWithNoCauseReadsAsContradictionAndStillClearsByEscalation(t *testing.T) {
 	w := newFrzWorld(t)
 	if err := w.row.append(recCtx(t), recTenant, chain.Event{TenantID: recTenant, CorrelationID: frzCorr, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventSet, ObjectRef: frzTarget,
-		Payload: map[string]any{"target_ref": frzTarget, "ruleset_id": "fin.recon.rules@2", "rule_id": "R4@2", "evidence": []string{"ev_A1"}, "labels": []string{"x"}}}); err != nil {
+		Payload: map[string]any{"target_ref": frzTarget, "ruleset_id": "sim.recon.rules@2", "rule_id": "R4@2", "evidence": []string{"ev_A1"}, "labels": []string{"x"}}}); err != nil {
 		t.Fatal(err)
 	}
 	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 71))
@@ -76,10 +76,10 @@ func TestARowWithAnUnknownCauseReadsAsUnknownWhichIsFrozen(t *testing.T) {
 	}
 }
 
-// A802 and SR on 26d198bc (BD-05, AGENT-22): the clearing of a reversal freeze is written by `admin` through EL's route, never by Trust on the route's word. Trust refuses a lift by an
-// operator, whatever else it carries, for a reversal freeze and for a contradiction freeze, and writes nothing.
+// A802 and SR on 26d198bc (BD-05, AGENT-22): the clearing of a compensation freeze is written by `admin` through EL's route, never by Trust on the route's word. Trust refuses a lift by an
+// operator, whatever else it carries, for a compensation freeze and for a contradiction freeze, and writes nothing.
 func TestTrustRefusesAnOperatorLiftAndWritesNothing(t *testing.T) {
-	for name, cause := range map[string]reconcile.FreezeCause{"a reversal freeze": reconcile.CauseReversal, "a contradiction freeze": reconcile.CauseContradiction} {
+	for name, cause := range map[string]reconcile.FreezeCause{"a compensation freeze": reconcile.CauseCompensation, "a contradiction freeze": reconcile.CauseContradiction} {
 		w := newFrzWorld(t)
 		w.setCause(t, cause)
 		for lname, by := range map[string]reconcile.ClearedBy{"OPERATOR": "OPERATOR", "empty": "", "unknown": "ADMIN"} {

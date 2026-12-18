@@ -18,7 +18,7 @@ func TestTheMeterFunctionsRefuseAnyIsolationLevelButReadCommitted(t *testing.T) 
 	w := meterWithTwo(t)
 	for _, level := range []pgx.TxIsoLevel{pgx.RepeatableRead, pgx.Serializable} {
 		for _, call := range []struct{ name, sql string }{
-			{"exposure_reserve", `SELECT * FROM exposure_reserve('NGN', 10, 'dec_1')`},
+			{"exposure_reserve", `SELECT * FROM exposure_reserve('XTA', 10, 'dec_1')`},
 			{"exposure_release", `SELECT * FROM exposure_release('dec_2', 'WATCH_CLOSED')`},
 			{"exposure_record_late", `SELECT * FROM exposure_record_late('dec_2')`},
 		} {
@@ -52,25 +52,25 @@ func TestTheMeterFunctionsRefuseAnyIsolationLevelButReadCommitted(t *testing.T) 
 // tenant, a REJECT and an ESCALATE reserve nothing.
 func TestAReservationRestsOnTheTenantsOwnAllowDecision(t *testing.T) {
 	w := newCfWorld(t)
-	if err := w.envelope("ten_a", "NGN", 1000); err != nil {
+	if err := w.envelope("ten_a", "XTA", 1000); err != nil {
 		t.Fatal(err)
 	}
 	w.decide("ten_a", "dec_reject", "REJECT")
 	w.decide("ten_a", "dec_escalate", "ESCALATE")
 	w.allow("ten_b", "dec_theirs") // another tenant's ALLOW
 	for _, id := range []string{"dec_none", "dec_reject", "dec_escalate", "dec_theirs"} {
-		_, _, err := w.reserveRaw("ten_a", "NGN", 10, id)
+		_, _, err := w.reserveRaw("ten_a", "XTA", 10, id)
 		t.Run(id, func(t *testing.T) { wantSQLState(t, err, "23X07") })
 	}
 	if n := countRows(t, w.admin, "exposure_entry"); n != 0 {
 		t.Fatalf("%d entries after the refusals", n)
 	}
 	w.allow("ten_a", "dec_ok")
-	if used, _, err := w.reserveRaw("ten_a", "NGN", 10, "dec_ok"); err != nil || used != 10 {
+	if used, _, err := w.reserveRaw("ten_a", "XTA", 10, "dec_ok"); err != nil || used != 10 {
 		t.Fatalf("an ALLOW decision of the tenant: used %d, %v", used, err)
 	}
 	// a replay of a reservation that exists still answers the meter (INV-21); the decision is the one it was
-	if used, _, err := w.reserveRaw("ten_a", "NGN", 10, "dec_ok"); err != nil || used != 10 {
+	if used, _, err := w.reserveRaw("ten_a", "XTA", 10, "dec_ok"); err != nil || used != 10 {
 		t.Fatalf("a replay: used %d, %v", used, err)
 	}
 }
@@ -82,9 +82,9 @@ func TestADecisionIdIsAtMost128Characters(t *testing.T) {
 	ok := strings.Repeat("e", 128)
 	w.allow("ten_a", long)
 	w.allow("ten_a", ok)
-	_, _, err := w.reserveRaw("ten_a", "NGN", 1, long)
+	_, _, err := w.reserveRaw("ten_a", "XTA", 1, long)
 	wantSQLState(t, err, "23514")
-	if _, _, err := w.reserveRaw("ten_a", "NGN", 1, ok); err != nil {
+	if _, _, err := w.reserveRaw("ten_a", "XTA", 1, ok); err != nil {
 		t.Fatalf("128 characters: %v", err)
 	}
 	_, _, err = w.release(long, "WATCH_CLOSED")
@@ -199,29 +199,29 @@ func awaitErr(t *testing.T, ch <-chan error) error {
 // back, T1 decides on what it then reads, not on what it read before it waited. Removing a lock line, or moving the read before it, fails the test.
 func TestExposureReserveDecidesOnTheMeterAfterItHasTheLock(t *testing.T) {
 	w := newCfWorld(t)
-	if err := w.envelope("ten_a", "NGN", 1000); err != nil {
+	if err := w.envelope("ten_a", "XTA", 1000); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := w.reserveAs("ten_a", "NGN", 600, "dec_a"); err != nil {
+	if _, _, err := w.reserveAs("ten_a", "XTA", 600, "dec_a"); err != nil {
 		t.Fatal(err)
 	}
-	unlock := w.holdExposureLock(t, "ten_a", "NGN")
+	unlock := w.holdExposureLock(t, "ten_a", "XTA")
 	res := make(chan error, 1)
-	go func() { _, _, err := w.reserveAs("ten_a", "NGN", 500, "dec_b"); res <- err }()
+	go func() { _, _, err := w.reserveAs("ten_a", "XTA", 500, "dec_b"); res <- err }()
 	w.waitBlockedOnTheLock(t, "exposure_reserve")
-	if _, err := w.admin.Exec(ctx(t), `INSERT INTO exposure_entry (tenant_id, decision_id, unit, magnitude) VALUES ('ten_a', 'dec_c', 'NGN', 400)`); err != nil {
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO exposure_entry (tenant_id, decision_id, unit, magnitude) VALUES ('ten_a', 'dec_c', 'XTA', 400)`); err != nil {
 		t.Fatal(err)
 	}
 	unlock()
 	wantSQLState(t, awaitErr(t, res), "23X01")
-	if used, _, err := w.read("ten_a", "NGN"); err != nil || used != 1000 {
+	if used, _, err := w.read("ten_a", "XTA"); err != nil || used != 1000 {
 		t.Fatalf("used %d, %v; want 1000, the limit and not past it", used, err)
 	}
 }
 
 func TestExposureReleaseDecidesAfterItHasTheLock(t *testing.T) {
 	w := meterWithTwo(t)
-	unlock := w.holdExposureLock(t, "ten_a", "NGN")
+	unlock := w.holdExposureLock(t, "ten_a", "XTA")
 	res := make(chan error, 1)
 	go func() { _, _, err := w.release("dec_1", "WATCH_CLOSED"); res <- err }()
 	w.waitBlockedOnTheLock(t, "exposure_release")
@@ -237,7 +237,7 @@ func TestExposureReleaseDecidesAfterItHasTheLock(t *testing.T) {
 
 func TestExposureRecordLateDecidesAfterItHasTheLock(t *testing.T) {
 	w := meterWithTwo(t)
-	unlock := w.holdExposureLock(t, "ten_a", "NGN")
+	unlock := w.holdExposureLock(t, "ten_a", "XTA")
 	res := make(chan error, 1)
 	go func() { _, _, err := w.lateSuccess("dec_1"); res <- err }()
 	w.waitBlockedOnTheLock(t, "exposure_record_late")

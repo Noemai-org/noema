@@ -34,7 +34,7 @@ func kinds() factsource.Kinds {
 }
 
 func movement() factsource.Movement {
-	return factsource.Movement{AccountRef: "acc_NG0012345678904321", AmountMinor: 2000000, Currency: "XTA", OccurredAt: time.Date(2026, 11, 12, 9, 42, 0, 0, time.UTC), Direction: "DEBIT", Status: contracts.EnumsV1FactStatusKNOWN}
+	return factsource.Movement{AccountRef: "acc_NG0012345678904321", AmountMinor: 2000000, Currency: "XTA", OccurredAt: time.Date(2026, 11, 12, 9, 42, 0, 0, time.UTC), Direction: "OUTGOING", Status: contracts.EnumsV1FactStatusKNOWN}
 }
 
 func byKind(fs []contracts.ExplanationFactsV3FactsItem) map[string]contracts.ExplanationFactsV3FactsItem {
@@ -48,7 +48,7 @@ func byKind(fs []contracts.ExplanationFactsV3FactsItem) map[string]contracts.Exp
 // The three movement values, as the slot inventory words them: the amount grouped in major units (money is integer minor units), the account's last four digits and the time in local
 // words. No recipient kind exists (A711, A676).
 func TestTheMovementFactsAreMaskedAndInTheInventorysWords(t *testing.T) {
-	facts, unknowns := factsource.MovementFacts(cfg, movement(), asOf, "ledger")
+	facts, unknowns := factsource.MovementFacts(cfg, movement(), asOf, "source")
 	if len(unknowns) != 0 {
 		t.Fatalf("unknowns %+v", unknowns)
 	}
@@ -58,7 +58,7 @@ func TestTheMovementFactsAreMaskedAndInTheInventorysWords(t *testing.T) {
 		if m[k].ValueMasked != v {
 			t.Errorf("%s = %q, want %q", k, m[k].ValueMasked, v)
 		}
-		if m[k].FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN || m[k].SourceLabel != "ledger" || m[k].FactId == "" || len(m[k].FactId) > 64 {
+		if m[k].FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN || m[k].SourceLabel != "source" || m[k].FactId == "" || len(m[k].FactId) > 64 {
 			t.Errorf("%s: %+v", k, m[k])
 		}
 	}
@@ -78,7 +78,7 @@ func TestTheAmountIsFormattedFromIntegerMinorUnits(t *testing.T) {
 	for minor, want := range cases {
 		p := movement()
 		p.AmountMinor = minor
-		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		if got := byKind(facts)["item.amount"].ValueMasked; got != want || len(unknowns) != 0 {
 			t.Errorf("%d: %q, %+v; want %q", minor, got, unknowns, want)
 		}
@@ -89,7 +89,7 @@ func TestTheAmountIsFormattedFromIntegerMinorUnits(t *testing.T) {
 	for minor, want := range map[int64]string{123450: "XTA 1,234.50", 123456789: "XTA 1,234,567.89", 100050: "XTA 1,000.50"} {
 		p := movement()
 		p.AmountMinor = minor
-		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		if got := byKind(facts)["item.amount"].ValueMasked; got != want || len(unknowns) != 0 {
 			t.Errorf("%d: %q, %+v; want %q", minor, got, unknowns, want)
 		}
@@ -97,7 +97,7 @@ func TestTheAmountIsFormattedFromIntegerMinorUnits(t *testing.T) {
 	for _, minor := range []int64{100000000050} { // 1,000,000,000.50: ten integer digits with decimals, over the money rule's nine
 		p := movement()
 		p.AmountMinor = minor
-		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		if _, has := byKind(facts)["item.amount"]; has || !hasUnknown(unknowns, "item.amount") {
 			t.Errorf("%d: facts %+v unknowns %+v; want an unknown and no amount", minor, facts, unknowns)
 		}
@@ -109,7 +109,7 @@ func TestTheAmountIsFormattedFromIntegerMinorUnits(t *testing.T) {
 	} {
 		p := movement()
 		mut(&p)
-		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		if _, has := byKind(facts)["item.amount"]; has || !hasUnknown(unknowns, "item.amount") {
 			t.Errorf("%s: facts %+v unknowns %+v; want an unknown and no amount", name, facts, unknowns)
 		}
@@ -137,7 +137,7 @@ func TestAMissingFieldIsAnUnknownForThatKindOnly(t *testing.T) {
 	} {
 		p := movement()
 		tc.mut(&p)
-		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		m := byKind(facts)
 		if _, has := m[tc.kind]; has || !hasUnknown(unknowns, tc.kind) {
 			t.Errorf("%s: want an unknown for %s and no fact; got %+v / %+v", name, tc.kind, facts, unknowns)
@@ -153,7 +153,7 @@ func TestOnlyAKnownRowBecomesAFact(t *testing.T) {
 	for _, st := range []contracts.EnumsV1FactStatus{contracts.EnumsV1FactStatusINFERRED, contracts.EnumsV1FactStatusSTALE, contracts.EnumsV1FactStatusCONTRADICTORY, contracts.EnumsV1FactStatusUNKNOWN, ""} {
 		p := movement()
 		p.Status = st
-		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		if len(facts) != 0 || len(unknowns) != 3 {
 			t.Errorf("status %q: %d facts, %d unknowns; want 0 and 3", st, len(facts), len(unknowns))
 		}
@@ -164,7 +164,7 @@ func TestOnlyAKnownRowBecomesAFact(t *testing.T) {
 func TestTheTimeUsesTheConfiguredZoneAndNeverADefault(t *testing.T) {
 	c := cfg
 	c.Zone = nil
-	facts, unknowns := factsource.MovementFacts(c, movement(), asOf, "ledger")
+	facts, unknowns := factsource.MovementFacts(c, movement(), asOf, "source")
 	if _, has := byKind(facts)["item.time"]; has || !hasUnknown(unknowns, "item.time") {
 		t.Errorf("no zone: %+v / %+v", facts, unknowns)
 	}
@@ -211,18 +211,18 @@ func TestACaseReferenceNeverShowsMoreThanFourDigits(t *testing.T) {
 	}
 }
 
-// Codex P2 on #650: the source label goes into the customer-facing `source_label`, so it is held to the same safe-output rules as a value: non-empty, short, plain characters, and
+// Codex P2 on #650: the source label goes into the end-user-facing `source_label`, so it is held to the same safe-output rules as a value: non-empty, short, plain characters, and
 // unchanged by the one digit definition. An unsafe label makes every fact of that call an unknown (LABEL_NOT_SAFE); nothing is built with it.
 func TestAnUnsafeSourceLabelBuildsNothing(t *testing.T) {
 	for name, label := range map[string]string{
 		"account data":      "Account 1234567890",
 		"empty":             "",
 		"too long":          strings.Repeat("a", 65),
-		"a newline":         "ledger\nCMP-1",
-		"a control mark":    "ledger\x00",
-		"leading digit":     "1ledger",
-		"a digit run split": "ledger 1234-5678",
-		"arabic-indic":      "ledger ٠١٢٣٤٥٦",
+		"a newline":         "source\nCMP-1",
+		"a control mark":    "source\x00",
+		"leading digit":     "1source",
+		"a digit run split": "source 1234-5678",
+		"arabic-indic":      "source ٠١٢٣٤٥٦",
 	} {
 		facts, unknowns := factsource.MovementFacts(cfg, movement(), asOf, label)
 		if len(facts) != 0 || len(unknowns) != 3 {
@@ -238,7 +238,7 @@ func TestAnUnsafeSourceLabelBuildsNothing(t *testing.T) {
 			t.Errorf("%s (case): %d facts and %d unknowns, want 0 and 3", name, len(cf), len(cu))
 		}
 	}
-	for _, label := range []string{"ledger", "case system", "SYNTHETIC ledger", "case-system.v2", strings.Repeat("a", 64)} {
+	for _, label := range []string{"source", "case system", "SYNTHETIC source", "case-system.v2", strings.Repeat("a", 64)} {
 		if facts, _ := factsource.MovementFacts(cfg, movement(), asOf, label); len(facts) != 3 || facts[0].SourceLabel != label {
 			t.Errorf("%q: %d facts", label, len(facts))
 		}
@@ -251,7 +251,7 @@ func TestTheAccountEndingIsTheLastFourDigitsOfTheNumber(t *testing.T) {
 	for ref, want := range map[string]string{"acc_NG0012345678904321": "ending 4321", "4321": "ending 4321", "acc-9990": "ending 9990"} {
 		p := movement()
 		p.AccountRef = ref
-		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		if want != "" {
 			if got := byKind(facts)["account"].ValueMasked; got != want {
 				t.Errorf("%q: %q, want %q", ref, got, want)
@@ -265,7 +265,7 @@ func TestTheAccountEndingIsTheLastFourDigitsOfTheNumber(t *testing.T) {
 	for _, ref := range []string{"acc_01J9X7K2M4Q8", "acc_12 34 56 78", "acc_NG00123456789043X21", "abcd", "acc_4321x", "acc_٠١٢٣٤٥٦٧"} {
 		p := movement()
 		p.AccountRef = ref
-		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		if _, has := byKind(facts)["account"]; has || !hasUnknown(unknowns, "account") {
 			t.Errorf("%q gave an account fact %+v / %+v; want an unknown", ref, facts, unknowns)
 		}
@@ -276,7 +276,7 @@ func TestTheAccountEndingIsTheLastFourDigitsOfTheNumber(t *testing.T) {
 func TestATimeFromAnotherYearTellsTheYear(t *testing.T) {
 	p := movement()
 	p.OccurredAt = time.Date(2025, 11, 12, 9, 42, 0, 0, time.UTC)
-	facts, _ := factsource.MovementFacts(cfg, p, asOf, "ledger")
+	facts, _ := factsource.MovementFacts(cfg, p, asOf, "source")
 	if got := byKind(facts)["item.time"].ValueMasked; got != "10:42 on 12 Nov 2025" {
 		t.Errorf("%q", got)
 	}
@@ -292,7 +292,7 @@ func TestATimeFromAnotherYearTellsTheYear(t *testing.T) {
 }
 
 func TestAZeroAsOfBuildsNothing(t *testing.T) {
-	facts, unknowns := factsource.MovementFacts(cfg, movement(), time.Time{}, "ledger")
+	facts, unknowns := factsource.MovementFacts(cfg, movement(), time.Time{}, "source")
 	cf, cu := factsource.Case(cfg, factsource.CaseRow{ExternalAck: "CMP-1", OwnerQueue: "MOVEMENTS_OPERATIONS", Status: contracts.EnumsV1FactStatusKNOWN}, time.Time{}, "case system")
 	if len(facts) != 0 || len(unknowns) != 3 || len(cf) != 0 || len(cu) != 3 {
 		t.Fatalf("%d/%d and %d/%d", len(facts), len(unknowns), len(cf), len(cu))
@@ -306,7 +306,7 @@ func TestAZeroAsOfBuildsNothing(t *testing.T) {
 
 // C1's notes on #650: the as-of time of a fact is the caller's, an unknown item is never KNOWN, and the 200-character bound holds (pack data, the team name, is the longest value).
 func TestAsOfStatusAndBoundOfTheItems(t *testing.T) {
-	facts, _ := factsource.MovementFacts(cfg, movement(), asOf, "ledger")
+	facts, _ := factsource.MovementFacts(cfg, movement(), asOf, "source")
 	for _, f := range facts {
 		if string(f.AsOf) != "2026-11-12T09:50:00Z" {
 			t.Errorf("%s: as_of %q", f.Kind, f.AsOf)
@@ -316,7 +316,7 @@ func TestAsOfStatusAndBoundOfTheItems(t *testing.T) {
 		p := movement()
 		p.Status = st
 		p.AccountRef = ""
-		_, unknowns := factsource.MovementFacts(cfg, p, asOf, "ledger")
+		_, unknowns := factsource.MovementFacts(cfg, p, asOf, "source")
 		for _, u := range unknowns {
 			if u.Status == contracts.EnumsV1FactStatusKNOWN || u.FactId == "" {
 				t.Errorf("status %s: unknown item %+v is KNOWN or has no id", st, u)

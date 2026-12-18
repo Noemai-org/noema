@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,7 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
-const pack = `{"candidate_features":[
+const pack = `{"units":[{"code":"@UNIT","minor_exponent":2,"display_patterns":["{major}.{minor} @UNIT"]}],"candidate_features":[
  {"key":"f_size","value_type":"INTEGER","filter":"RANGE","source_role":"QUANTITY_MINOR"},
  {"key":"f_unit","value_type":"STRING","filter":"EQUALS","values":["@UNIT"],"source_role":"UNIT"},
  {"key":"f_when","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},
@@ -25,21 +24,10 @@ const pack = `{"candidate_features":[
  {"key":"f_nth","value_type":"STRING","source_role":"PARTY_ORDINAL"}],
  "understanding":{"ranking":{"features":[{"id":"near","kind":"alias","field":"f_who"}]}}}`
 
-// currency is the first code of the contract's currency enum, read from the schema so that no code is written here.
+// currency is a synthetic code of the pack's own `units[]`: the table takes the unit set from the pack, so the code is written in the test's pack and in no schema.
 func currency(t *testing.T) string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "schemas", "money.v1.json"))
-	var doc struct {
-		Defs struct {
-			CurrencyCode struct {
-				Enum []string `json:"enum"`
-			}
-		} `json:"$defs"`
-	}
-	if err != nil || json.Unmarshal(raw, &doc) != nil || len(doc.Defs.CurrencyCode.Enum) == 0 {
-		t.Fatalf("the contract's currency enum cannot be read: %v", err)
-	}
-	return doc.Defs.CurrencyCode.Enum[0]
+	return "UAA"
 }
 
 func table(t *testing.T) candidatefields.Table {
@@ -85,6 +73,10 @@ func TestATableThatCannotBeFilledSafelyIsRefused(t *testing.T) {
 		"a key twice":                `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"w","value_type":"STRING"}]}`,
 		"a quantity not whole":       `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"q","value_type":"STRING","source_role":"QUANTITY_MINOR"}]}`,
 		"a direction with no values": `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"d","value_type":"STRING","source_role":"DIRECTION"}]}`,
+		"a quantity and no units":    `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"q","value_type":"INTEGER","source_role":"QUANTITY_MINOR"}]}`,
+		"a unit field and no units":  `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"u","value_type":"STRING","source_role":"UNIT"}]}`,
+		"a unit twice":               `{"units":[{"code":"UAA"},{"code":"UAA"}],"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"}]}`,
+		"a unit that is no code":     `{"units":[{"code":"uaa"}],"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"}]}`,
 		"a name matched on a field that is no party name": `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"}],"understanding":{"ranking":{"features":[{"id":"n","kind":"alias","field":"w"}]}}}`,
 	} {
 		if _, err := candidatefields.Parse([]byte(doc)); !errors.Is(err, candidatefields.ErrTable) {
@@ -102,14 +94,18 @@ func TestACandidateIsHeldToTheTable(t *testing.T) {
 		c.Attributes[i].Value = contracts.CandidatesResponseV3AttributeValue(v)
 	}
 	for name, edit := range map[string]func(*contracts.CandidatesResponseV3Candidate){
-		"a field missing":               func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes = c.Attributes[1:] },
-		"a field twice":                 func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes = append(c.Attributes, c.Attributes[0]) },
-		"a field the pack has not":      func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].Key = "f_other" },
-		"the party's name (A676)":       func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].Key = "f_who" },
-		"a negative quantity":           func(c *contracts.CandidatesResponseV3Candidate) { set(c, 0, "-1") },
-		"a quantity past the contract":  func(c *contracts.CandidatesResponseV3Candidate) { set(c, 0, "9007199254740992") },
-		"a quantity with no unit":       func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[0].Unit = nil },
-		"a unit the contract has not":   func(c *contracts.CandidatesResponseV3Candidate) { set(c, 1, `"ZZZ"`) },
+		"a field missing":              func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes = c.Attributes[1:] },
+		"a field twice":                func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes = append(c.Attributes, c.Attributes[0]) },
+		"a field the pack has not":     func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].Key = "f_other" },
+		"the party's name (A676)":      func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].Key = "f_who" },
+		"a negative quantity":          func(c *contracts.CandidatesResponseV3Candidate) { set(c, 0, "-1") },
+		"a quantity past the contract": func(c *contracts.CandidatesResponseV3Candidate) { set(c, 0, "9007199254740992") },
+		"a quantity with no unit":      func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[0].Unit = nil },
+		"a unit the pack has not":      func(c *contracts.CandidatesResponseV3Candidate) { set(c, 1, `"ZZZ"`) },
+		"a quantity in a unit the pack has not": func(c *contracts.CandidatesResponseV3Candidate) {
+			other := contracts.CandidatesResponseV3AttributeUnit("ZZZ")
+			c.Attributes[0].Unit = &other
+		},
 		"a suffix that is no suffix":    func(c *contracts.CandidatesResponseV3Candidate) { set(c, 2, `"0123456789"`) },
 		"an ordinal that is a name":     func(c *contracts.CandidatesResponseV3Candidate) { set(c, 3, `"A. Synthetic"`) },
 		"the wrong value type":          func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].ValueType = "BOOLEAN" },
@@ -132,5 +128,32 @@ func TestACandidateIsHeldToTheTable(t *testing.T) {
 	}
 	if (candidatefields.Table{}).Check(good(t)) {
 		t.Error("the zero table accepted a candidate")
+	}
+}
+
+func TestThePacksUnitsAreTheTablesAndNothingElseIsAUnit(t *testing.T) {
+	tb := table(t)
+	if got := tb.Units(); len(got) != 1 || got[0] != currency(t) {
+		t.Fatalf("Units() = %v, want the pack's one unit", got)
+	}
+	for code, want := range map[string]bool{currency(t): true, "ZZZ": false, "": false, "uaa": false, currency(t) + "\n": false} {
+		if tb.HasUnit(code) != want {
+			t.Errorf("HasUnit(%q) = %v, want %v", code, !want, want)
+		}
+	}
+	if (candidatefields.Table{}).HasUnit(currency(t)) {
+		t.Error("the zero table has a unit")
+	}
+}
+
+func TestATableReadsNoGeneratedMoneyType(t *testing.T) {
+	raw, err := os.ReadFile("table.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, word := range []string{"MoneyV1", "money.v1"} {
+		if strings.Contains(string(raw), word) {
+			t.Errorf("table.go names %q: the units are the pack's", word)
+		}
 	}
 }
