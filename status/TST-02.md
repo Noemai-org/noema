@@ -54,3 +54,11 @@ TST-02's suite, selection rule, make target and a hand-dispatched workflow are o
 - Change request: the Steward carries it (plan change).
 - Duration first: `bench-suites` `smoke-30` was dispatched on main at 17:19 UTC (run 50348063036). Its duration decides whether the per-PR job fits the under-10-minute done_when. The compose-stack part alone cost 100 s image build + 19 s start in `bench-g1-stack`, the G1 suite 256 s.
 - Not built yet: the per-PR job (it is a `.github/workflows/` change, Tier 1, and needs the card or the change request to list that path before I touch it).
+
+### Duration measurement result (run 50348063036, main `ae9161e2a`)
+
+`bench-suites` `smoke-30` cannot measure the smoke duration. It ran 2 min 4 s (17:32:10 to 17:34:14 UTC, after 12 min queued), built the compose profile, then exited 3 "not run, no access": no fixture loader (no Tushe, no `--standin-url`), no session token directory (`/nonexistent-token-dir`), no mock-case log, no proxy request source. All 30 cases not run, nothing faked; the job failed on purpose.
+
+So the per-PR smoke cannot reuse `bench-smoke-30` as dispatched. It needs the wiring `bench-g1-stack` already has (stand-in, tokens, proxy and mock-case sources). Known timings of that wiring: image build 100 s, stack start 19 s, G1 suite 256 s (12 min 19 s whole workflow). The 15 runnable smoke cases are fewer than the G1 case set, so the per-PR job should fit under 10 minutes, but this is an estimate, not a measurement. The measurement is the first run of the real per-PR job.
+
+Next step (needs the card or change request to list `.github/workflows/`, Tier 1): add a smoke job modelled on `bench-g1-stack`, run it once on a branch, record the duration here.
