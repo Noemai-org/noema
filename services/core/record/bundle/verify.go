@@ -23,23 +23,29 @@ var (
 
 // Verify checks a bundle against a published key set, offline: no database, no network, no key of ours. The order is the nightly job's: the chain (every
 // hash, column and stored payload, from genesis), then every event's signature, then the head. The first finding is returned as a *Error, and nothing
-// after it is checked. A clean result says the anchors were not checked (REC-07 adds that check, A830).
+// after it is checked. A clean result says the anchors were not checked: VerifyAnchored makes that check (REC-07, A830).
 //
 // The keys come only from keysJSON. The bundle cannot carry its own: a member the format does not define is refused (REQ-AUD-007).
 func Verify(bundleJSON, keysJSON []byte) (Result, error) {
+	res, _, err := verifyChain(bundleJSON, keysJSON)
+	return res, err
+}
+
+// verifyChain is Verify, and also returns the chain's rows for the anchor check.
+func verifyChain(bundleJSON, keysJSON []byte) (Result, []chain.Row, error) {
 	keys, err := parseKeys(keysJSON)
 	if err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 	var b Bundle
 	if err := decodeStrict(bundleJSON, &b); err != nil {
-		return Result{}, &Error{Kind: KindFormat, Detail: "the bundle is not a " + Format + " document"}
+		return Result{}, nil, &Error{Kind: KindFormat, Detail: "the bundle is not a " + Format + " document"}
 	}
 	if b.Format != Format {
-		return Result{}, &Error{Kind: KindFormat, Detail: "the bundle format is not " + Format}
+		return Result{}, nil, &Error{Kind: KindFormat, Detail: "the bundle format is not " + Format}
 	}
 	if !chain.ValidTenantID(b.TenantID) {
-		return Result{}, &Error{Kind: KindFormat, Detail: "the tenant id is not of the tenant id shape"}
+		return Result{}, nil, &Error{Kind: KindFormat, Detail: "the tenant id is not of the tenant id shape"}
 	}
 
 	rows := make([]chain.Row, len(b.Events))
@@ -50,15 +56,15 @@ func Verify(bundleJSON, keysJSON []byte) (Result, error) {
 	checked, err := chain.VerifyRows(b.TenantID, rows)
 	var be *chain.BreakError
 	if errors.As(err, &be) {
-		return Result{}, &Error{Kind: be.Kind, Seq: be.Seq, Detail: be.Detail}
+		return Result{}, nil, &Error{Kind: be.Kind, Seq: be.Seq, Detail: be.Detail}
 	}
 	if err != nil {
-		return Result{}, err
+		return Result{}, nil, err
 	}
 
 	for _, e := range b.Events {
 		if f := checkSignature(e, keys); f != nil {
-			return Result{}, f
+			return Result{}, nil, f
 		}
 	}
 
@@ -67,9 +73,9 @@ func Verify(bundleJSON, keysJSON []byte) (Result, error) {
 		head = b.Events[checked-1].Hash
 	}
 	if b.Head.Seq != checked || b.Head.Hash != head {
-		return Result{}, &Error{Kind: KindHead, Seq: b.Head.Seq, Detail: "the head is not the newest event of the bundle"}
+		return Result{}, nil, &Error{Kind: KindHead, Seq: b.Head.Seq, Detail: "the head is not the newest event of the bundle"}
 	}
-	return Result{TenantID: b.TenantID, Events: checked, HeadHash: head, Anchors: AnchorsNotChecked}, nil
+	return Result{TenantID: b.TenantID, Events: checked, HeadHash: head, Anchors: AnchorsNotChecked}, rows, nil
 }
 
 // checkSignature is checkSignatures of record/verify, over one event and the published keys: the signed bytes are the RFC 8785 form of the stored body, the

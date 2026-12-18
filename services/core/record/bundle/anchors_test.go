@@ -8,12 +8,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/record/anchor"
 	"github.com/Noemai-org/noema/services/core/record/bundle"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 const zeroHash = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
@@ -36,6 +39,9 @@ func (f *fixture) docFor(t *testing.T, seq int64, mutate func(*anchor.Document))
 }
 
 func (f *fixture) anchorSet(anchors ...bundle.StoredAnchor) bundle.AnchorSet {
+	if anchors == nil {
+		anchors = []bundle.StoredAnchor{} // an empty set is [], as ExportAnchors writes it; null is a different (refused) document
+	}
 	return bundle.AnchorSet{Format: bundle.AnchorsFormat, TenantID: tenant, Anchors: anchors}
 }
 
@@ -303,3 +309,67 @@ func TestExportAnchorsRefusesBadInput(t *testing.T) {
 		t.Error("a nil reader was accepted")
 	}
 }
+
+// The try-to-break cases of the anchor check (REQ-AUD-007): an empty chain against an anchor, a replayed anchor listed twice, a long listing, an anchor of
+// the first event, and the same inputs read by many goroutines at once.
+func TestAnchorCheckBoundaries(t *testing.T) {
+	t.Run("an empty chain against an anchor of a longer one is truncated", func(t *testing.T) {
+		longer := build(t, 3)
+		a := longer.docFor(t, 3, nil)
+		f := build(t, 0)
+		f.b.Head = bundle.Head{Seq: 0, Hash: chainGenesis()}
+		_, err := f.verifyAnchored(t, f.anchorSet(a))
+		want(t, err, bundle.KindAnchorTrunc, 3)
+	})
+	t.Run("an anchor listed twice is read twice and still matches", func(t *testing.T) {
+		f := build(t, 2)
+		a := f.docFor(t, 2, nil)
+		res, err := f.verifyAnchored(t, f.anchorSet(a, a))
+		if err != nil || res.AnchorCount != 2 {
+			t.Fatalf("result = %+v, %v; want CHECKED over 2 reads", res, err)
+		}
+	})
+	t.Run("an anchor of the first event matches", func(t *testing.T) {
+		f := build(t, 3)
+		if res, err := f.verifyAnchored(t, f.anchorSet(f.docFor(t, 1, nil))); err != nil || res.Anchors != bundle.AnchorsChecked {
+			t.Fatalf("result = %+v, %v", res, err)
+		}
+	})
+	t.Run("many anchors are all read", func(t *testing.T) {
+		f := build(t, 3)
+		var all []bundle.StoredAnchor
+		for i := 0; i < 500; i++ {
+			a := f.docFor(t, 3, func(d *anchor.Document) { d.Kind = anchor.KindRunBoundary; d.RunID = fmt.Sprintf("run-%04d", i) })
+			a.VersionID = fmt.Sprintf("v%04d", i)
+			all = append(all, a)
+		}
+		if res, err := f.verifyAnchored(t, f.anchorSet(all...)); err != nil || res.AnchorCount != 500 {
+			t.Fatalf("result = %+v, %v; want 500 anchors read", res, err)
+		}
+	})
+	t.Run("a version ID that is not the one listed is not read", func(t *testing.T) {
+		f := build(t, 2)
+		a := f.docFor(t, 2, func(d *anchor.Document) { d.HeadHash = zeroHash })
+		good := f.docFor(t, 2, nil)
+		good.VersionID = "v-other"
+		_, err := f.verifyAnchored(t, f.anchorSet(a, good))
+		want(t, err, bundle.KindAnchorMismatch, 2)
+	})
+	t.Run("concurrent reads agree", func(t *testing.T) {
+		f := build(t, 4)
+		set := f.anchorSet(f.docFor(t, 2, nil), f.docFor(t, 4, nil))
+		var wg sync.WaitGroup
+		for i := 0; i < 16; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if res, err := f.verifyAnchored(t, set); err != nil || res.AnchorCount != 2 {
+					t.Errorf("result = %+v, %v", res, err)
+				}
+			}()
+		}
+		wg.Wait()
+	})
+}
+
+func chainGenesis() string { return chain.GenesisHash(tenant) }
