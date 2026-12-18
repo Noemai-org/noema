@@ -587,6 +587,8 @@ func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace
 	if ctx.Err() != nil {
 		return failed()
 	}
+	// A1471: the basis the builder attaches can be complete although the decision built none (the governed gate's REJECT, reached at T11 after the evidence was sealed and the policy read). The
+	// Record port names a turn only on a decision whose basis stays incomplete, so such a REJECT is recorded with no turn, as the ESCALATE of the same gate is.
 	d, err := e.withBasis(d)
 	if err != nil {
 		return failed()
@@ -596,8 +598,12 @@ func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace
 		return failed()
 	}
 	a := e.intent
-	rec, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
-		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, TurnID: e.req.TurnID})
+	req := RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest}
+	if !d.HasCompleteBasis() {
+		req.TurnID = e.req.TurnID
+	}
+	rec, err := e.record(ctx, req)
 	if err != nil || !decisionIDRe.MatchString(rec.DecisionID) || len(rec.GrantIDs) != 0 || rec.ConfirmationRequestID != "" {
 		return failed()
 	}

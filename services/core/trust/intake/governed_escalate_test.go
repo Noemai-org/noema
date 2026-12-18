@@ -21,20 +21,7 @@ func governedEscalated(t *testing.T, g Governed, f *f13) Result {
 	ev.classification = "REJECTED_CONFIRMED"
 	f.authorized = []string{capCase}
 	steps := ev.lateSteps()
-	steps[decide.T11Policy-1] = func(ctx context.Context) decide.StepResult {
-		r, err := ev.resolved()
-		if err != nil {
-			return decide.FailStep(err)
-		}
-		d, stop, err := ev.governedGate(ctx, r)
-		if err != nil {
-			return decide.FailStep(err)
-		}
-		if stop {
-			return decide.Stop(d)
-		}
-		return decide.Continue()
-	}
+	steps[decide.T11Policy-1] = governedStep(ev)
 	return ev.run(tctx(t), steps)
 }
 
@@ -75,5 +62,23 @@ func TestAnEscalateThatIsNotTheGovernedGatesIsNotMarkedGoverned(t *testing.T) {
 	_, res := escalatedAtT12(t, f)
 	if res.Decision.Outcome() != decide.Escalate || res.Governed {
 		t.Fatalf("%s governed %t, want an ESCALATE that is not marked governed", res.Decision.Outcome(), res.Governed)
+	}
+}
+
+// governedStep is T11's governed gate as a step: the gate's refusal or handoff stops the evaluation, anything else goes on.
+func governedStep(ev *evaluation) func(context.Context) decide.StepResult {
+	return func(ctx context.Context) decide.StepResult {
+		r, err := ev.resolved()
+		if err != nil {
+			return decide.FailStep(err)
+		}
+		d, stop, err := ev.governedGate(ctx, r)
+		if err != nil {
+			return decide.FailStep(err)
+		}
+		if stop {
+			return decide.Stop(d)
+		}
+		return decide.Continue()
 	}
 }
