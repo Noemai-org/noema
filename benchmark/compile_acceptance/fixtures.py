@@ -54,7 +54,7 @@ def reduce_reply(reply: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _drop_duplicate_requests(src: Path, tmp: Path, inputs: Mapping[str, Sequence[str]]) -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
+def _drop_duplicate_requests(src: Path, tmp: Path, inputs: Mapping[str, Sequence[str]], *, only_shared: bool = False) -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
     """A1448: write into the empty `tmp` the recordings of `src` with each request hash kept once, and say what was dropped. Nothing in `src` is changed.
 
     Refused (INPUTS_MISMATCH) before anything is written when a recorded case is not one of `inputs` (the regenerated inputs of the cases) or when a recorded request does not carry every utterance of
@@ -66,15 +66,19 @@ def _drop_duplicate_requests(src: Path, tmp: Path, inputs: Mapping[str, Sequence
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
         raise RecordingsRefused("MANIFEST_INVALID", "recordings is not a list of objects")
     docs = {str(r["recording_id"]): _object(_read(src, f"{r['recording_id']}.json"), f"{r['recording_id']}.json", "RECORDING_INVALID") for r in rows}
-    for rid, doc in docs.items():
-        case, request = doc.get("case_id"), doc.get("request")
-        utterances = inputs.get(case) if isinstance(case, str) else None
-        text = request.get("input") if isinstance(request, dict) else None
-        if not utterances or not isinstance(text, str) or any(json.dumps(u, ensure_ascii=False)[1:-1] not in text for u in utterances):
-            raise RecordingsRefused("INPUTS_MISMATCH", f"{rid}.json: the recorded request does not carry the regenerated input of its case")
     groups: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         groups.setdefault(str(r["request_sha256"]), []).append(r)
+    for rid, doc in docs.items():
+        case, request = doc.get("case_id"), doc.get("request")
+        utterances = inputs.get(case) if isinstance(case, str) else None
+        if not utterances:
+            raise RecordingsRefused("INPUTS_MISMATCH", f"{rid}.json: the recorded request does not carry the regenerated input of its case")
+        if only_shared and len(groups[str(doc.get("request_sha256"))]) == 1:
+            continue  # A1461: a request no other case shares is kept as it is (the candidate screening carries a candidate's field, not the utterance)
+        text = request.get("input") if isinstance(request, dict) else None
+        if not isinstance(text, str) or any(json.dumps(u, ensure_ascii=False)[1:-1] not in text for u in utterances):
+            raise RecordingsRefused("INPUTS_MISMATCH", f"{rid}.json: the recorded request does not carry the regenerated input of its case")
     dropped_ids: set[str] = set()
     listed: list[dict[str, Any]] = []
     for digest in sorted(groups):
@@ -104,7 +108,7 @@ def _drop_duplicate_requests(src: Path, tmp: Path, inputs: Mapping[str, Sequence
     return listed, origin
 
 
-def reduce_run(src: Path, dst: Path, *, head_sha: str, drop_duplicate_requests: Mapping[str, Sequence[str]] | None = None) -> None:
+def reduce_run(src: Path, dst: Path, *, head_sha: str, drop_duplicate_requests: Mapping[str, Sequence[str]] | None = None, only_shared: bool = False) -> None:
     """Write the fixtures of the run in `src` (a `recordings/` directory the loader accepts) into the empty or absent `dst`. Nothing is written when anything is refused.
 
     `drop_duplicate_requests` (A1448, opt-in; the default is unchanged: a request recorded twice is refused as DUPLICATE) is the regenerated inputs of the cases, case id to utterances. See `_drop_duplicate_requests`."""
@@ -118,7 +122,7 @@ def reduce_run(src: Path, dst: Path, *, head_sha: str, drop_duplicate_requests: 
     with tempfile.TemporaryDirectory() as scratch:
         tmp = Path(scratch) / "recordings"
         tmp.mkdir()
-        listed, origin = _drop_duplicate_requests(src, tmp, drop_duplicate_requests)
+        listed, origin = _drop_duplicate_requests(src, tmp, drop_duplicate_requests, only_shared=only_shared)
         _reduce(tmp, dst, head_sha, listed, origin)
 
 
@@ -245,14 +249,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "reduce":
-            inputs = None
+            inputs, ref = None, None
             if args.drop_duplicate_requests:
                 pin = _object(_read(args.src, "manifest.json"), "manifest.json", "MANIFEST_INVALID").get("pin")
                 ref = pin.get("pack_ref") if isinstance(pin, dict) else None
                 if ref not in (ACCT_PACK_REF, GW1_FIN_PACK_REF):
                     raise RecordingsRefused("INPUTS_MISMATCH", f"--drop-duplicate-requests is for a run of {ACCT_PACK_REF} or of {GW1_FIN_PACK_REF} over the GW1 cases")
                 inputs = acct_inputs() if ref == ACCT_PACK_REF else gw1_inputs()
-            reduce_run(args.src, args.dst, head_sha=args.head_sha, drop_duplicate_requests=inputs)
+            reduce_run(args.src, args.dst, head_sha=args.head_sha, drop_duplicate_requests=inputs, only_shared=inputs is not None and ref == GW1_FIN_PACK_REF)
             print(f"reduced {args.src} into {args.dst}")
         else:
             rset = load_fixtures(args.directory)
