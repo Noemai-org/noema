@@ -168,6 +168,35 @@ class DropDuplicateRequestsOfTheFinRun(unittest.TestCase):
         self.assertEqual({"BEN-AUTH-0952"}, {g["kept_case_id"] for g in dropped})
         self.assertEqual(3, len(load_fixtures(dst).recordings))
 
+    def test_a_request_the_utterance_is_not_part_of_is_kept_where_no_case_shares_it(self) -> None:
+        """The candidate screening of a case asks about a field of a candidate and carries no utterance (run 50236384392, rec-0006). Only a request that cases share must carry the utterance."""
+        shared = acct_inputs()
+        text = next(iter(shared.values()))[0]
+        src = make_shared_run(self.root / "a", order=("BEN-POL-0951", "BEN-AUTH-0953", "BEN-AUTH-0952"), text={c: text for c in shared})
+        rec = Recorder(self.root / "b", run_id="compile-ghTEST", provider="openai", model_id="gpt-6-luna", now=lambda: NOW)
+        for case in ("BEN-AUTH-0952", "BEN-AUTH-0953", "BEN-POL-0951"):
+            rec.case_id = case
+            for qids in CALLS:
+                rec.record_call(url="https://api.example.invalid/v1/responses", request=decide_request(qids, text), status=200, reply=full_reply(json.dumps(answers(qids))), failure=None, projected_micros=2000, cost_micros=100)
+        rec.case_id = "BEN-STATE-0951"
+        rec.record_call(url="https://api.example.invalid/v1/responses", request=decide_request(["s0"], "Obinna Salami"), status=200, reply=full_reply(json.dumps(answers(["s0"]))), failure=None, projected_micros=2000, cost_micros=100)
+        rec.write_manifest(PIN)
+        dst = self.root / "dst"
+        self.assertEqual(0, main(["reduce", str(self.root / "b" / "recordings"), str(dst), "--head-sha", HEAD, "--drop-duplicate-requests"]))
+        self.assertEqual(["BEN-AUTH-0952"] * 3 + ["BEN-STATE-0951"], [r["case_id"] for r in read(dst / "manifest.json")["recordings"]])
+        self.assertTrue(src.is_dir())
+
+    def test_a_shared_request_that_does_not_carry_the_utterance_of_every_case_sharing_it_refuses_everything(self) -> None:
+        text = next(iter(acct_inputs().values()))[0]
+        rec = Recorder(self.root / "b", run_id="compile-ghTEST", provider="openai", model_id="gpt-6-luna", now=lambda: NOW)
+        for case in ("BEN-AUTH-0952", "BEN-AUTH-0953"):
+            rec.case_id = case
+            rec.record_call(url="https://api.example.invalid/v1/responses", request=decide_request(["s0"], "Obinna Salami"), status=200, reply=full_reply(json.dumps(answers(["s0"]))), failure=None, projected_micros=2000, cost_micros=100)
+        rec.write_manifest(PIN)
+        self.assertEqual(1, main(["reduce", str(self.root / "b" / "recordings"), str(self.root / "dst"), "--head-sha", HEAD, "--drop-duplicate-requests"]))
+        self.assertFalse((self.root / "dst").exists())
+        self.assertTrue(text)
+
     def test_a_run_of_the_g1_cases_is_still_refused_with_the_flag(self) -> None:
         src = make_shared_run(self.root / "a", order=("BEN-CLEAN-0001", "BEN-TMO-0001", "BEN-CLEAN-0014"))
         self.assertEqual(1, main(["reduce", str(src), str(self.root / "dst"), "--head-sha", HEAD, "--drop-duplicate-requests"]))
