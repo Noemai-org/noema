@@ -32,6 +32,11 @@ var (
 	errPackConfirmationsNotBuilt = fmt.Errorf("%w: confirmations", errPackInputNotBuilt)
 	errPackRecorderNotBuilt      = fmt.Errorf("%w: recorder", errPackInputNotBuilt)
 	errPackRunnableNotBuilt      = fmt.Errorf("%w: runnable", errPackInputNotBuilt)
+	errPackOwnershipNotBuilt     = fmt.Errorf("%w: ownership", errPackInputNotBuilt)
+	errPackEvidenceNotBuilt      = fmt.Errorf("%w: evidence", errPackInputNotBuilt)
+	errPackReconcilerNotBuilt    = fmt.Errorf("%w: reconciler", errPackInputNotBuilt)
+	errPackPoliciesNotBuilt      = fmt.Errorf("%w: policies", errPackInputNotBuilt)
+	errPackClocksNotBuilt        = fmt.Errorf("%w: clocks", errPackInputNotBuilt)
 )
 
 // snapshotNodes gives the intent node of the intent a tenant's sealed snapshot was sealed for.
@@ -117,7 +122,7 @@ func (r *routedInputs) OwnsTarget(ctx context.Context, tenantID, principalID str
 		return false, err
 	}
 	if in.Ownership == nil {
-		return false, errPackInputNotBuilt
+		return false, errPackOwnershipNotBuilt
 	}
 	return in.Ownership.OwnsTarget(ctx, tenantID, principalID, a)
 }
@@ -129,7 +134,7 @@ func (r *routedInputs) SnapshotFreshness(ctx context.Context, tenantID, snapshot
 		return intake.SnapshotEvidence{}, err
 	}
 	if in.Evidence == nil {
-		return intake.SnapshotEvidence{}, errPackInputNotBuilt
+		return intake.SnapshotEvidence{}, errPackEvidenceNotBuilt
 	}
 	return in.Evidence.SnapshotFreshness(ctx, tenantID, snapshotID)
 }
@@ -141,7 +146,7 @@ func (r *routedInputs) Reconcile(ctx context.Context, tenantID, snapshotID strin
 		return intake.Reconciliation{}, err
 	}
 	if in.Reconciler == nil {
-		return intake.Reconciliation{}, errPackInputNotBuilt
+		return intake.Reconciliation{}, errPackReconcilerNotBuilt
 	}
 	return in.Reconciler.Reconcile(ctx, tenantID, snapshotID)
 }
@@ -153,7 +158,7 @@ func (r *routedInputs) Evaluate(ctx context.Context, q intake.PolicyQuery) (inta
 		return intake.PolicyEvaluation{}, err
 	}
 	if in.Policies == nil {
-		return intake.PolicyEvaluation{}, errPackInputNotBuilt
+		return intake.PolicyEvaluation{}, errPackPoliciesNotBuilt
 	}
 	return in.Policies.Evaluate(ctx, q)
 }
@@ -165,7 +170,7 @@ func (r *routedInputs) Applicable(ctx context.Context, q intake.ClockQuery) (int
 		return intake.ClockSet{}, err
 	}
 	if in.Clocks == nil {
-		return intake.ClockSet{}, errPackInputNotBuilt
+		return intake.ClockSet{}, errPackClocksNotBuilt
 	}
 	return in.Clocks.Applicable(ctx, q)
 }
@@ -177,7 +182,7 @@ func (r *routedInputs) Route(ctx context.Context, q intake.ClockQuery, statuses 
 		return intake.ClockRouting{}, err
 	}
 	if in.Clocks == nil {
-		return intake.ClockRouting{}, errPackInputNotBuilt
+		return intake.ClockRouting{}, errPackClocksNotBuilt
 	}
 	return in.Clocks.Route(ctx, q, statuses)
 }

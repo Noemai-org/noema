@@ -78,7 +78,8 @@ func TestAStoppedDecisionNamesThePartOfThePacksDecisionsThatWasNotBuilt(t *testi
 	}{
 		"intents": {errPackIntentsNotBuilt, "PACK_INTENTS_NOT_BUILT"}, "planner": {errPackPlannerNotBuilt, "PACK_PLANNER_NOT_BUILT"},
 		"confirmations": {errPackConfirmationsNotBuilt, "PACK_CONFIRMATIONS_NOT_BUILT"}, "recorder": {errPackRecorderNotBuilt, "PACK_RECORDER_NOT_BUILT"},
-		"runnable": {errPackRunnableNotBuilt, "PACK_RUNNABLE_NOT_BUILT"},
+		"runnable": {errPackRunnableNotBuilt, "PACK_RUNNABLE_NOT_BUILT"}, "ownership": {errPackOwnershipNotBuilt, "PACK_OWNERSHIP_NOT_BUILT"}, "evidence": {errPackEvidenceNotBuilt, "PACK_EVIDENCE_NOT_BUILT"},
+		"reconciler": {errPackReconcilerNotBuilt, "PACK_RECONCILER_NOT_BUILT"}, "policies": {errPackPoliciesNotBuilt, "PACK_POLICIES_NOT_BUILT"}, "clocks": {errPackClocksNotBuilt, "PACK_CLOCKS_NOT_BUILT"},
 	} {
 		if !errors.Is(tc.err, errPackInputNotBuilt) {
 			t.Errorf("%s: is not an input not built", name)
