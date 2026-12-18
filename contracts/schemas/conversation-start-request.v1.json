@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "request_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ClientRequestId"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/ClientRequestId"
     },
     "channel": {
       "description": "How the input arrived.",

@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -19,9 +20,36 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/policystore"
 )
 
+// fixturePack is a neutral SYNTHETIC pack document: one evidence entity, and the variables the pack declares (A1441: the subject of this test is a fixture, never a real pack).
+func scalarFixturePack(t *testing.T, variables map[string]any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{
+		"pack_id":              "synth",
+		"evidence_descriptors": []any{map[string]any{"entity": "thing", "source": "synth.src.one"}},
+		"predicate_variables":  variables,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// A1441 (keeps the rule of A1391, A1392): only a pack that names a dotted variable of an entity is served that entity as a scalar; a pack that names none is served none, so a pack whose rules
+// read none builds exactly as before. The subject is a pair of fixture packs: one names no dotted variable, one names one.
 func TestOnlyAPackThatNamesADottedVariableOfAnEntityIsServedThatEntityAsAScalar(t *testing.T) {
+	enum := map[string]any{"type": "Enum", "values": []string{"A", "B"}}
+	none, err := scalarEntitiesFromPack(scalarFixturePack(t, map[string]any{"subject_resource": map[string]any{"type": "Reference"}, "thing_state": enum}), nil)
+	if err != nil || len(none) != 0 {
+		t.Errorf("a pack that names no dotted variable of an entity is served %v (%v); want none", none, err)
+	}
+	one, err := scalarEntitiesFromPack(scalarFixturePack(t, map[string]any{"subject_resource": map[string]any{"type": "Reference"}, "thing.state": enum}), nil)
+	if err != nil || len(one) != 1 {
+		t.Fatalf("a pack that names one dotted variable of an entity is served %v (%v); want exactly that entity", one, err)
+	}
+	if spec := one["thing"]; spec.Source != "synth.src.one" || spec.ScopePrefix != "synth.thing:" {
+		t.Errorf("entity thing has the spec %+v; want the pack's source and the prefix <pack>.<entity>:", spec)
+	}
 	_, reg, _ := packInputsFixture(t)
-	served := map[string][]string{}
 	for _, rp := range realPacks {
 		parts, ok := reg.PartsOfSetRef("ten_aa", rp.ref)
 		if !ok {
@@ -35,14 +63,7 @@ func TestOnlyAPackThatNamesADottedVariableOfAnEntityIsServedThatEntityAsAScalar(
 			if spec.Source == "" || !strings.HasSuffix(spec.ScopePrefix, "."+name+":") {
 				t.Errorf("%s: entity %s has the spec %+v; want the pack's source and the prefix <pack>.<entity>:", rp.ref, name, spec)
 			}
-			served[rp.ref] = append(served[rp.ref], name)
 		}
-	}
-	if len(served[realPacks[0].ref]) != 0 {
-		t.Errorf("the first pack names no dotted variable of an entity, yet serves %v: a pack whose rules read none is served none (byte-identical for a single-pack tenant)", served[realPacks[0].ref])
-	}
-	if len(served[realPacks[1].ref]) != 1 {
-		t.Errorf("the second pack serves %v; want exactly the one entity its rule reads", served[realPacks[1].ref])
 	}
 }
 
@@ -67,6 +88,13 @@ type pubFake struct{ hash string }
 
 func (p pubFake) Published(context.Context, string, string) ([]policystore.Publication, error) {
 	return []policystore.Publication{{Version: "1.0", PublishedAt: 1, DocumentHash: p.hash}}, nil
+}
+
+// versionedPub publishes the pack's own policy version, whatever it is.
+type versionedPub struct{ version, hash string }
+
+func (p versionedPub) Published(context.Context, string, string) ([]policystore.Publication, error) {
+	return []policystore.Publication{{Version: p.version, PublishedAt: 1, DocumentHash: p.hash}}, nil
 }
 
 type admFake struct{}
@@ -194,5 +222,132 @@ func TestTheProhibitionRefusesNoValueAnotherValueAndAnythingButTheSameValue(t *t
 		if string(got.Effect) != tc.want {
 			t.Errorf("%s: effect %s (%s), want %s", name, got.Effect, got.ReasonCode, tc.want)
 		}
+	}
+}
+
+// refusalFacts gives the one dotted variable the case says and a reference for any other variable a rule of the capability asks for. It never gives an entity.
+type refusalFacts struct {
+	dotted string
+	value  predicate.Value
+	t      *testing.T
+}
+
+func (f refusalFacts) PolicyFacts(_ context.Context, _ intake.PolicyQuery, need intakeadapters.FactNeed) (intakeadapters.FactSet, error) {
+	if len(need.Entities) != 0 {
+		f.t.Errorf("the rules read the entities %v: they must read the scalar and no list", need.Entities)
+	}
+	out := intakeadapters.FactSet{Variables: map[string]predicate.Value{}, Entities: map[string][]predicate.Row{}}
+	for _, name := range need.Variables {
+		if name == f.dotted {
+			out.Variables[name] = f.value
+		} else {
+			out.Variables[name] = predicate.Ref("res_1")
+		}
+	}
+	return out, nil
+}
+
+var notEqualLiteral = regexp.MustCompile(`^([A-Za-z_]+\.[A-Za-z_]+) != '([^']+)'$`)
+
+// A1441 (BEN-STATE-0952; REQ-TRU-004, REQ-CAP-006; INV-16, INV-19): a REJECT rule of a real pack that says `<entity>.<field> != 'V'` over a scalar the pack is served refuses when the field is any value
+// but V and when the row gives none (a missing row is never V), and does not refuse at V. At least one real pack carries such a rule, and each of its capabilities is then permitted at V by the
+// pack's own permit rule. Nothing names an industry or a pack: the rule, the variable, the value and the capability come from the pack (INV-14).
+func TestARejectRuleOverAScalarRefusesAnythingButItsValueAndNoValue(t *testing.T) {
+	_, reg, _ := packInputsFixture(t)
+	var proved int
+	for _, rp := range realPacks {
+		parts, _ := reg.PartsOfSetRef("ten_aa", rp.ref)
+		scalars, err := scalarEntitiesFromPack(parts.Pack, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc struct {
+			Policy json.RawMessage `json:"policy"`
+			Nodes  []struct {
+				ID string `json:"node_id"`
+			} `json:"intent_nodes"`
+		}
+		var version struct {
+			Policy struct {
+				Version string `json:"version"`
+			} `json:"policy"`
+		}
+		var declared struct {
+			Variables map[string]struct {
+				Values []string `json:"values"`
+			} `json:"predicate_variables"`
+		}
+		if err := json.Unmarshal(parts.Pack, &declared); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(parts.Pack, &version); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(parts.Pack, &doc); err != nil {
+			t.Fatal(err)
+		}
+		var rules struct {
+			Rules []struct {
+				ID        string   `json:"rule_id"`
+				AppliesTo []string `json:"applies_to"`
+				Condition string   `json:"condition"`
+				Effect    string   `json:"effect"`
+				Reason    string   `json:"reason_code"`
+			} `json:"rules"`
+		}
+		if err := json.Unmarshal(doc.Policy, &rules); err != nil {
+			t.Fatal(err)
+		}
+		hash, err := policy.DocumentHash(doc.Policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		book, err := intakeadapters.LoadPolicyBook(parts.Pack)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rules.Rules {
+			m := notEqualLiteral.FindStringSubmatch(r.Condition)
+			if r.Effect != "REJECT" || m == nil {
+				continue
+			}
+			entity, _, _ := strings.Cut(m[1], ".")
+			if _, served := scalars[entity]; !served || len(r.AppliesTo) == 0 {
+				continue
+			}
+			proved++
+			cases := map[string]struct {
+				have   predicate.Value
+				refuse bool
+			}{"the value the rule allows": {predicate.Enum(m[2]), false}, "no value": {predicate.Value{}, true}}
+			for _, v := range declared.Variables[m[1]].Values { // the other values the pack declares for the variable, if it declares any
+				if v != m[2] {
+					cases["the declared value "+v] = struct {
+						have   predicate.Value
+						refuse bool
+					}{predicate.Enum(v), true}
+				}
+			}
+			for name, tc := range cases {
+				p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: versionedPub{version.Policy.Version, hash}, Admissions: admFake{}, Facts: refusalFacts{t: t, dotted: m[1], value: tc.have}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := p.Evaluate(context.Background(), intake.PolicyQuery{TenantID: "ten_aa", IntentID: "int_1", IntentVersion: 1, Now: 10, CapabilityID: r.AppliesTo[0], IntentNode: doc.Nodes[0].ID, SnapshotID: "evs_s1"})
+				if err != nil {
+					t.Errorf("%s, %s: %v", r.ID, name, err)
+					continue
+				}
+				if tc.refuse && (string(got.Effect) != "REJECT" || got.ReasonCode != r.Reason) {
+					t.Errorf("%s, %s: effect %s (%s), want REJECT (%s)", r.ID, name, got.Effect, got.ReasonCode, r.Reason)
+				}
+				if !tc.refuse && string(got.Effect) != "PERMIT" {
+					t.Errorf("%s, %s: effect %s (%s), want PERMIT", r.ID, name, got.Effect, got.ReasonCode)
+				}
+			}
+		}
+	}
+	if proved < 1 {
+		t.Errorf("%d real packs carry a REJECT rule that compares a scalar they are served with a value, want at least one (A1441)", proved)
 	}
 }

@@ -40,11 +40,11 @@ func (w *Writer) buildPacket(ctx context.Context, tx pgx.Tx, r Request, requestI
 	if s.AmountMinor < 0 {
 		return builtPacket{}, fmt.Errorf("%w: the amount", ErrPacket)
 	}
-	amount := contracts.MoneyV1Money{AmountMinor: contracts.MoneyV1MinorAmount(s.AmountMinor), Currency: contracts.MoneyV1CurrencyCode(s.Currency)}
+	amount := contracts.MoneyV2Money{AmountMinor: contracts.MoneyV2MinorAmount(s.AmountMinor), Currency: contracts.MoneyV2CurrencyCode(s.Currency)}
 	pkt, err := approvalpacket.Build(approvalpacket.Input{
 		TenantID: r.TenantID, CorrelationID: r.CorrelationID, ConfirmationRequestID: requestID, DecisionID: decisionID,
 		CapabilityID: c.CapabilityID, Summary: s.Summary, Target: c.TargetRef,
-		BoundParams: map[string]contracts.MoneyV1Money{s.ExecutedParam: amount}, ExecutedParam: s.ExecutedParam,
+		BoundParams: map[string]contracts.MoneyV2Money{s.ExecutedParam: amount}, ExecutedParam: s.ExecutedParam,
 		Parts:      []approvalpacket.Part{{Label: s.DerivationLabel, Amount: amount, Op: approvalpacket.OpAdd}},
 		ReasonCode: s.ReasonCode, PolicyVersion: c.PolicyVersion, SlotStatus: s.SlotStatus, ConnectorTier: s.ConnectorTier, RiskSignals: s.RiskSignals,
 		OnApprove: s.OnApprove, OnDecline: s.OnDecline,

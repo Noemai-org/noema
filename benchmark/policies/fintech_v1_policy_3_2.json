@@ -2002,6 +2002,17 @@
         "condition": "true",
         "effect": "PERMIT",
         "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.workflow.already_corrected",
+        "class": "WORKFLOW",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.reverse_failed_debit"
+        ],
+        "condition": "transaction.failed_debit_state != 'NOT_POSTED'",
+        "effect": "REJECT",
+        "reason_code": "fin.reason.already_corrected"
       }
     ]
   },

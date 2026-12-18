@@ -6,26 +6,26 @@
   "type": "object",
   "properties": {
     "schema_version": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SchemaVersion"
     },
     "tenant_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/TenantId"
     },
     "correlation_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/CorrelationId"
     },
     "confirmation_request_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationRequestId"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/ConfirmationRequestId"
     },
     "decision_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DecisionId"
     },
     "action": {
       "description": "The action the approval would allow.",
       "type": "object",
       "properties": {
         "capability_id": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
         },
         "summary": {
           "description": "What the action does, in plain words.",
@@ -54,7 +54,7 @@
       "type": "object",
       "properties": {
         "total": {
-          "$ref": "https://contracts.noema.invalid/money.v1.json#/$defs/Money"
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/Money"
         },
         "derivation": {
           "type": "array",
@@ -79,10 +79,10 @@
                 ]
               },
               "part": {
-                "$ref": "https://contracts.noema.invalid/money.v1.json#/$defs/Money"
+                "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/Money"
               },
               "evidence_ref": {
-                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SnapshotId"
+                "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SnapshotId"
               }
             },
             "required": [
@@ -110,7 +110,7 @@
           "pattern": "^([A-Z][A-Z0-9_]{2,63}|[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*)$"
         },
         "evidence_set_hash": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
         }
       },
       "required": [
@@ -165,7 +165,7 @@
           "type": "object",
           "properties": {
             "actor_kind": {
-              "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/ActorKind"
+              "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/ActorKind"
             },
             "delegation_id": {
               "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DelegationId"
@@ -214,16 +214,16 @@
       "type": "object",
       "properties": {
         "intent_hash": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
         },
         "params_hash": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
         },
         "plan_hash": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
         },
         "evidence_set_hash": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
         }
       },
       "required": [
@@ -235,7 +235,7 @@
       "additionalProperties": false
     },
     "expires_at": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
     }
   },
   "required": [

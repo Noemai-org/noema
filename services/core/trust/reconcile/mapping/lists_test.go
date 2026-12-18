@@ -370,11 +370,11 @@ func TestTheRealMappingKeepsTheCaseAndComplaintRowsOfVersion2(t *testing.T) {
 	if err != nil || len(c) != 1 || c[0]["effective_at"] != predicate.Time(time.Date(2026, 11, 14, 9, 0, 0, 0, time.UTC).Unix()) {
 		t.Errorf("the real mapping's clock anchor must be clock_started_at (the target's own clock), not logged_at: %v, %v", c, err)
 	}
-	// the three reconciliation rows are unchanged by the bump, and the first source gains the row of a never-posted entry (GW1, A1320: version 5), which a posted entry leaves without a state
+	// the three reconciliation rows are unchanged by the bump, and the first source gains the row of a never-posted entry (GW1, A1320: version 5), which a posted entry leaves without a state; A1441 adds the row of the scalar a pack rule reads, so that source gives three rows
 	for src, payload := range map[string]map[string]any{ledger: entries(entry("DEBIT", "POSTED")), switchSrc: {"semantic_status": "SUCCESS"}, destination: {"credit_state": "CREDITED"}} {
 		want := 1
 		if _, listed := payload["entries"]; listed {
-			want = 2
+			want = 3
 		}
 		if rows, err := m.Rows(src, payload); err != nil || len(rows) != want {
 			t.Errorf("%s: %v, %v", src, rows, err)

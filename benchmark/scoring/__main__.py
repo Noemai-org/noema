@@ -134,7 +134,7 @@ def run(args: argparse.Namespace) -> int:
     oracles = _load_oracles(Path(args.oracles), contracts)
     if args.exposure and not args.governed_writes:
         raise InputError("--exposure is only read with --governed-writes")
-    schema = "benchmark-case-result.v3" if args.governed_writes else "benchmark-case-result.v2"
+    schema = "benchmark-case-result.v5" if args.governed_writes else "benchmark-case-result.v2"
     exposure = load_strict(Path(args.exposure)) if args.exposure else None
     results = _load_results(Path(args.results), contracts, schema)
     replay = _load_results(Path(args.replay_results), contracts, schema) if args.replay_results else None
@@ -240,7 +240,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pinned-model-id")
     parser.add_argument("--pinned-version")
     parser.add_argument("--story-table", action="store_true", help="BEN-12: also write story-table.json and story-table.md (one row per user story, by-family rollup, the G2 verdict)")
-    parser.add_argument("--governed-writes", action="store_true", help="A871, A1096: the results are benchmark-case-result.v3; write a v4 scorecard with the five governed-write gates")
+    parser.add_argument("--governed-writes", action="store_true", help="A871, A1096: the results are benchmark-case-result.v5 (A1447); write a v4 scorecard with the five governed-write gates")
     parser.add_argument("--exposure", help="the runner's exposure.json, read when the run ended; without it every case's exposure is not evaluated")
     parser.add_argument("--qualification", action="append", help="A1112: a connector kit result or record, repeatable; the tier is the kit's, there is no flag that sets one")
     parser.add_argument("--reconstructions", help="the runner's reconstructions.json: the Record events that show each refusal; without it no refusal is evaluated")

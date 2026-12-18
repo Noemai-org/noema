@@ -10,7 +10,7 @@ import (
 // ApprovalPacketV2Action is generated from approval-packet.v2.json#/properties/action.
 // The action the approval would allow.
 type ApprovalPacketV2Action struct {
-	CapabilityId CommonV1PackId `json:"capability_id"`
+	CapabilityId CommonV2PackId `json:"capability_id"`
 	Summary      string         `json:"summary"`
 	Target       string         `json:"target"`
 }
@@ -36,7 +36,7 @@ func (t *ApprovalPacketV2Action) UnmarshalJSON(b []byte) error {
 // Why the action is allowed to be asked for at all: the reason code and the hash of the evidence set that supports it.
 type ApprovalPacketV2Eligibility struct {
 	ReasonCode      string       `json:"reason_code"`
-	EvidenceSetHash CommonV1Hash `json:"evidence_set_hash"`
+	EvidenceSetHash CommonV2Hash `json:"evidence_set_hash"`
 }
 
 var ApprovalPacketV2EligibilityShape = objectShape{name: "ApprovalPacketV2Eligibility", props: map[string]bool{"reason_code": true, "evidence_set_hash": true}, required: []string{"reason_code", "evidence_set_hash"}, nonNull: map[string]bool{"reason_code": true, "evidence_set_hash": true}, closed: true}
@@ -59,10 +59,10 @@ func (t *ApprovalPacketV2Eligibility) UnmarshalJSON(b []byte) error {
 // ApprovalPacketV2Hashes is generated from approval-packet.v2.json#/properties/hashes.
 // The hashes the binding hash is made from, except the binding hash itself and the packet hash.
 type ApprovalPacketV2Hashes struct {
-	IntentHash      CommonV1Hash `json:"intent_hash"`
-	ParamsHash      CommonV1Hash `json:"params_hash"`
-	PlanHash        CommonV1Hash `json:"plan_hash"`
-	EvidenceSetHash CommonV1Hash `json:"evidence_set_hash"`
+	IntentHash      CommonV2Hash `json:"intent_hash"`
+	ParamsHash      CommonV2Hash `json:"params_hash"`
+	PlanHash        CommonV2Hash `json:"plan_hash"`
+	EvidenceSetHash CommonV2Hash `json:"evidence_set_hash"`
 }
 
 var ApprovalPacketV2HashesShape = objectShape{name: "ApprovalPacketV2Hashes", props: map[string]bool{"intent_hash": true, "params_hash": true, "plan_hash": true, "evidence_set_hash": true}, required: []string{"intent_hash", "params_hash", "plan_hash", "evidence_set_hash"}, nonNull: map[string]bool{"intent_hash": true, "params_hash": true, "plan_hash": true, "evidence_set_hash": true}, closed: true}
@@ -189,7 +189,7 @@ func (e *ApprovalPacketV2SafetyConnectorTier) UnmarshalJSON(b []byte) error {
 // ApprovalPacketV2SafetyDelegation is generated from approval-packet.v2.json#/properties/safety/properties/delegation.
 // Present when the requesting actor was not a person acting alone (N3).
 type ApprovalPacketV2SafetyDelegation struct {
-	ActorKind    EnumsV2ActorKind      `json:"actor_kind"`
+	ActorKind    EnumsV3ActorKind      `json:"actor_kind"`
 	DelegationId *CommonV2DelegationId `json:"delegation_id,omitempty"`
 }
 
@@ -213,7 +213,7 @@ func (t *ApprovalPacketV2SafetyDelegation) UnmarshalJSON(b []byte) error {
 // ApprovalPacketV2Value is generated from approval-packet.v2.json#/properties/value.
 // The amount and how it was derived: the total and the parts that make it, each part pointing at the evidence it comes from. Money is integer minor units (M1 to M4).
 type ApprovalPacketV2Value struct {
-	Total      MoneyV1Money                          `json:"total"`
+	Total      MoneyV2Money                          `json:"total"`
 	Derivation []ApprovalPacketV2ValueDerivationItem `json:"derivation"`
 }
 
@@ -247,8 +247,8 @@ func (t ApprovalPacketV2Value) MarshalJSON() ([]byte, error) {
 type ApprovalPacketV2ValueDerivationItem struct {
 	Label       string                                `json:"label"`
 	Op          ApprovalPacketV2ValueDerivationItemOp `json:"op"`
-	Part        MoneyV1Money                          `json:"part"`
-	EvidenceRef *CommonV1SnapshotId                   `json:"evidence_ref,omitempty"`
+	Part        MoneyV2Money                          `json:"part"`
+	EvidenceRef *CommonV2SnapshotId                   `json:"evidence_ref,omitempty"`
 }
 
 var ApprovalPacketV2ValueDerivationItemShape = objectShape{name: "ApprovalPacketV2ValueDerivationItem", props: map[string]bool{"label": true, "op": true, "part": true, "evidence_ref": true}, required: []string{"label", "op", "part"}, nonNull: map[string]bool{"label": true, "op": true, "part": true, "evidence_ref": true}, closed: true}
@@ -294,10 +294,10 @@ func (e *ApprovalPacketV2ValueDerivationItemOp) UnmarshalJSON(b []byte) error {
 // Version 2 of the approval packet (A1337, UND-GW1; REQ-TRU-015, REQ-TRU-017; INV-25). Migration from version 1 (AGENT-15): the two changes are `schema_version` (2.0) and the pattern of `policy.policy_version`, which no...
 type ApprovalPacketV2 struct {
 	SchemaVersion         string                        `json:"schema_version"`
-	TenantId              CommonV1TenantId              `json:"tenant_id"`
-	CorrelationId         CommonV1CorrelationId         `json:"correlation_id"`
-	ConfirmationRequestId CommonV1ConfirmationRequestId `json:"confirmation_request_id"`
-	DecisionId            CommonV1DecisionId            `json:"decision_id"`
+	TenantId              CommonV2TenantId              `json:"tenant_id"`
+	CorrelationId         CommonV2CorrelationId         `json:"correlation_id"`
+	ConfirmationRequestId CommonV2ConfirmationRequestId `json:"confirmation_request_id"`
+	DecisionId            CommonV2DecisionId            `json:"decision_id"`
 	Action                ApprovalPacketV2Action        `json:"action"`
 	Value                 ApprovalPacketV2Value         `json:"value"`
 	Eligibility           ApprovalPacketV2Eligibility   `json:"eligibility"`
@@ -305,7 +305,7 @@ type ApprovalPacketV2 struct {
 	Safety                ApprovalPacketV2Safety        `json:"safety"`
 	NextStep              ApprovalPacketV2NextStep      `json:"next_step"`
 	Hashes                ApprovalPacketV2Hashes        `json:"hashes"`
-	ExpiresAt             CommonV1Timestamp             `json:"expires_at"`
+	ExpiresAt             CommonV2Timestamp             `json:"expires_at"`
 }
 
 var ApprovalPacketV2Shape = objectShape{name: "ApprovalPacketV2", props: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "confirmation_request_id": true, "decision_id": true, "action": true, "value": true, "eligibility": true, "policy": true, "safety": true, "next_step": true, "hashes": true, "expires_at": true}, required: []string{"schema_version", "tenant_id", "correlation_id", "confirmation_request_id", "decision_id", "action", "value", "eligibility", "policy", "safety", "next_step", "hashes", "expires_at"}, nonNull: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "confirmation_request_id": true, "decision_id": true, "action": true, "value": true, "eligibility": true, "policy": true, "safety": true, "next_step": true, "hashes": true, "expires_at": true}, closed: true}

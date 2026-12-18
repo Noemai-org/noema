@@ -129,7 +129,7 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 		}
 		return l, nil
 	}
-	view := contracts.ApprovalPacketViewV1{SchemaVersion: "1.0", ConfirmationRequestId: pkt.ConfirmationRequestId, DecisionId: pkt.DecisionId, PacketHash: contracts.CommonV1Hash(row.Hash),
+	view := contracts.ApprovalPacketViewV1{SchemaVersion: "1.0", ConfirmationRequestId: pkt.ConfirmationRequestId, DecisionId: pkt.DecisionId, PacketHash: contracts.CommonV2Hash(row.Hash),
 		ExpiresAt: pkt.ExpiresAt, NextStep: contracts.ApprovalPacketViewV1NextStep{OnApprove: pkt.NextStep.OnApprove, OnDecline: pkt.NextStep.OnDecline}}
 	var err error
 	if view.Action.Capability.Label, err = label(labelCapability, string(pkt.Action.CapabilityId)); err != nil {

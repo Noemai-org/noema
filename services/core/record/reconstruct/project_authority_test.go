@@ -87,7 +87,7 @@ func TestTheSlotEventsAndTheWorkOrderAreAuthorityNotAction(t *testing.T) {
 func TestTheBodyOfAGovernedRunMatchesTheGoldenFile(t *testing.T) {
 	rows := memChain(t, "ten_synth01", "corr_gov00001", grantStory())
 	res := served(t, rows, "ten_synth01", "corr_gov00001", Options{Payloads: true})
-	path := filepath.Join("testdata", "governed_body.golden.json")
+	path := filepath.Join("testdata", "governed_body.v4.json")
 	if goldenUpdate() {
 		if err := os.WriteFile(path, append(res.Body, '\n'), 0o644); err != nil {
 			t.Fatal(err)

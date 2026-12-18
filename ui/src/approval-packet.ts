@@ -2,11 +2,11 @@ import { createElement as h } from "react";
 import { ContractError } from "./contract_types/operator.js";
 import { parseApprovalPacketText } from "./approval-packet-json.js";
 import { scanVisibleText } from "./privacy.js";
-import type { MoneyV1Money } from "./contract_types/money_v1.js";
+import type { MoneyV2Money } from "./contract_types/money_v2.js";
 
 // The packet's numbers are integer minor units. This conversion is exact and
 // adds no decimal rounding; the whole and minor units are explicitly named.
-function money(value: MoneyV1Money): string {
+function money(value: MoneyV2Money): string {
   const minor = BigInt(value.amount_minor);
   const whole = (minor / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
   const remainder = Number(minor % 100n);

@@ -2,9 +2,9 @@ import { createElement as h } from "react";
 import { ContractError } from "./contract_types/operator.js";
 import { parseApprovalPacketViewText } from "./approval-packet-json.js";
 import { scanVisibleText } from "./privacy.js";
-import type { MoneyV1Money } from "./contract_types/money_v1.js";
+import type { MoneyV2Money } from "./contract_types/money_v2.js";
 
-function money(value: MoneyV1Money): string {
+function money(value: MoneyV2Money): string {
   const minor = BigInt(value.amount_minor);
   const whole = (minor / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
   const rest = Number(minor % 100n);

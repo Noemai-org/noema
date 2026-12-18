@@ -23,7 +23,7 @@ import (
 )
 
 // testCurrency is the one currency of the POC's table, read from contracts/currencies.json (the table, never a literal: INV-14, AGENT-04).
-var testCurrency = func() contracts.MoneyV1CurrencyCode {
+var testCurrency = func() contracts.MoneyV2CurrencyCode {
 	raw, err := os.ReadFile("../../../../contracts/currencies.json")
 	if err != nil {
 		panic(err)
@@ -35,7 +35,7 @@ var testCurrency = func() contracts.MoneyV1CurrencyCode {
 		panic("contracts/currencies.json is not the one-currency table")
 	}
 	for code := range doc.Currencies {
-		return contracts.MoneyV1CurrencyCode(code)
+		return contracts.MoneyV2CurrencyCode(code)
 	}
 	return ""
 }()
@@ -55,11 +55,11 @@ func TestTheBuiltPacketIsTheOneTheDatabaseAcceptsAndAnAcceptRecordsItsHash(t *te
 	in := approvalpacket.Input{
 		TenantID: "ten_demo", CorrelationID: "corr_4c21f9", ConfirmationRequestID: "cfr_2Q8", DecisionID: "dec_9F1",
 		CapabilityID: "zz.widget_correction", Summary: "Correct the amount of a widget the enterprise already made", Target: "widget ending 2144",
-		BoundParams:   map[string]contracts.MoneyV1Money{"amount": {AmountMinor: 2000000, Currency: testCurrency}},
+		BoundParams:   map[string]contracts.MoneyV2Money{"amount": {AmountMinor: 2000000, Currency: testCurrency}},
 		ExecutedParam: "amount",
 		Parts: []approvalpacket.Part{
-			{Label: "Widget recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: testCurrency}, EvidenceRef: "evs_51A"},
-			{Label: "Amount the end-user was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: testCurrency}, EvidenceRef: "evs_51B"},
+			{Label: "Widget recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV2Money{AmountMinor: 2500000, Currency: testCurrency}, EvidenceRef: "evs_51A"},
+			{Label: "Amount the end-user was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV2Money{AmountMinor: 500000, Currency: testCurrency}, EvidenceRef: "evs_51B"},
 		},
 		ReasonCode: "zz.reason.charge_differs_from_widget", PolicyVersion: "zz.pol@3.2", SlotStatus: "RESERVED", ConnectorTier: "A", RiskSignals: []string{"new_payee", "high_amount"},
 		OnApprove:  "The correction is sent once through the connector and the outcome is verified before it is reported.",

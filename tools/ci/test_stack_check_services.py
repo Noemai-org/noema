@@ -62,6 +62,50 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn('NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"', job_env, "ten_beta is case 5's tenant with no envelope")
         self.assertIn('NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"', job_env)
 
+    def test_the_policy_is_published_for_every_tenant_the_stack_holds(self):
+        """A1442 (BEN-STATE-0953): a tenant with no published policy version has no rule in force, so Trust answers REJECT NO_PERMITTING_RULE for it (trust/intakeadapters/policies.go, inForce). The one
+        `policy-publish` one-shot publishes for the stand-in tenant only; the stack holds three tenants with the same pack set, so each of the other two has its own one-shot of the same shape (same image,
+        pack file, key directory and bounds; its own tenant and its own Trust login file), and the core waits for each."""
+        base = yaml.safe_load((COMPOSE / "bench-stack.yml").read_text())["services"]
+        gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        tenants = re.search(r'NOEMA_TENANTS: "([^"]*)"', wf).group(1).split()
+        self.assertEqual(tenants, ["ten_alpha", "ten_beta", "ten_gamma"])
+
+        def flags(cmd):  # the stand-in tenant is the compose default of the first one-shot: ten_alpha in this stack
+            return {cmd[i]: cmd[i + 1].replace("${STANDIN_TENANT_ID:-ten_alpha}", "ten_alpha") for i in range(0, len(cmd), 2)}
+
+        published = {}
+        for services in (base, gw1):
+            for name, svc in services.items():
+                if svc.get("entrypoint") == ["/usr/local/bin/policypublish"]:
+                    given = flags(svc["command"])
+                    published[given["--tenant"]] = (name, svc, given)
+        self.assertEqual(sorted(published), tenants, "a policy is published for each tenant, and for no other")
+        ref = flags(base["policy-publish"]["command"])
+        for tenant, (name, svc, given) in published.items():
+            self.assertEqual(given["--dsn-file"], f"/run/trust-dsn/{tenant}", name)
+            for k in ("--pack-dir", "--pack-file", "--key-dir", "--key-max-active"):
+                self.assertEqual(given[k], ref[k], f"{name} {k}")
+            self.assertEqual(svc.get("user"), "65532:65532", name)
+            self.assertEqual(svc.get("networks"), ["data_net"], name)
+            self.assertNotIn("secrets", svc, name)
+            if name != "policy-publish":
+                self.assertEqual(svc["image"], "noema-core:dev", name)
+                self.assertEqual(svc["profiles"], ["bench"], name)
+                self.assertEqual(sorted(svc["depends_on"]), ["postgres", "tenant-init", "trust-dsn-init"], name)
+                self.assertEqual(sorted(svc["volumes"]), sorted(base["policy-publish"]["volumes"]), name)
+            self.assertEqual(gw1["core"]["depends_on"].get(name, base["core"]["depends_on"].get(name)), {"condition": "service_completed_successfully"}, f"the core waits for {name}")
+
+    def test_the_runner_is_given_the_customer_target_so_cases_7_to_9_are_driven(self):
+        """A1451 (A1429): `--target-state mock-customer` only reads the target's state. The runner's drivers for the acct cases (`governed_world.py`: the subject, its principals, the pending contact; `governed_events.py`: the swap after
+        the approval) are used only when it is also given `--governed-customer-url` and `--governed-customer-credential-file` (benchmark/runner/__main__.py, `customer=`). Without them a contact fact makes the case an ERROR."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        call = wf[wf.index("python -m benchmark.runner"):wf.index("$idp_args")]
+        self.assertIn("--governed-customer-url http://mock-customer:8100", call)
+        self.assertIn("--governed-customer-credential-file /creds/gw1/mock-customer/token", call)
+        self.assertEqual(call.count("--governed-customer-url"), 1)
+
     def test_a_service_with_no_health_check_is_read_as_running(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         line = [l for l in wf.splitlines() if "{{.Service}} {{.State}} {{.Health}}" in l][0]

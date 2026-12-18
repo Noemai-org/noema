@@ -53,6 +53,21 @@ class Mapping(unittest.TestCase):
                 self.assertEqual(sorted(set(spec["map"].values())), sorted(rules["entities"][row["entity"]][name]["values"]), name)
 
 
+class TargetVersion(unittest.TestCase):
+    def test_the_profile_source_names_the_members_that_carry_its_version_token_and_its_complete_marker(self) -> None:  # A1425, INV-19, INV-21: version 2 adds target_versions
+        mapping = load(MAPPING)
+        self.assertEqual(mapping["version"], 2)
+        self.assertEqual(mapping["target_versions"], [{"source": "acct.src.profile_system", "token": "version_token", "complete": "complete"}])
+        self.assertEqual(load(MANIFEST)["expected"]["evidence_mapping_id"], "acct.map@2")
+
+    def test_the_declared_source_is_the_one_source_of_the_pack_and_no_row_field_reads_the_token_members(self) -> None:  # A1425: the token is read by the mapping's own declaration, never as a row field
+        mapping = load(MAPPING)
+        self.assertEqual({row["source"] for row in mapping["rows"]}, {d["source"] for d in mapping["target_versions"]})
+        for row in mapping["rows"]:
+            for spec in row["fields"].values():
+                self.assertNotIn(spec["path"], ("version_token", "complete"))
+
+
 class Rules(unittest.TestCase):
     def test_success_needs_a_positive_read_and_nothing_else_confirms_anything(self) -> None:
         rules = load(RULES)
