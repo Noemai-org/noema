@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // SubjectKind is the <vertical>.<kind> of this target's subject refs.
@@ -39,6 +40,7 @@ func (s *Store) SetPendingContact(ctx context.Context, subject, channel, value s
 	patch := map[string]any{"pending_channel": channel, "pending_value": value}
 	if verified {
 		patch["verified_"+channel] = value
+		patch["current_channel_kind"] = strings.ToUpper(channel)
 	}
 	raw, err := json.Marshal(patch)
 	if err != nil {
