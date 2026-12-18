@@ -164,6 +164,22 @@ def acct_inputs() -> dict[str, list[str]]:
     return {str(c["case_id"]): [str(u["text"]) for u in c["utterances"]] for c in cases}
 
 
+GW1_FIN_PACK_REF: Final = "fin@1.0.0"
+
+
+def gw1_inputs() -> dict[str, list[str]]:
+    """A1461: the regenerated inputs of the ten GW1 cases, case id to utterances, for the fin@1.0.0 re-record. The committed `benchmark/replay/gw1_inputs.json` must equal a fresh export (what
+    `python -m benchmark.replay.gw1_inputs --check` proves), or this is refused. A run of the G1 cases holds none of these case ids, so it is refused whole (INPUTS_MISMATCH) and g1-compile is never reduced this way."""
+    from benchmark.generator.generate import generate_gw1
+    from benchmark.replay import gw1_inputs as gw1
+
+    fresh = gw1.canonical(gw1.build(generate_gw1(gw1.SEED))) + b"\n"
+    if not gw1.PATH.is_file() or gw1.PATH.read_bytes() != fresh:
+        raise RecordingsRefused("INPUTS_MISMATCH", "benchmark/replay/gw1_inputs.json is not equal to a fresh export of the GW1 inputs")
+    cases = json.loads(fresh)["cases"]
+    return {str(c["case_id"]): [str(u["text"]) for u in c["utterances"]] for c in cases}
+
+
 def _refuse(name: str, what: str) -> RecordingsRefused:
     return RecordingsRefused("FIXTURE_INVALID", f"{name}: {what}")
 
@@ -223,7 +239,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     red.add_argument("src", type=Path)
     red.add_argument("dst", type=Path)
     red.add_argument("--head-sha", required=True)
-    red.add_argument("--drop-duplicate-requests", action="store_true", help="A1448, for the acct run only: keep each request hash once (the first recording in case-id order), list what was dropped in the manifest, and refuse unless every recorded request carries the regenerated input of its case. Off by default")
+    red.add_argument("--drop-duplicate-requests", action="store_true", help="A1448, A1461, for the acct run and for the fin run of the ten GW1 cases only: keep each request hash once (the first recording in case-id order), list what was dropped in the manifest, and refuse unless every recorded request carries the regenerated input of its case. Off by default")
     chk = sub.add_parser("check")
     chk.add_argument("directory", type=Path)
     args = parser.parse_args(argv)
@@ -232,9 +248,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             inputs = None
             if args.drop_duplicate_requests:
                 pin = _object(_read(args.src, "manifest.json"), "manifest.json", "MANIFEST_INVALID").get("pin")
-                if not isinstance(pin, dict) or pin.get("pack_ref") != ACCT_PACK_REF:
-                    raise RecordingsRefused("INPUTS_MISMATCH", f"--drop-duplicate-requests is for a run of {ACCT_PACK_REF}")
-                inputs = acct_inputs()
+                ref = pin.get("pack_ref") if isinstance(pin, dict) else None
+                if ref not in (ACCT_PACK_REF, GW1_FIN_PACK_REF):
+                    raise RecordingsRefused("INPUTS_MISMATCH", f"--drop-duplicate-requests is for a run of {ACCT_PACK_REF} or of {GW1_FIN_PACK_REF} over the GW1 cases")
+                inputs = acct_inputs() if ref == ACCT_PACK_REF else gw1_inputs()
             reduce_run(args.src, args.dst, head_sha=args.head_sha, drop_duplicate_requests=inputs)
             print(f"reduced {args.src} into {args.dst}")
         else:
