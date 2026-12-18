@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/tripwire"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/platform/db"
 )
 
 func TestMain(m *testing.M) { testpg.Main(m) }
@@ -19,9 +19,10 @@ func TestMain(m *testing.M) { testpg.Main(m) }
 // EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A835, A866, A1002; SYNTHETIC tenants): the tripwire engages through the execution login of its own tenant and the engage-only function of migration 0057.
 // It has no way to clear, and a tenant-wide scope is not engaged here: the whole tenant is the Record verifier's (A828.5), and the execution login has no path to it.
 
-func world(t *testing.T) (execA tripwire.Querier, adminRead func(kind, key string) (engaged bool, by string, err error)) {
+func scopeWorld(t *testing.T) (execA tripwire.Querier, adminRead func(kind, key string) (engaged bool, by string, err error)) {
 	t.Helper()
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
 		t.Fatalf("migrate: %v", err)
@@ -41,7 +42,7 @@ func world(t *testing.T) (execA tripwire.Querier, adminRead func(kind, key strin
 }
 
 func TestThePGEngagerEngagesACapabilityScopeAndLearnsThePreviousState(t *testing.T) { // REQ-EXE-008
-	q, read := world(t)
+	q, read := scopeWorld(t)
 	e := &tripwire.PGEngager{Q: q, Timeout: 5 * time.Second}
 	sc := brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}
 	if prev, err := e.Engage(context.Background(), sc); err != nil || prev {
@@ -71,14 +72,14 @@ func TestThePGEngagerNeedsItsQuerierAndATimeout(t *testing.T) { // AGENTS sectio
 	if _, err := (&tripwire.PGEngager{Timeout: time.Second}).Engage(context.Background(), sc); !errors.Is(err, tripwire.ErrEngagerConfig) {
 		t.Fatalf("no querier: %v", err)
 	}
-	q, _ := world(t)
+	q, _ := scopeWorld(t)
 	if _, err := (&tripwire.PGEngager{Q: q}).Engage(context.Background(), sc); !errors.Is(err, tripwire.ErrEngagerConfig) {
 		t.Fatalf("no timeout: %v", err)
 	}
 }
 
 func TestAnEngageThroughTheEngagerLeavesTheOtherTenantAlone(t *testing.T) { // REQ-SEC-004
-	q, read := world(t)
+	q, read := scopeWorld(t)
 	e := &tripwire.PGEngager{Q: q, Timeout: 5 * time.Second}
 	if _, err := e.Engage(context.Background(), brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}); err != nil {
 		t.Fatal(err)
