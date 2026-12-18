@@ -15,6 +15,16 @@ COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
 
 
 class StackCheckServices(unittest.TestCase):
+    def test_the_gw1_overlay_binds_and_reads_both_packs_for_every_tenant(self):
+        """A1469 (gw1-run-8): `make bench-up` overrides the workflow's pack settings with the fin pack alone, so tenant_pack_set held fin@1 and the acct cases were refused at pack admission. The overlay names both."""
+        svc = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        bind = svc["tenants-provision"]["environment"]
+        for tenant in ("ten_alpha", "ten_beta", "ten_gamma"):
+            self.assertIn(tenant + "=fin@1,acct@1", bind["NOEMA_TENANT_PACKS"])
+        for env in (bind, svc["core"]["environment"]):
+            self.assertIn("acct@1=acct/manifest.v3.json", env["NOEMA_PACK_SET_MANIFESTS"])
+            self.assertIn("fin@1=fintech/manifest.v3.json", env["NOEMA_PACK_SET_MANIFESTS"])
+
     def test_postgres_health_check_uses_tcp(self):
         text = (COMPOSE / "docker-compose.yml").read_text()
         checks = re.findall(r'pg_isready[^"]*', text)
