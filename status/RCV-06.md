@@ -189,3 +189,14 @@ Nothing has been coded or pushed for gaps 2 to 4. Gap 1 stays memo-only (A1433).
 - Exact next step: when a G1 run on the base scores 5 of 5, merge the base in and re-run bench-g1-stack at #1528's head (`mode=full`, `max_body_bytes=32768`); SR reads the result.
 - Open questions (owner): why the bench model service has no provider on `integ/gw1` (owner of the model stack, not RCV-06).
 - Do not touch: the model service, #1516's contracts or golden files.
+
+# Session 2026-12-18 11:40 WAT · RCV-06 (A1459: A1446 met)
+
+## Session summary
+- What changed (PR links): https://github.com/Noemai-org/noema/pull/1528. Merged `integ/gw1` (e1d712988) with no rebase, as head `35763883`. Vet, the RCV-06 package tests, the neutrality guard, arch-lint and gitleaks are clean on the merged tree.
+- A1446 / A1459: **met.** [bench-g1-stack run 50277854350](https://github.com/Noemai-org/noema/actions/runs/50277854350) at `35763883`, `mode=full`, `max_body_bytes=32768`: COMPLETE 5 of 5 (CLEAN_UNIQUE 3 of 3, TIMEOUT_UNKNOWN 2 of 2), Tier 0 `all_zero`, replay IDENTICAL on 5 of 6 (BEN-CLEAN-1007 is the named open exclusion), leak scan OK. For SR to read.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads the G1 result and the head; the Founder merges #1516 first, then #1528 retargets to `main`.
+- Do not touch: thresholds, TTLs, retry budgets; #1516's files.
