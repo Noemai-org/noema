@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"log/slog"
 	"strings"
 
@@ -55,6 +56,9 @@ var recordSentinels = []struct {
 }
 
 func recordSentinel(err error) string {
+	if f := chain.InvalidField(err); f != "" { // the Appender's refusal, by the fixed name of the field that refused it
+		return "CHAIN_" + strings.ToUpper(f)
+	}
 	for _, s := range recordSentinels {
 		if errors.Is(err, s.err) {
 			return s.name

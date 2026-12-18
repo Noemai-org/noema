@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"log/slog"
 	"strings"
 	"testing"
@@ -62,6 +63,7 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 		{exposure.ErrReleasedReplay, `"error_sentinel":"EXPOSURE_RELEASED_REPLAY"`},
 		{exposure.ErrUnreadableRecord, `"error_sentinel":"EXPOSURE_UNREADABLE_RECORD"`},
 		{trustrecorder.ErrPacket, `"error_sentinel":"PACKET"`},
+		{fmt.Errorf("append: %w", chain.Invalid("object_ref", errors.New("secret 1234567890"))), `"error_sentinel":"CHAIN_OBJECT_REF"`},
 		{fmt.Errorf("read: %w", errors.New("secret 1234567890")), `"error_sentinel":"OTHER"`},
 	} {
 		var buf bytes.Buffer
