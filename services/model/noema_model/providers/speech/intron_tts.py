@@ -48,15 +48,19 @@ class IntronTextToSpeech:
         except (OSError, TimeoutError, ConnectionClosed):
             raise ProviderError(ProviderFailure.UNAVAILABLE) from None
         try:
-            for index, piece in enumerate(pieces):
-                await connection.send(text_message(piece, index))
+            # Intron requires SESSION_CREATED before the first text chunk.
+            await _reply(connection, "SESSION_CREATED")
             spoken = 0
-            for index in range(len(pieces)):
+            for index, piece in enumerate(pieces, start=1):
+                await connection.send(text_message(piece, index))
+                ack = await _reply(connection, "TEXT_CHUNK_ACK")
+                if ack.chunk_id != index:
+                    raise ProviderError(ProviderFailure.MALFORMED)
                 while True:
                     await connection.send(fetch_message(index))
                     reply = await _reply(connection, "FETCH_AUDIO_CHUNK")
                     if reply.chunk_id != index:
-                        raise ProviderError(ProviderFailure.MALFORMED)  # a reply for another chunk is never accepted, ready or not: it could repeat or drop part of the answer (Codex P2 on #640)
+                        raise ProviderError(ProviderFailure.MALFORMED)  # a reply for another chunk is never accepted, ready or not: it could repeat or drop part of the answer
                     if reply.ready:
                         break
                     await asyncio.sleep(self._poll_s)
