@@ -25,3 +25,36 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): any contract member the plan row does not specify is an [OPEN] entry before it is built (AGENT-02).
 - Files to read first: the PERD REQ blocks REQ-EXE-008, REQ-OPS-002; the plan row of EXE-13 in `docs/poc/execution/tasks.csv` in the docs repository.
 - Do not touch: code the G1 path composes, before G1 passes (merge order, A849, A859).
+
+
+---
+
+# Session 2026-12-18 · EXE-13 · audit of this branch (C1; A1477 rule 1; EL's draft noema#1168)
+
+## Audit table
+
+Task row: REQ-EXE-008, REQ-OPS-002; needs EXE-12; done when "Rules are pack data with no code default; the chain-verification trigger engages the switch in a test; only an operator clears; each firing is a Record event naming the rule; no threshold is in code". Rulings: A828.5 (a velocity tripwire never engages a tenant-wide scope by default; only a chain-verification failure may; Founders can widen), A833 (an optional `distinct_principals` member of a rule: at least N distinct verified principals in a window; any rule that engages a scope wider than a principal must use it; thresholds are Founder data), A1002 (the tripwire acts as core-execution). Read at this branch (`653c6fee1`, EL's, merged with EXE-12) and `origin/main` `ae9161e2a`. DB-backed tests run in CI only here.
+
+| done_when item | What this branch (noema#1168) satisfies | Missing |
+|---|---|---|
+| Rules, no code default, no threshold in code | `execution/tripwire/tripwire.go`: `Rule`, `Set`, `New` refuses an empty set (`ErrNoRules`) and a rule that is not whole (`ErrRule`); tests `tripwire_test.go:19` (no default set), `:25`, `:39` (fires at its threshold and not before), `:54` (a signal no rule names fires nothing). | **Pack data:** no `tripwires` member in any pack, no schema in `packs/schemas`, no loader, no packcheck; nothing yet reads a rule from a pack. The signals (chain-verification failure, UNKNOWN spike, injection surge, repeated stale-version rejections, tenant-wide velocity), their window and `distinct_principals` (A833) are not in `Rule`. **Founder values:** every threshold and window (OD-P-153). I cannot set them (AGENT-16). |
+| The chain-verification trigger engages the switch in a test | The engage-only path for a scope: migration `0057_kill_switch_scope_engage.sql` (`kill_switch_scope_engage_t`, execution login, no clear), `platform/db/kill_switch_scope_engage_test.go:23,44,70,88`; `tripwire/act.go` `Act`: engages each firing's scope, then records an incident; `act_test.go:51,63,74,88,97`. | The trigger itself: nothing measures a signal. There is no observation source (a chain-verification result from `record/chain` or the `record-verify` job; counts of UNKNOWN verdicts and rejections from Postgres), no engage of the **tenant** switch (the verifier role may set it and not clear it, `platform/db/kill_switch_test.go:19`; 0017, 0042), no database `Engager` over `kill_switch_scope_engage_t` and no `Recorder` that appends `INCIDENT_OPENED` as core-execution. |
+| Only an operator clears | The engage function has no "off" argument and the clear is the admin login's (`kill_switch_scope_apply_t`, 0055; `kill_switch_clear` of 0042); `platform/db/kill_switch_scope_engage_test.go:44` (`TestTheEngagePathNeverClearsAScope`); `act_test.go:97` (an engager has no way to clear). | none |
+| Each firing is a Record event naming the rule | `Recorder` interface and `Firing{RuleID, Scope}` exist (`act.go`); `INCIDENT_OPENED` is in `contracts/record-event-versions.json:234`. | The implementation that appends it (core-execution, with the rule id, the scope and whether it was already engaged) and its test against the real chain. |
+
+## Interplay with noema#1541 (my EXE-12 residuals; I commented on this PR)
+
+0057's `kill_switch_scope_engage_t` does not set `last_engaged_at` (0072 of noema#1541), so an engage by a tripwire would not void the open grants once the scope is cleared. One line in the function, or a replacement in the later migration, closes it; I will carry it in my EXE-13 build.
+
+## Why I have built nothing on this branch yet
+
+1. The rules' values and the pack member are the Founders' (OD-P-153; A833: "thresholds are Founder data"). Without a shipped rule set the pack carries no tripwire: the product has no automatic brake, and `New` refuses an empty set, so nothing fires by accident. The Architect should know that G2's "tripwire engages" evidence will be against SYNTHETIC rules in a test pack only until the Founders give values.
+2. The new pack member (schema, loader, packcheck) is a pack-format change on a Tier 1 path (`packs/`); GW1 added `sealed_facts.json` the same way as a `limits` member (accepted, A1403). I propose `limits/tripwires.json` (rules with `id`, `signal` from a closed list, `window_seconds`, `threshold`, `scope` (a capability or principal key, or `TENANT` for the chain-verification signal only, A828.5) and the optional `distinct_principals`).
+3. EL owns this branch (A771), so my build is a separate PR stacked on it.
+
+## Not done
+The pack member and loader, the five signals, the observation source, the tenant-switch engage, the database `Engager`, the incident `Recorder` and the tests of the done_when.
+
+## Pre-work for the next agent
+- Exact next step: the Steward posts the [OPEN] text for `limits/tripwires.json` and the Founders' values; then C1 builds the loader and the chain-verification signal first (red: a break in a test chain engages the tenant switch and records `INCIDENT_OPENED` naming the rule), stacked on this branch and on noema#1541 for `last_engaged_at`.
+- Do not touch: the engage-only function's lack of an "off" argument; the clear path.
