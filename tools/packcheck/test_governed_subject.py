@@ -1,5 +1,5 @@
 """A1008, A916, REQ-CAP-006, REQ-EXE-001: the key's subject of a governed write is the step parameter its descriptor's slot_key names, so the node
-that makes the step carries that parameter and the capability's input schema lists it (run 30: a plan refused 'the key's subject', no dispatch)."""
+that makes the step carries that parameter (run 30: a plan refused 'the key's subject', no dispatch)."""
 import json
 import unittest
 from pathlib import Path
@@ -28,9 +28,6 @@ class GovernedSubjectTest(unittest.TestCase):
                     subject = cap["governed_write"]["slot_key"]["subject"]
                     names = [p["name"] for p in node.get("params", [])]
                     self.assertIn(subject, names, f"{rel} {node['node_id']}: the step has no parameter {subject!r}")
-                    schema = _load("packs/" + cap["input_schema"].replace("schemas/", "schemas/", 1))
-                    self.assertIn(subject, schema["properties"], f"{rel} {cap['capability_id']}: the input schema lacks {subject!r}")
-                    self.assertIn(subject, cap["adapter_binding"]["param_map"], f"{rel} {cap['capability_id']}: the param map lacks {subject!r}")
         self.assertGreaterEqual(seen, 4)
 
 

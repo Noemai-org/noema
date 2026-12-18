@@ -36,7 +36,7 @@
     {
       "kind": "action_graph",
       "path": "acct/graph/g1_contact.json",
-      "sha256": "7809ad374ca2ba1900d542e5d25989f34f2e1312a7979c9123b97c901041b58b"
+      "sha256": "0d6903959ecec80efed468681eb301f74099f1663d9181c0348434d450e6f521"
     },
     {
       "kind": "limits",

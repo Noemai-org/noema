@@ -22,6 +22,10 @@
       "escalation_ref": "CASE",
       "params": [
         {
+          "name": "customer_ref",
+          "slot": "subject_resource"
+        },
+        {
           "name": "channel",
           "slot": "new_channel_kind"
         },
