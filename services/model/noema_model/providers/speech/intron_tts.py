@@ -51,11 +51,13 @@ class IntronTextToSpeech:
             # Intron requires SESSION_CREATED before the first text chunk.
             await _reply(connection, "SESSION_CREATED")
             spoken = 0
+            # Send and acknowledge every text chunk before fetching generated audio.
             for index, piece in enumerate(pieces, start=1):
                 await connection.send(text_message(piece, index))
                 ack = await _reply(connection, "TEXT_CHUNK_ACK")
                 if ack.chunk_id != index:
                     raise ProviderError(ProviderFailure.MALFORMED)
+            for index in range(1, len(pieces) + 1):
                 while True:
                     await connection.send(fetch_message(index))
                     reply = await _reply(connection, "FETCH_AUDIO_CHUNK")
