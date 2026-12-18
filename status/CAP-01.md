@@ -34,3 +34,54 @@ Updated 2026-11-05. Plan task CAP-01: owner C1+AG; REQ-CAP-003; Needs EXE-01 (me
 - Open questions (owner): the DISPATCH_ATTEMPTED budget counter is RCV-02 (a separate pull request that reads `Limits.DispatchBudget`).
 - Files to read first: `services/core/execution/limits/README.md`, `services/core/execution/breaker/README.md`.
 - Do not touch: noema#94, noema#90 (held, DEBT-01).
+
+
+# Session 2026-12-18 19:30 WAT · CAP-01 · audit (A1477 rule 1), Voice Engineer
+
+Done when: "An open breaker yields UNAVAILABLE evidence, never a guess" (REQ-CAP-003; acceptance "With the circuit open, dispatches SHALL be 0"; EC-E08). Read against `origin/main` `ae9161e2a` and `integ/gw1` `2ce21b3b8`. Merged: #182 (`execution/breaker`), #195 (`execution-limits.v1.json`, the pack's limits file, `execution/limits`), #239 (probe-storm property).
+
+## Audit
+| item | what origin/main satisfies (evidence) | what is missing |
+|---|---|---|
+| Breaker parameters read from descriptor `limits` (error_rate, window_s, timeout_ms, rate) | `breaker.ParamsOf` `services/core/execution/breaker/breaker.go:30`; tests `breaker_test.go` (10 bad-value kinds, exact decimal, no float) — #182 | `ParamsOf` takes `contracts.CapabilityDescriptorV2Limits`; the fin pack is `schema_version 3.0` (descriptor v3, `CapabilityDescriptorV3Limits`). A v3→params read is needed (no conversion exists). |
+| Policy numbers the descriptor lacks (MinSamples, Cooldown, probes) as pack data, no code default | `limits.Load` `execution/limits/limits.go:64`; `packs/fintech/limits/execution_limits.json` (20 / 30 s / 1), pinned in `packs/fintech/manifest.v3.json:59`; `limits_test.go` 17 refusals — #195 | Nothing loads it in production: `execution/limits` has **no non-test importer** (`git grep` for `execution/limits"` hits only its own test). Not per tenant (one file per pack). |
+| Breaker state machine (CLOSED/OPEN/HALF_OPEN, one probe, cooldown on injected clock) | `breaker.go:111 New`, `:152 Allow` returns `*OpenError` while open; `probe_storm_test.go` (rapid) — #182, #239 | — (library complete) |
+| **Open breaker ⇒ UNAVAILABLE evidence (done_when)** | `layer.ReadCircuitOpen` → `UNAVAILABLE` in `evidence/layer/status.go:18,55`; tests `status_test.go:49`, `builder_test.go:175` | **Nothing produces `ReadCircuitOpen`.** `layer.ClassifyError` (`evidence/layer/classify.go:15-45`) has no circuit case; a `*breaker.OpenError` reaching it would classify as MALFORMED → UNKNOWN, not UNAVAILABLE. No read path (portread, entityread, candidates) consults a breaker. Evidence may not import `execution` (`evidence/doc.go`), so the breaker cannot be called from evidence directly. **Done_when not observed.** |
+| Open circuit ⇒ dispatches = 0 (acceptance; EC-E08) | Controller E6 comment says "kill switch off and circuit closed" (`execution/controller/controller.go:147`; port doc `ports.go:44`) | `ledger.WritesEnabled` (`execution/ledger/ledger.go:170`) reads **only** `tenant.kill_switch`. No breaker per tenant+capability anywhere in the dispatch path; `WritesEnabled(ctx, tenantID)` has no capability argument. No test with an open circuit asserting 0 dispatches. |
+| Decision returns UNKNOWN or ESCALATE (handoff) with circuit open | Indirect: UNAVAILABLE evidence already drives Trust's evidence gate to UNKNOWN/ESCALATE (existing Trust behaviour) | No end-to-end test: open circuit → UNAVAILABLE item → Trust UNKNOWN/ESCALATE, no grant, no DISPATCH_ATTEMPTED. |
+| `CIRCUIT_STATE_CHANGED` recorded | Event type in `record-event.v1..v5` enum, `record/chain/types.go:61`, `contracts/record-event-versions.json:103` (schema_version 3.0, **no payload schema named**) ; breaker has a `Notify` hook (`breaker.go:83`) | No caller records it. Payload shape for the event is not defined in `/contracts` (no `payload` entry) — check before writing one; adding a payload schema is AGENT-15 (contract change), possibly a stop. |
+| `timeout_ms` from the descriptor | Writes: `compose_plansource_build.go:53` reads `d.Limits.TimeoutMs` (refuses ≤0), `controller.go:251` `context.WithTimeout(step.TimeoutMS)`; tests `compose_plansource_facts_test.go:59-78` | Reads use the env setting `NOEMA_READ_TIMEOUT_MS`, not the descriptor's `timeout_ms` (e.g. `compose_evidence_adapter.go:67`). Whether read timeouts must come from the read capability's descriptor is a reading question (see Ambiguities). No test found asserting the dispatch deadline equals the descriptor value (only that the fact is carried). |
+| Per-principal rate from descriptor | Trust T11 rate gate (REQ-TRU-012, TRU-11): `trust/intake/steps_t10_t12.go:492`, `orchestrator/portadapters/trust/rates.go:40`; `registry.RatePerPrincipalPerHour` `execution/registry/registry.go:165` | Owned by TRU-11, not CAP-01; `breaker.RateLimiter` is unused (duplicate of the Trust gate). Do not build a second rate gate. |
+| Values per pack **and tenant** | Per pack (descriptor + limits file) | Per-tenant keying of breakers absent (state must be keyed tenant+capability so one tenant's failures never open another's circuit). |
+
+
+**Verdict: not done.** The library and the pack data are merged; nothing wires them. `execution/limits` has no non-test importer on main or `integ/gw1`; `evidence/layer/classify.go` has no circuit case, so nothing produces `ReadCircuitOpen`; `ledger.WritesEnabled` reads the kill switch only.
+
+## Overlap with #1516
+`execution/controller/{controller,ports}.go`, `execution/bridge/*` (gw1 adds `connector_dispatch.go`, a second dispatch path the gate must cover), `evidence/portread/reader.go` and `cmd/core/*` overlap. `execution/breaker`, `execution/limits` and `evidence/layer` do not. This branch stacks on `integ/gw1`; new behaviour goes in new files and the `cmd/core` wiring is one small final commit.
+
+## Build plan (no value is changed: the A3 numbers and the descriptor limits are pack data, AGENT-16)
+1. `execution/breaker/v3.go`: `ParamsOfV3` for descriptor v3 limits, the same refusals as `ParamsOf`.
+2. `execution/breaker/set.go`: one breaker per (tenant, capability), built from the descriptor and the limits file; an unknown capability is refused (no default); state changes go to a recorder before they take effect (fail closed).
+3. The dispatch gate at E6 (before revalidation and spend), covering both dispatch paths: an open circuit voids the grant, so 0 dispatches, no GRANT_SPENT and no DISPATCH_ATTEMPTED.
+4. The read side: a typed circuit marker classified as `ReadCircuitOpen` (UNAVAILABLE), and a read decorator over an interface the evidence side defines (evidence never imports execution).
+5. An end-to-end EC-E08 test with faults from mock-case FaultPlans (AGENT-12).
+6. `cmd/core` wiring last.
+
+## Stops (A1477 rule 8): decisions needed before the parts they touch
+1. **Read breaker scope** (Architect): the descriptor limits are per capability; reads go through evidence sources. Safer reading proposed: one breaker per (tenant, read capability). Parts 4 and 5 wait for it.
+2. **Read timeouts** (Architect): reads use `NOEMA_READ_TIMEOUT_MS`, not the descriptor's `timeout_ms`. Changing a runtime bound is AGENT-16-adjacent: not changed here.
+3. **`CIRCUIT_STATE_CHANGED` payload** (Architect, CON): the event type is in the enum but `contracts/record-event-versions.json` names no payload schema. Writing one is a contract change (AGENT-15). Part 2's recorder waits for it; until then a state change that cannot be recorded keeps the breaker closed to new traffic (fail closed).
+4. **In-memory breaker state** (Architect): a restart closes every circuit. The breaker is protection, not a fact (Postgres stays the only authoritative store); stated here, to be confirmed.
+
+## Session summary
+- What changed (PR links): this section.
+- Why: A1477 rule 1.
+- Risks, and how they are contained: none yet; no code.
+- Tests added: none yet. Regression cases added: none. Debt entries: none. Conflicts raised: none; four decisions above.
+
+## Pre-work for the next agent
+- Exact next step: part 1, red first (`execution/breaker/v3_test.go`: every non-prohibited descriptor of the pack parses; the bad-value cases refuse).
+- Open questions (owner): stops 1 to 4 (Architect).
+- Files to read first: `execution/breaker/breaker.go:30`, `execution/limits/limits.go:64`, `evidence/layer/classify.go`, `execution/controller/controller.go:147`.
+- Do not touch: `packs/fintech/limits/execution_limits.json` values; descriptor limits.
