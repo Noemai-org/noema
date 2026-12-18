@@ -380,3 +380,24 @@ func TestAPackIsTakenForOneWithNoClocksOnlyWhenItDeclaresNone(t *testing.T) {
 		}
 	}
 }
+
+// gw1-run-28: the process's list entities are the single pack's, so a pack of the tenant's set that was handed them read the wrong lists and, declaring no clock, got no Clocks at all
+// (PACK_CLOCKS_NOT_BUILT). Each pack's lists are its own, from its own mapping and descriptors (A545, INV-16; REQ-TRU-006).
+func TestAPackOfTheSetNeverReadsTheProcessesListEntitiesAndEveryRealPackGetsClocks(t *testing.T) {
+	router, reg, _ := packInputsFixture(t)
+	w := twIn(t)
+	base := trustInputsIn{Tenants: []string{"ten_aa"}, Pools: tiPools(t, "ten_aa"), Timeout: time.Second, Clock: w.Clock, Screen: w.Screen, OwnershipReader: w.OwnershipReader, ReconcileTimeout: time.Second,
+		Payloads: &trustPayloads{pools: tiPools(t, "ten_aa"), maxBytes: 1 << 20}, ListEntities: tiLists()}
+	byRef, ins, err := buildPerPackInputs(base, router, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{realPacks[0].ref, realPacks[1].ref} {
+		if _, own := ins[ref].ListEntities["complaint_ref"]; own {
+			t.Errorf("%s: read the process's list entity", ref)
+		}
+		if byRef[ref].Clocks == nil {
+			t.Errorf("%s: no Clocks built", ref)
+		}
+	}
+}
