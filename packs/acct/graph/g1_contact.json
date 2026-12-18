@@ -22,7 +22,7 @@
       "escalation_ref": "CASE",
       "params": [
         {
-          "name": "customer_ref",
+          "name": "subject_ref",
           "slot": "subject_resource"
         },
         {

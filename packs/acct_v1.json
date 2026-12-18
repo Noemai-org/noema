@@ -189,7 +189,7 @@
         "archetype": "GUARDED_UPDATE",
         "slot_key": {
           "family": "acct.slot.contact_channel",
-          "subject": "customer_ref"
+          "subject": "subject_ref"
         },
         "min_connector_tier": "B",
         "blind_spot": "A change the customer makes in their own app between our read and our write is caught only by the version check."
