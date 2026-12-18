@@ -273,6 +273,110 @@ services:
     volumes:
       - ./gw1/seed-envelope.sh:/scripts/seed-envelope.sh:ro
       - ../../packs/fintech/limits:/limits:ro
+  # The acct pack's own policy, for each tenant, beside the fin one (C1's D3, default: the same publisher, per tenant). A policy is in force per policy id, so this changes no fin decision; without it every acct
+  # request is REJECTed NO_PERMITTING_RULE (gw1-run-21: BEN-AUTH-0952, BEN-AUTH-0953, BEN-POL-0951). Same image, key directory and bounds; its own tenant and Trust login file. SYNTHETIC.
+  policy-publish-acct-alpha:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/policypublish"]
+    command:
+      - --tenant
+      - ten_alpha
+      - --pack-dir
+      - /run/packs
+      - --pack-file
+      - acct_v1.json
+      - --dsn-file
+      - /run/trust-dsn/ten_alpha
+      - --key-dir
+      - /run/core-trust-keys
+      - --key-max-active
+      - "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      trust-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../packs:/run/packs:ro
+      - trust_dsns:/run/trust-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro
+  policy-publish-acct-beta:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/policypublish"]
+    command:
+      - --tenant
+      - ten_beta
+      - --pack-dir
+      - /run/packs
+      - --pack-file
+      - acct_v1.json
+      - --dsn-file
+      - /run/trust-dsn/ten_beta
+      - --key-dir
+      - /run/core-trust-keys
+      - --key-max-active
+      - "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      trust-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../packs:/run/packs:ro
+      - trust_dsns:/run/trust-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro
+  policy-publish-acct-gamma:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/policypublish"]
+    command:
+      - --tenant
+      - ten_gamma
+      - --pack-dir
+      - /run/packs
+      - --pack-file
+      - acct_v1.json
+      - --dsn-file
+      - /run/trust-dsn/ten_gamma
+      - --key-dir
+      - /run/core-trust-keys
+      - --key-max-active
+      - "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      trust-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../packs:/run/packs:ro
+      - trust_dsns:/run/trust-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro
   # A1442 (BEN-STATE-0953): the same one-shot as `policy-publish` of bench-stack.yml, for another tenant of the stack. A tenant with no published policy version has no rule in force, so Trust answers REJECT
   # NO_PERMITTING_RULE for it; the base one-shot publishes for the stand-in tenant only. Same image, pack file, key directory and bounds; its own tenant and its own Trust login file (trust-dsn-init makes one per
   # tenant of NOEMA_TENANTS). SYNTHETIC.
@@ -310,9 +414,6 @@ services:
       - ../../packs:/run/packs:ro
       - trust_dsns:/run/trust-dsn:ro
       - core_trust_keys:/run/core-trust-keys:ro
-  # A1442 (BEN-STATE-0953): the same one-shot as `policy-publish` of bench-stack.yml, for another tenant of the stack. A tenant with no published policy version has no rule in force, so Trust answers REJECT
-  # NO_PERMITTING_RULE for it; the base one-shot publishes for the stand-in tenant only. Same image, pack file, key directory and bounds; its own tenant and its own Trust login file (trust-dsn-init makes one per
-  # tenant of NOEMA_TENANTS). SYNTHETIC.
   policy-publish-gamma:
     image: noema-core:dev
     profiles: [bench]
@@ -356,6 +457,12 @@ services:
       NOEMA_GOVERNED_TENANT_ID: "${NOEMA_GOVERNED_TENANTS:-${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}}"
     depends_on:
       policy-publish-beta:
+        condition: service_completed_successfully
+      policy-publish-acct-alpha:
+        condition: service_completed_successfully
+      policy-publish-acct-beta:
+        condition: service_completed_successfully
+      policy-publish-acct-gamma:
         condition: service_completed_successfully
       policy-publish-gamma:
         condition: service_completed_successfully
