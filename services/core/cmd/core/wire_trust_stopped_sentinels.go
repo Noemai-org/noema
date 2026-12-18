@@ -12,7 +12,8 @@ var factSentinels = []struct {
 	name string
 	err  error
 }{
-	{"BAD_ANSWER", trustport.ErrBadAnswer}, {"STEP_VERSION", trustport.ErrStepVersion}, {"STEP_PERMISSION", trustport.ErrStepPermission}, {"PLAN_GRAPH_INVALID", trustport.ErrPlanGraphInvalid},
+	{"BAD_ANSWER", trustport.ErrBadAnswer},
+	{"STEP_VERSION_TARGET_REF", trustport.ErrStepTargetRef}, {"STEP_VERSION_ITEM_COUNT", trustport.ErrStepItemCount}, {"STEP_VERSION_ITEM_NOT_KNOWN", trustport.ErrStepItemNotKnown}, {"STEP_VERSION", trustport.ErrStepVersion}, {"STEP_PERMISSION", trustport.ErrStepPermission}, {"PLAN_GRAPH_INVALID", trustport.ErrPlanGraphInvalid},
 	{"NO_WRITE_ANSWER", trustport.ErrNoWriteAnswer}, {"WRITE_UNEVALUABLE", trustport.ErrWriteUnevaluable}, {"NO_DISPOSITION", trustport.ErrNoDisposition}, {"INTENT_REF", trustport.ErrIntentRef},
 	{"STORE", trustport.ErrStore}, {"STORED_INTENT", trustport.ErrStoredIntent}, {"PACK_DATA", trustport.ErrPackData}, {"NO_POOL", trustport.ErrNoPool}, {"TRUSTPORT_NO_TENANT", trustport.ErrNoTenant},
 	{"NO_RECORD", trustport.ErrNoRecord}, {"PROFILE_NOT_FOUND", trustport.ErrProfileNotFound}, {"SNAPSHOT_NOT_FOUND", trustport.ErrSnapshotNotFound}, {"SNAPSHOT_NOT_INTACT", trustport.ErrSnapshotNotIntact},

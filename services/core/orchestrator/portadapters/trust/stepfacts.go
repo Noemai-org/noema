@@ -30,6 +30,11 @@ var (
 	// ErrStepPermission is returned when the step has no freeze permission: the target is frozen for the capability, or the reconciliation or the freeze row could not answer. A Recorder
 	// that gets it writes nothing. The cause stays reachable behind the fixed text.
 	ErrStepPermission = errors.New("trustport: the step has no freeze permission")
+	// The three fixed causes of ErrStepVersion that carry no error of their own (gw1-run-14: a log named only ErrStepVersion): the target is not a resource reference, the snapshot holds not exactly one
+	// item that declares a target version for it, or that item is not KNOWN. They carry no value.
+	ErrStepTargetRef    = errors.New("trustport: the step's target is not a resource reference of a tenant's snapshot")
+	ErrStepItemCount    = errors.New("trustport: the snapshot holds no item, or more than one, that declares a target version for the target")
+	ErrStepItemNotKnown = errors.New("trustport: the snapshot's item for the target is not KNOWN")
 )
 
 // targetRefRe is the contract's resource reference, `<vertical>.<kind>:<id>`, with the id in the group (common.v1 ResourceRef).
@@ -87,7 +92,7 @@ func (s *SealedSteps) TargetVersions(ctx context.Context, snap SealedSnapshot, s
 	}
 	m := targetRefRe.FindStringSubmatch(st.TargetRef)
 	if m == nil || snap.TenantID == "" {
-		return nil, wrapped(ErrStepVersion, nil)
+		return nil, wrapped(ErrStepVersion, ErrStepTargetRef)
 	}
 	ordered, err := intact(snap, snap.TenantID, snap.SnapshotID)
 	if err != nil {
@@ -99,8 +104,11 @@ func (s *SealedSteps) TargetVersions(ctx context.Context, snap SealedSnapshot, s
 			found = append(found, it)
 		}
 	}
-	if len(found) != 1 || found[0].Status != string(contracts.EnumsV1FactStatusKNOWN) {
-		return nil, wrapped(ErrStepVersion, nil)
+	if len(found) != 1 {
+		return nil, wrapped(ErrStepVersion, ErrStepItemCount)
+	}
+	if found[0].Status != string(contracts.EnumsV1FactStatusKNOWN) {
+		return nil, wrapped(ErrStepVersion, ErrStepItemNotKnown)
 	}
 	it := found[0]
 	payload, err := s.payloads.Payload(ctx, snap.TenantID, layer.Item{EvidenceID: it.EvidenceID, PayloadRef: it.PayloadRef, PayloadHash: it.PayloadHash,
