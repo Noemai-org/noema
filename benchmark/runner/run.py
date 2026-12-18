@@ -445,7 +445,9 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
                 observed = fill.get("observed") or {"dispatches": [], "verdicts": []}
                 why = ""
                 if fill.get("status") != "COMPLETED":
-                    why = f"status={fill.get('status')}" + (f", {(fill.get('error') or {}).get('code')}" if fill.get("error") else "")
+                    err = fill.get("error") or {}
+                    detail = str(err.get("message") or "").replace("(", "[").replace(")", "]")[:150]  # the fill's own error: a fixed vocabulary of codes and Record counts, never a value
+                    why = f"status={fill.get('status')}" + (f", {err.get('code')}: {detail}" if err else "")
                 elif not observed["dispatches"]:
                     why = "no dispatch"
                 else:
