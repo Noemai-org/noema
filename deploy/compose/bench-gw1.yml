@@ -86,6 +86,14 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # A1453: the compile configuration of the GW1 stack names the whole pack (the three write nodes among the intents), at the same target as the base stack's, which names the pack file of
+      # the G1 recordings (fintech_g1_compile.json: the two intents g1-compile was recorded with).
+      - type: bind
+        source: ./bench-gw1-model-compile.json
+        target: /run/compile/compile.json
+        read_only: true
+        bind:
+          create_host_path: false
   gw1-envelope-seed:
     image: noema-postgres:dev
     profiles: [bench]
