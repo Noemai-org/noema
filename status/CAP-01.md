@@ -36,7 +36,7 @@ Updated 2026-11-05. Plan task CAP-01: owner C1+AG; REQ-CAP-003; Needs EXE-01 (me
 - Do not touch: noema#94, noema#90 (held, DEBT-01).
 
 
-# Session 2026-12-18 19:30 WAT · CAP-01 · audit (A1477 rule 1), Voice Engineer
+# Session 2026-12-18 17:39 WAT · CAP-01 · audit (A1477 rule 1), Voice Engineer
 
 Done when: "An open breaker yields UNAVAILABLE evidence, never a guess" (REQ-CAP-003; acceptance "With the circuit open, dispatches SHALL be 0"; EC-E08). Read against `origin/main` `ae9161e2a` and `integ/gw1` `2ce21b3b8`. Merged: #182 (`execution/breaker`), #195 (`execution-limits.v1.json`, the pack's limits file, `execution/limits`), #239 (probe-storm property).
 
