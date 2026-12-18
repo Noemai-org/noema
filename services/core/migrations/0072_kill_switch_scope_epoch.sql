@@ -5,7 +5,7 @@
 -- Two gaps of 0055 (the design of OD-P-152: an engage voids open grants, and refuses new ones):
 --   1. Execution refused a spend only while the scope was engaged. A clear before the grant expired brought back every grant the engage was meant to void. The row now carries `last_engaged_at`: the
 --      database's clock at each engage that finds the scope clear (a repeat engage leaves it, as it leaves `changed_by` and `changed_at`), kept across a clear. A grant issued at or before it is not
---      spent (execution/ledger/spend.go, decision_grant.created_at against last_engaged_at).
+--      spent (the spend in execution, decision_grant.created_at against last_engaged_at).
 --   2. Trust issued new grants into an engaged scope, to be refused at spend. `trust_rw` now reads the scopes of its own tenant (row security on decision_login_tenant(), as every other table it
 --      reads), and the recorder refuses a decision with a step in a covered scope with WRITES_DISABLED, as it does for the tenant switch (EXE-06). It writes nothing.
 --

@@ -27,7 +27,7 @@ func TestAnEngageAfterTheSpendLetsTheInFlightWriteFinishAndNeverDispatchesItAgai
 			t.Fatalf("engage at %v: %d dispatches, want 1", at, n)
 		}
 		c.Boundary = nil
-		// with the switch still on, a second presentation is a refusal that changes nothing (the real ledger's void of a spent grant is a no-op); once it is cleared it is a replay
+		// with the switch still on, a second presentation is a refusal that changes nothing (the real spend store's void of a spent grant is a no-op); once it is cleared it is a replay
 		again, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
 		if err != nil || again.Receipt != nil || len(w.Snapshot().Dispatches) != 1 {
 			t.Fatalf("engage at %v: a second presentation gave %+v, err %v, %d dispatches; want nothing sent", at, again, err, len(w.Snapshot().Dispatches))
