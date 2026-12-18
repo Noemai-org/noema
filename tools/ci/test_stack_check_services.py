@@ -4,6 +4,7 @@
    dependants started and the `migrate` step found the database unreachable.
 2. `gw1-qualification-post` runs the kit, which imports `jsonschema`; only the bench runner's image installs it.
 """
+import json
 import pathlib
 import re
 import unittest
@@ -136,7 +137,11 @@ class StackCheckServices(unittest.TestCase):
     def test_the_gw1_stack_replays_the_gw1_recordings(self):
         """A1362: the model of the GW1 stack replays the gw1 recordings, mounted over the g1 mount at the same target; the g1 mount in the base file is untouched."""
         gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]["model"]["volumes"]
-        self.assertEqual([(v["target"], v["source"], v["read_only"]) for v in gw1], [("/run/replay", "../../services/model/tests/fixtures/replay/gw1-compile", True)])
+        self.assertEqual([(v["target"], v["source"], v["read_only"]) for v in gw1],
+                         [("/run/replay", "../../services/model/tests/fixtures/replay/gw1-compile", True),
+                          ("/run/compile/compile.json", "./bench-gw1-model-compile.json", True)])  # A1453, A1464: the recordings and the compile configuration naming the whole pack
+        self.assertEqual(json.loads((COMPOSE / "bench-gw1-model-compile.json").read_text())["pack_file"], "/run/pack/fintech_v1.json")
+        self.assertEqual(json.loads((COMPOSE / "bench-model-compile.json").read_text())["pack_file"], "/run/pack/fintech_g1_compile.json", "the base stack compiles on the G1 recordings' pack")
         base = yaml.safe_load((COMPOSE / "bench-model.yml").read_text())["services"]["model"]["volumes"]
         self.assertIn("../../services/model/tests/fixtures/replay/g1-compile", [v["source"] for v in base if isinstance(v, dict)])
 
