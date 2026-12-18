@@ -125,9 +125,16 @@ func TestTheContactCommandTakesEveryParamTheWriteSendsAndDropsTheCaseReason(t *t
 	if !taken["reason_code"] {
 		t.Error("the case reason the step carries as a key input is not dropped by the connector")
 	}
+	// GW1 run 34 (A916): the step also carries the key's subject (the descriptor's slot_key subject), which the pack passes on and the binding drops, as the grant itself names the subject.
+	if _, sends := p.Capabilities[0].Binding.ParamMap["subject_ref"]; !sends {
+		t.Error("the pack does not pass the key's subject parameter, so the plan's step is refused at the binding")
+	}
+	if !taken["subject_ref"] {
+		t.Error("the key's subject parameter is not dropped by the connector, so the target would refuse it")
+	}
 	for _, name := range cmd.Drop {
-		if name != "reason_code" {
-			t.Errorf("the command drops %q: only the case reason is a key-only parameter", name)
+		if name != "reason_code" && name != "subject_ref" {
+			t.Errorf("the command drops %q: only the case reason and the key's subject are key-only parameters", name)
 		}
 	}
 }
