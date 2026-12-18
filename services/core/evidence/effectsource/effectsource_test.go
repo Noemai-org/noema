@@ -3,6 +3,7 @@ package effectsource_test
 // SYNTHETIC. GW1 (A1330; REQ-VER-001; INV-14): the builder refuses what it cannot build from, and what it builds serves the verdict port.
 
 import (
+	"errors"
 	"fmt"
 
 	"context"
@@ -158,5 +159,33 @@ func TestTheConnectorGivesTheTargetsVersionTokenOfASubjectOrNone(t *testing.T) {
 		if (err != nil) != tc.wantErr || tok != tc.want {
 			t.Errorf("%s: token %q err %v, want %q (error %v)", name, tok, err, tc.want, tc.wantErr)
 		}
+	}
+}
+
+// gw1-run-19 (REQ-RES-001; AGENT-13): a refused version read says which refusal it was by a typed cause, not by its text: a subject or tenant the connector does not hold, a status the target answered, or
+// an answer not labelled synthetic.
+func TestARefusedVersionReadNamesItsCause(t *testing.T) {
+	_, err := findEffectServer(t, fmt.Sprintf(stateBody, "v1")).VersionToken(context.Background(), "ten_synthetic09", "x.thing:T1")
+	if !errors.Is(err, effectsource.ErrSubjectNotHeld) {
+		t.Errorf("another tenant: %v, want ErrSubjectNotHeld", err)
+	}
+	_, err = findEffectServer(t, fmt.Sprintf(stateBody, "v1")).VersionToken(context.Background(), "ten_synthetic01", "y.other:T1")
+	if !errors.Is(err, effectsource.ErrSubjectNotHeld) {
+		t.Errorf("a subject of no bound kind: %v, want ErrSubjectNotHeld", err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	t.Cleanup(srv.Close)
+	read := filepath.Join(t.TempDir(), "read")
+	if werr := os.WriteFile(read, []byte("read-secret"), 0o600); werr != nil {
+		t.Fatal(werr)
+	}
+	c, berr := effectsource.Build("ten_synthetic01", []byte(binding), map[string]effectsource.Target{"t": {BaseURL: srv.URL, ReadTokenFile: read, HTTP: srv.Client()}})
+	if berr != nil {
+		t.Fatal(berr)
+	}
+	_, err = c.VersionToken(context.Background(), "ten_synthetic01", "x.thing:T1")
+	var rs effectsource.ReadStatusError
+	if !errors.As(err, &rs) || rs.Status != http.StatusNotFound {
+		t.Errorf("a 404: %v, want ReadStatusError{404}", err)
 	}
 }

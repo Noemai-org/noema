@@ -95,6 +95,15 @@ func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnector
 	return c.of(req.TenantId).ReadState(ctx, req)
 }
 
+// The causes of a refused read of a subject's state, typed so that nothing matches an error's text.
+var (
+	ErrSubjectNotHeld = native.ErrSubjectNotHeld
+	ErrNotSynthetic   = native.ErrNotSynthetic
+)
+
+// ReadStatusError is a read the target answered with a status other than 200.
+type ReadStatusError = native.ReadStatusError
+
 // ErrNoVersion is the target's answer to read_state that carries no version token.
 var ErrNoVersion = errors.New("effectsource: the target gave no version")
 

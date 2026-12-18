@@ -246,6 +246,17 @@ func (c *Connector) call(ctx context.Context, t target, method, path, token stri
 	return a, nil
 }
 
+// ErrSubjectNotHeld is a read of another tenant's subject, or of one the connector does not hold.
+var ErrSubjectNotHeld = errors.New("native: another tenant or a subject the connector does not hold")
+
+// ErrNotSynthetic is an answer the target did not label synthetic (AGENT-25).
+var ErrNotSynthetic = errors.New("native: the answer is not labelled synthetic")
+
+// ReadStatusError is a read the target answered with a status other than 200.
+type ReadStatusError struct{ Status int }
+
+func (e ReadStatusError) Error() string { return fmt.Sprintf("native: the read answered %d", e.Status) }
+
 // state reads a subject with the read credential. The state names the target's commands.
 func (c *Connector) state(ctx context.Context, t target, ref string) (contracts.ActionConnectorV1ReadStateResponse, answer, error) {
 	var s contracts.ActionConnectorV1ReadStateResponse
@@ -254,9 +265,9 @@ func (c *Connector) state(ctx context.Context, t target, ref string) (contracts.
 	case err != nil:
 		return s, a, fmt.Errorf("native: the target did not answer: %w", err)
 	case a.status != http.StatusOK:
-		return s, a, fmt.Errorf("native: the read answered %d", a.status)
+		return s, a, ReadStatusError{Status: a.status}
 	case !a.synthetic:
-		return s, a, errors.New("native: the answer is not labelled synthetic")
+		return s, a, ErrNotSynthetic
 	}
 	if err := json.Unmarshal(a.body, &s); err != nil {
 		return s, a, fmt.Errorf("native: the read does not match the contract: %w", err)
@@ -278,7 +289,7 @@ func (c *Connector) packCommand(kind, targetCommand string) string {
 func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
 	t, kind, _, ok := c.of(string(req.SubjectRef))
 	if req.TenantId != c.tenant || !ok {
-		return contracts.ActionConnectorV1ReadStateResponse{}, errors.New("native: another tenant or a subject the connector does not hold")
+		return contracts.ActionConnectorV1ReadStateResponse{}, ErrSubjectNotHeld
 	}
 	s, _, err := c.state(ctx, t, string(req.SubjectRef))
 	if err != nil {

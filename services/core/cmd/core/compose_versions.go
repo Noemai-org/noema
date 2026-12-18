@@ -38,6 +38,12 @@ func versionRefusalLogger(log *slog.Logger) func(tenantID, tok string, err error
 			class = "NO_VERSION"
 		case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 			class = "DEADLINE"
+		case errors.Is(err, effectsource.ErrSubjectNotHeld):
+			class = "SUBJECT_NOT_HELD"
+		case errors.Is(err, effectsource.ErrNotSynthetic):
+			class = "NOT_SYNTHETIC"
+		case errors.As(err, new(effectsource.ReadStatusError)):
+			class = "READ_STATUS"
 		case err != nil:
 			class = "OTHER"
 		case tok == "" || strings.ContainsFunc(tok, unicode.IsControl):
@@ -45,7 +51,12 @@ func versionRefusalLogger(log *slog.Logger) func(tenantID, tok string, err error
 		}
 		if class != "" {
 			layers, leaf := errorLayers(err)
-			log.Warn("version token refused", "tenant_id", tenantID, "class", class, "error_layers", layers, "error_leaf_class", leaf)
+			status := 0
+			var rs effectsource.ReadStatusError
+			if errors.As(err, &rs) {
+				status = rs.Status
+			}
+			log.Warn("version token refused", "tenant_id", tenantID, "class", class, "read_status", status, "error_layers", layers, "error_leaf_class", leaf)
 		}
 	}
 }
