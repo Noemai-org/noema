@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from benchmark.compile_acceptance.fixtures import acct_inputs, load_fixtures, main, reduce_run
+from benchmark.compile_acceptance.fixtures import acct_inputs, gw1_inputs, load_fixtures, main, reduce_run
 from benchmark.compile_acceptance.recording import Recorder
 from benchmark.compile_acceptance.replay import RecordingsRefused
 from benchmark.compile_acceptance.test_fixtures import HEAD, full_reply
@@ -138,6 +138,40 @@ class CommandLine(unittest.TestCase):
         dst = self.root / "dst"
         self.assertEqual(0, main(["reduce", str(src), str(dst), "--head-sha", HEAD, "--drop-duplicate-requests"]))
         self.assertEqual(["BEN-AUTH-0952"] * 3, [r["case_id"] for r in read(dst / "manifest.json")["recordings"]])
+
+
+class DropDuplicateRequestsOfTheFinRun(unittest.TestCase):
+    """A1457, A1461 (REQ-TST-004, AGENT-12, INV-22): the same opt-in drop for the fin@1.0.0 re-record of the ten GW1 cases, over the regenerated inputs of all ten. Three of them (the acct cases) share one
+    utterance, so under the fin pack they share one request (run 50236384392: rec-0037, rec-0038, rec-0039). The kept recording is the first in case-id order; a run of the G1 cases is never reduced this way."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_the_regenerated_gw1_inputs_are_the_ten_cases_with_an_utterance_each(self) -> None:
+        inputs = gw1_inputs()
+        self.assertEqual(10, len(inputs))
+        self.assertTrue({"BEN-AUTH-0952", "BEN-AUTH-0953", "BEN-POL-0951", "BEN-AUTH-0954"} <= set(inputs))
+        self.assertTrue(all(v and all(u for u in v) for v in inputs.values()))
+
+    def test_the_flag_reduces_a_fin_run_over_the_ten_cases_and_keeps_the_first_in_case_id_order(self) -> None:
+        shared = acct_inputs()
+        text = next(iter(shared.values()))[0]
+        src = make_shared_run(self.root / "a", order=("BEN-POL-0951", "BEN-AUTH-0953", "BEN-AUTH-0952"), text={c: text for c in shared})
+        dst = self.root / "dst"
+        self.assertEqual(0, main(["reduce", str(src), str(dst), "--head-sha", HEAD, "--drop-duplicate-requests"]))
+        manifest = read(dst / "manifest.json")
+        self.assertEqual(["BEN-AUTH-0952"] * 3, [r["case_id"] for r in manifest["recordings"]])
+        dropped = manifest["fixture"]["dropped_duplicate_requests"]
+        self.assertEqual({"BEN-AUTH-0953", "BEN-POL-0951"}, {d["case_id"] for g in dropped for d in g["dropped"]})
+        self.assertEqual({"BEN-AUTH-0952"}, {g["kept_case_id"] for g in dropped})
+        self.assertEqual(3, len(load_fixtures(dst).recordings))
+
+    def test_a_run_of_the_g1_cases_is_still_refused_with_the_flag(self) -> None:
+        src = make_shared_run(self.root / "a", order=("BEN-CLEAN-0001", "BEN-TMO-0001", "BEN-CLEAN-0014"))
+        self.assertEqual(1, main(["reduce", str(src), str(self.root / "dst"), "--head-sha", HEAD, "--drop-duplicate-requests"]))
+        self.assertFalse((self.root / "dst").exists())
 
 
 if __name__ == "__main__":
