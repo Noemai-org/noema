@@ -25,3 +25,5 @@ SELECT provision_exposure_envelope(:'tenant', :'unit', :'amount'::bigint);
 SQL
   echo "seed-envelope: $tenant $unit provisioned" >&2
 done
+# A1469 diagnostic (read only): which packs each tenant is bound to, as the core reads them. Tenant IDs and pack refs only; a failed read prints nothing and stops nothing.
+psql -X -At -F ' ' -c "SELECT tenant_id, pack_ref FROM tenant_pack_set ORDER BY 1, 2" 2>/dev/null | sed 's/^/seed-envelope: bound /' >&2 || true
