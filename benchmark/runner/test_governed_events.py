@@ -267,6 +267,16 @@ class ThreeTenants(unittest.TestCase):
         self.assertEqual([n for _, n in played if n is not None], ["revocable_no_envelope"])
         self.assertEqual(len([c for c, n in played if n is None and ".fill" in c]), 1)
 
+    def test_a_fill_remedys_result_is_validated_under_its_base_case_id(self) -> None:
+        """gw1-run-26: a remedy that completed was rejected as RESULT_INVALID because its case id carries the .fillN suffix the result schema does not allow; the remedy's result is a real result."""
+        from benchmark.runner.run import _fill_case
+        r = rig()
+        try:
+            result = run_case(r.env, _fill_case(self.case5(), 1))
+        finally:
+            r.__exit__(None, None, None)
+        self.assertNotEqual("RESULT_INVALID", (result.get("error") or {}).get("code"), result.get("error"))
+
 
 class LedgerRecorder:
     def __init__(self) -> None:
