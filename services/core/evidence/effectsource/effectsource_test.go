@@ -189,3 +189,57 @@ func TestARefusedVersionReadNamesItsCause(t *testing.T) {
 		t.Errorf("a 404: %v, want ReadStatusError{404}", err)
 	}
 }
+
+// ledgerOf serves the state of any subject for exactly one tenant, as a reference target does (a read for another tenant is a 403), and counts its reads.
+func ledgerOf(t *testing.T, tenant string, reads *int) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*reads++
+		if r.URL.Query().Get("tenant_id") != tenant {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("X-Test-Synthetic", "true")
+		_, _ = w.Write([]byte(fmt.Sprintf(stateBody, "v-"+tenant)))
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// A1480 (GW1; REQ-SEC-004, INV-11): each tenant has its own target. A target named `<name>@<tenant>` is that tenant's, with its own address and credential files; a tenant with none reads the plain one, and
+// a tenant reading another tenant's target is still refused by that target. A key naming a tenant the connector does not serve is an error.
+func TestATenantReadsItsOwnTargetAndNeverAnotherTenantsLedger(t *testing.T) {
+	var alphaReads, betaReads int
+	alpha, beta := ledgerOf(t, "ten_synthetic01", &alphaReads), ledgerOf(t, "ten_synthetic02", &betaReads)
+	read := filepath.Join(t.TempDir(), "read")
+	if err := os.WriteFile(read, []byte("read-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tenants := []contracts.CommonV1TenantId{"ten_synthetic01", "ten_synthetic02"}
+	shared, err := effectsource.BuildFor(tenants, []byte(binding), map[string]effectsource.Target{"t": {BaseURL: alpha, ReadTokenFile: read, HTTP: http.DefaultClient}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := shared.VersionToken(context.Background(), "ten_synthetic02", "x.thing:T1"); !errors.Is(err, effectsource.ErrSubjectNotHeld) && !errors.As(err, new(effectsource.ReadStatusError)) {
+		t.Fatalf("beta read alpha's ledger and got %v, want a refusal", err)
+	}
+	own, err := effectsource.BuildFor(tenants, []byte(binding), map[string]effectsource.Target{
+		"t":                 {BaseURL: alpha, ReadTokenFile: read, HTTP: http.DefaultClient},
+		"t@ten_synthetic02": {BaseURL: beta, ReadTokenFile: read, HTTP: http.DefaultClient},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	betaReads, alphaReads = 0, 0
+	for tenant, want := range map[string]string{"ten_synthetic01": "v-ten_synthetic01", "ten_synthetic02": "v-ten_synthetic02"} {
+		if tok, err := own.VersionToken(context.Background(), tenant, "x.thing:T1"); err != nil || tok != want {
+			t.Errorf("%s: token %q, %v, want %q", tenant, tok, err, want)
+		}
+	}
+	if alphaReads != 1 || betaReads != 1 {
+		t.Errorf("alpha's ledger was read %d times and beta's %d, want once each", alphaReads, betaReads)
+	}
+	if _, err := effectsource.BuildFor(tenants, []byte(binding), map[string]effectsource.Target{"t": {BaseURL: alpha, ReadTokenFile: read, HTTP: http.DefaultClient}, "t@ten_synthetic09": {BaseURL: beta, ReadTokenFile: read, HTTP: http.DefaultClient}}); err == nil {
+		t.Error("a target of a tenant the connector does not serve was accepted")
+	}
+}
