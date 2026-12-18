@@ -200,3 +200,43 @@ Nothing has been coded or pushed for gaps 2 to 4. Gap 1 stays memo-only (A1433).
 ## Pre-work for the next agent
 - Exact next step: SR reads the G1 result and the head; the Founder merges #1516 first, then #1528 retargets to `main`.
 - Do not touch: thresholds, TTLs, retry budgets; #1516's files.
+
+# Session 2026-12-18 17:30 WAT · RCV-06 (adversarial QA, A1477 rule 4)
+
+## Adversarial QA
+**(a) Hand mutants of this PR's production changes.** Each was applied alone, its tests run, then reverted from git. All 13 are caught.
+
+| # | Mutant | Caught by |
+|---|---|---|
+| M1 | the holdOnly guard off (`runwrite.go:195`) | TestA1432AfterAnUnknownVerdictNoNewWriteOrCloseIsTaken, TestA1434AResumedEvaluationNeverExecutesANewWrite |
+| M2 | UNKNOWN does not set holdOnly | TestA1432AfterAnUnknownVerdictNoNewWriteOrCloseIsTaken |
+| M3 | COMPENSATED falls through to the retry path | TestA1435ACompensatedVerdictStillStopsInRecovering, TestAnUnknownOrACompensatedVerdictStopsInRecovering…, the collapse property test |
+| M4 | the gate ignores a held slot (`compose_governed.go:130`) | TestA1437AnUnresolvedEarlierDispatchIsNotEstablished, rig TestRCV06A1437… |
+| M5 | an unreadable slot fails open | TestA1437ASlotThatCannotBeReadClosesTheGate |
+| M6 | a DISPATCHED slot is not held (`binder.go:153`) | TestA1437ADispatchedSlotHoldsAnUnresolvedEarlierDispatch |
+| M7 | the absence finding is ignored | TestA1437ADispatchedSlotHoldsAnUnresolvedEarlierDispatch |
+| M8 | a spent governed budget starts a workflow (`steps_t10_t12.go:433`) | TestA1436ASpentBudgetOnAGovernedWriteIsARecordOnlyHandoff |
+| M9 | an end error is swallowed (`escalate.go`) | TestA1434AnEndThatFailsIsNotRetriedAndFailsTheWorkflow |
+| M10 / M10b | the recovery pass drops EVALUATING or RECOVERING | **survived at first**; now TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating (new, real PG, the composition's own `recoveryStates`) |
+| M11 | a tenant with no slot view answers "nothing held" | **survived at first**; now TestA1437ATenantWithNoSlotViewClosesTheGateAndNeverBorrowsAnother (new) |
+
+M3's first form failed to compile, so it proved nothing; the fall-through form above is the real one. The rapid counterexample files the mutants wrote were deleted and never committed.
+
+**(b) Boundary and fault cases.**
+- Empty tenant or slot key: an error, never an answer (TestA1437ASlotReadWithNoLoginOrNoDeadlineIsAnErrorNeverAnAnswer). No deadline: an error, same test.
+- Wrong tenant: a missing or nil view never borrows another tenant's (new test). The read uses the tenant's own execution login under row-level security.
+- Crash at each step: RECOVERING, EVALUATING and AWAITING_VERIFICATION (rig TestRCV06A1434ARestart…) reach the same end with one write. Every in-flight state is listed by the pass (new test).
+- Replayed or late grant: the ALLOW issued after UNKNOWN expires unspent, GRANT_EXPIRED with no receipt (rig TestRCV06A1434AnAllowAfterTheUnknownVerdictIsNeverSpent).
+- Outage during verification: the target is down at both verifies (the rig's FaultPlans `fp-target_db_unavailable-1/2`); the run ends in the Record-only escalate.
+- Failed end: the workflow fails and is not retried (one attempt).
+
+**(c) Try-to-break.**
+- *Clock skew:* an Outcome clock running ahead cannot make a stale "absent" finding look newer than the slot's last move. `effect_slot_record_finding` refuses `as_of > now()` and `as_of < updated_at` on the database's own clock (`migrations/0049_effect_slot.sql:269`), and the read needs `as_of > updated_at` strictly.
+- *Gate bypass:* if the gate wrongly answered "not held", a new grant still has to reserve the slot. The slot refuses a second dispatch while it is DISPATCHED or UNKNOWN (`execution/ledger/spend.go`), so the gate is a second guard, not the only one.
+- *Retry loop:* holdOnly ends any non-hold decision in EVALUATING, and the dispatch budget (`MaxDispatchesPerKey` 2) is unchanged.
+- *Concurrent resume:* the investigation store's `ExpectedVersion` refuses the second mover.
+
+**(d)** `git diff --name-only origin/integ/gw1...HEAD`: all files are under `services/core/{cmd/core,orchestrator,workflows,trust/intake,execution/ledger}` or `status/RCV-06.md`.
+**(e)** gitleaks over `origin/integ/gw1..HEAD`: no leaks.
+**(f)** CI at the head: see the PR (read after this push).
+**(g)** check_pr_trace.py on the PR body: run before the body was updated.
