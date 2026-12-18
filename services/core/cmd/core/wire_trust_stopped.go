@@ -9,6 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
@@ -44,6 +45,10 @@ var recordSentinels = []struct {
 	{"NO_EVALUATED_BASIS", trustrecorder.ErrNoEvaluatedBasis}, {"UNSUPPORTED", trustrecorder.ErrUnsupported}, {"DECISION_CONFLICT", trustrecorder.ErrDecisionConflict},
 	{"DISPOSITION_REQUIRED", trustrecorder.ErrDispositionRequired}, {"DISPOSITION_WITHOUT_STEPS", trustrecorder.ErrDispositionWithoutSteps}, {"DISPOSITION_NOT_VALID", trustrecorder.ErrDispositionNotValid},
 	{"STEP_OUTSIDE_ESCALATION", trustrecorder.ErrStepOutsideEscalation}, {"DECLINED_REQUEST_NOT_VALID", trustrecorder.ErrDeclinedRequestNotValid},
+	{"RESERVATION_NOT_WIRED", trustrecorder.ErrReservationNotWired}, {"WRITES_DISABLED", trustrecorder.ErrWritesDisabled}, {"CONFIRMATION_NOT_VALID", trustrecorder.ErrConfirmationNotValid},
+	{"CONFIRMATION_PLAN_MISMATCH", trustrecorder.ErrConfirmationPlanMismatch}, {"CONFIRMATION_SPENT", trustrecorder.ErrConfirmationSpent}, {"CONFIRMATION_REQUEST_OPEN", trustrecorder.ErrConfirmationRequestOpen},
+	{"ENVELOPE_EXCEEDED", exposure.ErrEnvelopeExceeded}, {"NO_ENVELOPE", exposure.ErrNoEnvelope}, {"NO_RESERVATION", exposure.ErrNoReservation}, {"EXPOSURE_CONFIG", exposure.ErrConfig},
+	{"EXPOSURE_REQUEST", exposure.ErrRequest}, {"EXPOSURE_RECORD", exposure.ErrRecord},
 }
 
 func recordSentinel(err error) string {

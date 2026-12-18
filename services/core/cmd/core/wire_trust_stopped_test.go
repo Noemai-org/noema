@@ -11,6 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
@@ -47,6 +48,11 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 	}{
 		{fmt.Errorf("%w: only an early REJECT names a turn 1234567890", trustport.ErrRecordRequest), `"error_sentinel":"RECORD_REQUEST"`},
 		{fmt.Errorf("x: %w", fmt.Errorf("%w: %v", trustrecorder.ErrNoEvaluatedBasis, "secret 1234567890")), `"error_sentinel":"NO_EVALUATED_BASIS"`},
+		{fmt.Errorf("%w: secret 1234567890", exposure.ErrEnvelopeExceeded), `"error_sentinel":"ENVELOPE_EXCEEDED"`},
+		{exposure.ErrNoEnvelope, `"error_sentinel":"NO_ENVELOPE"`},
+		{trustrecorder.ErrWritesDisabled, `"error_sentinel":"WRITES_DISABLED"`},
+		{fmt.Errorf("%w: secret 1234567890", trustrecorder.ErrConfirmationSpent), `"error_sentinel":"CONFIRMATION_SPENT"`},
+		{trustrecorder.ErrConfirmationNotValid, `"error_sentinel":"CONFIRMATION_NOT_VALID"`},
 		{fmt.Errorf("read: %w", errors.New("secret 1234567890")), `"error_sentinel":"OTHER"`},
 	} {
 		var buf bytes.Buffer
