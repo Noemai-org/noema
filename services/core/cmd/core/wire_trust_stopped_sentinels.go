@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 )
@@ -12,6 +13,7 @@ var factSentinels = []struct {
 	name string
 	err  error
 }{
+	{"MAPPING_NO_TARGET_VERSION", mapping.ErrNoTargetVersion}, {"MAPPING_INCOMPLETE", mapping.ErrIncomplete}, {"MAPPING_BAD_TOKEN", mapping.ErrBadToken},
 	{"BAD_ANSWER", trustport.ErrBadAnswer},
 	{"STEP_VERSION_TARGET_REF", trustport.ErrStepTargetRef}, {"STEP_VERSION_ITEM_COUNT", trustport.ErrStepItemCount}, {"STEP_VERSION_ITEM_NOT_KNOWN", trustport.ErrStepItemNotKnown}, {"STEP_VERSION_CONTEXT", trustport.ErrStepContext},
 	{"STEP_VERSION_SNAPSHOT", trustport.ErrStepSnapshot}, {"STEP_VERSION_PAYLOAD", trustport.ErrStepPayload}, {"STEP_VERSION_TOKEN", trustport.ErrStepToken}, {"STEP_VERSION", trustport.ErrStepVersion}, {"STEP_PERMISSION", trustport.ErrStepPermission}, {"PLAN_GRAPH_INVALID", trustport.ErrPlanGraphInvalid},

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 	"log/slog"
 	"strings"
 	"testing"
@@ -66,6 +67,7 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 		{trustrecorder.ErrPacket, `"error_sentinel":"PACKET"`},
 		{fmt.Errorf("x: %w", trustport.ErrStepItemCount), `"error_sentinel":"STEP_VERSION_ITEM_COUNT"`},
 		{fmt.Errorf("x: %w", errors.Join(trustport.ErrStepVersion, trustport.ErrStepToken, errors.New("secret 1234567890"))), `"error_sentinel":"STEP_VERSION_TOKEN"`},
+		{fmt.Errorf("x: %w", errors.Join(trustport.ErrStepVersion, trustport.ErrStepToken, fmt.Errorf("%w: secret 1234567890", mapping.ErrIncomplete))), `"error_sentinel":"MAPPING_INCOMPLETE"`},
 		{trustport.ErrBadAnswer, `"error_sentinel":"BAD_ANSWER"`},
 		{fmt.Errorf("x: %w", intakeadapters.ErrFacts), `"error_sentinel":"ADAPTER_FACTS"`},
 		{ErrPlanInputs, `"error_sentinel":"PLAN_INPUTS"`},
