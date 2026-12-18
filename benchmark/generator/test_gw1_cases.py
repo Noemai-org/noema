@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from benchmark.contracts import Contracts
 from benchmark.generator.__main__ import main
@@ -104,9 +105,10 @@ class TheCasesAtTheConfirmLimitSayTheLimitAndTheWorldHoldsIt(unittest.TestCase):
         naira, kobo = divmod(minor, 100)
         return f"N{naira:,}" + (f".{kobo:02d}" if kobo else "")
 
-    def _transaction(self, suite, case_id: str) -> dict:
+    def _transaction(self, suite: Any, case_id: str) -> dict[str, Any]:
         case = suite.cases[case_id]
-        return suite.fixtures[case["known_facts_fixture"]]["transactions"][0]
+        transaction: dict[str, Any] = suite.fixtures[case["known_facts_fixture"]]["transactions"][0]
+        return transaction
 
     def test_each_names_the_pack_limit_in_the_utterance_and_in_the_world(self) -> None:
         suite = generate_gw1(DEFAULT_SEED)
