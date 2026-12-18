@@ -188,6 +188,28 @@ class StackCheckServices(unittest.TestCase):
             self.assertIn(f"/creds/gw1/{name}/token", wf)
             self.assertNotIn(f" /creds/{name}/token", wf)
 
+    def test_every_tenant_of_case_five_has_its_own_ledger_with_its_own_credentials(self):
+        """A1480 (REQ-SEC-004, INV-11): a reference ledger serves one tenant, so ten_beta and ten_gamma each have an instance with their own tenant id, database and credentials, shared with no other tenant; the core
+        reaches each through `ledger@<tenant>` of its targets file and the runner through its own bench listener."""
+        svc = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        base = yaml.safe_load((COMPOSE / "services" / "vellum-bank.yml").read_text())["services"]["mock-ledger"]
+        targets = json.loads((COMPOSE / "gw1" / "targets.json").read_text())
+        seen = set(base["volumes"][0:4])
+        for tenant in ("beta", "gamma"):
+            ledger = svc[f"mock-ledger-{tenant}"]
+            self.assertEqual(ledger["environment"]["MOCK_LEDGER_TENANT_ID"], f"ten_{tenant}")
+            vols = {v.split(":")[0] for v in ledger["volumes"]}
+            self.assertEqual(len(vols), 4)
+            self.assertTrue(all(f"_{tenant}_" in v for v in vols), vols)
+            self.assertFalse(seen & vols, "no credential or database is shared with another tenant's ledger")
+            seen |= {v for v in ledger["volumes"]}
+            self.assertEqual(targets[f"ledger@ten_{tenant}"]["base_url"], f"http://mock-ledger-{tenant}:8096")
+            self.assertIn(f"/run/gw1/ledger-{tenant}/read/token", targets[f"ledger@ten_{tenant}"]["read_token_file"])
+            self.assertIn(f"mock-ledger-{tenant}", svc["core"]["depends_on"])
+            self.assertIn(f"ten_{tenant}=http://mock-ledger-{tenant}:8097,", svc["bench-runner"]["environment"]["NOEMA_BENCH_LEDGER_TENANTS"])
+            self.assertIn(f"mock-ledger@ten_{tenant},http://mock-ledger-{tenant}:8097,", svc["bench-runner"]["environment"]["NOEMA_BENCH_TARGET_STATES"])
+        self.assertNotIn("MOCK_LEDGER_TENANT_ID: ten_beta", (COMPOSE / "services" / "vellum-bank.yml").read_text(), "the first ledger still serves the stand-in tenant alone")
+
     def test_the_gw1_scorer_reads_a_flat_subset_view_of_the_suite_it_ran(self):
         """A1389: the generator writes oracles under oracle/<category>/; the scorer reads one flat directory, which benchmark.suites.subset makes, as the G1 workflow does. The scorer never reads /bench-out/suite/oracles."""
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
