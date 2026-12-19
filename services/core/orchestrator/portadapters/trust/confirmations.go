@@ -130,7 +130,7 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 	if !validRequirement(terms.Requirement) || terms.ExpiresIn <= 0 {
 		return intake.Confirmation{}, fmt.Errorf("%w: the policy names an unusable approver requirement or expiry", ErrBadAnswer)
 	}
-	planHash, err := c.planHash(ctx, a, f.OriginalMagnitude, f.SealedFacts, f.PolicyParams)
+	planHash, err := c.planHash(ctx, a, f.OriginalMagnitude, f.SealedFacts, f.PolicyParams, f.Capabilities)
 	if err != nil {
 		return intake.Confirmation{}, err
 	}
@@ -197,11 +197,14 @@ type NewConfirmationRequest struct {
 
 // planHash asks the Planner for the plan of the admitted intent now (A369), built from the intent exactly as T14 builds its request: a confirmation is for one write. A refusal
 // stays recognisable as intake.ErrPlanInvalid; an empty hash is never usable.
-func (c ConfirmationPath) planHash(ctx context.Context, a intake.AdmittedIntent, m *intake.PlanMagnitude, sealed *intake.FactSet, params *intake.ParamSet) (string, error) {
+func (c ConfirmationPath) planHash(ctx context.Context, a intake.AdmittedIntent, m *intake.PlanMagnitude, sealed *intake.FactSet, params *intake.ParamSet, caps *intake.CapabilitySet) (string, error) {
 	req := intake.PlanRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
 		IntentNode: a.IntentNode, WriteRequired: true, Facts: intake.WithSealedFacts(intake.WithOriginalMagnitude(intake.WithIntentFacts(nil, a), m), sealedFactsOf(sealed))}
 	if params != nil {
 		req.PolicyParams = params.ByCapability
+	}
+	if caps != nil {
+		req.Capabilities = append([]string(nil), caps.IDs...)
 	}
 	p, err := c.d.Planner.Plan(ctx, req)
 	if err != nil {
@@ -218,7 +221,7 @@ func (c ConfirmationPath) NewRequestFor(ctx context.Context, a intake.AdmittedIn
 	if c.d.Planner == nil {
 		return NewConfirmationRequest{}, ErrConfig
 	}
-	h, err := c.planHash(ctx, a, nil, nil, nil)
+	h, err := c.planHash(ctx, a, nil, nil, nil, nil)
 	if err != nil {
 		return NewConfirmationRequest{}, err
 	}

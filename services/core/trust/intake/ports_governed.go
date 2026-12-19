@@ -136,6 +136,13 @@ func paramSetOf(m map[string]map[string]string) *ParamSet {
 	return &ParamSet{ByCapability: out}
 }
 
+func capabilitySetOf(ids []string) *CapabilitySet {
+	if len(ids) == 0 {
+		return nil
+	}
+	return &CapabilitySet{IDs: append([]string(nil), ids...)}
+}
+
 func clonePlanMagnitude(m *PlanMagnitude) *PlanMagnitude {
 	if m == nil {
 		return nil

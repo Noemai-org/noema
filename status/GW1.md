@@ -784,3 +784,5 @@ The recording for this one request (rec-0039) is keyed on the old request bytes.
 (160) Run 40 (head 1dbea03c6): BEN-AUTH-0952 and BEN-POL-0951 are ALLOW again (NoPolicyConfirm works); BEN-AUTH-0953 still ended at T11 because the real Confirmations port is the pack router, which did not say it serves a policy CONFIRM. Fixed: the routed port says so only when there is a pack and every pack's own port does (red, then green). Run 41 follows.
 
 (161) Run 41 (head 84c8b6c0e): BEN-AUTH-0953 now reaches T13 but the plan hash asked for there lacked the policy params T14 gives the Planner (PLAN_GRAPH_INVALID). Fixed (red, then green): FreshBinding carries T11's policy params (a pointer type so it stays comparable) and the adapter passes them to the Planner. Run 42 follows.
+
+(162) Run 42 (head 244edecf6): BEN-AUTH-0953 still PLAN_GRAPH_INVALID at T13: the Planner with a runnable set refuses a request that names no capabilities, and the adapter's plan-hash request named none (T14 names the runnable ones). Fixed (red, then green): FreshBinding carries the capabilities T14 names. Run 43 follows.
