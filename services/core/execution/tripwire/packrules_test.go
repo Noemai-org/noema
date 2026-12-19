@@ -17,7 +17,7 @@ func doc(rules string) string {
 }
 
 const capRule = `{"id":"x.trip.cap","signal":"INJECTION_SURGE","threshold":5,"window_ms":60000,"scope":{"kind":"CAPABILITY","key":"x.cap.alpha"},"distinct_principals":2}`
-const tenantChainRule = `{"id":"x.trip.chain","signal":"CHAIN_VERIFICATION_FAILURE","threshold":1,"window_ms":60000,"scope":{"kind":"TENANT"}}`
+const tenantWideRule = `{"id":"x.trip.chain","signal":"CHAIN_VERIFICATION_FAILURE","threshold":1,"window_ms":60000,"scope":{"kind":"TENANT"}}`
 
 func load(t *testing.T, s string) (*tripwire.Set, error) {
 	t.Helper()
@@ -25,16 +25,13 @@ func load(t *testing.T, s string) (*tripwire.Set, error) {
 }
 
 func TestARulesDocumentWithTheRulesLoadsAndTheThresholdComesFromTheDocument(t *testing.T) { // AGENT-16
-	set, err := load(t, doc(capRule+","+tenantChainRule))
+	set, err := load(t, doc(capRule))
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
 	rs := set.Rules()
-	if len(rs) != 2 || rs[0].Threshold != 5 || rs[0].WindowMS != 60000 || rs[0].DistinctPrincipals != 2 || rs[0].Scope != (brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}) {
+	if len(rs) != 1 || rs[0].Threshold != 5 || rs[0].WindowMS != 60000 || rs[0].DistinctPrincipals != 2 || rs[0].Scope != (brake.Scope{Kind: brake.Capability, Key: "x.cap.alpha"}) {
 		t.Fatalf("rules %+v", rs)
-	}
-	if rs[1].Scope.Kind != brake.Tenant || rs[1].Signal != tripwire.SignalChainVerificationFailure {
-		t.Fatalf("rule 2 %+v", rs[1])
 	}
 	// the same count, a different document: a different outcome, so the threshold is not in code
 	other, err := load(t, doc(strings.Replace(capRule, `"threshold":5`, `"threshold":9`, 1)))
@@ -71,7 +68,7 @@ func TestADocumentThatIsNotExactlyTheContractIsRefused(t *testing.T) { // AGENT-
 		"a float threshold":            doc(strings.Replace(capRule, `"threshold":5`, `"threshold":5.5`, 1)),
 		"a duplicate rule id":          doc(capRule + "," + capRule),
 		"a principal scope":            doc(strings.Replace(capRule, `"kind":"CAPABILITY","key":"x.cap.alpha"`, `"kind":"PRINCIPAL","key":"agent_a"`, 1)),
-		"a tenant scope with a key":    doc(strings.Replace(tenantChainRule, `"kind":"TENANT"`, `"kind":"TENANT","key":"k"`, 1)),
+		"a tenant scope with a key":    doc(strings.Replace(tenantWideRule, `"kind":"TENANT"`, `"kind":"TENANT","key":"k"`, 1)),
 		"trailing content":             doc(capRule) + `{}`,
 	}
 	for name, s := range bad {
@@ -84,13 +81,15 @@ func TestADocumentThatIsNotExactlyTheContractIsRefused(t *testing.T) { // AGENT-
 	}
 }
 
-func TestOnlyTheChainVerificationSignalMayEngageTheWholeTenant(t *testing.T) { // A828.5
-	notChain := doc(strings.Replace(tenantChainRule, `CHAIN_VERIFICATION_FAILURE`, `INJECTION_SURGE`, 1))
-	if _, err := load(t, notChain); err == nil {
-		t.Fatal("a tenant-wide rule on another signal was accepted")
+func TestARuleOnTheWholeTenantIsRefusedOnEverySignal(t *testing.T) { // A1529: a pack rule never engages the whole tenant; the Record verifier's own halt is unchanged
+	for _, sig := range []string{"CHAIN_VERIFICATION_FAILURE", "INJECTION_SURGE", "STALE_VERSION_REJECTIONS"} {
+		d := doc(strings.Replace(tenantWideRule, `CHAIN_VERIFICATION_FAILURE`, sig, 1))
+		if set, err := load(t, d); err == nil || set != nil {
+			t.Fatalf("a tenant-wide rule on %s was accepted", sig)
+		}
 	}
-	if _, err := load(t, doc(tenantChainRule)); err != nil {
-		t.Fatalf("the chain-verification rule: %v", err)
+	if set, err := load(t, doc(capRule+","+tenantWideRule)); err == nil || set != nil {
+		t.Fatal("a tenant-wide rule beside a good one was accepted")
 	}
 }
 

@@ -2,7 +2,7 @@
 
 `limits/tripwires.json` is the Founder's data: every rule, signal, threshold, window and scope is a pack value and none is in code. The shipped pack carries no such file until the Founders supply values; the
 file is optional for the pack and, when present, must be exactly the schema. Every document in this test is SYNTHETIC and made up for the test. Tests prove: a good document passes; every wrong shape is refused
-by the schema; a rule on a tenant-wide scope is allowed only for the chain-verification signal (A828.5); a rule wider than one principal must name distinct_principals (A833); nothing unknown is accepted;
+by the schema; a tenant-wide rule is refused on every signal (A1529); a rule wider than one principal must name distinct_principals (A833); nothing unknown is accepted;
 and a malformed file present in the pack's limits folder fails the whole packcheck run.
 """
 import copy
@@ -30,7 +30,7 @@ GOOD = {
     "source": "synthetic test values, not Founder values",
     "rules": [
         {"id": "fin.trip.cap", "signal": "INJECTION_SURGE", "threshold": 5, "window_ms": 60000, "scope": {"kind": "CAPABILITY", "key": "fin.cap.alpha"}, "distinct_principals": 2},
-        {"id": "fin.trip.chain", "signal": "CHAIN_VERIFICATION_FAILURE", "threshold": 1, "window_ms": 60000, "scope": {"kind": "TENANT"}},
+        {"id": "fin.trip.inj", "signal": "STALE_VERSION_REJECTIONS", "threshold": 3, "window_ms": 60000, "scope": {"kind": "CAPABILITY", "key": "fin.cap.beta"}, "distinct_principals": 2},
     ],
 }
 
@@ -73,12 +73,12 @@ class TheSchema(unittest.TestCase):
             for bad in (0, -1, 1.5, "5", None, True):
                 self.assertTrue(mutate(lambda d, k=k, bad=bad: d["rules"][0].__setitem__(k, bad)), (k, bad))
 
-    def test_a_tenant_scope_is_allowed_only_for_the_chain_verification_signal(self):  # A828.5
-        self.assertTrue(mutate(lambda d: d["rules"][1].__setitem__("signal", "INJECTION_SURGE")))
-        self.assertTrue(mutate(lambda d: d["rules"][1].__setitem__("signal", "STALE_VERSION_REJECTIONS")))
+    def test_a_tenant_wide_rule_is_refused_on_every_signal(self):  # A1529
+        for sig in ("CHAIN_VERIFICATION_FAILURE", "INJECTION_SURGE", "STALE_VERSION_REJECTIONS"):
+            self.assertTrue(mutate(lambda d, sig=sig: d["rules"][1].update({"signal": sig, "scope": {"kind": "TENANT"}})), sig)
+            self.assertTrue(mutate(lambda d, sig=sig: d["rules"][1].update({"signal": sig, "scope": {"kind": "TENANT"}, "distinct_principals": 1})), sig)
 
-    def test_a_tenant_scope_has_no_key_and_a_capability_scope_has_one(self):
-        self.assertTrue(mutate(lambda d: d["rules"][1]["scope"].__setitem__("key", "k")))
+    def test_a_capability_scope_has_a_key(self):
         self.assertTrue(mutate(lambda d: d["rules"][0]["scope"].pop("key")))
         self.assertTrue(mutate(lambda d: d["rules"][0]["scope"].__setitem__("key", "Not A Key")))
 
