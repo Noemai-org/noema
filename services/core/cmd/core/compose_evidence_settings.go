@@ -94,7 +94,7 @@ func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterS
 			return nil, nil, fmt.Errorf("cmd/core: %s is not of the shape the Evidence adapter accepts", n)
 		}
 	}
-	readGaps = nil // red: not built yet
+	readGaps = nil                                       // red: not built yet
 	if len(readGaps) > 0 && len(readGaps) < len(reads) { // some but not all: name the missing ones
 		return nil, readGaps, nil
 	}
