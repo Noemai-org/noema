@@ -434,6 +434,9 @@
       "variables": {
         "subject_resource": "PLAN_PARAM:subject_ref"
       },
+      "disclosure": {
+        "subject_ref": "VERBATIM"
+      },
       "retry_safety": "QUERYABLE_BY_KEY"
     }
   ]

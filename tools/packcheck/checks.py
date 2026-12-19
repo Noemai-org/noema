@@ -395,6 +395,9 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
             inputs = set(validate.load_strict(pack_dir / cap["input_schema"]).get("properties", {}))
         except (OSError, ValueError, KeyError):
             inputs = None
+        # A1522: the one other allowance. The PLAN_PARAM a declared subject variable is sourced from may be VERBATIM whatever its name: it is the subject slot's resolved Noema resource
+        # reference, never text a person typed (test_governed_subject pins that chain). Any other param with an identifier word stays refused.
+        subject_param = b["variables"][subject].split(":", 1)[1] if subject_declared and b["variables"][subject].startswith("PLAN_PARAM:") else None
         epochs = sorted(n for n, source in b["variables"].items() if source == "EPOCH")
         if len(epochs) > 1:
             out.append(("outcome_bindings", f"{where}: EPOCH binds more than one variable ({', '.join(epochs)}), once at most"))
@@ -415,7 +418,7 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
         for param, how in sorted((b.get("disclosure") or {}).items()):
             if param not in params:
                 out.append(("outcome_bindings", f"{where}: disclosure names {param}, which is not a PLAN_PARAM of the binding"))
-            elif how == "VERBATIM" and not (verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")) or (param in INTERNAL_PARAMS and subject_declared)):
+            elif how == "VERBATIM" and not (verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")) or (param in INTERNAL_PARAMS and subject_declared) or param == subject_param):
                 out.append(("outcome_bindings", f"{where}: disclosure of {param} cannot be VERBATIM: it is an identifier, an account or a name"))
     return out
 
