@@ -44,6 +44,7 @@ var Types = map[string]func() any{
 	"approval-packet-view.v1":                                           func() any { return new(ApprovalPacketViewV1) },
 	"approval-packet.v1":                                                func() any { return new(ApprovalPacketV1) },
 	"approval-packet.v2":                                                func() any { return new(ApprovalPacketV2) },
+	"approval-packet.v3":                                                func() any { return new(ApprovalPacketV3) },
 	"arm-turn-result.v1":                                                func() any { return new(ArmTurnResultV1) },
 	"arm-turn.v1":                                                       func() any { return new(ArmTurnV1) },
 	"candidates-request.v1":                                             func() any { return new(CandidatesRequestV1) },

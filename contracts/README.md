@@ -647,6 +647,13 @@ Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); th
 
 `schemas/approval-packet.v2.json` is the approval packet with two changes from v1: `schema_version` is major 2, and `policy.policy_version` also accepts `sha256:<64 hex>`. Why: a confirmation request is bound to the composite of every policy version of its decision (trust/decide.CompositePolicyVersion), which has the hash form, and the database requires the packet's policy version to equal the request's (migration 0053), so a v1 packet could never agree with a real request. Nothing else is widened and the view (approval-packet-view.v1) is unchanged. Migration note: a producer sets schema_version to 2.0; v1 is kept and nothing is removed. Fixtures under `fixtures/valid|invalid/approval-packet.v2`; types regenerated (`make codegen`).
 
+## 2026-12-19 · approval-packet.v3 (UND-GW1, ruling A1598; REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15)
+
+`schemas/approval-packet.v3.json` is the approval packet of version 2 with two changes: `schema_version` is major 3, and `value` is optional. Every other member is byte for byte the same. Why: a write that moves no money (the acct contact-channel change, whose pack-declared risk class is non-monetary and which declares no magnitude parameter) has no amount to show, and the database refuses an ACCEPT of a request with no stored packet (migration 0071). The packet of such a write omits `value`; it never carries a made-up zero amount. Trust builds a version 3 packet only when the capability's pack-declared risk class is non-monetary and the capability declares no magnitude parameter. A monetary class, or a capability that declares a magnitude, with no magnitude in its plan still fails closed (A1337), and a write with an amount still produces version 2, byte for byte as before.
+
+- **Migration note.** Version 2 is kept unchanged. A producer of a packet with an amount stays on version 2. The read route (`approval-packet-view.v1`) requires `value`, so it refuses to serve a version 3 packet that has none; a view without `value` is a later contract (not built here).
+- **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet.v3/` and the generated Go and Pydantic models (`tools/codegen`).
+
 ## conversation-start-request.v1, a new contract: the body of `POST /v1/conversations` (A1361, 16 Dec 2026)
 
 - **What it is.** `schemas/conversation-start-request.v1.json`, the closed set of members the input gateway (`inputgateway.parseBody`) lets a client send: `request_id`, `channel`, `text`, `locale_hint?`, `voice?`, `conversation_ref?` and `pack_ref?`. The members other than `pack_ref` are what the gateway already read; the contract states them for the first time.
