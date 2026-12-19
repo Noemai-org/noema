@@ -208,7 +208,7 @@ PAYLOAD_MINOR = {
     "EffectSlotReservedPayload": "4.1", "EffectSlotDispatchedPayload": "4.1", "EffectFindingPayload": "4.5", "ConnectorQualifiedPayload": "4.3", "WorkOrderIssuedPayload": "4.3",
     "EffectSlotAppliedPayload": "4.4", "EffectSlotUnknownPayload": "4.4", "EffectSlotReleasedPayload": "4.4", "ExposureReservedPayload": "4.4", "ExposureReleasedPayload": "4.4",
     "ExposureRecordedPayload": "4.4", "PostRemedyWatchOpenedPayload": "4.4", "PostRemedyWatchClosedPayload": "4.4", "IncidentOpenedPayload": "4.4", "RevalidationFailedPayload": "4.5",
-    "GrantVoidedPayload": "4.5",
+    "GrantVoidedPayload": "4.6",  # A1530: principal_ref
 }
 
 
