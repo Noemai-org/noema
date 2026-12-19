@@ -25,8 +25,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// circuitEventType is the Record event of a circuit's change of state (PERD 32.2).
-const circuitEventType = "CIRCUIT_STATE_CHANGED"
+const (
+	// circuitEventType is the Record event of a circuit's change of state (PERD 32.2).
+	circuitEventType = "CIRCUIT_STATE_CHANGED"
+	// circuitEventMinor is the record-event.v4 minor of its payload (noema#1568). A constant, so the writer guard of record/chain (REC-18, A1136) holds it to the contract's table.
+	circuitEventMinor = "4.6"
+)
 
 var (
 	errCircuitLimits = errors.New("cmd/core: the circuit limits of the served packs cannot be read")
@@ -98,17 +102,13 @@ type circuitRecorder struct {
 	timeout time.Duration
 }
 
-// record implements breaker.ChangeRecorder. Any failure is an error that names no value; the breaker then keeps the circuit OPEN.
+// record implements breaker.ChangeRecorder. The minor is the constant the contract's table gives the type. Any failure is an error that names no value; the breaker then keeps the circuit OPEN.
 func (r circuitRecorder) record(k breaker.Key, c breaker.Change) error {
 	if r.app == nil || r.app.IDs == nil || r.login == nil || r.timeout <= 0 || r.writer == "" {
 		return errCircuitRecord
 	}
 	pool, ok := r.login(k.TenantID)
 	if !ok || pool == nil {
-		return errCircuitRecord
-	}
-	minor, ok := contracts.EventMinor(circuitEventType)
-	if !ok {
 		return errCircuitRecord
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
@@ -127,7 +127,7 @@ func (r circuitRecorder) record(k breaker.Key, c breaker.Change) error {
 		Reason: c.Reason, WindowCalls: int64(c.WindowCalls), WindowFailures: int64(c.WindowFailures),
 	}
 	if _, err := r.app.Append(ctx, tx, chain.Event{TenantID: k.TenantID, CorrelationID: corr, WrittenBy: r.writer, Actor: r.writer, EventType: circuitEventType,
-		ObjectRef: corr, SchemaVersion: minor, Payload: payload}); err != nil {
+		ObjectRef: corr, SchemaVersion: circuitEventMinor, Payload: payload}); err != nil {
 		return errCircuitRecord
 	}
 	if err := tx.Commit(ctx); err != nil {

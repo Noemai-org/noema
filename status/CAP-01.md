@@ -173,7 +173,7 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
     - `circuitLimitsOf` reads the served packs' descriptor limits (`ParamsOfV3`) and the one breaker policy of their execution-limits files (`limits.Load`).
     - No pack, no descriptor at v3, or no execution-limits file: no circuit, as before.
     - Two different policies are refused; neither is chosen (AGENT-16).
-    - `circuitRecorder` appends CIRCUIT_STATE_CHANGED at the minor `contracts.EventMinor` gives (4.6). It writes in the tenant's own transaction over the tenant's own login and commits.
+    - `circuitRecorder` appends CIRCUIT_STATE_CHANGED at the 4.6 minor, a constant the writer guard holds to the contract's table. It writes in the tenant's own transaction over the tenant's own login and commits.
     - Each change has its own correlation ID, which is also its `object_ref`. The Record's append guard refuses an `object_ref` derived from a payload value, so it is minted, as a key announcement's is.
   - The write side (`execution_side.go`, `compose_writepath.go`):
     - One Set gates every tenant's Controller at E6.
