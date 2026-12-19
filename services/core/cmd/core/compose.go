@@ -549,7 +549,7 @@ func productionDeps() composeDeps {
 		Pack:             pack,
 		Verified:         verified,
 		WireTrust:        wireTrustInputs,
-		Explainer:        explainerSeams{Templates: templatesFromVerified(verified), Facts: factsFromVerified(verified)},
+		Explainer:        explainerSeams{Templates: templatesFromVerified(verified), TemplatesOfSets: templatesFromSets, Facts: factsFromVerified(verified)},
 	}
 }
 

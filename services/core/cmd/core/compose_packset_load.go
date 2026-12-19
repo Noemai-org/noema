@@ -157,6 +157,9 @@ func membersOf(p packload.Pack) map[string][]byte {
 			out[name] = []byte(id)
 		}
 	}
+	for name, raw := range membersOfExplanation(p.ExplanationTemplates) { // the verified template and forbidden-claim files the manifest pins (A1538)
+		out[name] = raw
+	}
 	paths := make([]string, 0, len(p.ActionGraphs)+len(p.Limits))
 	for path := range p.ActionGraphs {
 		paths = append(paths, "graph:"+path)
