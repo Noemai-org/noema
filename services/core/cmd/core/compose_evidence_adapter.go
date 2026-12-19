@@ -124,9 +124,6 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 // pack, is a gap naming the three settings: a read is never guarded by a default circuit (AGENT-16).
 func (in evidenceAdapterIn) readCircuits() (portread.Circuits, []string) {
 	s := in.Settings
-	if true { // red: not built yet
-		return nil, nil
-	}
 	if s.PrimaryRead == "" && s.SwitchRead == "" && s.DestinationRead == "" {
 		return nil, nil
 	}

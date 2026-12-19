@@ -94,11 +94,11 @@ func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterS
 			return nil, nil, fmt.Errorf("cmd/core: %s is not of the shape the Evidence adapter accepts", n)
 		}
 	}
-	readGaps = nil                                       // red: not built yet
 	if len(readGaps) > 0 && len(readGaps) < len(reads) { // some but not all: name the missing ones
 		return nil, readGaps, nil
 	}
 	return &evidenceAdapterSettings{
+		PrimaryRead: getenv(EnvEvidenceReadCapabilityPrimary), SwitchRead: getenv(EnvEvidenceReadCapabilitySwitch), DestinationRead: getenv(EnvEvidenceReadCapabilityDestination),
 		FinalitySource: getenv(EnvEvidenceSourceFinality), CaseSource: getenv(EnvEvidenceSourceCase), ComplaintSource: getenv(EnvEvidenceSourceComplaint),
 		CaseKind: getenv(EnvEvidenceCaseKind), ComplaintKind: getenv(EnvEvidenceComplaintKind), MaxListBytes: maxBytes,
 		TransactionSlot: getenv(EnvEvidenceTransactionSlot), ResourceKind: getenv(EnvEvidenceResourceKind),

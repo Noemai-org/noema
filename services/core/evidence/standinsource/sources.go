@@ -54,6 +54,7 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 	if out.Finality, err = build(NameFinality, s.Finality, s.ResourceKind); err != nil {
 		return portread.Sources{}, err
 	}
+	out.Primary.ReadCapability, out.Switch.ReadCapability, out.Destination.ReadCapability = s.PrimaryRead, s.SwitchRead, s.DestinationRead
 	return out, nil
 }
 

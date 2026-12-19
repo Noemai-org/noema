@@ -148,7 +148,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	}
 	sort.Strings(tenants)
 	var gate controller.Circuits
-	if s.Circuits != nil && false { // red: not built yet
+	if s.Circuits != nil {
 		pools := parts.ExecutionPools
 		set, err := newCircuitSet(s.Clock, s.Circuits, circuitRecorder{login: func(t string) (*pgxpool.Pool, bool) { p, ok := pools[t]; return p, ok }, app: rec, writer: executionWriter, timeout: execute})
 		if err != nil {

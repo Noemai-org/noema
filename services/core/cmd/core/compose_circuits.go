@@ -51,7 +51,42 @@ func (c *circuitLimits) has(capabilityID string) bool {
 // circuitLimitsOf reads the limits of the served packs. With no pack, no descriptor at v3 or no execution-limits file it is nil and no error: no circuit can be built, as before. Two
 // execution-limits files whose policies differ, or a descriptor whose limits breaker.ParamsOfV3 refuses, is an error: no policy and no limit is chosen for them (AGENT-16).
 func circuitLimitsOf(packs []*trustpack.Pack) (*circuitLimits, error) {
-	return nil, nil // red: not built yet
+	if len(packs) == 0 {
+		return nil, nil
+	}
+	ds, err := unionDescriptors(packs)
+	if err != nil {
+		return nil, err
+	}
+	var pol *breaker.Policy
+	for _, p := range packs {
+		for _, raw := range p.LimitsFiles() {
+			l, err := limits.Load(bytes.NewReader(raw))
+			if err != nil { // another limits file of the pack (each kind is loaded by its own reader)
+				continue
+			}
+			if pol != nil && *pol != l.Breaker {
+				return nil, fmt.Errorf("%w: two execution-limits files give different breaker policies", errCircuitLimits)
+			}
+			b := l.Breaker
+			pol = &b
+		}
+	}
+	if pol == nil || len(ds) == 0 {
+		return nil, nil
+	}
+	out := &circuitLimits{params: make(map[string]breaker.Params, len(ds)), policy: *pol}
+	for i := range ds {
+		if ds[i].Limits == nil {
+			return nil, fmt.Errorf("%w: a capability descriptor has no limits", errCircuitLimits)
+		}
+		p, err := breaker.ParamsOfV3(*ds[i].Limits)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errCircuitLimits, err)
+		}
+		out.params[string(ds[i].CapabilityId)] = p
+	}
+	return out, nil
 }
 
 // circuitRecorder appends CIRCUIT_STATE_CHANGED for one circuit's change in the tenant's own transaction, over the tenant's own login, as one writer identity, and commits. Each change is
@@ -65,7 +100,40 @@ type circuitRecorder struct {
 
 // record implements breaker.ChangeRecorder. Any failure is an error that names no value; the breaker then keeps the circuit OPEN.
 func (r circuitRecorder) record(k breaker.Key, c breaker.Change) error {
-	return errCircuitRecord // red: not built yet
+	if r.app == nil || r.app.IDs == nil || r.login == nil || r.timeout <= 0 || r.writer == "" {
+		return errCircuitRecord
+	}
+	pool, ok := r.login(k.TenantID)
+	if !ok || pool == nil {
+		return errCircuitRecord
+	}
+	minor, ok := contracts.EventMinor(circuitEventType)
+	if !ok {
+		return errCircuitRecord
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), r.timeout)
+	defer cancel()
+	corr, err := r.app.IDs.ID("corr")
+	if err != nil {
+		return errCircuitRecord
+	}
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return errCircuitRecord
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }() // a no-op after the commit
+	payload := contracts.RecordEventV4CircuitStateChangedPayload{
+		CapabilityId: contracts.CommonV1PackId(k.CapabilityID), FromState: contracts.RecordEventV4CircuitState(c.From), ToState: contracts.RecordEventV4CircuitState(c.To),
+		Reason: c.Reason, WindowCalls: int64(c.WindowCalls), WindowFailures: int64(c.WindowFailures),
+	}
+	if _, err := r.app.Append(ctx, tx, chain.Event{TenantID: k.TenantID, CorrelationID: corr, WrittenBy: r.writer, Actor: r.writer, EventType: circuitEventType,
+		ObjectRef: corr, SchemaVersion: minor, Payload: payload}); err != nil {
+		return errCircuitRecord
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errCircuitRecord
+	}
+	return nil
 }
 
 // newCircuitSet builds the set of circuits over the limits, recording through the recorder.
@@ -115,12 +183,3 @@ func (r readCircuits) Allow(tenantID, capabilityID string) (portread.CircuitPerm
 	}
 	return p, nil
 }
-
-var _ = bytes.NewReader // red: not built yet
-
-var _ = context.Background // red: not built yet
-
-var _ = fmt.Errorf           // red: not built yet
-var _ = pgx.TxOptions{}      // red: not built yet
-var _ = limits.Load          // red: not built yet
-var _ = contracts.EventMinor // red: not built yet
