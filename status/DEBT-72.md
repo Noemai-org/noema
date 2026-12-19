@@ -122,3 +122,22 @@ Then green: `contracts/schemas/context-snapshot.v2.json`; `tools/codegen/generat
 - Open questions (owner): Q1 to Q5 above (Architect; Q5 the Steward).
 - Files to read first: `contracts/schemas/context-snapshot.v1.json`, `contracts/README.md:586-600`, `trust/reconcile/legacy_names.go`, `explanation/factsource/rowreader/source.go`, `contracts/legacy-versions.json`.
 - Do not touch: `integ/gw1`, the five frozen model-pipeline files, recording files (A1386), `packs/fintech_v1.json` and `en-NG.json` (pack data), the oracle and held-out paths, `contracts/schemas/context-snapshot.v1.json` and `enums.v1/v2` (published; never edited).
+
+# Session 2026-12-19 · DEBT-72 · slice A (contract only; rulings A1099, A1487, A1544)
+
+## Session summary
+- What changed (PR links): noema#1567 (stacked on #1516, base `integ/gw1`): `contracts/schemas/context-snapshot.v2.json` and its fixtures; `tools/contracts/test_context_snapshot_v2.py`; the neutral package `services/core/platform/classname`; `trust/reconcile/legacy_names.go` now reads it (same answers); regenerated Go and Pydantic types and registries; `contracts/INVENTORY.md`, `contracts/README.md` (migration note), `contracts/legacy-versions.json` (`not_legacy` entry for v1, A1449). This file carries the step 1 audit (noema#1557) merged in, with no rebase.
+- Why: A1544 accepted a neutral old-to-new name package that both Trust and the explainer will read, and ordered the contract slice first, red first.
+- Risks, and how they are contained: nothing writes v2, so no byte written today changes (INV-21); `ParseClassification` and `StoredName` give the same answers (their tests are unchanged and pass). The package is not yet imported by the explainer, so F3 is still open for slice B.
+- Tests added (REQ, INV, US or EC IDs): REQ-CTX-004, REQ-STM-002, INV-14, INV-21: `test_context_snapshot_v2.py` (13 tests: v1 bytes pinned; v2 equals the exact transform of v1; twelve names accepted, four old names refused, major 1/3 and "2" refused; empty-set hash rule; no legacy ref; no industry word; fixtures present); `platform/classname/classname_test.go` (both directions, the unchanged eight, closed set, idempotence).
+- Regression cases added: the six valid and twelve invalid fixtures of `context-snapshot.v2` (one per old name among them).
+- Debt entries: none new. DEBT-72 stays open (slice B).
+- Conflicts raised: none. One correction to my own red test, disclosed: the red asserted that v1 refuses major 2; v1's `SchemaVersion` is any `major.minor` (common.v1), so that was wrong about v1. The test now states the real fact (only v2 pins the major) and asserts v1 still accepts its own version. The assertions on v2 were not weakened.
+- Red: `3161f6a7d` (13 contract tests: 12 errors and 1 failure because the schema did not exist; Go `TestCurrentReadsEachRenamedNameUnderBothSpellings` first failure `Current("DEBIT_POSTED_CREDIT_UNCONFIRMED") = "", false; want "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED", true`).
+- Hand mutants, all caught: swap two names in the table (28 failures); `Current` accepts anything (4); `Current` drops the old spelling (22); `Old` returns the new name (8); v2 pattern loosened to any major (2); v2 points at enums.v1 (10).
+
+## Pre-work for the next agent
+- Exact next step: slice B after noema#1516 merges and reviewer V is named (A1544): the explainer (`explanation/factsource/rowreader/source.go`, `explanation/explanation.go`) reads both names through `platform/classname` first, red first; then the writer (`evidence/snapshot/seal.go`, `evidence/reconciler/reconciler.go`) switches to v2 and `StoredName` goes; migration 0020's regex needs no change. Pack keys are not renamed (DEBT-77).
+- Open questions (owner): Founder value for none. Q5 reviewer V (Steward).
+- Files to read first: this file, `contracts/README.md` section "context-snapshot.v2", `services/core/platform/classname/`.
+- Do not touch: `integ/gw1`, the five frozen model-pipeline files, recording files (A1386), pack data.

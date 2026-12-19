@@ -97,10 +97,12 @@ class ContextSnapshotV2Validation(unittest.TestCase):
             with self.subTest(name):
                 self.assertNotEqual(errs(with_class(name, "1.0"), "context-snapshot.v1"), [])
 
-    def test_major_one_is_not_valid_here_and_major_two_is_not_valid_in_v1(self):
+    def test_v2_pins_major_two_where_v1_accepts_any_major(self):  # v1's SchemaVersion is any major.minor (common.v1), so only v2 tells the two apart by the version string
         self.assertNotEqual(errs(with_class("SUCCESS_CONFIRMED", "1.0")), [])
-        self.assertNotEqual(errs(with_class("SUCCESS_CONFIRMED", "2.0"), "context-snapshot.v1"), [])
+        self.assertNotEqual(errs(with_class("SUCCESS_CONFIRMED", "3.0")), [])
+        self.assertNotEqual(errs(with_class("SUCCESS_CONFIRMED", "2")), [])
         self.assertEqual(errs(with_class("SUCCESS_CONFIRMED", "2.7")), [])
+        self.assertEqual(errs(with_class("SUCCESS_CONFIRMED", "1.0"), "context-snapshot.v1"), [])
 
     def test_a_receipt_state_null_and_other_spellings_are_not_a_classification(self):  # OD-P-10
         for value in ("OUTCOME_UNKNOWN", None, "", "success_confirmed", " FINALITY_PENDING", "FINALITY_PENDING ", 7, ["FINALITY_PENDING"]):
