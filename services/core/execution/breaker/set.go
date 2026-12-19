@@ -28,6 +28,7 @@ type Set struct {
 	limits map[string]Params
 	pol    Policy
 	rec    Recorder
+	report ChangeRecorder // set by NewSetReporting; it replaces rec
 
 	mu       sync.Mutex
 	circuits map[Key]*Breaker
@@ -69,7 +70,13 @@ func (s *Set) circuit(k Key) (*Breaker, error) {
 	if b, ok := s.circuits[k]; ok {
 		return b, nil
 	}
-	b, err := New(s.clk, p, s.pol, func(from, to State) error { return s.rec(k, from, to) })
+	var b *Breaker
+	var err error
+	if s.report != nil {
+		b, err = newBreaker(s.clk, p, s.pol, func(c Change) error { return s.report(k, c) })
+	} else {
+		b, err = New(s.clk, p, s.pol, func(from, to State) error { return s.rec(k, from, to) })
+	}
 	if err != nil {
 		return nil, err
 	}

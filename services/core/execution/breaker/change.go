@@ -1,6 +1,8 @@
 package breaker
 
 import (
+	"errors"
+
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -22,10 +24,21 @@ type ChangeRecorder func(k Key, c Change) error
 
 // NewReporting is New with a notification that carries the whole Change.
 func NewReporting(clk clock.Clock, p Params, pol Policy, onChange ChangeNotify) (*Breaker, error) {
-	return New(clk, p, pol, nil)
+	if onChange == nil {
+		return nil, errors.New(errPrefix + "a recorder of the changes is required")
+	}
+	return newBreaker(clk, p, pol, onChange)
 }
 
 // NewSetReporting is NewSet with a recorder that carries the whole Change.
 func NewSetReporting(clk clock.Clock, limits map[string]Params, pol Policy, rec ChangeRecorder) (*Set, error) {
-	return NewSet(clk, limits, pol, func(Key, State, State) error { return nil })
+	if rec == nil {
+		return nil, errors.New(errPrefix + "a recorder of CIRCUIT_STATE_CHANGED is required")
+	}
+	s, err := NewSet(clk, limits, pol, func(Key, State, State) error { return nil })
+	if err != nil {
+		return nil, err
+	}
+	s.report = rec
+	return s, nil
 }
