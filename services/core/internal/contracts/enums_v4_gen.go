@@ -196,7 +196,7 @@ func (e *EnumsV4ConfirmationTerminalState) UnmarshalJSON(b []byte) error {
 }
 
 // EnumsV4ConsequenceLevel is generated from enums.v4.json#$defs/ConsequenceLevel.
-// SoT §43.8, for financial, customer, regulatory, access and operational.
+// SoT §43.8: the five consequence classes of an action, in the SoT's order.
 type EnumsV4ConsequenceLevel string
 
 const (
@@ -398,7 +398,7 @@ func (e *EnumsV4FactStatus) UnmarshalJSON(b []byte) error {
 }
 
 // EnumsV4Finality is generated from enums.v4.json#$defs/Finality.
-// A870, INV-32. A source's declaration of how final its settlement is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.
+// A870, INV-32. A source's declaration of how final its effect is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.
 type EnumsV4Finality string
 
 const (
@@ -667,5 +667,5 @@ func (e *EnumsV4Verdict) UnmarshalJSON(b []byte) error {
 }
 
 // EnumsV4 is generated from enums.v4.json.
-// v4 (BEN-39 P1a; rulings A1512, A1490 and its sixth amendment; AGENT-15). enums.v3 unchanged and stays valid for its documents; every list, value and order of v3 is carried here byte for byte, except the description of...
+// v4 (BEN-39 P1a; rulings A1512, A1490 and its sixth amendment; AGENT-15). enums.v3 unchanged and stays valid for its documents; every list, value and order of v3 is carried here byte for byte, except three descriptions...
 type EnumsV4 = json.RawMessage

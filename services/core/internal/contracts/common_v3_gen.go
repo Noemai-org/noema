@@ -124,7 +124,7 @@ type CommonV3RecoveryRequestId string
 type CommonV3RequestId string
 
 // CommonV3ResourceRef is generated from common.v3.json#$defs/ResourceRef.
-// A pack resource reference, <vertical>.<kind>:<id> (for example fin.transaction:TX88213).
+// A pack resource reference, <vertical>.<kind>:<id> (for example work.item:ITEM001).
 type CommonV3ResourceRef string
 
 // CommonV3SchemaVersion is generated from common.v3.json#$defs/SchemaVersion.
@@ -183,12 +183,12 @@ type CommonV3Timestamp string
 type CommonV3VerdictId string
 
 // CommonV3Vertical is generated from common.v3.json#$defs/Vertical.
-// The short namespace prefix of a pack, for example fin.
+// The short namespace prefix of a pack, for example work.
 type CommonV3Vertical string
 
 // CommonV3WatchId is generated from common.v3.json#$defs/WatchId.
 type CommonV3WatchId string
 
 // CommonV3 is generated from common.v3.json.
-// Shared patterns for contract v3. common.v2 byte for byte (every definition unchanged) plus ProposalId, AgentId and AgentKeyId (BEN-39 P1a; A1490, A1512). SoT §43, PERD §32.3.
+// Shared patterns for contract v3. common.v2 with every definition, pattern and value unchanged (the descriptions of Vertical and ResourceRef are reworded with a neutral example, INV-14) plus ProposalId, AgentId and Age...
 type CommonV3 = json.RawMessage

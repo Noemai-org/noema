@@ -73,7 +73,7 @@ class EnumsV4ConfirmationTerminalState(StrEnum):
 
 
 class EnumsV4ConsequenceLevel(StrEnum):
-    """SoT §43.8, for financial, customer, regulatory, access and operational. Source: enums.v4.json#$defs/ConsequenceLevel"""
+    """SoT §43.8: the five consequence classes of an action, in the SoT's order. Source: enums.v4.json#$defs/ConsequenceLevel"""
 
     NONE = 'NONE'
     LOW = 'LOW'
@@ -170,7 +170,7 @@ class EnumsV4FactStatus(StrEnum):
 
 
 class EnumsV4Finality(StrEnum):
-    """A870, INV-32. A source's declaration of how final its settlement is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data. Source: enums.v4.json#$defs/Finality"""
+    """A870, INV-32. A source's declaration of how final its effect is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data. Source: enums.v4.json#$defs/Finality"""
 
     IRREVOCABLE = 'IRREVOCABLE'
     REVOCABLE_WITHIN = 'REVOCABLE_WITHIN'

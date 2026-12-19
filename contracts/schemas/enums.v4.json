@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/enums.v4.json",
   "title": "Core value lists (v4)",
-  "description": "v4 (BEN-39 P1a; rulings A1512, A1490 and its sixth amendment; AGENT-15). enums.v3 unchanged and stays valid for its documents; every list, value and order of v3 is carried here byte for byte, except the description of Assurance (a version note, no value added or removed), and one list is added: AgentVerificationFact. No value carries an amount, a window or a threshold: those are pack data or Founder configuration (AGENT-16).",
+  "description": "v4 (BEN-39 P1a; rulings A1512, A1490 and its sixth amendment; AGENT-15). enums.v3 unchanged and stays valid for its documents; every list, value and order of v3 is carried here byte for byte, except three descriptions: Assurance (a version note, no value added or removed), and ConsequenceLevel and Finality (reworded with no industry word, INV-14), and one list is added: AgentVerificationFact. No value carries an amount, a window or a threshold: those are pack data or Founder configuration (AGENT-16).",
   "$defs": {
     "RetrySafety": {
       "description": "SoT §43.8. NONE is never retried automatically (INV-24).",
@@ -22,7 +22,7 @@
       ]
     },
     "ConsequenceLevel": {
-      "description": "SoT §43.8, for financial, customer, regulatory, access and operational.",
+      "description": "SoT §43.8: the five consequence classes of an action, in the SoT's order.",
       "type": "string",
       "enum": [
         "NONE",
@@ -242,7 +242,7 @@
       ]
     },
     "Finality": {
-      "description": "A870, INV-32. A source's declaration of how final its settlement is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.",
+      "description": "A870, INV-32. A source's declaration of how final its effect is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.",
       "type": "string",
       "enum": [
         "IRREVOCABLE",
