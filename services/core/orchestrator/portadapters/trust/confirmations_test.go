@@ -591,3 +591,16 @@ func TestStatusAsksThePlannerForTheHashWithThePolicyParamsT11Kept(t *testing.T) 
 		t.Fatalf("planner calls %+v, want the policy params of T11", w.pl.calls)
 	}
 }
+
+// A1565 (REQ-CAP-006, INV-25): the plan hash is asked for with the capabilities T14 names, so a Planner with a runnable set does not refuse the request.
+func TestStatusAsksThePlannerForTheHashWithTheCapabilitiesT14Names(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{})
+	f := cpFresh()
+	f.Capabilities = &intake.CapabilitySet{IDs: []string{"cap_1"}}
+	if _, err := w.path.Status(cpCtx(t), cpAdmitted(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pl.calls) != 1 || len(w.pl.calls[0].Capabilities) != 1 || w.pl.calls[0].Capabilities[0] != "cap_1" {
+		t.Fatalf("planner calls %+v, want the capabilities T14 names", w.pl.calls)
+	}
+}

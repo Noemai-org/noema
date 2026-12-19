@@ -521,6 +521,20 @@ func TestT13FreshBindingCarriesThePolicyParamsOfT11(t *testing.T) {
 	}
 }
 
+// A1565 (REQ-CAP-006, INV-25): T13 gives the adapter the capabilities T14 names to the Planner (a first evaluation of a write names the runnable ones), so the plan hash is asked for with a runnable set.
+func TestT13FreshBindingCarriesTheCapabilitiesT14NamesToThePlanner(t *testing.T) {
+	ev := newEv(t, &fake{pol: decided(policy.Permit, "")})
+	ev.firstRead, ev.first = true, []string{"cap.synth"}
+	fb := ev.freshBinding()
+	if fb.Capabilities == nil || len(fb.Capabilities.IDs) != 1 || fb.Capabilities.IDs[0] != "cap.synth" {
+		t.Fatalf("Capabilities %+v, want the one T14 names", fb.Capabilities)
+	}
+	ev.first[0] = "changed"
+	if fb.Capabilities.IDs[0] != "cap.synth" {
+		t.Error("the binding shares the evaluation's capabilities; want a copy")
+	}
+}
+
 func TestT11APermitGoesOn(t *testing.T) {
 	f := &fake{pol: decided(policy.Permit, "")}
 	_, trace := run(t, newEv(t, f), decide.T11Policy)
