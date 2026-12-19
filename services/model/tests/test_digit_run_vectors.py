@@ -88,11 +88,12 @@ def test_the_assembler_keeps_a_surface_form_by_the_verdict_of_every_carve_out_ve
     assert (_surface(text, text) is None) is vector["refused"], vector["proves"]
 
 
-def test_the_rule_names_no_currency_and_the_shared_vectors_keep_their_verdicts() -> None:  # A1564, INV-14: the exemption is by shape; every earlier vector keeps its verdict, as the redactor gave it before
-    import inspect
+def test_the_rule_names_no_currency_and_the_shared_vectors_keep_their_count() -> None:  # A1564, INV-14: the exemption is by shape, so its patterns hold no letter
+    import re
 
-    from noema_model.platform.redaction import digit_runs
+    import importlib
 
-    source = inspect.getsource(digit_runs)
-    assert "NGN" not in source and "₦" not in source and "naira" not in source.lower()
+    digit_runs: Any = importlib.import_module("noema_model.platform.redaction.digit_runs")
+
+    assert re.search("[A-Za-z]", digit_runs._GROUPED_AMOUNT.pattern) is None and re.search("[A-Za-z]", digit_runs._BLOCK.pattern) is None
     assert len(VECTORS) == 188

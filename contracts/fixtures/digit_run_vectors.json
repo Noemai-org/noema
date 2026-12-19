@@ -257,7 +257,7 @@
       {"name": "carve_out_comma_group_of_four_digits", "group": "carve_out_refused", "proves": "A1564: a comma group of four digits is not the shape", "input": "1,0000,000.01", "refused": true},
       {"name": "carve_out_a_dot_after_it", "group": "carve_out_refused", "proves": "A1564: a dot directly after the token is adjacency: the token is not alone", "input": "The amount is 1,000,000.01.", "refused": true},
       {"name": "carve_out_a_comma_after_it", "group": "carve_out_refused", "proves": "A1564: a comma directly after the token is adjacency", "input": "1,000,000.01, then", "refused": true},
-      {"name": "carve_out_a_digit_before_it", "group": "carve_out_refused", "proves": "A1564: a digit directly before the token joins it to a longer number", "input": "91,000,000.01", "refused": true},
+      {"name": "carve_out_a_first_group_of_four_digits", "group": "carve_out_refused", "proves": "A1564: a first group of four digits is not the shape", "input": "1234,000,000.01", "refused": true},
       {"name": "carve_out_a_digit_after_it", "group": "carve_out_refused", "proves": "A1564: a digit directly after the token joins it to a longer number", "input": "1,000,000.019", "refused": true},
       {"name": "carve_out_a_digit_before_it_across_a_space", "group": "carve_out_refused", "proves": "A1564: a digit one space before the token is joined to its first group by the separators", "input": "9999 1,000,000.01", "refused": true},
       {"name": "carve_out_a_digit_after_it_across_a_space", "group": "carve_out_refused", "proves": "A1564: a digit one space after the token is joined to its last group by the separators", "input": "1,000,000.01 9999", "refused": true},

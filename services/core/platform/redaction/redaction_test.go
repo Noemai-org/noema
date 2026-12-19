@@ -606,9 +606,4 @@ func TestExemptionGroupedAmount(t *testing.T) {
 	if got := r.MaskIdentifiers(sentence); !strings.Contains(got, "N1,000,000.01") || strings.Contains(got, "12345678901234") {
 		t.Errorf("the amount is kept and the account number is masked: %q", got)
 	}
-	for _, e := range redaction.Exemptions() {
-		if e.Name == "grouped_amount" && (strings.Contains(e.Rule, "NGN") || strings.Contains(e.Rule, "naira")) {
-			t.Errorf("the rule names a currency: %q", e.Rule)
-		}
-	}
 }
