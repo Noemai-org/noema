@@ -583,6 +583,30 @@ Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **Signing label of v5: not decided.** The ruling's condition says v5 needs its own signing label (A889, A942). Record events have no per-major label: every Record event, of every major, is signed under the one domain tag `noema/record-event/v1\n` (`execution/signing.RecordEventTag`, `internal/recordsig`, and migration 0019, which verifies it in the database), over the RFC 8785 body, which already carries `schema_version`. A v5 label needs a new tag in the writer and a new migration for the verifying function; neither is in this change, and nothing writes v5. It is raised as a decision for the Architect (PCK-07 report); the schema description says so.
 - **Tests.** `tools/contracts/test_pck07_neutral_versions.py`; `fixtures/{valid,invalid}/record-event.v5` (every v4 fixture carried over with the new names, two `mock-source` events, nine invalid cases each with its expected keyword) and `fixtures/{valid,invalid}/scorecard-view.v2`.
 
+## enums.v4, common.v3 and errors.v5: the Mode 2 agent's lists, ids and coarse reason classes (BEN-39 P1a; rulings A1490 and its amendments, A1512, A1618; AGENT-15)
+
+`schemas/enums.v4.json`, `schemas/common.v3.json` and `schemas/errors.v5.json` sit beside the versions they extend; `enums.v3`, `common.v2` and `errors.v4` (and every earlier version) are not edited (`tools/contracts/test_ben39_p1a.py` compares their bytes with main's).
+
+- **enums.v4.** `enums.v3` plus one list, `AgentVerificationFact`: the nine checks the core's edge establishes on a Mode 2 proposal before any evidence is read (`SIGNATURE_VALID`, `KEY_BOUND_TO_TOKEN`, `KEY_BOUND_TO_AGENT`, `FRESHNESS_VALID`, `AUDIENCE_MATCH`, `TENANT_MATCH`, `DELEGATION_PRESENT`, `DELEGATION_UNEXPIRED`, `DELEGATION_UNREVOKED`). A fact is a check that passed, never a value. `Assurance` keeps its three values; its description is a version note that reconciles `enums.v2`/`v3` ("set only by the approval-evidence verification") with `intent-object.v4` ("copied from the session"): from v4 on, the edge sets `SESSION` only when every fact holds, never from a request or a claim, and `STEP_UP` stays TRU-15's (A1512; the sixth amendment replaced A1511).
+- **common.v3.** `common.v2` plus `ProposalId` (`prp_`, minted by the core, distinct from the caller's `request_id`), `AgentId` (`agt_`, the authenticated agent) and `AgentKeyId` (`agk_`, one key of one agent in a tenant's key list). The three identity fields of D2 have three different patterns: an agent id is never a principal id or a delegation id. PERD §32.3's prefix list needs the three prefixes in its next version (not edited here).
+- **errors.v5.** `errors.v4` plus two retryable codes: `PROPOSAL_IN_FLIGHT` (an identical proposal is being admitted now; case 11) and `REQUEST_RATE_LIMITED` (the caller's configured request rate is exceeded; case 33; the rate is configuration, never in a body). It adds `AgentReasonClass` and one `AgentReasonClassCodes*` list per class; the lists partition the union of `ErrorCode` (v5) and `CoreReasonCode` (enums.v4), so every code an agent's request can meet maps to exactly one class:
+
+  | Class | What the agent may conclude | Codes |
+  |---|---|---|
+  | `CREDENTIALS_REFUSED` | its credentials, key or delegation were not accepted (one class for a revoked key, a revoked delegation and an invalid key list, D13 point 5) | `UNAUTHENTICATED`, `SESSION_INVALID` |
+  | `REQUEST_REFUSED` | the request itself must change | the shape, idempotency and ambiguity codes |
+  | `NOT_AVAILABLE` | nothing it may see is there (a missing object and another principal's read the same) | `NOT_FOUND_OR_NOT_AUTHORIZED` |
+  | `NOT_PERMITTED` | the action is not permitted now; which control acted is not said (a brake, a rate, a bound and a missing rule read the same) | authority, policy, limit, brake and prohibition codes |
+  | `STATE_DOES_NOT_ALLOW` | the target's authoritative state does not allow it | the governed-write state codes |
+  | `UNDETERMINED` | Noema could not decide safely | evidence, policy-version and internal codes |
+  | `NOT_EXECUTED` | a decision was made and nothing was executed | the grant and confirmation codes |
+  | `OUTCOME_UNCONFIRMED` | the effect is not confirmed; never success (AGENT-07, INV-07) | `OUTCOME_UNKNOWN`, `POSTCONDITION_UNVERIFIED` |
+  | `TRY_LATER` | the identical request may succeed later | exactly the retryable codes |
+
+  `AgentErrorEnvelope` is the error body on the agent routes: a class, a digit-free message and the correlation id, closed, with no code. The class set is a proposal of this task for the reviewers (S3); a change to it is a new version.
+- **Migration note.** Additive: no document is changed or invalid, and no schema is repointed. Nothing produces these versions until the BEN-39 tasks that use them (P1b to P7) merge. PERD §32.3 (prefixes) and §39.1 (error codes) need the additions in their next version. Generated Go and Pydantic models are regenerated (`make codegen`); no UI entry point reads them.
+- **Tests.** `tools/contracts/test_ben39_p1a.py`; fixtures `{valid,invalid}/enums.v4`, `{valid,invalid}/common.v3`, `{valid,invalid}/errors.v5`.
+
 ## enums.v3: the four classification names (PCK-07, neutrality register D1; ruling A1067; AGENT-15; 10 Dec 2026)
 
 `schemas/enums.v3.json` sits beside `enums.v1.json` and `enums.v2.json`, neither of which is edited (`tools/contracts/test_enums_v3.py` pins their bytes).

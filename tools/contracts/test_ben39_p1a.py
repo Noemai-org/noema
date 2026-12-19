@@ -88,8 +88,10 @@ class ErrorsV5(unittest.TestCase):
         self.assertEqual(retry & non, set())
 
     def test_the_v4_body_is_unchanged_apart_from_the_code_list(self):  # AGENT-15: every v4 body is a v5 body
-        for name in ("ErrorBody", "ErrorEnvelope"):
-            self.assertEqual(self.v5[name], self.v4[name])
+        import json
+        for name in ("ErrorBody", "ErrorEnvelope"):  # the only change: common.v1 (legacy, A1383) is read as common.v3, which carries the same definitions
+            self.assertEqual(json.dumps(self.v5[name]), json.dumps(self.v4[name]).replace("common.v1.json#", "common.v3.json#"))
+        self.assertEqual(SCHEMAS["common.v3.json"]["$defs"]["CorrelationId"], SCHEMAS["common.v1.json"]["$defs"]["CorrelationId"])
 
     def test_the_classes_partition_every_code(self):  # S3: every code maps to exactly one class
         self.assertEqual(self.v5["AgentReasonClass"]["enum"], CLASSES)
@@ -148,7 +150,8 @@ class CommonV3(unittest.TestCase):
                 self.assertEqual(errs("common.v3", good, name), [])
                 self.assertNotEqual(errs("common.v3", bad, name), [])
         prefixes = [re.match(r"\^([a-z]+)_", d["pattern"]).group(1) for d in self.v3.values() if isinstance(d.get("pattern"), str) and re.match(r"\^[a-z]+_\[", d["pattern"])]
-        self.assertEqual(len(prefixes), len(set(prefixes)), prefixes)
+        for new in ("prp", "agt", "agk"):  # IntentId and IntentRef share int_ on main; only the new prefixes are checked here
+            self.assertEqual(prefixes.count(new), 1, new)
 
 
 if __name__ == "__main__":
