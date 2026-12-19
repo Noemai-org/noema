@@ -1,27 +1,27 @@
 {
   "case_id": "BEN-TMO-0951",
-  "cost_micros": 186,
+  "cost_micros": 168,
   "error": null,
   "failure": null,
   "failure_class": "OK",
   "fixture": {
-    "head_sha": "73ee6a89982e6b61691067462bc873c2b0eb8e80",
+    "head_sha": "e91868ae639500c49bc406db2d7ed80ff71fe97a",
     "label": "Understanding: recorded replay of live output",
     "labels": {
       "reason": "OK",
       "usable_as_fixture": true
     },
-    "original_file_sha256": "0470156fba1e955475ddd4affe37ff0e8ff55dee1bb2a497e34781e835e3a3e6",
+    "original_file_sha256": "e31159f4f91f47fedfcced92cc7d88215b776367aa251b5d3456612f74f4ae16",
     "original_recording_id": "rec-0007",
-    "reply_message_sha256": "63ff4932143e06acb2d066163d567a596465eee3bc0f1779abd651abd0ce9e50",
+    "reply_message_sha256": "8a3fd291238c9367a0a316ca8c473c01faebd42cdb20b185abf76d06ca368124",
     "request_canonical_sha256": "4ebe31110636d3495138a2d83fb59f443b7f6b6422242a541cfc5887a6f67704",
-    "run_id": "gw1-fin-3",
+    "run_id": "gw1-fin-4",
     "synthetic": true
   },
   "model_id": "gpt-6-luna",
   "projected_micros": 2318,
   "provider": "openai",
-  "recorded_at": "2026-12-18T12:08:38Z",
+  "recorded_at": "2026-12-19T20:34:04Z",
   "recording_id": "rec-0007",
   "reply": {
     "model": "gpt-6-luna",
@@ -32,11 +32,11 @@
           {
             "annotations": [],
             "logprobs": [],
-            "text": "{\"answers\":[{\"question_id\":\"intent_node\",\"selected\":\"o2\",\"probabilities\":[{\"option\":\"o0\",\"p\":0.25},{\"option\":\"o1\",\"p\":0.01},{\"option\":\"o2\",\"p\":0.7},{\"option\":\"o3\",\"p\":0.02},{\"option\":\"o4\",\"p\":0.01},{\"option\":\"none_or_other\",\"p\":0.01}]}]}",
+            "text": "{\"answers\":[{\"question_id\":\"intent_node\",\"selected\":\"o0\",\"probabilities\":[{\"option\":\"o0\",\"p\":0.97},{\"option\":\"o1\",\"p\":0.01},{\"option\":\"o2\",\"p\":0.01},{\"option\":\"o3\",\"p\":0.005},{\"option\":\"o4\",\"p\":0.001},{\"option\":\"none_or_other\",\"p\":0.003}]}]}",
             "type": "output_text"
           }
         ],
-        "id": "msg_093e2f6d741ea069016b252245be3887d2bc17f551e1edf17d",
+        "id": "msg_0d740e7bdabd32c5016b26ea3bdad887d1885cb847c7a1408d",
         "phase": "final_answer",
         "role": "assistant",
         "status": "completed",
@@ -46,8 +46,8 @@
     "status": "completed",
     "usage": {
       "input_tokens": 656,
-      "output_tokens": 239,
-      "total_tokens": 895
+      "output_tokens": 203,
+      "total_tokens": 859
     }
   },
   "reported_model_id": "gpt-6-luna",
@@ -134,7 +134,7 @@
     }
   },
   "request_sha256": "sha256:ebc151d24a038ab32e46b368b3acb6dffe36749ce9bcf9a8e86e9ab0e1ec3388",
-  "run_id": "gw1-fin-3",
+  "run_id": "gw1-fin-4",
   "status": 200,
   "url_path": "/v1/responses"
 }

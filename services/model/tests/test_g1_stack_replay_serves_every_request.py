@@ -91,4 +91,4 @@ def test_every_request_of_the_ten_gw1_cases_has_a_recording_on_the_gw1_stacks_co
     code = cli.main(argv, {"OPENAI_API_KEY": "synthetic-not-a-key"},
                     lambda dry, env, guard, recorder, args: build.build_backend(False, env, guard, recorder, args, inner=transport))
     assert (transport.misses, code) == ([], 0)
-    assert transport.served == 45  # 45 requests, 43 recordings: three cases share one request
+    assert transport.served == 48  # 48 requests, 46 recordings (run gw1-fin-4): two requests are shared by cases and are one recording each; no miss
