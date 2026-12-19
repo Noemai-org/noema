@@ -194,6 +194,7 @@ type recordFeed struct {
 	table       *orchestrator.Table
 	maxBatch    int
 	readTimeout time.Duration
+	labels      packLabels // the pack's own labels, the only source of a confirmation card's text (A1573); with none the feed emits no card
 }
 
 var _ events.Feed = (*recordFeed)(nil)
