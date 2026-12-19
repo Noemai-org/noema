@@ -266,7 +266,7 @@
         "effect": "CONFIRM",
         "reason_code": "acct.reason.contact_recently_changed",
         "params": {
-          "approver_requirement": "MAKER_CHECKER"
+          "approver_requirement": "SELF"
         }
       }
     ]
