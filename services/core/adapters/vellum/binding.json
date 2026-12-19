@@ -38,7 +38,7 @@
         "pending_value": {"fact": "pending_value", "text": true}
       },
       "effects": [
-        {"command": "update_contact_channel", "id": "subject", "fields": {"contact_updated": "YES"}}
+        {"command": "update_contact_channel", "id": "subject", "fields": {"contact_updated": "YES", "status": "ACTIVE"}}
       ]
     }
   }
