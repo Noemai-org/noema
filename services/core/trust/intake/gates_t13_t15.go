@@ -151,7 +151,15 @@ func (e *evaluation) t13Confirm(ctx context.Context, c Confirmation) decide.Step
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	d, err := r.Confirm(passed())
+	var reasons []decide.ReasonCode
+	if e.late.policyConfirmReason != "" {
+		code, err := ruleReason(e.late.policyConfirmReason)
+		if err != nil {
+			return decide.FailStep(err)
+		}
+		reasons = append(reasons, code)
+	}
+	d, err := r.Confirm(passed(), reasons...)
 	if err != nil {
 		return decide.FailStep(err)
 	}
