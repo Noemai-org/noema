@@ -823,3 +823,8 @@ The recording for this one request (rec-0039) is keyed on the old request bytes.
 ## Pre-work for the next agent
 - Exact next step (EL): merge #1561 and the one-line `pack_ref` commit of #1559; no further work from C1 on GW1 unless EL asks.
 - Do not touch: recordings, `g1-compile`, the oracle, `acct_v1.json`.
+
+## C1, 2026-12-19: approval-packet.v3 (A1606): already built by EL (edf1fe4bd); one test added
+- A1606 asked me to build `approval-packet.v3` on a branch stacked on `integ/gw1`. It is already on `integ/gw1` (EL, `edf1fe4bd`, line (169)): schema, fixtures, INVENTORY row, README note, generated Go and Pydantic models. I built nothing a second time. `legacy-versions.json` needs no v3 entry: v1 and v2 are the excused ones and v3 is current.
+- Gap found: the fixtures cannot show that no OTHER member changed (a hand mutant that raised a `maxLength` of another member survived `tools/contracts/validate.py`). Added `tools/contracts/test_approval_packet_v3.py`: v3 equals v2 whole, except the `$id`, the description, the major of `schema_version`, and `value` leaving `required`; v2 and v3 refuse each other's packets; a present `value` is still checked. Written after the contract, proved by five hand mutants, all killed: `value` required again (2 tests), a bound of another member changed (1), another member no longer required (1), the version pattern not bumped (2), `value`'s own definition changed (2).
+- Branch: `feat/CON-12-approval-packet-v3` (test and this note only; PR base `integ/gw1`). EL merges it, no rebase, when its CI is green. No review is requested from SR until EL names GW1's final head.
