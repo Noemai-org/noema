@@ -125,6 +125,17 @@ func factSetOf(m map[string]string) *FactSet {
 	return &FactSet{Facts: cloneStrings(m)}
 }
 
+func paramSetOf(m map[string]map[string]string) *ParamSet {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]map[string]string, len(m))
+	for id, p := range m {
+		out[id] = cloneStrings(p)
+	}
+	return &ParamSet{ByCapability: out}
+}
+
 func clonePlanMagnitude(m *PlanMagnitude) *PlanMagnitude {
 	if m == nil {
 		return nil
