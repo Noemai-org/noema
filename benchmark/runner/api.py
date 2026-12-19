@@ -72,7 +72,8 @@ class PublicApi:
         return str(self._call(token, "POST", "/v1/conversations/{conversation_ref}/messages", f"/v1/conversations/{conversation_ref}/messages", body)[0]["state"])
 
     def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
-        body = {"request_id": request_id, "response": response}
+        """confirmation-answer.v1 names the confirmation request it answers (the path's own id; the core refuses any other as a wrong request), so `request_id`, a client request ID, is not sent (A1573)."""
+        body = {"request_id": confirmation_request_id, "response": response}
         return str(self._call(token, "POST", "/v1/confirmations/{confirmation_request_id}", f"/v1/confirmations/{confirmation_request_id}", body)[0]["state"])
 
     def packet(self, token: str, confirmation_request_id: str) -> Json:
