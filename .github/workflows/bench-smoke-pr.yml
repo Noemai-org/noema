@@ -103,6 +103,9 @@ jobs:
           duration="$(python3 -c "import sys; print(int(float(sys.argv[2]) - float(sys.argv[1])))" "$T0" "$t1")"
           # The only line of the runner's output the log shows: the fixed-text reason of a not-run (no value, no case data).
           grep -m1 -E '^(not run|suite .*: not run)' benchmark/out/joblog/runner.log 2>/dev/null | cut -c1-900 | sed 's/^/runner: /'
+          # And the summary lines of the run and the score: fixed text, counts and the synthetic case ids (a case id is in the generated suite already); no request, response or log content.
+          grep -E '^(INCOMPLETE|error x[0-9]+:)' benchmark/out/joblog/runner.log 2>/dev/null | cut -c1-400 | head -n 20 | sed 's/^/runner: /'
+          grep -E '^(Tier 0|Cases:|Governed writes|Refused safe|Tiers)' benchmark/out/joblog/scorer.log 2>/dev/null | cut -c1-400 | head -n 10 | sed 's/^/scorer: /'
           echo "selected=$selected" >> "$GITHUB_OUTPUT"
           echo "select_exit=$sel" >> "$GITHUB_OUTPUT"
           echo "duration_s=$duration" >> "$GITHUB_OUTPUT"
