@@ -22,6 +22,11 @@ const (
 	EnvEvidenceCaseKind        = "NOEMA_EVIDENCE_CASE_KIND"
 	EnvEvidenceComplaintKind   = "NOEMA_EVIDENCE_COMPLAINT_KIND"
 	EnvEvidenceMaxListBytes    = "NOEMA_EVIDENCE_MAX_LIST_BYTES"
+	// CAP-01, A1580: the pack's read capability whose circuit guards each of the three roles' reads. Optional, all three together: the pack does not say which read capability reads a
+	// source, so the deployment names it, as it names the source. None given, the reads consult no circuit; a timeout or an outage is still UNAVAILABLE or UNKNOWN evidence.
+	EnvEvidenceReadCapabilityPrimary     = "NOEMA_EVIDENCE_READ_CAPABILITY_PRIMARY"
+	EnvEvidenceReadCapabilitySwitch      = "NOEMA_EVIDENCE_READ_CAPABILITY_SWITCH"
+	EnvEvidenceReadCapabilityDestination = "NOEMA_EVIDENCE_READ_CAPABILITY_DESTINATION"
 )
 
 // evidenceAdapterSettings is what the settings say.
@@ -31,6 +36,8 @@ type evidenceAdapterSettings struct {
 	FinalitySource, CaseSource, ComplaintSource    string
 	CaseKind, ComplaintKind                        string
 	MaxListBytes                                   int
+	// PrimaryRead, SwitchRead and DestinationRead are the read capabilities of the three roles' circuits; all empty when none is given.
+	PrimaryRead, SwitchRead, DestinationRead string
 }
 
 // buildEvidenceAdapterSettings reads the five settings. With none it returns nothing (not configured: /readyz names "evidence"). With some but not all it returns the names of the
@@ -76,6 +83,20 @@ func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterS
 	maxBytes, err := strconv.Atoi(getenv(EnvEvidenceMaxListBytes))
 	if err != nil || maxBytes < 1 {
 		return nil, nil, fmt.Errorf("cmd/core: %s is not of the shape the Evidence adapter accepts", EnvEvidenceMaxListBytes)
+	}
+	reads := []string{EnvEvidenceReadCapabilityPrimary, EnvEvidenceReadCapabilitySwitch, EnvEvidenceReadCapabilityDestination}
+	var readGaps []string
+	for _, n := range reads {
+		switch v := getenv(n); {
+		case v == "":
+			readGaps = append(readGaps, n)
+		case !evidenceSourceRe.MatchString(v):
+			return nil, nil, fmt.Errorf("cmd/core: %s is not of the shape the Evidence adapter accepts", n)
+		}
+	}
+	readGaps = nil // red: not built yet
+	if len(readGaps) > 0 && len(readGaps) < len(reads) { // some but not all: name the missing ones
+		return nil, readGaps, nil
 	}
 	return &evidenceAdapterSettings{
 		FinalitySource: getenv(EnvEvidenceSourceFinality), CaseSource: getenv(EnvEvidenceSourceCase), ComplaintSource: getenv(EnvEvidenceSourceComplaint),
