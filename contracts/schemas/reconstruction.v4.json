@@ -718,6 +718,7 @@
         },
         "event_type": {
           "enum": [
+            "CIRCUIT_STATE_CHANGED",
             "CONNECTOR_QUALIFIED",
             "DISPATCH_ATTEMPTED",
             "EFFECT_SLOT_APPLIED",
@@ -1166,6 +1167,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/WorkOrderIssuedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "CIRCUIT_STATE_CHANGED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/CircuitStateChangedPayload"
               }
             }
           }

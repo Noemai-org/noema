@@ -157,5 +157,11 @@
   "RevalidationFailedPayload__changed_fact_value.json": "pattern",
   "RevalidationFailedPayload__changed_fact_amount.json": "pattern",
   "RevalidationFailedPayload__changed_fact_account_fragment.json": "pattern",
-  "RevalidationFailedPayload__changed_fact_acct_4521.json": "pattern"
+  "RevalidationFailedPayload__changed_fact_acct_4521.json": "pattern",
+  "CircuitStateChangedPayload__carries_a_target_id.json": "additionalProperties",
+  "CircuitStateChangedPayload__cooldown_from_closed.json": "const",
+  "CircuitStateChangedPayload__negative_calls.json": "minimum",
+  "CircuitStateChangedPayload__no_reason.json": "required",
+  "CircuitStateChangedPayload__probe_counting_two_calls.json": "const",
+  "CircuitStateChangedPayload__unknown_reason.json": "enum"
 }
