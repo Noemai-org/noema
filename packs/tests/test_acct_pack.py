@@ -114,6 +114,31 @@ class AcctPackV1(unittest.TestCase):
             self.assertNotEqual(c["risk_class"], "R4_monetary_write")
             self.assertEqual(c["consequence_profile"]["financial"] in ("NONE", "LOW"), True, "a contact change moves no money")
 
+    def test_a_recently_changed_contact_asks_for_an_approval_by_a_confirm_rule_that_reads_one_sealed_fact(self):  # A1565 (BEN-AUTH-0953; REQ-TRU-015, REQ-CAP-006; INV-14, INV-17): cooling-off is not enforced; the target says the contact changed recently
+        p = pack()
+        rule = next((r for r in p["policy"]["rules"] if r["rule_id"] == "acct.pol.contact.confirm_when_recently_changed"), None)
+        self.assertIsNotNone(rule, "no CONFIRM rule for a recently changed contact")
+        self.assertEqual((rule["effect"], rule["applies_to"]), ("CONFIRM", [CAP]))
+        self.assertEqual(rule["condition"], "profile.contact_recently_changed == 'YES'")
+        self.assertEqual(rule["params"], {"approver_requirement": "MAKER_CHECKER"}, "the approver is the one the capability's packet labels name")
+        self.assertNotIn(rule["rule_id"], ("acct.pol.contact.permit_update",))
+        self.assertIn(rule["rule_id"], p["trust_profiles"][0]["policy_templates"])
+        self.assertIn(rule["reason_code"], [r["code"] for r in p["reason_catalogue"]])
+        self.assertIn(rule["reason_code"], json.loads((ROOT / "packs" / "acct" / "labels" / "packet_labels.json").read_text(encoding="utf-8"))["reason"])
+        for word in ("hour", "clock", "now", "elapsed", "ms"):
+            self.assertNotRegex(rule["condition"], rf"\b{word}\b", "no clock or window arithmetic in Noema (A1349, A1371)")
+
+    def test_the_fact_is_declared_by_the_descriptor_the_variable_the_mapping_and_the_rule_set(self):  # A1565: declared once, read from the target, never from the person
+        p = pack()
+        profile = next(d for d in p["evidence_descriptors"] if d["entity"] == "profile")
+        self.assertEqual(profile["fields"]["contact_recently_changed"], {"type": "Enum", "values": ["YES", "NO"]})
+        self.assertEqual(p["predicate_variables"]["profile.contact_recently_changed"], {"type": "Enum", "values": ["YES", "NO"]})
+        mapping = json.loads((ROOT / "packs" / "acct" / "evidence_mapping" / "mapping.v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(mapping["rows"][0]["fields"]["contact_recently_changed"]["map"], {"YES": "YES", "NO": "NO"})
+        rules = json.loads((ROOT / "packs" / "acct" / "recon_rules" / "rules.v1.json").read_text(encoding="utf-8"))
+        self.assertEqual(rules["entities"]["profile"]["contact_recently_changed"]["values"], ["YES", "NO"])
+        self.assertNotIn("contact_recently_changed", [s["name"] for s in p["intent_nodes"][0]["slots"]])
+
 
 class ConditionsReadTheOneProfileRow(unittest.TestCase):
     """A1391, A1392, A1397 (GW1; REQ-TRU-004, REQ-TRU-005; INV-16, INV-19): the profile is one record, so the write node's conditions, which Trust reads from the sealed snapshot, read one field of its one
