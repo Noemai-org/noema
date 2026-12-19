@@ -120,7 +120,7 @@ class AcctPackV1(unittest.TestCase):
         self.assertIsNotNone(rule, "no CONFIRM rule for a recently changed contact")
         self.assertEqual((rule["effect"], rule["applies_to"]), ("CONFIRM", [CAP]))
         self.assertEqual(rule["condition"], "profile.contact_recently_changed == 'YES'")
-        self.assertEqual(rule["params"], {"approver_requirement": "MAKER_CHECKER"}, "the approver is the one the capability's packet labels name")
+        self.assertEqual(rule["params"], {"approver_requirement": "SELF"}, "A1572: the requester answers their own confirmation; no packet, no second identity")
         self.assertNotIn(rule["rule_id"], ("acct.pol.contact.permit_update",))
         self.assertIn(rule["rule_id"], p["trust_profiles"][0]["policy_templates"])
         self.assertIn(rule["reason_code"], [r["code"] for r in p["reason_catalogue"]])
