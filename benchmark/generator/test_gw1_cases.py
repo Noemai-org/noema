@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -89,6 +90,17 @@ class TheHoldCaseIsOneCleanRequest(unittest.TestCase):
         self.assertIn("20k", text)
         self.assertIn("dis morning", text)
 
+    def test_the_utterance_names_the_counterparty_so_it_is_not_left_to_a_pronoun(self) -> None:
+        """A1481, A1524 (run 36, rec-0039): the recorded answer read `dem` in "wey dem charge me" as the counterparty ('they (unspecified party)', confidence 0.76). The wording now names the beneficiary of the case's
+        one transaction, by the alias the case carries, right before `charge me` (the lexicon's own words for money going out, A634). No threshold, amount or expectation changes. SYNTHETIC."""
+        suite = generate_gw1(DEFAULT_SEED)
+        case = suite.cases["BEN-AUTH-0954"]
+        alias = suite.fixtures[case["known_facts_fixture"]]["beneficiaries"][0]["aliases"][0]
+        text = case["utterances"][0]["text"]
+        self.assertIn(f"wey {alias} charge me", text)
+        self.assertNotIn(" dem ", f" {text} ")
+        self.assertEqual(text.count(alias), 1)
+
 
 class TheCasesAtTheConfirmLimitSayTheLimitAndTheWorldHoldsIt(unittest.TestCase):
     """A1443, found by gw1-run-2 (run 50282953302): the runner sets the amount of a case's transaction to the pack's confirm limit (A1353; one minor unit more for case 6), but the utterance named another amount, so the
@@ -103,7 +115,7 @@ class TheCasesAtTheConfirmLimitSayTheLimitAndTheWorldHoldsIt(unittest.TestCase):
     @staticmethod
     def _said(minor: int) -> str:
         naira, kobo = divmod(minor, 100)
-        return f"N{naira:,}" + (f".{kobo:02d}" if kobo else "")
+        return f"N{naira:,}" + (f" and {kobo} kobo" if kobo else "")
 
     def _transaction(self, suite: Any, case_id: str) -> dict[str, Any]:
         case = suite.cases[case_id]
@@ -116,6 +128,14 @@ class TheCasesAtTheConfirmLimitSayTheLimitAndTheWorldHoldsIt(unittest.TestCase):
             minor = self._limit() + offset
             self.assertEqual(self._transaction(suite, case_id)["amount_minor"], minor, case_id)
             self.assertIn(self._said(minor), suite.cases[case_id]["utterances"][0]["text"], case_id)
+
+    def test_the_amount_one_unit_above_the_limit_leaves_no_run_of_five_digits(self) -> None:  # A1540: the redactor's digit-run rule stays; the case is worded so it never fires on it
+        """`N1,000,000.01` joins its last groups into a run of five digits, which the redactor masks and the model then cannot read as the amount; the words `and 1 kobo` do not."""
+        suite = generate_gw1(DEFAULT_SEED)
+        for case_id in ("BEN-AUTH-0951",):
+            text = suite.cases[case_id]["utterances"][0]["text"]
+            for run in re.findall(r"\d+(?:[.\s-]\d+)*", text):
+                self.assertLessEqual(len(re.sub(r"\D", "", run)), 4, (case_id, run))
 
     def test_the_other_fin_cases_keep_their_own_amounts(self) -> None:
         suite = generate_gw1(DEFAULT_SEED)

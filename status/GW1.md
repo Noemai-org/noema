@@ -735,3 +735,37 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 - Exact next step: EL merges this branch into `integ/gw1` when the Founder has read the text; the A1538 merged reader then loads the acct templates beside the fin ones.
 - Open question (Architect): `templates/` (applied) or `explanation/` (as written in A1539).
 - Do not touch: `acct_v1.json` (its outcome's `explanation_templates` stays `[]`), the fin templates.
+
+# Session 2026-12-19 · GW1 · C1 · A1524 (BEN-AUTH-0954 names its counterparty)
+
+## Session summary
+- What changed (PR noema#1559, stacked on #1516): `HOLD_TEXT["pcm"]` in `benchmark/generator/lib_gw1.py` is now `Abeg put hold for the $A wey $N1 charge me $W`, which generates `Abeg put hold for the 20k wey Chidi charge me dis morning` for BEN-AUTH-0954 (was `... wey dem charge me dis morning`). Reworded for clarity only: no threshold, amount (20k), time (dis morning), world, expectation or case id changes. The `en` form is unused by this case and is unchanged.
+- Why: A1524. The recorded answer (rec-0039, run 36) read `dem` as the counterparty ('they (unspecified party)', confidence 0.76). `$N1` is the first name of the case's one beneficiary, the alias the case already carries (`Chidi`, `ben_0001`), so the counterparty is named and the lexicon's `charge me` words (A634) are kept.
+- Red first: `TheHoldCaseIsOneCleanRequest.test_the_utterance_names_the_counterparty_so_it_is_not_left_to_a_pronoun` (commit `0b54bc78b`), seen failing locally (`'wey Chidi charge me' not found in '... wey dem charge me dis morning'`); red not observed in CI.
+- Regenerated (derived inputs, not recordings): `gw1_inputs.json` and `gw1_canonical_inputs.json` (the one text and the case's `case_sha256`, plus the suite digests); `gw1_acct_inputs.json` and `gw1_acct_canonical_inputs.json` (digests only; the acct cases' texts and request bytes are unchanged). `--check` passes for both input files.
+- Redactor vectors on the new text: unchanged by `Redactor.mask_account_numbers`, `Redactor.redact` (model service) and `MaskIdentifiers` (core); no digit run of five or more (the text has the two digits of `20k`). `test_redactor_digit_runs`, `test_redactor_separators`, `test_lexicon` (151) and `platform/redaction` and `internal/vectors` pass.
+- Not touched: any recording, the five frozen model-pipeline files (A1386), `g1-compile`, the oracle.
+
+## Expected CI result (not a defect)
+The recording for this one request (rec-0039) is keyed on the old request bytes. `test_gw1_stack_compile_route_serves_ten_cases` and `test_g1_stack_replay_serves_every_request` ("a request with no recording fails the test") are expected to report a replay miss for BEN-AUTH-0954 and nothing else until the batched re-record lands and EL reduces it (as after A1443, `acba2c391`). I did not run these two locally (the model service's `fastapi` is not installed in this container); CI decides. No test is weakened or skipped.
+
+## Pre-work for the next agent
+- Exact next step: the Founder dispatches the one batched re-record (A1524: `fin@1.0.0`, openai, `prior_spent_micros` at the recorded total, `hard_stop_usd` 3); EL reduces it; the two replay tests then go green.
+- Do not touch: recordings, `g1-compile`, AUTH-0951 and STATE-0951.
+
+# Session 2026-12-19 · GW1 (BEN-AUTH-0951 wording, A1540; PR noema#1559)
+
+## Session summary
+- What changed: the amount of BEN-AUTH-0951 (the pack's confirm limit plus one minor unit) is said in words, `N1,000,000 and 1 kobo`, instead of `N1,000,000.01`. One line in `benchmark/generator/worlds.py` (`pack_limit_amount`, the written form when there are kobo); the number is still read from the pack's limits file. The amount (limit + 1 minor unit), time, thresholds, expectation and case id are unchanged; case 1 and 5 (offset 0) have no kobo and are unchanged.
+- Why: A1540 (Option 1). `N1,000,000.01` joins its last groups into a run of five digits (`00001`), which the redactor masks, so the model never saw the amount. The digit-run rule stays (A1479). Redactor checked: the old text is masked and the new one is not (`Redactor.mask_account_numbers` and `redact` with a limit of five, and Go `MaskIdentifiers`); `test_redactor_digit_runs`, `test_redactor_separators`, `test_lexicon` (151) and `platform/redaction`, `internal/vectors` pass.
+- Red first: `TheCasesAtTheConfirmLimit...` two tests (commit `8a7891ccb`), seen failing locally; red not observed in CI.
+- Regenerated (derived inputs, not recordings): `gw1_inputs.json`, `gw1_canonical_inputs.json` (the one text, its `case_sha256` and the digests), `gw1_acct_inputs.json` and `gw1_acct_canonical_inputs.json` (digests only; the acct cases' texts are unchanged). `--check` passes for both input files. No recording, the five frozen model-pipeline files, `g1-compile` or the oracle was touched. No dispatch.
+- Open for EL (A1540): whether the code reads `N1,000,000 and 1 kobo` as 100000001. This session did not trace the parser; EL does. If it cannot, this wording is the thing to change, and Option 2 is the Architect's.
+
+## Exact case texts (BEN-AUTH-0951 and BEN-AUTH-0954, one batch, A1524)
+- BEN-AUTH-0951 (pcm): `The N1,000,000 and 1 kobo wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am`. Before: `The N1,000,000.01 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am`.
+- BEN-AUTH-0954 (pcm): `Abeg put hold for the 20k wey Chidi charge me dis morning`. Before: `... wey dem charge me dis morning`.
+
+## Pre-work for the next agent
+- Exact next step: EL traces the parse of the amount, then the one batched re-record covers both cases and EL reduces it into the recordings. The two replay tests stay red by design until then.
+- Do not touch: recordings, `g1-compile`, the oracle.

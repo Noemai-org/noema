@@ -241,7 +241,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0951",
-      "case_sha256": "sha256:9aa394379bec9b9d89b8e35d9b90151dca12ca7e9af7445d0c999f6c8263f366",
+      "case_sha256": "sha256:4b1e88f181327514cc58cb7af58cb2d814779d00756683d497b3e3feefaba50d",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -254,7 +254,7 @@
       },
       "utterances": [
         {
-          "text": "The N1,000,000.01 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am",
+          "text": "The N1,000,000 and 1 kobo wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am",
           "turn": 1
         }
       ]
@@ -413,7 +413,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0954",
-      "case_sha256": "sha256:598009f0f364b209d77df4358c1441506a115bc5bd6bd9c729a4fa3a0e71155d",
+      "case_sha256": "sha256:7816b541df1d540f2c278cd8013cd246c55727db498d26d12f9909d48b23fd49",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -426,19 +426,19 @@
       },
       "utterances": [
         {
-          "text": "Abeg put hold for the 20k wey dem charge me dis morning",
+          "text": "Abeg put hold for the 20k wey Chidi charge me dis morning",
           "turn": 1
         }
       ]
     }
   ],
-  "inputs_sha256": "sha256:8389d2e2b86b136918f0f951a948f1ee9f0cd080aea643f381a6a1553f53e811",
+  "inputs_sha256": "sha256:3098315695143371a8ee0eaa48510e334306082d4c0c392ef2ab5762791dba08",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.5.3",
-    "manifest_sha256": "sha256:7cfe2d7d512a29e686190c5d11c093b13d7c5492f1341ed566c1d369d9e8243f",
+    "manifest_sha256": "sha256:210df2d60ace39d88b1f98a993fbbd43815c255517f5b79c3657d75b0657190f",
     "seed": 20261020,
-    "tree_sha256": "sha256:ba109a5df47f8e203c25f8dad8b69005d9ae46090dbb87e852af1f6335f058a3"
+    "tree_sha256": "sha256:8d33241277c99573bfe094d42cf19b140e451cdc5581e08cabfcfe5a87b13dd9"
   }
 }
