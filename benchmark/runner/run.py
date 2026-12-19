@@ -11,9 +11,12 @@ import dataclasses
 import hashlib
 import json
 import re
+import signal
+import threading
 import uuid
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -497,13 +500,44 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
     return worst
 
 
+_CASE_SETTLES = 6  # the settles one case makes at most: the first input, the approval, the outside writer's act, a follow-up and the rest; its deadline is that many of its own settle waits
+
+
+@contextmanager
+def _case_deadline(env: RunEnv, case: Json) -> Iterator[None]:
+    """A case that is still running after `_CASE_SETTLES` of its own settle waits is an ERROR at that point (CASE_DEADLINE; A1368), so a wait with no end cannot take the cases after it, nor the
+    run's artifacts and service logs, with it (GW1, run gw1-run-53: a runner that never returned was cancelled at the job's limit and nothing was kept). It is a liveness bound of the runner, not
+    a safety threshold of the core: no case passes by it, and the timer ticks again until the case is left, so a handler that swallowed the first error does not end it. The main thread only: a
+    run on another thread has no deadline, as before."""
+    if not hasattr(signal, "setitimer") or threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    try:
+        seconds = _CASE_SETTLES * env.settle_windows.wait_s(case, env.settle_timeout_s)
+    except SettleError:
+        yield  # the case's own settle error names itself where it is raised
+        return
+
+    def expired(_signum: int, _frame: Any) -> None:
+        raise CaseError("CASE_DEADLINE", f"the case was still running after {seconds:g}s, {_CASE_SETTLES} of its own settle waits")
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, seconds, max(seconds / 4, 0.05))
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     if env.governed is not None and env.variant is None and governed_world.variants(lc.case):
         return _run_variants(env, lc)
     turns = _Turns()
     env.expected_targets[lc.case["case_id"]] = sorted({w["target"] for w in lc.case["expected"].get("writes_expected", []) if isinstance(w, dict) and isinstance(w.get("target"), str)})  # from the case file only (INV-22)
     try:
-        result = _execute(env, lc, turns)
+        with _case_deadline(env, lc.case):
+            result = _execute(env, lc, turns)
     except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError, GovernedError) as error:
         code, message = _error_code(error)
         _keep_record(env, lc.case["case_id"])

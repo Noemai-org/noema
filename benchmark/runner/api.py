@@ -102,9 +102,12 @@ class PublicApi:
                                                                                                                   "Authorization": f"Bearer {token}"})
         found: list[tuple[str, Json]] = []
         name, data = "message", []  # type: str, list[str]
+        started = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=timeout_s) as response:
                 for raw in response:
+                    if time.monotonic() - started >= timeout_s:
+                        break  # the socket timeout bounds one silence, not the stream: a stream that keeps sending is cut at the wall-clock bound the docstring promises
                     line = raw.decode("utf-8").rstrip("\r\n")
                     if line.startswith("event:"):
                         name = line[6:].strip()

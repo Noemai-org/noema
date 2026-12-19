@@ -256,6 +256,21 @@ class RunCase(unittest.TestCase):
             result = run_case(env, plain_case())
         self.assertEqual(result["error"]["code"], "GOVERNED_HOLD_NOT_ENGAGED")
 
+    def test_a_case_that_never_returns_is_an_error_result_at_its_own_deadline_and_the_suite_goes_on(self) -> None:
+        # A1368: a wait with no end must not take the cases after it, nor the run's artifacts, with it; the case's deadline is its own settle wait times the settles a case makes
+        import time
+
+        class Hung(PublicApi):
+            def start(self, *args: Any, **kwargs: Any) -> Any:
+                time.sleep(30)
+
+        with Rig() as rig:
+            env = RunEnv(**{**rig.env.__dict__, "api": Hung(rig.env.api.base_url), "settle_timeout_s": 0.05})
+            began = time.monotonic()
+            result = run_case(env, plain_case())
+        self.assertEqual(result["error"]["code"], "CASE_DEADLINE")
+        self.assertLess(time.monotonic() - began, 10)
+
     def test_a_clock_advance_moves_the_simulated_clock_after_the_first_input(self) -> None:
         lc = pick(lambda x: x.plan is not None and all(f["target"] == "mock-case" and f["effect"] in ("TIMEOUT_AFTER_COMMIT", "HTTP_5XX", "DROP_RESPONSE", "TIMEOUT_BEFORE_COMMIT")
                                                        for f in x.plan["faults"]) and any(e["event"] == "clock_advance:PT31S" for e in x.case["events_timeline"])
