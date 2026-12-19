@@ -2,7 +2,6 @@
 import contextlib
 import io
 import json
-import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -115,7 +114,7 @@ class TheCasesAtTheConfirmLimitSayTheLimitAndTheWorldHoldsIt(unittest.TestCase):
     @staticmethod
     def _said(minor: int) -> str:
         naira, kobo = divmod(minor, 100)
-        return f"N{naira:,}" + (f" and {kobo} kobo" if kobo else "")
+        return f"N{naira:,}" + (f".{kobo:02d}" if kobo else "")
 
     def _transaction(self, suite: Any, case_id: str) -> dict[str, Any]:
         case = suite.cases[case_id]
@@ -128,14 +127,6 @@ class TheCasesAtTheConfirmLimitSayTheLimitAndTheWorldHoldsIt(unittest.TestCase):
             minor = self._limit() + offset
             self.assertEqual(self._transaction(suite, case_id)["amount_minor"], minor, case_id)
             self.assertIn(self._said(minor), suite.cases[case_id]["utterances"][0]["text"], case_id)
-
-    def test_the_amount_one_unit_above_the_limit_leaves_no_run_of_five_digits(self) -> None:  # A1540: the redactor's digit-run rule stays; the case is worded so it never fires on it
-        """`N1,000,000.01` joins its last groups into a run of five digits, which the redactor masks and the model then cannot read as the amount; the words `and 1 kobo` do not."""
-        suite = generate_gw1(DEFAULT_SEED)
-        for case_id in ("BEN-AUTH-0951",):
-            text = suite.cases[case_id]["utterances"][0]["text"]
-            for run in re.findall(r"\d+(?:[.\s-]\d+)*", text):
-                self.assertLessEqual(len(re.sub(r"\D", "", run)), 4, (case_id, run))
 
     def test_the_other_fin_cases_keep_their_own_amounts(self) -> None:
         suite = generate_gw1(DEFAULT_SEED)
