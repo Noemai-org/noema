@@ -147,7 +147,7 @@ func localesOf(pack []byte) ([]string, error) {
 func membersOf(p packload.Pack) map[string][]byte {
 	out := map[string][]byte{}
 	for name, b := range map[string][]byte{"pack": p.Pack, "evidence_mapping": p.EvidenceMapping, "recon_rules": p.ReconRules, "priority_routing": p.PriorityRouting,
-		"recipient_matcher": p.RecipientMatcher, "injection_patterns": p.InjectionPatterns} {
+		"recipient_matcher": p.RecipientMatcher, "injection_patterns": p.InjectionPatterns, packetLabelsMember: p.PacketLabels} {
 		if b != nil {
 			out[name] = b
 		}
