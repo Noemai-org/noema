@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"os"
+
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -107,5 +110,22 @@ func TestWithTheStoresThePlannerAndTheCeilingConfirmationsIsBuiltAndNotNamed(t *
 	}
 	if g, ok := decGap(none, "Confirmations"); !ok || len(g.Missing) == 0 {
 		t.Errorf("with no stores the gap is not named: %+v", g)
+	}
+}
+
+// A1572 (REQ-TRU-009, REQ-TRU-015; INV-34 not claimed for a non-monetary write): the acct rule for a recently changed contact asks for the requester's own (SELF) confirmation and carries no packet
+// terms, so the request has no packet and no packet hash; second-identity approval of a non-monetary write is not built or claimed.
+func TestTheAcctConfirmRuleAsksForASelfConfirmationWithNoPacketTerms(t *testing.T) {
+	p, err := trustpack.LoadPack(os.DirFS(tiRoot()), "acct_v1.json")
+	if err != nil {
+		t.Fatalf("the acct pack does not load: %v", err)
+	}
+	pol, err := newPackConfirmationPolicy(p, 7*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: "acct.cap.update_contact_channel"})
+	if err != nil || !got.Required || got.Requirement != "SELF" || got.Packet != nil || got.ExpiresIn != 7*time.Minute {
+		t.Fatalf("terms %+v, %v; want required SELF with no packet terms", got, err)
 	}
 }

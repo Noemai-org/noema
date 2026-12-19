@@ -76,7 +76,8 @@
       },
       "policy_templates": [
         "acct.pol.contact.permit_update",
-        "acct.pol.contact.deny_substitution"
+        "acct.pol.contact.deny_substitution",
+        "acct.pol.contact.confirm_when_recently_changed"
       ],
       "clocks": [],
       "approvals": [],
@@ -253,6 +254,20 @@
         "condition": "profile.current_channel_kind != new_channel_kind",
         "effect": "REJECT",
         "reason_code": "acct.reason.contact_substitution_refused"
+      },
+      {
+        "rule_id": "acct.pol.contact.confirm_when_recently_changed",
+        "class": "REGULATORY",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "acct.cap.update_contact_channel"
+        ],
+        "condition": "profile.contact_recently_changed == 'YES'",
+        "effect": "CONFIRM",
+        "reason_code": "acct.reason.contact_recently_changed",
+        "params": {
+          "approver_requirement": "SELF"
+        }
       }
     ]
   },
@@ -266,6 +281,11 @@
     {
       "code": "acct.reason.contact_substitution_refused",
       "meaning": "The new contact is a different kind of channel from the one on file; a substitution is refused",
+      "produced_by": "POLICY_RULE"
+    },
+    {
+      "code": "acct.reason.contact_recently_changed",
+      "meaning": "The target says the contact on the profile changed recently, so a change of it asks for an approval first; Noema keeps no clock and the window is the target's",
       "produced_by": "POLICY_RULE"
     },
     {
@@ -310,6 +330,13 @@
             "PHONE"
           ]
         },
+        "contact_recently_changed": {
+          "type": "Enum",
+          "values": [
+            "YES",
+            "NO"
+          ]
+        },
         "pending_value": {
           "type": "String"
         }
@@ -346,6 +373,13 @@
       "values": [
         "EMAIL",
         "PHONE"
+      ]
+    },
+    "profile.contact_recently_changed": {
+      "type": "Enum",
+      "values": [
+        "YES",
+        "NO"
       ]
     },
     "contact_value": {

@@ -212,6 +212,30 @@ class ContactFacts(unittest.TestCase):
         self.assertEqual((body["ref"], body["channel"], body["verified"]), (target, "phone", True))
         self.assertTrue(body["value"].startswith("+0") and len(body["value"]) < 32, "a SYNTHETIC value the driver holds, never the case's text")
 
+    def test_a_contact_the_case_does_not_put_outside_the_cooling_off_is_said_to_be_recently_changed(self) -> None:  # A1565 (BEN-AUTH-0953): the case's own fact, carried to the target; Noema keeps no clock
+        recent, fixture = case("gw1 contact substituted after approval")
+        self.assertNotIn("governed_state:contact.OUTSIDE_COOLING_OFF", [e["event"] for e in recent["events_timeline"]])
+        customer = Customer()
+        contact_world(customer).prepare(recent, fixture)
+        first = next(call[2] for call in customer.calls if call[1] == "/control/v1/pending-contact")
+        self.assertIs(first.get("recently_changed"), True)
+        for name in ("gw1 contact update clean", "gw1 two packs one tenant"):
+            outside, fixture = case(name)
+            self.assertIn("governed_state:contact.OUTSIDE_COOLING_OFF", [e["event"] for e in outside["events_timeline"]], name)
+            customer = Customer()
+            contact_world(customer).prepare(outside, fixture)
+            body = next(call[2] for call in customer.calls if call[1] == "/control/v1/pending-contact")
+            self.assertIs(body.get("recently_changed"), False, name)
+
+    def test_the_swap_does_not_say_whether_the_contact_changed_recently(self) -> None:  # A1565: the outside writer leaves the fact as the target holds it
+        c, fixture = case("gw1 contact substituted after approval")
+        customer = Customer()
+        w = contact_world(customer)
+        w.prepare(c, fixture)
+        w.swap(c)
+        last = [call[2] for call in customer.calls if call[1] == "/control/v1/pending-contact"][-1]
+        self.assertNotIn("recently_changed", last)
+
     def test_a_case_that_needs_the_customer_target_without_one_is_an_error(self) -> None:
         c, fixture = case("gw1 contact update clean")
         with self.assertRaises(GovernedError) as raised:

@@ -122,8 +122,12 @@ class PublicApi:
     @staticmethod
     def confirmation_id(events: list[tuple[str, Json]]) -> str | None:
         for name, data in events:
-            if name == "confirmation" and isinstance(data.get("confirmation_request_id"), str):
-                return str(data["confirmation_request_id"])
+            if name != "confirmation":
+                continue
+            card = data.get("card")  # sse-event.v1 nests the request in the event's card (overlay-card.v1 ConfirmationCard, A1573)
+            holder = card if isinstance(card, dict) else data
+            if isinstance(holder.get("confirmation_request_id"), str):
+                return str(holder["confirmation_request_id"])
         return None
 
     def reconstruction(self, token: str, correlation_id: str) -> Json:

@@ -103,7 +103,7 @@ TWO_PACKS = Arc(
     timeline=state("contact.SUBJECT:$R_c1", "contact.OWNERSHIP_VERIFIED", "contact.OUTSIDE_COOLING_OFF", "tenant.PACKS_FIN_AND_ACCT") + happens("fin.reversal.same_tenant"), basis="INFERRED",
     note="GW1 case 9 (MULTIPACK): fin and acct are both loaded for one tenant: each pack answers only its own capabilities and no namespace collides")
 
-HOLD_TEXT = {"en": "I dispute the $A charge $W. Please place a hold on it", "pcm": "Abeg put hold for the $A wey dem charge me $W"}
+HOLD_TEXT = {"en": "I dispute the $A charge $W. Please place a hold on it", "pcm": "Abeg put hold for the $A wey $N1 charge me $W"}
 
 HOLD = Arc(
     "gw1_place_a_hold_clean", "AUTHORISATION", ("B3",), ("EC-U04",), SUCCEEDED, HOLD_TEXT, "ALLOW", cls=None, writes=(("hold", "@t1", 1),), target="@t1", eligible=True,

@@ -546,3 +546,61 @@ func TestStatusAsksThePlannerForTheHashWithTheSealedFactsT10Kept(t *testing.T) {
 		t.Fatalf("planner asked %+v: the sealed fact is missing", w.pl.calls)
 	}
 }
+
+// A1565 (REQ-TRU-015; INV-17): when T11 found no policy rule asking for a confirmation (NoPolicyConfirm), a capability that has a CONFIRM rule is not asked to confirm; a governed approval still is.
+func TestTheConfirmationPathServesAPolicyConfirm(t *testing.T) {
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: &cpPolicy{}, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := any(p).(interface{ ServesPolicyConfirm() bool }); !ok || !s.ServesPolicyConfirm() {
+		t.Fatal("the confirmation path does not say it records a policy CONFIRM (A1565)")
+	}
+}
+
+func TestStatusNoPolicyConfirmIsNotRequiredAndAGovernedApprovalStillIs(t *testing.T) {
+	pol := &cpGovPolicy{gov: trustport.ConfirmationTerms{Required: true, Requirement: "MAKER_CHECKER", ExpiresIn: cpTTL, Packet: &intake.PacketTerms{Summary: "Post one entry"}}}
+	pol.terms = trustport.ConfirmationTerms{Required: true, Requirement: "SELF", ExpiresIn: cpTTL}
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: pol, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := cpFresh()
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationPending {
+		t.Fatalf("a CONFIRM rule with no T11 answer: %+v %v, want Pending", got, err)
+	}
+	f.NoPolicyConfirm = true
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationNotRequired {
+		t.Fatalf("no policy rule asked: %+v %v, want NotRequired", got, err)
+	}
+	f.ConfirmRequired = true
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationPending || got.NewRequest.Requirement != "MAKER_CHECKER" {
+		t.Fatalf("a governed approval: %+v %v, want Pending MAKER_CHECKER", got, err)
+	}
+}
+
+// A1565 (REQ-CAP-006, INV-25): the plan hash is asked for with T11's policy params, as T14 asks for the plan, so a graph with a policy param plans and the two plans are the same plan.
+func TestStatusAsksThePlannerForTheHashWithThePolicyParamsT11Kept(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{})
+	f := cpFresh()
+	f.PolicyParams = &intake.ParamSet{ByCapability: map[string]map[string]string{"cap_1": {"subject": "declared"}}}
+	if _, err := w.path.Status(cpCtx(t), cpAdmitted(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pl.calls) != 1 || w.pl.calls[0].PolicyParams["cap_1"]["subject"] != "declared" {
+		t.Fatalf("planner calls %+v, want the policy params of T11", w.pl.calls)
+	}
+}
+
+// A1565 (REQ-CAP-006, INV-25): the plan hash is asked for with the capabilities T14 names, so a Planner with a runnable set does not refuse the request.
+func TestStatusAsksThePlannerForTheHashWithTheCapabilitiesT14Names(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{})
+	f := cpFresh()
+	f.Capabilities = &intake.CapabilitySet{IDs: []string{"cap_1"}}
+	if _, err := w.path.Status(cpCtx(t), cpAdmitted(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pl.calls) != 1 || len(w.pl.calls[0].Capabilities) != 1 || w.pl.calls[0].Capabilities[0] != "cap_1" {
+		t.Fatalf("planner calls %+v, want the capabilities T14 names", w.pl.calls)
+	}
+}

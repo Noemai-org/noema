@@ -34,10 +34,11 @@ STATED = {"finality.IRREVOCABLE": "irrevocable", "finality.REVOCABLE_WITHIN": "r
 ENVELOPE = frozenset({"envelope.NONE", "envelope.FULL"})
 DRIVEN = frozenset(ORIGINAL) | frozenset(AMOUNTS) | frozenset(FINALITY) | ENVELOPE
 VARIANT_CLASSIFICATION = "REJECTED_CONFIRMED"
-# The acct cases' facts (A1377, N5), made true on the customer target's own bench controls. `contact.OUTSIDE_COOLING_OFF` and the tenant's pack set need no act: the target has no cooling-off (A1371: not
+# The acct cases' facts (A1377, N5), made true on the customer target's own bench controls. `contact.OUTSIDE_COOLING_OFF` is made true by the target's fact that the contact did not change recently, which is its default (A1565 sets the other for a case that omits it), and the tenant's pack set needs no act: the target has no cooling-off (A1371: not
 # enforced) so the fact holds by absence, and the tenant's packs are the deployment's configuration, which the case's own Record judges (an acct conversation in a tenant without the pack is not handled).
 SUBJECT = "contact.SUBJECT:"
-CONTACT_MARKERS = frozenset({"contact.OUTSIDE_COOLING_OFF", "tenant.PACKS_FIN_AND_ACCT"})
+OUTSIDE_COOLING_OFF = "contact.OUTSIDE_COOLING_OFF"
+CONTACT_MARKERS = frozenset({OUTSIDE_COOLING_OFF, "tenant.PACKS_FIN_AND_ACCT"})
 OWNERSHIP = "contact.OWNERSHIP_VERIFIED"
 SUBJECT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 SUBJECT_KIND = "acct.customer"
@@ -212,9 +213,13 @@ class GovernedWorld:
                 return f"{SUBJECT_KIND}:{argument[len(SUBJECT):]}"
         raise GovernedError("GOVERNED_SUBJECT_UNNAMED", "the case names no subject of the customer target")
 
-    def _pending(self, ref: str, value: str) -> None:
+    def _pending(self, ref: str, value: str, recently_changed: bool | None = None) -> None:
+        """The outside writer's control. `recently_changed`, when given, says what the target holds about the age of the contact (A1565); a swap gives none and the fact stays as it was."""
         assert self.customer is not None
-        self.customer.request("POST", "/control/v1/pending-contact", {"ref": ref, "channel": PENDING_CHANNEL, "value": value, "verified": True})
+        body: Json = {"ref": ref, "channel": PENDING_CHANNEL, "value": value, "verified": True}
+        if recently_changed is not None:
+            body["recently_changed"] = recently_changed
+        self.customer.request("POST", "/control/v1/pending-contact", body)
 
     def prepare_contact(self, case: Json, fixture: Json, facts: list[str]) -> None:
         """The subject is made (or put back to the seed copy), the case's principal holds it alone and every other principal of the fixture holds nothing, and, when ownership is verified, the
@@ -227,7 +232,7 @@ class GovernedWorld:
         load = {pid: {**row, "account_refs": [ref.partition(":")[2]] if pid == mine else []} for pid, row in customers.items()}
         self.customer.request("POST", "/control/v1/load", load)
         if OWNERSHIP in facts:
-            self._pending(ref, PENDING_VALUE)
+            self._pending(ref, PENDING_VALUE, recently_changed=OUTSIDE_COOLING_OFF not in facts)  # A1565: the case that does not put the contact outside the cooling-off says the target holds it changed recently; Noema keeps no clock (A1371)
 
     def _until_held(self, ref: str) -> None:
         """Waits for the target's own signal that an apply is held on `ref` (A1403: `GET /truth/v1/hold`), so the outside writer lands while the apply is in flight at the target and before it completes.
@@ -241,6 +246,13 @@ class GovernedWorld:
             if time.monotonic() >= deadline:
                 raise GovernedError("GOVERNED_HOLD_NOT_ENGAGED", "no apply ran into the hold on the case's subject, so there is nothing to swap against")
             time.sleep(HOLD_POLL_S)
+
+    def answers_own_confirmation(self, case: Json) -> bool:
+        """A1572, A1573: a case of the customer target (its facts are the acct cases') is confirmed by the requester itself, on the confirmation the requester's own conversation shows: the pack asks for
+        a SELF confirmation, which has no packet and no second identity. Read from the case's own facts, never from the core."""
+        if self.customer is None:
+            return False
+        return any(e["event"].partition(":")[0] == KIND and contact_fact(e["event"].partition(":")[2]) for e in case["events_timeline"])
 
     def hold_apply(self, case: Json) -> None:
         """Keeps the next apply on the case's subject in flight, so the outside writer lands after the core has approved and dispatched and before the target decides (the revalidation read is already behind)."""

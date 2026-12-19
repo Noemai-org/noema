@@ -82,6 +82,8 @@ type Components struct {
 	Confirmations *confirmationRouteConfig
 	// ApprovalPacket is the approver's packet route (GET /v1/confirmations/{confirmation_request_id}/packet, A900, A1336); mounted only with it, which needs the pack's packet labels.
 	ApprovalPacket *approvalPacketRouteConfig
+	// EventLabels are the pack's own labels the events feed words a confirmation card with (A1573); none when no pack gives them, and then the feed emits no card.
+	EventLabels packLabels
 	// Events is the events route (GET /v1/conversations/{conversation_ref}/events, EDG-02); the route is mounted only with it.
 	Events *events.Handler
 	// Understanding is what buildUnderstanding made, for the later Trust and Evidence wiring (RuleSet, Mapping, PackRef, SealTimeout). It is not a component: Ports.Interpreter is the one
@@ -440,6 +442,12 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			if c.ApprovalPacket, err = buildApprovalPacketRoute(env, logins, verified.PacketLabels); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
+			}
+			if len(verified.PacketLabels) > 0 {
+				if c.EventLabels, err = parsePackLabels(verified.PacketLabels); err != nil {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, err
+				}
 			}
 			screen.annotate(&wired)
 			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins, Held: wired.heldEvidence(c.Understanding.Packs)}

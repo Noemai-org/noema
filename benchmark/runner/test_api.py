@@ -107,6 +107,10 @@ class Api(unittest.TestCase):
             self.assertEqual([name for name, _ in events], ["progress", "confirmation"])
             self.assertEqual(PublicApi.confirmation_id(events), "cnf_0009")
 
+    def test_the_confirmation_request_is_read_from_the_card_the_contract_nests_it_in(self) -> None:
+        """A1573: sse-event.v1 puts the ID in the event's card (overlay-card.v1 ConfirmationCard), not at the top level."""
+        self.assertEqual(PublicApi.confirmation_id([("confirmation", {"event": "confirmation", "card": {"confirmation_request_id": "cnf_0010"}})]), "cnf_0010")
+
     def test_no_confirmation_event_gives_none(self) -> None:
         self.assertIsNone(PublicApi.confirmation_id([("progress", {})]))
 
