@@ -123,6 +123,16 @@ class G1Leakscan(unittest.TestCase):
             (self.art / "reconstructions.json").write_text("{\n" + f'  "{name}": 654321' + "\n}\n", encoding="utf-8")
             self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.root / "w4"), str(self.art)])[0], 1, name)
 
+    def test_a_full_match_ranking_score_is_allowed_for_its_three_keys_and_nothing_wider(self) -> None:  # A1479 (A154 amended): top_bp, second_bp and margin_bp may be 10000 in the served Record
+        allow = HERE / "g1_leakscan.allow"
+        ok = ['{', '  "top_bp": 10000,', '  "second_bp": 10000,', '  "margin_bp": 10000', '}', '']
+        (self.art / "reconstructions.json").write_text("\n".join(ok), encoding="utf-8")
+        self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.work), str(self.art)])[0], 0)
+        self.assertEqual(run(["--workdir", str(self.root / "w2"), str(self.art)])[0], 1, "without the allow file the same scores are findings")
+        for bad in ('  "top_bp": 10001,', '  "top_bp": 100000,', '  "attempt": 10000,', '  "slot_epoch": 10000,', '  "top_bp_x": 10000,', '  "top_bp": "10000",', '  "top_bp": 10000, "x": 1', '  "top_bp": 10000.5,', '  x "top_bp": 10000,'):
+            (self.art / "reconstructions.json").write_text("{\n" + bad + "\n}\n", encoding="utf-8")
+            self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.root / "w3"), str(self.art)])[0], 1, bad)
+
     def test_the_case_generators_own_summary_line_is_allowed_and_a_look_alike_is_not(self) -> None:  # Codex P1 on noema#727: the seed it prints is a digit run in the job log
         allow = HERE / "g1_leakscan.allow"
         line = "noema-casegen 1.3.3 seed 20261020: 118 cases written to /tmp/bench-out/cases (manifest sha256:" + "ab12" * 16 + ")"

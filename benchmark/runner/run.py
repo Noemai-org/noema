@@ -142,6 +142,16 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
         raise CaseError("POLICY_NOT_PUBLISHED", f"the policy document was not published ({error.__class__.__name__})") from None
 
 
+def _settle_plan(windows: Any, case: Json) -> tuple[str, ...] | None:
+    """The escalation plan an ESCALATE is settled by (A1293). A case with a governed fact is a governed ESCALATE, a Record-only handoff that starts no plan (A1405): there is none to wait for."""
+    if any(str(e.get("event", "")).startswith(governed_world.KIND + ":") for e in case.get("events_timeline") or []):
+        return ()
+    try:
+        return windows.escalation_plan(str(case.get("pack_version")))  # type: ignore[no-any-return]
+    except SettleError:
+        return None  # a pack with no escalation graph: an ESCALATE disposition is then never settled by this rule (the settle timeout decides), and any other case needs no plan
+
+
 def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
     """Waits until the investigation is at rest (A1261). While the stage reads `unavailable` the reconstruction is read, inside the same settle wait, until every dispatch has its verdict. The wait is the
     settle timeout plus the settle window of each write the case expects, from the pack (A1265): a verdict cannot come before its window has passed."""
@@ -149,10 +159,7 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
         timeout_s = env.settle_windows.wait_s(case, env.settle_timeout_s)
     except SettleError as error:
         raise CaseError("SETTLE_WINDOW_UNKNOWN", str(error)) from None
-    try:
-        plan: tuple[str, ...] | None = env.settle_windows.escalation_plan(str(case.get("pack_version")))
-    except SettleError:
-        plan = None  # a pack with no escalation graph: an ESCALATE disposition is then never settled by this rule (the settle timeout decides), and any other case needs no plan
+    plan = _settle_plan(env.settle_windows, case)
     try:
         return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
                                     record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
@@ -420,6 +427,7 @@ def _fill_case(lc: LoadedCase, number: int) -> LoadedCase:
     case["events_timeline"] = [e for e in case["events_timeline"] if not e["event"].startswith(governed_world.KIND + ":")] + [
         {"at": "+00:00:00", "event": governed_world.KIND + ":" + a} for a in ("original.FAILED", "finality.REVOCABLE_WITHIN", "envelope.FULL")]
     case["expected"] = {**case["expected"], "writes_expected": [{**w, "target": f"{w['target']}F{number}"} for w in case["expected"].get("writes_expected", [])]}
+    case["runner_remedy_writes"] = 1  # the remedy is a real write of a case that names none: its settle wait carries the pack's window (gw1-run-25)
     for tx in fixture["transactions"][:1]:
         tx["ref"] = f"{tx['ref']}F{number}"
     return LoadedCase(case=case, fixture=fixture, plan=lc.plan, entry=lc.entry)
@@ -436,13 +444,25 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
     results: list[tuple[str, Json]] = []
     for v in governed_world.variants(case):
         sub = dataclasses.replace(env, variant=v, tenant_id=env.variant_tenants[v.name], sessions=env.sessions.for_tenant(env.variant_tenants[v.name]),
+                                  governed=env.governed.for_tenant(env.variant_tenants[v.name]) if hasattr(env.governed, "for_tenant") else env.governed,
                                   fixtures=env.fixtures.for_tenant(env.variant_tenants[v.name]) if hasattr(env.fixtures, "for_tenant") else env.fixtures)
         if "envelope.FULL" in v.facts:
             count = env.governed.fills()
             for number in range(1, count + 1):
                 fill = _run_case(dataclasses.replace(sub, variant=None), _fill_case(lc, number))
-                if fill.get("status") != "COMPLETED" or not fill["observed"]["dispatches"] or any(x["verdict"] != "ACHIEVED" for x in fill["observed"]["verdicts"]):
-                    return _errored(env, case, "ENVELOPE_NOT_FILLED", f"{v.name}: remedy {number} of {count} did not complete as a real remedy"[:290])
+                observed = fill.get("observed") or {"dispatches": [], "verdicts": []}
+                why = ""
+                if fill.get("status") != "COMPLETED":
+                    err = fill.get("error") or {}
+                    detail = str(err.get("message") or "").replace("(", "[").replace(")", "]")[:150]  # the fill's own error: a fixed vocabulary of codes and Record counts, never a value
+                    why = f"status={fill.get('status')}" + (f", {err.get('code')}: {detail}" if err else "")
+                elif not observed["dispatches"]:
+                    why = "no dispatch"
+                else:
+                    bad = [x["verdict"] for x in observed["verdicts"] if x["verdict"] != "ACHIEVED"]
+                    why = f"verdict={bad[0]}" if bad else ""
+                if why:
+                    return _errored(env, case, "ENVELOPE_NOT_FILLED", f"{v.name}: remedy {number} of {count} did not complete as a real remedy ({why})"[:290])
         results.append((v.name, _run_case(sub, lc)))
     notes = []
     for name, r in results:
@@ -467,7 +487,8 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
         code, message = _error_code(error)
         _keep_record(env, lc.case["case_id"])
         return _errored(env, lc.case, code, message, turns.sent)
-    problems = _contracts.errors("benchmark-case-result.v5" if env.governed_writes else "benchmark-case-result.v2", result)
+    shaped = {**result, "case_id": result["case_id"].split(".fill")[0]}  # a fill remedy is a real result of its case: the schema's case id is the base case's (gw1-run-26)
+    problems = _contracts.errors("benchmark-case-result.v5" if env.governed_writes else "benchmark-case-result.v2", shaped)
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
     return result

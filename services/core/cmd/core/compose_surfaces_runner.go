@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
 	"log/slog"
 	"strings"
 
@@ -52,6 +53,10 @@ var orchestratorSentinels = []struct {
 	{"ErrNoInputReceived", orchestrator.ErrNoInputReceived}, {"ErrRecordFailed", orchestrator.ErrRecordFailed}, {"ErrBadPortAnswer", orchestrator.ErrBadPortAnswer},
 	{"ErrRecoveryBudgetSpent", orchestrator.ErrRecoveryBudgetSpent}, {"ErrOutcomeUnknown", orchestrator.ErrOutcomeUnknown}, {"ErrCompensated", orchestrator.ErrCompensated},
 	{"ErrNoGrant", orchestrator.ErrNoGrant}, {"ErrNotResumable", orchestrator.ErrNotResumable}, {"ErrNotARead", orchestrator.ErrNotARead},
+	// The explanation's fact source (gw1-run-21): which rows it could not agree on, by a fixed word. Its causes are listed before the generic ErrRead, which wraps them.
+	{"EXPLAIN_NO_VERDICT", rowreader.ErrNoVerdict}, {"EXPLAIN_LOCALE", rowreader.ErrLocale}, {"EXPLAIN_MISMATCH", rowreader.ErrMismatch}, {"EXPLAIN_AMBIGUOUS", rowreader.ErrAmbiguous},
+	{"EXPLAIN_NO_CLASSIFICATION", rowreader.ErrNoClassification}, {"EXPLAIN_NOT_FOUND", rowreader.ErrNotFound}, {"EXPLAIN_STORE", rowreader.ErrStore}, {"EXPLAIN_NO_LOGIN", rowreader.ErrNoLogin},
+	{"EXPLAIN_BAD_REQUEST", rowreader.ErrBadRequest}, {"EXPLAIN_CONFIG", rowreader.ErrConfig}, {"EXPLAIN_READ", rowreader.ErrRead},
 }
 
 // runSentinelName is the name of the first orchestrator sentinel the error wraps, or "none".

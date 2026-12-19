@@ -7,6 +7,19 @@ package reconstruct
 
 // payloadTable is the static restatement; payloadAllow is it with its patterns compiled (see payload.go).
 var payloadTable = map[string][]payloadForm{
+	"CIRCUIT_STATE_CHANGED": {
+		{def: "CircuitStateChangedPayload",
+			members: map[string]shape{
+				"capability_id":   {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"from_state":      {kind: "string", enum: []string{"CLOSED", "OPEN", "HALF_OPEN"}},
+				"reason":          {kind: "string", enum: []string{"ERROR_RATE_REACHED", "COOLDOWN_ELAPSED", "PROBE_SUCCEEDED", "PROBE_FAILED", "CHANGE_NOT_RECORDED"}},
+				"to_state":        {kind: "string", enum: []string{"CLOSED", "OPEN", "HALF_OPEN"}},
+				"window_calls":    {kind: "integer", hi: maxSafeInt, hasHi: true},
+				"window_failures": {kind: "integer", hi: maxSafeInt, hasHi: true},
+			},
+			required: []string{"capability_id", "from_state", "reason", "to_state", "window_calls", "window_failures"},
+		},
+	},
 	"CONNECTOR_QUALIFIED": {
 		{def: "ConnectorQualifiedPayload",
 			members: map[string]shape{

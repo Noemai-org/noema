@@ -4,11 +4,17 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "subject_ref",
     "channel",
     "value",
     "value_hash"
   ],
   "properties": {
+    "subject_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
     "channel": {
       "type": "string",
       "enum": [

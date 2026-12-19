@@ -19,6 +19,7 @@ class World:
 
     def __init__(self) -> None:
         self.played: list[tuple[str, str | None]] = []
+        self.tenants: list[str] = []
 
     def prepare(self, case: Json, fixture: Json, variant: Any = None) -> Json:
         self.played.append((case["case_id"], variant.name if variant is not None else None))
@@ -26,6 +27,10 @@ class World:
 
     def fills(self) -> int:
         return 2
+
+    def for_tenant(self, tenant: str) -> "World":
+        self.tenants.append(tenant)
+        return self
 
     ledger: Any = None
 
@@ -256,9 +261,28 @@ class ThreeTenants(unittest.TestCase):
         r.env.variant_tenants = {"revocable_no_envelope": "ten_aa", "envelope_full": "ten_bb", "finality_undeclared": "ten_cc"}
         result = run_case(r.env, self.case5())
         self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "ENVELOPE_NOT_FILLED"))
+        self.assertRegex(result["error"]["message"], r"\((status=\w+|no dispatch|verdict=\w+)(, [^)]*)?\)$", "gw1-run-23: the message names which condition the remedy failed")
         played = r.env.governed.played
+        self.assertEqual(r.env.governed.tenants[:1], ["ten_aa"], "A1480: the first variant is played on its own tenant's ledger")
         self.assertEqual([n for _, n in played if n is not None], ["revocable_no_envelope"])
         self.assertEqual(len([c for c, n in played if n is None and ".fill" in c]), 1)
+
+    def test_a_fill_remedys_result_is_validated_under_its_base_case_id(self) -> None:
+        """gw1-run-26: a remedy that completed was rejected as RESULT_INVALID because its case id carries the .fillN suffix the result schema does not allow; the remedy's result is a real result."""
+        from benchmark.runner.run import _fill_case
+        r = rig()
+        try:
+            result = run_case(r.env, _fill_case(self.case5(), 1))
+        finally:
+            r.__exit__(None, None, None)
+        self.assertNotEqual("RESULT_INVALID", (result.get("error") or {}).get("code"), result.get("error"))
+
+    def test_a_governed_escalate_has_no_plan_to_wait_for(self) -> None:
+        """gw1-run-27 (A1405, A1293): a governed ESCALATE is a Record-only handoff, so a case with a governed fact does not wait for an escalation plan that never starts; any other case still does."""
+        from benchmark.runner.run import _settle_plan
+        windows = type("W", (), {"escalation_plan": staticmethod(lambda pack: ("cap.one",))})()
+        self.assertEqual((), _settle_plan(windows, self.case5().case))
+        self.assertEqual(("cap.one",), _settle_plan(windows, plain_case().case))
 
 
 class LedgerRecorder:

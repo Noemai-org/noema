@@ -1,0 +1,8 @@
+{
+  "capability_id": "synth.cap.route_case",
+  "from_state": "HALF_OPEN",
+  "to_state": "CLOSED",
+  "reason": "PROBE_SUCCEEDED",
+  "window_calls": 1,
+  "window_failures": 0
+}
