@@ -9,7 +9,7 @@ FIXTURE = ROOT / "services/model/tests/fixtures/replay/compile-gh50109646721"
 
 
 class FixturePinTest(unittest.TestCase):
-    def test_no_recorded_request_carries_the_packs_hash(self):
+    def test_no_recorded_request_carries_the_packs_hash(self) -> None:
         pin = json.loads((FIXTURE / "manifest.json").read_text())["pin"]["pack_sha256"]
         carriers = [p.name for p in sorted(FIXTURE.glob("*.json")) if p.name != "manifest.json" and pin in p.read_text()]
         self.assertEqual(carriers, [])
