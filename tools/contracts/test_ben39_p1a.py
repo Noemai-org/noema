@@ -9,6 +9,7 @@ What is proved here, each against the schemas, never against code:
 - the agent error body carries a class and never a code, and its message forbids digit runs;
 - ProposalId, AgentId and AgentKeyId have their own prefixes, distinct from every other Id prefix.
 SYNTHETIC values only (AGENT-25)."""
+import hashlib
 import re
 import sys
 import unittest
@@ -33,13 +34,35 @@ def errs(schema, value, definition):
     return list(validator_for(schema, SCHEMAS, REGISTRY, definition).iter_errors(value))
 
 
+# The SHA-256 of each version this task must not edit, as main holds it at 5848e8d7 (AGENT-15; A1618: new versions only).
+PINNED = {
+    "enums.v3.json": "2485bffdeef0c0d5fb51b8b8b7efc3b26324c965cb76133adce482d307f7e08d",
+    "common.v2.json": "3f82f803df9fc237ff87ccb704a0ac582ac87e6f756f4c73223a4a04716b5e65",
+    "errors.v4.json": "b8be6ca895d1acce936f66411428ce84691b242b4e1348d8250459c9e846abac",
+    "common.v1.json": "f71ddaa3d2b1801b115f95f22ea7f41ba21449ca4f0821683a5f098105ea3f88",
+    "enums.v1.json": "e386e519961c9239d36cf43148d1a5a3c1192be5990af9243a087691663df03f",
+}
+# Descriptions carried from the predecessor and reworded in the new version because they named a pack or an industry (INV-14; the neutrality guard's ratchet, A1051).
+# Only the description changes; every value, pattern and type is carried.
+REWORDED = {"enums.v4.json": {"Assurance", "ConsequenceLevel", "Finality"}, "common.v3.json": {"Vertical", "ResourceRef"}}
+
+
+def without_description(definition):
+    return {k: v for k, v in definition.items() if k != "description"}
+
+
 class PinnedVersionsAreUntouched(unittest.TestCase):
     def test_the_pinned_versions_are_unchanged(self):  # AGENT-15; A1618 (never edit a pinned version)
-        import subprocess
-        for name in ("enums.v3.json", "common.v2.json", "errors.v4.json", "common.v1.json", "enums.v1.json"):
+        for name, digest in PINNED.items():
             with self.subTest(name):
-                main = subprocess.run(["git", "-C", str(ROOT), "show", f"5848e8d7b:contracts/schemas/{name}"], capture_output=True, check=True).stdout
-                self.assertEqual((SCHEMA_DIR / name).read_bytes(), main)
+                self.assertEqual(hashlib.sha256((SCHEMA_DIR / name).read_bytes()).hexdigest(), digest)
+
+    def test_the_new_versions_name_no_pack_or_industry(self):  # INV-14, AGENT-04
+        for name in ("enums.v4.json", "common.v3.json", "errors.v5.json"):
+            text = (SCHEMA_DIR / name).read_text().lower()
+            for word in ("fin.", "for example fin", "customer", "settlement", "ledger", "payment"):
+                with self.subTest(name=name, word=word):
+                    self.assertNotIn(word, text)
 
 
 class EnumsV4(unittest.TestCase):
@@ -52,9 +75,8 @@ class EnumsV4(unittest.TestCase):
         self.assertEqual(list(self.v4)[len(self.v3):], ["AgentVerificationFact"])
         for name, definition in self.v3.items():
             with self.subTest(name):
-                if name == "Assurance":
-                    self.assertEqual(self.v4[name]["enum"], definition["enum"])
-                    self.assertEqual(self.v4[name]["type"], definition["type"])
+                if name in REWORDED["enums.v4.json"]:
+                    self.assertEqual(without_description(self.v4[name]), without_description(definition))
                 else:
                     self.assertEqual(self.v4[name], definition)
 
@@ -139,7 +161,11 @@ class CommonV3(unittest.TestCase):
     def test_v2_is_carried_unchanged_and_three_ids_are_added(self):  # AGENT-15
         self.assertEqual(list(self.v3), list(self.v2) + ["ProposalId", "AgentId", "AgentKeyId"])
         for name, definition in self.v2.items():
-            self.assertEqual(self.v3[name], definition)
+            with self.subTest(name):
+                if name in REWORDED["common.v3.json"]:
+                    self.assertEqual(without_description(self.v3[name]), without_description(definition))
+                else:
+                    self.assertEqual(self.v3[name], definition)
 
     def test_each_new_id_has_its_own_prefix(self):  # PERD §32.3: <prefix>_<ULID>; the three identity fields are kept apart (D2)
         cases = {"ProposalId": ("prp_01JSYNTHETIC00000000000000", "dlg_01JSYNTHETIC00000000000000"),

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/common.v3.json",
   "title": "Common definitions",
-  "description": "Shared patterns for contract v3. common.v2 byte for byte (every definition unchanged) plus ProposalId, AgentId and AgentKeyId (BEN-39 P1a; A1490, A1512). SoT §43, PERD §32.3.",
+  "description": "Shared patterns for contract v3. common.v2 with every definition, pattern and value unchanged (the descriptions of Vertical and ResourceRef are reworded with a neutral example, INV-14) plus ProposalId, AgentId and AgentKeyId (BEN-39 P1a; A1490, A1512). SoT §43, PERD §32.3.",
   "$defs": {
     "SchemaVersion": {
       "description": "Semantic version of the contract, major.minor.",
@@ -53,7 +53,7 @@
       "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$"
     },
     "Vertical": {
-      "description": "The short namespace prefix of a pack, for example fin.",
+      "description": "The short namespace prefix of a pack, for example work.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9]*$"
     },
@@ -189,7 +189,7 @@
       "pattern": "^int_[0-9A-Za-z]{2,32}@[0-9]+$"
     },
     "ResourceRef": {
-      "description": "A pack resource reference, <vertical>.<kind>:<id> (for example fin.transaction:TX88213).",
+      "description": "A pack resource reference, <vertical>.<kind>:<id> (for example work.item:ITEM001).",
       "type": "string",
       "pattern": "^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$"
     },
