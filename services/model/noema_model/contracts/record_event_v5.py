@@ -12,6 +12,36 @@ from .common_v2 import CommonV2SlotKey
 from .enums_v3 import EnumsV3Verdict
 from .errors_v4 import ErrorsV4ErrorCode
 
+class RecordEventV5CircuitChangeReason(StrEnum):
+    """Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reac... Source: record-event.v5.json#$defs/CircuitChangeReason"""
+
+    ERROR_RATE_REACHED = 'ERROR_RATE_REACHED'
+    COOLDOWN_ELAPSED = 'COOLDOWN_ELAPSED'
+    PROBE_SUCCEEDED = 'PROBE_SUCCEEDED'
+    PROBE_FAILED = 'PROBE_FAILED'
+    CHANGE_NOT_RECORDED = 'CHANGE_NOT_RECORDED'
+
+
+class RecordEventV5CircuitState(StrEnum):
+    """The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.6 of record-even... Source: record-event.v5.json#$defs/CircuitState"""
+
+    CLOSED = 'CLOSED'
+    OPEN = 'OPEN'
+    HALF_OPEN = 'HALF_OPEN'
+
+
+class RecordEventV5CircuitStateChangedPayload(ContractModel):
+    """The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.6 of record-event.v4 (AGENT-15; the payload is not ... Source: record-event.v5.json#$defs/CircuitStateChangedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    capability_id: CommonV1PackId
+    from_state: RecordEventV5CircuitState
+    to_state: RecordEventV5CircuitState
+    reason: RecordEventV5CircuitChangeReason
+    window_calls: Annotated[int, Field(ge=0, le=9007199254740991)]
+    window_failures: Annotated[int, Field(ge=0, le=9007199254740991)]
+
+
 class RecordEventV5ConnectorQualifiedPayloadTier(StrEnum):
     """RecordEventV5ConnectorQualifiedPayloadTier Source: record-event.v5.json#$defs/ConnectorQualifiedPayload/properties/tier"""
 
@@ -559,6 +589,7 @@ RecordEventV5: TypeAlias = RecordEventV5RecordEvent
 RecordEventV5VerificationReadServedPayload: TypeAlias = Union[RecordEventV5VerificationReadTargetServedPayload, RecordEventV5EffectFindingPayload]
 
 
+RecordEventV5CircuitStateChangedPayload.model_rebuild()
 RecordEventV5ConnectorQualifiedPayload.model_rebuild()
 RecordEventV5DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV5EffectFindingPayload.model_rebuild()

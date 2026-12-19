@@ -302,8 +302,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 22 {
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 22", n)
+	if n := len(payloadAllow); n != 23 { // 22 to 23: CIRCUIT_STATE_CHANGED joined at record-event 4.6 (A1548)
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 23", n)
 	}
 }
 
@@ -366,6 +366,8 @@ func validPayloads() map[string]map[string]any {
 		"EFFECT_SLOT_RELEASED": {"slot_key": slotKeyA, "slot_epoch": jn("1"), "capability_id": capA, "grant_id": "grt_synth0002", "decision_id": "dec_synth0001",
 			"finding_id": "fnd_synth0001"},
 		"CONNECTOR_QUALIFIED": {"connector_id": "synth-core", "command": "synth.cap.apply_effect", "tier": "A", "qualified_at": tsA, "valid_until": tsB, "qualification_hash": digestA},
+		"CIRCUIT_STATE_CHANGED": {"capability_id": capA, "from_state": "CLOSED", "to_state": "OPEN", "reason": "ERROR_RATE_REACHED",
+			"window_calls": jn("4"), "window_failures": jn("2")},
 		"WORK_ORDER_ISSUED": {"grant_id": "grt_synth0002", "capability_id": capA, "connector_id": "synth-core", "tier": "C", "slot_key": slotKeyA,
 			"slot_epoch": jn("1")},
 		"EXPOSURE_RESERVED": meter,

@@ -2,7 +2,8 @@
 
 The event type is in the record-event enum since v1; this minor defines what it carries, in the pattern of 4.1 to 4.5 (a `$defs` member; a fixture named `<Def>__<case>.json`
 targets it), and carries the definition into record-event.v5 byte for byte (A1062). A1548 fixes the members: the tenant, the capability, the state before and after, a closed
-reason enum and the counts, and no target data. The reasons are the five changes the breaker of `services/core/execution/breaker` makes, and each reason admits only its own
+reason enum and the counts, and no target data. The tenant is the event's own tenant_id, required on every event and signed into its body: a tenant_id inside a
+served payload is never served (A1110, SR's condition 2; record/reconstruct/payload_allow_test.go), so the payload does not repeat it (AGENT-20, to be confirmed). The reasons are the five changes the breaker of `services/core/execution/breaker` makes, and each reason admits only its own
 change and its own counts. SYNTHETIC fixtures only (AGENT-25)."""
 import json
 import sys
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TABLE = json.loads((ROOT / "contracts" / "record-event-versions.json").read_text(encoding="utf-8"))["versions"]
 
 PAYLOAD = "CircuitStateChangedPayload"
-MEMBERS = {"tenant_id", "capability_id", "from_state", "to_state", "reason", "window_calls", "window_failures"}
+MEMBERS = {"capability_id", "from_state", "to_state", "reason", "window_calls", "window_failures"}  # the tenant is the event's own tenant_id (see test_the_tenant_is_the_events_own)
 STATES = ["CLOSED", "OPEN", "HALF_OPEN"]
 # Each reason, the one change it names, and the counts it carries (the breaker empties its window at every change; a probe is one call).
 CHANGES = {
@@ -36,7 +37,7 @@ def errs(version, doc):
 
 
 def opened(**over):
-    doc = {"tenant_id": "ten_synth01", "capability_id": "synth.cap.route_case", "from_state": "CLOSED", "to_state": "OPEN", "reason": "ERROR_RATE_REACHED",
+    doc = {"capability_id": "synth.cap.route_case", "from_state": "CLOSED", "to_state": "OPEN", "reason": "ERROR_RATE_REACHED",
            "window_calls": 4, "window_failures": 2}
     doc.update(over)
     return doc
@@ -107,7 +108,7 @@ class ThePayload(unittest.TestCase):
         self.assertNotEqual(errs("v4", opened(window_failures=0)), [])
 
     def test_refusals(self):
-        bad = {"tenant_id": "tenant-1", "capability_id": "route_case", "from_state": "SHUT", "to_state": "open", "reason": "TIMEOUT", "window_calls": -1,
+        bad = {"capability_id": "route_case", "from_state": "SHUT", "to_state": "open", "reason": "TIMEOUT", "window_calls": -1,
                "window_failures": 1.5}
         for member, value in bad.items():
             with self.subTest(member):
@@ -117,6 +118,10 @@ class ThePayload(unittest.TestCase):
         for extra in ("target", "target_id", "url", "host", "error", "message", "amount", "currency", "correlation_id"):
             with self.subTest(extra):
                 self.assertNotEqual(errs("v4", opened(**{extra: "x"})), [])
+
+    def test_the_tenant_is_the_events_own(self):  # A1548 "tenant": every event requires tenant_id in its signed body; the payload never repeats it (A1110, SR condition 2)
+        self.assertIn("tenant_id", SCHEMAS["record-event.v4.json"]["$defs"]["RecordEvent"]["required"])
+        self.assertNotEqual(errs("v4", opened(tenant_id="ten_synth01")), [])
 
     def test_a_member_may_not_be_left_out(self):
         for member in MEMBERS:
