@@ -262,7 +262,18 @@
       {"name": "carve_out_a_digit_before_it_across_a_space", "group": "carve_out_refused", "proves": "A1564: a digit one space before the token is joined to its first group by the separators", "input": "9999 1,000,000.01", "refused": true},
       {"name": "carve_out_a_digit_after_it_across_a_space", "group": "carve_out_refused", "proves": "A1564: a digit one space after the token is joined to its last group by the separators", "input": "1,000,000.01 9999", "refused": true},
       {"name": "carve_out_an_arabic_indic_digit_before_it", "group": "carve_out_refused", "proves": "A1564: a digit of another script directly before the token is adjacency", "input": "\u06611,000,000.01", "refused": true},
-      {"name": "carve_out_a_second_dot_after_it", "group": "carve_out_refused", "proves": "A1564: a second dot after the token is adjacency", "input": "1,000,000.01.5", "refused": true}
+      {"name": "carve_out_a_second_dot_after_it", "group": "carve_out_refused", "proves": "A1564: a second dot after the token is adjacency", "input": "1,000,000.01.5", "refused": true},
+      {"name": "carve_out_a_leading_zero", "group": "carve_out_refused", "proves": "A1570: the integer part does not start with zero", "input": "012,345.67", "refused": true},
+      {"name": "carve_out_a_leading_zero_on_the_first_group", "group": "carve_out_refused", "proves": "A1570: 0 then a full group is not the shape", "input": "0,123.45", "refused": true},
+      {"name": "carve_out_a_spaced_card_neighbour", "group": "carve_out_refused", "proves": "A1570: a digit group joined by a space keeps the whole run masked", "input": "4111 123,456.78", "refused": true},
+      {"name": "carve_out_a_hyphenated_neighbour", "group": "carve_out_refused", "proves": "A1570: a digit group joined by a hyphen keeps the whole run masked", "input": "4111-123,456.78", "refused": true},
+      {"name": "carve_out_three_comma_groups_ten_digits", "group": "carve_out_refused", "proves": "A1570: three comma groups hold ten digits", "input": "1,234,567,890.12", "refused": true},
+      {"name": "carve_out_one_decimal", "group": "carve_out_accepted", "proves": "A1570: one decimal is not the exempt shape, and no run of it is over four digits, so the base rule lets it through", "input": "1,000,000.0", "refused": false},
+      {"name": "carve_out_a_double_dot", "group": "carve_out_refused", "proves": "A1570: a double dot is not the shape", "input": "1,000,000..01", "refused": true},
+      {"name": "carve_out_fullwidth_digits", "group": "carve_out_refused", "proves": "A1570: ASCII digits only: fullwidth digits are not the shape", "input": "１,０００,０００.０１", "refused": true},
+      {"name": "carve_out_an_arabic_indic_token", "group": "carve_out_refused", "proves": "A1570: ASCII digits only", "input": "١,٠٠٠,٠٠٠.٠١", "refused": true},
+      {"name": "carve_out_a_trailing_hyphen_digit", "group": "carve_out_refused", "proves": "A1570: a joiner to another digit group after the token keeps the run masked", "input": "1,000,000.01-4111", "refused": true},
+      {"name": "carve_out_an_identifier_before_it", "group": "carve_out_accepted", "proves": "A1570: letters and an underscore before the token do not join a digit group", "input": "ref_1,000,000.01", "refused": false}
     ]
   }
 }

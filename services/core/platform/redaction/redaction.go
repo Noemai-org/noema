@@ -86,7 +86,7 @@ var (
 	// amountBlock is a maximal block of ASCII digits, commas and dots; groupedAmountRe is the whole shape of the one amount the grouped_amount exemption keeps (A1564). A block that is not that shape
 	// is no token, which also rules out a comma, a dot or an ASCII digit next to a token; separatorRe is one character of the digit-run separator class.
 	amountBlock     = regexp.MustCompile(`[0-9,.]+`)
-	groupedAmountRe = regexp.MustCompile(`^[0-9]{1,3}(?:,[0-9]{3}){1,2}\.[0-9]{2}$`)
+	groupedAmountRe = regexp.MustCompile(`^[1-9][0-9]{0,2}(?:,[0-9]{3}){1,2}\.[0-9]{2}$`)
 	separatorRe     = regexp.MustCompile(`^[` + separators + `]$`)
 	typedIDRe       = regexp.MustCompile(`[a-z]{2,6}_[0-7][0-9A-HJKMNP-TV-Z]{25}`)
 	timestampRe     = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})`)

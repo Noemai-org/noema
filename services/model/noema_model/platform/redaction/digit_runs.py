@@ -33,7 +33,7 @@ def is_digit_separator(char: str) -> bool:
 # two groups of a comma and exactly three ASCII digits, then a dot and exactly two ASCII digits, with no digit of any script, comma or dot next to it and no digit reached from either end of it across the
 # separators. No currency word or symbol is in the rule (INV-14). `contracts/fixtures/digit_run_vectors.json`, block `carve_out`, holds its vectors.
 _BLOCK = re.compile(r"[0-9,.]+")
-_GROUPED_AMOUNT = re.compile(r"[0-9]{1,3}(?:,[0-9]{3}){1,2}\.[0-9]{2}")
+_GROUPED_AMOUNT = re.compile(r"[1-9][0-9]{0,2}(?:,[0-9]{3}){1,2}\.[0-9]{2}")
 
 
 def _is_digit(char: str) -> bool:
