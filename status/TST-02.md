@@ -16,3 +16,6 @@
 - Open questions (owner): whether 24 of 28 fault effects is enough for a smoke (EL, the Founders).
 - Files to read first: `benchmark/suites/select.py`, `benchmark/suites/README.md`.
 - Do not touch: `suites.json` entries other than `smoke`.
+
+## A1603 config check (19 Dec 2026)
+- The smoke job starts the model service exactly as `bench-g1-stack` does (the same four compose files, `make bench-up`, the same replay profile and recordings directory in `bench-model.yml`); `bench-gw1-stack` on integ/gw1 differs only in tenants and overlays. The diff shows no configuration difference, and the job log does not capture the model container's log, so the cause of PROVIDER_UNAVAILABLE for the two recorded cases is not known. Stopped: no request-byte instrumentation before GW1 (A1603).
