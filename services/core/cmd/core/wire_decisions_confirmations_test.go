@@ -113,9 +113,9 @@ func TestWithTheStoresThePlannerAndTheCeilingConfirmationsIsBuiltAndNotNamed(t *
 	}
 }
 
-// A1572 (REQ-TRU-009, REQ-TRU-015; INV-34 not claimed for a non-monetary write): the acct rule for a recently changed contact asks for the requester's own (SELF) confirmation and carries no packet
-// terms, so the request has no packet and no packet hash; second-identity approval of a non-monetary write is not built or claimed.
-func TestTheAcctConfirmRuleAsksForASelfConfirmationWithNoPacketTerms(t *testing.T) {
+// A1597, A1598 (REQ-TRU-009, REQ-TRU-015; INV-25): the acct rule for a recently changed contact asks for the requester's own (SELF) confirmation, and the request carries a packet: the pack's texts, marked
+// as those of a write that moves no money, so the packet has no amount (version 3). The requirement stays the rule's own, never the packet labels' MAKER_CHECKER (A1597: nothing of A1344 returns).
+func TestTheAcctConfirmRuleAsksForASelfConfirmationWithANonMonetaryPacket(t *testing.T) {
 	p, err := trustpack.LoadPack(os.DirFS(tiRoot()), "acct_v1.json")
 	if err != nil {
 		t.Fatalf("the acct pack does not load: %v", err)
@@ -125,7 +125,27 @@ func TestTheAcctConfirmRuleAsksForASelfConfirmationWithNoPacketTerms(t *testing.
 		t.Fatal(err)
 	}
 	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: "acct.cap.update_contact_channel"})
-	if err != nil || !got.Required || got.Requirement != "SELF" || got.Packet != nil || got.ExpiresIn != 7*time.Minute {
-		t.Fatalf("terms %+v, %v; want required SELF with no packet terms", got, err)
+	if err != nil || !got.Required || got.Requirement != "SELF" || got.ExpiresIn != 7*time.Minute {
+		t.Fatalf("terms %+v, %v; want required SELF", got, err)
+	}
+	if got.Packet == nil || !got.Packet.NonMonetary || got.Packet.ExecutedParam != "" || got.Packet.OnApprove == "" || got.Packet.OnDecline == "" || got.Packet.DerivationLabel == "" || got.Packet.Summary == "" {
+		t.Fatalf("packet terms %+v; want the pack's texts, marked non-monetary, with no executed parameter", got.Packet)
+	}
+}
+
+// A1598: a governed write that declares a magnitude parameter keeps asking for a packet with an amount: it is never marked non-monetary, whatever its risk class.
+func TestAGovernedWriteThatDeclaresAMagnitudeIsNeverMarkedNonMonetary(t *testing.T) {
+	p, err := trustpack.LoadPack(os.DirFS(tiRoot()), "fintech_v1.json")
+	if err != nil {
+		t.Fatalf("the pack does not load: %v", err)
+	}
+	pol, err := newPackConfirmationPolicy(p, 7*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, terms := range pol.governed {
+		if terms.Packet != nil && terms.Packet.ExecutedParam != "" && terms.Packet.NonMonetary {
+			t.Errorf("%s declares a magnitude parameter and is marked non-monetary", id)
+		}
 	}
 }

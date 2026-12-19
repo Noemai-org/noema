@@ -449,3 +449,29 @@ func TestT13RecordsNoReasonWhenNoPolicyRuleAskedForTheConfirm(t *testing.T) {
 		t.Errorf("reasons %v, want none", got)
 	}
 }
+
+// A1598 (REQ-TRU-015, REQ-TRU-017; INV-25): packet terms that the pack marks as those of a write that moves no money ask for a packet with no amount, so a step with no magnitude is no longer a dead end;
+// terms that are not so marked still end in UNKNOWN for a step with no magnitude (A1337), byte for byte as before.
+func TestT13NonMonetaryPacketTermsNeedNoMagnitudeAndCarryNoAmount(t *testing.T) {
+	f := pendingNew(newFake13())
+	f.conf.NewRequest.Packet = &PacketTerms{Summary: "Replace the contact", ReasonCode: "zz.reason.permitted", SlotStatus: "RESERVED", ConnectorTier: "A", OnApprove: "a", OnDecline: "b", DerivationLabel: "c", NonMonetary: true}
+	res := run13(t, confirmEval(t, f))
+	if res.Decision.Outcome() != decide.Confirm {
+		t.Fatalf("outcome %s %v, want CONFIRM", res.Decision.Outcome(), codes13(res.Decision))
+	}
+	got := rec0(t, f).ConfirmationRequest.Packet
+	if got == nil || !got.NonMonetary || got.Currency != "" || got.AmountMinor != 0 || got.ExecutedParam != "" {
+		t.Fatalf("the packet spec recorded is %+v; want the pack's terms with no amount", got)
+	}
+}
+
+func TestT13NonMonetaryPacketTermsCarryNoAmountEvenWhenThePlanStepHasOne(t *testing.T) {
+	f := pendingNew(newFake13())
+	f.conf.NewRequest.Packet = &PacketTerms{Summary: "x", ReasonCode: "zz.reason.permitted", SlotStatus: "RESERVED", ConnectorTier: "A", OnApprove: "a", OnDecline: "b", DerivationLabel: "c", NonMonetary: true}
+	f.plan.Steps[0].Magnitude = &PlanMagnitude{Value: 120000, Unit: "ZZZ"}
+	res := run13(t, confirmEval(t, f))
+	got := rec0(t, f).ConfirmationRequest.Packet
+	if res.Decision.Outcome() != decide.Confirm || got == nil || got.Currency != "" || got.AmountMinor != 0 {
+		t.Fatalf("outcome %s, packet %+v; want CONFIRM with no amount", res.Decision.Outcome(), got)
+	}
+}
