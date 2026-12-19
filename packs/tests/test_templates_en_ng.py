@@ -28,6 +28,9 @@ GROUP_SLOTS = {
     "fin.outcome.exception.case_routed": ["case.ref"],
     "fin.outcome.exception.complaint_logged": ["case.ref"],
     "fin.outcome.exception.evidence_recorded": ["case.ref"],
+    "fin.outcome.debit.reversed_once": [],  # GW1 (A1320): the three governed-write outcomes state no figure, time or name: the verdict says what happened and the packet carries the amount
+    "fin.outcome.charge.refunded_once": [],
+    "fin.outcome.hold.present_once": [],
 }
 APPROVED_KINDS = {"payment.amount", "account", "payment.time", "case.ref"}
 SAMPLE = {"payment.amount": "NGN 5,000", "account": "ending 0001", "payment.time": "10:42 on 12 Nov", "case.ref": "CASE-AB12"}  # SYNTHETIC masked values

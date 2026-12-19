@@ -7,16 +7,20 @@
    "reason": "Superseded by action-graph.v2.json; no new schema, record or code may depend on it (A1383)."
   },
   "contracts/schemas/benchmark-case-result.v1.json": {
-   "superseded_by": "contracts/schemas/benchmark-case-result.v4.json",
-   "reason": "Superseded by benchmark-case-result.v4.json; no new schema, record or code may depend on it (A1383)."
+   "superseded_by": "contracts/schemas/benchmark-case-result.v5.json",
+   "reason": "Superseded by benchmark-case-result.v5.json; no new schema, record or code may depend on it (A1383)."
   },
   "contracts/schemas/benchmark-case-result.v2.json": {
-   "superseded_by": "contracts/schemas/benchmark-case-result.v4.json",
-   "reason": "Superseded by benchmark-case-result.v4.json; no new schema, record or code may depend on it (A1383)."
+   "superseded_by": "contracts/schemas/benchmark-case-result.v5.json",
+   "reason": "Superseded by benchmark-case-result.v5.json; no new schema, record or code may depend on it (A1383)."
   },
   "contracts/schemas/benchmark-case-result.v3.json": {
-   "superseded_by": "contracts/schemas/benchmark-case-result.v4.json",
-   "reason": "Superseded by benchmark-case-result.v4.json; no new schema, record or code may depend on it (A1383)."
+   "superseded_by": "contracts/schemas/benchmark-case-result.v5.json",
+   "reason": "Superseded by benchmark-case-result.v5.json; no new schema, record or code may depend on it (A1383)."
+  },
+  "contracts/schemas/benchmark-case-result.v4.json": {
+   "superseded_by": "contracts/schemas/benchmark-case-result.v5.json",
+   "reason": "Superseded by benchmark-case-result.v5.json; no new schema, record or code may depend on it (A1383)."
   },
   "contracts/schemas/benchmark-case.v1.json": {
    "superseded_by": "contracts/schemas/benchmark-case.v4.json",
@@ -232,7 +236,10 @@
   }
  },
  "not_legacy": {
-  "contracts/schemas/candidates-request.v2.json": "Still the live request for a time-bounded kind: candidates-request.v3 is v2 with `filters` allowed empty, for the resource kinds a pack marks `time_bounded: false` (A1184, A1187 (3)); core reads v2 at services/core/evidence/candidates_api/reader.go and the model client builds it with build_request_v2. It becomes legacy when v3 can carry a bounded search (NEU-01 Q1)."
+  "contracts/schemas/approval-packet.v1.json": "Not marked legacy (A1449): the core still builds, stores and checks the approval packet as approval-packet.v1 (services/core/trust/approvalpacket, cmd/core/approval_packet_route.go; migration 0053); approval-packet.v2 widens only the pattern of policy.policy_version and is not yet what the core produces.",
+  "contracts/schemas/approval-packet.v2.json": "Not marked legacy (A1598): the core still builds, stores and serves the packet of a write that has an amount as approval-packet.v2 (services/core/trust/approvalpacket Build, cmd/core/approval_packet_route.go); approval-packet.v3 only makes `value` optional and is what the core builds for a write that moves no money.",
+  "contracts/schemas/candidates-request.v2.json": "Still the live request for a time-bounded kind: candidates-request.v3 is v2 with `filters` allowed empty, for the resource kinds a pack marks `time_bounded: false` (A1184, A1187 (3)); core reads v2 at services/core/evidence/candidates_api/reader.go and the model client builds it with build_request_v2. It becomes legacy when v3 can carry a bounded search (NEU-01 Q1).",
+  "packs/schemas/packet_labels.v1.json": "Not marked legacy (A1449, the ruling removed the mark added after merging main): packet_labels.v2 adds the required member `governed`; version 1 stays published and readable, and no new schema, record or code depends on it."
  },
  "allowed_references": {
   "contracts/schemas/action-connector.v1.json": [
@@ -246,11 +253,6 @@
   ],
   "contracts/schemas/arm-turn.v1.json": [
    "contracts/schemas/common.v1.json"
-  ],
-  "contracts/schemas/benchmark-case-result.v4.json": [
-   "contracts/schemas/common.v1.json",
-   "contracts/schemas/enums.v1.json",
-   "contracts/schemas/record-event.v1.json"
   ],
   "contracts/schemas/benchmark-case.v4.json": [
    "contracts/schemas/common.v1.json",

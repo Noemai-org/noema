@@ -1,6 +1,6 @@
 {
   "ruleset_id": "fin.recon.rules",
-  "version": 2,
+  "version": 3,
   "label": "SYNTHETIC",
   "entities": {
     "debit": {
@@ -71,6 +71,22 @@
       },
       "original_debit_linked": {
         "type": "Boolean"
+      }
+    },
+    "failed_debit": {
+      "state": {
+        "type": "Enum",
+        "values": [
+          "NOT_POSTED"
+        ]
+      }
+    },
+    "transaction": {
+      "failed_debit_state": {
+        "type": "Enum",
+        "values": [
+          "NOT_POSTED"
+        ]
       }
     }
   },
@@ -220,6 +236,18 @@
         "settlement"
       ],
       "condition": "exists(switch where switch.status == 'KNOWN' and switch.state == 'SUCCESSFUL') and exists(settlement where settlement.status == 'KNOWN' and settlement.state == 'PENDING' and now() <= settlement.expected_by)"
+    },
+    {
+      "id": "R8",
+      "classification": "REJECTED_CONFIRMED",
+      "uses": [
+        "failed_debit",
+        "switch",
+        "credit",
+        "settlement",
+        "reversal"
+      ],
+      "condition": "exists(failed_debit where failed_debit.status == 'KNOWN' and failed_debit.state == 'NOT_POSTED') and exists(switch where switch.status == 'KNOWN' and switch.state == 'FAILED') and not exists(credit where credit.status == 'KNOWN' and credit.state in ['CREDITED','PENDING']) and not exists(settlement where settlement.status == 'KNOWN' and settlement.state == 'PENDING') and not exists(reversal where reversal.status == 'KNOWN' and reversal.state == 'PENDING') and not exists(unavailable where unavailable.required == true)"
     },
     {
       "id": "R1",

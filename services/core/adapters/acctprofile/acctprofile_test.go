@@ -49,6 +49,19 @@ func TestAProfileCarriesTheFieldsThePackDeclaresAndNothingElse(t *testing.T) {
 	}
 }
 
+// A1364: whether the pending contact is verified is read, as a word, and never the contact itself or its hash.
+func TestTheVerificationOfThePendingContactIsReadAndTheContactIsNot(t *testing.T) {
+	var methods []string
+	c := source(t, map[string]any{"status": "ACTIVE", "contact_updated": "NO", "new_contact_verified": "YES", "pending_value": "x@example.invalid", "pending_contact_hash": "abc"}, &methods)
+	got, err := c.Read(context.Background(), "ten_synthetic01", "profile", "acct.customer:CUS-2001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []map[string]any{{"id": "acct.customer:CUS-2001", "status": "ACTIVE", "contact_updated": "NO", "new_contact_verified": "YES"}}; !reflect.DeepEqual(got.Rows, want) {
+		t.Fatalf("rows %v", got.Rows)
+	}
+}
+
 func TestAStatusTheSourceDoesNotDeclareIsLeftUnset(t *testing.T) {
 	var methods []string
 	c := source(t, map[string]any{"status": "CLOSED"}, &methods)

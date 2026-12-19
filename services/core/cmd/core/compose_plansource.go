@@ -99,6 +99,8 @@ type planSource struct {
 	Facts    planStepFactsReader
 	// Reasons is the pack's case-reason catalogue (A916): the reason a step names is a key field only if the pack lists it.
 	Reasons reasonCatalogue
+	// Magnitudes names each bounded capability's magnitude parameter and its unit (A1325): the plan the grant names is recomputed as Trust planned it, the magnitude as an integer, or its hash differs.
+	Magnitudes trustport.Magnitudes
 }
 
 var _ ledger.PlanSource = planSource{}
@@ -208,7 +210,7 @@ func holdsStoredCapabilities(in planInputs, g controller.Grant) error {
 // built. The adapter's own refusals (an unregistered or prohibited capability, a graph that gives no plan) are intake.ErrPlanInvalid, which is a refusal here.
 func (s planSource) recompute(ctx context.Context, g controller.Grant, in planInputs) (doc contracts.PlanV1, hash string, err error) {
 	var built planner.Plan
-	adapter := trustport.PlannerAdapter{Registry: s.Registry, Graphs: s.Graphs, Build: func(reg *execreg.Registry, graphVersion, intentNode string, specs []planner.StepSpec) (planner.Plan, error) {
+	adapter := trustport.PlannerAdapter{Registry: s.Registry, Graphs: s.Graphs, Magnitudes: s.Magnitudes, Build: func(reg *execreg.Registry, graphVersion, intentNode string, specs []planner.StepSpec) (planner.Plan, error) {
 		p, err := planner.New(reg, graphVersion, intentNode, specs)
 		if err == nil {
 			built = p
@@ -313,7 +315,7 @@ func formKeyFields(capabilityID, subject string, params map[string]any, in planI
 	if in.LogicalResolutionEpoch == nil || *in.LogicalResolutionEpoch < 0 {
 		return none, refusePlan("the investigation's epoch is not held, so the key has no logical resolution epoch")
 	}
-	return controller.KeyFields{TransactionID: subject, LogicalAction: capabilityID, ReasonCode: reason, PolicyScope: in.PolicyID, LogicalResolutionEpoch: strconv.FormatInt(*in.LogicalResolutionEpoch, 10)}, nil
+	return controller.KeyFields{SubjectRef: subject, LogicalAction: capabilityID, ReasonCode: reason, PolicyScope: in.PolicyID, LogicalResolutionEpoch: strconv.FormatInt(*in.LogicalResolutionEpoch, 10)}, nil
 }
 
 // stepString is the non-empty string value of a step parameter by name; an empty name, an absent parameter, an empty value and a value of another kind are errors.

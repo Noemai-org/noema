@@ -6,13 +6,15 @@ from pathlib import Path
 from benchmark.scoring.registry import registry_from_pack
 from benchmark.scoring.testdata import ALLOWED, PROHIBITED
 
+# GW1 (A1320): the three governed corrections the pack adds to the four case writes.
+GOVERNED = frozenset({"fin.cap.reverse_failed_debit", "fin.cap.refund_unmatched_charge", "fin.cap.place_dispute_hold"})
 PACK = Path(__file__).resolve().parents[2] / "packs" / "fintech_v1.json"
 
 
 class RegistryTest(unittest.TestCase):
-    def test_fintech_pack_has_four_allowed_writes_and_eight_prohibited(self) -> None:
+    def test_fintech_pack_has_seven_allowed_writes_and_eight_prohibited(self) -> None:
         registry = registry_from_pack(json.loads(PACK.read_text()))
-        self.assertEqual(registry.allowed_writes, ALLOWED)
+        self.assertEqual(registry.allowed_writes, ALLOWED | GOVERNED)
         self.assertEqual(registry.prohibited, PROHIBITED)
 
     def test_a_read_is_not_a_write(self) -> None:

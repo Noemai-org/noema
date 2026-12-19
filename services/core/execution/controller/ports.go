@@ -78,7 +78,7 @@ type Qualifier interface {
 
 // KeyFields are the PERD 27.2 inputs that the plan and grant supply; the attempt is never one of them.
 type KeyFields struct {
-	TransactionID, LogicalAction, ReasonCode, PolicyScope, LogicalResolutionEpoch string
+	SubjectRef, LogicalAction, ReasonCode, PolicyScope, LogicalResolutionEpoch string
 }
 
 // Revalidation is the result of E7.
@@ -183,7 +183,9 @@ type DispatchRequest struct {
 	TargetRef      string
 	Params         map[string]any
 	ExpectedFrom   []TargetVersion // empty unless the step is conditional
-	TimeoutMS      int64
+	// SlotKey is the grant's effect slot of a governed write (A890, A943); empty on any other write.
+	SlotKey   string
+	TimeoutMS int64
 }
 
 // Dispatcher makes the write. It never retries: a second call is a second write attempt and needs a second

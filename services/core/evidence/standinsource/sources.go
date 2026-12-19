@@ -109,3 +109,13 @@ func builder(pack []byte) (func(setting, id, kind string) (portread.Source, erro
 		return portread.Source{}, fmt.Errorf("standinsource: the pack has no evidence source for %s", setting)
 	}, nil
 }
+
+// SourceOf returns the source of one evidence descriptor of the pack by its id, with the resource kind given (A1396). It is for a pack whose subject is one record of a connector, which names its
+// sources by its descriptors and not by deployment roles. An unknown id, an ambiguous fact or a freshness limit that is not positive is an error that names no value.
+func SourceOf(pack []byte, id, kind string) (portread.Source, error) {
+	build, err := builder(pack)
+	if err != nil {
+		return portread.Source{}, err
+	}
+	return build("the descriptor", id, kind)
+}

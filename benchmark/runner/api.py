@@ -51,10 +51,12 @@ class PublicApi:
             if self.recorder is not None and client.last_status is not None and client.last_status < 300:
                 self.recorder.record(method, template, client.last_status)
 
-    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
+    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None, pack_ref: str | None = None) -> Conversation:
         body: Json = {"request_id": request_id, "channel": "text", "text": text}
         if locale_hint:
             body["locale_hint"] = locale_hint
+        if pack_ref:
+            body["pack_ref"] = pack_ref  # the pack the case names (A1361): a tenant bound to two packs reads the request with this one
         data, headers = self._call(token, "POST", "/v1/conversations", "/v1/conversations", body)
         # The answer's own `correlation_id` is the investigation's (A234; the Record's events are under it); the header is the request's, a different id (inputgateway/handler.go: "the investigation's correlation, which the
         # success body reports, is another thing"). The header stays the fallback for a body that has none.
@@ -70,8 +72,13 @@ class PublicApi:
         return str(self._call(token, "POST", "/v1/conversations/{conversation_ref}/messages", f"/v1/conversations/{conversation_ref}/messages", body)[0]["state"])
 
     def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
-        body = {"request_id": request_id, "response": response}
+        """confirmation-answer.v1 names the confirmation request it answers (the path's own id; the core refuses any other as a wrong request), so `request_id`, a client request ID, is not sent (A1573)."""
+        body = {"request_id": confirmation_request_id, "response": response}
         return str(self._call(token, "POST", "/v1/confirmations/{confirmation_request_id}", f"/v1/confirmations/{confirmation_request_id}", body)[0]["state"])
+
+    def packet(self, token: str, confirmation_request_id: str) -> Json:
+        """The approval packet the approver reads before answering (GET /v1/confirmations/{id}/packet, A900)."""
+        return self._call(token, "GET", "/v1/confirmations/{confirmation_request_id}/packet", f"/v1/confirmations/{confirmation_request_id}/packet")[0]
 
     def investigation(self, token: str, investigation_id: str) -> Json:
         return self._call(token, "GET", "/v1/investigations/{investigation_id}", f"/v1/investigations/{investigation_id}")[0]
@@ -95,9 +102,12 @@ class PublicApi:
                                                                                                                   "Authorization": f"Bearer {token}"})
         found: list[tuple[str, Json]] = []
         name, data = "message", []  # type: str, list[str]
+        started = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=timeout_s) as response:
                 for raw in response:
+                    if time.monotonic() - started >= timeout_s:
+                        break  # the socket timeout bounds one silence, not the stream: a stream that keeps sending is cut at the wall-clock bound the docstring promises
                     line = raw.decode("utf-8").rstrip("\r\n")
                     if line.startswith("event:"):
                         name = line[6:].strip()
@@ -116,8 +126,12 @@ class PublicApi:
     @staticmethod
     def confirmation_id(events: list[tuple[str, Json]]) -> str | None:
         for name, data in events:
-            if name == "confirmation" and isinstance(data.get("confirmation_request_id"), str):
-                return str(data["confirmation_request_id"])
+            if name != "confirmation":
+                continue
+            card = data.get("card")  # sse-event.v1 nests the request in the event's card (overlay-card.v1 ConfirmationCard, A1573)
+            holder = card if isinstance(card, dict) else data
+            if isinstance(holder.get("confirmation_request_id"), str):
+                return str(holder["confirmation_request_id"])
         return None
 
     def reconstruction(self, token: str, correlation_id: str) -> Json:

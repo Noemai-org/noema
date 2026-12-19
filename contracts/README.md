@@ -601,6 +601,24 @@ Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **Migration note.** Additive for what it describes: no document is changed and none is invalid. A document that names an old value stays valid under the schema it was written with; it is not valid against `enums.v3` and a new value is not valid against `enums.v1` or `enums.v2`. Record events already stored keep the old values and stay readable. The drift guard (`tools/contracts/drift.py`) still compares `enums.v1` with the vendored `state-registry.md`; the registry, the SoT and PERD 22.3 carry the new names in the docs repository, and the guard moves to `enums.v3` when the vendored registry does. Generated Go and Pydantic models are regenerated (`make codegen`); no UI entry point reads `enums.v3`.
 - **Tests.** `tools/contracts/test_enums_v3.py`, fixtures `{valid,invalid}/enums.v3`, `services/core/trust/reconcile/legacy_names_test.go`.
 
+## approval-packet.v1: what the approver is shown (CON-12; REQ-TRU-015; PROVISIONAL)
+
+- **What changed.** One new file, `schemas/approval-packet.v1.json`, additive: it edits no existing contract. Members: the action, the value and how it was derived (a total and its parts, each pointing at the evidence it comes from), why it is eligible, the policy, the safety facts (effect-slot status, connector tier, risk signals, the delegation of N3), what happens on approval and on decline, the hashes the binding hash is made from, and the expiry.
+- **Reading, said plainly.** Plan revision 3 section 4.7 (the packet's field list) is not in the repository, so the member list is C1's reading of REQ-TRU-015's text. The Founders may edit it until the PR merges. `slot_status` is a pattern and `connector_tier` is `A`, `B` or `C` until `enums.v2` (CON-10) and the connector contracts (CON-11) fix the lists.
+- **The packet hash.** It is SHA-256 of the JCS of the document, taken by Trust, carried in the confirmation request and put inside the binding hash (REQ-TRU-015). It is not a member: a member holding the binding hash would make the hash depend on itself, and a test fixture says so.
+- **Masking.** No run of five digits in any text member (AGENT-13); the value is integer minor units. The money member is named `value`, not `amount`, because the validator reads a member named `amount*` as a money field (M4).
+- **Migration note.** None for existing readers. Assembly (Trust, from the Record and the evidence only) and the table (`0053_approval_packet.sql`) are later slices of CON-12.
+- **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet/` (3 valid, 16 invalid; each invalid names the failing keyword) and the generated Go and Pydantic models.
+- **Restack (A889).** `safety.delegation.actor_kind` and `delegation_id` now reference `enums.v2` `ActorKind` and `common.v2` `DelegationId` (noema#1203, carried by noema#1163), because #1163 no longer edits the v1 files. This schema is unmerged, so it is edited in place; no merged contract changes.
+
+## approval-packet-view.v1: what the approver's read route gives (CON-12 slice 4; A900; REQ-TRU-015; PROVISIONAL)
+
+- **What changed.** One new file, `schemas/approval-packet-view.v1.json`, additive: it edits no existing contract and the packet (`approval-packet.v1`) is unchanged. It is a projection of the packet: the action, the value and its derivation, the reason, the safety facts and what happens next, each coded field as `{code, label}` with the pack's plain-language label.
+- **Reading, said plainly.** A900 names the view, the route, the session identity, the approver role, masking and pack labels, and no member list; the list is C1's reading. It leaves out the tenant (the session names it, INV-12), the correlation, the policy version and the hashes of the binding; `packet_hash` is shown because the approver's evidence is bound to it (TRU-15, INV-25). The Founders may edit it until the PR merges.
+- **Masking.** The same five-digit rule as the packet applies to every label and text member (AGENT-13).
+- **Migration note.** None for existing readers: a new schema. The route is the next round of this PR.
+- **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet-view/` (2 valid, 14 invalid; each invalid names the failing keyword) and the generated Go and Pydantic models.
+- **Restack (A889).** `safety.delegation.actor_kind` and `delegation_id` reference `enums.v2` `ActorKind` and `common.v2` `DelegationId` (noema#1203, carried by noema#1163); this schema is unmerged, so it is edited in place.
 
 ## Sources and gaps
 
@@ -624,3 +642,20 @@ Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **What changed.** `schemas/candidates-request.v3.json` is new beside v2, which is not edited. It is v2 whose `filters` may be empty: the search of a resource kind with no time window. `pack.v3` (not yet released) gains an optional `resource_kinds` map whose one member is `time_bounded`.
 - **Migration note.** None for existing documents. A kind that is not listed, or has no `time_bounded`, is time-bounded and is still asked with v2.
 
+
+## 2026-12-16 · approval-packet.v2 (UND-GW1, ruling A1337; REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15)
+
+`schemas/approval-packet.v2.json` is the approval packet with two changes from v1: `schema_version` is major 2, and `policy.policy_version` also accepts `sha256:<64 hex>`. Why: a confirmation request is bound to the composite of every policy version of its decision (trust/decide.CompositePolicyVersion), which has the hash form, and the database requires the packet's policy version to equal the request's (migration 0053), so a v1 packet could never agree with a real request. Nothing else is widened and the view (approval-packet-view.v1) is unchanged. Migration note: a producer sets schema_version to 2.0; v1 is kept and nothing is removed. Fixtures under `fixtures/valid|invalid/approval-packet.v2`; types regenerated (`make codegen`).
+
+## 2026-12-19 · approval-packet.v3 (UND-GW1, ruling A1598; REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15)
+
+`schemas/approval-packet.v3.json` is the approval packet of version 2 with two changes: `schema_version` is major 3, and `value` is optional. Every other member is byte for byte the same. Why: a write that moves no money (the acct contact-channel change, whose pack-declared risk class is non-monetary and which declares no magnitude parameter) has no amount to show, and the database refuses an ACCEPT of a request with no stored packet (migration 0071). The packet of such a write omits `value`; it never carries a made-up zero amount. Trust builds a version 3 packet only when the capability's pack-declared risk class is non-monetary and the capability declares no magnitude parameter. A monetary class, or a capability that declares a magnitude, with no magnitude in its plan still fails closed (A1337), and a write with an amount still produces version 2, byte for byte as before.
+
+- **Migration note.** Version 2 is kept unchanged. A producer of a packet with an amount stays on version 2. The read route (`approval-packet-view.v1`) requires `value`, so it refuses to serve a version 3 packet that has none; a view without `value` is a later contract (not built here).
+- **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet.v3/` and the generated Go and Pydantic models (`tools/codegen`).
+
+## conversation-start-request.v1, a new contract: the body of `POST /v1/conversations` (A1361, 16 Dec 2026)
+
+- **What it is.** `schemas/conversation-start-request.v1.json`, the closed set of members the input gateway (`inputgateway.parseBody`) lets a client send: `request_id`, `channel`, `text`, `locale_hint?`, `voice?`, `conversation_ref?` and `pack_ref?`. The members other than `pack_ref` are what the gateway already read; the contract states them for the first time.
+- **`pack_ref`.** `<vertical>@<x.y.z>`, optional: the pack the client declares the conversation is about. The core checks it against the packs the session's tenant is bound to (trust/packset) and refuses any other with the same answer as an unknown one; it never takes the pack from the model or from the text (INV-02, AGENT-09). It is covered by the canonical body the Record's input hash keeps, so one `request_id` with another pack is a reuse (409).
+- **AGENT-15 note.** A new file; no contract changed and no version bumped. Migration: none. A client that sends no `pack_ref` gets what it always got, and a tenant bound to one pack needs none; a tenant bound to several packs must declare one (an undeclared pack for such a tenant is refused, never guessed). Generated Go and Pydantic models are regenerated (`tools/codegen`); the UI does not read this contract.

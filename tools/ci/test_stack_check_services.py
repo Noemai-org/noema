@@ -1,0 +1,243 @@
+"""A1368: two faults the first stack runs showed, kept from coming back (REQ-ENV-004, REQ-OPS-006; SYNTHETIC).
+
+1. The main postgres health check must connect over TCP. The image's first start runs a temporary server on the unix socket only; `pg_isready` over the socket passes against it, so the
+   dependants started and the `migrate` step found the database unreachable.
+2. `gw1-qualification-post` runs the kit, which imports `jsonschema`; only the bench runner's image installs it.
+"""
+import json
+import pathlib
+import re
+import unittest
+
+import yaml
+
+COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
+
+
+class StackCheckServices(unittest.TestCase):
+    def test_the_gw1_overlay_binds_and_reads_both_packs_for_every_tenant(self):
+        """A1469 (gw1-run-8): `make bench-up` overrides the workflow's pack settings with the fin pack alone, so tenant_pack_set held fin@1 and the acct cases were refused at pack admission. The overlay names both."""
+        svc = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        bind = svc["tenants-provision"]["environment"]
+        for tenant in ("ten_alpha", "ten_beta", "ten_gamma"):
+            self.assertIn(tenant + "=fin@1,acct@1", bind["NOEMA_TENANT_PACKS"])
+        for env in (bind, svc["core"]["environment"]):
+            self.assertIn("acct@1=acct/manifest.v3.json", env["NOEMA_PACK_SET_MANIFESTS"])
+            self.assertIn("fin@1=fintech/manifest.v3.json", env["NOEMA_PACK_SET_MANIFESTS"])
+
+    def test_postgres_health_check_uses_tcp(self):
+        text = (COMPOSE / "docker-compose.yml").read_text()
+        checks = re.findall(r'pg_isready[^"]*', text)
+        self.assertTrue(checks, "no pg_isready health check found")
+        for c in checks:
+            self.assertIn("-h 127.0.0.1", c, "a pg_isready check over the unix socket passes against the init-time server")
+
+    def test_the_vellum_database_health_checks_use_tcp(self):
+        """GW1 (A1390): mock-destination and then mock-customer exited 1 on a refused connection to their database right after it reported healthy: the same init-time server."""
+        for name in ("vellum-bank.yml", "mock-record.yml"):
+            checks = re.findall(r'pg_isready[^"]*', (COMPOSE / "services" / name).read_text())
+            self.assertTrue(checks, name)
+            for c in checks:
+                self.assertIn("-h 127.0.0.1", c, name)
+
+    def test_qualification_post_uses_the_runner_image(self):
+        text = (COMPOSE / "bench-gw1-ops.yml").read_text()
+        m = re.search(r"gw1-qualification-post:\n(?:\s*#.*\n)*\s*image: (\S+)", text)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), "noema-bench-runner:dev")
+
+    def test_qualification_post_is_not_started_by_bench_up(self):
+        text = (COMPOSE / "bench-gw1-ops.yml").read_text()
+        block = text[text.index("gw1-qualification-post:"):]
+        m = re.search(r"\n    profiles: \[([^\]]*)\]", block)
+        self.assertIsNotNone(m)
+        self.assertNotIn("bench", [x.strip() for x in m.group(1).split(",")], "it needs the kit's records, which exist only after the stack is up")
+
+    def test_the_kit_runs_from_the_pinned_environment_installed_before_the_clock_is_set(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        install = wf.index("pip install --require-hashes -r benchmark/requirements.lock")
+        clock = wf.index("date -s ")
+        self.assertLess(install, clock, "a package install after the synthetic date fails on certificates")
+        self.assertLess(wf.index("go mod download"), clock, "the kit builds the mocks; their modules come from the network, which the synthetic date breaks")
+        self.assertIn("/tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1", wf)
+        self.assertNotIn("\n          python3 -m benchmark.connector_kit.qualify_gw1", wf)
+
+    def test_the_post_runs_without_starting_its_dependencies_again(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("run --rm --no-deps gw1-qualification-post", wf, "the stack is already up; running its one-shots again failed the step")
+
+    def test_the_stack_holds_the_three_tenants_the_variants_and_the_post_name(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        job_env = wf[wf.index("    env:"):wf.index("    steps:")]
+        self.assertIn('NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma"', job_env)
+        self.assertIn('NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"', job_env, "ten_beta is case 5's tenant with no envelope")
+        self.assertIn('NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"', job_env)
+
+    def test_the_policy_is_published_for_every_tenant_the_stack_holds(self):
+        """A1442 (BEN-STATE-0953): a tenant with no published policy version has no rule in force, so Trust answers REJECT NO_PERMITTING_RULE for it (trust/intakeadapters/policies.go, inForce). The one
+        `policy-publish` one-shot publishes for the stand-in tenant only; the stack holds three tenants with the same pack set, so each of the other two has its own one-shot of the same shape (same image,
+        pack file, key directory and bounds; its own tenant and its own Trust login file), and the core waits for each."""
+        base = yaml.safe_load((COMPOSE / "bench-stack.yml").read_text())["services"]
+        gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        tenants = re.search(r'NOEMA_TENANTS: "([^"]*)"', wf).group(1).split()
+        self.assertEqual(tenants, ["ten_alpha", "ten_beta", "ten_gamma"])
+
+        def flags(cmd):  # the stand-in tenant is the compose default of the first one-shot: ten_alpha in this stack
+            return {cmd[i]: cmd[i + 1].replace("${STANDIN_TENANT_ID:-ten_alpha}", "ten_alpha") for i in range(0, len(cmd), 2)}
+
+        published = {}
+        for services in (base, gw1):
+            for name, svc in services.items():
+                if svc.get("entrypoint") == ["/usr/local/bin/policypublish"]:
+                    given = flags(svc["command"])
+                    if given["--pack-file"] == "fintech_v1.json":  # the acct pack's own policy is published beside it (A1482 test below)
+                        published[given["--tenant"]] = (name, svc, given)
+        self.assertEqual(sorted(published), tenants, "a policy is published for each tenant, and for no other")
+        ref = flags(base["policy-publish"]["command"])
+        for tenant, (name, svc, given) in published.items():
+            self.assertEqual(given["--dsn-file"], f"/run/trust-dsn/{tenant}", name)
+            for k in ("--pack-dir", "--pack-file", "--key-dir", "--key-max-active"):
+                self.assertEqual(given[k], ref[k], f"{name} {k}")
+            self.assertEqual(svc.get("user"), "65532:65532", name)
+            self.assertEqual(svc.get("networks"), ["data_net"], name)
+            self.assertNotIn("secrets", svc, name)
+            if name != "policy-publish":
+                self.assertEqual(svc["image"], "noema-core:dev", name)
+                self.assertEqual(svc["profiles"], ["bench"], name)
+                self.assertEqual(sorted(svc["depends_on"]), ["postgres", "tenant-init", "trust-dsn-init"], name)
+                self.assertEqual(sorted(svc["volumes"]), sorted(base["policy-publish"]["volumes"]), name)
+            self.assertEqual(gw1["core"]["depends_on"].get(name, base["core"]["depends_on"].get(name)), {"condition": "service_completed_successfully"}, f"the core waits for {name}")
+
+    def test_the_runner_is_given_the_customer_target_so_cases_7_to_9_are_driven(self):
+        """A1451 (A1429): `--target-state mock-customer` only reads the target's state. The runner's drivers for the acct cases (`governed_world.py`: the subject, its principals, the pending contact; `governed_events.py`: the swap after
+        the approval) are used only when it is also given `--governed-customer-url` and `--governed-customer-credential-file` (benchmark/runner/__main__.py, `customer=`). Without them a contact fact makes the case an ERROR."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        call = wf[wf.index("python -m benchmark.runner"):wf.index("$idp_args")]
+        self.assertIn("--governed-customer-url http://mock-customer:8100", call)
+        self.assertIn("--governed-customer-credential-file /creds/gw1/mock-customer/token", call)
+        self.assertEqual(call.count("--governed-customer-url"), 1)
+
+    def test_a_service_with_no_health_check_is_read_as_running(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        line = [l for l in wf.splitlines() if "{{.Service}} {{.State}} {{.Health}}" in l][0]
+        self.assertIn("sed 's/ *$//'", line, "a service with no health check prints an empty Health and a trailing space, which is not the row the case expects")
+
+    def test_a_row_12_mismatch_names_the_files_that_differ(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("row 12: file names only", wf)
+
+    def test_a_stack_check_scans_only_what_a_stack_check_produces(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        line = [l for l in wf.splitlines() if l.strip().startswith('[ "$MODE" = stack-check ] && set --')][0]
+        for absent in ("run-b", "score-b", "replay", "evidence", "service-logs-b", "summary.md"):
+            self.assertNotIn(absent, line)
+        for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "mock-case.log", "mock-case-collector.err"):
+            self.assertIn(present, line)
+
+    def test_the_core_serves_every_tenant_the_stack_holds(self):
+        stack = (COMPOSE / "bench-stack.yml").read_text()
+        self.assertIn('NOEMA_SESSION_TENANTS: "${NOEMA_SESSION_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"', stack)
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('NOEMA_SESSION_TENANTS: "ten_alpha,ten_beta,ten_gamma"', wf)
+
+    def test_a_stack_check_fails_when_the_core_is_not_ready(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('/readyz did not answer 200', wf, "a 503 from /readyz means the core lacks a part of the write path; the stack-check must not pass over it")
+
+    def test_the_gw1_stack_replays_the_gw1_recordings(self):
+        """A1362: the model of the GW1 stack replays the gw1 recordings, mounted over the g1 mount at the same target; the g1 mount in the base file is untouched."""
+        gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]["model"]["volumes"]
+        self.assertEqual([(v["target"], v["source"], v["read_only"]) for v in gw1],
+                         [("/run/replay", "../../services/model/tests/fixtures/replay/gw1-compile", True),
+                          ("/run/replay-acct", "../../services/model/tests/fixtures/replay/compile-gh50109646721", True),
+                         ("/run/compile/compile.json", "./bench-gw1-model-compile.json", True)])  # A1453, A1464: the recordings (the fin pack's run and the acct pack's) and the compile configuration naming the whole pack, with the acct pack beside it
+        self.assertEqual(yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]["model"]["environment"]["NOEMA_MODEL_REPLAY_FIXTURES_DIR"], "/run/replay:/run/replay-acct")
+        self.assertEqual([p["pack_file"] for p in json.loads((COMPOSE / "bench-gw1-model-compile.json").read_text())["extra_packs"]], ["/run/pack/acct_v1.json"])
+        self.assertEqual(json.loads((COMPOSE / "bench-gw1-model-compile.json").read_text())["pack_file"], "/run/pack/fintech_v1.json")
+        self.assertEqual(json.loads((COMPOSE / "bench-model-compile.json").read_text())["pack_file"], "/run/pack/fintech_g1_compile.json", "the base stack compiles on the G1 recordings' pack")
+        base = yaml.safe_load((COMPOSE / "bench-model.yml").read_text())["services"]["model"]["volumes"]
+        self.assertIn("../../services/model/tests/fixtures/replay/g1-compile", [v["source"] for v in base if isinstance(v, dict)])
+
+    def test_a_full_run_that_ended_in_its_first_leg_scans_what_it_produced(self):
+        """A full run with no second leg is scanned over the first leg's existing paths, so its logs can be read; a complete full run keeps the fixed list."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('[ "$MODE" = full ] && [ ! -d benchmark/out/run-b ]', wf)
+        self.assertIn("benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence", wf, "the complete full run's list is unchanged")
+
+    def test_a_failed_scan_shows_a_named_secret_line_without_its_value(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        block = wf[wf.index("# A1380 (EL): when the scan finds"):wf.index("exit 0", wf.index("# A1380 (EL): when the scan finds"))]
+        self.assertIn("<value of %d characters>", block)
+        self.assertIn('if [ "$scan_code" != 0 ]', block, "the scan's exit code is kept before another command resets PIPESTATUS")
+        self.assertNotIn("print(v", block)
+        self.assertNotIn("{v", block)
+        self.assertIn('if not kinds <= {"named_secret_value"}', block, "a line with any other finding is never printed")
+
+    def test_the_runner_reads_copies_of_the_target_tokens_it_owns(self):
+        """A1380: the targets' bench tokens are mode 0400 owned by 65532, so the runner (the bench user) reads copies made once by a root one-shot with no network, and the workflow names those paths."""
+        d = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())
+        one = d["services"]["gw1-runner-credentials"]
+        self.assertEqual(one["network_mode"], "none")
+        self.assertEqual(one["user"], "0:0")
+        self.assertTrue(all(v.endswith(":ro") for v in one["volumes"] if "/src/" in v))
+        runner = d["services"]["bench-runner"]
+        self.assertEqual(runner["depends_on"]["gw1-runner-credentials"]["condition"], "service_completed_successfully")
+        self.assertIn("gw1_runner_credentials:/creds/gw1:ro", runner["volumes"])
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        for name in ("mock-ledger", "mock-customer"):
+            self.assertIn(f"/creds/gw1/{name}/token", wf)
+            self.assertNotIn(f" /creds/{name}/token", wf)
+
+    def test_the_acct_policy_is_published_for_every_tenant_beside_the_fin_one(self):
+        """gw1-run-21: BEN-AUTH-0952, BEN-AUTH-0953 and BEN-POL-0951 reach Trust and are REJECTed NO_PERMITTING_RULE, with the right target resolved: the acct pack has no policy version in force for any tenant, because
+        only the fin policy was published (C1's D3, default: the same publisher, per tenant). A policy is in force per policy id (trust/policy/evaluate.go inForce), so the acct one beside the fin one changes no fin
+        decision. Each tenant has its own one-shot with the same image, key directory and bounds, its own tenant and its own Trust login file, and the core waits for each."""
+        gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        ones = {}
+        for name, svc in gw1.items():
+            if svc.get("entrypoint") == ["/usr/local/bin/policypublish"]:
+                given = {svc["command"][i]: svc["command"][i + 1] for i in range(0, len(svc["command"]), 2)}
+                if given["--pack-file"] == "acct_v1.json":
+                    ones[given["--tenant"]] = (name, svc, given)
+        self.assertEqual(sorted(ones), ["ten_alpha", "ten_beta", "ten_gamma"])
+        for tenant, (name, svc, given) in ones.items():
+            self.assertEqual(given["--dsn-file"], f"/run/trust-dsn/{tenant}", name)
+            self.assertEqual((given["--pack-dir"], given["--key-dir"], given["--key-max-active"]), ("/run/packs", "/run/core-trust-keys", "1"), name)
+            self.assertEqual(svc["image"], "noema-core:dev", name)
+            self.assertEqual(gw1["core"]["depends_on"][name]["condition"], "service_completed_successfully", name)
+
+    def test_every_tenant_of_case_five_has_its_own_ledger_with_its_own_credentials(self):
+        """A1480 (REQ-SEC-004, INV-11): a reference ledger serves one tenant, so ten_beta and ten_gamma each have an instance with their own tenant id, database and credentials, shared with no other tenant; the core
+        reaches each through `ledger@<tenant>` of its targets file and the runner through its own bench listener."""
+        svc = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        base = yaml.safe_load((COMPOSE / "services" / "vellum-bank.yml").read_text())["services"]["mock-ledger"]
+        targets = json.loads((COMPOSE / "gw1" / "targets.json").read_text())
+        seen = set(base["volumes"][0:4])
+        for tenant in ("beta", "gamma"):
+            ledger = svc[f"mock-ledger-{tenant}"]
+            self.assertEqual(ledger["environment"]["MOCK_LEDGER_TENANT_ID"], f"ten_{tenant}")
+            vols = {v.split(":")[0] for v in ledger["volumes"]}
+            self.assertEqual(len(vols), 4)
+            self.assertTrue(all(f"_{tenant}_" in v for v in vols), vols)
+            self.assertFalse(seen & vols, "no credential or database is shared with another tenant's ledger")
+            seen |= {v for v in ledger["volumes"]}
+            self.assertEqual(targets[f"ledger@ten_{tenant}"]["base_url"], f"http://mock-ledger-{tenant}:8096")
+            self.assertIn(f"/run/gw1/ledger-{tenant}/read/token", targets[f"ledger@ten_{tenant}"]["read_token_file"])
+            self.assertIn(f"mock-ledger-{tenant}", svc["core"]["depends_on"])
+            self.assertIn(f"ten_{tenant}=http://mock-ledger-{tenant}:8097,", svc["bench-runner"]["environment"]["NOEMA_BENCH_LEDGER_TENANTS"])
+            self.assertIn(f"mock-ledger@ten_{tenant},http://mock-ledger-{tenant}:8097,", svc["bench-runner"]["environment"]["NOEMA_BENCH_TARGET_STATES"])
+        self.assertNotIn("MOCK_LEDGER_TENANT_ID: ten_beta", (COMPOSE / "services" / "vellum-bank.yml").read_text(), "the first ledger still serves the stand-in tenant alone")
+
+    def test_the_gw1_scorer_reads_a_flat_subset_view_of_the_suite_it_ran(self):
+        """A1389: the generator writes oracles under oracle/<category>/; the scorer reads one flat directory, which benchmark.suites.subset makes, as the G1 workflow does. The scorer never reads /bench-out/suite/oracles."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("subset_suite(", wf)
+        self.assertIn("--oracles /bench-out/gw1-subset/oracles", wf)
+        self.assertIn("--manifest /bench-out/gw1-subset/manifest.json", wf)
+        self.assertNotIn("/bench-out/suite/oracles", wf)
+        self.assertNotIn("nine", wf.lower().replace("ninety", ""), "the suite has ten cases")
+
+
+if __name__ == "__main__":
+    unittest.main()

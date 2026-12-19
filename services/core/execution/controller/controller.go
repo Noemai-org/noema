@@ -209,7 +209,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	// E8: one transaction spends the grant, records the idempotency key and appends the Record events. If it
 	// fails, nothing is dispatched.
 	key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenantID, PrincipalID: g.PrincipalID,
-		TransactionID: step.KeyFields.TransactionID, LogicalAction: step.KeyFields.LogicalAction, ReasonCode: step.KeyFields.ReasonCode,
+		SubjectRef: step.KeyFields.SubjectRef, LogicalAction: step.KeyFields.LogicalAction, ReasonCode: step.KeyFields.ReasonCode,
 		PolicyScope: step.KeyFields.PolicyScope, LogicalResolutionEpoch: step.KeyFields.LogicalResolutionEpoch})
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
@@ -243,7 +243,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 
 	// E9: the one write, with the key and, for a conditional write, the expected versions.
 	req := DispatchRequest{TenantID: tenantID, GrantID: g.GrantID, PrincipalID: g.PrincipalID, IdempotencyKey: key, Attempt: spend.Attempt, CapabilityID: g.CapabilityID, TargetRef: g.TargetRef,
-		Params: step.Params, TimeoutMS: step.TimeoutMS}
+		Params: step.Params, SlotKey: g.SlotKey, TimeoutMS: step.TimeoutMS}
 	if step.Conditional {
 		req.ExpectedFrom = expected
 	}

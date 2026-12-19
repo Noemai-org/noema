@@ -107,6 +107,8 @@ class FakeNoema:
                 elif method == "POST" and path.startswith("/v1/conversations/") and path.endswith("/messages"):
                     outer._polls = 0
                     self._json(202, {"state": "understanding"})
+                elif method == "GET" and path.startswith("/v1/confirmations/") and path.endswith("/packet"):
+                    self._json(200, {"packet": "synthetic"})
                 elif method == "POST" and path.startswith("/v1/confirmations/"):
                     outer._polls = 0
                     self._json(202, {"state": "working"})

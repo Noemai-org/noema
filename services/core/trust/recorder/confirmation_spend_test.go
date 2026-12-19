@@ -726,3 +726,170 @@ func TestAConfirmationGivenForAnotherPolicyVersionThanTheCompositeIsRefused(t *t
 		}
 	}
 }
+
+// GW1 (REQ-TRU-008, INV-25, INV-03): the ALLOW that follows an accepted answer writes the resolution row its spend needs, from the stored request and answer, in its own transaction. Nothing else on the
+// live path writes it, so without this a confirmation given through the answer route could never be spent.
+func TestAnAllowThatFollowsAnAcceptedAnswerWritesTheResolutionItsSpendNeeds(t *testing.T) {
+	w := newWorld(t)
+	b := evaluatedWith(t, "evs_01ABC", "3.1")
+	c := confirmRequest(t, w, "evs_01ABC", true) // a request whose values are letters-bearing hashes (the payload guard refuses an all-digit hash)
+	_ = b
+	n := c.ConfirmationRequest
+	in := confirm.BindingInput{PrincipalID: n.PrincipalID, IntentHash: n.IntentHash, CapabilityID: n.CapabilityID, TargetRef: n.TargetRef, ParamsHash: n.ParamsHash,
+		EvidenceSetHash: n.ConfirmationBindingEvidenceHash, PlanHash: n.PlanHash, PolicyVersion: n.PolicyVersion}
+	res, err := w.write(t, c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := testpg.StorePacket(ctx(t), w.admin, w.trust, tenant, res.ConfirmationRequestID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.trust.Exec(ctx(t), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ($1, $2, $3, 'ACCEPT', $4, '{}')`,
+		tenant, given, res.ConfirmationRequestID, in.PrincipalID); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM confirmation_resolution`); n != 0 {
+		t.Fatalf("%d resolutions before the ALLOW, want 0", n)
+	}
+	a := allowWith(t, "evs_01DEF", given)
+	a.IntentHash, a.DispositionDecisionID = contracts.CommonV1Hash(in.IntentHash), seededDispositionL
+	a.ConfirmationPlanHash, a.ConfirmationBindingEvidenceHash = contracts.CommonV1Hash(in.PlanHash), contracts.CommonV1Hash(in.EvidenceSetHash)
+	a.Steps[0].PrincipalID, a.Steps[0].ParamsHash, a.Steps[0].PlanHash = in.PrincipalID, contracts.CommonV1Hash(in.ParamsHash), contracts.CommonV1Hash(in.PlanHash)
+	if _, err := w.write(t, a, true); err != nil {
+		t.Fatalf("the ALLOW that follows the answer was refused: %v", err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM confirmation_resolution`); n != 1 || w.spends(t) != 1 {
+		t.Errorf("resolutions %d, spends %d, want 1 and 1", n, w.spends(t))
+	}
+	var bound string
+	if err := w.admin.QueryRow(ctx(t), `SELECT binding_hash FROM confirmation_resolution WHERE tenant_id = $1`, tenant).Scan(&bound); err != nil {
+		t.Fatal(err)
+	}
+	if want := bindingHashOf(t, in); bound != want {
+		t.Errorf("the resolution binds %q, want the request's own %q", bound, want)
+	}
+}
+
+// A1337 (REQ-TRU-015, REQ-TRU-017; INV-25; SoT 38.3): a CONFIRM that carries a packet spec builds the packet in its own transaction, binds the packet's hash as the ninth value, stores the packet
+// beside the request, and the ALLOW that follows the accepted answer is bound to the same nine values, so its spend is valid; a request with no spec keeps the eight values.
+func packetSpec() *recorder.PacketSpec {
+	return &recorder.PacketSpec{Summary: "Post one entry for an item", ReasonCode: "zz.reason.permitted", SlotStatus: "RESERVED", ConnectorTier: "A",
+		OnApprove: "One entry is posted once and its result is checked.", OnDecline: "Nothing is posted.", DerivationLabel: "Amount of the item",
+		ExecutedParam: "amount_minor", Currency: "ZZZ", AmountMinor: 120000}
+}
+
+func TestAConfirmWithAPacketSpecBindsThePacketHashAndItsAllowSpendsTheNineValueBinding(t *testing.T) {
+	w := newWorld(t)
+	c := confirmRequest(t, w, "evs_01ABC", true)
+	c.ConfirmationRequest.Packet = packetSpec()
+	n := c.ConfirmationRequest
+	res, err := w.write(t, c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packetHash, bound, stored string
+	if err := w.admin.QueryRow(ctx(t), `SELECT q.approval_packet_hash, q.binding_hash, p.packet_hash FROM confirmation_request q JOIN approval_packet p USING (tenant_id, confirmation_request_id)
+		WHERE q.tenant_id = $1 AND q.confirmation_request_id = $2`, tenant, res.ConfirmationRequestID).Scan(&packetHash, &bound, &stored); err != nil {
+		t.Fatalf("the request has no packet beside it: %v", err)
+	}
+	in := confirm.BindingInput{PrincipalID: n.PrincipalID, IntentHash: n.IntentHash, CapabilityID: n.CapabilityID, TargetRef: n.TargetRef, ParamsHash: n.ParamsHash,
+		EvidenceSetHash: n.ConfirmationBindingEvidenceHash, PlanHash: n.PlanHash, PolicyVersion: n.PolicyVersion, PacketHash: packetHash}
+	if packetHash != stored || bound != bindingHashOf(t, in) {
+		t.Fatalf("packet hash %q stored %q binding %q; want the stored packet's hash inside the nine-value binding %q", packetHash, stored, bound, bindingHashOf(t, in))
+	}
+	if eight := in; true {
+		eight.PacketHash = ""
+		if bound == bindingHashOf(t, eight) {
+			t.Fatal("the binding is the eight-value one: the packet hash is not inside it")
+		}
+	}
+	if _, err := w.trust.Exec(ctx(t), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ($1, $2, $3, 'ACCEPT', $4, '{}')`,
+		tenant, given, res.ConfirmationRequestID, in.PrincipalID); err != nil {
+		t.Fatal(err)
+	}
+	var answered string
+	if err := w.admin.QueryRow(ctx(t), `SELECT packet_hash FROM confirmation_answer WHERE tenant_id = $1 AND confirmation_event_id = $2`, tenant, given).Scan(&answered); err != nil || answered != packetHash {
+		t.Fatalf("the answer names %q (%v), want the packet it answered, %q", answered, err, packetHash)
+	}
+	a := allowWith(t, "evs_01DEF", given)
+	a.IntentHash, a.DispositionDecisionID = contracts.CommonV1Hash(in.IntentHash), seededDispositionL
+	a.ConfirmationPlanHash, a.ConfirmationBindingEvidenceHash = contracts.CommonV1Hash(in.PlanHash), contracts.CommonV1Hash(in.EvidenceSetHash)
+	a.Steps[0].PrincipalID, a.Steps[0].ParamsHash, a.Steps[0].PlanHash = in.PrincipalID, contracts.CommonV1Hash(in.ParamsHash), contracts.CommonV1Hash(in.PlanHash)
+	if _, err := w.write(t, a, true); err != nil {
+		t.Fatalf("the ALLOW that follows the answer to the packet was refused: %v", err)
+	}
+	var spent string
+	if err := w.admin.QueryRow(ctx(t), `SELECT binding_hash FROM confirmation_spend WHERE tenant_id = $1`, tenant).Scan(&spent); err != nil || spent != bound {
+		t.Fatalf("the spend binds %q (%v), want the request's nine-value binding %q", spent, err, bound)
+	}
+}
+
+func TestAConfirmWithAPacketSpecThatCannotBeBuiltIsRefusedWhole(t *testing.T) {
+	w := newWorld(t)
+	c := confirmRequest(t, w, "evs_01ABC", true)
+	spec := packetSpec()
+	spec.OnApprove = "Entry 1234567 is posted" // a run of digits the masker would change
+	c.ConfirmationRequest.Packet = spec
+	before := w.count(t, `SELECT count(*) FROM decision_record`)
+	if _, err := w.write(t, c, true); !errors.Is(err, recorder.ErrPacket) {
+		t.Fatalf("%v; want ErrPacket", err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM confirmation_request`) + w.count(t, `SELECT count(*) FROM approval_packet`) + w.count(t, `SELECT count(*) FROM decision_record`) - before; n != 0 {
+		t.Fatalf("%d rows were written for a CONFIRM whose packet cannot be built; want none", n)
+	}
+}
+
+func TestARequestWithNoPacketSpecKeepsTheEightValueBindingByteForByte(t *testing.T) {
+	w := newWorld(t)
+	c := confirmRequest(t, w, "evs_01ABC", true)
+	n := c.ConfirmationRequest
+	res, err := w.write(t, c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packetHash *string
+	var bound string
+	if err := w.admin.QueryRow(ctx(t), `SELECT approval_packet_hash, binding_hash FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, tenant, res.ConfirmationRequestID).Scan(&packetHash, &bound); err != nil {
+		t.Fatal(err)
+	}
+	eight := confirm.BindingInput{PrincipalID: n.PrincipalID, IntentHash: n.IntentHash, CapabilityID: n.CapabilityID, TargetRef: n.TargetRef, ParamsHash: n.ParamsHash,
+		EvidenceSetHash: n.ConfirmationBindingEvidenceHash, PlanHash: n.PlanHash, PolicyVersion: n.PolicyVersion}
+	if packetHash != nil || bound != bindingHashOf(t, eight) {
+		t.Fatalf("packet hash %v binding %q; want none and the eight-value binding", packetHash, bound)
+	}
+}
+
+// A1598 (REQ-TRU-015, REQ-TRU-017; INV-25): a CONFIRM for a write that moves no money stores a version 3 packet with no `value`, binds its hash as the ninth value, and the requester's own ACCEPT of it is
+// recorded with that packet's hash, so the database's rule that an answer rests on a stored packet (0071) is met, not loosened.
+func TestAConfirmWithANonMonetaryPacketSpecStoresAPacketWithNoValueAndItsAcceptIsRecorded(t *testing.T) {
+	w := newWorld(t)
+	c := confirmRequest(t, w, "evs_01ABC", true)
+	spec := packetSpec()
+	spec.ExecutedParam, spec.Currency, spec.AmountMinor, spec.NonMonetary = "", "", 0, true
+	c.ConfirmationRequest.Packet = spec
+	n := c.ConfirmationRequest
+	res, err := w.write(t, c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body, packetHash, stored string
+	if err := w.admin.QueryRow(ctx(t), `SELECT p.packet_json, q.approval_packet_hash, p.packet_hash FROM confirmation_request q JOIN approval_packet p USING (tenant_id, confirmation_request_id)
+		WHERE q.tenant_id = $1 AND q.confirmation_request_id = $2`, tenant, res.ConfirmationRequestID).Scan(&body, &packetHash, &stored); err != nil {
+		t.Fatalf("the request has no packet beside it: %v", err)
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(body), &members); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := members["value"]; has || string(members["schema_version"]) != `"3.0"` || packetHash != stored {
+		t.Fatalf("packet %s, hash %q stored %q; want a 3.0 packet with no value whose hash the request names", body, packetHash, stored)
+	}
+	if _, err := w.trust.Exec(ctx(t), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ($1, $2, $3, 'ACCEPT', $4, '{}')`,
+		tenant, given, res.ConfirmationRequestID, n.PrincipalID); err != nil {
+		t.Fatalf("the ACCEPT of a request with a stored packet was refused: %v", err)
+	}
+	var answered string
+	if err := w.admin.QueryRow(ctx(t), `SELECT packet_hash FROM confirmation_answer WHERE tenant_id = $1 AND confirmation_event_id = $2`, tenant, given).Scan(&answered); err != nil || answered != packetHash {
+		t.Fatalf("the answer names %q (%v), want %q", answered, err, packetHash)
+	}
+}

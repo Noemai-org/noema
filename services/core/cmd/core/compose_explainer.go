@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -46,6 +48,8 @@ const explainerIdentity = "core-explainer"
 type explainerSeams struct {
 	// Templates gives the pack's templates and each locale's forbidden-claim list, from the manifest-verified pack. The manifest pins no template file yet, so nothing reads them verified.
 	Templates func(Env) (explanation.Templates, map[string][]string, error)
+	// TemplatesOfSets gives the templates of every pack of the tenants' sets, merged by locale, from the loader's verified members (A1538). It is used when the tenants have pack sets and replaces Templates.
+	TemplatesOfSets func(map[string]packset.Set) (explanation.Templates, map[string][]string, error)
 	// Candidates reads the candidate item of the resolved transaction (the movement facts' source).
 	Candidates factsource.CandidateReader
 	// Facts builds the facts source's Config (kinds, units, locale formats, zone, owner queues) from the verified pack bytes. No pack member holds the fact kinds yet (status/EXP-07.md), so
@@ -82,7 +86,16 @@ func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, dec
 	if !ok {
 		return explanation.Explanation{}, errNoExplainerLogin
 	}
-	return ex.Explain(ctx, s, decisionID)
+	out, err := ex.Explain(ctx, s, decisionID)
+	logBlocked(out)
+	return out, err
+}
+
+// logBlocked leaves the rule codes of a blocked explanation in the log: fixed upper-case words (the Record's own `rules`), never the text (A1310, AGENT-13).
+func logBlocked(ex explanation.Explanation) {
+	if ex.Blocked {
+		slog.Info("explanation blocked", "rules", strings.Join(ex.Rules, ","))
+	}
 }
 
 func gapOf(name string) string { return "explainer: " + name + " missing" }
@@ -165,7 +178,13 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return nil, nil, nil, errors.New("cmd/core: the pack's fact kinds, units or locale formats cannot be used")
 	}
-	templates, forbidden, err := in.Seams.Templates(in.Env)
+	templatesOf := in.Seams.Templates
+	if in.Seams.TemplatesOfSets != nil && len(in.PackSets) > 0 {
+		templatesOf = func(Env) (explanation.Templates, map[string][]string, error) {
+			return in.Seams.TemplatesOfSets(in.PackSets)
+		}
+	}
+	templates, forbidden, err := templatesOf(in.Env)
 	if err != nil {
 		return nil, nil, nil, errors.New("cmd/core: the explanation templates cannot be loaded")
 	}
