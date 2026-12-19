@@ -205,3 +205,48 @@ class DropDuplicateRequestsOfTheFinRun(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OnlyTheNamedCases(unittest.TestCase):
+    """A1611 (A1608): `--cases` takes the recordings of the named cases from a new run and leaves every other case to a committed base run; a request the base already answers is not kept again (the replay refuses a request
+    in two runs), and nothing else of the new run is written. Seen failing first: the options did not exist (argparse refused them)."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.text = next(iter(acct_inputs().values()))[0]
+        shared = acct_inputs()
+        base_src = make_shared_run(self.root / "base-run", order=("BEN-POL-0951", "BEN-AUTH-0953", "BEN-AUTH-0952"), text={c: self.text for c in shared})
+        self.base = self.root / "base"
+        self.assertEqual(0, main(["reduce", str(base_src), str(self.base), "--head-sha", HEAD, "--drop-duplicate-requests"]))
+        rec = Recorder(self.root / "new-run", run_id="compile-ghNEW", provider="openai", model_id="gpt-6-luna", now=lambda: NOW)
+        for case in ("BEN-AUTH-0952", "BEN-AUTH-0953", "BEN-POL-0951"):
+            rec.case_id = case
+            for qids in CALLS:
+                rec.record_call(url="https://api.example.invalid/v1/responses", request=decide_request(qids, self.text), status=200, reply=full_reply(json.dumps(answers(qids))), failure=None, projected_micros=2000, cost_micros=100)
+        rec.case_id = "BEN-AUTH-0953"
+        rec.record_call(url="https://api.example.invalid/v1/responses", request=decide_request(["s9"], self.text), status=200, reply=full_reply(json.dumps(answers(["s9"]))), failure=None, projected_micros=2000, cost_micros=100)
+        rec.write_manifest(PIN)
+        self.new = self.root / "new-run" / "recordings"
+
+    def test_only_the_named_cases_requests_the_base_does_not_answer_are_kept(self) -> None:
+        dst = self.root / "dst"
+        self.assertEqual(0, main(["reduce", str(self.new), str(dst), "--head-sha", HEAD, "--drop-duplicate-requests", "--cases", "BEN-AUTH-0953", "--base", str(self.base)]))
+        manifest = read(dst / "manifest.json")
+        self.assertEqual([("BEN-AUTH-0953", "rec-0001")], [(r["case_id"], r["recording_id"]) for r in manifest["recordings"]])
+        listed = manifest["fixture"]["dropped_duplicate_requests"]
+        self.assertTrue(listed and all(g.get("kept_in_base") is True for g in listed))
+        self.assertEqual({"BEN-AUTH-0953"}, {d["case_id"] for g in listed for d in g["dropped"]})
+        self.assertEqual(1, len(load_fixtures(dst).recordings))
+
+    def test_a_named_case_the_run_does_not_hold_refuses_everything(self) -> None:
+        dst = self.root / "dst"
+        self.assertEqual(1, main(["reduce", str(self.new), str(dst), "--head-sha", HEAD, "--drop-duplicate-requests", "--cases", "BEN-AUTH-0954", "--base", str(self.base)]))
+        self.assertFalse(dst.exists())
+
+    def test_cases_without_a_base_or_without_the_flag_is_refused(self) -> None:
+        for extra in (["--drop-duplicate-requests", "--cases", "BEN-AUTH-0953"], ["--cases", "BEN-AUTH-0953", "--base", str(self.base)]):
+            dst = self.root / f"dst{len(extra)}"
+            self.assertEqual(1, main(["reduce", str(self.new), str(dst), "--head-sha", HEAD, *extra]))
+            self.assertFalse(dst.exists())

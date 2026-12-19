@@ -19,6 +19,7 @@ from benchmark.compile_acceptance import build  # type: ignore[import-not-found,
 ROOT = Path(__file__).resolve().parents[3]
 G1_RECORDINGS = ROOT / "services" / "model" / "tests" / "fixtures" / "replay" / "g1-compile"
 GW1_RECORDINGS = ROOT / "services" / "model" / "tests" / "fixtures" / "replay" / "gw1-compile"
+GW1_FIN4_RECORDINGS = ROOT / "services" / "model" / "tests" / "fixtures" / "replay" / "gw1-fin-4"  # A1611
 GW1_INPUTS = ROOT / "benchmark" / "replay" / "gw1_inputs.json"
 G1_CONFIG = ROOT / "deploy" / "compose" / "bench-model-compile.json"
 GW1_CONFIG = ROOT / "deploy" / "compose" / "bench-gw1-model-compile.json"
@@ -39,8 +40,8 @@ def intent_ids(pack: Path) -> list[str]:
 class Counting:
     """The real replay transport, which also keeps what it was asked and what it refused."""
 
-    def __init__(self, directory: Path) -> None:
-        self._inner = ReplayTransport(directory)
+    def __init__(self, directory: Path, *more: Path) -> None:
+        self._inner = ReplayTransport(directory, *more)
         self.misses: list[str] = []
         self.served = 0
 
@@ -85,10 +86,10 @@ def test_every_request_of_the_ten_gw1_cases_has_a_recording_on_the_gw1_stacks_co
     pack = pack_of(GW1_CONFIG)
     ref = next(iter(build.PACKS))
     monkeypatch.setitem(build.PACKS, ref, (pack, *build.PACKS[ref][1:]))
-    transport = Counting(GW1_RECORDINGS)
+    transport = Counting(GW1_RECORDINGS, GW1_FIN4_RECORDINGS)
     argv = ["--g1", "--record-only-inputs", str(GW1_INPUTS), "--pack-ref", ref, "--provider", "openai", "--hard-stop-usd", "5", "--prior-spent-micros", "326693", "--out", str(tmp_path / "out"),
             "--run-id", "gw1-replay-check"]
     code = cli.main(argv, {"OPENAI_API_KEY": "synthetic-not-a-key"},
                     lambda dry, env, guard, recorder, args: build.build_backend(False, env, guard, recorder, args, inner=transport))
     assert (transport.misses, code) == ([], 0)
-    assert transport.served == 48  # 48 requests, 46 recordings (run gw1-fin-4): two requests are shared by cases and are one recording each; no miss
+    assert transport.served == 45  # 45 requests, 43 recordings: three cases share one request
