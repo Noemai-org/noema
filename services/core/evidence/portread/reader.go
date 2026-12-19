@@ -135,6 +135,9 @@ func (r *Reader) configured() error {
 		if err := s.check(); err != nil {
 			return err
 		}
+		if r.Circuits != nil && !packIDRe.MatchString(s.ReadCapability) {
+			return fmt.Errorf("%ssource %s names no read capability for its circuit", prefix, s.ID)
+		}
 	}
 	if r.Sources.Finality.ID != "" {
 		return r.Sources.Finality.check()
@@ -257,9 +260,14 @@ func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective 
 }
 
 func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Primary)
+	if cerr != nil {
+		return r.failed(o, cerr)
+	}
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Primary.LedgerEntries(cctx, scope, ref)
+	permit.settle(err, err == nil && got.IsUnavailable())
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -318,9 +326,14 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 }
 
 func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Switch)
+	if cerr != nil {
+		return r.failed(o, cerr)
+	}
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Switch.SwitchStatus(cctx, scope, ref)
+	permit.settle(err, err == nil && got.Unavailable)
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -341,9 +354,14 @@ func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref strin
 // destination reads the destination once and returns two observations from the one answer: the destination's own and the finality item's (A1250). The finality item is KNOWN only when the
 // state the answer gives is terminal (the adapters' own IsTerminal, A148), and it fails exactly as the destination read does.
 func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o, fo layer.Observation) (dest, fin layer.Observation) {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Destination)
+	if cerr != nil {
+		return r.failed(o, cerr), r.failed(fo, cerr)
+	}
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Destination.DestinationStatus(cctx, scope, ref)
+	permit.settle(err, err == nil && got.Unavailable)
 	switch {
 	case err != nil:
 		return r.failed(o, err), r.failed(fo, err)

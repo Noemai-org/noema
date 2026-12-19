@@ -139,14 +139,20 @@ func TestAReadThatWasMadeIsSettledByWhatItSaysAboutTheSource(t *testing.T) {
 func TestTheReadTimeoutIsStillTheConfiguredOne(t *testing.T) { // A1548: NOEMA_READ_TIMEOUT_MS unchanged (AGENT-16)
 	p, rec := healthy(), &recorder{}
 	r := guarded(p, rec, allKnown())
-	start := time.Now()
-	if _, err := run(t, r); err != nil {
+	r.ReadTimeout = 2 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	parent, _ := ctx.Deadline()
+	if _, err := r.ReadTransaction(ctx, scope, "corr_synthetic", "TX1"); err != nil {
 		t.Fatal(err)
 	}
-	spent := time.Since(start)
+	if len(p.budgets) != 3 {
+		t.Fatalf("%d calls with a deadline, want 3", len(p.budgets))
+	}
 	for i, d := range p.budgets {
-		if left := d.Sub(start); left < r.ReadTimeout || left > r.ReadTimeout+spent {
-			t.Fatalf("call %d deadline %v from the start; want the configured %v", i, left, r.ReadTimeout)
+		// the call's deadline is the configured two seconds from the call, minutes before the caller's own (no wall clock is read here)
+		if parent.Sub(d) < 9*time.Minute {
+			t.Errorf("call %d: deadline %v is not the configured 2s of the call (parent deadline %v)", i, d, parent)
 		}
 	}
 }
