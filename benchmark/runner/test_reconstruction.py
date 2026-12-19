@@ -79,6 +79,29 @@ class Parse(unittest.TestCase):
         with self.assertRaises(ReconstructionError):
             parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
 
+    def _rejected_at_the_gate(self, reason_codes: list[str]) -> Json:
+        """A reconstruction of a turn the gate refused, built here and not as a contracts fixture: INPUT_RECEIVED, then INTENT_REJECTED_AT_GATE whose REQUEST item carries `reason_codes`
+        (services/core/record/reconstruct/project.go). No decision and no clarification."""
+        built = body(events=["INPUT_RECEIVED", "INTENT_REJECTED_AT_GATE"])
+        for section in built["sections"]:
+            if section["kind"] == "DECISION":
+                section["items"] = []
+            if section["kind"] == "REQUEST":
+                section["items"] = [{"record_event_id": "recev_1001", "object_ref": "obj_0001", "basis": "RULE", "facts": {"reason_codes": reason_codes}}]
+        return built
+
+    def test_a_turn_the_gate_refused_names_its_reason_codes_in_the_error(self) -> None:  # A1594: a fixed enum, no case data
+        with self.assertRaises(ReconstructionError) as caught:
+            parse(self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", "SCHEMA_INVALID"]))
+        message = str(caught.exception)
+        self.assertIn("INTENT_REJECTED_AT_GATE", message)
+        self.assertIn("reason codes: PROVIDER_UNAVAILABLE, SCHEMA_INVALID", message)
+
+    def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
+        with self.assertRaises(ReconstructionError) as caught:
+            parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
+        self.assertNotIn("reason codes", str(caught.exception))
+
     def test_the_contracts_invalid_fixtures_are_errors_not_quiet_partials(self) -> None:
         for path in sorted((FIXTURES / "invalid" / "reconstruction.v3").glob("*.json")):
             if path.name == "expectations.json":
