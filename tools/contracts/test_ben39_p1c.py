@@ -19,7 +19,7 @@ PROPOSED = {
                   "delegation_ref": "dlg_SYNTHETIC01", "assurance": "SESSION", "agent_id": "agt_SYNTHETIC01", "agent_verification": {"facts": list(FACTS)}},
     "source": {"mode": "MODE_2", "channel": "proposal", "locale_detected": [], "asr_confidence": None, "raw_ref": "recev_SYNTHETIC01"},
     "pack": {"pack_id": "work", "pack_version": "1.0.0"}, "intent_node": "work.item.move_to_review", "slots": {}, "ambiguity_flags": [], "desired_outcome_refs": [],
-    "status": "ADMISSIBLE", "sig": {"alg": "HMAC-SHA256", "key_id": "key_SYNTHETIC01", "value": "SYNTHETIC"}}
+    "status": "EXTRACTED", "sig": {"key_id": "und-SYNTHETIC", "value": "U1lOVEhFVElD"}}
 
 
 def errs(value):
