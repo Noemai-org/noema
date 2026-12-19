@@ -20,6 +20,8 @@ type Roles struct {
 	Primary, Switch, Destination  string // pack ids of evidence sources
 	Finality, Case, Complaint     string // pack ids of evidence sources
 	CaseKind, ComplaintKind       string
+	// PrimaryRead, SwitchRead and DestinationRead are the pack's read capabilities whose circuits guard the three roles' reads (CAP-01, A1580). Empty, no source names one.
+	PrimaryRead, SwitchRead, DestinationRead string
 }
 
 // Names of the settings, for the errors: an error names the setting and never its value. They are the cmd/core setting names.
@@ -52,6 +54,7 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 	if out.Finality, err = build(NameFinality, s.Finality, s.ResourceKind); err != nil {
 		return portread.Sources{}, err
 	}
+	out.Primary.ReadCapability, out.Switch.ReadCapability, out.Destination.ReadCapability = s.PrimaryRead, s.SwitchRead, s.DestinationRead
 	return out, nil
 }
 

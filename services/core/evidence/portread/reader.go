@@ -35,6 +35,8 @@ type Source struct {
 	Limit        time.Duration   // freshness_sla_seconds
 	Sensitivity  string          // from the descriptor, for example S3_financial_pii
 	ResourceKind string          // the pack's resource kind for the thing read, <vertical>.<kind>
+	// ReadCapability is the pack's read capability this source is read through, whose circuit guards the read (CAP-01, A1548). Required when the reader has Circuits.
+	ReadCapability string
 }
 
 // Sources are the sources one transaction is read from. Finality is the source of the item made from the destination's answer, with no port of its own (A1250); with none the reader records
@@ -93,6 +95,8 @@ type Reader struct {
 	MaxPayloadBytes int
 	// Versions, when set, gives the primary payload's version token from the target itself instead of the maximum entry version (A1425). Unset, the payload is as before.
 	Versions Versions
+	// Circuits, when set, guards each read with the circuit of the source's read capability for the session's tenant (CAP-01, A1548). Unset, no circuit is consulted (the composition sets it).
+	Circuits Circuits
 }
 
 func (s Source) check() error {
@@ -130,6 +134,9 @@ func (r *Reader) configured() error {
 	for _, s := range []Source{r.Sources.Primary, r.Sources.Switch, r.Sources.Destination} {
 		if err := s.check(); err != nil {
 			return err
+		}
+		if r.Circuits != nil && !packIDRe.MatchString(s.ReadCapability) {
+			return fmt.Errorf("%ssource %s names no read capability for its circuit", prefix, s.ID)
 		}
 	}
 	if r.Sources.Finality.ID != "" {
@@ -253,9 +260,14 @@ func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective 
 }
 
 func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Primary)
+	if cerr != nil {
+		return r.failed(o, cerr)
+	}
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Primary.LedgerEntries(cctx, scope, ref)
+	permit.settle(err, err == nil && got.IsUnavailable())
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -314,9 +326,14 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 }
 
 func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Switch)
+	if cerr != nil {
+		return r.failed(o, cerr)
+	}
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Switch.SwitchStatus(cctx, scope, ref)
+	permit.settle(err, err == nil && got.Unavailable)
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -337,9 +354,14 @@ func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref strin
 // destination reads the destination once and returns two observations from the one answer: the destination's own and the finality item's (A1250). The finality item is KNOWN only when the
 // state the answer gives is terminal (the adapters' own IsTerminal, A148), and it fails exactly as the destination read does.
 func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o, fo layer.Observation) (dest, fin layer.Observation) {
+	permit, cerr := r.circuitAllow(scope.TenantID, r.Sources.Destination)
+	if cerr != nil {
+		return r.failed(o, cerr), r.failed(fo, cerr)
+	}
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Destination.DestinationStatus(cctx, scope, ref)
+	permit.settle(err, err == nil && got.Unavailable)
 	switch {
 	case err != nil:
 		return r.failed(o, err), r.failed(fo, err)
