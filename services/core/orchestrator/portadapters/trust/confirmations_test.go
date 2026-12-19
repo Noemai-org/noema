@@ -209,21 +209,25 @@ func TestStatusExpiredIsPendingWithANewRequestAndNeverGiven(t *testing.T) {
 	}
 }
 
-func TestStatusBindingChangedAndPolicyChangedAreAPendingNewRequest(t *testing.T) {
-	cases := map[string]func(*intake.FreshBinding){
-		"evidence changed": func(f *intake.FreshBinding) { f.ConfirmationBindingEvidenceHash = "sha256:ff" },
-		"policy changed":   func(f *intake.FreshBinding) { f.PolicyVersion = "pol_2" },
+func TestStatusPolicyChangedIsAPendingNewRequest(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{req: cpAnswered("SELF", cpAccept("prn_1")), found: true})
+	f := cpFresh()
+	f.PolicyVersion = "pol_2"
+	got, err := w.path.Status(cpCtx(t), cpAdmitted(), f)
+	if err != nil || got.Status != intake.ConfirmationPending || got.RequestID != "" || got.EventID != "" || got.NewRequest == nil || *got.NewRequest != *cpNewRequest("SELF") {
+		t.Fatalf("got %+v %v", got, err)
 	}
-	for name, mutate := range cases {
-		t.Run(name, func(t *testing.T) {
-			w := cpBuild(t, "SELF", &cpStore{req: cpAnswered("SELF", cpAccept("prn_1")), found: true})
-			f := cpFresh()
-			mutate(&f)
-			got, err := w.path.Status(cpCtx(t), cpAdmitted(), f)
-			if err != nil || got.Status != intake.ConfirmationPending || got.RequestID != "" || got.EventID != "" || got.NewRequest == nil || *got.NewRequest != *cpNewRequest("SELF") {
-				t.Fatalf("got %+v %v", got, err)
-			}
-		})
+}
+
+// INV-25, A897 (SUBST_AUTH-01): an ACCEPT given for one binding, found against another (the evidence the approver saw changed after approval), is refused with the request it was
+// given for; it is neither a grant nor a new request.
+func TestStatusBindingChangedIsRefusedWithTheRequestAndNeverANewRequestOrAGrant(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{req: cpAnswered("SELF", cpAccept("prn_1")), found: true})
+	f := cpFresh()
+	f.ConfirmationBindingEvidenceHash = "sha256:ff"
+	got, err := w.path.Status(cpCtx(t), cpAdmitted(), f)
+	if err != nil || got != (intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: "cfr_1"}) {
+		t.Fatalf("got %+v %v", got, err)
 	}
 }
 
@@ -421,12 +425,18 @@ func TestStatusAsksThePlannerWithTheRequestOfTheAdmittedIntent(t *testing.T) {
 }
 
 // A369: the plan the Planner gives NOW is the one compared with the stored request's, so a plan that drifted supersedes the request and a Given answer is never spent on it.
-func TestStatusAPlanThatDriftedIsAPendingNewRequestNeverGiven(t *testing.T) {
+func TestStatusAPlanThatDriftedSupersedesAnOpenRequestAndRefusesAnAnsweredOne(t *testing.T) {
 	for name, st := range map[string]*cpStore{"open": {req: cpOpen("SELF"), found: true}, "answered": {req: cpAnswered("SELF", cpAccept("prn_1")), found: true}} {
 		t.Run(name, func(t *testing.T) {
 			w := cpBuild(t, "SELF", st)
 			w.pl.hash = "sha256:ee"
 			got, err := w.path.Status(cpCtx(t), cpAdmitted(), cpFresh())
+			if name == "answered" { // A897: an ACCEPT found against another plan is refused, not turned into a new request
+				if err != nil || got != (intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: "cfr_1"}) {
+					t.Fatalf("got %+v %v", got, err)
+				}
+				return
+			}
 			if err != nil || got.Status != intake.ConfirmationPending || got.RequestID != "" || got.EventID != "" || got.NewRequest == nil || *got.NewRequest != *cpNewRequest("SELF") {
 				t.Fatalf("got %+v %v", got, err)
 			}
@@ -485,7 +495,7 @@ func TestStatusChangedEvidenceContentSupersedesTheRequest(t *testing.T) {
 		t.Fatalf("same content: %+v %v", got, err)
 	}
 	got, err = w.path.Status(cpCtx(t), cpAdmitted(), intake.FreshBinding{ConfirmationBindingEvidenceHash: changed, PolicyVersion: "pol_1"})
-	if err != nil || got.Status != intake.ConfirmationPending || got.NewRequest == nil || got.EventID != "" {
+	if err != nil || got != (intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: "cfr_1"}) { // A897: an ACCEPT found against changed content is refused
 		t.Fatalf("changed content: %+v %v", got, err)
 	}
 	open := cpOpen("SELF")
