@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/edge/events"
+	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -25,7 +26,7 @@ func evDecision(corr, reasons string) chain.Row {
 
 func evRequested(corr string) chain.Row {
 	p := `{"confirmation_request_id":"` + evReq + `","decision_id":"dec_AA11","binding_hash":"h","principal_id":"` + evOwner + `","intent_hash":"h","capability_id":"` + evCap +
-		`","target_ref":"` + evTarget + `","params_hash":"h","evidence_set_hash":"h","plan_hash":"h","policy_version":"pol-1","approver_requirement":"SELF","requester_id":"` + evOwner +
+		`","target_ref":"` + evTarget + `","params_hash":"h","evidence_set_hash":"h","plan_hash":"h","policy_version":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","approver_requirement":"SELF","requester_id":"` + evOwner +
 		`","expires_at":"2026-11-12T09:15:02Z"}`
 	return chain.Row{EventType: "CONFIRMATION_REQUESTED", Actor: "core-trust", CorrelationID: corr, ObjectRef: evReq, Body: `{"at":"2026-11-12T09:00:02Z"}`, Payload: &p}
 }
@@ -68,11 +69,20 @@ func TestTheFeedEmitsTheConfirmationCardOfARequestedConfirmationFromThePacksLabe
 	}
 	c := cards[0].Confirmation.Card
 	if c.CardType != "CONFIRMATION" || string(c.ConfirmationRequestId) != evReq || c.Action != "Change the contact details on a profile" ||
-		c.EvidenceSummary != "The contact changed recently, so this needs an approval" || c.PolicyVersion != "pol-1" || string(c.ExpiresAt) != "2026-11-12T09:15:02Z" {
+		c.EvidenceSummary != "The contact changed recently, so this needs an approval" || string(c.ExpiresAt) != "2026-11-12T09:15:02Z" {
 		t.Errorf("card %+v", c)
 	}
 	if strings.Contains(c.Target, "0123456789") || !strings.HasSuffix(c.Target, "6789") {
 		t.Errorf("target %q; want the request's own target masked to its last four digits", c.Target)
+	}
+	mask := redaction.New().MaskIdentifiers
+	for name, text := range map[string]string{"action": c.Action, "target": c.Target, "evidence_summary": c.EvidenceSummary, "policy_version": c.PolicyVersion} {
+		if mask(text) != text {
+			t.Errorf("%s %q is changed by the masker, so the events route would refuse the frame (A154)", name, text)
+		}
+	}
+	if c.PolicyVersion == "" || !strings.HasSuffix(c.PolicyVersion, "cdef") {
+		t.Errorf("policy version %q; want the request's own, masked to what the route may send", c.PolicyVersion)
 	}
 	if string(cards[0].Confirmation.At) != "2026-11-12T09:00:02Z" {
 		t.Errorf("at %v; want the instant of the Record row", cards[0].Confirmation.At)
