@@ -281,8 +281,14 @@ def db(ratio: float) -> float:
 
 
 @pytest.mark.parametrize("count", [0, 1, 2, 440, 441, 442, 1001, 22050, 22051, 33075])
-def test_the_resampled_length_is_exactly_floor_n_times_160_over_441(count: int) -> None:
+def test_the_resampled_length_from_22050_hz_is_exactly_floor_n_times_320_over_441(count: int) -> None:
     out = baseline.resample_pcm16(pcm([0] * count), 22050, 16000)
+    assert len(out) == 2 * (count * 320 // 441)  # 16,000 / 22,050 reduced by their greatest common divisor, 50: 320/441 (A1621 wrote 160/441, which is 44,100 to 16,000)
+
+
+@pytest.mark.parametrize("count", [0, 1, 440, 441, 442, 44100, 44101])
+def test_the_resampled_length_from_44100_hz_is_exactly_floor_n_times_160_over_441(count: int) -> None:
+    out = baseline.resample_pcm16(pcm([0] * count), 44100, 16000)
     assert len(out) == 2 * (count * 160 // 441)
 
 
