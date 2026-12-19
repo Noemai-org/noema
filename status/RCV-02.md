@@ -118,3 +118,25 @@ Boundary: the crash point ranges over every state change (1 to 32), including be
 - What changed: `services/core/cmd/core/rcv02_record_checkers_test.go` (tests only). `CheckBudget` and `CheckRetryOrder` applied to the chain the real runner, controller and ledger of the #1528 rig wrote, read through `record_read_chain_t` as `record_read`, for a lost reply found by key (COMPLETED) and an UNKNOWN verdict handed off (governed ESCALATE): no violation, one DISPATCH_ATTEMPTED of attempt 1. A copy of the real dispatch with attempt 2 after every row gives one retry-order violation; a third copy gives one BUDGET_EXCEEDED at count 3. So the checkers read the real payloads (`capability`, `target_ref`, `attempt`), not only their own test shapes.
 - No red: no defect found. Hand mutants of `execution/recovery`: the key read from a wrong member, the attempt read from a wrong member, the budget off by one: caught (3 of 3).
 - Not built: NOT_ACHIEVED rounds on this rig. The rig's write is governed, and the slot refuses a second dispatch while the first is unresolved (A1437), so two dispatches of one key cannot happen here; the restart property covers the budget on the runner.
+
+## Session 2026-12-19 09:55 WAT · RCV-02 · D-1 built as a projection; the US-16 name corrected (A1549), Voice Engineer
+
+### Session summary
+- What changed (PR links): [noema#1543](https://github.com/Noemai-org/noema/pull/1543), commits `5f475b001` and `5e6a30de7` (tests only).
+- Why: A1549. D-1: the evidence packet is a read-only projection of the Record by correlation ID, with no new store. `cmd/core/rcv02_evidence_packet_test.go` runs the real runner to a governed ESCALATE (an unknown verdict handed off, A1436) and asks `reconstruct.BuildWith(..., Options{Payloads: true})` for the correlation. It checks that the packet's chain is verified, that it holds every RECEIPT, VERDICT and VERIFICATION_READ the Record holds for the correlation, each with its contract payload, with nothing dropped or omitted, and that building the packet appends nothing. The test named US-16 (`us06_test.go:217`) proved EC-E02 (VERIFIED_ABSENT), so it moves to `adapters/outcome_e2e/ec_e02_test.go` as `TestEC02TheWriteNeverCommittedSoOutcomeVerifiesItAbsent`, with no assertion changed.
+- Red first: D-1 proves code that already exists (`record/reconstruct`, REC-19), so no red exists without a code change. The hand mutants stand in for it, all caught (FAIL):
+  - M1: payloads off;
+  - M2: the build drops RECEIPT rows (`build.go`);
+  - M3: `payloadEntry` refuses VERIFICATION_READ.
+- Risks, and how they are contained: none in production code. The packet is a read in a REPEATABLE READ, read-only transaction through `record_read_chain_t`.
+- Tests added: REQ-RCV-003 (the evidence packet), EC-E02 (a rename only). Regression cases: none (no defect). Debt: none. Conflicts: none.
+- Not done, and whose it is:
+  - D-2: Trust's §30.2 row (C1, after GW1; A1549).
+  - D-4: the mock-case "acknowledged, nothing created" fault effect (IL; A1549). US-16 still has no end-to-end proof until D-4 lands.
+  - Delivery of the RecoveryRequest is not claimed (A1433).
+
+### Pre-work for the next agent
+- Exact next step: once IL's effect lands, add the US-16 end-to-end test (NOT_ACHIEVED with POSTCONDITION_UNVERIFIED, a RecoveryRequest recorded, no completion claim). Once C1's row lands, assert it on the real runner.
+- Open questions (owner): none new.
+- Files to read first: `cmd/core/rcv02_evidence_packet_test.go`, `adapters/outcome_e2e/ec_e02_test.go`, `record/reconstruct/build.go`.
+- Do not touch: `record/reconstruct` production code (REC-19's).
