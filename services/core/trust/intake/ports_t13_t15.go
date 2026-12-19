@@ -93,6 +93,9 @@ type PacketTerms struct {
 	OnDecline       string
 	DerivationLabel string
 	ExecutedParam   string
+	// NonMonetary is set by the pack's terms only for a write whose pack-declared risk class is non-monetary and which declares no magnitude parameter (A1598). The packet then has no amount (version 3);
+	// a plan step's own figure is never shown for it. Without it a step with no magnitude ends the evaluation in UNKNOWN (A1337).
+	NonMonetary bool
 }
 
 // PacketSpec is PacketTerms with the figure of the one write step: the money it moves, in the unit the pack declares (a currency code) and integer minor units.

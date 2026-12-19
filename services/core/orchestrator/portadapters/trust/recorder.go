@@ -348,7 +348,7 @@ func newRequest(c *intake.NewConfirmationRequest) *recorder.NewConfirmationReque
 		ConfirmationBindingEvidenceHash: c.ConfirmationBindingEvidenceHash, PlanHash: c.PlanHash, PolicyVersion: c.PolicyVersion, Requirement: c.Requirement, RequesterID: c.RequesterID, ExpiresAt: c.ExpiresAt}
 	if p := c.Packet; p != nil {
 		out.Packet = &recorder.PacketSpec{Summary: p.Summary, ReasonCode: p.ReasonCode, SlotStatus: p.SlotStatus, ConnectorTier: p.ConnectorTier, RiskSignals: append([]string(nil), p.RiskSignals...),
-			OnApprove: p.OnApprove, OnDecline: p.OnDecline, DerivationLabel: p.DerivationLabel, ExecutedParam: p.ExecutedParam, Currency: p.Currency, AmountMinor: p.AmountMinor}
+			OnApprove: p.OnApprove, OnDecline: p.OnDecline, DerivationLabel: p.DerivationLabel, ExecutedParam: p.ExecutedParam, Currency: p.Currency, AmountMinor: p.AmountMinor, NonMonetary: p.NonMonetary}
 	}
 	return out
 }

@@ -37,23 +37,40 @@ func (w *Writer) buildPacket(ctx context.Context, tx pgx.Tx, r Request, requestI
 	if err := tx.QueryRow(ctx, `SELECT date_trunc('second', now() + ($1::bigint * interval '1 second'))`, ttl).Scan(&expires); err != nil {
 		return builtPacket{}, fmt.Errorf("%sread the database clock for the packet: %w", errPrefix, err)
 	}
-	if s.AmountMinor < 0 {
-		return builtPacket{}, fmt.Errorf("%w: the amount", ErrPacket)
-	}
-	amount := contracts.MoneyV2Money{AmountMinor: contracts.MoneyV2MinorAmount(s.AmountMinor), Currency: contracts.MoneyV2CurrencyCode(s.Currency)}
-	pkt, err := approvalpacket.Build(approvalpacket.Input{
+	in := approvalpacket.Input{
 		TenantID: r.TenantID, CorrelationID: r.CorrelationID, ConfirmationRequestID: requestID, DecisionID: decisionID,
 		CapabilityID: c.CapabilityID, Summary: s.Summary, Target: c.TargetRef,
-		BoundParams: map[string]contracts.MoneyV2Money{s.ExecutedParam: amount}, ExecutedParam: s.ExecutedParam,
-		Parts:      []approvalpacket.Part{{Label: s.DerivationLabel, Amount: amount, Op: approvalpacket.OpAdd}},
 		ReasonCode: s.ReasonCode, PolicyVersion: c.PolicyVersion, SlotStatus: s.SlotStatus, ConnectorTier: s.ConnectorTier, RiskSignals: s.RiskSignals,
 		OnApprove: s.OnApprove, OnDecline: s.OnDecline,
 		IntentHash: c.IntentHash, ParamsHash: c.ParamsHash, PlanHash: c.PlanHash, EvidenceSetHash: c.ConfirmationBindingEvidenceHash,
 		ExpiresAt: expires.UTC(),
-	})
+	}
+	if s.NonMonetary {
+		if s.AmountMinor != 0 || s.Currency != "" || s.ExecutedParam != "" {
+			return builtPacket{}, fmt.Errorf("%w: a packet with no value carries no amount", ErrPacket)
+		}
+		pkt, err := approvalpacket.BuildNonMonetary(in)
+		if err != nil {
+			return builtPacket{}, fmt.Errorf("%w: %v", ErrPacket, err)
+		}
+		return sealPacket(pkt)
+	}
+	if s.AmountMinor < 0 {
+		return builtPacket{}, fmt.Errorf("%w: the amount", ErrPacket)
+	}
+	amount := contracts.MoneyV2Money{AmountMinor: contracts.MoneyV2MinorAmount(s.AmountMinor), Currency: contracts.MoneyV2CurrencyCode(s.Currency)}
+	in.BoundParams = map[string]contracts.MoneyV2Money{s.ExecutedParam: amount}
+	in.ExecutedParam = s.ExecutedParam
+	in.Parts = []approvalpacket.Part{{Label: s.DerivationLabel, Amount: amount, Op: approvalpacket.OpAdd}}
+	pkt, err := approvalpacket.Build(in)
 	if err != nil {
 		return builtPacket{}, fmt.Errorf("%w: %v", ErrPacket, err)
 	}
+	return sealPacket(pkt)
+}
+
+// sealPacket gives the exact text that is hashed (the RFC 8785 form) and its hash, for a packet of either version.
+func sealPacket[P contracts.ApprovalPacketV2 | contracts.ApprovalPacketV3](pkt P) (builtPacket, error) {
 	canon, err := crypto.CanonicalJSON(pkt)
 	if err != nil {
 		return builtPacket{}, fmt.Errorf("%w: canonical form: %v", ErrPacket, err)

@@ -236,10 +236,14 @@ func (e *evaluation) newRequest(ctx context.Context, spec RequestSpec) (NewConfi
 	if spec.Packet != nil {
 		// A1337: the packet shows the amount the one step moves, which only the plan knows. A step with no magnitude has no amount to show, so there is no packet to bind and no approval to ask
 		// for: the evaluation ends in UNKNOWN (fail closed), never in a request an approver could answer without seeing what it moves.
-		if s.Magnitude == nil || s.Magnitude.Value < 1 || s.Magnitude.Unit == "" {
+		switch {
+		case spec.Packet.NonMonetary: // A1598: the pack declares a write that moves no money, so its packet has no amount, and none of the step's is carried
+			req.Packet = &PacketSpec{PacketTerms: *spec.Packet}
+		case s.Magnitude == nil || s.Magnitude.Value < 1 || s.Magnitude.Unit == "":
 			return NewConfirmationRequest{}, nil, errAnswer
+		default:
+			req.Packet = &PacketSpec{PacketTerms: *spec.Packet, Currency: s.Magnitude.Unit, AmountMinor: s.Magnitude.Value}
 		}
-		req.Packet = &PacketSpec{PacketTerms: *spec.Packet, Currency: s.Magnitude.Unit, AmountMinor: s.Magnitude.Value}
 	}
 	return req, nil, nil
 }

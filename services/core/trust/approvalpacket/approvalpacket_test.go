@@ -462,8 +462,8 @@ func TestBuildNonMonetaryRefusesAnAmount(t *testing.T) {
 }
 
 func TestBuildStillRefusesAMoneyWriteWithNoAmount(t *testing.T) {
-	if _, err := approvalpacket.Build(nonMonetary()); !errors.Is(err, approvalpacket.ErrInvalid) {
-		t.Fatalf("want ErrInvalid (A1337 fails closed), got %v", err)
+	if _, err := approvalpacket.Build(nonMonetary()); !errors.Is(err, approvalpacket.ErrDerivation) {
+		t.Fatalf("want ErrDerivation (A1337 fails closed), got %v", err)
 	}
 }
 

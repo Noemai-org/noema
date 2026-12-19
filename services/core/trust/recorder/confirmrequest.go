@@ -52,6 +52,8 @@ type PacketSpec struct {
 	ExecutedParam   string
 	Currency        string
 	AmountMinor     int64
+	// NonMonetary asks for the packet of a write that moves no money (version 3, A1598): it has no amount, so Currency, AmountMinor and ExecutedParam must be empty, or the packet is refused.
+	NonMonetary bool
 }
 
 var (
