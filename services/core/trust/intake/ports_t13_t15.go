@@ -53,6 +53,9 @@ type FreshBinding struct {
 	// ConfirmRequired is set when the governed gate found the one write step above the pack's approval threshold (A1337, finality.Admit): a person confirms it although no policy rule asked for a
 	// confirmation. The adapter then asks the pack for the terms of a governed approval (ConfirmationPath, GovernedConfirmationPolicy), and a pack that gives none ends the evaluation in UNKNOWN.
 	ConfirmRequired bool
+	// NoPolicyConfirm is set when T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation of this intent (A1565). A capability that has a CONFIRM rule then needs none
+	// when that rule's condition is false. Unset (T11 did not run, or a CONFIRM won) the adapter answers from the capability's terms as before.
+	NoPolicyConfirm bool
 }
 
 // RequestSpec says how to create the confirmation request T13 asks for. Requirement is the approver requirement of the contract: SELF, MAKER_CHECKER or ROLE:<role> (the role in

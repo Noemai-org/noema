@@ -546,3 +546,25 @@ func TestStatusAsksThePlannerForTheHashWithTheSealedFactsT10Kept(t *testing.T) {
 		t.Fatalf("planner asked %+v: the sealed fact is missing", w.pl.calls)
 	}
 }
+
+// A1565 (REQ-TRU-015; INV-17): when T11 found no policy rule asking for a confirmation (NoPolicyConfirm), a capability that has a CONFIRM rule is not asked to confirm; a governed approval still is.
+func TestStatusNoPolicyConfirmIsNotRequiredAndAGovernedApprovalStillIs(t *testing.T) {
+	pol := &cpGovPolicy{gov: trustport.ConfirmationTerms{Required: true, Requirement: "MAKER_CHECKER", ExpiresIn: cpTTL, Packet: &intake.PacketTerms{Summary: "Post one entry"}}}
+	pol.terms = trustport.ConfirmationTerms{Required: true, Requirement: "SELF", ExpiresIn: cpTTL}
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: pol, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := cpFresh()
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationPending {
+		t.Fatalf("a CONFIRM rule with no T11 answer: %+v %v, want Pending", got, err)
+	}
+	f.NoPolicyConfirm = true
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationNotRequired {
+		t.Fatalf("no policy rule asked: %+v %v, want NotRequired", got, err)
+	}
+	f.ConfirmRequired = true
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationPending || got.NewRequest.Requirement != "MAKER_CHECKER" {
+		t.Fatalf("a governed approval: %+v %v, want Pending MAKER_CHECKER", got, err)
+	}
+}

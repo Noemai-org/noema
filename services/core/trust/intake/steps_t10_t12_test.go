@@ -458,7 +458,6 @@ func TestT11EachEffectIsItsOwnOutcomeWithTheRulesReasonCode(t *testing.T) {
 		{"REJECT", decided(policy.Reject, "fin.reason.policy_denial"), decide.Reject, []string{"fin.reason.policy_denial"}, rejectLayers, 0},
 		{"REJECT with a core code", decided(policy.Reject, "RATE_LIMITED"), decide.Reject, []string{"RATE_LIMITED"}, rejectLayers, 0},
 		{"ESCALATE", decided(policy.Escalate, tPackCode), decide.Escalate, []string{tPackCode}, rejectLayers, 0},
-		{"CONFIRM", decided(policy.Confirm, "fin.reason.needs_approver"), decide.Confirm, []string{"fin.reason.needs_approver"}, allPassLayers, 0},
 		{"WAIT", func() PolicyEvaluation {
 			p := decided(policy.Wait, "fin.reason.wait_for_clock")
 			p.ReevaluateAt = waitAt
@@ -473,6 +472,26 @@ func TestT11EachEffectIsItsOwnOutcomeWithTheRulesReasonCode(t *testing.T) {
 		stopped(t, c.name, d, trace, decide.T11Policy, c.outcome, c.reasons, c.layers)
 		if d.ReevaluateAt() != c.wait {
 			t.Errorf("%s: reevaluate_at %d, want %d", c.name, d.ReevaluateAt(), c.wait)
+		}
+	}
+}
+
+// A1565 (REQ-TRU-015; INV-17): a CONFIRM whose PERMIT matched is not a terminal, unrecorded outcome at T11; the evaluation goes on to T13, which records the CONFIRM and creates the request.
+// Only a PERMIT tells T13 that no policy rule asked for a confirmation (NoPolicyConfirm), so a capability that has a CONFIRM rule is not asked to confirm when the rule's condition is false.
+func TestT11AConfirmWithAPermitGoesOnAndAPermitAloneTellsT13NoRuleAskedForOne(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		pol      PolicyEvaluation
+		noPolicy bool
+	}{
+		{"CONFIRM", decided(policy.Confirm, "fin.reason.needs_approver"), false},
+		{"PERMIT", decided(policy.Permit, ""), true},
+	} {
+		ev := newEv(t, &fake{pol: c.pol})
+		_, trace := run(t, ev, decide.T11Policy)
+		wentOn(t, c.name, trace, decide.T11Policy)
+		if got := ev.freshBinding().NoPolicyConfirm; got != c.noPolicy {
+			t.Errorf("%s: NoPolicyConfirm %v, want %v", c.name, got, c.noPolicy)
 		}
 	}
 }
