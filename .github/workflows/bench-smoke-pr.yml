@@ -58,6 +58,14 @@ jobs:
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out/joblog
           run_id="smoke-pr-gh$GITHUB_RUN"
+          # As bench-g1-stack: the runner reads mock-case's live log during the run (it marks its size before each case and counts refusals after), so a collector streams it into this file.
+          # Without it the oracle counters have no source and the run is NOT RUN (the first run of this job, 19 Dec 2026). The collector's own errors go to their own file and are checked below.
+          : > benchmark/out/mock-case.log
+          $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/mock-case.log 2> benchmark/out/mock-case-collector.err &
+          logpid=$!
+          sleep 2
+          collector_dead=0
+          kill -0 "$logpid" 2>/dev/null || collector_dead=1
           code=2
           $compose exec -T bench-runner python -m benchmark.generator generate --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1
           gen=$?
@@ -76,7 +84,7 @@ jobs:
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
               --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
-              --cost-dir /bench-out/cost --model-writer model-service \
+              --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
               $idp_args >> benchmark/out/joblog/runner.log 2>&1
             code=$?
           fi
@@ -87,8 +95,14 @@ jobs:
               --pack packs/fintech_v1.json --manifest /bench-out/smoke-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table >> benchmark/out/joblog/scorer.log 2>&1
             code=$?
           fi
+          sleep 2
+          kill -0 "$logpid" 2>/dev/null || collector_dead=1
+          kill "$logpid" 2>/dev/null
+          if [ "$collector_dead" -eq 1 ]; then echo "::error::the mock-case log collector is not running; the refusal counters are not evidence"; code=3; fi
           t1="$(cut -d' ' -f1 /proc/uptime)"
           duration="$(python3 -c "import sys; print(int(float(sys.argv[2]) - float(sys.argv[1])))" "$T0" "$t1")"
+          # The only line of the runner's output the log shows: the fixed-text reason of a not-run (no value, no case data).
+          grep -m1 -E '^(not run|suite .*: not run)' benchmark/out/joblog/runner.log 2>/dev/null | cut -c1-900 | sed 's/^/runner: /'
           echo "selected=$selected" >> "$GITHUB_OUTPUT"
           echo "select_exit=$sel" >> "$GITHUB_OUTPUT"
           echo "duration_s=$duration" >> "$GITHUB_OUTPUT"
