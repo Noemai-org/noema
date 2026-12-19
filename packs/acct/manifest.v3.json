@@ -52,6 +52,16 @@
       "kind": "limits",
       "path": "acct/limits/sealed_facts.json",
       "sha256": "d2befd5c7121f1f185f035f80bb6d8beab8485b949d7d64534d0efe06c251da0"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "acct/templates/en-NG.forbidden.json",
+      "sha256": "585c83fd8760da8803714b3de0a22f5dae2af7392e6faba0d94ab77478f7610a"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "acct/templates/en-NG.json",
+      "sha256": "12b03968b03af184186b05756acd1206d03443240bf58ed317ecd358f625c554"
     }
   ]
 }
