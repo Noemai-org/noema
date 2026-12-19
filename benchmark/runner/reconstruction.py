@@ -53,7 +53,19 @@ def disposition_of(decisions: list[Json]) -> str:
     return own[-1]["facts"]["decision_outcome"]  # type: ignore[no-any-return]
 
 
-_REASON_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,60}$")
+_REASON_NAME = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
+_NON_ENUM = "<non-enum value>"
+_QUOTED = re.compile(r"'([^']*)'|\"([^\"]*)\"")
+_NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
+
+
+def _scrub(problem: str) -> str:
+    """A1602, AGENT-13: the job log is public, and a contract error quotes the offending value. Keep the location and the message; print a quoted value only when it is an UPPER_SNAKE name, and no bare number."""
+    def quoted(m: re.Match[str]) -> str:
+        text = m.group(1) if m.group(1) is not None else m.group(2)
+        return m.group(0) if _REASON_NAME.match(text) else _NON_ENUM
+    where, sep, what = problem.partition(": ")  # the location path keeps its indices
+    return where + sep + _NUMBER.sub(_NON_ENUM, _QUOTED.sub(quoted, what))
 
 
 def _rejection_note(request_items: list[Json]) -> str:
@@ -68,7 +80,7 @@ def parse(body: Any) -> Parsed:
         raise ReconstructionError("the reconstruction is not an object")
     problems = _contracts.errors("reconstruction.v4" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v4 (payloads beside the events) to the audit principal
     if problems:
-        raise ReconstructionError(f"the reconstruction breaks its contract: {problems[0]}")
+        raise ReconstructionError(f"the reconstruction breaks its contract: {_scrub(str(problems[0]))}")
     if not body["chain"]["verified"]:
         raise ReconstructionError("the Record chain did not verify")
     events = body["events"]
