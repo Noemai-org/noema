@@ -33,6 +33,9 @@ const (
 // FactSet is a set of plan facts by name, as one comparable value.
 type FactSet struct{ Facts map[string]string }
 
+// ParamSet is the policy params of the winning PERMIT rule of each capability (capability ID to param name to value), as one comparable value.
+type ParamSet struct{ ByCapability map[string]map[string]string }
+
 // FreshBinding is the two values of the confirmation binding (confirm.BindingInput, SoT 43.2a) that only the fresh evaluation knows: the content digest of the evidence it
 // read at T9 (the binding's evidence_set_hash, A435) and the policy it was decided under at T11. The adapter recomputes the binding of a Given answer from the other six values of the stored request and these two,
 // so an ACCEPT given for other evidence or another policy never resolves to this evaluation (INV-25). An adapter must refuse (return an error for) a Given answer when
@@ -56,6 +59,9 @@ type FreshBinding struct {
 	// NoPolicyConfirm is set when T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation of this intent (A1565). A capability that has a CONFIRM rule then needs none
 	// when that rule's condition is false. Unset (T11 did not run, or a CONFIRM won) the adapter answers from the capability's terms as before.
 	NoPolicyConfirm bool
+	// PolicyParams are T11's policy params, which T14 gives the Planner (A363): the adapter that asks the Planner for the plan hash gives it the same, so the two plans are the same plan (A1565).
+	// A pointer so a FreshBinding stays comparable; nil when T11 kept none.
+	PolicyParams *ParamSet
 }
 
 // RequestSpec says how to create the confirmation request T13 asks for. Requirement is the approver requirement of the contract: SELF, MAKER_CHECKER or ROLE:<role> (the role in

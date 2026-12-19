@@ -507,6 +507,20 @@ func TestT11AConfirmGoesOnToT13WhenThePortRecordsItAndAPermitAloneTellsT13NoRule
 	}
 }
 
+// A1565 (REQ-CAP-006, INV-25): T13 gives the adapter the policy params T11 kept, so the plan hash it asks the Planner for is built from the same inputs as T14's plan.
+func TestT13FreshBindingCarriesThePolicyParamsOfT11(t *testing.T) {
+	ev := newEv(t, &fake{pol: decided(policy.Permit, "")})
+	ev.policyParams = map[string]map[string]string{"cap.synth": {"subject": "declared"}}
+	fb := ev.freshBinding()
+	if fb.PolicyParams == nil || fb.PolicyParams.ByCapability["cap.synth"]["subject"] != "declared" {
+		t.Fatalf("PolicyParams %+v, want the params of T11", fb.PolicyParams)
+	}
+	ev.policyParams["cap.synth"]["subject"] = "changed"
+	if fb.PolicyParams.ByCapability["cap.synth"]["subject"] != "declared" {
+		t.Error("the binding shares the evaluation's params; want a copy")
+	}
+}
+
 func TestT11APermitGoesOn(t *testing.T) {
 	f := &fake{pol: decided(policy.Permit, "")}
 	_, trace := run(t, newEv(t, f), decide.T11Policy)

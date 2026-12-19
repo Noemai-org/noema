@@ -578,3 +578,16 @@ func TestStatusNoPolicyConfirmIsNotRequiredAndAGovernedApprovalStillIs(t *testin
 		t.Fatalf("a governed approval: %+v %v, want Pending MAKER_CHECKER", got, err)
 	}
 }
+
+// A1565 (REQ-CAP-006, INV-25): the plan hash is asked for with T11's policy params, as T14 asks for the plan, so a graph with a policy param plans and the two plans are the same plan.
+func TestStatusAsksThePlannerForTheHashWithThePolicyParamsT11Kept(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{})
+	f := cpFresh()
+	f.PolicyParams = &intake.ParamSet{ByCapability: map[string]map[string]string{"cap_1": {"subject": "declared"}}}
+	if _, err := w.path.Status(cpCtx(t), cpAdmitted(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pl.calls) != 1 || w.pl.calls[0].PolicyParams["cap_1"]["subject"] != "declared" {
+		t.Fatalf("planner calls %+v, want the policy params of T11", w.pl.calls)
+	}
+}
