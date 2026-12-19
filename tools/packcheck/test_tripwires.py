@@ -1,4 +1,4 @@
-"""packcheck against the pack's tripwire rules (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-14; AGENT-16; A828.5, A833).
+"""packcheck against the pack's tripwire rules (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-14; AGENT-16; A833, A1529).
 
 `limits/tripwires.json` is the Founder's data: every rule, signal, threshold, window and scope is a pack value and none is in code. The shipped pack carries no such file until the Founders supply values; the
 file is optional for the pack and, when present, must be exactly the schema. Every document in this test is SYNTHETIC and made up for the test. Tests prove: a good document passes; every wrong shape is refused

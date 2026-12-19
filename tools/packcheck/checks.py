@@ -1231,7 +1231,7 @@ TRIPWIRES_SCHEMA = ROOT / "packs/schemas/tripwires.v1.json"
 
 
 def check_tripwires(doc: dict) -> list[Problem]:
-    """EXE-13 (AGENT-16; A828.5, A833): the pack's tripwire rules are valid against their schema (closed signal list, tenant scope only for the chain-verification signal, distinct_principals on a capability rule, nothing unknown)
+    """EXE-13 (AGENT-16; A833, A1529): the pack's tripwire rules are valid against their schema (closed signal list, a capability scope and nothing wider, distinct_principals on a capability rule, nothing unknown)
     and no two rules share an id. The message names the member, never a value."""
     errs = sorted(validate.StrictValidator(validate.load_strict(TRIPWIRES_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
     out: list[Problem] = [("tripwires", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]

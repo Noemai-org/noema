@@ -9,7 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/tripwire"
 )
 
-// EXE-13 (N6; REQ-EXE-008, REQ-OPS-002; INV-03, INV-14, AGENT-16; A828.5, A833; SYNTHETIC): the rules are pack data. Every number and name in the documents below is made up for the test;
+// EXE-13 (N6; REQ-EXE-008, REQ-OPS-002; INV-03, INV-14, AGENT-16; A833, A1529; SYNTHETIC): the rules are pack data. Every number and name in the documents below is made up for the test;
 // no Founder value is in the repository's code, and the shipped pack carries no rule until the Founders supply values.
 
 func doc(rules string) string {

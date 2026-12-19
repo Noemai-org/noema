@@ -1,6 +1,6 @@
 package tripwire
 
-// The pack's tripwire rules (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-14, AGENT-16; A828.5, A833): the loader of the pack member `tripwires`. The member holds every rule, its signal, threshold, window and scope.
+// The pack's tripwire rules (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-14, AGENT-16; A833, A1529): the loader of the pack member `tripwires`. The member holds every rule, its signal, threshold, window and scope.
 // The package holds the closed list of signals the core can observe and no number: a rule that names another signal, a document that is not exactly the contract, and a document with no rule are refused.
 // There is no default. The shipped pack carries no rule until the Founders supply values (AGENT-16), so a composition that has no file to name does not start a tripwire.
 
@@ -114,18 +114,13 @@ func packRuleToRule(pr packRule) (Rule, error) {
 		return Rule{}, err
 	}
 	switch scope.Kind {
-	case brake.Tenant:
-		// A828.5: only a chain-verification failure may engage the whole tenant.
-		if pr.Signal != SignalChainVerificationFailure {
-			return Rule{}, errors.New("only the chain-verification signal may engage the whole tenant")
-		}
 	case brake.Capability:
 		// A833: a rule wider than one principal needs a number of distinct principals.
 		if pr.DistinctPrincipals < 1 {
 			return Rule{}, errors.New("a rule wider than one principal needs distinct_principals of one or more")
 		}
 	default:
-		return Rule{}, errors.New("a principal scope is not supported by a pack rule")
+		return Rule{}, errors.New("only a capability scope is supported by a pack rule")
 	}
 	if pr.DistinctPrincipals < 0 {
 		return Rule{}, errors.New("distinct_principals is negative")
