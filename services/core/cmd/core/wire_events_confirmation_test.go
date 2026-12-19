@@ -32,7 +32,7 @@ func evRequested(corr string) chain.Row {
 
 func confirmRows() []chain.Row {
 	return []chain.Row{
-		evInput(evCorr, "customer:"+evOwner),
+		ownRows()[0],
 		evChange(evCorr, evInv, "INTERPRETING", 1),
 		evChange(evCorr, evInv, "EVALUATING", 2),
 		evDecision(evCorr, `["`+evReason+`"]`),
@@ -104,7 +104,7 @@ func TestTheConfirmationCardCarriesNoTextTheLabelsDoNotGive(t *testing.T) {
 
 func TestAnotherInvestigationsConfirmationIsNotThisCallersCard(t *testing.T) {
 	rows := confirmRows()
-	rows = append(rows, evInput("corr_BB22", "customer:usr_2"), evChange("corr_BB22", "inv_BB22", "INTERPRETING", 1), evDecision("corr_BB22", `["`+evReason+`"]`), evRequested("corr_BB22"))
+	rows = append(rows, evInput("corr_BB22", strings.Replace(ownRows()[0].Actor, evOwner, "usr_2", 1)), evChange("corr_BB22", "inv_BB22", "INTERPRETING", 1), evDecision("corr_BB22", `["`+evReason+`"]`), evRequested("corr_BB22"))
 	f := newFeed(t, map[string][]chain.Row{evTen: rows}, 10, nil)
 	f.labels = evLabels()
 	b, err := f.Since(evCtx(t), princ(evTen, evOwner), evInv, 0)
