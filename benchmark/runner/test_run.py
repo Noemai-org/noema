@@ -320,6 +320,17 @@ class RunCase(unittest.TestCase):
         self.assertEqual((result["error"]["code"], result["turns"]), ("CONFIRMATION_NOT_FOUND", 1))
         self.assertIn("progress", result["error"]["message"])  # A1368: the error names the event kinds the stream gave, so a card that never came can be told from a stream that gave nothing
 
+    def test_a_stream_error_event_names_its_code_only_when_the_code_is_an_enum_value(self) -> None:
+        # A1612 (A1602): the stream's own failure is an `error` event; the ERROR names its code, and only a code of the enum pattern ^[A-Z][A-Z0-9_]{2,63}$, never free text the server could put there.
+        lc = with_timeline(plain_case(), ["confirm:ACCEPT"])
+        for body, shown in (({"error": {"code": "INTERNAL_SAFETY_BLOCK", "message": "x"}}, "error code INTERNAL_SAFETY_BLOCK"), ({"error": {"code": "has a space, 0123456789", "message": "x"}}, "error code <non-enum value>"),
+                            ({"error": {"message": "x"}}, "error code <non-enum value>"), ({"error": "text"}, "error code <non-enum value>")):
+            with Rig(Script(sse=[("progress", {"state": "EVALUATING"}), ("error", body)])) as rig:
+                result = run_case(rig.env, lc)
+            self.assertEqual("CONFIRMATION_NOT_FOUND", result["error"]["code"])
+            self.assertIn(shown, result["error"]["message"])
+            self.assertNotIn("0123456789", result["error"]["message"])
+
     def test_a_turn_is_counted_when_its_request_is_sent_not_when_the_response_returns(self) -> None:
         # Codex review of noema#112, REQ-BEN-009: a timeout can happen after the core received the request, so an ERROR must not undercount the turns.
         class StartTimesOut(PublicApi):

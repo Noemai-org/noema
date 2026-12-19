@@ -250,6 +250,21 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
 _CONFIRMATION_READS, _CONFIRMATION_REREAD_S, _CONFIRMATION_REREAD_TIMEOUT_S = 3, 2.0, 20.0
 
 
+_ENUM_CODE = re.compile(r"[A-Z][A-Z0-9_]{2,63}")
+
+
+def _error_event_code(seen: list[tuple[str, Any]]) -> str:
+    """A1612 (A1602): what the stream's `error` event says, as `; error code X`: only a code that matches the enum pattern ^[A-Z][A-Z0-9_]{2,63}$, else `<non-enum value>`, so a text the server put there never
+    reaches the result. Nothing when the stream had no error event."""
+    for name, data in seen:
+        if name != "error":
+            continue
+        body = data.get("error") if isinstance(data, dict) else None
+        code = body.get("code") if isinstance(body, dict) else None
+        return f"; error code {code if isinstance(code, str) and _ENUM_CODE.fullmatch(code) else '<non-enum value>'}"
+    return ""
+
+
 def _confirmation_found(env: RunEnv, token: str, conv: Any, tail: str) -> str:
     """The confirmation request the requester's own conversation shows. A stream with no card is an ERROR that names the event kinds it did give (A1368), so a card that never came is told from a stream that gave nothing."""
     seen = env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s)
@@ -262,7 +277,7 @@ def _confirmation_found(env: RunEnv, token: str, conv: Any, tail: str) -> str:
         found = env.api.confirmation_id(seen)
     if found is None:
         kinds = ",".join(sorted({name for name, _ in seen})) or "none"
-        raise CaseError("CONFIRMATION_NOT_FOUND", f"the investigation never asked for a confirmation{tail} (event kinds on the stream: {kinds})")
+        raise CaseError("CONFIRMATION_NOT_FOUND", f"the investigation never asked for a confirmation{tail} (event kinds on the stream: {kinds}{_error_event_code(seen)})")
     return found
 
 

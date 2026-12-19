@@ -53,6 +53,9 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if err != nil {
 		return c, nil, closeAll, err
 	}
+	if handler != nil {
+		handler.SetLogger(logger) // A1612: a failed stream is named by its class in the core's log
+	}
 	c.Events = handler
 	s.Gaps = append(s.Gaps, gaps...)
 
