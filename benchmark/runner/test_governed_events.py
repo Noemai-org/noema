@@ -28,6 +28,9 @@ class World:
     def fills(self) -> int:
         return 2
 
+    def answers_own_confirmation(self, case: Json) -> bool:
+        return False
+
     def for_tenant(self, tenant: str) -> "World":
         self.tenants.append(tenant)
         return self
@@ -108,6 +111,39 @@ class Approval(unittest.TestCase):
             self.assertEqual("CONFIRMATION_NOT_FOUND", run_case(r.env, lc)["error"]["code"])
         finally:
             r.__exit__(None, None, None)
+
+
+class OwnConfirmWorld(World):
+    """A world whose case's confirmation is the requester's own (A1572: the pack asks the requester to confirm, with no packet and no second identity)."""
+
+    customer: Any = object()
+
+    def answers_own_confirmation(self, case: Json) -> bool:
+        return True
+
+
+class OwnConfirmation(unittest.TestCase):
+    """GW1 case 8 (A1572, A1573): a SELF confirmation is answered by the requester from the requester's own conversation; no packet is read and no approver session is made."""
+
+    def test_the_requester_answers_its_own_confirmation_without_a_packet_or_an_approver(self) -> None:
+        lc = with_timeline(plain_case(), ["governed_state:approval.GIVEN"], at="+00:00:00")
+        r = rig(CONFIRMING, approver=None)
+        r.env.governed = OwnConfirmWorld()
+        try:
+            result = run_case(r.env, lc)
+            self.assertEqual("COMPLETED", result["status"], result.get("error"))
+            paths = [(m, p) for m, p, _, _ in r.noema.requests]
+            self.assertNotIn(("GET", "/v1/confirmations/cnf_0001/packet"), paths)
+            self.assertEqual(1, paths.count(("POST", "/v1/confirmations/cnf_0001")))
+            self.assertEqual({lc.case["principal"]["principal_id"]}, {who for who, _ in r.sessions.asked})
+            answer = next(b for m, p, _, b in r.noema.requests if (m, p) == ("POST", "/v1/confirmations/cnf_0001"))
+            self.assertEqual("ACCEPT", (answer or {})["response"])
+        finally:
+            r.__exit__(None, None, None)
+
+    def test_the_driven_set_needs_no_approver_for_an_own_confirmation(self) -> None:
+        self.assertTrue(driven("governed_state:approval.GIVEN", governed=True, own_confirmation=True))
+        self.assertFalse(driven("governed_state:approval.GIVEN", governed=True))
 
 
 class SwapWorld(World):
