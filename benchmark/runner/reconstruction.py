@@ -53,6 +53,16 @@ def disposition_of(decisions: list[Json]) -> str:
     return own[-1]["facts"]["decision_outcome"]  # type: ignore[no-any-return]
 
 
+_REASON_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,60}$")
+
+
+def _rejection_note(request_items: list[Json]) -> str:
+    """A1594: the gate's reason codes of a refused turn (the REQUEST item of INTENT_REJECTED_AT_GATE carries `reason_codes`, services/core/record/reconstruct/project.go). They are a fixed enum:
+    the contract admits no other value, and only UPPER_SNAKE names are printed here all the same. Nothing else of the item is read."""
+    codes = [c for item in request_items for c in item["facts"].get("reason_codes", []) if isinstance(c, str) and _REASON_NAME.match(c)]
+    return "; INTENT_REJECTED_AT_GATE reason codes: " + ", ".join(dict.fromkeys(codes)) if codes else ""
+
+
 def parse(body: Any) -> Parsed:
     if not isinstance(body, dict):
         raise ReconstructionError("the reconstruction is not an object")
@@ -68,7 +78,7 @@ def parse(body: Any) -> Parsed:
 
     asked = "CLARIFICATION_REQUESTED" in types or any(i["facts"].get("clarification_asked") is True for i in section["AMBIGUITY"])
     if not section["DECISION"] and not asked:
-        raise ReconstructionError("the reconstruction has no decision and no clarification (record event types: " + ", ".join(types) + ")")  # event type names only, a fixed vocabulary
+        raise ReconstructionError("the reconstruction has no decision and no clarification (record event types: " + ", ".join(types) + ")" + _rejection_note(section["REQUEST"]))  # fixed vocabularies only
     resolved = section["RESOLUTION"][-1]["facts"].get("resolved_target") if section["RESOLUTION"] else None
 
     payload_of = {p["record_event_id"]: p["payload"] for p in body.get("payloads", []) if isinstance(p, dict)}  # reconstruction.v4 (A1110): the contract-defined payload of each event that has one
