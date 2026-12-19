@@ -108,3 +108,51 @@ A static guard refused my first settlement (it named the transport classes; only
 
 ## Still stopped (decisions in the 17:39 section)
 Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` wiring) needs the `CIRCUIT_STATE_CHANGED` payload, because the Set requires a recorder and nothing may record an event with no named payload (AGENT-15). Part 5 (EC-E08 end to end) follows 4 and 6.
+
+# Session 2026-12-19 10:25 WAT · CAP-01 · parts 4 and 5a after rulings A1548 (Voice Engineer)
+
+## Rulings applied (A1548)
+- **Read breaker scope:** one circuit per (tenant, read capability), the same shape as the write side.
+- **Read timeout:** `NOEMA_READ_TIMEOUT_MS` is unchanged (AGENT-16), and the circuit counts timeouts.
+- **State:**
+  - The breaker's state is held in memory; Postgres stays the only authority (INV-30).
+  - **After a restart, every circuit starts as the write side's does today: CLOSED, with an empty window.**
+  - Every change the circuit made before the restart is on the Record, once part 5b is wired.
+- **Contract:** the CIRCUIT_STATE_CHANGED payload is noema#1568 (record-event 4.6). It is merged into this branch with no rebase, so this PR waits for #1568.
+
+## What is built (red first, each red its own commit)
+| part | red | green | tests |
+|---|---|---|---|
+| 4: the read circuit (`evidence/layer/circuit.go`, `classify.go` `HealthOf`, `evidence/portread/circuit.go`, the reader's three reads) | `91f245eb1` ([tests (2)](https://github.com/Noemai-org/noema/actions/runs/50468536303/job/155724724916): the six new tests fail) | `86742fdad` | `layer/circuit_test.go`, `portread/circuit_test.go` |
+| 5a: each change reports its 4.6 reason and window (`execution/breaker/change.go`, `move` in `breaker.go`) | `33f3de7df` | the next commit | `breaker/change_test.go` |
+
+**Part 4, in short:**
+- Each of the reader's three reads asks the circuit of its source's `ReadCapability` for the session's tenant.
+- A refusal makes no call. That covers an open circuit, a probe in flight, and no circuit at all (fail closed). The result is `layer.ErrCircuitOpen`, which is CIRCUIT_OPEN: UNAVAILABLE evidence with no bytes.
+- `layer.HealthOf`, next to `ClassifyError`, settles each read that was made:
+
+  | The read | Counts as |
+  |---|---|
+  | an answer | healthy |
+  | an answer that says unavailable | a failure |
+  | a timeout, a 5xx, a 429, an unreadable answer, an unforeseen error | a failure |
+  | not found, a refused credential | healthy |
+  | our own invalid request, or a read never made | not counted |
+
+- The evidence side defines its own port, so it never imports execution.
+
+## Adversarial QA
+| mutant | result |
+|---|---|
+| part 4: a refused read classed MALFORMED; a timeout counted healthy; an unavailable answer healthy; an invalid request counted; refusals ignored (fail open); another tenant's circuit asked; the second read never settled; a source with no read capability accepted | caught (8 of 8) |
+| part 4: settling twice allowed | equivalent (no path settles twice) |
+| part 5a: the counts swapped; the wrong undo reason; the wrong probe count; the Set ignores its reporter | caught (4 of 4) |
+
+## Not done
+- **Part 5b, the `cmd/core` wiring.** It builds two Sets from the pack's descriptors and the limits file: the write circuits for the controller, and the read circuits for `portread` with each source's read capability. Their recorder appends CIRCUIT_STATE_CHANGED at minor 4.6 (`contracts.EventMinor`) with the Change as its payload.
+- **Part 6, EC-E08 end to end.** Mock-case FaultPlans open a circuit; the evidence is UNAVAILABLE; Trust decides UNKNOWN or ESCALATE; there are no dispatches.
+- The case-list reads (`ReadCases`) and the version read are not gated yet.
+
+## Pre-work for the next agent
+- **Exact next step:** part 5b red. A `cmd/core` test that composes the circuits and checks that one opened circuit appends one CIRCUIT_STATE_CHANGED whose payload validates as `CircuitStateChangedPayload`.
+- **Do not touch:** the limits file's values, the descriptors' limits, and `NOEMA_READ_TIMEOUT_MS`.
