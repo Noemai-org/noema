@@ -97,6 +97,17 @@ class Parse(unittest.TestCase):
         self.assertIn("INTENT_REJECTED_AT_GATE", message)
         self.assertIn("reason codes: PROVIDER_UNAVAILABLE, SCHEMA_INVALID", message)
 
+    def test_a_contract_error_never_echoes_a_free_text_value(self) -> None:  # A1602, AGENT-13: the job log is public; a value that is not an enum name is not printed
+        with self.assertRaises(ReconstructionError) as caught:
+            parse(self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", "free text with a number 12345"]))
+        message = str(caught.exception)
+        self.assertIn("the reconstruction breaks its contract", message)
+        self.assertIn("reason_codes", message)  # the location stays
+        self.assertIn("PROVIDER_UNAVAILABLE", message)  # an enum-shaped value may be printed
+        self.assertIn("<non-enum value>", message)
+        for leaked in ("free text", "12345"):
+            self.assertNotIn(leaked, message)
+
     def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
         with self.assertRaises(ReconstructionError) as caught:
             parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
