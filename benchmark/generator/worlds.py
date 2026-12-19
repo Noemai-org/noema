@@ -79,7 +79,7 @@ def pack_limit_amount(offset: int, voice: bool) -> tuple[str, int, str]:
         raise ValueError("the pack's confirm limit is not a whole amount of NGN minor units")
     minor = limit["amount_minor"] + offset
     naira, kobo = divmod(minor, 100)
-    written = f"N{naira:,}" + (f".{kobo:02d}" if kobo else "")
+    written = f"N{naira:,}" + (f" and {kobo} kobo" if kobo else "")  # A1540: in words, so `N1,000,000.01` never makes a run of five digits for the redactor
     spoken = f"{naira:,} naira" + (f" and {kobo} kobo" if kobo else "")
     return written, minor, spoken
 

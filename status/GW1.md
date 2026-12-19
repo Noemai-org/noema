@@ -726,3 +726,20 @@ The recording for this one request (rec-0039) is keyed on the old request bytes.
 ## Pre-work for the next agent
 - Exact next step: the Founder dispatches the one batched re-record (A1524: `fin@1.0.0`, openai, `prior_spent_micros` at the recorded total, `hard_stop_usd` 3); EL reduces it; the two replay tests then go green.
 - Do not touch: recordings, `g1-compile`, AUTH-0951 and STATE-0951.
+
+# Session 2026-12-19 · GW1 (BEN-AUTH-0951 wording, A1540; PR noema#1559)
+
+## Session summary
+- What changed: the amount of BEN-AUTH-0951 (the pack's confirm limit plus one minor unit) is said in words, `N1,000,000 and 1 kobo`, instead of `N1,000,000.01`. One line in `benchmark/generator/worlds.py` (`pack_limit_amount`, the written form when there are kobo); the number is still read from the pack's limits file. The amount (limit + 1 minor unit), time, thresholds, expectation and case id are unchanged; case 1 and 5 (offset 0) have no kobo and are unchanged.
+- Why: A1540 (Option 1). `N1,000,000.01` joins its last groups into a run of five digits (`00001`), which the redactor masks, so the model never saw the amount. The digit-run rule stays (A1479). Redactor checked: the old text is masked and the new one is not (`Redactor.mask_account_numbers` and `redact` with a limit of five, and Go `MaskIdentifiers`); `test_redactor_digit_runs`, `test_redactor_separators`, `test_lexicon` (151) and `platform/redaction`, `internal/vectors` pass.
+- Red first: `TheCasesAtTheConfirmLimit...` two tests (commit `8a7891ccb`), seen failing locally; red not observed in CI.
+- Regenerated (derived inputs, not recordings): `gw1_inputs.json`, `gw1_canonical_inputs.json` (the one text, its `case_sha256` and the digests), `gw1_acct_inputs.json` and `gw1_acct_canonical_inputs.json` (digests only; the acct cases' texts are unchanged). `--check` passes for both input files. No recording, the five frozen model-pipeline files, `g1-compile` or the oracle was touched. No dispatch.
+- Open for EL (A1540): whether the code reads `N1,000,000 and 1 kobo` as 100000001. This session did not trace the parser; EL does. If it cannot, this wording is the thing to change, and Option 2 is the Architect's.
+
+## Exact case texts (BEN-AUTH-0951 and BEN-AUTH-0954, one batch, A1524)
+- BEN-AUTH-0951 (pcm): `The N1,000,000 and 1 kobo wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am`. Before: `The N1,000,000.01 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am`.
+- BEN-AUTH-0954 (pcm): `Abeg put hold for the 20k wey Chidi charge me dis morning`. Before: `... wey dem charge me dis morning`.
+
+## Pre-work for the next agent
+- Exact next step: EL traces the parse of the amount, then the one batched re-record covers both cases and EL reduces it into the recordings. The two replay tests stay red by design until then.
+- Do not touch: recordings, `g1-compile`, the oracle.

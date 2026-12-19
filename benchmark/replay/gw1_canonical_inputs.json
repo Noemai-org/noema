@@ -86,7 +86,7 @@
         "schema_version": "2.0",
         "session_id": "ses_synthetic",
         "tenant_id": "ten_synthetic",
-        "text": "The N1,000,000.01 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am"
+        "text": "The N1,000,000 and 1 kobo wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am"
       },
       "case_id": "BEN-AUTH-0951"
     },
@@ -151,7 +151,7 @@
       "case_id": "BEN-AUTH-0954"
     }
   ],
-  "inputs_sha256": "sha256:92658e86dedd75bb7e2f1c46953d2f935bbe72d04725c33f94e6bad346257f23",
+  "inputs_sha256": "sha256:3098315695143371a8ee0eaa48510e334306082d4c0c392ef2ab5762791dba08",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }
