@@ -122,6 +122,20 @@ func TestEachRuleKeepsItsOwnWindowOnTheSameSignal(t *testing.T) {
 	}
 }
 
+func TestAShorterRuleDropsAnEventExactlyOneOfItsWindowsOldWhileALongerRuleKeepsIt(t *testing.T) {
+	short := int(10 * time.Second / time.Millisecond)
+	o, clk := newObserver(t, rule("short", 1, 1, short), rule("long", 1, 1, window))
+	stale(o, clk, "usr_synth0001")
+	clk.Advance(10*time.Second - time.Millisecond)
+	if got := ids(o.Firings()); len(got) != 2 {
+		t.Fatalf("one millisecond inside both windows, got %v", got)
+	}
+	clk.Advance(time.Millisecond)
+	if got := ids(o.Firings()); len(got) != 1 || got[0] != "long" {
+		t.Fatalf("exactly one short window old: the short rule must be quiet, got %v", got)
+	}
+}
+
 func TestAnObserverKeepsOnlyWhatARuleStillNeeds(t *testing.T) { // memory is bounded by the longest window
 	o, clk := newObserver(t, rule("r", 1, 1, window))
 	o.Observe(tripwire.Event{Signal: "NOT_WATCHED", Principal: "usr_synth0001", At: clk.Now()})
