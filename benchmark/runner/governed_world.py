@@ -247,6 +247,13 @@ class GovernedWorld:
                 raise GovernedError("GOVERNED_HOLD_NOT_ENGAGED", "no apply ran into the hold on the case's subject, so there is nothing to swap against")
             time.sleep(HOLD_POLL_S)
 
+    def answers_own_confirmation(self, case: Json) -> bool:
+        """A1572, A1573: a case of the customer target (its facts are the acct cases') is confirmed by the requester itself, on the confirmation the requester's own conversation shows: the pack asks for
+        a SELF confirmation, which has no packet and no second identity. Read from the case's own facts, never from the core."""
+        if self.customer is None:
+            return False
+        return any(e["event"].partition(":")[0] == KIND and contact_fact(e["event"].partition(":")[2]) for e in case["events_timeline"])
+
     def hold_apply(self, case: Json) -> None:
         """Keeps the next apply on the case's subject in flight, so the outside writer lands after the core has approved and dispatched and before the target decides (the revalidation read is already behind)."""
         if self.customer is None:

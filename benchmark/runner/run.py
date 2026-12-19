@@ -249,6 +249,9 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
     found = env.api.confirmation_id(env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s))
     if found is None:
         raise CaseError("CONFIRMATION_NOT_FOUND", "the investigation never asked for a confirmation, so there is nothing to approve")
+    if env.governed is not None and env.governed.answers_own_confirmation(case):  # A1572: a SELF confirmation, answered by the requester on its own conversation's card; no packet, no second identity
+        env.api.confirm(token, found, _request_id(env, case, "own-confirm"), "ACCEPT")
+        return
     try:
         who = governed_events.approver_for(case["principal"]["principal_id"], env.approver)
     except ValueError as error:
@@ -272,7 +275,7 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None, own_confirmation=env.governed is not None and env.governed.answers_own_confirmation(case))]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)

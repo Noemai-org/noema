@@ -135,7 +135,7 @@ class OwnConfirmation(unittest.TestCase):
             paths = [(m, p) for m, p, _, _ in r.noema.requests]
             self.assertNotIn(("GET", "/v1/confirmations/cnf_0001/packet"), paths)
             self.assertEqual(1, paths.count(("POST", "/v1/confirmations/cnf_0001")))
-            self.assertEqual({lc.case["principal"]["principal_id"]}, {who for who, _ in r.sessions.asked})
+            self.assertEqual([], [who for who, roles in r.sessions.asked if "approver" in roles])
             answer = next(b for m, p, _, b in r.noema.requests if (m, p) == ("POST", "/v1/confirmations/cnf_0001"))
             self.assertEqual("ACCEPT", (answer or {})["response"])
         finally:
