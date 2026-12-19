@@ -59,3 +59,8 @@ func BodyOf(err error) (rawHash string, noBytes bool) {
 	}
 	return "", true
 }
+
+// HealthOf says what one read's result says about the source, for the circuit of its read capability (CAP-01, A1548). It is decided here, with ClassifyError, and nowhere else.
+func HealthOf(err error, unavailable bool) Health {
+	return HealthNotCounted
+}
