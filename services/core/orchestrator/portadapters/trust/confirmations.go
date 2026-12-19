@@ -91,6 +91,9 @@ func validRequirement(r string) bool {
 	return false
 }
 
+// ServesPolicyConfirm says the path records a policy CONFIRM at T13 and creates its request (A1565), so T11 lets the evaluation go on instead of returning the CONFIRM unrecorded.
+func (ConfirmationPath) ServesPolicyConfirm() bool { return true }
+
 // Status answers T13 and writes nothing: no request, no resolution row, no event. A Pending answer with a NewRequest tells the Recorder to persist a request; a Given answer
 // tells whoever spends the confirmation to insert the immutable resolution row (trust/recorder.RecordConfirmation). Tenant, principal and intent are the admitted intent's
 // (INV-12). Given only for confirm.Proceed against the binding rebuilt from the stored request's six values and f (INV-25); every doubt is Pending, Declined or an error.
@@ -117,6 +120,9 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		if !terms.Required {
 			return intake.Confirmation{}, fmt.Errorf("%w: the pack gives no terms for a governed approval", ErrBadAnswer)
 		}
+	}
+	if terms.Required && f.NoPolicyConfirm && !f.ConfirmRequired { // A1565: T11 found no CONFIRM rule that applies to this intent, so the capability's terms are not asked for
+		terms.Required = false
 	}
 	if !terms.Required {
 		return intake.Confirmation{Status: intake.ConfirmationNotRequired}, nil

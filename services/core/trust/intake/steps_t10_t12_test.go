@@ -494,7 +494,7 @@ func TestT11AConfirmGoesOnToT13WhenThePortRecordsItAndAPermitAloneTellsT13NoRule
 		pol      PolicyEvaluation
 		noPolicy bool
 	}{
-		{"CONFIRM", decided(policy.Confirm, "fin.reason.needs_approver"), false},
+		{"CONFIRM", decided(policy.Confirm, tPackCode), false},
 		{"PERMIT", decided(policy.Permit, ""), true},
 	} {
 		ev := newEv(t, &fake{pol: c.pol})

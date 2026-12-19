@@ -43,6 +43,7 @@ type lateState struct {
 	recorded             RecordResult       // T13 (a CONFIRM) and T15 (an ALLOW): what the Recorder wrote
 	reservation          *RecordReservation // T11: the room the governed write step takes in the exposure meter
 	reservationStep      int
+	noPolicyConfirm      bool // T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation (A1565)
 	confirmRequired      bool // the governed gate found the write step above the approval threshold (A1337)
 	governedEscalate     bool // the governed gate ended T11 in ESCALATE (A1405): the result says so, and no escalation workflow follows
 }
@@ -238,7 +239,7 @@ func (e *evaluation) newRequest(ctx context.Context, spec RequestSpec) (NewConfi
 // version is the composite of EVERY policy version that took part in T11 (decide.CompositePolicyVersion, A341, A367): "sha256:" and a hash, whether one policy took part or several. It
 // is empty when none did, or when one cannot be bound; empty values are passed on as empty and T13 refuses a Given answer for them.
 func (e *evaluation) freshBinding() FreshBinding {
-	b := FreshBinding{ConfirmationBindingEvidenceHash: e.confirmationBindingEvidenceHash, OriginalMagnitude: clonePlanMagnitude(e.original), SealedFacts: factSetOf(e.sealedFacts), ConfirmRequired: e.late.confirmRequired}
+	b := FreshBinding{ConfirmationBindingEvidenceHash: e.confirmationBindingEvidenceHash, OriginalMagnitude: clonePlanMagnitude(e.original), SealedFacts: factSetOf(e.sealedFacts), ConfirmRequired: e.late.confirmRequired, NoPolicyConfirm: e.late.noPolicyConfirm}
 	if composite, err := decide.CompositePolicyVersion(e.policyVersions); err == nil {
 		b.PolicyVersion = composite
 	}
