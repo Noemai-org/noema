@@ -167,6 +167,8 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
   | 5b: the service wiring and the recorder | `fa74cbb91` ([tests (2)](https://github.com/Noemai-org/noema/actions/runs/50482296213/job/155767430033): the six new tests fail) | `eb74aa00a` |
   | 6: EC-E08 end to end | `564183aa4` | `eb74aa00a` (one green for both) |
 
+  After the green, the record writer guard `TestEveryWriterPutsTheVersionOfTheTable` refused a SchemaVersion read at run time ([tests (1)](https://github.com/Noemai-org/noema/actions/runs/50484701305/job/155774181670)). `b89a794b5` makes the minor a constant, which the guard holds to the table. No behaviour changed. At the final head `b89a794b5` every check is green except `pr-base-guard`, which is red while the PR is stacked.
+
 - Why: A1580 (build 5b and 6 now, stacked on #1568's branch; faults from mock-case FaultPlans only). A1578 accepts the payload without `tenant_id`.
 - What is built:
   - `cmd/core/compose_circuits.go`:
