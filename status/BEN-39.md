@@ -42,3 +42,28 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - `COMPLETED` added to `progress`;
   - `SESSION` accepted as a requirement.
 - **Not done here.** Key-id uniqueness and the rule that a delegation names a key in the same file cannot be said in JSON Schema. The loader checks both (P2).
+
+## P1c: intent-object.v5 (Tier 1; stacked on P1b; branch `claude/ben-39-p1c-intent`)
+
+- **Built.** `contracts/schemas/intent-object.v5.json` is v4 plus two things:
+  - a `proposal` channel, which is MODE_2 only; MODE_2 has no other channel;
+  - `principal.agent_id` and `principal.agent_verification.facts`.
+
+  It also states these rules:
+  - an AGENT principal carries every identity field;
+  - a MODE_2 source needs an AGENT principal;
+  - no other kind carries an agent member;
+  - `SESSION` needs all nine facts.
+
+  It references current versions only (common.v3, enums.v4, intent-slot.v3). Its signature label is `noema/intent-object/v5`. Also built: fixtures, INVENTORY, README, the `not_legacy` excuse for v4 (still the Mode 1 intent), and regenerated models.
+- **Tests.** `tools/contracts/test_ben39_p1c.py` (9 tests).
+- **Hand mutants, each killed:**
+  - the source rule removed;
+  - only `agent_id` required for AGENT;
+  - the nine-fact rule removed;
+  - the MODE_2 to AGENT rule removed;
+  - an agent id allowed on a human principal;
+  - repeated facts allowed.
+- **Not done here.**
+  - The gate's admission of v5, the deterministic builder and the v5 signer are P5.
+  - `make codegen` writes the Go type. No code reads it yet.

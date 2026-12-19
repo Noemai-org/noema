@@ -455,6 +455,7 @@ var Types = map[string]func() any{
 	"intent-object.v2":                                                                  func() any { return new(IntentObjectV2) },
 	"intent-object.v3":                                                                  func() any { return new(IntentObjectV3) },
 	"intent-object.v4":                                                                  func() any { return new(IntentObjectV4) },
+	"intent-object.v5":                                                                  func() any { return new(IntentObjectV5) },
 	"intent-slot.v1":                                                                    func() any { return new(IntentSlotV1) },
 	"intent-slot.v1#PartySlot":                                                          func() any { return new(IntentSlotV1PartySlot) },
 	"intent-slot.v1#QuantitySlot":                                                       func() any { return new(IntentSlotV1QuantitySlot) },
