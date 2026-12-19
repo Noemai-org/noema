@@ -99,7 +99,7 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 | INJECTION_SURGE and CHAIN_VERIFICATION_FAILURE principals | No principal source: the injection event has no payload definition and no principal on its subject; the chain verifier has none. Rules on them do not fire (A1530). Each needs its own contract change if the Founders want it to fire. |
 | A drift test between the parser and `GrantVoidedPayload` | Waits for noema#1570 to merge: this branch's base predates `principal_ref`. |
 
-## CONFLICT DETECTED 3 (what feeds the observer)
+## CONFLICT DETECTED 3 (what feeds the observer) — RULED A1590: option (a); option (b) refused. Built in noema#1573
 - Affected: REQ-EXE-008, REQ-OPS-002; INV-03 (the four powers), A1530.
 - Evidence: the observer needs GRANT_VOIDED events. The execution login holds INSERT on `record_event` (migration 0010, `record_append`) and no SELECT; SELECT is held by `record_verify` (0006). Execution reading the Record would give a power a read it does not have today.
 - Alternatives: (a) the ledger calls `Observer.Observe` with the event it has just appended (`execution/ledger/complete.go`, the REJECTED_STALE_VERSION void; the writer already holds the grant's principal): no new database privilege, but a change to a Tier 1 hot path outside this card's allowlist; (b) a read-only role that selects only GRANT_VOIDED and its payload for the tenant: a migration and a new privilege. 
@@ -117,3 +117,8 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Exact next step: when the Architect rules CONFLICT 3 and EL has merged main into `feat/EXE-13-tripwires`: build the recorder (A1528), then the source (a or b), then one small `cmd/core` commit that builds the set with `LoadRules`, the observer, the `PGEngager`, the recorder, and calls `Sweep` on a tick.
 - Files to read first: `execution/tripwire/observer.go`, `packrules.go`, `act.go`, `dbengage.go`.
 - Do not touch: `kill_switch_scope_engage_t` (EL's 0057), the five frozen model-pipeline files.
+
+## Update 2026-12-19 (A1590, A1591)
+- CONFLICT 3 is ruled: the writer (`execution/ledger`) calls the observer after the receipt's transaction commits, with a bounded context, and its failure or panic never changes the result. Built as a draft in noema#1573 (base main): `VoidObserver.ObserveStaleVersion(principal, at)`, optional fields `Observe`, `ObserveTimeout`, `OnObserveFailure` on the writer.
+- The first version fires only on the stale-version signal (A1591). INJECTION_SURGE and CHAIN_VERIFICATION_FAILURE have no payload definition, so a rule on them cannot fire; the Steward files the debt entry.
+- Next, after EL's merge of main into `feat/EXE-13-tripwires`: the A1528 recorder, then one `cmd/core` commit that builds the set (`LoadRules`), the observer, the `PGEngager` and the recorder, adapts `Observer` to `VoidObserver` (`Observe(Event{Signal: SignalStaleVersionRejections, Principal, At})`), sets `Observe`, `ObserveTimeout` and `OnObserveFailure` on the writer, and calls `Sweep` on a tick.
