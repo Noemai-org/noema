@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -82,7 +84,16 @@ func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, dec
 	if !ok {
 		return explanation.Explanation{}, errNoExplainerLogin
 	}
-	return ex.Explain(ctx, s, decisionID)
+	out, err := ex.Explain(ctx, s, decisionID)
+	logBlocked(out)
+	return out, err
+}
+
+// logBlocked leaves the rule codes of a blocked explanation in the log: fixed upper-case words (the Record's own `rules`), never the text (A1310, AGENT-13).
+func logBlocked(ex explanation.Explanation) {
+	if ex.Blocked {
+		slog.Info("explanation blocked", "rules", strings.Join(ex.Rules, ","))
+	}
 }
 
 func gapOf(name string) string { return "explainer: " + name + " missing" }
