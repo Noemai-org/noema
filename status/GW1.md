@@ -442,6 +442,13 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 | N5 | Drivers for cases 7, 8, 9 in `benchmark/runner`, the swap (hold, outside write, release), per-pack recordings (A1362) and the click values. | Behind N1 to N3: a driver cannot be seen to work without a core that handles the case. | As the task. | - |
 | N6 | Local DB tests cannot run (`pgsodium`); the routed Recorder facts and `poolIntentNodes` are untested against Postgres. | Environment. | CI is authoritative; first CI run of this branch must read `core` and `tests (n)`. | - |
 
+
+(164) A1572 limitation wording, for the gate record (the Steward writes it there, A1577): "second-identity approval of a non-monetary write is not built or claimed; cooling-off and step-up are not claimed either." The acct rule `approver_requirement` is SELF (`packs/acct_v1.json`): the request carries no packet and no second identity; the requester answers its own confirmation, and the outside writer's swap after it is caught by INV-17 revalidation (BEN-AUTH-0953). The second-identity approver driver stays built and unused for acct. Debt entry: owner EL, for the Steward (A1577).
+
+(165) A1573 built (red 256f520c3, green 0ed50b8af): the events feed emits the `confirmation` event from each CONFIRMATION_REQUESTED row of the investigation's correlation, in chain order with the progress events. Text only from the pack's packet labels (the capability's label as `action`, the first labelled reason code of the decision that asked as `evidence_summary`), the request's own target masked by the platform redactor, the request's own expiry and policy version; no card at all when the pack gives no label (never invented, never from model output). The runner reads the id from `card.confirmation_request_id` and answers a SELF confirmation as the requester (red da70f0a69 pushed alone, green b90515a58). Not yet observed on the stack: run 44 is the first.
+
+(166) A1576: `tools.ci.test_stack_check_services` added to the `safeguards.yml` unittest step (one line, Founder-approved by A1576); SR reads it; IL drops that test from its own wiring PR.
+
 ## Pre-work for the next agent
 - Exact next step: N4 decision (EL), then N1 (per-pack read source) and N2 (per-pack write path), then N3, then N5.
 - Files to read first: `cmd/core/compose_packroute_inputs.go`, `compose_packroute_decisions.go`, `compose_trust_wiring.go` (where they are installed), `compose.go` around the write path (`completeGovernedSeams`, `completeVerifierSeam`), `compose_evidence_adapter.go`.
