@@ -67,14 +67,28 @@ func TestAKeyTwoPacksHoldIsRefusedAtLoad(t *testing.T) {
 	}
 }
 
-func TestALocaleWithNoForbiddenListFailsClosedAndAPackWithTemplatesNeedsItsMaskingLimit(t *testing.T) {
+func TestALocaleWithNoForbiddenListFailsClosed(t *testing.T) {
 	noList := packWithTemplates("one@1", setsHashOne, `{"one.out/CLASS": "Text one."}`, "", true)
 	if _, _, err := templatesFromSets(map[string]packset.Set{"ten_a": setOf(t, noList)}); err == nil {
 		t.Fatal("a locale with no forbidden list was served")
 	}
-	noLimit := packWithTemplates("one@1", setsHashOne, `{"one.out/CLASS": "Text one."}`, setsForbiddenOne, false)
-	if _, _, err := templatesFromSets(map[string]packset.Set{"ten_a": setOf(t, noLimit)}); err == nil {
-		t.Fatal("a pack with templates and no masking limit was served")
+}
+
+// A1561 (REQ-EXP-001, INV-14): the masking limit is one value for the whole loaded set. A pack with templates and no limits file is served when another loaded pack holds the one limit; the set with none is refused, as is a set whose
+// packs hold two that differ. No default is supplied.
+func TestTheMaskingLimitIsOneFileAcrossTheLoadedSet(t *testing.T) {
+	templatesOnly := packWithTemplates("one@1", setsHashOne, `{"one.out/CLASS": "Text one."}`, setsForbiddenOne, false)
+	holder := packWithTemplates("two@1", setsHashTwo, `{"two.out/CLASS": "Text two."}`, setsForbiddenTwo, true)
+	if _, _, err := templatesFromSets(map[string]packset.Set{"ten_a": setOf(t, templatesOnly, holder)}); err != nil {
+		t.Fatalf("a pack with templates and no limits file was refused though the set holds one limit: %v", err)
+	}
+	if _, _, err := templatesFromSets(map[string]packset.Set{"ten_a": setOf(t, templatesOnly)}); err == nil {
+		t.Fatal("a set with no masking limit anywhere was served")
+	}
+	other := packWithTemplates("three@1", "sha256:3333333333333333333333333333333333333333333333333333333333333333", `{"three.out/CLASS": "Text three."}`, setsForbiddenOne, true)
+	other.Members["limits:x/limits/masking_limits.json"] = []byte(`{"schema_version":"1.0","pack_id":"three","label":"SYNTHETIC","max_unmasked_digit_run":5}`)
+	if _, _, err := templatesFromSets(map[string]packset.Set{"ten_a": setOf(t, holder, other)}); err == nil {
+		t.Fatal("two masking limits that differ were served")
 	}
 }
 
