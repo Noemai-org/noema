@@ -45,7 +45,7 @@ class Api(unittest.TestCase):
             self.assertEqual(api.confirm(USER_TOKEN, "cnf_0001", "req_0003", "ACCEPT"), "working")
             self.assertEqual(fake.requests[0][3], {"request_id": "req_0002", "text": "The one ending 1234"})
             self.assertEqual(fake.requests[1][1:2], ("/v1/confirmations/cnf_0001",))
-            self.assertEqual(fake.requests[1][3], {"request_id": "req_0003", "response": "ACCEPT"})
+            self.assertEqual(fake.requests[1][3], {"request_id": "cnf_0001", "response": "ACCEPT"})  # A1573: confirmation-answer.v1 names the confirmation request it answers, the path's own id (the core refuses any other as a wrong request)
 
     def test_wait_settled_polls_until_the_state_leaves_the_in_flight_set(self) -> None:
         with FakeNoema(Script(states=["understanding", "working", "needs_input"])) as fake:
