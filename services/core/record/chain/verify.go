@@ -129,16 +129,16 @@ func VerifyRows(tenantID string, rows []Row) (int64, error) {
 			return checked, brk(BreakHash, "the stored body is not JSON")
 		}
 		// A1089, A1090: the rules of an event come from the schema_version in the signed body, and the column must equal it. A version this chain does not write
-		// (v5 until the writer moves to it, v2, a malformed minor) is a break, so an event cannot verify under a version it was not signed as.
+		// (v5, v2, a malformed minor) is a break, so an event cannot verify under a version it was not signed as.
 		signedVersion, _ := body["schema_version"].(string)
 		types, known := typesOf(signedVersion)
 		if !known || r.SchemaVersion != signedVersion {
-			return checked, brk(BreakSchema, "schema_version is not "+SchemaVersion+" or a record-event.v4 minor, or the column differs from the signed body")
+			return checked, brk(BreakSchema, "schema_version is not "+SchemaVersion+", a record-event.v4 minor or a record-event.v6 minor, or the column differs from the signed body")
 		}
 		if !types[r.EventType] {
 			return checked, brk(BreakSchema, "the event type is not one of schema_version "+signedVersion)
 		}
-		if !actors.emitters[r.WrittenBy] || !validActor(r.Actor, r.WrittenBy) {
+		if !actors.emitters[r.WrittenBy] || !validActorFor(r.Actor, r.WrittenBy, signedVersion) {
 			return checked, brk(BreakSchema, "written_by or actor is not an emitter or principal of PERD v1.17 section 32.1")
 		}
 		for k, v := range map[string]string{"event_id": r.EventID, "prev_hash": r.PrevHash, "written_by": r.WrittenBy, "actor": r.Actor, "event_type": r.EventType,

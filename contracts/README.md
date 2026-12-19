@@ -583,6 +583,33 @@ Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **Signing label of v5: not decided.** The ruling's condition says v5 needs its own signing label (A889, A942). Record events have no per-major label: every Record event, of every major, is signed under the one domain tag `noema/record-event/v1\n` (`execution/signing.RecordEventTag`, `internal/recordsig`, and migration 0019, which verifies it in the database), over the RFC 8785 body, which already carries `schema_version`. A v5 label needs a new tag in the writer and a new migration for the verifying function; neither is in this change, and nothing writes v5. It is raised as a decision for the Architect (PCK-07 report); the schema description says so.
 - **Tests.** `tools/contracts/test_pck07_neutral_versions.py`; `fixtures/{valid,invalid}/record-event.v5` (every v4 fixture carried over with the new names, two `mock-source` events, nine invalid cases each with its expected keyword) and `fixtures/{valid,invalid}/scorecard-view.v2`.
 
+## record-event.v6: the Mode 2 event types and SecurityKinds (BEN-39 P1d; A1490 D3, D7, D13, D14; OD-P-228, A1507, A1518, A1556; A1089; AGENT-15)
+
+`schemas/record-event.v6.json` sits beside `record-event.v1` to `v5`, none of which is edited (`tools/contracts/test_ben39_p1d.py` pins the SHA-256 of `record-event.v5` and checks that every v5 definition is carried into v6 unchanged, apart from `common.v1` references read from `common.v3`).
+
+- **What it adds.**
+  - Three event types:
+    - `PROPOSAL_RECEIVED`: the Record-first event of `POST /v1/proposals`. It is appended after every edge check has passed and before the proposal is used for anything else (EC-E16).
+    - `PROPOSAL_DEDUPLICATED`: layer 1 of the two-layer idempotency.
+    - `AGENT_KEY_LIST_STATE_CHANGED`: one transition of a tenant's key list (OD-P-228).
+  - Three SecurityKinds: `DELEGATION_INVALID`, `CREDENTIAL_REVOKED` and `PROPOSAL_REPLAYED`.
+  - Their payload definitions:
+    - `ProposalReceivedPayload` carries the ids, the hashes of the body, its params and the stated reasoning (the reasoning itself is never stored), the hash of the signature bytes (the replay key of A1518), the key list's digest and generation, the assurance, and all nine `agent_verification` facts.
+    - `ProposalDeduplicatedPayload`.
+    - `AgentKeyListStateChangedPayload`, with its state and invalid-reason lists.
+- **Actor rule.**
+  - The actor of a proposal event is the represented principal, `<kind>:<id>` from the token's `sub`.
+  - The agent is never the actor: its id, its key and the delegation are in the payload.
+  - `AGENT_KEY_LIST_STATE_CHANGED` is written by `core-edge` as itself.
+  - v6 spells the end user's principal kind `end_user`, as v5 does (A1072); the stored name of v1 to v4 is refused in a v6 event.
+- **The chain.**
+  - `record/chain` writes major 6 for the three new types only. Every other type keeps its v3 or v4 version, so no stored or future v3 or v4 hash changes.
+  - The verifier reads the rules from the version in the signed body (A1089), as it does for v3 and v4. A Mode 2 type labelled 3, 4 or 5, a v6 kind in an earlier version and a relabelled event are all breaks (`record/chain/v6_test.go`).
+  - The signing tag is the chain's one tag, with the version inside the signed bytes (A1089). The README's v5 note left v5's label "decided separately"; whether v6 needs its own label is an open point for SR.
+- **No migration.** The Record table has no CHECK on `event_type`, `actor` or `schema_version`.
+- **Migration note.** Additive. No document is changed or made invalid, and nothing writes the new types until P2, P4 and P6 merge. PERD §32.2's event list needs the three types and three kinds in its next version (not edited here).
+- **Tests.** `tools/contracts/test_ben39_p1d.py`, `services/core/record/chain/v6_test.go`, `v6_internal_test.go`; fixtures `{valid,invalid}/record-event.v6`.
+
 ## intent-object.v5: the intent of a Mode 2 proposal (BEN-39 P1c; A1490 D2, D14; A1512; REQ-TRU-011; AGENT-15)
 
 `schemas/intent-object.v5.json` sits beside `intent-object.v4.json`, which is not edited (`tools/contracts/test_ben39_p1c.py` pins its SHA-256) and stays the Mode 1 version.

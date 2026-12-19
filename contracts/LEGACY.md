@@ -33,6 +33,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 `intent-object.v5` is v4 plus only the Mode 2 proposal source and the agent members on the principal (A1490, A1512). Version 4 stays the Mode 1 intent: the gate, the intent store and Trust read it for every Mode 1 turn. It becomes legacy when a ruling moves Mode 1 to v5.
 
+## Excused: `record-event.v5.json` (BEN-39 P1d)
+
+`record-event.v6` is v5 plus only the three Mode 2 event types, the three Mode 2 SecurityKinds and their payloads (A1490, A1507, A1518). The chain writes major 6 for those three types only; every other type is still written as v3 or v4, and the signing label of v5 is not decided (`contracts/README.md`). v5 becomes legacy when the chain writer moves its other types to v5 or v6.
+
 ## Excused: `contracts/schemas/candidates-request.v2.json`
 
 `candidates-request.v2.json` is not marked legacy. `candidates-request.v3.json` is version 2 with `filters` allowed empty, for the resource kinds a pack marks `time_bounded: false` (A1184, A1187 (3)); a time-bounded kind is still asked with version 2. Core reads version 2 at `services/core/evidence/candidates_api/reader.go` and the model client builds it with `build_request_v2`. Marking it legacy would say something the code does not do. It becomes legacy when version 3 can carry a bounded search, which is a contract change (NEU-01 `status/NEU-01.md`, Q1).

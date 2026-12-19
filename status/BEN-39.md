@@ -67,3 +67,59 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Not done here.**
   - The gate's admission of v5, the deterministic builder and the v5 signer are P5.
   - `make codegen` writes the Go type. No code reads it yet.
+
+## P1d: record-event.v6 and the chain (Tier 1; stacked on P1c; branch `claude/ben-39-p1d-record`)
+
+- **Built.**
+  - `contracts/schemas/record-event.v6.json`: record-event.v5 plus the following, with common.v1 references read from common.v3.
+    - Three types: `PROPOSAL_RECEIVED`, `PROPOSAL_DEDUPLICATED` and `AGENT_KEY_LIST_STATE_CHANGED`.
+    - Three SecurityKinds: `DELEGATION_INVALID`, `CREDENTIAL_REVOKED` and `PROPOSAL_REPLAYED`.
+    - Their payloads:
+      - `ProposalReceivedPayload` carries `agent_verification` with all nine facts, `key_list_digest` and `key_list_generation`, the hashes of the body, the params and the reasoning, and `signature_sha256` (the replay key of A1518, the hash of the signature bytes); never the reasoning itself, a token or key material.
+      - `ProposalDeduplicatedPayload`.
+      - `AgentKeyListStateChangedPayload`: VALID names its digest and generation, INVALID names its reason.
+  - Also built: fixtures, the INVENTORY row, the README note, a `not_legacy` excuse for v5 and its `LEGACY.md` text, and regenerated models and shape refusals.
+- **The chain** (`services/core/record/chain`), in these files:
+  - `version.go`: `SchemaVersionV6`. `typesOf` admits `^6\.[0-9]+$`. `versionOf` writes "6.0" for the three new types only. `checkVersion` now checks the kind and the actor per version (`kindsOf`, `validActorFor`).
+  - `types.go`: `eventTypesV6`, `securityKindsV6`, `EventTypesV6()`, `SecurityKindsV6()` and `principalKindsV6()`.
+  - `chain.go`: `validate` admits the v6 sets and `personRe` admits `_` in a kind.
+  - `verify.go`: the actor is checked with the rules of the signed version (A1089).
+  - Actor rule:
+    - v6 actors use `end_user`; the v1 to v4 name is refused in v6, and `end_user` is refused in v4.
+    - The agent is never the actor.
+    - The key-list event is written by `core-edge` as itself.
+  - No migration: the table has no CHECK on these columns.
+- **Red, then green.** The red is `0655c94e`: the v6 chain tests, which did not compile because the symbols did not exist. The green commit also does two things to the red's tests:
+  1. It removes a helper the red declared twice (`sortedCopy`; `types_test.go` already declares it).
+  2. It replaces a literal stored kind name with `StoredKind(KindEndUser)`, for the neutrality guard. It also isolates the "Mode 2 type labelled v3/v4/v5" cases with a `core-edge` actor, so that they test the type set and not the actor (a mutant survived before this change).
+- **Tests.**
+  - `services/core/record/chain/v6_test.go` and `v6_internal_test.go`: 5 tests; VerifyRows and the writer's pure checks.
+  - `tools/contracts/test_ben39_p1d.py`: 10 tests; the v5 SHA-256 pin, every v5 definition carried, the payload rules and the actor kinds.
+- **Hand mutants, each killed.**
+  - In the chain (9):
+    - the v6 pattern admits major 5;
+    - v6 kinds are allowed in every version;
+    - the v6 actor is read with the v1 to v4 kinds;
+    - the new types are written as 4.0;
+    - the verifier ignores the signed version for the actor;
+    - `AGENT_KEY_LIST_STATE_CHANGED` is dropped from the v6 set;
+    - `personRe` has no underscore;
+    - `checkVersion` skips the kind check;
+    - v3 admits the Mode 2 types.
+  - In the contract (8):
+    - fewer than nine facts;
+    - the reasoning text admitted;
+    - the digest made optional;
+    - a new type dropped;
+    - a carried v5 definition changed;
+    - `agent` added as a principal kind;
+    - INVALID allowed to carry a digest;
+    - the replay key (`signature_sha256`) made optional.
+- **Not run here.** The 28 DB-backed chain tests (`newWorld` or a pool) need pgsodium, which this container lacks ("schema pgsodium does not exist"). CI runs them. The pure tests pass.
+- **For SR.**
+  - v6 is signed under the chain's one tag, with the version in the signed bytes (A1089). `record/chain/principal_kind.go:10` says that a version which stores `end_user` gets "its own signing label, SR condition 3". This task keeps the one tag and raises the point; it does not decide it.
+  - PERD §32.2's list needs the three types and three kinds in its next version. The PERD is not edited here.
+  - The reasoning is stored as a hash only: there is no masked copy, which is stricter than "hashed or masked".
+- **Not done here.**
+  - No writer emits the new types yet: P2 and P4 write `AGENT_KEY_LIST_STATE_CHANGED`, and P6 writes the proposal events.
+  - `contracts/record-event-versions.json` maps v4 types only (drift.py), so no entry is added.

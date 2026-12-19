@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
-	"sort"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -27,12 +26,6 @@ func loadV6(t *testing.T) schemaDefs {
 		t.Fatal(err)
 	}
 	return s
-}
-
-func sortedCopy(in []string) []string {
-	out := append([]string(nil), in...)
-	sort.Strings(out)
-	return out
 }
 
 // The writer's v6 sets and the v6 contract cannot drift apart (REQ-AUD-001).
@@ -98,10 +91,10 @@ func TestTheVerifierReadsV6FromTheSignedVersion(t *testing.T) {
 		}
 	}
 	bad := []struct{ name, typ, actor, body, column string }{
-		{"a Mode 2 type labelled v4", "PROPOSAL_RECEIVED", "end_user:usr_SYN01", "4.0", "4.0"},
-		{"a Mode 2 type labelled v3", "PROPOSAL_RECEIVED", "end_user:usr_SYN01", "3.0", "3.0"},
-		{"a Mode 2 type labelled v5", "PROPOSAL_RECEIVED", "end_user:usr_SYN01", "5.0", "5.0"},
-		{"the v1 to v4 name of an end user in v6", "PROPOSAL_RECEIVED", "customer:usr_SYN01", "6.0", "6.0"},
+		{"a Mode 2 type labelled v4", "AGENT_KEY_LIST_STATE_CHANGED", "core-edge", "4.0", "4.0"},
+		{"a Mode 2 type labelled v3", "AGENT_KEY_LIST_STATE_CHANGED", "core-edge", "3.0", "3.0"},
+		{"a Mode 2 type labelled v5", "AGENT_KEY_LIST_STATE_CHANGED", "core-edge", "5.0", "5.0"},
+		{"the v1 to v4 name of an end user in v6", "PROPOSAL_RECEIVED", chain.StoredKind(chain.KindEndUser) + ":usr_SYN01", "6.0", "6.0"},
 		{"the v6 name of an end user in v4", "GRANT_SPENT", "end_user:usr_SYN01", "4.0", "4.0"},
 		{"an agent is never the actor", "PROPOSAL_RECEIVED", "agent:agt_SYN01", "6.0", "6.0"},
 		{"the body says 6.0, the column 4.0", "PROPOSAL_RECEIVED", "end_user:usr_SYN01", "6.0", "4.0"},

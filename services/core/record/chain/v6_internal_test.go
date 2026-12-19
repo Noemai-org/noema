@@ -38,7 +38,7 @@ func TestTheWriterRefusesAModeTwoEventOutsideV6(t *testing.T) {
 		v6Event("SECURITY_EVENT", "end_user:usr_SYN01", "CREDENTIAL_REVOKED", "6.0"),
 		v6Event("SECURITY_EVENT", "end_user:usr_SYN01", "PROPOSAL_REPLAYED", "6.0"),
 		v6Event("SECURITY_EVENT", "end_user:usr_SYN01", "SIGNATURE_INVALID", "6.0"),
-		v6Event("SECURITY_EVENT", "customer:usr_SYN01", "SIGNATURE_INVALID", ""),
+		v6Event("SECURITY_EVENT", StoredKind(KindEndUser)+":usr_SYN01", "SIGNATURE_INVALID", ""),
 	}
 	for _, ev := range accepted {
 		if err := writerAccepts(ev); err != nil {
@@ -49,11 +49,12 @@ func TestTheWriterRefusesAModeTwoEventOutsideV6(t *testing.T) {
 		name string
 		ev   Event
 	}{
-		{"a Mode 2 type named as v4", v6Event("PROPOSAL_RECEIVED", "end_user:usr_SYN01", "", "4.0")},
+		{"a Mode 2 type named as v3", v6Event("AGENT_KEY_LIST_STATE_CHANGED", "core-edge", "", "3.0")},
+		{"a Mode 2 type named as v4", v6Event("AGENT_KEY_LIST_STATE_CHANGED", "core-edge", "", "4.0")},
 		{"a Mode 2 type named as v5", v6Event("PROPOSAL_RECEIVED", "end_user:usr_SYN01", "", "5.0")},
-		{"a Mode 2 kind in v3", v6Event("SECURITY_EVENT", "customer:usr_SYN01", "DELEGATION_INVALID", "")},
-		{"a Mode 2 kind in v4", v6Event("SECURITY_EVENT", "customer:usr_SYN01", "CREDENTIAL_REVOKED", "4.0")},
-		{"the v1 to v4 kind name in v6", v6Event("PROPOSAL_RECEIVED", "customer:usr_SYN01", "", "")},
+		{"a Mode 2 kind in v3", v6Event("SECURITY_EVENT", StoredKind(KindEndUser)+":usr_SYN01", "DELEGATION_INVALID", "")},
+		{"a Mode 2 kind in v4", v6Event("SECURITY_EVENT", StoredKind(KindEndUser)+":usr_SYN01", "CREDENTIAL_REVOKED", "4.0")},
+		{"the v1 to v4 kind name in v6", v6Event("PROPOSAL_RECEIVED", StoredKind(KindEndUser)+":usr_SYN01", "", "")},
 		{"the v6 kind name in v3", v6Event("GRANT_SPENT", "end_user:usr_SYN01", "", "")},
 		{"an agent actor", v6Event("PROPOSAL_RECEIVED", "agent:agt_SYN01", "", "")},
 		{"an unknown kind in v6", v6Event("SECURITY_EVENT", "end_user:usr_SYN01", "AGENT_SAID_SO", "6.0")},
