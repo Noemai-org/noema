@@ -548,6 +548,16 @@ func TestStatusAsksThePlannerForTheHashWithTheSealedFactsT10Kept(t *testing.T) {
 }
 
 // A1565 (REQ-TRU-015; INV-17): when T11 found no policy rule asking for a confirmation (NoPolicyConfirm), a capability that has a CONFIRM rule is not asked to confirm; a governed approval still is.
+func TestTheConfirmationPathServesAPolicyConfirm(t *testing.T) {
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: &cpPolicy{}, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := any(p).(interface{ ServesPolicyConfirm() bool }); !ok || !s.ServesPolicyConfirm() {
+		t.Fatal("the confirmation path does not say it records a policy CONFIRM (A1565)")
+	}
+}
+
 func TestStatusNoPolicyConfirmIsNotRequiredAndAGovernedApprovalStillIs(t *testing.T) {
 	pol := &cpGovPolicy{gov: trustport.ConfirmationTerms{Required: true, Requirement: "MAKER_CHECKER", ExpiresIn: cpTTL, Packet: &intake.PacketTerms{Summary: "Post one entry"}}}
 	pol.terms = trustport.ConfirmationTerms{Required: true, Requirement: "SELF", ExpiresIn: cpTTL}

@@ -458,6 +458,7 @@ func TestT11EachEffectIsItsOwnOutcomeWithTheRulesReasonCode(t *testing.T) {
 		{"REJECT", decided(policy.Reject, "fin.reason.policy_denial"), decide.Reject, []string{"fin.reason.policy_denial"}, rejectLayers, 0},
 		{"REJECT with a core code", decided(policy.Reject, "RATE_LIMITED"), decide.Reject, []string{"RATE_LIMITED"}, rejectLayers, 0},
 		{"ESCALATE", decided(policy.Escalate, tPackCode), decide.Escalate, []string{tPackCode}, rejectLayers, 0},
+		{"CONFIRM", decided(policy.Confirm, "fin.reason.needs_approver"), decide.Confirm, []string{"fin.reason.needs_approver"}, allPassLayers, 0},
 		{"WAIT", func() PolicyEvaluation {
 			p := decided(policy.Wait, "fin.reason.wait_for_clock")
 			p.ReevaluateAt = waitAt
@@ -476,9 +477,18 @@ func TestT11EachEffectIsItsOwnOutcomeWithTheRulesReasonCode(t *testing.T) {
 	}
 }
 
-// A1565 (REQ-TRU-015; INV-17): a CONFIRM whose PERMIT matched is not a terminal, unrecorded outcome at T11; the evaluation goes on to T13, which records the CONFIRM and creates the request.
-// Only a PERMIT tells T13 that no policy rule asked for a confirmation (NoPolicyConfirm), so a capability that has a CONFIRM rule is not asked to confirm when the rule's condition is false.
-func TestT11AConfirmWithAPermitGoesOnAndAPermitAloneTellsT13NoRuleAskedForOne(t *testing.T) {
+// servingPolicyConfirm is a Confirmations port that says it records a policy CONFIRM and creates its request (A1565).
+type servingPolicyConfirm struct{}
+
+func (servingPolicyConfirm) Status(context.Context, AdmittedIntent, FreshBinding) (Confirmation, error) {
+	return Confirmation{}, errHit
+}
+func (servingPolicyConfirm) ServesPolicyConfirm() bool { return true }
+
+// A1565 (REQ-TRU-015; INV-17, EC-E16): when the Confirmations port records a policy CONFIRM at T13 (ServesPolicyConfirm), a CONFIRM whose PERMIT matched goes on to T13 instead of being returned
+// with nothing recorded; a port that does not say so keeps the CONFIRM terminal at T11. A PERMIT alone tells T13 that no policy rule asked for a confirmation (NoPolicyConfirm), so a capability
+// that has a CONFIRM rule is not asked to confirm when the rule's condition is false.
+func TestT11AConfirmGoesOnToT13WhenThePortRecordsItAndAPermitAloneTellsT13NoRuleAskedForOne(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		pol      PolicyEvaluation
@@ -488,6 +498,7 @@ func TestT11AConfirmWithAPermitGoesOnAndAPermitAloneTellsT13NoRuleAskedForOne(t 
 		{"PERMIT", decided(policy.Permit, ""), true},
 	} {
 		ev := newEv(t, &fake{pol: c.pol})
+		ev.svc.Ports.Confirmations = servingPolicyConfirm{}
 		_, trace := run(t, ev, decide.T11Policy)
 		wentOn(t, c.name, trace, decide.T11Policy)
 		if got := ev.freshBinding().NoPolicyConfirm; got != c.noPolicy {
