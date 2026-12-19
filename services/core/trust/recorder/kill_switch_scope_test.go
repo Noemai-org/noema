@@ -96,15 +96,13 @@ func TestADecisionWithNoStepStillRecordsWhileAScopeIsEngaged(t *testing.T) { // 
 func TestTheScopeIsReadInTheCallersTransactionAtWriteTime(t *testing.T) { // the read is not cached: an engage between two writes is seen by the second
 	w := newWorld(t)
 	b := evaluated(t)
-	r1 := request(t, decision(t, decide.Allow, b), b, step(t))
-	r1.IntentID = "int_01A"
-	if _, err := w.write(t, r1, true); err != nil {
+	r := request(t, decision(t, decide.Allow, b), b, step(t)) // its disposition is bound to this intent and hash, so the second write is the same request, not another intent (A317 to A328)
+	if _, err := w.write(t, r, true); err != nil {
 		t.Fatal(err)
 	}
 	w.setScope(t, tenant, "CAPABILITY", capability, true)
-	r2 := request(t, decision(t, decide.Allow, b), b, step(t))
-	r2.IntentID = "int_01B"
-	if _, err := w.write(t, r2, true); !errors.Is(err, recorder.ErrWritesDisabled) {
+	// The engage between the two writes is seen by the second, even though its decision is already stored: the scope is read before the stored decision is looked up, as the tenant switch is.
+	if _, err := w.write(t, r, true); !errors.Is(err, recorder.ErrWritesDisabled) {
 		t.Fatalf("second write: err %v, want ErrWritesDisabled", err)
 	}
 }
