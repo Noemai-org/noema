@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import uuid
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -235,9 +236,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
         elif kind == "clock_advance":
             _advance(env, argument)
         elif kind == "confirm":
-            found = env.api.confirmation_id(env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s))
-            if found is None:
-                raise CaseError("CONFIRMATION_NOT_FOUND", "the investigation never asked for a confirmation")
+            found = _confirmation_found(env, token, conv, "")
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
@@ -245,12 +244,29 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
     return token
 
 
+_CONFIRMATION_READS, _CONFIRMATION_REREAD_S, _CONFIRMATION_REREAD_TIMEOUT_S = 3, 2.0, 20.0
+
+
+def _confirmation_found(env: RunEnv, token: str, conv: Any, tail: str) -> str:
+    """The confirmation request the requester's own conversation shows. A stream with no card is an ERROR that names the event kinds it did give (A1368), so a card that never came is told from a stream that gave nothing."""
+    seen = env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s)
+    found = env.api.confirmation_id(seen)
+    for _ in range(_CONFIRMATION_READS - 1):  # each read replays the conversation from its Record, so a read that ended before the card was written is repeated, never trusted as the whole stream
+        if found is not None:
+            break
+        time.sleep(_CONFIRMATION_REREAD_S)
+        seen = env.api.events(token, conv.conversation_ref, timeout_s=min(env.settle_timeout_s, _CONFIRMATION_REREAD_TIMEOUT_S))
+        found = env.api.confirmation_id(seen)
+    if found is None:
+        kinds = ",".join(sorted({name for name, _ in seen})) or "none"
+        raise CaseError("CONFIRMATION_NOT_FOUND", f"the investigation never asked for a confirmation{tail} (event kinds on the stream: {kinds})")
+    return found
+
+
 def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
     """`approval.GIVEN` (A1344): the confirmation request is read from the requester's own conversation; a second identity, never the requester, reads the packet and answers ACCEPT on the same public route.
     What the core makes of the approver's role, the step-up evidence and the packet is the core's to judge and is read from the Record afterwards."""
-    found = env.api.confirmation_id(env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s))
-    if found is None:
-        raise CaseError("CONFIRMATION_NOT_FOUND", "the investigation never asked for a confirmation, so there is nothing to approve")
+    found = _confirmation_found(env, token, conv, ", so there is nothing to approve")
     if env.governed is not None and env.governed.answers_own_confirmation(case):  # A1572: a SELF confirmation, answered by the requester on its own conversation's card; no packet, no second identity
         env.api.confirm(token, found, _request_id(env, case, "own-confirm"), "ACCEPT")
         return

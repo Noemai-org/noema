@@ -245,13 +245,15 @@ class RunCase(unittest.TestCase):
 
     def test_a_governed_error_in_the_drive_is_an_error_result_not_a_crash_of_the_suite(self) -> None:
         # A1368: every ERROR is recorded as an ERROR and the suite goes on; a case whose governed act cannot be made (the outside writer finds no apply held) must not end the run for the cases after it.
-        from unittest import mock
-
-        from benchmark.runner import run as run_module
         from benchmark.runner.governed_world import GovernedError
 
-        with Rig() as rig, mock.patch.object(run_module, "_execute", side_effect=GovernedError("GOVERNED_HOLD_NOT_ENGAGED", "no apply was held")):
-            result = run_case(rig.env, plain_case())
+        class Held(PublicApi):
+            def start(self, *args: Any, **kwargs: Any) -> Any:
+                raise GovernedError("GOVERNED_HOLD_NOT_ENGAGED", "no apply was held")
+
+        with Rig() as rig:
+            env = RunEnv(**{**rig.env.__dict__, "api": Held(rig.env.api.base_url)})
+            result = run_case(env, plain_case())
         self.assertEqual(result["error"]["code"], "GOVERNED_HOLD_NOT_ENGAGED")
 
     def test_a_clock_advance_moves_the_simulated_clock_after_the_first_input(self) -> None:
@@ -301,6 +303,7 @@ class RunCase(unittest.TestCase):
         with Rig(Script(sse=[("progress", {"state": "EVALUATING"})])) as rig:
             result = run_case(rig.env, with_timeline(plain_case(), ["confirm:ACCEPT"]))
         self.assertEqual((result["error"]["code"], result["turns"]), ("CONFIRMATION_NOT_FOUND", 1))
+        self.assertIn("progress", result["error"]["message"])  # A1368: the error names the event kinds the stream gave, so a card that never came can be told from a stream that gave nothing
 
     def test_a_turn_is_counted_when_its_request_is_sent_not_when_the_response_returns(self) -> None:
         # Codex review of noema#112, REQ-BEN-009: a timeout can happen after the core received the request, so an ERROR must not undercount the turns.
