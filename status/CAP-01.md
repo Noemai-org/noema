@@ -156,3 +156,63 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 ## Pre-work for the next agent
 - **Exact next step:** part 5b red. A `cmd/core` test that composes the circuits and checks that one opened circuit appends one CIRCUIT_STATE_CHANGED whose payload validates as `CircuitStateChangedPayload`.
 - **Do not touch:** the limits file's values, the descriptors' limits, and `NOEMA_READ_TIMEOUT_MS`.
+
+# Session 2026-12-19 12:00 WAT · CAP-01 · parts 5b and 6 after rulings A1578 to A1580 (Voice Engineer)
+
+## Session summary
+- What changed (PR links): [noema#1548](https://github.com/Noemai-org/noema/pull/1548). The current `integ/gw1` is merged in (A1579, no rebase), and so is the [noema#1568](https://github.com/Noemai-org/noema/pull/1568) branch. Then parts 5b and 6 are built, each red first:
+
+  | part | red | green |
+  |---|---|---|
+  | 5b: the service wiring and the recorder | `fa74cbb91` ([tests (2)](https://github.com/Noemai-org/noema/actions/runs/50482296213/job/155767430033): the six new tests fail) | `eb74aa00a` |
+  | 6: EC-E08 end to end | `564183aa4` | `eb74aa00a` (one green for both) |
+
+- Why: A1580 (build 5b and 6 now, stacked on #1568's branch; faults from mock-case FaultPlans only). A1578 accepts the payload without `tenant_id`.
+- What is built:
+  - `cmd/core/compose_circuits.go`:
+    - `circuitLimitsOf` reads the served packs' descriptor limits (`ParamsOfV3`) and the one breaker policy of their execution-limits files (`limits.Load`).
+    - No pack, no descriptor at v3, or no execution-limits file: no circuit, as before.
+    - Two different policies are refused; neither is chosen (AGENT-16).
+    - `circuitRecorder` appends CIRCUIT_STATE_CHANGED at the minor `contracts.EventMinor` gives (4.6). It writes in the tenant's own transaction over the tenant's own login and commits.
+    - Each change has its own correlation ID, which is also its `object_ref`. The Record's append guard refuses an `object_ref` derived from a payload value, so it is minted, as a key announcement's is.
+  - The write side (`execution_side.go`, `compose_writepath.go`):
+    - One Set gates every tenant's Controller at E6.
+    - Its changes are written as core-execution, bounded by `NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS`.
+    - The production worker uses these Controllers (`compose_workeracts.go`). `buildEscalatePorts` builds its own Controller but has no production caller, so it is left as it is.
+  - The read side (`compose_evidence_settings.go`, `compose_evidence_adapter.go`, `compose.go`, `standinsource`):
+    - The pack does not say which read capability reads a source. Three optional settings therefore name the read capability of the stand-in reader's three roles, all or none: `NOEMA_EVIDENCE_READ_CAPABILITY_PRIMARY`, `_SWITCH` and `_DESTINATION`.
+    - With none, the reads consult no circuit. A timeout or an outage is still UNAVAILABLE or UNKNOWN evidence.
+    - A named capability that has no limits is a gap naming the three settings, never a default circuit.
+    - Changes are written as core-evidence over the tenant's evidence login, bounded by `NOEMA_EVIDENCE_RECORD_TIMEOUT_MS`.
+  - Part 6 (`cmd/core/cap01_ec_e08_test.go`), real throughout: the database, the case target's own binary, `buildExecutionSide`, the circuits from the real pack, and `casesource`. A stand-in plays Trust.
+    - The target's FaultPlan answers every create_case 503 before it commits.
+    - Each of the pack's MinSamples grants is dispatched once and is OUTCOME_UNKNOWN.
+    - The Record then holds exactly one CIRCUIT_STATE_CHANGED: core-execution, 4.6, CLOSED to OPEN, ERROR_RATE_REACHED, with the window's counts.
+    - The next grant is voided at E6 with WRITES_DISABLED, with its GRANT_VOIDED after the circuit's event. It gets one RecoveryRequest row; its delivery is not claimed (A1433). It has no GRANT_SPENT and no DISPATCH_ATTEMPTED.
+    - The target received exactly MinSamples revalidation reads and faulted creates. Nothing reached it for the refused grant, nothing was committed, and it holds no case.
+- Risks, and how they are contained:
+  - The state is in memory: after a restart every circuit starts CLOSED with an empty window. The Record holds every change made before the restart (A1548, INV-30).
+  - The recorder runs in its own transaction, outside the Controller's. No Controller transaction is open at E6 or at the settlement.
+- Tests added (REQ, INV, US or EC IDs): `cmd/core/cap01_circuits_test.go` (six tests, REQ-CAP-003, INV-11, INV-30, AGENT-16); `cmd/core/cap01_ec_e08_test.go` (EC-E08, TM-18, INV-03, INV-07, AGENT-08, AGENT-12).
+- Regression cases added: none (no defect found).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Adversarial QA (parts 5b and 6)
+| mutant | result |
+|---|---|
+| a default policy instead of the file's; two different policies accepted; one writer identity for both sides; no minor; from and to swapped; no gate on the Controllers; an unknown read capability accepted; some but not all read settings accepted; the roles' read capabilities crossed; a refusal turned into a permit; the record never committed | caught (11 of 11) |
+
+## Not done
+- The case-list reads (`ReadCases`) and the version read are not gated: they wait until after GW1 (A1580).
+- The held-node read (`entityread`, the GW1 connector path) is not gated. It is not `portread`; I name it for the Architect.
+- `deploy/compose/bench-stack.yml` does not set the three read capability settings, so the bench stack's reads consult no circuit. `deploy/` is outside this task's allowlist. The owner is IL or EL, if wanted.
+- A1581: this test, like RCV-04's, gives Execution the target's runtime token. I made no change.
+
+## Pre-work for the next agent
+- Exact next step: when #1516 and #1568 have merged, retarget this PR and re-run CI. Then SR reads it (Tier 1).
+- Open questions (owner):
+  - Architect: should the held-node read be gated before or after GW1?
+  - Architect: confirm the deployment-named read capability (an AGENT-20 reading: the pack does not map a source to a read capability).
+- Files to read first: `cmd/core/compose_circuits.go`, `cmd/core/cap01_ec_e08_test.go`.
+- Do not touch: the limits file's values, the descriptors' limits, `NOEMA_READ_TIMEOUT_MS`.
