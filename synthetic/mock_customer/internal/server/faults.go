@@ -181,6 +181,8 @@ type pendingContactIn struct {
 	Channel  string `json:"channel"`
 	Value    string `json:"value"`
 	Verified bool   `json:"verified"`
+	// RecentlyChanged, when given, says whether the target holds that the contact changed recently (A1565); the outside writer of a swap leaves it out and the fact stays as it was.
+	RecentlyChanged *bool `json:"recently_changed,omitempty"`
 }
 
 // postPendingContact (A1363) replaces the pending contact as another writer would. The value is never echoed.
@@ -192,7 +194,11 @@ func postPendingContact(w http.ResponseWriter, r *http.Request, st *store.Store)
 		fail(w, 422, "a pending contact has a ref, a channel (email or phone), a value and verified")
 		return
 	}
-	switch found, err := st.SetPendingContact(r.Context(), subjectID(in.Ref), in.Channel, in.Value, in.Verified); {
+	found, err := st.SetPendingContact(r.Context(), subjectID(in.Ref), in.Channel, in.Value, in.Verified)
+	if err == nil && found && in.RecentlyChanged != nil {
+		found, err = st.SetContactRecentlyChanged(r.Context(), subjectID(in.Ref), *in.RecentlyChanged)
+	}
+	switch {
 	case err != nil:
 		fail(w, 500, "store")
 	case !found:

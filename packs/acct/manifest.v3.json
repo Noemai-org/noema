@@ -11,17 +11,17 @@
     {
       "kind": "pack",
       "path": "acct_v1.json",
-      "sha256": "2e03190a322ba893d47fa97e7fc018b66e0ef89f5bab1603a9a22cba7b240bec"
+      "sha256": "e9e1eed5c49ec048260c20809369cc6d83850315f5a73757cf54cfbd7875df5f"
     },
     {
       "kind": "evidence_mapping",
       "path": "acct/evidence_mapping/mapping.v1.json",
-      "sha256": "4495281aabe8a7d158eb80fc281e24fac78d9a88232d1ce6d4154047712554ef"
+      "sha256": "276f4b2eb0939ad87510dfd6b3b47305eb9c43490990260e16682230557d594f"
     },
     {
       "kind": "recon_rules",
       "path": "acct/recon_rules/rules.v1.json",
-      "sha256": "6a9b576c0c3fe7c4923676e4209e57c5e431a76b2b570c3836cd3cdbb1fa8e12"
+      "sha256": "7d394e91b3238a4b245e951a02934290e0916dc6666e754b286f4044ff5ff0b8"
     },
     {
       "kind": "limits",
@@ -46,12 +46,22 @@
     {
       "kind": "packet_labels",
       "path": "acct/labels/packet_labels.json",
-      "sha256": "5613298d70fc0043dcce44cfcfbfbd180e54bc77c760dbe89f87a69c80d3fbe5"
+      "sha256": "a44c3b2fce8292146331fc8cc7bc39a8ba0de1ea5128156fadea6bb714a25fc4"
     },
     {
       "kind": "limits",
       "path": "acct/limits/sealed_facts.json",
       "sha256": "d2befd5c7121f1f185f035f80bb6d8beab8485b949d7d64534d0efe06c251da0"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "acct/templates/en-NG.forbidden.json",
+      "sha256": "585c83fd8760da8803714b3de0a22f5dae2af7392e6faba0d94ab77478f7610a"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "acct/templates/en-NG.json",
+      "sha256": "12b03968b03af184186b05756acd1206d03443240bf58ed317ecd358f625c554"
     }
   ]
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -29,7 +30,11 @@ func templatesFromVerified(src VerifiedSource) func(Env) (explanation.Templates,
 		if err != nil || len(v.ExplanationTemplates) == 0 {
 			return explanation.Templates{}, nil, errTemplates
 		}
-		return templatesOfPack(v.ExplanationTemplates, v.Limits)
+		limit, err := maskingLimitsOfFiles(v.Limits)
+		if err != nil {
+			return explanation.Templates{}, nil, err
+		}
+		return templatesOfPack(v.ExplanationTemplates, limit)
 	}
 }
 
@@ -45,8 +50,8 @@ func membersOfExplanation(files map[string][]byte) map[string][]byte {
 	return out
 }
 
-// templatesOfPack reads one pack's templates, each locale's forbidden-claim list and its masking limit from the files the manifest pins. A locale with no list fails closed.
-func templatesOfPack(templates, limits map[string][]byte) (explanation.Templates, map[string][]string, error) {
+// templatesOfPack reads one pack's templates and each locale's forbidden-claim list from the files the manifest pins, under the masking limit it is given. A locale with no list fails closed.
+func templatesOfPack(templates map[string][]byte, limit masking.Limits) (explanation.Templates, map[string][]string, error) {
 	files, lists := map[string][]byte{}, map[string][]byte{}
 	for p, raw := range templates {
 		name := p[strings.LastIndex(p, "/")+1:]
@@ -58,10 +63,6 @@ func templatesOfPack(templates, limits map[string][]byte) (explanation.Templates
 		default:
 			return explanation.Templates{}, nil, errTemplates
 		}
-	}
-	limit, err := maskingLimitsOfFiles(limits)
-	if err != nil {
-		return explanation.Templates{}, nil, err
 	}
 	tpl, err := explanation.ParseTemplates(files)
 	if err != nil {
@@ -107,39 +108,33 @@ func templatesFromSets(sets map[string]packset.Set) (explanation.Templates, map[
 		}
 	}
 	sort.Strings(refs)
+	limit, err := maskingLimitOfSets(refs, owner)
+	if err != nil {
+		return explanation.Templates{}, nil, err
+	}
 	var merged explanation.Templates
 	union := map[string][]string{}
-	var limit masking.Limits
 	n := 0
 	for _, ref := range refs {
 		set := owner[ref]
-		templates, limits := map[string][]byte{}, map[string][]byte{}
+		templates := map[string][]byte{}
 		for _, name := range set.MemberNames(ref) {
 			raw, _ := set.Member(ref, name)
 			switch {
 			case strings.HasPrefix(name, explanationPrefix):
 				templates[strings.TrimPrefix(name, explanationPrefix)] = raw
-			case strings.HasPrefix(name, "limits:"):
-				limits[strings.TrimPrefix(name, "limits:")] = raw
 			}
 		}
 		if len(templates) == 0 {
 			continue
 		}
-		tpl, forbidden, err := templatesOfPack(templates, limits)
-		if err != nil {
-			return explanation.Templates{}, nil, err
-		}
-		pl, err := maskingLimitsOfFiles(limits)
+		tpl, forbidden, err := templatesOfPack(templates, limit)
 		if err != nil {
 			return explanation.Templates{}, nil, err
 		}
 		if n == 0 {
-			merged, limit = tpl, pl
+			merged = tpl
 		} else {
-			if pl != limit {
-				return explanation.Templates{}, nil, errTemplates
-			}
 			if merged, err = merged.Merge(tpl); err != nil {
 				return explanation.Templates{}, nil, errTemplates
 			}
@@ -157,6 +152,48 @@ func templatesFromSets(sets map[string]packset.Set) (explanation.Templates, map[
 		return explanation.Templates{}, nil, errTemplates
 	}
 	return merged, union, nil
+}
+
+// maskingLimitOfSets is the one masking limit of the whole loaded set (A1561): exactly one masking-limits file across every loaded pack, whether or not that pack has templates. None is a refusal; two files that differ
+// are a refusal; the same value held twice is one value. No default is supplied.
+func maskingLimitOfSets(refs []string, owner map[string]packset.Set) (masking.Limits, error) {
+	var found masking.Limits
+	n := 0
+	for _, ref := range refs {
+		set := owner[ref]
+		for _, name := range set.MemberNames(ref) {
+			if !strings.HasPrefix(name, "limits:") {
+				continue
+			}
+			raw, _ := set.Member(ref, name)
+			l, err := masking.Load(bytes.NewReader(raw))
+			if err != nil {
+				if declaresMaskingLimit(raw) {
+					return masking.Limits{}, errTemplates // a masking-limits file with another value than the contract's is the second, different limit: refused, never skipped
+				}
+				continue
+			}
+			if n > 0 && l != found {
+				return masking.Limits{}, errTemplates
+			}
+			found = l
+			n++
+		}
+	}
+	if n == 0 {
+		return masking.Limits{}, errTemplates
+	}
+	return found, nil
+}
+
+// declaresMaskingLimit reports whether a document names the digit-run limit, so that a file that is a masking-limits file but does not load is refused and not mistaken for another kind of limits file.
+func declaresMaskingLimit(raw []byte) bool {
+	var probe map[string]json.RawMessage
+	if json.Unmarshal(raw, &probe) != nil {
+		return false
+	}
+	_, ok := probe["max_unmasked_digit_run"]
+	return ok
 }
 
 func containsString(list []string, s string) bool {

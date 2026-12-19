@@ -106,6 +106,8 @@ type scalarFacts struct {
 	slots  map[string]predicate.Value
 	dotted string
 	value  predicate.Value
+	// others is the value of each other scalar of the served entity that a rule of the pack reads: one at which no CONFIRM rule of the pack holds, so the prohibition under test is the only thing that decides (A1565).
+	others map[string]predicate.Value
 	t      *testing.T
 }
 
@@ -120,6 +122,9 @@ func (f scalarFacts) PolicyFacts(_ context.Context, _ intake.PolicyQuery, need i
 			continue
 		}
 		v, ok := f.slots[name]
+		if !ok {
+			v, ok = f.others[name]
+		}
 		if !ok {
 			f.t.Fatalf("the rule asked for the variable %s, which the test does not give", name)
 		}
@@ -152,18 +157,33 @@ func TestTheProhibitionRefusesNoValueAnotherValueAndAnythingButTheSameValue(t *t
 	var rules struct {
 		Rules []struct {
 			AppliesTo []string `json:"applies_to"`
+			Effect    string   `json:"effect"`
+			Condition string   `json:"condition"`
 		} `json:"rules"`
 	}
 	if err := json.Unmarshal(doc.Policy, &rules); err != nil || len(rules.Rules) == 0 || len(rules.Rules[0].AppliesTo) == 0 {
 		t.Fatalf("the pack's rules: %v", err)
 	}
 	target := rules.Rules[0].AppliesTo[0]
+	others := map[string]predicate.Value{} // A1565: a scalar a CONFIRM rule reads is given a value at which that rule does not hold; the prohibition under test then decides alone
+	for _, r := range rules.Rules {
+		if variable, want, ok := strings.Cut(r.Condition, " == '"); ok && r.Effect == "CONFIRM" {
+			for _, v := range doc.Variables[variable].Values {
+				if v != strings.TrimSuffix(want, "'") {
+					others[variable] = predicate.Enum(v)
+				}
+			}
+		}
+	}
 	entities, err := scalarEntitiesFromPack(parts.Pack, nil)
 	if err != nil || len(entities) != 1 {
 		t.Fatalf("the pack serves %v, %v", entities, err)
 	}
 	var dotted string
 	for name := range doc.Variables {
+		if _, isConfirm := others[name]; isConfirm {
+			continue
+		}
 		for e := range entities {
 			if strings.HasPrefix(name, e+".") && strings.Contains(string(doc.Policy), name) { // the one the pack's policy reads; the pack also declares others for its conditions
 				dotted = name
@@ -208,7 +228,7 @@ func TestTheProhibitionRefusesNoValueAnotherValueAndAnythingButTheSameValue(t *t
 		"another value":                 {other, "REJECT"},
 		"a field the row does not give": {predicate.Value{}, "REJECT"},
 	} {
-		facts := scalarFacts{t: t, dotted: dotted, value: tc.have, slots: map[string]predicate.Value{"subject_resource": predicate.Ref("res_1"), wanted: same}}
+		facts := scalarFacts{t: t, dotted: dotted, value: tc.have, slots: map[string]predicate.Value{"subject_resource": predicate.Ref("res_1"), wanted: same}, others: others}
 		p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: pubFake{hash}, Admissions: admFake{}, Facts: facts})
 		if err != nil {
 			t.Fatal(err)
