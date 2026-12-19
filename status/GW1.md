@@ -769,3 +769,15 @@ The recording for this one request (rec-0039) is keyed on the old request bytes.
 ## Pre-work for the next agent
 - Exact next step: EL traces the parse of the amount, then the one batched re-record covers both cases and EL reduces it into the recordings. The two replay tests stay red by design until then.
 - Do not touch: recordings, `g1-compile`, the oracle.
+
+# Session 2026-12-19 · GW1 (C1 hand-over to EL: #1559 and #1561 are final; A1560 to A1566)
+
+## Session summary
+- **#1559 is final.** EL merged it into `integ/gw1` (`d9f2eb4cb`) and reverted the BEN-AUTH-0951 wording to `N1,000,000.01` (`81ff46b25`, A1564/A1566). The AUTH-0954 text (`Abeg put hold for the 20k wey Chidi charge me dis morning`) stays. The "and 1 kobo" wording in my earlier section above is superseded by A1564.
+- **One defect found at `integ/gw1` head `5bf6e4325` while checking the revert, fixed on this branch:** `benchmark/replay/gw1_acct_canonical_inputs.json` carried `pack_ref` `fin@1.0.0` (it was rewritten without the acct pack's `-g1-pack` and `-g1-pack-ref` arguments), so `test_gw1_acct_inputs ... test_the_loader_accepts_the_file_with_a_fixture_that_names_the_acct_pack` failed (`'fin@1.0.0' != 'acct@1.0.0'`). Regenerated with the command in the docstring of `benchmark/replay/gw1_acct_inputs.py` (one line changes: `pack_ref`). `test_gw1_acct_inputs`, `test_gw1_inputs`, `test_g1_inputs`, `test_gw1_cases` and `test_fixture_pin` pass. EL, please merge this one commit (no rebase) if you agree; no recording is touched.
+- **#1561 is final** (the acct en-NG templates and forbidden list, pinned in the acct manifest). A1560 keeps `packs/acct/templates/`; A1539 named the wrong directory, and the CONFLICT block is removed from the PR body. The Founder reads the four sentences at merge. The acct pack ships no masking-limits file and I add none (A1561): the loaded set's one file is used.
+- Not done and not mine to do now: the A1562 reading of `actor` (reported below), then after GW1 the A1528 recorder, the EXE-13 observer and composition, the POLICY_EVALUATED producer with rule_ids (A1546), the section 30.2 POSTCONDITION_UNVERIFIED row (A1549 D-2) and the GW1 case traces with file:line.
+
+## Pre-work for the next agent
+- Exact next step (EL): merge #1561 and the one-line `pack_ref` commit of #1559; no further work from C1 on GW1 unless EL asks.
+- Do not touch: recordings, `g1-compile`, the oracle, `acct_v1.json`.
