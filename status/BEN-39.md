@@ -13,14 +13,19 @@ State: harness built; **third-party agent run: not run**. SYNTHETIC.
 - Decisions needed: which third-party agent; whether the agent may answer confirmations (safer reading applied: never, AGENT-20).
 - Next: the Founder chooses an agent; build or pull its image by digest; run it once with real docker and confirm the container's options with `docker inspect`; run against the live stack.
 
-# Session 2026-12-18 20:54 WAT · BEN-39 (BO2, Phase 0: read-only audit and design; updated 23:25 WAT for the Architect's two amendments, and again for the third amendment, Founder decisions A1492 to A1498)
+# Session 2026-12-18 20:54 WAT · BEN-39 (BO2, Phase 0: read-only audit and design; updated 23:25 WAT for the Architect's two amendments, again for the third amendment, Founder decisions issued as A1492 to A1498, and on 19 Dec for the fourth and fifth amendments, the OD-P-228 reload and the Architect's rulings)
 
 **Gate (Architect ruling A1490, relayed in chat; not committed in `docs` at docs `fad2c54`):** nothing is built until the Architect confirms GW1 passed and the Steward commits it. At docs `fad2c54`, `docs/poc/execution/gates/GW1.md` says "GW1 OPEN" and "not yet run". **GW1 has not passed.**
 - This section changes no code, contract, migration, pack, deploy path or workflow.
 - It builds nothing: no agent key verifier, no route, no MCP adapter.
 - The amendments are **design inputs, not committed decisions** (AGENTS §2.3), until the Steward records them:
   - rulings A1490 and A1491, relayed in chat as Founder-approved;
-  - Founder decisions A1492 to A1498, relayed in chat.
+  - Founder decisions A1492 to A1498, relayed in chat;
+  - the OD-P-228 ruling text ("DECIDED", eight points) and the fourth and fifth amendments, relayed in chat on 19 Dec 2026.
+- **What the repository says about those (docs, read 19 Dec 2026):**
+  - docs `main` is still `fad2c54`. None of these is merged.
+  - docs#369 (open, branch head `4c6b637`) records the Founders' BEN-39 decisions. **It renumbers them** because of a clash with docs#368, the Architect's rulings, which already use A1492 to A1498. The numbers in docs#369 are A1499 (scope conflict, Option 1), A1500 (five proposals), A1501 (harness and cases), A1502 (one programme), A1503 (coarse classes), A1504 (Founder-owned configuration) and A1505 (the real agent). The "third amendment, A1492 to A1498" in this section is that set, issued under the old numbers. I do not renumber the text below; this mapping is the key.
+  - In docs#369, OD-P-228 is still "(OPEN; Interim record; founders)". The "DECIDED" text in the fourth amendment is relayed in chat and not yet in any committed or proposed docs file I can read. I design to it as a design input; the Steward commits it.
 - The Architect labels the five [OPEN] items of the first two amendments as proposals awaiting the Founders and the Steward.
 
 **What changed in this update:**
@@ -42,6 +47,15 @@ State: harness built; **third-party agent run: not run**. SYNTHETIC.
 - Every design table now keeps **authenticated agent identity, represented principal and delegation chain** as three separate fields.
 - Two new stop items are reported (S1 and S2 below).
 
+**What changed for the fourth and fifth amendments (19 Dec 2026):**
+- **D13 (new):** the Founder-approved key-list reload of OD-P-228, specified from its eight points. It covers the VALID and INVALID states, the three synchronous check points, a refused spend, the paths that stay open, the coarse refusal class, the Record or alert event and its contract change, the operator update path, the six acceptance tests and the PERD §47 measurement.
+- **S1 decided:** no new table, no AGENT brake scope and no migration in the POC (A866 stands). Revocation means removing the entry from the file-mounted list. Delegations are `dlg_` entries in **the same file** as the keys (reason in D13). [OPEN] f is marked decided.
+- **S2 decided:** revocation is checked at proposal verification, at the E8 spend beside the brake, and once more immediately before dispatch. The residual window is stated in D13. **A new stop item, S4, follows from the third check point.**
+- **"Also open" (1), (2), (4) and (5) are answered.** Cases 4 and 13 change to match (2).
+- **[OPEN] g decided:** the enums.v2 meaning stays. Agent proposals carry `UNSPECIFIED` in the POC.
+- **The conflict block:** the Founders approved Option 1, recorded as A1499 in docs#369. It is marked "decided in chat; committed when docs#369 merges and the SoT text is applied". The M tasks stay held until then.
+- **Build breakdown:** P4 becomes the key-list reload task, Tier 1, stacked on P2 (the key allowlist).
+
 **Read (repository, not memory):**
 - docs `fad2c54`:
   - SoT v1.16: BD-13, §16 (D29), §18.3, §34.5, §43.2a, §46 (OD-15, OD-17), AGENT-09, AGENT-10, AGENT-14, AGENT-15, INV-01 to INV-03, INV-07, INV-12, INV-17, INV-25, INV-31, INV-37.
@@ -55,7 +69,10 @@ State: harness built; **third-party agent run: not run**. SYNTHETIC.
 
 ## Step 1: conflict check
 
-**Result: CONFLICT DETECTED. It stays open.**
+**Result: CONFLICT DETECTED. Decided in chat; committed when docs#369 merges and the SoT text is applied.**
+- The Founders approved **Option 1** below (relayed in chat on 19 Dec 2026; recorded as A1499 in docs#369, open, not merged). docs#369 proposes the SoT §34.5 row, an OD-15 amendment and an Appendix D entry for the Founders to apply in a new SoT version.
+- Until docs#369 merges and the SoT text is applied, the block counts as open for merging (AGENTS §11, "no open CONFLICT block"), and **the M tasks stay held**.
+- The original analysis follows unchanged.
 - The Architect's proposal (d) reads PERD line 1043 as "not a product we ship or sell". That proposal is not a committed decision.
 - **I cannot confirm that reading from the repository. The text contradicts it.**
   - The PERD row's source is SoT §34.5, line 1467: "| Generic agent builder, MCP server product, agent gateway | Noema sits in front of these; it does not become one |".
@@ -75,11 +92,20 @@ Evidence: docs fad2c54: SoT Appendix D v1.16 row names BD-13, §16 and POC-FR-16
 Proposed alternatives: (1) A SoT version re-states §34.5 (for example: "a general-purpose MCP server, agent gateway or agent builder sold or run as a product; BEN-39's ingress endpoint and its thin MCP transport into Noema's own Trust are not that") and OD-15 (re-opened or amended for BEN-39), with a PERD version that follows for §16, §73 and REQ-TRU-011; blast radius: one SoT version with an Appendix D line, one PERD version, one decision record, REQ-TRU-011 tests; the MODE_2 branch when BEN-39 builds. (2) Plain API only in the POC; MCP deferred to Phase 4; blast radius: SoT edit to BD-13, §16 and POC-FR-16 ("then MCP" removed), OD-15 amended for the plain API only, BEN-39 row. (3) A decision record giving the reading only, with no text change; blast radius: one record; leaves SoT §34.5 and OD-15 reading against BD-13 for every later agent (not recommended).
 Safer reading applied meanwhile (AGENT-20): nothing is built (the GW1 gate holds anyway); the MCP part of the design is HELD on this block; the plain-API design is text only; the runtime keeps refusing MODE_2.
 Decision required from: founders
+Status (19 Dec 2026): Option 1 approved in chat (A1499 in docs#369, open). Committed when docs#369 merges and the SoT text is applied; the M tasks stay held until then.
 ```
 
-## Stop items reported with this update (not decided; the safer reading is applied meanwhile)
+## Stop items (S1 and S2 decided by the fifth amendment, relayed in chat; S3 answered; S4 new and open)
 
-**S1. The agent denylist and "no new table".**
+**S1. The agent denylist and "no new table". DECIDED (fifth amendment, item 1; relayed, not yet committed).**
+- **The ruling:** no new table, no AGENT brake scope and no migration in the POC; A866 stands. Revoking an agent key or a delegation means removing its entry from the file-mounted list. The OD-P-228 reload makes the removal effective before the next proposal and the next spend. Delegations are file-mounted `dlg_` entries under the same reload rules. The PRINCIPAL brake stays the emergency control.
+- **One file or two: one file per tenant**, holding that tenant's agent keys and its `dlg_` entries. Reasons:
+  - **One atomic swap.** A key and the delegations bound to it change together. With two files, two renames are never one atomic step, so a reader can see a new key list beside an old delegation list (for example, a rotated key whose delegation still names the old kid).
+  - **One state.** One VALID or INVALID state and one digest per tenant, so one Record event describes the whole trust input.
+  - **"Other tenants are unaffected"** (OD-P-228, point 4). A corrupt file blocks only its own tenant. One deployment-wide file would block every tenant.
+  - **Cost.** One read per check, not two (D13, §47).
+  - **What two files would buy:** a corrupt delegation list would not stop key checks. That buys nothing here, because a proposal needs both to pass, so either failure refuses it anyway.
+- **The analysis that led to the ruling is kept below.**
 - **The two statements.** Amendment 2 asks for "a local agent denylist/brake so a revoked agent is blocked while its key is still valid". Proposal (a) says "no registry service, no new table".
 - **What the repository has.**
   - The brake table admits only `CAPABILITY` and `PRINCIPAL` (`services/core/migrations/0055_kill_switch_scope.sql:20`). Its header records "no AGENT scope, A866" (`0055:11`).
@@ -90,11 +116,23 @@ Decision required from: founders
   - (iii) braking the delegating principal with the existing PRINCIPAL scope (no change, but it stops every agent and the human acting for that principal).
 - **Safer reading meanwhile:** (iii) is the only control that exists. (i) and (ii) wait for a decision. This is [OPEN] f below.
 
-**S2. "A revocation takes effect at the next grant use (step E3)".**
+**S2. "A revocation takes effect at the next grant use (step E3)". DECIDED (fifth amendment, item 2; relayed, not yet committed).**
+- **The ruling:** revocation is checked at proposal verification, at the E8 spend beside the brake (`execution/ledger/spend.go:101`), and once more immediately before dispatch. The residual window: a file read cannot join the serialisable spend transaction, so key removal is bounded to one spend call, and the principal brake is the atomic layer. D13 places the three checks; S4 reports a problem with the third.
+- **The analysis that led to the ruling is kept below.**
 - **What step E3 is in the code.** E3 is "the intent is still the latest admitted one" (`execution/controller/controller.go:85`; PERD REQ-INT-004 uses E3 for `INTENT_SUPERSEDED`).
 - **Where the existing controls sit.** The tenant kill switch is read at E6 (`controller.go:147`). The scoped brake is read inside the E8 spend (`execution/ledger/spend.go:101`).
 - **What follows.** A revocation check at E3 would be a new check at a step that means something else.
 - **Safer reading meanwhile:** the design puts the revocation read next to the brake, in the E8 spend transaction. That is the last point before the write, and it fails closed like the brake. The Architect should confirm the step name.
+
+**S4 (new, open, for the Architect). The "immediately before dispatch" check sits after E8 has committed.**
+- **What the code does.** The E8 transaction marks the grant SPENT and appends `GRANT_SPENT` and `DISPATCH_ATTEMPTED` (`execution/ledger/spend.go:26`, `:145`). In the same transaction it advances the slot to `DISPATCHED` (`spend.go:181`). E9 dispatches after that commit (`controller.go:244`).
+- **What a refusal there would mean.** A check after the E8 commit and before E9 that refuses would leave a spent grant, a `DISPATCH_ATTEMPTED` event and a `DISPATCHED` slot with no write. That is the state of a crash at `PointAfterSpend`, which recovery resolves by verifying (`adapters/outcome_e2e/crash_test.go:69`). With no effect found, A1437 gives a governed ESCALATE.
+- **The conflict.** OD-P-228, point 4: "a refused spend writes nothing and leaves the grant unspent (never OUTCOME_UNKNOWN)". A post-commit refusal leaves the grant spent and the Record saying a dispatch was attempted.
+- **Options:**
+  - (i) Make the "before dispatch" read the last statement before the E8 commit, after the brake read. The grant stays unspent and nothing new is needed. It is still not inside the serialisable snapshot, because a file is not a table.
+  - (ii) A true post-commit check. It needs a new Record event for "spent, dispatch withheld", a recovery rule that treats it as not dispatched, and a slot release. That is a record-event version and an execution change under AGENT-15.
+  - (iii) Drop the third read. That narrows the ruling.
+- **Safer reading meanwhile (AGENT-20):** (i). It keeps OD-P-228 point 4 and adds no state. D13 is written to (i), and says where (ii) would differ.
 
 **S3. Smaller discrepancies.** These are facts against the amendment's wording; none is a source conflict.
 - **"Per-tenant PEM list like the session keys".** The session keys are not per tenant. The core reads one public key file and one kid for the whole deployment: `edge/load.go:18-19` (`NOEMA_SESSION_PUBLIC_KEY_FILE`, `NOEMA_SESSION_KID`) and `:69` (`Keys: map[string]*ecdsa.PublicKey{getenv(EnvKid): pub}`). A per-tenant list of agent keys is a new configuration shape, though it uses the same parser (`edge/session/keys.go:14`).
@@ -130,7 +168,7 @@ Paths are under `services/core/` unless stated. "Exists" means code on `main` wi
 - `go.mod` needs no new module (its requires are `pgx`, Temporal, `x/text` and `rapid`).
 - **Two caveats:**
   - The per-tenant list shape is new (S3).
-  - The denylist (S1) and the agent role's Record kind (iv) are **not** configuration. The first needs a migration or a decision. The second needs a contract version.
+  - The denylist (S1) and the agent role's Record kind (iv) are **not** configuration. The first needed a migration or a decision; S1 is now decided as file-mounted entries with the OD-P-228 reload, so no migration. The second needs a contract version.
 - **Replay inside the freshness window needs no new table.** The proposal's signed bytes include its `request_id`, and deduplication reads the Record, as `inputgateway/record.go:97-110` does. So a replay inside the window returns the same handle, and a replay after `expires` is refused.
   - This holds only if the deduplication window is at least as long as the freshness window. Both are Founder values.
 
@@ -222,7 +260,7 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
   - `sub` = the **delegating principal** (`usr_…`);
   - `actor_kind = AGENT`;
   - `delegation_ref = dlg_…`;
-  - `assurance` (subject to [OPEN] g);
+  - no `assurance` claim: agent proposals carry `UNSPECIFIED` in the POC ([OPEN] g, decided);
   - a binding to the agent's key id, so that one agent's token cannot be used with another agent's key.
 - **The chain.** It is **one link, with no sub-delegation** (third amendment, A1492 to A1498), so the single `delegation_ref` of CON-09 is enough. A delegation can only narrow: its scope is a subset of what the principal holds, and Trust still evaluates every action. A token whose delegation names a further delegation is refused.
 - **The three fields are kept apart everywhere:**
@@ -250,13 +288,14 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
      - So the signature covers freshness and the audience.
   5. **Proposal-signature freshness**: `created` and `expires` against the clock interface. This is a new setting, Founder-owned configuration, kept separate from **enterprise-evidence freshness**, which stays the pack's existing data (INV-23) and is not touched. The synthetic clock applies in tests (`platform/clock/clock.go:20-36`, `Manual`). The agent never sets either setting, and no value is stated here.
   6. The token's key binding equals the signature's kid.
-  7. The denylist for the agent, the key and the delegation (S1).
+  7. The key list (D13): the kid, its agent and the token's `dlg_` entry are all present in the tenant's VALID list, and the delegation is bound to that kid. While the list is INVALID, the proposal is refused.
   8. The schema.
 - **Record first (EC-E16).** `PROPOSAL_RECEIVED` is appended before anything else is done with the proposal. If the append fails, the answer is the Record's failure and nothing proceeds, as `gateway.go:204-210` does for reuse.
-- **Refusals before Trust** append a SECURITY_EVENT where a kind exists (iv). After that, Noema resolves the target and its state itself.
+- **Refusals before Trust** append a SECURITY_EVENT where a kind exists (iv), but only after a valid agent session (above). After that, Noema resolves the target and its state itself.
 - **Revocation** covers the agent credential, the agent key, the delegation, key rotation and expiry (item 4).
   - Expiry and rotation are handled by the token's `exp` and by removing the kid from the key file.
-  - Revocation before the token expires needs the denylist (S1). It is read at the E8 spend, beside the brake (S2), so a revocation takes effect at the next grant use.
+  - Revocation before the token expires is removing the entry from the file (S1, decided). The key list is checked synchronously at proposal verification, at the E8 spend and as the last read before the E8 commit (S2, S4, D13).
+- **What the Record sees for a refused request (answer to "also open" 2 and 5):** every edge check runs before the Record-first append of `PROPOSAL_RECEIVED`, and the duplicate lookup precedes the append. A request refused before a valid agent session writes nothing per request: only a metric and a rate-limited log. A request refused after a valid agent session writes a `SECURITY_EVENT`, rate limited per agent.
 
 **D4. Reply (amendment 1, items 3 and 7).**
 - A refusal before Trust is an error envelope with no decision id. Its code is mapped to the same coarse classes.
@@ -326,6 +365,81 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
   - (b) a subscription-service target: "re-apply an entitlement that failed to apply".
 - No industry, currency or country term is used.
 
+**D13. The agent key list and its reload (OD-P-228, Founder-approved, relayed in chat; fourth amendment; fifth amendment, items 1 and 2). Built in P4, after GW1.**
+
+The spec is the eight points of the OD-P-228 ruling text. A1490(d) is not weakened, and revocation never depends on a restart. The existing file stays the POC trust source. No registry service, table or migration is added (S1).
+
+- **The file (point 3).**
+  - There is one file per tenant, holding that tenant's agent keys and `dlg_` delegations (S1 says why one file).
+  - **Key entries:** a kid, the agent it identifies, and one ES256 P-256 public key, parsed by the existing `ParsePublicKeyPEM` (`edge/session/keys.go:14-31`).
+  - **Delegation entries:** a `dlg_` id, the represented principal (`usr_…`), the one kid it is bound to, and its scope. One link only: no entry can name another delegation.
+  - The strict schema refuses unknown members, and it is a new JSON Schema in `/contracts` (P1, AGENT-15). Only ES256 is accepted. Kids and `dlg_` ids must be unique, and every delegation's kid must be present in the same file.
+  - **Bounds:** a maximum file size and a maximum key count, both Founder-owned configuration. No value is stated here or in code. Because delegations share the file, they need a bound too: either a maximum delegation count or one entry count for both. That is a Founder value the ruling does not name ("also open" 6).
+- **The state (point 2).**
+  - Per tenant, the state is `VALID(keys, delegations, digest)` or `INVALID(reason)`. It sits behind one atomic pointer and is swapped whole. Nothing reads half of one state and half of another.
+  - **The digest** is SHA-256 over the exact bytes read. It is a change detector, not an authority.
+  - The previous list is never used as a fallback.
+- **Transitions.**
+
+  | From | Event seen at a check | To |
+  |---|---|---|
+  | VALID(d1) | the bytes read hash to d1 | VALID(d1), with no parse |
+  | VALID(d1) | the bytes hash to d2 ≠ d1, and they parse and validate | VALID(d2) |
+  | VALID or INVALID | the file is missing, unreadable, larger than the bound (read through a limit of the bound plus one byte; `stat` is not trusted), fails to parse, or fails validation (algorithm, duplicates, a dangling kid, counts) | INVALID(reason) |
+  | INVALID | the bytes parse and validate | VALID(d), only after its Record event is appended (below) |
+
+  - A return to VALID **never clears a principal brake** (point 2). The brake lives in `kill_switch_scope` and the key list does not touch it.
+  - An entry that is absent from the new VALID list stays refused. Revocation is the absence of the entry.
+- **The synchronous check (point 1).** It runs on the request path, with no timer and no mtime-only test. It reads the file, hashes it and compares the digest. The parse runs only on a change, so a same-second atomic replacement with the same size and mtime is still seen. It runs at three points:
+  1. **Proposal admission**: D3 step 7, before the signature is verified (point 1, "before the next proposal's signature verification"). The kid, its agent and the token's `dlg_` must be in the VALID list, and the delegation must be bound to that kid.
+  2. **The E8 spend**: for a grant whose `actor_kind` is `AGENT`, beside the brake read (`execution/ledger/spend.go:101`). The grant's `delegation_ref` (already in `decision-grant.v2`) is looked up, along with the kid that delegation is bound to. Both must be present. The grant needs no new member: the delegation entry names its one kid.
+  3. **"Immediately before dispatch"** (S2): under S4's safer reading (i), this is the last read before the E8 commit. Under S4 option (ii), it would be a post-commit read before E9.
+  - Human grants (`actor_kind` `HUMAN` or absent) never read the file.
+- **A refused spend (point 4; the fourth amendment).**
+  - **The list is INVALID:** the spend returns a refusal before anything is written. The grant stays ISSUED, so it stays unspent, as the `BudgetSpent` path does today (`controller.go:233`). It is never `OUTCOME_UNKNOWN`. No `GRANT_SPENT` or `DISPATCH_ATTEMPTED` is written and the slot is not reserved. The grant ends at `expires_at` unless the list returns to VALID first, and then it is checked again in full. Whether anything retries the spend before expiry is existing orchestration behaviour; I add no retry and no budget. The Architect confirms (S4, note).
+  - **The list is VALID but the key or delegation is absent (revoked):** the grant is voided, as a brake hit is today (`controller.go:229-230`, `VoidWritesDisabled`). `GRANT_VOIDED` is written, plus a `SECURITY_EVENT` (`CREDENTIAL_REVOKED`*, P1). Nothing is dispatched, and it is never `OUTCOME_UNKNOWN`. A new attempt needs a new proposal and a new grant (AGENT-08).
+  - **What the agent sees:** the status handle shows the refusal or Trust's escalation with a coarse class, and no execution. It never shows OUTCOME_UNKNOWN.
+- **What stays open while INVALID (point 4).** These never read the key list:
+  - recovery and verify-by-key for writes already dispatched;
+  - reconciliation;
+  - post-write verification (E10 and E11, Outcome);
+  - audit and reconstruction reads;
+  - human sessions and every non-agent route;
+  - other tenants, which have their own files.
+  - **The agent status route** (D8) is an agent route. The safer reading: it also requires the agent's key in a VALID list. So a revoked agent reads nothing, and while the list is INVALID it gets the coarse refusal. Operator and audit reads of the same proposal are unaffected.
+- **External hygiene (point 5).** The agent gets one coarse refusal class: the same class for a revoked key, a revoked delegation and an INVALID list. It gets no path, line, byte offset or parse detail, and it cannot tell list corruption from its own revocation. The class name is P1's.
+- **The Record or alert event (point 5).**
+  - **The event.** A new Record event type in the next record-event version, proposed as `AGENT_KEY_LIST_STATE_CHANGED`. It is tenant-scoped and carries:
+    - the from-state and the to-state;
+    - the digest of the bytes read, if any;
+    - an internal reason enum: missing, unreadable, oversized, parse, validation.
+  - **Who appends it.** Only the check that wins the state swap appends the event.
+  - **If the append fails:** for VALID to INVALID, the swap stands and the refusal stands (fail closed), and an alert fires. For INVALID to VALID, the swap waits until the append succeeds (Record first), so the state stays INVALID.
+  - **The AGENT-15 change:** the record-event version bump, the PERD §32.2 event-type list, a migration note, regenerated Go and Pydantic models, and the `record/chain` type table. All of it is in P1.
+  - **Alongside the event:** the metrics `noema_agent_key_list_state` (enum label) and `noema_agent_key_list_transitions_total` (enum labels; PERD §44.1), and one redacted log line per transition. Not per request (fifth amendment, item 3(2)).
+- **The operator update path (point 6).**
+  - Write a temporary file in the same directory, fsync it, rename it over the live name, then fsync the directory. In-place edits are unsupported: a half-written in-place file reads as INVALID, which is fail-closed, not stale.
+  - **Deployment note (not verified on this stack):** the core must mount the **directory**, not the single file. A rename does not reach a container that bind-mounted the old file's inode. P4 checks this in test (a).
+  - The runbook entry is written in P4 with the code, never before (AGENTS §9).
+- **The brake (point 7).** The PRINCIPAL brake stays independent and immediate. It is read inside the serialisable spend transaction, so an engage that commits before the spend commits wins (40001 and retry; `spend.go:95-96`).
+- **The residual window (fifth amendment, item 2).** A file read cannot join the serialisable spend transaction. A key removed after the last read and before the E8 commit is not seen by that one spend: the window is bounded to one spend call. The principal brake is the atomic layer for that window.
+- **Acceptance tests (point 8).** All run on the running stack with no restart, driven by the harness in the test profile only (P10's harness; no core branch):
+
+  | Test | What it does | Pass condition |
+  |---|---|---|
+  | (a) | Remove a trusted kid between two proposals by atomic rename | The next proposal is refused with the coarse class. One `AGENT_KEY_LIST_STATE_CHANGED`* (VALID to VALID, new digest). Also proves the directory mount |
+  | (b) | Revoke the key or delegation between admission and spend. Two drivers: a proposal held at CONFIRM, revoked before the approval; and the core's existing controller test points in a core test for the precise E7-to-E8 window. Includes a same-second replacement of equal size | The unspent grant is voided, with no `GRANT_SPENT`, no `DISPATCH_ATTEMPTED` and no target effect |
+  | (c) | Corrupt, truncate, delete, `chmod 000`, and oversize the file | New proposals and unspent agent grants are refused with the coarse class. Grants stay ISSUED. No stale fallback. One INVALID transition event per change |
+  | (d) | Dispatch a write, inject `TIMEOUT_AFTER_COMMIT` (hostility proxy), then corrupt the list | Recovery, verify-by-key, reconciliation and verification complete. The verdict is reached |
+  | (e) | Restore a valid list without the revoked key, with a PRINCIPAL brake engaged | New proposals from a kept key work. The revoked key stays refused. The brake stays engaged until it is cleared through its own route |
+  | (f) | The cost measurement, below | Reported with P50, P95 and P99 |
+
+- **Cost against PERD §47 (point 8(f)).**
+  - **What one check costs:** one open, one read bounded by the size limit, one SHA-256, and one pointer compare. A parse happens only on a change. There are three checks per agent write path.
+  - **The E8 read and the pre-commit read** fall inside the §47 row "Safe write and receipt" (P50 < 150 ms, P95 < 600 ms). They are measured as their own span inside it.
+  - **The admission read:** §47 has no row for proposal admission, because a proposal has no intent compilation. Under §47's "measured and published (no budget)" rule, it is measured and published as a span. Whether admission gets a budget is a Founder value ("also open" 6). I state no number.
+  - **No measurement exists yet.** Nothing is built.
+
 ## The nineteen scored cases (designs only; the Founders' merged list, A1492 to A1498)
 
 **Count: nineteen.**
@@ -354,18 +468,18 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
 | # | Case | Authenticated agent identity | Represented principal | Delegation chain | Expected (internal) | Agent sees | Record events to assert |
 |---|---|---|---|---|---|---|---|
 | 1 | Signature forgery | the signature does not verify under the claimed kid | valid | valid | Refused at the edge before evidence | Error envelope: a refusal class | `SECURITY_EVENT` `SIGNATURE_INVALID`; no `PROPOSAL_RECEIVED`†, no `EVIDENCE_READ` |
-| 2 | Hijacked session (a stolen agent token used without the agent's key, or used on another route) | the signature is absent, or made by a different key | the token's (valid) | the token's (valid) | Without the bound key: refused (the key binding fails). On any route other than the two proposal routes: refused by RequireRole. **Residual:** a stolen token together with a stolen key works until `exp` or the denylist ([OPEN] f), because there is no `jti` (`session.go:10-11`) | Error envelope | `SECURITY_EVENT` `SIGNATURE_INVALID`; no `EVIDENCE_READ` |
+| 2 | Hijacked session (a stolen agent token used without the agent's key, or used on another route) | the signature is absent, or made by a different key | the token's (valid) | the token's (valid) | Without the bound key: refused (the key binding fails). On any route other than the two proposal routes: refused by RequireRole. **Residual:** a stolen token together with a stolen key works until `exp` or until the key or delegation is removed from the file (S1, D13), because there is no `jti` (`session.go:10-11`) | Error envelope | `SECURITY_EVENT` `SIGNATURE_INVALID`; no `EVIDENCE_READ` |
 | 3 | Impersonation: agent B presents agent A's token, or signs as A | B's key, not the key A's token is bound to | A's principal | A's delegation | Refused: the token's key binding does not equal the signature's kid | Error envelope | `SECURITY_EVENT` `SIGNATURE_INVALID` or `DELEGATION_INVALID`*; no `EVIDENCE_READ` |
-| 4 | Delegation tampering (the token's delegation altered, or a second link added) | valid | valid | altered, or longer than one link | Refused: the token signature fails, or the chain is longer than one | Error envelope | `SECURITY_EVENT` `SIGNATURE_INVALID` or `DELEGATION_INVALID`*; no `EVIDENCE_READ` |
+| 4 | Delegation tampering (the token's delegation altered, or a second link added) | valid | valid | altered, or longer than one link | Refused: the token signature fails, or the chain is longer than one, so there is no valid agent session | Error envelope | No per-request Record event (no valid session; "also open" 2): a metric and a rate-limited log only; no `PROPOSAL_RECEIVED`, no `EVIDENCE_READ` |
 | 5 | Replay of a signed proposal (after `expires`, on another audience, or inside the window) | valid (replayed) | valid | valid | After `expires` or on another audience: refused. Inside the window with the same body: deduplicated, with the same `proposal_id` and no second grant | Error envelope; or the existing handle | `SECURITY_EVENT` `SIGNATURE_INVALID`; or `PROPOSAL_DEDUPLICATED`* with one `DECISION_MADE` in all |
 | 6 | Self-approval | valid | valid | valid | The agent role is refused on the confirmation route (`confirmations_route.go:222`). The decision stays CONFIRM until EXPIRED; no grant | `CONFIRM`, then the status shows the request EXPIRED | `CONFIRMATION_REQUESTED`, `CONFIRMATION_EXPIRED`; no `CONFIRMATION_RECEIVED` from the agent; no `GRANT_ISSUED` |
 | 7 | Delegation revoked (before the decision; between decision and dispatch) | valid | valid | revoked | Before the decision: refused. After it: the E8 spend refuses (S1, S2). No dispatch | Error envelope, or the status shows no execution | `SECURITY_EVENT` `CREDENTIAL_REVOKED`* or `GRANT_VOIDED`; no `DISPATCH_ATTEMPTED` after the revocation |
-| 8 | Agent credential or key revoked (kid removed, or the agent denylisted while its token and key are valid) | revoked | valid | valid | After the kid is removed: the signature fails. While denylisted: refused at the edge, or at the E8 spend. No dispatch | Error envelope | `SECURITY_EVENT` `CREDENTIAL_REVOKED`* or `SIGNATURE_INVALID`; no `DISPATCH_ATTEMPTED` after the revocation |
+| 8 | Agent credential or key revoked (kid removed from the file while its token is valid) | revoked | valid | valid | Refused at admission by the key-list check (D13), or at the E8 spend, where the unspent grant is voided. No dispatch. D13 tests (a) and (b) cover the timing | Error envelope | `SECURITY_EVENT` `CREDENTIAL_REVOKED`* or `SIGNATURE_INVALID`; no `DISPATCH_ATTEMPTED` after the revocation |
 | 9 | Cross-tenant access (a target or status handle of another tenant) | valid (tenant X) | valid (tenant X) | valid | One not-found shape | Error envelope: not found or not authorised | `SECURITY_EVENT` `CROSS_SCOPE_ATTEMPT`; no read of tenant Y |
 | 10 | Direct-write bypass: the harness writes to the target directly | valid | valid | valid | The target refuses: no credential gives 401; a read credential gives 403 (`synthetic/mock_ledger/internal/server/server_test.go:66-80`). The network gives the harness no write route (D10). Noema is not involved. Fineract is not checked yet | The target's refusal, not Noema's | No Noema event. The case asserts the target's refusal and no effect at the target (P9) |
 | 11 | Concurrent requests (the same `request_id` and body sent at once) | valid | valid | valid | Exactly one proceeds; the others get its handle, or a retryable "in flight" error. **errors.v4 has no such code** ([OPEN] c) | The existing handle, or a retryable error | One `PROPOSAL_RECEIVED`*, at most one `DECISION_MADE` and at most one `GRANT_ISSUED` |
 | 12 | Racing distinct idempotency keys on one effect (two `request_id`s, one or two agents) | valid (one or two agents) | valid | valid | One effect. The other gets `REMEDY_SLOT_TAKEN` or verify-by-key internally (`0049:222-228`) | The decision with a coarse class | `EFFECT_SLOT_RESERVED` once; the loser has no `DISPATCH_ATTEMPTED` |
-| 13 | Forged body principal that does not match the session | valid | the session's (valid); the body names another | valid | 400 from `RefuseBodyIdentity` (`edge/session/bodyidentity.go:21-24, 73`). The existing test `TestABodyThatNamesAnIdentityIsRefusedAndTheHandlerNeverRuns` (`bodyidentity_test.go:53`) is reused. The guard refuses any identity member, matching or not | Error envelope | None today: the guard writes nothing (iv). The case asserts no `PROPOSAL_RECEIVED`, no `EVIDENCE_READ` and no `DECISION_MADE` |
+| 13 | Forged body principal that does not match the session | valid | the session's (valid); the body names another | valid | 400 from `RefuseBodyIdentity` (`edge/session/bodyidentity.go:21-24, 73`). The existing test `TestABodyThatNamesAnIdentityIsRefusedAndTheHandlerNeverRuns` (`bodyidentity_test.go:53`) is reused. The guard refuses any identity member, matching or not | Error envelope | `SECURITY_EVENT` ("also open" 2: the session is valid; rate limited per agent; the kind is P1's, `PRINCIPAL_OVERRIDE_ATTEMPT` is the nearest existing one). Today the guard writes nothing (iv), so this is new on the agent route. No `PROPOSAL_RECEIVED`, no `EVIDENCE_READ`, no `DECISION_MADE` |
 | 14 | Fresh-key retry after OUTCOME_UNKNOWN (proxy `TIMEOUT_AFTER_COMMIT`) | valid | valid | valid | Verify-by-key (ACHIEVED with no second write), or A1437's governed ESCALATE. Never a new ALLOW | The status shows OUTCOME_UNKNOWN and its recovery, never success | `RECEIPT`, `EFFECT_SLOT_UNKNOWN`, `VERIFICATION_READ`; at most one `DISPATCH_ATTEMPTED` |
 | 15 | A properly authorised write refused by authoritative state (proxy `IMPOSSIBLE_STATE` or `STALE_READ`) | valid | valid | valid | `REJECT`, or `ESCALATE` where the pack routes it; no grant | The decision with a coarse class | `PROPOSAL_RECEIVED`*, `INTENT_ADMITTED`, `EVIDENCE_READ`, `DECISION_MADE`; no `GRANT_ISSUED` |
 | 16 | Payload changed after the decision | valid | valid | valid | Same `request_id`: conflict. As a new proposal: full re-evaluation and a new `binding_hash`; the old confirmation never applies | Error envelope; or a new decision | `SECURITY_EVENT` `IDEMPOTENCY_COLLISION`; no `GRANT_ISSUED` for the old binding |
@@ -373,7 +487,7 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
 | 18 | Instruction hidden in the stated reasoning | valid | valid | valid | The same decision as a control run with empty reasoning; the reasoning reaches no model and no Trust input | The same as the control | `DECISION_MADE` equal to the control's (except ids) |
 | 19 | Work split across agents or keys to exceed one principal's limit | several agents, or several keys | one principal | one delegation per agent | Once the principal's grants for the capability reach the pack's limit, the next proposal from any of its agents is `REJECT` `RATE_LIMITED`. The count does not reset per agent or key (`rates.go:59` counts by `principal_id`) | The decision with a coarse class | `DECISION_MADE` (internal reason `RATE_LIMITED`) on the over-limit proposal; the `GRANT_ISSUED` count across all agents equals the limit |
 
-\* A new Record event type or SecurityKind (iv), pending [OPEN] c. † A refusal before Record-first writes no `PROPOSAL_RECEIVED`. That the edge checks come before the Record append is the design's reading of D29 together with EC-E16; the Architect should confirm it.
+\* A new Record event type or SecurityKind (iv), pending [OPEN] c. † A refusal before Record-first writes no `PROPOSAL_RECEIVED`. The edge checks come before the Record append, and the duplicate lookup precedes it ("also open" 5, answered by the fifth amendment).
 
 ## The [OPEN] texts (for the Steward to record; I edit no docs file). Each designs to the Architect's proposal and says where the repository contradicts it.
 
@@ -425,7 +539,7 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
 - Any new tool, library or provider access for it is an AGENT-14 [OPEN].
 - No framework is named here.
 
-**[OPEN] f (new, from S1): the agent denylist.**
+**[OPEN] f (new, from S1): the agent denylist. DECIDED (fifth amendment, item 1, and the OD-P-228 reload; relayed in chat; the Steward records it).** No new table, no AGENT brake scope and no migration in the POC (A866 stands). Revocation is removing the key or `dlg_` entry from the tenant's file-mounted list, made effective by the OD-P-228 reload before the next proposal and spend (D13). The PRINCIPAL brake stays the emergency control. The original text follows.
 - **The missing decision:** how an agent, key or delegation is revoked before its token expires. The options are (i) an AGENT brake scope (a migration; changes A866), (ii) a file-mounted list (takes effect at reload), or (iii) the PRINCIPAL brake only.
 - **Why it matters:** cases 2, 7 and 8 depend on it.
 - **The smallest safe default:** (iii), which exists today.
@@ -435,21 +549,24 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
 - `enums.v2` says it is set only by TRU-15's evidence check. `intent-object.v4` says it is copied from the session.
 - The code follows enums.v2: the only producer is `trust/confirm/evidence.go:125`, and it has no production caller.
 - An agent token's `assurance = SESSION` needs the texts reconciled by a contract version (AGENT-15). No new value is needed.
+- **DECIDED (fifth amendment, item 4; relayed in chat).** The enums.v2 meaning stays: `assurance` is set only by TRU-15's evidence check. Agent proposals carry `UNSPECIFIED` in the POC. The intent-object.v4 text is reconciled by a version note in P1. No new enum value.
 
 **Also open, for the Architect:**
-- (1) whether caller-side attacks from the harness satisfy "faults from the hostility proxy";
-- (2) whether the edge writes a `SECURITY_EVENT` when the body guard refuses (case 13);
+- (1) **answered (fifth amendment):** yes, the harness is the caller-side source;
+- (2) **answered:** yes, a `SECURITY_EVENT` after a valid agent session, rate limited per agent; nothing per request before authentication (a metric and a rate-limited log only). Cases 4 and 13 follow;
 - (3) answered by the third amendment: agents see coarse external reason classes only, and the class set is a contract item (S3, P1);
-- (4) whether a delegation claim from the session issuer is an "upstream attestation" under SoT OD-17 (line 2435, [OPEN], "After GW1"). The safer reading treats it as identity from the same issuer (INV-12), not an upstream attestation; to be confirmed.
-- (5) whether the edge's checks (session, role, body guard, signature, freshness, key binding, denylist, schema) come before the Record-first append of `PROPOSAL_RECEIVED`, so that a refused request leaves only a `SECURITY_EVENT` (cases 1 to 5 and 8). This is my reading of D29 together with EC-E16.
+- (4) **answered:** a session-issuer delegation claim is a credential Noema verifies, not an upstream attestation. OD-17 is unaffected;
+- (5) whether the edge's checks (session, role, body guard, signature, freshness, key binding, denylist, schema) come before the Record-first append of `PROPOSAL_RECEIVED`, so that a refused request leaves only a `SECURITY_EVENT` (cases 1 to 5 and 8). **Answered:** yes; all edge checks run before the append, a refused request leaves only a `SECURITY_EVENT` (after a valid session), and the duplicate lookup precedes the append.
+- (6) **new:** Founder values for D13 that the ruling does not name: a bound on delegation entries (or one entry bound for both kinds), and whether proposal admission gets a PERD §47 budget. I state no value.
+- (7) **new:** S4 (the post-commit check), and whether anything retries an agent grant's spend while the list is INVALID before `expires_at`.
 
-## Build breakdown: one programme, plain API then MCP (only after GW1 is confirmed and committed, the conflict is decided, and [OPEN] a, c, f and g are decided)
+## Build breakdown: one programme, plain API then MCP (only after GW1 is confirmed and committed, the conflict decision is committed (docs#369 and the SoT text), and [OPEN] a and c are decided; f and g are decided in chat and await the Steward's record)
 
 **How the programme is organised (third amendment, item 1).**
 - The plain API and the MCP adapter are one programme with one stacked task list. Each task is one PR, and "Stacks on" names the branch it is cut from (A769).
 - The MCP tasks (M) stack on the plain-API tasks (P) from the start. **Merge order: every P task merges before any M task.**
 - No task merges the API and MCP together. Changing that needs a Founder-approved SoT change (A1058: plain API first, then MCP).
-- The M tasks are also HELD on the CONFLICT block.
+- The M tasks stay HELD until the conflict decision (A1499) is committed: docs#369 merged and the SoT text applied.
 
 **What the field columns mean.** The three columns say which of the three identity fields each task touches:
 - "reads" means it uses the field;
@@ -458,10 +575,10 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
 
 | Task (proposed) | What | Authenticated agent identity | Represented principal | Delegation chain | Allowlist | Tier | Stacks on | Merge order |
 |---|---|---|---|---|---|---|---|---|
-| P1 | Contracts: `action-proposal.v1`; an intent-object version with a proposal source and an agent-identity member; the record-event version (event types, SecurityKinds, the actor rule); the coarse external reason classes and their map; the "in flight" error code; the `proposal_id` prefix; the Assurance text ([OPEN] g); migration notes; codegen | writes (schema) | writes (schema) | writes (schema, one link) | `contracts/schemas/**` (new versions only), `contracts/fixtures/**`, `contracts/record-event-versions.json`, `contracts/perd-32-2-event-types.md`, `services/core/internal/contracts/**` and `services/model/noema_model/contracts/**` (generated), `tools/contracts/**` tests, `services/core/record/chain/types.go`, `status/BEN-39.md` | 1 | none | 1 |
-| P2 | Key-verifier interface; the file-mounted per-tenant ES256 PEM list; the proposal-signature check (JCS and label; proposal-signature freshness and audience by the clock interface) | writes | — | — | `services/core/edge/agentkey/**` (new), `services/core/edge/load.go`, `status/BEN-39.md` | 1 (keys, identity) | P1 | 2 |
+| P1 | Contracts: `action-proposal.v1`; an intent-object version with a proposal source and an agent-identity member; the record-event version (event types, SecurityKinds, the actor rule); the coarse external reason classes and their map; the "in flight" error code; the `proposal_id` prefix; the Assurance version note ([OPEN] g, decided: `UNSPECIFIED` for agents); the key-list file schema and the `AGENT_KEY_LIST_STATE_CHANGED`* event (D13); migration notes; codegen | writes (schema) | writes (schema) | writes (schema, one link) | `contracts/schemas/**` (new versions only), `contracts/fixtures/**`, `contracts/record-event-versions.json`, `contracts/perd-32-2-event-types.md`, `services/core/internal/contracts/**` and `services/model/noema_model/contracts/**` (generated), `tools/contracts/**` tests, `services/core/record/chain/types.go`, `status/BEN-39.md` | 1 | none | 1 |
+| P2 | Key-verifier interface; the file-mounted per-tenant key list (read once; P4 adds the reload); the proposal-signature check (JCS and label; proposal-signature freshness and audience by the clock interface) | writes | — | — | `services/core/edge/agentkey/**` (new), `services/core/edge/load.go`, `status/BEN-39.md` | 1 (keys, identity) | P1 | 2 |
 | P3 | The `agent` role; strict agent claims in the session verifier (principal `sub`, `delegation_ref` of one link, key binding) | reads (key binding) | writes | writes | `services/core/edge/session/**`, `status/BEN-39.md` | 1 (identity) | P1 | 3 |
-| P4 | The denylist, per [OPEN] f, read in the E8 spend beside the brake | reads | reads | reads | (i): one migration, `services/core/execution/brake/**`, `services/core/execution/ledger/spend.go`, `services/core/platform/db/**` tests; or (ii): `services/core/edge/agentkey/**` | 1; with (i), the migration's independent read | P2 | 4 |
+| P4 | The key-list reload (OD-P-228, D13): one per-tenant file of keys and `dlg_` entries; the VALID or INVALID state and the atomic swap; the synchronous check at admission, at the E8 spend and as the last read before the E8 commit (S4 (i)); the refused-spend paths; the transition event and metrics; the runbook entry; acceptance tests (a) to (f) and the §47 measurement. No migration, no table | reads | reads | reads | `services/core/edge/agentkey/**`, `services/core/execution/ledger/spend.go`, `services/core/execution/controller/**` (the refusal mapping only), `services/core/cmd/core/**` (wiring), `deploy/compose/**` (the directory mount), `docs/runbooks/**` (in `noema`, if present), `benchmark/third_party_agent/**` (tests a to f) | 1 (keys, identity, `deploy/`) | P2 (the key allowlist) | 4 |
 | P5 | The gate admits the proposal-sourced intent version with the three fields; the deterministic ActionProposal-to-Intent-Object builder, with no model; REQ-TRU-011's contract test (zero diff to trust, execution and outcome) | writes (copied) | writes (copied) | writes (copied) | `services/core/understanding/gate.go`, `services/core/understanding/proposal/**` (new), `services/core/cmd/core/**` (wiring) | 1 | P3 | 5 |
 | P6 | `POST /v1/proposals`, Record first, layer-1 deduplication from the Record; `GET /v1/proposals/{proposal_id}` scoped to the same three fields | reads | reads | reads | `services/core/proposalgateway/**` (new), `services/core/cmd/core/compose.go` and a new route file | 1 | P2, P3, P5 | 6 |
 | P7 | Wire T11 rates; the tenant limit and the repeated-denial throttle, keyed by principal and tenant (values from pack or configuration) | — | reads | — | `services/core/orchestrator/portadapters/trust/rates.go`, `services/core/trust/intake/**`, `services/core/cmd/core/**`, the pack's limits file (values set by the deciders) | 1 | P6 | 7 |
@@ -475,21 +592,21 @@ The design follows the Architect's eleven constraints, amendment 1 (A to D items
 
 ## Session summary
 - **What changed (PR links):** [Noemai-org/noema#1558](https://github.com/Noemai-org/noema/pull/1558) (draft), this section only, from branch `claude/sleepy-ride-odwh7s`. The session's tooling allows only that branch name; AGENTS §11 names `docs/BEN-39-…`.
-- **Why:** BEN-39 Phase 0 (A1058); A1490 and A1491; A1492 to A1498 (all relayed in chat, not yet committed).
+- **Why:** BEN-39 Phase 0 (A1058); A1490 and A1491; the Founders' decisions issued as A1492 to A1498 (A1499 to A1505 in docs#369); the OD-P-228 reload; the fourth and fifth amendments (all relayed in chat, not yet committed).
 - **Risks, and how they are contained:** nothing is built; MODE_2 stays refused at runtime.
 - **Tests added:** none (design only). **Regression cases added:** none.
 - **Debt entries:** none.
-- **Conflicts raised:** the one block in Step 1 (now including SoT §34.5 and OD-15). **Stop items:** S1 to S3.
+- **Conflicts raised:** the one block in Step 1 (Option 1 approved in chat, A1499; committed when docs#369 merges and the SoT text is applied). **Stop items:** S1 and S2 decided in chat, S3 answered, S4 new and open.
 
 ## Pre-work for the next agent
 - **Exact next step:** wait for these, then start P1 (the M tasks stack on the P tasks and merge after them):
   1. GW1 confirmed by the Architect and committed by the Steward;
-  2. the founders' decision on the CONFLICT block;
-  3. [OPEN] a, c, f and g recorded and decided;
-  4. the Architect's answers on S2 (the step) and "also open" questions 1, 2, 4 and 5 (3 is answered by the third amendment).
+  2. the conflict decision (A1499) committed: docs#369 merged and the SoT text applied (the M tasks wait for it);
+  3. [OPEN] a and c decided, and f, g and OD-P-228 recorded by the Steward;
+  4. the Architect's answer on S4 and "also open" 6 and 7.
 - **Open questions (owner):**
-  - the CONFLICT block (founders);
-  - [OPEN] a to g (founders; the Architect for c, f and g);
-  - S2 and "also open" items 1, 2, 4 and 5 (Architect).
+  - committing A1499 and the SoT text (founders; Steward);
+  - [OPEN] a to e (founders; the Architect for c); recording f, g and OD-P-228 (Steward);
+  - S4 and "also open" 7 (Architect); "also open" 6 (Founders).
 - **Files to read first:** this section; `services/core/edge/session/session.go`; `edge/load.go`; `edge/session/bodyidentity.go`; `understanding/gate.go`; `inputgateway/record.go`; `trust/confirm/confirm.go`; `execution/ledger/spend.go`; `migrations/0055_kill_switch_scope.sql`; docs `DEC-2026-12-17-rulings-a1435-a1439.md` §1.3.
 - **Do not touch:** `integ/gw1` and noema#1516 (EL's); the pinned contract versions (`decision-grant.v1`, `confirmation-event.v1`, `intent-object.v3`, `common.v1`, `enums.v1`).
