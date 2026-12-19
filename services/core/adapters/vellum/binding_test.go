@@ -192,3 +192,49 @@ func TestTheBindingDropsTheReasonCodeAndLeavesNoParameterTheTargetWouldRefuse(t 
 		t.Fatalf("expected three governed fin capabilities, saw %d", seen)
 	}
 }
+
+// run 36 (REQ-VER-001, INV-04): the verifier types the effect row by the pack's descriptor and an enum status the descriptor lists must be one of its values, or the evidence is
+// INCONSISTENT; so the row each effect of the profile entity yields carries a status the descriptor lists.
+func TestEveryEffectRowCarriesAStatusTheDescriptorOfItsEntityLists(t *testing.T) {
+	raw, err := os.ReadFile("binding.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := native.ParseBinding(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", "acct_v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Descriptors []struct {
+			Entity string `json:"entity"`
+			Fields map[string]struct {
+				Type   string   `json:"type"`
+				Values []string `json:"values"`
+			} `json:"fields"`
+		} `json:"evidence_descriptors"`
+	}
+	if err := json.Unmarshal(pack, &p); err != nil || len(p.Descriptors) == 0 {
+		t.Fatalf("pack: %v", err)
+	}
+	seen := 0
+	for _, d := range p.Descriptors {
+		status, ok := d.Fields["status"]
+		spec, bound := b.Entities[d.Entity]
+		if !ok || status.Type != "Enum" || !bound {
+			continue
+		}
+		for _, e := range spec.Effects {
+			seen++
+			if !slices.Contains(status.Values, e.Fields["status"]) {
+				t.Errorf("an effect row of entity %s carries no status the descriptor lists", d.Entity)
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no effect was checked")
+	}
+}
