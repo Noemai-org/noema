@@ -52,3 +52,43 @@ Decision required from: founders (PERD §29.1/§30.1 vs D11/SoT §35.1 scope, an
 - Open questions (owner): the decision in the block (Founders; Architect).
 - Files to read first: `workflows/escalate.go:138`, `execution/e2e/g2_test.go`, `cmd/core/compose_workeracts.go:71`.
 - Do not touch: any pack `compensation` value; `outcome-verdict.v1.json`.
+
+## Session 2026-12-19 10:20 WAT · RCV-04 · option 1b built, test only (A1550), Voice Engineer
+
+### Scope choice for the CONFLICT block above (A1550)
+- **Chosen: (1b).** In the POC a G2 partial failure ends in escalation, not compensation. This is the safer reading A1550 names.
+- **Not built:** no compensation write, no Trust call, no COMPENSATED or PARTIALLY_ACHIEVED producer.
+- **Recorded as unmet:**
+  - REQ-RCV-005's "Trust decides the compensation";
+  - REQ-RCV-005's audit link: no DECISION_MADE names the failed step.
+- **DEBT-90 and DEBT-92:** both re-labelled, per A1550, "no producer in the POC; compensation returns ESCALATE". The register (`docs/poc/execution/debt.md`) belongs to the Steward, so the wording is recorded here and in the PR for the Steward to carry over.
+
+### Session summary
+- **What changed:** [noema#1545](https://github.com/Noemai-org/noema/pull/1545) adds `services/core/cmd/core/rcv04_g2_partial_test.go`, a test with no production change.
+- **The test, `TestRCV04AG2PartialFailureEndsEscalatedWithNoFurtherWrite`:** `workflows.EscalateCase` runs in evidence mode in the Temporal test environment, over real Postgres and the real mock-case. A real FaultPlan makes `route_case` return HTTP 503 before commit. The test asserts:
+  - the case stops with `ROUTE_NOT_ACHIEVED`;
+  - Outcome's verdicts: ACHIEVED for the create and the evidence, NOT_ACHIEVED for the route; the route's receipt is OUTCOME_UNKNOWN (INV-07);
+  - the investigation is ESCALATED at version 2, with one INVESTIGATION_STATE_CHANGED (never left ESCALATING);
+  - 3 VERDICT, 3 DISPATCH_ATTEMPTED and 3 GRANT_SPENT events, and 3 `grant_spend` and 3 `decision_grant` rows;
+  - after the route's VERDICT, only RECOVERY_REQUESTED and INVESTIGATION_STATE_CHANGED;
+  - the chain verifies;
+  - the target got one create, one evidence append and one uncommitted route attempt, and no compensating write.
+- **What is real, and what is not:**
+  - Real: the Execution side (`buildExecutionSide`), Outcome's verifier (`completeVerifierSeam`, wrapped as the worker wraps it), and the end (`newEscalationEnds` over `investigations.Store`).
+  - Stand-ins: Trust and the planner, as in the `execution/e2e` pattern, because Trust's decision is not what this fixture tests; the seeded policy, intent and investigation rows; and the disposition id, a label only.
+  - Two SYNTHETIC clocks: Outcome's runs one hour ahead, so the settle window has already passed.
+- **Red first:** the fixture proves code that already exists, so no red exists without a code change. Hand mutants of `workflows/escalate.go` stand in for it; all were caught:
+  - no EndEscalation on the route stop;
+  - the route retried under a new grant;
+  - the same route grant executed twice.
+- **Size:** `newG2PWorld` (~125 lines, the composition) and `g2pStartTarget` (~140, the mock-case launcher; `execution/e2e`'s launcher is in another package, and `rcvStartTarget`'s `sync.Once` builds one module only) are over 60 lines.
+- **Finding, not fixed here:**
+  - The fixture gives Execution mock-case's runtime token. Under A1223 the narrower execution credential allows GET, create and route only, and not the evidence append (`synthetic/mock_case/internal/config/config.go:33`).
+  - If production gives Execution only that credential, an evidence-mode case would be refused at the target on the evidence write. It would then stop, verified, as EVIDENCE_NOT_ACHIEVED, not silently.
+  - Owner to confirm: IL (the credential) or the Architect.
+- **Tests added:** REQ-RCV-005 (the done_when, through escalation), INV-07, AGENT-08, INV-30. Regression cases: none (no defect). Debt: the DEBT-90 and DEBT-92 wording above. Conflicts: the block above, with its scope now chosen.
+
+### Pre-work for the next agent
+- **Exact next step:** if the founders later choose (1) or (2), add the Trust step and the audit link. Confirm the execution-credential finding.
+- **Files to read first:** `cmd/core/rcv04_g2_partial_test.go` and `workflows/escalate.go:150-240`.
+- **Do not touch:** `workflows/escalate.go`, which the A1399 freeze covers.
