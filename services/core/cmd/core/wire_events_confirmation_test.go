@@ -4,10 +4,12 @@ package main
 // CONFIRMATION_REQUESTED row, with its text only from the pack's labels. Nothing is invented, nothing comes from model output. Every identifier here is SYNTHETIC.
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/edge/events"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -83,6 +85,12 @@ func TestTheFeedEmitsTheConfirmationCardOfARequestedConfirmationFromThePacksLabe
 	}
 	if c.PolicyVersion == "" || !strings.HasSuffix(c.PolicyVersion, "cdef") {
 		t.Errorf("policy version %q; want the request's own, masked to what the route may send", c.PolicyVersion)
+	}
+	sent := *cards[0].Confirmation
+	sent.Event, sent.SchemaVersion = "confirmation", events.SchemaVersion
+	raw, err := json.Marshal(sent)
+	if err != nil || json.Unmarshal(raw, new(contracts.SseEventV1Confirmation)) != nil {
+		t.Errorf("the card does not satisfy sse-event.v1: %v", err)
 	}
 	if string(cards[0].Confirmation.At) != "2026-11-12T09:00:02Z" {
 		t.Errorf("at %v; want the instant of the Record row", cards[0].Confirmation.At)
