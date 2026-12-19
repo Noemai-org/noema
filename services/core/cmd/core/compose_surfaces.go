@@ -83,6 +83,16 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	}
 	s.Gaps = append(s.Gaps, gaps...)
 
+	c, cont, gaps, err := buildConfirmationContinuation(ctx, env, c, rec, runner, surfaceRunFailed(logger))
+	if err != nil {
+		closeAll()
+		return c, nil, closeAll, err
+	}
+	if cont != nil {
+		closers = append(closers, cont.Shutdown)
+	}
+	s.Gaps = append(s.Gaps, gaps...)
+
 	s.Recovery, gaps, err = buildRecoverySurface(env, c, seams, rec, wp, c.ServedTenants, logger)
 	if err != nil {
 		closeAll()
