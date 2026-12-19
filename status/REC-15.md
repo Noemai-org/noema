@@ -85,3 +85,41 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Exact next step: the Architect's answers to 1 to 5; then the event, the authorised caller and the signature check.
 - Files to read first: `services/core/record/disclosure/dbexport/export.go`, `services/core/record/disclosure/README.md`, A1025, A1047, OD-P-159.
 - Do not touch: `record/bundle`, `record/chain`, `testdata/rapid`, the allowlist's members.
+
+# Session 2026-12-18 19:20 WAT · REC-15 (C2 as co-author under A1021, A1477: audit; EL owns; no residual is buildable)
+
+## Audit (A1477 §1) against `done_when`, main `ae9161e2a`
+
+`done_when`: "A tenant-scoped, redacted export of a Record range, with the failed controls taken from the Record's events and the versions in force". Owner of record: EL (tasks.csv). Needs REC-12 (merged, noema#1178).
+
+| `done_when` item | What main already satisfies (noema#1167, merge `9d165e4c2`) | What is missing |
+|---|---|---|
+| A range of the Record | `record/disclosure/disclosure.go:24` `SelectRange` (a range that is short at the start, middle, end or tail, or holds a duplicate, is refused); `dbexport/export.go:56` `Range(ctx, db, Session{TenantID}, from, to)` | nothing |
+| Tenant-scoped | `Range` reads through `record_read_chain_t()` under the `record_read` login (no tenant argument, A20, INV-12); a pool wired to another tenant is a mismatch, not an integrity break; `dbexport/export_test.go` (15, no database) and `db_test.go` (6, PostgreSQL, CI: tenant isolation by the login and row security, tamper cases, read-only, non-`record_read` logins refused) | nothing |
+| Redacted | `allowlist.go:57,68` `Allowlist()` and `Disclose` (A1025: an allowlist, never a pattern; `DECISION_MADE`: `decision_outcome`, `reason_codes`, `policy_version`; `VERDICT`: two members); the body, actor, object reference, correlation ID, schema version and signature are removed; `verify.go:55` `Verify` of a disclosure and `:138` `Cut` (verifies the whole bundle first); `allowlist_test.go` (20 tests), `disclosure_test.go` (3) | nothing |
+| "The failed controls taken from the Record's events" | `reason_codes` of `DECISION_MADE` leave through the allowlist | **the derivation of a failed-control list** (no event type, member or rule says which events are a failed control) and the tripwire firings OD-P-159 names: undecided (the Record's payloads are not fixed by a contract, PERD 32.2) |
+| "The versions in force" | `policy_version` of `DECISION_MADE` leaves through the allowlist | pack, provider, model and prompt versions: not in any allowlisted member; which leave is a decision (point 3 of the 2026-12-08 session) |
+
+Overlap with #1516: none of `record/disclosure/**`, `record/bundle/**` or `status/REC-15.md` is in the integ/gw1 diff. This PR is documents only. #1540 (REC-12's anchor check) is independent: `Cut` still calls `bundle.Verify`, so a disclosure is `NOT_CHECKED` for anchors until a decision says an anchor set travels with it; nothing here wires it.
+
+## Why no residual is built (AGENTS section 14; A1477 section 8)
+The five decisions the 2026-12-09 session listed are still open on docs `main` (read 18 Dec):
+1. `DISCLOSURE_BUNDLE_EXPORTED`: OD-P-180 is OPEN and A1161 dropped the event: "no source text exists; the entry stays open with its default (no event, no export path)".
+2. Who may request an export and through what: OD-P-159 (provisional): "a Founder-authorised operator action"; the Founders' F5 (REC-15's route) is recorded as not received through `DEC-2026-12-12-rulings-a1224-a1225`.
+3. The failed-control derivation and the versions in force: no ruling.
+4. The signature check on this path: no ruling (`record_read_chain_t` returns no signature; the choice is a migration or the REC-12 export under `record_verify`).
+5. The REQ for REC-15 (the task row cites REQ-AUD-004, whose PERD text is "Correlation chain everywhere"): no ruling.
+Building any of them means inventing a member name, an event type or an authorizer; no ID covers them (AGENT-02), and a route that releases a range of a tenant's Record is a Founder decision.
+
+## Session summary
+- What changed (PR links): this audit section only. Why: A1477 section 1. Risks: none (documents only). Tests added: none. Debt entries: none. Conflicts raised: none (a missing decision, not a conflict).
+
+## Adversarial QA (A1477 section 4)
+- (a) No code in this PR. The disclosure package's own hand mutants were killed in noema#1167 (PR comment); not re-run here. (b), (c) not applicable. (d) `git diff --stat`: `status/REC-15.md` only. (e) gitleaks, (g) trace check: in the PR. (f) CI: in the PR.
+
+## Not done
+- Everything in the table's "missing" column; the route, the event, the authorizer, the signature check.
+
+## Pre-work for the next agent
+- Exact next step: the Founder's answer F5 (the route) and the Architect's answers to points 3 to 5; then EL (owner) builds the authorised route and the failed-control derivation on `dbexport`.
+- Do not touch: the allowlist's members (a decision), `record/bundle`, `record/chain`.
