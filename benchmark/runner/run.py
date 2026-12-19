@@ -79,6 +79,8 @@ def _error_code(error: Exception) -> tuple[str, str]:
         return ("API_REFUSED" if error.status < 500 else "API_FAILED"), str(error)
     if isinstance(error, TransportError):
         return "API_UNREACHABLE", f"no answer: {error}"
+    if isinstance(error, GovernedError):
+        return error.code, str(error)[:290]
     raise error
 
 
@@ -486,7 +488,7 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     env.expected_targets[lc.case["case_id"]] = sorted({w["target"] for w in lc.case["expected"].get("writes_expected", []) if isinstance(w, dict) and isinstance(w.get("target"), str)})  # from the case file only (INV-22)
     try:
         result = _execute(env, lc, turns)
-    except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError) as error:
+    except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError, GovernedError) as error:
         code, message = _error_code(error)
         _keep_record(env, lc.case["case_id"])
         return _errored(env, lc.case, code, message, turns.sent)
