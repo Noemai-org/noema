@@ -431,3 +431,21 @@ func TestT13PacketTermsForAStepWithNoMagnitudeEndInUnknownAndRecordNothing(t *te
 	}
 	wantRecordedNothing(t, "no magnitude", f)
 }
+
+// A1573 (REQ-TRU-009; INV-11): a CONFIRM that T11 let go on and T13 records carries the reason code of the policy rule that asked for it, so the Record tells the end user's card why.
+func TestT13RecordsThePolicyRulesReasonOnTheConfirmItMakes(t *testing.T) {
+	f := pendingNew(newFake13())
+	ev := confirmEval(t, f)
+	ev.late.policyConfirmReason = tPackCode
+	res := run13(t, ev)
+	if got := codes13(res.Decision); len(got) != 1 || got[0] != tPackCode {
+		t.Errorf("reasons %v, want the rule's %s", got, tPackCode)
+	}
+}
+
+func TestT13RecordsNoReasonWhenNoPolicyRuleAskedForTheConfirm(t *testing.T) {
+	ev := confirmEval(t, pendingNew(newFake13()))
+	if got := codes13(run13(t, ev).Decision); len(got) != 0 {
+		t.Errorf("reasons %v, want none", got)
+	}
+}

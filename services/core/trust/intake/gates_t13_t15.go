@@ -43,9 +43,10 @@ type lateState struct {
 	recorded             RecordResult       // T13 (a CONFIRM) and T15 (an ALLOW): what the Recorder wrote
 	reservation          *RecordReservation // T11: the room the governed write step takes in the exposure meter
 	reservationStep      int
-	noPolicyConfirm      bool // T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation (A1565)
-	confirmRequired      bool // the governed gate found the write step above the approval threshold (A1337)
-	governedEscalate     bool // the governed gate ended T11 in ESCALATE (A1405): the result says so, and no escalation workflow follows
+	policyConfirmReason  string // T11 went on past a policy CONFIRM: the rule's reason code, which the CONFIRM T13 records carries (A1573)
+	noPolicyConfirm      bool   // T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation (A1565)
+	confirmRequired      bool   // the governed gate found the write step above the approval threshold (A1337)
+	governedEscalate     bool   // the governed gate ended T11 in ESCALATE (A1405): the result says so, and no escalation workflow follows
 }
 
 // passed is the authority of a decision built at T13 to T15. Steps run in the fixed order and stop at the first terminal result, so the technical layer (T6), the business
