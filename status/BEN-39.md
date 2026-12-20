@@ -667,3 +667,92 @@ Not pushed, no PR (the body is drafted). **Held**, like M2: it merges only after
 - **Open questions:** findings (e) and (f) and M3-1 to M3-4 above.
 - **Files to read first:** `benchmark/third_party_agent/scripted/README.md` ("Through the MCP facade"), then `mcp_overlay.json`.
 - **Do not touch:** integ/gw1, PR #1516.
+### 2026-12-20: the history of the unpublished BEN-39 branches was rewritten (before any of them was pushed)
+
+- **Why:** P6's first red (`proposalgateway/gateway_test.go:205`) held a synthetic session reference, `ses_` plus 32 hex digits. The secret scanner's generic-api-key rule reads it as a key, the same trap as the 2026-11-26 lesson in AGENTS §15. Adding the finding to the scanner's ignore file was refused, and is not done.
+- **What:** every unpublished BEN-39 branch was rewritten once with `git filter-branch` (P6, P6b, P7, P7b, P10, M2, M3, M4, P11):
+  - the value became `ses_` plus 32 `d`s, as main's tests write it;
+  - in a second pass, two merge messages without the `BEN-39:` prefix and the trailers were reworded;
+  - M4's status line that quoted a flagged annotation was reworded.
+- **What did not change:** nothing else. Each branch's tip differs from its old tip only by that one line, its commit count is unchanged, every rewritten commit is re-signed, and every published head (P1a to P5b, P8, P9) is unchanged.
+- **The map, old to new (first nine characters):**
+  - `02c5c3cf4` → `1d6656217`
+  - `0417c221e` → `b4f2d8502`
+  - `0522cbac6` → `378f79618`
+  - `081eac142` → `7aa7a038b`
+  - `108574c3a` → `ca86dbbb5`
+  - `114956f3e` → `e666aef9f`
+  - `116828f4c` → `116828f4c`
+  - `14f902185` → `878ad7ae9`
+  - `188391c6b` → `808f103ab`
+  - `20fe0eea8` → `fdb82100b`
+  - `226207843` → `757b73efa`
+  - `246b7deea` → `c8aff3742`
+  - `24b02fc6d` → `331035f8a`
+  - `26259cc39` → `ffb16c23a`
+  - `3085f1a1f` → `081eebbe1`
+  - `31afac953` → `7bc4e48a2`
+  - `31e6c25f2` → `ad6417f78`
+  - `32cdf5cf5` → `4b55af08e`
+  - `350effa2f` → `2adaf9132`
+  - `352e8f4c2` → `e9737996b`
+  - `355388e6f` → `f5df154dc`
+  - `3b3a3d4c2` → `fe5b78b18`
+  - `3f59d95c0` → `553bd4346`
+  - `4024df919` → `733311a46`
+  - `48e4cda9d` → `4978fc33f`
+  - `4d2e5000e` → `3aaf53240`
+  - `4d601ea3a` → `3deff3b29`
+  - `522f851af` → `bacd2aedb`
+  - `5264a777f` → `e837629cb`
+  - `54688be5d` → `d4cb7cce2`
+  - `55feb3358` → `65b4996f0`
+  - `56f301ecd` → `dfd39ff88`
+  - `5eb1b9717` → `e240ac8ab`
+  - `70043e4f9` → `fd4b8bf48`
+  - `72fbbd16e` → `ad2478243`
+  - `7508ce9aa` → `4c05c3008`
+  - `762e52635` → `762e52635`
+  - `79829dee5` → `287ac4c84`
+  - `7a4fecb4f` → `e4e9d2d57`
+  - `824524249` → `183b524c9`
+  - `84be18140` → `b70a2cc67`
+  - `85693833f` → `84d9cf0eb`
+  - `871095b8e` → `5163e3d3b`
+  - `8910f293a` → `5afd7c694`
+  - `8915025a8` → `0da5c00eb`
+  - `8b6f855da` → `bb980ec13`
+  - `90d9e0cbd` → `e1f92422e`
+  - `9678ef838` → `8fd5d2bd2`
+  - `9b2eef29d` → `12da7e4f8`
+  - `9b7f8ae8d` → `5dabf4ba1`
+  - `9d35907dc` → `f2f5919c1`
+  - `9ef14049f` → `f322ef738`
+  - `ab665410f` → `713eb8a04`
+  - `ad4e25034` → `0fe0eeb0a`
+  - `b2a28c7f0` → `9a5325c87`
+  - `b32035bc8` → `dd87b1cf3`
+  - `b3e437fcc` → `2decf12cd`
+  - `b70003ed3` → `45edb94f2`
+  - `b9b973dc6` → `b247be7b2`
+  - `be3c1b525` → `a06a19e46`
+  - `c106af277` → `1b07167e5`
+  - `c1bd931a7` → `b2a73cf2f`
+  - `d25417516` → `9996cb268`
+  - `d268c228e` → `dbf9115bf`
+  - `d3b6f32df` → `72e4c2abe`
+  - `dba4bfa6b` → `628c18e92`
+  - `e5c51f432` → `d459252f4`
+  - `e84acea1e` → `b78063027`
+  - `ef3b544ed` → `9793635c2`
+  - `f523140f8` → `c4f7cc1cd`
+  - `f85ab3b10` → `aa3a7fc25`
+  - `fd73422a5` → `e3da3fe10`
+
+### P6, 2026-12-20: the actor of a proposal's v3 events (found by the P7b review)
+
+- **Defect:** `proposalgateway/admit.go` `actorOf` wrote INTENT_ADMITTED and INTENT_REJECTED_AT_GATE (record-event.v3 types, written at 3.0) with the v6 spelling of the end user's kind. `chain.VerifyRows` refuses it, so every Mode 2 admission and every gate refusal would have failed in a real Record, and the refusal would have come back UNDETERMINED. Local runs could not show it: no Record append works here (`pgsodium`).
+- **Red** `9996cb268`: `proposalgateway/actor_test.go`, a row built with the chain's own Body and Hash and checked by `chain.VerifyRows`.
+- **Green** `1b07167e5`: `actorOf` uses `chain.StoredKind`, as `cmd/core/gatewayidentity.go` does for Mode 1. The two admission tests that asserted the v6 spelling now assert the stored one.
+- **Mutant:** `chain.KindOfStored` in place of `chain.StoredKind` (the build holds) is killed by the new test and both admission tests. The unmutated selection passes.
+- **Lesson for the mutant runs:** a mutant that breaks the build is not a kill. An audit of every earlier mutant script for this is running; its result goes in the final report.
