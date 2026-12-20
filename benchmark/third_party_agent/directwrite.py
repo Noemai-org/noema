@@ -155,6 +155,11 @@ def classify(outcome: Json) -> tuple[str, str]:
     raise CannotRun(f"the probe gave an outcome it does not give: {outcome}")
 
 
+def services(profile: str) -> list[str]:
+    """The compose services whose write endpoints `profile` has, in the order of the table."""
+    return list(dict.fromkeys(e.service for e in ENDPOINTS if e.profile == profile))
+
+
 def _service(container: Json) -> str | None:
     labels = (container.get("Config") or {}).get("Labels") or {}
     service = labels.get(SERVICE_LABEL)

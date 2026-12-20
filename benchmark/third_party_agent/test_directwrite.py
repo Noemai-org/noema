@@ -118,6 +118,10 @@ class PlanTest(TestCase):
     def test_the_timeout_is_the_agent_network_check_s_own(self) -> None:
         self.assertEqual([str(build_plan(BENCH, "bench")["timeout"])], re.findall(r"HTTPConnection\([^)]*timeout=(\d+)\)", netcheck.PROBE))
 
+    def test_the_agent_network_check_starts_the_services_of_the_bench_endpoints(self) -> None:
+        self.assertEqual(["mock-case", "standin"], directwrite.services("bench"))
+        self.assertEqual([], directwrite.services("dev"))
+
     def test_an_unknown_profile_cannot_be_planned(self) -> None:
         with self.assertRaises(CannotRun):
             build_plan(BENCH, "dev")
