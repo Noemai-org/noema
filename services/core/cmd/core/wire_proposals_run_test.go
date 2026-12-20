@@ -236,6 +236,10 @@ func TestAProposalsStateIsReadFromItsOwnCorrelation(t *testing.T) {
 	if _, err := w.runs.State(t.Context(), agentOf(tenA), corrB, "prp_SYNTH01"); err == nil {
 		t.Fatal("a decision outside the contract was read as progress")
 	}
+	w.rows.rows = nil
+	if _, err := w.runs.State(t.Context(), agentOf(tenB), corrA, "prp_SYNTH01"); err != nil || w.rows.tenant != tenB || w.rows.cor != corrA {
+		t.Fatalf("another tenant's read: %v (%s %s)", err, w.rows.tenant, w.rows.cor)
+	}
 	if _, err := w.runs.State(t.Context(), agentOf(tenA), "corr_SYNTH01", "prp_SYNTH01"); !errors.Is(err, ErrStartTurn) {
 		t.Fatalf("a correlation not minted: %v", err)
 	}
