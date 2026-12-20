@@ -664,3 +664,12 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Pre-work for the next agent
 - Exact next step: run `go test ./...` in `services/core` before a push, not only the task's own selection.
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 10:00 WAT · BEN-39 (P11: the pull request)
+
+## Session summary
+- What changed: P11's pull request is https://github.com/Noemai-org/noema/pull/1594 (draft, stacked on #1589), with the red `4b55af08e` pushed alone before the green; its link and the CI results are in the PR body. P6b's later changes (the STEP_UP wiring and the one intent-reference parser) are merged in. The CONFLICT on reconstruction.v5 against A1383 stands and is in the PR body.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
