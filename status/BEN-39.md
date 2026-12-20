@@ -667,3 +667,33 @@ Not pushed, no PR (the body is drafted). **Held**, like M2: it merges only after
 - **Open questions:** findings (e) and (f) and M3-1 to M3-4 above.
 - **Files to read first:** `benchmark/third_party_agent/scripted/README.md` ("Through the MCP facade"), then `mcp_overlay.json`.
 - **Do not touch:** integ/gw1, PR #1516.
+
+## M4: the unscored real-agent demo driver and runbook (Tier 2: benchmark; stacked on M3; branch `claude/ben-39-m4-demo`; 2026-12-20, BO2)
+
+Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges only after every P task, and only after the SoT text for A1499 is applied. **No agent is chosen** (OD-P-227 is the Founders'), and nothing here names, downloads or runs one. **Its results are never scored**, and the report says so (`"scored": false`, "UNSCORED").
+
+- **Base.** Cut from the M3 head `108574c3`. Only `benchmark/third_party_agent/**` and this file.
+- **Commits.**
+  - `4d601ea3` no behaviour change: `mcp.tool_answer` and `mcp.handshake` become module functions so the driver reuses them; M3's tests pass unchanged.
+  - `b70003ed` red: `demo/test_demo.py`, `demo/__init__.py` and the SYNTHETIC example files; the tests fail to import without the driver (seen locally on a `git archive` of the red commit).
+  - `b32035bc` green: `demo/driver.py` (198 lines), `demo/__main__.py` (56), `demo/README.md` (the runbook), one sentence in `benchmark/third_party_agent/README.md`.
+  - `fd73422a` two tests that kill the hand-mutant survivors.
+  - The green was rewritten once before anything was pushed: gitleaks' `generic-api-key` rule matched the type annotation of the key parameter (`driver.py:69`, a false positive); the field is now `key: PrivateKey`, as in `scripted/world.py`. A local branch I made as a backup for that rewrite was deleted after it.
+- **What it does.** Three commands, each in code (`demo/__main__.py`):
+  - `check`: reads the closed settings file (every member required, none with a default: the facade URL, the MCP revision, the agent's key file, token file and binding file, the core's agent-ingress settings file, the request timeout), the closed binding (tenant, principal, agent, delegation, key id, each held to its common.v3 pattern, and the audience), the key (one P-256 PKCS#8 key) and the token (one compact JWS, signed; its claims are read, not verified, and held to the binding, `driver.py:135-162`). Sends nothing. An error names a member, never a value.
+  - `probe`: `initialize` must answer the configured revision and the `tools` capability, and `tools/list` exactly the two tools.
+  - `status`: for each `--proposal-id` (held to common.v3 `ProposalId` before anything is sent), a `get_proposal_status` call through the facade with the agent's own token and its signature over `GET /v1/proposals/{id}` and an empty body, created now and expiring after the window read from the agent-ingress settings (`driver.py:170-178`). `DIR/demo-report.json`: per proposal, `REPLY`, `CORE_ERROR`, `FACADE_REFUSED` or `NO_ANSWER`, with progress, outcome and classes; redacted; never scored.
+- **Tests: 15 in `demo/test_demo.py`, all passing locally (170 in `benchmark/third_party_agent` with the real-facade tests).** Each setting missing is named; nine bad settings and eight bad bindings refused; the token held to the binding on seven claims; a malformed token or key refused without echoing it; the probe; the status read's signature verified with the agent's public key over the expected scope; the report unscored and free of the token, signature and key; a malformed handle refused before sending; no answer and a facade refusal named; the command line (exit 2, 3, and arguments required).
+- **Hand mutants (`scratchpad/gen/mut_m4.py`): 26 run, 25 killed, 1 equivalent.** Baseline (the test module unmutated) passed first. Killed: the missing-member and extra-member checks, the label, the URL and revision formats, a boolean timeout, the binding patterns, each of the delegation, key-id, actor-kind and audience claim checks, the signature's expiry, method, signing key and kid, the handle check, the CORE_ERROR and FACADE_REFUSED mappings, `scored`, the UNSCORED note, the probe, the token and key errors echoing a value, the unsigned-token check and the no-answer exit code (the last two after `fd73422a`), the probe failure exit. Equivalent: dropping `redact.scrub` on the report, because nothing secret enters the report (the scrub stays as a second guard).
+- **Checks.** Lint OK; `mypy --strict`: no issues in 29 files of `benchmark/third_party_agent`; no file over 1 MB; no `testdata/rapid` file; gitleaks 8.29.1 over `82452424..HEAD`: no leaks. Neutrality guard: rc 1, 3377 findings, the same single over-baseline finding as the base (M3 section), none under `benchmark/third_party_agent`.
+- **[OPEN].**
+  - [OPEN] M4-1: **how a real MCP agent produces the `Noema-Agent-Signature` header.** The core requires, per request, a signature over the exact argument bytes, the method, the path and the token's hash (P2). A general MCP client does not make one. Either the chosen agent can, or a signing shim between the agent and the facade is needed: a new tool under AGENT-14, and it would hold the agent's key. Not built; decision for the Founders and the Architect, with OD-P-227.
+  - [OPEN] M4-2: making the demo agent's key, key-list entry, delegation and token on a synthetic tenant. No code here does it; the synthetic IdP has no agent-token mode (P10-1).
+  - [OPEN] M4-3: three settings beyond the four the card names, each required with no default: `mcp_protocol_version` (M1's [OPEN]), `agent_ingress_settings_file` (the signature window, as the scripted caller reads it), `request_timeout_s` (no committed value). The example file's values are placeholders.
+  - [OPEN] M4-4: the report holds no Record view: the audit read needs an audit session, which the demo settings do not carry. Whether the demo should show it is the Founders'.
+- **Not done.** No agent chosen or run; nothing pushed; no run against a facade or a core; the provisioning (M4-2) and the signing (M4-1) above.
+
+## Pre-work for the next agent (M4)
+- **Exact next step:** after OD-P-227 and M4-1 are decided, follow `benchmark/third_party_agent/demo/README.md` on a synthetic tenant.
+- **Files to read first:** `benchmark/third_party_agent/demo/README.md`, then the M3 section above.
+- **Do not touch:** integ/gw1, PR #1516.
