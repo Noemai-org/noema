@@ -160,3 +160,21 @@ State: skeleton in review. The live run waits for the Intron key file and the tw
 - Open questions (owner): the approved Intron voice list (the Founder and the Architect).
 - Files to read first: `services/model/noema_model/voice/baseline.py` (`resample_pcm16`), `baseline_run.py` (`_generate`).
 - Do not touch: `providers/`, `deploy/`, `integ/gw1`, the manifest and the baseline settings.
+
+# Session 2026-12-20 00:45 WAT · VOI-16 (Codex's two findings on noema#1577, rulings A1627 to A1631)
+
+## Session summary
+- What changed (noema#1577): fixes for Codex's two P2 findings at `3be4a6923`.
+  1. `resample_pcm16` refuses a pair of rates whose polyphase table (phases × taps) would exceed `MAX_FILTER_COEFFICIENTS` (2^20), and refuses it before building anything, whatever the input's length. 22,050 Hz needs 15,040 coefficients and 44,100 Hz 14,560. 47,999 Hz (16,000 phases) and 10^9 Hz (about 2 million taps) are refused. It is a construction ceiling, like `MAX_READ_BYTES`, not a threshold of the study.
+  2. `baseline_run.py` `_generate` turns a rate it cannot reduce to 16 kHz (below 16 kHz, or a refused filter) into `ProviderError(MALFORMED)`, so the run ends as `generation_or_store_failed` instead of crashing on an uncaught ValueError. A rate below 16 kHz already crashed the run before this PR.
+  3. The docstring gives 320/441 for 22,050 Hz and 160/441 for 44,100 Hz (A1627).
+- Red `0842b3a03`, seen failing in CI ([model job](https://github.com/Noemai-org/noema/actions/runs/50559397003/job/156006262862): 5 failed, 4228 passed). The red's runner case at 10^9 Hz is a whole multiple of 16 kHz, so it takes the unchanged averaging path, which builds no filter. The green changes that case to 999,999,937 Hz; the library test keeps 10^9 Hz.
+- Mutants, all caught: the bound removed; the bound skipped for empty input; the ValueError not turned into a typed failure.
+- **A1628, a gap to note, not built ("nothing more to build"):** the report does not record the (language, accent, gender) each locale used. `build_report` in `baseline.py` takes no voices, and `baseline_run.py` `_load_voices` only reads them. Until a task adds it, the voices are read from the Founder's `--voices` file the run used, which A1628 makes the approved list.
+
+## Pre-work for the next agent
+- Exact next step: when the Founder pastes the bench report:
+  - read it, and investigate every failure with file:line;
+  - match each voice in the Founder's voices file to the vendor's public accent table, and flag any accent not in it, such as `english`;
+  - update this file and the qualification status only where the report supports it.
+- Change no timeout, budget, limit or manifest value.
