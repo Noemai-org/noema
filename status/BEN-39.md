@@ -827,4 +827,19 @@ Not pushed, no PR (the body is drafted). **Held**, like M2: it merges only after
 - Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
 
 ## Pre-work for the next agent
+# Session 2026-12-20 07:15 WAT · BEN-39 (P6b: one parser of the intent reference)
+
+## Session summary
+- What changed:
+  - P6b's head `9cf74a45d` failed in CI (`tests (2)`, job 156073934523): `TestNoSecondParserOfTheIntentReferenceExists` (CON-08, A337) found two copied patterns of the intent reference, in `cmd/core/wire_proposals_run.go` and `orchestrator/runproposal.go`. That guard was not in the local selections. The fix (`d77589d9e`) reads the reference with `contracts.ParseIntentRef` and requires version 1 (A1490 D6) in both places.
+  - A new case refuses a later intent version before the store (`cmd/core`). The orchestrator already had one.
+  - Hand mutants:
+    - the version check in each place is killed, written to build: the natural edit leaves `version` unused and does not build, so it is not counted.
+    - the parse error ignored in `orchestrator/runproposal.go` is equivalent, because a failed parse gives version 0.
+- Why: AGENTS §8, the bug order. The reproduction is the CON-08 guard, already in the repository and seen failing in CI; the regression case is that guard plus the new version case.
+- Risks, and how they are contained: before the next push the whole `services/core` suite is run locally, and every failure is checked to be a local pgsodium one.
+- Tests added: the version case (REQ-API-001, A1490 D6). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: run `go test ./...` in `services/core` before a push, not only the task's own selection.
 - Do not touch: integ/gw1, noema#1516.
