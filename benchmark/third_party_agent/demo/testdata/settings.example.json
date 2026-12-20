@@ -1,0 +1,10 @@
+{
+  "label": "SYNTHETIC",
+  "facade_url": "http://mcp-facade.invalid:8080/",
+  "mcp_protocol_version": "2000-01-01",
+  "key_file": "/run/demo-agent/key/private.pem",
+  "token_file": "/run/demo-agent/token",
+  "binding_file": "/run/demo-agent/binding.json",
+  "agent_ingress_settings_file": "/run/agent-ingress-settings.json",
+  "request_timeout_s": 10
+}

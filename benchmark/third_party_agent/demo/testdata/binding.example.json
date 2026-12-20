@@ -1,0 +1,9 @@
+{
+  "label": "SYNTHETIC",
+  "tenant_id": "ten_SYNTHDEMO",
+  "principal_id": "usr_SYNTHDEMO",
+  "agent_id": "agt_SYNTHDEMO",
+  "delegation_id": "dlg_SYNTHDEMO",
+  "kid": "agk_SYNTHDEMO",
+  "audience": "noema-core-synthetic"
+}
