@@ -63,7 +63,7 @@ func withLimits(w dbWorld, l Limits) dbWorld {
 }
 
 func TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended(t *testing.T) {
-	w := withLimits(newDBWorld(t), Limits{AgentRequests: 2, AgentWindow: 10 * time.Minute, TargetDenials: 1000, DenialWindow: time.Hour})
+	w := withLimits(newDBWorld(t), Limits{AgentRequests: 2, AgentWindow: 10 * time.Minute, TargetDenials: 1000, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour})
 	ctx := context.Background()
 	if _, err := w.j.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_FIRST1", h1, s1)); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestAnAgentOverItsRateIsRefusedBeforeAnythingIsAppended(t *testing.T) {
 }
 
 func TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents(t *testing.T) {
-	w := withLimits(newDBWorld(t), Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: 2, DenialWindow: 30 * time.Minute})
+	w := withLimits(newDBWorld(t), Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: 2, DenialWindow: 30 * time.Minute, SecurityEvents: 1000, SecurityWindow: time.Hour})
 	ctx := context.Background()
 	const target, other = "work.item:IT-7", "work.item:IT-8"
 	sig := func(c string) string { return "sha256:" + repeat(c) }

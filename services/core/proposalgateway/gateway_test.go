@@ -142,6 +142,7 @@ type world struct {
 	a      *admitter
 	r      *runner
 	g      *Gateway
+	audit  *audit
 	agent  session.AgentPrincipal
 }
 
@@ -186,7 +187,7 @@ func newWorld(t *testing.T, enabled bool) *world {
 	t.Helper()
 	k1, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	k2, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	w := &world{t: t, tenant: tTenant, token: tToken, key: k1, other: k2, dir: t.TempDir(), clk: clock.NewManual(t0), j: &journal{found: map[string]Receipt{}}, a: &admitter{},
+	w := &world{t: t, tenant: tTenant, token: tToken, key: k1, other: k2, dir: t.TempDir(), clk: clock.NewManual(t0), j: &journal{found: map[string]Receipt{}}, a: &admitter{}, audit: &audit{},
 		r: &runner{view: View{Progress: contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED, DecisionID: "dec_SYNTH01", Outcome: contracts.EnumsV4DecisionOutcomeALLOW}}}
 	w.list(nil)
 	rl, err := agentkeys.NewReloader(w.dir, []string{tTenant}, bounds, noChanges{})
@@ -197,7 +198,7 @@ func newWorld(t *testing.T, enabled bool) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.g, err = New(Config{Enabled: enabled, Audience: tAudience, Keys: rl, Signatures: ch, Journal: w.j, Admit: w.a, Run: w.r, IDs: &ids{}, Now: w.clk.Now})
+	w.g, err = New(Config{Enabled: enabled, Audience: tAudience, Keys: rl, Signatures: ch, Journal: w.j, Admit: w.a, Run: w.r, IDs: &ids{}, Now: w.clk.Now, Audit: w.audit})
 	if err != nil {
 		t.Fatal(err)
 	}

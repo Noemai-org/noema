@@ -1,0 +1,118 @@
+package proposalgateway
+
+// BEN-39 P7b on a real PostgreSQL (A1510 item 2; record-event.v6; REQ-AUD-001, REQ-SEC-003; INV-30; AGENT-13, AGENT-16; SYNTHETIC): a refusal after a valid agent
+// session appends one SECURITY_EVENT, signed into the tenant's chain at its kind's version, with the agent as its object and an empty payload. The agent's events
+// are limited per agent from the Record alone (no counter table, no in-process count): at the configured count in the window the next is not appended, another
+// agent and another tenant are counted apart, and the window counts back from the refusal's time. The count runs under a per-agent lock held to the commit. The
+// tests that append run in CI (the local database has no pgsodium); the lock test appends nothing.
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Noemai-org/noema/services/core/record/chain"
+)
+
+func refusal(tenant, agent, kind string, at time.Time) SecurityEvent {
+	return SecurityEvent{TenantID: tenant, CorrelationID: "corr_SEC" + agent[4:], PrincipalKind: chain.KindEndUser, PrincipalID: "usr_SYNTH01", AgentID: agent, Kind: kind, At: at}
+}
+
+func TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent(t *testing.T) {
+	l := roomyLimits
+	l.SecurityEvents, l.SecurityWindow = 2, 10*time.Minute
+	w := withLimits(newDBWorld(t), l)
+	ctx := context.Background()
+	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "DELEGATION_INVALID", w.clk.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "SIGNATURE_INVALID", w.clk.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "PROPOSAL_REPLAYED", w.clk.Now())); !errors.Is(err, ErrSecurityEventsLimited) {
+		t.Fatalf("the third event of a limit of two: %v; want ErrSecurityEventsLimited", err)
+	}
+	if n := w.events("ten_aa", "SECURITY_EVENT"); n != 2 {
+		t.Fatalf("%d SECURITY_EVENTs; want 2: an event over the limit was appended", n)
+	}
+	// What the Record holds: the kind, its version, the principal as that version stores it, the agent as the object, the empty payload, and nothing else.
+	rows, err := w.admin.Query(ctx, `SELECT schema_version, actor, object_ref, correlation_id, written_by, (body::jsonb)->>'kind', payload::text FROM record_event
+		WHERE tenant_id = 'ten_aa' AND event_type = 'SECURITY_EVENT' ORDER BY seq`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type stored struct{ version, actor, object, corr, by, kind, payload string }
+	got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (stored, error) {
+		var s stored
+		return s, r.Scan(&s.version, &s.actor, &s.object, &s.corr, &s.by, &s.kind, &s.payload)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []stored{
+		{chain.SchemaVersionV6, chain.KindEndUser + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "DELEGATION_INVALID", "{}"},
+		{chain.SchemaVersion, chain.StoredKind(chain.KindEndUser) + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "SIGNATURE_INVALID", "{}"},
+	}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("the Record holds %+v; want %+v", got, want)
+	}
+	vctx, vcancel := context.WithTimeout(ctx, 10*time.Second)
+	defer vcancel()
+	if _, err := chain.Verify(vctx, w.admin, "ten_aa"); err != nil {
+		t.Fatalf("the chain with the SECURITY_EVENTs does not verify: %v", err)
+	}
+	// Another agent and another tenant's agent have their own limit; P6's receipts are not counted.
+	if _, err := w.j.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH02", rq1, "prp_FIRST1", h1, s1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH02", "CREDENTIAL_REVOKED", w.clk.Now())); err != nil {
+		t.Fatalf("another agent: %v", err)
+	}
+	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH02", "CREDENTIAL_REVOKED", w.clk.Now())); err != nil {
+		t.Fatalf("another agent's second: %v (a receipt was counted as an event)", err)
+	}
+	if err := w.j.Refused(ctx, refusal("ten_bb", "agt_SYNTH01", "DELEGATION_INVALID", w.clk.Now())); err != nil {
+		t.Fatalf("another tenant: %v", err)
+	}
+	// Past the window the agent's earlier events no longer count.
+	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "PROPOSAL_REPLAYED", w.at(10*time.Minute+time.Second))); err != nil {
+		t.Fatalf("after the window: %v", err)
+	}
+	if n := w.events("ten_aa", "SECURITY_EVENT"); n != 5 {
+		t.Fatalf("%d SECURITY_EVENTs in the tenant; want 5", n)
+	}
+}
+
+// The count runs under the agent's lock: while another refusal of the same agent holds it, the count waits and, past the deadline, fails; it never counts
+// beside the holder. Another agent's count does not wait. Nothing is appended, so this runs without pgsodium too.
+func TestTheSecurityEventCountIsUnderTheAgentsLock(t *testing.T) {
+	l := roomyLimits
+	l.SecurityEvents, l.SecurityWindow = 2, 10*time.Minute
+	w := withLimits(newDBWorld(t), l)
+	ctx := context.Background()
+	begin := func() pgx.Tx {
+		tx, err := w.j.Append["ten_aa"].Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback(ctx) })
+		return tx
+	}
+	holder := begin()
+	if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "agent-security|ten_aa|agt_SYNTH01"); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	if err := w.j.underSecurityLimit(short, begin(), w.j.Read["ten_aa"], refusal("ten_aa", "agt_SYNTH01", "DELEGATION_INVALID", w.clk.Now())); err == nil {
+		t.Fatal("the agent's events were counted beside a holder of the agent's lock")
+	}
+	other, cancelOther := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelOther()
+	if err := w.j.underSecurityLimit(other, begin(), w.j.Read["ten_aa"], refusal("ten_aa", "agt_SYNTH02", "DELEGATION_INVALID", w.clk.Now())); err != nil {
+		t.Fatalf("another agent waited on the first agent's lock: %v", err)
+	}
+}
