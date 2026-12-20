@@ -56,22 +56,22 @@ func TestSettingsLoadEveryValue(t *testing.T) {
 // A1518 loader invariants (a) to (d): the loader refuses to start on any failure, and every refusal is one typed error.
 func TestSettingsRefuseEveryBrokenInvariant(t *testing.T) {
 	cases := map[string]string{
-		"(a) a missing value":                       without("replay_retention_s"),
-		"(a) a zero value":                          with("max_keys", "0"),
-		"(a) a negative value":                      with("proposal_signature_skew_s", "-1"),
-		"(a) a non-integer":                         with("max_delegations", "9.5"),
-		"(a) a string for a number":                 with("key_file_size_cap_bytes", `"65536"`),
-		"(b) skew not below the window":             with("proposal_signature_skew_s", "40"),
-		"(b) window not below the token lifetime":   with("proposal_signature_freshness_window_s", "240"),
+		"(a) a missing value":                        without("replay_retention_s"),
+		"(a) a zero value":                           with("max_keys", "0"),
+		"(a) a negative value":                       with("proposal_signature_skew_s", "-1"),
+		"(a) a non-integer":                          with("max_delegations", "9.5"),
+		"(a) a string for a number":                  with("key_file_size_cap_bytes", `"65536"`),
+		"(b) skew not below the window":              with("proposal_signature_skew_s", "40"),
+		"(b) window not below the token lifetime":    with("proposal_signature_freshness_window_s", "240"),
 		"(b) token lifetime not below the human cap": with("agent_token_lifetime_max_s", "900"),
-		"(c) retention equal to window plus 2 skew": with("replay_retention_s", "60"),
-		"(c) retention of window plus one skew":     with("replay_retention_s", "50"),
-		"(d) a delegation depth of 2":               with("max_delegation_depth", "2"),
-		"an unknown member":                         strings.Replace(synthetic, `"max_keys":7`, `"max_keys":7,"default_skew_s":1`, 1),
-		"a repeated member":                         strings.Replace(synthetic, `"max_keys":7`, `"max_keys":7,"max_keys":8`, 1),
-		"trailing data":                             synthetic + "{}",
-		"another schema version":                    strings.Replace(synthetic, `"1.0"`, `"2.0"`, 1),
-		"an unknown label":                          strings.Replace(synthetic, `"SYNTHETIC"`, `"DEFAULT"`, 1),
+		"(c) retention equal to window plus 2 skew":  with("replay_retention_s", "60"),
+		"(c) retention of window plus one skew":      with("replay_retention_s", "50"),
+		"(d) a delegation depth of 2":                with("max_delegation_depth", "2"),
+		"an unknown member":                          strings.Replace(synthetic, `"max_keys":7`, `"max_keys":7,"default_skew_s":1`, 1),
+		"a repeated member":                          strings.Replace(synthetic, `"max_keys":7`, `"max_keys":7,"max_keys":8`, 1),
+		"trailing data":                              synthetic + "{}",
+		"another schema version":                     strings.Replace(synthetic, `"1.0"`, `"2.0"`, 1),
+		"an unknown label":                           strings.Replace(synthetic, `"SYNTHETIC"`, `"DEFAULT"`, 1),
 	}
 	for name, doc := range cases {
 		_, err := agentkeys.LoadSettings(strings.NewReader(doc))

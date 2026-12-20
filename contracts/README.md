@@ -583,6 +583,20 @@ Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **Signing label of v5: not decided.** The ruling's condition says v5 needs its own signing label (A889, A942). Record events have no per-major label: every Record event, of every major, is signed under the one domain tag `noema/record-event/v1\n` (`execution/signing.RecordEventTag`, `internal/recordsig`, and migration 0019, which verifies it in the database), over the RFC 8785 body, which already carries `schema_version`. A v5 label needs a new tag in the writer and a new migration for the verifying function; neither is in this change, and nothing writes v5. It is raised as a decision for the Architect (PCK-07 report); the schema description says so.
 - **Tests.** `tools/contracts/test_pck07_neutral_versions.py`; `fixtures/{valid,invalid}/record-event.v5` (every v4 fixture carried over with the new names, two `mock-source` events, nine invalid cases each with its expected keyword) and `fixtures/{valid,invalid}/scorecard-view.v2`.
 
+## agent-ingress-settings.v1: the agent routes' configuration (BEN-39 P2; A1518; AGENT-15, AGENT-16)
+
+- **What it is.** A new schema for one document: the deployment configuration of the Mode 2 agent routes. It holds eight values:
+  - the agent token's maximum lifetime;
+  - the proposal-signature freshness window and skew;
+  - the key-list file size cap;
+  - the key and delegation counts;
+  - the delegation depth;
+  - the replay retention.
+- **What it does not hold.** Every value is the Founders', and lives only in `DEC-2026-12-19-rulings-a1518-a1521` and the deployment's copy of the document. The contract has no const, default, enum or maximum on any of the eight; `tools/contracts/test_ben39_p2.py` checks this.
+- **The loader.** `services/core/edge/agentkeys.LoadSettings` checks A1518's invariants and refuses to start when any fails. There is no default.
+- **Migration note.** Additive. The configuration file with the Founders' values is added after the GW1 pass is committed, in a PR the Founders approve (A1518). It is not in this change.
+- **Tests.** `tools/contracts/test_ben39_p2.py`; fixtures `{valid,invalid}/agent-ingress-settings`; `services/core/edge/agentkeys/settings_test.go`.
+
 ## record-event.v6: the Mode 2 event types and SecurityKinds (BEN-39 P1d; A1490 D3, D7, D13, D14; OD-P-228, A1507, A1518, A1556; A1089; AGENT-15)
 
 `schemas/record-event.v6.json` sits beside `record-event.v1` to `v5`, none of which is edited (`tools/contracts/test_ben39_p1d.py` pins the SHA-256 of `record-event.v5` and checks that every v5 definition is carried into v6 unchanged, apart from `common.v1` references read from `common.v3`).

@@ -102,32 +102,38 @@ func TestEveryWrongListIsRefusedWithItsReason(t *testing.T) {
 		raw    func(b []byte) []byte
 	}
 	cases := map[string]tc{
-		"not JSON":                    {agentkeys.ReasonUnparsable, nil, func(b []byte) []byte { return []byte("{not json") }},
-		"a repeated member":           {agentkeys.ReasonUnparsable, nil, func(b []byte) []byte { return []byte(strings.Replace(string(b), `"generation":3`, `"generation":3,"generation":4`, 1)) }},
-		"a repeated nested member":    {agentkeys.ReasonUnparsable, nil, func(b []byte) []byte { return []byte(strings.Replace(string(b), `"kid":"agk_SYNTH02"`, `"kid":"agk_SYNTH02","kid":"agk_SYNTH03"`, 1)) }},
-		"data after the document":     {agentkeys.ReasonUnparsable, nil, func(b []byte) []byte { return append(b, []byte(" {}")...) }},
-		"an unknown member":           {agentkeys.ReasonSchemaInvalid, func(d doc) { d["default_key"] = "agk_SYNTH01" }, nil},
-		"an unknown key member":       {agentkeys.ReasonSchemaInvalid, func(d doc) { keyAt(d, 0)["parent"] = "agk_SYNTH02" }, nil},
-		"a parent delegation":         {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["parent_delegation_id"] = "dlg_SYNTH02" }, nil},
-		"another schema version":      {agentkeys.ReasonSchemaInvalid, func(d doc) { d["schema_version"] = "2.0" }, nil},
-		"generation zero":             {agentkeys.ReasonSchemaInvalid, func(d doc) { d["generation"] = 0 }, nil},
-		"a kid of another shape":      {agentkeys.ReasonSchemaInvalid, func(d doc) { keyAt(d, 0)["kid"] = "agt_SYNTH01" }, nil},
-		"an agent id of another shape": {agentkeys.ReasonSchemaInvalid, func(d doc) { keyAt(d, 0)["agent_id"] = "usr_SYNTH01" }, nil},
-		"an algorithm other than ES256": {agentkeys.ReasonSchemaInvalid, func(d doc) { keyAt(d, 0)["alg"] = "none" }, nil},
-		"a principal that is an agent": {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["principal_id"] = "agt_SYNTH01" }, nil},
-		"no capability":               {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["capabilities"] = []any{} }, nil},
-		"a repeated capability":       {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["capabilities"] = []any{"work.item.move", "work.item.move"} }, nil},
-		"a capability of another shape": {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["capabilities"] = []any{"*"} }, nil},
+		"not JSON": {agentkeys.ReasonUnparsable, nil, func(b []byte) []byte { return []byte("{not json") }},
+		"a repeated member": {agentkeys.ReasonUnparsable, nil, func(b []byte) []byte {
+			return []byte(strings.Replace(string(b), `"generation":3`, `"generation":3,"generation":4`, 1))
+		}},
+		"a repeated nested member": {agentkeys.ReasonUnparsable, nil, func(b []byte) []byte {
+			return []byte(strings.Replace(string(b), `"kid":"agk_SYNTH02"`, `"kid":"agk_SYNTH02","kid":"agk_SYNTH03"`, 1))
+		}},
+		"data after the document":        {agentkeys.ReasonUnparsable, nil, func(b []byte) []byte { return append(b, []byte(" {}")...) }},
+		"an unknown member":              {agentkeys.ReasonSchemaInvalid, func(d doc) { d["default_key"] = "agk_SYNTH01" }, nil},
+		"an unknown key member":          {agentkeys.ReasonSchemaInvalid, func(d doc) { keyAt(d, 0)["parent"] = "agk_SYNTH02" }, nil},
+		"a parent delegation":            {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["parent_delegation_id"] = "dlg_SYNTH02" }, nil},
+		"another schema version":         {agentkeys.ReasonSchemaInvalid, func(d doc) { d["schema_version"] = "2.0" }, nil},
+		"generation zero":                {agentkeys.ReasonSchemaInvalid, func(d doc) { d["generation"] = 0 }, nil},
+		"a kid of another shape":         {agentkeys.ReasonSchemaInvalid, func(d doc) { keyAt(d, 0)["kid"] = "agt_SYNTH01" }, nil},
+		"an agent id of another shape":   {agentkeys.ReasonSchemaInvalid, func(d doc) { keyAt(d, 0)["agent_id"] = "usr_SYNTH01" }, nil},
+		"an algorithm other than ES256":  {agentkeys.ReasonSchemaInvalid, func(d doc) { keyAt(d, 0)["alg"] = "none" }, nil},
+		"a principal that is an agent":   {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["principal_id"] = "agt_SYNTH01" }, nil},
+		"no capability":                  {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["capabilities"] = []any{} }, nil},
+		"a repeated capability":          {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["capabilities"] = []any{"work.item.move", "work.item.move"} }, nil},
+		"a capability of another shape":  {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["capabilities"] = []any{"*"} }, nil},
 		"an expiry that is no timestamp": {agentkeys.ReasonSchemaInvalid, func(d doc) { dlgAt(d, 0)["expires_at"] = "tomorrow" }, nil},
-		"a tenant of another shape":   {agentkeys.ReasonSchemaInvalid, func(d doc) { d["tenant_id"] = "SYNTH" }, nil},
-		"a repeated kid":              {agentkeys.ReasonDuplicateID, func(d doc) { keyAt(d, 1)["kid"] = "agk_SYNTH01" }, nil},
+		"a tenant of another shape":      {agentkeys.ReasonSchemaInvalid, func(d doc) { d["tenant_id"] = "SYNTH" }, nil},
+		"a repeated kid":                 {agentkeys.ReasonDuplicateID, func(d doc) { keyAt(d, 1)["kid"] = "agk_SYNTH01" }, nil},
 		"a repeated delegation id": {agentkeys.ReasonDuplicateID, func(d doc) {
 			d["delegations"] = append(d["delegations"].([]any), map[string]any{"delegation_id": "dlg_SYNTH01", "principal_id": "usr_SYNTH02", "kid": "agk_SYNTH02", "capabilities": []any{"work.item.move"}, "expires_at": "2026-12-31T00:00:00Z"})
 		}, nil},
 		"a delegation naming an absent key": {agentkeys.ReasonDanglingKey, func(d doc) { dlgAt(d, 0)["kid"] = "agk_SYNTH09" }, nil},
 		"a P-384 key":                       {agentkeys.ReasonKeyInvalid, func(d doc) { keyAt(d, 0)["public_key_pem"] = pemOf(t, elliptic.P384()) }, nil},
-		"a key that is no PEM":              {agentkeys.ReasonKeyInvalid, func(d doc) { keyAt(d, 0)["public_key_pem"] = "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n" }, nil},
-		"a key with a second block": {agentkeys.ReasonKeyInvalid, func(d doc) {
+		"a key that is no PEM": {agentkeys.ReasonKeyInvalid, func(d doc) {
+			keyAt(d, 0)["public_key_pem"] = "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"
+		}, nil},
+		"a key with a second block": {agentkeys.ReasonSchemaInvalid, func(d doc) {
 			keyAt(d, 0)["public_key_pem"] = keyAt(d, 0)["public_key_pem"].(string) + keyAt(d, 1)["public_key_pem"].(string)
 		}, nil},
 		"more keys than the bound": {agentkeys.ReasonCountExceeded, func(d doc) {

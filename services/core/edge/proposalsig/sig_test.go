@@ -239,21 +239,21 @@ func TestTheHeaderIsParsedStrictly(t *testing.T) {
 		t.Fatalf("good header: %+v %v", p, err)
 	}
 	bad := map[string][]string{
-		"no header":            nil,
-		"two headers":          {line, line},
-		"an empty header":      {""},
-		"a repeated parameter": {line + ", kid=agk_SYNTH02"},
-		"an unknown parameter": {line + ", alg=none"},
-		"a missing parameter":  {strings.Replace(line, ", nonce="+s.Nonce, "", 1)},
-		"a kid of another shape": {strings.Replace(line, "kid=agk_SYNTH01", "kid=agt_SYNTH01", 1)},
-		"a signed created":      {strings.Replace(line, fmt.Sprintf("created=%d", s.Created), fmt.Sprintf("created=+%d", s.Created), 1)},
-		"a leading zero":        {strings.Replace(line, fmt.Sprintf("created=%d", s.Created), fmt.Sprintf("created=0%d", s.Created), 1)},
-		"a padded signature":    {strings.Replace(line, "sig="+sig, "sig="+sig+"==", 1)},
-		"a short signature":     {strings.Replace(line, "sig="+sig, "sig="+sig[:80], 1)},
-		"a nonce too short":     {strings.Replace(line, "nonce="+s.Nonce, "nonce=abc", 1)},
+		"no header":                   nil,
+		"two headers":                 {line, line},
+		"an empty header":             {""},
+		"a repeated parameter":        {line + ", kid=agk_SYNTH02"},
+		"an unknown parameter":        {line + ", alg=none"},
+		"a missing parameter":         {strings.Replace(line, ", nonce="+s.Nonce, "", 1)},
+		"a kid of another shape":      {strings.Replace(line, "kid=agk_SYNTH01", "kid=agt_SYNTH01", 1)},
+		"a signed created":            {strings.Replace(line, fmt.Sprintf("created=%d", s.Created), fmt.Sprintf("created=+%d", s.Created), 1)},
+		"a leading zero":              {strings.Replace(line, fmt.Sprintf("created=%d", s.Created), fmt.Sprintf("created=0%d", s.Created), 1)},
+		"a padded signature":          {strings.Replace(line, "sig="+sig, "sig="+sig+"==", 1)},
+		"a short signature":           {strings.Replace(line, "sig="+sig, "sig="+sig[:80], 1)},
+		"a nonce too short":           {strings.Replace(line, "nonce="+s.Nonce, "nonce=abc", 1)},
 		"a nonce of other characters": {strings.Replace(line, "nonce="+s.Nonce, "nonce=bm9uY2U/c3ludGgtMDE", 1)},
-		"a quoted value":        {strings.Replace(line, "kid=agk_SYNTH01", `kid="agk_SYNTH01"`, 1)},
-		"no separator space":    {strings.Replace(line, ", ", ",", -1)},
+		"a quoted value":              {strings.Replace(line, "kid=agk_SYNTH01", `kid="agk_SYNTH01"`, 1)},
+		"no separator space":          {strings.Replace(line, ", ", ",", -1)},
 	}
 	for name, lines := range bad {
 		if _, err := proposalsig.ParseHeader(lines); !errors.Is(err, proposalsig.ErrInvalid) {
