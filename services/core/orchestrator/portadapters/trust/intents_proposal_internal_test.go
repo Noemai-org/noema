@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 	"github.com/Noemai-org/noema/services/core/understanding/proposal"
@@ -85,15 +86,15 @@ func adapter(t *testing.T) *StoredIntents {
 	return &StoredIntents{packID: id, packVersion: version, nodes: nodes}
 }
 
-func trustInput(t *testing.T, doc []byte) (any, error) {
+func trustInput(t *testing.T, doc []byte) (intake.AdmittedIntent, error) {
 	t.Helper()
-	obj, err := decode(doc)
+	obj, agent, err := decode(doc)
 	if err != nil {
-		return nil, err
+		return intake.AdmittedIntent{}, err
 	}
 	row := intentstore.Admitted{TenantID: "ten_SYNTH01", IntentID: "int_SYNTH01", Version: 1, IntentNode: "work.item.move", IntentHash: "sha256:00", CorrelationID: "corr_SYNTH01",
 		JSON: doc, LogicalResolutionEpoch: 1}
-	return adapter(t).build(row, obj)
+	return adapter(t).build(row, obj, agent)
 }
 
 func TestAModeTwoProposalReachesTrustAsTheSameIntent(t *testing.T) {
@@ -112,6 +113,11 @@ func TestAModeTwoProposalReachesTrustAsTheSameIntent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// P5b (the CONFLICT block of BEN-39 P5, alternative 1): the one member that differs is the agent's delegation, read from the stored document, which the grant signs.
+			if two.Agent == nil || two.Agent.DelegationRef != "dlg_SYNTH01" || one.Agent != nil {
+				t.Fatalf("the proposal carries agent %+v and the Mode 1 intent %+v; want dlg_SYNTH01 and none", two.Agent, one.Agent)
+			}
+			two.Agent = nil
 			if !reflect.DeepEqual(one, two) {
 				t.Fatalf("Trust is given\n%+v\nfor the proposal, and\n%+v\nfor the Mode 1 intent", two, one)
 			}
@@ -126,6 +132,7 @@ func TestTheAdapterRefusesAProposalDocumentItCannotRead(t *testing.T) {
 		"another pack":                       []byte(strings.Replace(string(doc), `"pack_version":"1.0.0"`, `"pack_version":"9.0.0"`, 1)),
 		"another major":                      []byte(strings.Replace(string(doc), `"schema_version":"5.0"`, `"schema_version":"4.0"`, 1)),
 		"a version 5 document from no agent": []byte(strings.Replace(string(doc), `"mode":"MODE_2"`, `"mode":"MODE_1"`, 1)),
+		"a proposal under no delegation":     []byte(strings.Replace(string(doc), `"delegation_ref":"dlg_SYNTH01",`, ``, 1)),
 		"an agent member on a v3 document":   []byte(strings.Replace(string(modeOne(t, `{}`)), `"asserted_by":"noema-poc-idp"`, `"asserted_by":"noema-poc-idp","agent_id":"agt_SYNTH01"`, 1)),
 	} {
 		if _, err := trustInput(t, bad); err == nil {
@@ -143,5 +150,25 @@ func TestAStoredFlagOnAProposalIsGivenToTrust(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprintf("%+v", got), "SYNTHETIC_FLAG") {
 		t.Fatalf("the flag was dropped: %+v", got)
+	}
+}
+
+// P5b: Verify holds the AdmittedIntent Trust carries to the stored one, the agent's delegation included: an intent whose delegation was dropped or changed on the way is not the stored one.
+func TestTheStoredDelegationIsPartOfTheSameIntent(t *testing.T) {
+	a, err := trustInput(t, admittedProposal(t, `{"queue":"REVIEW"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameIntent(a, a) {
+		t.Fatal("an intent is not the same as itself")
+	}
+	dropped := a
+	dropped.Agent = nil
+	changed := a
+	changed.Agent = &intake.AgentActor{DelegationRef: "dlg_SYNTH02"}
+	for name, b := range map[string]intake.AdmittedIntent{"dropped": dropped, "changed": changed} {
+		if sameIntent(b, a) || sameIntent(a, b) {
+			t.Errorf("a delegation %s on the way is the same intent", name)
+		}
 	}
 }
