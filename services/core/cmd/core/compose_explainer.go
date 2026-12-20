@@ -214,7 +214,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		return fail(errors.New("cmd/core: the explainer's movement source is not configured"))
 	}
 	source, err := rowreader.NewSource(rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
-		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales()}, reader, movements, in.Seams.Locales, in.Clock)
+		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict()}, reader, movements, in.Seams.Locales, in.Clock)
 	if err != nil {
 		return fail(fmt.Errorf("cmd/core: the explainer's facts source is not configured; check %s, %s and %s", EnvExplainerSourceLabel, EnvExplainerCaseCapability, EnvExplainerNoWriteOutcome))
 	}

@@ -729,3 +729,27 @@ func TestTheMovementSeamSeesTheCallersScopeInItsContext(t *testing.T) {
 		t.Fatalf("scope %+v (set %v), want %+v", w.p.gotScope, w.p.gotScopeOK, want)
 	}
 }
+
+// A1649: after a write the explanation follows the Outcome verdict, not the original's classification. The outcomes the pack declares so (data) take the verdict as their variant; every other
+// outcome keeps the sealed classification; a verdict the pack has no variant for is still a variant name, and the explainer blocks it (no template), never a false text.
+func TestAnOutcomeThePackExplainsByVerdictCarriesTheVerdictAsItsVariant(t *testing.T) {
+	byVerdict := func(c *rowreader.Config) { c.ExplainsByVerdict = map[string]bool{caseOut: true} }
+	rows := goodRows()
+	rows.Classification = "REJECTED_CONFIRMED" // the original's state, which the write has changed
+	if f := newWorld(t, rows, byVerdict).facts(t); f.Classification != "ACHIEVED" {
+		t.Errorf("an ACHIEVED verdict: the variant is %q", f.Classification)
+	}
+	rows.Executions[0].Verdict = "NOT_ACHIEVED"
+	if f := newWorld(t, rows, byVerdict).facts(t); f.Classification != "NOT_ACHIEVED" {
+		t.Errorf("a NOT_ACHIEVED verdict: the variant is %q", f.Classification)
+	}
+	rows.Executions[0].Verdict = "ACHIEVED"
+	if f := newWorld(t, rows).facts(t); f.Classification != "REJECTED_CONFIRMED" {
+		t.Errorf("an outcome the pack does not explain by verdict keeps the classification: %q", f.Classification)
+	}
+	two := goodRows()
+	two.Executions = append(two.Executions, rowreader.Execution{GrantID: "grt_0002", CapabilityID: "syn.cap.other", ReceiptID: "rcp_0002", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "NOT_ACHIEVED", OutcomeID: caseOut})
+	if _, err := newWorld(t, two, byVerdict).s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); !errors.Is(err, rowreader.ErrAmbiguous) {
+		t.Errorf("two different verdicts of one outcome: %v", err)
+	}
+}

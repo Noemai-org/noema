@@ -28,10 +28,12 @@ GROUP_SLOTS = {
     "fin.outcome.exception.case_routed": ["case.ref"],
     "fin.outcome.exception.complaint_logged": ["case.ref"],
     "fin.outcome.exception.evidence_recorded": ["case.ref"],
-    "fin.outcome.debit.reversed_once": [],  # GW1 (A1320): the three governed-write outcomes state no figure, time or name: the verdict says what happened and the packet carries the amount
-    "fin.outcome.charge.refunded_once": [],
-    "fin.outcome.hold.present_once": [],
+    # A1649 (Founder pack-edit approval at the PR, A155): the three governed-write outcomes are explained by the Outcome verdict and state the amount and the account, each from a KNOWN fact.
+    "fin.outcome.debit.reversed_once": ["payment.amount", "account"],
+    "fin.outcome.charge.refunded_once": ["payment.amount", "account"],
+    "fin.outcome.hold.present_once": ["payment.amount", "account"],
 }
+VERDICT_OUTCOMES = {"fin.outcome.debit.reversed_once", "fin.outcome.charge.refunded_once", "fin.outcome.hold.present_once"}
 APPROVED_KINDS = {"payment.amount", "account", "payment.time", "case.ref"}
 SAMPLE = {"payment.amount": "NGN 5,000", "account": "ending 0001", "payment.time": "10:42 on 12 Nov", "case.ref": "CASE-AB12"}  # SYNTHETIC masked values
 UNCERTAIN = {"CONTRADICTORY_STATE", "POSSIBLE_DUPLICATE", "EXECUTION_OUTCOME_UNKNOWN", "SETTLEMENT_PENDING", "INSUFFICIENT_EVIDENCE"}
@@ -55,7 +57,10 @@ class EnNgTemplates(unittest.TestCase):
     def test_every_outcome_and_classification_has_a_template_and_no_other_key_exists(self) -> None:
         want = set(checks.required_template_keys(PACK, ROOT / "packs"))
         self.assertTrue(want)
-        self.assertEqual(want, set(templates()))
+        verdicts = {f"{o['outcome_id']}/{v}" for o in PACK["outcome_definitions"] for v in o["terminal_states"]} & set(templates())  # A1649: a verdict variant of an outcome the pack explains by verdict
+        self.assertEqual({k for k in verdicts if k.split("/")[0].split(".")[2] in ("debit", "charge", "hold")}, verdicts, "only the three governed-write outcomes are explained by verdict")
+        self.assertEqual({f"{o}/{v}" for o in ("fin.outcome.debit.reversed_once", "fin.outcome.charge.refunded_once", "fin.outcome.hold.present_once") for v in ("ACHIEVED", "NOT_ACHIEVED")}, verdicts)
+        self.assertEqual(want | verdicts, set(templates()))
         # A757: the only other keys are the SLOT questions the pack's slots name (a key with no slash), no more and no fewer.
         self.assertEqual({k for _, _, k in checks.slot_question_keys(PACK)}, set(questions()))
 
@@ -83,7 +88,8 @@ class EnNgTemplates(unittest.TestCase):
         for key, text in templates().items():
             outcome = key.split("/")[0]
             self.assertIn(outcome, GROUP_SLOTS, f"{key}: an outcome the slot inventory does not cover")
-            self.assertEqual(GROUP_SLOTS[outcome], SLOT.findall(text), f"{key}: the slots of its outcome, once each, in the inventory's order")
+            by_verdict = key.split("/")[1] in ("ACHIEVED", "NOT_ACHIEVED") or outcome not in VERDICT_OUTCOMES  # the classification keys of a verdict-explained outcome are never chosen (A1649) and hold no slot
+            self.assertEqual(GROUP_SLOTS[outcome] if by_verdict else [], SLOT.findall(text), f"{key}: the slots of its outcome, once each, in the inventory's order")
 
     def test_every_slot_kind_is_one_the_inventory_approves(self) -> None:
         for key, text in templates().items():

@@ -281,6 +281,20 @@ class TemplateCoverage(unittest.TestCase):
         self.assertEqual(len(keys), len(outcomes) * len(classes))
         self.assertEqual(checks.template_locales(pack), ["en-NG", "pcm", "yo", "ha", "ig"])
 
+    def test_a_verdict_variant_of_an_outcome_is_allowed_and_one_of_no_outcome_is_not(self):
+        """A1649: a template keyed <outcome_id>/<VERDICT> is allowed for a verdict the outcome declares in its terminal states; a verdict it does not declare is refused. The set is pack data."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        outcome = next(o for o in pack["outcome_definitions"] if o["outcome_id"].endswith("reversed_once"))
+        self.assertEqual(outcome["terminal_states"], ["ACHIEVED", "NOT_ACHIEVED"])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", outcome["outcome_id"] + "/ACHIEVED"))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", outcome["outcome_id"] + "/COMPENSATED"))
+            problems = checks.check_templates(pack, Path(tmp))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("COMPENSATED", problems[0][1])
+
     def test_a_complete_set_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             pack = self.pack_dir(Path(tmp))

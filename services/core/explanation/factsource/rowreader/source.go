@@ -41,6 +41,10 @@ type Config struct {
 	// Locales is the set of language tags the pack allows an explanation in (A1070). It is pack data with no default: an empty set, a tag that is not a BCP-47 tag or a tag listed twice
 	// is refused.
 	Locales []string
+	// ExplainsByVerdict is the set of outcome ids the pack explains by the Outcome verdict (A1649): its templates are keyed `<outcome>/<VERDICT>`. For such an outcome the facts' classification
+	// carries the verdict of the decision's own grants, so the template is the verdict's and never the original's (the sealed classification); a verdict with no template is blocked by the
+	// explainer. Pack data with no default; an outcome not listed keeps the sealed classification.
+	ExplainsByVerdict map[string]bool
 }
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
@@ -171,6 +175,12 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
 	}
+	variant := rows.Classification
+	if s.cfg.ExplainsByVerdict[outcome] {
+		if variant, err = verdictOf(rows, outcome); err != nil {
+			return contracts.ExplanationFactsV3{}, err
+		}
+	}
 	asOf := s.clk.Now()
 	facts, unknowns, err := s.movement(factsource.WithScope(ctx, factsource.Scope{TenantID: sub.TenantID, PrincipalID: sub.PrincipalID, CorrelationID: rows.CorrelationID}), sub.TenantID, rows.SubjectRef)
 	if err != nil {
@@ -185,7 +195,7 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
 		Facts: append(facts, cf...), Unknowns: append(unknowns, cu...),
 		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
-		OutcomeId: contracts.CommonV1PackId(outcome), Classification: rows.Classification,
+		OutcomeId: contracts.CommonV1PackId(outcome), Classification: variant,
 	}, nil
 }
 
@@ -240,6 +250,27 @@ func verdictOutcome(rows Rows) (string, error) {
 		return "", ErrNoVerdict
 	}
 	return outcome, nil
+}
+
+// verdictOf is the one verdict the decision's own grants of `outcome` carry (A1649). Two different verdicts are ErrAmbiguous: this source never chooses, and a verdict that is not an upper-case code is ErrMismatch.
+func verdictOf(rows Rows, outcome string) (string, error) {
+	verdict := ""
+	for _, e := range rows.Executions {
+		if !e.OwnGrant || e.Verdict == "" || e.OutcomeID != outcome {
+			continue
+		}
+		if !classificationRe.MatchString(e.Verdict) {
+			return "", ErrMismatch
+		}
+		if verdict != "" && verdict != e.Verdict {
+			return "", ErrAmbiguous
+		}
+		verdict = e.Verdict
+	}
+	if verdict == "" {
+		return "", ErrNoVerdict
+	}
+	return verdict, nil
 }
 
 // caseRow is what the case receipt of the investigation says. No receipt of the case capability is a row that is not known (a status answer has no case); two are ErrAmbiguous. The row is
