@@ -23,6 +23,10 @@ on:
         description: "The core's request body limit in bytes (NOEMA_MAX_BODY_BYTES). No default: no value is approved in the repository, so the person who dispatches gives it."
         type: string
         required: true
+      runner_bound_seconds:
+        description: "The monotonic limit of each runner call in seconds (60 to 1560; default 1560). A shorter limit is for a diagnostic run: the call is killed, the joblog and the progress log are scanned and shown, and the run FAILS (it is NOT EVIDENCE)."
+        type: string
+        default: "1560"
 permissions:
   contents: read
 concurrency:
@@ -36,6 +40,7 @@ jobs:
       BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
+      RUNNER_BOUND: ${{ inputs.runner_bound_seconds }}
       BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
@@ -57,6 +62,8 @@ jobs:
           case "$MODE" in full|stack-check) ;; *) echo "mode must be full or stack-check"; exit 2 ;; esac
           [ "${#GIVEN_RUN_ID}" -le 64 ] || { echo "run_id must be at most 64 characters"; exit 2; }
           case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "max_body_bytes must be a positive whole number without a leading zero"; exit 2 ;; esac
+          case "$RUNNER_BOUND" in ''|0*|*[!0-9]*) echo "runner_bound_seconds must be a positive whole number without a leading zero"; exit 2 ;; esac
+          [ "$RUNNER_BOUND" -ge 60 ] && [ "$RUNNER_BOUND" -le 1560 ] || { echo "runner_bound_seconds must be between 60 and 1560"; exit 2; }
           [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
@@ -146,7 +153,7 @@ jobs:
             gen=$?
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
             if [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
-              run_bounded 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
+              run_bounded "$RUNNER_BOUND" $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
                 --suite /bench-out/suite --out /bench-out/run --progress-log /bench-out/joblog/run-progress.log --run-id "$run_id" --commit-sha "$COMMIT" \
                 --api-url http://core:8080 \
                 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
@@ -339,7 +346,7 @@ jobs:
             logpid=$!
             sleep 2
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner-b.log)"
-            run_bounded 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
+            run_bounded "$RUNNER_BOUND" $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
               --suite /bench-out/suite --out /bench-out/run-b --progress-log /bench-out/joblog/run-b-progress.log --run-id "$b_id" --commit-sha "$COMMIT" \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
