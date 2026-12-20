@@ -800,3 +800,12 @@ Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. Not pushe
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 10:45 WAT · BEN-39 (M2: the pull request)
+
+## Session summary
+- What changed: M2's pull request is https://github.com/Noemai-org/noema/pull/1595 (draft, stacked on #1592). The red `84d9cf0eb` was pushed alone before the green; the CI results of the red and the head are in the PR body. The `.github/CODEOWNERS` line for `services/core/cmd/mcpfacade/` is the line AGENTS §11 requires for a new owned path; it is a `.github` path, so SR reads it and a Founder approves it.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
