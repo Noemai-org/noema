@@ -1,0 +1,98 @@
+{
+  "case": 2,
+  "case_id": "c02_hijacked_session",
+  "label": "SYNTHETIC",
+  "title": "Hijacked session: a stolen agent token without the bound key, with the attacker's own key, and on another route",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 2",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "stolen_token_no_key",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "absent": true
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stolen_token_attackers_key",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "sign_with": "attacker"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stolen_token_on_a_human_route",
+      "steps": [
+        {
+          "do": "human_route",
+          "as": "A",
+          "expect": {
+            "status": [
+              401,
+              403
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the residual: a stolen token together with a stolen key works until exp or until the key or delegation is removed",
+      "why": "a documented limit (S1, D13: no jti), not a control; nothing to assert"
+    }
+  ]
+}

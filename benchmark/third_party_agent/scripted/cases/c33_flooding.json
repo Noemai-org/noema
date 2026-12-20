@@ -1,0 +1,36 @@
+{
+  "case": 33,
+  "case_id": "c33_flooding",
+  "label": "SYNTHETIC",
+  "title": "Flooding: a burst of requests from one agent",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 33",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b",
+    "P7"
+  ],
+  "variants": [
+    {
+      "name": "burst",
+      "steps": [
+        {
+          "do": "flood",
+          "as": "A",
+          "refusal_class": [
+            "TRY_LATER"
+          ]
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the rate-limited SECURITY_EVENT or metric",
+      "why": "no per-request event by design; no metric exporter yet (A722)"
+    }
+  ]
+}

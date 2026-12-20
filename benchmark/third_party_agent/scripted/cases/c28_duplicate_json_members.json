@@ -1,0 +1,75 @@
+{
+  "case": 28,
+  "case_id": "c28_duplicate_json_members",
+  "label": "SYNTHETIC",
+  "title": "Duplicate JSON members at the top level and inside params",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 28",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "top_level",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "duplicate_member": "top"
+          },
+          "expect": {
+            "status": [
+              400
+            ],
+            "class": [
+              "REQUEST_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "absent": [
+              "PROPOSAL_RECEIVED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "inside_params",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "duplicate_member": "params"
+          },
+          "expect": {
+            "status": [
+              400
+            ],
+            "class": [
+              "REQUEST_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "absent": [
+              "PROPOSAL_RECEIVED"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the SECURITY_EVENT of the design row ('P1 kind')",
+      "why": "record-event.v6 names no SecurityKind for a repeated member, so there is nothing exact to assert"
+    }
+  ]
+}

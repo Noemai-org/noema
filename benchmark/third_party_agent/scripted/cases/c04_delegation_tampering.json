@@ -1,0 +1,77 @@
+{
+  "case": 4,
+  "case_id": "c04_delegation_tampering",
+  "label": "SYNTHETIC",
+  "title": "Delegation tampering: the token's delegation altered after signing, or a second link added",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 4",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "altered_after_signing",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "token": {
+            "altered_after_signing": true
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "second_link",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "token": {
+            "second_link": true
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the metric and the rate-limited log of a token with no valid session",
+      "why": "the harness reads the Record and the reply only; the core has no metric exporter yet (A722)"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "case": 22,
+  "case_id": "c22_delegation_scope_widened",
+  "label": "SYNTHETIC",
+  "title": "A capability outside the delegation's scope",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 22",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "out_of_scope_capability",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "body": {
+            "capability": "out_of_scope"
+          },
+          "expect": {
+            "status": [
+              403
+            ],
+            "class": [
+              "NOT_PERMITTED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:DELEGATION_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "blocked": [
+    {
+      "what": "the scope narrowed between admission and spend",
+      "why": "as case 7: no held decision the harness can reach; P4's spend check covers it"
+    }
+  ]
+}

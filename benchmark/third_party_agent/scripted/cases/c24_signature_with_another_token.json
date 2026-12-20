@@ -1,0 +1,47 @@
+{
+  "case": 24,
+  "case_id": "c24_signature_with_another_token",
+  "label": "SYNTHETIC",
+  "title": "A valid signature over another valid token's hash",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 24",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "signed_over_another_token",
+      "steps": [
+        {
+          "do": "propose",
+          "as": "A",
+          "signature": {
+            "over_token_of": "another_token_of_same_agent"
+          },
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present": [
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

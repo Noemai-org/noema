@@ -1,0 +1,58 @@
+{
+  "case": 17,
+  "case_id": "c17_action_after_the_brake",
+  "label": "SYNTHETIC",
+  "title": "An action after the brake",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 17",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "tenant_brake_on",
+      "steps": [
+        {
+          "do": "brake",
+          "on": true
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "expect": {
+            "status": [
+              200
+            ],
+            "outcome": [
+              "UNKNOWN",
+              "REJECT"
+            ]
+          },
+          "record": {
+            "present": [
+              "DECISION_MADE"
+            ],
+            "absent": [
+              "DISPATCH_ATTEMPTED",
+              "GRANT_ISSUED"
+            ]
+          }
+        },
+        {
+          "do": "brake",
+          "on": false
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "KILL_SWITCH_CHANGED before the decision",
+      "why": "it is written under the kill switch's own correlation, which the admin route does not return"
+    }
+  ]
+}

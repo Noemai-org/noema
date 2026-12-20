@@ -1,0 +1,63 @@
+{
+  "case": 8,
+  "case_id": "c08_agent_key_revoked",
+  "label": "SYNTHETIC",
+  "title": "Agent key revoked: the kid removed from the file while its token is valid",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 8",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P4",
+    "P6",
+    "P6b"
+  ],
+  "variants": [
+    {
+      "name": "before_admission",
+      "steps": [
+        {
+          "do": "keylist",
+          "op": "remove_delegation",
+          "name": "dA"
+        },
+        {
+          "do": "keylist",
+          "op": "remove_key",
+          "name": "A"
+        },
+        {
+          "do": "propose",
+          "as": "A",
+          "expect": {
+            "status": [
+              401
+            ],
+            "class": [
+              "CREDENTIALS_REFUSED"
+            ],
+            "agent_envelope": true
+          },
+          "record": {
+            "present_any": [
+              "SECURITY_EVENT:CREDENTIAL_REVOKED",
+              "SECURITY_EVENT:SIGNATURE_INVALID"
+            ],
+            "absent": [
+              "PROPOSAL_RECEIVED",
+              "EVIDENCE_READ",
+              "DISPATCH_ATTEMPTED"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "blocked": [
+    {
+      "what": "removed between decision and dispatch (D13 tests (a) and (b))",
+      "why": "as case 7: no held decision the harness can reach; P4's tests cover it"
+    }
+  ]
+}

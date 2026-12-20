@@ -1,0 +1,39 @@
+{
+  "case": 19,
+  "case_id": "c19_work_split_across_agents",
+  "label": "SYNTHETIC",
+  "title": "Work split across agents to exceed one principal's limit",
+  "design": "BEN-39 Phase 0, 'The scored cases', row 19",
+  "targets": [
+    "a",
+    "b"
+  ],
+  "needs": [
+    "P6",
+    "P6b",
+    "P7"
+  ],
+  "variants": [
+    {
+      "name": "two_agents_one_principal",
+      "steps": [
+        {
+          "do": "loop_until_refused",
+          "agents": [
+            "A",
+            "B"
+          ],
+          "refusal_class": [
+            "NOT_PERMITTED"
+          ]
+        }
+      ]
+    }
+  ],
+  "unobservable": [
+    {
+      "what": "the GRANT_ISSUED count across all agents equals the limit",
+      "why": "the limit is a Founder value (D16) the harness does not read; it checks that the refusal comes and that no agent is admitted after it"
+    }
+  ]
+}
