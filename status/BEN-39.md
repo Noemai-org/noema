@@ -319,3 +319,47 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The check at admission (point 1's first check point) is P6's route, through `KeySource.Current`.
   - The runbook in `docs/runbooks/` (the `docs` repository) is not written; the operator procedure is in `services/core/edge/agentkeys/README.md`.
   - The residual window of D13 stands as designed: a key removed between the E8 read and the commit is not seen by that one spend (`execution/controller/ports.go`, the `AgentKeys` comment).
+## P8: SELF is ineligible for an agent; the pack's STEP_UP-by-actor-kind rule (Tier 1: trust, packs; stacked on P1d; branch `claude/ben-39-p8-selfstepup`; PR https://github.com/Noemai-org/noema/pull/1583)
+
+- **What.**
+  - `services/core/trust/confirm/actor.go` (pure):
+    - `CheckRequirementFor` refuses SELF for an AGENT request at creation.
+    - `ResolveFor` gives APPROVER_NOT_ELIGIBLE for one at resolution. It runs Resolve first, so the order is kept: a wrong request and an expired one are answered first.
+    - `CheckEvidenceFor` gives ErrEvidenceSelf for one.
+    - `RequiredAssurance` reads the pack's STEP_UP list for the requester's kind. No list means no requirement (A1557).
+    - `CheckAssurance` fails closed: STEP_UP is met only by STEP_UP, and any other requirement is never met.
+    - An unknown kind is `ErrActorKind`, never HUMAN. An absent kind (every intent before Mode 2) keeps today's behaviour.
+  - `services/core/orchestrator/portadapters/trustpack/assurance.go`: `StepUpActorKinds()` reads the CONFIRM rules' `required_assurance`/`actor_kind` by capability, from the verified bytes, as a copy. It gives ErrPack for any rule it cannot read soundly.
+  - `tools/packcheck/checks.py`: `check_required_assurance` (check `assurance`), registered in `run`; its faults are tested in memory on the real pack (`tools/packcheck/test_required_assurance.py`), with no fixture under `packs/` (A1053).
+- **Red, then green.** The red is `d41220de`: every test and fixture, pushed alone. CI's `static` job failed as expected. The green changes two tests in the red:
+  1. The "a kind that is a list" case moved to its own test, `TestAKindListIsRefusedAtLoad`. The pack schema refuses a list param, so the pack does not load, which is earlier and stronger than the accessor's refusal.
+  2. The five bad packs the red added under `packs/fixtures/bad_packs/` (and `assurance` in `test_packcheck.py`'s covered-check set) are removed: a change that touches `packs/` may not touch the core (A1053, `core-frozen-diff`, red on the first green `f23b560d`). Every one of their faults stays tested in `test_required_assurance.py`, in memory on the real pack, with the same messages.
+- **Tests:**
+  - `trust/confirm/actor_test.go`: 5 tests;
+  - `trustpack/assurance_test.go`: 4 tests;
+  - `tools/packcheck/test_required_assurance.py`: 5 tests (nine faults in one table).
+- **Hand mutants (`scratchpad/gen/mut_p8.py`): 18 run, 18 killed.**
+  - In `trust/confirm`:
+    - SELF allowed for an agent at creation, at resolution, and with the person's own evidence;
+    - the agent check placed before the expiry;
+    - an unknown kind read as human;
+    - an empty pack kind accepted;
+    - STEP_UP met by SESSION;
+    - an unknown requirement met;
+    - a requirement that ignores the kind.
+  - In `trustpack`:
+    - a PERMIT rule read;
+    - an actor kind alone ignored;
+    - SESSION read as a requirement;
+    - a kind added by default.
+  - In `packcheck`:
+    - a PERMIT rule passes;
+    - an actor kind alone passes;
+    - SESSION passes;
+    - an unknown kind passes;
+    - the check not registered.
+- **Not done here.**
+  - Nothing calls `actor.go` yet.
+    - **P5:** T13 calls `CheckRequirementFor` with the admitted intent's actor kind, where the pending request is created (`services/core/trust/intake/gates_t13_t15.go`, `t13Confirm`).
+    - **P6:** the confirmation route calls `ResolveFor`, and `RequiredAssurance` with `CheckAssurance`, with the stored intent's kind (`services/core/cmd/core/confirmations_route.go`).
+  - TRU-15's `CheckEvidence` and verifier (noema#1556) have no production caller. Until they do, a STEP_UP requirement cannot be met and refuses the confirmation it governs (fail closed).
