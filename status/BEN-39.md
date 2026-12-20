@@ -699,3 +699,12 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Pre-work for the next agent
 - Exact next step: read the CI result of this push in the PR body.
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 08:45 WAT · BEN-39 (P7b: the pull request)
+
+## Session summary
+- What changed: P7b's pull request is https://github.com/Noemai-org/noema/pull/1591 (draft, stacked on #1590). The red `7aa7a038b` was pushed alone before the green; the CI results of the red and the head are in the PR body. P7's test fix (one emitter login per tenant and emitter in the database test world) is merged in.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
