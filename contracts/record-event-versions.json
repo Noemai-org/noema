@@ -191,7 +191,7 @@
       "payload": "EffectSlotReservedPayload"
     },
     "EFFECT_SLOT_DISPATCHED": {
-      "schema_version": "4.1",
+      "schema_version": "4.6",
       "payload": "EffectSlotDispatchedPayload"
     },
     "EFFECT_SLOT_APPLIED": {

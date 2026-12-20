@@ -35,7 +35,7 @@ const (
 
 // declaredWriters are the writers whose event type this test cannot resolve from the source. Each names the types it writes (the test checks them against the table) and the reason.
 var declaredWriters = map[string]declared{
-	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT"}, versionFromTable: true,
+	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED"}, versionFromTable: true,
 		reason: "Ledger.record takes the event type from its callers (Append's controller.Event, Void, Spend, Complete) and the version from contracts.EventMinor at run time (A1136, A1154); the package's own database tests decode the signed body of REVALIDATION_FAILED and GRANT_VOIDED and compare it with the table"},
 	"outcome/postremedy/writer.go:appendEvent": {versionFromTable: true,
 		reason: "OUT-06 (A1136, A1133): the post-remedy writer takes the SchemaVersion of each of its three events from contracts.EventMinor(type), never from a literal; the types resolve from its callers"},
