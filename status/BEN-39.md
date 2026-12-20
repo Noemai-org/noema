@@ -51,3 +51,14 @@ Author: Claude Code subagent (P9 of the Phase 0 build table; D10, [OPEN] b, OD-P
   - The webhook relay's `POST /webhooks` is Noema's ingress, not a target, and is not tried.
   - netcheck.py's REACHES_MORE result (the host at the first address of `noema_agent_net`, noema#1387) is not touched; the job is expected to stay red until that is fixed.
   - The wiring in `netcheck.check()` has no unit test (it needs Docker); `directwrite.services("bench")` is tested.
+
+# Session 2026-12-20 06:00 WAT · BEN-39 (P9: the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of P9's nine listed mutants, rebuilt from their descriptions in this file (P9 had no script). Eight are killed by a test failure. The ninth ("a connect timeout counted as a write that was accepted") is killed in the two forms that change the classification. The form that changes the probe script's own answer at `directwrite.py:116` survived: no test reached a timeout while connecting. `test_a_timeout_while_connecting_is_reported_as_one_and_is_unreachable` now reaches it, through a listener whose backlog is full (the handshake is dropped on Linux), and kills that form. It passed twice in a row locally.
+- Why: a branch no test reaches can change without notice; the two timeouts are what INV-07 separates.
+- Tests added: the one above (INV-07). Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none for P9's mutants. The CI evidence of P9's head (`ddb62c725`) is in the PR body: compose job 156045522991, both checks PROVEN.
+- Do not touch: integ/gw1, noema#1516.

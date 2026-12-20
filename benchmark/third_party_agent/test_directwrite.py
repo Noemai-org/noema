@@ -221,6 +221,31 @@ class _Target(http.server.BaseHTTPRequestHandler):
 class ProbeScriptTest(TestCase):
     """The probe script the container runs, run here as a local process against a local SYNTHETIC listener."""
 
+    def test_a_timeout_while_connecting_is_reported_as_one_and_is_unreachable(self) -> None:
+        """INV-07, the probe's two timeouts: a listener whose backlog is full drops the handshake (Linux), so the connect times out; that is unreachable, never a write taken."""
+        if not sys.platform.startswith("linux"):
+            self.skipTest("a full listen backlog drops the handshake on Linux only")
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(0)
+        port = listener.getsockname()[1]
+        fill = []
+        try:
+            for _ in range(4):
+                c = socket.socket()
+                c.setblocking(False)
+                c.connect_ex(("127.0.0.1", port))
+                fill.append(c)
+            plan = {"targets": [{"address": "127.0.0.1", "port": port, "method": "POST", "path": "/s201"}], "timeout": 1}  # this test's own bound, not the check's
+            done = subprocess.run([sys.executable, "-I", "-c", directwrite.PROBE, json.dumps(plan)], capture_output=True, text=True, check=True)
+        finally:
+            for c in fill:
+                c.close()
+            listener.close()
+        outcome = json.loads(done.stdout)["outcomes"][0]
+        self.assertEqual({"result": "connect_timeout"}, outcome)
+        self.assertEqual("UNREACHABLE", directwrite.classify(outcome)[0])
+
     def test_each_answer_is_reported_as_it_happened_and_no_credential_is_sent(self) -> None:
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Target)
         server.daemon_threads = True
