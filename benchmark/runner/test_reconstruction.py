@@ -55,6 +55,18 @@ class Parse(unittest.TestCase):
         self.assertEqual(len(quiet["events"]), len(served_v3))
         self.assertTrue(all(e["payload"] == {} for e in served_v3))
 
+    def test_each_served_event_carries_the_facts_its_section_items_serve_and_nothing_else(self) -> None:  # A1662: the anchor's classification reaches the governed extractor from the Record only
+        v4 = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
+        expected: dict[str, dict[str, Any]] = {}
+        for sec in v4["sections"]:
+            for item in sec["items"]:
+                expected.setdefault(item["record_event_id"], {}).update(item["facts"])
+        parsed = parse(v4).with_payloads
+        assert parsed is not None
+        self.assertTrue(any(e["facts"] for e in parsed))
+        for e in parsed:
+            self.assertEqual(expected.get(e["event_id"], {}), e["facts"])
+
     # A1262: a write's target is the target_ref of its own dispatch's v4 payload; a case that named its transaction has no RESOLUTION item.
     def _unranked(self) -> Json:
         d: dict[str, Any] = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())

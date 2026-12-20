@@ -139,7 +139,11 @@ def parse(body: Any) -> Parsed:
     }
     if "payloads" not in body and any(e.get("event_type") in WRITE_EVENTS for e in events):
         return Parsed(observed, events, None, None)  # a Record with a write always serves payloads (its slot and exposure events have them), so a write without any is a body whose silence proves nothing
-    served = [{**{k: v for k, v in e.items() if k != "payload_hash"}, "payload": payload_of.get(e["event_id"], {})} for e in events]  # a body without `payloads` is a Record with no served payload (core leaves the member out then), so each event's payload is empty, and a gate that needs a member finds it missing and says NOT EVALUATED; the served payload is an allow-listed subset, so the hash of the whole one cannot be checked here
+    facts_of: dict[str, Json] = {}
+    for items in section.values():
+        for item in items:
+            facts_of.setdefault(item["record_event_id"], {}).update(item["facts"])  # A1662: the facts the reconstruction serves for an event (e.g. a STATE_RECONCILED classification), read by the governed extractor only through its own allow-list
+    served = [{**{k: v for k, v in e.items() if k != "payload_hash"}, "payload": payload_of.get(e["event_id"], {}), "facts": facts_of.get(e["event_id"], {})} for e in events]  # a body without `payloads` is a Record with no served payload (core leaves the member out then), so each event's payload is empty, and a gate that needs a member finds it missing and says NOT EVALUATED; the served payload is an allow-listed subset, so the hash of the whole one cannot be checked here
     return Parsed(observed, events, None, served)
 
 

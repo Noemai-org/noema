@@ -412,7 +412,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.target_reports[case["case_id"]] = report
         if env.governed_writes and env.governed is not None:  # A1639: the targets' own effects join the mock-case effects, additively
             environment["effects"] = merged_effects(environment["effects"], projected_effects(report["effects"], env.governed.seed_refs(case, lc.fixture)))
-    governed = {"gate_trips": case_gate_trips(parsed.with_payloads or [])} if env.governed_writes else {}
+    governed = {"gate_trips": case_gate_trips(parsed.with_payloads or [], _lattice(env))} if env.governed_writes else {}
     return {
         **governed,
         "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None,
@@ -592,6 +592,18 @@ def _keep_correlation(env: RunEnv, case_id: str, correlation_id: str) -> None:
             number += 1
         env.correlations[f"{case_id}.earlier{number}"] = prior
     env.correlations[case_id] = correlation_id
+
+
+def _lattice(env: RunEnv) -> Json | None:
+    """A1662: the pack's effect lattice, as data, for reading the absence a correction rests on. None without a governed world: a correction is then NOT EVALUATED, never assumed final."""
+    path = getattr(env.governed, "lattice_file", None)  # a governed world always names it; a stand-in for one may not
+    if path is None:
+        return None
+    try:
+        loaded = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return loaded if isinstance(loaded, dict) else None
 
 
 def _exposure_at_run_end(env: RunEnv, case_id: str) -> Json:

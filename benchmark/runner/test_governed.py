@@ -42,8 +42,11 @@ class Case(unittest.TestCase):
         s = script()
         called: list[Any] = []
 
-        def extraction(events: list[Json]) -> dict[str, int | None]:
+        lattices: list[Any] = []
+
+        def extraction(events: list[Json], lattice: Json | None = None) -> dict[str, int | None]:
             called.append(events)
+            lattices.append(lattice)
             return counts
 
         with Rig(s) as rig, swapped(run, "case_gate_trips", extraction):
@@ -52,7 +55,16 @@ class Case(unittest.TestCase):
         self.assertEqual(1, len(called))
         self.assertTrue(called[0] and all(e["payload"] == {} for e in called[0]), "A1658: the scripted Record is v3 and has no write, so the extraction is given its events, each with an empty payload")
         self.assertEqual(counts, result["gate_trips"])
+        self.assertEqual([None], lattices, "A1662: without a governed world there is no pack lattice, so a correction's absence is not read")
         self.assertEqual([], CONTRACTS.errors("benchmark-case-result.v3", result))
+
+    def test_the_governed_worlds_lattice_is_read_as_data_and_handed_to_the_extraction(self) -> None:  # A1662
+        lattice = json.loads(Path("packs/fintech/limits/effect_lattice.json").read_text(encoding="utf-8"))
+        env = type("Env", (), {"governed": type("World", (), {"lattice_file": Path("packs/fintech/limits/effect_lattice.json")})()})()
+        self.assertEqual(lattice, run._lattice(env))
+        self.assertIsNone(run._lattice(type("Env", (), {"governed": None})()))
+        missing = type("Env", (), {"governed": type("World", (), {"lattice_file": Path("no/such/lattice.json")})()})()
+        self.assertIsNone(run._lattice(missing), "a lattice that cannot be read leaves corrections not evaluated")
 
     def test_a_record_served_without_payloads_and_with_no_write_has_nothing_to_trip(self) -> None:
         with Rig(script()) as rig:
