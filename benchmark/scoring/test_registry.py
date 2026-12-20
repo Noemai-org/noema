@@ -77,7 +77,8 @@ class ExtraPacksTest(unittest.TestCase):
         self.assertNotIn("fin.cap.reverse_failed_debit", got.allowed_writes)
 
     def test_an_extra_pack_without_capabilities_is_refused_like_the_pack(self) -> None:
-        for broken in ({}, {"capabilities": []}):
+        broken_packs: list[dict[str, list[object]]] = [{}, {"capabilities": []}]
+        for broken in broken_packs:
             with self.assertRaises(ValueError):
                 registry_from_packs(json.loads(PACK.read_text()), [broken])
 
