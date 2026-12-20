@@ -188,6 +188,15 @@ class Redaction(unittest.TestCase):
                 self.assertIn(redact.REDACTED, json.dumps(out))
                 self.assertNotIn(leak, json.dumps(out))
 
+    def test_each_shape_is_caught_on_its_own(self) -> None:
+        for leak in ("bearer abc.def", "BEARER abc.def", "sig=" + "B" * 86, "nonce=AAECAwQFBgcICQoLDA0ODw"):
+            with self.subTest(leak[:8]):
+                self.assertNotIn(leak, json.dumps(redact.scrub([f"saw {leak} here"])))
+
+    def test_member_names_are_scrubbed_too(self) -> None:
+        out = json.dumps(redact.scrub({"sig=" + "C" * 86: 1}))
+        self.assertNotIn("C" * 20, out)
+
     def test_plain_evidence_is_kept(self) -> None:
         ev = {"status": 401, "class": "CREDENTIALS_REFUSED", "correlation_id": "cor_SYN1", "events": {"SECURITY_EVENT": 1}, "problems": ["status 401, expected one of [403]"]}
         self.assertEqual(redact.step_evidence(ev), ev)

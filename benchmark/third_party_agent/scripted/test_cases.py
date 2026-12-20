@@ -144,6 +144,16 @@ class Observations(unittest.TestCase):
         leaky = json.dumps({"error": {"reason_class": "CREDENTIALS_REFUSED", "message": "m", "correlation_id": "c", "code": "SESSION_INVALID"}}).encode()
         self.assertFalse(casefile.parse_reply(401, leaky).agent_envelope)
 
+    def test_a_class_outside_errors_v5_is_not_an_agent_envelope(self) -> None:
+        unknown = json.dumps({"error": {"reason_class": "SESSION_INVALID", "message": "m", "correlation_id": "c"}}).encode()
+        r = casefile.parse_reply(401, unknown)
+        self.assertEqual((r.reason_class, r.agent_envelope), (None, False))
+
+    def test_progress_expectation(self) -> None:
+        r = Reply(200, progress="RECEIVED")
+        self.assertEqual(casefile.reply_problems({"progress": ["RECEIVED"]}, r, {}), [])
+        self.assertEqual(len(casefile.reply_problems({"progress": ["DECIDED_NO_ACTION"]}, r, {})), 1)
+
     def test_reply_expectations(self) -> None:
         r = Reply(401, reason_class="CREDENTIALS_REFUSED", agent_envelope=True)
         self.assertEqual(casefile.reply_problems({"status": [401], "class": ["CREDENTIALS_REFUSED"], "agent_envelope": True}, r, {}), [])
