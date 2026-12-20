@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -213,5 +214,19 @@ func TestEachTenantHasAProposalStoreThatConfirmsAProposalNotAnInput(t *testing.T
 	}
 	if st, err := (proposalStarts{rec}).StarterFor("ten_cc"); err == nil || st != nil {
 		t.Fatalf("proposalStarts for no tenant gave %v, %v", st, err)
+	}
+}
+
+// INV-12, REQ-SEC-004: the tenant's proposal store is found only under a tenant ID of the contract's shape, even if a store were held under another name.
+func TestAProposalStoreIsNeverFoundUnderANameThatIsNotATenantID(t *testing.T) {
+	held := &investigations.Store{}
+	rec := &orchestratorRecorder{proposals: map[string]*investigations.Store{"../ten_aa": held, "TEN_AA": held, "ten_aa": held}}
+	for _, bad := range []string{"../ten_aa", "TEN_AA"} {
+		if s, err := rec.ProposalsFor(bad); !errors.Is(err, ErrNoStoreForTenant) || s != nil {
+			t.Errorf("ProposalsFor(%q) gave %v, %v; want ErrNoStoreForTenant and no store", bad, s, err)
+		}
+	}
+	if s, err := rec.ProposalsFor("ten_aa"); err != nil || s != held {
+		t.Fatalf("ProposalsFor(ten_aa) gave %v, %v", s, err)
 	}
 }
