@@ -49,7 +49,13 @@ type Config struct {
 	// whose reason codes are all in the set is explained by that template, with the sealed snapshot's facts; any other REJECT has no explanation (ErrNoVerdict). Pack data with no default; it
 	// needs NoWriteOutcome.
 	ExplainsRejects map[string]bool
+	// Outcomes is the set of outcome ids this source answers for (A1649): the outcomes of the pack whose fact kinds Facts holds. A decision whose outcome is another's is ErrOtherOutcome, and the
+	// caller asks the source of that pack. Pack data with no default; empty means this source answers for every outcome.
+	Outcomes map[string]bool
 }
+
+// ErrOtherOutcome is returned for a decision whose outcome is not one of Config.Outcomes: another pack's source explains it.
+var ErrOtherOutcome = errors.New("rowreader: the outcome is another pack's")
 
 // rejectPrefix starts the template variant of an explainable REJECT: `<outcome>/REJECT_<REASON>` (A1650).
 const rejectPrefix = "REJECT_"
@@ -86,6 +92,11 @@ var _ explanation.FactsSource = (*Source)(nil)
 func NewSource(cfg Config, reader RowsReader, movements Movements, locales Locales, clk clock.Clock) (*Source, error) {
 	if cfg.NoWriteOutcome != "" && !outcomeRe.MatchString(cfg.NoWriteOutcome) {
 		return nil, ErrConfig
+	}
+	for outcome := range cfg.Outcomes {
+		if !outcomeRe.MatchString(outcome) {
+			return nil, ErrConfig
+		}
 	}
 	if len(cfg.ExplainsRejects) > 0 && cfg.NoWriteOutcome == "" {
 		return nil, ErrConfig
@@ -189,6 +200,9 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	}
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
+	}
+	if len(s.cfg.Outcomes) > 0 && !s.cfg.Outcomes[outcome] {
+		return contracts.ExplanationFactsV3{}, ErrOtherOutcome
 	}
 	row, err := s.caseRow(rows)
 	if err != nil {

@@ -811,3 +811,20 @@ func TestTheRejectListNeedsTheNoWriteOutcomeAndLegalReasonCodes(t *testing.T) {
 		}
 	}
 }
+
+// A1649: a source answers only the outcomes of its own pack when it is given them; another pack's outcome is ErrOtherOutcome, so the caller asks the source of that pack. A malformed outcome id is refused.
+func TestASourceAnswersOnlyTheOutcomesOfItsOwnPack(t *testing.T) {
+	own := func(c *rowreader.Config) { c.Outcomes = map[string]bool{caseOut: true} }
+	if f := newWorld(t, goodRows(), own).facts(t); string(f.OutcomeId) != caseOut {
+		t.Errorf("an outcome of its own pack: %q", f.OutcomeId)
+	}
+	other := func(c *rowreader.Config) { c.Outcomes = map[string]bool{"syn.outcome.elsewhere": true} }
+	if _, err := askFacts(t, newWorld(t, goodRows(), other)); !errors.Is(err, rowreader.ErrOtherOutcome) {
+		t.Errorf("another pack's outcome: %v; want ErrOtherOutcome", err)
+	}
+	c := cfg()
+	c.Outcomes = map[string]bool{"NOT AN ID": true}
+	if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		t.Errorf("a malformed outcome id: %v; want ErrConfig", err)
+	}
+}
