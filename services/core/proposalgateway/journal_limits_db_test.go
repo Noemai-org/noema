@@ -39,7 +39,11 @@ func (w dbWorld) decide(tenant string, r Received, eventType, outcome string) {
 	if eventType == "INTENT_REJECTED_AT_GATE" {
 		emitter, payload = "core-workflows", map[string]any{"reason_codes": []string{"INTENT_INVALID"}}
 	}
-	pool := testpg.EmitterLogin(w.t, w.admin, w.dsn, tenant, emitter)
+	pool, ok := w.logins[tenant+"/"+emitter]
+	if !ok {
+		pool = testpg.EmitterLogin(w.t, w.admin, w.dsn, tenant, emitter)
+		w.logins[tenant+"/"+emitter] = pool
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	tx, err := pool.Begin(ctx)

@@ -606,3 +606,13 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 08:25 WAT · BEN-39 (P7: the head's CI)
+
+## Session summary
+- What changed: head `e0c87f05b` failed one CI-only database test, `TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents` (tests (0), job 156085073139): `testpg: create record_emitter__ten_aa_e…: role "…" already exists`. The test's `decide` helper made a new emitter login on each call, and testpg makes one database role per login, so the second decision for the same tenant and emitter was refused. The fix is in the test only: `dbWorld.logins` keeps one login per tenant and emitter. No product code changed. `core` failed only as the aggregate of the shards; `pr-base-guard` is red as expected on a stacked pull request.
+- Tests added: none. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: read the CI result of this push in the PR body.
+- Do not touch: integ/gw1, noema#1516.
