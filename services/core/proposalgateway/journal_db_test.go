@@ -31,6 +31,8 @@ type dbWorld struct {
 	dsn   string
 	clk   *clock.Manual
 	j     *RecordJournal
+	// logins holds one emitter login per tenant and emitter: testpg creates a database role per login, and a second login with the same name is refused.
+	logins map[string]*pgxpool.Pool
 }
 
 // dbT0 is the Record's SYNTHETIC clock at the start of each test, and the time of each receipt (At) unless a test moves both.
@@ -57,7 +59,7 @@ func newDBWorld(t *testing.T) dbWorld {
 		j.Append[id] = testpg.EmitterLogin(t, admin, dsn, id, "core-edge")
 		j.Read[id] = testpg.TenantLogin(t, admin, dsn, "record_read", id)
 	}
-	return dbWorld{t: t, admin: admin, dsn: dsn, clk: clk, j: j}
+	return dbWorld{t: t, admin: admin, dsn: dsn, clk: clk, j: j, logins: map[string]*pgxpool.Pool{}}
 }
 
 func received(tenant, principal, agent, requestID, prp, body, sig string) Received {
