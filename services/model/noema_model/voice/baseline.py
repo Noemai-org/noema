@@ -302,6 +302,7 @@ def downsample_pcm16(data: bytes, src_hz: int, dst_hz: int) -> bytes:
 # The resampler's filter (A1621). Not thresholds of the study: they fix the filter's shape, and the tests of A1622 hold its level, its length and its rejection above the new Nyquist limit.
 _SINC_LOBES = 16  # half-length of the filter in lobes of the low-pass sinc: 16 a side reach about 44 input samples a side at 22,050 to 16,000 Hz
 _KAISER_BETA = 8.6  # the window's shape: its side lobes are far below the 40 dB the tests require
+MAX_FILTER_COEFFICIENTS = 1 << 20  # a ceiling on the polyphase table (phases times taps) that refuses a rate the provider declared but cannot have meant (Codex on #1577); 22,050 Hz needs about 28,500 and 44,100 Hz about 14,700. Not a threshold of the study
 
 
 def _bessel_i0(x: float) -> float:
@@ -343,9 +344,10 @@ def _phase_filters(up: int, down: int) -> tuple[int, list[list[float]]]:
 def resample_pcm16(data: bytes, src_hz: int, dst_hz: int) -> bytes:
     """Reduce 16-bit little-endian mono PCM from src_hz to dst_hz for any downward ratio, by a polyphase windowed-sinc low-pass filter (A1621).
 
-    The ratio is reduced by the greatest common divisor (22,050 to 16,000 is 160/441), the output holds exactly floor(N * up / down) samples, each rounded half away from zero and clamped to the
+    The ratio is reduced by the greatest common divisor (22,050 to 16,000 is 320/441; 44,100 to 16,000 is 160/441), the output holds exactly floor(N * up / down) samples, each rounded half away from zero and clamped to the
     16-bit range. Samples beyond either end of the input are read as zero. Plain float arithmetic in a fixed order: identical input gives identical bytes (INV-21). The same rate returns the input;
-    an upward ratio is refused. `downsample_pcm16` stays the path for a whole-number ratio."""
+    an upward ratio is refused, and so is a pair whose table of phases and taps would exceed MAX_FILTER_COEFFICIENTS, before any of it is built. `downsample_pcm16` stays the path for a whole-number
+    ratio."""
     for rate in (src_hz, dst_hz):
         if isinstance(rate, bool) or not isinstance(rate, int) or rate < 1:
             raise ValueError("a sample rate must be a positive whole number")
@@ -357,6 +359,8 @@ def resample_pcm16(data: bytes, src_hz: int, dst_hz: int) -> bytes:
         return data
     common = math.gcd(src_hz, dst_hz)
     up, down = dst_hz // common, src_hz // common
+    if up * (2 * math.ceil(_SINC_LOBES * down / up) + 1) > MAX_FILTER_COEFFICIENTS:
+        raise ValueError("the filter for this pair of rates would be too large to build")
     count = len(data) // _BYTES_PER_SAMPLE
     length = count * up // down
     if not length:

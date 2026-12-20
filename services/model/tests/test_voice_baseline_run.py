@@ -359,7 +359,7 @@ class TtsAtRate(Tts):
 
 
 @POSIX
-@pytest.mark.parametrize("rate_hz", [8000, 47999, 1_000_000_000])
+@pytest.mark.parametrize("rate_hz", [8000, 47999, 999_999_937])  # not 10^9: a whole multiple of 16 kHz takes the averaging path, which builds no filter
 def test_a_generated_rate_that_cannot_be_reduced_to_16_khz_ends_the_run_as_a_generation_failure_and_nothing_is_stored(tmp_path: Path, rate_hz: int) -> None:
     root, store = make_store(tmp_path)
     clock, pauses = Clock(), []  # type: ignore[var-annotated]
