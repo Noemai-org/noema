@@ -172,6 +172,14 @@ type Step struct {
 	ConfirmationEventID string               // optional: the confirmation this grant follows
 	// Slot is set for a governed write (A943, A1086): the step is then issued a decision-grant.v2 (IssueV2) that carries the slot key slotkey.Derive forms from the slot. nil: a v1 grant.
 	Slot *GovernedSlot
+	// Agent is set for a step of an intent a third-party agent proposed (BEN-39 P5b; A1490 D5 and D13): the step is then issued a decision-grant.v2 (IssueStepV2) that signs the actor kind
+	// AGENT, the delegation and the SESSION assurance, and never a v1 grant. nil: a person's step.
+	Agent *AgentActor
+}
+
+// AgentActor is the agent a step's grant is issued to: the delegation it acted under (dlg_..., common.v2 DelegationId). An agent's assurance is SESSION, which the edge sets (A1557).
+type AgentActor struct {
+	DelegationRef string
 }
 
 // parts is what Issue and IssueV2 build a grant from: the decision's basis, the bound policy, a fresh grant ID and nonce, and the validity window.
@@ -217,6 +225,9 @@ func (i *Issuer) begin(d decide.Decision, s Step) (parts, error) {
 // Issue builds, signs and returns the grant for one write plan step of an ALLOW decision. It issues nothing for any other outcome or for
 // a decision without a complete basis, and it checks the result against the grant contract before returning it.
 func (i *Issuer) Issue(d decide.Decision, s Step) (contracts.DecisionGrantV1, error) {
+	if s.Agent != nil {
+		return contracts.DecisionGrantV1{}, fmt.Errorf("%w: an agent's step is issued a v2 grant, which carries the actor (BEN-39 P5b)", ErrStep)
+	}
 	p, err := i.begin(d, s)
 	if err != nil {
 		return contracts.DecisionGrantV1{}, err
@@ -267,6 +278,7 @@ var shapes = map[string]*regexp.Regexp{
 	"target":      regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$`),
 	"hash":        regexp.MustCompile(`^sha256:[0-9a-f]{64}$`),
 	"confirm":     regexp.MustCompile(`^cfe_[0-9A-Za-z]{2,32}$`),
+	"delegation":  regexp.MustCompile(`^dlg_[0-9A-Za-z]{2,32}$`), // common.v2 DelegationId
 	"policy":      regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`),
 }
 
@@ -279,6 +291,9 @@ func (s Step) check() error {
 		if !shapes[c.name].MatchString(c.value) {
 			return fmt.Errorf("%w: the %s is not in the form the contract requires", ErrStep, c.name)
 		}
+	}
+	if s.Agent != nil && !shapes["delegation"].MatchString(s.Agent.DelegationRef) {
+		return fmt.Errorf("%w: the delegation reference", ErrStep)
 	}
 	if s.ConfirmationEventID != "" && !shapes["confirm"].MatchString(s.ConfirmationEventID) {
 		return fmt.Errorf("%w: the confirmation event ID", ErrStep)

@@ -185,3 +185,46 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - Storing a v5 intent: the intent store signs and verifies under each version's label; v5 (`noema/intent-object/v5`) is P6's, with the route (`understanding/intentstore/`).
   - **The grant does not carry the agent (a gap, not in any task, raised as a CONFLICT block in the PR).** Trust issues no grant with `actor_kind` AGENT or the `delegation_ref` (`trust/grants/issue_v2.go:44`, `trust/recorder/issue.go:36`): `intake.AdmittedIntent` has no actor member (`trust/intake/ports.go:39`). Until it does, P4's check before the E8 commit never fires for an agent's grant, and P8's `CheckRequirementFor` has no actor kind to read at T13 (`trust/intake/gates_t13_t15.go`). Carrying them is a change to the trust package, which REQ-TRU-011's zero-diff reading forbids for the contract test. Safer reading meanwhile (AGENT-20): Mode 2 stays off (`enabled` false), so no agent proposal reaches Trust.
   - Quantity, Party and TimeRef parameters and integer or boolean values are refused, not mapped (`understanding/proposal/builder.go`, `slotsFor`).
+
+## P5b: the agent's actor carried into the grant (2026-12-20)
+
+- **Why:** the CONFLICT block of P5. Trust never set a grant's `actor_kind` or `delegation_ref`, so P4's last check at the spend (E8) could never see an agent's grant, and an agent's grant would have read as a person's. This PR is the block's alternative 1. It is a Tier 1 change to `trust/`, against REQ-TRU-011's literal zero-diff reading, and the decision stays with the founders and the Architect.
+- **Branch:** `claude/ben-39-p5b-trustactor`, stacked on P5 (`claude/ben-39-p5-builder`). Red commit: test files only. Green commit: the code.
+- **What changes:**
+  - `trust/intake/ports.go`: `AdmittedIntent.Agent` and the `AgentActor` type.
+  - `trust/intake/ports_t13_t15.go`: `RecordRequest.Agent`.
+  - `trust/intake/gates_t13_t15.go`: the ALLOW with steps carries it, through `agentOf`.
+  - `orchestrator/portadapters/trust/intents.go`:
+    - `decode` returns the v5 delegation and refuses a v5 document without one;
+    - `build` sets it;
+    - `sameIntent` compares it.
+  - `orchestrator/portadapters/trust/recorder.go`: refuses a malformed delegation or an agent ALLOW without steps; copies the delegation onto every step.
+  - `trust/grants`:
+    - `Step.Agent` and `AgentActor`, with the delegation shape check;
+    - `Issue` (v1) refuses an agent's step;
+    - `IssueStepV2` issues the v2 grant;
+    - an agent's grant signs the actor kind AGENT, the delegation and SESSION.
+  - `trust/recorder/issue.go`: a step with `Slot` or `Agent` goes to `IssueStepV2`.
+- **REQ-TRU-011 contract test, amended** (`intents_proposal_internal_test.go`): the proposal and the Mode 1 intent give the same `AdmittedIntent` except for `Agent`. The proposal's `Agent` is the session's delegation; the Mode 1 intent's is none.
+- **Tests:**
+  - `trust/grants/issue_agent_test.go`: 6 tests;
+  - `trust/intake/agent_actor_test.go`: 2 tests;
+  - `recorder_slot_test.go`: one adapter test;
+  - `intents_proposal_internal_test.go`: one test and one refusal case;
+  - `trust/recorder/slot_grant_test.go`: one database test, which runs in CI only (the local Postgres has no `pgsodium`).
+- **Hand mutants:** 15 of 15 killed (`scratchpad/gen/mut_p5b.py`):
+  - the intake drops the agent, or `agentOf` always gives none;
+  - the adapter drops the agent from the steps, or does not check the delegation's shape;
+  - a v1 grant is issued to an agent;
+  - the step's delegation shape is not checked;
+  - the actor is not signed, the assurance is not set, or the actor kind is HUMAN;
+  - `IssueStepV2` issues a plain step;
+  - the slot is dropped on an agent's step;
+  - a v5 document without a delegation is read;
+  - `build` ignores the agent;
+  - `sameAgent` always says true, or `sameIntent` ignores the agent.
+  - Not killed locally: the Writer's dispatch (`trust/recorder/issue.go`, `s.Slot != nil || s.Agent != nil`). Only the database test reaches it, in CI. A mis-dispatch fails closed: `Issue` refuses an agent's step.
+- **Not done:**
+  - the T13 STEP_UP rule by actor kind (P8's `CheckRequirementFor` at `trust/intake/gates_t13_t15.go`), which goes into P6 with P8 merged in;
+  - `agentOf`'s zero-step guard (`gates_t13_t15.go`, `agentOf`) is defensive and has no test of its own;
+  - the composition in `cmd/core` (P6).

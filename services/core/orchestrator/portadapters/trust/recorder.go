@@ -49,10 +49,11 @@ const (
 )
 
 var (
-	recDecisionRe = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
-	recHashRe     = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
-	recRequestRe  = regexp.MustCompile(`\Acfr_[0-9A-Za-z]{2,32}\z`)
-	recTurnRe     = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn (A581): a lower-case UUID
+	recDecisionRe   = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
+	recHashRe       = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
+	recRequestRe    = regexp.MustCompile(`\Acfr_[0-9A-Za-z]{2,32}\z`)
+	recDelegationRe = regexp.MustCompile(`\Adlg_[0-9A-Za-z]{2,32}\z`)                                        // common.v2 DelegationId (BEN-39 P5b)
+	recTurnRe       = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn (A581): a lower-case UUID
 )
 
 // TxBeginner opens a transaction as the tenant's own database login (the composition holds one pool per tenant, as noema#535 does). The adapter commits or rolls it back.
@@ -257,6 +258,10 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 		}
 		binding = contracts.CommonV1Hash(f.ConfirmationBindingEvidenceHash)
 	}
+	// BEN-39 P5b: an agent's ALLOW names its delegation in the contract's form, and every step of it is issued as the agent's; anything else is refused before anything is written.
+	if r.Agent != nil && (!recDelegationRe.MatchString(r.Agent.DelegationRef) || len(r.Steps) == 0) {
+		return recorder.Request{}, fmt.Errorf("%w: an agent's ALLOW names a well-formed delegation and has steps", ErrRecordRequest)
+	}
 	steps := make([]grants.Step, 0, len(r.Steps))
 	for i, s := range r.Steps {
 		gs := grants.Step{PrincipalID: r.PrincipalID, CapabilityID: s.CapabilityID, TargetRef: s.TargetRef, ParamsHash: contracts.CommonV1Hash(s.ParamsHash),
@@ -264,6 +269,9 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 			TargetVersions: f.Steps[i].TargetVersions, Permission: f.Steps[i].Permission}
 		if sf := f.Steps[i].Slot; sf != nil { // A1086: the family is the composition's, the subject is the target the sealed facts resolved, the epoch is the facts'
 			gs.Slot = &grants.GovernedSlot{Family: sf.Family, SubjectRef: s.TargetRef, Epoch: sf.Epoch}
+		}
+		if r.Agent != nil {
+			gs.Agent = &grants.AgentActor{DelegationRef: r.Agent.DelegationRef}
 		}
 		steps = append(steps, gs)
 	}
