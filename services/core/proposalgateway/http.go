@@ -1,0 +1,105 @@
+package proposalgateway
+
+// BEN-39 P6: the two agent routes (A1490 D3, D8; A1499). They are mounted under session.AgentMiddleware only, never with the human routes, so an agent
+// token never reaches a Mode 1 route and a human token never reaches these (P3). Every reply is proposal-reply.v1 or errors.v5's AgentErrorEnvelope.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/edge/session"
+)
+
+const (
+	// RoutePropose and RouteStatus are the agent routes (A1490 D8).
+	RoutePropose = "POST /v1/proposals"
+	RouteStatus  = "GET /v1/proposals/{proposal_id}"
+)
+
+// Routes is the agent API's handler. maxBody is the largest body read and timeout bounds one request; both come from configuration, with no default here.
+func Routes(g *Gateway, v *session.AgentVerifier, ids session.IDs, maxBody int64, timeout time.Duration) (http.Handler, error) {
+	if g == nil || v == nil || ids == nil || maxBody < 1 || timeout <= 0 {
+		return nil, errors.New("proposalgateway: the routes need the gateway, the agent verifier, an ID source, a body limit and a timeout")
+	}
+	h := handler{g: g, maxBody: maxBody, timeout: timeout}
+	mux := http.NewServeMux()
+	mux.HandleFunc(RoutePropose, h.propose)
+	mux.HandleFunc(RouteStatus, h.status)
+	return session.AgentMiddleware(v, ids)(mux), nil
+}
+
+type handler struct {
+	g       *Gateway
+	maxBody int64
+	timeout time.Duration
+}
+
+func (h handler) inbound(w http.ResponseWriter, r *http.Request) (Inbound, context.Context, context.CancelFunc, bool) {
+	corr := session.CorrelationFromContext(r.Context())
+	a, ok := session.AgentFromContext(r.Context())
+	if !ok {
+		writeRefusal(w, refusedCredentials, corr)
+		return Inbound{}, nil, nil, false
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, h.maxBody+1))
+	if err != nil || int64(len(body)) > h.maxBody {
+		writeRefusal(w, refusedRequest("INPUT_INVALID"), corr)
+		return Inbound{}, nil, nil, false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+	// The signed path is the path as sent (EscapedPath), so a percent-encoded variant of the route is a different path and fails the signature.
+	return Inbound{Agent: a, Method: r.Method, Path: r.URL.EscapedPath(), Header: r.Header, Body: body}, ctx, cancel, true
+}
+
+func (h handler) propose(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := h.inbound(w, r)
+	if !ok {
+		return
+	}
+	defer cancel()
+	corr := session.CorrelationFromContext(r.Context())
+	out, refused := h.g.Propose(ctx, in, corr)
+	answer(w, out, refused, corr)
+}
+
+func (h handler) status(w http.ResponseWriter, r *http.Request) {
+	in, ctx, cancel, ok := h.inbound(w, r)
+	if !ok {
+		return
+	}
+	defer cancel()
+	corr := session.CorrelationFromContext(r.Context())
+	out, refused := h.g.Status(ctx, in, r.PathValue("proposal_id"))
+	answer(w, out, refused, corr)
+}
+
+func answer(w http.ResponseWriter, out any, refused *Refusal, corr string) {
+	if refused != nil {
+		writeRefusal(w, refused, corr)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// writeRefusal logs the internal code with the correlation (never a body or a token, AGENT-13) and answers the class only.
+func writeRefusal(w http.ResponseWriter, r *Refusal, corr string) {
+	slog.Info("agent request refused", "correlation_id", corr, "code", r.Code)
+	writeJSON(w, r.Status, Envelope(r, corr))
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		http.Error(w, "", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
+}
