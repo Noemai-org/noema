@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -203,6 +204,13 @@ func (e *evaluation) newRequest(ctx context.Context, spec RequestSpec) (NewConfi
 		return NewConfirmationRequest{}, nil, errAnswer
 	case !bindingValueRe.MatchString(a.PrincipalID), !hashRe.MatchString(a.IntentHash):
 		return NewConfirmationRequest{}, nil, errAnswer
+	}
+	// A1490, BEN-39 P8: SELF is ineligible for an agent's request, because the requester's own answer would be the agent's. No request is made and the evaluation fails closed;
+	// whether this should instead be a recorded refusal (APPROVER_NOT_ELIGIBLE) is open in status/BEN-39.md.
+	if a.Agent != nil {
+		if err := confirm.CheckRequirementFor(spec.Requirement, confirm.ActorKindAgent); err != nil {
+			return NewConfirmationRequest{}, nil, errAnswer
+		}
 	}
 	p, ok, err := e.validPlan(ctx)
 	if err != nil {

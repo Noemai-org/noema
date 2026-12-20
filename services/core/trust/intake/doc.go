@@ -8,7 +8,7 @@
 // REQ-TRU-006 (T12), A306 (T11 asks the policy about every capability of a write's authorized set and combines the answers, policy_combine.go), REQ-TRU-008 and REQ-TRU-009 (T13 to T15: the confirmation, the plan, the Decision Record and then the grants, through the Recorder port; T13 also records its CONFIRM, and the confirmation request it creates, through the same port before returning it), REQ-NFR-002.
 // Every step T1 to T15 is built; T15 is the only step that can end in ALLOW.
 //
-// May import: trust/decide, trust/clocks, trust/policy, trust/reconcile, internal/contracts, platform/clock, the standard library.
+// May import: trust/decide, trust/clocks, trust/confirm (the actor-kind rule, BEN-39), trust/policy, trust/reconcile, internal/contracts, platform/clock, the standard library.
 //
 // Must never: import execution, outcome, evidence, understanding, orchestrator or any provider or model package; read the wall clock (platform/clock only); read anything
 // about a target before T7 (REQ-TRU-002: refuse before read), and then only through the three ports of ports_t7_t9.go; decide on a float; choose a threshold, which is pack data (REQ-OPS-003).
