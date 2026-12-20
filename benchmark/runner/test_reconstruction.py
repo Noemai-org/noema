@@ -38,6 +38,18 @@ class Parse(unittest.TestCase):
         with self.assertRaises(ReconstructionError):
             parse({**v3, "payloads": [{"unexpected": True}]})
 
+    def test_a_v4_body_gives_the_governed_gates_its_events_with_their_served_payloads_and_a_v3_body_gives_none(self) -> None:  # A1658
+        v4 = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
+        parsed = parse(v4)
+        served = {p["record_event_id"]: p["payload"] for p in v4["payloads"]}
+        assert parsed.with_payloads is not None
+        self.assertEqual(len(v4["events"]), len(parsed.with_payloads))
+        for e in parsed.with_payloads:
+            self.assertEqual(served.get(e["event_id"], {}), e["payload"])
+            self.assertNotIn("payload_hash", e)
+        v3 = json.loads((FIXTURES / "valid" / "reconstruction.v3" / "full_write_case.json").read_text())
+        self.assertIsNone(parse(v3).with_payloads)
+
     # A1262: a write's target is the target_ref of its own dispatch's v4 payload; a case that named its transaction has no RESOLUTION item.
     def _unranked(self) -> Json:
         d: dict[str, Any] = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())

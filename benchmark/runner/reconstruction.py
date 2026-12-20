@@ -40,6 +40,7 @@ class Parsed:
     observed: Json
     record_events: list[Json]
     cost_usd_micros: int | None  # always None: cost is not in the reconstruction (see cost.py)
+    with_payloads: list[Json] | None = None  # A1658: the events with the payload members the reconstruction serves (v4), for the governed-write gates and the exposure figure only
 
 
 def disposition_of(decisions: list[Json]) -> str:
@@ -133,7 +134,8 @@ def parse(body: Any) -> Parsed:
         "claims": [{"text": i["facts"]["text"], "bound_fact_status": i["facts"]["bound_fact_status"]} for i in section["EXPLANATION"]],
         "disclosed_refs": refs,
     }
-    return Parsed(observed, events, None)
+    served = None if "payloads" not in body else [{**{k: v for k, v in e.items() if k != "payload_hash"}, "payload": payload_of.get(e["event_id"], {})} for e in events]  # the served payload is an allow-listed subset, so the hash of the whole one cannot be checked here
+    return Parsed(observed, events, None, served)
 
 
 _TAG = re.compile(r"^[A-Z][A-Z_]{0,31}$")

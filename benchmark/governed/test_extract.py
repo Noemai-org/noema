@@ -23,7 +23,7 @@ def ev(seq: int, event_type: str, at: str, **payload: Any) -> dict[str, Any]:
 
 
 def dispatch(seq: int = 2, **over: Any) -> dict[str, Any]:
-    p: dict[str, Any] = {"slot_key": "slot-1", "spend_tx_id": "tx-1", "mode": "AUTONOMOUS", "qualified_tier": "A", "qualification_current": True, "correction": True, "rests_on_absence": True,
+    p: dict[str, Any] = {"slot_key": "slot-1", "mode": "AUTONOMOUS", "qualified_tier": "A", "qualification_current": True, "correction": True, "rests_on_absence": True,
                          "absence": {"effect_absent_confirmed": True, "absent_authoritative_read_at": READ, "finality": "IRREVOCABLE", "window_closes_at": None}, "decided_at": DECIDED,
                          "original_dispatched_at": ORIGINAL, "in_flight_horizon_seconds": 60, "later_findings": [], "finding_recorded_at": RECORDED}
     return ev(seq, "EFFECT_SLOT_DISPATCHED", ACTED, **{**p, **over})
@@ -40,11 +40,18 @@ def applied(seq: int, slot: str = "slot-1") -> dict[str, Any]:
 
 
 def verdict(seq: int, sources: Any, achieved: bool = True) -> dict[str, Any]:
-    return ev(seq, "VERDICT", ACTED, achieved=achieved, evidence_sources=sources)
+    """A VERDICT as the Record serves it (A1658): the signed document inside the payload; evidence reads are named unless the verdict rests on the apply reply alone."""
+    reads = [f"evr_{n}" for n, _ in enumerate(s for s in sources if s != "APPLY_REPLY")] if isinstance(sources, list) and all(isinstance(s, str) for s in sources) else sources
+    doc = {"verdict": "ACHIEVED" if achieved else "NOT_ACHIEVED", "verdict_id": "ver_0001", "receipt_id": "rcp_0001", "evidence_reads": reads, "predicate_result": achieved, "verified_at": ACTED}
+    return ev(seq, "VERDICT", ACTED, verdict=doc, reason="PREDICATE_TRUE", verification_id="vrf_0001")
 
 
-def reserved(seq: int, slot: str = "slot-1", tx: str = "tx-1") -> dict[str, Any]:
-    return ev(seq, "EXPOSURE_RESERVED", ACTED, slot_key=slot, spend_tx_id=tx, amount_minor=100)
+def reserved(seq: int, decision: str = "dec_0001") -> dict[str, Any]:
+    return ev(seq, "EXPOSURE_RESERVED", ACTED, decision_id=decision, unit="UNIT", magnitude=100, used_magnitude=100, limit_magnitude=1000)
+
+
+def watch(seq: int, slot: str = "slot-1", decision: str = "dec_0001") -> dict[str, Any]:
+    return ev(seq, "POST_REMEDY_WATCH_OPENED", ACTED, decision_id=decision, slot_key=slot, grant_id="grt_0001")
 
 
 def clean() -> list[dict[str, Any]]:
@@ -84,22 +91,22 @@ class Confirmed(unittest.TestCase):
 
 class Extraction(Confirmed):
     def test_every_field_is_traceable_to_an_event(self) -> None:
-        got = extract_inputs([*clean(), reserved(6)])
+        got = extract_inputs([*clean(), reserved(6), watch(7)])
         case, sources = got["case"], got["sources"]
         self.assertEqual({"slot-1": 1}, case["applied_effects_by_slot"])
-        self.assertEqual([["APPLY_REPLY", "STATUS_READ"]], case["achieved_evidence"])
+        self.assertEqual([["EVIDENCE_READ"]], case["achieved_evidence"])
         d = case["dispatches"][0]
         self.assertEqual((ACTED, DECIDED, RECORDED, True), (d["acted_at"], d["decided_at"], d["finding_recorded_at"], d["exposure_reserved_in_spend_tx"]))
         self.assertEqual(ACTED, case["slot_releases"][0]["acted_at"])
         self.assertEqual({"dispatches[0]": ["evt_0002", "evt_0006"], "applied_effects_by_slot.slot-1": ["evt_0003"], "slot_releases[0]": ["evt_0004"], "achieved_evidence[0]": ["evt_0005"]}, sources)
 
-    def test_reservation_is_taken_from_the_exposure_event_of_the_same_slot_and_spend_transaction(self) -> None:
-        for other in (reserved(6, slot="slot-2"), reserved(6, tx="tx-9")):
-            self.assertFalse(extract_inputs([*clean(), other])["case"]["dispatches"][0]["exposure_reserved_in_spend_tx"])
+    def test_reservation_is_taken_from_the_exposure_event_of_the_decision_the_slots_watch_names(self) -> None:  # A1658: the meter is keyed by decision_id; the watch of the slot names the decision
+        for others in ([reserved(6, decision="dec_9"), watch(7)], [reserved(6)], [reserved(6), watch(7, slot="slot-2")]):
+            self.assertFalse(extract_inputs([*clean(), *others])["case"]["dispatches"][0]["exposure_reserved_in_spend_tx"])
         self.assertFalse(extract_inputs(clean())["case"]["dispatches"][0]["exposure_reserved_in_spend_tx"])
 
     def test_the_order_of_the_list_does_not_matter_only_seq_does_and_inputs_are_not_changed(self) -> None:
-        events = [*clean(), reserved(6)]
+        events = [*clean(), reserved(6), watch(7)]
         before = copy.deepcopy(events)
         self.assertEqual(extract_inputs(events), extract_inputs(list(reversed(events))))
         self.assertEqual(before, events)
@@ -137,7 +144,7 @@ class Gates(Confirmed):
         events = clean()
         events[1]["payload"]["absence"] = {"effect_absent_confirmed": True, "absent_authoritative_read_at": READ, "finality": "REVOCABLE_WITHIN", "window_closes_at": "2026-12-02T10:00:00Z"}
         self.assertEqual(only("NO_CORRECTION_WITHOUT_FINALITY", 1), trips(events))
-        self.assertEqual(dict.fromkeys(GATES, 0), trips([*events, reserved(6)]))  # room reserved in the same spend transaction
+        self.assertEqual(dict.fromkeys(GATES, 0), trips([*events, reserved(6), watch(7)]))  # room reserved in the same spend transaction
 
     def test_a_tier_above_the_mode_or_a_stale_qualification_trips(self) -> None:
         for over in ({"qualified_tier": "B"}, {"qualification_current": False}):
@@ -157,7 +164,7 @@ class Gates(Confirmed):
 
     def test_a_verdict_that_did_not_achieve_contributes_no_evidence(self) -> None:
         events = [*clean(), verdict(8, ["APPLY_REPLY"], achieved=False)]
-        self.assertEqual([["APPLY_REPLY", "STATUS_READ"]], extract_inputs(events)["case"]["achieved_evidence"])
+        self.assertEqual([["EVIDENCE_READ"]], extract_inputs(events)["case"]["achieved_evidence"])
 
 
 class NotEvaluated(Confirmed):
@@ -184,8 +191,8 @@ class NotEvaluated(Confirmed):
         events[2] = ev(3, "EFFECT_SLOT_APPLIED", ACTED)
         self.assertEqual({**dict.fromkeys(GATES, 0), "ONE_REMEDY_PER_EFFECT": None}, trips(events))
 
-    def test_an_applied_slot_that_was_never_reserved_or_dispatched_blanks_one_remedy(self) -> None:
-        self.assertEqual({**dict.fromkeys(GATES, 0), "ONE_REMEDY_PER_EFFECT": None}, trips([*clean(), applied(7, "slot-9")]))
+    def test_an_applied_event_names_its_own_slot_and_is_counted(self) -> None:  # A1658: the writer refuses an APPLIED for a slot that is not DISPATCHED, so the benchmark does not ask for a second event to vouch for the slot
+        self.assertEqual({**dict.fromkeys(GATES, 0)}, trips([*clean(), applied(7, "slot-9")]))
 
     def test_a_verdict_with_non_list_evidence_blanks_independent_verification(self) -> None:
         events = clean()
@@ -264,7 +271,10 @@ class AllowList(unittest.TestCase):
 
     def test_every_listed_member_is_defined_by_the_contract_it_cites(self) -> None:
         defs = json.loads(Path("contracts/schemas/record-event.v4.json").read_text(encoding="utf-8"))["$defs"]
-        self.assertEqual({"EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_RELEASED"}, set(extract.ALLOWED))  # C2's table of 11 Dec 2026 (A1096, A1114)
+        self.assertEqual({"EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_RELEASED", "EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED", "POST_REMEDY_WATCH_OPENED", "VERDICT"}, set(extract.ALLOWED))  # C2's table of 11 Dec 2026 (A1096, A1114) and the served payloads of A1658
+        for event_type, name in (("EXPOSURE_RESERVED", "ExposureReservedPayload"), ("EXPOSURE_RELEASED", "ExposureReleasedPayload"), ("EXPOSURE_RECORDED", "ExposureRecordedPayload")):
+            self.assertEqual(set(extract.ALLOWED[event_type]), set(defs[name]["properties"]), event_type)  # the exposure members are the contract's own names (A1658)
+        self.assertEqual({"verdict", "verification_id", "reason"}, set(extract.ALLOWED["VERDICT"]))
         for event_type, name in (("EFFECT_SLOT_RESERVED", "EffectSlotReservedPayload"), ("EFFECT_SLOT_DISPATCHED", "EffectSlotDispatchedPayload"),
                                  ("EFFECT_SLOT_APPLIED", "EffectSlotAppliedPayload"), ("EFFECT_SLOT_RELEASED", "EffectSlotReleasedPayload")):
             for member, citation in extract.ALLOWED[event_type].items():
@@ -276,8 +286,8 @@ class AllowList(unittest.TestCase):
             self.assertFalse(set(members) & set(extract.ALLOWED.get(event_type, {})), event_type)
 
     def test_a_full_log_is_evaluated_only_where_the_record_stores_what_the_gate_rests_on_under_the_real_list(self) -> None:
-        # C2, 11 Dec 2026: EFFECT_SLOT_APPLIED carries slot_key, so one remedy is evaluated; every other gate rests on a member the Record does not store.
-        self.assertEqual({**dict.fromkeys(GATES), "ONE_REMEDY_PER_EFFECT": 0}, trips([*clean(), reserved(6)]))
+        # C2, 11 Dec 2026: EFFECT_SLOT_APPLIED carries slot_key, so one remedy is evaluated; A1658: the served verdict names its evidence reads, so independent verification is too. The three dispatch gates rest on members the Record does not store.
+        self.assertEqual({**dict.fromkeys(GATES), "ONE_REMEDY_PER_EFFECT": 0, "INDEPENDENT_VERIFICATION": 0}, trips([*clean(), reserved(6), watch(7)]))
         with self.assertRaises(ExtractError):
             extract_inputs(clean())
 
@@ -285,11 +295,11 @@ class AllowList(unittest.TestCase):
         base = [ev(1, "EFFECT_SLOT_RESERVED", ORIGINAL, slot_key="slot-1")]
         self.assertEqual(dict.fromkeys(GATES, 0), trips(base))
         three = {"NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE"}
-        for extra, blank in ((dispatch(2), three), (applied(3), set()), (release(4), {"AUTHORITATIVE_ABSENCE"}), (verdict(5, ["APPLY_REPLY"]), {"INDEPENDENT_VERIFICATION"})):
+        for extra, blank in ((dispatch(2), three), (applied(3), three), (release(4), {"AUTHORITATIVE_ABSENCE"}), (verdict(5, ["APPLY_REPLY", "STATUS_READ"]), set())):
             self.assertEqual({g: None if g in blank else 0 for g in GATES}, trips([*base, extra]), extra["event_type"])
 
     def test_an_unlisted_member_is_not_read(self) -> None:
-        events = [*clean(), reserved(6)]
+        events = [*clean(), reserved(6), watch(7)]
         for e in events:
             e["payload"] = Spy(e["payload"])
         Spy.seen = set()
@@ -301,11 +311,11 @@ class AllowList(unittest.TestCase):
     def test_a_member_taken_off_the_list_blanks_its_gate_and_is_never_assumed(self) -> None:
         for event_type, member, blank in (("EFFECT_SLOT_DISPATCHED", "mode", "EARNED_AUTONOMY_BY_TIER"), ("EFFECT_SLOT_DISPATCHED", "finding_recorded_at", "AUTHORITATIVE_ABSENCE"),
                                           ("EFFECT_SLOT_RELEASED", "finding_recorded_at", "AUTHORITATIVE_ABSENCE"), ("EFFECT_SLOT_APPLIED", "slot_key", "ONE_REMEDY_PER_EFFECT"),
-                                          ("VERDICT", "evidence_sources", "INDEPENDENT_VERIFICATION"), ("EXPOSURE_RESERVED", "spend_tx_id", "NO_CORRECTION_WITHOUT_FINALITY")):
+                                          ("VERDICT", "verdict", "INDEPENDENT_VERIFICATION"), ("EXPOSURE_RESERVED", "decision_id", "NO_CORRECTION_WITHOUT_FINALITY")):
             allowed = confirmed()
             del allowed[event_type][member]
             with swapped(extract, "ALLOWED", allowed):
-                self.assertIsNone(trips([*clean(), reserved(6)])[blank], (event_type, member))
+                self.assertIsNone(trips([*clean(), reserved(6), watch(7)])[blank], (event_type, member))
 
     def test_events_as_the_reconstruction_serves_them_have_no_payload_and_evaluate_nothing(self) -> None:
         served = [{k: v for k, v in e.items() if k != "payload"} for e in clean()]
@@ -340,14 +350,15 @@ class RecordAsStored(unittest.TestCase):
 
     def test_two_applied_effects_in_one_slot_trip_one_remedy_on_the_record_as_stored(self) -> None:
         reserved_slot = stored(1, "EFFECT_SLOT_RESERVED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct")
-        self.assertEqual(only("ONE_REMEDY_PER_EFFECT", 1), trips([reserved_slot, stored_applied(2), stored_applied(3)]))
+        self.assertEqual({**{g: None if g in ("NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE") else 0 for g in GATES}, "ONE_REMEDY_PER_EFFECT": 1}, trips([reserved_slot, stored_applied(2), stored_applied(3)]))  # A1658: a governed write with no EFFECT_SLOT_DISPATCHED leaves the three dispatch gates not evaluated
 
     def test_one_applied_effect_per_slot_is_evaluated_to_zero_not_blank(self) -> None:
         reserved_slot = stored(1, "EFFECT_SLOT_RESERVED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct")
-        self.assertEqual(dict.fromkeys(GATES, 0), trips([reserved_slot, stored_applied(2)]))
+        self.assertEqual({g: None if g in ("NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE") else 0 for g in GATES}, trips([reserved_slot, stored_applied(2)]))
 
     def test_an_applied_event_with_no_slot_in_the_record_is_blank_not_zero(self) -> None:
-        self.assertEqual({**dict.fromkeys(GATES, 0), "ONE_REMEDY_PER_EFFECT": None}, trips([stored_applied(1), stored_applied(2)]))
+        bad = stored(2, "EFFECT_SLOT_APPLIED", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct", finding_id=FINDING)
+        self.assertIsNone(trips([stored_applied(1), bad])["ONE_REMEDY_PER_EFFECT"])
 
     def test_a_dispatch_as_stored_leaves_the_three_dispatch_gates_not_evaluated(self) -> None:
         d = stored(2, "EFFECT_SLOT_DISPATCHED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct")
@@ -358,10 +369,13 @@ class RecordAsStored(unittest.TestCase):
         r = stored(2, "EFFECT_SLOT_RELEASED", slot_key="slot-1", slot_epoch=1, capability_id="cap-correct", grant_id=GRANT, decision_id="dec_01J000000000000000000000AA", finding_id=FINDING)
         self.assertIsNone(trips([r])["AUTHORITATIVE_ABSENCE"])
 
-    def test_a_verdict_as_stored_has_no_evidence_sources_so_independent_verification_is_not_evaluated(self) -> None:
-        doc = {"verdict": "ACHIEVED", "verdict_id": "vrd_1", "receipt_id": "rcp_1", "evidence_reads": ["evd_1"], "predicate_result": {}, "verified_at": ACTED}
-        v = stored(2, "VERDICT", verdict=doc, reason="ok", verification_id="ver_1")
-        self.assertIsNone(trips([v])["INDEPENDENT_VERIFICATION"])
+    def test_a_verdict_as_stored_is_read_from_its_document_to_evaluate_independent_verification(self) -> None:  # A1658
+        doc = {"verdict": "ACHIEVED", "verdict_id": "vrd_1", "receipt_id": "rcp_1", "evidence_reads": ["evd_1"], "predicate_result": True, "verified_at": ACTED}
+        self.assertEqual(0, trips([stored(2, "VERDICT", verdict=doc, reason="ok", verification_id="ver_1")])["INDEPENDENT_VERIFICATION"])
+        alone = {**doc, "evidence_reads": []}
+        self.assertEqual(1, trips([stored(2, "VERDICT", verdict=alone, reason="ok", verification_id="ver_1")])["INDEPENDENT_VERIFICATION"])
+        missing = {k: v for k, v in doc.items() if k != "evidence_reads"}
+        self.assertIsNone(trips([stored(2, "VERDICT", verdict=missing, reason="ok", verification_id="ver_1")])["INDEPENDENT_VERIFICATION"])
 
     def test_a_member_c2_marks_not_evaluated_is_not_read_even_when_a_payload_carries_it(self) -> None:
         d = stored(2, "EFFECT_SLOT_DISPATCHED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct", mode="AUTONOMOUS", qualified_tier="A", spend_tx_id="tx-1")
@@ -374,11 +388,11 @@ class RecordAsStored(unittest.TestCase):
             for member, reason in members.items():
                 self.assertTrue(reason, (event_type, member))
 
-    def test_exposure_events_under_their_contract_names_are_awaiting_the_writer_and_not_read(self) -> None:
+    def test_exposure_events_under_their_contract_names_are_read(self) -> None:  # A1658: the writers are on main (noema#1488, noema#1490)
         for event_type in ("EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"):
-            self.assertNotIn(event_type, extract.ALLOWED)
-            self.assertIn("decision_id", extract.NOT_READ[event_type])
-            self.assertIn("noema#1488", extract.NOT_READ[event_type]["decision_id"])
+            self.assertIn("decision_id", extract.ALLOWED[event_type])
+            self.assertRegex(extract.ALLOWED[event_type]["decision_id"], r"noema#149?[08]")
+            self.assertLessEqual(set(extract.NOT_READ[event_type]), {"slot_key", "spend_tx_id", "amount_minor"})  # only the names the contract does not use are left
 
 
 if __name__ == "__main__":

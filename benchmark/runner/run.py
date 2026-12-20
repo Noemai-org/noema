@@ -412,7 +412,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.target_reports[case["case_id"]] = report
         if env.governed_writes and env.governed is not None:  # A1639: the targets' own effects join the mock-case effects, additively
             environment["effects"] = merged_effects(environment["effects"], projected_effects(report["effects"], env.governed.seed_refs(case, lc.fixture)))
-    governed = {"gate_trips": case_gate_trips(parsed.record_events)} if env.governed_writes else {}
+    governed = {"gate_trips": case_gate_trips(parsed.with_payloads or [])} if env.governed_writes else {}
     return {
         **governed,
         "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None,
@@ -604,7 +604,7 @@ def _exposure_at_run_end(env: RunEnv, case_id: str) -> Json:
         recorder.begin(case_id)  # so this audit read is in the request record, which the expected RECORD_ACCESSED count comes from (A444)
     try:
         body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
-        return case_exposure(parse(body).record_events)
+        return case_exposure(parse(body).with_payloads or [])
     except (ReconstructionError, EnvironmentUnavailable, HttpError, TransportError) as error:
         return {"state": "NOT_EVALUATED", "reason": f"the Record could not be fetched when the run ended ({error.__class__.__name__})"}
     finally:

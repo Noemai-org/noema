@@ -276,6 +276,13 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
             self.assertIn("--governed-writes", call)
             self.assertIn("--pack packs/fintech_v1.json --extra-pack packs/acct_v1.json", call, "A1640: the registry holds the packs the suite uses")
 
+    def test_each_scorer_call_reads_its_own_legs_exposure(self):
+        """A1658: the scorer is given the exposure the runner wrote when its leg ended; without it every case reads as `no readable entry`."""
+        calls = re.findall(r"python -m benchmark\.scoring \\\n[^\n]*\n[^\n]*", self.wf)
+        self.assertEqual(2, len(calls))
+        self.assertIn("--out /bench-out/score --story-table --governed-writes --exposure /bench-out/run/exposure.json", calls[0])
+        self.assertIn("--out /bench-out/score-b --story-table --governed-writes --exposure /bench-out/run-b/exposure.json", calls[1])
+
     def test_a_hang_ends_the_step_not_the_job_and_leaves_progress_lines(self):
         """A1648: the suite step and leg B each carry a step timeout below the job's, and both runner calls write the progress log and the traceback dump."""
         for step in ("run", "legb"):
