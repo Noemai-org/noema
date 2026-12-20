@@ -4,13 +4,15 @@ package proposalgateway
 // counted from the Record alone, the only store; there is no counter table and no in-process count. An agent over its rate in the window is refused before
 // anything is appended (case 33), and its repeats count. A principal whose proposals for one target were refused that many times in the window is throttled
 // on that target, whatever agent sends the next one (case 32); another target, another principal, an ALLOW and an old refusal do not move it. The windows count
-// back from the receipt's time. These tests append, so they run in CI (the local database has no pgsodium).
+// back from the receipt's time. The tests that append run in CI (the local database has no pgsodium); the lock test appends nothing.
 
 import (
 	"context"
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -147,4 +149,33 @@ func repeat(c string) string {
 		out += c + "a"
 	}
 	return out[:64]
+}
+
+// Case 33 under a burst: the agent's rate is counted under the agent's lock. While another receipt of the same agent holds it, the count waits and, past the
+// deadline, refuses; it never counts beside the holder. Another agent's count does not wait. Nothing is appended, so this runs without pgsodium too.
+func TestTheAgentsRateIsCountedUnderTheAgentsLock(t *testing.T) {
+	w := newDBWorld(t)
+	ctx := context.Background()
+	begin := func() pgx.Tx {
+		tx, err := w.j.Append["ten_aa"].Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback(ctx) }) // before the database is dropped
+		return tx
+	}
+	holder := begin()
+	if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "agent-rate|ten_aa|agt_SYNTH01"); err != nil {
+		t.Fatal(err)
+	}
+	short, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	if err := w.j.underAgentRate(short, begin(), w.j.Read["ten_aa"], received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_FIRST1", h1, s1)); err == nil {
+		t.Fatal("the agent's rate was counted beside a holder of the agent's lock")
+	}
+	other, cancelOther := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelOther()
+	if err := w.j.underAgentRate(other, begin(), w.j.Read["ten_aa"], received("ten_aa", "usr_SYNTH01", "agt_SYNTH02", rq1, "prp_AGENT2", h1, s2)); err != nil {
+		t.Fatalf("another agent waited on the first agent's lock: %v", err)
+	}
 }

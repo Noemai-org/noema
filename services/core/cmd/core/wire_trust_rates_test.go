@@ -92,3 +92,29 @@ func TestTheRoutedWiringReadsTheRateFromTheTenantsOwnPack(t *testing.T) {
 		t.Fatalf("%d/%v %v; want the tenant's own pack's %d/%v (%v)", limit, declared, err, want, wantDeclared, wantErr)
 	}
 }
+
+// declaredLimits is a SYNTHETIC TenantRateLimits that declares a limit for every capability, so the count is read.
+type declaredLimits struct{}
+
+func (declaredLimits) RateOf(string, string) (int, bool, error) { return 1, true, nil }
+
+// The count is read as the session's tenant's own Trust login, the one set the composition opened: a tenant with no login is ErrNoPool, and a tenant with one is
+// asked through it (here it cannot connect: the SYNTHETIC address refuses, and that is an error, never "not over the rate").
+func TestTheRateIsCountedAsTheTenantsOwnTrustLogin(t *testing.T) {
+	a := fullAdapters()
+	a.RateLimits = declaredLimits{}
+	p, closer, err := buildT(t, trustEnv(t), emptyRecord{}, a, &loaded{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer()
+	q := intake.RateQuery{PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"}
+	q.TenantID = "ten_zz"
+	if got, err := p.Service.Rates.Exceeded(t.Context(), q); got || !errors.Is(err, trustport.ErrNoPool) {
+		t.Fatalf("a tenant with no login: %v, %v; want ErrNoPool", got, err)
+	}
+	q.TenantID = "ten_aa"
+	if got, err := p.Service.Rates.Exceeded(t.Context(), q); got || err == nil || errors.Is(err, trustport.ErrNoPool) {
+		t.Fatalf("the tenant's own login: %v, %v; want the login asked (an error that is not ErrNoPool)", got, err)
+	}
+}
