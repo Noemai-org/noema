@@ -640,3 +640,12 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Exact next step: when TRU-15's evidence check gets a production caller, pass the approval's earned assurance to `stepUpMet` in place of nothing.
 - Do not touch: integ/gw1, noema#1516.
 - P6b's pull request: https://github.com/Noemai-org/noema/pull/1589 (draft, stacked on #1588). In CI, the first red push (`081eebbe1`) failed in `static` for the right reason (the greens' symbols undefined, e.g. `orchestrator.ProposalTurn`, `investigations.ConfirmProposalWith`, `RunRequest`). The STEP_UP red (`81d6e0507`) failed in `static` for the right reason (`ConfirmationTerms` has no `StepUpKinds`). The head's CI result is in the PR body.
+
+# Session 2026-12-20 06:45 WAT · BEN-39 (P11: the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of P11's hand mutants, where a kill counts only on a test failure. Result: 12 of 12 killed, each by a test failure; the script's classifier would have counted a build failure as a kill, and none occurred.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
