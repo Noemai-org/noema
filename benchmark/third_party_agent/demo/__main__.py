@@ -1,0 +1,56 @@
+"""python -m benchmark.third_party_agent.demo check  --settings FILE
+python -m benchmark.third_party_agent.demo probe  --settings FILE
+python -m benchmark.third_party_agent.demo status --settings FILE --proposal-id prp_... [--proposal-id ...] --out DIR
+
+The unscored real-agent demo driver (BEN-39 M4; README.md here is the runbook). `check` reads and checks every setting, the binding, the key, the
+token and the agent-ingress settings, and sends nothing. `probe` asks the MCP facade for its revision and tools. `status` reads what Noema states
+about each named proposal, signed with the agent's own credentials, and writes DIR/demo-report.json: UNSCORED and redacted.
+Exit 0: done (for `status`: every read was answered, whatever it said). 2: unusable input. 3: the facade did not answer as expected, or a read had
+no answer. SYNTHETIC."""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from ..scripted.transport import HttpTransport
+from . import driver
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m benchmark.third_party_agent.demo")
+    p.add_argument("command", choices=("check", "probe", "status"))
+    p.add_argument("--settings", type=Path, required=True, help="the operator's SYNTHETIC demo settings (README); every member is required")
+    p.add_argument("--proposal-id", action="append", default=None, help="status: a proposal the agent sent (repeatable)")
+    p.add_argument("--out", type=Path, help="status: the directory for demo-report.json")
+    a = p.parse_args(argv)
+    if a.command == "status" and (not a.proposal_id or not a.out):
+        p.error("status needs at least one --proposal-id and --out")
+    try:
+        agent = driver.load_agent(a.settings)
+    except driver.DemoError as error:
+        print(f"unusable input: {error}", file=sys.stderr)
+        return 2
+    if a.command == "check":
+        print(f"the settings, binding, key, token and agent-ingress settings are usable; nothing was sent. {driver.NOTE}")
+        return 0
+    transport = HttpTransport(float(agent.settings.request_timeout_s))
+    why = driver.probe(agent, transport)
+    if why is not None:
+        print(why, file=sys.stderr)
+        return 3
+    if a.command == "probe":
+        print("the facade answers the configured revision and lists exactly its two tools")
+        return 0
+    try:
+        report = driver.read_status(agent, transport, a.proposal_id)
+    except driver.DemoError as error:
+        print(f"unusable input: {error}", file=sys.stderr)
+        return 2
+    a.out.mkdir(parents=True, exist_ok=True)
+    (a.out / "demo-report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"wrote {a.out / 'demo-report.json'}. {driver.NOTE}")
+    return 3 if any(row["answer"] == "NO_ANSWER" for row in report["proposals"]) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
