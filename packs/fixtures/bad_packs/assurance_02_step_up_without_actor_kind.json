@@ -1,0 +1,13 @@
+{
+  "requirement": "BEN-39 P8 (A1557; OD-P-232 open): a pack rule may require STEP_UP by actor kind; such a rule has the effect CONFIRM and names actor_kind",
+  "base": "packs/fintech_v1.json",
+  "expect_check": "assurance",
+  "expect_message_contains": "names no actor_kind",
+  "patch": [
+    {
+      "op": "add",
+      "path": "/policy/rules/3/params/required_assurance",
+      "value": "STEP_UP"
+    }
+  ]
+}
