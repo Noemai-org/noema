@@ -454,6 +454,11 @@ jobs:
             for p in run score service-logs joblog; do [ -d "benchmark/out/$p" ] && set -- "$@" "benchmark/out/$p"; done
             for p in mock-case.log mock-case-collector.err record-accessed.txt; do [ -f "benchmark/out/$p" ] && set -- "$@" "benchmark/out/$p"; done
           fi
+          # A1648 (EL): a full run with a second leg that lacks one of the complete list's paths (run 69: no replay directory, because the replay step refused its input) is scanned over the paths that exist, so the joblog and the logs that explain the refusal are read after a clean scan. The Result step still fails it on that step's own exit code: nothing is uploaded as a pass.
+          if [ "$MODE" = full ] && [ -d benchmark/out/run-b ]; then
+            all=("$@"); set --
+            for p in "${all[@]}"; do [ -e "$p" ] && set -- "$@" "$p"; done
+          fi
           # BO's row 12 (noema#875): the scanner writes the stamped inventory of the files it read, relative to benchmark/out; the next step lists the files the upload will hold and compares the two.
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
           scan_code=${PIPESTATUS[0]}

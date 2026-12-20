@@ -166,6 +166,13 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn('[ "$MODE" = full ] && [ ! -d benchmark/out/run-b ]', wf)
         self.assertIn("benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence", wf, "the complete full run's list is unchanged")
 
+    def test_a_full_run_with_a_missing_path_scans_the_paths_that_exist(self):
+        """A1648: run 69 lost its whole evidence because the scanner refused a missing replay directory (exit 2); a full run with a second leg scans the paths that exist, and the Result step still fails the run on the step's own exit code."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('if [ "$MODE" = full ] && [ -d benchmark/out/run-b ]; then', wf)
+        self.assertIn('for p in "${all[@]}"; do [ -e "$p" ] && set -- "$@" "$p"; done', wf)
+        self.assertIn("The replay of leg A and leg B is not IDENTICAL", wf)
+
     def test_a_failed_scan_shows_a_named_secret_line_without_its_value(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         block = wf[wf.index("# A1380 (EL): when the scan finds"):wf.index("exit 0", wf.index("# A1380 (EL): when the scan finds"))]
