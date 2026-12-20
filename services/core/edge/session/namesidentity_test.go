@@ -19,6 +19,7 @@ func TestNamesIdentityIsTheBodyGuardsReading(t *testing.T) {
 		`{"a":["principal_id"]}`:                        false, // a value, not a member name
 		`{"principal_id":`:                              false, // not one JSON document
 		`{"a":1}{"principal_id":"usr_SYNTH09"}`:         false, // two documents: the request is refused as malformed, not read
+		`{"principal_id":"usr_SYNTH09"}{}`:              false, // the same, whatever the first document names
 		``:                                              false,
 		`"principal_id"`:                                false,
 		`{"queue":"REVIEW","token_count":1,"login1":2}`: false,

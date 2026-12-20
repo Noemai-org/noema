@@ -335,8 +335,8 @@ func TestTheSecurityEventIsTheContractsShapeAtItsVersion(t *testing.T) {
 	}
 	for _, kind := range []string{"", "RATE_LIMITED", "REQUEST_RATE_LIMITED", "MODE_NOT_ENABLED", "delegation_invalid"} {
 		e.Kind = kind
-		if _, err := securityEvent(e); err == nil {
-			t.Errorf("a kind the contract does not list was built: %q", kind)
+		if _, err := securityEvent(e); !errors.Is(err, errNotASecurityEvent) {
+			t.Errorf("a kind the contract does not list was built: %q (%v)", kind, err)
 		}
 	}
 	for name, mutate := range map[string]func(*SecurityEvent){
@@ -347,8 +347,8 @@ func TestTheSecurityEventIsTheContractsShapeAtItsVersion(t *testing.T) {
 		bad := e
 		bad.Kind = "SIGNATURE_INVALID"
 		mutate(&bad)
-		if _, err := securityEvent(bad); err == nil {
-			t.Errorf("%s: built", name)
+		if _, err := securityEvent(bad); !errors.Is(err, errNotASecurityEvent) {
+			t.Errorf("%s: built (%v)", name, err)
 		}
 	}
 }
@@ -407,12 +407,17 @@ func TestRefusedFailsClosedBeforeTheRecord(t *testing.T) {
 	}
 	unlisted := e
 	unlisted.Kind = "RATE_LIMITED"
-	if err := j.Refused(context.Background(), unlisted); err == nil {
-		t.Fatal("a kind the contract does not list was taken")
+	if err := lazyJournal(t, synthLimits).Refused(context.Background(), withTenant(unlisted, "ten_aa")); !errors.Is(err, errNotASecurityEvent) {
+		t.Fatalf("a kind the contract does not list: %v; want errNotASecurityEvent before the Record is touched", err)
 	}
 	if err := j.Refused(context.Background(), e); err == nil {
 		t.Fatal("a tenant with no Record login took a SECURITY_EVENT")
 	}
+}
+
+func withTenant(e SecurityEvent, tenant string) SecurityEvent {
+	e.TenantID = tenant
+	return e
 }
 
 // The middleware's refusals come before the session and write nothing: no token, a token that does not verify (A1510: nothing per request before

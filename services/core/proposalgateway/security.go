@@ -56,8 +56,12 @@ type SecurityEvents interface {
 	Refused(ctx context.Context, e SecurityEvent) error
 }
 
-// ErrSecurityEventsLimited is the per-agent limit: the event was not appended. The refusal it was for stands unchanged.
-var ErrSecurityEventsLimited = errors.New("proposalgateway: the agent's SECURITY_EVENTs reached the configured limit in the window; this one was not appended")
+// ErrSecurityEventsLimited is the per-agent limit: the event was not appended. The refusal it was for stands unchanged. errNotASecurityEvent is an event the
+// contract cannot hold (a kind it does not list, or no principal or agent); nothing is appended for it.
+var (
+	ErrSecurityEventsLimited = errors.New("proposalgateway: the agent's SECURITY_EVENTs reached the configured limit in the window; this one was not appended")
+	errNotASecurityEvent     = errors.New("proposalgateway: not a SECURITY_EVENT the contract holds")
+)
 
 // kindOfReceipt is the SecurityKind of a Journal refusal, or "" for one no kind covers: a key in flight, the agent's rate, the denial throttle, missing limits and
 // a Record failure ([OPEN] P7b-1, P7b-3).
@@ -76,10 +80,10 @@ func kindOfReceipt(err error) string {
 // Execution writes CREDENTIAL_REVOKED (BEN-39 P4). A kind the contract does not list is refused: none is invented.
 func securityEvent(e SecurityEvent) (chain.Event, error) {
 	if !slices.Contains(chain.SecurityKindsV6(), e.Kind) {
-		return chain.Event{}, fmt.Errorf("proposalgateway: %q is not a SecurityKind of record-event.v6", e.Kind)
+		return chain.Event{}, fmt.Errorf("%w: %q is not a SecurityKind of record-event.v6", errNotASecurityEvent, e.Kind)
 	}
 	if e.PrincipalKind == "" || e.PrincipalID == "" || e.AgentID == "" {
-		return chain.Event{}, errors.New("proposalgateway: a SECURITY_EVENT needs the session's principal and agent")
+		return chain.Event{}, fmt.Errorf("%w: it needs the session's principal and agent", errNotASecurityEvent)
 	}
 	version, listed := contracts.EventMinor(eventSecurity)
 	if !listed {
