@@ -135,14 +135,14 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
     - `CheckAssurance` fails closed: STEP_UP is met only by STEP_UP, and any other requirement is never met.
     - An unknown kind is `ErrActorKind`, never HUMAN. An absent kind (every intent before Mode 2) keeps today's behaviour.
   - `services/core/orchestrator/portadapters/trustpack/assurance.go`: `StepUpActorKinds()` reads the CONFIRM rules' `required_assurance`/`actor_kind` by capability, from the verified bytes, as a copy. It gives ErrPack for any rule it cannot read soundly.
-  - `tools/packcheck/checks.py`: `check_required_assurance` (check `assurance`), registered in `run`. Fixtures `packs/fixtures/bad_packs/assurance_0{1..5}_*.json`.
+  - `tools/packcheck/checks.py`: `check_required_assurance` (check `assurance`), registered in `run`; its faults are tested in memory on the real pack (`tools/packcheck/test_required_assurance.py`), with no fixture under `packs/` (A1053).
 - **Red, then green.** The red is `d41220de`: every test and fixture, pushed alone. CI's `static` job failed as expected. The green changes two tests in the red:
   1. The "a kind that is a list" case moved to its own test, `TestAKindListIsRefusedAtLoad`. The pack schema refuses a list param, so the pack does not load, which is earlier and stronger than the accessor's refusal.
-  2. `test_packcheck.py`'s covered-check set gains `assurance`, the new check's name. It is an equality assertion and adds coverage.
+  2. The five bad packs the red added under `packs/fixtures/bad_packs/` (and `assurance` in `test_packcheck.py`'s covered-check set) are removed: a change that touches `packs/` may not touch the core (A1053, `core-frozen-diff`, red on the first green `f23b560d`). Every one of their faults stays tested in `test_required_assurance.py`, in memory on the real pack, with the same messages.
 - **Tests:**
   - `trust/confirm/actor_test.go`: 5 tests;
   - `trustpack/assurance_test.go`: 4 tests;
-  - `tools/packcheck/test_required_assurance.py`: 5 tests, plus the five bad packs in `test_packcheck.py`.
+  - `tools/packcheck/test_required_assurance.py`: 5 tests (nine faults in one table).
 - **Hand mutants (`scratchpad/gen/mut_p8.py`): 18 run, 18 killed.**
   - In `trust/confirm`:
     - SELF allowed for an agent at creation, at resolution, and with the person's own evidence;
