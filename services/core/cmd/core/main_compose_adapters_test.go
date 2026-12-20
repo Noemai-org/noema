@@ -200,7 +200,7 @@ func TestCheckTrustAdaptersNamesTheFirstMissingInStructOrder(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "the Writes adapter") {
 		t.Fatalf("error %v; want one naming Writes", err)
 	}
-	if got := unsetAdapters(TrustAdapters{Clock: clock.NewManual(time.Unix(1_800_000_000, 0))}); got[0] != "Intents" || got[len(got)-1] != "PackVersion" || len(got) != 15 {
-		t.Fatalf("unset %v; want 15 from Intents to PackVersion", got)
+	if got := unsetAdapters(TrustAdapters{Clock: clock.NewManual(time.Unix(1_800_000_000, 0))}); got[0] != "Intents" || got[len(got)-1] != "PackVersion" || len(got) != 16 {
+		t.Fatalf("unset %v; want 16 from Intents to PackVersion", got)
 	}
 }
