@@ -704,3 +704,66 @@ Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. Not pushe
 - **Green** `1b07167e5`: `actorOf` uses `chain.StoredKind`, as `cmd/core/gatewayidentity.go` does for Mode 1. The two admission tests that asserted the v6 spelling now assert the stored one.
 - **Mutant:** `chain.KindOfStored` in place of `chain.StoredKind` (the build holds) is killed by the new test and both admission tests. The unmutated selection passes.
 - **Lesson for the mutant runs:** a mutant that breaks the build is not a kill. An audit of every earlier mutant script for this is running; its result goes in the final report.
+
+# Session 2026-12-20 05:00 WAT · BEN-39 (the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of every hand-mutant script on its branch (424 mutants; report kept outside the repository). It found 20 kills, 16 unique, that were build failures, not test failures (an unused variable or import, one syntax error), and 9 survivors. Each build-failure mutant was re-written so it builds; 14 of the 16 are then killed. The two that survive join the 9, so 11 survivors in all. Each is now either killed by a new test or shown equivalent:
+  - **killed by a new test:**
+    - p6#32: `proposalgateway/admit.go:88`, the gate's own SESSION_INVALID; `TestTheGatesIncompleteSessionIsNotARecordedRejection`, P6 `ec4e0c29a`.
+    - p6b#32: `cmd/core/recorder.go:61`, the tenant-name check of `ProposalsFor`; `TestAProposalStoreIsNeverFoundUnderANameThatIsNotATenantID`, P6b `05ca8a7bf`.
+    - p8#18: `tools/packcheck/checks.py:1637`, the registration of `check_required_assurance`; `test_the_whole_check_refuses_a_fault`, P8 `94c82fc92`.
+    - m4#20: `demo/driver.py:196`, the report's scrub; `test_a_secret_in_an_answer_is_scrubbed_from_the_report`, M4 `12bc8889e`.
+  - **equivalent (kept as defence in depth, no test can tell the mutant apart):**
+    - p2#12 `edge/agentkeys/list.go:159`: `Parse` applies the same cap again (list.go:170).
+    - p3#20 `edge/session/agent.go:133`: `noRepeatedMembers` already refuses trailing data with the same decoder (agent.go:169-170).
+    - p4#11 `edge/agentkeys/reload.go:268`: a `List` comes only from `Parse`, which refuses a dangling key (list.go:205).
+    - p6b#19 `cmd/core/wire_proposals_view.go:121`: a nil payload still fails the empty decision id (:59) or the empty verdict (:79) check.
+    - p6b#21 `cmd/core/wire_proposals_run.go:73`: `AgentSession.Complete` checks the issuer with the same pattern (understanding/gate.go:85, :116).
+    - p10#9 `scripted/wire.py:120`: 86 base64url characters always decode to 64 bytes.
+    - m3#29 `scripted/mcpcases.py:113`: every required kind is in `DECLARABLE`, so another kind fails the equality check (:131).
+  - Two mutants no longer apply because the code moved: p4#19 and p6b#16.
+  - The p6 scripts ran the whole package with no `-skip`, and their baseline fails locally on two pgsodium tests. Every kill was re-run with those two skipped, and all hold.
+- Why: a kill counted from a build failure proves nothing (AGENTS §12, the hand mutants).
+- Risks, and how they are contained: the earlier mutant counts in this file and in the PR bodies included those build failures. The corrected counts are the audit's. The PR bodies are updated at each branch's next push.
+- Tests added: the four above (INV-12, REQ-SEC-004, REQ-TRU-011, REQ-TRU-009, AGENT-13).
+- Regression cases added: none (no defect in the code; the gaps were in the tests).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: a hand mutant counts as killed only on a `--- FAIL` (or a Python test failure), never on `[build failed]`; check the baseline of each selection first.
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 06:30 WAT · BEN-39 (P6b: STEP_UP fails closed)
+
+## Session summary
+- What changed: P8 built `confirm.RequiredAssurance`, `confirm.CheckAssurance` and `trustpack.StepUpActorKinds`, and left their call sites to P5 and P6. P6b wired the SELF rule at T13 but not STEP_UP, so a pack's STEP_UP rule was read by nothing (fail-open, latent: no pack sets one, A1557). Now:
+  - `cmd/core/wire_decisions_confirmations.go`: `packConfirmationPolicy` reads `StepUpActorKinds` and passes the capability's kinds in `ConfirmationTerms.StepUpKinds` (a copy).
+  - `orchestrator/portadapters/trust/confirmations.go`: `Status` calls `stepUpMet` before it asks for a request or reads the store. The requester's kind is AGENT for an agent's intent. A person's intent has no kind, never read as HUMAN. Nothing in production earns STEP_UP (TRU-15's evidence check has no caller), so a requirement is refused with `confirm.ErrAssuranceNotMet`: no request is made and no answer is given. T13 ends UNKNOWN, as for SELF. A kind outside the contract is `confirm.ErrActorKind`.
+  - Red `81d6e0507`, green `534224701`.
+- Why: A1557 and REQ-TRU-009, fail closed. The P8 card's "fail-closed STEP_UP" had no call site.
+- Risks, and how they are contained: when TRU-15's check gets a caller, the check moves to the approval's evidence (the earned value stops being nothing); until then every confirmation such a rule governs is refused. The real pack names none (`TestTheConfirmationTermsCarryThePacksStepUpKinds` asserts it).
+- Tests added (REQ-TRU-009, INV-25, AGENT-16):
+  - `TestAStepUpRequirementForAnAgentIsRefusedBeforeAnyRequestOrAnswer` (no request, an open request, an accepted answer; no store read);
+  - `TestAStepUpRequirementForAnotherKindOrNoneLeavesTheConfirmationAsItWas`;
+  - `TestAStepUpListOutsideTheContractIsAnErrorNeverARequest`;
+  - `TestTheConfirmationTermsCarryThePacksStepUpKinds` (a pack with the rule through an overlay of the real pack folder, and the real pack).
+- Hand mutants, 6 of 6 killed by a test failure (each build checked):
+  - the refusal ignored;
+  - the agent read as HUMAN;
+  - earned equal to required;
+  - the check moved after the store read;
+  - a kind error ignored;
+  - the terms read for another capability.
+  - The selection `-run 'Status|StepUp|NewRequestFor'` passes unmutated with the one pgsodium test skipped (`TestARequiredSlotWithNoStatusIsResolvedOnlyWhenItIsAReference`).
+- Local checks: `cmd/core` has the same 22 local failures (compared by name), the neutrality guard is unchanged (exit 0, the same counts) and the hard-code guard is OK.
+- Not done:
+  - `cmd/core/confirmations_route.go:172` still records an approver's answer with `confirm.Resolve` and never reads the requirement. No grant can follow, because `Status` refuses first. Whether the route should also refuse to record the answer is a question for SR.
+  - `ResolveFor` and `CheckEvidenceFor` (P8) still have no production caller. T13's `CheckRequirementFor` makes SELF for an agent unreachable.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when TRU-15's evidence check gets a production caller, pass the approval's earned assurance to `stepUpMet` in place of nothing.
+- Do not touch: integ/gw1, noema#1516.
+- P6b's pull request: https://github.com/Noemai-org/noema/pull/1589 (draft, stacked on #1588). In CI, the first red push (`081eebbe1`) failed in `static` for the right reason (the greens' symbols undefined, e.g. `orchestrator.ProposalTurn`, `investigations.ConfirmProposalWith`, `RunRequest`). The STEP_UP red (`81d6e0507`) failed in `static` for the right reason (`ConfirmationTerms` has no `StepUpKinds`). The head's CI result is in the PR body.

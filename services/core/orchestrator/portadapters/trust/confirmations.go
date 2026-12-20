@@ -25,6 +25,8 @@ type ConfirmationTerms struct {
 	Required    bool
 	Requirement string // SELF, MAKER_CHECKER or ROLE:<role>
 	ExpiresIn   time.Duration
+	// StepUpKinds are the actor kinds whose requests the pack's rule requires STEP_UP assurance to confirm (assurance-requirement.v1; A1557; BEN-39 P8). Empty: none (no default).
+	StepUpKinds []string
 }
 
 // ConfirmationPolicy reads the terms from the pack's policy.
@@ -102,6 +104,9 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 	}
 	if !validRequirement(terms.Requirement) || terms.ExpiresIn <= 0 {
 		return intake.Confirmation{}, fmt.Errorf("%w: the policy names an unusable approver requirement or expiry", ErrBadAnswer)
+	}
+	if err := stepUpMet(terms.StepUpKinds, a); err != nil {
+		return intake.Confirmation{}, err
 	}
 	planHash, err := c.planHash(ctx, a)
 	if err != nil {
@@ -193,4 +198,19 @@ func (c ConfirmationPath) NewRequestFor(ctx context.Context, a intake.AdmittedIn
 	}
 	return NewConfirmationRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
 		RequesterID: a.PrincipalID, Requirement: s.Requirement, TTL: s.TTL, PlanHash: h}, nil
+}
+
+// stepUpMet refuses a confirmation whose requester's kind the pack's rule requires STEP_UP of (A1557; BEN-39 P8). Nothing in production earns STEP_UP yet: TRU-15's evidence check has
+// no caller, so the assurance a confirmation can earn is none, and CheckAssurance fails closed. The refusal comes before any request is asked for or any answer is read, so no
+// confirmation it governs is ever given. A person's intent has no kind (it is never read as HUMAN); an agent's is AGENT. A list outside the contract is an error, never a guess.
+func stepUpMet(kinds []string, a intake.AdmittedIntent) error {
+	requester := ""
+	if a.Agent != nil {
+		requester = confirm.ActorKindAgent
+	}
+	required, err := confirm.RequiredAssurance(kinds, requester)
+	if err != nil {
+		return err
+	}
+	return confirm.CheckAssurance(required, "")
 }
