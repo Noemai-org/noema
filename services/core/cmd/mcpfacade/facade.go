@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+
+	"github.com/Noemai-org/noema/services/core/edge/proposalsig"
 )
 
 // JSON-RPC 2.0 error codes.
@@ -21,8 +23,8 @@ const (
 const (
 	proposeTool = "propose_action"
 	statusTool  = "get_proposal_status"
-	// signatureHeader is the proposal-signature header of BEN-39 P2 (edge/proposalsig Header, a proposal of P2). It is copied, never read or made here.
-	signatureHeader = "Noema-Agent-Signature"
+	// signatureHeader is the proposal-signature header of BEN-39 P2, taken from the core's own verifier so the two cannot drift. It is copied, never read or made here.
+	signatureHeader = proposalsig.Header
 	// proposalIDPattern is common.v3 ProposalId's pattern; a test holds it equal to the contract.
 	proposalIDPattern = `^prp_[0-9A-Za-z]{2,32}$`
 )
