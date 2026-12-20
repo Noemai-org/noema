@@ -767,3 +767,12 @@ Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. Not pushe
 - Exact next step: when TRU-15's evidence check gets a production caller, pass the approval's earned assurance to `stepUpMet` in place of nothing.
 - Do not touch: integ/gw1, noema#1516.
 - P6b's pull request: https://github.com/Noemai-org/noema/pull/1589 (draft, stacked on #1588). In CI, the first red push (`081eebbe1`) failed in `static` for the right reason (the greens' symbols undefined, e.g. `orchestrator.ProposalTurn`, `investigations.ConfirmProposalWith`, `RunRequest`). The STEP_UP red (`81d6e0507`) failed in `static` for the right reason (`ConfirmationTerms` has no `StepUpKinds`). The head's CI result is in the PR body.
+
+# Session 2026-12-20 06:45 WAT · BEN-39 (M2: the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of M2's hand mutants, where a kill counts only on a test failure. Result: 11 of 11 killed; the natural form of 'an identity member accepted' (cmd/mcpfacade/tools.go:51) breaks the build, and written so it builds it is killed by TestArgumentsOutsideTheContractAreRefusedAndNotForwarded.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
