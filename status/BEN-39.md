@@ -900,3 +900,12 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 11:45 WAT · BEN-39 (M4: the pull request)
+
+## Session summary
+- What changed: M4's pull request is https://github.com/Noemai-org/noema/pull/1597 (draft, stacked on #1596). The red `45edb94f2` was pushed alone before the green; the CI results of the red and the head are in the PR body. Held, unscored, no agent chosen (OD-P-227), as above.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
