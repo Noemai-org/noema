@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -17,6 +18,8 @@ const (
 	emitter           = "core-edge" // the edge writes the Record-first event of a proposal, as it writes INPUT_RECEIVED
 	eventReceived     = "PROPOSAL_RECEIVED"
 	eventDeduplicated = "PROPOSAL_DEDUPLICATED"
+	eventDecision     = "DECISION_MADE"           // Trust's decision; a REJECT on the proposal's correlation is a refusal (BEN-39 P7)
+	eventGateRefusal  = "INTENT_REJECTED_AT_GATE" // the builder's or the gate's refusal of the proposal (admit.go)
 )
 
 // RecordJournal is the Journal on the Record, the only store (INV-30): there is no table of proposals. Append is the tenant's core-edge login; Read is
@@ -26,11 +29,17 @@ const (
 // reads and appends. A second request with the same key while the first is being admitted does not wait: it is ErrInFlight, retryable (case 11). The
 // lookup has no time window: a request_id once used by this agent for this principal names that proposal for as long as the Record holds it (the safer
 // reading; the deduplication window is a Founder value, A1490 D16, not stated here).
+//
+// The agent-edge limits (BEN-39 P7, limits.go) are read from the Record in the same transaction, in this order: the agent's rate first, under a per-agent advisory
+// lock held to the commit, so a burst cannot pass the count together (a repeat counts, case 33); then layer 1, so a repeat is answered with its original, never
+// throttled; then the replay check; then the denial throttle on the principal and the target (case 32). A refusal appends nothing. Without valid Limits every
+// receipt is refused (fail closed); Find, a status read, does not need them.
 type RecordJournal struct {
 	Append   map[string]*pgxpool.Pool
 	Read     map[string]*pgxpool.Pool
 	Appender *chain.Appender
 	Timeout  time.Duration
+	Limits   Limits
 }
 
 type prior struct {
@@ -51,6 +60,15 @@ func (j *RecordJournal) usable(tenant string) (*pgxpool.Pool, *pgxpool.Pool, err
 
 // Receive appends PROPOSAL_RECEIVED for a new proposal, or PROPOSAL_DEDUPLICATED for a repeat with the same key and body, in one transaction.
 func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error) {
+	if j == nil {
+		return Receipt{}, ErrLimitsNotSet
+	}
+	if err := j.Limits.Valid(); err != nil {
+		return Receipt{}, err
+	}
+	if r.At.IsZero() {
+		return Receipt{}, errNoReceiptTime
+	}
 	ap, rp, err := j.usable(r.TenantID)
 	if err != nil {
 		return Receipt{}, err
@@ -73,6 +91,9 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 	}
 	if !locked {
 		return Receipt{}, ErrInFlight
+	}
+	if err := j.underAgentRate(ctx, tx, rp, r); err != nil {
+		return Receipt{}, err
 	}
 	earlier, err := j.find(ctx, rp, r.Actor, `(payload::jsonb)->>'agent_id' = $3 AND (payload::jsonb)->>'request_id' = $4`, string(r.Payload.AgentId), string(r.Payload.RequestId))
 	if err != nil {
@@ -102,6 +123,9 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 	if len(replayed) > 0 {
 		return Receipt{}, ErrReplayed
 	}
+	if err := j.underDenialThrottle(ctx, rp, r); err != nil {
+		return Receipt{}, err
+	}
 	st, err := j.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: r.Actor,
 		EventType: eventReceived, ObjectRef: string(r.Payload.ProposalId), Payload: r.Payload})
 	if err != nil {
@@ -111,6 +135,41 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 		return Receipt{}, fmt.Errorf("proposalgateway: commit: %w", err)
 	}
 	return Receipt{ProposalID: string(r.Payload.ProposalId), CorrelationID: r.CorrelationID, EventID: st.EventID}, nil
+}
+
+// underAgentRate holds the agent's lock to the commit and refuses the receipt when the agent's proposals recorded in its window (received and repeated) have reached
+// its rate. The lock waits, within the journal's timeout: the agent's requests are counted one after another, so two cannot both read the count below the rate.
+func (j *RecordJournal) underAgentRate(ctx context.Context, tx pgx.Tx, rp *pgxpool.Pool, r Received) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "agent-rate|"+r.TenantID+"|"+string(r.Payload.AgentId)); err != nil {
+		return fmt.Errorf("proposalgateway: the agent's lock: %w", err)
+	}
+	var n int
+	if err := rp.QueryRow(ctx, `SELECT count(*) FROM record_read_chain_t()
+		WHERE event_type IN ($1, $2) AND (payload::jsonb)->>'agent_id' = $3 AND ((body::jsonb)->>'at')::timestamptz > $4`,
+		eventReceived, eventDeduplicated, string(r.Payload.AgentId), j.Limits.agentSince(r.At)).Scan(&n); err != nil {
+		return fmt.Errorf("proposalgateway: count the agent's proposals: %w", err)
+	}
+	if j.Limits.agentOver(n) {
+		return ErrRateLimited
+	}
+	return nil
+}
+
+// underDenialThrottle refuses a new proposal when the principal's proposals for the same target, from any of its agents, were refused that many times in the
+// window: a received proposal whose correlation holds a REJECT decision or a gate refusal. Another principal's, another target's, an ALLOW and an older refusal do
+// not count. The target is the reference the proposal names, as received.
+func (j *RecordJournal) underDenialThrottle(ctx context.Context, rp *pgxpool.Pool, r Received) error {
+	var n int
+	if err := rp.QueryRow(ctx, `WITH c AS (SELECT correlation_id, actor, event_type, payload::jsonb AS p, ((body::jsonb)->>'at')::timestamptz AS at FROM record_read_chain_t())
+		SELECT count(*) FROM c r WHERE r.event_type = $1 AND r.actor = $2 AND r.p->>'target_ref' = $3 AND r.at > $4
+		AND EXISTS (SELECT 1 FROM c d WHERE d.correlation_id = r.correlation_id AND (d.event_type = $5 OR (d.event_type = $6 AND d.p->>'decision_outcome' = 'REJECT')))`,
+		eventReceived, r.Actor, string(r.Payload.TargetRef), j.Limits.denialSince(r.At), eventGateRefusal, eventDecision).Scan(&n); err != nil {
+		return fmt.Errorf("proposalgateway: count the refusals on the target: %w", err)
+	}
+	if j.Limits.targetOver(n) {
+		return ErrThrottled
+	}
+	return nil
 }
 
 // Find reads the received event of proposalID for exactly this principal and agent in the tenant's own chain; anything else is ErrNotFound.

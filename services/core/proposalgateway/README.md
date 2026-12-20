@@ -32,6 +32,23 @@ Every credential fault reads the same `CREDENTIALS_REFUSED` (`SESSION_INVALID`):
 
 A status read is signed like a proposal and has no body. It answers only for the same tenant, principal and agent. Any other proposal id reads the same `NOT_AVAILABLE` as an unknown or malformed one (D15).
 
+## The agent-edge limits (BEN-39 P7)
+
+These sit beside T11's per-principal rate (REQ-TRU-012), which Trust applies to every write in every mode. They come from A1490 §1.3 ("No probing"), D9 and the A1512 threat table. The `RecordJournal` reads them from the Record inside `Receive`'s transaction, in this order:
+
+1. **The agent's rate (case 33).** It holds a per-agent advisory lock to the commit. It counts the agent's `PROPOSAL_RECEIVED` and `PROPOSAL_DEDUPLICATED` events in the window. At the limit the request is refused with `REQUEST_RATE_LIMITED` (`TRY_LATER`, 429), and nothing is appended.
+2. **Layer 1 and the replay check, as in P6.** A repeat of an earlier proposal is answered with the original and is never throttled.
+3. **The denial throttle (case 32).** It counts the principal's received proposals for the same target (the reference as sent) whose correlation holds a `DECISION_MADE` REJECT or an `INTENT_REJECTED_AT_GATE`, from any of its agents, in the window. At the limit the new proposal is refused with `RATE_LIMITED` (`NOT_PERMITTED`, 403, the class T11's REJECT has), and nothing is appended.
+
+The values are `Limits` (`limits.go`): `AgentRequests` with `AgentWindow`, and `TargetDenials` with `DenialWindow`. They are the Founders' and are **not set yet** (A1490 D16; none is in A1518). Each is required and positive, and none has a default: without them every receipt is refused (fail closed). A status read does not need them.
+
+The windows count back from `Received.At`, the gateway's clock. There is no counter table and no in-process count (INV-30).
+
+**Not limited here:**
+
+- status reads (they append nothing to count);
+- requests refused before the receipt (credentials, scope, body), which append nothing either.
+
 ## Not here (BEN-39 P6b, stacked next)
 
 - The `Runner` implementation: the orchestrator entry that runs an admitted proposal intent from the Record's `PROPOSAL_RECEIVED`, and the state read.
@@ -41,7 +58,7 @@ Until both land, the routes are not mounted, and Mode 2 stays off as A1499 requi
 
 ## Settings (no default in code, AGENT-16)
 
-`Routes` takes the body limit and the per-request timeout. `RecordJournal` takes its timeout. The freshness window, the skew and the key-list bounds are the agent ingress settings (`agent-ingress-settings.v1`, A1518).
+`Routes` takes the body limit and the per-request timeout. `RecordJournal` takes its timeout and the agent-edge `Limits` (P7; not set yet). The freshness window, the skew and the key-list bounds are the agent ingress settings (`agent-ingress-settings.v1`, A1518).
 
 There is no deduplication window: a request id once used names that proposal for as long as the Record holds it. This is the safer reading. The window is a Founder value (A1490 D16), and it is open.
 

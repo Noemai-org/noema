@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -23,7 +24,7 @@ func (w dbWorld) at(d time.Duration) time.Time {
 }
 
 func onTarget(r Received, target string, at time.Time) Received {
-	r.Payload.TargetRef = target
+	r.Payload.TargetRef = contracts.CommonV3ResourceRef(target)
 	r.At = at
 	return r
 }

@@ -44,7 +44,7 @@ func fullAdapters() TrustAdapters {
 	return TrustAdapters{
 		Intents: fakeIntents{}, Writes: fakeWrites{}, Capabilities: fakeCapabilities{}, Scope: fakeScope{}, Authority: fakeAuthority{},
 		Candidates: fakeCandidates{}, Ownership: fakeOwnership{}, Evidence: fakeEvidence{}, Reconciler: fakeReconciler{}, Policies: fakePolicies{},
-		Clocks: fakeClocks{}, Confirmations: fakeConfirmations{}, Planner: fakePlanner{}, Recorder: fakeRecorder{},
+		Clocks: fakeClocks{}, Confirmations: fakeConfirmations{}, Planner: fakePlanner{}, Recorder: fakeRecorder{}, RateLimits: &rateLimitsStub{},
 		Clock: clock.NewManual(time.Unix(1_800_000_000, 0)), PackVersion: "synthetic.pack.v1",
 	}
 }

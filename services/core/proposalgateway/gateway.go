@@ -20,7 +20,9 @@ type Received struct {
 	CorrelationID string
 	Actor         string // <kind>:<usr_…>, the represented principal
 	PrincipalID   string
-	Payload       contracts.RecordEventV6ProposalReceivedPayload
+	// At is the gateway's time of the receipt (the clock interface, INV-21): the agent-edge limits count their windows back from it (BEN-39 P7).
+	At      time.Time
+	Payload contracts.RecordEventV6ProposalReceivedPayload
 }
 
 // Receipt is the Journal's answer: the proposal the request belongs to and its PROPOSAL_RECEIVED event. Deduplicated is true when the request repeats an
@@ -124,6 +126,10 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 		return contracts.ProposalReplyV1{}, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT")
 	case errors.Is(err, ErrReplayed):
 		return contracts.ProposalReplyV1{}, refusedRequest("REQUEST_ID_REUSED")
+	case errors.Is(err, ErrRateLimited): // case 33: retryable, and nothing was appended
+		return contracts.ProposalReplyV1{}, refuse(http.StatusTooManyRequests, "REQUEST_RATE_LIMITED")
+	case errors.Is(err, ErrThrottled): // case 32: the class of T11's RATE_LIMITED, so the throttle names no control of its own
+		return contracts.ProposalReplyV1{}, refuse(http.StatusForbidden, "RATE_LIMITED")
 	case err != nil:
 		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE") // the Record could not take it: nothing proceeds (EC-E16)
 	}
@@ -214,5 +220,5 @@ func (g *Gateway) received(v Verified, p contracts.ActionProposalV1, correlation
 		pl.StatedReasoningSha256 = &h
 	}
 	return Received{TenantID: v.Session.TenantID, CorrelationID: correlationID, Actor: fmt.Sprintf("%s:%s", v.Session.PrincipalType, v.Session.PrincipalID),
-		PrincipalID: v.Session.PrincipalID, Payload: pl}, nil
+		PrincipalID: v.Session.PrincipalID, At: g.c.Now().UTC(), Payload: pl}, nil
 }

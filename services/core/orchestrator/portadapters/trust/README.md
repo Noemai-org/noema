@@ -62,6 +62,15 @@ From `services/core/`: `go test ./orchestrator/portadapters/trust/`. Also `make 
 
 The adapters between the orchestrator and Trust (package `trustport`). Each adapter of the Trust intake (T7 to T15) is its own pull request in this package (ruling A329, interim). Add a section for yours below; do not rewrite another's.
 
+### Rates: T11's per-principal rate, per tenant (BEN-39 P7, 20 Dec 2026; REQ-TRU-012; A648, A1497 item 2)
+
+- `Rates.Exceeded` counts the grants Trust issued to the principal for the capability in the last hour, on the database clock, as the tenant's own `trust_rw` login, and compares the count with the limit the capability's descriptor declares (`limits.rate_per_principal_per_hour`, pack data).
+- The limit is read from the pack of the session's tenant (`TenantRateLimits.RateOf(tenant, capability)`, A1161). `cmd/core` passes its pack router; `OnePackLimits` gives the one pack of a single-pack composition, and `NewRates` wraps it.
+- A limit that cannot be read is an error, so T11 ends UNKNOWN; it is never "not over the rate".
+- An agent session's principal is the delegating principal, so splitting work across agents or keys does not multiply the limit (case 19).
+- There is no tenant-wide limit (A648; OD-P-104 is open).
+- Tests: `rates_tenant_test.go` (no database) and `rates_test.go` (PostgreSQL).
+
 ### PackProfiles (the `SourceProfiles` of the Evidence adapter; TRU-07, C2)
 
 `PackProfiles` implements `SourceProfiles` over the pack's data. REQ-TRU-001, REQ-CTX-003, REQ-NFR-002; INV-14, INV-16, INV-23; AGENT-13, AGENT-16.

@@ -36,11 +36,11 @@ func TestTrustIsBuiltWithTheRateCheckOverTheGivenLimits(t *testing.T) {
 	if _, ok := p.Service.Rates.(*trustport.Rates); !ok {
 		t.Fatalf("Rates is %T, want the production adapter", p.Service.Rates)
 	}
-	got, err := p.Service.Rates.Exceeded(t.Context(), intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "fin.cap.synthetic"})
+	got, err := p.Service.Rates.Exceeded(t.Context(), intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"})
 	if err != nil || got {
 		t.Fatalf("%v, %v; want not over the rate for a capability with no limit", got, err)
 	}
-	if len(limits.asked) != 1 || limits.asked[0] != "ten_aa|fin.cap.synthetic" {
+	if len(limits.asked) != 1 || limits.asked[0] != "ten_aa|work.cap.synthetic" {
 		t.Fatalf("the limits were asked %v; want the session's tenant and the capability", limits.asked)
 	}
 }

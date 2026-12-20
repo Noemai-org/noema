@@ -14,18 +14,47 @@ type RateLimits interface {
 	RatePerPrincipalPerHour(capabilityID string) (limit int, declared bool)
 }
 
+// TenantRateLimits is the rate a capability's descriptor declares in the pack the tenant is bound to (A1161: each tenant has its own pack set), for the Rates adapter (BEN-39 P7).
+// An error is an error, never "no limit": a capability the tenant's packs do not declare, or a pack that cannot answer, stops T11 (UNKNOWN). The composition's pack router
+// implements it; OnePackLimits gives the one pack of a single-pack composition.
+type TenantRateLimits interface {
+	RateOf(tenantID, capabilityID string) (limit int, declared bool, err error)
+}
+
+// OnePackLimits answers every tenant from one pack: the composition that loads a single pack (no routing), whose capabilities are the same for every tenant it serves.
+type OnePackLimits struct{ Pack RateLimits }
+
+var _ TenantRateLimits = OnePackLimits{}
+
+// RateOf is the pack's declared limit for the capability. A missing pack is ErrConfig.
+func (o OnePackLimits) RateOf(_, capabilityID string) (int, bool, error) {
+	if o.Pack == nil {
+		return 0, false, ErrConfig
+	}
+	limit, declared := o.Pack.RatePerPrincipalPerHour(capabilityID)
+	return limit, declared, nil
+}
+
 // Rates implements intake.Rates (TRU-11, REQ-TRU-012): has the principal used up the hourly rate of the capability. It counts the grants Trust issued to the principal for the
-// capability in the last hour, on the database clock, as the tenant's own trust_rw login; the limit is the descriptor's.
+// capability in the last hour, on the database clock, as the tenant's own trust_rw login; the limit is the descriptor's, in the pack of the session's tenant.
 type Rates struct {
 	pools   TenantPools
-	limits  RateLimits
+	limits  TenantRateLimits
 	timeout time.Duration
 }
 
 var _ intake.Rates = (*Rates)(nil)
 
-// NewRates builds the adapter. A missing part or a timeout below one is ErrConfig.
+// NewRates builds the adapter over one pack's limits (OnePackLimits). A missing part or a timeout below one is ErrConfig.
 func NewRates(pools TenantPools, limits RateLimits, timeout time.Duration) (*Rates, error) {
+	if limits == nil {
+		return nil, ErrConfig
+	}
+	return NewTenantRates(pools, OnePackLimits{Pack: limits}, timeout)
+}
+
+// NewTenantRates builds the adapter over the limits of each tenant's own packs (BEN-39 P7, A1497 item 2). A missing part or a timeout below one is ErrConfig.
+func NewTenantRates(pools TenantPools, limits TenantRateLimits, timeout time.Duration) (*Rates, error) {
 	if pools == nil || limits == nil || timeout <= 0 {
 		return nil, ErrConfig
 	}
@@ -44,7 +73,10 @@ func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) 
 	if q.TenantID == "" || q.PrincipalID == "" || q.CapabilityID == "" {
 		return false, ErrSession
 	}
-	limit, declared := r.limits.RatePerPrincipalPerHour(q.CapabilityID)
+	limit, declared, err := r.limits.RateOf(q.TenantID, q.CapabilityID)
+	if err != nil {
+		return false, fmt.Errorf("trustport: the capability's rate: %w", err)
+	}
 	if !declared {
 		return false, nil
 	}

@@ -90,7 +90,7 @@ func TestTheAdaptersFromThePackAreBuiltAndEveryOtherOneIsNamed(t *testing.T) {
 func TestWithoutAPackEveryAdapterIsNamedAndProductionHasNoPackYet(t *testing.T) {
 	_, err := adaptersAt(t, productionPack, envMap{EnvTrustEscalationGraph: syntheticEscalationGraph})
 	names := unbuilt(t, err)
-	want := []string{"Pack", "Intents", "Writes", "Capabilities", "Scope", "Authority", "Candidates", "Ownership", "Evidence", "Reconciler", "Policies", "Clocks", "Confirmations", "Planner", "Recorder", "PackVersion"}
+	want := []string{"Pack", "Intents", "Writes", "Capabilities", "Scope", "Authority", "Candidates", "Ownership", "Evidence", "Reconciler", "Policies", "Clocks", "Confirmations", "Planner", "Recorder", "RateLimits", "PackVersion"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("not built %v; want %v", names, want)
 	}
