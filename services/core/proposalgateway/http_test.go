@@ -148,3 +148,35 @@ func TestABodyOverTheLimitIsRefusedBeforeTheRecord(t *testing.T) {
 		t.Fatal("unwired routes were built")
 	}
 }
+
+// D8, errors.v5 (finding (a) of the P10 harness): a refusal the agent middleware makes (no token, two Authorization headers, a bad token) is errors.v5's
+// AgentErrorEnvelope with the credentials class, as every refusal of these routes is; never the human routes' errors.v2 envelope or its code.
+func TestTheMiddlewaresRefusalsAreTheAgentEnvelope(t *testing.T) {
+	s := serve(t, 4096)
+	for name, auth := range map[string][]string{"no token": nil, "two headers": {"Bearer a.b.c", "Bearer a.b.c"}, "not a token": {"Bearer not-a-token"}, "not bearer": {"Basic eA=="}} {
+		req, err := http.NewRequest(http.MethodPost, s.srv.URL+tPath, strings.NewReader(tBody))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range auth {
+			req.Header.Add("Authorization", a)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		var env contracts.ErrorsV5AgentErrorEnvelope
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&env); err != nil || resp.StatusCode != http.StatusUnauthorized || env.Error.ReasonClass != contracts.ErrorsV5AgentReasonClassCREDENTIALSREFUSED ||
+			string(env.Error.CorrelationId) == "" || string(env.Error.CorrelationId) != resp.Header.Get(session.CorrelationHeader) || bytes.Contains(raw, []byte("SESSION_INVALID")) ||
+			bytes.Contains(raw, []byte("UNAUTHENTICATED")) || resp.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: %d %s (%v)", name, resp.StatusCode, raw, err)
+		}
+	}
+	if len(s.j.got) != 0 {
+		t.Fatalf("%d recorded", len(s.j.got))
+	}
+}

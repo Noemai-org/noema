@@ -382,7 +382,7 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - `admit_test.go`: 6 tests, with the real builder and gate.
   - `http_test.go`: 5 tests, with a real agent token through `AgentVerifier`.
   - `journal_db_test.go`: 4 tests on PostgreSQL. The two that append run in CI only, because the local database has no pgsodium.
-- **Hand mutants (`scratchpad/gen/mut_p6.py`): 40 run, 40 killed.**
+- **Hand mutants: 41 run, 41 killed** (re-run on 20 Dec 2026, after the first count was found unproven). The first run used `-run .` over the package, and the package's two Postgres tests always fail locally, so a mutant there could read as killed without proving anything. The re-run skips those two tests (`-skip '^(TestTheRecordIsTheOnlyDeduplicationStore|TestAStatusIsReadOnlyByItsOwnAgentPrincipalAndTenant)$'`); with the skip, the unmutated package passes. Every earlier BEN-39 mutant set was audited the same way, by running its exact package and pattern unmutated on its branch. Only one pattern failed: P4's mutant "v6 kind written at v4", which was then re-run validly and killed.
   - Checks removed: each verifier check, the signature, the token hash in the scope, the coverage of the capability, the body rules, Mode off, the Record failure, the dedup.
   - Records and storage: the admission refusal; the reasoning recorded in clear; the status scope and the id pattern; a builder refusal or a Mode-off code not recorded; an epoch assumed or zero accepted.
   - Reply and transport: the reply's consistency, an unknown code, the message leaking the code; the body limit off by one; the unescaped path signed; no Cache-Control; the class taken outside the partition.
@@ -450,3 +450,77 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The PR is not opened and nothing is pushed; the body is drafted.
   - Cases 14 and 15 wait on the proxy routes (finding d).
   - The blocked variants of cases 7, 8, 22 and 23 (`cases/c07_delegation_revoked.json`, `c08`, `c22`, `c23`, member `blocked`).
+## P6b: the proposal run, its state view and the T13 rule for an agent (Tier 1: orchestrator, trust, Record read; stacked on P6; branch `claude/ben-39-p6b-run`; 2026-12-20)
+
+- **Base.** Cut from P6. P4's fix `65383b107` and P6's corrected mutant record are merged in.
+- **Red, then green.** All seven red commits come first, `5eb1b9717` to `3085f1a1f`, test files only; the packages do not build or do not pass without the greens. The greens are `54688be5d` to `3b3a3d4c2`. Then `d3b6f32df` adds the cases that killed four mutants that survived the first pass, and `4024df919` removes an assignment that no outcome depended on.
+- **What it adds.**
+  - `orchestrator/runproposal.go`: `WriteRunner.RunProposal`. It admits only on the Record's `PROPOSAL_RECEIVED` for this tenant, principal, correlation and request. It records INTERPRETING (the builder's interpretation, with no model and no Interpreter) and EVALUATING, then takes RunWrite's write path (`u.evaluate`).
+  - `orchestrator/investigations/store.go`: `ConfirmProposalWith`. A proposal's investigation starts only on that `PROPOSAL_RECEIVED`. `ConfirmWith` (Mode 1) still takes `INPUT_RECEIVED` only, so neither door opens for the other's event, and a `PROPOSAL_DEDUPLICATED` starts nothing.
+  - `trust/intake/gates_t13_t15.go`: for an agent's intent, T13 asks `confirm.CheckRequirementFor(requirement, AGENT)`. SELF is refused there: no request is made and nothing is recorded (fail closed; P8's rule, now read where T13 builds the request).
+  - `proposalgateway/gateway.go`: `Runner.Run` takes a `RunRequest` carrying the `PROPOSAL_RECEIVED` event id and the proposal's request id, which the orchestrator confirms against the Record.
+  - `cmd/core/wire_proposals_view.go`: `proposalView`. A reply's progress, decision id, outcome and codes are read from the verified rows of the proposal's correlation, never from the investigation row alone:
+    - ALLOW never reads as done;
+    - only an ACHIEVED verdict is EFFECT_CONFIRMED; every other verdict, an unknown effect slot or a recovery request is EFFECT_NOT_ESTABLISHED;
+    - a voided grant with nothing spent is NOT_EXECUTED, and so is an expired confirmation;
+    - a receipt is not an outcome;
+    - a later decision supersedes what followed the earlier one;
+    - a decision or verdict whose payload is missing or off the contract is an error (UNDETERMINED), never progress.
+  - `cmd/core/wire_proposals_run.go`: `proposalRuns`, the gateway's production Runner.
+    - It starts the investigation through the tenant's proposal store, as the verified agent session's principal with the end-user role. The end-user principal type is the only one accepted; the session must be complete and carry a verified issuer.
+    - It runs `RunProposal` once, on the same one bounded pool as Mode 1, with no new worker and no new setting. The store call and the Record read are bounded by the existing start setting.
+    - `recordRows` reads the tenant's chain through `record_read`, in one read-only REPEATABLE READ transaction, and verifies it from genesis before the view reads it.
+  - `cmd/core/wire_gateway_start.go`: the pool's `submit`, and a job that brings its own run. Mode 1's `Start` is unchanged.
+  - `cmd/core/recorder.go`: each tenant's proposal store over the same pool and signer (`ProposalsFor`, `proposalStarts`).
+- **Tests.**
+  - `orchestrator/runproposal_test.go`;
+  - `orchestrator/investigations/proposal_confirm_test.go`;
+  - `trust/intake/t13_agent_test.go`;
+  - `cmd/core/wire_proposals_view_test.go`: 28 progress cases, the latest decision, 8 unreadable payloads;
+  - `cmd/core/wire_proposals_run_test.go`: run once as the principal, not run again once moved, not queued twice, refused before the store (10 cases), another tenant, a store error, a full or closed pool, a failure reported, the state of its own correlation and tenant, an incomplete composition;
+  - `cmd/core/recorder_test.go`: the proposal store per tenant;
+  - `proposalgateway/gateway_test.go`: the RunRequest fields.
+- **Hand mutants (`scratchpad/gen/mut_p6b.py`, `mut_p6b_again.py`): 32 written, 28 killed, 1 removed with the code it tested, 3 equivalent.**
+  - The `cmd/core` mutants use an exact test pattern. The package's Postgres tests fail locally (pgsodium), and a pattern that includes them would read every mutant as killed. That happened on the first pass and was caught: the pattern was checked to pass unmutated before the re-run.
+  - Killed, among them:
+    - the event type, request or principal not checked at RunProposal;
+    - a proposal confirmed as an input;
+    - T13's agent rule off;
+    - the received reference taken from the proposal id;
+    - any verdict read as confirmed;
+    - an unknown slot or a recovery ignored;
+    - a void read as started;
+    - a decision that does not reset;
+    - a confirmation always proceeding, or its expiry ignored;
+    - an operator, an incomplete session, or bad references accepted;
+    - a moved investigation run again;
+    - the role taken from the principal type;
+    - no deadline on the store call;
+    - the state read for a fixed tenant, or its error ignored;
+    - the in-flight check off;
+    - a run's error not reported;
+    - the proposal store confirming inputs.
+  - Removed: "a verdict clears unknown off" tested `unknown = false` after a verdict, which no outcome depends on (the verdict is read first), so the assignment was removed.
+  - Equivalent:
+    - a missing payload accepted: the decision-id pattern and the empty-verdict check refuse it next;
+    - the issuer check off: `AgentSession.Complete` already checks the same pattern;
+    - `ProposalsFor`'s tenant pattern off: no login file outside the pattern reaches the map. It mirrors `For`.
+- **Checks run.** gofmt and vet clean; lint OK; neutrality rc 0. The `cmd/core` Postgres-backed tests fail locally with the Record unavailable (pgsodium): 22 of them, all present before this change and none of them new. CI runs them.
+- **Not done (with file:line).**
+  - **The mount.** `proposalgateway.Routes` is not mounted, and `cmd/core` builds no `proposalgateway.Gateway`. It needs:
+    - (a) the Architect's row for a `proposals` public area: `services/core/edge/edge.go:62`, `publicAreas`, and the authorization matrix row;
+    - (b) A1518's settings file, which comes after GW1 (`edge/agentkeys/settings.go`);
+    - (c) an [OPEN] for the routes' body limit, request timeout and journal timeout. No committed record gives them, and they are never chosen here.
+  - **The `Subjects` and `TenantStores` adapters** of `proposalgateway/admit.go:43-51`. In production, Mode 1's epoch is still a named gap (`cmd/core/wire_epoch.go:9-12`, status/UND-04-epoch-wiring.md). The Mode 2 adapter should mirror it: no subject, so the creation epoch. It is built with the mount.
+  - **A confirmation the principal refuses** leaves the view at AWAITING_CONFIRMATION until Trust records a new decision or the confirmation expires (`cmd/core/wire_proposals_view.go`, the CONFIRM case). Whether a refusal records its own event that the view should read is open.
+  - **The state read verifies the tenant's whole chain on every status poll** (`recordRows.Rows`), as the reconstruction does. P7's rates bound the polling; the PERD §47 cost is not measured here.
+  - **T13's refusal for an agent's SELF request fails closed with nothing recorded.** Whether it should be a recorded APPROVER_NOT_ELIGIBLE is open (P8's point).
+### P6, 2026-12-20: the middleware's refusals answer the agent envelope (P10's finding (a))
+
+- **Found by** P10's harness: `session.AgentMiddleware` answered its own refusals (no token, two `Authorization` headers, not a token, not `Bearer`) with errors.v2's body (`SESSION_INVALID` / `UNAUTHENTICATED`), not errors.v5's `AgentErrorEnvelope` the design requires on every agent route.
+- **Red** `3f59d95c0`: `proposalgateway/http_test.go` `TestTheMiddlewaresRefusalsAreTheAgentEnvelope` (401, class `CREDENTIALS_REFUSED`, the request's correlation id, no v2 code in the body, `Cache-Control: no-store`, nothing recorded).
+- **Green** `114956f3e`: `edge/session/agent.go` adds `AgentMiddlewareWith(v, ids, refuse)`; `AgentMiddleware` is `AgentMiddlewareWith(v, ids, nil)` and keeps its v2 bodies for any other caller. `proposalgateway/http.go` `Routes` passes `refuseAgent`.
+- **Mutants: 3 of 3 killed** (nil refuser in `Routes`; `refuse != nil` forced false; the refusal reason inverted), run with the two local-only Postgres tests skipped and the regex baselined unmutated first.
+- **Not done:** the no-correlation branch of `refuseAgent` (`proposalgateway/http.go`, the `AgentRefusedNoCorrelation` case, a 500 `INTERNAL_ERROR`) has no test: the edge's correlation middleware always sets one before this runs, so the branch is reached only by a mis-wiring.
+- **Tier note:** this touches `edge/session` (identity, an SR path).
+- **P10's finding (b), not fixed here:** a request refused after a valid agent session writes no `SECURITY_EVENT`. The design (`status/BEN-39.md`, the Mode 2 refusal row) asks for one, rate-limited per agent; that rate is a Founder value not in the committed records, so it is an [OPEN] (listed in the final report), not a guess.

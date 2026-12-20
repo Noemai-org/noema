@@ -36,6 +36,8 @@ const (
 // orchestratorRecorder is an orchestrator.Recorder over one investigation store per tenant. A tenant with no store is an error and never another tenant's store (INV-12).
 type orchestratorRecorder struct {
 	stores map[string]*investigations.Store
+	// proposals is each tenant's proposal store (BEN-39 P6b): the same pool and signer, and an input check that takes the Record's PROPOSAL_RECEIVED only.
+	proposals map[string]*investigations.Store
 	// pools is the per-tenant orchestrator logins the stores run on, kept for recovery's reader (A696).
 	pools map[string]*pgxpool.Pool
 }
@@ -52,6 +54,26 @@ func (r *orchestratorRecorder) For(tenantID string) (*investigations.Store, erro
 		return nil, ErrNoStoreForTenant
 	}
 	return s, nil
+}
+
+// ProposalsFor returns the tenant's own proposal store, or an error. It never falls back to another tenant's store, to a default or to the Mode 1 store.
+func (r *orchestratorRecorder) ProposalsFor(tenantID string) (*investigations.Store, error) {
+	s, ok := r.proposals[tenantID]
+	if !ok || !tenantFileRe.MatchString(tenantID) {
+		return nil, ErrNoStoreForTenant
+	}
+	return s, nil
+}
+
+// proposalStarts is startStores over the tenants' proposal stores: the stores proposalRuns starts a proposal's investigation with.
+type proposalStarts struct{ rec *orchestratorRecorder }
+
+func (p proposalStarts) StarterFor(tenantID string) (investigationStarter, error) {
+	st, err := p.rec.ProposalsFor(tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return st, nil
 }
 
 // AppendChange appends one INVESTIGATION_STATE_CHANGED event and moves the investigation, as the session's tenant's store.
@@ -109,12 +131,15 @@ func buildRecorder(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if err != nil {
 		return nil, nil, err
 	}
-	inputs := investigations.ConfirmWith(lookuper{&admission.Reader{DBs: records}})
+	look := lookuper{&admission.Reader{DBs: records}}
+	inputs, proposalInputs := investigations.ConfirmWith(look), investigations.ConfirmProposalWith(look)
 	stores := make(map[string]*investigations.Store, len(pools))
+	proposals := make(map[string]*investigations.Store, len(pools))
 	for tenant, pool := range pools {
 		stores[tenant] = newStore(pool, clk, ids, ring, inputs)
+		proposals[tenant] = newStore(pool, clk, ids, ring, proposalInputs)
 	}
-	return &orchestratorRecorder{stores: stores, pools: pools}, closer, nil
+	return &orchestratorRecorder{stores: stores, proposals: proposals, pools: pools}, closer, nil
 }
 
 func newStore(pool *pgxpool.Pool, clk clock.Clock, ids chain.IDSource, ring *signing.Ring, inputs investigations.Inputs) *investigations.Store {
