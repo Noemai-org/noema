@@ -165,7 +165,7 @@ jobs:
             $compose exec -T bench-runner python -c 'from pathlib import Path; import json; from benchmark.suites.subset import subset_suite; ids = [e["case_id"] for e in json.loads(Path("/bench-out/suite/manifest.json").read_text())["cases"]]; subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/gw1-subset"), "gw1")' >> benchmark/out/joblog/scorer.log 2>&1
             $compose exec -T bench-runner python -m benchmark.scoring \
               --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run/results \
-              --pack packs/fintech_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table >> benchmark/out/joblog/scorer.log 2>&1
+              --pack packs/fintech_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table --governed-writes >> benchmark/out/joblog/scorer.log 2>&1
             code=$?
           fi
           sleep 2
