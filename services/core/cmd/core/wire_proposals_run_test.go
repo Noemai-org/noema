@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/proposalgateway"
@@ -97,7 +98,7 @@ func TestAProposalRunsOnceAsTheAgentSessionsPrincipal(t *testing.T) {
 	if w.st.calls != 1 || !w.st.hadDL || w.st.req.InvestigationID != invA || w.st.req.CorrelationID != corrA || w.st.req.InputReceivedRef != "recev_01ARZ3NDEKTSV4RRFFQ69G5FAV" {
 		t.Fatalf("started %+v (calls %d, deadline %v)", w.st.req, w.st.calls, w.st.hadDL)
 	}
-	want := orchestrator.Session{TenantID: tenA, PrincipalID: "usr_synth1", Role: "customer", AuthnRef: "ses_" + strings.Repeat("b", 32), PrincipalType: "end_user", AssertedBy: "noema-poc-idp"}
+	want := orchestrator.Session{TenantID: tenA, PrincipalID: "usr_synth1", Role: string(session.RoleEndUser), AuthnRef: "ses_" + strings.Repeat("b", 32), PrincipalType: "end_user", AssertedBy: "noema-poc-idp"}
 	if w.st.sess != want {
 		t.Fatalf("the store's session %+v; want %+v", w.st.sess, want)
 	}
