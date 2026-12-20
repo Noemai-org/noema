@@ -35,6 +35,7 @@
   "fin.outcome.exception.status_explained/REVERSED_CONFIRMED": "Here is what we can see about your transaction of {fact:payment.amount} on your account {fact:account} at {fact:payment.time}. A reversal of this transaction is confirmed.",
   "fin.outcome.exception.status_explained/SETTLEMENT_PENDING": "Here is what we can see about your transaction of {fact:payment.amount} on your account {fact:account} at {fact:payment.time}. This transaction is not yet confirmed as settled.",
   "fin.outcome.exception.status_explained/SUCCESS_CONFIRMED": "Here is what we can see about your transaction of {fact:payment.amount} on your account {fact:account} at {fact:payment.time}. This transaction is confirmed as successful.",
+  "fin.outcome.exception.status_explained/REJECT_ALREADY_CORRECTED": "Here is what we can see about your transaction of {fact:payment.amount} on your account {fact:account} at {fact:payment.time}. This transaction is confirmed as successful.",
   "fin.outcome.exception.case_opened/REJECTED_CONFIRMED": "About your complaint case {fact:case.ref}. This transaction is confirmed as rejected.",
   "fin.outcome.exception.case_routed/REJECTED_CONFIRMED": "About where your case {fact:case.ref} has gone. This transaction is confirmed as rejected.",
   "fin.outcome.exception.complaint_logged/REJECTED_CONFIRMED": "About your complaint on case {fact:case.ref}. This transaction is confirmed as rejected.",

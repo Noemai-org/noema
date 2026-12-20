@@ -185,6 +185,11 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 	if d.IntentRef == "" {
 		d.IntentRef = intentRef
 	}
+	if d.Outcome == contracts.EnumsV1DecisionOutcomeREJECT {
+		if res, done, err := u.run.explainReject(d); done {
+			return res, err
+		}
+	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
 		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {

@@ -67,7 +67,7 @@
     {
       "kind": "explanation_templates",
       "path": "fintech/templates/en-NG.json",
-      "sha256": "e904330f67d126a1eeeb0a4a6dac754cddfe0bcfbd78ed59eeab626c0d759a6f"
+      "sha256": "ae0398fa415e1c3ada937a017ee096386eda0ebaeae72195bc206aec884c4e50"
     },
     {
       "kind": "limits",

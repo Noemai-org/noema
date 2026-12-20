@@ -753,3 +753,61 @@ func TestAnOutcomeThePackExplainsByVerdictCarriesTheVerdictAsItsVariant(t *testi
 		t.Errorf("two different verdicts of one outcome: %v", err)
 	}
 }
+
+// A1650, A1655: a Trust REJECT whose single reason code the pack lists is explained as the no-write outcome, with the variant `REJECT_<REASON>` and the sealed snapshot's facts. A REJECT with
+// an unlisted reason, with two reasons, or any other outcome is not explained; the pack's list needs the no-write outcome.
+func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *testing.T) {
+	declared := func(c *rowreader.Config) {
+		c.NoWriteOutcome = noWriteOut
+		c.ExplainsRejects = map[string]bool{"SYN_REASON": true}
+	}
+	rejectRows := func(reasons ...string) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.ReasonCodes = string(contracts.EnumsV1DecisionOutcomeREJECT), reasons
+		return r
+	}
+	w := newWorld(t, rejectRows("SYN_REASON"), declared)
+	f, err := askFacts(t, w)
+	if err != nil || string(f.OutcomeId) != noWriteOut || f.Classification != "REJECT_SYN_REASON" || len(f.Facts) != 3 {
+		t.Fatalf("outcome %q variant %q facts %d err %v; want the no-write outcome, REJECT_SYN_REASON and the three movement facts", f.OutcomeId, f.Classification, len(f.Facts), err)
+	}
+	if yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); err != nil || !yes {
+		t.Errorf("ExplainsReject: %v, %v; want true", yes, err)
+	}
+	for name, rows := range map[string]rowreader.Rows{"an unlisted reason": rejectRows("OTHER"), "two reasons": rejectRows("SYN_REASON", "OTHER"), "no reason": rejectRows()} {
+		w := newWorld(t, rows, declared)
+		if _, err := askFacts(t, w); !errors.Is(err, rowreader.ErrNoVerdict) {
+			t.Errorf("%s: %v; want ErrNoVerdict", name, err)
+		}
+		if yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); err != nil || yes {
+			t.Errorf("%s: ExplainsReject %v, %v; want false", name, yes, err)
+		}
+	}
+	own := rejectRows("SYN_REASON")
+	own.Executions = []rowreader.Execution{caseExec()}
+	own.Executions[0].OwnGrant = true
+	if yes, _ := newWorld(t, own, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
+		t.Error("a REJECT with a grant of its own was declared explainable")
+	}
+	clarify := rejectRows("SYN_REASON")
+	clarify.DecisionOutcome = string(contracts.EnumsV1DecisionOutcomeCLARIFY)
+	if yes, _ := newWorld(t, clarify, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
+		t.Error("a CLARIFY was declared explainable")
+	}
+}
+
+func TestTheRejectListNeedsTheNoWriteOutcomeAndLegalReasonCodes(t *testing.T) {
+	for name, edit := range map[string]func(*rowreader.Config){
+		"no no-write outcome": func(c *rowreader.Config) { c.ExplainsRejects = map[string]bool{"SYN_REASON": true} },
+		"a lower-case code": func(c *rowreader.Config) {
+			c.NoWriteOutcome = noWriteOut
+			c.ExplainsRejects = map[string]bool{"syn": true}
+		},
+	} {
+		c := cfg()
+		edit(&c)
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+			t.Errorf("%s: %v; want ErrConfig", name, err)
+		}
+	}
+}

@@ -531,3 +531,18 @@ func (t Templates) ExplainedByVerdict() map[string]bool {
 	}
 	return out
 }
+
+// ExplainableRejects is the set of reason codes of a Trust REJECT the pack declares explainable for the outcome (A1650, A1655): the pack keys a template `<outcome>/REJECT_<REASON>` for each. It
+// is read from the pack's own keys: core names no reason and no outcome.
+func (t Templates) ExplainableRejects(outcome string) map[string]bool {
+	out := map[string]bool{}
+	for _, keys := range t.byLocale {
+		for key := range keys {
+			o, variant, ok := strings.Cut(key, "/")
+			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" {
+				out[reason] = true
+			}
+		}
+	}
+	return out
+}

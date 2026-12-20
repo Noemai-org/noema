@@ -81,6 +81,15 @@ var errNoExplainerLogin = errors.New("cmd/core: no explainer login for this tena
 // calls AppendExplanation, because only the Explainer may, after the validator has passed the text (TestOnlyTheExplainerCallsAppendExplanation).
 type tenantExplainer map[string]*explanation.Explainer
 
+// ExplainsReject routes the question to that tenant's own Explainer (A1650).
+func (t tenantExplainer) ExplainsReject(ctx context.Context, s explanation.Subject, decisionID string) (bool, error) {
+	ex, ok := t[s.TenantID]
+	if !ok {
+		return false, errNoExplainerLogin
+	}
+	return ex.ExplainsReject(ctx, s, decisionID)
+}
+
 func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, decisionID string) (explanation.Explanation, error) {
 	ex, ok := t[s.TenantID]
 	if !ok {
@@ -214,7 +223,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		return fail(errors.New("cmd/core: the explainer's movement source is not configured"))
 	}
 	source, err := rowreader.NewSource(rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
-		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict()}, reader, movements, in.Seams.Locales, in.Clock)
+		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}, reader, movements, in.Seams.Locales, in.Clock)
 	if err != nil {
 		return fail(fmt.Errorf("cmd/core: the explainer's facts source is not configured; check %s, %s and %s", EnvExplainerSourceLabel, EnvExplainerCaseCapability, EnvExplainerNoWriteOutcome))
 	}

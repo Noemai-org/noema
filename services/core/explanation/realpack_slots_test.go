@@ -47,8 +47,8 @@ var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payme
 func TestEveryRealTemplateHoldsTheSlotsOfItsOutcomeAndFillsFromKnownFacts(t *testing.T) {
 	tpl := load(t)
 	keys := summaryKeys(tpl)
-	if len(keys) != 70 { // the 8 outcomes by 8 classifications, and the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649)
-		t.Fatalf("%d templates, want 70 (8 outcomes by 8 classifications and 3 by 2 verdicts)", len(keys))
+	if len(keys) != 71 { // the 8 outcomes by 8 classifications, the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649), and the one REJECT reason the pack declares explainable (A1650)
+		t.Fatalf("%d templates, want 71 (8 outcomes by 8 classifications, 3 by 2 verdicts and 1 explainable REJECT)", len(keys))
 	}
 	for _, key := range keys {
 		outcome, class, _ := strings.Cut(key, "/")

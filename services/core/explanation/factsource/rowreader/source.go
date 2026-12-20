@@ -45,7 +45,14 @@ type Config struct {
 	// carries the verdict of the decision's own grants, so the template is the verdict's and never the original's (the sealed classification); a verdict with no template is blocked by the
 	// explainer. Pack data with no default; an outcome not listed keeps the sealed classification.
 	ExplainsByVerdict map[string]bool
+	// ExplainsRejects is the set of reason codes of a Trust REJECT the pack declares explainable (A1650, A1655): the pack keys a template `<NoWriteOutcome>/REJECT_<REASON>` for each. A REJECT
+	// whose reason codes are all in the set is explained by that template, with the sealed snapshot's facts; any other REJECT has no explanation (ErrNoVerdict). Pack data with no default; it
+	// needs NoWriteOutcome.
+	ExplainsRejects map[string]bool
 }
+
+// rejectPrefix starts the template variant of an explainable REJECT: `<outcome>/REJECT_<REASON>` (A1650).
+const rejectPrefix = "REJECT_"
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
 type RowsReader interface {
@@ -79,6 +86,14 @@ var _ explanation.FactsSource = (*Source)(nil)
 func NewSource(cfg Config, reader RowsReader, movements Movements, locales Locales, clk clock.Clock) (*Source, error) {
 	if cfg.NoWriteOutcome != "" && !outcomeRe.MatchString(cfg.NoWriteOutcome) {
 		return nil, ErrConfig
+	}
+	if len(cfg.ExplainsRejects) > 0 && cfg.NoWriteOutcome == "" {
+		return nil, ErrConfig
+	}
+	for reason := range cfg.ExplainsRejects {
+		if !classificationRe.MatchString(reason) {
+			return nil, ErrConfig
+		}
 	}
 	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
@@ -168,6 +183,10 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		return contracts.ExplanationFactsV3{}, ErrNoClassification
 	}
 	outcome, err := s.outcomeOf(rows)
+	reject := ""
+	if reason, ok := s.explainableReject(rows); ok {
+		outcome, reject, err = s.cfg.NoWriteOutcome, rejectPrefix+reason, nil
+	}
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
 	}
@@ -176,7 +195,9 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		return contracts.ExplanationFactsV3{}, err
 	}
 	variant := rows.Classification
-	if s.cfg.ExplainsByVerdict[outcome] {
+	if reject != "" {
+		variant = reject
+	} else if s.cfg.ExplainsByVerdict[outcome] {
 		if variant, err = verdictOf(rows, outcome); err != nil {
 			return contracts.ExplanationFactsV3{}, err
 		}
@@ -197,6 +218,40 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
 		OutcomeId: contracts.CommonV1PackId(outcome), Classification: variant,
 	}, nil
+}
+
+// explainableReject is the one reason code of a REJECT decision the pack declares explainable (A1650): the decision is a REJECT with no grant of its own, it has exactly one reason code, and
+// the pack lists it. Two reason codes, an unlisted one or any other outcome is not explainable here.
+func (s *Source) explainableReject(rows Rows) (string, bool) {
+	if len(s.cfg.ExplainsRejects) == 0 || rows.DecisionOutcome != string(contracts.EnumsV1DecisionOutcomeREJECT) || len(rows.ReasonCodes) != 1 || !s.cfg.ExplainsRejects[rows.ReasonCodes[0]] {
+		return "", false
+	}
+	for _, e := range rows.Executions {
+		if e.OwnGrant {
+			return "", false
+		}
+	}
+	return rows.ReasonCodes[0], true
+}
+
+// ExplainsReject reports whether the decision is a REJECT the pack declares explainable (A1650, A1655). The orchestrator asks it after Trust's REJECT; a read that fails is an error, never a
+// guess.
+func (s *Source) ExplainsReject(ctx context.Context, sub explanation.Subject, decisionID string) (bool, error) {
+	if s == nil {
+		return false, ErrConfig
+	}
+	if sub.TenantID == "" || sub.PrincipalID == "" || !decisionRe.MatchString(decisionID) {
+		return false, ErrBadRequest
+	}
+	if len(s.cfg.ExplainsRejects) == 0 {
+		return false, nil
+	}
+	rows, err := s.reader.Read(ctx, sub.TenantID, decisionID)
+	if err != nil {
+		return false, passThrough(err)
+	}
+	_, ok := s.explainableReject(rows)
+	return ok, nil
 }
 
 // outcomeOf is the outcome to explain, chosen the same way every time (A727): the verdict row of the decision's own grants wins when there is one; with none, the Decision Record alone

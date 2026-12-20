@@ -60,7 +60,9 @@ class EnNgTemplates(unittest.TestCase):
         verdicts = {f"{o['outcome_id']}/{v}" for o in PACK["outcome_definitions"] for v in o["terminal_states"]} & set(templates())  # A1649: a verdict variant of an outcome the pack explains by verdict
         self.assertEqual({k for k in verdicts if k.split("/")[0].split(".")[2] in ("debit", "charge", "hold")}, verdicts, "only the three governed-write outcomes are explained by verdict")
         self.assertEqual({f"{o}/{v}" for o in ("fin.outcome.debit.reversed_once", "fin.outcome.charge.refunded_once", "fin.outcome.hold.present_once") for v in ("ACHIEVED", "NOT_ACHIEVED")}, verdicts)
-        self.assertEqual(want | verdicts, set(templates()))
+        rejects = {k for k in templates() if "/REJECT_" in k}  # A1650: an explainable REJECT reason of the no-write outcome
+        self.assertEqual({"fin.outcome.exception.status_explained/REJECT_ALREADY_CORRECTED"}, rejects)
+        self.assertEqual(want | verdicts | rejects, set(templates()))
         # A757: the only other keys are the SLOT questions the pack's slots name (a key with no slash), no more and no fewer.
         self.assertEqual({k for _, _, k in checks.slot_question_keys(PACK)}, set(questions()))
 

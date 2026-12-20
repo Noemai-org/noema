@@ -295,6 +295,19 @@ class TemplateCoverage(unittest.TestCase):
             self.assertEqual(len(problems), 1, problems)
             self.assertIn("COMPENSATED", problems[0][1])
 
+    def test_an_explainable_reject_variant_of_an_outcome_of_the_pack_is_allowed_and_one_of_no_outcome_is_not(self):
+        """A1650: a template keyed <outcome_id>/REJECT_<REASON> is allowed for an outcome of the pack; the same key for an outcome the pack does not have, or with a lower-case reason, is refused."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        outcome = pack["outcome_definitions"][0]["outcome_id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", outcome + "/REJECT_SYN_REASON"))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in ("fin.outcome.nowhere/REJECT_SYN_REASON", outcome + "/REJECT_syn"):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), extra=("en-NG", key))
+                problems = checks.check_templates(pack, Path(tmp))
+                self.assertEqual(len(problems), 1, (key, problems))
+
     def test_a_complete_set_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             pack = self.pack_dir(Path(tmp))
