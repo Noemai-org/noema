@@ -179,13 +179,16 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn("timeout -s TERM -k 20 300 python -m benchmark.generator gw1", wf)
         self.assertIn("timeout -s TERM -k 20 600 python -m benchmark.scoring", wf)
 
-    def test_a_host_timer_ends_a_call_whose_output_stream_never_closes(self):
-        """A1648: runs 70 and 73 sat in the suite step past the relative timer inside the container; the host-side timer kills the exec client, so the step ends and the joblog is scanned."""
+    def test_a_monotonic_watchdog_ends_a_call_the_clock_resets_would_never_time_out(self):
+        """A1648: the run sets and resets the host clock, so real-time timers (timeout, the step timeout) can be pushed out and never fire (runs 70, 73, 74, 75); a sleep-based watchdog counts monotonic time, kills the call and restarts the runner container."""
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
-        self.assertIn("timeout -s KILL 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner", wf)
-        self.assertEqual(wf.count("timeout -s KILL 1560 $compose exec"), 2, "leg A and leg B")
-        self.assertIn("timeout -s KILL 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring", wf)
-        self.assertIn("timeout -s KILL 360 $compose exec -T bench-runner timeout -s TERM -k 20 300 python -m benchmark.generator", wf)
+        self.assertEqual(wf.count("run_bounded() {"), 2, "the suite step and leg B")
+        self.assertIn('( sleep "$secs";', wf)
+        self.assertIn("restart -t 5 bench-runner", wf)
+        self.assertEqual(wf.count("run_bounded 1560 $compose exec"), 2, "leg A and leg B")
+        self.assertIn("run_bounded 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring", wf)
+        self.assertIn("run_bounded 360 $compose exec -T bench-runner timeout -s TERM -k 20 300 python -m benchmark.generator", wf)
+        self.assertNotIn("timeout -s KILL", wf)
 
     def test_a_failed_scan_shows_a_named_secret_line_without_its_value(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()

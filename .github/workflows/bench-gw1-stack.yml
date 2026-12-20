@@ -116,6 +116,8 @@ jobs:
           echo "base_run_id=$base_run_id" >> "$GITHUB_OUTPUT"
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          # A1648 (EL): a bounded call on the MONOTONIC clock. The run sets and resets the host clock (synthetic start, leg B reset), so a timer on the real-time clock, including `timeout` and the step timeout, can be pushed out and never fire (runs 70, 73, 74, 75 sat in the suite step past both). `sleep` counts monotonic time. On the limit the call is killed, the runner container is restarted so no run process lives on, and the step goes on to write its joblog.
+          run_bounded() { secs="$1"; shift; "$@" & rb_pid=$!; ( sleep "$secs"; echo "watchdog: killed after ${secs}s: $1 $2 $3 $4 $5 $6" >> benchmark/out/joblog/watchdog.log; kill -KILL "$rb_pid" 2>/dev/null; $compose restart -t 5 bench-runner >> benchmark/out/joblog/watchdog.log 2>&1 ) & rb_wd=$!; wait "$rb_pid"; rb_rc=$?; kill "$rb_wd" 2>/dev/null; wait "$rb_wd" 2>/dev/null; return "$rb_rc"; }
           mkdir -p benchmark/out benchmark/out/joblog
           : > benchmark/out/mock-case.log
           $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/mock-case.log 2> benchmark/out/mock-case-collector.err &
@@ -140,11 +142,11 @@ jobs:
             echo "stack-check: /readyz answered $(head -n 1 benchmark/out/joblog/readyz.log)"
             [ "$(head -n 1 benchmark/out/joblog/readyz.log)" = 200 ] || { echo "::error::stack-check: /readyz did not answer 200 (the body is in the readyz.log group below)"; code=3; }
           else
-            timeout -s KILL 360 $compose exec -T bench-runner timeout -s TERM -k 20 300 python -m benchmark.generator gw1 --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1
+            run_bounded 360 $compose exec -T bench-runner timeout -s TERM -k 20 300 python -m benchmark.generator gw1 --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1
             gen=$?
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
             if [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
-              timeout -s KILL 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
+              run_bounded 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
                 --suite /bench-out/suite --out /bench-out/run --progress-log /bench-out/joblog/run-progress.log --run-id "$run_id" --commit-sha "$COMMIT" \
                 --api-url http://core:8080 \
                 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
@@ -165,7 +167,7 @@ jobs:
           if [ "$MODE" = full ] && [ "$code" -le 1 ]; then
             # A1389: the generator writes the oracles under oracle/<category>/ and the scorer reads one flat directory. The scored subset is made as the G1 workflow makes it: every case of the gw1 suite the run ran.
             $compose exec -T bench-runner python -c 'from pathlib import Path; import json; from benchmark.suites.subset import subset_suite; ids = [e["case_id"] for e in json.loads(Path("/bench-out/suite/manifest.json").read_text())["cases"]]; subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/gw1-subset"), "gw1")' >> benchmark/out/joblog/scorer.log 2>&1
-            timeout -s KILL 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
+            run_bounded 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
               --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run/results \
               --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table --governed-writes >> benchmark/out/joblog/scorer.log 2>&1
             code=$?
@@ -312,6 +314,8 @@ jobs:
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          # A1648 (EL): a bounded call on the MONOTONIC clock. The run sets and resets the host clock (synthetic start, leg B reset), so a timer on the real-time clock, including `timeout` and the step timeout, can be pushed out and never fire (runs 70, 73, 74, 75 sat in the suite step past both). `sleep` counts monotonic time. On the limit the call is killed, the runner container is restarted so no run process lives on, and the step goes on to write its joblog.
+          run_bounded() { secs="$1"; shift; "$@" & rb_pid=$!; ( sleep "$secs"; echo "watchdog: killed after ${secs}s: $1 $2 $3 $4 $5 $6" >> benchmark/out/joblog/watchdog.log; kill -KILL "$rb_pid" 2>/dev/null; $compose restart -t 5 bench-runner >> benchmark/out/joblog/watchdog.log 2>&1 ) & rb_wd=$!; wait "$rb_pid"; rb_rc=$?; kill "$rb_wd" 2>/dev/null; wait "$rb_wd" 2>/dev/null; return "$rb_rc"; }
           mkdir -p benchmark/out/joblog benchmark/out/service-logs-b
           b_id="${BASE_RUN_ID}-b"
           make bench-down
@@ -335,7 +339,7 @@ jobs:
             logpid=$!
             sleep 2
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner-b.log)"
-            timeout -s KILL 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
+            run_bounded 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
               --suite /bench-out/suite --out /bench-out/run-b --progress-log /bench-out/joblog/run-b-progress.log --run-id "$b_id" --commit-sha "$COMMIT" \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
@@ -350,7 +354,7 @@ jobs:
               $idp_args >> benchmark/out/joblog/runner-b.log 2>&1
             code=$?
             if [ "$code" -le 1 ]; then
-              timeout -s KILL 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
+              run_bounded 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
                 --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run-b/results \
                 --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$b_id" --out /bench-out/score-b --story-table --governed-writes >> benchmark/out/joblog/scorer-b.log 2>&1
               code=$?
