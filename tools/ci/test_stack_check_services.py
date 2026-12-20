@@ -251,6 +251,15 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
             self.assertIn("--governed-writes", call)
             self.assertIn("--pack packs/fintech_v1.json --extra-pack packs/acct_v1.json", call, "A1640: the registry holds the packs the suite uses")
 
+    def test_a_hang_ends_the_step_not_the_job_and_leaves_progress_lines(self):
+        """A1648: the suite step and leg B each carry a step timeout below the job's, and both runner calls write the progress log and the traceback dump."""
+        for step in ("run", "legb"):
+            block = self.wf.split(f"      - id: {step}\n", 1)[1].split("\n      - id:", 1)[0]
+            minutes = int(re.search(r"timeout-minutes: (\d+)", block).group(1))
+            self.assertLess(minutes, 60)
+        self.assertIn("--progress-log /bench-out/joblog/run-progress.log", self.wf)
+        self.assertIn("--progress-log /bench-out/joblog/run-b-progress.log", self.wf)
+
     def test_the_ported_steps_are_there_in_the_g1_order(self):
         ids = ["run", "evidence", "restart", "recovery", "package", "logs", "access", "count", "legb", "legreplay"]
         at = [self.wf.index(f"      - id: {i}\n") for i in ids]

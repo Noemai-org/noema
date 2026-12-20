@@ -104,6 +104,7 @@ jobs:
           [ "$code" -eq 0 ] || { echo "::error::the records were not all provisioned through the ops route (exit $code)"; exit 3; }
       - id: run
         name: Run the gw1-v1 suite in the runner container
+        timeout-minutes: 25  # A1648: a hang ends this step, not the job, so the always() steps below still run and show where it stood (run 61 left nothing)
         env:
           GITHUB_RUN: ${{ github.run_id }}
           COMMIT: ${{ github.sha }}
@@ -144,7 +145,7 @@ jobs:
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
             if [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
               $compose exec -T bench-runner python -m benchmark.runner \
-                --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" \
+                --suite /bench-out/suite --out /bench-out/run --progress-log /bench-out/joblog/run-progress.log --run-id "$run_id" --commit-sha "$COMMIT" \
                 --api-url http://core:8080 \
                 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
                 --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \
@@ -302,6 +303,7 @@ jobs:
       # stack is taken down with its volumes first; the kit then measures the writes and posts the qualification again, because the reset took the posted records with the core database. Leg B's output, its scorecard, the replay report and its service logs are in directories the scan and the upload already cover (run-b, score-b, replay, service-logs-b).
       - id: legb
         name: Leg B, a reset of the stack and of the mock ledger, customer and switch state, and the same ten cases again (A1254 C1, A1636)
+        timeout-minutes: 30  # A1648: as the run step; the reset and bring-up are in this step
         if: always() && inputs.mode == 'full' && (steps.run.outputs.code == '0' || steps.run.outputs.code == '1')
         env:
           BASE_RUN_ID: ${{ steps.run.outputs.base_run_id }}
@@ -334,7 +336,7 @@ jobs:
             sleep 2
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner-b.log)"
             $compose exec -T bench-runner python -m benchmark.runner \
-              --suite /bench-out/suite --out /bench-out/run-b --run-id "$b_id" --commit-sha "$COMMIT" \
+              --suite /bench-out/suite --out /bench-out/run-b --progress-log /bench-out/joblog/run-b-progress.log --run-id "$b_id" --commit-sha "$COMMIT" \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \

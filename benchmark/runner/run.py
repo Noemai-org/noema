@@ -41,6 +41,7 @@ from .faultplan import TRIGGER_EVENT, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
+from .progress import Progress
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
 from .trigger import TriggerTimeout, await_event
@@ -625,13 +626,17 @@ def _write(path: Path, doc: Json) -> None:
 
 
 def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, providers: list[str], suite_manifest_bytes: bytes,
-              only: set[str] | None = None) -> Json:
+              only: set[str] | None = None, progress: Progress | None = None) -> Json:
     cases = [lc for lc in suite.cases if only is None or lc.case["case_id"] in only]
     unmet = preflight(env)
     results: list[Json] = []
     if not unmet:
         for lc in cases:
+            if progress is not None:
+                progress.start(lc.case["case_id"])
             result = run_case(env, lc)
+            if progress is not None:
+                progress.end(lc.case["case_id"], result["status"])
             _write(out / "results" / f"{lc.case['case_id']}.json", result)
             results.append(result)
     if env.governed_writes:

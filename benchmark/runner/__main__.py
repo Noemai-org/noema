@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Callable
 
@@ -21,6 +22,7 @@ from benchmark.oracle_client.truth import MockCaseTruth
 
 from .api import PublicApi
 from .policy import HttpPolicyPublisher
+from .progress import Progress, dump_tracebacks_every
 from .drivers import FORGED, PROVIDER_MODES
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
@@ -78,11 +80,15 @@ def only_ids(only: list[str] | None, only_file: Path | None) -> set[str] | None:
     return ids if (only or only_file is not None) else None
 
 
+TRACEBACK_EVERY_S = 300.0
+
+
 def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
     """`runner`, when given, is called in place of `run_suite` with the same environment, suite and arguments, and writes its own report (BEN-39, benchmark/third_party_agent)."""
     p = argparse.ArgumentParser(prog="benchmark.runner", description=__doc__, allow_abbrev=False)
     p.add_argument("--suite", type=Path, required=True, help="a suite root written by `python -m benchmark.generator generate`")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--progress-log", type=Path, help="A1648: one line before and after each case is appended here, and the stack of every thread every 300 seconds to the same name with .traceback")
     p.add_argument("--run-id", default="run")
     p.add_argument("--api-url", default="http://core:8080", help="Noema's public API (PERD §39.2)")
     p.add_argument("--tokens-dir", type=Path, help="a directory with one session token file per principal id")
@@ -237,8 +243,10 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if runner is not None:
         runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
         return 0
-    summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
-                        only=selected)
+    progress = Progress(args.progress_log) if args.progress_log else None
+    with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
+        summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
+                            only=selected, progress=progress)
     counts = summary["counts"]
     if summary["status"] == "NOT_RUN":
         print(f"not run: {summary['not_run_reason']}")
