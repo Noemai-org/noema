@@ -524,3 +524,46 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Not done:** the no-correlation branch of `refuseAgent` (`proposalgateway/http.go`, the `AgentRefusedNoCorrelation` case, a 500 `INTERNAL_ERROR`) has no test: the edge's correlation middleware always sets one before this runs, so the branch is reached only by a mis-wiring.
 - **Tier note:** this touches `edge/session` (identity, an SR path).
 - **P10's finding (b), not fixed here:** a request refused after a valid agent session writes no `SECURITY_EVENT`. The design (`status/BEN-39.md`, the Mode 2 refusal row) asks for one, rate-limited per agent; that rate is a Founder value not in the committed records, so it is an [OPEN] (listed in the final report), not a guess.
+
+## M1: MCP library choice [OPEN] (2026-12-20)
+
+Text only; no code. Written for the Steward to record in `docs/open-decisions.md` (AGENT-02, AGENT-14). Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`.
+
+- **The missing decision.** Whether the MCP facade (M2) uses an MCP library or SDK, and if so which one and at which pinned version. Separately, which MCP specification revision the facade serves.
+- **Why it matters.**
+  - A library is a new dependency in the core's module (AGENT-14; PERD §36.1 lists none).
+  - It would sit on the agent ingress, in front of Trust, and could bring features the Architect excludes: sessions, SSE streams, elicitation, sampling, resources, prompts and discovery.
+  - Its defaults (timeouts, body bounds, logging of requests) would be values nobody chose (AGENT-16).
+  - The revision decides the wire: methods, headers and the result shape.
+- **The smallest safe default: no library.** M2 is a standard-library facade (`services/core/cmd/mcpfacade/`, `net/http` and `encoding/json`). It has:
+  - two tools only;
+  - JSON-RPC 2.0 over POST, one JSON reply per request, no session, no SSE stream;
+  - the caller's credentials copied exactly;
+  - the revision it answers taken from a required setting with no default.
+
+  It was built without a library, so the default is shown to work for the methods the Architect named.
+- **What would invalidate it.**
+  - The chosen revision needs behaviour that the standard-library facade cannot carry safely. For example, the current revision's per-request `_meta` validation and its mandatory `server/discover` (below), or an authorization profile that the facade would have to take part in.
+  - A Founder decision to adopt a library for interoperability.
+  - A conformance run (M3) showing that real MCP clients cannot use the facade.
+- **The specification revision: not chosen here.** On 20 Dec 2026 I read these pages of the primary source, modelcontextprotocol.io, through the session's web-fetch tool:
+  - "Versioning";
+  - the 2026-07-28 "Transports" overview;
+  - the 2026-07-28 "Tools" page;
+  - the 2026-07-28 "Versioning and Compatibility" page;
+  - the 2025-11-25 "Transports" page;
+  - the 2025-11-25 "Lifecycle" page.
+
+  I did not read the 2026-07-28 Streamable HTTP binding page, its `server/discover` and `_meta` definitions, the schema, or any authorization page.
+- **What those pages say (observed, not chosen).**
+  - The site names **2026-07-28** as the current revision.
+  - It has **no `initialize` handshake**: every request carries its version and capabilities in `_meta`, and on HTTP also in an `MCP-Protocol-Version` header.
+  - Servers **MUST** implement `server/discover`.
+  - Tool results carry `resultType`, and a tool may return `input_required`, which is elicitation by multiple round trips.
+  - Revisions **2025-11-25 and earlier** are "legacy": they use `initialize`. A "dual-era" server may serve both.
+- **The finding for the Architect.** The constraint for M2 names the methods `initialize`, `ping`, `tools/list` and `tools/call`, with "no discovery beyond the two tools". That method set is the legacy, `initialize`-based era.
+  - A server for the current revision must answer `server/discover`, which the constraint excludes.
+  - M2 follows the constraint. It answers `server/discover` with method-not-found and does not read `_meta`.
+  - So it serves legacy-era clients only, at whatever revision the setting names.
+  - Which revision, and whether `server/discover` is allowed, is the Architect's or the Founders' decision, made after the unread pages above are read.
+  - No revision is stated as chosen in the code, the README or the tests. The tests use a placeholder date, `2000-01-01`.
