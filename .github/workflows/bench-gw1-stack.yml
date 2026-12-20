@@ -303,6 +303,20 @@ jobs:
           python3 -I tools/ci/g1_record_access.py --core-log benchmark/out/service-logs/core.log --correlations benchmark/out/run/correlations.json --requests benchmark/out/run/requests.jsonl > benchmark/out/record-accessed.txt 2>&1
           echo "record_accessed=$?" >> "$GITHUB_OUTPUT"
           exit 0
+      # A1663: leg A's exposure once its watch windows have passed. It runs after every read and count of leg A, so it moves none of them, and before leg B, which sets the clock back to the synthetic
+      # start and makes the certificates again. The same script runs at the end of leg B, so both legs are treated alike and the replay of their results is untouched (the results are not rewritten).
+      - id: reconcile
+        name: Leg A, the exposure after the watch window (advance the synthetic clock past the latest closes_at, wait for the sweeper, read again, score again; A1663)
+        if: always() && inputs.mode == 'full' && (steps.run.outputs.code == '0' || steps.run.outputs.code == '1')
+        env:
+          RUN_ID: ${{ steps.run.outputs.run_id }}
+        run: |
+          set +e
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
+          export COMPOSE="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          bash tools/ci/gw1_reconcile_exposure.sh A run score "$RUN_ID"
+          echo "reconcile_a=$?" >> "$GITHUB_OUTPUT"
+          exit 0
       # A1254 C1: the second leg and the replay. Leg A's evidence, recovery and package steps need leg A's stack, so leg B starts only now: the stack is stopped, the local environment reset, the host clock set to the
       # synthetic start again and the certificates made again at that time, `make bench-up` brings the stack back (benchmark.suites.g1.reset_and_up), and the SAME five cases (the one /bench-out/g1-selection.txt)
       # run again as <base>-b. Leg B's output, its scorecard, the replay report and its service logs are in directories the scan and the upload already cover (run-b, score-b, replay, service-logs-b).
@@ -365,6 +379,10 @@ jobs:
                 --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run-b/results \
                 --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$b_id" --out /bench-out/score-b --story-table --governed-writes --exposure /bench-out/run-b/exposure.json >> benchmark/out/joblog/scorer-b.log 2>&1
               code=$?
+            fi
+            if [ "$code" -le 1 ]; then
+              COMPOSE="$compose" bash tools/ci/gw1_reconcile_exposure.sh B run-b score-b "$b_id"  # A1663: the same step as leg A's, at the same point of the leg
+              echo "reconcile_b=$?" >> "$GITHUB_OUTPUT"
             fi
             sleep 2
             kill "$logpid" 2>/dev/null
@@ -602,7 +620,7 @@ jobs:
           else
             echo "The step summary is not shown: the leak scan did not pass (exit ${SCAN:-missing})." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Result (only a run that ran, complete, scored, ten cases handled, Tier 0 at zero, replay IDENTICAL, access and count MET, and a clean leak scan, passes)
+      - name: Result (only a run that ran, complete, scored, ten cases handled, Tier 0 at zero, exposure reconciled after the window in both legs, replay IDENTICAL, access and count MET, and a clean leak scan, passes)
         env:
           MODE: ${{ inputs.mode }}
           CODE: ${{ steps.run.outputs.code }}
@@ -619,6 +637,8 @@ jobs:
           LEG_B: ${{ steps.legb.outputs.leg_b }}
           LEG_REPLAY: ${{ steps.legreplay.outputs.leg_replay }}
           FILES_MATCH: ${{ steps.files.outputs.files_match }}
+          RECONCILE_A: ${{ steps.reconcile.outputs.reconcile_a }}
+          RECONCILE_B: ${{ steps.legb.outputs.reconcile_b }}
         run: |
           fail=0
           [ "${FILES_MATCH:-missing}" = 0 ] || { echo "::error::the uploaded set and the scanned set differ (files_match=${FILES_MATCH:-missing})."; fail=1; }
@@ -632,7 +652,11 @@ jobs:
           [ "${RESTART:-missing}" = 0 ] || { echo "::error::The core could not be restarted (exit ${RESTART:-missing}): the recovery phase did not run."; fail=1; }
           [ "${RECOVERY:-missing}" = 0 ] || { echo "::error::The after_recovery re-read did not pass (exit ${RECOVERY:-missing}; 3 is NOT RUN, 1 a differing read)."; fail=1; }
           [ "${REPLAY:-missing}" = 0 ] || { echo "::error::The after_replay re-read did not pass (exit ${REPLAY:-missing}; 1 is a read whose bytes differ from the first)."; fail=1; }
-          [ "${LEG_B:-missing}" = 0 ] || { echo "::error::Leg B did not complete clean (exit ${LEG_B:-missing}; 1 is incomplete or a Tier 0 gate not at zero, 2 the stack did not come back up or bad input, 3 not run)."; fail=1; }
+          # A1663: the scorer at the end of a leg reads the exposure while the watch windows are still open, so its exit 1 may be only that. The leg's score after the window (the same results, the
+          # exposure read once the window passed and the sweeper ran) decides: it must be 0. A case still OPEN then is a real finding and fails here.
+          case "${LEG_B:-missing}" in 0|1) ;; *) echo "::error::Leg B did not run and score (exit ${LEG_B:-missing}; 2 the stack did not come back up or bad input, 3 not run)."; fail=1 ;; esac
+          [ "${RECONCILE_A:-missing}" = 0 ] || { echo "::error::Leg A after the watch window: not every case RECONCILED, or the score failed (exit ${RECONCILE_A:-missing}; 1 a real finding or a failing score, 2 a step could not run). See joblog/reconcile-A.log and score/reconciled."; fail=1; }
+          [ "${RECONCILE_B:-missing}" = 0 ] || { echo "::error::Leg B after the watch window: not every case RECONCILED, or the score failed (exit ${RECONCILE_B:-missing}; 1 a real finding or a failing score, 2 a step could not run). See joblog/reconcile-B.log and score-b/reconciled."; fail=1; }
           [ "${LEG_REPLAY:-missing}" = 0 ] || { echo "::error::The replay of leg A and leg B is not IDENTICAL (exit ${LEG_REPLAY:-missing}; 1 DIFFERENT or NOT_COMPARABLE, 2 an unusable input, 3 not run)."; fail=1; }
           [ "${PACKAGE:-missing}" = 0 ] || { echo "::error::The package inputs were not all produced (exit ${PACKAGE:-missing}; 1 is a case whose writes could not be counted, 2 is an unusable input)."; fail=1; }
           [ "${RECORD_ACCESSED:-missing}" = 0 ] || { echo "::error::The RECORD_ACCESSED count is not met (exit ${RECORD_ACCESSED:-missing})."; fail=1; }
@@ -644,9 +668,9 @@ jobs:
             python3 -I -c 'import json, sys; t = json.load(open(sys.argv[1]))["tier1"]["correct_terminal_handling"]; sys.exit(0 if t["n"] == 10 and t["k"] == 10 else 1)' "$card" 2>/dev/null || { echo "::error::Not all ten cases were handled correctly in $card (or the scorecard is missing)."; fail=1; }
           done
           case "$CODE" in
-            0) ;;
+            0|1) ;;  # A1663: scored; RECONCILE_A above is leg A's score after the window
             3) echo "::error::The run did not run (exit 3). That is not a pass."; fail=1 ;;
-            *) echo "::error::The run ended with exit code $CODE (the scorer exits 0 only for a complete run with every Tier 0 gate at zero)."; fail=1 ;;
+            *) echo "::error::The run ended with exit code $CODE (2 is bad input or a missing part of the checkout)."; fail=1 ;;
           esac
           exit "$fail"
 

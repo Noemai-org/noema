@@ -295,7 +295,7 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
         self.assertIn("--progress-log /bench-out/joblog/run-b-progress.log", self.wf)
 
     def test_the_ported_steps_are_there_in_the_g1_order(self):
-        ids = ["run", "evidence", "restart", "recovery", "package", "logs", "access", "count", "legb", "legreplay"]
+        ids = ["run", "evidence", "restart", "recovery", "package", "logs", "access", "count", "reconcile", "legb", "legreplay"]  # A1663: leg A's reconcile after every read and count of leg A
         at = [self.wf.index(f"      - id: {i}\n") for i in ids]
         self.assertEqual(at, sorted(at))
 
@@ -316,8 +316,42 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
 
     def test_the_result_step_requires_every_part_of_the_pass_definition(self):
         result = self.wf[self.wf.index("      - name: Result"):self.wf.index("  joblog-scan:")]
-        for needle in ("LEG_REPLAY", "RECORD_ACCESS", "RECORD_ACCESSED", "SCAN", "LEG_B", "correct_terminal_handling", "score-b/scorecard.json", "FILES_MATCH"):
+        for needle in ("LEG_REPLAY", "RECORD_ACCESS", "RECORD_ACCESSED", "SCAN", "LEG_B", "correct_terminal_handling", "score-b/scorecard.json", "FILES_MATCH", "RECONCILE_A", "RECONCILE_B"):
             self.assertIn(needle, result)
+        self.assertIn('[ "${RECONCILE_A:-missing}" = 0 ]', result, "A1663: leg A's score after the window must be clean")
+        self.assertIn('[ "${RECONCILE_B:-missing}" = 0 ]', result, "A1663: leg B's score after the window must be clean")
+
+
+class Gw1ExposureAfterTheWindow(unittest.TestCase):
+    """A1663: each leg's exposure is read again once the synthetic clock is past the latest closes_at and the existing sweeper has run, and the leg is scored again with it. SYNTHETIC."""
+
+    wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+    script = (COMPOSE.parents[1] / "tools" / "ci" / "gw1_reconcile_exposure.sh").read_text()
+
+    def test_both_legs_run_the_same_script_at_the_end_of_the_leg(self):
+        self.assertEqual(1, self.wf.count("bash tools/ci/gw1_reconcile_exposure.sh A run score \"$RUN_ID\""))
+        leg = self.wf[self.wf.index("      - id: legb\n"):self.wf.index("      - id: legreplay\n")]
+        self.assertEqual(1, leg.count('bash tools/ci/gw1_reconcile_exposure.sh B run-b score-b "$b_id"'))
+        self.assertLess(leg.index("--exposure /bench-out/run-b/exposure.json"), leg.index("gw1_reconcile_exposure.sh B"), "after leg B's own scoring")
+        self.assertLess(leg.index("gw1_reconcile_exposure.sh B"), leg.index("service-logs-b/$svc.log"), "before leg B's logs are captured, so they show the sweep")
+
+    def test_the_only_manipulation_is_an_advance_of_the_clock_past_the_latest_closes_at(self):
+        self.assertEqual(1, self.script.count("sudo date -s"))
+        self.assertIn("int(t.timestamp()) + 61", self.script, "one minute past closes_at, never before it")
+        self.assertIn("reconcile closes-at", self.script)
+        for value in ("NOEMA_OUTCOME_WATCH", "window_seconds", "closes_at=", "SWEEP_MS"):
+            self.assertNotIn(value, self.script, "AGENT-16: the watch window and the sweep are never changed")
+
+    def test_the_wait_is_on_the_monotonic_clock_and_the_score_reads_the_reconciled_file(self):
+        self.assertNotIn(" timeout ", self.script, "a real-time timer is not used across the advance")
+        self.assertIn("--settle-s 20 --poll-s 5 --budget-s 180", self.script)
+        self.assertIn('--out "/bench-out/$score/reconciled"', self.script)
+        self.assertIn('--governed-writes --exposure "/bench-out/$run/exposure-reconciled.json"', self.script)
+        self.assertIn('--results "/bench-out/$run/results"', self.script, "the leg's own results: nothing is run again")
+
+    def test_a_case_still_open_after_the_window_is_a_failure_never_retried(self):
+        self.assertIn('[ "$exposure" -eq 0 ] && [ "$scored" -eq 0 ] && exit 0\nexit 1', self.script)
+        self.assertNotIn("--force", self.script)
 
 
 if __name__ == "__main__":
