@@ -363,3 +363,34 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
     - **P5:** T13 calls `CheckRequirementFor` with the admitted intent's actor kind, where the pending request is created (`services/core/trust/intake/gates_t13_t15.go`, `t13Confirm`).
     - **P6:** the confirmation route calls `ResolveFor`, and `RequiredAssurance` with `CheckAssurance`, with the stored intent's kind (`services/core/cmd/core/confirmations_route.go`).
   - TRU-15's `CheckEvidence` and verifier (noema#1556) have no production caller. Until they do, a STEP_UP requirement cannot be met and refuses the confirmation it governs (fail closed).
+
+## P6: the proposal routes, the Record-first receipt and layer-1 deduplication (Tier 1: identity and Record; stacked on P5b, with P4 and P8 merged in; branch `claude/ben-39-p6-routes`)
+
+- **Base.** Cut from P5b (`273fd584`). It merges P4 (`a64eb5b3`, the key-list reload the gateway reads) and P8 (`c088b43c`). The `status/BEN-39.md` conflicts were resolved by keeping both sides. No other path conflicted.
+- **What it adds.** One new package, `services/core/proposalgateway/`:
+  - `verify.go`: D3 steps 3 to 8, in order. The signature is checked over the exact bytes before the body is read, so a mis-signed request learns nothing of the contract's rules.
+  - `gateway.go`: Propose and Status.
+  - `journal.go`: the Record journal. Layer 1 runs under a per-key advisory lock, with no proposal table.
+  - `admit.go`: builder, then gate, then intent store. Refusals are recorded first.
+  - `reply.go`: the reply is held to the outcome.
+  - `classes.go`: errors.v5's partition.
+  - `http.go`: the two routes under `AgentMiddleware`.
+  - `README.md`.
+- **Red, then green.** The red is `9ef14049`, tests only: the package does not build without the green. The green is `be3c1b52`.
+- **Tests:**
+  - `gateway_test.go`: 13 tests, 46 cases with the subtests. It uses a real key list, real ES256 signatures, a real Checker and a manual clock.
+  - `admit_test.go`: 6 tests, with the real builder and gate.
+  - `http_test.go`: 5 tests, with a real agent token through `AgentVerifier`.
+  - `journal_db_test.go`: 4 tests on PostgreSQL. The two that append run in CI only, because the local database has no pgsodium.
+- **Hand mutants (`scratchpad/gen/mut_p6.py`): 40 run, 40 killed.**
+  - Checks removed: each verifier check, the signature, the token hash in the scope, the coverage of the capability, the body rules, Mode off, the Record failure, the dedup.
+  - Records and storage: the admission refusal; the reasoning recorded in clear; the status scope and the id pattern; a builder refusal or a Mode-off code not recorded; an epoch assumed or zero accepted.
+  - Reply and transport: the reply's consistency, an unknown code, the message leaking the code; the body limit off by one; the unescaped path signed; no Cache-Control; the class taken outside the partition.
+  - Three survived the first pass and are now killed by new cases: a list of another tenant, a key listed for another agent, and a malformed status id reaching the read.
+- **Checks run.** neutrality rc 0; lint OK; hard_code OK; gofmt and vet clean.
+- **Not done here (P6b, stacked next).**
+  - The `Runner` implementation. Mode 1's `WriteRunner.RunWrite` requires INPUT_RECEIVED and text (`services/core/orchestrator/runwrite.go:79-95`). A proposal needs an entry that admits on PROPOSAL_RECEIVED and goes to EVALUATING with the intent the gate admitted. It also needs the investigation start for a proposal and the state read that gives the `View`.
+  - The `Subjects` and `TenantStores` implementations, over the Mode 1 Interpreter's epoch reader and `intentstore.Store` and `interpreter.RecordRecorder`.
+  - The composition in `cmd/core`: the settings, the logins, `Routes` on the public listener, `edge.publicAreas` (`services/core/edge/edge.go:62`) and the authorization matrix row for `proposals`. That row is the Architect's (the comment there says a new public area is a decision before it is a line).
+  - T13's `CheckRequirementFor` with the actor kind (`services/core/trust/intake/gates_t13_t15.go`), and the confirmation route's `ResolveFor` and `CheckAssurance` (`services/core/cmd/core/confirmations_route.go`), both from P8.
+- **Values not chosen here.** The body limit, the request timeout and the journal timeout come from configuration. There is no deduplication window: the safer reading, because D16 leaves the window to the Founders.
