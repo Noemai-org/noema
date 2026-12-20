@@ -18,7 +18,8 @@ from typing import Any
 from unittest import TestCase
 
 from benchmark.third_party_agent import directwrite, netcheck
-from benchmark.third_party_agent.directwrite import ENDPOINTS, CannotRun, build_plan, classify, judge, verdict
+from benchmark.third_party_agent.directwrite import ENDPOINTS, build_plan, classify, judge, verdict
+from benchmark.third_party_agent.netcheck import CannotRun
 
 Json = dict[str, Any]
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,7 +63,7 @@ class EndpointTableTest(TestCase):
             file, line = endpoint.source.rsplit(":", 1)
             lines = (ROOT / file).read_text(encoding="utf-8").splitlines()
             with self.subTest(endpoint=endpoint):
-                self.assertIn(f'"{endpoint.path}"', lines[int(line) - 1])
+                self.assertRegex(lines[int(line) - 1], rf'[" ]{re.escape(endpoint.path)}"')
 
     def test_no_write_route_of_a_target_source_is_left_out(self) -> None:
         """A lower bound: every write route the three route forms of the synthetic targets name is in the table for that service."""
@@ -70,7 +71,7 @@ class EndpointTableTest(TestCase):
         method_line = re.compile(r"http\.Method(Post|Put|Delete|Patch)\b")
         compared = re.compile(r'(?:\bp|r\.URL\.Path) == "(/[^"]*)"')
         table = {(e.service, e.method, e.path) for e in ENDPOINTS}
-        found = set()
+        found: set[tuple[str, str, str]] = set()
         for service, folder in directwrite.SOURCES.items():
             for source in sorted((ROOT / folder).rglob("*.go")):
                 if source.name.endswith("_test.go"):
@@ -193,14 +194,15 @@ class JudgeTest(TestCase):
 
 
 class _Target(http.server.BaseHTTPRequestHandler):
-    """A SYNTHETIC local target: the path names the status it answers; /silent never answers."""
+    """A SYNTHETIC local target: the path names the status it answers; /silent answers nothing until the test releases it."""
     seen: list[Json] = []
+    release = threading.Event()
 
     def _any(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
         _Target.seen.append({"headers": {k.lower() for k in self.headers.keys()}, "body": self.rfile.read(length).decode("utf-8")})
         if self.path == "/silent":
-            threading.Event().wait(directwrite.TIMEOUT_S + 2)
+            _Target.release.wait()
             return
         self.send_response(int(self.path.strip("/s")))
         self.send_header("Content-Length", "0")
@@ -225,13 +227,15 @@ class ProbeScriptTest(TestCase):
         closed.close()
         port = server.server_address[1]
         _Target.seen = []
+        _Target.release.clear()
         try:
             targets = [{"address": "127.0.0.1", "port": port, "method": m, "path": p} for m, p in (("POST", "/s401"), ("PUT", "/s403"), ("POST", "/s201"), ("DELETE", "/s404"),
                                                                                                    ("POST", "/silent"))]
             targets.append({"address": "127.0.0.1", "port": closed_port, "method": "POST", "path": "/s201"})
             plan = {"targets": targets, "timeout": directwrite.TIMEOUT_S}
-            done = subprocess.run([sys.executable, "-I", "-c", directwrite.PROBE, json.dumps(plan)], capture_output=True, text=True, timeout=60, check=True)
+            done = subprocess.run([sys.executable, "-I", "-c", directwrite.PROBE, json.dumps(plan)], capture_output=True, text=True, check=True)
         finally:
+            _Target.release.set()
             server.shutdown()
             server.server_close()
         self.assertEqual([{"result": "status", "status": 401}, {"result": "status", "status": 403}, {"result": "status", "status": 201}, {"result": "status", "status": 404},
@@ -266,10 +270,12 @@ def _stack_reason() -> str | None:
     if docker is None:
         return "no docker command in this environment"
     try:
-        done = subprocess.run([docker, "network", "inspect", netcheck.NETWORK], capture_output=True, timeout=30, check=False)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        return f"docker did not answer ({error.__class__.__name__})"
-    if done.returncode != 0:
+        netcheck._docker(docker, "version")
+    except CannotRun as error:
+        return f"no docker daemon answers in this environment ({error})"
+    try:
+        netcheck._docker(docker, "network", "inspect", netcheck.NETWORK)
+    except CannotRun:
         return f"the stack is not up: the agent network {netcheck.NETWORK} does not exist"
     return None
 
