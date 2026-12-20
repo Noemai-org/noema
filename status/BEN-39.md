@@ -382,7 +382,7 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - `admit_test.go`: 6 tests, with the real builder and gate.
   - `http_test.go`: 5 tests, with a real agent token through `AgentVerifier`.
   - `journal_db_test.go`: 4 tests on PostgreSQL. The two that append run in CI only, because the local database has no pgsodium.
-- **Hand mutants (`scratchpad/gen/mut_p6.py`): 40 run, 40 killed.**
+- **Hand mutants: 41 run, 41 killed** (re-run on 20 Dec 2026, after the first count was found unproven). The first run used `-run .` over the package, and the package's two Postgres tests always fail locally, so a mutant there could read as killed without proving anything. The re-run skips those two tests (`-skip '^(TestTheRecordIsTheOnlyDeduplicationStore|TestAStatusIsReadOnlyByItsOwnAgentPrincipalAndTenant)$'`); with the skip, the unmutated package passes. Every earlier BEN-39 mutant set was audited the same way, by running its exact package and pattern unmutated on its branch. Only one pattern failed: P4's mutant "v6 kind written at v4", which was then re-run validly and killed.
   - Checks removed: each verifier check, the signature, the token hash in the scope, the coverage of the capability, the body rules, Mode off, the Record failure, the dedup.
   - Records and storage: the admission refusal; the reasoning recorded in clear; the status scope and the id pattern; a builder refusal or a Mode-off code not recorded; an epoch assumed or zero accepted.
   - Reply and transport: the reply's consistency, an unknown code, the message leaking the code; the body limit off by one; the unescaped path signed; no Cache-Control; the class taken outside the partition.
