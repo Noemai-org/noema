@@ -677,3 +677,20 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Exact next step: when TRU-15's evidence check gets a production caller, pass the approval's earned assurance to `stepUpMet` in place of nothing.
 - Do not touch: integ/gw1, noema#1516.
 - P6b's pull request: https://github.com/Noemai-org/noema/pull/1589 (draft, stacked on #1588). In CI, the first red push (`081eebbe1`) failed in `static` for the right reason (the greens' symbols undefined, e.g. `orchestrator.ProposalTurn`, `investigations.ConfirmProposalWith`, `RunRequest`). The STEP_UP red (`81d6e0507`) failed in `static` for the right reason (`ConfirmationTerms` has no `StepUpKinds`). The head's CI result is in the PR body.
+
+# Session 2026-12-20 07:15 WAT · BEN-39 (P6b: one parser of the intent reference)
+
+## Session summary
+- What changed:
+  - P6b's head `9cf74a45d` failed in CI (`tests (2)`, job 156073934523): `TestNoSecondParserOfTheIntentReferenceExists` (CON-08, A337) found two copied patterns of the intent reference, in `cmd/core/wire_proposals_run.go` and `orchestrator/runproposal.go`. That guard was not in the local selections. The fix (`d77589d9e`) reads the reference with `contracts.ParseIntentRef` and requires version 1 (A1490 D6) in both places.
+  - A new case refuses a later intent version before the store (`cmd/core`). The orchestrator already had one.
+  - Hand mutants:
+    - the version check in each place is killed, written to build: the natural edit leaves `version` unused and does not build, so it is not counted.
+    - the parse error ignored in `orchestrator/runproposal.go` is equivalent, because a failed parse gives version 0.
+- Why: AGENTS §8, the bug order. The reproduction is the CON-08 guard, already in the repository and seen failing in CI; the regression case is that guard plus the new version case.
+- Risks, and how they are contained: before the next push the whole `services/core` suite is run locally, and every failure is checked to be a local pgsodium one.
+- Tests added: the version case (REQ-API-001, A1490 D6). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: run `go test ./...` in `services/core` before a push, not only the task's own selection.
+- Do not touch: integ/gw1, noema#1516.
