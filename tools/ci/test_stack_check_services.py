@@ -257,6 +257,8 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
             block = self.wf.split(f"      - id: {step}\n", 1)[1].split("\n      - id:", 1)[0]
             minutes = int(re.search(r"timeout-minutes: (\d+)", block).group(1))
             self.assertLess(minutes, 60)
+        # The step timeout counts on the runner's clock, which the run sets to the synthetic start: it never fired in runs 61 and 63. Each runner call carries `timeout`, a relative timer.
+        self.assertEqual(len(re.findall(r"bench-runner timeout -s TERM -k 20 1500 python -m benchmark\.runner \\\n", self.wf)), 2)
         self.assertIn("--progress-log /bench-out/joblog/run-progress.log", self.wf)
         self.assertIn("--progress-log /bench-out/joblog/run-b-progress.log", self.wf)
 

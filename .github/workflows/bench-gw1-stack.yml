@@ -104,7 +104,7 @@ jobs:
           [ "$code" -eq 0 ] || { echo "::error::the records were not all provisioned through the ops route (exit $code)"; exit 3; }
       - id: run
         name: Run the gw1-v1 suite in the runner container
-        timeout-minutes: 25  # A1648: a hang ends this step, not the job, so the always() steps below still run and show where it stood (run 61 left nothing)
+        timeout-minutes: 25  # A1648: a hang ends this step, not the job (the step timeout is measured on the runner's clock, which the run sets to the synthetic start, so runs 61 and 63 never reached it: the runner call carries its own `timeout`, a relative timer the clock does not move), so the always() steps below still run and show where it stood (run 61 left nothing)
         env:
           GITHUB_RUN: ${{ github.run_id }}
           COMMIT: ${{ github.sha }}
@@ -144,7 +144,7 @@ jobs:
             gen=$?
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
             if [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
-              $compose exec -T bench-runner python -m benchmark.runner \
+              $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
                 --suite /bench-out/suite --out /bench-out/run --progress-log /bench-out/joblog/run-progress.log --run-id "$run_id" --commit-sha "$COMMIT" \
                 --api-url http://core:8080 \
                 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
@@ -335,7 +335,7 @@ jobs:
             logpid=$!
             sleep 2
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner-b.log)"
-            $compose exec -T bench-runner python -m benchmark.runner \
+            $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
               --suite /bench-out/suite --out /bench-out/run-b --progress-log /bench-out/joblog/run-b-progress.log --run-id "$b_id" --commit-sha "$COMMIT" \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
