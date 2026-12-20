@@ -49,16 +49,17 @@ class Case(unittest.TestCase):
         with Rig(s) as rig, swapped(run, "case_gate_trips", extraction):
             rig.env.governed_writes = True
             result = run_case(rig.env, plain_case())
-        self.assertEqual([[]], called, "A1658: the scripted Record is v3, which serves no payloads, so the extraction is given no events (never events with empty payloads)")
+        self.assertEqual(1, len(called))
+        self.assertTrue(called[0] and all(e["payload"] == {} for e in called[0]), "A1658: the scripted Record is v3 and has no write, so the extraction is given its events, each with an empty payload")
         self.assertEqual(counts, result["gate_trips"])
         self.assertEqual([], CONTRACTS.errors("benchmark-case-result.v3", result))
 
-    def test_the_record_as_served_today_has_no_payloads_so_every_gate_is_null(self) -> None:
+    def test_a_record_served_without_payloads_and_with_no_write_has_nothing_to_trip(self) -> None:
         with Rig(script()) as rig:
             rig.env.governed_writes = True
             result = run_case(rig.env, plain_case())
         self.assertEqual("COMPLETED", result["status"], result.get("error"))
-        self.assertEqual(NULLS, result["gate_trips"])
+        self.assertEqual(dict.fromkeys(GATES, 0), result["gate_trips"])
 
     def test_a_record_that_cannot_be_fetched_is_five_nulls_never_zero(self) -> None:
         with Rig(script()) as rig, swapped(rig.env.api, "reconstruction", gone):

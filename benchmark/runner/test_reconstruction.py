@@ -38,7 +38,7 @@ class Parse(unittest.TestCase):
         with self.assertRaises(ReconstructionError):
             parse({**v3, "payloads": [{"unexpected": True}]})
 
-    def test_a_v4_body_gives_the_governed_gates_its_events_with_their_served_payloads_and_a_v3_body_gives_none(self) -> None:  # A1658
+    def test_a_v4_body_gives_the_governed_gates_its_events_with_their_served_payloads_and_a_v3_body_gives_them_with_empty_payloads(self) -> None:  # A1658
         v4 = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
         parsed = parse(v4)
         served = {p["record_event_id"]: p["payload"] for p in v4["payloads"]}
@@ -48,7 +48,12 @@ class Parse(unittest.TestCase):
             self.assertEqual(served.get(e["event_id"], {}), e["payload"])
             self.assertNotIn("payload_hash", e)
         v3 = json.loads((FIXTURES / "valid" / "reconstruction.v3" / "full_write_case.json").read_text())
-        self.assertIsNone(parse(v3).with_payloads)
+        self.assertIsNone(parse(v3).with_payloads, "a write served without payloads proves nothing")
+        quiet = {**v3, "events": [e for e in v3["events"] if e["event_type"] not in ("DISPATCH_ATTEMPTED", "GRANT_SPENT", "RECEIPT", "VERDICT")]}
+        served_v3 = parse(quiet).with_payloads  # core leaves `payloads` out when no event has a servable payload: a Record with no write stands, each event with an empty payload
+        assert served_v3 is not None
+        self.assertEqual(len(quiet["events"]), len(served_v3))
+        self.assertTrue(all(e["payload"] == {} for e in served_v3))
 
     # A1262: a write's target is the target_ref of its own dispatch's v4 payload; a case that named its transaction has no RESOLUTION item.
     def _unranked(self) -> Json:
