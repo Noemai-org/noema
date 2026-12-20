@@ -196,3 +196,26 @@ func TestAnIncompleteSessionIsNotARecordedRejection(t *testing.T) {
 		t.Fatal("an unwired admission admitted")
 	}
 }
+
+// sessionAtGate hands the real gate a session other than the one the builder saw, so the gate's own identity rule is reached (the builder's ReasonSession
+// stops an incomplete session first in every other test).
+type sessionAtGate struct {
+	inner ProposalGate
+	at    func(understanding.AgentSession) understanding.AgentSession
+}
+
+func (g sessionAtGate) AdmitProposal(raw []byte, a understanding.AgentSession, correlationID string, enabled bool) (understanding.ProposalIntent, error) {
+	return g.inner.AdmitProposal(raw, g.at(a), correlationID, enabled)
+}
+
+// REQ-TRU-011, INV-12: the gate's SESSION_INVALID (an incomplete session the caller passed) is the caller's bug: an error, never a recorded rejection.
+func TestTheGatesIncompleteSessionIsNotARecordedRejection(t *testing.T) {
+	m, st, _ := admission(t, true)
+	m.Gate = sessionAtGate{inner: m.Gate, at: func(a understanding.AgentSession) understanding.AgentSession { a.Facts = a.Facts[:8]; return a }}
+	_, err := m.Admit(context.Background(), body(t, tBody), agentSession(), aRef)
+	var r *Refusal
+	var rej *understanding.Rejection
+	if !errors.As(err, &rej) || errors.As(err, &r) || len(st.rejected) != 0 || len(st.saved) != 0 {
+		t.Fatalf("%v, rejected %v, saved %v", err, st.rejected, st.saved)
+	}
+}
