@@ -9,6 +9,7 @@ package proposalgateway
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,7 +47,9 @@ func (w dbWorld) decide(tenant string, r Received, eventType, outcome string) {
 		w.t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := w.j.Appender.Append(ctx, tx, chain.Event{TenantID: tenant, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: r.Actor, EventType: eventType,
+	// Both are record-event.v3 types: their actor names the principal's kind in its stored name (chain.StoredKind), not the v6 spelling of PROPOSAL_RECEIVED's actor.
+	kind, id, _ := strings.Cut(r.Actor, ":")
+	if _, err := w.j.Appender.Append(ctx, tx, chain.Event{TenantID: tenant, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: chain.StoredKind(kind) + ":" + id, EventType: eventType,
 		ObjectRef: string(r.Payload.ProposalId), Payload: payload}); err != nil {
 		w.t.Fatal(err)
 	}
