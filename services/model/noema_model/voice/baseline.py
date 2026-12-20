@@ -300,9 +300,9 @@ def downsample_pcm16(data: bytes, src_hz: int, dst_hz: int) -> bytes:
 
 
 # The resampler's filter (A1621). Not thresholds of the study: they fix the filter's shape, and the tests of A1622 hold its level, its length and its rejection above the new Nyquist limit.
-_SINC_LOBES = 16  # half-length of the filter in lobes of the low-pass sinc: 16 a side reach about 44 input samples a side at 22,050 to 16,000 Hz
+_SINC_LOBES = 16  # half-length of the filter in lobes of the low-pass sinc: 16 a side reach 23 input samples a side at 22,050 to 16,000 Hz (320/441), 45 at 44,100 Hz
 _KAISER_BETA = 8.6  # the window's shape: its side lobes are far below the 40 dB the tests require
-MAX_FILTER_COEFFICIENTS = 1 << 20  # a ceiling on the polyphase table (phases times taps) that refuses a rate the provider declared but cannot have meant (Codex on #1577); 22,050 Hz needs about 28,500 and 44,100 Hz about 14,700. Not a threshold of the study
+MAX_FILTER_COEFFICIENTS = 1 << 20  # a ceiling on the polyphase table (phases times taps) that refuses a rate the provider declared but cannot have meant (Codex on #1577); 22,050 Hz needs 320 × 47 = 15,040 and 44,100 Hz 160 × 91 = 14,560. Not a threshold of the study
 
 
 def _bessel_i0(x: float) -> float:
