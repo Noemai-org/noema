@@ -77,7 +77,8 @@ type IDs interface {
 	ID(prefix string) (string, error)
 }
 
-// Config is the gateway's composition. Every member is required; Enabled is the deployment's Mode 2 switch (A1499), and false refuses everything.
+// Config is the gateway's composition. Every member is required; Enabled is the deployment's Mode 2 switch (A1499), and false refuses everything. Audit records
+// the SECURITY_EVENT of a refusal after a valid agent session (BEN-39 P7b, A1510): the RecordJournal, under the same tenant logins.
 type Config struct {
 	Enabled    bool
 	Audience   string
@@ -88,6 +89,7 @@ type Config struct {
 	Run        Runner
 	IDs        IDs
 	Now        func() time.Time
+	Audit      SecurityEvents
 }
 
 // Gateway is the proposal path.
@@ -98,7 +100,7 @@ type Gateway struct {
 
 // New refuses a composition with a member missing.
 func New(c Config) (*Gateway, error) {
-	if c.Audience == "" || c.Keys == nil || c.Signatures == nil || c.Journal == nil || c.Admit == nil || c.Run == nil || c.IDs == nil || c.Now == nil {
+	if c.Audience == "" || c.Keys == nil || c.Signatures == nil || c.Journal == nil || c.Admit == nil || c.Run == nil || c.IDs == nil || c.Now == nil || c.Audit == nil {
 		return nil, errors.New("proposalgateway: every member of the configuration is required")
 	}
 	return &Gateway{c: c, v: verifier{audience: c.Audience, keys: c.Keys, sigs: c.Signatures, now: c.Now}}, nil
@@ -109,8 +111,9 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	if !g.c.Enabled {
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
-	v, r := g.v.verify(ctx, in, true)
-	if r != nil {
+	v, r, kind := g.v.verify(ctx, in, true)
+	if r != nil { // after the session: the refusal is audited by its kind, and answered as it is (BEN-39 P7b)
+		g.audit(ctx, in.Agent.Tenant, in.Agent.PrincipalType, in.Agent.ID, in.Agent.AgentID, correlationID, kind)
 		return contracts.ProposalReplyV1{}, r
 	}
 	p := *v.Proposal
@@ -119,6 +122,9 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
 	}
 	got, err := g.c.Journal.Receive(ctx, rec)
+	if err != nil {
+		g.audit(ctx, in.Agent.Tenant, in.Agent.PrincipalType, in.Agent.ID, in.Agent.AgentID, correlationID, kindOfReceipt(err))
+	}
 	switch {
 	case errors.Is(err, ErrConflict):
 		return contracts.ProposalReplyV1{}, refusedRequest("IDEMPOTENCY_CONFLICT")
@@ -165,7 +171,7 @@ func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID string) (co
 	if !g.c.Enabled {
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
-	v, r := g.v.verify(ctx, in, false)
+	v, r, _ := g.v.verify(ctx, in, false) // a status read's refusals are not audited here (BEN-39 P7b covers POST /v1/proposals)
 	if r != nil {
 		return contracts.ProposalReplyV1{}, r
 	}

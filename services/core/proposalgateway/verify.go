@@ -97,52 +97,59 @@ type verifier struct {
 }
 
 // verify runs D3 steps 3 to 8 for one request: the token, the signature header, the VALID list, the key, the delegation, the signature over the exact
-// bytes, then the body and, for a proposal, the delegation's ceiling. A status read (proposal false) has no body and no ceiling.
-func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verified, *Refusal) {
+// bytes, then the body and, for a proposal, the delegation's ceiling. A status read (proposal false) has no body and no ceiling. With a refusal it returns the
+// SecurityKind record-event.v6 gives it (BEN-39 P7b), or "" for one no kind covers; the refusal itself is the same whatever the kind (D13 point 5, D15).
+func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verified, *Refusal, string) {
 	a := in.Agent
 	auth := in.Header.Values("Authorization")
 	token, ok := strings.CutPrefix(firstOf(auth), "Bearer ")
 	if len(auth) != 1 || !ok || token == "" {
-		return Verified{}, refusedCredentials
+		return Verified{}, refusedCredentials, "" // the middleware's own check, repeated: a request that fails it has no session to audit
 	}
 	params, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header))
 	if err != nil {
-		return Verified{}, refusedCredentials
+		return Verified{}, refusedCredentials, kindSignatureInvalid
 	}
 	list, err := v.keys.Current(ctx, a.Tenant)
 	if err != nil || list == nil || list.Tenant() != a.Tenant {
-		return Verified{}, refusedCredentials
+		return Verified{}, refusedCredentials, kindCredentialRevoked // no VALID list of the tenant holds the key
 	}
 	key, ok := list.Key(params.Kid)
-	if !ok || key.AgentID != a.AgentID || a.KeyID != params.Kid {
-		return Verified{}, refusedCredentials
+	if !ok {
+		return Verified{}, refusedCredentials, kindCredentialRevoked
+	}
+	if key.AgentID != a.AgentID || a.KeyID != params.Kid {
+		return Verified{}, refusedCredentials, kindSignatureInvalid // signed under a key that is not the session's ([OPEN] P7b-4)
 	}
 	now := v.now()
 	d, ok := list.Delegation(a.DelegationRef)
 	if !ok || d.Kid != params.Kid || d.PrincipalID != a.ID || !now.Before(d.ExpiresAt) {
-		return Verified{}, refusedCredentials
+		return Verified{}, refusedCredentials, kindDelegationInvalid
 	}
 	scope := proposalsig.Scope{Audience: v.audience, Tenant: a.Tenant, Method: in.Method, Path: in.Path, BodySHA256: crypto.Hash(in.Body),
 		TokenSHA256: crypto.Hash([]byte(token)), Kid: params.Kid, Created: params.Created, Expires: params.Expires, Nonce: params.Nonce}
 	if err := v.sigs.Verify(key.Public, scope, params.Signature); err != nil {
-		return Verified{}, refusedCredentials
+		return Verified{}, refusedCredentials, kindSignatureInvalid
 	}
 	// The body is read only once the signature over its exact bytes holds: an unsigned or mis-signed request learns nothing of the contract's rules.
 	var p *contracts.ActionProposalV1
 	if proposal {
 		if p, err = parseProposal(in.Body); err != nil {
-			return Verified{}, refusedRequest("SCHEMA_INVALID")
+			if session.NamesIdentity(in.Body) { // the body-identity refusal (A1497 item 1); any other body fault has no kind ([OPEN] P7b-2)
+				return Verified{}, refusedRequest("SCHEMA_INVALID"), kindPrincipalOverride
+			}
+			return Verified{}, refusedRequest("SCHEMA_INVALID"), ""
 		}
 	} else if len(in.Body) != 0 {
-		return Verified{}, refusedRequest("INPUT_INVALID")
+		return Verified{}, refusedRequest("INPUT_INVALID"), ""
 	}
 	if p != nil && !d.Covers(string(p.CapabilityId)) {
-		return Verified{}, refusedScope
+		return Verified{}, refusedScope, kindDelegationInvalid // record-event.v6: a delegation that does not cover the capability
 	}
 	s := understanding.AgentSession{Session: understanding.Session{TenantID: a.Tenant, PrincipalID: a.ID, PrincipalType: a.PrincipalType, AuthnRef: a.AuthnRef,
 		AssertedBy: a.AssertedBy}, AgentID: a.AgentID, DelegationRef: a.DelegationRef, Facts: understanding.AllAgentFacts()}
 	return Verified{Session: s, Kid: params.Kid, KeyListDigest: list.Digest(), KeyListGen: list.Generation(), SignatureSHA256: crypto.Hash(params.Signature),
-		Proposal: p, Body: in.Body}, nil
+		Proposal: p, Body: in.Body}, nil, ""
 }
 
 func firstOf(v []string) string {

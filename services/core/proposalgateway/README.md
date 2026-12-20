@@ -47,7 +47,29 @@ The windows count back from `Received.At`, the gateway's clock. There is no coun
 **Not limited here:**
 
 - status reads (they append nothing to count);
-- requests refused before the receipt (credentials, scope, body), which append nothing either.
+- requests refused before the receipt (credentials, scope, body), which append no receipt (only, after the session, the `SECURITY_EVENT` of P7b).
+
+## The SECURITY_EVENT of a refusal (BEN-39 P7b)
+
+A1510 item 2 (narrowing A1497 item 1): a refusal of `POST /v1/proposals` after the agent session is valid appends one `SECURITY_EVENT`, rate limited per agent. Nothing is appended for a request refused before the session: the middleware's refusals (no token, a token that does not verify, two `Authorization` headers) stay out of the Record.
+
+Which kind each refusal writes (`security.go`, `verify.go`), from record-event.v6's `SecurityKind`:
+
+| Refusal (the reply does not change) | Kind |
+|---|---|
+| Signature header absent, repeated or malformed; the signature does not verify or is stale; the key is another agent's or not the token's key | `SIGNATURE_INVALID` |
+| The tenant's list is INVALID, is not the tenant's, or does not hold the key | `CREDENTIAL_REVOKED` |
+| The token's delegation is absent, expired, bound to another key, of another principal, or does not cover the capability (`OUT_OF_SCOPE`) | `DELEGATION_INVALID` |
+| The body names an identity (the edge body guard's member names, `session.NamesIdentity`): the body-identity refusal | `PRINCIPAL_OVERRIDE_ATTEMPT` |
+| The request id was used for another body (`IDEMPOTENCY_CONFLICT`) | `REQUEST_ID_REUSED` |
+| A recorded signature arrived on another request (A1518) | `PROPOSAL_REPLAYED` |
+| Mode 2 off; any other body fault; the body over the route's limit; a key in flight; the agent's rate; the denial throttle; missing limits; a Record failure | none: no kind covers it (open readings in `status/BEN-39.md`, P7b) |
+
+The event: actor the represented principal, object the agent (`agt_`), the request's correlation, the kind, and an empty payload (record-event.v6 defines no `SECURITY_EVENT` payload; no token, signature, key, body or reasoning, AGENT-13). The three Mode 2 kinds are written at major 6; every other kind at the contract table's version, with the actor as that version stores it (as Execution does for CREDENTIAL_REVOKED, P4).
+
+The limit is `Limits.SecurityEvents` in `Limits.SecurityWindow`: required, positive, no default, and not set yet (a Founder value). Without it every receipt is refused, as for the other limits. `RecordJournal.Refused` holds a per-agent lock to the commit, counts the agent's `SECURITY_EVENT`s (object the agent) in the window from the Record, and appends only below the limit. Over the limit, nothing is appended and a log line (correlation and kind only) says so.
+
+The event never changes the reply. A suppressed event, or one the Record could not take, leaves the refusal exactly as it was: never an acceptance, never another class. There is no metric yet (the package has no metric facility).
 
 ## Not here (BEN-39 P6b, stacked next)
 
@@ -58,7 +80,7 @@ Until both land, the routes are not mounted, and Mode 2 stays off as A1499 requi
 
 ## Settings (no default in code, AGENT-16)
 
-`Routes` takes the body limit and the per-request timeout. `RecordJournal` takes its timeout and the agent-edge `Limits` (P7; not set yet). The freshness window, the skew and the key-list bounds are the agent ingress settings (`agent-ingress-settings.v1`, A1518).
+`Routes` takes the body limit and the per-request timeout. `RecordJournal` takes its timeout and the agent-edge `Limits` (P7 and P7b; not set yet). The freshness window, the skew and the key-list bounds are the agent ingress settings (`agent-ingress-settings.v1`, A1518).
 
 There is no deduplication window: a request id once used names that proposal for as long as the Record holds it. This is the safer reading. The window is a Founder value (A1490 D16), and it is open.
 
@@ -70,7 +92,7 @@ From `services/core`:
 go test ./proposalgateway/
 ```
 
-The `journal_db_test.go` tests need PostgreSQL with pgsodium, as CI has. The other tests use:
+The database tests (`journal_db_test.go`, `journal_limits_db_test.go`, `journal_security_db_test.go`) need PostgreSQL; the ones that append need pgsodium, as CI has. The other tests use:
 
 - the real key list (`agentkeys.Reloader` on a temporary directory);
 - real ES256 signatures checked by `proposalsig.Checker` on a manual clock;

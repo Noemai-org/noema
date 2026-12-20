@@ -24,6 +24,10 @@ type Limits struct {
 	// DECISION_MADE with the outcome REJECT or an INTENT_REJECTED_AT_GATE on the proposal's correlation.
 	TargetDenials int
 	DenialWindow  time.Duration
+	// SecurityEvents is how many SECURITY_EVENTs the edge appends for one agent's refused proposals in SecurityWindow (BEN-39 P7b; A1510 item 2: written after a
+	// valid agent session, rate limited per agent). At the count, the agent's next refusal is answered exactly as before and no SECURITY_EVENT is appended.
+	SecurityEvents int
+	SecurityWindow time.Duration
 }
 
 // The journal's limit refusals and its configuration fault.
@@ -36,7 +40,7 @@ var (
 
 // Valid is nil only when every limit is set and positive.
 func (l Limits) Valid() error {
-	if l.AgentRequests <= 0 || l.AgentWindow <= 0 || l.TargetDenials <= 0 || l.DenialWindow <= 0 {
+	if l.AgentRequests <= 0 || l.AgentWindow <= 0 || l.TargetDenials <= 0 || l.DenialWindow <= 0 || l.SecurityEvents <= 0 || l.SecurityWindow <= 0 {
 		return ErrLimitsNotSet
 	}
 	return nil
@@ -45,6 +49,9 @@ func (l Limits) Valid() error {
 // agentOver is true when the agent's recorded proposals in the window have reached its rate.
 func (l Limits) agentOver(n int) bool { return n >= l.AgentRequests }
 
+// securityOver is true when the agent's SECURITY_EVENTs in the window have reached the limit.
+func (l Limits) securityOver(n int) bool { return n >= l.SecurityEvents }
+
 // targetOver is true when the principal's refused proposals for the target in the window have reached the limit.
 func (l Limits) targetOver(n int) bool { return n >= l.TargetDenials }
 
@@ -52,3 +59,6 @@ func (l Limits) targetOver(n int) bool { return n >= l.TargetDenials }
 // the start is outside the window.
 func (l Limits) agentSince(at time.Time) time.Time  { return at.Add(-l.AgentWindow) }
 func (l Limits) denialSince(at time.Time) time.Time { return at.Add(-l.DenialWindow) }
+
+// securitySince is the start of the SECURITY_EVENT window, counted back from the refusal's time in the same way.
+func (l Limits) securitySince(at time.Time) time.Time { return at.Add(-l.SecurityWindow) }
