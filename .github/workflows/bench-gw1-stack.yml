@@ -140,11 +140,11 @@ jobs:
             echo "stack-check: /readyz answered $(head -n 1 benchmark/out/joblog/readyz.log)"
             [ "$(head -n 1 benchmark/out/joblog/readyz.log)" = 200 ] || { echo "::error::stack-check: /readyz did not answer 200 (the body is in the readyz.log group below)"; code=3; }
           else
-            $compose exec -T bench-runner timeout -s TERM -k 20 300 python -m benchmark.generator gw1 --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1
+            timeout -s KILL 360 $compose exec -T bench-runner timeout -s TERM -k 20 300 python -m benchmark.generator gw1 --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1
             gen=$?
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
             if [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
-              $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
+              timeout -s KILL 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
                 --suite /bench-out/suite --out /bench-out/run --progress-log /bench-out/joblog/run-progress.log --run-id "$run_id" --commit-sha "$COMMIT" \
                 --api-url http://core:8080 \
                 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
@@ -165,7 +165,7 @@ jobs:
           if [ "$MODE" = full ] && [ "$code" -le 1 ]; then
             # A1389: the generator writes the oracles under oracle/<category>/ and the scorer reads one flat directory. The scored subset is made as the G1 workflow makes it: every case of the gw1 suite the run ran.
             $compose exec -T bench-runner python -c 'from pathlib import Path; import json; from benchmark.suites.subset import subset_suite; ids = [e["case_id"] for e in json.loads(Path("/bench-out/suite/manifest.json").read_text())["cases"]]; subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/gw1-subset"), "gw1")' >> benchmark/out/joblog/scorer.log 2>&1
-            $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
+            timeout -s KILL 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
               --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run/results \
               --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table --governed-writes >> benchmark/out/joblog/scorer.log 2>&1
             code=$?
@@ -335,7 +335,7 @@ jobs:
             logpid=$!
             sleep 2
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner-b.log)"
-            $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
+            timeout -s KILL 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
               --suite /bench-out/suite --out /bench-out/run-b --progress-log /bench-out/joblog/run-b-progress.log --run-id "$b_id" --commit-sha "$COMMIT" \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
@@ -350,7 +350,7 @@ jobs:
               $idp_args >> benchmark/out/joblog/runner-b.log 2>&1
             code=$?
             if [ "$code" -le 1 ]; then
-              $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
+              timeout -s KILL 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring \
                 --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run-b/results \
                 --pack packs/fintech_v1.json --extra-pack packs/acct_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$b_id" --out /bench-out/score-b --story-table --governed-writes >> benchmark/out/joblog/scorer-b.log 2>&1
               code=$?

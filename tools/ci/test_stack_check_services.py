@@ -179,6 +179,14 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn("timeout -s TERM -k 20 300 python -m benchmark.generator gw1", wf)
         self.assertIn("timeout -s TERM -k 20 600 python -m benchmark.scoring", wf)
 
+    def test_a_host_timer_ends_a_call_whose_output_stream_never_closes(self):
+        """A1648: runs 70 and 73 sat in the suite step past the relative timer inside the container; the host-side timer kills the exec client, so the step ends and the joblog is scanned."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("timeout -s KILL 1560 $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner", wf)
+        self.assertEqual(wf.count("timeout -s KILL 1560 $compose exec"), 2, "leg A and leg B")
+        self.assertIn("timeout -s KILL 660 $compose exec -T bench-runner timeout -s TERM -k 20 600 python -m benchmark.scoring", wf)
+        self.assertIn("timeout -s KILL 360 $compose exec -T bench-runner timeout -s TERM -k 20 300 python -m benchmark.generator", wf)
+
     def test_a_failed_scan_shows_a_named_secret_line_without_its_value(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         block = wf[wf.index("# A1380 (EL): when the scan finds"):wf.index("exit 0", wf.index("# A1380 (EL): when the scan finds"))]
