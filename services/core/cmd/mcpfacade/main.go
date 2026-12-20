@@ -1,28 +1,44 @@
-// Command mcpfacade is the stateless MCP facade of BEN-39 M2 (red stub: nothing is built yet).
+// Command mcpfacade is the stateless MCP facade of BEN-39 M2 (A1490 D11; A1499; POC-FR-16; REQ-TRU-011). It speaks JSON-RPC 2.0 over HTTP POST, offers exactly two tools,
+// propose_action (POST /v1/proposals) and the read-only get_proposal_status (GET /v1/proposals/{proposal_id}), and forwards each call to the core with the caller's own
+// Authorization and proposal-signature headers copied exactly. It never signs, holds no key, grant or session, keeps no state between requests and adds no authority: every
+// decision is the core's. Standard library only (AGENT-14). Every setting is required and has no default (AGENT-16); an error names the setting, never its value (AGENT-13).
 package main
 
 import (
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
+	"regexp"
+	"strconv"
+	"syscall"
 	"time"
 )
 
+// The settings. All are required; none has a default.
 const (
-	EnvListenAddr      = "NOEMA_MCP_LISTEN_ADDR"
-	EnvCoreBaseURL     = "NOEMA_MCP_CORE_BASE_URL"
-	EnvCallTimeoutMS   = "NOEMA_MCP_CALL_TIMEOUT_MS"
-	EnvReadTimeoutMS   = "NOEMA_MCP_READ_TIMEOUT_MS"
-	EnvMaxBodyBytes    = "NOEMA_MCP_MAX_BODY_BYTES"
-	EnvMaxReplyBytes   = "NOEMA_MCP_MAX_REPLY_BYTES"
+	// EnvListenAddr is the address the facade listens on, host:port.
+	EnvListenAddr = "NOEMA_MCP_LISTEN_ADDR"
+	// EnvCoreBaseURL is the core edge's origin, http or https, scheme and host only (no path, query, fragment or user info): the signed path is the core's route path.
+	EnvCoreBaseURL = "NOEMA_MCP_CORE_BASE_URL"
+	// EnvCallTimeoutMS is the deadline of one call to the core.
+	EnvCallTimeoutMS = "NOEMA_MCP_CALL_TIMEOUT_MS"
+	// EnvReadTimeoutMS bounds reading one incoming request (headers and body).
+	EnvReadTimeoutMS = "NOEMA_MCP_READ_TIMEOUT_MS"
+	// EnvMaxBodyBytes bounds one incoming JSON-RPC request body; EnvMaxReplyBytes bounds one reply read from the core.
+	EnvMaxBodyBytes  = "NOEMA_MCP_MAX_BODY_BYTES"
+	EnvMaxReplyBytes = "NOEMA_MCP_MAX_REPLY_BYTES"
+	// EnvProtocolVersion is the MCP revision the facade answers (YYYY-MM-DD). It is chosen by decision, not here (the M1 [OPEN] in status/BEN-39.md).
 	EnvProtocolVersion = "NOEMA_MCP_PROTOCOL_VERSION"
 )
 
-const (
-	proposeTool     = "propose_action"
-	statusTool      = "get_proposal_status"
-	signatureHeader = "Noema-Agent-Signature"
+var (
+	// wholeRe is a format check only (a positive whole number, at most nine digits); it sets no value.
+	wholeRe   = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
+	versionRe = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z`)
 )
 
 type settings struct {
@@ -35,16 +51,90 @@ type settings struct {
 	protocolVersion string
 }
 
+func whole(getenv func(string) string, name string) (int64, error) {
+	raw := getenv(name)
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if !wholeRe.MatchString(raw) || err != nil {
+		return 0, fmt.Errorf("mcpfacade: %s must be a whole positive number of at most nine digits", name)
+	}
+	return n, nil
+}
+
+// loadSettings reads every setting. The absent ones are all named; a present, invalid one is named alone.
 func loadSettings(getenv func(string) string) (settings, error) {
-	return settings{}, errors.New("mcpfacade: not built")
+	var missing []string
+	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvCallTimeoutMS, EnvReadTimeoutMS, EnvMaxBodyBytes, EnvMaxReplyBytes, EnvProtocolVersion} {
+		if getenv(name) == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return settings{}, fmt.Errorf("mcpfacade: required settings are missing: %v", missing)
+	}
+	var s settings
+	if _, _, err := net.SplitHostPort(getenv(EnvListenAddr)); err != nil {
+		return settings{}, fmt.Errorf("mcpfacade: %s must be host:port", EnvListenAddr)
+	}
+	s.listen = getenv(EnvListenAddr)
+	u, err := url.Parse(getenv(EnvCoreBaseURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.Path != "" || u.RawPath != "" || u.Opaque != "" ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawFragment != "" {
+		return settings{}, fmt.Errorf("mcpfacade: %s must be an http or https origin with no path, query, fragment or user info", EnvCoreBaseURL)
+	}
+	s.base = u
+	for _, t := range []struct {
+		name string
+		to   *time.Duration
+	}{{EnvCallTimeoutMS, &s.callTimeout}, {EnvReadTimeoutMS, &s.readTimeout}} {
+		n, err := whole(getenv, t.name)
+		if err != nil {
+			return settings{}, err
+		}
+		*t.to = time.Duration(n) * time.Millisecond
+	}
+	if s.maxBody, err = whole(getenv, EnvMaxBodyBytes); err != nil {
+		return settings{}, err
+	}
+	if s.maxReply, err = whole(getenv, EnvMaxReplyBytes); err != nil {
+		return settings{}, err
+	}
+	if !versionRe.MatchString(getenv(EnvProtocolVersion)) {
+		return settings{}, fmt.Errorf("mcpfacade: %s must be a revision date, YYYY-MM-DD", EnvProtocolVersion)
+	}
+	s.protocolVersion = getenv(EnvProtocolVersion)
+	return s, nil
 }
 
-func newClient() *http.Client { return &http.Client{} }
-
-func newHandler(s settings, client *http.Client) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotImplemented) })
+// newClient is the client of the core: no proxy from the environment (the credentials go to the core and nowhere else), no redirect followed (a 3xx is read as an
+// unreadable reply, never chased with the caller's credentials), and no transparent decompression (the reply's bytes are the core's).
+func newClient() *http.Client {
+	return &http.Client{
+		Transport:     &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
 
-var proposalIDPattern = ""
+func run(getenv func(string) string) error {
+	s, err := loadSettings(getenv)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{Addr: s.listen, Handler: newHandler(s, newClient()), ReadHeaderTimeout: s.readTimeout, ReadTimeout: s.readTimeout}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-stop
+		_ = srv.Close()
+	}()
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("mcpfacade: the listener stopped: %w", err)
+	}
+	return nil
+}
 
-func main() { os.Exit(2) }
+func main() {
+	if err := run(os.Getenv); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

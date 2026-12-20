@@ -498,14 +498,14 @@ func TestABodyOverTheBoundIsRefusedAndNotReadPastIt(t *testing.T) {
 	core := &stubCore{status: 200, reply: replyAllow}
 	h := newFacade(t, core, nil)
 	src := &countingReader{}
-	req := httptest.NewRequest(http.MethodPost, "/mcp", io.LimitReader(src, 1<<30))
+	req := httptest.NewRequest(http.MethodPost, "/mcp", io.LimitReader(src, 1<<24))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("want 413, got %d", rec.Code)
 	}
-	if src.n > 4096+1+64*1024 {
+	if src.n > 4096+1 {
 		t.Fatalf("read %d bytes past a bound of 4096", src.n)
 	}
 	exact := call(proposeTool, oddArgs)
