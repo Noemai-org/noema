@@ -173,6 +173,12 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn('for p in "${all[@]}"; do [ -e "$p" ] && set -- "$@" "$p"; done', wf)
         self.assertIn("The replay of leg A and leg B is not IDENTICAL", wf)
 
+    def test_every_call_of_the_suite_step_has_a_relative_timer(self):
+        """A1648: the generator and the scorer end on their own timers as the runner does, so a hang in any of the three leaves the step's joblog."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("timeout -s TERM -k 20 300 python -m benchmark.generator gw1", wf)
+        self.assertIn("timeout -s TERM -k 20 600 python -m benchmark.scoring", wf)
+
     def test_a_failed_scan_shows_a_named_secret_line_without_its_value(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         block = wf[wf.index("# A1380 (EL): when the scan finds"):wf.index("exit 0", wf.index("# A1380 (EL): when the scan finds"))]
