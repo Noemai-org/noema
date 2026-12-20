@@ -30,7 +30,7 @@ func Routes(g *Gateway, v *session.AgentVerifier, ids session.IDs, maxBody int64
 	mux := http.NewServeMux()
 	mux.HandleFunc(RoutePropose, h.propose)
 	mux.HandleFunc(RouteStatus, h.status)
-	return session.AgentMiddleware(v, ids)(mux), nil
+	return session.AgentMiddlewareWith(v, ids, refuseAgent)(mux), nil
 }
 
 type handler struct {
@@ -102,4 +102,14 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write(b)
+}
+
+// refuseAgent writes the agent middleware's refusals as errors.v5's AgentErrorEnvelope (D8): the credentials class for any token fault, UNDETERMINED when no
+// correlation ID could be minted. The human routes' errors.v2 codes never reach an agent.
+func refuseAgent(w http.ResponseWriter, why session.AgentRefusal, corr string) {
+	if why == session.AgentRefusedCredentials {
+		writeRefusal(w, refusedCredentials, corr)
+		return
+	}
+	writeRefusal(w, refuse(http.StatusInternalServerError, "INTERNAL_ERROR"), corr)
 }
