@@ -72,7 +72,6 @@ func TestAStepUpRuleThatCannotBeReadSoundlyGivesNoAnswer(t *testing.T) {
 		"an unknown actor kind": {"CONFIRM", map[string]any{"required_assurance": "STEP_UP", "actor_kind": "ROBOT"}},
 		"SESSION":               {"CONFIRM", map[string]any{"required_assurance": "SESSION", "actor_kind": "AGENT"}},
 		"a number":              {"CONFIRM", map[string]any{"required_assurance": 1, "actor_kind": "AGENT"}},
-		"a kind that is a list": {"CONFIRM", map[string]any{"required_assurance": "STEP_UP", "actor_kind": []any{"AGENT"}}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -81,5 +80,22 @@ func TestAStepUpRuleThatCannotBeReadSoundlyGivesNoAnswer(t *testing.T) {
 				t.Fatalf("got %v, %v; want ErrPack and no map", got, err)
 			}
 		})
+	}
+}
+
+// A list is not a param value at all: the pack does not load (policy-rule.v2 params are scalars), so no accessor answers.
+func TestAKindListIsRefusedAtLoad(t *testing.T) {
+	m := files(t)
+	m[packFileName] = edit(t, m[packFileName], func(p map[string]any) {
+		for _, r := range p["policy"].(map[string]any)["rules"].([]any) {
+			if rule := r.(map[string]any); rule["effect"] == "CONFIRM" {
+				rule["params"].(map[string]any)["required_assurance"] = "STEP_UP"
+				rule["params"].(map[string]any)["actor_kind"] = []any{"AGENT"}
+				return
+			}
+		}
+	})
+	if p, err := loadFiles(t, m); err == nil || p != nil {
+		t.Fatalf("a list of kinds loaded: %v", err)
 	}
 }
