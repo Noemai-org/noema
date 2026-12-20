@@ -3,16 +3,20 @@ package orchestrator
 import (
 	"context"
 	"fmt"
-	"regexp"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 )
 
 // proposalReceived is the Record event the edge writes for an agent's proposal before anything else (record-event.v6; A1490 D3, EC-E16).
 const proposalReceived = "PROPOSAL_RECEIVED"
 
-// proposalIntentRef is the reference of a proposal's intent: always version 1 (a proposal is answered once; a changed proposal is a new one, A1490 D6).
-var proposalIntentRef = regexp.MustCompile(`\Aint_[0-9A-Za-z]{2,32}@1\z`)
+// proposalIntentRef is true for the reference of a proposal's intent: the contract's form, read by its one parser (contracts.ParseIntentRef, CON-08), at version 1 always (a
+// proposal is answered once; a changed proposal is a new one, A1490 D6).
+func proposalIntentRef(ref string) bool {
+	_, version, err := contracts.ParseIntentRef(ref)
+	return err == nil && version == 1
+}
 
 // ProposalTurn is one admitted Mode 2 proposal (BEN-39 P6b). ProposalReceivedRef is the Record event ID of its PROPOSAL_RECEIVED; IntentRef is the intent the
 // deterministic builder made and the gate admitted (proposalgateway Admission), already stored with INTENT_ADMITTED.
@@ -25,7 +29,7 @@ func (w *WriteRunner) RunProposal(ctx context.Context, s Session, t ProposalTurn
 	if s.TenantID == "" || s.PrincipalID == "" {
 		return Result{}, ErrNoSession
 	}
-	if !plainID(t.InvestigationID) || !plainID(t.CorrelationID) || !requestID.MatchString(t.RequestID) || !proposalIntentRef.MatchString(t.IntentRef) {
+	if !plainID(t.InvestigationID) || !plainID(t.CorrelationID) || !requestID.MatchString(t.RequestID) || !proposalIntentRef(t.IntentRef) {
 		return Result{}, ErrBadTurn
 	}
 	if !recordEventID.MatchString(t.ProposalReceivedRef) {
