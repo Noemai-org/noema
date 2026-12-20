@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/proposalgateway"
@@ -36,7 +37,6 @@ type proposalRows interface {
 
 var (
 	runRecordedRe = regexp.MustCompile(`\Arecev_[0-9A-Za-z]{2,32}\z`)
-	runIntentRe   = regexp.MustCompile(`\Aint_[0-9A-Za-z]{2,32}@1\z`)
 	runRequestRe  = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`)
 )
 
@@ -87,7 +87,7 @@ func (p *proposalRuns) Run(ctx context.Context, a understanding.AgentSession, q 
 	if err != nil {
 		return proposalgateway.View{}, fmt.Errorf("%w: %w", ErrStartTurn, err)
 	}
-	if !runRecordedRe.MatchString(q.ProposalReceivedRef) || !runRequestRe.MatchString(q.RequestID) || !runIntentRe.MatchString(q.IntentRef) {
+	if !runRecordedRe.MatchString(q.ProposalReceivedRef) || !runRequestRe.MatchString(q.RequestID) || !runIntentRef(q.IntentRef) {
 		return proposalgateway.View{}, fmt.Errorf("%w: the run names no recorded proposal, request or intent", ErrStartTurn)
 	}
 	if p.starter.isClosed() {
@@ -164,4 +164,10 @@ func (r recordRows) Rows(ctx context.Context, tenantID, correlationID string) ([
 		}
 	}
 	return out, nil
+}
+
+// runIntentRef is true for the reference of a proposal's intent: the contract's form, read by its one parser (contracts.ParseIntentRef, CON-08), at version 1 (A1490 D6).
+func runIntentRef(ref string) bool {
+	_, version, err := contracts.ParseIntentRef(ref)
+	return err == nil && version == 1
 }

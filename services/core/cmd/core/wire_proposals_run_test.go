@@ -153,6 +153,7 @@ func TestAProposalIsRefusedBeforeTheStoreUnlessItsSessionIsAnEndUsers(t *testing
 		"no received event":        {func(_ *understanding.AgentSession, q *proposalgateway.RunRequest) { q.ProposalReceivedRef = "" }},
 		"no request id":            {func(_ *understanding.AgentSession, q *proposalgateway.RunRequest) { q.RequestID = "" }},
 		"no intent":                {func(_ *understanding.AgentSession, q *proposalgateway.RunRequest) { q.IntentRef = "" }},
+		"a later intent version":   {func(_ *understanding.AgentSession, q *proposalgateway.RunRequest) { q.IntentRef = "int_SYNTH01@2" }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newProposalWorld(t, cfg(1, 1))
