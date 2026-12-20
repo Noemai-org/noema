@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
@@ -123,6 +124,8 @@ func refusedAfter(ctx context.Context, r Rejections, s interpreter.Subject, reas
 	return refusedRequest(code)
 }
 
+// actorOf is the actor of the proposal's intent and of its gate refusal, both written as Mode 1 writes them: the principal's kind in its stored (v1..v4) name, A1072
+// (chain.StoredKind, as cmd/core's gateway identity does). INTENT_REJECTED_AT_GATE is a record-event.v3 type, and the chain refuses a v6 kind name in a v3 event.
 func actorOf(s understanding.AgentSession) string {
-	return fmt.Sprintf("%s:%s", s.PrincipalType, s.PrincipalID)
+	return fmt.Sprintf("%s:%s", chain.StoredKind(s.PrincipalType), s.PrincipalID)
 }

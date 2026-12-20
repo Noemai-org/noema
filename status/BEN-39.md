@@ -382,7 +382,7 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - `admit_test.go`: 6 tests, with the real builder and gate.
   - `http_test.go`: 5 tests, with a real agent token through `AgentVerifier`.
   - `journal_db_test.go`: 4 tests on PostgreSQL. The two that append run in CI only, because the local database has no pgsodium.
-- **Hand mutants (`scratchpad/gen/mut_p6.py`): 40 run, 40 killed.**
+- **Hand mutants: 41 run, 41 killed** (re-run on 20 Dec 2026, after the first count was found unproven). The first run used `-run .` over the package, and the package's two Postgres tests always fail locally, so a mutant there could read as killed without proving anything. The re-run skips those two tests (`-skip '^(TestTheRecordIsTheOnlyDeduplicationStore|TestAStatusIsReadOnlyByItsOwnAgentPrincipalAndTenant)$'`); with the skip, the unmutated package passes. Every earlier BEN-39 mutant set was audited the same way, by running its exact package and pattern unmutated on its branch. Only one pattern failed: P4's mutant "v6 kind written at v4", which was then re-run validly and killed.
   - Checks removed: each verifier check, the signature, the token hash in the scope, the coverage of the capability, the body rules, Mode off, the Record failure, the dedup.
   - Records and storage: the admission refusal; the reasoning recorded in clear; the status scope and the id pattern; a builder refusal or a Mode-off code not recorded; an epoch assumed or zero accepted.
   - Reply and transport: the reply's consistency, an unknown code, the message leaking the code; the body limit off by one; the unescaped path signed; no Cache-Control; the class taken outside the partition.
@@ -495,3 +495,12 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - A `SECURITY_EVENT` for a limited request after a valid session (A1510). P6 writes none for any refusal (`proposalgateway/gateway.go:120-134`), and neither does P7.
   - `intake.Service.Rates` stays optional inside `trust/intake` (`trust/intake/intake.go:30-33`; a nil port limits nothing for a library caller). Only the composition makes it required.
   - The PROPOSAL path's Trust request must carry the delegating principal as `Session.PrincipalID` for T11 to count it (`trust/intake/steps_t10_t12.go:496`). That is the Runner's job (P6b). P5b's grants already carry the principal (`principal_id` in decision-grant.v2), and that is what T11 counts.
+### P6, 2026-12-20: the middleware's refusals answer the agent envelope (P10's finding (a))
+
+- **Found by** P10's harness: `session.AgentMiddleware` answered its own refusals (no token, two `Authorization` headers, not a token, not `Bearer`) with errors.v2's body (`SESSION_INVALID` / `UNAUTHENTICATED`), not errors.v5's `AgentErrorEnvelope` the design requires on every agent route.
+- **Red** `3f59d95c0`: `proposalgateway/http_test.go` `TestTheMiddlewaresRefusalsAreTheAgentEnvelope` (401, class `CREDENTIALS_REFUSED`, the request's correlation id, no v2 code in the body, `Cache-Control: no-store`, nothing recorded).
+- **Green** `114956f3e`: `edge/session/agent.go` adds `AgentMiddlewareWith(v, ids, refuse)`; `AgentMiddleware` is `AgentMiddlewareWith(v, ids, nil)` and keeps its v2 bodies for any other caller. `proposalgateway/http.go` `Routes` passes `refuseAgent`.
+- **Mutants: 3 of 3 killed** (nil refuser in `Routes`; `refuse != nil` forced false; the refusal reason inverted), run with the two local-only Postgres tests skipped and the regex baselined unmutated first.
+- **Not done:** the no-correlation branch of `refuseAgent` (`proposalgateway/http.go`, the `AgentRefusedNoCorrelation` case, a 500 `INTERNAL_ERROR`) has no test: the edge's correlation middleware always sets one before this runs, so the branch is reached only by a mis-wiring.
+- **Tier note:** this touches `edge/session` (identity, an SR path).
+- **P10's finding (b), not fixed here:** a request refused after a valid agent session writes no `SECURITY_EVENT`. The design (`status/BEN-39.md`, the Mode 2 refusal row) asks for one, rate-limited per agent; that rate is a Founder value not in the committed records, so it is an [OPEN] (listed in the final report), not a guess.

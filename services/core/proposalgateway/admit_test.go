@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
@@ -107,7 +108,7 @@ func TestAnAdmittedProposalIsStoredWithItsSubjectsEpoch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "int_SYNTH01@1" || len(st.saved) != 1 || len(st.rejected) != 0 || st.tenant != tTenant || st.actor != "end_user:usr_SYNTH01" {
+	if got != "int_SYNTH01@1" || len(st.saved) != 1 || len(st.rejected) != 0 || st.tenant != tTenant || st.actor != chain.StoredKind(chain.KindEndUser)+":usr_SYNTH01" {
 		t.Fatalf("ref %q, saved %d, rejected %d, tenant %q, actor %q", got, len(st.saved), len(st.rejected), st.tenant, st.actor)
 	}
 	a := st.saved[0]
@@ -149,7 +150,7 @@ func TestABuilderRefusalIsRecordedThenRefused(t *testing.T) {
 	if len(st.rejected) != 1 || st.rejected[0][0] != understanding.Reason(proposal.ReasonUnknownCapability) || len(st.saved) != 0 {
 		t.Fatalf("rejected %v, saved %d", st.rejected, len(st.saved))
 	}
-	if st.subject.Actor != "end_user:usr_SYNTH01" || st.subject.CorrelationID != "corr_SYNTH01" || st.subject.TenantID != tTenant {
+	if st.subject.Actor != chain.StoredKind(chain.KindEndUser)+":usr_SYNTH01" || st.subject.CorrelationID != "corr_SYNTH01" || st.subject.TenantID != tTenant {
 		t.Fatalf("recorded as %+v", st.subject)
 	}
 }

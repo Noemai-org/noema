@@ -207,11 +207,11 @@ func TestOnlyAV6KindIsWrittenAtMajorSix(t *testing.T) {
 }
 
 func TestAV6KindIsWrittenAtMajorSix(t *testing.T) {
-	if v, ok := eventVersion("SECURITY_EVENT", "CREDENTIAL_REVOKED"); !ok || v != "6.0" {
+	want, _ := contracts.EventMinor("SECURITY_EVENT")
+	if v := atKindVersion(want, "CREDENTIAL_REVOKED"); v != "6.0" {
 		t.Fatalf("CREDENTIAL_REVOKED at %q", v)
 	}
-	want, _ := contracts.EventMinor("SECURITY_EVENT")
-	if v, ok := eventVersion("SECURITY_EVENT", "SIGNATURE_INVALID"); !ok || v != want {
+	if v := atKindVersion(want, "SIGNATURE_INVALID"); v != want {
 		t.Fatalf("SIGNATURE_INVALID at %q, want %q", v, want)
 	}
 }
