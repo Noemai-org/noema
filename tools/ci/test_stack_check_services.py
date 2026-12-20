@@ -249,6 +249,7 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
         self.assertEqual(len(calls), 2, "one for each leg")
         for call in calls:
             self.assertIn("--governed-writes", call)
+            self.assertIn("--pack packs/fintech_v1.json --extra-pack packs/acct_v1.json", call, "A1640: the registry holds the packs the suite uses")
 
     def test_the_ported_steps_are_there_in_the_g1_order(self):
         ids = ["run", "evidence", "restart", "recovery", "package", "logs", "access", "count", "legb", "legreplay"]

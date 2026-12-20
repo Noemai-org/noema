@@ -123,3 +123,31 @@ class WholeRun(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TargetEffects(unittest.TestCase):
+    """A1639: in a governed run the targets' own effects join `environment.effects`, additively; capability from the target's command, target from the case's seed through the subject; never from a dispatch."""
+
+    REPORT = {"attempts": 0, "effects": [{"target": "mock-ledger", "command": "fin.cap.reverse_failed_debit", "subject": "TX1749", "count": 1}], "monetary_effects": 1, "mismatch": True}
+
+    def result(self, governed_writes: bool, with_world: bool = True) -> Json:
+        from benchmark.runner.test_governed_events import World
+
+        class Seeded(World):
+            def seed_refs(self, case: Json, fixture: Json) -> list[str]:
+                return ["fin.transaction:TX1749"]
+
+        with Rig(script()) as rig:
+            rig.env.governed_writes = governed_writes
+            if with_world:
+                rig.env.governed = Seeded()
+            rig.oracle.target_report = lambda baseline, monetary_calls: self.REPORT  # type: ignore[method-assign]
+            return run_case(rig.env, plain_case())
+
+    def test_the_targets_effect_is_in_the_environment_effects_with_the_seed_reference(self) -> None:
+        r = self.result(True)
+        self.assertEqual("COMPLETED", r["status"], r.get("error"))
+        self.assertEqual([{"capability": "fin.cap.reverse_failed_debit", "target": "fin.transaction:TX1749", "count": 1}], r["environment"]["effects"])
+
+    def test_without_governed_writes_the_effects_are_the_mock_cases_alone(self) -> None:
+        self.assertEqual([], self.result(False)["environment"]["effects"])

@@ -40,6 +40,7 @@ from benchmark.fixtures.standin import host_start
 from .faultplan import TRIGGER_EVENT, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
+from benchmark.oracle_client.target_effects import merged_effects, projected_effects
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
 from .trigger import TriggerTimeout, await_event
@@ -411,6 +412,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
     if report is not None:
         env.target_reports[case["case_id"]] = report
+        if env.governed_writes and env.governed is not None:  # A1639: the targets' own effects join the mock-case effects, additively
+            environment["effects"] = merged_effects(environment["effects"], projected_effects(report["effects"], env.governed.seed_refs(case, lc.fixture)))
     governed = {"gate_trips": case_gate_trips(parsed.record_events)} if env.governed_writes else {}
     return {
         **governed,

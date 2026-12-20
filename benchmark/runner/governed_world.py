@@ -205,6 +205,15 @@ class GovernedWorld:
             self.ledger.request("POST", "/control/v1/load", records)
         return out
 
+    def seed_refs(self, case: Json, fixture: Json) -> list[str]:
+        """A1639: the references the case's own seed holds, the fixture's transactions and the customer subject the case names (none when it names none). A target's effect is mapped to one of these by its subject."""
+        refs = [str(t["ref"]) for t in fixture.get("transactions") or []]
+        try:
+            refs.append(self._subject(case))
+        except GovernedError:
+            pass
+        return refs
+
     def _subject(self, case: Json) -> str:
         """The case's own subject of the customer target, `acct.customer:<id>`, from the id its first contact fact names (the case's expected target is the same ref)."""
         for e in case["events_timeline"]:
