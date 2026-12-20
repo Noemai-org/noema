@@ -1,6 +1,6 @@
 # packs/fintech/templates
 
-Date: 2026-12-06 · Status: data files for one locale (en-NG) plus its forbidden-claim list, in use
+Date: 2026-12-20 · Status: data files for one locale (en-NG) plus its forbidden-claim list, in use
 
 ## What this is for
 The system explains outcomes and asks clarifying questions using fixed, pre-written sentences instead of free model text. This folder holds those sentences per locale, and a per-locale list of claims an explanation must never make. The explainer fills only whitelisted fact slots into the text, and blocks the explanation if a fact is missing (INV-13). Terms are in the [SoT glossary](https://github.com/Noemai-org/docs/blob/main/docs/NOEMA_SOURCE_OF_TRUTH.md). Content is SYNTHETIC and not yet reviewed by a native speaker.
@@ -38,8 +38,10 @@ A template may hold `{fact:<kind>}` slots. The renderer fills each from the `val
 |---|---|
 | `fin.outcome.exception.status_explained` | `payment.amount`, `account`, `payment.time` |
 | `fin.outcome.exception.case_opened`, `case_routed`, `complaint_logged`, `evidence_recorded` | `case.ref` |
+| `fin.outcome.debit.reversed_once`, `fin.outcome.charge.refunded_once` | `payment.amount`, `account` (A1641) |
+| `fin.outcome.hold.present_once` | `payment.amount`, `account`, `payment.time` (A1641) |
 
-The kinds the inventory marks [REC] (`case.team`, `case.clock`) are not in the pack, and there is no recipient kind (A711, A676: no name leaves the candidates read). A `case.ref` fact exists only with an ACHIEVED verdict, so a `case_*` explanation exists only for a verified case. There is no slot-free sentence beside a slotted one: a missing fact blocks the explanation (a degraded answer would be a change to the loader). The text outside the slots states no digit and no name; the filled text passes the forbidden list and the digit guard (`packs/tests/test_templates_en_ng.py`, `explanation/realpack_slots_test.go`). The sentences are not yet reviewed by a native speaker (REQ-EXP-002 dependency, EXP-04).
+The kinds the inventory marks [REC] (`case.team`, `case.clock`) are not in the pack, and there is no recipient kind (A711, A676: no name leaves the candidates read). The three governed-correction outcomes (reversal, refund, hold) name the transaction they report with the amount and the account (and the time for the hold) from the facts, never from text (A1641, option 1: slots in the template; nothing in the recorder, the judge or the scorer changes). If the facts source cannot supply a slot's fact, the explanation is blocked, never rendered with a null. A `case.ref` fact exists only with an ACHIEVED verdict, so a `case_*` explanation exists only for a verified case. There is no slot-free sentence beside a slotted one: a missing fact blocks the explanation (a degraded answer would be a change to the loader). The text outside the slots states no digit and no name; the filled text passes the forbidden list and the digit guard (`packs/tests/test_templates_en_ng.py`, `explanation/realpack_slots_test.go`). The sentences are not yet reviewed by a native speaker (REQ-EXP-002 dependency, EXP-04).
 
 ### SLOT questions (ruling A757, interim; AMB-04)
 
@@ -51,7 +53,7 @@ A key with no slash is the question a slot asks the customer when its value is m
 - The en-NG sentences are drafts for review.
 
 ## Blockers and constraints
-- Packs are data (SoT 51). Protected path: `/packs/` in [`.github/CODEOWNERS`](../../../.github/CODEOWNERS). Template files are not pinned in the manifest (no consumer pin yet).
+- Packs are data (SoT 51). Protected path: `/packs/` in [`.github/CODEOWNERS`](../../../.github/CODEOWNERS). The manifest (`../manifest.v3.json`) pins `en-NG.json` and `en-NG.forbidden.json` by sha256: a text edit changes the pin in the same change.
 - Native-speaker review (REQ-EXP-002 dependency, OQ-12, GOV-10). An INFERRED fact never fills a slot; no recipient name leaves the candidates read (A711, A676).
 
 ## What it needs
