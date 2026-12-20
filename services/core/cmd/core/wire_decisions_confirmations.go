@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -27,6 +28,7 @@ var errConfirmPolicy = errors.New("cmd/core: the confirmation policy needs the v
 // packConfirmationPolicy is trustport.ConfirmationPolicy over the pack's CONFIRM rules.
 type packConfirmationPolicy struct {
 	requirements map[string]string
+	stepUp       map[string][]string // the actor kinds each capability's CONFIRM rule requires STEP_UP of (A1557); the real pack names none
 	ttl          time.Duration
 }
 
@@ -41,7 +43,11 @@ func newPackConfirmationPolicy(p *trustpack.Pack, ceiling time.Duration) (packCo
 	if err != nil {
 		return packConfirmationPolicy{}, err
 	}
-	return packConfirmationPolicy{requirements: reqs, ttl: ceiling}, nil
+	stepUp, err := p.StepUpActorKinds()
+	if err != nil {
+		return packConfirmationPolicy{}, err
+	}
+	return packConfirmationPolicy{requirements: reqs, stepUp: stepUp, ttl: ceiling}, nil
 }
 
 // Terms is the requirement of the capability the stored intent asks for (A370). A capability with no CONFIRM rule, and an intent that asks for none, are not asked for a confirmation.
@@ -53,7 +59,7 @@ func (c packConfirmationPolicy) Terms(ctx context.Context, a intake.AdmittedInte
 	if !ok || a.RequestedCapability == "" {
 		return trustport.ConfirmationTerms{}, nil
 	}
-	return trustport.ConfirmationTerms{Required: true, Requirement: req, ExpiresIn: c.ttl}, nil
+	return trustport.ConfirmationTerms{Required: true, Requirement: req, ExpiresIn: c.ttl, StepUpKinds: slices.Clone(c.stepUp[a.RequestedCapability])}, nil
 }
 
 // latestReader is the one read of a tenant's confirmation store that the adapter uses.
