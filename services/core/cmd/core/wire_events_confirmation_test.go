@@ -133,3 +133,34 @@ func TestAnotherInvestigationsConfirmationIsNotThisCallersCard(t *testing.T) {
 		t.Errorf("%d cards; want only this conversation's one", n)
 	}
 }
+
+// A1616 (gw1-run-59, BEN-AUTH-0953: the events route logged `events stream failed class=text` and ended the stream): the Record writes its instants in a fixed millisecond layout (`.000Z`), and the
+// route accepts an instant only in its canonical form (trailing zeros trimmed), so about one instant in ten of every card and progress event was refused. The feed gives the instants in the form the
+// route accepts; the instant is the same moment.
+func TestTheFeedGivesTheInstantsInTheFormTheRouteAccepts(t *testing.T) {
+	rows := confirmRows()
+	rows[3].Body = `{"at":"2026-11-12T09:00:02.120Z"}`
+	rows[1].Body = `{"at":"2026-11-12T09:00:01.000Z"}`
+	req := *rows[4].Payload
+	req = strings.Replace(req, `"expires_at":"2026-11-12T09:15:02Z"`, `"expires_at":"2026-11-12T09:15:02.500Z"`, 1)
+	rows[4].Payload = &req
+	rows[4].Body = `{"at":"2026-11-12T09:00:02.110Z"}`
+	f := newFeed(t, map[string][]chain.Row{evTen: rows}, 10, nil)
+	f.labels = evLabels()
+	b, err := f.Since(evCtx(t), princ(evTen, evOwner), evInv, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards := cardsOf(b)
+	if len(cards) != 1 {
+		t.Fatalf("%d confirmation events; want one", len(cards))
+	}
+	if string(cards[0].Confirmation.At) != "2026-11-12T09:00:02.11Z" || string(cards[0].Confirmation.Card.ExpiresAt) != "2026-11-12T09:15:02.5Z" {
+		t.Errorf("card instants %v and %v; want the canonical forms of the Record's instants", cards[0].Confirmation.At, cards[0].Confirmation.Card.ExpiresAt)
+	}
+	for _, e := range b.Events {
+		if e.Progress != nil && strings.HasSuffix(string(e.Progress.At), "0Z") && strings.Contains(string(e.Progress.At), ".") {
+			t.Errorf("progress instant %v has a trailing zero; the route refuses it", e.Progress.At)
+		}
+	}
+}

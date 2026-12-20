@@ -320,7 +320,7 @@ func readChange(r chain.Row) (stateChange, error) {
 	if r.Payload == nil || json.Unmarshal([]byte(r.Body), &body) != nil || json.Unmarshal([]byte(*r.Payload), &payload) != nil || !utcInstant.MatchString(body.At) || payload.To == "" {
 		return stateChange{}, errors.New("cmd/core: a recorded state change cannot be read")
 	}
-	return stateChange{at: body.At, to: orchestrator.State(payload.To)}, nil
+	return stateChange{at: canonicalInstant(body.At), to: orchestrator.State(payload.To)}, nil
 }
 
 // feedStep is one thing the Record tells of an investigation, in chain order: a state change or a requested confirmation's card.
@@ -373,7 +373,17 @@ func (f *recordFeed) confirmationCard(r chain.Row, reasons []string) (*contracts
 		return nil, false
 	}
 	mask := redaction.New().MaskIdentifiers // the route sends only text the masker leaves unchanged (A154): the request's own policy version is a hash, so it is shown as the masker shows it
-	return &contracts.SseEventV1Confirmation{Event: "confirmation", SchemaVersion: events.SchemaVersion, At: contracts.CommonV1Timestamp(body.At), Card: contracts.OverlayCardV1ConfirmationCard{
+	return &contracts.SseEventV1Confirmation{Event: "confirmation", SchemaVersion: events.SchemaVersion, At: contracts.CommonV1Timestamp(canonicalInstant(body.At)), Card: contracts.OverlayCardV1ConfirmationCard{
 		CardType: "CONFIRMATION", SchemaVersion: events.SchemaVersion, ConfirmationRequestId: contracts.CommonV1ConfirmationRequestId(p.ID), Action: mask(action), Target: mask(p.Target),
-		EvidenceSummary: mask(summary), PolicyVersion: mask(p.Policy), ExpiresAt: contracts.CommonV1Timestamp(p.Expires)}}, true
+		EvidenceSummary: mask(summary), PolicyVersion: mask(p.Policy), ExpiresAt: contracts.CommonV1Timestamp(canonicalInstant(p.Expires))}}, true
+}
+
+// canonicalInstant gives an instant the Record wrote (a fixed millisecond layout, `.000Z`) in the one form the events route accepts, RFC 3339 with the trailing zeros of the fraction trimmed (A1616). It is the same moment;
+// an instant that does not parse is returned as it is and the route refuses it, never guesses.
+func canonicalInstant(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return t.UTC().Format(time.RFC3339Nano)
 }
