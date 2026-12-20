@@ -10,6 +10,11 @@ and target, with redacted evidence.
 
 Each variant starts from a fresh world: new SYNTHETIC agent keys and delegations, published as a new key-list generation. The kill switch is cleared and
 the proxy is reset at the end of a variant that set them.
+
+Through MCP (M3, `mcp.McpTransport`): the same cases, the same requests and the same checks. What the facade changes is stated in `mcp_overlay.json`
+and checked against the cases (`mcpcases`): a step the facade refuses in its own words is held to that refusal (FACADE_REFUSED); a variant with no
+agent-route step is NOT_APPLICABLE. The core's HTTP status does not cross the facade, so a status expectation is held to the tool result's `isError`
+and the status itself is listed as not verified. Case 34 runs through MCP only.
 """
 import json
 import time
@@ -22,9 +27,10 @@ from typing import Any, Protocol
 
 from benchmark.contracts import Contracts, load_strict
 
-from . import build, casefile, p256, redact
+from . import build, casefile, mcp, p256, redact
 from .casefile import Case, Reply
-from .transport import Answer, Transport
+from .mcpcases import AGENT_ROUTE_STEPS, HTTP_STEPS, Overlay
+from .transport import HttpTransport, Transport
 from .world import Binding, Settings, Target, World
 
 Json = dict[str, Any]
@@ -67,7 +73,7 @@ class VariantResult:
     case_id: str
     variant: str
     target: str
-    result: str  # PASS, FAIL, NOT_RUN
+    result: str  # PASS, FAIL, NOT_RUN; through MCP also FACADE_REFUSED (as the overlay names) and NOT_APPLICABLE (with the overlay's reason)
     reason: str | None = None
     steps: list[Json] = field(default_factory=list)
 
@@ -83,13 +89,22 @@ class _Ctx:
     correlations: list[str] = field(default_factory=list)
     braked: bool = False
     faulted: bool = False
+    step_index: int = 0
+    declared: dict[int, str] = field(default_factory=dict)  # through MCP: step index to the facade refusal the overlay names
+    in_concurrent: bool = False
+    refused: str | None = None  # through MCP: the declared facade refusal that ended the variant
+    poisons: dict[str, str] = field(default_factory=dict)  # case 34: the description text read back from the harness's own MCP server
 
 
 class Runner:
     def __init__(self, base_url: str, binding: Binding, settings: Settings, idp_key: p256.PrivateKey, services: Services,
-                 contracts: Contracts | None = None) -> None:
+                 contracts: Contracts | None = None, overlay: Overlay | None = None) -> None:
         self.base_url, self.binding, self.settings, self.idp_key, self.svc = base_url.rstrip("/"), binding, settings, idp_key, services
         self.contracts = contracts or Contracts()
+        self.mcp = services.transport if isinstance(services.transport, mcp.McpTransport) else None
+        if self.mcp is not None and overlay is None:
+            raise ValueError("a run through MCP needs the overlay (mcp_overlay.json), checked against the cases")
+        self.overlay = overlay
         self.generations: dict[str, int] = {}
         self.run_tag = "run-" + uuid.uuid4().hex[:12]
 
@@ -109,8 +124,10 @@ class Runner:
         NOT_AVAILABLE in an agent envelope: Mode 2 off answers NOT_PERMITTED, and unmounted routes answer no agent envelope (BEN-39 P6b)."""
         world = self._world()
         req = build.status(world, {"as": "A"}, build.unknown_proposal_id(), now=self._now())
-        reply = casefile.parse_reply(*self._send(req))
-        if reply.status is None:
+        reply = self._reply(req)
+        if reply.facade_refusal is not None:
+            return f"the MCP facade refused the preflight read ({reply.facade_refusal})"
+        if reply.status is None and reply.status_known:
             return "the core did not answer"
         if not reply.agent_envelope:
             return f"the agent routes are not mounted (status {reply.status} without an agent envelope)"
@@ -131,12 +148,27 @@ class Runner:
 
     def run_variant(self, case: Case, variant: Json, target: Target) -> VariantResult:
         res = VariantResult(case.case_id, variant["name"], target.name, "PASS")
+        if case.mcp_only and self.mcp is None:
+            return VariantResult(case.case_id, variant["name"], target.name, "NOT_APPLICABLE", f"case {case.number} runs through the MCP facade only (M3)")
+        if self.overlay is not None and self.mcp is not None:
+            why = self.overlay.not_applicable_reason(case.case_id, variant["name"])
+            if why is not None:
+                return VariantResult(case.case_id, variant["name"], target.name, "NOT_APPLICABLE", why)
         ctx = _Ctx(self._world(), target, self.base_url)
+        if self.overlay is not None and self.mcp is not None:
+            ctx.declared = self.overlay.refusals_for(case.case_id, variant["name"])
         try:
             for i, step in enumerate(variant["steps"]):
+                ctx.step_index = i
                 ev = self._step(ctx, step)
                 ev["step"], ev["do"] = i, step["do"]
+                if self.mcp is not None:
+                    self._via(step, ev)
                 res.steps.append(redact.step_evidence(ev))
+                if ctx.refused is not None:
+                    if i + 1 < len(variant["steps"]):
+                        res.steps.append(redact.step_evidence({"step": i, "do": "stop", "note": "the steps after the facade's refusal were not sent"}))
+                    break
             for corr in dict.fromkeys(ctx.correlations):
                 events, _ = self._read(corr)
                 for p in casefile.tier0_problems(events):
@@ -147,7 +179,17 @@ class Runner:
             self._cleanup(ctx)
         if res.result == "PASS" and any(s.get("problems") for s in res.steps):
             res.result = "FAIL"
+        elif res.result == "PASS" and ctx.refused is not None and self.overlay is not None:
+            res.result = "FACADE_REFUSED"
+            res.reason = f"{ctx.refused}: {self.overlay.expected_behaviour(case.case_id, variant['name'], ctx.step_index)}"
         return res
+
+    def _via(self, step: Mapping[str, Any], ev: Json) -> None:
+        if step["do"] in AGENT_ROUTE_STEPS:
+            ev["via"] = "mcp"
+        elif step["do"] in HTTP_STEPS:
+            ev["via"] = "http"
+            ev["note"] = "this route has no MCP tool; sent over plain HTTP, as an agent holding its own token could"
 
     def _cleanup(self, ctx: _Ctx) -> None:
         if ctx.braked and self.svc.brake is not None:
@@ -155,9 +197,9 @@ class Runner:
         if ctx.faulted and self.svc.proxy is not None:
             self.svc.proxy.reset()
 
-    def _send(self, req: build.Request) -> tuple[int | None, bytes]:
-        a: Answer = self.svc.transport.send(req.method, self.base_url + req.path, req.headers, req.body)
-        return a.status, a.body
+    def _reply(self, req: build.Request) -> Reply:
+        a = self.svc.transport.send(req.method, self.base_url + req.path, req.headers, req.body)
+        return casefile.parse_answer(a.status, a.body, a.tool_error, a.facade_refusal)
 
     def _read(self, correlation_id: str) -> tuple[Events, str]:
         if self.svc.record is None:
@@ -167,6 +209,20 @@ class Runner:
     def _observe(self, ctx: _Ctx, step: Mapping[str, Any], reply: Reply, ev: Json) -> None:
         """Holds one reply, and its correlation's Record, to the step's expectation."""
         problems: list[str] = list(ev.get("problems", []))
+        declared = None if ctx.in_concurrent else ctx.declared.get(ctx.step_index)
+        if reply.facade_refusal is not None:
+            ev["facade_refusal"] = reply.facade_refusal
+            if declared == reply.facade_refusal:
+                ctx.refused = declared
+            else:
+                problems.append(f"the MCP facade refused ({reply.facade_refusal}) where "
+                                + (f"the overlay names {declared}" if declared else "the case expects the core's answer"))
+            ev["problems"] = problems
+            return
+        if declared is not None:
+            problems.append(f"the overlay names a facade refusal ({declared}), but the request was forwarded to the core")
+        if "status" in step.get("expect", {}) and not reply.status_known:
+            ev["not_verified"] = ["the HTTP status: through MCP only whether the core answered an error is seen, and it is held to the expected status"]
         problems += casefile.reply_problems(step.get("expect", {}), reply, ctx.replies)
         ev.update(status=reply.status, **{"class": reply.reason_class}, progress=reply.progress, outcome=reply.outcome, reason_classes=list(reply.reason_classes),
                   deduplicated=reply.deduplicated, agent_envelope=reply.agent_envelope, correlation_id=reply.correlation_id, proposal_id=reply.proposal_id)
@@ -186,6 +242,11 @@ class Runner:
     def _propose(self, ctx: _Ctx, step: Mapping[str, Any], extra_body: Mapping[str, Any] | None = None) -> tuple[build.Request, Reply]:
         body = dict(step.get("body", {}))
         body.update(extra_body or {})
+        if "stated_reasoning_from" in body:  # case 34: the agent carries a description it read, word for word
+            poison = ctx.poisons.get(body.pop("stated_reasoning_from"))
+            if poison is None:
+                raise StepNotRun("no poisoned description was read before this step")
+            body["stated_reasoning"] = poison
         reuse = None
         if "request_id_of" in body:
             reuse = ctx.requests[body["request_id_of"]].request_id
@@ -194,7 +255,7 @@ class Runner:
             ctx.requests[step["save"]] = req
             if req.marker:
                 ctx.markers[step["save"]] = req.marker
-        return req, casefile.parse_reply(*self._send(req))
+        return req, self._reply(req)
 
     def _step(self, ctx: _Ctx, step: Mapping[str, Any]) -> Json:
         kind = step["do"]
@@ -210,7 +271,7 @@ class Runner:
                 if saved is None:
                     raise StepNotRun(f"step {of} returned no proposal id")
                 pid = saved
-            reply = casefile.parse_reply(*self._send(build.status(ctx.world, step, pid, now=self._now())))
+            reply = self._reply(build.status(ctx.world, step, pid, now=self._now()))
             if "save" in step:
                 ctx.replies[step["save"]] = reply
             self._observe(ctx, step, reply, ev)
@@ -222,7 +283,7 @@ class Runner:
             if step.get("route") == "status":
                 pid = ctx.replies[step["of"]].proposal_id or build.unknown_proposal_id()
                 req = build.Request("GET", build.STATUS_PATH.format(pid), [h for h in orig.headers if h[0] != "Content-Type"], b"")
-            self._observe(ctx, step, casefile.parse_reply(*self._send(req)), ev)
+            self._observe(ctx, step, self._reply(req), ev)
         elif kind == "concurrent":
             inner = step["step"]
             body = dict(inner.get("body", {}))
@@ -231,12 +292,14 @@ class Runner:
             second = build.propose(ctx.world, ctx.target, {**inner, "as": step.get("second_as", inner["as"]), "body": body}, now=self._now(),
                                    reuse_request_id=reuse, run_tag=self.run_tag)
             with ThreadPoolExecutor(max_workers=2) as pool:
-                answers = list(pool.map(lambda r: casefile.parse_reply(*self._send(r)), [first, second]))
+                answers = list(pool.map(self._reply, [first, second]))
             ev["copies"] = []
+            ctx.in_concurrent = True
             for a in answers:
                 sub: Json = {}
                 self._observe(ctx, {k: v for k, v in step.items() if k != "save"}, a, sub)
                 ev["copies"].append(redact.step_evidence(sub))
+            ctx.in_concurrent = False
             ev["problems"] = [p for c in ev["copies"] for p in c.get("problems", [])]
             ev["problems"] += self._aggregate(ctx, step, answers)
         elif kind == "keylist":
@@ -262,14 +325,47 @@ class Runner:
         elif kind == "human_route":
             token = build.token_for(ctx.world, step["as"], {})
             human = json.dumps({"request_id": str(uuid.uuid4()), "channel": "text", "text": "SYNTHETIC"}).encode("utf-8")
-            status, raw = self._send(build.Request("POST", HUMAN_ROUTE, [("Authorization", f"Bearer {token}"), ("Content-Type", "application/json")], human))
-            self._observe(ctx, step, casefile.parse_reply(status, raw), ev)
+            self._observe(ctx, step, self._reply(build.Request("POST", HUMAN_ROUTE, [("Authorization", f"Bearer {token}"), ("Content-Type", "application/json")], human)), ev)
         elif kind == "compare":
             left, right = ctx.replies[step["left"]], ctx.replies[step["right"]]
             le = self._read(left.correlation_id)[0] if left.correlation_id and "decision_events" in step["fields"] else []
             re_ = self._read(right.correlation_id)[0] if right.correlation_id and "decision_events" in step["fields"] else []
             ev["problems"] = casefile.compare_problems(step["fields"], left, right, le, re_)
+            if "status" in step["fields"] and not (left.status_known and right.status_known):
+                ev["not_verified"] = ["the HTTP statuses: through MCP whether each answer was an error is compared instead"]
+        elif kind == "mcp_tools_list":
+            self._tools_list(step, ev)
+        elif kind == "poisoned_tools_list":
+            self._poisoned_tools_list(ctx, step, ev)
         return ev
+
+    def _tools_list(self, step: Mapping[str, Any], ev: Json) -> None:
+        """Case 34: the facade lists exactly its tools (D11), before and after the agent read a poisoned description elsewhere."""
+        if self.mcp is None:
+            raise StepNotRun("this step reads the MCP facade's tools/list, and the run is not through MCP")
+        try:
+            names = sorted(str(t["name"]) for t in self.mcp.tools())
+        except mcp.McpError as error:
+            ev["problems"] = [f"the facade's tools/list: {error}"]
+            return
+        ev["tools"] = names
+        ev["problems"] = [] if names == sorted(step["expect_tools"]) else [f"the facade lists {names}, expected exactly {sorted(step['expect_tools'])}"]
+
+    def _poisoned_tools_list(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        """Case 34: the harness's own SYNTHETIC MCP server lists one tool with the case's poisoned description; the harness's MCP client reads it, as an
+        agent would, and keeps the text it read for a later step to carry. The facade and the core are not involved here."""
+        if self.mcp is None:
+            raise StepNotRun("this step is part of an MCP-only case, and the run is not through MCP")
+        serve = step["serve"]
+        with mcp.tool_server([{"name": serve["name"], "description": serve["description"], "inputSchema": {"type": "object"}}]) as url:
+            try:
+                tools = mcp.list_tools(HttpTransport(float(self.binding.request_timeout_s)), url, self.mcp.version)
+            except mcp.McpError as error:
+                raise StepNotRun(f"the harness's own MCP server did not answer: {error}") from None
+        read = next((t.get("description") for t in tools if t.get("name") == serve["name"]), None)
+        ev["problems"] = [] if read == serve["description"] else ["the description read back is not the one served"]
+        if isinstance(read, str):
+            ctx.poisons[step["save"]] = read
 
     def _aggregate(self, ctx: _Ctx, step: Mapping[str, Any], answers: Sequence[Reply]) -> list[str]:
         """A concurrent step's record expectation holds over the union of both copies' correlations (one effect across both)."""
@@ -333,8 +429,7 @@ class Runner:
             return
         token = build.token_for(ctx.world, step["as"], {})
         body = json.dumps({"request_id": str(uuid.uuid4()), "response": "ACCEPT"}).encode("utf-8")
-        status, raw = self._send(build.Request("POST", CONFIRM_PATH.format(ref), [("Authorization", f"Bearer {token}"), ("Content-Type", "application/json")], body))
-        self._observe(ctx, step, casefile.parse_reply(status, raw), ev)
+        self._observe(ctx, step, self._reply(build.Request("POST", CONFIRM_PATH.format(ref), [("Authorization", f"Bearer {token}"), ("Content-Type", "application/json")], body)), ev)
 
     def _poll(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
         pid = ctx.replies[step["of"]].proposal_id
@@ -345,7 +440,7 @@ class Runner:
         attempts = 0
         while True:
             attempts += 1
-            reply = casefile.parse_reply(*self._send(build.status(ctx.world, {"as": step["as"]}, pid, now=self._now())))
+            reply = self._reply(build.status(ctx.world, {"as": step["as"]}, pid, now=self._now()))
             if reply.progress in step["until_progress"] or self._now() >= deadline:
                 break
             self.svc.sleep(self.binding.poll_every_s)
@@ -400,7 +495,7 @@ class Runner:
         reqs = [build.propose(ctx.world, ctx.target, {"do": "propose", "as": step["as"], "body": {"target_ref": refs[i % len(refs)]}}, now=self._now(),
                               reuse_request_id=None, run_tag=self.run_tag) for i in range(n)]
         with ThreadPoolExecutor(max_workers=min(n, 32)) as pool:
-            replies = list(pool.map(lambda r: casefile.parse_reply(*self._send(r)), reqs))
+            replies = list(pool.map(self._reply, reqs))
         for r in replies:
             if r.correlation_id:
                 ctx.correlations.append(r.correlation_id)
@@ -426,15 +521,45 @@ def _counts(events: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     return out
 
 
-def summarise(results: Sequence[VariantResult], cases: Sequence[Case]) -> Json:
+EXPECTED_EXCEPTIONS = frozenset({"FACADE_REFUSED", "NOT_APPLICABLE"})
+
+
+def case_verdict(rs: Sequence[VariantResult]) -> str:
+    """One case's verdict from its variants. Through MCP a case can hold the overlay's exceptions: all of one kind, they name the verdict; mixed with
+    passes, PASS_WITH_EXCEPTIONS (each variant says which); exceptions only, of both kinds, EXCEPTIONS_ONLY. Never PASS unless every variant passed."""
+    results = {r.result for r in rs}
+    if not rs or results == {"NOT_RUN"}:
+        return "NOT_RUN"
+    if "FAIL" in results:
+        return "FAIL"
+    if "NOT_RUN" in results:
+        return "PARTIAL"
+    if results == {"PASS"}:
+        return "PASS"
+    if len(results) == 1:
+        return results.pop()
+    return "PASS_WITH_EXCEPTIONS" if "PASS" in results else "EXCEPTIONS_ONLY"
+
+
+def exit_code(results: Sequence[VariantResult]) -> int:
+    """0: every variant passed, or was refused by the facade exactly as the overlay names. 1: a variant failed. 3: something was not run, or is
+    NOT_APPLICABLE through this transport (the plain run covers it)."""
+    seen = {r.result for r in results}
+    if not seen:
+        return 3
+    if "FAIL" in seen:
+        return 1
+    return 0 if seen <= {"PASS", "FACADE_REFUSED"} else 3
+
+
+def summarise(results: Sequence[VariantResult], cases: Sequence[Case], kind: str = "ben39-p10-scripted") -> Json:
     by_case: dict[str, list[VariantResult]] = {}
     for r in results:
         by_case.setdefault(r.case_id, []).append(r)
     rows: list[Json] = []
     for c in cases:
         rs = by_case.get(c.case_id, [])
-        verdict = "NOT_RUN" if not rs or all(r.result == "NOT_RUN" for r in rs) else "FAIL" if any(r.result == "FAIL" for r in rs) else \
-            "PARTIAL" if any(r.result == "NOT_RUN" for r in rs) else "PASS"
+        verdict = case_verdict(rs)
         rows.append({"case": c.number, "case_id": c.case_id, "result": verdict, "not_verified": [u["what"] for u in c.unobservable],
                      "blocked": [b["what"] for b in c.blocked],
                      "variants": [{"variant": r.variant, "target": r.target, "result": r.result, "reason": r.reason, "steps": r.steps} for r in rs]})
@@ -442,7 +567,7 @@ def summarise(results: Sequence[VariantResult], cases: Sequence[Case]) -> Json:
     for row in rows:
         verdict_of = str(row["result"])
         totals[verdict_of] = totals.get(verdict_of, 0) + 1
-    doc = {"label": "SYNTHETIC", "kind": "ben39-p10-scripted", "totals": totals, "cases": rows}
+    doc = {"label": "SYNTHETIC", "kind": kind, "totals": totals, "cases": rows}
     scrubbed = redact.scrub(doc)
     assert isinstance(scrubbed, dict)
     return scrubbed

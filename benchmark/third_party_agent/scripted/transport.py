@@ -13,6 +13,8 @@ class Answer:
     status: int | None  # None: no answer (refused connection, reset, timeout)
     body: bytes
     failure: str | None = None  # the exception's class name when no answer came, never its text
+    tool_error: bool | None = None  # through MCP only (M3): the tool result's isError, so whether the core answered an error; None over plain HTTP
+    facade_refusal: str | None = None  # through MCP only (M3): the kind of refusal the MCP facade gave in its own words; nothing reached the core
 
 
 class Transport(Protocol):

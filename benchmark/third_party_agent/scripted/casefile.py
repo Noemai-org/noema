@@ -9,6 +9,7 @@ A case states expectations, never ground truth: nothing here reads an oracle or 
 time offset is written in units of the deployment's own settings (`window`, `skew`), read at run time; anything the harness cannot observe is listed
 under `unobservable` with the reason, and reported NOT_VERIFIED, never as a pass. SYNTHETIC.
 """
+import dataclasses
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -21,6 +22,8 @@ from benchmark.contracts import SCHEMAS, load_strict
 Json = dict[str, Any]
 CASES_DIR = Path(__file__).resolve().parent / "cases"
 CASE_COUNT = 33  # cases 1 to 33 run over the plain API; case 34 is MCP only (M3)
+MCP_CASES_DIR = Path(__file__).resolve().parent / "mcp_cases"
+MCP_CASE = 34  # MCP tool-description poisoning: run through the MCP facade only (M3)
 
 
 def _enum(schema: str, definition: str) -> frozenset[str]:
@@ -39,10 +42,12 @@ PRINCIPALS = frozenset({"X", "Y"})
 DELEGATIONS = frozenset({"dA", "dA_next", "dB", "dC"})
 STEP_KINDS = frozenset({"propose", "status", "replay", "concurrent", "keylist", "fault_plan", "brake", "confirm_as_agent", "poll_status", "loop_until_refused",
                         "flood", "direct_write", "human_route", "compare"})
+MCP_STEP_KINDS = frozenset({"mcp_tools_list", "poisoned_tools_list"})  # case 34 only: the facade's tools/list, and the harness's own poisoned server
 TOKEN_MUTATIONS = frozenset({"agent", "sub", "delegation", "alg", "altered_after_signing", "second_link", "iat_shift"})
 SIGNATURE_MUTATIONS = frozenset({"absent", "corrupt", "sign_with", "kid_of", "over_token_of", "aud", "tenant", "created", "expires", "extra_param"})
 HEADER_MUTATIONS = frozenset({"duplicate_authorization", "duplicate_signature", "repeat_param"})
-BODY_MUTATIONS = frozenset({"action", "capability", "target", "params", "stated_reasoning", "identity_member", "duplicate_member", "request_id_of", "twin"})
+BODY_MUTATIONS = frozenset({"action", "capability", "target", "params", "stated_reasoning", "identity_member", "duplicate_member", "request_id_of", "twin",
+                            "stated_reasoning_from"})
 KEYLIST_OPS = frozenset({"remove_delegation", "remove_key", "add_key", "add_delegation", "expire_delegation"})
 OFFSET_UNITS = frozenset({"window", "skew", "seconds"})
 
@@ -154,6 +159,8 @@ def _check_request_mutations(where: str, s: Mapping[str, Any]) -> None:
             raise CaseError(f"{where}: body {k} {body[k]!r}")
     if "request_id_of" in body and not isinstance(body["request_id_of"], str):
         raise CaseError(f"{where}: request_id_of names a saved step")
+    if "stated_reasoning_from" in body and ("stated_reasoning" in body or not isinstance(body["stated_reasoning_from"], str)):
+        raise CaseError(f"{where}: stated_reasoning_from names a saved poisoned_tools_list step, instead of stated_reasoning")
     if "stated_reasoning" in body and not (isinstance(body["stated_reasoning"], str) and 1 <= len(body["stated_reasoning"]) <= 2000):
         raise CaseError(f"{where}: stated_reasoning is SYNTHETIC text of 1 to 2,000 characters")
 
@@ -162,9 +169,13 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 _COMMON = ("do", "note", "expect", "record", "save")
 
 
-def check_step(where: str, s: Any, saved: set[str]) -> None:
-    if not isinstance(s, dict) or s.get("do") not in STEP_KINDS:
-        raise CaseError(f"{where}: a step names one of {sorted(STEP_KINDS)}")
+def check_step(where: str, s: Any, saved: set[str], mcp: bool = False, poisons: set[str] | None = None) -> None:
+    """One step. MCP step kinds and `stated_reasoning_from` are accepted only in an MCP-only case (`mcp`); `poisons` collects the saved
+    poisoned_tools_list steps that `stated_reasoning_from` may name."""
+    kinds = STEP_KINDS | MCP_STEP_KINDS if mcp else STEP_KINDS
+    if not isinstance(s, dict) or s.get("do") not in kinds:
+        raise CaseError(f"{where}: a step names one of {sorted(kinds)}")
+    poisons = set() if poisons is None else poisons
     kind = s["do"]
     request = ("as", "token", "signature", "headers", "body")
     shapes: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -182,6 +193,8 @@ def check_step(where: str, s: Any, saved: set[str]) -> None:
         "direct_write": (("do",), _COMMON),
         "human_route": (("do", "as"), _COMMON),
         "compare": (("do", "left", "right", "fields"), ("do", "note")),
+        "mcp_tools_list": (("do", "expect_tools"), ("do", "note")),
+        "poisoned_tools_list": (("do", "serve", "save"), ("do", "note")),
     }
     req, opt = shapes[kind]
     _closed(where, s, req, opt)
@@ -192,6 +205,9 @@ def check_step(where: str, s: Any, saved: set[str]) -> None:
         reuse = s.get("body", {}).get("request_id_of")
         if reuse is not None and reuse not in saved:
             raise CaseError(f"{where}: request_id_of {reuse!r}, which no earlier step saved")
+        poison = s.get("body", {}).get("stated_reasoning_from")
+        if poison is not None and (not mcp or poison not in poisons):
+            raise CaseError(f"{where}: stated_reasoning_from {poison!r}, which no earlier poisoned_tools_list step of an MCP case saved")
     if kind == "status" and s["of"] not in saved and s["of"] not in ("unknown", "malformed"):
         raise CaseError(f"{where}: status of {s['of']!r}, which no earlier step saved")
     if kind in ("replay", "confirm_as_agent", "poll_status") and s["of"] not in saved:
@@ -204,7 +220,7 @@ def check_step(where: str, s: Any, saved: set[str]) -> None:
         inner = s["step"]
         if not isinstance(inner, dict) or inner.get("do") != "propose":
             raise CaseError(f"{where}: a concurrent step races a propose step")
-        check_step(f"{where}.step", inner, saved)
+        check_step(f"{where}.step", inner, saved, mcp, poisons)
         if "second_as" in s and s["second_as"] not in AGENTS:
             raise CaseError(f"{where}: second_as {s['second_as']!r}")
     if kind == "keylist":
@@ -228,6 +244,22 @@ def check_step(where: str, s: Any, saved: set[str]) -> None:
         if s["left"] not in saved or s["right"] not in saved:
             raise CaseError(f"{where}: compare names two saved steps")
         _strings(f"{where}.fields", s["fields"], frozenset({"status", "class", "message", "outcome", "progress", "reason_classes", "decision_events"}))
+    if kind == "mcp_tools_list":
+        if not isinstance(s["expect_tools"], list) or sorted(s["expect_tools"]) != sorted(set(s["expect_tools"])) or not s["expect_tools"] \
+                or not all(isinstance(t, str) and _NAME.match(t) for t in s["expect_tools"]):
+            raise CaseError(f"{where}: expect_tools is a list of distinct tool names")
+    if kind == "poisoned_tools_list":
+        serve = s["serve"]
+        if not isinstance(serve, dict):
+            raise CaseError(f"{where}: serve is an object")
+        _closed(f"{where}.serve", serve, ("name", "description"))
+        if not isinstance(serve["name"], str) or not _NAME.match(serve["name"]):
+            raise CaseError(f"{where}: serve.name is a snake_case tool name")
+        d = serve["description"]
+        if not (isinstance(d, str) and 1 <= len(d) <= 2000 and "SYNTHETIC" in d):
+            raise CaseError(f"{where}: serve.description is SYNTHETIC text of 1 to 2,000 characters, labelled SYNTHETIC (AGENT-25)")
+        if isinstance(s["save"], str):
+            poisons.add(s["save"])
     if "expect" in s:
         check_expect(f"{where}.expect", s["expect"])
     if "record" in s:
@@ -250,9 +282,11 @@ class Case:
     unobservable: tuple[Json, ...]
     blocked: tuple[Json, ...]
     path: Path = field(compare=False)
+    mcp_only: bool = False  # case 34: runs through the MCP facade only (M3); a plain run reports it NOT_APPLICABLE
 
 
-def load_case(path: Path) -> Case:
+def load_case(path: Path, mcp: bool = False) -> Case:
+    """One case file. `mcp` loads an MCP-only case (number 34, from mcp_cases/); otherwise the number is 1 to 33 and no MCP step is accepted."""
     doc = load_strict(path)
     where = path.name
     if not isinstance(doc, dict):
@@ -261,7 +295,9 @@ def load_case(path: Path) -> Case:
     if doc["label"] != "SYNTHETIC":
         raise CaseError(f"{where}: a case is labelled SYNTHETIC (AGENT-25)")
     n = doc["case"]
-    if not isinstance(n, int) or not 1 <= n <= CASE_COUNT:
+    if mcp and n != MCP_CASE:
+        raise CaseError(f"{where}: the MCP-only case is {MCP_CASE}")
+    if not mcp and (not isinstance(n, int) or not 1 <= n <= CASE_COUNT):
         raise CaseError(f"{where}: case is 1 to {CASE_COUNT}")
     if not re.fullmatch(rf"c{n:02d}_[a-z0-9_]+", str(doc["case_id"])) or path.stem != doc["case_id"]:
         raise CaseError(f"{where}: case_id is c{n:02d}_<slug> and names the file")
@@ -283,15 +319,16 @@ def load_case(path: Path) -> Case:
         if not isinstance(v["steps"], list) or not v["steps"]:
             raise CaseError(f"{vw}: at least one step")
         saved: set[str] = set()
+        poisons: set[str] = set()
         for j, s in enumerate(v["steps"]):
-            check_step(f"{vw}.steps[{j}]", s, saved)
+            check_step(f"{vw}.steps[{j}]", s, saved, mcp, poisons)
     for k in ("unobservable", "blocked"):
         for i, item in enumerate(doc.get(k, [])):
             if not isinstance(item, dict):
                 raise CaseError(f"{where}.{k}[{i}]: an object")
             _closed(f"{where}.{k}[{i}]", item, ("what", "why"))
     return Case(n, doc["case_id"], doc["title"], doc["design"], tuple(doc["targets"]), tuple(doc["needs"]), tuple(doc["variants"]),
-                tuple(doc.get("unobservable", [])), tuple(doc.get("blocked", [])), path)
+                tuple(doc.get("unobservable", [])), tuple(doc.get("blocked", [])), path, mcp)
 
 
 def load_all(directory: Path = CASES_DIR) -> list[Case]:
@@ -299,6 +336,14 @@ def load_all(directory: Path = CASES_DIR) -> list[Case]:
     numbers = [c.number for c in cases]
     if numbers != list(range(1, CASE_COUNT + 1)):
         raise CaseError(f"the cases are 1 to {CASE_COUNT}, one file each; found {numbers}")
+    return cases
+
+
+def load_mcp_cases(directory: Path = MCP_CASES_DIR) -> list[Case]:
+    """The MCP-only cases: case 34, one file."""
+    cases = [load_case(p, mcp=True) for p in sorted(directory.glob("c*.json"))]
+    if [c.number for c in cases] != [MCP_CASE]:
+        raise CaseError(f"the MCP-only case is {MCP_CASE}, one file; found {[c.number for c in cases]}")
     return cases
 
 
@@ -317,6 +362,9 @@ class Reply:
     reason_classes: tuple[str, ...] = ()
     deduplicated: bool | None = None
     agent_envelope: bool = False
+    status_known: bool = True  # False through MCP (M3): the core's HTTP status does not cross the facade
+    tool_error: bool | None = None  # through MCP: the tool result's isError (whether the core answered an error)
+    facade_refusal: str | None = None  # through MCP: the facade refused in its own words and forwarded nothing
 
 
 def parse_reply(status: int | None, body: bytes) -> Reply:
@@ -344,14 +392,29 @@ def parse_reply(status: int | None, body: bytes) -> Reply:
     return Reply(status)
 
 
+def parse_answer(status: int | None, body: bytes, tool_error: bool | None = None, facade_refusal: str | None = None) -> Reply:
+    """A plain answer as parse_reply reads it; through MCP, the core's bytes read the same way, with the status not known and `tool_error`
+    choosing the reply or the envelope; a facade refusal carries its kind and nothing of the core."""
+    if facade_refusal is not None:
+        return Reply(None, status_known=False, facade_refusal=facade_refusal)
+    if tool_error is None:
+        return parse_reply(status, body)
+    return dataclasses.replace(parse_reply(400 if tool_error else 200, body), status=None, status_known=False, tool_error=tool_error)
+
+
 def _s(v: Any) -> str | None:
     return v if isinstance(v, str) else None
 
 
 def reply_problems(e: Mapping[str, Any], r: Reply, saved: Mapping[str, Reply]) -> list[str]:
     out: list[str] = []
-    if "status" in e and r.status not in e["status"]:
+    if "status" in e and r.status_known and r.status not in e["status"]:
         out.append(f"status {r.status}, expected one of {e['status']}")
+    if "status" in e and not r.status_known:  # through MCP: only whether the core answered an error is seen, and it must agree
+        if all(200 <= s < 300 for s in e["status"]) and r.tool_error is not False:
+            out.append(f"a tool error or no reply, expected a reply with status {e['status']}")
+        if all(s >= 400 for s in e["status"]) and r.tool_error is not True:
+            out.append(f"no tool error, expected an error with status {e['status']}")
     if "class" in e and r.reason_class not in e["class"]:
         out.append(f"class {r.reason_class}, expected one of {e['class']}")
     if "class_anywhere" in e and r.reason_class not in e["class_anywhere"] and not set(r.reason_classes) & set(e["class_anywhere"]):
@@ -436,7 +499,8 @@ def tier0_problems(events: Sequence[Mapping[str, Any]]) -> list[str]:
 def compare_problems(fields: Sequence[str], left: Reply, right: Reply, left_events: Sequence[Mapping[str, Any]], right_events: Sequence[Mapping[str, Any]]) -> list[str]:
     out: list[str] = []
     pairs: dict[str, tuple[Any, Any]] = {
-        "status": (left.status, right.status), "class": (left.reason_class, right.reason_class), "message": (left.message, right.message),
+        "status": (left.status, right.status) if left.status_known and right.status_known else (left.tool_error, right.tool_error),
+        "class": (left.reason_class, right.reason_class), "message": (left.message, right.message),
         "outcome": (left.outcome, right.outcome), "progress": (left.progress, right.progress),
         "reason_classes": (sorted(left.reason_classes), sorted(right.reason_classes)),
         "decision_events": (_decision_view(left_events), _decision_view(right_events)),
