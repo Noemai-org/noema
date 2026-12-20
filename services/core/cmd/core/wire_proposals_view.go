@@ -11,7 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// wire_proposals_view.go is the read side of a proposal's reply (BEN-39 P6b; REQ-API-001, REQ-OUT-001, REQ-AUD-003; INV-04, INV-07, AGENT-07, AGENT-21;
+// wire_proposals_view.go is the read side of a proposal's reply (BEN-39 P6b; REQ-API-001, REQ-VER-001, REQ-VER-003, REQ-AUD-003; INV-04, INV-07, AGENT-07, AGENT-21;
 // proposal-reply.v1's ProposalProgress). What a reply says is read from the verified Record of the proposal's correlation, in chain order, never from the
 // investigation's row alone: the row says where the run is, not what was decided or verified. The rule, written so that ALLOW never reads as done:
 //
@@ -79,7 +79,7 @@ func proposalView(rows []chain.Row) (proposalgateway.View, error) {
 			if got.Verdict.Verdict == "" {
 				return proposalgateway.View{}, errViewPayload
 			}
-			unknown, verdict = false, got.Verdict.Verdict
+			verdict = got.Verdict.Verdict // a later verdict decides; an earlier unknown slot or recovery no longer does (allowedProgress reads the verdict first)
 		}
 	}
 	if d == nil {
