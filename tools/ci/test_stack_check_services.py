@@ -239,6 +239,42 @@ class StackCheckServices(unittest.TestCase):
         self.assertNotIn("/bench-out/suite/oracles", wf)
         self.assertNotIn("nine", wf.lower().replace("ninety", ""), "the suite has ten cases")
 
+class Gw1WorkflowLegsAndResult(unittest.TestCase):
+    """A1635, A1636: the scorer reads governed-write results, the second leg and the replay are the G1 steps with GW1's differences, and the Result step is the pass definition (SYNTHETIC)."""
+
+    wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+
+    def test_every_scorer_call_is_given_governed_writes(self):
+        calls = re.findall(r"python -m benchmark\.scoring \\\n[^\n]*\n[^\n]*", self.wf)
+        self.assertEqual(len(calls), 2, "one for each leg")
+        for call in calls:
+            self.assertIn("--governed-writes", call)
+
+    def test_the_ported_steps_are_there_in_the_g1_order(self):
+        ids = ["run", "evidence", "restart", "recovery", "package", "logs", "access", "count", "legb", "legreplay"]
+        at = [self.wf.index(f"      - id: {i}\n") for i in ids]
+        self.assertEqual(at, sorted(at))
+
+    def test_the_replay_compares_every_case_with_no_exclusion(self):
+        line = [x for x in self.wf.splitlines() if "python -m benchmark.replay" in x]
+        self.assertEqual(len(line), 1)
+        self.assertIn("--suite /bench-out/suite --first /bench-out/run --second /bench-out/run-b --all --out /bench-out/replay", line[0])
+        self.assertNotIn("--exclude-mutated", line[0])
+        self.assertNotIn("--story", line[0])
+
+    def test_leg_b_clears_the_targets_state_and_runs_all_ten_cases_under_its_own_id(self):
+        leg = self.wf[self.wf.index("      - id: legb\n"):self.wf.index("      - id: legreplay\n")]
+        self.assertIn('b_id="${BASE_RUN_ID}-b"', leg)
+        self.assertIn("down --volumes --remove-orphans", leg)
+        self.assertNotIn("--only-file", leg)
+        self.assertIn("--governed-writes --governed-ledger-url", leg)
+        self.assertIn("qualify_gw1", leg, "the reset took the posted qualification with the core database")
+
+    def test_the_result_step_requires_every_part_of_the_pass_definition(self):
+        result = self.wf[self.wf.index("      - name: Result"):self.wf.index("  joblog-scan:")]
+        for needle in ("LEG_REPLAY", "RECORD_ACCESS", "RECORD_ACCESSED", "SCAN", "LEG_B", "correct_terminal_handling", "score-b/scorecard.json", "FILES_MATCH"):
+            self.assertIn(needle, result)
+
 
 if __name__ == "__main__":
     unittest.main()
