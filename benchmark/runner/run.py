@@ -370,7 +370,9 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         conv, *raced = governed_events.start_together(starts)
     else:
         conv, raced = env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale, pack_ref=_case_pack(case)), []
-    env.correlations[case["case_id"]] = conv.correlation_id
+    _keep_correlation(env, case["case_id"], conv.correlation_id)
+    for number, other in enumerate(raced, start=1):
+        env.correlations[f"{case['case_id']}.raced{number}"] = other.correlation_id  # A1448: the core logs a read of it under its own correlation, so the access check must know it as one of the run's
     for document_id in triggers:
         _publish_after_grant(env, case, conv, document_id)
     _settle(env, token, case, conv)
@@ -394,6 +396,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale, pack_ref=governed_events.pack_of(a, _case_pack(case)))
         _settle(env, token, case, follow)
         _settle(env, token, case, follow)
+        env.correlations[f"{case['case_id']}.follow{len(raced) + 1}"] = follow.correlation_id  # A1448: as the raced ones
         raced.append(follow)
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1
@@ -583,6 +586,18 @@ def _keep_record(env: RunEnv, case_id: str) -> None:
     finally:
         if recorder is not None:
             recorder.end(case_id, correlation_id)
+
+
+def _keep_correlation(env: RunEnv, case_id: str, correlation_id: str) -> None:
+    """A1448: a case played more than once under one id (case 5's variants) keeps the correlation of the last as the case's and each earlier one under `<case>.earlier<n>`: every conversation the run reads
+    is one the access check knows, never a SERVED line for a correlation that is not one of the run's."""
+    prior = env.correlations.get(case_id)
+    if prior is not None and prior != correlation_id:
+        number = 1
+        while f"{case_id}.earlier{number}" in env.correlations:
+            number += 1
+        env.correlations[f"{case_id}.earlier{number}"] = prior
+    env.correlations[case_id] = correlation_id
 
 
 def _exposure_at_run_end(env: RunEnv, case_id: str) -> Json:

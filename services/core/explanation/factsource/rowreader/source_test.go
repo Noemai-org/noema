@@ -766,7 +766,7 @@ func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *
 		r.DecisionOutcome, r.ReasonCodes = string(contracts.EnumsV1DecisionOutcomeREJECT), reasons
 		return r
 	}
-	w := newWorld(t, rejectRows("SYN_REASON"), declared)
+	w := newWorld(t, rejectRows("syn.reason.syn_reason"), declared)
 	f, err := askFacts(t, w)
 	if err != nil || string(f.OutcomeId) != noWriteOut || f.Classification != "REJECT_SYN_REASON" || len(f.Facts) != 3 {
 		t.Fatalf("outcome %q variant %q facts %d err %v; want the no-write outcome, REJECT_SYN_REASON and the three movement facts", f.OutcomeId, f.Classification, len(f.Facts), err)
@@ -774,7 +774,7 @@ func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *
 	if yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); err != nil || !yes {
 		t.Errorf("ExplainsReject: %v, %v; want true", yes, err)
 	}
-	for name, rows := range map[string]rowreader.Rows{"an unlisted reason": rejectRows("OTHER"), "two reasons": rejectRows("SYN_REASON", "OTHER"), "no reason": rejectRows()} {
+	for name, rows := range map[string]rowreader.Rows{"an unlisted reason": rejectRows("syn.reason.other"), "two reasons": rejectRows("syn.reason.syn_reason", "syn.reason.other"), "no reason": rejectRows()} {
 		w := newWorld(t, rows, declared)
 		if _, err := askFacts(t, w); !errors.Is(err, rowreader.ErrNoVerdict) {
 			t.Errorf("%s: %v; want ErrNoVerdict", name, err)
@@ -783,13 +783,13 @@ func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *
 			t.Errorf("%s: ExplainsReject %v, %v; want false", name, yes, err)
 		}
 	}
-	own := rejectRows("SYN_REASON")
+	own := rejectRows("syn.reason.syn_reason")
 	own.Executions = []rowreader.Execution{caseExec()}
 	own.Executions[0].OwnGrant = true
 	if yes, _ := newWorld(t, own, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
 		t.Error("a REJECT with a grant of its own was declared explainable")
 	}
-	clarify := rejectRows("SYN_REASON")
+	clarify := rejectRows("syn.reason.syn_reason")
 	clarify.DecisionOutcome = string(contracts.EnumsV1DecisionOutcomeCLARIFY)
 	if yes, _ := newWorld(t, clarify, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
 		t.Error("a CLARIFY was declared explainable")

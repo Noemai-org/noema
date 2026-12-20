@@ -237,7 +237,11 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 // explainableReject is the one reason code of a REJECT decision the pack declares explainable (A1650): the decision is a REJECT with no grant of its own, it has exactly one reason code, and
 // the pack lists it. Two reason codes, an unlisted one or any other outcome is not explainable here.
 func (s *Source) explainableReject(rows Rows) (string, bool) {
-	if len(s.cfg.ExplainsRejects) == 0 || rows.DecisionOutcome != string(contracts.EnumsV1DecisionOutcomeREJECT) || len(rows.ReasonCodes) != 1 || !s.cfg.ExplainsRejects[rows.ReasonCodes[0]] {
+	if len(s.cfg.ExplainsRejects) == 0 || rows.DecisionOutcome != string(contracts.EnumsV1DecisionOutcomeREJECT) || len(rows.ReasonCodes) != 1 {
+		return "", false
+	}
+	token := rejectToken(rows.ReasonCodes[0])
+	if !s.cfg.ExplainsRejects[token] {
 		return "", false
 	}
 	for _, e := range rows.Executions {
@@ -245,7 +249,17 @@ func (s *Source) explainableReject(rows Rows) (string, bool) {
 			return "", false
 		}
 	}
-	return rows.ReasonCodes[0], true
+	return token, true
+}
+
+// rejectToken is the template token of a stored reason code: the text after its last dot, upper-cased (`<pack>.reason.already_corrected` is ALREADY_CORRECTED). A code that does not make a legal
+// token is "", which no pack lists.
+func rejectToken(code string) string {
+	token := strings.ToUpper(code[strings.LastIndex(code, ".")+1:])
+	if !classificationRe.MatchString(token) {
+		return ""
+	}
+	return token
 }
 
 // ExplainsReject reports whether the decision is a REJECT the pack declares explainable (A1650, A1655). The orchestrator asks it after Trust's REJECT; a read that fails is an error, never a

@@ -27,6 +27,11 @@ class Conversation:
     correlation_id: str
 
 
+def _named(template: str, path: str) -> str | None:
+    """The correlation id a reconstruction read names (A1448): the last part of its concrete path; no other route names one the core logs."""
+    return path.rsplit("/", 1)[-1] if template == "/v1/reconstructions/{correlation_id}" else None
+
+
 class PublicApi:
     def __init__(self, base_url: str, *, timeout: float = 10.0, recorder: RequestRecorder | None = None) -> None:
         self.base_url, self.timeout, self.recorder = base_url.rstrip("/"), timeout, recorder
@@ -42,14 +47,14 @@ class PublicApi:
             return client.request(method, path, body)
         except HttpError as error:
             if self.recorder is not None:
-                self.recorder.record(method, template, error.status)
+                self.recorder.record(method, template, error.status, correlation_id=_named(template, path))
             raise
         except TransportError:
             self.unanswered[template] = self.unanswered.get(template, 0) + 1
             raise
         finally:
             if self.recorder is not None and client.last_status is not None and client.last_status < 300:
-                self.recorder.record(method, template, client.last_status)
+                self.recorder.record(method, template, client.last_status, correlation_id=_named(template, path))
 
     def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None, pack_ref: str | None = None) -> Conversation:
         body: Json = {"request_id": request_id, "channel": "text", "text": text}
