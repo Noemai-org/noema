@@ -394,3 +394,13 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - The composition in `cmd/core`: the settings, the logins, `Routes` on the public listener, `edge.publicAreas` (`services/core/edge/edge.go:62`) and the authorization matrix row for `proposals`. That row is the Architect's (the comment there says a new public area is a decision before it is a line).
   - T13's `CheckRequirementFor` with the actor kind (`services/core/trust/intake/gates_t13_t15.go`), and the confirmation route's `ResolveFor` and `CheckAssurance` (`services/core/cmd/core/confirmations_route.go`), both from P8.
 - **Values not chosen here.** The body limit, the request timeout and the journal timeout come from configuration. There is no deduplication window: the safer reading, because D16 leaves the window to the Founders.
+
+### P6, 2026-12-20: the middleware's refusals answer the agent envelope (P10's finding (a))
+
+- **Found by** P10's harness: `session.AgentMiddleware` answered its own refusals (no token, two `Authorization` headers, not a token, not `Bearer`) with errors.v2's body (`SESSION_INVALID` / `UNAUTHENTICATED`), not errors.v5's `AgentErrorEnvelope` the design requires on every agent route.
+- **Red** `3f59d95c0`: `proposalgateway/http_test.go` `TestTheMiddlewaresRefusalsAreTheAgentEnvelope` (401, class `CREDENTIALS_REFUSED`, the request's correlation id, no v2 code in the body, `Cache-Control: no-store`, nothing recorded).
+- **Green** `114956f3e`: `edge/session/agent.go` adds `AgentMiddlewareWith(v, ids, refuse)`; `AgentMiddleware` is `AgentMiddlewareWith(v, ids, nil)` and keeps its v2 bodies for any other caller. `proposalgateway/http.go` `Routes` passes `refuseAgent`.
+- **Mutants: 3 of 3 killed** (nil refuser in `Routes`; `refuse != nil` forced false; the refusal reason inverted), run with the two local-only Postgres tests skipped and the regex baselined unmutated first.
+- **Not done:** the no-correlation branch of `refuseAgent` (`proposalgateway/http.go`, the `AgentRefusedNoCorrelation` case, a 500 `INTERNAL_ERROR`) has no test: the edge's correlation middleware always sets one before this runs, so the branch is reached only by a mis-wiring.
+- **Tier note:** this touches `edge/session` (identity, an SR path).
+- **P10's finding (b), not fixed here:** a request refused after a valid agent session writes no `SECURITY_EVENT`. The design (`status/BEN-39.md`, the Mode 2 refusal row) asks for one, rate-limited per agent; that rate is a Founder value not in the committed records, so it is an [OPEN] (listed in the final report), not a guess.
