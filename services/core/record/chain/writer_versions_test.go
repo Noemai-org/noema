@@ -8,12 +8,14 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 // REC-18, A1136 (D8; OD-P-187; REQ-AUD-001; AGENT-15): every writer of a Record event puts on the event the version the contract table gives its type. The test reads the non-test Go
@@ -99,6 +101,7 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 		t.Fatalf("found only %d writers under services/core: the walk is broken", len(lits))
 	}
 	v3 := v3Types(t)
+	v6Only := v6OnlyTypes()
 	seen := map[string]bool{}
 	for _, l := range lits {
 		types, resolved := w.literalTypes(l)
@@ -128,6 +131,12 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 				continue
 			case !versionOK:
 				t.Errorf("%s: %s: the SchemaVersion is not a constant", name, eventType)
+				continue
+			case v6Only[eventType]:
+				// BEN-39 P1d: a type only record-event.v6 has is not in the v4 table; the chain writes it at 6.0 when the caller names none, and at no other version.
+				if v != "" && v != chain.SchemaVersionV6 {
+					t.Errorf("%s: %s is a record-event.v6 type written at %q; want %s", name, eventType, v, chain.SchemaVersionV6)
+				}
 				continue
 			case v == "":
 				v = "4.0"
@@ -482,6 +491,17 @@ func callsEventMinor(fd *ast.FuncDecl) bool {
 		return !found
 	})
 	return found
+}
+
+// v6OnlyTypes is the types record-event.v6 has and record-event.v4 does not (the three Mode 2 types, BEN-39 P1d).
+func v6OnlyTypes() map[string]bool {
+	out := map[string]bool{}
+	for _, e := range chain.EventTypesV6() {
+		if !slices.Contains(chain.EventTypesV4(), e) {
+			out[e] = true
+		}
+	}
+	return out
 }
 
 func v3Types(t *testing.T) map[string]bool {
