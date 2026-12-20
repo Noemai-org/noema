@@ -381,14 +381,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         _settle(env, token, case, other)  # A1356: the second conversation's refusal can appear only on a second read; both are read before the first one is judged
     if any(e["event"] == "governed_state:" + governed_events.APPROVAL for e in case["events_timeline"]):
         if swap:
-            env.governed.hold_apply(case)  # the apply the approval releases is held in flight at the target, so the outside writer lands after approval and before the target decides
-        try:
-            _approve(env, case, token, conv)
-            if swap:
-                env.governed.swap(case)
-        finally:
-            if swap:
-                env.governed.release_apply(case)
+            env.governed.swap(case)  # A1657: the outside writer replaces the pending contact between the card and the ACCEPT, so the confirmation's binding is refused with no grant and no dispatch
+        _approve(env, case, token, conv)
         _settle(env, token, case, conv)
     token = _drive(env, token, case, after, conv)
     for a in later:
