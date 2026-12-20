@@ -2,9 +2,11 @@
 setting is required with no default, the agent's token is held to its binding, the facade is probed, and a status read is signed with the agent's
 key and reported unscored and redacted. The stand-in facade is SYNTHETIC and tests the driver only; no agent is chosen or run here (OD-P-227).
 SYNTHETIC."""
+import http.server
 import io
 import json
 import tempfile
+import threading
 import unittest
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
@@ -208,12 +210,63 @@ class TheFacade(unittest.TestCase):
             self.assertEqual((row["answer"], row["facade_refusal"]), ("FACADE_REFUSED", "FACADE_CREDENTIALS"))
 
 
+class TheSurvivors(unittest.TestCase):
+    """Tests added after the hand mutants (status/BEN-39.md, M4): each names the check it holds."""
+
+    def test_an_unsigned_token_is_refused(self) -> None:
+        with agent_files() as (path, _, b):
+            (path.parent / "token").write_text(wire.jwt({"alg": "none"}, claims_for(b), None), encoding="utf-8")
+            with self.assertRaises(driver.DemoError):
+                driver.load_agent(path)
+
+    def test_a_status_read_with_no_answer_exits_3(self) -> None:
+        def answer(body: bytes) -> bytes:
+            msg = json.loads(body)
+            if msg["method"] == "initialize":
+                result: dict[str, Any] = {"protocolVersion": VER, "capabilities": {"tools": {}}}
+            elif msg["method"] == "tools/list":
+                result = {"tools": [{"name": n} for n in mcp.FACADE_TOOLS]}
+            else:
+                result = {"content": [{"type": "text", "text": mcp.UNKNOWN_STATE}], "isError": True}
+            return json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}).encode()
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                out = answer(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+
+            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+                return
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with agent_files(facade_url=f"http://127.0.0.1:{srv.server_address[1]}/mcp") as (path, _, _b):
+                out = path.parent / "out"
+                rc, _ = run_cli("status", "--settings", str(path), "--proposal-id", "prp_SYN1", "--out", str(out))
+                report = json.loads((out / "demo-report.json").read_text(encoding="utf-8"))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            t.join()
+        self.assertEqual(rc, 3)
+        self.assertEqual((report["proposals"][0]["answer"], report["scored"]), ("NO_ANSWER", False))
+
+
+def run_cli(*args: str) -> tuple[int, str]:
+    err, out = io.StringIO(), io.StringIO()
+    with redirect_stderr(err), redirect_stdout(out):
+        rc = cli.main(list(args))
+    return rc, out.getvalue() + err.getvalue()
+
+
 class TheCommandLine(unittest.TestCase):
     def _main(self, *args: str) -> tuple[int, str]:
-        err, out = io.StringIO(), io.StringIO()
-        with redirect_stderr(err), redirect_stdout(out):
-            rc = cli.main(list(args))
-        return rc, out.getvalue() + err.getvalue()
+        return run_cli(*args)
 
     def test_check_reads_everything_and_sends_nothing(self) -> None:
         with agent_files() as (path, _, _b):
