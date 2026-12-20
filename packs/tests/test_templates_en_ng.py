@@ -28,9 +28,11 @@ GROUP_SLOTS = {
     "fin.outcome.exception.case_routed": ["case.ref"],
     "fin.outcome.exception.complaint_logged": ["case.ref"],
     "fin.outcome.exception.evidence_recorded": ["case.ref"],
-    "fin.outcome.debit.reversed_once": [],  # GW1 (A1320): the three governed-write outcomes state no figure, time or name: the verdict says what happened and the packet carries the amount
-    "fin.outcome.charge.refunded_once": [],
-    "fin.outcome.hold.present_once": [],
+    # GW1 (A1641): the three governed-write outcomes name the transaction they report with the facts, never with text: the reversal and the refund hold the amount and the account, the hold
+    # also holds the time. A missing fact blocks the explanation (INV-13); the sentence is never rendered with a null.
+    "fin.outcome.debit.reversed_once": ["payment.amount", "account"],
+    "fin.outcome.charge.refunded_once": ["payment.amount", "account"],
+    "fin.outcome.hold.present_once": ["payment.amount", "account", "payment.time"],
 }
 APPROVED_KINDS = {"payment.amount", "account", "payment.time", "case.ref"}
 SAMPLE = {"payment.amount": "NGN 5,000", "account": "ending 0001", "payment.time": "10:42 on 12 Nov", "case.ref": "CASE-AB12"}  # SYNTHETIC masked values

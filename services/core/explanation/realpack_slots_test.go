@@ -27,19 +27,29 @@ var groupKinds = map[string][]string{
 	exception + "evidence_recorded": {"case.ref"},
 }
 
+// governedKinds is the slot set of a governed-correction outcome (A1641): the amount and the account of the transaction it reports, and for the hold also the time. The kinds are the
+// status explanation's, so no kind is invented here.
+func governedKinds(outcome string) []string {
+	all := groupKinds[exception+"status_explained"]
+	if strings.HasSuffix(outcome, ".hold.present_once") {
+		return all
+	}
+	return all[:2]
+}
+
 var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payment.time": "f3", "case.ref": "f4"}
 
 func TestEveryRealTemplateHoldsTheSlotsOfItsOutcomeAndFillsFromKnownFacts(t *testing.T) {
 	tpl := load(t)
 	keys := summaryKeys(tpl)
-	if len(keys) != 64 { // GW1 (A1320): the 5 outcomes above by 8 classifications (REJECTED_CONFIRMED joined) and the 3 governed-correction outcomes by 8, which hold no slot
+	if len(keys) != 64 { // GW1 (A1320): the 5 outcomes above by 8 classifications (REJECTED_CONFIRMED joined) and the 3 governed-correction outcomes by 8
 		t.Fatalf("%d templates, want 64 (8 outcomes by 8 classifications)", len(keys))
 	}
 	for _, key := range keys {
 		outcome, class, _ := strings.Cut(key, "/")
 		kinds, ok := groupKinds[outcome]
-		if !ok && !strings.HasPrefix(outcome, exception) { // a governed-correction outcome: its templates hold no slot
-			ok = true
+		if !ok && !strings.HasPrefix(outcome, exception) { // a governed-correction outcome (A1641): its templates name the transaction with the facts
+			kinds, ok = governedKinds(outcome), true
 		}
 		if !ok {
 			t.Fatalf("%s: an outcome the inventory does not cover", key)
@@ -70,7 +80,11 @@ func TestAMissingOrNotKnownOrAmbiguousFactBlocksEveryRealTemplateThatNeedsIt(t *
 	tpl := load(t)
 	for _, key := range summaryKeys(tpl) {
 		outcome, class, _ := strings.Cut(key, "/")
-		for _, kind := range groupKinds[outcome] {
+		kinds, _ := groupKinds[outcome]
+		if !strings.HasPrefix(outcome, exception) {
+			kinds = governedKinds(outcome)
+		}
+		for _, kind := range kinds {
 			without := facts(outcome, class)
 			var kept []contracts.ExplanationFactsV3FactsItem
 			for _, f := range without.Facts {
