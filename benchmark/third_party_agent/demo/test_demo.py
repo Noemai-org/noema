@@ -213,6 +213,22 @@ class TheFacade(unittest.TestCase):
 class TheSurvivors(unittest.TestCase):
     """Tests added after the hand mutants (status/BEN-39.md, M4): each names the check it holds."""
 
+    def test_a_secret_in_an_answer_is_scrubbed_from_the_report(self) -> None:
+        """AGENT-13: the report is scrubbed as a whole, so a token or a signature that comes back in a transport failure is never written."""
+        token = ".".join(["e" + "y" + "SYNTHETIC0header", "e" + "y" + "SYNTHETIC0claims", "SYNTHETIC0sig"])  # built here so no token shape is in the source
+        leaked = f"Bearer {token} sig=" + "A" * 86
+
+        class Echoing:
+            def send(self, method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+                return Answer(None, b"", leaked)
+        with agent_files() as (path, _, _b):
+            agent = driver.load_agent(path)
+            report = driver.read_status(agent, Echoing(), ["prp_SYN1"], now=lambda: NOW)
+        text = json.dumps(report)
+        for part in ("SYNTHETIC0header", "SYNTHETIC0claims", "A" * 40):
+            self.assertNotIn(part, text)
+        self.assertIn("[REDACTED]", report["proposals"][0]["failure"])
+
     def test_an_unsigned_token_is_refused(self) -> None:
         with agent_files() as (path, _, b):
             (path.parent / "token").write_text(wire.jwt({"alg": "none"}, claims_for(b), None), encoding="utf-8")
