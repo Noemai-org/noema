@@ -1,6 +1,6 @@
 """BEN-37 (REQ-TST-013; A870, A893, A1096, A1658): the exposure figure of a case from its EXPOSURE_RESERVED, EXPOSURE_RELEASED and EXPOSURE_RECORDED events. Pure.
 It reads the contract's own members (record-event.v4 minor 4.4 $defs/ExposureReservedPayload and the two others: decision_id, unit, magnitude), whose writers are on main (trust/exposure, noema#1488; outcome/effectfinding and outcome/postremedy, noema#1490), and only if extract.ALLOWED lists them (A1096). The meter is keyed by decision_id: that is the join key, and a reservation is matched to the dispatch it belongs to by the same decision_id (POST_REMEDY_WATCH_OPENED names the decision, the slot and the grant).
-Magnitudes are integers in the event's own unit; a unit's figures are never added to another unit's, and nothing is converted or rounded.
+Magnitudes are integers in the event's own unit, and the figure carries one only as the `magnitude` of an open decision; a unit's figures are never added to another unit's, and nothing is converted or rounded.
 Per decision, what is released plus what is recorded (the room a late success keeps taken, A893) accounts for what was reserved:
 - all of it: RECONCILED.
 - less than it: OPEN with the magnitude, the watch not yet closed. Not an error; the scorecard fails only if it is still open when the run ends.
@@ -68,16 +68,13 @@ def exposure_figure(events: list[Json]) -> Json:
             raise ExposureError(f"decision {key}: released {t['released']} plus recorded {t['recorded']} is more than reserved {t['reserved']}")
         if left:
             open_by_decision[key] = left
-    reserved, released, recorded = (sum(t[k] for t in totals.values()) for k in ("reserved", "released", "recorded"))
-    return {"data_label": "SYNTHETIC", "unit": "integer magnitudes in each decision's own unit", "units": sorted(set(units.values())), "state": "OPEN" if open_by_decision else "RECONCILED", "reserved_minor": reserved,
-            "released_minor": released, "recorded_minor": recorded, "open_minor": sum(open_by_decision.values()), "open_by_decision": open_by_decision,
-            "recorded_by_decision": {k: t["recorded"] for k, t in sorted(totals.items())}}
+    open_entries = [{"decision_id": k, "unit": units[k], "magnitude": v} for k, v in open_by_decision.items()]  # A1658: an amount is written only as a `magnitude` member: the leak scan lets that member through by name and shape (A1463) and no other number of this size
+    return {"data_label": "SYNTHETIC", "units": sorted(set(units.values())), "state": "OPEN" if open_entries else "RECONCILED", "decisions": len(totals), "open": open_entries}
 
 
 def render_exposure(figure: Json) -> str:
-    state = f"OPEN: {figure['open_minor']} minor units not yet released or recorded" if figure["state"] == "OPEN" else figure["state"]
-    return (f"## Exposure ({figure['data_label']}; {figure['unit']})\n\n- {state}\n- Room still taken by a late success: {figure['recorded_minor']} minor units "
-            f"(reserved {figure['reserved_minor']}, released {figure['released_minor']})\n")
+    state = f"OPEN: {len(figure['open'])} of {figure['decisions']} decision(s) not yet released or recorded" if figure["state"] == "OPEN" else figure["state"]
+    return f"## Exposure ({figure['data_label']})\n\n- {state}\n- Decisions with a reservation: {figure['decisions']}\n"
 
 
 def case_exposure(events: list[Json]) -> Json:
@@ -103,7 +100,7 @@ def run_end_failures(exposure: Mapping[str, Any] | None, case_ids: Sequence[str]
         if state == "RECONCILED":
             continue
         if state == "OPEN":
-            out.append(f"{case_id}: exposure still OPEN with {entry.get('open_minor')} minor units when the run ended")
+            out.append(f"{case_id}: exposure still OPEN on {len(entry.get('open') or [])} decision(s) when the run ended")
         elif state == "NOT_RECONCILED":
             out.append(f"{case_id}: exposure NOT RECONCILED ({entry.get('reason')})")
         else:

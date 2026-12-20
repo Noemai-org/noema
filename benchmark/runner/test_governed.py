@@ -49,7 +49,7 @@ class Case(unittest.TestCase):
         with Rig(s) as rig, swapped(run, "case_gate_trips", extraction):
             rig.env.governed_writes = True
             result = run_case(rig.env, plain_case())
-        self.assertEqual([s.reconstruction["events"]], called)
+        self.assertEqual([[]], called, "A1658: the scripted Record is v3, which serves no payloads, so the extraction is given no events (never events with empty payloads)")
         self.assertEqual(counts, result["gate_trips"])
         self.assertEqual([], CONTRACTS.errors("benchmark-case-result.v3", result))
 
@@ -89,12 +89,12 @@ class WholeRun(unittest.TestCase):
 
             def at_end(events: list[Json]) -> Json:
                 called.append(events)
-                return {"state": "OPEN", "open_minor": 9}
+                return {"state": "OPEN", "open": []}
 
             with swapped(run, "case_exposure", at_end):
                 out = self.run_it(rig)
             case_id = plain_case().case["case_id"]
-            self.assertEqual({case_id: {"state": "OPEN", "open_minor": 9}}, json.loads((out / "exposure.json").read_text()))
+            self.assertEqual({case_id: {"state": "OPEN", "open": []}}, json.loads((out / "exposure.json").read_text()))
             self.assertEqual(1, len(called))
             reads = [json.loads(line) for line in (out / "requests.jsonl").read_text().splitlines() if RECONSTRUCTION_ROUTE in line]
             self.assertEqual(3, len(reads), "the settle read, the case-end read and the run-end read are in the request record (A444, A1293)")
