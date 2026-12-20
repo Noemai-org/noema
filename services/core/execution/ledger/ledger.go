@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -61,6 +62,9 @@ type Ledger struct {
 	Log *slog.Logger
 	// Boundary is called at each boundary inside a transaction (see Point). Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// AgentKeys is the per-tenant agent key list (BEN-39 P4, OD-P-228 point 4, S4): spend reads it for a grant whose actor_kind is AGENT as the last read before the commit, after
+	// the brake and the policy reads. Optional for a deployment with no agent ingress: nil refuses every agent grant (fail closed) and never touches a human grant.
+	AgentKeys controller.AgentKeys
 }
 
 var (
@@ -194,7 +198,7 @@ func correlation(ctx context.Context, tx pgx.Tx, tenantID, grantID string) (stri
 // record writes one event of Execution's at the schema version the contract's table gives its type (A1136, A1154): the type is looked up when the event is written and no version stands in the code. A type
 // the table does not list is refused before anything is appended.
 func (l *Ledger) record(ctx context.Context, tx pgx.Tx, tenantID, corr, grantID, eventType, kind, reason string, payload any) error {
-	version, listed := contracts.EventMinor(eventType)
+	version, listed := eventVersion(eventType, kind)
 	if !listed {
 		return fmt.Errorf("%sthe contract's table lists no version for %s", errPrefix, eventType)
 	}
@@ -243,4 +247,22 @@ func (l *Ledger) Append(ctx context.Context, tenantID string, events ...controll
 		}
 		return nil
 	})
+}
+
+// eventVersion is the schema version an event is written at: the contract table's minor, or major 6 for a SecurityKind that only record-event.v6 lists
+// (BEN-39 P1d), for example CREDENTIAL_REVOKED, which v4 would refuse.
+func eventVersion(eventType, kind string) (string, bool) {
+	version, listed := contracts.EventMinor(eventType)
+	if listed && v6OnlyKind(kind) {
+		return chain.SchemaVersionV6, true
+	}
+	return version, listed
+}
+
+// v6OnlyKind reports whether kind is a SecurityKind that record-event.v6 lists and v4 does not (BEN-39 P1d).
+func v6OnlyKind(kind string) bool {
+	if kind == "" {
+		return false
+	}
+	return slices.Contains(chain.SecurityKindsV6(), kind) && !slices.Contains(chain.SecurityKinds(), kind)
 }

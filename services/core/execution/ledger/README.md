@@ -69,6 +69,10 @@ The database refuses the third spend of a key: migration `0023` puts a guard on 
 | CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |
 | As-built map | module to REQ to SoT section | [docs/architecture.md](../../../../docs/architecture.md) |
 
+## The agent key-list check (BEN-39 P4)
+
+For a grant whose `actor_kind` is AGENT (decision-grant.v2, signed), `spend` reads the tenant's agent key list through `Ledger.AgentKeys` as the last read before the commit, after the kill switch, the scoped brake, the policy read and the Record appends (OD-P-228 point 4; S4). An INVALID list, no list wired or no delegation refuses the spend; the non-Spent result rolls the whole transaction back, so the grant stays ISSUED. A human or service grant never reads the list. A file read cannot join the serialisable snapshot: a key removed between this read and the commit is not seen by that one spend (D13's residual window); the principal brake is the atomic layer. `record` writes a SecurityKind that only record-event.v6 lists (CREDENTIAL_REVOKED, DELEGATION_INVALID, PROPOSAL_REPLAYED) at major 6.
+
 ## How to run its tests
 
 From `services/core/`: `go test -race ./execution/ledger/...` (the command in the earlier `execution/README.md`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). Tests that need PostgreSQL build a throwaway database through `internal/testpg`; they need a reachable PostgreSQL server. 

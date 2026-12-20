@@ -114,6 +114,19 @@ type SpendResult struct {
 	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
 	Attempt          int64  // the attempt number of this dispatch for the key
 	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED, or SLOT_EPOCH_STALE when the grant's epoch is not the one reserved, A1005): nothing was written (A888, INV-37)
+	// AgentKeysInvalid: the grant's actor is an agent and the tenant's agent key list was INVALID (or held back, or not wired) at the last read before the commit (BEN-39 P4; OD-P-228 point 4;
+	// S4). Nothing was written; the grant stays ISSUED and nothing is retried (Q7).
+	AgentKeysInvalid bool
+	// AgentCredentialRevoked: the list was VALID and the grant's delegation, or its one key, is absent, expired or out of scope (revocation is the absence of the entry). Nothing was written; the
+	// Controller voids the grant, as a brake hit does.
+	AgentCredentialRevoked bool
+}
+
+// AgentKeys is the agent key list's check at the E8 spend (BEN-39 P4; A1509 as amended; S4). The spend calls it as the last read inside the spend transaction, for a grant whose actor_kind is
+// AGENT only: listValid is false while the tenant's list is INVALID; authorized is true only when the delegation is present, unexpired at now, covers the capability and its key is present. A
+// file read cannot join the serialisable snapshot: a key removed between this read and the commit is not seen by that one spend (the residual window of D13); the principal brake is the atomic layer.
+type AgentKeys interface {
+	DelegationStatus(ctx context.Context, tenant, delegationRef, capability string, now time.Time) (listValid, authorized bool)
 }
 
 // Event is a Record event (PERD section 32.2). The Record never acts.
