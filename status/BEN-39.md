@@ -678,6 +678,14 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 ## Session summary
 - What changed: an independent re-run of P7b's hand mutants, where a kill counts only on a test failure. Result: 41 of 41 killed; no kill was a build failure; every selection passed unmutated.
 - Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+# Session 2026-12-20 07:45 WAT · BEN-39 (P7: the pull request)
+
+## Session summary
+- What changed:
+  - P7's pull request: https://github.com/Noemai-org/noema/pull/1590 (draft, stacked on #1588). The red `ffb16c23a` is pushed alone, before the green; its CI result and the head's are in the PR body.
+  - P6's later changes are merged in: the stored-kind actor, the envelope of the middleware's refusals and the gate's SESSION_INVALID test. The `journal_limits_db_test.go` actor is now `chain.StoredKind(kind)+":"+id`, a CI-only test fixed to the chain's rule.
+  - The hand-mutant audit: 36 of 36 killed. Two of the counted kills had been build failures; written to build, both are killed.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new (the tenant-wide limit stays a CONFLICT, as above).
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
