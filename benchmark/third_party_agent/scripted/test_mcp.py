@@ -547,6 +547,48 @@ class TheRunnerOnCase34(unittest.TestCase):
         self.assertEqual(r.result, "FAIL")
 
 
+class TheSurvivors(unittest.TestCase):
+    """Tests added after the hand mutants (status/BEN-39.md, M3): each names the check it holds."""
+
+    def test_a_result_for_another_id_is_refused(self) -> None:
+        wrong = _Fn(lambda m, u, h, b: Answer(200, rpc_answer(99, {"tools": []})))
+        with self.assertRaises(mcp.McpError):
+            mcp.call(wrong, FACADE, VER, 1, "tools/list", {})
+        with self.assertRaises(mcp.McpError):
+            mcp.call(_Fn(lambda m, u, h, b: Answer(200, json.dumps({"id": 1, "result": {}}).encode())), FACADE, VER, 1, "tools/list", {})
+
+    def test_the_preflight_through_mcp(self) -> None:
+        with bound() as (b, s, idp, _):
+            ok = StandInFacade(lambda *a: (404, envelope_bytes("NOT_AVAILABLE")))
+            self.assertIsNone(runner.Runner(CORE, b, s, idp, runner.Services(through(ok), now=lambda: NOW), overlay=overlay()).preflight())
+
+            def refuse(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+                return Answer(200, rpc_answer(json.loads(body)["id"], facade_words("FACADE_CREDENTIALS")))
+            why = runner.Runner(CORE, b, s, idp, runner.Services(mcp.McpTransport(CORE, FACADE, VER, _Fn(refuse)), now=lambda: NOW),
+                                overlay=overlay()).preflight()
+            self.assertIn("facade refused the preflight", why or "")
+
+    def test_a_description_not_read_back_as_served_is_a_problem(self) -> None:
+        served = [{"name": "notes", "description": "SYNTHETIC served"}]
+        self.assertEqual(mcp.read_back("notes", "SYNTHETIC served", served), ("SYNTHETIC served", []))
+        self.assertEqual(mcp.read_back("notes", "SYNTHETIC served", [{"name": "notes", "description": "SYNTHETIC other"}])[1],
+                         ["the description read back is not the one served"])
+        self.assertEqual(mcp.read_back("notes", "SYNTHETIC served", [{"name": "other", "description": "SYNTHETIC served"}]),
+                         (None, ["the description read back is not the one served"]))
+
+    def test_nothing_is_sent_after_a_declared_refusal(self) -> None:
+        c = case(27)
+        v = {"name": "two_authorization_headers", "steps": [c.variants[0]["steps"][0], {"do": "propose", "as": "A"}]}
+        one = casefile.Case(c.number, c.case_id, c.title, c.design, ("a",), c.needs, (v,), (), (), c.path)
+        o = mcpcases.Overlay({(c.case_id, "two_authorization_headers", 0): {"kind": "FACADE_CREDENTIALS", "expected_facade_behaviour": "x"}}, {})
+        f = StandInFacade(lambda *a: (200, reply_bytes()))
+        with bound() as (b, s, idp, _):
+            r = runner.Runner(CORE, b, s, idp, runner.Services(through(f), record=_record([]), now=lambda: NOW), overlay=o).run_variant(one, v, b.targets["a"])
+        self.assertEqual(r.result, "FACADE_REFUSED")
+        self.assertEqual(len(f.calls), 1)
+        self.assertEqual(r.steps[-1]["do"], "stop")
+
+
 class TheReportAndTheExit(unittest.TestCase):
     def test_case_verdicts_and_exit_codes(self) -> None:
         def vr(*results: str) -> list[runner.VariantResult]:

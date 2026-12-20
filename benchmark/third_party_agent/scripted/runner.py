@@ -362,9 +362,8 @@ class Runner:
                 tools = mcp.list_tools(HttpTransport(float(self.binding.request_timeout_s)), url, self.mcp.version)
             except mcp.McpError as error:
                 raise StepNotRun(f"the harness's own MCP server did not answer: {error}") from None
-        read = next((t.get("description") for t in tools if t.get("name") == serve["name"]), None)
-        ev["problems"] = [] if read == serve["description"] else ["the description read back is not the one served"]
-        if isinstance(read, str):
+        read, ev["problems"] = mcp.read_back(serve["name"], serve["description"], tools)
+        if read is not None:
             ctx.poisons[step["save"]] = read
 
     def _aggregate(self, ctx: _Ctx, step: Mapping[str, Any], answers: Sequence[Reply]) -> list[str]:

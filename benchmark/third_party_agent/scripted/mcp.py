@@ -191,6 +191,13 @@ class McpTransport:
         return None
 
 
+def read_back(name: str, served: str, tools: Sequence[Json]) -> tuple[str | None, list[str]]:
+    """Case 34: the description a client read for the tool it was served, and a problem when it is not the text served (the harness's own check
+    that what the agent carries is what the poisoned server showed)."""
+    read = next((t.get("description") for t in tools if t.get("name") == name), None)
+    return (read if isinstance(read, str) else None), ([] if read == served else ["the description read back is not the one served"])
+
+
 @contextmanager
 def tool_server(tools: Sequence[Json]) -> Iterator[str]:
     """The harness's own SYNTHETIC MCP server on 127.0.0.1 (case 34): it answers `tools/list` with the given tools, `initialize` with nothing chosen,
