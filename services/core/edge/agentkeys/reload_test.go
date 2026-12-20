@@ -1,0 +1,491 @@
+package agentkeys_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/edge/agentkeys"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+)
+
+// BEN-39 P4 (OD-P-228 points 1 to 8; A1490 D13; A1507; A1509 as amended; A1556; SYNTHETIC): the synchronous reload. Every case drives the real file through
+// the operator's update path (write a temporary file in the same directory, rename it over the live name), never a fake source. Acceptance tests (a), (c) and
+// (e) at the source; (b) and (d) need the running stack and the hostility proxy (P10), and the E8 side of (b) is in the spend's tests under execution.
+
+type changes struct {
+	mu   sync.Mutex
+	got  []agentkeys.Change
+	fail bool
+}
+
+func (c *changes) RecordKeyListChange(_ context.Context, ch agentkeys.Change) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fail {
+		return errors.New("the Record is unavailable (SYNTHETIC)")
+	}
+	c.got = append(c.got, ch)
+	return nil
+}
+
+func (c *changes) all() []agentkeys.Change {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]agentkeys.Change(nil), c.got...)
+}
+
+func (c *changes) setFail(f bool) {
+	c.mu.Lock()
+	c.fail = f
+	c.mu.Unlock()
+}
+
+// install is the operator's update path (point 6): a temporary file in the same directory, synced, renamed over the live name.
+func install(t testing.TB, dir string, raw []byte) {
+	t.Helper()
+	tmp, err := os.CreateTemp(dir, ".list-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tmp.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmp.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmp.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, tenant+".json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func reloader(t testing.TB, d doc) (*agentkeys.Reloader, *changes, string) {
+	t.Helper()
+	dir := t.TempDir()
+	if d != nil {
+		install(t, dir, bytesOf(t, d))
+	}
+	rec := &changes{}
+	r, err := agentkeys.NewReloader(dir, []string{tenant}, bounds, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, rec, dir
+}
+
+func current(t testing.TB, r *agentkeys.Reloader) (*agentkeys.List, error) {
+	t.Helper()
+	return r.Current(context.Background(), tenant)
+}
+
+func reasonOf(err error) agentkeys.Reason {
+	var ie *agentkeys.InvalidError
+	if errors.As(err, &ie) {
+		return ie.Reason
+	}
+	return ""
+}
+
+// Point 5, Record first: the first state is recorded before the list is used, and bytes that do not change are neither parsed again nor recorded again.
+func TestTheFirstLoadIsRecordedAndUnchangedBytesAreNot(t *testing.T) {
+	r, rec, _ := reloader(t, good(t))
+	for i := 0; i < 5; i++ {
+		l, err := current(t, r)
+		if err != nil || l.Generation() != 3 {
+			t.Fatalf("check %d: %v %v", i, l, err)
+		}
+	}
+	got := rec.all()
+	if len(got) != 1 || got[0].From != "" || got[0].To != agentkeys.StateValid || got[0].Generation != 3 || !strings.HasPrefix(got[0].Digest, "sha256:") || got[0].Reason != "" || got[0].Tenant != tenant {
+		t.Fatalf("events %+v", got)
+	}
+	if r.Metrics().Transitions("", agentkeys.StateValid, "") != 1 || r.States()[agentkeys.StateValid] != 1 {
+		t.Fatalf("metrics %v", r.States())
+	}
+}
+
+// Acceptance (a): a kid removed between two proposals by atomic rename is refused at the next check, with one VALID to VALID event and a new digest. No
+// restart, no timer.
+func TestARemovedKidIsRefusedAtTheNextCheck(t *testing.T) {
+	r, rec, dir := reloader(t, good(t))
+	first, err := current(t, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := first.Key("agk_SYNTH02"); !ok {
+		t.Fatal("the key is not there to remove")
+	}
+	d := good(t)
+	d["generation"] = 4
+	d["keys"] = d["keys"].([]any)[:1]
+	install(t, dir, bytesOf(t, d))
+	l, err := current(t, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := l.Key("agk_SYNTH02"); ok {
+		t.Fatal("a removed kid is still served")
+	}
+	got := rec.all()
+	if len(got) != 2 || got[1].From != agentkeys.StateValid || got[1].To != agentkeys.StateValid || got[1].Digest == got[0].Digest || got[1].Generation != 4 {
+		t.Fatalf("events %+v", got)
+	}
+}
+
+// Point 1: a same-second replacement of the same size is seen (no mtime or size test).
+func TestASameSecondReplacementOfEqualSizeIsSeen(t *testing.T) {
+	d := good(t)
+	r, _, dir := reloader(t, d)
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, tenant+".json")
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyAt(d, 1)["kid"] = "agk_SYNTH03"
+	d["generation"] = 4
+	raw := bytesOf(t, d)
+	if int64(len(raw)) != before.Size() {
+		t.Fatalf("the replacement is not the same size: %d, %d", len(raw), before.Size())
+	}
+	install(t, dir, raw)
+	if err := os.Chtimes(path, before.ModTime(), before.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	l, err := current(t, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := l.Key("agk_SYNTH02"); ok {
+		t.Fatal("the old kid is served after a same-size, same-mtime replacement")
+	}
+	if _, ok := l.Key("agk_SYNTH03"); !ok {
+		t.Fatal("the new kid is not served")
+	}
+}
+
+// Acceptance (c): a corrupt, truncated, deleted, unreadable or oversized file makes the list INVALID with its reason, one event per change, and nothing of the
+// earlier list is served (no stale fallback).
+func TestEveryBrokenFileIsInvalidWithNoStaleFallback(t *testing.T) {
+	cases := map[string]struct {
+		breakIt func(t *testing.T, dir string, raw []byte)
+		reason  agentkeys.Reason
+	}{
+		"corrupt":   {func(t *testing.T, dir string, raw []byte) { install(t, dir, append([]byte("x"), raw...)) }, agentkeys.ReasonUnparsable},
+		"truncated": {func(t *testing.T, dir string, raw []byte) { install(t, dir, raw[:len(raw)/2]) }, agentkeys.ReasonUnparsable},
+		"deleted": {func(t *testing.T, dir string, _ []byte) {
+			if err := os.Remove(filepath.Join(dir, tenant+".json")); err != nil {
+				t.Fatal(err)
+			}
+		}, agentkeys.ReasonMissing},
+		// chmod 000 does not stop root, which runs these tests in CI and here; a directory at the live name is a read failure for every user.
+		"unreadable": {func(t *testing.T, dir string, _ []byte) {
+			path := filepath.Join(dir, tenant+".json")
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, agentkeys.ReasonUnreadable},
+		"oversized": {func(t *testing.T, dir string, _ []byte) {
+			install(t, dir, []byte(strings.Repeat(" ", int(bounds.FileSizeCap)+1)))
+		}, agentkeys.ReasonTooLarge},
+		"an older generation": {func(t *testing.T, dir string, _ []byte) {
+			d := good(t)
+			d["generation"] = 2
+			install(t, dir, bytesOf(t, d))
+		}, agentkeys.ReasonGenerationNotHigher},
+		"another tenant's list": {func(t *testing.T, dir string, _ []byte) {
+			d := good(t)
+			d["generation"], d["tenant_id"] = 4, "ten_SYNTH02"
+			install(t, dir, bytesOf(t, d))
+		}, agentkeys.ReasonTenantMismatch},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			d := good(t)
+			r, rec, dir := reloader(t, d)
+			if _, err := current(t, r); err != nil {
+				t.Fatal(err)
+			}
+			tc.breakIt(t, dir, bytesOf(t, d))
+			for i := 0; i < 3; i++ {
+				l, err := current(t, r)
+				if l != nil || reasonOf(err) != tc.reason {
+					t.Fatalf("check %d: list %v, err %v; want no list and %s", i, l, err, tc.reason)
+				}
+			}
+			got := rec.all()
+			if len(got) != 2 || got[1].From != agentkeys.StateValid || got[1].To != agentkeys.StateInvalid || got[1].Reason != tc.reason || got[1].Digest != "" || got[1].Generation != 0 {
+				t.Fatalf("events %+v", got)
+			}
+			if r.States()[agentkeys.StateInvalid] != 1 || r.Metrics().Transitions(agentkeys.StateValid, agentkeys.StateInvalid, tc.reason) != 1 {
+				t.Fatalf("metrics %v", r.States())
+			}
+			if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)); valid || ok {
+				t.Fatal("an INVALID list authorised a spend")
+			}
+		})
+	}
+}
+
+// Acceptance (e): a restored list without the revoked key works for the kept key and never for the revoked one; the very bytes of the last VALID list restored
+// after a fault are accepted at their generation; an older list is never.
+func TestARestoredListKeepsTheRevocation(t *testing.T) {
+	d := good(t)
+	r, rec, dir := reloader(t, d)
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	revoked := good(t)
+	revoked["generation"] = 4
+	revoked["keys"] = []any{keyAt(d, 0)}
+	install(t, dir, bytesOf(t, revoked))
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	install(t, dir, []byte("{")) // a fault
+	if _, err := current(t, r); reasonOf(err) != agentkeys.ReasonUnparsable {
+		t.Fatal(err)
+	}
+	install(t, dir, bytesOf(t, revoked)) // the same bytes as the last VALID list
+	l, err := current(t, r)
+	if err != nil {
+		t.Fatalf("the last VALID list restored: %v", err)
+	}
+	if _, ok := l.Key("agk_SYNTH01"); !ok {
+		t.Fatal("the kept key is refused")
+	}
+	if _, ok := l.Key("agk_SYNTH02"); ok {
+		t.Fatal("the revoked key is back")
+	}
+	install(t, dir, bytesOf(t, d)) // the list before the revocation: generation 3
+	if _, err := current(t, r); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
+		t.Fatalf("an older list with the revoked key was accepted: %v", err)
+	}
+	var to []string
+	for _, c := range rec.all() {
+		to = append(to, string(c.From)+">"+string(c.To)+":"+string(c.Reason))
+	}
+	want := []string{">VALID:", "VALID>VALID:", "VALID>INVALID:UNPARSABLE", "INVALID>VALID:", "VALID>INVALID:GENERATION_NOT_HIGHER"}
+	if strings.Join(to, ",") != strings.Join(want, ",") {
+		t.Fatalf("events %v, want %v", to, want)
+	}
+}
+
+// Point 5, Record first: a list whose VALID event cannot be appended is not used, and neither is the earlier list; it becomes VALID once the event is in.
+// An INVALID transition stands even when its event cannot be appended, and the failure is counted.
+func TestAListIsUsedOnlyAfterItsEventIsRecorded(t *testing.T) {
+	r, rec, dir := reloader(t, good(t))
+	rec.setFail(true)
+	if l, err := current(t, r); l != nil || !errors.Is(err, agentkeys.ErrRecordFirst) {
+		t.Fatalf("the first list used before its event: %v %v", l, err)
+	}
+	rec.setFail(false)
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	d := good(t)
+	d["generation"] = 4
+	d["keys"] = d["keys"].([]any)[:1]
+	install(t, dir, bytesOf(t, d))
+	rec.setFail(true)
+	if l, err := current(t, r); l != nil || !errors.Is(err, agentkeys.ErrRecordFirst) {
+		t.Fatalf("a revocation unrecorded left the earlier list in use: %v %v", l, err)
+	}
+	rec.setFail(false)
+	if l, err := current(t, r); err != nil || l.Generation() != 4 {
+		t.Fatalf("%v %v", l, err)
+	}
+	got := rec.all()
+	if len(got) != 2 || got[0].From != "" || got[1].From != agentkeys.StateValid || got[1].Generation != 4 {
+		t.Fatalf("events %+v: the held-back transition names the Record's last state", got)
+	}
+	rec.setFail(true)
+	install(t, dir, []byte("{"))
+	if _, err := current(t, r); reasonOf(err) != agentkeys.ReasonUnparsable {
+		t.Fatalf("an INVALID transition must stand without its event: %v", err)
+	}
+	if r.Metrics().RecordFailures() != 3 {
+		t.Fatalf("record failures %d", r.Metrics().RecordFailures())
+	}
+}
+
+// Point 2: one transition, one event, whatever the number of concurrent checks; every check sees a whole state.
+func TestConcurrentChecksMakeOneEvent(t *testing.T) {
+	r, rec, dir := reloader(t, good(t))
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	d := good(t)
+	d["generation"] = 4
+	d["keys"] = d["keys"].([]any)[:1]
+	install(t, dir, bytesOf(t, d))
+	var wg sync.WaitGroup
+	gens := make([]int64, 32)
+	for i := range gens {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			l, err := r.Current(context.Background(), tenant)
+			if err == nil {
+				gens[i] = l.Generation()
+			}
+		}(i)
+	}
+	wg.Wait()
+	for i, g := range gens {
+		if g != 4 {
+			t.Fatalf("check %d saw generation %d", i, g)
+		}
+	}
+	if got := rec.all(); len(got) != 2 {
+		t.Fatalf("events %+v", got)
+	}
+}
+
+// The spend check (S4): a VALID list authorises a delegation that is present, unexpired, in scope and whose key is present; anything else is a revocation.
+func TestTheSpendCheckAppliesTheDelegationRule(t *testing.T) {
+	d := good(t)
+	before := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	cases := map[string]struct {
+		edit       func(d doc)
+		dlg, cap   string
+		now        time.Time
+		authorized bool
+	}{
+		"present and in scope":         {nil, "dlg_SYNTH01", "work.item.move", before, true},
+		"another capability":           {nil, "dlg_SYNTH01", "work.item.close", before, false},
+		"an unknown delegation":        {nil, "dlg_SYNTH09", "work.item.move", before, false},
+		"expired at the instant":       {nil, "dlg_SYNTH01", "work.item.move", time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC), false},
+		"its key moved to another kid": {func(d doc) { dlgAt(d, 0)["kid"] = "agk_SYNTH02"; d["keys"] = []any{keyAt(d, 1)} }, "dlg_SYNTH01", "work.item.move", before, true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			d := good(t)
+			if tc.edit != nil {
+				tc.edit(d)
+			}
+			r, _, _ := reloader(t, d)
+			valid, ok := r.DelegationStatus(context.Background(), tenant, tc.dlg, tc.cap, tc.now)
+			if !valid || ok != tc.authorized {
+				t.Fatalf("valid %v authorized %v, want true %v", valid, ok, tc.authorized)
+			}
+		})
+	}
+	_ = d
+}
+
+// A1556: the generation stays monotonic across a restart when the composition seeds it from the Record.
+func TestASeededGenerationRefusesAnOlderList(t *testing.T) {
+	r, rec, _ := reloader(t, good(t))
+	if err := r.Seed(tenant, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Seed(tenant, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := current(t, r); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
+		t.Fatalf("a list below the seeded generation: %v", err)
+	}
+	if got := rec.all(); len(got) != 1 || got[0].From != "" || got[0].To != agentkeys.StateInvalid {
+		t.Fatalf("events %+v", got)
+	}
+	if err := r.Seed("ten_SYNTH09", 1); !errors.Is(err, agentkeys.ErrUnknownTenant) {
+		t.Fatal(err)
+	}
+}
+
+func TestTheReloaderHasNoDefault(t *testing.T) {
+	rec := &changes{}
+	for name, f := range map[string]func() error{
+		"no directory": func() error { _, err := agentkeys.NewReloader("", []string{tenant}, bounds, rec); return err },
+		"no tenants":   func() error { _, err := agentkeys.NewReloader(t.TempDir(), nil, bounds, rec); return err },
+		"no recorder":  func() error { _, err := agentkeys.NewReloader(t.TempDir(), []string{tenant}, bounds, nil); return err },
+		"unset bounds": func() error {
+			_, err := agentkeys.NewReloader(t.TempDir(), []string{tenant}, agentkeys.Bounds{}, rec)
+			return err
+		},
+		"a bad tenant": func() error { _, err := agentkeys.NewReloader(t.TempDir(), []string{"../x"}, bounds, rec); return err },
+		"a tenant twice": func() error {
+			_, err := agentkeys.NewReloader(t.TempDir(), []string{tenant, tenant}, bounds, rec)
+			return err
+		},
+	} {
+		if f() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	r, _, _ := reloader(t, good(t))
+	if _, err := r.Current(context.Background(), "ten_SYNTH09"); !errors.Is(err, agentkeys.ErrUnknownTenant) {
+		t.Fatal(err)
+	}
+}
+
+// Acceptance (f), PERD 47: the cost of one unchanged check (open, a read through the cap, SHA-256, a compare) on this file, as percentiles. The admission read
+// has no PERD 47 row and is published with no budget; the E8 read is a span inside "Safe write and receipt". The numbers are logged, not asserted.
+func TestMeasureTheUnchangedCheck(t *testing.T) {
+	r, _, _ := reloader(t, good(t))
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	const n = 2000
+	wall := clock.System{} // a measurement reads the wall clock through the clock interface
+	took := make([]time.Duration, n)
+	for i := range took {
+		start := wall.Now()
+		if _, err := r.Current(context.Background(), tenant); err != nil {
+			t.Fatal(err)
+		}
+		took[i] = wall.Now().Sub(start)
+	}
+	sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
+	t.Logf("unchanged check, %d runs, file %d bytes: P50 %v, P95 %v, P99 %v", n, len(bytesOf(t, good(t))), took[n/2], took[n*95/100], took[n*99/100])
+}
+
+// A1556 (monotonic): different bytes at the generation already held are refused like an older list; one generation names one list.
+func TestDifferentBytesAtTheSameGenerationAreRefused(t *testing.T) {
+	d := good(t)
+	r, _, dir := reloader(t, d)
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	same := good(t)
+	same["keys"] = []any{keyAt(d, 0)} // generation 3, as held
+	install(t, dir, bytesOf(t, same))
+	if _, err := current(t, r); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
+		t.Fatalf("other bytes at the held generation: %v", err)
+	}
+}
+
+// Point 5, one event per change: refused bytes that change while the reason stays the same make no second event, and the state stays INVALID.
+func TestAnInvalidListThatStaysInvalidForTheSameReasonMakesOneEvent(t *testing.T) {
+	r, rec, dir := reloader(t, good(t))
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, junk := range []string{"{", "{{", "[x"} {
+		install(t, dir, []byte(junk))
+		if _, err := current(t, r); reasonOf(err) != agentkeys.ReasonUnparsable {
+			t.Fatalf("%q: %v", junk, err)
+		}
+	}
+	if got := rec.all(); len(got) != 2 {
+		t.Fatalf("events %+v, want the first VALID and one INVALID", got)
+	}
+	if n := r.Metrics().Transitions(agentkeys.StateValid, agentkeys.StateInvalid, agentkeys.ReasonUnparsable); n != 1 {
+		t.Fatalf("%d transitions counted", n)
+	}
+}

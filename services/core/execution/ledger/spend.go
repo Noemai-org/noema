@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // pgDispatchBudget is the SQLSTATE of migration 0023: the key's dispatch budget is spent, or the event's key cannot be read.
@@ -149,6 +151,11 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 			"capability": g.CapabilityID, "target_ref": g.TargetRef}); err != nil {
 		return controller.SpendResult{}, fixed("the Record event DISPATCH_ATTEMPTED could not be appended", err)
 	}
+	// BEN-39 P4 (OD-P-228 point 4, S4, INV-03): for an agent's grant the key list is the last read before the commit. A non-Spent result rolls the whole transaction back
+	// (spendWithRetry), so the grant stays ISSUED and nothing above is kept; the Controller then refuses (INVALID) or voids (revoked).
+	if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
+		return refused, nil
+	}
 	return controller.SpendResult{Spent: true, Attempt: attempt}, nil
 }
 
@@ -244,4 +251,26 @@ func engagedScopes(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Sco
 		out = append(out, brake.Scope{Kind: brake.Kind(kind), Key: key})
 	}
 	return out, rows.Err()
+}
+
+// agentRefusal answers the agent key-list check for g, and the zero result when the spend may commit. A human grant never reads the list. An agent grant with no delegation, or with no
+// list wired, is refused (fail closed): nothing can authorise it.
+func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.Grant, now time.Time) controller.SpendResult {
+	if g.ActorKind == nil || *g.ActorKind != contracts.EnumsV2ActorKindAGENT {
+		return controller.SpendResult{}
+	}
+	if g.DelegationRef == nil {
+		return controller.SpendResult{AgentCredentialRevoked: true}
+	}
+	if keys == nil {
+		return controller.SpendResult{AgentKeysInvalid: true}
+	}
+	listValid, authorized := keys.DelegationStatus(ctx, g.TenantID, string(*g.DelegationRef), g.CapabilityID, now)
+	switch {
+	case !listValid:
+		return controller.SpendResult{AgentKeysInvalid: true}
+	case !authorized:
+		return controller.SpendResult{AgentCredentialRevoked: true}
+	}
+	return controller.SpendResult{}
 }

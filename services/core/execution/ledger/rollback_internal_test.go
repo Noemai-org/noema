@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
@@ -138,5 +140,78 @@ func TestALedgerWithoutARollbackBoundRefusesToStartATransaction(t *testing.T) {
 	err := l.inTx(ctx, pgx.ReadCommitted, nil)
 	if err == nil || !errors.Is(err, errNoRollbackBound) {
 		t.Fatalf("inTx with no rollback bound: %v, want errNoRollbackBound", err)
+	}
+}
+
+// BEN-39 P4 (OD-P-228 point 4; S4; INV-03; SYNTHETIC): the agent key-list answer at the spend, without a database. The database path is
+// agent_spend_test.go; this pins the rule itself so that it is checked where no Postgres with pgsodium is at hand.
+
+type keysAnswer struct {
+	listValid, authorized bool
+	calls                 int
+	got                   string
+}
+
+func (k *keysAnswer) DelegationStatus(_ context.Context, tenant, dlg, capability string, _ time.Time) (bool, bool) {
+	k.calls++
+	k.got = tenant + "|" + dlg + "|" + capability
+	return k.listValid, k.authorized
+}
+
+func TestAgentRefusal(t *testing.T) {
+	agent, human, service := contracts.EnumsV2ActorKindAGENT, contracts.EnumsV2ActorKindHUMAN, contracts.EnumsV2ActorKindSERVICE
+	dlg := contracts.CommonV2DelegationId("dlg_SYNTH01")
+	base := controller.Grant{TenantID: "ten_SYNTH01", CapabilityID: "work.item.update"}
+	for name, tc := range map[string]struct {
+		kind  *contracts.EnumsV2ActorKind
+		dlg   *contracts.CommonV2DelegationId
+		keys  *keysAnswer
+		want  controller.SpendResult
+		calls int
+	}{
+		"an authorised agent grant commits":  {&agent, &dlg, &keysAnswer{listValid: true, authorized: true}, controller.SpendResult{}, 1},
+		"an INVALID list refuses":            {&agent, &dlg, &keysAnswer{}, controller.SpendResult{AgentKeysInvalid: true}, 1},
+		"a revoked delegation is revoked":    {&agent, &dlg, &keysAnswer{listValid: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
+		"no delegation is revoked, unread":   {&agent, nil, &keysAnswer{listValid: true, authorized: true}, controller.SpendResult{AgentCredentialRevoked: true}, 0},
+		"no list wired refuses":              {&agent, &dlg, nil, controller.SpendResult{AgentKeysInvalid: true}, 0},
+		"a human grant never reads the list": {&human, &dlg, &keysAnswer{}, controller.SpendResult{}, 0},
+		"a service grant never reads it":     {&service, nil, &keysAnswer{}, controller.SpendResult{}, 0},
+		"a v1 grant (no actor) never reads":  {nil, nil, &keysAnswer{}, controller.SpendResult{}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := base
+			g.ActorKind, g.DelegationRef = tc.kind, tc.dlg
+			var keys controller.AgentKeys
+			if tc.keys != nil {
+				keys = tc.keys
+			}
+			if got := agentRefusal(context.Background(), keys, g, time.Unix(0, 0)); got != tc.want {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+			if tc.keys != nil && tc.keys.calls != tc.calls {
+				t.Fatalf("%d calls, want %d", tc.keys.calls, tc.calls)
+			}
+			if tc.calls == 1 && tc.keys.got != "ten_SYNTH01|dlg_SYNTH01|work.item.update" {
+				t.Fatalf("the check read %q", tc.keys.got)
+			}
+		})
+	}
+}
+
+func TestOnlyAV6KindIsWrittenAtMajorSix(t *testing.T) {
+	for kind, want := range map[string]bool{"CREDENTIAL_REVOKED": true, "DELEGATION_INVALID": true, "PROPOSAL_REPLAYED": true, "SIGNATURE_INVALID": false, "IDEMPOTENCY_COLLISION": false, "": false} {
+		if got := v6OnlyKind(kind); got != want {
+			t.Errorf("v6OnlyKind(%q) = %v, want %v", kind, got, want)
+		}
+	}
+}
+
+func TestAV6KindIsWrittenAtMajorSix(t *testing.T) {
+	if v, ok := eventVersion("SECURITY_EVENT", "CREDENTIAL_REVOKED"); !ok || v != "6.0" {
+		t.Fatalf("CREDENTIAL_REVOKED at %q", v)
+	}
+	want, _ := contracts.EventMinor("SECURITY_EVENT")
+	if v, ok := eventVersion("SECURITY_EVENT", "SIGNATURE_INVALID"); !ok || v != want {
+		t.Fatalf("SIGNATURE_INVALID at %q, want %q", v, want)
 	}
 }
