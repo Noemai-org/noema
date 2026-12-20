@@ -6,6 +6,7 @@ package trustport
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -122,12 +123,25 @@ func TestAModeTwoProposalReachesTrustAsTheSameIntent(t *testing.T) {
 func TestTheAdapterRefusesAProposalDocumentItCannotRead(t *testing.T) {
 	doc := admittedProposal(t, `{"queue":"REVIEW"}`)
 	for name, bad := range map[string][]byte{
-		"another pack":                     []byte(strings.Replace(string(doc), `"pack_version":"1.0.0"`, `"pack_version":"9.0.0"`, 1)),
-		"another major":                    []byte(strings.Replace(string(doc), `"schema_version":"5.0"`, `"schema_version":"4.0"`, 1)),
-		"an agent member on a v3 document": []byte(strings.Replace(string(modeOne(t, `{}`)), `"asserted_by":"noema-poc-idp"`, `"asserted_by":"noema-poc-idp","agent_id":"agt_SYNTH01"`, 1)),
+		"another pack":                       []byte(strings.Replace(string(doc), `"pack_version":"1.0.0"`, `"pack_version":"9.0.0"`, 1)),
+		"another major":                      []byte(strings.Replace(string(doc), `"schema_version":"5.0"`, `"schema_version":"4.0"`, 1)),
+		"a version 5 document from no agent": []byte(strings.Replace(string(doc), `"mode":"MODE_2"`, `"mode":"MODE_1"`, 1)),
+		"an agent member on a v3 document":   []byte(strings.Replace(string(modeOne(t, `{}`)), `"asserted_by":"noema-poc-idp"`, `"asserted_by":"noema-poc-idp","agent_id":"agt_SYNTH01"`, 1)),
 	} {
 		if _, err := trustInput(t, bad); err == nil {
 			t.Errorf("%s: given to Trust", name)
 		}
+	}
+}
+
+// What the store holds is what Trust is given: an ambiguity flag on a stored proposal document is material to Trust, never dropped by the read.
+func TestAStoredFlagOnAProposalIsGivenToTrust(t *testing.T) {
+	doc := strings.Replace(string(admittedProposal(t, `{"queue":"REVIEW"}`)), `"ambiguity_flags":[]`, `"ambiguity_flags":["SYNTHETIC_FLAG"]`, 1)
+	got, err := trustInput(t, []byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fmt.Sprintf("%+v", got), "SYNTHETIC_FLAG") {
+		t.Fatalf("the flag was dropped: %+v", got)
 	}
 }

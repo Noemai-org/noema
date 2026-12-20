@@ -349,10 +349,43 @@ func sameIntent(a, b intake.AdmittedIntent) bool {
 		slices.Equal(a.View.MaterialFlags, b.View.MaterialFlags) && maps.Equal(a.View.RequiredSlots, b.View.RequiredSlots)
 }
 
+// decode reads a stored document by its schema version: intent-object.v3 (Mode 1), or intent-object.v5 for an agent's proposal (BEN-39 P5, REQ-TRU-011). Each is read closed by
+// its own type. A v5 document is given to build as the members every intent shares (pack, principal id, slots, ambiguity flags), so Trust is given the same AdmittedIntent for a
+// proposal as for a Mode 1 intent of the same node, target and slots; its agent members stay in the stored document and the Record. Any other version is not read.
 func decode(text []byte) (contracts.IntentObjectV3, error) {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if err := json.Unmarshal(text, &head); err != nil {
+		return contracts.IntentObjectV3{}, err
+	}
+	if head.SchemaVersion == proposalSchemaVersion {
+		return decodeProposal(text)
+	}
 	var o contracts.IntentObjectV3
 	err := json.Unmarshal(text, &o)
 	return o, err
+}
+
+// proposalSchemaVersion is the version of a proposal-built intent (intent-object.v5 major 5).
+const proposalSchemaVersion = "5.0"
+
+func decodeProposal(text []byte) (contracts.IntentObjectV3, error) {
+	var v contracts.IntentObjectV5
+	if err := json.Unmarshal(text, &v); err != nil {
+		return contracts.IntentObjectV3{}, err
+	}
+	if v.Source.Mode != contracts.EnumsV4ModeMODE2 || v.Principal.ActorKind == nil || *v.Principal.ActorKind != contracts.EnumsV4ActorKindAGENT {
+		return contracts.IntentObjectV3{}, errors.New("a version 5 document that is not an agent's proposal")
+	}
+	slots := make(map[string]contracts.IntentSlotV2Slot, len(v.Slots))
+	for name, raw := range v.Slots {
+		slots[name] = contracts.IntentSlotV2Slot(raw)
+	}
+	return contracts.IntentObjectV3{SchemaVersion: v.SchemaVersion, IntentNode: contracts.CommonV1PackId(v.IntentNode),
+		Pack:      contracts.IntentObjectV3Pack{PackId: contracts.CommonV1Vertical(v.Pack.PackId), PackVersion: contracts.CommonV1Semver(v.Pack.PackVersion)},
+		Principal: contracts.IntentObjectV3Principal{PrincipalId: contracts.CommonV1PrincipalId(v.Principal.PrincipalId)},
+		Slots:     slots, AmbiguityFlags: v.AmbiguityFlags}, nil
 }
 
 // canonical is the RFC 8785 form of the stored document, with numbers kept exact; it has none for a number the form refuses.
