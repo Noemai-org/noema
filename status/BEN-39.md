@@ -567,3 +567,51 @@ Text only; no code. Written for the Steward to record in `docs/open-decisions.md
   - So it serves legacy-era clients only, at whatever revision the setting names.
   - Which revision, and whether `server/discover` is allowed, is the Architect's or the Founders' decision, made after the unread pages above are read.
   - No revision is stated as chosen in the code, the README or the tests. The tests use a placeholder date, `2000-01-01`.
+
+## M2: the stateless MCP facade (2026-12-20; draft, held)
+
+Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. Not pushed, no PR. **Held:** M2 merges only after every P task, and only after the SoT text for A1499 is applied (the CONFLICT block above).
+
+- **Built.**
+  - `services/core/cmd/mcpfacade/`, in the existing core module, with no `go.mod` change and the standard library only.
+  - The README there gives the behaviour and the settings.
+  - One `.github/CODEOWNERS` line, mirroring `cmd/ops`.
+- **The signature, checked against P2.** P2's `edge/proposalsig` signs the SHA-256 of the **exact body bytes**, not a canonical form; it also signs the method, the path and the hash of the exact token.
+  - So the facade forwards the `arguments` bytes as received, through `json.RawMessage`, and never re-serialises them.
+  - The test sends deliberately non-canonical bytes and compares them byte for byte and by SHA-256.
+  - The header name `Noema-Agent-Signature` is P2's proposal. It is copied as a constant because P2 is not on this base.
+- **Tests.** `go test ./cmd/mcpfacade/` passes, with `-race` too. Twelve facade tests and three settings tests.
+  - The red was seen failing locally: `de829006a`, a stub that answers 501.
+  - The red has not been seen in CI, because nothing is pushed.
+  - In the green commit, the over-bound test was tightened from a 64 KiB slack to exactly bound + 1.
+- **Checks.** All clean:
+  - `gofmt -l`;
+  - `go vet ./cmd/mcpfacade/`;
+  - `python3 -I tools/lint/run.py`: lint OK;
+  - `python3 -I tools/ci/neutrality_guard.py`: 3376 findings before and after, none under `cmd/mcpfacade`;
+  - the pinned gitleaks over `origin/claude/ben-39-p1b-schemas..HEAD`: no leaks;
+  - `go build -o /dev/null` only.
+- **Hand mutants: all KILLED.** Each was applied, tested and restored; the test that killed it is named.
+  - An identity member accepted: `TestArgumentsOutsideTheContract…`.
+  - The signature header not forwarded: `TestProposeForwards…` and `TestStatusTool…`.
+  - The Authorization header not forwarded: the same two tests.
+  - A second Authorization accepted: `TestCredentialHeadersMustBeExactlyOneEach`.
+  - A third tool listed: `TestToolsListHasExactlyTheTwoTools` and `TestTheToolShapesFollowTheContracts`.
+  - An unknown method answered as success: `TestAnyOtherMethodIsMethodNotFound`.
+  - The DECISION rewritten (DENY to ALLOW): `TestTheCoreReplyIsReturnedUnchanged` and `TestStatusTool…`.
+  - A core error turned into success: `TestACoreErrorIsAToolError…`.
+  - The body read past the bound: `TestABodyOverTheBound…`.
+  - The body re-serialised: `TestProposeForwards…`.
+  - A repeated member allowed: three tests.
+- **Open, for the Architect or the Founders.**
+  - (1) The revision and `server/discover` (M1 above).
+  - (2) The values of the seven settings (D16). No default is in the code. The listener's write timeout is not set, because a value would be invented.
+  - (3) An `Origin` header is refused outright (403). The legacy transport page requires Origin validation, and no allowed origin is named.
+  - (4) The facade adds no rate limit; D9's limits are the core's.
+  - (5) When this branch stacks on P2, the header constant should come from `proposalsig.Header`.
+- **Not done.** Not composed into an image or a Compose profile. Not run against a live core: P6's routes are not built. M3 and M4 are not done.
+
+## Pre-work for the next agent (M2)
+- **Exact next step:** once P2 and P6 exist, stack on P6. Replace the header constant with `proposalsig.Header` and run M3's cases through the facade.
+- **Files to read first:** `services/core/cmd/mcpfacade/README.md`, then the M1 section above.
+- **Do not touch:** integ/gw1, PR #1516.
