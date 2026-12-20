@@ -843,3 +843,12 @@ Not pushed, no PR (the body is drafted). **Held**, like M2: it merges only after
 ## Pre-work for the next agent
 - Exact next step: run `go test ./...` in `services/core` before a push, not only the task's own selection.
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 09:10 WAT · BEN-39 (P10: the pull request)
+
+## Session summary
+- What changed: P10's pull request is https://github.com/Noemai-org/noema/pull/1592 (draft, stacked on #1589). The red `808f103ab` was pushed alone before the green; the CI results of the red and the head are in the PR body. P6b's later changes (the STEP_UP wiring and the one intent-reference parser) are merged in.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Do not touch: integ/gw1, noema#1516.
