@@ -349,6 +349,20 @@ def test_an_upward_ratio_or_a_rate_that_is_not_a_positive_whole_number_is_refuse
         baseline.resample_pcm16(pcm([1, 2, 3]), src, dst)
 
 
+@pytest.mark.parametrize("src", [47999, 1_000_000_000])
+def test_a_rate_whose_filter_would_be_too_large_to_build_is_refused_before_it_is_built(src: int) -> None:
+    # Codex on noema#1577 at 3be4a6923: a provider-declared rate sets the number of phases (47,999 to 16,000 is 16000/47999) or the filter's length (10^9 Hz); either is refused whatever the input's length
+    with pytest.raises(ValueError):
+        baseline.resample_pcm16(pcm([1, 2, 3]), src, 16000)
+    with pytest.raises(ValueError):
+        baseline.resample_pcm16(b"", src, 16000)
+
+
+@pytest.mark.parametrize("src", [22050, 44100, 24000, 37800])
+def test_the_rates_the_vendor_may_send_are_still_resampled(src: int) -> None:
+    assert len(baseline.resample_pcm16(pcm([0] * src), src, 16000)) == 2 * 16000
+
+
 def test_identical_input_gives_byte_identical_output() -> None:
     data = tone(1000, 22050, 0.5, 9000) + tone(3000, 22050, 0.5, 9000)
     assert baseline.resample_pcm16(data, 22050, 16000) == baseline.resample_pcm16(bytes(data), 22050, 16000)

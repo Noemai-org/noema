@@ -345,6 +345,30 @@ def test_a_synthetic_item_generated_at_22050_hz_is_resampled_and_stored_at_exact
     assert report["sessions"] == {"total": 1, "complete": 1, "incomplete": 0} and stt.calls == 1
 
 
+class TtsAtRate(Tts):
+    """Text-to-speech audio declared at a rate the runner cannot reduce to 16 kHz: below it, or one whose filter would be too large (Codex on noema#1577 at 3be4a6923)."""
+
+    def __init__(self, clock: Clock, rate_hz: int) -> None:
+        super().__init__(clock)
+        self.rate_hz = rate_hz
+
+    async def synthesize(self, request: SynthesisRequest) -> AsyncIterator[AudioChunk]:
+        self.requests.append(request.text)
+        self.clock.now += 500
+        yield AudioChunk(0, AudioCodec.PCM_S16LE, self.rate_hz, bytes([0, 1]) * 4)  # four samples: the declared rate is refused before any filter is built
+
+
+@POSIX
+@pytest.mark.parametrize("rate_hz", [8000, 47999, 1_000_000_000])
+def test_a_generated_rate_that_cannot_be_reduced_to_16_khz_ends_the_run_as_a_generation_failure_and_nothing_is_stored(tmp_path: Path, rate_hz: int) -> None:
+    root, store = make_store(tmp_path)
+    clock, pauses = Clock(), []  # type: ignore[var-annotated]
+    stt, tts = Stt(clock, []), TtsAtRate(clock, rate_hz)
+    report = run(asyncio.wait_for(run_baseline(items=[synthetic("u1"), synthetic("u2")], stt=stt, tts=tts, settings=settings(), bounds_s=(5.0, 15.0), store=store, clock_ms=clock, wall=wall,
+                                               sleep=lambda s: fake_sleep(pauses, s), tts_model_version="v1", on_progress=lambda report: None, answer_text="We found your transfer.", targets_ms=1800), timeout=GUARD_S))
+    assert report["ended"] == "generation_or_store_failed" and stt.calls == 0 and not (root / "synthetic").exists()
+
+
 # ---- --check-key (A487): one connection, no audio, prints only accepted, rejected or inconclusive ---------------------------------------------------------------------------------
 
 
