@@ -1,0 +1,255 @@
+package session
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
+)
+
+// RoleAgent is the one role an agent's session carries (BEN-39 P3; A1490 D2). It is not one of the four roles of ruling A1: knownRole refuses it, so
+// Verify, Middleware and RequireRole never admit an agent token on a human route, and an agent route is mounted with AgentMiddleware only.
+const RoleAgent Role = "agent"
+
+// ActorKindAgent is the actor_kind an agent token must carry (enums.v4 ActorKind; CON-09).
+const ActorKindAgent = "AGENT"
+
+// The shapes of common.v3 (PrincipalId, AgentId, DelegationId, AgentKeyId, TenantId). Generated types check shape, not patterns, so the verifier checks
+// them here; agent_test.go compares each with the schema.
+var (
+	agentPrincipalRe  = regexp.MustCompile(`^usr_[0-9A-Za-z]{2,32}$`)
+	agentIDRe         = regexp.MustCompile(`^agt_[0-9A-Za-z]{2,32}$`)
+	agentDelegationRe = regexp.MustCompile(`^dlg_[0-9A-Za-z]{2,32}$`)
+	agentKeyIDRe      = regexp.MustCompile(`^agk_[0-9A-Za-z]{2,32}$`)
+	agentTenantRe     = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
+)
+
+// AgentPatterns returns the patterns the agent verifier checks, by common.v3 definition name, for the test that compares them with the contract.
+func AgentPatterns() map[string]string {
+	return map[string]string{"PrincipalId": agentPrincipalRe.String(), "AgentId": agentIDRe.String(), "DelegationId": agentDelegationRe.String(),
+		"AgentKeyId": agentKeyIDRe.String(), "TenantId": agentTenantRe.String()}
+}
+
+// AgentPrincipal is an authenticated agent request: three identities kept apart (A1490 D2). ID is the represented principal, the token's sub; AgentID is
+// the agent; DelegationRef is the one delegation (one link, A1502 to A1504); KeyID is the agent key the token is bound to. None comes from a body or a
+// header other than the verified token (INV-12). There is no assurance here: the edge sets SESSION only after every later check has passed (sixth amendment).
+type AgentPrincipal struct {
+	ID            string
+	Tenant        string
+	AgentID       string
+	DelegationRef string
+	KeyID         string
+	// PrincipalType is the represented principal's kind. An agent acts for an end user only (A1490 D2: sub is usr_); a delegation from any other kind is
+	// refused by the pattern, the safer reading until a decision says otherwise ([OPEN] in status/BEN-39.md, P3).
+	PrincipalType string
+	AssertedBy    string
+	AuthnRef      string // "ses_" and 32 hex characters of a hash of ["agent", kid, sub, agent_id, delegation_ref, kid binding, iat]; never the token
+	IssuedAt      time.Time
+	ExpiresAt     time.Time
+}
+
+// AgentConfig is what an AgentVerifier needs. Every field is required and none has a default (A1518).
+type AgentConfig struct {
+	Keys     map[string]*ecdsa.PublicKey // the IdP's keys, by kid
+	Audience string
+	Tenants  []string
+	// MaxLifetime is the agent token lifetime ceiling: Founder configuration (A1518, agent_token_lifetime_max_s), strictly below the human CeilingLifetime.
+	MaxLifetime time.Duration
+	// Skew is the session skew (A21; A1518: the token skew is the existing session skew), zero or more and below MaxLifetime.
+	Skew  time.Duration
+	Clock clock.Clock
+}
+
+// AgentVerifier checks agent tokens. It holds no mutable state. It shares the header and signature checks of Verifier and nothing else: an agent token's
+// claims are a closed set, decoded strictly.
+type AgentVerifier struct {
+	sig     *Verifier
+	maxLife time.Duration
+}
+
+// NewAgentVerifier refuses to start without every field, with a lifetime at or above the human ceiling, or with a key that is not P-256.
+func NewAgentVerifier(c AgentConfig) (*AgentVerifier, error) {
+	if c.MaxLifetime <= 0 || c.MaxLifetime >= CeilingLifetime {
+		return nil, errors.New("session: the agent token lifetime must be positive and below the human ceiling")
+	}
+	for _, t := range c.Tenants {
+		if !agentTenantRe.MatchString(t) {
+			return nil, fmt.Errorf("session: tenant %q is not a tenant id", t)
+		}
+	}
+	v, err := NewVerifier(Config{Keys: c.Keys, Audience: c.Audience, Tenants: c.Tenants, MaxLifetime: c.MaxLifetime, Skew: c.Skew, Clock: c.Clock})
+	if err != nil {
+		return nil, err
+	}
+	return &AgentVerifier{sig: v, maxLife: c.MaxLifetime}, nil
+}
+
+// agentClaims is the closed claim set of an agent token. It is decoded with DisallowUnknownFields at every depth, after a walk that refuses a repeated
+// member at any depth: there is no assurance, scope or second binding a token could add.
+type agentClaims struct {
+	Sub           string   `json:"sub"`
+	Aud           string   `json:"aud"`
+	Iss           string   `json:"iss"`
+	Tenant        string   `json:"tenant_id"`
+	Roles         []string `json:"roles"`
+	Iat           *int64   `json:"iat"`
+	Exp           *int64   `json:"exp"`
+	ActorKind     string   `json:"actor_kind"`
+	AgentID       string   `json:"agent_id"`
+	DelegationRef string   `json:"delegation_ref"`
+	Cnf           *struct {
+		Kid string `json:"kid"`
+	} `json:"cnf"`
+}
+
+// VerifyAgent returns the agent principal of a valid agent token, or an error that satisfies errors.Is(err, ErrInvalid). Every failure is the one error.
+func (a *AgentVerifier) VerifyAgent(token string) (AgentPrincipal, error) {
+	kid, cb, err := a.sig.checkSigned(token)
+	if err != nil {
+		return AgentPrincipal{}, err
+	}
+	if !noRepeatedMembers(cb) {
+		return AgentPrincipal{}, invalid("claims repeated")
+	}
+	dec := json.NewDecoder(bytes.NewReader(cb))
+	dec.DisallowUnknownFields()
+	var c agentClaims
+	if dec.Decode(&c) != nil {
+		return AgentPrincipal{}, invalid("claims")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return AgentPrincipal{}, invalid("claims trailing")
+	}
+	if c.Iat == nil || c.Exp == nil || c.Cnf == nil || c.Aud != a.sig.audience || c.Iss != Issuer || !a.sig.tenants[c.Tenant] ||
+		len(c.Roles) != 1 || Role(c.Roles[0]) != RoleAgent || c.ActorKind != ActorKindAgent ||
+		!agentPrincipalRe.MatchString(c.Sub) || !agentIDRe.MatchString(c.AgentID) || !agentDelegationRe.MatchString(c.DelegationRef) || !agentKeyIDRe.MatchString(c.Cnf.Kid) {
+		return AgentPrincipal{}, invalid("claims")
+	}
+	iat, exp := time.Unix(*c.Iat, 0).UTC(), time.Unix(*c.Exp, 0).UTC()
+	now := a.sig.clock.Now()
+	if iat.After(now.Add(a.sig.skew)) || !exp.Add(a.sig.skew).After(now) || exp.Sub(iat) > a.maxLife || !exp.After(iat) {
+		return AgentPrincipal{}, invalid("time")
+	}
+	return AgentPrincipal{ID: c.Sub, Tenant: c.Tenant, AgentID: c.AgentID, DelegationRef: c.DelegationRef, KeyID: c.Cnf.Kid,
+		PrincipalType: principalTypes[RoleEndUser], AssertedBy: c.Iss, IssuedAt: iat, ExpiresAt: exp,
+		AuthnRef: agentAuthnRef(kid, c.Sub, c.AgentID, c.DelegationRef, c.Cnf.Kid, *c.Iat)}, nil
+}
+
+// agentAuthnRef is a reference to the agent session, never the token, derived apart from a human session's (the "agent" label), so an agent session and a
+// human session of the same principal never share a reference.
+func agentAuthnRef(kid, sub, agentID, delegationRef, keyID string, iat int64) string {
+	raw, err := json.Marshal([]any{"agent", kid, sub, agentID, delegationRef, keyID, iat})
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return "ses_" + hex.EncodeToString(sum[:])[:32]
+}
+
+// noRepeatedMembers walks a JSON document and is false when any object, at any depth, repeats a member, or when the document is not one JSON value.
+func noRepeatedMembers(b []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if !walkValue(dec, 0) {
+		return false
+	}
+	_, err := dec.Token()
+	return err == io.EOF
+}
+
+// maxClaimDepth bounds the walk; an agent token's claims are two levels deep.
+const maxClaimDepth = 8
+
+func walkValue(dec *json.Decoder, depth int) bool {
+	if depth > maxClaimDepth {
+		return false
+	}
+	t, err := dec.Token()
+	if err != nil {
+		return false
+	}
+	d, ok := t.(json.Delim)
+	if !ok {
+		return true
+	}
+	switch d {
+	case '{':
+		seen := map[string]bool{}
+		for dec.More() {
+			k, err := dec.Token()
+			name, ok := k.(string)
+			if err != nil || !ok || seen[name] {
+				return false
+			}
+			seen[name] = true
+			if !walkValue(dec, depth+1) {
+				return false
+			}
+		}
+	case '[':
+		for dec.More() {
+			if !walkValue(dec, depth+1) {
+				return false
+			}
+		}
+	default:
+		return false
+	}
+	_, err = dec.Token()
+	return err == nil
+}
+
+type agentCtxKey struct{}
+
+// AgentFromContext returns the agent principal of a request that passed AgentMiddleware. A human principal is never found here, nor an agent one by FromContext.
+func AgentFromContext(ctx context.Context) (AgentPrincipal, bool) {
+	p, ok := ctx.Value(agentCtxKey{}).(AgentPrincipal)
+	return p, ok
+}
+
+// AgentMiddleware requires a valid agent session on every request of an agent route (A1490 D3 steps 1 and 2: the agent role is checked by the token's
+// closed claim set). Exactly one Authorization header (D3 step 3). Its refusals are Middleware's: 401 UNAUTHENTICATED with no credential, 401
+// SESSION_INVALID with one fixed message otherwise, and a correlation ID the edge mints.
+func AgentMiddleware(v *AgentVerifier, ids IDs) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			corr, ok := correlationID(r, ids)
+			if !ok {
+				refuseNoCorrelation(w)
+				return
+			}
+			r = r.WithContext(telemetry.WithCorrelation(context.WithValue(r.Context(), corrKey{}, corr), corr))
+			w.Header().Set(CorrelationHeader, corr)
+			values := r.Header.Values("Authorization")
+			if len(values) == 0 {
+				writeError(w, contracts.ErrorsV2ErrorCodeUNAUTHENTICATED, "A session is required.", corr)
+				return
+			}
+			token, ok := bearerToken(values[0])
+			if len(values) != 1 || !ok {
+				writeError(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
+				return
+			}
+			p, err := v.VerifyAgent(token)
+			if err != nil {
+				slog.Warn("agent session rejected", "correlation_id", corr)
+				writeError(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), agentCtxKey{}, p)))
+		})
+	}
+}

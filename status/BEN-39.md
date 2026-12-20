@@ -123,3 +123,49 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Not done here.**
   - No writer emits the new types yet: P2 and P4 write `AGENT_KEY_LIST_STATE_CHANGED`, and P6 writes the proposal events.
   - `contracts/record-event-versions.json` maps v4 types only (drift.py), so no entry is added.
+
+## P3: the agent role and strict agent claims (Tier 1: identity; stacked on P1d; branch `claude/ben-39-p3-agentrole`; PR https://github.com/Noemai-org/noema/pull/1582)
+
+- **What.** `services/core/edge/session/agent.go`:
+  - `RoleAgent` is not one of ruling A1's four roles: `knownRole` refuses it, so `Verify`, `Middleware` and `RequireRole` never admit an agent token on a human route.
+  - `AgentVerifier.VerifyAgent` shares the header and ES256 checks with `Verify`. `session.go`'s `checkSigned` holds them, moved unchanged out of `Verify`.
+  - It decodes a closed claim set strictly, with no unknown member and no repeated member at any depth: `sub` (`usr_`), `aud`, `iss`, `tenant_id`, `roles` = `["agent"]`, `iat`, `exp`, `actor_kind` = `AGENT`, `agent_id` (`agt_`), `delegation_ref` (one `dlg_` string: one link) and `cnf` = `{"kid": agk_}`.
+  - There is no assurance claim: the edge sets SESSION later (sixth amendment).
+  - The lifetime ceiling is Founder configuration (A1518, `agent_token_lifetime_max_s`), checked to be below the human ceiling. The skew is the session skew (A21). Neither has a default.
+  - `AgentPrincipal` keeps the represented principal, the agent, the delegation and the key binding apart. Its `AuthnRef` is derived apart from a human session's (labelled, and it includes the agent).
+  - `AgentMiddleware` requires exactly one Authorization header. It puts the principal in its own context key (`AgentFromContext`); `FromContext` never finds it.
+- **Red, then green.** The red is `85751192`: `agent_test.go` alone, which does not compile without the verifier. It was pushed alone before the green.
+- **Tests (`agent_test.go`):**
+  - three identities;
+  - 31 wrong tokens;
+  - no default;
+  - an agent token on a human route and a human token on an agent route, with neither principal in the other's context;
+  - two Authorization headers;
+  - the patterns compared with `common.v3`;
+  - session references.
+- **Hand mutants (`scratchpad/gen/mut_p3.py`): 20 run, 19 killed.**
+  - Killed:
+    - the agent role admitted on a human route;
+    - an unknown or assurance claim accepted;
+    - a repeated claim accepted;
+    - a repeated nested member accepted;
+    - two roles accepted;
+    - a human actor kind accepted;
+    - an `agt_` sub accepted;
+    - each of the agent id, delegation and binding shapes accepted;
+    - no binding;
+    - an unserved tenant;
+    - another issuer;
+    - a longer token;
+    - an expired token;
+    - the agent lifetime reaching the human ceiling;
+    - two Authorization headers accepted;
+    - the agent principal put in the human context;
+    - a session reference that ignores the agent.
+  - The survivor is equivalent: "trailing claims accepted" is the decoder's EOF check, which `noRepeatedMembers` already enforces. It is kept as defence in depth.
+- **[OPEN] (for the Steward).** The represented principal is an end user only.
+  - The token's `sub` must be `usr_` (A1490 D2), so `PrincipalType` is `end_user` (`agent.go`, `VerifyAgent`). A delegation from an operator, approver or auditor is refused.
+  - This is the safer reading (AGENT-20). A decision may widen it.
+- **Not done here.**
+  - No route mounts `AgentMiddleware` (P6).
+  - The binding of `cnf.kid` to the proposal signature's kid, and of the key's agent to `agent_id`, is checked in P6 against P2's key list.
