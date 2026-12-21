@@ -48,6 +48,9 @@ func (f *facade) callTool(w http.ResponseWriter, r *http.Request, id json.RawMes
 // proposalsPath is the core's proposal route (A1490 D8).
 const proposalsPath = "/v1/proposals"
 
+// coreStatusMeta is the _meta member of a tool result that carries the HTTP status the core answered with (an MCP _meta key: a prefix, a slash and a name).
+const coreStatusMeta = "noema/coreHttpStatus"
+
 // statusSegment is the one path segment of a status read: the proposal_id when the arguments are exactly {"proposal_id": <string>} in strict JSON, and otherwise the
 // arguments' own bytes. Either way the core reads it and refuses what it does not allow; the facade judges no handle.
 func statusSegment(args json.RawMessage) string {
