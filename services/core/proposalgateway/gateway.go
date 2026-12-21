@@ -30,6 +30,28 @@ type Receipt struct {
 	CorrelationID string
 	EventID       string
 	Deduplicated  bool
+	// DelegationRef is the delegation the proposal was received under. Its handle lives as long as that delegation (A1490 (h), D8; A1679): a read or a repeat
+	// under any other delegation reads as an unknown handle.
+	DelegationRef string
+}
+
+// SecurityEvent is one refusal after a valid agent session (A1679; A1518; A1490 D3, fifth amendment): SECURITY_EVENT of record-event.v6, written by the
+// edge before the refusal is answered. It holds ids, the hash of the signature bytes and the internal code; never a token, a key or a body.
+type SecurityEvent struct {
+	TenantID        string
+	CorrelationID   string
+	Actor           string // <kind>:<usr_…>, the represented principal (v6 spelling)
+	Kind            string // a SecurityKind of record-event.v6
+	AgentID         string
+	SignatureSHA256 string
+	Code            string // the internal refusal code (errors.v5), the one a replay of the signature is answered with
+}
+
+// Progress is what the Record holds of a received proposal's admission: the admitted intent's reference, or the gate's recorded refusal codes, or neither
+// (the receipt committed and nothing followed: a stuck RECEIVED, A1679).
+type Progress struct {
+	IntentRef string
+	Rejected  []string
 }
 
 // The Journal's refusals.
@@ -44,15 +66,25 @@ var (
 // by the key, and either appends PROPOSAL_DEDUPLICATED for a repeat of the same body or appends PROPOSAL_RECEIVED for a new proposal. Nothing is done
 // with a proposal whose event did not commit. Find reads a proposal's received event for exactly this tenant, principal and agent; any other is
 // ErrNotFound, the same answer as no proposal.
+//
+// Security records a refusal after a valid agent session; RefusedSignature answers the code a signature was refused with, if it was (A1518: a refused
+// proposal is never evaluated again by replaying it). Progress reads a received proposal's admission. Hold takes the per-key hold that spans a proposal's
+// receipt and its admission, so a retry can resume a stuck receipt and two cannot both admit it; it is ErrInFlight when another request holds the key.
 type Journal interface {
 	Receive(ctx context.Context, r Received) (Receipt, error)
 	Find(ctx context.Context, tenantID, principalID, agentID, proposalID string) (Receipt, error)
+	Security(ctx context.Context, e SecurityEvent) error
+	RefusedSignature(ctx context.Context, tenantID, signatureSHA256 string) (string, bool, error)
+	Progress(ctx context.Context, tenantID, correlationID string) (Progress, error)
+	Hold(ctx context.Context, tenantID, key string) (func(), error)
 }
 
 // Admitter turns a received proposal into a stored, admitted intent: the deterministic builder (no model), the gate's proposal rule and the intent store.
 // It returns the intent reference (int_…@1), or a *Refusal for a proposal the builder or the gate refuses.
+// Reject records the gate's refusal of a body that fails the contract after its signature verified (INTENT_REJECTED_AT_GATE, codes only).
 type Admitter interface {
 	Admit(ctx context.Context, p contracts.ActionProposalV1, s understanding.AgentSession, r proposal.Ref) (string, error)
+	Reject(ctx context.Context, s understanding.AgentSession, correlationID string, reasons []understanding.Reason) error
 }
 
 // View is what the proposal's run has reached, as the reply shows it: the progress, and for a decided proposal its decision id, outcome and internal codes

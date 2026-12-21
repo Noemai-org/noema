@@ -129,3 +129,6 @@ func refusedAfter(ctx context.Context, r Rejections, s interpreter.Subject, reas
 func actorOf(s understanding.AgentSession) string {
 	return fmt.Sprintf("%s:%s", chain.StoredKind(s.PrincipalType), s.PrincipalID)
 }
+
+// Reject is a red stub.
+func (m Admission) Reject(context.Context, understanding.AgentSession, string, []understanding.Reason) error { return nil }
