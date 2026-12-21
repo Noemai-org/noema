@@ -120,6 +120,7 @@ agent_socks() {
 # next connection is timed from now. The first look only learns what is already open, so it times nothing.
 declare -A a_known=() a_due=() a_done=()
 a_new=""; a_sampled=0; a_primed=""; a_cost="$limit_ms"
+r_max=0  # the longest a pause's end (setting the clock back and unpausing) has taken in this run (gw1-run-100 leg B: about 0.5 s, past the 0.4 s kept for it)
 agents_look() {
   local now agent port fresh="" k
   declare -A cur=()
@@ -165,27 +166,38 @@ breathe() {
   fi
   read -r s m <<< "$(clk now)"
   sudo date -s "@$(real_epoch)" > /dev/null
+  # What the pause's end will take is kept back from the limit: the larger of the fixed reserve, this pause's own start (pausing
+  # and reading the clock, the mirror of unpausing and setting it) and the longest end seen in this run, plus two turns of the loop
+  # (one to reach the next check, one in hand), so the last check cannot land late. The limit itself is never raised; only the time on the real clock is cut.
+  local reserve it=0 i0 t_out end_ms
+  reserve="$resume_ms"
+  [ $(( $(ms) - t0 )) -le "$reserve" ] || reserve=$(( $(ms) - t0 ))
+  [ "$r_max" -le "$reserve" ] || reserve="$r_max"
   renew_new=0; poll_failed=0
   local new_retry=""
   while :; do
+    i0="$(ms)"
     retry_due=""; seen
     [ -z "$retry_due" ] || new_retry="$retry_due"
     if [ "$renew_new" = 1 ]; then renew_new=0; renewed; got_renew=1; fi
     if [ "$want_retry" = 1 ] && { [ "$poll_failed" = 1 ] || [ "$(ms)" -ge $(( retry_at + post_ms )) ]; }; then got_retry=1; fi
-    if [ -n "$want_agents" ] && [ $(( $(ms) - t0 + a_cost )) -lt $(( limit_ms - resume_ms )) ]; then
+    if [ -n "$want_agents" ] && [ $(( $(ms) - t0 + a_cost + it )) -lt $(( limit_ms - reserve )) ]; then
       agents_look
       for a in $want_agents; do case "$a_new" in *" $a "*) case "$got_agents" in *" $a "*) ;; *) got_agents="$got_agents $a " ;; esac ;; esac; done
       if [ -z "$agents_at" ] && [ -n "$got_agents" ] && all_in "$want_agents" "$got_agents"; then agents_at="$(ms)"; fi
     fi
     { [ "$want_renew" = 0 ] || [ "$got_renew" = 1 ]; } && { [ "$want_retry" = 0 ] || [ "$got_retry" = 1 ]; } &&
       { [ -z "$want_agents" ] || { [ -n "$agents_at" ] && [ "$(ms)" -ge $(( agents_at + agent_post_ms )) ]; }; } && break
-    [ $(( $(ms) - t0 )) -lt $(( limit_ms - resume_ms )) ] || break
+    [ $(( $(ms) - t0 + 2 * it )) -lt $(( limit_ms - reserve )) ] || break  # one turn to the next check, and one kept in hand
     sleep "$poll"
+    it=$(( $(ms) - i0 ))
   done
+  t_out="$(ms)"
   # Back at the wall time of the pause plus the monotonic time since, exactly: a clock set short makes a monotonic wait end before the wall deadline it waited for (gw1-run-93).
   sudo python3 -I "$here/gw1_clock.py" set-from "$s" "$m" > /dev/null || note "lease keeper: the synthetic clock could not be set"
   unpause "${paused[@]}"
   frozen=$(( $(ms) - t0 ))
+  end_ms=$(( $(ms) - t_out )); [ "$end_ms" -le "$r_max" ] || r_max="$end_ms"
   [ -z "$new_retry" ] || retry_at="$new_retry"
   what=""
   if [ "$want_renew" = 1 ]; then
