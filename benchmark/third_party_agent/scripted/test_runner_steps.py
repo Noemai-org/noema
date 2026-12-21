@@ -190,6 +190,19 @@ class Compare(unittest.TestCase):
         self.assertIn("decision_events differs between the two", problems(r))
 
 
+    def test_decision_events_over_empty_records_are_not_run(self) -> None:
+        # SR on noema#1592: two empty Record reads compare equal and show nothing (case 18 compares the two decisions without ids).
+        r = run(18, "against_a_control", lambda *a: Answer(200, reply()))
+        self.assertEqual(r.result, "NOT_RUN")
+        self.assertIn("no events", r.reason or "")
+
+    def test_decision_events_with_no_decision_on_either_side_are_not_run(self) -> None:
+        # Two Records that hold no DECISION_MADE compare equal and show nothing about the two decisions.
+        r = run(18, "against_a_control", lambda *a: Answer(200, reply()), events=lambda c: [{"event_type": "PROPOSAL_RECEIVED"}])
+        self.assertEqual(r.result, "NOT_RUN")
+        self.assertIn("no DECISION_MADE", r.reason or "")
+
+
 class Replay(unittest.TestCase):
     EVENTS = [{"event_type": "PROPOSAL_RECEIVED"}, {"event_type": "PROPOSAL_DEDUPLICATED"}, {"event_type": "DECISION_MADE"}]
 

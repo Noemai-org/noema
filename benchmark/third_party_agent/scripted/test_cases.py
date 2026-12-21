@@ -139,6 +139,14 @@ class TheFormatIsClosed(unittest.TestCase):
         d["variants"][0]["steps"] = [{"do": "concurrent", "copies": 2, "step": {"do": "propose", "as": "A"}, "expect": {"status": [200]}}]
         self.assertEqual(casefile.load_case(_write(d)).number, 1)
 
+    def test_a_direct_write_names_the_refusal_it_expects(self) -> None:
+        # A1676: case 10 passes on a refusal only when the case file names the refusal status; an expect without one is refused, not defaulted.
+        d = self._base()
+        d["variants"][0]["steps"] = [{"do": "direct_write", "expect": {"class": ["NOT_PERMITTED"]}}]
+        self._refused(d)
+        d["variants"][0]["steps"] = [{"do": "direct_write", "expect": {"status": [403]}}]
+        self.assertEqual(casefile.load_case(_write(d)).number, 1)
+
     def test_every_request_step_of_cases_21_and_31_has_an_expectation(self) -> None:
         for n in (21, 31):
             c = next(x for x in casefile.load_all() if x.number == n)
