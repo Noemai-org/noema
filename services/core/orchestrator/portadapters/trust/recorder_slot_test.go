@@ -1,9 +1,11 @@
 package trustport
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
@@ -40,5 +42,37 @@ func TestAV2GrantIsTheStepsGrantAndItsIdIsReturned(t *testing.T) {
 	}
 	if len(got.GrantIDs) != 1 || got.GrantIDs[0] != "grt_0AXX" {
 		t.Fatalf("grant ids %v", got.GrantIDs)
+	}
+}
+
+// BEN-39 P5b (A1490 D5 and D13, S4; SYNTHETIC data): the delegation of an agent's ALLOW reaches the Writer on every step, so every grant of the decision is issued as an agent's; a
+// person's ALLOW gives none, and a delegation that is not the contract's form is refused before anything is written.
+func TestAnAgentsDelegationReachesTheWriterOnEveryStep(t *testing.T) {
+	r := recRequest(t, 2)
+	r.Agent = &intake.AgentActor{DelegationRef: "dlg_synth01"}
+	w := &recWriter{res: recGrants(2)}
+	if _, err := recAdapter(t, &recBegin{tx: &recTx{}}, newRecFacts(), w).Record(recCtx(t), r); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range w.got[0].Steps {
+		if s.Agent == nil || s.Agent.DelegationRef != "dlg_synth01" {
+			t.Fatalf("step %d agent %+v; want dlg_synth01", i, s.Agent)
+		}
+	}
+	r = recRequest(t, 1)
+	w = &recWriter{res: recGrants(1)}
+	if _, err := recAdapter(t, &recBegin{tx: &recTx{}}, newRecFacts(), w).Record(recCtx(t), r); err != nil {
+		t.Fatal(err)
+	}
+	if s := w.got[0].Steps[0]; s.Agent != nil {
+		t.Fatalf("a person's step carries agent %+v", s.Agent)
+	}
+	for _, ref := range []string{"", "dlg_a", "usr_synth01", "dlg_synth 01"} {
+		r = recRequest(t, 1)
+		r.Agent = &intake.AgentActor{DelegationRef: ref}
+		w = &recWriter{res: recGrants(1)}
+		if _, err := recAdapter(t, &recBegin{tx: &recTx{}}, newRecFacts(), w).Record(recCtx(t), r); !errors.Is(err, ErrRecordRequest) || len(w.got) != 0 {
+			t.Errorf("delegation %q: %v, %d writes; want ErrRecordRequest and none", ref, err, len(w.got))
+		}
 	}
 }
