@@ -38,7 +38,7 @@
   "ProposalReceivedPayload__received_missing_signature_sha256.json": "required",
   "ProposalReceivedPayload__received_proposal_id_wrong_prefix.json": "pattern",
   "ProposalReceivedPayload__received_repeated_fact.json": "uniqueItems",
-  "ProposalReceivedPayload__received_unknown_assurance.json": "enum",
+  "ProposalReceivedPayload__received_unknown_assurance.json": "const",
   "actor_free_text.json": "oneOf",
   "emitter_a_former_mock_name.json": "enum",
   "free_text_field.json": "additionalProperties",

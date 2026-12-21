@@ -1635,7 +1635,9 @@
           "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/PositiveInt"
         },
         "assurance": {
-          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/Assurance"
+          "type": "string",
+          "const": "SESSION",
+          "description": "Always SESSION, the value of enums.v4 Assurance that the edge sets for an AGENT once every check of the agent verification passed (A1680, tied to the #1579 fix); a PROPOSAL_RECEIVED is written only then. UNSPECIFIED and STEP_UP are refused."
         },
         "agent_verification": {
           "type": "object",
