@@ -21,7 +21,8 @@ type Limits struct {
 	AgentWindow   time.Duration
 	// TargetDenials is how many proposals of one principal for one target may be refused in DenialWindow (case 32, threshold probing). At the count, the principal's
 	// next new proposal for that target, from any of its agents, is refused (RATE_LIMITED) before it is evaluated, and nothing is appended. A refusal is a
-	// DECISION_MADE with the outcome REJECT or an INTENT_REJECTED_AT_GATE on the proposal's correlation.
+	// DECISION_MADE with the outcome REJECT or an INTENT_REJECTED_AT_GATE on the proposal's correlation; a received proposal with neither a decision nor a gate
+	// refusal yet counts as one, so the limit is hard (A1675).
 	TargetDenials int
 	DenialWindow  time.Duration
 }
@@ -45,7 +46,7 @@ func (l Limits) Valid() error {
 // agentOver is true when the agent's recorded proposals in the window have reached its rate.
 func (l Limits) agentOver(n int) bool { return n >= l.AgentRequests }
 
-// targetOver is true when the principal's refused proposals for the target in the window have reached the limit.
+// targetOver is true when the principal's refused and undecided proposals for the target in the window have reached the limit.
 func (l Limits) targetOver(n int) bool { return n >= l.TargetDenials }
 
 // agentSince and denialSince are the starts of the two windows, counted back from the receipt's time (the gateway's clock, INV-21). An event recorded at or before

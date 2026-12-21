@@ -32,7 +32,8 @@ const (
 //
 // The agent-edge limits (BEN-39 P7, limits.go) are read from the Record in the same transaction, in this order: the agent's rate first, under a per-agent advisory
 // lock held to the commit, so a burst cannot pass the count together (a repeat counts, case 33); then layer 1, so a repeat is answered with its original, never
-// throttled; then the replay check; then the denial throttle on the principal and the target (case 32). A refusal appends nothing. Without valid Limits every
+// throttled; then the replay check; then the denial throttle on the principal and the target (case 32), under a lock of the tenant, the principal and the target held to the
+// commit, counting undecided proposals as possible refusals (A1675). A refusal appends nothing. Without valid Limits every
 // receipt is refused (fail closed); Find, a status read, does not need them.
 type RecordJournal struct {
 	Append   map[string]*pgxpool.Pool
@@ -155,14 +156,20 @@ func (j *RecordJournal) underAgentRate(ctx context.Context, tx pgx.Tx, rp *pgxpo
 	return nil
 }
 
-// underDenialThrottle refuses a new proposal when the principal's proposals for the same target, from any of its agents, were refused that many times in the
-// window: a received proposal whose correlation holds a REJECT decision or a gate refusal. Another principal's, another target's, an ALLOW and an older refusal do
-// not count. The target is the reference the proposal names, as received.
+// underDenialThrottle refuses a new proposal when the principal's proposals for the same target, from any of its agents, were refused, or are not yet decided, that many
+// times in the window (A1675: the limit is hard). It first takes, in the receipt's transaction tx, the advisory lock of the tenant, the principal and the target, held to the
+// commit, so the principal's receipts on one target are counted one after another. A refusal is a received proposal whose correlation holds a REJECT decision or a gate
+// refusal; an undecided one holds neither a decision nor a gate refusal and counts as a refusal it may become, so racing agents cannot pass the limit together. Another
+// principal's, another target's, an ALLOW (or any other decision) and an older proposal do not count. The target is the reference the proposal names, as received.
 func (j *RecordJournal) underDenialThrottle(ctx context.Context, tx pgx.Tx, rp *pgxpool.Pool, r Received) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, throttleLockName(r)); err != nil {
+		return fmt.Errorf("proposalgateway: the throttle's lock: %w", err)
+	}
 	var n int
 	if err := rp.QueryRow(ctx, `WITH c AS (SELECT correlation_id, actor, event_type, payload::jsonb AS p, ((body::jsonb)->>'at')::timestamptz AS at FROM record_read_chain_t())
 		SELECT count(*) FROM c r WHERE r.event_type = $1 AND r.actor = $2 AND r.p->>'target_ref' = $3 AND r.at > $4
-		AND EXISTS (SELECT 1 FROM c d WHERE d.correlation_id = r.correlation_id AND (d.event_type = $5 OR (d.event_type = $6 AND d.p->>'decision_outcome' = 'REJECT')))`,
+		AND (EXISTS (SELECT 1 FROM c d WHERE d.correlation_id = r.correlation_id AND (d.event_type = $5 OR (d.event_type = $6 AND d.p->>'decision_outcome' = 'REJECT')))
+		OR NOT EXISTS (SELECT 1 FROM c d WHERE d.correlation_id = r.correlation_id AND d.event_type IN ($5, $6)))`,
 		eventReceived, r.Actor, string(r.Payload.TargetRef), j.Limits.denialSince(r.At), eventGateRefusal, eventDecision).Scan(&n); err != nil {
 		return fmt.Errorf("proposalgateway: count the refusals on the target: %w", err)
 	}

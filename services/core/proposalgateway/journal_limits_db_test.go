@@ -120,9 +120,11 @@ func TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents(t *tes
 		t.Fatal(err)
 	}
 	w.decide("ten_aa", allowed, "DECISION_MADE", "ALLOW") // an ALLOW is not a denial
-	if err := receive(onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", "4b1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_UNDER1", h1, sig("3")), target, w.clk.Now())); err != nil {
+	under := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", "4b1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_UNDER1", h1, sig("3")), target, w.clk.Now())
+	if err := receive(under); err != nil {
 		t.Fatalf("one denial of two: %v", err)
 	}
+	w.decide("ten_aa", under, "DECISION_MADE", "ALLOW") // decided, so it is not counted as a refusal it may become (A1675)
 	r2 := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH02", "5b1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_DENY02", h1, sig("4")), target, w.clk.Now())
 	if err := receive(r2); err != nil {
 		t.Fatal(err)
@@ -198,8 +200,8 @@ func TestKParallelAgentsOfOnePrincipalCannotPassTheDenialThrottle(t *testing.T) 
 	w := withLimits(newDBWorld(t), Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: limit, DenialWindow: time.Hour})
 	ctx := context.Background()
 	const target = "work.item:IT-9"
-	sig := func(i int) string { return "sha256:" + repeat(string(rune('a'+i))) }
-	first := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH09", "0c1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_DENYK0", h1, sig(10)), target, w.clk.Now())
+	sig := func(i int) string { return "sha256:" + repeat(string("bcdef789"[i])) } // hex, as a real signature hash
+	first := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH09", "0c1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_DENYK0", h1, sig(6)), target, w.clk.Now())
 	if _, err := w.j.Receive(ctx, first); err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +241,7 @@ func TestKParallelAgentsOfOnePrincipalCannotPassTheDenialThrottle(t *testing.T) 
 	for _, r := range admitted {
 		w.decide("ten_aa", r, "DECISION_MADE", "REJECT")
 	}
-	next := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH09", "0d1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_AFTERK", h1, sig(11)), target, w.clk.Now())
+	next := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH09", "0d1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_AFTERK", h1, sig(7)), target, w.clk.Now())
 	if _, err := w.j.Receive(ctx, next); !errors.Is(err, ErrThrottled) {
 		t.Fatalf("after the limit's refusals: %v; want ErrThrottled", err)
 	}
