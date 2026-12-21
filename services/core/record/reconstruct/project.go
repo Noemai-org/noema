@@ -176,6 +176,11 @@ var (
 		"verdict_id":              regexp.MustCompile(`^ver_[0-9A-Za-z]{2,32}$`),
 		"watch_id":                regexp.MustCompile(`^wat_[0-9A-Za-z]{2,32}$`),
 		"recovery_request_id":     regexp.MustCompile(`^rrq_[0-9A-Za-z]{2,32}$`),
+		// The identifiers of a Mode 2 REQUEST (A1681: IDs are not masked), common.v3 AgentId, AgentKeyId and DelegationId. Each is exempt only as every key here is: in its own shape,
+		// and either holding no run of five digits or minted and cited by the Record; any other value is masked.
+		"agent_id":       regexp.MustCompile(`^agt_[0-9A-Za-z]{2,32}$`),
+		"kid":            regexp.MustCompile(`^agk_[0-9A-Za-z]{2,32}$`),
+		"delegation_ref": regexp.MustCompile(`^dlg_[0-9A-Za-z]{2,32}$`),
 	}
 )
 

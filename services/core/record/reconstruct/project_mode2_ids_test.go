@@ -14,7 +14,6 @@ const (
 	m2DlgMinted   = "dlg_01JF33333ABCDEFGHJKMNPQRST"
 )
 
-
 // m2IDStory is the Mode 2 span with the given identifiers on its PROPOSAL_RECEIVED; when cite is true, a timeline-only key-list transition names each as its object, so the Record cites it.
 func m2IDStory(agent, kid, dlg string, cite bool) []m2Event {
 	story := m2Story()
