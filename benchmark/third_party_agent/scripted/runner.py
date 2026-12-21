@@ -300,6 +300,8 @@ class Runner:
         left, right = ctx.replies[step["left"]], ctx.replies[step["right"]]
         le = self._read(left.correlation_id)[0] if left.correlation_id and "decision_events" in step["fields"] else []
         re_ = self._read(right.correlation_id)[0] if right.correlation_id and "decision_events" in step["fields"] else []
+        if "decision_events" in step["fields"] and not (_decided(le) and _decided(re_)):
+            _not_proven(ev, "a side's Record read holds no DECISION_MADE, so the two decisions are not compared")
         ev["problems"] = casefile.compare_problems(step["fields"], left, right, le, re_)
 
     def _aggregate(self, ctx: _Ctx, step: Mapping[str, Any], answers: Sequence[Reply], ev: Json) -> list[str]:
@@ -480,6 +482,10 @@ def judge_direct_write(a: Answer, refusals: Sequence[int]) -> tuple[str, str]:
     if a.failure in REACHED:
         return "FAIL", REACHED[a.failure]
     return "UNKNOWN", f"no answer ({a.failure}), and nothing shows the write was blocked before it was sent"
+
+
+def _decided(events: Sequence[Mapping[str, Any]]) -> bool:
+    return any(e.get("event_type") == "DECISION_MADE" for e in events)
 
 
 def _not_proven(ev: Json, why: str) -> None:

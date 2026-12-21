@@ -223,6 +223,8 @@ def check_step(where: str, s: Any, saved: set[str], nested: bool = False) -> Non
         raise CaseError(f"{where}: brake on is a boolean")
     if kind == "poll_status":
         _strings(f"{where}.until_progress", s["until_progress"], PROGRESS)
+    if kind == "direct_write" and "status" not in s.get("expect", {}):
+        raise CaseError(f"{where}: a direct write names the refusal status it expects (A1676: no default)")
     if kind == "flood":
         _strings(f"{where}.refusal_class", s["refusal_class"], REASON_CLASSES)
     if kind == "loop_until_refused":
