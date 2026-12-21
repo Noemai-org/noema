@@ -18,6 +18,7 @@ import unittest
 import yaml
 
 COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 class StackCheckServices(unittest.TestCase):
@@ -415,6 +416,48 @@ def _mono():
     """The monotonic clock as the span's state holds it (gw1_clock.py mono)."""
     ns = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
     return f"{ns // 10**9}.{ns % 10**9:09d}"
+
+
+class Gw1AgentWatch(unittest.TestCase):
+    """gw1-run-95: the lease probe watches the host agents on the REAL clock; it logs process names, remote ports, seconds and masked text, never an address or a value (NOT EVIDENCE)."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools" / "ci"))
+        self.addCleanup(sys.path.remove, str(ROOT / "tools" / "ci"))
+        import gw1_agent_watch
+        self.w = gw1_agent_watch
+
+    def test_only_the_agents_sockets_with_a_remote_end_are_kept_and_no_address(self):
+        lines = [
+            'ESTAB 0 0 10.1.0.4:41234 52.1.2.3:443 users:(("provjobd",pid=812,fd=9))',
+            'ESTAB 0 0 10.1.0.4:41250 20.9.9.9:443 users:(("hosted-compute-",pid=77,fd=4))',
+            'ESTAB 0 0 10.1.0.4:41260 20.9.9.9:443 users:(("Runner.Listener",pid=99,fd=4))',
+            'LISTEN 0 0 127.0.0.1:8125 0.0.0.0:* users:(("provjobd",pid=812,fd=3))',
+            'ESTAB 0 0 10.1.0.4:41270 20.9.9.9:443',
+        ]
+        got = self.w.connections(lines)
+        self.assertEqual({("provjobd", "41234", "443"), ("hosted-compute", "41250", "443")}, got)
+        self.assertNotIn("52.1.2.3", repr(got))
+
+    def test_logged_text_carries_no_number_identifier_or_url(self):
+        out = self.w.mask("renewed token 8f14e45f-ceea-467a at https://example.invalid/x?y=1 after 30000 ms for abcdefghijklmnopqrstu")
+        self.assertEqual("renewed token <id> at <url> after N ms for <id>", out)
+        self.assertNotRegex(self.w.mask("x" * 300 + " 123456"), r"[0-9]")
+        self.assertLessEqual(len(self.w.mask("a b " * 200)), 140)
+
+    def test_the_gaps_are_whole_seconds_between_successive_events(self):
+        self.assertEqual("60 61", self.w.gaps([3, 63, 124]))
+        self.assertEqual("-", self.w.gaps([5]))
+
+    def test_it_refuses_a_bound_it_was_not_given_and_runs_on_the_real_clock_before_any_span(self):
+        for bad in ([], ["0"], ["1201"], ["ten"], ["5", "6"]):
+            self.assertEqual(2, self.w.main(bad))
+        steps = yaml.safe_load((ROOT / ".github/workflows/bench-gw1-stack.yml").read_text())["jobs"]["lease-probe"]["steps"]
+        names = [s.get("name", "") for s in steps]
+        watch = next(i for i, n in enumerate(names) if "host agents" in n)
+        self.assertLess(watch, next(i for i, n in enumerate(names) if n.startswith("Begin the synthetic clock span")))
+        self.assertNotIn("shell", steps[watch], "the watch is not a synthetic step")
+        self.assertIn('sudo python3 -I tools/ci/gw1_agent_watch.py "$PROBE_SECONDS"', steps[watch]["run"])
 
 
 class Gw1Clock(unittest.TestCase):

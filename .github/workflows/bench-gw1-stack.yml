@@ -1035,6 +1035,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: The host agents' outbound connections and journal on the REAL clock, before any span (process names, ports and seconds since the start only; gw1-run-95)
+        timeout-minutes: 25
+        env:
+          PROBE_SECONDS: ${{ inputs.runner_bound_seconds }}
+        run: |
+          case "$PROBE_SECONDS" in ''|0*|*[!0-9]*) echo "runner_bound_seconds must be a positive whole number"; exit 2 ;; esac
+          [ "$PROBE_SECONDS" -le 1200 ] || PROBE_SECONDS=1200
+          sudo python3 -I tools/ci/gw1_agent_watch.py "$PROBE_SECONDS"
       - name: Begin the synthetic clock span (SYNTHETIC, A1248)
         env:
           GW1_LEASE_KEEPER: ${{ matrix.keeper }}
