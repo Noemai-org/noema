@@ -5,6 +5,7 @@
 2. `gw1-qualification-post` runs the kit, which imports `jsonschema`; only the bench runner's image installs it.
 """
 import datetime
+import fcntl
 import json
 import os
 import pathlib
@@ -1084,6 +1085,34 @@ class Gw1LeaseKeeper(unittest.TestCase):
         paused = [float(m) for m in re.findall(r"the stack paused ([0-9.]+) s", self._log(tmp))]
         self.assertTrue(paused and max(paused) <= 1.5, paused)
         self.assertEqual("", (tmp / "lease.flags").read_text())
+
+    def test_every_read_of_the_containers_states_holds_the_clock_lock(self):
+        """gw1-run-98: the logs step read the containers' states while an agent breath had the stack paused, took every database
+        for a failed service, and put their logs (Postgres's own time stamps) before the leak scan. A pause holds the clock lock,
+        so a state read that holds it too never sees one."""
+        wf = (self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        reads = [ln.strip() for ln in wf.splitlines() if re.search(r"\$compose ps\b", ln)]
+        self.assertGreaterEqual(len(reads), 4, reads)
+        for ln in reads:
+            self.assertRegex(ln, r"(^|[(\"]|\$\()held \$compose ps\b", ln)
+        defs = set(re.findall(r"held\(\) \{[^\n]*\}", wf))
+        self.assertEqual({'held() { flock -w 30 "$RUNNER_TEMP/gw1-lease/lock" "$@"; }'}, defs)
+        self.assertEqual(wf.count("held() {"), wf.count("held() { flock -w 30"))
+
+    def test_a_state_read_waits_while_a_pause_holds_the_lock(self):
+        wf = (self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        held = re.search(r"held\(\) \{[^\n]*\}", wf).group(0)
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "gw1-lease").mkdir()
+            lock = open(pathlib.Path(d) / "gw1-lease" / "lock", "w")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            p = subprocess.Popen(["bash", "-c", held + "; held date +%s%N"], env={**os.environ, "RUNNER_TEMP": d}, stdout=subprocess.PIPE, text=True)
+            time.sleep(0.8)
+            self.assertIsNone(p.poll(), "the read ran while the pause held the lock")
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            lock.close()
+            out, _ = p.communicate(timeout=10)
+            self.assertEqual(0, p.returncode)
 
     def test_both_legs_ask_for_each_case_s_instant_and_the_keeper_is_told_where(self):
         wf = (self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
