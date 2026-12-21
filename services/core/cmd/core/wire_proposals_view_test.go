@@ -181,6 +181,7 @@ func TestADeclinedConfirmationReadsAsNotExecuted(t *testing.T) {
 		"declined":                       {[]chain.Row{decided("CONFIRM"), viewRow("CONFIRMATION_REQUESTED", ""), confirmed(false)}, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED},
 		"accepted, the decision to come": {[]chain.Row{decided("CONFIRM"), viewRow("CONFIRMATION_REQUESTED", ""), confirmed(true)}, contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION},
 		"declined, then decided":         {[]chain.Row{decided("CONFIRM"), confirmed(false), decided("REJECT", "DECLINED_BY_APPROVER")}, contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION},
+		"a new request after a decline":  {[]chain.Row{decided("CONFIRM"), confirmed(false), decided("CONFIRM")}, contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION},
 	} {
 		got, err := proposalView(c.rows, viewNow)
 		if err != nil || got.Progress != c.want {

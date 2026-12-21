@@ -64,3 +64,20 @@ func TestT13AnAgentsMakerCheckerAndAPersonsRequestsAreUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// A Recorder answer that is not a recorded REJECT (no decision ID, a grant, a confirmation request) is not taken as recorded: the evaluation ends in UNKNOWN.
+func TestT13AnAgentsRefusalWithARecorderAnswerOutsideTheContractIsUnknown(t *testing.T) {
+	for name, rec := range map[string]RecordResult{
+		"no decision id": {},
+		"a grant":        {DecisionID: "dec_synth0002", GrantIDs: []string{"grt_synth0001"}},
+		"a request":      {DecisionID: "dec_synth0002", ConfirmationRequestID: "cfr_synth0002"},
+	} {
+		f := pendingNew(newFake13())
+		f.rec = rec
+		ev := confirmEval(t, f)
+		ev.intent.Agent = &AgentActor{DelegationRef: "dlg_synth01"}
+		if res := run13(t, ev); res.Decision.Outcome() != decide.Unknown {
+			t.Errorf("%s: %s %v; want UNKNOWN", name, res.Decision.Outcome(), codes13(res.Decision))
+		}
+	}
+}
