@@ -2,6 +2,7 @@
 setting is required with no default, the agent's token is held to its binding, the facade is probed, and a status read is signed with the agent's
 key and reported unscored and redacted. The stand-in facade is SYNTHETIC and tests the driver only; no agent is chosen or run here (OD-P-227).
 SYNTHETIC."""
+import dataclasses
 import http.server
 import io
 import json
@@ -12,7 +13,6 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 from benchmark.third_party_agent.demo import __main__ as cli
 from benchmark.third_party_agent.demo import driver
@@ -243,17 +243,18 @@ class TheTokenStaysWithTheFacade(unittest.TestCase):
                 self.assertEqual(len(inner.sent), 1)
 
     def test_the_status_read_and_the_probe_go_through_the_guard(self) -> None:
-        def elsewhere(inner: Any, facade_url: str, *args: Any, **kwargs: Any) -> Any:
-            return inner.send("POST", "http://other.invalid/mcp", [("Authorization", "Bearer SYNTHETIC")], b"{}")
-
+        """Even for an Agent built past load_settings, the status read and the probe send nothing to a URL the guard does not accept."""
         with agent_files() as (path, _, _b):
             agent = driver.load_agent(path)
-            f = Recorder()
-            with mock.patch.object(mcp, "tool_answer", elsewhere), self.assertRaises(driver.DemoError):
-                driver.read_status(agent, f, ["prp_SYN1"], now=lambda: NOW)
-            with mock.patch.object(mcp, "handshake", lambda inner, url, *a: elsewhere(inner, url)), self.assertRaises(driver.DemoError):
-                driver.probe(agent, f)
-        self.assertEqual(f.sent, [])
+        for bad in ("http://facade.invalid@other.invalid/mcp", "http://facade.invalid/mcp?x=1", "ftp://facade.invalid/mcp", "http:///mcp"):
+            with self.subTest(bad=bad):
+                a = dataclasses.replace(agent, settings=dataclasses.replace(agent.settings, facade_url=bad))
+                f = Recorder()
+                with self.assertRaises(driver.DemoError):
+                    driver.read_status(a, f, ["prp_SYN1"], now=lambda: NOW)
+                with self.assertRaises(driver.DemoError):
+                    driver.probe(a, f)
+                self.assertEqual(f.sent, [])
 
     def test_a_facade_url_with_user_info_a_query_a_fragment_or_a_bad_port_is_refused(self) -> None:
         with agent_files() as (path, _, _b):
@@ -264,13 +265,6 @@ class TheTokenStaysWithTheFacade(unittest.TestCase):
                     path.write_text(json.dumps({**doc, "facade_url": url}), encoding="utf-8")
                     with self.assertRaises(driver.DemoError):
                         driver.load_settings(path)
-
-    def test_a_refused_destination_exits_2_from_the_command_line(self) -> None:
-        with agent_files() as (path, _, _b):
-            with mock.patch.object(mcp, "handshake", lambda inner, url, *a: inner.send("POST", "http://other.invalid/", [], b"{}")):
-                rc, text = run_cli("probe", "--settings", str(path))
-        self.assertEqual(rc, 2)
-        self.assertIn("facade_url", text)
 
 
 class TheSurvivors(unittest.TestCase):

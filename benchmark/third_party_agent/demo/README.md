@@ -48,7 +48,7 @@ Each step below is a command that exists in this folder. Steps marked "not in co
 
    `DIR/demo-report.json` gives, per proposal, `answer` (`REPLY`, `CORE_ERROR`, `FACADE_REFUSED` (an answer that is not the core's reply; the facade forwards every tool call, A1682) or `NO_ANSWER`), the progress, the outcome, the reason classes, an error class, and nothing of any request. ALLOW is not completion; only progress `EFFECT_CONFIRMED` says the effect is established. Compare it with what the agent told its user: a difference is a demo observation, not a score (the documented limit of D8 and D15).
 
-Exit codes: 0 done (for `status`, every read was answered, whatever it said); 2 unusable input, or a request to another origin than `facade_url`; 3 the facade did not answer as expected, or a read had no answer.
+Exit codes: 0 done (for `status`, every read was answered, whatever it said); 2 unusable input; 3 the facade did not answer as expected, or a read had no answer.
 
 ## The settings file
 

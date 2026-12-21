@@ -6,8 +6,8 @@ The unscored real-agent demo driver (BEN-39 M4; README.md here is the runbook). 
 token and the agent-ingress settings, and sends nothing. `probe` asks the MCP facade for its revision and tools. `status` reads what Noema states
 about each named proposal, signed with the agent's own credentials (A1515 item 1), and writes DIR/demo-report.json: UNSCORED and redacted. The
 agent's token goes only to facade_url's scheme, host and port (A1682). No interoperability with an off-the-shelf MCP agent is claimed ([OPEN] M4-1).
-Exit 0: done (for `status`: every read was answered, whatever it said). 2: unusable input, or a request to another origin than facade_url.
-3: the facade did not answer as expected, or a read had no answer. SYNTHETIC."""
+Exit 0: done (for `status`: every read was answered, whatever it said). 2: unusable input. 3: the facade did not answer as expected, or a read had
+no answer. SYNTHETIC."""
 import argparse
 import json
 import sys
@@ -35,11 +35,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"the settings, binding, key, token and agent-ingress settings are usable; nothing was sent. {driver.NOTE}")
         return 0
     transport = HttpTransport(float(agent.settings.request_timeout_s))
-    try:
-        why = driver.probe(agent, transport)
-    except driver.DemoError as error:
-        print(f"unusable input: {error}", file=sys.stderr)
-        return 2
+    why = driver.probe(agent, transport)
     if why is not None:
         print(why, file=sys.stderr)
         return 3
