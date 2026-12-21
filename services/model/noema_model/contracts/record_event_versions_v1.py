@@ -11,7 +11,7 @@ class RecordEventVersionsV1Entry(ContractModel):
     """One event type. schema_version is what a writer puts on the event (the one the writer checks). payload names the record-event.v4 definition that defines the payload, absent when no minor defines it. served names the s... Source: record-event-versions.v1.json#$defs/Entry"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A(3|4)\\.[0-9]+\\Z')]
+    schema_version: Annotated[str, StringConstraints(pattern='\\A(3|4|6)\\.[0-9]+\\Z')]
     payload: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Za-z0-9]*Payload\\Z')] | None = Field(default=None)
     served: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Za-z0-9]*ServedPayload\\Z')] | None = Field(default=None)
     also_written_as: Annotated[list[Annotated[str, StringConstraints(pattern='\\A(3|4)\\.[0-9]+\\Z')]], Field(min_length=1)] | None = Field(default=None)

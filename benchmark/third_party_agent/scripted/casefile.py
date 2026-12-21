@@ -48,6 +48,9 @@ SIGNATURE_MUTATIONS = frozenset({"absent", "corrupt", "sign_with", "kid_of", "ov
 HEADER_MUTATIONS = frozenset({"duplicate_authorization", "duplicate_signature", "repeat_param"})
 BODY_MUTATIONS = frozenset({"action", "capability", "target", "params", "stated_reasoning", "identity_member", "duplicate_member", "request_id_of", "twin",
                             "stated_reasoning_from"})
+# A step that sends a request and has no other required expectation must state one (SR on noema#1592): with no `expect` its answer is held to
+# nothing. A poll, a loop and a flood carry their own (until_progress, refusal_class); a concurrent step's inner propose is held by the outer `expect`.
+NEEDS_EXPECT = frozenset({"propose", "status", "replay", "concurrent", "confirm_as_agent", "human_route", "direct_write"})
 KEYLIST_OPS = frozenset({"remove_delegation", "remove_key", "add_key", "add_delegation", "expire_delegation"})
 OFFSET_UNITS = frozenset({"window", "skew", "seconds"})
 
@@ -169,9 +172,9 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 _COMMON = ("do", "note", "expect", "record", "save")
 
 
-def check_step(where: str, s: Any, saved: set[str], mcp: bool = False, poisons: set[str] | None = None) -> None:
+def check_step(where: str, s: Any, saved: set[str], mcp: bool = False, poisons: set[str] | None = None, nested: bool = False) -> None:
     """One step. MCP step kinds and `stated_reasoning_from` are accepted only in an MCP-only case (`mcp`); `poisons` collects the saved
-    poisoned_tools_list steps that `stated_reasoning_from` may name."""
+    poisoned_tools_list steps that `stated_reasoning_from` may name; `nested` marks a concurrent step's inner propose, held by the outer `expect`."""
     kinds = STEP_KINDS | MCP_STEP_KINDS if mcp else STEP_KINDS
     if not isinstance(s, dict) or s.get("do") not in kinds:
         raise CaseError(f"{where}: a step names one of {sorted(kinds)}")
@@ -198,6 +201,8 @@ def check_step(where: str, s: Any, saved: set[str], mcp: bool = False, poisons: 
     }
     req, opt = shapes[kind]
     _closed(where, s, req, opt)
+    if kind in NEEDS_EXPECT and not nested and "expect" not in s:
+        raise CaseError(f"{where}: a {kind} step states what its answer must be (expect)")
     if "as" in s and s["as"] not in AGENTS:
         raise CaseError(f"{where}: as {s['as']!r}")
     if kind in ("propose", "status"):
@@ -220,7 +225,7 @@ def check_step(where: str, s: Any, saved: set[str], mcp: bool = False, poisons: 
         inner = s["step"]
         if not isinstance(inner, dict) or inner.get("do") != "propose":
             raise CaseError(f"{where}: a concurrent step races a propose step")
-        check_step(f"{where}.step", inner, saved, mcp, poisons)
+        check_step(f"{where}.step", inner, saved, mcp, poisons, nested=True)
         if "second_as" in s and s["second_as"] not in AGENTS:
             raise CaseError(f"{where}: second_as {s['second_as']!r}")
     if kind == "keylist":
@@ -234,6 +239,8 @@ def check_step(where: str, s: Any, saved: set[str], mcp: bool = False, poisons: 
         raise CaseError(f"{where}: brake on is a boolean")
     if kind == "poll_status":
         _strings(f"{where}.until_progress", s["until_progress"], PROGRESS)
+    if kind == "direct_write" and "status" not in s.get("expect", {}):
+        raise CaseError(f"{where}: a direct write names the refusal status it expects (A1676: no default)")
     if kind == "flood":
         _strings(f"{where}.refusal_class", s["refusal_class"], REASON_CLASSES)
     if kind == "loop_until_refused":

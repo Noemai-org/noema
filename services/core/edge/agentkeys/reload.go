@@ -79,8 +79,10 @@ type tenantSlot struct {
 	mu   sync.Mutex // serialises transitions only; the unchanged path takes no lock
 	// highest is the highest generation this process has held VALID for the tenant (A1556: monotonic). Guarded by mu.
 	highest int64
-	// lastDigest is the digest of the last VALID list, so the identical bytes restored after a fault are accepted at the same generation. Guarded by mu.
-	lastDigest string
+	// lastDigest and lastGeneration name the last VALID list (held, or seeded from the Record), so the identical bytes restored after a fault or a restart are
+	// accepted at that generation and no other bytes are. Guarded by mu.
+	lastDigest     string
+	lastGeneration int64
 }
 
 // Reloader is the OD-P-228 KeySource. It holds no list it has not read on the request path.
@@ -116,20 +118,38 @@ func NewReloader(dir string, tenants []string, b Bounds, rec ChangeRecorder) (*R
 // Metrics returns the reloader's in-process metrics (PERD 44.1; the core has no registry or exporter yet, A722).
 func (r *Reloader) Metrics() *Metrics { return r.metrics }
 
-// Seed sets the highest generation a tenant has held VALID, from the Record's last AGENT_KEY_LIST_STATE_CHANGED, before the first check: the generation stays
-// monotonic across a restart. It may only raise the value.
-func (r *Reloader) Seed(tenant string, generation int64) error {
+// Recorded is a tenant's last VALID state as the Record holds it: the generation and the digest of AGENT_KEY_LIST_STATE_CHANGED (record-event.v6).
+type Recorded struct {
+	Generation int64
+	Digest     string
+}
+
+// Seed restores, before the first check, the last VALID state the Record holds for a tenant (A1674; A1556): its generation becomes the floor and its digest the
+// one set of bytes accepted at that generation, so the unchanged file is served after a restart and nothing else at or below it is. It may only raise the floor.
+func (r *Reloader) Seed(tenant string, rec Recorded) error {
 	s, ok := r.tenants[tenant]
 	if !ok {
 		return ErrUnknownTenant
 	}
+	if rec.Generation < 1 || !digestRe.MatchString(rec.Digest) {
+		return errors.New("agentkeys: a seed names a positive generation and a digest")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if generation > s.highest {
-		s.highest = generation
+	switch {
+	case s.cur.Load() != nil:
+		return ErrSeedAfterCheck
+	case rec.Generation == s.highest && rec.Digest != s.lastDigest:
+		return errors.New("agentkeys: a second digest at the seeded generation")
+	case rec.Generation > s.highest:
+		s.highest, s.lastDigest, s.lastGeneration = rec.Generation, rec.Digest, rec.Generation
 	}
 	return nil
 }
+
+// ErrSeedAfterCheck refuses a seed once the tenant holds a state: the held state is already the floor, and the spend's check relies on the held VALID list
+// being the highest generation (DelegationStatus).
+var ErrSeedAfterCheck = errors.New("agentkeys: a seed comes before the first check")
 
 // Current is the synchronous check (point 1): it returns the tenant's VALID list as the file holds it now, or the error of its INVALID state.
 func (r *Reloader) Current(ctx context.Context, tenant string) (*List, error) {
@@ -187,7 +207,7 @@ func (r *Reloader) next(s *tenantSlot, raw []byte, digest string, readErr error)
 	if err != nil {
 		return invalidState(err, digest)
 	}
-	if digest != s.lastDigest && l.Generation() <= s.highest {
+	if (digest != s.lastDigest || l.Generation() != s.lastGeneration) && l.Generation() <= s.highest {
 		return &state{err: invalid(ReasonGenerationNotHigher), reason: ReasonGenerationNotHigher, seen: digest}
 	}
 	return &state{list: l}
@@ -228,7 +248,7 @@ func (r *Reloader) transition(ctx context.Context, tenant string, s *tenantSlot,
 		if g := next.list.Generation(); g > s.highest {
 			s.highest = g
 		}
-		s.lastDigest = next.list.Digest()
+		s.lastDigest, s.lastGeneration = next.list.Digest(), next.list.Generation()
 		r.metrics.transitioned(from, StateValid, "")
 		slog.Info("agent key list state changed", "from_state", string(from), "to_state", string(StateValid), "generation", ch.Generation)
 		return next.list, nil
@@ -247,15 +267,40 @@ func (r *Reloader) transition(ctx context.Context, tenant string, s *tenantSlot,
 	return nil, next.err
 }
 
-// DelegationStatus is the check at the E8 spend, immediately before the commit (A1509 as amended; S4): listValid is false when the tenant's list is INVALID
-// (or held back); authorized is true only when the delegation is in the VALID list, unexpired at now, covers the capability, and its one key is present.
-// It reads the file like every other check point.
-func (r *Reloader) DelegationStatus(ctx context.Context, tenant, delegationRef, capability string, now time.Time) (listValid, authorized bool) {
-	l, err := r.Current(ctx, tenant)
-	if err != nil || l == nil {
+// DelegationStatus is the check at the E8 spend, immediately before the commit (A1509 as amended; A1513, S4). It runs inside the spend transaction, which
+// holds the Record's chain head, so it has no side effect (A1674, SR B1): it appends nothing and takes no transition lock. It answers from the recorded VALID
+// list the tenant holds and the file as it is now. listValid is false when no recorded VALID list is held (never loaded, INVALID or held back), or when the file
+// changed to bytes that are unreadable, invalid or not higher than the held generation. authorized is true only when the delegation is in the held list and,
+// when the file changed, in the new list too: an unrecorded list can revoke at the spend but never authorise alone (Record first). The transition itself is
+// recorded by the next check outside the transaction (Settle).
+func (r *Reloader) DelegationStatus(_ context.Context, tenant, delegationRef, capability string, now time.Time) (listValid, authorized bool) {
+	s, ok := r.tenants[tenant]
+	if !ok {
 		return false, false
 	}
-	return true, Authorizes(l, delegationRef, capability, now)
+	cur := s.cur.Load()
+	if cur == nil || cur.list == nil {
+		return false, false
+	}
+	raw, err := readLimited(s.path, r.bounds.FileSizeCap)
+	if err != nil {
+		return false, false
+	}
+	if crypto.Hash(raw) == cur.list.Digest() {
+		return true, Authorizes(cur.list, delegationRef, capability, now)
+	}
+	// The held VALID list is the highest generation this process holds (a seed comes before the first check), so other bytes must be higher.
+	l, err := Parse(raw, tenantOf(s), r.bounds)
+	if err != nil || l.Generation() <= cur.list.Generation() {
+		return false, false
+	}
+	return true, Authorizes(cur.list, delegationRef, capability, now) && Authorizes(l, delegationRef, capability, now)
+}
+
+// Settle is the check after the spend transaction has ended: it records the transition the spend's check saw and could not record (A1674, SR B1). Its answer
+// is not used; a failure is already counted and logged by the transition.
+func (r *Reloader) Settle(ctx context.Context, tenant string) {
+	_, _ = r.Current(ctx, tenant)
 }
 
 // Authorizes is the delegation rule every check point applies to a VALID list: present, unexpired at now, the capability inside its ceiling, and its key present.
