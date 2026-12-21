@@ -210,3 +210,38 @@ func TestPlannerHashCoversThePredicatesOfTheGraph(t *testing.T) {
 		t.Fatalf("%q %q %v %v", pa.Hash, pb.Hash, errA, errB)
 	}
 }
+
+type priorityMagnitudes struct{ capability string }
+
+func (m priorityMagnitudes) MagnitudeOf(id string) (string, string, bool) {
+	return "priority", "UNIT", id == m.capability
+}
+
+// TestPlannerConvertsMagnitudeTextOnlyFromPlainDecimalDigits proves A1325 item 2 (REQ-CAP-006): a fact reaches the plan as text and the schema wants an integer; the planner converts
+// plain decimal digit text and refuses every other form, so the case is not planned.
+func TestPlannerConvertsMagnitudeTextOnlyFromPlainDecimalDigits(t *testing.T) {
+	steps := plannerSteps()
+	capability := steps[1].CapabilityID
+	plan := func(text any) (intake.Plan, error) {
+		s := plannerSteps()
+		s[1].Params["priority"] = text
+		a := trustport.PlannerAdapter{Registry: plannerRegistry(t), Graphs: &plannerGraphs{g: trustport.PlanGraph{GraphVersion: "1.0.0", Steps: s}}, Magnitudes: priorityMagnitudes{capability}}
+		return a.Plan(context.Background(), plannerReq(true))
+	}
+	got, err := plan("2")
+	if err != nil || got.Steps[1].Magnitude == nil || got.Steps[1].Magnitude.Value != 2 || got.Steps[1].Magnitude.Unit != "UNIT" {
+		t.Fatalf("plain digits: %+v %v", got.Steps, err)
+	}
+	same, err := plan(int64(2))
+	if err != nil || same.Hash != got.Hash {
+		t.Fatalf("a number and its digit text plan to one hash: %v", err)
+	}
+	for name, text := range map[string]string{
+		"sign": "+2", "negative": "-2", "point": "2.0", "separator": "2,000", "underscore": "2_0", "space": " 2", "trailing": "2 ", "leading zero": "02", "zero": "0",
+		"leading garbage": "x2", "overflow": "99999999999999999999999", "empty": "", "exponent": "2e3", "hex": "0x2", "non ascii digit": "٢",
+	} {
+		if _, err := plan(text); !errors.Is(err, intake.ErrPlanInvalid) {
+			t.Errorf("%s: %q must be refused as an invalid plan, got %v", name, text, err)
+		}
+	}
+}

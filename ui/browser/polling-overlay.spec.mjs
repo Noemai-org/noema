@@ -44,10 +44,12 @@ test('REQ-UI-001: a host-supplied investigation displays only the core answer', 
   const baseUrl = `http://${address}:${server.address().port}`;
   try {
     await page.goto(baseUrl);
+    await expect(page.locator('header').getByText('SYNTHETIC', { exact: true })).toBeVisible();
     await page.evaluate(async (baseUrl) => {
       const client = await import('/app.js');
       client.configureOverlay({ baseUrl, sessionToken: 'synthetic-session', investigationId: 'inv_SyntheticA', maxResponseBytes: 16384, maxPollingMs: 15000 });
     }, baseUrl);
+    await expect(page.locator('header').getByText('SYNTHETIC', { exact: true })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Answer' })).toContainText('I opened a case with the payments team.');
     await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(calls).toBe(1);
