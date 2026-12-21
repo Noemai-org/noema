@@ -345,7 +345,9 @@ jobs:
       - id: legbup
         name: Leg B, a reset of the stack and of the mock ledger, customer and switch state, the synthetic start again, the bring-up and the qualification (A1254 C1, A1636)
         if: always() && inputs.mode == 'full' && (steps.run.outputs.code == '0' || steps.run.outputs.code == '1')
+        timeout-minutes: 5  # leg A's bring-up and qualification take under a minute; the runner does not survive a step of 15 minutes on the synthetic clock (run 90)
         env:
+          GW1_STEP_BOUND_S: "300"  # the step's timeout-minutes, on the monotonic clock (gw1_synthetic_step.sh)
           BASE_RUN_ID: ${{ steps.run.outputs.base_run_id }}
           COMMIT: ${{ github.sha }}
         shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
@@ -480,11 +482,11 @@ jobs:
           mark() { printf '%s leg B: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> benchmark/out/joblog/legb-progress.log; }
           b_id="${BASE_RUN_ID}-b"
           mark "logs"
-          if [ "${UP:-2}" = 0 ]; then
-            for svc in core model hostility-proxy standin standin-beta standin-gamma mock-ledger mock-customer; do
-              $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs-b/$svc.log" 2> "benchmark/out/service-logs-b/$svc.err"
-            done
-          fi
+          # Captured whether or not leg B's stack came up: a bring-up that failed says why in its services' logs and in the containers' states (run 90).
+          for svc in core model hostility-proxy standin standin-beta standin-gamma mock-ledger mock-customer; do
+            $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs-b/$svc.log" 2> "benchmark/out/service-logs-b/$svc.err"
+          done
+          $compose ps -a --format '{{.Service}} {{.State}} exit={{.ExitCode}}' > benchmark/out/joblog/compose-ps-b.txt 2>&1
           # The leg's code as the single step gave it: the bring-up's when the stack did not come up, else the suite's, else (the suite ran) the score's.
           code="${UP:-2}"
           if [ "$code" = 0 ]; then code="${SUITE:-2}"; case "$code" in 0|1) code="${SCORE:-2}" ;; esac; fi
