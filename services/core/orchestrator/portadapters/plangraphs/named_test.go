@@ -46,3 +46,24 @@ func TestAWriteThatNamesNoCapabilityIsStillRefused(t *testing.T) {
 		t.Fatalf("write with none named: %v", err)
 	}
 }
+
+type ctxGives struct{ pc plangraphs.PlanContext }
+
+func (c ctxGives) PlanContext(context.Context, intake.PlanRequest) (plangraphs.PlanContext, error) {
+	return c.pc, nil
+}
+
+// SYNTHETIC fixtures only (AGENT-25). A1401: a step whose run-time fact is absent is named by the fact's pack name, from a fixed alphabet, in the refusal's reason; no value is in it. Proves REQ-TRU-002, AGENT-13.
+func TestAnAbsentFactIsNamedInTheRefusalByItsPackName(t *testing.T) {
+	_, a := build(routeGraph(factParam()), intent())
+	a.Contexts = ctxGives{pc: ctxWith(plangraphs.PlanContext{Runnable: []string{capRoute}})}
+	_, err := a.Graph(context.Background(), req())
+	var why interface{ PlanReason() string }
+	if !errors.Is(err, plangraphs.ErrNotPlannable) || !errors.As(err, &why) || why.PlanReason() != "not_plannable_case_id" {
+		got := ""
+		if why != nil {
+			got = why.PlanReason()
+		}
+		t.Fatalf("err %v, reason %q", err, got)
+	}
+}

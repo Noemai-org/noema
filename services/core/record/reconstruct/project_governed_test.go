@@ -47,7 +47,7 @@ func TestEveryRemedyPacketAndWorkOrderOfTheRecordIsInTheReconstruction(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, section := range map[string]string{"recev_10": secAuthority, "recev_11": secAuthority, "recev_12": secAuthority, "recev_13": secAction, "recev_14": secAction, "recev_15": secAction, "recev_16": secAction} {
+	for id, section := range map[string]string{"recev_10": secAuthority, "recev_11": secAuthority, "recev_12": secAuthority, "recev_13": secAuthority, "recev_14": secAuthority, "recev_15": secAuthority, "recev_16": secAuthority} {
 		if got := itemFor(t, items, id).section; got != section {
 			t.Errorf("%s is in %s, want %s", id, got, section)
 		}

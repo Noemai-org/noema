@@ -101,7 +101,9 @@ services:
       NOEMA_SESSION_PUBLIC_KEY_FILE: /run/idp/public.pem
       NOEMA_SESSION_KID: "${BENCH_KID:-bench-k1}"
       NOEMA_SESSION_AUDIENCE: "${BENCH_AUDIENCE:-noema-core}"
-      NOEMA_SESSION_TENANTS: "${STANDIN_TENANT_ID:-ten_alpha}"
+      # A1368: the tenants the core serves, comma separated. With none given it serves the stand-in tenant alone; a stack that holds more tenants (the GW1 run: three) names them all, or the core builds
+      # a pack set for the stand-in tenant only and /readyz stays 503 on "a tenant's bound locale".
+      NOEMA_SESSION_TENANTS: "${NOEMA_SESSION_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
       NOEMA_SESSION_LIMITS_FILE: /run/idp/session_limits.json
       # A1244: the internal listener the model service's Evidence link calls (POST /internal/v1/evidence/candidates), mutual TLS only. It serves with the core's one certificate and key (the key is the core_client_key copy).
       NOEMA_INTERNAL_ADDR: ":8443"
@@ -213,6 +215,12 @@ services:
       NOEMA_OUTCOME_READ_MAX_PAGES: "5"
       NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS: "5000"
       NOEMA_OUTCOME_VERIFY_TIMEOUT_MS: "30000"
+      # A1323 (the Outcome watch, STM-01): bench-only values, SYNTHETIC and non-canonical, none in code or a pack: a 5 s sweep period, a 5 s deadline for one tenant's sweep, a 30 s rollback bound
+      # for a failed watch write and 100 open watches listed per sweep. netcheck pins all four.
+      NOEMA_OUTCOME_WATCH_SWEEP_MS: "5000"
+      NOEMA_OUTCOME_WATCH_SWEEP_TIMEOUT_MS: "5000"
+      NOEMA_OUTCOME_WATCH_ROLLBACK_TIMEOUT_MS: "30000"
+      NOEMA_OUTCOME_WATCH_PAGE_LIMIT: "100"
       # A1024, A1046 (EXE-15), SYNTHETIC bench values, no default in code (AGENT-16): the connector qualification key ring the core VERIFIES with (never signs) and its rotation overlap, 2 as the other rings'; the
       # Architect confirms the number. netcheck pins both.
       NOEMA_QUALIFICATION_KEY_DIR: /run/qualification-keys

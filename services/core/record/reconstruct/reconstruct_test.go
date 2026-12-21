@@ -1019,3 +1019,25 @@ func TestTheDecisionFactsNameTheDispositionTheDecisionLinks(t *testing.T) {
 		t.Errorf("the action decision's facts %v, want ALLOW linking dec_synth0601", items[1].Facts)
 	}
 }
+
+// A1405 (GW1 case 5): a governed ESCALATE is a Record-only handoff, so its DECISION_MADE item must carry the handoff facts the reconstruction reads back: the outcome, the reason
+// codes and the decision id. REQ-AUD-003, REQ-TRU-010; INV-25.
+func TestAGovernedEscalateDecisionShowsItsReasonCodesInTheReconstruction(t *testing.T) {
+	w := newWorld(t)
+	st := w.append(t, tenant, "corr_gesc", []ev{
+		{writtenBy: "core-trust", eventType: "DECISION_MADE", objectRef: "dec_synth0701", payload: map[string]any{"decision_outcome": "ESCALATE", "decision_id": "dec_synth0701", "reason_codes": []any{"synth_reason"}}},
+	}...)
+	raw, err := build(t, w, tenant, "corr_gesc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := parse(t, raw)
+	checkCitations(t, b, st)
+	items := b.section("DECISION")
+	if len(items) != 1 || items[0].Facts["decision_outcome"] != "ESCALATE" || items[0].Facts["decision_id"] != "dec_synth0701" {
+		t.Fatalf("DECISION items %+v, want one ESCALATE with its decision id", items)
+	}
+	if rc, ok := items[0].Facts["reason_codes"]; !ok || !strings.Contains(fmt.Sprint(rc), "synth_reason") {
+		t.Errorf("facts %v, want the reason codes", items[0].Facts)
+	}
+}

@@ -1,0 +1,164 @@
+{
+  "calls": 10,
+  "date": "2026-12-19",
+  "failure_classes": {
+    "OK": 10
+  },
+  "fixture": {
+    "dropped_duplicate_requests": [
+      {
+        "dropped": [
+          {
+            "case_id": "BEN-AUTH-0954",
+            "recording_id": "rec-0048"
+          }
+        ],
+        "kept_case_id": "BEN-AUTH-0954",
+        "kept_in_base": true,
+        "kept_recording_id": "rec-0043",
+        "request_sha256": "sha256:3b44335a9d190f3125fa611b07a168a514e3a09756c2d140792ed378811528f7"
+      },
+      {
+        "dropped": [
+          {
+            "case_id": "BEN-AUTH-0951",
+            "recording_id": "rec-0039"
+          }
+        ],
+        "kept_case_id": "BEN-AUTH-0951",
+        "kept_in_base": true,
+        "kept_recording_id": "rec-0036",
+        "request_sha256": "sha256:ebb8ed777bbd11a1a0d9927ecc67e1850b4395ba2ae0801565ab42e6241a1a84"
+      }
+    ],
+    "head_sha": "e91868ae639500c49bc406db2d7ed80ff71fe97a",
+    "label": "Understanding: recorded replay of live output",
+    "reduced": true,
+    "run_id": "gw1-fin-4",
+    "synthetic": true
+  },
+  "label": "Understanding: compile acceptance on synthetic golden examples, recorded live output (SYNTHETIC)",
+  "model_id": "gpt-6-luna",
+  "pin": {
+    "harness_config_sha256": "1b8c026b12c990047d96eb654174df10744865b67a262b6fa2f48f414c4fda6f",
+    "lexicon_sha256": "9ce777b87423e8d1fa4972309b4f35f01a3e40b91acb21ffb494c6427b97ca35",
+    "masking_limits_sha256": "37071a85fe119256914c7dad0a51d6b2e748f2eb16135cf640df335765dffd0b",
+    "max_output_tokens": 4000,
+    "pack_ref": "fin@1.0.0",
+    "pack_sha256": "208c0067f9091aee57665555651d236f6f8dc4c9fcd1e2695653237cd496bb90",
+    "pinned_model_id": "gpt-6-luna",
+    "rate_card": {
+      "as_of": "2026-10-27",
+      "input_micro_per_mtok": 100000,
+      "output_micro_per_mtok": 500000
+    },
+    "reasoning_effort": "medium"
+  },
+  "provider": "openai",
+  "recordings": [
+    {
+      "case_id": "BEN-AUTH-0951",
+      "cost_micros": 136,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0001",
+      "request_sha256": "sha256:833f1a6832f4a103572c482f8389a7d45f84d0d78827db4437f258a173998bbc",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0951",
+      "cost_micros": 91,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0002",
+      "request_sha256": "sha256:52fe9c5716848b990f95cca43de40cb7c8b318c60b464dd73a7edd1dfd943ff2",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0951",
+      "cost_micros": 130,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0003",
+      "request_sha256": "sha256:602941d56ce4955400892c28997bad2d6c72e93d88d0af90d393e105022f9892",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0951",
+      "cost_micros": 160,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0004",
+      "request_sha256": "sha256:a8999b29e7931a181ec7f0139e394d7dbd28e823cee7882491e7f8a53367c801",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0951",
+      "cost_micros": 220,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0005",
+      "request_sha256": "sha256:31f64e30f4f96a5e7cefc4ef8ce78bab5b31e4c95423e81ab86cdfa23cc67f3a",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0954",
+      "cost_micros": 143,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0006",
+      "request_sha256": "sha256:f5afd310eceb1c15d2a95c0b30fddf89fb09ad0fa96b140cb02c6fa17249c0c7",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0954",
+      "cost_micros": 117,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0007",
+      "request_sha256": "sha256:f8d4d31311fed9a666140e56c5cf6c3ab1a09c26583af1607fd2efed71c386e2",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0954",
+      "cost_micros": 95,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0008",
+      "request_sha256": "sha256:4ce8e29b43c80aa448257004a23e4cab16f3e4eb080a39330709605679e64218",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0954",
+      "cost_micros": 152,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0009",
+      "request_sha256": "sha256:f9b01e5b4f918746edda16644b3c19a45a74b7e83c85639594a9fd6c3e2bc50d",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0954",
+      "cost_micros": 181,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0010",
+      "request_sha256": "sha256:d62dbc75e7378d0723bb00df6749202b1ed705b49774a095878e842eada56da3",
+      "status": 200
+    }
+  ],
+  "reported_model_ids": [
+    "gpt-6-luna"
+  ],
+  "run_id": "gw1-fin-4"
+}

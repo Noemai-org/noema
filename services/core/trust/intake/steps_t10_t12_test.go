@@ -477,6 +477,64 @@ func TestT11EachEffectIsItsOwnOutcomeWithTheRulesReasonCode(t *testing.T) {
 	}
 }
 
+// servingPolicyConfirm is a Confirmations port that says it records a policy CONFIRM and creates its request (A1565).
+type servingPolicyConfirm struct{}
+
+func (servingPolicyConfirm) Status(context.Context, AdmittedIntent, FreshBinding) (Confirmation, error) {
+	return Confirmation{}, errHit
+}
+func (servingPolicyConfirm) ServesPolicyConfirm() bool { return true }
+
+// A1565 (REQ-TRU-015; INV-17, EC-E16): when the Confirmations port records a policy CONFIRM at T13 (ServesPolicyConfirm), a CONFIRM whose PERMIT matched goes on to T13 instead of being returned
+// with nothing recorded; a port that does not say so keeps the CONFIRM terminal at T11. A PERMIT alone tells T13 that no policy rule asked for a confirmation (NoPolicyConfirm), so a capability
+// that has a CONFIRM rule is not asked to confirm when the rule's condition is false.
+func TestT11AConfirmGoesOnToT13WhenThePortRecordsItAndAPermitAloneTellsT13NoRuleAskedForOne(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		pol      PolicyEvaluation
+		noPolicy bool
+	}{
+		{"CONFIRM", decided(policy.Confirm, tPackCode), false},
+		{"PERMIT", decided(policy.Permit, ""), true},
+	} {
+		ev := newEv(t, &fake{pol: c.pol})
+		ev.svc.Ports.Confirmations = servingPolicyConfirm{}
+		_, trace := run(t, ev, decide.T11Policy)
+		wentOn(t, c.name, trace, decide.T11Policy)
+		if got := ev.freshBinding().NoPolicyConfirm; got != c.noPolicy {
+			t.Errorf("%s: NoPolicyConfirm %v, want %v", c.name, got, c.noPolicy)
+		}
+	}
+}
+
+// A1565 (REQ-CAP-006, INV-25): T13 gives the adapter the policy params T11 kept, so the plan hash it asks the Planner for is built from the same inputs as T14's plan.
+func TestT13FreshBindingCarriesThePolicyParamsOfT11(t *testing.T) {
+	ev := newEv(t, &fake{pol: decided(policy.Permit, "")})
+	ev.policyParams = map[string]map[string]string{"cap.synth": {"subject": "declared"}}
+	fb := ev.freshBinding()
+	if fb.PolicyParams == nil || fb.PolicyParams.ByCapability["cap.synth"]["subject"] != "declared" {
+		t.Fatalf("PolicyParams %+v, want the params of T11", fb.PolicyParams)
+	}
+	ev.policyParams["cap.synth"]["subject"] = "changed"
+	if fb.PolicyParams.ByCapability["cap.synth"]["subject"] != "declared" {
+		t.Error("the binding shares the evaluation's params; want a copy")
+	}
+}
+
+// A1565 (REQ-CAP-006, INV-25): T13 gives the adapter the capabilities T14 names to the Planner (a first evaluation of a write names the runnable ones), so the plan hash is asked for with a runnable set.
+func TestT13FreshBindingCarriesTheCapabilitiesT14NamesToThePlanner(t *testing.T) {
+	ev := newEv(t, &fake{pol: decided(policy.Permit, "")})
+	ev.firstRead, ev.first = true, []string{"cap.synth"}
+	fb := ev.freshBinding()
+	if fb.Capabilities == nil || len(fb.Capabilities.IDs) != 1 || fb.Capabilities.IDs[0] != "cap.synth" {
+		t.Fatalf("Capabilities %+v, want the one T14 names", fb.Capabilities)
+	}
+	ev.first[0] = "changed"
+	if fb.Capabilities.IDs[0] != "cap.synth" {
+		t.Error("the binding shares the evaluation's capabilities; want a copy")
+	}
+}
+
 func TestT11APermitGoesOn(t *testing.T) {
 	f := &fake{pol: decided(policy.Permit, "")}
 	_, trace := run(t, newEv(t, f), decide.T11Policy)
