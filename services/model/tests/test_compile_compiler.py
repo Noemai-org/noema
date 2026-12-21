@@ -130,6 +130,7 @@ def test_the_day_of_this_morning_is_the_local_day_of_the_core_clock() -> None:
     source = FakeSource((row("a", datetime(2026, 10, 22, 8, 0, tzinfo=UTC)),))
     compile_bytes(compiler_for(g_a(), source), late)
     start, end = source.queries[0].time_window  # type: ignore[misc]
+    assert CONFIG.ranking is not None  # the pack searches for candidates, so it configures a ranking (A1393)
     tolerance = timedelta(seconds=CONFIG.ranking.time_tolerance_seconds)
     assert (start + tolerance, end - tolerance) == (datetime(2026, 10, 22, 4, 0, tzinfo=UTC), datetime(2026, 10, 22, 11, 0, tzinfo=UTC))
 

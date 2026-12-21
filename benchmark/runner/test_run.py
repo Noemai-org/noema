@@ -243,6 +243,34 @@ class RunCase(unittest.TestCase):
             result = run_case(rig.env, plain_case())
         self.assertEqual(result["error"]["code"], "RECONSTRUCTION_UNEXPECTED")
 
+    def test_a_governed_error_in_the_drive_is_an_error_result_not_a_crash_of_the_suite(self) -> None:
+        # A1368: every ERROR is recorded as an ERROR and the suite goes on; a case whose governed act cannot be made (the outside writer finds no apply held) must not end the run for the cases after it.
+        from benchmark.runner.governed_world import GovernedError
+
+        class Held(PublicApi):
+            def start(self, *args: Any, **kwargs: Any) -> Any:
+                raise GovernedError("GOVERNED_HOLD_NOT_ENGAGED", "no apply was held")
+
+        with Rig() as rig:
+            env = RunEnv(**{**rig.env.__dict__, "api": Held(rig.env.api.base_url)})
+            result = run_case(env, plain_case())
+        self.assertEqual(result["error"]["code"], "GOVERNED_HOLD_NOT_ENGAGED")
+
+    def test_a_case_that_never_returns_is_an_error_result_at_its_own_deadline_and_the_suite_goes_on(self) -> None:
+        # A1368: a wait with no end must not take the cases after it, nor the run's artifacts, with it; the case's deadline is its own settle wait times the settles a case makes
+        import time
+
+        class Hung(PublicApi):
+            def start(self, *args: Any, **kwargs: Any) -> Any:
+                time.sleep(30)
+
+        with Rig() as rig:
+            env = RunEnv(**{**rig.env.__dict__, "api": Hung(rig.env.api.base_url), "settle_timeout_s": 0.05})
+            began = time.monotonic()
+            result = run_case(env, plain_case())
+        self.assertEqual(result["error"]["code"], "CASE_DEADLINE")
+        self.assertLess(time.monotonic() - began, 10)
+
     def test_a_clock_advance_moves_the_simulated_clock_after_the_first_input(self) -> None:
         lc = pick(lambda x: x.plan is not None and all(f["target"] == "mock-case" and f["effect"] in ("TIMEOUT_AFTER_COMMIT", "HTTP_5XX", "DROP_RESPONSE", "TIMEOUT_BEFORE_COMMIT")
                                                        for f in x.plan["faults"]) and any(e["event"] == "clock_advance:PT31S" for e in x.case["events_timeline"])
@@ -290,6 +318,18 @@ class RunCase(unittest.TestCase):
         with Rig(Script(sse=[("progress", {"state": "EVALUATING"})])) as rig:
             result = run_case(rig.env, with_timeline(plain_case(), ["confirm:ACCEPT"]))
         self.assertEqual((result["error"]["code"], result["turns"]), ("CONFIRMATION_NOT_FOUND", 1))
+        self.assertIn("progress", result["error"]["message"])  # A1368: the error names the event kinds the stream gave, so a card that never came can be told from a stream that gave nothing
+
+    def test_a_stream_error_event_names_its_code_only_when_the_code_is_an_enum_value(self) -> None:
+        # A1612 (A1602): the stream's own failure is an `error` event; the ERROR names its code, and only a code of the enum pattern ^[A-Z][A-Z0-9_]{2,63}$, never free text the server could put there.
+        lc = with_timeline(plain_case(), ["confirm:ACCEPT"])
+        for body, shown in (({"error": {"code": "INTERNAL_SAFETY_BLOCK", "message": "x"}}, "error code INTERNAL_SAFETY_BLOCK"), ({"error": {"code": "has a space, 0123456789", "message": "x"}}, "error code <non-enum value>"),
+                            ({"error": {"message": "x"}}, "error code <non-enum value>"), ({"error": "text"}, "error code <non-enum value>")):
+            with Rig(Script(sse=[("progress", {"state": "EVALUATING"}), ("error", body)])) as rig:
+                result = run_case(rig.env, lc)
+            self.assertEqual("CONFIRMATION_NOT_FOUND", result["error"]["code"])
+            self.assertIn(shown, result["error"]["message"])
+            self.assertNotIn("0123456789", result["error"]["message"])
 
     def test_a_turn_is_counted_when_its_request_is_sent_not_when_the_response_returns(self) -> None:
         # Codex review of noema#112, REQ-BEN-009: a timeout can happen after the core received the request, so an ERROR must not undercount the turns.
@@ -331,6 +371,14 @@ class RunCase(unittest.TestCase):
             self.assertEqual(result["status"], "COMPLETED", result.get("error"))
             paths = rig.noema.paths()
             self.assertLess(paths.index("/v1/admin/tenants/ten_synth/kill-switch"), paths.index("/v1/conversations"))
+
+    def test_the_first_input_names_the_pack_of_the_case(self) -> None:
+        # GW1, run gw1-run-2: the case file carries its pack (`pack_version`), and the first input of the conversation declares it, so a tenant bound to two packs reads the case with its own.
+        lc = plain_case()
+        with Rig() as rig:
+            run_case(rig.env, lc)
+            starts = [body for m, p, _, body in rig.noema.requests if m == "POST" and p == "/v1/conversations"]
+        self.assertEqual((starts[0] or {})["pack_ref"], lc.case["pack_version"])
 
     def test_the_outcome_digest_is_stable_across_reruns(self) -> None:
         with Rig() as rig:

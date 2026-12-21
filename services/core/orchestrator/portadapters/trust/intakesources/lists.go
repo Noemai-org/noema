@@ -11,6 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/payloadread"
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 )
 
 // statusKnown is the one fact status of an evidence item (enums.v1 FactStatus) that a list may be read from: any other is not an answer (INV-19).
@@ -48,12 +49,20 @@ type ListSpec struct {
 	ScopePrefix string
 }
 
-// EvidenceLists is what the readers of list entities need. Entities names the list entities the readers serve; each other entity has no source here and is refused by name.
+// RowMapper reads the rows of the rule set's vocabulary from one stored payload (the evidence mapping's reconciliation rows). *mapping.Mapping is the real one.
+type RowMapper interface {
+	Rows(source string, payload map[string]any) ([]mapping.Row, error)
+}
+
+// EvidenceLists is what the readers of list entities need. Entities names the list entities the readers serve; each other entity has no source here and is refused by name. Scalars names the
+// entities whose one sealed row a rule reads a field of, as the variable `<entity>.<field>` (scalars.go); they need Rows.
 type EvidenceLists struct {
 	Mapping  ListMapper
+	Rows     RowMapper
 	Items    SnapshotItems
 	Payloads payloadread.PayloadReader
 	Entities map[string]ListSpec
+	Scalars  map[string]ListSpec
 	// Screen, Correlation and Alert are the injection screen of the payload Reader (REQ-CTX-007, A372): a list payload is text from a source and is screened like any other evidence payload. All three
 	// are required and have no default; a Reader without one refuses every read (payloadread.ErrScreenRefused), so the lists would never be read.
 	Screen      payloadread.Screen
@@ -64,17 +73,29 @@ type EvidenceLists struct {
 // valid refuses a configuration that cannot read a list safely: a missing part, an entity with no name, source or prefix, and two entities of one source whose prefixes overlap, so
 // that one item could be taken for either.
 func (l EvidenceLists) valid() error {
-	if l.Mapping == nil || l.Items == nil || l.Payloads == nil || len(l.Entities) == 0 {
+	if l.Mapping == nil || l.Items == nil || l.Payloads == nil || len(l.Entities)+len(l.Scalars) == 0 {
 		return fmt.Errorf("%w: the lists need a mapping, a snapshot reader, a payload reader and at least one entity", ErrConfig)
+	}
+	if len(l.Scalars) > 0 && l.Rows == nil {
+		return fmt.Errorf("%w: the scalar entities need the mapping's row reader", ErrConfig)
 	}
 	if _, err := payloadread.NewReader(l.Payloads, l.Screen, l.Correlation, l.Alert); err != nil {
 		return fmt.Errorf("%w: the lists need an injection screen, a correlation source and an alert for the payload reader", ErrConfig)
 	}
-	for name, spec := range l.Entities {
+	all := map[string]ListSpec{}
+	for _, group := range []map[string]ListSpec{l.Entities, l.Scalars} {
+		for name, spec := range group {
+			if _, dup := all[name]; dup {
+				return fmt.Errorf("%w: an entity is both a list and a scalar", ErrConfig)
+			}
+			all[name] = spec
+		}
+	}
+	for name, spec := range all {
 		if name == "" || spec.Source == "" || spec.ScopePrefix == "" {
 			return fmt.Errorf("%w: a list entity needs a name, a source and a scope prefix", ErrConfig)
 		}
-		for other, o := range l.Entities {
+		for other, o := range all {
 			if other != name && o.Source == spec.Source && strings.HasPrefix(o.ScopePrefix, spec.ScopePrefix) {
 				return fmt.Errorf("%w: the scope prefixes of two list entities of one source overlap", ErrConfig)
 			}
@@ -86,6 +107,7 @@ func (l EvidenceLists) valid() error {
 // own is a copy that the caller cannot change afterwards.
 func (l EvidenceLists) own() EvidenceLists {
 	l.Entities = maps.Clone(l.Entities)
+	l.Scalars = maps.Clone(l.Scalars)
 	return l
 }
 
@@ -105,6 +127,19 @@ func (l EvidenceLists) rows(ctx context.Context, tenantID string, items []Snapsh
 	if !ok {
 		return nil, fmt.Errorf("%w: the entity %s", ErrNoSource, entity)
 	}
+	payload, err := l.payloadOf(ctx, tenantID, items, entity, spec)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := l.Mapping.ListRows(spec.Source, entity, payload)
+	if err != nil {
+		return nil, wrapped(ErrList, err)
+	}
+	return rows, nil
+}
+
+// payloadOf reads the payload of the one item of the snapshot that holds an entity: of its source, with its scope prefix, KNOWN, and exactly the payload the snapshot sealed.
+func (l EvidenceLists) payloadOf(ctx context.Context, tenantID string, items []SnapshotItem, entity string, spec ListSpec) (map[string]any, error) {
 	var held []SnapshotItem
 	for _, it := range items {
 		if it.Source == spec.Source && strings.HasPrefix(it.ResourceScope, spec.ScopePrefix) {
@@ -126,9 +161,5 @@ func (l EvidenceLists) rows(ctx context.Context, tenantID string, items []Snapsh
 	if err != nil {
 		return nil, wrapped(ErrListPayload, err)
 	}
-	rows, err := l.Mapping.ListRows(spec.Source, entity, payload)
-	if err != nil {
-		return nil, wrapped(ErrList, err)
-	}
-	return rows, nil
+	return payload, nil
 }

@@ -173,7 +173,7 @@ func runProposalOnce(t *testing.T, scenario, proposer string, l *leak) observed 
 		}
 		params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": ref, "epoch": int64(1)}
 		createGrant, err := st.trust.issue(bg(t), bridge.CapCreateEscalationCase, txRef, params,
-			controller.KeyFields{TransactionID: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+			controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}

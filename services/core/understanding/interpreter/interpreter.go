@@ -42,6 +42,8 @@ var (
 	// ErrEpoch means the logical resolution epoch of the intent's subject could not be named (the epoch port could not answer, or answered with something that is not a positive
 	// epoch): nothing was saved, because a guessed epoch would reuse an earlier epoch's idempotency key (PERD 28.2).
 	ErrEpoch = errors.New(prefix + "the logical resolution epoch could not be named")
+	// ErrHeld means a slot the pack resolves from what the principal holds could not be resolved because the list could not be read, or named a reference that is not of the slot's kind (A1396).
+	ErrHeld = errors.New(prefix + "what the principal holds could not be listed")
 )
 
 // CompileFailure is a compile call that failed in one of the model service client's four classes. It is an ErrCompile.
@@ -106,6 +108,12 @@ type ResumingSaver interface {
 	SaveResuming(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
 }
 
+// HeldSubjects lists the subjects of one resource kind the principal of a session holds, each as `<kind>:<id>` (A1396). Trust's read of what a principal holds implements it in the composition.
+// An error means no list can be named: the turn stops, and the Interpreter guesses nothing.
+type HeldSubjects interface {
+	Held(ctx context.Context, tenantID, principalID, kind string) ([]string, error)
+}
+
 // Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional and come together: with neither, an admitted intent is
 // saved with no subject and epoch 1 (the G1 path); with both, the subject of the intent is read from the pack's subject slot and its epoch from the case list.
 type Config struct {
@@ -121,6 +129,10 @@ type Config struct {
 	// ContradictionFlag is the pack's ambiguity flag for a follow-up that contradicts the turn before it (the pack lists it as proposable; the core names none, INV-14). Empty: the core applies no rule
 	// and the model's flags stand. With a flag and a Prior the core decides it (A320, A404, A712): present exactly when a slot the prior had resolved now holds a different value; the model's flag is advisory.
 	ContradictionFlag string
+	// Pack and Held come together (A1396). Pack names, for each intent node, the Resource slots the pack says Trust resolves from what the principal holds, and their kinds (`Node.Held`);
+	// Held lists what the session's principal holds of a kind. For such a slot the model's value is never kept: exactly one held subject resolves it and anything else leaves it unresolved.
+	Pack understanding.PackView
+	Held HeldSubjects
 }
 
 // Interpreter compiles, admits, records and saves.
@@ -130,6 +142,9 @@ type Interpreter struct{ c Config }
 func New(c Config) (*Interpreter, error) {
 	if c.Compiler == nil || c.Gate == nil || c.Recorder == nil || c.Saver == nil {
 		return nil, errors.New(prefix + "a compiler, a gate, a recorder and a saver are all required")
+	}
+	if (c.Pack == nil) != (c.Held == nil) {
+		return nil, errors.New(prefix + "the pack view and the list of what a principal holds come together")
 	}
 	if c.ContradictionFlag != "" && !flagRe.MatchString(c.ContradictionFlag) {
 		return nil, errors.New(prefix + "the contradiction flag is not an ambiguity flag id")
@@ -237,6 +252,9 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 				return Result{}, wrap(ErrCompile, err)
 			}
 		}
+	}
+	if doc, err = i.resolveHeld(ctx, in, doc); err != nil {
+		return Result{}, err
 	}
 	compiled.IntentObject = doc
 	adm, err := i.c.Gate.Admit(compiled.IntentObject, in.Session, in.CorrelationID)
@@ -450,5 +468,7 @@ func withRawRef(doc []byte, rawRef string) ([]byte, error) {
 }
 
 var errBadSource = errors.New("the compiled intent has no usable source")
+
+var errHeldRef = errors.New("a held subject is not a reference of the slot's kind")
 
 var _ ResumingSaver = (*intentstore.Store)(nil)

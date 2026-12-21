@@ -6,6 +6,7 @@ package finality_test
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -16,8 +17,8 @@ const goodLimits = `{
   "schema_version": "1.0", "pack_id": "fin", "label": "SYNTHETIC", "owner": "Founder", "values_version": 2, "source": "synthetic test data",
   "remedies_per_principal_per_day": {"max_count": 4, "max_value": {"amount_minor": 7000, "currency": "XTS"}},
   "value_per_tenant_per_day": {"amount_minor": 90000, "currency": "XTS"},
-  "revocability_window_ms": 120000, "late_arrival_watch_ms": 3600000, "step_up_max_age_ms": 60000, "contact_cooling_off_ms": 7200000,
-  "approval": {"confirm_strictly_above": {"amount_minor": 1500, "currency": "XTS"}, "confirmation_valid_ms": 30000},
+  "revocability_window_ms": 120000, "late_arrival_watch_ms": 3600000, "approver_step_up_max_age_ms": 60000, "contact_cooling_off_ms": 7200000,
+  "approval": {"confirm_strictly_above": {"amount_minor": 1500, "currency": "XTS"}, "approval_validity_ms": 30000},
   "residual_risk_envelope": {"open_exposure_per_tenant": {"amount_minor": 8000, "currency": "XTS"}}
 }`
 
@@ -26,7 +27,7 @@ func TestTheGovernedWriteLimitsAreReadFromThePackFileAndNothingElse(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := finality.Limits{Unit: "XTS", ApprovalAbove: 1500, ApprovalValiditySeconds: 30, StepUpMaxAgeSeconds: 60, PrincipalRemediesPerDay: 4, PrincipalMagnitudePerDay: 7000, TenantMagnitudePerDay: 90000}
+	want := finality.Limits{Unit: "XTS", ApprovalAbove: 1500, ApprovalValiditySeconds: 30, StepUpMaxAgeSeconds: 60, PrincipalRemediesPerDay: 4, PrincipalMagnitudePerDay: 7000, TenantMagnitudePerDay: 90000, WatchWindowSeconds: 3600}
 	if g.Limits != want {
 		t.Errorf("limits %+v; want %+v", g.Limits, want)
 	}
@@ -57,8 +58,8 @@ func TestAnyFileThatIsNotExactlyTheFinPackLimitsIsRefusedWhole(t *testing.T) {
 		"a nested member in another case":      sub(`"max_count": 4`, `"Max_count": 4`),
 		"no envelope":                          sub(",\n  \"residual_risk_envelope\": {\"open_exposure_per_tenant\": {\"amount_minor\": 8000, \"currency\": \"XTS\"}}", ``),
 		"no tenant value":                      sub(`"value_per_tenant_per_day": {"amount_minor": 90000, "currency": "XTS"},`, ``),
-		"no approval":                          sub(`"approval": {"confirm_strictly_above": {"amount_minor": 1500, "currency": "XTS"}, "confirmation_valid_ms": 30000},`, ``),
-		"no step-up age":                       sub(`"step_up_max_age_ms": 60000,`, ``),
+		"no approval":                          sub(`"approval": {"confirm_strictly_above": {"amount_minor": 1500, "currency": "XTS"}, "approval_validity_ms": 30000},`, ``),
+		"no step-up age":                       sub(`"approver_step_up_max_age_ms": 60000,`, ``),
 		"a second currency":                    sub(`"value_per_tenant_per_day": {"amount_minor": 90000, "currency": "XTS"}`, `"value_per_tenant_per_day": {"amount_minor": 90000, "currency": "XTT"}`),
 		"a currency not of three capitals":     strings.ReplaceAll(goodLimits, `"XTS"`, `"xts"`),
 		"a zero cap":                           sub(`"max_count": 4`, `"max_count": 0`),
@@ -69,10 +70,10 @@ func TestAnyFileThatIsNotExactlyTheFinPackLimitsIsRefusedWhole(t *testing.T) {
 		"an amount of 17 digits":               sub(`"amount_minor": 7000`, `"amount_minor": 90071992547409910`),
 		"an amount past int64":                 sub(`"amount_minor": 7000`, `"amount_minor": 99999999999999999999`),
 		"an amount as a string":                sub(`"amount_minor": 7000`, `"amount_minor": "7000"`),
-		"a duration that is not whole seconds": sub(`"step_up_max_age_ms": 60000`, `"step_up_max_age_ms": 60500`),
-		"a zero duration":                      sub(`"step_up_max_age_ms": 60000`, `"step_up_max_age_ms": 0`),
+		"a duration that is not whole seconds": sub(`"approver_step_up_max_age_ms": 60000`, `"approver_step_up_max_age_ms": 60500`),
+		"a zero duration":                      sub(`"approver_step_up_max_age_ms": 60000`, `"approver_step_up_max_age_ms": 0`),
 		"a negative duration":                  sub(`"late_arrival_watch_ms": 3600000`, `"late_arrival_watch_ms": -1000`),
-		"a validity that is not whole seconds": sub(`"confirmation_valid_ms": 30000`, `"confirmation_valid_ms": 30001`),
+		"a validity that is not whole seconds": sub(`"approval_validity_ms": 30000`, `"approval_validity_ms": 30001`),
 		"a values version of zero":             sub(`"values_version": 2`, `"values_version": 0`),
 		"not labelled synthetic":               sub(`"label": "SYNTHETIC"`, `"label": "REAL"`),
 		"another owner":                        sub(`"owner": "Founder"`, `"owner": "Agent"`),
@@ -88,5 +89,22 @@ func TestAnyFileThatIsNotExactlyTheFinPackLimitsIsRefusedWhole(t *testing.T) {
 				t.Fatalf("a refused file must give the zero set, which admits nothing: %+v", g)
 			}
 		})
+	}
+}
+
+// A1321 (REQ-TRU-014, REQ-TRU-015, AGENT-16): the reader accepts the shipped pack file as it is, with the D1 section 5 values. A reader whose member names drift from the file refuses the whole file.
+func TestTheShippedPackLimitsFileIsAcceptedAndCarriesTheFoundersValues(t *testing.T) {
+	raw, err := os.ReadFile("../../../../packs/fintech/limits/governed_write_limits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := finality.ParseLimits(raw)
+	if err != nil {
+		t.Fatalf("the shipped file is refused: %v", err)
+	}
+	if g.Limits.PrincipalRemediesPerDay != 3 || g.Limits.PrincipalMagnitudePerDay != 500000000 || g.Limits.TenantMagnitudePerDay != 5000000000 ||
+		g.Limits.ApprovalAbove != 100000000 || g.Limits.ApprovalValiditySeconds != 900 || g.Limits.StepUpMaxAgeSeconds != 300 ||
+		g.RevocabilityWindowSeconds != 1800 || g.LateArrivalWatchSeconds != 259200 || g.ContactCoolingOffSeconds != 86400 || g.Envelope != 500000000 {
+		t.Errorf("the file's values are not the section 5 values: %+v", g)
 	}
 }
