@@ -613,6 +613,23 @@ class TheSurvivors(unittest.TestCase):
         self.assertEqual(mcp.read_back("notes", "SYNTHETIC served", [{"name": "other", "description": "SYNTHETIC served"}]),
                          (None, ["the description read back is not the one served"]))
 
+    def test_nothing_is_sent_after_a_facade_refusal(self) -> None:
+        """A facade refusal fails the variant and ends it: no later step is sent on a run that has already lost the core's answer."""
+        c = case(27)
+        v = {"name": "two_authorization_headers", "steps": [c.variants[0]["steps"][0], {"do": "propose", "as": "A"}]}
+        one = casefile.Case(c.number, c.case_id, c.title, c.design, ("a",), c.needs, (v,), (), (), c.path)
+        sent: list[bytes] = []
+
+        def refuse(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+            sent.append(body)
+            return Answer(200, rpc_error(-32700))
+        with bound() as (b, s, idp, _):
+            t = runner.Runner(CORE, b, s, idp, runner.Services(mcp.McpTransport(CORE, FACADE, VER, _Fn(refuse)), record=_record([]), now=lambda: NOW),
+                              overlay=overlay())
+            r = t.run_variant(one, v, b.targets["a"])
+        self.assertEqual((r.result, len(sent), r.steps[-1]["do"]), ("FAIL", 1, "stop"))
+
+
 class TheReportAndTheExit(unittest.TestCase):
     def test_case_verdicts_and_exit_codes(self) -> None:
         def vr(*results: str) -> list[runner.VariantResult]:
