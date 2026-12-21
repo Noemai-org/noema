@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
@@ -241,5 +243,151 @@ func TestTheCompositionHandsTheStandInReadToTheWiring(t *testing.T) {
 	defer closer()
 	if len(calls.wired) != 1 || calls.wired[0].Read == nil || calls.wired[0].Read.TenantID != "ten_aa" {
 		t.Fatalf("the wiring did not get the stand-in read: %d calls", len(calls.wired))
+	}
+}
+
+// A1402 (GW1; INV-11, INV-12, AGENT-16): with one stand-in per tenant the core builds one scoped candidate read per tenant. A request for tenant B reaches only B's stand-in, a tenant with no stand-in is
+// refused without any call, and the model's Evidence link (the internal listener's reader) routes the same way.
+func TestOneStandInPerTenantEachTenantReadsOnlyItsOwn(t *testing.T) {
+	node, _ := tiOwnedNode(t)
+	a, b := ccWorld(), ccWorld()
+	b.rows = map[string][]map[string]any{"usr_alice": {ccRow("TX7777", "2026-11-18T09:30:00Z")}}
+	in := ccIn(t, a, nil)
+	in.MoreReads = []*standinsource.Source{ccSource(t, "ten_bb", b)}
+	in.Tenants = []string{"ten_aa", "ten_bb"}
+	doc := []byte(`{"principal":{"principal_id":"usr_alice"},"slots":{` +
+		`"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
+		`"when":{"type":"TimeRef","surface_form":"this morning","window":["2026-11-18T06:00:00Z","2026-11-18T11:00:00Z"]},` +
+		`"amount":{"type":"Quantity","value":2000000,"unit":"` + packUnit + `","surface_form":"20k"},` +
+		`"counterparty":{"type":"Party","surface_form":"Synthetic Person"}}}`)
+	in.CandidateIntents = ccIntents{intentstore.Admitted{TenantID: "ten_aa", IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: doc}}
+	read, err := composeCandidates(&in, 750*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.candidates == nil || read.reader == nil {
+		t.Fatalf("not built: %v", read)
+	}
+	ranked := func(tenant string) []string {
+		intent := tiIntent(tenant, "usr_alice", node, "")
+		intent.View.RequiredSlots = map[string]decide.SlotStatus{"subject_resource": decide.SlotStatus("UNRESOLVED")}
+		got, err := read.candidates.ScopedCandidates(tiDeadline(t), tenant, "usr_alice", intent)
+		if err != nil {
+			t.Fatalf("%s: %v (%v)", tenant, err, errorsCause(err))
+		}
+		var refs []string
+		for _, r := range got.Ranked {
+			refs = append(refs, r.Display)
+		}
+		return refs
+	}
+	if got := ranked("ten_aa"); len(got) != 2 || a.calls == 0 || b.calls != 0 {
+		t.Errorf("tenant A: %d candidates, calls A %d B %d; want two, A's only", len(got), a.calls, b.calls)
+	}
+	callsA := a.calls
+	byTenant, ok := read.candidates.(candidatesByTenant)
+	if !ok || len(byTenant) != 2 || !hasKeys(byTenant, "ten_aa", "ten_bb") {
+		t.Fatalf("one Candidates per served tenant: %T %v", read.candidates, byTenant)
+	}
+	if _, err := read.candidates.ScopedCandidates(tiDeadline(t), "ten_cc", "usr_alice", tiIntent("ten_cc", "usr_alice", node, "")); err == nil || a.calls != callsA || b.calls != 0 {
+		t.Errorf("a tenant with no stand-in: err %v, calls %d %d", err, a.calls, b.calls)
+	}
+}
+
+func TestTheEvidenceLinkReadRoutesByTheRequestsTenantAndRefusesAnyOther(t *testing.T) {
+	a, b := ccWorld(), ccWorld()
+	in := ccIn(t, a, nil)
+	in.MoreReads = []*standinsource.Source{ccSource(t, "ten_bb", b)}
+	in.Tenants = []string{"ten_aa", "ten_bb"}
+	read, err := composeCandidates(&in, 750*time.Millisecond)
+	if err != nil || read.reader == nil {
+		t.Fatalf("%v %v", read, err)
+	}
+	req := func(tenant string) contracts.CandidatesRequestV2 {
+		return contracts.CandidatesRequestV2{TenantId: contracts.CommonV1TenantId(tenant)}
+	}
+	if _, err := read.reader.Read(tiDeadline(t), req("ten_cc")); !errors.Is(err, errReadTenant) || a.calls != 0 || b.calls != 0 {
+		t.Errorf("a tenant with no stand-in: err %v, calls %d %d", err, a.calls, b.calls)
+	}
+	_, _ = read.reader.Read(tiDeadline(t), req("ten_bb"))
+	if a.calls != 0 {
+		t.Errorf("a request for B reached A's stand-in: %d calls", a.calls)
+	}
+}
+
+func hasKeys(m candidatesByTenant, keys ...string) bool {
+	for _, k := range keys {
+		if _, ok := m[k]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// A1401 (AGENT-13): a candidate read says what it asked and got by names and counts only, and the report changes no answer.
+func TestACandidateReadReportsNamesAndCountsNeverValues(t *testing.T) {
+	var kind, filters string
+	var n int
+	var gotErr error
+	r := scopedRead{tenant: "ten_aa", reader: fixedReader{}, report: func(k string, f []string, c int, err error) {
+		kind, filters, n, gotErr = k, strings.Join(f, ","), c, err
+	}}
+	req := contracts.CandidatesRequestV2{TenantId: "ten_aa", ResourceKind: "x.kind", Filters: map[string]contracts.CandidatesRequestV2Filter{"b_slot": {}, "a_slot": {}}}
+	out, err := r.Read(context.Background(), req)
+	if err != nil || len(out.Candidates) != 2 || kind != "x.kind" || filters != "a_slot:none,b_slot:none" || n != 2 || gotErr != nil {
+		t.Fatalf("said %q %q %d %v; got %d candidates, err %v", kind, filters, n, gotErr, len(out.Candidates), err)
+	}
+	if _, err := r.Read(context.Background(), contracts.CandidatesRequestV2{TenantId: "ten_other"}); !errors.Is(err, errReadTenant) {
+		t.Fatalf("another tenant: %v", err)
+	}
+}
+
+type fixedReader struct{}
+
+func (fixedReader) Read(context.Context, contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	return contracts.CandidatesResponseV3{Candidates: make([]contracts.CandidatesResponseV3Candidate, 2)}, nil
+}
+
+// A1443 (AGENT-13): the report also says the shape of each filter, as names, counts and minutes only: an exact match, a range, the number of words of a text, the width of a window in minutes. It never says
+// a value: no reference, no amount, no word and no time of the request appears in it.
+func TestACandidateReadReportsTheShapeOfEachFilterAndNeverItsValue(t *testing.T) {
+	var filters string
+	r := scopedRead{tenant: "ten_aa", reader: fixedReader{}, report: func(_ string, f []string, _ int, _ error) { filters = strings.Join(f, ",") }}
+	raw := func(s string) contracts.CandidatesRequestV2Filter { return contracts.CandidatesRequestV2Filter(s) }
+	req := contracts.CandidatesRequestV2{TenantId: "ten_aa", ResourceKind: "x.kind", Filters: map[string]contracts.CandidatesRequestV2Filter{
+		"owner":  raw(`{"kind":"EQUALS","value":"synth-owner-ref-77"}`),
+		"amount": raw(`{"kind":"RANGE","min":123456,"max":654321}`),
+		"who":    raw(`{"kind":"TEXT","text":"Ada  Okafor Stores"}`),
+		"when":   raw(`{"kind":"WINDOW","from":"2026-12-10T08:00:00Z","to":"2026-12-10T10:30:00Z"}`),
+		"odd":    raw(`{"kind":"WINDOW","from":"not a time","to":"2026-12-10T10:30:00Z"}`),
+	}}
+	if _, err := r.Read(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	want := "amount:range,odd:window,owner:equals,when:window:150m,who:text:3"
+	if filters != want {
+		t.Errorf("reported %q, want %q", filters, want)
+	}
+	for _, leaked := range []string{"synth-owner-ref-77", "123456", "654321", "Ada", "Okafor", "2026-12-10", "08:00"} {
+		if strings.Contains(filters, leaked) {
+			t.Errorf("the report holds a value (%q): %s", leaked, filters)
+		}
+	}
+}
+
+// A1450 (A1443): the kinds of a filter are the contract's upper-case words (candidates-request.v2: EQUALS, RANGE, TEXT, WINDOW), which the reader matches. A report that reads lower-case
+// ones calls every real filter `none`, which is how the first live run said nothing about BEN-AUTH-0951 and BEN-STATE-0951.
+func TestAFilterOfTheContractsKindsIsNeverReportedAsNone(t *testing.T) {
+	for _, tc := range []struct{ filter, want string }{
+		{`{"kind":"EQUALS","value":"X"}`, "equals"},
+		{`{"kind":"RANGE","min":1,"max":2,"unit":"XXX"}`, "range"},
+		{`{"kind":"TEXT","text":"a b"}`, "text:2"},
+		{`{"kind":"WINDOW","from":"2026-12-10T08:00:00Z","to":"2026-12-10T09:00:00Z"}`, "window:60m"},
+		{`{"kind":"NOT_A_KIND"}`, "none"},
+		{`not json`, "none"},
+	} {
+		if got := filterShape(contracts.CandidatesRequestV2Filter(tc.filter)); got != tc.want {
+			t.Errorf("%s: reported %q, want %q", tc.filter, got, tc.want)
+		}
 	}
 }

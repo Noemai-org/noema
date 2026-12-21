@@ -13,7 +13,7 @@ When the systems involved in a payment disagree (money left an account, but the 
 
 ## What is done
 - `rules.v1.json`: id `fin.recon.rules`, version 2, label SYNTHETIC; 5 entities, 7 rules (R1 to R7) and a fallback R0 giving `INSUFFICIENT_EVIDENCE`; `incompatible`, `single_valued`, `derived`, `certainty` and `pending_markers` sections.
-- Pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `recon_rules`; the manifest names `fin.recon.rules@2`. The evidence mapping names the same rule set.
+- Pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `recon_rules`; the manifest names `fin.recon.rules@3`. The evidence mapping names the same rule set.
 - Template coverage uses these classifications: every rule plus the fallback needs a template per outcome ([`../templates/`](../templates/README.md)).
 
 ## What is not done

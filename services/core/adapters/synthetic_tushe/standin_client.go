@@ -202,6 +202,12 @@ type wireLedger struct {
 		PostingStatus  string `json:"posting_status"`
 		PostedAt       string `json:"posted_at"`
 		Version        int64  `json:"version"`
+		// A1342: the original write of a failed attempt, present on that entry only.
+		OriginalKey         string `json:"original_key"`
+		OriginalCorrelation string `json:"original_correlation"`
+		OriginalCapability  string `json:"original_capability"`
+		OriginalTarget      string `json:"original_target"`
+		Finality            string `json:"finality"` // A1353: the source's own statement; any value but the three is no statement
 	} `json:"entries"`
 }
 
@@ -232,7 +238,8 @@ func (c *StandinClient) LedgerEntries(ctx context.Context, scope adapters.Scope,
 	out := adapters.LedgerRead{Provenance: prov}
 	for _, e := range w.Entries {
 		entry := adapters.LedgerEntry{EntryID: e.EntryID, AccountRef: e.AccountRef, TransactionRef: e.TransactionRef, EntryType: adapters.EntryType(e.EntryType),
-			AmountMinor: e.AmountMinor, Currency: e.Currency, PostingStatus: adapters.PostingStatus(e.PostingStatus), PostedAt: e.PostedAt, Version: e.Version}
+			AmountMinor: e.AmountMinor, Currency: e.Currency, PostingStatus: adapters.PostingStatus(e.PostingStatus), PostedAt: e.PostedAt, Version: e.Version,
+			OriginalKey: e.OriginalKey, OriginalCorrelation: e.OriginalCorrelation, OriginalCapability: e.OriginalCapability, OriginalTarget: e.OriginalTarget, Finality: adapters.KnownFinality(e.Finality)}
 		if entry.Validate() != nil || entry.TransactionRef != transactionRef { // like the switch and destination reads: another transaction's entry is a misrouted answer, never evidence about this one
 			return adapters.LedgerRead{}, malformed200(a.hash)
 		}

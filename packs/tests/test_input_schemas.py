@@ -39,7 +39,7 @@ def capabilities(prohibited):
 class InputSchemas(unittest.TestCase):
     def test_every_permitted_capability_has_its_schema_file(self):
         caps = capabilities(False)
-        self.assertEqual(len(caps), 12, "the pack has 12 permitted capabilities")
+        self.assertEqual(len(caps), 15, "the pack has 15 permitted capabilities")
         for c in caps:
             with self.subTest(c["capability_id"]):
                 path = PACKS / c["input_schema"]
@@ -90,6 +90,10 @@ class InputSchemas(unittest.TestCase):
             s = json.loads((PACKS / c["input_schema"]).read_text(encoding="utf-8"))
             for name, prop in s["properties"].items():
                 with self.subTest(c["capability_id"], field=name):
+                    if prop.get("type") == "integer":  # GW1 (A1320): an amount in minor units is a bounded whole number, never a string; it has a floor of one and a ceiling the contract's own (2^53-1)
+                        self.assertGreaterEqual(prop.get("minimum", 0), 1, "an amount of zero or less is refused")
+                        self.assertLessEqual(prop.get("maximum", 1 << 60), 2**53 - 1, "an unbounded integer is accepted")
+                        continue
                     self.assertEqual(prop.get("type"), "string")
                     self.assertTrue(prop.get("minLength", 0) >= 1 or "pattern" in prop, "an empty value is refused")
                     self.assertIn("maxLength", prop, "an unbounded string is accepted")
