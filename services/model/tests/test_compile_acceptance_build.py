@@ -390,6 +390,21 @@ def test_the_lexicon_pin_is_the_digest_of_every_lexicon_the_pack_names_not_of_th
     assert pin["lexicon_sha256"] == merged.digest != english
 
 
+# --- GW1 (A1362, A1403): the acct pack's recordings are made with the acct pack, never with another pack's files -----------------------------------------
+
+def test_a_backend_for_the_acct_pack_reads_the_acct_pack_and_its_own_lexicon_and_refuses_a_pack_it_has_no_files_for(tmp_path: Path) -> None:
+    import hashlib
+    from benchmark.compile_acceptance.build import ROOT  # type: ignore[import-not-found,unused-ignore]
+    from noema_model.platform.config import ConfigError
+    pin = build_backend(True, {}, BudgetGuard(limit_micros=5_000_000), recorder(tmp_path), args(pack_ref="acct@1.0.0")).pin()
+    pack = ROOT / "packs" / "acct_v1.json"
+    assert pin["pack_ref"] == "acct@1.0.0" and pin["pack_sha256"] == hashlib.sha256(pack.read_bytes()).hexdigest()
+    assert pin["pack_sha256"] != build_backend(True, {}, BudgetGuard(limit_micros=5_000_000), recorder(tmp_path), args()).pin()["pack_sha256"]
+    for other in ("nope@1.0.0", "fin@2.0.0", "acct@9.9.9"):
+        with pytest.raises(ConfigError):
+            build_backend(True, {}, BudgetGuard(limit_micros=5_000_000), recorder(tmp_path), args(pack_ref=other))
+
+
 # --- run #7 (noema#338; A602): the choices of each example reach the log -----------------------------------------------------------------------------
 
 def test_the_compiler_the_backend_builds_hands_its_choices_to_the_backend_and_the_backend_prints_them_by_case(tmp_path: Path) -> None:

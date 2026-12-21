@@ -57,6 +57,8 @@ type Components struct {
 	ServedTenants []string
 	// TrustLogins is the per-tenant Trust logins of the one shared set (A643), kept so recovery's reader reads the ALLOW decision as Trust's own login. Nil when Trust is not wired.
 	TrustLogins map[string]*pgxpool.Pool
+	// trustRecordSigner is the core-trust Record ring the Trust wiring built, kept for the exposure sweep (GW1). Nil when the wiring built none.
+	trustRecordSigner chain.Signer
 	// PackSets is the pack set of each tenant (A1174), read for its bound locale; nil without a pack set.
 	PackSets map[string]packset.Set
 	// EvidenceRead is the candidate read of the served tenant, answered to the model service's Evidence link on the internal listener (internal_listener.go); nil when the read is not wired.
@@ -67,6 +69,10 @@ type Components struct {
 	EscalationQueues orchestrator.EscalationQueues
 	// PolicyFacts is the fact source of Trust's policies, for the worker's runnable question (A1047). Nil when Trust's inputs are not wired.
 	PolicyFacts intakeadapters.FactSource
+	// packRoutes and packFacts are the router of the tenants' pack sets and the policy fact source of each pack (by pack_ref), for the worker's runnable question of a node of a pack other
+	// than the single one (GW1, A1359). Nil without a pack set.
+	packRoutes *packRouter
+	packFacts  map[string]intakeadapters.FactSource
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
 	AccessLog *slog.Logger
 	// TrustUnbuilt names the Trust adapters that are not yet built when Trust is configured but cannot be plugged (the named, expected gaps of UnbuiltAdaptersError). It is not a
@@ -74,6 +80,10 @@ type Components struct {
 	TrustUnbuilt []string
 	// Confirmations is the confirmation route's ports (POST /v1/confirmations/{confirmation_request_id}, A341, noema#754); the route is mounted only with it.
 	Confirmations *confirmationRouteConfig
+	// ApprovalPacket is the approver's packet route (GET /v1/confirmations/{confirmation_request_id}/packet, A900, A1336); mounted only with it, which needs the pack's packet labels.
+	ApprovalPacket *approvalPacketRouteConfig
+	// EventLabels are the pack's own labels the events feed words a confirmation card with (A1573); none when no pack gives them, and then the feed emits no card.
+	EventLabels packLabels
 	// Events is the events route (GET /v1/conversations/{conversation_ref}/events, EDG-02); the route is mounted only with it.
 	Events *events.Handler
 	// Understanding is what buildUnderstanding made, for the later Trust and Evidence wiring (RuleSet, Mapping, PackRef, SealTimeout). It is not a component: Ports.Interpreter is the one
@@ -89,6 +99,11 @@ type Components struct {
 	// InjectionFailures counts noema_injection_record_failures_total (A704): a flagged payload whose Record event failed. It is not a component, and is nil while the injection screen is
 	// not built (a limit or the pack's patterns are missing, a named gap of the Trust adapters that read the screen).
 	InjectionFailures *recordFailureCounter
+	// OutcomeWatch is the sweep loop of the post-remedy watch, the REQ-VER-004 fallback of the Temporal timer (STM-01, A1191); it is required, and nil until it can be built whole.
+	OutcomeWatch *outcomeWatch
+	// OutcomeWatchUnbuilt names the Outcome watch settings that are missing (A1191): /readyz names each after "outcome watch" as "outcome watch: NAME missing" (fixed text, no value). Not a
+	// component; empty when all four are given.
+	OutcomeWatchUnbuilt []string
 }
 
 // Env is the process's configuration source, injected so that tests do not touch the real environment. Nothing read through it has a default (AGENT-16).
@@ -122,6 +137,9 @@ func apiRoutes(c Components, ids session.IDs) []edge.Route {
 			cfg.Logger = c.AccessLog // the one redacted process logger (redactedLog); a route with its own logger keeps it
 		}
 		routes = append(routes, confirmationRoute(cfg))
+	}
+	if c.ApprovalPacket != nil {
+		routes = append(routes, approvalPacketRoute(*c.ApprovalPacket))
 	}
 	if c.Events != nil {
 		routes = append(routes, edge.Route{Pattern: events.Route, Roles: rolesEndUser, Handler: c.Events})
@@ -180,6 +198,7 @@ func missing(c Components, api http.Handler) []string {
 		{"confirmation route", c.Confirmations != nil},
 		{"events route", c.Events != nil},
 		{"evidence read", c.EvidenceRead != nil},
+		{"outcome watch", c.OutcomeWatch != nil},
 	}
 	var names []string
 	for _, p := range parts {
@@ -195,6 +214,11 @@ func missing(c Components, api http.Handler) []string {
 		if p.name == "evidence" {
 			for _, n := range c.EvidenceUnbuilt {
 				names = append(names, "evidence: "+n+" missing")
+			}
+		}
+		if p.name == "outcome watch" {
+			for _, n := range c.OutcomeWatchUnbuilt {
+				names = append(names, "outcome watch: "+n+" missing")
 			}
 		}
 		if p.name == "trust" {
@@ -319,6 +343,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
 	} else if und.Interpreter != nil {
+		und.Interpreter = reportStalledTurns(und.Interpreter, logger)
 		c.Understanding, c.Ports.Interpreter = und, und.Interpreter
 	} else {
 		c.UnderstandingUnbuilt = gap
@@ -343,6 +368,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	}
 	if closeEvRec != nil {
 		closers = append(closers, closeEvRec)
+	}
+	// A1191: the Outcome watch's four settings are required with no default; an absent one is a named gap, an invalid one stops the process.
+	if gap, err := checkOutcomeWatch(env); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	} else {
+		c.OutcomeWatchUnbuilt = gap
 	}
 	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, evRec)
 	if err != nil {
@@ -396,24 +428,39 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 					return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
 				}
 			}
-			read, readMissing, err := standInRead(env, clk) // A935: Candidates and Ownership read the source Evidence reads
+			reads, readMissing, err := standInReads(env, clk) // A935: Candidates and Ownership read the source Evidence reads; A1402: one per tenant when the deployment lists them
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
-				Read: read, ReadMissing: readMissing})
+				Read: firstRead(reads), MoreReads: moreReads(reads), ReadMissing: readMissing, ReadReport: reportCandidateReads(logger)})
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
+			if c.ApprovalPacket, err = buildApprovalPacketRoute(env, logins, verified.PacketLabels); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			screen.annotate(&wired)
-			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins}
+			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins, Held: wired.heldEvidence(c.Understanding.Packs)}
+			c.trustRecordSigner = wired.TrustSigner()
 			if pack != nil {
 				ev.Pack = pack.PackBytes()
 			}
 			c.PolicyFacts = wired.Inputs.PolicyFacts
+			if wired.RoutedInputs != nil {
+				c.packRoutes, c.packFacts = wired.RoutedInputs.router, make(map[string]intakeadapters.FactSource, len(wired.RoutedInputs.byRef))
+				for ref, in := range wired.RoutedInputs.byRef {
+					c.packFacts[ref] = in.PolicyFacts
+				}
+			}
 			c.PackSets = wired.PackSets
+			if c.EventLabels, err = eventLabelsOf(verified.PacketLabels, wired.PackSets); err != nil { // A1573: the single pack's labels and every pack of every tenant's set
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			c.EvidenceRead = wired.read.reader
 			adapters = wired.fill(adapters)
 			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {
@@ -424,6 +471,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			if parts, err = buildTrustOver(records, adapters, timeout, keys, logins); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			if err := composeGovernedGate(pack, logins, timeout, parts.Service, logger); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
@@ -504,7 +555,7 @@ func productionDeps() composeDeps {
 		Pack:             pack,
 		Verified:         verified,
 		WireTrust:        wireTrustInputs,
-		Explainer:        explainerSeams{Templates: templatesFromVerified(verified), Facts: factsFromVerified(verified)},
+		Explainer:        explainerSeams{Templates: templatesFromVerified(verified), TemplatesOfSets: templatesFromSets, Facts: factsFromVerified(verified)},
 	}
 }
 
@@ -713,19 +764,54 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, logger) // A1191, A1323: the Outcome watch from its seven settings
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	if watch != nil {
+		c.OutcomeWatch, c.OutcomeWatchUnbuilt = watch, nil
+		closeComponents = closeBoth(closeComponents, closeWatch)
+		p.Close = closeComponents
+	}
 	seams, caseGaps, err := completeCaseSeams(env, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037)
 	if err != nil {
 		closeExec()
 		closeComponents()
 		return p, err
 	}
-	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack}, seams) // the Outcome verifier from its required settings (A1046, A1047)
+	seams, effects, governedGaps, err := completeGovernedSeamsFor(env, d.Pack, c.PackSets, seams) // the governed capabilities' write, fresh read and effect read, from the pack and the three connector settings (GW1, A1330)
 	if err != nil {
 		closeExec()
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams})
+	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, Log: c.AccessLog}, seams) // the Outcome verifier from its required settings (A1046, A1047)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	var readers map[string]*pgxpool.Pool
+	if len(effects) > 0 && execParts != nil && env.Getenv(EnvRecordReadDSNDir) != "" {
+		var closeReaders func()
+		readers, closeReaders, err = loginPools(ctx, env, EnvRecordReadDSNDir) // the tenants' record_read logins, for the finding and the slot settle (GW1)
+		if err != nil {
+			closeExec()
+			closeComponents()
+			return p, err
+		}
+		closeComponents = closeBoth(closeComponents, closeReaders)
+		p.Close = closeComponents
+	}
+	seams, outcomeGaps, err := completeGovernedOutcome(env, governedOutcomeIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, QualKeys: d.LoadQualKeys, Watch: watch, Readers: readers}, seams) // the governed write's finding and slot settle (GW1, A1326 gap 8)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog})
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -754,7 +840,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, verifierGaps)
+	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, governedGaps, verifierGaps, outcomeGaps)
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
 	surf.Gaps = append(surf.Gaps, explainerGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)
