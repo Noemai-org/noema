@@ -153,6 +153,8 @@ class Ben39P1dEventVersions(unittest.TestCase):
             (lambda v: v["APPROVAL_GRANTED"].update(schema_version="6.0"), "APPROVAL_GRANTED"),
             (lambda v: v.pop("PROPOSAL_DEDUPLICATED"), "PROPOSAL_DEDUPLICATED"),
             (lambda v: v["PROPOSAL_RECEIVED"].update(payload="EffectSlotReservedPayload"), "PROPOSAL_RECEIVED"),
+            (lambda v: v["VERIFICATION_READ"].update(also_written_as=["6.0"]), "VERIFICATION_READ"),
+            (lambda v: v["PROPOSAL_RECEIVED"].update(also_written_as=["4.0"]), "PROPOSAL_RECEIVED"),
         ):
             doc = copy.deepcopy(self.table())
             doc["versions"].setdefault("PROPOSAL_RECEIVED", {"schema_version": "6.0"})
