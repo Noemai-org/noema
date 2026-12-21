@@ -321,6 +321,27 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
         self.assertNotIn("--exclude-mutated", line[0])
         self.assertNotIn("--story", line[0])
 
+    def test_the_replay_logs_each_case_result_and_the_names_of_the_fields_that_differ_never_their_values(self):
+        # gw1-run-94: the log said "1 different" and nothing more, and the artifact is all that named the case.
+        step = self.wf[self.wf.index("      - id: legreplay\n"):]
+        step = step[:step.index("\n      - ")]
+        self.assertIn('replayed=$?', step)
+        self.assertIn('echo "leg_replay=$replayed" >> "$GITHUB_OUTPUT"', step, "the step's result is the replay's exit code, not the listing's")
+        line = next(x for x in step.splitlines() if "python3 -I -c" in x and "replay.json" in x)
+        program = re.search(r"python3 -I -c '([^']+)'", line).group(1)
+        self.assertNotIn('["first"]', program)
+        self.assertNotIn('["second"]', program)
+        with tempfile.TemporaryDirectory() as d:
+            report = pathlib.Path(d) / "replay.json"
+            report.write_text(json.dumps({"cases": [
+                {"case_id": "BEN-X-0001", "result": "IDENTICAL", "differences": []},
+                {"case_id": "BEN-X-0002", "result": "DIFFERENT", "differences": [{"field": "turns", "first": "SECRET-VALUE-A", "second": "SECRET-VALUE-B"},
+                                                                                   {"field": "effects", "first": 1, "second": 2}]},
+                {"case_id": "BEN-X-0003", "result": "NOT_COMPARABLE", "reason": "no result", "differences": []}]}))
+            out = subprocess.run(["python3", "-I", "-c", program, str(report)], capture_output=True, text=True, check=True).stdout
+        self.assertEqual("replay BEN-X-0001 IDENTICAL -\nreplay BEN-X-0002 DIFFERENT turns,effects\nreplay BEN-X-0003 NOT_COMPARABLE -\n", out)
+        self.assertNotIn("SECRET-VALUE", out)
+
     def test_leg_b_clears_the_targets_state_and_runs_all_ten_cases_under_its_own_id(self):
         leg = self.wf[self.wf.index("      - id: legbup\n"):self.wf.index("      - id: legreplay\n")]
         self.assertIn('b_id="${BASE_RUN_ID}-b"', leg)
