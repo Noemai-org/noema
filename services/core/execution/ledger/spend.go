@@ -302,8 +302,8 @@ func engagedScopes(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Sco
 	return out, rows.Err()
 }
 
-// agentRefusal answers the agent key-list check for g, and the zero result when the spend may commit. A human grant never reads the list. An agent grant with no delegation, or with no
-// list wired, is refused (fail closed): nothing can authorise it.
+// agentRefusal answers the agent key-list check for g, and the zero result when the spend may commit. A grant that is not an agent's (readsKeyList) never reads the list. An agent grant
+// with no delegation, or with no list wired, is refused (fail closed): nothing can authorise it.
 func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.Grant, now time.Time) controller.SpendResult {
 	if !readsKeyList(g) {
 		return controller.SpendResult{}
@@ -324,7 +324,9 @@ func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.G
 	return controller.SpendResult{}
 }
 
-// readsKeyList: the spend reads the agent key list for g.
+// readsKeyList: the spend reads the agent key list for g. A grant is an agent's when its signed actor_kind says AGENT or when it carries a delegation (A1677):
+// a delegation ties it to an agent whatever its kind says, and a missing kind is never read as human. A grant with neither (a human grant, v1 or v2) keeps
+// the human path and never reads the list.
 func readsKeyList(g controller.Grant) bool {
-	return g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT
+	return g.DelegationRef != nil || (g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT)
 }
