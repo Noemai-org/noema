@@ -25,6 +25,8 @@
   "EffectSlotReservedPayload__reserved_slot_key_with_space.json": "pattern",
   "EffectSlotReservedPayload__reserved_unknown_member.json": "additionalProperties",
   "ProposalDeduplicatedPayload__deduplicated_missing_original.json": "required",
+  "ProposalReceivedPayload__received_assurance_step_up.json": "const",
+  "ProposalReceivedPayload__received_assurance_unspecified.json": "const",
   "ProposalReceivedPayload__received_carries_a_principal.json": "additionalProperties",
   "ProposalReceivedPayload__received_carries_a_token.json": "additionalProperties",
   "ProposalReceivedPayload__received_carries_reasoning_text.json": "additionalProperties",

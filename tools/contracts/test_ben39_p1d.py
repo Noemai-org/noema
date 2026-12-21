@@ -91,6 +91,16 @@ class Ben39P1d(unittest.TestCase):
             self.assertTrue(errs("ProposalReceivedPayload", doc), member)
         self.assertTrue(errs("ProposalReceivedPayload", dict(RECEIVED, key_list_generation=0)))
 
+    def test_received_assurance_is_session_and_nothing_else(self):
+        """A1680 (SR finding 5), tied to #1579: for an AGENT the assurance is SESSION, set only by the edge once every check passed (enums.v4 Assurance);
+        a PROPOSAL_RECEIVED is written only then, so its assurance is the constant SESSION. UNSPECIFIED and STEP_UP are refused, and so is an absent member."""
+        self.assertEqual(errs("ProposalReceivedPayload", dict(RECEIVED, assurance="SESSION")), [])
+        for value in ("UNSPECIFIED", "STEP_UP"):
+            self.assertTrue(errs("ProposalReceivedPayload", dict(RECEIVED, assurance=value)), value)
+        doc = dict(RECEIVED)
+        del doc["assurance"]
+        self.assertTrue(errs("ProposalReceivedPayload", doc))
+
     def test_key_list_transition_shapes(self):
         """OD-P-228 point 5, A1556: VALID names digest and generation; INVALID names a reason and no digest."""
         self.assertEqual(errs("AgentKeyListStateChangedPayload", {"to_state": "VALID", "digest": H, "generation": 1}), [])
