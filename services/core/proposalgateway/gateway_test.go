@@ -83,6 +83,11 @@ type journal struct {
 	holds    []string
 	// audit sees every SECURITY_EVENT the gateway asks the Journal for, and answers first (P7b's tests: security_test.go, security_matrix_test.go).
 	audit *audit
+	// The agent's signed class of SECURITY_EVENTs as the Record holds it (BO2 merge decision 4, security_limit_test.go): over its limit, the read's failure,
+	// and the agents it was read for.
+	signedOver bool
+	overErr    error
+	overAsked  []string
 }
 
 func (j *journal) Receive(_ context.Context, r Received) (Receipt, error) {
