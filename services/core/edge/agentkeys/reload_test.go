@@ -393,10 +393,10 @@ func TestTheSpendCheckAppliesTheDelegationRule(t *testing.T) {
 // A1556: the generation stays monotonic across a restart when the composition seeds it from the Record.
 func TestASeededGenerationRefusesAnOlderList(t *testing.T) {
 	r, rec, _ := reloader(t, good(t))
-	if err := r.Seed(tenant, 5); err != nil {
+	if err := r.Seed(tenant, agentkeys.Recorded{Generation: 5, Digest: otherDigest}); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Seed(tenant, 1); err != nil {
+	if err := r.Seed(tenant, agentkeys.Recorded{Generation: 1, Digest: otherDigest}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := current(t, r); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
@@ -405,7 +405,7 @@ func TestASeededGenerationRefusesAnOlderList(t *testing.T) {
 	if got := rec.all(); len(got) != 1 || got[0].From != "" || got[0].To != agentkeys.StateInvalid {
 		t.Fatalf("events %+v", got)
 	}
-	if err := r.Seed("ten_SYNTH09", 1); !errors.Is(err, agentkeys.ErrUnknownTenant) {
+	if err := r.Seed("ten_SYNTH09", agentkeys.Recorded{Generation: 1, Digest: otherDigest}); !errors.Is(err, agentkeys.ErrUnknownTenant) {
 		t.Fatal(err)
 	}
 }
@@ -619,26 +619,17 @@ func TestARevokedKeyCannotReturnAfterARestart(t *testing.T) {
 	}
 }
 
-// seedFromRows seeds r from the Record's last VALID AGENT_KEY_LIST_STATE_CHANGED of the tenant.
+// seedFromRows seeds r as the composition does: the Record's last VALID AGENT_KEY_LIST_STATE_CHANGED of the tenant, generation and digest.
 func seedFromRows(t testing.TB, r *agentkeys.Reloader, rows []chain.Row) {
 	t.Helper()
-	var gen int64
-	for _, row := range rows {
-		var p struct {
-			To         string `json:"to_state"`
-			Generation int64  `json:"generation"`
-		}
-		if row.EventType != "AGENT_KEY_LIST_STATE_CHANGED" || row.Payload == nil {
-			continue
-		}
-		if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
-			t.Fatal(err)
-		}
-		if p.To == "VALID" {
-			gen = p.Generation
-		}
+	rec, found, err := agentkeys.LastRecorded(tenant, rows)
+	if err != nil || !found {
+		t.Fatalf("the Record's last VALID state: %+v %v %v", rec, found, err)
 	}
-	if err := r.Seed(tenant, gen); err != nil {
+	if err := r.Seed(tenant, rec); err != nil {
 		t.Fatal(err)
 	}
 }
+
+// otherDigest is a SYNTHETIC digest of no list here.
+var otherDigest = "sha256:" + strings.Repeat("ab", 32)

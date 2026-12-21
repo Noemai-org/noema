@@ -79,8 +79,10 @@ type tenantSlot struct {
 	mu   sync.Mutex // serialises transitions only; the unchanged path takes no lock
 	// highest is the highest generation this process has held VALID for the tenant (A1556: monotonic). Guarded by mu.
 	highest int64
-	// lastDigest is the digest of the last VALID list, so the identical bytes restored after a fault are accepted at the same generation. Guarded by mu.
-	lastDigest string
+	// lastDigest and lastGeneration name the last VALID list (held, or seeded from the Record), so the identical bytes restored after a fault or a restart are
+	// accepted at that generation and no other bytes are. Guarded by mu.
+	lastDigest     string
+	lastGeneration int64
 }
 
 // Reloader is the OD-P-228 KeySource. It holds no list it has not read on the request path.
@@ -116,17 +118,26 @@ func NewReloader(dir string, tenants []string, b Bounds, rec ChangeRecorder) (*R
 // Metrics returns the reloader's in-process metrics (PERD 44.1; the core has no registry or exporter yet, A722).
 func (r *Reloader) Metrics() *Metrics { return r.metrics }
 
-// Seed sets the highest generation a tenant has held VALID, from the Record's last AGENT_KEY_LIST_STATE_CHANGED, before the first check: the generation stays
-// monotonic across a restart. It may only raise the value.
-func (r *Reloader) Seed(tenant string, generation int64) error {
+// Recorded is a tenant's last VALID state as the Record holds it: the generation and the digest of AGENT_KEY_LIST_STATE_CHANGED (record-event.v6).
+type Recorded struct {
+	Generation int64
+	Digest     string
+}
+
+// Seed restores, before the first check, the last VALID state the Record holds for a tenant (A1674; A1556): its generation becomes the floor and its digest the
+// one set of bytes accepted at that generation, so the unchanged file is served after a restart and nothing else at or below it is. It may only raise the floor.
+func (r *Reloader) Seed(tenant string, rec Recorded) error {
 	s, ok := r.tenants[tenant]
 	if !ok {
 		return ErrUnknownTenant
 	}
+	if rec.Generation < 1 || !digestRe.MatchString(rec.Digest) {
+		return errors.New("agentkeys: a seed names a positive generation and a digest")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if generation > s.highest {
-		s.highest = generation
+	if rec.Generation > s.highest {
+		s.highest, s.lastDigest, s.lastGeneration = rec.Generation, rec.Digest, rec.Generation
 	}
 	return nil
 }
@@ -187,7 +198,7 @@ func (r *Reloader) next(s *tenantSlot, raw []byte, digest string, readErr error)
 	if err != nil {
 		return invalidState(err, digest)
 	}
-	if digest != s.lastDigest && l.Generation() <= s.highest {
+	if (digest != s.lastDigest || l.Generation() != s.lastGeneration) && l.Generation() <= s.highest {
 		return &state{err: invalid(ReasonGenerationNotHigher), reason: ReasonGenerationNotHigher, seen: digest}
 	}
 	return &state{list: l}
@@ -228,7 +239,7 @@ func (r *Reloader) transition(ctx context.Context, tenant string, s *tenantSlot,
 		if g := next.list.Generation(); g > s.highest {
 			s.highest = g
 		}
-		s.lastDigest = next.list.Digest()
+		s.lastDigest, s.lastGeneration = next.list.Digest(), next.list.Generation()
 		r.metrics.transitioned(from, StateValid, "")
 		slog.Info("agent key list state changed", "from_state", string(from), "to_state", string(StateValid), "generation", ch.Generation)
 		return next.list, nil

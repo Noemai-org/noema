@@ -23,7 +23,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
-	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 // engageScope engages one scope as the administrator, the state the control plane leaves.
@@ -338,30 +337,10 @@ func TestANewProcessSeededFromTheRecordServesTheRecordedList(t *testing.T) {
 	}
 }
 
-// seedFromTheRecord seeds r from the tenant's chain, read through its record_read login.
+// seedFromTheRecord seeds r from the tenant's chain, through its record_read login, as the composition does at start.
 func seedFromTheRecord(t *testing.T, w *world, r *agentkeys.Reloader) {
 	t.Helper()
-	rows, err := chain.ReadChain(ctx(t), testpg.TenantLogin(t, w.admin, w.dsn, "record_read", tenant))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var gen int64
-	for _, row := range rows {
-		var p struct {
-			To         string `json:"to_state"`
-			Generation int64  `json:"generation"`
-		}
-		if row.EventType != "AGENT_KEY_LIST_STATE_CHANGED" || row.Payload == nil {
-			continue
-		}
-		if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
-			t.Fatal(err)
-		}
-		if p.To == "VALID" {
-			gen = p.Generation
-		}
-	}
-	if err := r.Seed(tenant, gen); err != nil {
+	if err := r.SeedFromRecord(ctx(t), tenant, testpg.TenantLogin(t, w.admin, w.dsn, "record_read", tenant)); err != nil {
 		t.Fatal(err)
 	}
 }
