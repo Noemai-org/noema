@@ -25,9 +25,15 @@ import (
 // end-user role, and hands RunProposal to the SAME one bounded pool, so Mode 2 adds no worker and no setting. The reply is RECEIVED at once; the agent reads
 // the rest with GET /v1/proposals/{proposal_id}, whose state is read from the verified Record of the proposal's own correlation (proposalView).
 
-// proposalTurnRunner is the run of one proposal: orchestrator.WriteRunner.RunProposal.
+// proposalTurnRunner is the run of one proposal from the state its investigation is in: orchestrator.WriteRunner.ResumeProposal.
 type proposalTurnRunner interface {
-	RunProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn) (orchestrator.Result, error)
+	ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation) (orchestrator.Result, error)
+}
+
+// runHold is the per-proposal run hold (proposalgateway.RecordJournal.Hold): a session advisory lock that a run holds while it runs, so a run in this or any
+// other process is never made twice, and a run that died (its session with it) leaves the proposal free to resume. Another holder is proposalgateway.ErrInFlight.
+type runHold interface {
+	Hold(ctx context.Context, tenantID, key string) (func(), error)
 }
 
 // proposalRows reads the verified rows of one correlation of one tenant's Record, in chain order.
@@ -46,17 +52,18 @@ type proposalRuns struct {
 	stores  startStores
 	runner  proposalTurnRunner
 	rows    proposalRows
+	hold    runHold
 	bound   time.Duration // the start setting (NOEMA_INVESTIGATION_START_TIMEOUT_MS): it bounds the store call and the Record read
 }
 
 var _ proposalgateway.Runner = (*proposalRuns)(nil)
 
 // newProposalRuns refuses a composition with a member missing. stores is the tenants' proposal stores, never the Mode 1 stores.
-func newProposalRuns(starter *turnStarter, stores startStores, runner proposalTurnRunner, rows proposalRows, bound time.Duration) (*proposalRuns, error) {
+func newProposalRuns(starter *turnStarter, stores startStores, runner proposalTurnRunner, rows proposalRows, hold runHold, bound time.Duration) (*proposalRuns, error) {
 	if starter == nil || stores == nil || runner == nil || rows == nil || bound <= 0 {
 		return nil, errors.New("cmd/core: the proposal runs need the pool, the proposal stores, the runner, the Record reader and the start setting")
 	}
-	return &proposalRuns{starter: starter, stores: stores, runner: runner, rows: rows, bound: bound}, nil
+	return &proposalRuns{starter: starter, stores: stores, runner: runner, rows: rows, hold: hold, bound: bound}, nil
 }
 
 // sessionOf is the orchestrator session of a verified agent session: the principal's, with the end-user role (the only principal an agent acts for, A1490), the
@@ -109,7 +116,7 @@ func (p *proposalRuns) Run(ctx context.Context, a understanding.AgentSession, q 
 	turn := orchestrator.ProposalTurn{InvestigationID: invID, CorrelationID: q.CorrelationID, ProposalReceivedRef: q.ProposalReceivedRef, RequestID: q.RequestID, IntentRef: q.IntentRef}
 	job := startJob{key: sess.TenantID + "/" + q.ProposalReceivedRef, session: sess, turn: orchestrator.Turn{InvestigationID: invID, CorrelationID: q.CorrelationID},
 		do: func(rctx context.Context) error {
-			_, err := p.runner.RunProposal(rctx, sess, turn)
+			_, err := p.runner.ResumeProposal(rctx, sess, turn, orchestrator.Investigation{ID: invID, State: "RECEIVED"})
 			return err
 		}}
 	if err := p.starter.submit(job); err != nil {

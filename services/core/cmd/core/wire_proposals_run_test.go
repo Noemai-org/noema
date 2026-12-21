@@ -24,15 +24,19 @@ type fakeProposalRunner struct {
 	mu      sync.Mutex
 	turns   []orchestrator.ProposalTurn
 	sess    []orchestrator.Session
+	invs    []orchestrator.Investigation
+	held    []bool // whether the run hold was held when each run began
+	hold    *fakeRunHold
 	hadDL   bool
 	started chan struct{}
 	block   chan struct{}
 	err     error
 }
 
-func (r *fakeProposalRunner) RunProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn) (orchestrator.Result, error) {
+func (r *fakeProposalRunner) ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation) (orchestrator.Result, error) {
 	r.mu.Lock()
-	r.turns, r.sess = append(r.turns, t), append(r.sess, s)
+	r.turns, r.sess, r.invs = append(r.turns, t), append(r.sess, s), append(r.invs, inv)
+	r.held = append(r.held, r.hold != nil && r.hold.isHeld())
 	_, r.hadDL = ctx.Deadline()
 	r.mu.Unlock()
 	if r.started != nil {
@@ -42,6 +46,40 @@ func (r *fakeProposalRunner) RunProposal(ctx context.Context, s orchestrator.Ses
 		<-r.block
 	}
 	return orchestrator.Result{}, r.err
+}
+
+// fakeRunHold is the run hold: err is what Hold answers (proposalgateway.ErrInFlight for a run held elsewhere).
+type fakeRunHold struct {
+	mu       sync.Mutex
+	err      error
+	tenants  []string
+	keys     []string
+	held     int
+	releases int
+	hadDL    bool
+}
+
+func (h *fakeRunHold) Hold(ctx context.Context, tenantID, key string) (func(), error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.tenants, h.keys = append(h.tenants, tenantID), append(h.keys, key)
+	_, h.hadDL = ctx.Deadline()
+	if h.err != nil {
+		return nil, h.err
+	}
+	h.held++
+	return sync.OnceFunc(func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.held--
+		h.releases++
+	}), nil
+}
+
+func (h *fakeRunHold) isHeld() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.held > 0
 }
 
 type fakeRows struct {
@@ -70,6 +108,7 @@ type proposalWorld struct {
 	st   *fakeStarter
 	pr   *fakeProposalRunner
 	rows *fakeRows
+	hold *fakeRunHold
 	f    *failures
 	s    *turnStarter
 	runs *proposalRuns
@@ -77,9 +116,10 @@ type proposalWorld struct {
 
 func newProposalWorld(t *testing.T, c startConfig) *proposalWorld {
 	t.Helper()
-	w := &proposalWorld{st: &fakeStarter{created: true}, pr: &fakeProposalRunner{}, rows: &fakeRows{}, f: &failures{}}
+	w := &proposalWorld{st: &fakeStarter{created: true}, pr: &fakeProposalRunner{}, rows: &fakeRows{}, hold: &fakeRunHold{}, f: &failures{}}
+	w.pr.hold = w.hold
 	w.s = newStarter(t, c, &fakeStarter{}, &fakeRunner{}, w.f) // the Mode 1 store is never asked for a proposal
-	runs, err := newProposalRuns(w.s, fakeStores{by: map[string]*fakeStarter{tenA: w.st}}, w.pr, w.rows, c.Start)
+	runs, err := newProposalRuns(w.s, fakeStores{by: map[string]*fakeStarter{tenA: w.st}}, w.pr, w.rows, w.hold, c.Start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,17 +292,124 @@ func TestNewProposalRunsRefusesAnIncompleteComposition(t *testing.T) {
 	stores := fakeStores{by: map[string]*fakeStarter{}}
 	for name, build := range map[string]func() (*proposalRuns, error){
 		"no starter": func() (*proposalRuns, error) {
-			return newProposalRuns(nil, stores, &fakeProposalRunner{}, &fakeRows{}, 1)
+			return newProposalRuns(nil, stores, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, 1)
 		},
-		"no stores": func() (*proposalRuns, error) { return newProposalRuns(s, nil, &fakeProposalRunner{}, &fakeRows{}, 1) },
-		"no runner": func() (*proposalRuns, error) { return newProposalRuns(s, stores, nil, &fakeRows{}, 1) },
-		"no rows":   func() (*proposalRuns, error) { return newProposalRuns(s, stores, &fakeProposalRunner{}, nil, 1) },
+		"no stores": func() (*proposalRuns, error) {
+			return newProposalRuns(s, nil, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, 1)
+		},
+		"no runner": func() (*proposalRuns, error) { return newProposalRuns(s, stores, nil, &fakeRows{}, &fakeRunHold{}, 1) },
+		"no hold": func() (*proposalRuns, error) {
+			return newProposalRuns(s, stores, &fakeProposalRunner{}, &fakeRows{}, nil, 1)
+		},
+		"no rows": func() (*proposalRuns, error) {
+			return newProposalRuns(s, stores, &fakeProposalRunner{}, nil, &fakeRunHold{}, 1)
+		},
 		"no deadline": func() (*proposalRuns, error) {
-			return newProposalRuns(s, stores, &fakeProposalRunner{}, &fakeRows{}, 0)
+			return newProposalRuns(s, stores, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, 0)
 		},
 	} {
 		if r, err := build(); err == nil || r != nil {
 			t.Errorf("%s: built", name)
 		}
+	}
+}
+
+// BEN-39 P6b item 7 (A1679: a stuck RECEIVED must resolve; INV-03, AGENT-08): a proposal whose investigation moved but whose Record holds no decision (its
+// run died, or a port failed, after the investigation was made) is resumed by the retry from the state the store holds, under the proposal's run hold, which
+// the run keeps until it ends. The hold is what tells a live run from a dead one across processes: a dead run's session, and its lock, end with it.
+func TestAStuckProposalIsResumedFromItsStoredStateUnderItsRunHold(t *testing.T) {
+	w := newProposalWorld(t, cfg(1, 1))
+	w.st.version, w.st.state = 2, "EVALUATING" // moved, and the Record holds no decision (w.rows is empty): the run that moved it is gone
+	v, err := w.runs.Run(t.Context(), agentOf(tenA), runOf(corrA))
+	w.s.Shutdown()
+	if err != nil || v.Progress != contracts.ProposalReplyV1ProposalProgressRECEIVED {
+		t.Fatalf("%+v %v", v, err)
+	}
+	if len(w.pr.invs) != 1 || w.pr.invs[0] != (orchestrator.Investigation{ID: invA, State: "EVALUATING", Version: 2}) {
+		t.Fatalf("resumed %+v; want one resume from the stored EVALUATING at version 2", w.pr.invs)
+	}
+	if len(w.hold.keys) != 1 || w.hold.keys[0] != "run|recev_01ARZ3NDEKTSV4RRFFQ69G5FAV" || w.hold.tenants[0] != tenA || !w.hold.hadDL {
+		t.Fatalf("hold %v %v (deadline %v); want the proposal's run hold in its tenant", w.hold.tenants, w.hold.keys, w.hold.hadDL)
+	}
+	if !w.pr.held[0] || w.hold.releases != 1 || w.hold.isHeld() {
+		t.Fatalf("held during the run %v, releases %d; want held for the run and released after it", w.pr.held, w.hold.releases)
+	}
+}
+
+// A run that another run holds (in this process or another) is not made again, and is no failure: the holder runs it.
+func TestAProposalRunHeldElsewhereIsNotMadeAgain(t *testing.T) {
+	w := newProposalWorld(t, cfg(1, 1))
+	w.st.version, w.st.state = 1, "INTERPRETING"
+	w.hold.err = proposalgateway.ErrInFlight
+	v, err := w.runs.Run(t.Context(), agentOf(tenA), runOf(corrA))
+	w.s.Shutdown()
+	if err != nil || v.Progress != contracts.ProposalReplyV1ProposalProgressRECEIVED || len(w.pr.invs) != 0 || len(w.f.invs) != 0 {
+		t.Fatalf("%+v %v; runs %d, failures %v", v, err, len(w.pr.invs), w.f.invs)
+	}
+}
+
+// Under the hold the Record is read again: a proposal decided while its run waited in the queue, or by a run that ended before this one took the hold, is not
+// evaluated again (one decision per proposal; INV-03).
+func TestAProposalDecidedBeforeItsRunTookTheHoldIsNotEvaluatedAgain(t *testing.T) {
+	w := newProposalWorld(t, cfg(1, 1))
+	w.rows.rows = []chain.Row{decided("REJECT")}
+	if _, err := w.runs.Run(t.Context(), agentOf(tenA), runOf(corrA)); err != nil {
+		t.Fatal(err)
+	}
+	w.s.Shutdown()
+	if len(w.pr.invs) != 0 || w.hold.releases != 1 || w.rows.cor != corrA {
+		t.Fatalf("runs %d, releases %d, read %q", len(w.pr.invs), w.hold.releases, w.rows.cor)
+	}
+}
+
+// A hold or a Record read that fails runs nothing and is reported (no silent failure); the next retry tries again.
+func TestARunWhoseHoldOrRecordCannotBeReadRunsNothingAndIsReported(t *testing.T) {
+	for name, set := range map[string]func(*proposalWorld){
+		"the hold":   func(w *proposalWorld) { w.hold.err = errors.New("SYNTHETIC: the database is down") },
+		"the Record": func(w *proposalWorld) { w.rows.err = errors.New("SYNTHETIC: the Record cannot be read") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newProposalWorld(t, cfg(1, 1))
+			set(w)
+			if _, err := w.runs.Run(t.Context(), agentOf(tenA), runOf(corrA)); err != nil {
+				t.Fatal(err)
+			}
+			w.s.Shutdown()
+			if len(w.pr.invs) != 0 || len(w.f.invs) != 1 || w.f.invs[0] != invA || w.hold.isHeld() {
+				t.Fatalf("runs %d, failures %v, held %v", len(w.pr.invs), w.f.invs, w.hold.isHeld())
+			}
+		})
+	}
+}
+
+// A full queue leaves the investigation at RECEIVED: the retry of the same proposal runs it (A1679).
+func TestAProposalRefusedOnAFullQueueRunsOnItsRetry(t *testing.T) {
+	w := newProposalWorld(t, cfg(1, 1))
+	w.pr.started, w.pr.block = make(chan struct{}, 3), make(chan struct{})
+	release := sync.OnceFunc(func() { close(w.pr.block) })
+	t.Cleanup(release)
+	if _, err := w.runs.Run(t.Context(), agentOf(tenA), runOf(corrA)); err != nil {
+		t.Fatal(err)
+	}
+	<-w.pr.started
+	second := runOf(corrB)
+	second.ProposalReceivedRef = "recev_01ARZ3NDEKTSV4RRFFQ69G5FAW"
+	if _, err := w.runs.Run(t.Context(), agentOf(tenA), second); err != nil {
+		t.Fatal(err)
+	}
+	q := runOf("corr_01ARZ3NDEKTSV4RRFFQ69G5FAX")
+	q.ProposalReceivedRef = "recev_01ARZ3NDEKTSV4RRFFQ69G5FAX"
+	if _, err := w.runs.Run(t.Context(), agentOf(tenA), q); !errors.Is(err, ErrStartBusy) {
+		t.Fatalf("a full queue: %v", err)
+	}
+	release()
+	<-w.pr.started
+	if _, err := w.runs.Run(t.Context(), agentOf(tenA), q); err != nil {
+		t.Fatalf("the retry: %v", err)
+	}
+	<-w.pr.started
+	w.s.Shutdown()
+	if len(w.pr.turns) != 3 || w.pr.turns[2].ProposalReceivedRef != "recev_01ARZ3NDEKTSV4RRFFQ69G5FAX" {
+		t.Fatalf("runs %+v", w.pr.turns)
 	}
 }

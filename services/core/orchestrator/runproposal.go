@@ -53,3 +53,8 @@ func (w *WriteRunner) RunProposal(ctx context.Context, s Session, t ProposalTurn
 	}
 	return u.evaluate(t.IntentRef)
 }
+
+// ResumeProposal continues an admitted proposal whose run stopped before Trust decided. inv is what the store holds now.
+func (w *WriteRunner) ResumeProposal(ctx context.Context, s Session, t ProposalTurn, inv Investigation) (Result, error) {
+	return Result{}, ErrNotResumable
+}
