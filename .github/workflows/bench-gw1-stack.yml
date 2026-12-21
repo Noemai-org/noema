@@ -13,11 +13,12 @@ on:
         type: string
         default: ""
       mode:
-        description: "full: the ten gw1-v1 cases, scored. stack-check: bring the stack up and check that every service is running and healthy; it runs no suite and is NOT EVIDENCE."
+        description: "full: the ten gw1-v1 cases, scored. stack-check: bring the stack up and check that every service is running and healthy; it runs no suite and is NOT EVIDENCE. lease-probe: twenty minutes on the synthetic clock with no stack, with and without the lease keeper (runs 89 to 92); NOT EVIDENCE."
         type: choice
         options:
           - full
           - stack-check
+          - lease-probe
         default: stack-check
       max_body_bytes:
         description: "The core's request body limit in bytes (NOEMA_MAX_BODY_BYTES). No default: no value is approved in the repository, so the person who dispatches gives it."
@@ -34,6 +35,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gw1-stack:
+    if: inputs.mode != 'lease-probe'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -784,7 +786,7 @@ jobs:
   # and runs the same scanner with a planted canary. A finding or a scanner that found nothing fails it; the run is then not evidence, and nothing here edits or hides the log.
   joblog-scan:
     needs: gw1-stack
-    if: always()
+    if: always() && inputs.mode != 'lease-probe'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -813,3 +815,52 @@ jobs:
           # The digit-run rule is OFF for this file only: the runner writes its own digits into the log (image version, run id, byte counts, the dispatch inputs it echoes), which no allow
           # rule short of a broad one could cover (Codex P2 on noema#730). Every other rule is still proved by a planted canary, api key, JWT-shaped value and bearer token, and applied.
           python3 -I tools/ci/g1_leakscan.py --no-digit-rule --allow tools/ci/g1_joblog.allow --workdir "$RUNNER_TEMP/g1-joblog-scan" "$RUNNER_TEMP/joblog/gw1-stack.log"
+  # Runs 89 to 92 died inside the synthetic span and left no log. This diagnostic isolates the runner from the stack: twenty minutes on the synthetic clock in one step, on two runners, one
+  # with the lease keeper (tools/ci/gw1_lease_keeper.sh) and one without. It prints only counts and exception names from the runner's own diagnostic log, and the keeper's clock log (dates and
+  # durations). No stack, no case, no secret. NOT EVIDENCE.
+  lease-probe:
+    if: inputs.mode == 'lease-probe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        keeper: ["on", "off"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Begin the synthetic clock span (SYNTHETIC, A1248)
+        env:
+          GW1_LEASE_KEEPER: ${{ matrix.keeper }}
+        run: |
+          set -eu
+          mkdir -p benchmark/out/joblog
+          real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
+          { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
+          REAL_EPOCH="$real_epoch" REAL_UP0="$up0" bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00
+      - name: Twenty minutes on the synthetic clock, with no stack
+        timeout-minutes: 25
+        env:
+          GW1_STEP_BOUND_S: "1500"
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        run: sleep 1200
+      - name: End the span
+        if: always()
+        run: |
+          if [ -n "${REAL_EPOCH:-}" ]; then bash tools/ci/gw1_synthetic_step.sh end; else sudo timedatectl set-ntp true || true; fi
+      - name: What the runner logged about its lease (counts and exception names only) and the clock log
+        if: always()
+        run: |
+          set +e
+          for f in $(sudo find / -xdev -maxdepth 7 -type f \( -name 'Runner_*.log' -o -name 'Worker_*.log' \) -path '*/_diag/*' 2>/dev/null); do
+            echo "== $(basename "$f" | cut -d_ -f1)"
+            echo "renewals: $(sudo grep -c 'Successfully renew job' "$f")"
+            echo "renewal failures: $(sudo grep -c 'Catch exception during renew' "$f")"
+            echo "renewal out of retries: $(sudo grep -c 'Lock renewal has run out of retry' "$f")"
+            echo "exception names:"; sudo grep -oE '[A-Z][A-Za-z.]*(Exception|Error)' "$f" | sort | uniq -c | sort -rn | head -n 12
+          done
+          echo "== clock log"; cat benchmark/out/joblog/clock.log 2>/dev/null | grep -v '^lease keeper: the stack paused' | head -n 40
+          echo "pauses: $(grep -c 'lease keeper: the stack paused' benchmark/out/joblog/clock.log 2>/dev/null)"
+          grep 'lease keeper: the stack paused' benchmark/out/joblog/clock.log 2>/dev/null | awk '{print $6}' | sort -n | tail -n 3 | tr '\n' ' '; echo
+          echo "== flags"; cat benchmark/out/joblog/lease.flags 2>/dev/null

@@ -709,6 +709,24 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertIn("lease keeper was not running", (tmp / "lease.flags").read_text())
         self.assertFalse((lease / "synthetic").exists(), "the flag is cleared at the step's exit")
 
+    def test_the_lease_probe_runs_alone_touches_no_stack_and_its_control_cannot_count(self):
+        wf = yaml.safe_load((self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
+        on = wf.get("on", wf.get(True))
+        self.assertIn("lease-probe", on["workflow_dispatch"]["inputs"]["mode"]["options"])
+        self.assertEqual("inputs.mode != 'lease-probe'", wf["jobs"]["gw1-stack"]["if"])
+        self.assertIn("inputs.mode != 'lease-probe'", wf["jobs"]["joblog-scan"]["if"])
+        probe = wf["jobs"]["lease-probe"]
+        self.assertEqual("inputs.mode == 'lease-probe'", probe["if"])
+        for st in probe["steps"]:
+            for needle in ("compose", "make ", "docker", "benchmark.runner", "oracle"):
+                self.assertNotIn(needle, st.get("run", ""), st.get("name"))
+        tmp, calls, env, lease = self._sandbox()
+        env["GW1_LEASE_KEEPER"] = "off"
+        r = subprocess.run(["bash", str(self.wrapper), "begin", "2026-10-01T09:40:00+01:00"], env=env, cwd=tmp, capture_output=True, text=True, timeout=30)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertFalse((lease / "pid").exists())
+        self.assertIn("switched off", (tmp / "lease.flags").read_text(), "a run with the keeper off can never pass")
+
     def test_every_other_clock_move_inside_the_span_holds_the_lock_and_the_result_reads_the_flags(self):
         rec = (self.root / "tools" / "ci" / "gw1_reconcile_exposure.sh").read_text()
         self.assertRegex(rec, r'flock -w 30 "\$lk"')

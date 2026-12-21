@@ -57,6 +57,12 @@ case "${1:-}" in
     printf '%s %s\n' "$epoch" "$(up)" > "$state"
     note "synthetic span begun: start $start; the clock is set at the entry of each stack step and returned to real time at its exit"
     mkdir -p "$lease"; rm -f "$lease"/*; : > "$flags"
+    if [ "${GW1_LEASE_KEEPER:-on}" = off ]; then
+      # The lease probe's control run only: the keeper is not started, and the flag fails any run that counts.
+      note "lease keeper NOT started (the control run of the lease probe)"
+      echo "the lease keeper was switched off" >> "$flags"
+      exit 0
+    fi
     diag="${GW1_RUNNER_DIAG:-}"
     if [ -z "$diag" ]; then
       found="$(sudo find / -xdev -maxdepth 7 -type f -name 'Runner_*.log' -path '*/_diag/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)"
