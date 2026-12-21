@@ -28,6 +28,18 @@
 # and a pause that still ran longer is written to GW1_LEASE_FLAGS: the Result step fails the run on any line there. The
 # limit is a property of this harness, never of the product, and is never raised to let a run count.
 #
+# Why (3), A1669: the host's own agents connect out too. Probe 98 (on the real clock) saw hosted-compute-agent open a new TLS
+# connection about every 90 s and provjobd every 90 to 240 s, its gaps all on a 30 s grid; on the synthetic date each of those
+# fails as the renewal did. The keeper samples the agents' sockets (`ss`, process names only: no address is kept or written),
+# times each agent's next connection from the last new socket it saw (GW1_AGENT_PERIOD_S later), and puts it on the real clock in
+# the same kind of pause; a connection not seen then is waited for again one grid step later (GW1_AGENT_GRID_S).
+#
+# The case clock, A1668 (a): the runner, in its container, cannot move the host clock, so before each case it writes the
+# case's fixed instant of the suite to GW1_CASE_CLOCK_DIR/request ("<ordinal> <instant>"; benchmark/runner/caseclock.py) and
+# the keeper moves the host clock forward to it, exactly and under the lock, and answers in .../ack (MOVED, PASSED for an instant
+# already behind the clock, which is never moved back and flags the run, or NOT_IN_SPAN outside a step). The stack is not
+# paused for it: a move forward is a jump of the wall clock, as the reconcile advance is.
+#
 # Everything that moves the clock holds DIR/lock (flock): this keeper, gw1_synthetic_step.sh at a step's entry and exit,
 # the reconcile advance and leg B's reset. Lines go to GW1_CLOCK_LOG: durations and states only, never a value of the
 # runner's log (no job id, no date from it).
@@ -46,6 +58,12 @@ limit_ms="${GW1_STALL_LIMIT_MS:-2000}"
 resume_ms="${GW1_LEASE_RESUME_MS:-400}"  # kept inside the limit for setting the clock and unpausing
 post_ms="${GW1_LEASE_POST_MS:-700}"  # how long an announced retry is given on the real clock to open its connection
 poll="${GW1_LEASE_POLL_S:-0.05}"
+agent_ss="${GW1_AGENT_SS:-sudo -n ss}"  # the host agents' sockets (they run as root, so their process names need sudo)
+agent_period_ms=$(( ${GW1_AGENT_PERIOD_S:-90} * 1000 ))  # probe 98: the agents' usual gap between new connections
+agent_grid_ms=$(( ${GW1_AGENT_GRID_S:-30} * 1000 ))  # probe 98: provjobd's gaps (90 to 240 s) all fell on a 30 s grid
+agent_post_ms="${GW1_AGENT_POST_MS:-500}"  # how long a new agent connection is kept on the real clock for its TLS handshake
+agent_sample_ms="${GW1_AGENT_SAMPLE_MS:-200}"  # how often the sockets are sampled outside a pause
+case_dir="${GW1_CASE_CLOCK_DIR:-}"
 rd() { if [ -n "${GW1_DIAG_SUDO:-}" ]; then sudo "$@"; else "$@"; fi; }
 note() { printf '%s\n' "$*" >> "$log"; }
 ms() { local u; read -r u _ < /proc/uptime; echo $(( 10#${u/./} * 10 )); }
@@ -88,6 +106,36 @@ seen() {
   return 0
 }
 
+# The host agents' sockets with a remote end, one "agent local-port" line each (no address).
+agent_socks() {
+  $agent_ss -tnpH state all 2>/dev/null | awk '
+    { if (!match($0, /users:\(\("[^"]+"/)) next
+      name = substr($0, RSTART + 9, RLENGTH - 10)
+      if (name ~ /^provjobd/) a = "provjobd"; else if (name ~ /^hosted-compute/) a = "hosted-compute"; else next
+      if ($5 ~ /:\*$/) next
+      n = split($4, p, ":"); print a, p[n] }'
+}
+
+# Samples the agents' sockets. A socket not there at the last look is a new connection: a_new names its agent, and the agent's
+# next connection is timed from now. The first look only learns what is already open, so it times nothing.
+declare -A a_known=() a_due=() a_done=()
+a_new=""; a_sampled=0; a_primed=""
+agents_look() {
+  local now agent port fresh="" k
+  declare -A cur=()
+  now="$(ms)"; a_sampled="$now"
+  while read -r agent port; do
+    [ -n "$agent" ] || continue
+    cur["$agent:$port"]=1
+    if [ -n "$a_primed" ] && [ -z "${a_known[$agent:$port]:-}" ]; then
+      a_due[$agent]=$(( now + agent_period_ms )); fresh="$fresh $agent "
+    fi
+  done < <(agent_socks)
+  a_known=(); for k in "${!cur[@]}"; do a_known[$k]=1; done
+  a_primed=1
+  a_new="$fresh"
+}
+
 renewed() { last="$(ms)"; printf '%s\n' "$last" > "$dir/last.tmp" && mv "$dir/last.tmp" "$dir/last"; }
 
 unpause() { local id p=(); for id in "$@"; do timeout 20 docker unpause "$id" > /dev/null 2>&1 & p+=("$!"); done; for id in "${p[@]}"; do wait "$id" || note "lease keeper: a container could not be unpaused"; done; }
@@ -96,14 +144,14 @@ unpause() { local id p=(); for id in "$@"; do timeout 20 docker unpause "$id" > 
 # ends when the renewal is seen) and an announced retry (if it falls due now; it ends post_ms after the retry starts, the
 # time a new connection takes, or when the retry is seen failing). Never longer than the stall limit.
 breathe() {
-  local want_renew="$1" want_retry="$2"
+  local want_renew="$1" want_retry="$2" want_agents="${3:-}"
   exec 9> "$dir/lock"
   if ! flock -w 5 9; then note "lease keeper: the clock lock was not free; no pause this time"; exec 9>&-; return; fi
   if [ ! -e "$dir/synthetic" ]; then exec 9>&-; return; fi
   if [ "$want_renew" = 1 ] && [ "$(ms)" -gt $(( last + period_ms + 1000 )) ]; then want_renew=0; fi
   if [ "$want_retry" = 1 ] && [ "$(ms)" -gt $(( retry_at + 1000 )) ]; then want_retry=0; fi
-  if [ "$want_renew" = 0 ] && [ "$want_retry" = 0 ]; then exec 9>&-; return; fi
-  local t0 ids id pids=() paused=() failed=0 s m frozen p got_renew=0 got_retry=0 what
+  if [ "$want_renew" = 0 ] && [ "$want_retry" = 0 ] && [ -z "$want_agents" ]; then exec 9>&-; return; fi
+  local t0 ids id pids=() paused=() failed=0 s m frozen p got_renew=0 got_retry=0 what a got_agents="" agents_at=""
   t0="$(ms)"
   ids="$(timeout 10 docker ps -q --filter status=running)"
   for id in $ids; do timeout 10 docker pause "$id" > /dev/null 2>&1 & pids+=("$!:$id"); done
@@ -122,7 +170,13 @@ breathe() {
     [ -z "$retry_due" ] || new_retry="$retry_due"
     if [ "$renew_new" = 1 ]; then renew_new=0; renewed; got_renew=1; fi
     if [ "$want_retry" = 1 ] && { [ "$poll_failed" = 1 ] || [ "$(ms)" -ge $(( retry_at + post_ms )) ]; }; then got_retry=1; fi
-    { [ "$want_renew" = 0 ] || [ "$got_renew" = 1 ]; } && { [ "$want_retry" = 0 ] || [ "$got_retry" = 1 ]; } && break
+    if [ -n "$want_agents" ]; then
+      agents_look
+      for a in $want_agents; do case "$a_new" in *" $a "*) case "$got_agents" in *" $a "*) ;; *) got_agents="$got_agents $a " ;; esac ;; esac; done
+      if [ -z "$agents_at" ] && [ -n "$got_agents" ] && all_in "$want_agents" "$got_agents"; then agents_at="$(ms)"; fi
+    fi
+    { [ "$want_renew" = 0 ] || [ "$got_renew" = 1 ]; } && { [ "$want_retry" = 0 ] || [ "$got_retry" = 1 ]; } &&
+      { [ -z "$want_agents" ] || { [ -n "$agents_at" ] && [ "$(ms)" -ge $(( agents_at + agent_post_ms )) ]; }; } && break
     [ $(( $(ms) - t0 )) -lt $(( limit_ms - resume_ms )) ] || break
     sleep "$poll"
   done
@@ -138,12 +192,50 @@ breathe() {
   if [ "$want_retry" = 1 ]; then
     what="${what:+$what; }the announced retry started on the real clock$( [ "$poll_failed" = 1 ] && echo ' and failed' )"
   fi
+  for a in $want_agents; do
+    case "$got_agents" in
+      *" $a "*) what="${what:+$what; }$a's connection was made on the real clock" ;;
+      *) what="${what:+$what; }$a's connection was NOT seen within the stall limit" ;;  # the main loop waits for it at the next grid step
+    esac
+  done
   note "lease keeper: the stack paused $(secs "$frozen") s; $what"
   if [ "$frozen" -gt "$limit_ms" ]; then
     echo "a pause of the stack ($(secs "$frozen") s) ran past the stall limit ($(secs "$limit_ms") s), below the shortest connector deadline" >> "$flags"
   fi
   breaths=$(( breaths + 1 ))
   exec 9>&-
+}
+
+# all_in WANTED GOT: every agent named in WANTED is in GOT.
+all_in() { local a; for a in $1; do case "$2" in *" $a "*) ;; *) return 1 ;; esac; done; return 0; }
+
+# The case clock (A1668 (a)): one request served at a time, each only once (a request whose answer is already there is left).
+case_clock() {
+  [ -n "$case_dir" ] && [ -s "$case_dir/request" ] || return 0
+  local asked="" answered="" ordinal at ahead verdict rc
+  IFS= read -r asked < "$case_dir/request" || [ -n "$asked" ] || return 0
+  [ ! -s "$case_dir/ack" ] || { IFS= read -r answered < "$case_dir/ack" || true; }
+  case "$answered" in "$asked "*) return 0 ;; esac
+  read -r ordinal at _ <<< "$asked"
+  exec 9> "$dir/lock"
+  if [ -z "$at" ] || case "$ordinal" in ''|*[!0-9]*) true ;; *) false ;; esac; then
+    verdict=NOT_SET; note "case clock: a request that names no case and instant was refused"
+  elif ! flock -w 5 9; then
+    verdict=NOT_SET; note "case clock: the clock lock was not free; case $ordinal's instant was not set"
+  elif [ ! -e "$dir/synthetic" ]; then
+    verdict=NOT_IN_SPAN; note "case clock: case $ordinal asked for its instant outside a step"
+  else
+    ahead="$(clk until "$at" 2>/dev/null)"
+    sudo python3 -I "$here/gw1_clock.py" forward-to "$at" > /dev/null; rc=$?
+    case "$rc" in
+      0) verdict=MOVED; note "case clock: case $ordinal moved forward $ahead s" ;;
+      3) verdict=PASSED; note "case clock: the clock was already past case $ordinal's instant; it is never moved back"
+         echo "the host was already past case $ordinal's instant, so the case could not start there (A1668)" >> "$flags" ;;
+      *) verdict=NOT_SET; note "case clock: case $ordinal's instant could not be set" ;;
+    esac
+  fi
+  exec 9>&-
+  printf '%s %s\n' "$asked" "$verdict" > "$case_dir/ack.tmp" && mv -f "$case_dir/ack.tmp" "$case_dir/ack"
 }
 
 # The dead man's switch: a step's shell that dies without its exit (a SIGKILL, say) would leave the host clock synthetic for
@@ -186,14 +278,21 @@ while [ ! -e "$dir/stop" ]; do
     [ -z "$retry_due" ] || retry_at="$retry_due"
   fi
   if orphaned; then recover; fi
+  case_clock
+  [ $(( $(ms) - a_sampled )) -lt "$agent_sample_ms" ] || agents_look
   if [ -e "$dir/synthetic" ]; then
-    now="$(ms)"; r=0; t=0
+    now="$(ms)"; r=0; t=0; due=""
+    for a in "${!a_due[@]}"; do
+      d="${a_due[$a]}"
+      if [ "$now" -gt $(( d + 1000 )) ]; then while [ "$d" -le "$now" ]; do d=$(( d + agent_grid_ms )); done; a_due[$a]="$d"; fi  # a time passed outside a step: the next on the grid
+      if [ "${a_done[$a]:-}" != "$d" ] && [ "$now" -ge $(( d - lead_ms )) ]; then due="$due $a "; a_done[$a]="$d"; fi
+    done
     if [ -n "$last" ] && [ "$done_for" != "$last" ] && [ "$now" -ge $(( last + period_ms - lead_ms )) ]; then r=1; done_for="$last"; fi
     if [ -n "$retry_at" ] && [ "$retry_done" != "$retry_at" ] && [ "$now" -ge $(( retry_at - lead_ms )) ]; then t=1; retry_done="$retry_at"; fi
     # A renewal and a retry that fall due close together share one pause.
     if [ "$r" = 1 ] && [ -n "$retry_at" ] && [ "$retry_done" != "$retry_at" ] && [ "$retry_at" -le $(( last + period_ms + 600 )) ]; then t=1; retry_done="$retry_at"; fi
     if [ "$t" = 1 ] && [ -n "$last" ] && [ "$done_for" != "$last" ] && [ $(( last + period_ms )) -le $(( retry_at + 600 )) ]; then r=1; done_for="$last"; fi
-    if [ "$r" = 1 ] || [ "$t" = 1 ]; then breathe "$r" "$t"; fi
+    if [ "$r" = 1 ] || [ "$t" = 1 ] || [ -n "$due" ]; then breathe "$r" "$t" "$due"; fi
   fi
   sleep "$poll"
 done

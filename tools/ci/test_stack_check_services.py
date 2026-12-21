@@ -606,6 +606,7 @@ class Gw1SyntheticSpan(unittest.TestCase):
         env = {
             "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(calls), "RUNNER_TEMP": str(tmp), "GW1_CLOCK_LOG": str(tmp / "clock.log"),
             "REAL_EPOCH": str(int(time.time())), "REAL_UP0": open("/proc/uptime").read().split()[0],
+            "GW1_AGENT_SS": str(bin_dir / "ss"), "SS_FILE": str(tmp / "ss.out"),
         }
         return tmp, calls, env
 
@@ -752,7 +753,8 @@ class Gw1LeaseKeeper(unittest.TestCase):
             '#!/bin/sh\necho "docker $*" >> "$CALLS"\n' + docker_extra +
             'case "$*" in "ps -q --filter status=running") echo c1; echo c2 ;; "ps -q --filter status=paused") echo c1; echo c2 ;; "pause c2") [ -z "$PAUSE_FAILS" ] || exit 1 ;; esac\n'
         )
-        for f in ("sudo", "docker"):
+        (bin_dir / "ss").write_text('#!/bin/sh\ncat "$SS_FILE" 2>/dev/null\n')  # the host agents' sockets, as the test writes them
+        for f in ("sudo", "docker", "ss"):
             (bin_dir / f).chmod(0o755)
         (tmp / "diag").mkdir()
         (tmp / "diag" / "Runner_1.log").write_text("[INFO HostContext] started\n")

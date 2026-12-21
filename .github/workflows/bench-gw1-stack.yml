@@ -166,7 +166,7 @@ jobs:
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
             if [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
               run_bounded "$RUNNER_BOUND" $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
-                --suite /bench-out/suite --out /bench-out/run --progress-log /bench-out/joblog/run-progress.log --run-id "$run_id" --commit-sha "$COMMIT" \
+                --suite /bench-out/suite --out /bench-out/run --progress-log /bench-out/joblog/run-progress.log --run-id "$run_id" --commit-sha "$COMMIT" --case-clock /bench-out/case-clock \
                 --api-url http://core:8080 \
                 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
                 --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \
@@ -747,7 +747,7 @@ jobs:
           mark "suite"
           if [ "$gen" -eq 0 ]; then
             run_bounded "$RUNNER_BOUND" $compose exec -T bench-runner timeout -s TERM -k 20 1500 python -m benchmark.runner \
-              --suite /bench-out/suite --out /bench-out/run-b --progress-log /bench-out/joblog/run-b-progress.log --run-id "$b_id" --commit-sha "$COMMIT" \
+              --suite /bench-out/suite --out /bench-out/run-b --progress-log /bench-out/joblog/run-b-progress.log --run-id "$b_id" --commit-sha "$COMMIT" --case-clock /bench-out/case-clock \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \

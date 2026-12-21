@@ -34,6 +34,7 @@ from . import governed_events
 from . import governed_world
 from .governed_world import GovernedError
 from .drivers import driven, misplaced_at_start, split_events
+from .caseclock import CaseClockError
 from .env import EnvironmentUnavailable, RunEnv
 from benchmark.fixtures.standin import host_start
 
@@ -310,6 +311,17 @@ class _Turns:
         self.sent = 0
 
 
+def _case_start(env: RunEnv) -> str:
+    """The instant the case's targets start at. With a case clock (GW1, A1668): the next world's fixed instant of the suite, which the host's clock has been moved forward to, and the
+    fixture loader dates the case's world from the same instant; the host clock is not read. Without one: the host's time, as before (A1248)."""
+    if env.case_clock is None:
+        return host_start()
+    try:
+        return str(env.case_clock.move_to())
+    except CaseClockError as error:
+        raise CaseError(error.code, str(error)[:290]) from error
+
+
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
@@ -319,7 +331,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     misplaced = misplaced_at_start(case)
     if misplaced:
         raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{', '.join(misplaced)} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
-    split = split_plan(case, lc.plan, proxy=env.proxy is not None, start=host_start(), ledger=env.governed is not None)
+    split = split_plan(case, lc.plan, proxy=env.proxy is not None, start=_case_start(env), ledger=env.governed is not None)
     if split.unsupported:
         raise CaseError("FAULT_UNSUPPORTED", "; ".join(split.unsupported)[:290])
     principal = case["principal"]

@@ -12,13 +12,18 @@ nanoseconds, keeps the error to the time between two system calls.
   python3 -I gw1_clock.py now                   print "<wall> <monotonic>", read back to back, in seconds with nine decimals
   python3 -I gw1_clock.py mono                  print the monotonic clock
   sudo python3 -I gw1_clock.py set-from W M     set the wall clock to W + (monotonic now - M), and print "@<what was set>"
+  sudo python3 -I gw1_clock.py forward-to T     A1668 (a): set the wall clock to the instant T (ISO 8601, whole seconds, with an offset) and print "@<what was set>"; an
+                                                instant already passed is refused with exit 3 and "PASSED": the clock never goes back
+  python3 -I gw1_clock.py until T               print the whole seconds from now to the instant T (negative once it has passed)
 
 GW1_CLOCK_DRY=1 computes and prints without setting (the tests; the run never sets it).
 """
 
 import os
+import re
 import sys
 import time
+from datetime import datetime
 
 NS = 1_000_000_000
 
@@ -42,6 +47,13 @@ def target_ns(wall_ns: int, mono_ns: int, mono_now_ns: int) -> int:
     return wall_ns + (mono_now_ns - mono_ns)
 
 
+def instant_ns(text: str) -> int:
+    """An instant as "YYYY-MM-DDTHH:MM:SS+HH:MM" (whole seconds, an explicit offset) in nanoseconds since the epoch."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}", text):
+        raise ValueError("an instant is YYYY-MM-DDTHH:MM:SS with an offset, in whole seconds")
+    return int(datetime.fromisoformat(text).timestamp()) * NS
+
+
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "now" and len(argv) == 2:
@@ -63,7 +75,24 @@ def main(argv: list[str]) -> int:
             time.clock_settime_ns(time.CLOCK_REALTIME, t)
         sys.stdout.write(f"@{show_ns(t)}\n")
         return 0
-    sys.stderr.write("usage: gw1_clock.py now | mono | set-from WALL MONO\n")
+    if cmd in ("forward-to", "until") and len(argv) == 3:
+        try:
+            at = instant_ns(argv[2])
+        except ValueError as e:
+            sys.stderr.write(f"gw1_clock: {e}\n")
+            return 2
+        now = time.clock_gettime_ns(time.CLOCK_REALTIME)
+        if cmd == "until":
+            sys.stdout.write(f"{(at - now) // NS}\n")
+            return 0
+        if now >= at:
+            sys.stdout.write("PASSED\n")
+            return 3
+        if os.environ.get("GW1_CLOCK_DRY") != "1":
+            time.clock_settime_ns(time.CLOCK_REALTIME, at)
+        sys.stdout.write(f"@{show_ns(at)}\n")
+        return 0
+    sys.stderr.write("usage: gw1_clock.py now | mono | set-from WALL MONO | forward-to INSTANT | until INSTANT\n")
     return 2
 
 

@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from benchmark.fixtures.loader import StandInFixtureLoader
+from benchmark.fixtures.standin import host_start
+from .caseclock import HostCaseClock
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
 from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates, split_target
@@ -131,6 +133,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--governed-customer-credential-file", type=Path, help="the customer target's own bench credential, a file")
     p.add_argument("--governed-limits-file", type=Path, help="the pack's governed_write_limits.json: the confirm figure is read from it, never held here")
     p.add_argument("--governed-lattice-file", type=Path, help="the pack's effect_lattice.json: the finality a case names is checked against it")
+    p.add_argument("--case-clock", type=Path, help="GW1 (A1668): the directory shared with the host's clock keeper; each case's world starts at its fixed instant of the suite, which the host is asked to move its clock forward to first. Without it a case starts at the host's time")
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
     args = p.parse_args(argv)
 
@@ -218,11 +221,13 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
             "monetary_calls", "no source: pass --proxy-url (the proxy's request log) or declare no monetary route with a reason")
     oracle = OracleClient(MockCaseTruth(args.bench_url, credential or "unset"), refusal_log=RefusalLog(args.mock_case_log) if args.mock_case_log else None,
                           governance=RecordGovernance(args.model_writer), monetary=monetary, targets=TargetStates(targets) if targets else None)
+    case_clock = HostCaseClock(args.case_clock) if args.case_clock else None
     env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=MockCaseControl(args.bench_url, credential or "unset"), oracle=oracle,
-                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id, tenant_urls=tenant_urls) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
+                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id, tenant_urls=tenant_urls, start=case_clock.current if case_clock else host_start) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode, policy=HttpPolicyPublisher(args.policy_publisher_url, args.run_id) if args.policy_publisher_url else None,
                  proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
+    env.case_clock = case_clock
     env.approver = args.approver_principal
     env.approver_amr = list(args.approver_amr)
     for given in args.variant_tenant:

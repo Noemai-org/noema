@@ -176,6 +176,7 @@ class RunEnv:
     governed_writes: bool = False  # A1096: results are benchmark-case-result.v5 (A1447) with gate_trips from the case's Record, and exposure.json is written when the run ends
     webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
     provider_mode: str | None = None  # the evil-provider mode this run was started against (A791); none: a provider_mode event makes the case an ERROR
+    case_clock: Any = None  # GW1 (A1668): benchmark/runner/caseclock.py, each case started at its fixed instant of the suite with the host moved forward to it; none: the host's time, as before
     governed: Any = None  # GW1 (A1340): the governed world (benchmark/runner/governed_world.py); none: a governed_state event makes the case an ERROR
     variant: Any = None  # GW1 (A1343): the variant of a three-tenant case this run plays (governed_world.Variant); none: the case is played whole
     variant_tenants: dict[str, str] = field(default_factory=dict)  # variant name -> the tenant that plays it; a case with variants and no tenant for one of them is an ERROR
