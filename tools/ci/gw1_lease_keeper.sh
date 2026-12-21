@@ -172,7 +172,7 @@ breathe() {
     [ -z "$retry_due" ] || new_retry="$retry_due"
     if [ "$renew_new" = 1 ]; then renew_new=0; renewed; got_renew=1; fi
     if [ "$want_retry" = 1 ] && { [ "$poll_failed" = 1 ] || [ "$(ms)" -ge $(( retry_at + post_ms )) ]; }; then got_retry=1; fi
-    if [ -n "$want_agents" ] && [ $(( $(ms) - t0 )) -lt $(( limit_ms - resume_ms )) ]; then
+    if [ -n "$want_agents" ] && [ $(( $(ms) - t0 + a_cost )) -lt $(( limit_ms - resume_ms )) ]; then
       agents_look
       for a in $want_agents; do case "$a_new" in *" $a "*) case "$got_agents" in *" $a "*) ;; *) got_agents="$got_agents $a " ;; esac ;; esac; done
       if [ -z "$agents_at" ] && [ -n "$got_agents" ] && all_in "$want_agents" "$got_agents"; then agents_at="$(ms)"; fi
