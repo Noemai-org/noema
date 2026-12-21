@@ -26,35 +26,59 @@ type ProposalTurn struct{ InvestigationID, CorrelationID, ProposalReceivedRef, R
 // correlation and request (as RunWrite is on INPUT_RECEIVED, A161), records INTERPRETING (the builder's interpretation, done without a model) and EVALUATING,
 // then evaluates as RunWrite does: Trust decides and the write path follows. The Interpreter is never asked.
 func (w *WriteRunner) RunProposal(ctx context.Context, s Session, t ProposalTurn) (Result, error) {
-	if s.TenantID == "" || s.PrincipalID == "" {
-		return Result{}, ErrNoSession
+	return w.ResumeProposal(ctx, s, t, Investigation{ID: t.InvestigationID, State: "RECEIVED"})
+}
+
+// ResumeProposal runs an admitted proposal from the state its investigation is in now (inv, as the store holds it): from RECEIVED it is RunProposal, from
+// INTERPRETING it records EVALUATING and evaluates, and from EVALUATING it evaluates (A1679: a run that stopped before Trust decided resumes; BEN-39 P6b item
+// 7). The caller resumes only a proposal whose Record holds no decision, under the proposal's run hold, so Trust is asked once per proposal; every move is
+// made against the stored version, so a stale inv moves nothing (ErrStaleVersion). Any later state is ErrNotResumable: past EVALUATING, Trust has decided.
+func (w *WriteRunner) ResumeProposal(ctx context.Context, s Session, t ProposalTurn, inv Investigation) (Result, error) {
+	if err := w.admitProposal(ctx, s, t); err != nil {
+		return Result{}, err
 	}
-	if !plainID(t.InvestigationID) || !plainID(t.CorrelationID) || !requestID.MatchString(t.RequestID) || !proposalIntentRef(t.IntentRef) {
+	if inv.ID != t.InvestigationID {
 		return Result{}, ErrBadTurn
 	}
-	if !recordEventID.MatchString(t.ProposalReceivedRef) {
-		return Result{}, ErrNoInputReceived
-	}
-	a, err := w.p.Admissions.Lookup(ctx, s, t.ProposalReceivedRef)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: lookup: %w", ErrNoInputReceived, err)
-	}
-	if a.EventType != proposalReceived || a.TenantID != s.TenantID || a.PrincipalID != s.PrincipalID || a.CorrelationID != t.CorrelationID || a.RequestID != t.RequestID {
-		return Result{}, ErrNoInputReceived
+	steps, ok := proposalResumeSteps[inv.State]
+	if !ok {
+		return Result{Investigation: inv}, fmt.Errorf("%w: %s", ErrNotResumable, inv.State)
 	}
 	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
 	ctx = WithTurnID(ctx, t.RequestID)
-	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: Investigation{ID: t.InvestigationID, State: "RECEIVED"}}, w: w}
-	if err := u.move("INTERPRETING"); err != nil {
-		return u.result(""), err
-	}
-	if err := u.move("EVALUATING"); err != nil {
-		return u.result(""), err
+	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w}
+	for _, to := range steps {
+		if err := u.move(to); err != nil {
+			return u.result(""), err
+		}
 	}
 	return u.evaluate(t.IntentRef)
 }
 
-// ResumeProposal continues an admitted proposal whose run stopped before Trust decided. inv is what the store holds now.
-func (w *WriteRunner) ResumeProposal(ctx context.Context, s Session, t ProposalTurn, inv Investigation) (Result, error) {
-	return Result{}, ErrNotResumable
+// proposalResumeSteps are the moves a proposal's run makes from each state it may resume from before it evaluates.
+var proposalResumeSteps = map[State][]State{
+	"RECEIVED":     {"INTERPRETING", "EVALUATING"},
+	"INTERPRETING": {"EVALUATING"},
+	"EVALUATING":   nil,
+}
+
+// admitProposal checks the session, the turn and the recorded PROPOSAL_RECEIVED it names before anything is recorded or run (A161).
+func (w *WriteRunner) admitProposal(ctx context.Context, s Session, t ProposalTurn) error {
+	if s.TenantID == "" || s.PrincipalID == "" {
+		return ErrNoSession
+	}
+	if !plainID(t.InvestigationID) || !plainID(t.CorrelationID) || !requestID.MatchString(t.RequestID) || !proposalIntentRef(t.IntentRef) {
+		return ErrBadTurn
+	}
+	if !recordEventID.MatchString(t.ProposalReceivedRef) {
+		return ErrNoInputReceived
+	}
+	a, err := w.p.Admissions.Lookup(ctx, s, t.ProposalReceivedRef)
+	if err != nil {
+		return fmt.Errorf("%w: lookup: %w", ErrNoInputReceived, err)
+	}
+	if a.EventType != proposalReceived || a.TenantID != s.TenantID || a.PrincipalID != s.PrincipalID || a.CorrelationID != t.CorrelationID || a.RequestID != t.RequestID {
+		return ErrNoInputReceived
+	}
+	return nil
 }
