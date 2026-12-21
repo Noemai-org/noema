@@ -1075,13 +1075,14 @@ class Gw1LeaseKeeper(unittest.TestCase):
         taken only while its last measured cost still fits; the limit itself is never raised."""
         tmp, calls, env, lease = self._sandbox()
         env.update({"GW1_LEASE_PERIOD_S": "60", "GW1_AGENT_PERIOD_S": "2", "GW1_AGENT_GRID_S": "1"})
-        (tmp / "bin" / "ss").write_text('#!/bin/sh\nsleep 0.7\ncat "$SS_FILE" 2>/dev/null\n')
+        (tmp / "bin" / "ss").write_text('#!/bin/sh\nsleep 2.0\ncat "$SS_FILE" 2>/dev/null\n')
         ss = tmp / "ss.out"
         (lease / "synthetic").touch()
         self._start(env, lease)
-        time.sleep(1)
+        time.sleep(3.5)  # after the first look (it reads the sockets 2 s after it starts), so this connection is new
         ss.write_text(self._sock("provjobd", 41000))
-        self.assertTrue(self._until(lambda: self._log(tmp).count("provjobd's connection was NOT seen") >= 2, 12), self._log(tmp))
+        self.assertTrue(self._until(lambda: "provjobd's connection" in self._log(tmp), 20), self._log(tmp))
+        self.assertTrue(self._until(lambda: self._log(tmp).count("provjobd's connection was NOT seen") >= 2, 20), self._log(tmp))
         paused = [float(m) for m in re.findall(r"the stack paused ([0-9.]+) s", self._log(tmp))]
         self.assertTrue(paused and max(paused) <= 1.5, paused)
         self.assertEqual("", (tmp / "lease.flags").read_text())
