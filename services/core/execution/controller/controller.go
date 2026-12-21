@@ -172,11 +172,13 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidRevalidationFailed)
 	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
+	var facts *DispatchFacts
 	if step.GovernedWrite {
-		v, err := c.tierVerdict(ctx, tenantID, g, step)
+		v, read, err := c.tierGate(ctx, tenantID, g, step)
 		if err != nil {
 			return c.void(ctx, g, VoidRevalidationFailed)
 		}
+		facts = &read
 		if v.Action != connector.ActionDispatch {
 			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
 				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
@@ -209,12 +211,12 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	// E8: one transaction spends the grant, records the idempotency key and appends the Record events. If it
 	// fails, nothing is dispatched.
 	key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenantID, PrincipalID: g.PrincipalID,
-		TransactionID: step.KeyFields.TransactionID, LogicalAction: step.KeyFields.LogicalAction, ReasonCode: step.KeyFields.ReasonCode,
+		SubjectRef: step.KeyFields.SubjectRef, LogicalAction: step.KeyFields.LogicalAction, ReasonCode: step.KeyFields.ReasonCode,
 		PolicyScope: step.KeyFields.PolicyScope, LogicalResolutionEpoch: step.KeyFields.LogicalResolutionEpoch})
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
 	}
-	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite})
+	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts})
 	if errors.Is(err, ErrKeyCollision) {
 		// The same key with other parameters is never dispatched (EC-E06): the grant is void and the Ledger
 		// has already raised the security event.
@@ -247,7 +249,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 
 	// E9: the one write, with the key and, for a conditional write, the expected versions.
 	req := DispatchRequest{TenantID: tenantID, GrantID: g.GrantID, PrincipalID: g.PrincipalID, IdempotencyKey: key, Attempt: spend.Attempt, CapabilityID: g.CapabilityID, TargetRef: g.TargetRef,
-		Params: step.Params, TimeoutMS: step.TimeoutMS}
+		Params: step.Params, SlotKey: g.SlotKey, TimeoutMS: step.TimeoutMS}
 	if step.Conditional {
 		req.ExpectedFrom = expected
 	}

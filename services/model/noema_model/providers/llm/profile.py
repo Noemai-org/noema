@@ -75,7 +75,8 @@ def select_transport(environ: Mapping[str, str], live: Callable[[], Transport]) 
     if ENV_REPLAY_FIXTURES not in environ:
         raise ProfileRefused("REPLAY_FIXTURES_REQUIRED")
     try:
-        transport = ReplayTransport(_directory(environ[ENV_REPLAY_FIXTURES]))
+        first, *rest = (_directory(part) for part in environ[ENV_REPLAY_FIXTURES].split(":"))  # one directory per recorded run; a stack with more than one run names each (GW1)
+        transport = ReplayTransport(first, *rest)
     except ReplayFixturesRefused as exc:  # never a live transport instead
         raise ProfileRefused("REPLAY_FIXTURES_REFUSED") from exc
     return Selection(transport, True, profile, REPLAY_EVIDENCE_LABEL)

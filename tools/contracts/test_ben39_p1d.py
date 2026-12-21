@@ -13,7 +13,7 @@ from validate import ROOT, load_schemas, make_registry, validator_for  # noqa: E
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 SCHEMA_DIR = ROOT / "contracts" / "schemas"
-V5_SHA256 = "1e5d94930c09afcf832044c974dc957313caf80ddff937d33d34541fab399d15"
+V5_SHA256 = "c010e4dffc529b0412cee7ec3b862dce3488d095b1b55d1263fed3352d473827"
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}
 NEW_DEFS = {"ProposalReceivedPayload", "ProposalDeduplicatedPayload", "AgentKeyListState", "AgentKeyListInvalidReason", "AgentKeyListStateChangedPayload"}

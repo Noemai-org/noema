@@ -76,7 +76,7 @@ func buildPlanner(in plannerInputs) (intake.Planner, []string, error) {
 		return nil, nil, fmt.Errorf("cmd/core: the Planner: the capability registry: %w", err)
 	}
 	graphs := plangraphs.Adapter{Pack: packPlanGraphs{plans: plans}, Intents: storedSlots{Intents: in.Intents, Docs: in.Docs}, Contexts: planContextsFromRequest{}, MaxTextBytes: in.MaxTextBytes}
-	return trustport.PlannerAdapter{Registry: reg, Graphs: graphs}, nil, nil
+	return trustport.PlannerAdapter{Registry: reg, Graphs: graphs, Magnitudes: newPackMagnitudes(in.Pack)}, nil, nil
 }
 
 // packPlanGraphs is plangraphs.Pack over the pack's node plans.

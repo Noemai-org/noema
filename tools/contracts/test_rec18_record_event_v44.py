@@ -25,7 +25,7 @@ BIG = 9007199254740991
 # The definitions of 4.1 to 4.3, as they were when 4.4 was added (sha256 of the sorted, compact JSON). A minor never changes one (AGENT-15).
 PINNED = {
     "EffectSlotReservedPayload": "c670bcef3470ea51000878e3b2e50dd00cf1d3421eef7060e54c1354aec17725",
-    "EffectSlotDispatchedPayload": "d382fc95bb5a09aa19fbfc9ca6de18ac3c744c3913e9b1f61766c7c2a98f97b3",
+    "EffectSlotDispatchedPayload": "5cf20d927b03f54473f5cd5ab3495edd5c26dd90fcb4415a51c8303ebec6c19d",  # 4.6 (A1662) adds six optional members: the only change to this definition (test_gw1_record_event_v46.py)
     "EffectFindingPayload": "1cba4b0eaf375c09b823a04233562cc93822b135438ac6dd1d37dc7ae032eda1",  # 4.5 (A1192, A1193(d)) adds the optional predicate_result: the only change to this definition since 4.2 (test_rec20 holds it)
     "ConnectorQualifiedPayload": "80f1297b6fb6dbafde3a7ca55005a93ea26d4c4ba7485d91279fe02624b41e25",
     "WorkOrderIssuedPayload": "2c3cc241a74f9f00de1eaf7079f343b8ec4b0cbd294f92cf6488c824bb92fbe2",
