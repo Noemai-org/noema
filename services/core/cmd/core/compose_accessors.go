@@ -34,3 +34,13 @@ func (t tenantInjectionRecorder) Login(tenantID string) (*pgxpool.Pool, bool) {
 	}
 	return r.Pool, true
 }
+
+// heldEvidence is the part of the held Evidence read that the Trust wiring knows: the connector, the router and the classifier of each pack. Without a connector, a router or a pack registry it
+// is empty and nothing is held.
+func (w trustWired) heldEvidence(reg *packRegistry) heldEvidenceIn {
+	src, ok := w.HeldSource.(heldConnector)
+	if !ok || w.Routed == nil || reg == nil || len(w.HeldClassifiers) == 0 {
+		return heldEvidenceIn{}
+	}
+	return heldEvidenceIn{Src: src, Router: w.Routed.router, Reg: reg, Classifiers: w.HeldClassifiers}
+}

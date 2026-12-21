@@ -1,0 +1,191 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/trust/finality"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/lattice"
+)
+
+// compose_governed.go is the adapter of the governed-write gate (GW1, A1320; REQ-TRU-014, INV-31, INV-32, INV-20, AGENT-16): it holds a pack's effect-state lattice and governed limits, both read from
+// the pack's verified limits files, and the tenant's exposure meter, and answers Trust's one question with the finality table (trust/finality). It holds no number of its own (INV-14): the
+// reason codes, the unit, the envelope and the approval threshold are the pack's. A capability the pack does not govern, or governs as a containment or a guarded update, is not finality-gated.
+
+// ErrGovernedGate is every refusal to build the adapter or to answer: the pack's files are not exactly right, or the meter cannot be read. The caller fails closed.
+var ErrGovernedGate = errors.New("cmd/core: the governed-write gate cannot answer")
+
+// ExposureReader reads the tenant's meter for one unit inside the tenant's own login (exposure_read): never cached. Declared is false when no envelope row exists.
+type ExposureReader interface {
+	Read(ctx context.Context, tenantID, unit string) (used, limit int64, declared bool, err error)
+}
+
+// governedGate is one pack's gate.
+type governedGate struct {
+	pack     *trustpack.Pack
+	table    lattice.Table
+	limits   finality.GovernedLimits
+	compens  map[string]bool // capabilities declared COMPENSATING
+	exposure ExposureReader
+	// report says which branch of Evaluate answered, as a name from a fixed vocabulary and never a value (A1401, AGENT-13). Nil says nothing. It changes no answer.
+	report func(branch, held string)
+}
+
+var _ intake.Governed = (*governedGate)(nil)
+
+// newGovernedGate reads the pack's lattice and its governed limits from the verified limits files the pack kept: exactly one file must load as each. A pack that declares no governed capability
+// returns nil and no error (nothing to gate). Governed capabilities with no lattice, no limits or no reason codes are an error: the gate is never silently absent.
+func newGovernedGate(p *trustpack.Pack, meter ExposureReader) (*governedGate, error) {
+	descriptors, ok := p.DescriptorsV3()
+	if !ok || len(p.GovernedCapabilities()) == 0 {
+		return nil, nil
+	}
+	compens := map[string]bool{}
+	for _, d := range descriptors {
+		if d.GovernedWrite != nil && d.GovernedWrite.Archetype == "COMPENSATING" {
+			compens[string(d.CapabilityId)] = true
+		}
+	}
+	if len(compens) == 0 {
+		return nil, nil
+	}
+	if meter == nil {
+		return nil, ErrGovernedGate
+	}
+	var table lattice.Table
+	var limits finality.GovernedLimits
+	tables, sets := 0, 0
+	for _, raw := range p.LimitsFiles() {
+		if t, err := lattice.Load(raw); err == nil {
+			table, tables = t, tables+1
+			continue
+		}
+		if g, err := finality.ParseLimits(raw); err == nil {
+			limits, sets = g, sets+1
+		}
+	}
+	r := table.Reasons()
+	if tables != 1 || sets != 1 || r.Reject == "" || r.NotEstablished == "" || r.EnvelopeFull == "" {
+		return nil, ErrGovernedGate
+	}
+	return &governedGate{pack: p, table: table, limits: limits, compens: compens, exposure: meter}, nil
+}
+
+// Evaluate answers the question. The remedy's magnitude is the plan step's, in the unit of the pack's limits; any other unit, no magnitude or a classification the table does not know
+// escalates (the table's own default).
+func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (intake.GovernedAnswer, error) {
+	if g == nil || !g.compens[q.CapabilityID] {
+		return intake.GovernedAnswer{}, nil
+	}
+	reasons := g.table.Reasons()
+	say := func(branch string) {
+		if g.report != nil {
+			g.report(branch, "sealed_original="+presence(q.Original != nil)+" sealed_original_ref="+presence(q.Original != nil && q.Original.Ref != nil)+" step_magnitude="+presence(q.Step.Magnitude != nil))
+		}
+	}
+	escalate := func(branch, code string) (intake.GovernedAnswer, error) {
+		say(branch)
+		return intake.GovernedAnswer{Governed: true, Disposition: finality.Escalate, ReasonCode: code}, nil
+	}
+	m := q.Step.Magnitude
+	if m == nil || m.Value < 1 || m.Unit != g.limits.Limits.Unit {
+		switch {
+		case m == nil:
+			return escalate("no_step_magnitude", reasons.NotEstablished)
+		case m.Value < 1:
+			return escalate("step_magnitude_below_one", reasons.NotEstablished)
+		}
+		return escalate("step_unit_not_the_limits_unit", reasons.NotEstablished)
+	}
+	if o, declared := g.table.Original(); !declared || o.Watch == nil || q.Original == nil || q.Original.Ref == nil {
+		return escalate("no_original_ref_or_watch", reasons.NotEstablished) // no declared original write to watch: a remedy cannot be allowed (A1338, fail closed)
+	}
+	remedy := finality.Magnitude{Value: m.Value, Unit: m.Unit}
+	adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy)
+	if err != nil || !adm.Allowed {
+		return escalate("envelope_not_admitted", reasons.EnvelopeFull)
+	}
+	used, limit, declared, err := g.exposure.Read(ctx, q.TenantID, m.Unit)
+	if err != nil {
+		say("meter_unreadable")
+		return intake.GovernedAnswer{}, ErrGovernedGate
+	}
+	declaration := g.table.LookupStated(q.Classification, q.Original.Ref.Finality) // the original's own statement of its finality; empty or unknown is UNDECLARED (A1353)
+	res := finality.Decide(finality.Input{
+		Declaration: declaration,
+		Remedy:      remedy,
+		Meter:       finality.Meter{Declared: declared, Readable: true, Unit: m.Unit, Used: used, Limit: limit},
+	})
+	ans := intake.GovernedAnswer{Governed: true, Disposition: res.Disposition, Unit: m.Unit, Reserve: res.Reserve, Confirm: res.Disposition == finality.Eligible && adm.Confirm}
+	switch {
+	case res.Disposition == finality.Reject:
+		ans.ReasonCode = reasons.Reject
+	case res.Disposition == finality.Eligible:
+	case res.Reason == finality.ReasonFinalityNotEstablished:
+		ans.ReasonCode = reasons.NotEstablished
+	case res.Disposition == finality.Escalate && declared && declaration.State == lattice.EffectAbsentConfirmed:
+		ans.ReasonCode = reasons.EnvelopeFull
+	default:
+		ans.ReasonCode = reasons.NotEstablished
+	}
+	switch {
+	case res.Disposition == finality.Reject:
+		say("decided:reject")
+	case res.Disposition == finality.Eligible:
+		say("decided:eligible")
+	case q.Original.Ref.Finality == "":
+		say("decided:stated_finality_empty")
+	default:
+		say("decided:" + strings.ToLower(string(res.Disposition)))
+	}
+	return ans, nil
+}
+
+// packMagnitudes is trustport.Magnitudes over a pack: the parameter is the one the capability's descriptor names as its magnitude bound, the unit is the one of the pack's governed limits. A capability
+// that declares no bound, or a pack whose limits do not load, names none.
+type packMagnitudes struct {
+	params map[string]string
+	unit   string
+}
+
+var _ trustport.Magnitudes = packMagnitudes{}
+
+func (m packMagnitudes) MagnitudeOf(capabilityID string) (string, string, bool) {
+	param, ok := m.params[capabilityID]
+	return param, m.unit, ok && m.unit != ""
+}
+
+// newPackMagnitudes reads the bounds from the pack's descriptors and the unit from its governed limits; a pack with no bound gives nil.
+func newPackMagnitudes(p *trustpack.Pack) trustport.Magnitudes {
+	descriptors, ok := p.DescriptorsV3()
+	if !ok {
+		return nil
+	}
+	params := map[string]string{}
+	for _, d := range descriptors {
+		if d.GovernedWrite != nil && d.GovernedWrite.MagnitudeBound != nil {
+			params[string(d.CapabilityId)] = string(d.GovernedWrite.MagnitudeBound.Parameter)
+		}
+	}
+	if len(params) == 0 {
+		return nil
+	}
+	for _, raw := range p.LimitsFiles() {
+		if g, err := finality.ParseLimits(raw); err == nil {
+			return packMagnitudes{params: params, unit: g.Limits.Unit}
+		}
+	}
+	return nil
+}
+
+// presence is the word a diagnostic line uses for whether a thing is there (A1401): never its value.
+func presence(there bool) string {
+	if there {
+		return "present"
+	}
+	return "absent"
+}

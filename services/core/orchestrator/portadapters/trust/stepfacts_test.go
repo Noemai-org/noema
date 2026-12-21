@@ -54,7 +54,7 @@ func svfMapping(t *testing.T) *mapping.Mapping {
 		t.Fatal(err)
 	}
 	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
-	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), "fin.map.v1@4",
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), "fin.map.v1@5",
 		mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(scope))
 	if err != nil {
 		t.Fatal(err)
@@ -507,4 +507,26 @@ func withMappedSources(raw []byte, base []string) []string {
 		}
 	}
 	return out
+}
+
+// gw1-run-14: a step with no usable target version said only ErrStepVersion; its cause is now one of three fixed words when it carries no error of its own (REQ-EXE-003).
+func TestTheStepVersionNamesWhichConditionRefusedIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mutate func(*SealedSnapshot, *intake.RecordStep)
+		want   error
+	}{
+		"the target is not a resource reference": {func(_ *SealedSnapshot, st *intake.RecordStep) { st.TargetRef = "TX88213" }, ErrStepTargetRef},
+		"no item declares a version for it":      {func(s *SealedSnapshot, _ *intake.RecordStep) { s.Items[0].SourceRecordID = "" }, ErrStepItemCount},
+		"the snapshot is not intact":             {func(s *SealedSnapshot, _ *intake.RecordStep) { s.EvidenceSetHash = recHash(5) }, ErrStepSnapshot},
+	} {
+		t.Run(name, func(t *testing.T) {
+			snap, p := svfWorld(t)
+			p.errs = map[string]error{}
+			st := svfStep()
+			tc.mutate(&snap, &st)
+			if _, err := svfSource(t, p).TargetVersions(recCtx(t), snap, st); !errors.Is(err, ErrStepVersion) || !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want ErrStepVersion and %v", err, tc.want)
+			}
+		})
+	}
 }
