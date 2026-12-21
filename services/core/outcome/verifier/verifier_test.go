@@ -380,3 +380,22 @@ func TestTheContextNeedsADeadline(t *testing.T) {
 		t.Fatalf("a context without a deadline was accepted: %v", err)
 	}
 }
+
+// GW1 (A1326 gap 8; REQ-VER-001, INV-12): both reads carry the principal and the subject of the receipt, so a reader whose target answers by key for one subject can ask it; the by-key read
+// still has no principal or subject filter of its own.
+func TestBothReadsCarryThePrincipalAndTheSubjectOfTheReceipt(t *testing.T) {
+	w := newWorld(t)
+	w.decided(t)
+	seen := w.read.queriesSeen()
+	if len(seen) < 2 {
+		t.Fatalf("queries = %+v", seen)
+	}
+	for _, q := range seen {
+		if q.Of.PrincipalID != princ || q.Of.SubjectRef != subject {
+			t.Errorf("a read does not say whose verification it serves: %+v", q)
+		}
+		if q.IdempotencyKey != "" && (q.PrincipalID != "" || q.SubjectRef != "") {
+			t.Errorf("the by-key read must not carry a subject filter: %+v", q)
+		}
+	}
+}
