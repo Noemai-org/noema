@@ -51,23 +51,23 @@ The windows count back from `Received.At`, the gateway's clock. There is no coun
 
 ## The SECURITY_EVENT of a refusal (BEN-39 P7b)
 
-A1510 item 2 (narrowing A1497 item 1): a refusal of `POST /v1/proposals` after the agent session is valid appends one `SECURITY_EVENT`, rate limited per agent. Nothing is appended for a request refused before the session: the middleware's refusals (no token, a token that does not verify, two `Authorization` headers) stay out of the Record.
+A1510 item 2 (narrowing A1497 item 1): a refusal of an agent route after the agent session is valid appends one `SECURITY_EVENT`, rate limited per agent. That covers `POST /v1/proposals` and the status read `GET /v1/proposals/{proposal_id}`, which is signed like every agent route (A1515 item 1; A1683). Nothing is appended for a request refused before the session: the middleware's refusals (no token, a token that does not verify, two `Authorization` headers) stay out of the Record.
 
 Which kind each refusal writes (`security.go`, `verify.go`), from record-event.v6's `SecurityKind`:
 
 | Refusal (the reply does not change) | Kind |
 |---|---|
-| Signature header absent, repeated or malformed; the signature does not verify or is stale; the key is another agent's or not the token's key | `SIGNATURE_INVALID` |
+| Signature header absent, repeated or malformed; the signature does not verify or is stale; the key is another agent's or not the token's key; any request the agent's key did not sign, whatever else is wrong with it (the signature is checked before the delegation, A1683) | `SIGNATURE_INVALID` |
 | The tenant's list is INVALID, is not the tenant's, or does not hold the key | `CREDENTIAL_REVOKED` |
-| The token's delegation is absent, expired, bound to another key, of another principal, or does not cover the capability (`OUT_OF_SCOPE`) | `DELEGATION_INVALID` |
-| The body names an identity (the edge body guard's member names, `session.NamesIdentity`): the body-identity refusal | `PRINCIPAL_OVERRIDE_ATTEMPT` |
+| On a request the agent's key signed: the token's delegation is absent, expired, bound to another key, of another principal, or does not cover the capability (`OUT_OF_SCOPE`) | `DELEGATION_INVALID` |
+| A JSON document of the body names an identity (the edge body guard's member names, `session.NamesIdentity`, read for each document in order, so trailing data does not hide one): the body-identity refusal; also a status read whose body names one | `PRINCIPAL_OVERRIDE_ATTEMPT` |
 | The request id was used for another body (`IDEMPOTENCY_CONFLICT`) | `REQUEST_ID_REUSED` |
 | A recorded signature arrived on another request (A1518) | `PROPOSAL_REPLAYED` |
-| Mode 2 off; any other body fault; the body over the route's limit; a key in flight; the agent's rate; the denial throttle; missing limits; a Record failure | none: no kind covers it (open readings in `status/BEN-39.md`, P7b) |
+| Mode 2 off; any other body fault (a status read's body included); the body over the route's limit; a proposal not found on a status read; a key in flight; the agent's rate; the denial throttle; missing limits; a Record failure | none: no kind covers it (open readings in `status/BEN-39.md`, P7b) |
 
 The event: actor the represented principal, object the agent (`agt_`), the request's correlation, the kind, and an empty payload (record-event.v6 defines no `SECURITY_EVENT` payload; no token, signature, key, body or reasoning, AGENT-13). The three Mode 2 kinds are written at major 6; every other kind at the contract table's version, with the actor as that version stores it (as Execution does for CREDENTIAL_REVOKED, P4).
 
-The limit is `Limits.SecurityEvents` in `Limits.SecurityWindow`: required, positive, no default, and not set yet (a Founder value). Without it every receipt is refused, as for the other limits. `RecordJournal.Refused` holds a per-agent lock to the commit, counts the agent's `SECURITY_EVENT`s (object the agent) in the window from the Record, and appends only below the limit. Over the limit, nothing is appended and a log line (correlation and kind only) says so.
+The limit is `Limits.SecurityEvents` in `Limits.SecurityWindow`: required, positive, no default, and not set yet (a Founder value). Without it every receipt is refused, as for the other limits. The limit is counted for two classes of the agent's events apart, so a stolen token cannot exhaust the agent's budget (A1683): the **unsigned** class (`SIGNATURE_INVALID`, `CREDENTIAL_REVOKED`), which anyone holding the session token can cause, and the **signed** class (`DELEGATION_INVALID`, `PRINCIPAL_OVERRIDE_ATTEMPT`, `REQUEST_ID_REUSED`, `PROPOSAL_REPLAYED`), which needs a request the agent's key signed. Each class has the configured limit. `RecordJournal.Refused` holds the per-agent lock of the event's class to the commit, counts the agent's `SECURITY_EVENT`s of that class (object the agent, `body.kind` in the class) in the window from the Record, and appends only below the limit. Over the limit, nothing is appended and a log line (correlation and kind only) says so.
 
 The event never changes the reply. A suppressed event, or one the Record could not take, leaves the refusal exactly as it was: never an acceptance, never another class. There is no metric yet (the package has no metric facility).
 
