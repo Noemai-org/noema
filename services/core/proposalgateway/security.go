@@ -153,16 +153,50 @@ func (j *RecordJournal) underSecurityLimit(ctx context.Context, tx pgx.Tx, rp *p
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, lock); err != nil {
 		return fmt.Errorf("proposalgateway: the agent's lock: %w", err)
 	}
-	var n int
-	if err := rp.QueryRow(ctx, `SELECT count(*) FROM record_read_chain_t()
-		WHERE event_type = $1 AND object_ref = $2 AND ((body::jsonb)->>'at')::timestamptz > $3 AND (body::jsonb)->>'kind' = ANY($4)`,
-		eventSecurity, e.AgentID, j.Limits.securitySince(e.At), kinds).Scan(&n); err != nil {
-		return fmt.Errorf("proposalgateway: count the agent's SECURITY_EVENTs: %w", err)
+	n, err := j.countClass(ctx, rp, e.AgentID, e.At, kinds)
+	if err != nil {
+		return err
 	}
 	if j.Limits.securityOver(n) {
 		return ErrSecurityEventsLimited
 	}
 	return nil
+}
+
+// countClass counts the agent's SECURITY_EVENTs of kinds recorded in the window counted back from at.
+func (j *RecordJournal) countClass(ctx context.Context, rp *pgxpool.Pool, agentID string, at time.Time, kinds []string) (int, error) {
+	var n int
+	if err := rp.QueryRow(ctx, `SELECT count(*) FROM record_read_chain_t()
+		WHERE event_type = $1 AND object_ref = $2 AND ((body::jsonb)->>'at')::timestamptz > $3 AND (body::jsonb)->>'kind' = ANY($4)`,
+		eventSecurity, agentID, j.Limits.securitySince(at), kinds).Scan(&n); err != nil {
+		return 0, fmt.Errorf("proposalgateway: count the agent's SECURITY_EVENTs: %w", err)
+	}
+	return n, nil
+}
+
+// SecurityLimited reads, without a lock, whether the agent's signed class of SECURITY_EVENTs in the window counted back from at has reached the limit (BO2 merge
+// decision 4). Without valid Limits or a time it answers an error, never "not limited".
+func (j *RecordJournal) SecurityLimited(ctx context.Context, tenantID, agentID string, at time.Time) (bool, error) {
+	if j == nil {
+		return false, ErrLimitsNotSet
+	}
+	if err := j.Limits.Valid(); err != nil {
+		return false, err
+	}
+	if at.IsZero() {
+		return false, errNoReceiptTime
+	}
+	_, rp, err := j.usable(tenantID)
+	if err != nil {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, j.Timeout)
+	defer cancel()
+	n, err := j.countClass(ctx, rp, agentID, at, signedKinds)
+	if err != nil {
+		return false, err
+	}
+	return j.Limits.securityOver(n), nil
 }
 
 // RefusedSignature answers the code the edge recorded for the first refusal of this signature in the tenant's chain, if there is one (A1518).

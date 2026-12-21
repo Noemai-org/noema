@@ -143,3 +143,22 @@ func TestTheLimitReadComesAfterARecordedRefusalAndFailsClosed(t *testing.T) {
 		t.Fatalf("the limit unread: %+v, %d received; want UNDETERMINED 503 and nothing received", r, len(w.j.got))
 	}
 }
+
+// SecurityLimited fails closed before the Record: no journal, no limits, no time, no Record login for the tenant.
+func TestSecurityLimitedFailsClosedBeforeTheRecord(t *testing.T) {
+	var nilJournal *RecordJournal
+	if _, err := nilJournal.SecurityLimited(context.Background(), tTenant, "agt_SYNTH01", t0); err == nil {
+		t.Fatal("a nil journal read a limit")
+	}
+	j := &RecordJournal{Timeout: time.Second}
+	if _, err := j.SecurityLimited(context.Background(), tTenant, "agt_SYNTH01", t0); !errors.Is(err, ErrLimitsNotSet) {
+		t.Fatalf("no limits: %v; want ErrLimitsNotSet", err)
+	}
+	j.Limits = synthLimits
+	if _, err := j.SecurityLimited(context.Background(), tTenant, "agt_SYNTH01", time.Time{}); !errors.Is(err, errNoReceiptTime) {
+		t.Fatalf("no time: %v", err)
+	}
+	if _, err := j.SecurityLimited(context.Background(), tTenant, "agt_SYNTH01", t0); err == nil {
+		t.Fatal("a tenant with no Record login read a limit")
+	}
+}

@@ -76,6 +76,7 @@ var (
 // Security records a refusal after a valid agent session; RefusedSignature answers the code a signature was refused with, if it was (A1518: a refused
 // proposal is never evaluated again by replaying it). Progress reads a received proposal's admission. Hold takes the per-key hold that spans a proposal's
 // receipt and its admission, so a retry can resume a stuck receipt and two cannot both admit it; it is ErrInFlight when another request holds the key.
+// SecurityLimited reads whether the agent's signed class of SECURITY_EVENTs in the window counted back from at has reached its limit (BO2 merge decision 4).
 type Journal interface {
 	Receive(ctx context.Context, r Received) (Receipt, error)
 	Find(ctx context.Context, tenantID, principalID, agentID, proposalID string) (Receipt, error)
@@ -83,6 +84,7 @@ type Journal interface {
 	RefusedSignature(ctx context.Context, tenantID, signatureSHA256 string) (string, bool, error)
 	Progress(ctx context.Context, tenantID, correlationID string) (Progress, error)
 	Hold(ctx context.Context, tenantID, key string) (func(), error)
+	SecurityLimited(ctx context.Context, tenantID, agentID string, at time.Time) (bool, error)
 }
 
 // Admitter turns a received proposal into a stored, admitted intent: the deterministic builder (no model), the gate's proposal rule and the intent store.
@@ -174,7 +176,7 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	case errors.Is(err, ErrReplayed):
 		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindProposalReplayed, refusedRequest("REQUEST_ID_REUSED"), "")
 	case errors.Is(err, ErrRateLimited): // case 33: retryable, and nothing was appended
-		return contracts.ProposalReplyV1{}, refuse(http.StatusTooManyRequests, "REQUEST_RATE_LIMITED")
+		return contracts.ProposalReplyV1{}, refusedAgentRate
 	case errors.Is(err, ErrThrottled): // case 32: the class of T11's RATE_LIMITED, so the throttle names no control of its own
 		return contracts.ProposalReplyV1{}, refuse(http.StatusForbidden, "RATE_LIMITED")
 	case err != nil:
@@ -271,6 +273,10 @@ func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID, correlatio
 }
 
 var notAvailable = refuse(http.StatusNotFound, "NOT_FOUND_OR_NOT_AUTHORIZED")
+
+// refusedAgentRate is the agent's rate (case 33, retryable): a proposal over the agent's rate, and a request the agent's key signed while its signed class of
+// SECURITY_EVENTs is over its limit (BO2 merge decision 4).
+var refusedAgentRate = refuse(http.StatusTooManyRequests, "REQUEST_RATE_LIMITED")
 
 func undetermined(code string) *Refusal {
 	return refuse(http.StatusServiceUnavailable, code)

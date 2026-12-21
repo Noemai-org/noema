@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
@@ -24,6 +25,11 @@ func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure
 		}
 		if found {
 			return answerFor(code)
+		}
+	}
+	if signedRequest(f) {
+		if r := g.overSignedLimit(ctx, in); r != nil {
+			return r
 		}
 	}
 	switch {
@@ -52,11 +58,37 @@ func (g *Gateway) recordedRefusal(ctx context.Context, in Inbound, v Verified, c
 	switch {
 	case errors.Is(err, ErrSecurityEventsLimited):
 		slog.Info("agent security event suppressed by the per-agent limit", "correlation_id", correlationID, "kind", kind)
+		if slices.Contains(signedKinds, kind) { // its evaluated result is not in the Record: it is not the answer (A1518; BO2 merge decision 4)
+			return refusedAgentRate
+		}
 	case err != nil:
 		slog.Warn("agent security event not recorded", "correlation_id", correlationID, "kind", kind)
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
 	return r
+}
+
+// signedRequest is true when the agent's key signed the request: it verified, or verify refused it after the signature held (a body fault, or a kind of the
+// signed class). A request refused before the signature held, or with no session, is not.
+func signedRequest(f *failure) bool {
+	return f == nil || f.shape || slices.Contains(signedKinds, f.kind)
+}
+
+// overSignedLimit refuses a request the agent's key signed while the agent's signed class of SECURITY_EVENTs is over its limit, before it is evaluated (A1510
+// item 2 against A1518, AGENT-20: BO2 merge decision 4). An event over the limit may be dropped, but then no signed request of the agent is answered with an
+// evaluated result until the class is below its limit again. The unsigned class is never read here, so a stolen token that fills it blocks none of the agent's
+// signed requests (A1683). A Record that cannot answer is UNDETERMINED. The read takes no lock: two requests that both read the class below its limit are
+// caught when their events are appended (recordedRefusal).
+func (g *Gateway) overSignedLimit(ctx context.Context, in Inbound) *Refusal {
+	over, err := g.c.Journal.SecurityLimited(ctx, in.Agent.Tenant, in.Agent.AgentID, g.c.Now().UTC())
+	if err != nil {
+		return undetermined("RECORD_INTEGRITY_FAILURE")
+	}
+	if over {
+		slog.Info("agent request refused while its signed security events are over the per-agent limit", "agent_id", in.Agent.AgentID)
+		return refusedAgentRate
+	}
+	return nil
 }
 
 // securityOf is the SECURITY_EVENT of one refusal: the token's tenant, principal and agent (the session the edge verified), the signature's hash, the code

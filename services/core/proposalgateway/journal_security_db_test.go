@@ -234,3 +234,39 @@ func TestEachClassOfSecurityEventIsCountedUnderItsOwnAgentLock(t *testing.T) {
 		}
 	}
 }
+
+// BO2 merge decision 4 on the Record: SecurityLimited reads the agent's signed class only. Two signed events reach a limit of two; two unsigned events, the
+// most a stolen token can cause (A1683), never do; another agent and a time past the window are below it. Runs in CI (it appends).
+func TestTheSignedClassLimitIsReadFromTheRecord(t *testing.T) {
+	l := roomyLimits
+	l.SecurityEvents, l.SecurityWindow = 2, 10*time.Minute
+	w := withLimits(newDBWorld(t), l)
+	ctx := context.Background()
+	over := func(agent string, at time.Time) bool {
+		t.Helper()
+		got, err := w.j.SecurityLimited(ctx, "ten_aa", agent, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for _, kind := range []string{"SIGNATURE_INVALID", "CREDENTIAL_REVOKED"} {
+		if err := w.j.Security(ctx, refusal("ten_aa", "agt_SYNTH01", kind, w.clk.Now())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if over("agt_SYNTH01", w.clk.Now()) {
+		t.Fatal("a full unsigned class reads as the signed class over its limit")
+	}
+	for _, kind := range []string{"DELEGATION_INVALID", "CROSS_SCOPE_ATTEMPT"} {
+		if err := w.j.Security(ctx, refusal("ten_aa", "agt_SYNTH01", kind, w.clk.Now())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !over("agt_SYNTH01", w.clk.Now()) {
+		t.Fatal("two signed events of a limit of two: not over")
+	}
+	if over("agt_SYNTH02", w.clk.Now()) || over("agt_SYNTH01", w.at(10*time.Minute+time.Second)) {
+		t.Fatal("another agent, or a time past the window, read as over the limit")
+	}
+}

@@ -270,9 +270,11 @@ func TestNoSecurityEventWithoutARefusalTheContractNames(t *testing.T) {
 	w.noEvent(t)
 }
 
-// An event suppressed by the agent's limit leaves the refusal exactly as it would be (A1510 item 2). An event the Record could not take, or a Journal without
-// its limits, makes the answer UNDETERMINED (RECORD_INTEGRITY_FAILURE, 503): never a refusal the Record does not hold (A1679, EC-E16; A1518 + AGENTS §3b, BO2
-// merge decision 1, which replaces P7b's "unchanged" for these two). Neither is ever an acceptance, and nothing goes on to the gate or Trust.
+// An event of the unsigned class suppressed by the agent's limit leaves the refusal exactly as it would be (A1510 item 2); one of the signed class makes the
+// answer the agent's rate (REQUEST_RATE_LIMITED), because its evaluated result is not in the Record (A1518; BO2 merge decision 4). An event the Record could
+// not take, or a Journal without its limits, makes the answer UNDETERMINED (RECORD_INTEGRITY_FAILURE, 503): never a refusal the Record does not hold (A1679,
+// EC-E16; A1518 + AGENTS §3b, BO2 merge decision 1, which replaces P7b's "unchanged" for these two). None is ever an acceptance, and nothing goes on to the
+// gate or Trust.
 func TestTheSecurityEventNeverChangesTheReply(t *testing.T) {
 	refusals := map[string]func(w *world) Inbound{
 		"a revoked delegation": func(w *world) Inbound {
@@ -283,6 +285,12 @@ func TestTheSecurityEventNeverChangesTheReply(t *testing.T) {
 			return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(strings.Replace(tBody, `"params"`, `"principal_id":"usr_SYNTH09","params"`, 1)))
 		},
 		"a replayed signature": func(w *world) Inbound { w.j.err = ErrReplayed; return w.good() },
+		// The unsigned class (A1683): a request the agent's key did not sign.
+		"a signature over another body": func(w *world) Inbound {
+			in := w.good()
+			in.Body = []byte(strings.Replace(tBody, "IT-7", "IT-8", 1))
+			return in
+		},
 	}
 	for name, mk := range refusals {
 		base := newWorld(t, true)
@@ -295,8 +303,11 @@ func TestTheSecurityEventNeverChangesTheReply(t *testing.T) {
 			w.audit.err = auditErr
 			got, r := w.propose(mk(w))
 			expect := want
-			if !errors.Is(auditErr, ErrSecurityEventsLimited) {
+			switch {
+			case !errors.Is(auditErr, ErrSecurityEventsLimited):
 				expect = undetermined("RECORD_INTEGRITY_FAILURE")
+			case slices.Contains(signedKinds, base.audit.got[0].Kind):
+				expect = refusedAgentRate
 			}
 			if r == nil || *r != *expect || got.ProposalId != "" {
 				t.Fatalf("%s with the event %v: reply %+v %+v; want the refusal %+v", name, auditErr, got, r, expect)
