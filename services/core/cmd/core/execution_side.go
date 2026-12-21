@@ -65,6 +65,8 @@ type executionSeams struct {
 	Verifier    orchestrator.Verifier      // verifierport.Port, which needs slice 4's request reader
 	Bindings    orchestrator.Bindings      // the Trust adapter
 	Log         *slog.Logger               // optional; must run through the redactor
+	// AgentKeys is the agent key list the E8 spend reads (BEN-39 P4, A1674, A1677): the composition's seeded Reloader, or nil when Mode 2 is not configured.
+	AgentKeys controller.AgentKeys
 }
 
 // executionSide is what was built: a Controller for each tenant, the Executor over them, the two pass-through ports, and the gap lines of what is missing.

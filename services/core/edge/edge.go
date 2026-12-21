@@ -14,6 +14,9 @@ type Route struct {
 	Pattern string // a Go 1.22 mux pattern with a method and a path under /v1/, for example "POST /v1/cases"
 	Roles   []session.Role
 	Handler http.Handler
+	// Agent marks a Mode 2 agent route (BEN-39 P6, A1679): its Handler carries its own agent authentication (edge/session AgentMiddleware) and its own closed-body
+	// bound, and it lists no role. No human session reaches it, and it is the only kind of route the proposals area holds.
+	Agent bool
 }
 
 // Options is everything Protected needs. Nothing has a default (AGENT-16).

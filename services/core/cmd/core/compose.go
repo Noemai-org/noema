@@ -104,6 +104,9 @@ type Components struct {
 	// OutcomeWatchUnbuilt names the Outcome watch settings that are missing (A1191): /readyz names each after "outcome watch" as "outcome watch: NAME missing" (fixed text, no value). Not a
 	// component; empty when all four are given.
 	OutcomeWatchUnbuilt []string
+	// Proposals is the Mode 2 agent API (POST /v1/proposals, GET /v1/proposals/{proposal_id}; BEN-39 P6, A1679), its own agent authentication included. The two
+	// routes are always mounted with the edge; without it they refuse every request (Mode 2 off, A1499). Not a readiness component: Mode 2 is off by default.
+	Proposals http.Handler
 }
 
 // Env is the process's configuration source, injected so that tests do not touch the real environment. Nothing read through it has a default (AGENT-16).
