@@ -9,11 +9,14 @@ package proposalgateway
 import (
 	"context"
 	"errors"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/edge/proposalsig"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -114,5 +117,114 @@ func TestTheSecurityEventCountIsUnderTheAgentsLock(t *testing.T) {
 	defer cancelOther()
 	if err := w.j.underSecurityLimit(other, begin(), w.j.Read["ten_aa"], refusal("ten_aa", "agt_SYNTH02", "DELEGATION_INVALID", w.clk.Now())); err != nil {
 		t.Fatalf("another agent waited on the first agent's lock: %v", err)
+	}
+}
+
+// stolenTokenEvents are the SECURITY_EVENTs the real verify path gives an attacker who holds the agent's session token and not its signing key (A1683: "A stolen
+// token cannot exhaust an agent's event budget"): no signature header, a signature under its own key with the agent's kid, a kid that is not the token's, and a
+// revoked delegation with a signature that is not the agent's. Then the events the real agent's signed requests give: a body naming an identity and a capability
+// outside the delegation. Each is taken from the gateway, not written by hand, and moved to the database world's tenant and time.
+func stolenTokenEvents(t *testing.T, w dbWorld) (attacker, agent []SecurityEvent) {
+	t.Helper()
+	capture := func(mk func(g *world) Inbound) SecurityEvent {
+		g := newWorld(t, true)
+		if _, r := g.propose(mk(g)); r == nil || len(g.audit.got) != 1 {
+			t.Fatalf("the request was not refused with one SECURITY_EVENT: %+v %+v", r, g.audit.got)
+		}
+		e := g.audit.got[0]
+		e.TenantID, e.At = "ten_aa", w.clk.Now()
+		return e
+	}
+	attacker = []SecurityEvent{
+		capture(func(g *world) Inbound { in := g.good(); in.Header.Del(proposalsig.Header); return in }),
+		capture(func(g *world) Inbound { return g.signed(g.other, "agk_SYNTH01", http.MethodPost, tPath, []byte(tBody)) }),
+		capture(func(g *world) Inbound { return g.signed(g.other, "agk_SYNTH02", http.MethodPost, tPath, []byte(tBody)) }),
+		capture(func(g *world) Inbound {
+			g.list(func(_, dlgs []map[string]any) { dlgs[0]["delegation_id"] = "dlg_SYNTH09" })
+			return g.signed(g.other, "agk_SYNTH01", http.MethodPost, tPath, []byte(tBody))
+		}),
+	}
+	agent = []SecurityEvent{
+		capture(func(g *world) Inbound {
+			return g.signed(g.key, "agk_SYNTH01", http.MethodPost, tPath, withIdentity("principal_id", "usr_SYNTH09"))
+		}),
+		capture(func(g *world) Inbound {
+			return g.signed(g.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(strings.Replace(tBody, "work.cap.move_item", "work.cap.close_item", 1)))
+		}),
+	}
+	return attacker, agent
+}
+
+// A1683 (P7b): an attacker with the stolen token sends more refused requests than the agent's configured limit; afterwards the real agent's signed refusals
+// still append their SECURITY_EVENTs, up to the same limit. The attacker's events are limited too, apart. Runs in CI (it appends).
+func TestAStolenTokenCannotExhaustTheAgentsSecurityEventBudget(t *testing.T) {
+	l := roomyLimits
+	l.SecurityEvents, l.SecurityWindow = 2, 10*time.Minute
+	w := withLimits(newDBWorld(t), l)
+	ctx := context.Background()
+	attacker, agent := stolenTokenEvents(t, w)
+	suppressed := 0
+	for round := 0; round < 3; round++ { // 12 attempts against a limit of 2
+		for _, e := range attacker {
+			err := w.j.Refused(ctx, e)
+			switch {
+			case errors.Is(err, ErrSecurityEventsLimited):
+				suppressed++
+			case err != nil:
+				t.Fatal(err)
+			}
+		}
+	}
+	if suppressed != 3*len(attacker)-l.SecurityEvents {
+		t.Fatalf("%d of the attacker's %d events suppressed; want all but %d", suppressed, 3*len(attacker), l.SecurityEvents)
+	}
+	for _, e := range agent {
+		if err := w.j.Refused(ctx, e); err != nil {
+			t.Fatalf("the real agent's signed refusal %s after the attacker's flood: %v; want it appended", e.Kind, err)
+		}
+	}
+	if err := w.j.Refused(ctx, agent[0]); !errors.Is(err, ErrSecurityEventsLimited) {
+		t.Fatalf("the agent's third signed event of a limit of two: %v; want ErrSecurityEventsLimited", err)
+	}
+	if n := w.events("ten_aa", "SECURITY_EVENT"); n != 2*l.SecurityEvents {
+		t.Fatalf("%d SECURITY_EVENTs; want %d", n, 2*l.SecurityEvents)
+	}
+}
+
+// The two classes are counted under two locks of the agent: a holder of one class's lock holds back a count of that class only (A1683).
+func TestEachClassOfSecurityEventIsCountedUnderItsOwnAgentLock(t *testing.T) {
+	l := roomyLimits
+	l.SecurityEvents, l.SecurityWindow = 2, 10*time.Minute
+	w := withLimits(newDBWorld(t), l)
+	ctx := context.Background()
+	begin := func() pgx.Tx {
+		tx, err := w.j.Append["ten_aa"].Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback(ctx) })
+		return tx
+	}
+	for _, tc := range []struct{ held, blocked, free string }{
+		{"agent-security|ten_aa|agt_SYNTH01", "DELEGATION_INVALID", "SIGNATURE_INVALID"},
+		{"agent-security-unsigned|ten_aa|agt_SYNTH01", "CREDENTIAL_REVOKED", "PRINCIPAL_OVERRIDE_ATTEMPT"},
+	} {
+		holder := begin()
+		if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, tc.held); err != nil {
+			t.Fatal(err)
+		}
+		short, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		if err := w.j.underSecurityLimit(short, begin(), w.j.Read["ten_aa"], refusal("ten_aa", "agt_SYNTH01", tc.blocked, w.clk.Now())); err == nil {
+			t.Fatalf("%s was counted beside a holder of %s", tc.blocked, tc.held)
+		}
+		cancel()
+		free, cancelFree := context.WithTimeout(ctx, 5*time.Second)
+		if err := w.j.underSecurityLimit(free, begin(), w.j.Read["ten_aa"], refusal("ten_aa", "agt_SYNTH01", tc.free, w.clk.Now())); err != nil {
+			t.Fatalf("%s waited on %s: %v", tc.free, tc.held, err)
+		}
+		cancelFree()
+		if err := holder.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

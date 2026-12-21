@@ -98,6 +98,22 @@ var a1510Rows = map[string]matrixRow{
 		w.list(func(_, dlgs []map[string]any) { dlgs[0]["delegation_id"] = "dlg_SYNTH09" })
 		return w.good()
 	}, "DELEGATION_INVALID"},
+	// A1683: a request the agent's key did not sign is SIGNATURE_INVALID whatever else is wrong with it, so a stolen token alone never records a kind of the
+	// signed class (DELEGATION_INVALID and after) against the agent.
+	"POST: a revoked delegation, not signed by the agent's key": {RoutePropose, func(w *world) Inbound {
+		w.list(func(_, dlgs []map[string]any) { dlgs[0]["delegation_id"] = "dlg_SYNTH09" })
+		return w.signed(w.other, "agk_SYNTH01", http.MethodPost, tPath, []byte(tBody))
+	}, "SIGNATURE_INVALID"},
+	"POST: an expired delegation, no signature header": {RoutePropose, func(w *world) Inbound {
+		w.list(func(_, dlgs []map[string]any) { dlgs[0]["expires_at"] = "2026-06-01T12:00:00Z" })
+		in := w.good()
+		in.Header.Del(proposalsig.Header)
+		return in
+	}, "SIGNATURE_INVALID"},
+	"GET: a delegation of another principal, not signed by the agent's key": {RouteStatus, func(w *world) Inbound {
+		w.list(func(_, dlgs []map[string]any) { dlgs[0]["principal_id"] = "usr_SYNTH09" })
+		return w.signed(w.other, "agk_SYNTH01", http.MethodGet, tPath+"/prp_MINE01", nil)
+	}, "SIGNATURE_INVALID"},
 	"POST: a capability outside the delegation": {RoutePropose, func(w *world) Inbound {
 		return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(strings.Replace(tBody, "work.cap.move_item", "work.cap.close_item", 1)))
 	}, "DELEGATION_INVALID"},
