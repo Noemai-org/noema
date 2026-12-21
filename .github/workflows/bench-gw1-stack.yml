@@ -870,6 +870,10 @@ jobs:
             # The listener's error and warning lines, by component and first words only: digits, hex runs and anything from a URL on are cut.
             echo "error and warning lines:"; sudo grep -E '\[(ERR|WARN) ' "$f" | sed -E 's/^\[[^]]* (ERR|WARN) /\1 /; s#https?://.*#<url>#; s/[0-9a-fA-F-]{8,}/<id>/g; s/[0-9]+/N/g' | cut -c1-140 | sort | uniq -c | sort -rn | head -n 25
           done
+          for f in $(sudo find / -xdev -maxdepth 7 -type f -name 'Worker_*.log' -path '*/_diag/*' 2>/dev/null); do
+            echo "== Worker error and warning lines (component and first words only)"
+            sudo grep -E '\[(ERR|WARN) ' "$f" | sed -E 's/^\[[^]]* (ERR|WARN) /\1 /; s#https?://.*#<url>#; s/[0-9a-fA-F-]{8,}/<id>/g; s/[0-9]+/N/g' | cut -c1-140 | sort | uniq -c | sort -rn | head -n 25
+          done
           echo "== clock log"; cat benchmark/out/joblog/clock.log 2>/dev/null | grep -v '^lease keeper: the stack paused' | head -n 40
           echo "pauses: $(grep -c 'lease keeper: the stack paused' benchmark/out/joblog/clock.log 2>/dev/null)"
           grep 'lease keeper: the stack paused' benchmark/out/joblog/clock.log 2>/dev/null | awk '{print $6}' | sort -n | tail -n 3 | tr '\n' ' '; echo

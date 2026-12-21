@@ -163,6 +163,10 @@ trap 'stop_child TERM; kill "$watchdog" 2>/dev/null; exit 143' TERM
 trap 'stop_child INT; kill "$watchdog" 2>/dev/null; exit 130' INT
 wait "$child"
 rc=$?
-pkill -P "$watchdog" 2>/dev/null
+# The watchdog is ended before its sleep: ended the other way round, it would wake, log that it fired and signal a
+# finished step (probe 600 logged a watchdog line for a step that ended on time).
+naps="$(pgrep -P "$watchdog" 2>/dev/null)"
 kill "$watchdog" 2>/dev/null
+# shellcheck disable=SC2086
+[ -z "$naps" ] || kill $naps 2>/dev/null
 exit "$rc"

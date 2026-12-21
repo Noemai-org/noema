@@ -742,6 +742,17 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertTrue(self._until(lambda: subprocess.run(["kill", "-0", pid], stderr=subprocess.DEVNULL).returncode != 0, 5), "end stops the keeper")
 
+    def test_a_step_that_ends_on_time_does_not_fire_its_watchdog(self):
+        tmp, calls, env, lease = self._sandbox()
+        script = tmp / "step.sh"
+        script.write_text("true\n")
+        for _ in range(15):  # the old order lost the race only sometimes
+            r = subprocess.run(["bash", str(self.wrapper), str(script)], env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
+            self.assertEqual(0, r.returncode, r.stderr)
+        time.sleep(1)
+        self.assertNotIn("watchdog", (tmp / "clock.log").read_text() if (tmp / "clock.log").exists() else "")
+        self.assertEqual("", subprocess.run(["pgrep", "-f", "^sleep 900$"], capture_output=True, text=True).stdout.strip(), "no watchdog sleep is left behind")
+
     def test_a_step_run_with_no_keeper_flags_the_run(self):
         tmp, calls, env, lease = self._sandbox()
         (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
