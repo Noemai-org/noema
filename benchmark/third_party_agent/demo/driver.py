@@ -120,7 +120,7 @@ def origin(url: str) -> tuple[str, str, int] | None:
         port = u.port
     except ValueError:
         return None
-    if u.scheme not in ("http", "https") or not u.hostname or "@" in u.netloc or u.query or u.fragment or "?" in url or "#" in url:
+    if u.scheme not in ("http", "https") or not u.hostname or "@" in u.netloc or "?" in url or "#" in url:
         return None
     return u.scheme, u.hostname, port if port is not None else (443 if u.scheme == "https" else 80)
 

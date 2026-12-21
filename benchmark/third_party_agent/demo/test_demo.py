@@ -239,7 +239,11 @@ class TheTokenStaysWithTheFacade(unittest.TestCase):
         for same in (FACADE, "http://FACADE.invalid/mcp", "http://facade.invalid:80/mcp", "http://facade.invalid/other"):
             with self.subTest(same=same):
                 inner = Recorder()
-                self.assertEqual(guard(inner, FACADE).send("POST", same, [], b"{}").status, 200)
+                try:
+                    status = guard(inner, FACADE).send("POST", same, [], b"{}").status
+                except driver.DemoError:
+                    status = None
+                self.assertEqual(status, 200)
                 self.assertEqual(len(inner.sent), 1)
 
     def test_the_status_read_and_the_probe_go_through_the_guard(self) -> None:
