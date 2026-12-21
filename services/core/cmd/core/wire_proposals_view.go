@@ -18,7 +18,8 @@ import (
 //
 //   - no DECISION_MADE yet: RECEIVED;
 //   - the latest decision is REJECT, WAIT, ESCALATE, CLARIFY or UNKNOWN: DECIDED_NO_ACTION;
-//   - CONFIRM: AWAITING_CONFIRMATION until a grant is issued or spent, then as ALLOW; NOT_EXECUTED once the confirmation expired;
+//   - CONFIRM: AWAITING_CONFIRMATION until a grant is issued or spent, then as ALLOW; NOT_EXECUTED once the confirmation expired or was declined (a DECLINE is final: the
+//     first answer wins and no fresh evaluation follows it, BEN-39 P6b item 9);
 //   - ALLOW: EXECUTION_STARTED (authorised and started; a receipt is not an outcome), NOT_EXECUTED for a voided grant with nothing spent and for a grant that
 //     expired unspent at the reading time (a spend the agent key list refused writes nothing and is never retried, A1513 Q7), EFFECT_NOT_ESTABLISHED
 //     after an unknown effect slot or a recovery request, and after a verdict, the latest verdict decides: ACHIEVED is EFFECT_CONFIRMED and every other
@@ -37,6 +38,10 @@ type viewDecision struct {
 	Codes      []string                         `json:"reason_codes"`
 }
 
+type viewAnswer struct {
+	Accepted *bool `json:"accepted"`
+}
+
 type viewGrant struct {
 	ExpiresAt string `json:"expires_at"`
 }
@@ -52,7 +57,7 @@ func proposalView(rows []chain.Row, now time.Time) (proposalgateway.View, error)
 	var (
 		d                               *viewDecision
 		granted, spent, voided, expired bool
-		unknown, lapsed                 bool // lapsed: the latest grant had expired at the reading time
+		unknown, lapsed, declined       bool // lapsed: the latest grant had expired at the reading time
 		verdict                         contracts.EnumsV3Verdict
 	)
 	for _, r := range rows {
@@ -66,9 +71,18 @@ func proposalView(rows []chain.Row, now time.Time) (proposalgateway.View, error)
 				return proposalgateway.View{}, errViewPayload
 			}
 			d = &got
-			granted, spent, voided, expired, unknown, lapsed, verdict = false, false, false, false, false, false, "" // a later decision supersedes what followed the earlier one
+			granted, spent, voided, expired, unknown, lapsed, declined, verdict = false, false, false, false, false, false, false, "" // a later decision supersedes what followed the earlier one
 		case "CONFIRMATION_EXPIRED":
 			expired = true
+		case "CONFIRMATION_RECEIVED":
+			var got viewAnswer
+			if err := viewPayload(r, &got); err != nil {
+				return proposalgateway.View{}, err
+			}
+			if got.Accepted == nil {
+				return proposalgateway.View{}, errViewPayload
+			}
+			declined = !*got.Accepted
 		case "GRANT_ISSUED":
 			at, err := grantExpiry(r)
 			if err != nil {
@@ -101,7 +115,7 @@ func proposalView(rows []chain.Row, now time.Time) (proposalgateway.View, error)
 		v.Progress = allowedProgress(spent, voided || lapsed, unknown, verdict)
 	case contracts.EnumsV4DecisionOutcomeCONFIRM:
 		switch {
-		case expired:
+		case expired || declined:
 			v.Progress = contracts.ProposalReplyV1ProposalProgressNOTEXECUTED
 		case granted || spent:
 			v.Progress = allowedProgress(spent, voided || lapsed, unknown, verdict)
