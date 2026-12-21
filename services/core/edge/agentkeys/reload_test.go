@@ -633,3 +633,34 @@ func seedFromRows(t testing.TB, r *agentkeys.Reloader, rows []chain.Row) {
 
 // otherDigest is a SYNTHETIC digest of no list here.
 var otherDigest = "sha256:" + strings.Repeat("ab", 32)
+
+// A1674, A1556: a seed is the Record's state and comes before the first check. It names a positive generation and a digest; a second, different digest at the
+// seeded generation is refused (one generation names one list); and once the process holds a state, a seed is refused (the held state is the floor).
+func TestTheSeedIsTheRecordsAndComesBeforeTheFirstCheck(t *testing.T) {
+	r, _, _ := reloader(t, good(t))
+	for name, rec := range map[string]agentkeys.Recorded{
+		"no generation":  {Digest: otherDigest},
+		"no digest":      {Generation: 3},
+		"not a digest":   {Generation: 3, Digest: "sha256:zz"},
+		"upper-case hex": {Generation: 3, Digest: strings.ToUpper(otherDigest)},
+	} {
+		if err := r.Seed(tenant, rec); err == nil {
+			t.Errorf("%s: seeded", name)
+		}
+	}
+	if err := r.Seed(tenant, agentkeys.Recorded{Generation: 2, Digest: otherDigest}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Seed(tenant, agentkeys.Recorded{Generation: 2, Digest: "sha256:" + strings.Repeat("cd", 32)}); err == nil {
+		t.Error("a second digest at the seeded generation was accepted")
+	}
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Seed(tenant, agentkeys.Recorded{Generation: 9, Digest: otherDigest}); err == nil {
+		t.Error("a seed after the first check was accepted")
+	}
+	if l, err := current(t, r); err != nil || l.Generation() != 3 {
+		t.Fatalf("the held list after a late seed: %v %v", l, err)
+	}
+}
