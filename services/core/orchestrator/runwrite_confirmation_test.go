@@ -63,3 +63,56 @@ func TestAContinuationOfAnotherInvestigationOrWithoutAnIntentIsRefused(t *testin
 		t.Errorf("%d moves, %d decisions; want none", len(w.changes), w.nDecide)
 	}
 }
+
+// BEN-39 P6b, the Architect's rulings A1678 and A1684 (STM-01, INV-25, INV-17; A161 for Mode 2): an agent's proposal that waits for a MAKER_CHECKER confirmation was
+// admitted on the Record's PROPOSAL_RECEIVED, not on an INPUT_RECEIVED. Once the Record holds an eligible approver's ACCEPT, its investigation continues from the stored
+// state to a fresh evaluation, the grant and the execution, exactly as a Mode 1 turn does. Every identifier is SYNTHETIC.
+func TestAnAnsweredConfirmationOfAProposalContinuesToTheGrantAndTheExecution(t *testing.T) {
+	w := proposalFakes()
+	ct := turn
+	ct.Text = "confirmation"
+	res, err := newWrite(t, w).ContinueAfterConfirmation(context.Background(), sess, ct, awaiting(), "int_AA11@1")
+	if err != nil {
+		t.Fatalf("the continuation of an accepted proposal failed: %v", err)
+	}
+	want := []orchestrator.State{"EVALUATING", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "EXPLAINING", "COMPLETED"}
+	if !reflect.DeepEqual(states(w.changes), want) || res.Investigation.State != "COMPLETED" {
+		t.Fatalf("states %v, final %s; want %v and COMPLETED", states(w.changes), res.Investigation.State, want)
+	}
+	if w.lookedUp != "recev_AA11" || w.nDecide != 1 || w.nExec != 1 || count(w.calls, "interpret") != 0 {
+		t.Fatalf("looked up %q, %d decisions, %d executes, %d interpretations; want its PROPOSAL_RECEIVED, one decision, one execute, no Interpreter",
+			w.lookedUp, w.nDecide, w.nExec, count(w.calls, "interpret"))
+	}
+	if w.session != sess {
+		t.Fatalf("Trust was called with %+v, want the requester's recorded session %+v (INV-12)", w.session, sess)
+	}
+}
+
+// A161 for both modes: a continuation runs only on its own recorded receipt, an INPUT_RECEIVED or a PROPOSAL_RECEIVED of this tenant, principal, correlation and request.
+// Any other event, or a receipt of another tenant, principal, correlation or request, moves and decides nothing.
+func TestAContinuationNeedsItsOwnRecordedInputOrProposal(t *testing.T) {
+	for name, mutate := range map[string]func(w *wfakes){
+		"another event type":  func(w *wfakes) { w.admission.EventType = "INTENT_ADMITTED" },
+		"another tenant":      func(w *wfakes) { w.admission.TenantID = "ten_bb" },
+		"another principal":   func(w *wfakes) { w.admission.PrincipalID = "usr_02" },
+		"another correlation": func(w *wfakes) { w.admission.CorrelationID = "corr_BB22" },
+		"another request":     func(w *wfakes) { w.admission.RequestID = "4f2b8c1e-5d4a-4b7e-9a10-2c6d8e0f1a23" },
+		"no such event":       func(w *wfakes) { w.admitEr = errors.New("SYNTHETIC: not found") },
+	} {
+		for _, kind := range []string{"INPUT_RECEIVED", "PROPOSAL_RECEIVED"} {
+			t.Run(kind+"/"+name, func(t *testing.T) {
+				w := newWfakes()
+				w.admission.EventType = kind
+				mutate(w)
+				ct := turn
+				ct.Text = "confirmation"
+				if _, err := newWrite(t, w).ContinueAfterConfirmation(context.Background(), sess, ct, awaiting(), "int_AA11@1"); !errors.Is(err, orchestrator.ErrNoInputReceived) {
+					t.Fatalf("error %v, want ErrNoInputReceived", err)
+				}
+				if len(w.changes) != 0 || w.nDecide != 0 || w.nExec != 0 {
+					t.Fatalf("%d moves, %d decisions, %d executes; want none", len(w.changes), w.nDecide, w.nExec)
+				}
+			})
+		}
+	}
+}
