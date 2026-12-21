@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://packs.noema.invalid/fintech/schemas/reverse_failed_debit.v1.json",
+  "title": "fin.cap.reverse_failed_debit",
+  "description": "Reverse a debit that failed. Pack data: only the fields a caller supplies; additionalProperties false. SYNTHETIC.",
+  "type": "object",
+  "properties": {
+    "original_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The original the write acts on."
+    },
+    "amount_minor": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Amount in minor units, at most the original.",
+      "maximum": 9007199254740991
+    },
+    "reason_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The case reason the key names (PERD 27.2). It keys the write and is not sent to the target."
+    }
+  },
+  "required": [
+    "original_ref",
+    "amount_minor"
+  ],
+  "additionalProperties": false
+}

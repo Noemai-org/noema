@@ -63,6 +63,10 @@ type trustWiringIn struct {
 	OwnershipReader ownershipport.ScopedReader
 	// Read is the principal-scoped candidate search of the one tenant it serves (A935: the stand-in, for G1); Candidates and Ownership are built over it. Nil: a named gap.
 	Read *standinsource.Source
+	// MoreReads are the sources of the other tenants of a deployment with one stand-in per tenant (A1402); each is served by its own scoped read and never by another's. Empty: the one tenant of Read.
+	MoreReads []*standinsource.Source
+	// ReadReport, when set, is told what each candidate read asked and got, by names and counts only (A1401). Nil says nothing.
+	ReadReport func(kind string, filters []string, candidates int, err error)
 	// ReadMissing names the settings of the source that are absent when some are given.
 	ReadMissing []string
 	// CandidateIntents reads the stored intent. Nil: the intent store over the Read tenant's Trust login.
@@ -93,7 +97,16 @@ type trustWired struct {
 	Locales tenantLocales
 	// Routed answers the Trust ports that read a pack (Capabilities, Scope, Authority, Writes) from the pack of the session's tenant (A1174, A1161); nil without a pack set, and then the single pack answers.
 	Routed *routedTrust
-	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
+	// RoutedInputs answers Ownership, Evidence, Reconciler, Policies and Clocks from the pack of the session's tenant that declares the intent node (GW1, A1359); nil without a pack set, and then the single pack answers.
+	RoutedInputs *routedInputs
+	// RoutedDecisions answers Intents, Planner, Confirmations and Recorder the same way (GW1, A1359).
+	RoutedDecisions *routedDecisions
+	// HeldCandidates is, for each tenant with a node whose subject is the one the principal holds, the T7 read of that list (GW1, A1396); empty otherwise.
+	HeldCandidates map[string]heldRanker
+	// HeldSource and HeldClassifiers are what the held Evidence read needs from the Trust wiring (A1396): the enterprise's connector and the classifier of each pack by ref.
+	HeldSource      ownedSource
+	HeldClassifiers map[string]readseal.Reconciler
+	// HeldSource and HeldClassifiers are what the held Evidence read needs from the Trust wiring (A1396): the enterprise's connector and the classifier of each pack by ref.
 	Reasons map[string][]string
 }
 
@@ -172,9 +185,44 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	if len(sets) > 0 && in.Understanding.BindPacks != nil { // A1361: each pack of each tenant's set gets its own Understanding parts and Interpreter, from the bytes the set verified
+		if err := in.Understanding.BindPacks(sets); err != nil {
+			return trustWired{}, err
+		}
+	}
 	routed, err := buildRoutedTrust(in, sets, timeout)
 	if err != nil {
 		return trustWired{}, err
+	}
+	var routedIns *routedInputs
+	var routedDec *routedDecisions
+	var heldCands map[string]heldRanker
+	var heldSrc ownedSource
+	var heldClass map[string]readseal.Reconciler
+	if routed != nil && in.Understanding.Packs != nil { // GW1, A1359: the inputs that read about a target are built per pack of each tenant's set and routed by the intent node
+		var own map[string]trustInputsIn
+		if routedIns, own, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
+			return trustWired{}, err
+		}
+		pd := packDecisionsIn{In: in, Base: ti, Inputs: routedIns.byRef, Own: own, Routed: routed}
+		if planGiven {
+			pd.PlanText = int(planBound)
+		}
+		var herr error
+		if heldSrc, herr = heldSourceFrom(in.Env); herr != nil {
+			return trustWired{}, herr
+		}
+		if heldCands, herr = applyHeld(heldSrc, routed.router, in.Understanding.Packs, routedIns.byRef); herr != nil {
+			return trustWired{}, herr
+		}
+		if !isNilValue(heldSrc) {
+			if heldClass, herr = heldClassifiers(own); herr != nil {
+				return trustWired{}, herr
+			}
+		}
+		if routedDec, err = buildRoutedDecisions(pd, routed.router); err != nil {
+			return trustWired{}, err
+		}
 	}
 	di, err := decisionInputsFrom(in)
 	if err != nil {
@@ -196,7 +244,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
+	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, RoutedDecisions: routedDec, HeldCandidates: heldCands, HeldSource: heldSrc, HeldClassifiers: heldClass, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
@@ -260,9 +308,43 @@ func (w trustWired) fill(a TrustAdapters) TrustAdapters {
 	if w.read.candidates != nil {
 		a.Candidates = w.read.candidates
 	}
+	if len(w.HeldCandidates) > 0 { // GW1, A1396: the held list is asked first for its own nodes; every other node is the process's own
+		a.Candidates = routedCandidates{base: w.read.candidates, held: w.HeldCandidates}
+	}
 	if w.Routed != nil { // the tenant's own set answers; the single pack's adapters are dropped, never mixed with it (A1161)
 		a.Capabilities, a.Scope, a.Authority, a.Writes = w.Routed, w.Routed, w.Routed, w.Routed
 		a.RateLimits = w.Routed.router // T11's limit too (REQ-TRU-012, BEN-39 P7): the descriptor of the tenant's own pack, never the single pack's
+	}
+	if w.RoutedDecisions != nil { // an adapter the single pack built is replaced by the routed one; one it could not build stays a named gap
+		if w.Decisions.Intents != nil {
+			a.Intents = w.RoutedDecisions
+		}
+		if w.Decisions.Planner != nil {
+			a.Planner = w.RoutedDecisions
+		}
+		if w.Decisions.Confirmations != nil {
+			a.Confirmations = w.RoutedDecisions
+		}
+		if w.Decisions.Recorder != nil {
+			a.Recorder = w.RoutedDecisions
+		}
+	}
+	if w.RoutedInputs != nil { // likewise for the inputs that read about a target: each pack's own, never the single pack's. An input the single pack could not build (a part it needs is absent) stays a named gap.
+		if w.Inputs.Ownership != nil || len(w.HeldCandidates) > 0 { // a held pack's Ownership is built by the routed inputs, not by the single pack
+			a.Ownership = w.RoutedInputs
+		}
+		if w.Inputs.Evidence != nil {
+			a.Evidence = w.RoutedInputs
+		}
+		if w.Inputs.Reconciler != nil {
+			a.Reconciler = w.RoutedInputs
+		}
+		if w.Inputs.Policies != nil {
+			a.Policies = w.RoutedInputs
+		}
+		if w.Inputs.Clocks != nil {
+			a.Clocks = w.RoutedInputs
+		}
 	}
 	return a
 }
