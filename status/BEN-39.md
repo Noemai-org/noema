@@ -1045,3 +1045,25 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
     - mTLS on the facade hop.
 - **Files to read first:** the PR bodies' fix-pass sections; `services/core/cmd/core/wire_proposals_compose.go`; `services/core/proposalgateway/security.go` and `settle.go`; `services/core/execution/ledger/spend.go` (`agentRefusal`); `services/core/migrations/0072_record_event_v6_signing_label.sql`.
 - **Do not touch:** the five pinned contracts; integ/gw1; the merged migrations.
+
+# Session 2026-12-22 00:30 WAT · BEN-39 · CI fixes during the serial push
+
+## Session summary
+- **What changed:**
+  - **P1d (noema#1580):** red `74590de69`, green `f96a0b123`. The record verifier's SecurityKind rule now runs after the column binding, so editing the `event_type` column of a signed SECURITY_EVENT is a COLUMNS break, not SCHEMA.
+    - Found by the `record/chain` rapid property in CI on P4's head `ad892d1b3`.
+    - The rule itself is unchanged: a mutant that drops it is killed by `TestTheVerifierChecksTheSecurityKindOfTheSignedVersion`.
+  - **P4 (noema#1584):** test fix `057e216bf`. The restart test created the same per-tenant login role twice (CI on `cffe7520c`). The login is now created once and handed to both Reloaders. No assertion changed.
+  - Both fixes are merged up the whole stack in order. The branches are pushed one at a time, with one CI wait each.
+- **Why:** A1674, A1680; A738, A770.
+- **Risks, and how they are contained:** none new. The verifier still refuses every wrong kind.
+- **Tests added:** `TestEditingTheTypeColumnOfASecurityEventIsAColumnsBreak` (REQ-AUD-001, INV-10).
+- **Regression cases added:** the test above.
+- **Debt entries:** none.
+- **Conflicts raised:** none new.
+
+## Pre-work for the next agent
+- **Exact next step:** unchanged from the session above. SR reads once at the final heads.
+- **Open questions (owner):** unchanged.
+- **Files to read first:** `services/core/record/chain/verify.go` (`VerifyRows`).
+- **Do not touch:** unchanged.
