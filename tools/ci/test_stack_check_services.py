@@ -457,7 +457,7 @@ class Gw1AgentWatch(unittest.TestCase):
         watch = next(i for i, n in enumerate(names) if "host agents" in n)
         self.assertLess(watch, next(i for i, n in enumerate(names) if n.startswith("Begin the synthetic clock span")))
         self.assertNotIn("shell", steps[watch], "the watch is not a synthetic step")
-        self.assertIn('sudo python3 -I tools/ci/gw1_agent_watch.py "$PROBE_SECONDS"', steps[watch]["run"])
+        self.assertIn("sudo python3 -I tools/ci/gw1_agent_watch.py 1200 ", steps[watch]["run"])
 
 
 class Gw1Clock(unittest.TestCase):
