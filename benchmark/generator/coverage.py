@@ -8,7 +8,7 @@ would otherwise count as coverage nowhere and hide the gap it was meant to close
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Iterable, Mapping
 
 from . import catalogue
 
@@ -42,7 +42,7 @@ def load_pack_capabilities(path: Path = PACK) -> PackCapabilities:
     )
 
 
-def report(manifest: Json, pack: PackCapabilities, cases: Mapping[str, Json] | None = None) -> Report:
+def report(manifest: Json, pack: PackCapabilities, cases: Mapping[str, Json] | None = None, also_covered: Iterable[str] = ()) -> Report:
     required = {
         "US": list(catalogue.USER_STORIES),
         "PUS": list(catalogue.SUPPORTING_STORIES),
@@ -54,6 +54,9 @@ def report(manifest: Json, pack: PackCapabilities, cases: Mapping[str, Json] | N
     seen: dict[str, int] = {}
     for entry in manifest["cases"]:
         for tag in entry["covers"]:
+            seen[tag] = seen.get(tag, 0) + 1
+    for tag in also_covered:  # GW1 (A1331): capability tags that a separate suite (gw1-v1) covers; counted for CAP only, never for the quotas
+        if tag.startswith("CAP:"):
             seen[tag] = seen.get(tag, 0) + 1
     covered: dict[str, dict[str, int]] = {kind: {tag: seen.get(tag, 0) for tag in tags} for kind, tags in required.items()}
     gaps: list[str] = []

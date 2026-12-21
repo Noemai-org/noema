@@ -133,7 +133,7 @@ class ManifestV2(unittest.TestCase):
         self.assertIn("party_matcher", schemas["v3"])
         self.assertIn("recipient_matcher", schemas["v3"])
         self.assertNotIn("explanation_vocabulary", schemas["v1"] + schemas["v2"])  # A1219: only v3 lists the explanation vocabulary kind
-        self.assertIn('"party_matcher", "explanation_vocabulary"]', schemas["v3"])
+        self.assertIn('"party_matcher", "explanation_vocabulary", "packet_labels"]', schemas["v3"])
         root, path = self.build("party_matcher", "manifest.v3.json")
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["manifest_id"] = "other.manifest"

@@ -56,6 +56,28 @@ class Recorder(unittest.TestCase):
         r.end("BEN-A-0002", "")  # a case that was never begun
         self.assertEqual([], lines(r))
 
+    def test_a_read_of_another_correlation_is_recorded_under_that_correlation(self) -> None:
+        """A1448 (EL), run 77: the core logs a RECORD_ACCESSED line for the correlation a read names; the record named the case's. The raced conversations and the variants of case 5 were read inside one case, so the count of
+        the case's own correlation was too high and the others had lines and no requests. A read that names its correlation is recorded under it."""
+        r = RequestRecorder()
+        r.begin("BEN-A-0001")
+        r.record("GET", "/v1/reconstructions/{correlation_id}", 200)
+        r.record("GET", "/v1/reconstructions/{correlation_id}", 200, correlation_id="corr_other")
+        r.end("BEN-A-0001", "corr_a")
+        self.assertEqual([("BEN-A-0001", "corr_a"), ("BEN-A-0001", "corr_other")], [(x["case_id"], x["correlation_id"]) for x in lines(r)])
+
+    def test_a_case_inside_a_case_keeps_the_requests_of_the_outer_one(self) -> None:
+        """A1448 (EL): case 5 runs its fills inside its own run; the fill's `begin` replaced the open case and the outer case's requests so far were never written."""
+        r = RequestRecorder()
+        r.begin("BEN-A-0001")
+        r.record("POST", "/v1/conversations", 202)
+        r.begin("BEN-A-0001.fill1")
+        r.record("POST", "/v1/conversations", 202)
+        r.end("BEN-A-0001.fill1", "corr_f")
+        r.record("GET", "/v1/investigations/{investigation_id}", 200)
+        r.end("BEN-A-0001", "corr_a")
+        self.assertEqual([("BEN-A-0001.fill1", "corr_f"), ("BEN-A-0001", "corr_a"), ("BEN-A-0001", "corr_a")], [(x["case_id"], x["correlation_id"]) for x in lines(r)])
+
     def test_ending_another_case_neither_records_nor_closes_the_one_in_progress(self) -> None:
         r = RequestRecorder()
         r.begin("BEN-A-0001")

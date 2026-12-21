@@ -117,3 +117,64 @@ State: skeleton in review. The live run waits for the Intron key file and the tw
 - What changed (noema#824): the text-to-speech audio is charged chunk by chunk as it streams, before the next chunk is asked for; the generation stops at the chunk that would not fit (`budget_exhausted`) and closes the stream; the synthetic audio is held in memory and written to the store only once the item is accepted (inside the bounds and with its whole session fitting), so a budget stop leaves nothing in the store.
 - Tests: red first at 8ffb07c2 (four tests); six mutants of the new behaviour each caught (the stream close needed a test that reads its flag inside the run).
 - Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-19 23:30 WAT · VOI-16 (the rational resampler, A1621 to A1626, noema#1577)
+
+## Session summary
+- What changed (noema#1577): `resample_pcm16` in `services/model/noema_model/voice/baseline.py` reduces 16-bit mono PCM by any downward ratio. It reduces the ratio by the greatest common divisor and runs a polyphase windowed-sinc low-pass filter (Kaiser window, cut-off at the output's Nyquist limit, each phase normalised to unit gain). It rounds half away from zero and clamps to int16. The output holds exactly floor(N × up / down) samples. It uses only the standard library (AGENT-14). `baseline_run.py` `_generate` uses `downsample_pcm16` when the rate is a whole multiple of 16 kHz and `resample_pcm16` otherwise. `downsample_pcm16` and every existing assertion are unchanged.
+- Why: Intron's text-to-speech audio arrives at 22,050 Hz, and `downsample_pcm16` refuses any ratio that is not a whole number (A1621).
+- Ruling arithmetic: A1621 gives 160/441 for 22,050 to 16,000 Hz. Reduced by their gcd (50), 16,000/22,050 is **320/441**, and only that gives the "1.0 s → 16,000 samples" A1622 also requires. 160/441 is 44,100 to 16,000. The red length test copied 160/441 and was corrected in the green commit to 320/441 for 22,050 Hz, with a second test for 44,100 Hz at 160/441. The code reduces by the gcd and never names a ratio.
+- Measured on synthetic tones (1.0 s, 22,050 to 16,000 Hz, the middle 90 % of the output):
+  - 1 kHz gain: 0.0 dB.
+  - 10 kHz against 1 kHz: −84.1 dB (40 required).
+  - 7 kHz: −0.1 dB; 7.5 kHz: −1.3 dB; 8.5 kHz: −17.0 dB; 9 kHz: −39.3 dB.
+  - 15 s of audio is resampled in 0.86 s locally.
+- Red: `fe4c203d6`, pushed alone and seen failing in CI ([model job](https://github.com/Noemai-org/noema/actions/runs/50554171809/job/155989727587): 30 failed, 4187 passed, every failure an AttributeError for the missing function, or the runner's ValueError on 22,050 Hz). Green: `e9cd6e0c5`.
+- Tests added (REQ-VOI-001, REQ-VOI-004, INV-21) in `services/model/tests/test_voice_baseline.py`:
+  - exact length for 22,050 and 44,100 Hz, and 1.0 s gives 16,000 samples;
+  - a constant keeps its level;
+  - a 1 kHz tone keeps its level within 0.5 dB and its zero-crossing frequency;
+  - a 10 kHz tone is down at least 40 dB;
+  - full scale at +32767 and −32768;
+  - a full-scale square wave's ringing is clamped;
+  - empty input, an odd byte count, the same rate, and an upward or invalid rate;
+  - byte-identical output for identical input;
+  - `downsample_pcm16` is unchanged.
+  - In `test_voice_baseline_run.py`, a 22,050 Hz item is stored at exactly 16 kHz.
+- Hand mutants, all caught: plain decimation without the filter; the wrong ratio (160/441 for every pair); off-by-one length; a gain error (×1.07); a missing clamp; the runner never resamples; the cut-off at the input's Nyquist limit.
+- Local: the full model suite passed (4224) and `mypy --strict` is clean.
+- Debt entries: none. Conflicts raised: none (the ratio is an arithmetic slip, recorded above).
+
+## Steps 4 to 7 of the order: not done in this session, and why
+- **4, the en-NG voice name (A1624).** `deploy/speech/intron_locales.json` maps en-NG to the wire code `en`. The TTS voice for en-NG is (language, accent, gender) in the run's `--voices` file. That file is not in the repository: it is a run argument on the bench host. No approved list of Intron voice names is committed in `noema` or `docs` either. `docs/voice/intron-docs-notes-DRAFT.md` records only that the vendor's table lists English with accent rows (yoruba, hausa, igbo, pidgin and others), and that its streaming example uses the accent `english`, which is not in that table. The name cannot be checked against an approved list that does not exist, so I stop, substitute nothing, and propose this [OPEN] for the Steward to file in `docs/open-decisions.md` (outside this order's paths):
+  - [OPEN] VOI-16 en-NG text-to-speech voice. Missing decision: which Intron voice (language, accent, gender) speaks en-NG in the synthetic baseline, recorded as an approved list. Why it matters: A1624 requires the name to be on an approved list, and no list exists. The vendor's own example uses an accent its table does not list. Smallest safe default: none. The en-NG items are not generated until the list is committed; the other locales follow the same rule. Evidence that would invalidate it: a committed list, or the Founder's voices file, matched against the vendor's supported-languages page. Owner: the Founder (the voices file) and the Architect (the approval).
+- **5 and 6, the live TTS test and the 24-session baseline.** Not run. This session holds no Intron key, no Intron host and no voices file. The key comes only from a file mount on the bench host (A249, `deploy/compose/bench-intron.yml`), and nothing in the repository names the host (`deploy/compose/README.md`). Putting the key in this session is barred by the standing rule. The run belongs to the bench key holder (noema#767). The manifest is `packs/fintech/bench/manifest.proposed.json` (24 SYNTHETIC items: en-NG 6, pcm 6, yo 4, ha 4, ig 4), unchanged. No timeout, budget, limit or manifest value was changed (AGENT-16, A1623).
+- **7, qualification.** No status changes, because no new live evidence exists. Nothing is called qualified or the sole provider while OD-P-87 is open (A1626).
+
+## Pre-work for the next agent
+- Exact next step: the bench key holder, on the bench host with noema#1577 merged, does three things:
+  1. commits or approves the en-NG voice under the [OPEN] above;
+  2. runs `python -m noema_model.voice.baseline_run --check-key`, then the first manifest item, then the 24 items once each, with the settings unchanged;
+  3. reads, from the store only, that each stored PCM is non-empty and exactly floor(N × 320 / 441) samples for 22,050 Hz input, then reads the report's WER and per-stage latency.
+- A latency above a configured timeout is reported as a finding; the setting stays (A1623).
+- Open questions (owner): the approved Intron voice list (the Founder and the Architect).
+- Files to read first: `services/model/noema_model/voice/baseline.py` (`resample_pcm16`), `baseline_run.py` (`_generate`).
+- Do not touch: `providers/`, `deploy/`, `integ/gw1`, the manifest and the baseline settings.
+
+# Session 2026-12-20 00:45 WAT · VOI-16 (Codex's two findings on noema#1577, rulings A1627 to A1631)
+
+## Session summary
+- What changed (noema#1577): fixes for Codex's two P2 findings at `3be4a6923`.
+  1. `resample_pcm16` refuses a pair of rates whose polyphase table (phases × taps) would exceed `MAX_FILTER_COEFFICIENTS` (2^20), and refuses it before building anything, whatever the input's length. 22,050 Hz needs 15,040 coefficients and 44,100 Hz 14,560. 47,999 Hz (16,000 phases) and 10^9 Hz (about 2 million taps) are refused. It is a construction ceiling, like `MAX_READ_BYTES`, not a threshold of the study.
+  2. `baseline_run.py` `_generate` turns a rate it cannot reduce to 16 kHz (below 16 kHz, or a refused filter) into `ProviderError(MALFORMED)`, so the run ends as `generation_or_store_failed` instead of crashing on an uncaught ValueError. A rate below 16 kHz already crashed the run before this PR.
+  3. The docstring gives 320/441 for 22,050 Hz and 160/441 for 44,100 Hz (A1627).
+- Red `0842b3a03`, seen failing in CI ([model job](https://github.com/Noemai-org/noema/actions/runs/50559397003/job/156006262862): 5 failed, 4228 passed). The red's runner case at 10^9 Hz is a whole multiple of 16 kHz, so it takes the unchanged averaging path, which builds no filter. The green changes that case to 999,999,937 Hz; the library test keeps 10^9 Hz.
+- Mutants, all caught: the bound removed; the bound skipped for empty input; the ValueError not turned into a typed failure.
+- **A1628, a gap to note, not built ("nothing more to build"):** the report does not record the (language, accent, gender) each locale used. `build_report` in `baseline.py` takes no voices, and `baseline_run.py` `_load_voices` only reads them. Until a task adds it, the voices are read from the Founder's `--voices` file the run used, which A1628 makes the approved list.
+
+## Pre-work for the next agent
+- Exact next step: when the Founder pastes the bench report:
+  - read it, and investigate every failure with file:line;
+  - match each voice in the Founder's voices file to the vendor's public accent table, and flag any accent not in it, such as `english`;
+  - update this file and the qualification status only where the report supports it.
+- Change no timeout, budget, limit or manifest value.

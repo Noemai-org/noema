@@ -32,9 +32,9 @@ class Policy32(unittest.TestCase):
         # A811: only the policy fields must match the production pack. The rest of the document (the slots, their question keys) follows the pack as it changes, and the publisher needs the policy.
         self.assertEqual(doc["policy"], live["policy"], "the policy differs from the production pack's in something other than policy.version")
 
-    def test_the_document_has_the_same_eight_rules_as_3_1(self) -> None:
+    def test_the_document_has_the_same_rules_as_3_1(self) -> None:
         live, doc = load(PACK)["policy"]["rules"], load(DOC)["policy"]["rules"]
-        self.assertEqual(len(doc), 8)
+        self.assertEqual(len(doc), len(live), "the document carries every rule of the production policy, the three GW1 permit rules included")
         self.assertEqual([r["rule_id"] for r in doc], [r["rule_id"] for r in live])
         self.assertEqual(doc, live)
 

@@ -80,7 +80,7 @@ func (p *Pack) document() (contracts.PackV1, error) {
 	if !p.usable() || len(p.raw) == 0 {
 		return contracts.PackV1{}, ErrConfig
 	}
-	doc, err := packdoc.Decode(p.raw)
+	doc, _, err := packdoc.DecodeGoverned(p.raw)
 	if err != nil {
 		return contracts.PackV1{}, packErr("the pack does not decode: %v", err)
 	}

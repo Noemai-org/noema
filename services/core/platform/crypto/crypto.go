@@ -155,15 +155,15 @@ func HashOf(v any) (string, error) {
 
 // IdempotencyKeyFields are the seven inputs of PERD section 27.2. The attempt number is not one of them.
 type IdempotencyKeyFields struct {
-	TenantID, PrincipalID, TransactionID, LogicalAction, ReasonCode, PolicyScope string
-	LogicalResolutionEpoch                                                       string
+	TenantID, PrincipalID, SubjectRef, LogicalAction, ReasonCode, PolicyScope string
+	LogicalResolutionEpoch                                                    string
 }
 
 // IdempotencyKey is idk_v1_ plus the hex SHA-256 of the seven length-prefixed fields (4-byte big-endian
 // length, then the UTF-8 bytes), in the order of PERD section 27.2.
 func IdempotencyKey(f IdempotencyKeyFields) string {
 	var buf bytes.Buffer
-	for _, p := range []string{f.TenantID, f.PrincipalID, f.TransactionID, f.LogicalAction, f.ReasonCode, f.PolicyScope, f.LogicalResolutionEpoch} {
+	for _, p := range []string{f.TenantID, f.PrincipalID, f.SubjectRef, f.LogicalAction, f.ReasonCode, f.PolicyScope, f.LogicalResolutionEpoch} {
 		var n [4]byte
 		binary.BigEndian.PutUint32(n[:], uint32(len(p)))
 		buf.Write(n[:])
