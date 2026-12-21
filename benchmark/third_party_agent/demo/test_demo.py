@@ -249,9 +249,9 @@ class TheTokenStaysWithTheFacade(unittest.TestCase):
         with agent_files() as (path, _, _b):
             agent = driver.load_agent(path)
             f = Recorder()
-            with mock.patch.object(driver.mcp, "tool_answer", elsewhere), self.assertRaises(driver.DemoError):
+            with mock.patch.object(mcp, "tool_answer", elsewhere), self.assertRaises(driver.DemoError):
                 driver.read_status(agent, f, ["prp_SYN1"], now=lambda: NOW)
-            with mock.patch.object(driver.mcp, "handshake", lambda inner, url, *a: elsewhere(inner, url)), self.assertRaises(driver.DemoError):
+            with mock.patch.object(mcp, "handshake", lambda inner, url, *a: elsewhere(inner, url)), self.assertRaises(driver.DemoError):
                 driver.probe(agent, f)
         self.assertEqual(f.sent, [])
 
@@ -267,7 +267,7 @@ class TheTokenStaysWithTheFacade(unittest.TestCase):
 
     def test_a_refused_destination_exits_2_from_the_command_line(self) -> None:
         with agent_files() as (path, _, _b):
-            with mock.patch.object(driver.mcp, "handshake", lambda inner, url, *a: inner.send("POST", "http://other.invalid/", [], b"{}")):
+            with mock.patch.object(mcp, "handshake", lambda inner, url, *a: inner.send("POST", "http://other.invalid/", [], b"{}")):
                 rc, text = run_cli("probe", "--settings", str(path))
         self.assertEqual(rc, 2)
         self.assertIn("facade_url", text)
