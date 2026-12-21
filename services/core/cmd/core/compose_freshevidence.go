@@ -53,7 +53,9 @@ func classOf(err error) string {
 	}{
 		{intakesources.ErrNoSource, "FACT_NO_SOURCE"}, {intakesources.ErrListItem, "FACT_LIST_ITEM"}, {intakesources.ErrIntent, "FACT_INTENT"},
 		{intakesources.ErrNoSnapshot, "FACT_NO_SNAPSHOT"}, {intakesources.ErrList, "FACT_LIST"}, {intakesources.ErrListPayload, "FACT_LIST_PAYLOAD"},
-		{intakesources.ErrBadAnswer, "FACT_BAD_ANSWER"}, {intakesources.ErrStore, "FACT_STORE"}, {runnableport.ErrNotEvaluable, "NOT_EVALUABLE"},
+		{intakesources.ErrBadAnswer, "FACT_BAD_ANSWER"}, {intakesources.ErrStore, "FACT_STORE"}, {runnableport.ErrFactNotInSnapshot, "NOT_EVALUABLE_FACT_NOT_IN_SNAPSHOT"}, {runnableport.ErrPredicateRefused, "NOT_EVALUABLE_PREDICATE_REFUSED"},
+		{runnableport.ErrPredicateNotBoolean, "NOT_EVALUABLE_PREDICATE_NOT_BOOLEAN"}, {runnableport.ErrPredicateUnknown, "NOT_EVALUABLE_PREDICATE_UNKNOWN"}, {runnableport.ErrStepOther, "NOT_EVALUABLE_OTHER"},
+		{runnableport.ErrNotEvaluable, "NOT_EVALUABLE"},
 		{runnableport.ErrNoGraph, "NO_GRAPH"}, {context.DeadlineExceeded, "DEADLINE"},
 	} {
 		if errors.Is(err, k.target) {

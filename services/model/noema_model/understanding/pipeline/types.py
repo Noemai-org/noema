@@ -69,8 +69,9 @@ class PipelineConfig:
     """Everything the pipeline needs from the pack. All of it is data the caller loads; none is written in code."""
 
     catalogue: NodeCatalogue
-    ranking: RankingConfig
-    matcher: PartyMatcher
+    ranking: RankingConfig | None
+    """None when no node of the pack searches for candidates (A1393): nothing is ranked."""
+    matcher: PartyMatcher | None
     proposable_flags: tuple[FlagSpec, ...]
     locales: tuple[LocaleOption, ...]
     material_flags: frozenset[str]

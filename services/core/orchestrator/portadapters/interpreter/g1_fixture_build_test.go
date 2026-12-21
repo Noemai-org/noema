@@ -37,6 +37,8 @@ const (
 var (
 	g1InputsPath  = flag.String("g1-inputs", "", "TestWriteG1Fixture: the G1 inputs file to read")
 	g1FixturePath = flag.String("g1-fixture", "", "TestWriteG1Fixture: the fixture file to write")
+	g1PackPath    = flag.String("g1-pack", "", "TestWriteG1Fixture: the pack file the fixture is built with, with -g1-pack-ref (default: the first pack's)")
+	g1PackRef     = flag.String("g1-pack-ref", "", "TestWriteG1Fixture: the pack reference the fixture carries, with -g1-pack")
 
 	errCaptured = errors.New("g1 fixture: the request was captured")
 
@@ -184,11 +186,17 @@ func readG1Inputs(raw []byte) (string, []g1Input, error) {
 // (the case's text), at the compile acceptance goldens' fixed instant, by an Interpreter that keeps the request it is given and stops. The fixture carries BO's digest verbatim.
 func buildG1Fixture(t *testing.T, raw []byte) ([]byte, error) {
 	t.Helper()
+	return buildG1FixtureFor(t, raw, pack(t), packRef)
+}
+
+// buildG1FixtureFor is buildG1Fixture for the pack file and reference given (A1362): the required slots are that pack's own, and the fixture carries its reference.
+func buildG1FixtureFor(t *testing.T, raw, packRaw []byte, ref string) ([]byte, error) {
+	t.Helper()
 	digest, inputs, err := readG1Inputs(raw)
 	if err != nil {
 		return nil, err
 	}
-	required, err := interpreterport.RequiredFromPack(pack(t))
+	required, err := interpreterport.RequiredFromPack(packRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +214,7 @@ func buildG1Fixture(t *testing.T, raw []byte) ([]byte, error) {
 		port, err := interpreterport.New(interpreterport.Config{Sessions: sess, Interpreter: fnInterpreter(func(_ context.Context, i interpreter.Input) (interpreter.Result, error) {
 			captured = append([]byte(nil), i.Request.CanonicalInput...)
 			return interpreter.Result{}, errCaptured
-		}), Clock: clock.NewManual(instant), PackRef: packRef, Required: required, Admissions: adm})
+		}), Clock: clock.NewManual(instant), PackRef: ref, Required: required, Admissions: adm})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -221,7 +229,7 @@ func buildG1Fixture(t *testing.T, raw []byte) ([]byte, error) {
 		}
 		cases = append(cases, map[string]any{"case_id": in.CaseID, "canonical_input": ci})
 	}
-	return encodeSorted(map[string]any{"label": g1FixtureLabel, "inputs_sha256": digest, "pack_ref": packRef, "cases": cases})
+	return encodeSorted(map[string]any{"label": g1FixtureLabel, "inputs_sha256": digest, "pack_ref": ref, "cases": cases})
 }
 
 // TestWriteG1Fixture is the generator: `go test ./orchestrator/portadapters/interpreter/ -run TestWriteG1Fixture -g1-inputs <file> -g1-fixture <file>` reads the inputs file, builds the fixture and writes it. Without
@@ -234,7 +242,17 @@ func TestWriteG1Fixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if (*g1PackPath == "") != (*g1PackRef == "") {
+		t.Fatal("-g1-pack and -g1-pack-ref are given together or not at all")
+	}
 	out, err := buildG1Fixture(t, raw)
+	if *g1PackPath != "" {
+		packRaw, readErr := os.ReadFile(*g1PackPath)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		out, err = buildG1FixtureFor(t, raw, packRaw, *g1PackRef)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
