@@ -825,7 +825,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        keeper: ["on", "off"]
+        keeper: ["on"]  # the keeper-off control ran in probes 93 and 94 (it died at twenty minutes and lived at six)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -857,7 +857,7 @@ jobs:
         if: always()
         run: |
           set +e
-          for f in $(sudo find / -xdev -maxdepth 7 -type f \( -name 'Runner_*.log' -o -name 'Worker_*.log' \) -path '*/_diag/*' 2>/dev/null); do
+          for f in $(sudo find / -xdev -maxdepth 7 -type f -name 'Runner_*.log' -path '*/_diag/*' 2>/dev/null); do
             echo "== $(basename "$f" | cut -d_ -f1)"
             echo "renewals: $(sudo grep -c 'Successfully renew job' "$f")"
             echo "renewal failures: $(sudo grep -c 'Catch exception during renew' "$f")"
@@ -867,6 +867,8 @@ jobs:
             echo "connection refreshes: $(sudo grep -c 'Refreshing broker connection\|re-create VssConnection\|RefreshBrokerConnection' "$f")"
             echo "certificate errors: $(sudo grep -ci 'certificate\|RemoteCertificate\|NotTimeValid\|SSL' "$f")"
             echo "exception names:"; sudo grep -oE '[A-Z][A-Za-z.]*(Exception|Error)' "$f" | sort | uniq -c | sort -rn | head -n 12
+            # The listener's error and warning lines, by component and first words only: digits, hex runs and anything from a URL on are cut.
+            echo "error and warning lines:"; sudo grep -E '\[(ERR|WARN) ' "$f" | sed -E 's/^\[[^]]* (ERR|WARN) /\1 /; s#https?://.*#<url>#; s/[0-9a-fA-F-]{8,}/<id>/g; s/[0-9]+/N/g' | cut -c1-140 | sort | uniq -c | sort -rn | head -n 25
           done
           echo "== clock log"; cat benchmark/out/joblog/clock.log 2>/dev/null | grep -v '^lease keeper: the stack paused' | head -n 40
           echo "pauses: $(grep -c 'lease keeper: the stack paused' benchmark/out/joblog/clock.log 2>/dev/null)"
