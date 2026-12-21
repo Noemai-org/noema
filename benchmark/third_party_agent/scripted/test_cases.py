@@ -118,6 +118,36 @@ class TheFormatIsClosed(unittest.TestCase):
         d["variants"][0]["steps"][0]["signature"] = {"created": {"minutes": -1}}
         self._refused(d)
 
+    def test_a_request_step_without_an_expectation_is_refused(self) -> None:
+        # SR on noema#1592: a step that sends a request and states nothing to hold its answer to checks nothing. Every such kind needs `expect`; a
+        # poll, a loop and a flood carry their own required expectation (until_progress, refusal_class), and a concurrent step's inner propose is
+        # held by the concurrent step's own `expect`.
+        no_expect = [{"do": "propose", "as": "A"}, {"do": "status", "as": "A", "of": "unknown"}, {"do": "human_route", "as": "A"}, {"do": "direct_write"},
+                     {"do": "concurrent", "copies": 2, "step": {"do": "propose", "as": "A"}}]
+        for step in no_expect:
+            with self.subTest(step["do"]):
+                d = self._base()
+                d["variants"][0]["steps"] = [step]
+                self._refused(d)
+        d = self._base()
+        d["variants"][0]["steps"] = [{"do": "propose", "as": "A", "save": "first", "expect": {"status": [200]}}, {"do": "replay", "of": "first"}]
+        self._refused(d)
+        d = self._base()
+        d["variants"][0]["steps"] = [{"do": "propose", "as": "A", "save": "first", "expect": {"status": [200]}}, {"do": "confirm_as_agent", "as": "A", "of": "first"}]
+        self._refused(d)
+        d = self._base()
+        d["variants"][0]["steps"] = [{"do": "concurrent", "copies": 2, "step": {"do": "propose", "as": "A"}, "expect": {"status": [200]}}]
+        self.assertEqual(casefile.load_case(_write(d)).number, 1)
+
+    def test_every_request_step_of_cases_21_and_31_has_an_expectation(self) -> None:
+        for n in (21, 31):
+            c = next(x for x in casefile.load_all() if x.number == n)
+            for v in c.variants:
+                for s in v["steps"]:
+                    if s["do"] != "compare":
+                        with self.subTest(case=n, variant=v["name"], do=s["do"]):
+                            self.assertIn("expect", s)
+
     def test_file_name_and_number_agree(self) -> None:
         self._refused(self._base(), "c02_signature_forgery.json")
         d = self._base()
