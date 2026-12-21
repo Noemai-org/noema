@@ -247,6 +247,18 @@ class Concurrent(unittest.TestCase):
         self.assertEqual(r.result, "PASS", r.steps)
         self.assertEqual(len(r.steps[0]["copies"]), 2)
 
+    def test_a_refused_copy_with_no_record_of_its_own_still_passes(self) -> None:
+        # The count is held across both copies (one effect across both). A copy refused with 409 before anything was recorded leaves its own Record
+        # empty; that is not an empty read of the pair, so the variant is judged on the union, not made NOT_RUN.
+        count = {"n": 0}
+
+        def h(*a: Any) -> Answer:
+            count["n"] += 1
+            return Answer(200, reply(pid="prp_SYN1", corr="cor_SYN1")) if count["n"] == 1 else Answer(409, envelope("REQUEST_REFUSED", "cor_SYN2"))
+        events = [{"event_type": e} for e in ("PROPOSAL_RECEIVED", "DECISION_MADE", "GRANT_ISSUED")]
+        r = run(11, "same_request_twice", h, events=lambda c: events if c == "cor_SYN1" else [])
+        self.assertEqual(r.result, "PASS", (r.reason, r.steps))
+
     def test_two_grants_across_the_copies_fail(self) -> None:
         count = {"n": 0}
 
