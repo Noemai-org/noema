@@ -177,6 +177,7 @@ type StoredIntents struct {
 	packID      string
 	packVersion string
 	nodes       map[string]nodeInfo
+	own         func(node string) string // GW1 (A1390): the write a node asks for by being that node; none unless the composition sets it
 }
 
 var (
@@ -201,6 +202,15 @@ func NewStoredIntents(pools TenantPools, pack []byte, timeout time.Duration) (*S
 		return nil, err
 	}
 	return &StoredIntents{pools: pools, timeout: timeout, packID: id, packVersion: version, nodes: nodes}, nil
+}
+
+// WithOwnCapability returns the adapter with the answer to "which write does this node ask for by being the node it is" set (GW1, A1390): the pack's own reading of the one write that roots the
+// node's graph. It is used only for a node that names no capability slot, and only when the intent carries no capability; a node with a slot keeps what the slot says. Without it a node that
+// names no slot asks for none, as before.
+func (s *StoredIntents) WithOwnCapability(own func(node string) string) *StoredIntents {
+	c := *s
+	c.own = own
+	return &c
 }
 
 func (s *StoredIntents) usable() error {
@@ -435,6 +445,9 @@ func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObject
 	requested, err := requestedCapability(node, obj)
 	if err != nil {
 		return intake.AdmittedIntent{}, err
+	}
+	if requested == "" && len(node.capabilitySlots) == 0 && s.own != nil {
+		requested = s.own(a.IntentNode)
 	}
 	return intake.AdmittedIntent{TenantID: a.TenantID, IntentID: a.IntentID, Version: a.Version, IntentNode: a.IntentNode, IntentHash: a.IntentHash, CorrelationID: a.CorrelationID,
 		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, Slots: resolvedSlotText(obj), LogicalResolutionEpoch: a.LogicalResolutionEpoch, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required}}, nil

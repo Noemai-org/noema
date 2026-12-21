@@ -61,3 +61,27 @@ func TestAnEntityTheSourceCannotReadRefusesTheQuestion(t *testing.T) {
 		t.Error("an unreadable entity gave facts")
 	}
 }
+
+// A first evaluation has no case yet: the case id is a variable the caller learns (the continuation's own fact), so with none on the question it is null, as the evidence packet is, and
+// is never asked of the policy's source (GW1: a first evaluation of an escalation read "FACT_NO_SOURCE" and no decision was recorded; REQ-AG-001; INV-03). SYNTHETIC.
+func TestAFirstEvaluationWithNoCaseGivesANullCaseIdAndAsksNoSourceForIt(t *testing.T) {
+	src := &srcFake{set: FactSet{Entities: map[string][]predicate.Row{"case": {}}}}
+	r, err := NewGraphFacts(rfPack(t), func(context.Context, string, string) ([]string, error) {
+		return []string{"exists(case where case.id == case_id)", "case_id != null"}, nil
+	}, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, env, err := r.Read(context.Background(), intake.RunnableQuery{TenantID: "ten_aa", IntentNode: "n"})
+	if err != nil {
+		t.Fatalf("a first evaluation with no case was refused: %v", err)
+	}
+	if v, ok := env.Variables["case_id"]; !ok || !v.IsNull() {
+		t.Errorf("case_id %+v, present %v; want null", v, ok)
+	}
+	for _, v := range src.need.Variables {
+		if v == "case_id" {
+			t.Errorf("the source was asked for case_id: %+v", src.need)
+		}
+	}
+}

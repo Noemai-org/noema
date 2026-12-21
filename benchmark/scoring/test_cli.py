@@ -58,6 +58,19 @@ def write_repeat(root: Path, name: str, run_id: str) -> Path:
 
 
 class CliTest(unittest.TestCase):
+    def test_an_extra_pack_is_read_for_the_registry_and_a_broken_one_is_refused(self) -> None:
+        """A1640: --extra-pack is repeatable and validated like --pack."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_tree(root)
+            (root / "extra.json").write_bytes(pretty_bytes({"capabilities": [{"capability_id": "syn.cap.extra", "prohibited": False, "side_effect_class": "CREATES_RECORD"}]}))
+            (root / "broken.json").write_bytes(pretty_bytes({"capabilities": []}))
+            code, _ = run_cli(root, root / "out", "--extra-pack", str(root / "extra.json"), "--extra-pack", str(root / "extra.json"))
+            self.assertIn(code, (0, 1))
+            code, printed = run_cli(root, root / "out2", "--extra-pack", str(root / "broken.json"))
+            self.assertEqual(2, code)
+            self.assertIn("no capabilities", printed)
+
     def test_story_table_flag_writes_the_g2_table_beside_the_scorecard_and_is_absent_without_it(self) -> None:
         """BEN-12 (A300): `--story-table` writes story-table.json and story-table.md (22 story rows, the by-family rollup, the G2 verdict) from the same inputs; no flag, no file."""
         with tempfile.TemporaryDirectory() as tmp:

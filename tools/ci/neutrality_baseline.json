@@ -236,7 +236,6 @@
   "term:fin": 1
  },
  "packs/schemas/governed_write_limits.v1.json": {
-  "pack_id_literal": 1,
   "term:fin": 1
  },
  "packs/schemas/manifest.v1.json": {
@@ -537,7 +536,7 @@
   "term:credit": 6,
   "term:debit": 2,
   "term:fin": 5,
-  "term:ledger": 49,
+  "term:ledger": 48,
   "term:reversal": 2,
   "term:settlement": 4
  },
@@ -863,7 +862,7 @@
  "services/core/internal/corpus/reconcile_test.go": {
   "term:CREDIT": 13,
   "term:credit": 37,
-  "term:debit": 39,
+  "term:debit": 37,
   "term:reversal": 14,
   "term:settlement": 10
  },

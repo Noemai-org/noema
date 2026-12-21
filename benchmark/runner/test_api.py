@@ -30,6 +30,14 @@ class Api(unittest.TestCase):
             PublicApi(fake.url).start(USER_TOKEN, "req_0001", "hi")
             self.assertNotIn("locale_hint", fake.requests[0][3] or {})
 
+    def test_the_pack_the_case_names_is_declared_on_the_start(self) -> None:
+        # GW1, run gw1-run-2 (50282953302): a tenant bound to two packs picks the pack by the start's `pack_ref` (A1361); the runner sent none, so the acct cases were read by the fin pack (out of scope).
+        with FakeNoema() as fake:
+            PublicApi(fake.url).start(USER_TOKEN, "req_0001", "hi", pack_ref="acct@1.0.0")
+            self.assertEqual((fake.requests[0][3] or {})["pack_ref"], "acct@1.0.0")
+            PublicApi(fake.url).start(USER_TOKEN, "req_0002", "hi")
+            self.assertNotIn("pack_ref", fake.requests[1][3] or {})
+
     def test_a_follow_up_and_a_confirmation(self) -> None:
         with FakeNoema() as fake:
             api = PublicApi(fake.url)
@@ -37,7 +45,7 @@ class Api(unittest.TestCase):
             self.assertEqual(api.confirm(USER_TOKEN, "cnf_0001", "req_0003", "ACCEPT"), "working")
             self.assertEqual(fake.requests[0][3], {"request_id": "req_0002", "text": "The one ending 1234"})
             self.assertEqual(fake.requests[1][1:2], ("/v1/confirmations/cnf_0001",))
-            self.assertEqual(fake.requests[1][3], {"request_id": "req_0003", "response": "ACCEPT"})
+            self.assertEqual(fake.requests[1][3], {"request_id": "cnf_0001", "response": "ACCEPT"})  # A1573: confirmation-answer.v1 names the confirmation request it answers, the path's own id (the core refuses any other as a wrong request)
 
     def test_wait_settled_polls_until_the_state_leaves_the_in_flight_set(self) -> None:
         with FakeNoema(Script(states=["understanding", "working", "needs_input"])) as fake:
@@ -98,6 +106,44 @@ class Api(unittest.TestCase):
             events = PublicApi(fake.url).events(USER_TOKEN, "conv_0001", timeout_s=2)
             self.assertEqual([name for name, _ in events], ["progress", "confirmation"])
             self.assertEqual(PublicApi.confirmation_id(events), "cnf_0009")
+
+    def test_a_stream_that_never_ends_is_cut_at_the_wall_clock_bound_and_what_it_gave_is_returned(self) -> None:
+        # The socket timeout bounds one silence only: a stream that keeps sending a keepalive must still end at `timeout_s` (GW1, run gw1-run-53: a wait with no end took the suite).
+        import http.server
+        import threading
+        import time
+
+        class Endless(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802 - the server's name
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(b'event: progress\ndata: {"state": "EVALUATING"}\n\n')
+                self.wfile.flush()
+                try:
+                    for _ in range(600):
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                        time.sleep(0.05)
+                except OSError:
+                    pass
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Endless)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            began = time.monotonic()
+            events = PublicApi(f"http://127.0.0.1:{server.server_address[1]}").events(USER_TOKEN, "conv_0001", timeout_s=0.5)
+            self.assertLess(time.monotonic() - began, 5)
+            self.assertEqual([name for name, _ in events], ["progress"])
+        finally:
+            server.shutdown()
+
+    def test_the_confirmation_request_is_read_from_the_card_the_contract_nests_it_in(self) -> None:
+        """A1573: sse-event.v1 puts the ID in the event's card (overlay-card.v1 ConfirmationCard), not at the top level."""
+        self.assertEqual(PublicApi.confirmation_id([("confirmation", {"event": "confirmation", "card": {"confirmation_request_id": "cnf_0010"}})]), "cnf_0010")
 
     def test_no_confirmation_event_gives_none(self) -> None:
         self.assertIsNone(PublicApi.confirmation_id([("progress", {})]))

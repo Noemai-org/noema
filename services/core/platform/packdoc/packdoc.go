@@ -73,6 +73,35 @@ func Decode(raw []byte) (contracts.PackV1, error) {
 
 type object = map[string]json.RawMessage
 
+// DecodeGoverned is Decode for a caller that has opted in to governed writes (GW1, A1320; REQ-CAP-006, REQ-TRU-014; INV-31, INV-32, INV-34). It gives the same view with each `governed_write` member
+// taken out of its capability, and the ids of the capabilities that declared one. The ids are the whole of what the view says about a governed write: whoever uses the view must treat a capability
+// of that list as a governed write (an effect slot, finality, a connector tier) and never as a plain one, so the declaration is read again from the pack's own bytes (trustpack.DescriptorsV3).
+// Decode keeps refusing such a pack, so a caller that has not opted in fails closed.
+func DecodeGoverned(raw []byte) (contracts.PackV1, []string, error) {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if err := strict(raw, &head); err != nil {
+		return contracts.PackV1{}, nil, err
+	}
+	if major, _, _ := strings.Cut(head.SchemaVersion, "."); major != "3" {
+		doc, err := Decode(raw)
+		return doc, nil, err
+	}
+	var pack contracts.PackV3
+	if err := strict(raw, &pack); err != nil {
+		return contracts.PackV1{}, nil, err
+	}
+	var ids []string
+	for _, c := range pack.Capabilities {
+		if c.GovernedWrite != nil {
+			ids = append(ids, string(c.CapabilityId))
+		}
+	}
+	doc, err := decodeV3Governed(raw)
+	return doc, ids, err
+}
+
 // AdapterBindings returns the adapter binding of each capability of a pack of major version 3 that declares one, by capability id (A1230, A869). A pack of another version has none. The pack is
 // held to the contract first, so a binding the contract does not allow is a refusal, never a binding.
 func AdapterBindings(raw []byte) (map[string]contracts.CapabilityDescriptorV3AdapterBinding, error) {
@@ -98,7 +127,11 @@ func AdapterBindings(raw []byte) (map[string]contracts.CapabilityDescriptorV3Ada
 	return out, nil
 }
 
-func decodeV3(raw []byte) (contracts.PackV1, error) {
+func decodeV3(raw []byte) (contracts.PackV1, error) { return decodeV3With(raw, false) }
+
+func decodeV3Governed(raw []byte) (contracts.PackV1, error) { return decodeV3With(raw, true) }
+
+func decodeV3With(raw []byte, governed bool) (contracts.PackV1, error) {
 	var checked contracts.PackV3
 	if err := strict(raw, &checked); err != nil {
 		return contracts.PackV1{}, err
@@ -107,8 +140,8 @@ func decodeV3(raw []byte) (contracts.PackV1, error) {
 	if err := strict(raw, &top); err != nil {
 		return contracts.PackV1{}, err
 	}
-	// `archetype_bindings` and an outcome binding's `subject_variable` (A1087) are read from the pack's own bytes by whoever uses them; the view has neither.
-	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats", "archetype_bindings"} {
+	// `archetype_bindings`, `resource_kinds` (read by cmd/core's candidate nodes) and an outcome binding's `subject_variable` (A1087) are read from the pack's own bytes by whoever uses them; the view has neither.
+	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats", "archetype_bindings", "resource_kinds"} {
 		delete(top, name)
 	}
 	if _, ok := top["outcome_bindings"]; ok {
@@ -117,7 +150,11 @@ func decodeV3(raw []byte) (contracts.PackV1, error) {
 		}
 	}
 	top["schema_version"] = json.RawMessage(`"1.0"`)
-	if err := each(top, "capabilities", viewCapability); err != nil {
+	view := viewCapability
+	if governed {
+		view = viewCapabilityGoverned
+	}
+	if err := each(top, "capabilities", view); err != nil {
 		return contracts.PackV1{}, err
 	}
 	if err := each(top, "intent_nodes", viewNode); err != nil {
@@ -162,6 +199,18 @@ func viewCapability(c object) error {
 	if _, governed := c["governed_write"]; governed {
 		return governedRefusal{}
 	}
+	return viewCapabilityMembers(c, false)
+}
+
+// viewCapabilityGoverned is viewCapability for a caller that opted in (DecodeGoverned): the governed_write member is left out of the view, and the caller has the capability's id.
+// A governed capability's revalidation read of another comparison than equality with the grant is carried by name, so the view revalidates it as an equality: a stricter test that can only refuse
+// more (AGENT-20), and the comparison itself stays in the declaration the governed path reads (trustpack.DescriptorsV3).
+func viewCapabilityGoverned(c object) error {
+	delete(c, "governed_write")
+	return viewCapabilityMembers(c, true)
+}
+
+func viewCapabilityMembers(c object, anyComparison bool) error {
 	// A1230, A869: a capability's `adapter_binding` was already held to capability-descriptor.v3 by the pack.v3 check in decodeV3. The view (capability-descriptor.v2) has no such member;
 	// the binding is read from the pack's own bytes by AdapterBindings, the way `archetype_bindings` is.
 	delete(c, "adapter_binding")
@@ -178,7 +227,7 @@ func viewCapability(c object) error {
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if e.Comparison != equalsGrant {
+		if e.Comparison != equalsGrant && !anyComparison {
 			return refusal{"a revalidation read compares in a way this view cannot carry"}
 		}
 		names = append(names, e.Name)
@@ -192,6 +241,9 @@ func viewCapability(c object) error {
 }
 
 func viewNode(n object) error {
+	if err := viewSlots(n); err != nil {
+		return err
+	}
 	d, ok := n["disambiguation"]
 	if !ok {
 		return nil
@@ -215,5 +267,32 @@ func viewNode(n object) error {
 		return refusal{err.Error()}
 	}
 	n["disambiguation"] = out
+	return nil
+}
+
+// heldResolution is the slot resolution that reads what the principal holds (A1396). The pack.v1 view knows only candidate search, so the view carries no resolution for such a slot;
+// whoever resolves it reads the word from the pack's own bytes.
+const heldResolution = "principal_held"
+
+func viewSlots(n object) error {
+	raw, ok := n["slots"]
+	if !ok {
+		return nil
+	}
+	var slots []object
+	if err := json.Unmarshal(raw, &slots); err != nil {
+		return refusal{"a node's slots are not a list of objects"}
+	}
+	for _, s := range slots {
+		var res string
+		if r, ok := s["resolution"]; ok && json.Unmarshal(r, &res) == nil && res == heldResolution {
+			delete(s, "resolution")
+		}
+	}
+	out, err := json.Marshal(slots)
+	if err != nil {
+		return refusal{err.Error()}
+	}
+	n["slots"] = out
 	return nil
 }
