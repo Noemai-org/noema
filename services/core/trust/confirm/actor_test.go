@@ -40,7 +40,13 @@ func TestASelfRequirementIsRefusedForAnAgentAtCreation(t *testing.T) {
 		{"SELF", "SERVICE", nil},
 		{"SELF", "", nil},
 		{"MAKER_CHECKER", "AGENT", nil},
-		{"ROLE:approver", "AGENT", nil},
+		// A1678 (A1496): an agent's request never reaches a role confirmation; only MAKER_CHECKER (the approver channel) remains for it.
+		{"ROLE:approver", "AGENT", confirm.ErrRoleIneligibleForAgent},
+		{"ROLE:customer", "AGENT", confirm.ErrRoleIneligibleForAgent},
+		{"ROLE:approver", "HUMAN", nil},
+		{"ROLE:customer", "HUMAN", nil},
+		{"ROLE:approver", "SERVICE", nil},
+		{"ROLE:customer", "", nil},
 		{"SELF", "agent", confirm.ErrActorKind},
 		{"MAKER_CHECKER", "ROBOT", confirm.ErrActorKind},
 	} {
@@ -145,5 +151,57 @@ func TestAStepUpRequirementFailsClosed(t *testing.T) {
 		if tc.ok != (err == nil) || (!tc.ok && !errors.Is(err, confirm.ErrAssuranceNotMet)) {
 			t.Errorf("required %q earned %q: %v", tc.required, tc.earned, err)
 		}
+	}
+}
+
+// A1678 (A1496; SR B1): an agent's request never reaches a role confirmation. ROLE:customer and ROLE:approver are APPROVER_NOT_ELIGIBLE for an AGENT request whoever answers,
+// the represented person or another holder of the role, and whatever the reply; a human's role request resolves as before; Resolve's order (request, expiry) is kept.
+func TestAnAgentsRequestNeverReachesARoleConfirmation(t *testing.T) {
+	for _, requirement := range []string{"ROLE:customer", "ROLE:approver"} {
+		role := requirement[len("ROLE:"):]
+		req := request(requirement)
+		for _, approver := range []string{"prn_req", "prn_other"} {
+			for _, resp := range []confirm.Response{confirm.Accept, confirm.Decline} {
+				got, err := confirm.ResolveFor(req, "AGENT", event(approver, []string{role}, resp, 10), base)
+				if err != nil || got != confirm.NotEligible || got.MayLeadToGrant() {
+					t.Fatalf("%s answered by %s (%s) for an agent: %s %v", requirement, approver, resp, got, err)
+				}
+			}
+			if got, err := confirm.ResolveFor(req, "HUMAN", event(approver, []string{role}, confirm.Accept, 10), base); err != nil || got != confirm.Proceed {
+				t.Fatalf("%s answered by %s for a human: %s %v", requirement, approver, got, err)
+			}
+			if got, err := confirm.ResolveFor(req, "", event(approver, []string{role}, confirm.Accept, 10), base); err != nil || got != confirm.Proceed {
+				t.Fatalf("%s answered by %s with no kind: %s %v", requirement, approver, got, err)
+			}
+		}
+		wrong := event("prn_other", []string{role}, confirm.Accept, 10)
+		wrong.RequestID = "cfr_2"
+		if got, _ := confirm.ResolveFor(req, "AGENT", wrong, base); got != confirm.WrongRequest {
+			t.Fatalf("%s, a wrong request: %s", requirement, got)
+		}
+		if got, _ := confirm.ResolveFor(req, "AGENT", event("prn_other", []string{role}, confirm.Accept, 1001), base); got != confirm.Expired {
+			t.Fatalf("%s, an expired request: %s", requirement, got)
+		}
+	}
+}
+
+// A1678 (A1496): approval evidence never answers a role requirement on an agent's request, not even a checker's valid step-up token; a human's is judged as before.
+func TestEvidenceNeverAnswersARoleRequirementOnAnAgentsRequest(t *testing.T) {
+	for _, requirement := range []string{"ROLE:customer", "ROLE:approver"} {
+		req := makerRequest()
+		req.Requirement = requirement
+		if got, err := confirm.CheckEvidenceFor(policy, req, "AGENT", t0, forApprover(), good(t), t0.Add(2*time.Minute)); !errors.Is(err, confirm.ErrRoleIneligibleForAgent) || got != "" {
+			t.Fatalf("%s for an agent: %q %v", requirement, got, err)
+		}
+		if got, err := confirm.CheckEvidenceFor(policy, req, "HUMAN", t0, forApprover(), good(t), t0.Add(2*time.Minute)); err != nil || got != confirm.AssuranceStepUp {
+			t.Fatalf("%s for a human: %q %v", requirement, got, err)
+		}
+	}
+	bad := policy
+	bad.MaxAge = 0
+	req := makerRequest()
+	req.Requirement = "ROLE:approver"
+	if _, err := confirm.CheckEvidenceFor(bad, req, "AGENT", t0, forApprover(), good(t), t0.Add(2*time.Minute)); !errors.Is(err, confirm.ErrEvidencePolicy) {
+		t.Fatalf("the policy is still checked first: %v", err)
 	}
 }

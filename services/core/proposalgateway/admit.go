@@ -77,7 +77,7 @@ func (m Admission) Admit(ctx context.Context, p contracts.ActionProposalV1, s un
 		if built.Reason == proposal.ReasonSession {
 			return "", err // an incomplete session or reference is the caller's bug, not the agent's proposal: not a rejection to record
 		}
-		return "", refusedAfter(ctx, rejections, subject, []understanding.Reason{understanding.Reason(built.Reason)}, "INTENT_INVALID")
+		return "", refusedAfter(ctx, rejections, subject, []understanding.Reason{understanding.Reason(built.Reason)}, refusedRequest("INTENT_INVALID"))
 	}
 	if err != nil {
 		return "", err
@@ -88,11 +88,11 @@ func (m Admission) Admit(ctx context.Context, p contracts.ActionProposalV1, s un
 		if slices.Contains(rejected.Reasons, understanding.ReasonIdentityNotInOrder) {
 			return "", err // as the Mode 1 Interpreter: the session the caller passed is incomplete, not a rejection to record
 		}
-		code := "INTENT_INVALID"
-		if len(rejected.Reasons) == 1 && rejected.Reasons[0] == understanding.ReasonModeNotEnabled {
-			code = "MODE_NOT_ENABLED"
+		codes := make([]string, len(rejected.Reasons))
+		for i, r := range rejected.Reasons {
+			codes[i] = string(r)
 		}
-		return "", refusedAfter(ctx, rejections, subject, rejected.Reasons, code)
+		return "", refusedAfter(ctx, rejections, subject, rejected.Reasons, gateRefusal(codes))
 	}
 	if err != nil {
 		return "", err
@@ -117,15 +117,28 @@ func (m Admission) Admit(ctx context.Context, p contracts.ActionProposalV1, s un
 }
 
 // refusedAfter records the rejection, then refuses with code. A Record that cannot take it makes the answer UNDETERMINED (EC-E16).
-func refusedAfter(ctx context.Context, r Rejections, s interpreter.Subject, reasons []understanding.Reason, code string) error {
+func refusedAfter(ctx context.Context, r Rejections, s interpreter.Subject, reasons []understanding.Reason, refusal *Refusal) error {
 	if err := r.Rejected(ctx, s, reasons); err != nil {
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
-	return refusedRequest(code)
+	return refusal
 }
 
 // actorOf is the actor of the proposal's intent and of its gate refusal, both written as Mode 1 writes them: the principal's kind in its stored (v1..v4) name, A1072
 // (chain.StoredKind, as cmd/core's gateway identity does). INTENT_REJECTED_AT_GATE is a record-event.v3 type, and the chain refuses a v6 kind name in a v3 event.
 func actorOf(s understanding.AgentSession) string {
 	return fmt.Sprintf("%s:%s", chain.StoredKind(s.PrincipalType), s.PrincipalID)
+}
+
+// Reject records the gate's refusal of a body outside the contract whose signature verified (A1518, A1679): INTENT_REJECTED_AT_GATE with the reasons, on the
+// request's correlation, in the session's tenant.
+func (m Admission) Reject(ctx context.Context, s understanding.AgentSession, correlationID string, reasons []understanding.Reason) error {
+	if m.Stores == nil {
+		return errors.New("proposalgateway: the admission is not wired")
+	}
+	_, rejections, err := m.Stores.For(s.TenantID)
+	if err != nil {
+		return err
+	}
+	return rejections.Rejected(ctx, interpreter.Subject{TenantID: s.TenantID, Actor: actorOf(s), CorrelationID: correlationID}, reasons)
 }

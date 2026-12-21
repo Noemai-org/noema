@@ -75,6 +75,12 @@ type journal struct {
 	receipt  *Receipt
 	found    map[string]Receipt // proposal id -> receipt, keyed also by principal and agent
 	findArgs []string
+	// The ports of A1679 (p6_findings_test.go): the security events recorded, a failing Record, the admission progress, the keys held.
+	security []SecurityEvent
+	secErr   error
+	progress *Progress
+	held     map[string]bool
+	holds    []string
 }
 
 func (j *journal) Receive(_ context.Context, r Received) (Receipt, error) {
@@ -87,7 +93,12 @@ func (j *journal) Receive(_ context.Context, r Received) (Receipt, error) {
 	if j.receipt != nil {
 		return *j.receipt, nil
 	}
-	return Receipt{ProposalID: string(r.Payload.ProposalId), CorrelationID: r.CorrelationID, EventID: "evt_SYNTH01"}, nil
+	for _, o := range j.got[:len(j.got)-1] { // layer 1, as the Record answers it: the first receipt of the same key and body
+		if o.Payload.RequestId == r.Payload.RequestId && o.Payload.AgentId == r.Payload.AgentId && o.PrincipalID == r.PrincipalID && o.Payload.BodySha256 == r.Payload.BodySha256 {
+			return Receipt{ProposalID: string(o.Payload.ProposalId), CorrelationID: o.CorrelationID, EventID: "evt_SYNTH01", Deduplicated: true, DelegationRef: string(o.Payload.DelegationRef)}, nil
+		}
+	}
+	return Receipt{ProposalID: string(r.Payload.ProposalId), CorrelationID: r.CorrelationID, EventID: "evt_SYNTH01", DelegationRef: string(r.Payload.DelegationRef)}, nil
 }
 
 func (j *journal) Find(_ context.Context, tenantID, principalID, agentID, proposalID string) (Receipt, error) {
@@ -104,6 +115,9 @@ type admitter struct {
 	session understanding.AgentSession
 	ref     proposal.Ref
 	err     error
+	rejects [][]understanding.Reason // the gate refusals recorded by Reject, with rejectCorr their correlations
+	rejCorr []string
+	rejErr  error
 }
 
 func (a *admitter) Admit(_ context.Context, _ contracts.ActionProposalV1, s understanding.AgentSession, r proposal.Ref) (string, error) {
@@ -145,6 +159,7 @@ type world struct {
 	r      *runner
 	g      *Gateway
 	agent  session.AgentPrincipal
+	gen    int
 }
 
 func pemOf(t *testing.T, k *ecdsa.PrivateKey) string {
@@ -167,7 +182,8 @@ func (w *world) list(edit func(keys, dlgs []map[string]any)) {
 	if edit != nil {
 		edit(keys, dlgs)
 	}
-	w.write(map[string]any{"schema_version": "1.0", "tenant_id": w.tenant, "generation": 1, "keys": keys, "delegations": dlgs})
+	w.gen++ // each new list is a new generation, as the operator's update path writes it (OD-P-228): a changed list at the same generation is INVALID
+	w.write(map[string]any{"schema_version": "1.0", "tenant_id": w.tenant, "generation": w.gen, "keys": keys, "delegations": dlgs})
 }
 
 func (w *world) write(doc any) {
@@ -384,13 +400,14 @@ func TestEveryCredentialFaultIsOneClassAndNothingIsRecorded(t *testing.T) {
 	}
 }
 
-// A1490 D2: a delegation only narrows; a capability outside its ceiling is NOT_PERMITTED before the Record.
-func TestACapabilityOutsideTheDelegationIsNotPermitted(t *testing.T) {
+// A1490 D2: a delegation only narrows; a capability outside its ceiling is refused before PROPOSAL_RECEIVED. A1679 (SR's oracle finding on noema#1588, D15):
+// the agent reads it as a body refusal (REQUEST_REFUSED), not NOT_PERMITTED, and OUT_OF_SCOPE is the code the Record keeps.
+func TestACapabilityOutsideTheDelegationIsRefusedBeforeTheReceipt(t *testing.T) {
 	w := newWorld(t, true)
 	body := []byte(strings.Replace(tBody, "work.cap.move_item", "work.cap.close_item", 1))
 	_, r := w.propose(w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, body))
-	if r == nil || r.Code != "OUT_OF_SCOPE" || r.Class != contracts.ErrorsV5AgentReasonClassNOTPERMITTED || len(w.j.got) != 0 {
-		t.Fatalf("refusal %+v, %d recorded", r, len(w.j.got))
+	if r == nil || r.Class != contracts.ErrorsV5AgentReasonClassREQUESTREFUSED || len(w.j.got) != 0 || len(w.j.security) != 1 || w.j.security[0].Code != "OUT_OF_SCOPE" {
+		t.Fatalf("refusal %+v, %d received, recorded %+v", r, len(w.j.got), w.j.security)
 	}
 }
 
@@ -461,7 +478,7 @@ func TestTheRecordComesFirstAndTheJournalsAnswersKeepTheirClasses(t *testing.T) 
 // D7 layer 1: a repeat names the original proposal and its current state; nothing is admitted or evaluated again, so no second grant can exist.
 func TestARepeatReturnsTheOriginalAndIsNotEvaluatedAgain(t *testing.T) {
 	w := newWorld(t, true)
-	w.j.receipt = &Receipt{ProposalID: "prp_ORIG01", CorrelationID: "corr_ORIG01", EventID: "evt_ORIG01", Deduplicated: true}
+	w.j.receipt = &Receipt{ProposalID: "prp_ORIG01", CorrelationID: "corr_ORIG01", EventID: "evt_ORIG01", Deduplicated: true, DelegationRef: "dlg_SYNTH01"}
 	got, r := w.propose(w.good())
 	if r != nil || !got.Deduplicated || got.ProposalId != "prp_ORIG01" || got.CorrelationId != "corr_ORIG01" || got.RecordRef != "evt_ORIG01" {
 		t.Fatalf("reply %+v %+v", got, r)
@@ -490,7 +507,7 @@ func TestAnAdmissionRefusalStopsBeforeTrust(t *testing.T) {
 // proposal, a malformed id and an unknown one read the same NOT_AVAILABLE.
 func TestAStatusIsTheSameAgentsOnlyAndNotFoundReadsTheSame(t *testing.T) {
 	w := newWorld(t, true)
-	w.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "evt_MINE01"}
+	w.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "evt_MINE01", DelegationRef: "dlg_SYNTH01"}
 	read := func(id string) (contracts.ProposalReplyV1, *Refusal) {
 		return w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/"+id, nil), id)
 	}

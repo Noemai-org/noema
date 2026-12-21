@@ -37,6 +37,8 @@ const (
 
 // declaredWriters are the writers whose event type this test cannot resolve from the source. Each names the types it writes (the test checks them against the table) and the reason.
 var declaredWriters = map[string]declared{
+	"proposalgateway/security.go:securityEvent": {types: []string{"SECURITY_EVENT"}, versionFromTable: true,
+		reason: "BEN-39 P7b: the version is contracts.EventMinor(SECURITY_EVENT) at run time, or major 6 for the three kinds only record-event.v6 lists (DELEGATION_INVALID, CREDENTIAL_REVOKED, PROPOSAL_REPLAYED); the package's database test decodes the signed body and compares the version"},
 	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED"}, versionFromTable: true,
 		reason: "Ledger.record takes the event type from its callers (Append's controller.Event, Void, Spend, Complete) and the version from contracts.EventMinor at run time (A1136, A1154); the package's own database tests decode the signed body of REVALIDATION_FAILED and GRANT_VOIDED and compare it with the table"},
 	"outcome/postremedy/writer.go:appendEvent": {versionFromTable: true,
