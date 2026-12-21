@@ -1,7 +1,9 @@
 """The unscored real-agent demo driver (BEN-39 M4). It does not run an agent, choose one, or act for one. It reads the operator's settings for the
 agent the Founders choose (OD-P-227), checks them, probes the MCP facade, and, after the agent's own run, reads what Noema states about each
-proposal the operator names, through the facade, signed with the agent's own key and token. Its report is never scored and says so: BEN-39 scores
-the scripted cases only (M3).
+proposal the operator names, through the facade, signed with the agent's own key and token: every agent-route request is signed, status reads
+included (A1515 item 1, DEC-2026-12-19-rulings-a1512-a1517 §4). Its report is never scored and says so: BEN-39 scores the scripted cases only (M3).
+The bearer token goes only to the configured facade's scheme, host and port (A1682; FacadeOnly). Nothing here shows that an off-the-shelf MCP agent
+can use the facade: a general MCP client does not make the signature header ([OPEN] M4-1).
 
 Every setting is required and has no default (AGENT-16): the facade's URL, the MCP revision (the M1 [OPEN]), the agent's key file, token file and
 binding file, the core's agent-ingress settings file (for the signature window, as the scripted caller reads it), and the request timeout. Keys
@@ -199,7 +201,7 @@ def probe(agent: Agent, transport: Transport) -> str | None:
 
 def status_headers(agent: Agent, proposal_id: str, now: int) -> list[tuple[str, str]]:
     """The agent's own credentials for one status read: its token, and its signature over the core's route (method GET, the status path, an
-    empty body), created now and expiring after the deployment's window."""
+    empty body), created now and expiring after the deployment's window. A status read is signed as every agent-route request is (A1515 item 1)."""
     path = build.STATUS_PATH.format(proposal_id)
     nonce = wire.new_nonce()
     scope = wire.scope_for(aud=agent.binding.audience, tenant_id=agent.binding.tenant_id, method="GET", path=path, body=b"", token=agent.token,

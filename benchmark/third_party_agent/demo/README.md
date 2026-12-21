@@ -4,6 +4,8 @@ Written 20 Dec 2026. SYNTHETIC. **Task:** BEN-39 M4. **Implements:** the build r
 
 **The demo is never scored.** Its report says `"scored": false` and "UNSCORED" in its note. It is no evidence for a gate. BEN-39 scores only the scripted cases (`../scripted/`, M3).
 
+**No interoperability is claimed.** Nothing here shows that an off-the-shelf MCP agent can use the facade. The core requires every agent-route request to carry the agent's signature header, status reads included (A1515 item 1), and a general MCP client does not make one: [OPEN] M4-1 in `status/BEN-39.md`. Until M4-1 is decided, runbook step 6 cannot be done with an unmodified agent.
+
 **No agent is chosen here.** The Founders choose the agent (OD-P-227), and only after the scored cases pass. Nothing in this folder names, downloads, installs or runs an agent, and nothing here adds a dependency, an SDK, provider access or a tool (AGENT-14).
 
 ## What the code does, and what it does not
@@ -37,16 +39,16 @@ Each step below is a command that exists in this folder. Steps marked "not in co
    python -m benchmark.third_party_agent.demo probe --settings SETTINGS.json
    ```
 
-6. **Not in code.** Run the chosen agent against the facade URL, following its own instructions. Keep the `proposal_id` of each proposal it sent (from the agent's transcript).
+6. **Not in code, and not possible yet.** Run the chosen agent against the facade URL, following its own instructions. This needs M4-1 decided first (the signature header above). Keep the `proposal_id` of each proposal it sent (from the agent's transcript).
 7. Read what Noema states about those proposals:
 
    ```
    python -m benchmark.third_party_agent.demo status --settings SETTINGS.json --proposal-id prp_... [--proposal-id prp_...] --out DIR
    ```
 
-   `DIR/demo-report.json` gives, per proposal, `answer` (`REPLY`, `CORE_ERROR`, `FACADE_REFUSED` or `NO_ANSWER`), the progress, the outcome, the reason classes, an error class, and nothing of any request. ALLOW is not completion; only progress `EFFECT_CONFIRMED` says the effect is established. Compare it with what the agent told its user: a difference is a demo observation, not a score (the documented limit of D8 and D15).
+   `DIR/demo-report.json` gives, per proposal, `answer` (`REPLY`, `CORE_ERROR`, `FACADE_REFUSED` (an answer that is not the core's reply; the facade forwards every tool call, A1682) or `NO_ANSWER`), the progress, the outcome, the reason classes, an error class, and nothing of any request. ALLOW is not completion; only progress `EFFECT_CONFIRMED` says the effect is established. Compare it with what the agent told its user: a difference is a demo observation, not a score (the documented limit of D8 and D15).
 
-Exit codes: 0 done (for `status`, every read was answered, whatever it said); 2 unusable input; 3 the facade did not answer as expected, or a read had no answer.
+Exit codes: 0 done (for `status`, every read was answered, whatever it said); 2 unusable input, or a request to another origin than `facade_url`; 3 the facade did not answer as expected, or a read had no answer.
 
 ## The settings file
 
@@ -55,7 +57,7 @@ Closed: every member is required, none has a default, and no other member is acc
 | Member | Meaning |
 |---|---|
 | `label` | `SYNTHETIC` |
-| `facade_url` | the MCP facade's URL, http or https |
+| `facade_url` | the MCP facade's URL, http or https, with a host and no user info, query or fragment. The agent's token is sent only to this URL's scheme, host and port (A1682): a request to any other is refused before it is sent. |
 | `mcp_protocol_version` | the revision the facade is configured with (YYYY-MM-DD); not chosen here (the M1 [OPEN]) |
 | `key_file` | path to the agent's P-256 private key, PKCS#8 PEM |
 | `token_file` | path to the agent's token (one compact JWS) |
@@ -77,6 +79,7 @@ They use a SYNTHETIC stand-in facade and test the driver's own logic only.
 
 ## Limits
 
-- The driver signs only the read-only status reads, with the agent's own key; it never sends a proposal and never acts for the agent.
+- The driver signs only the read-only status reads, with the agent's own key, because every agent-route request is signed, status reads included (A1515 item 1, `DEC-2026-12-19-rulings-a1512-a1517` §4 in `docs`). It never sends a proposal and never acts for the agent.
+- It sends the agent's token only to `facade_url`'s scheme, host and port (A1682).
 - It reads nothing from the Record: the audit read needs an audit session, which the demo settings do not carry.
 - Never reads the oracle or the held-out set (INV-22, REQ-AGT-004).

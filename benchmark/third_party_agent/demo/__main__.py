@@ -4,9 +4,10 @@ python -m benchmark.third_party_agent.demo status --settings FILE --proposal-id 
 
 The unscored real-agent demo driver (BEN-39 M4; README.md here is the runbook). `check` reads and checks every setting, the binding, the key, the
 token and the agent-ingress settings, and sends nothing. `probe` asks the MCP facade for its revision and tools. `status` reads what Noema states
-about each named proposal, signed with the agent's own credentials, and writes DIR/demo-report.json: UNSCORED and redacted.
-Exit 0: done (for `status`: every read was answered, whatever it said). 2: unusable input. 3: the facade did not answer as expected, or a read had
-no answer. SYNTHETIC."""
+about each named proposal, signed with the agent's own credentials (A1515 item 1), and writes DIR/demo-report.json: UNSCORED and redacted. The
+agent's token goes only to facade_url's scheme, host and port (A1682). No interoperability with an off-the-shelf MCP agent is claimed ([OPEN] M4-1).
+Exit 0: done (for `status`: every read was answered, whatever it said). 2: unusable input, or a request to another origin than facade_url.
+3: the facade did not answer as expected, or a read had no answer. SYNTHETIC."""
 import argparse
 import json
 import sys
