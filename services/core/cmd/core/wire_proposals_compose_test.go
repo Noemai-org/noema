@@ -9,6 +9,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -296,5 +298,31 @@ func TestTheWholeCoreWithoutModeTwosSettingsComposesNoProposalGateway(t *testing
 	p, _ := composeProcess(t, fullEnv(t))
 	if p.Components.Proposals != nil {
 		t.Fatal("a proposal gateway was composed without Mode 2's settings")
+	}
+}
+
+// A1679, A1684 over HTTP, with no database: the whole core's own router serves the composed gateway behind the agent API's authentication when Mode 2's
+// settings are given (a request with no agent token is the middleware's 401 CREDENTIALS_REFUSED in the agent envelope), and the handler that refuses every
+// request (403) without them. The rest of a proposal's path (the Record, the intent store, Trust, the grant and the verdict) needs the database: it is
+// proven in CI, not here.
+func TestTheWholeCoresRouterServesTheComposedGatewayOnlyWithModeTwosSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		env   func(*testing.T) envMap
+		code  int
+		class string
+	}{
+		{"with Mode 2's settings", composeModeTwoEnv, http.StatusUnauthorized, "CREDENTIALS_REFUSED"},
+		{"without them", fullEnv, http.StatusForbidden, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, _ := composeProcess(t, tc.env(t))
+			rec := httptest.NewRecorder()
+			p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/proposals", strings.NewReader(composeProposal)))
+			var env contracts.ErrorsV5AgentErrorEnvelope
+			if rec.Code != tc.code || json.Unmarshal(rec.Body.Bytes(), &env) != nil || (tc.class != "" && string(env.Error.ReasonClass) != tc.class) {
+				t.Fatalf("%d %s; want %d and the agent envelope", rec.Code, rec.Body, tc.code)
+			}
+		})
 	}
 }
