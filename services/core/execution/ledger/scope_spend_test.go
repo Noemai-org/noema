@@ -283,9 +283,16 @@ func putList(t *testing.T, dir string, raw []byte) {
 }
 
 // newKeyReloader builds a brand-new Reloader on dir whose transitions go to the Record as core-edge, through that emitter's own login of this tenant.
-func newKeyReloader(t *testing.T, w *world, dir string) *agentkeys.Reloader {
+// edgeLogin is the tenant's core-edge login (testpg.EmitterLogin). A role is created once per tenant and database, so a test that builds two Reloaders (a process and
+// its restart) creates the login once and hands it to both.
+func edgeLogin(t *testing.T, w *world) *pgxpool.Pool {
 	t.Helper()
-	rec := &agentkeys.RecordChanges{Pools: map[string]*pgxpool.Pool{tenant: testpg.EmitterLogin(t, w.admin, w.dsn, tenant, "core-edge")}, Appender: w.led.Rec,
+	return testpg.EmitterLogin(t, w.admin, w.dsn, tenant, "core-edge")
+}
+
+func newKeyReloader(t *testing.T, w *world, dir string, edge *pgxpool.Pool) *agentkeys.Reloader {
+	t.Helper()
+	rec := &agentkeys.RecordChanges{Pools: map[string]*pgxpool.Pool{tenant: edge}, Appender: w.led.Rec,
 		Timeout: 5 * time.Second, Correlation: func() (string, error) { return w.ids.ID("corr") }}
 	r, err := agentkeys.NewReloader(dir, []string{tenant}, keyBounds, rec)
 	if err != nil {
@@ -318,7 +325,8 @@ func keyListEvents(t *testing.T, w *world) []int64 {
 func TestANewProcessSeededFromTheRecordServesTheRecordedList(t *testing.T) {
 	w := newWorld(t)
 	dir, pemKey := t.TempDir(), agentKeyPEM(t)
-	before := newKeyReloader(t, w, dir)
+	edge := edgeLogin(t, w)
+	before := newKeyReloader(t, w, dir, edge)
 	putList(t, dir, agentList(t, pemKey, 3, true))
 	if _, err := before.Current(ctx(t), tenant); err != nil {
 		t.Fatal(err)
@@ -327,7 +335,7 @@ func TestANewProcessSeededFromTheRecordServesTheRecordedList(t *testing.T) {
 	if _, err := before.Current(ctx(t), tenant); err != nil {
 		t.Fatal(err)
 	}
-	after := newKeyReloader(t, w, dir)
+	after := newKeyReloader(t, w, dir, edge) // a brand-new Reloader: no state of before's; only the database login is shared
 	seedFromTheRecord(t, w, after)
 	if l, err := after.Current(ctx(t), tenant); err != nil || l.Generation() != 4 {
 		t.Fatalf("the recorded list after a restart: %v %v", l, err)
@@ -344,7 +352,7 @@ func TestANewProcessSeededFromTheRecordServesTheRecordedList(t *testing.T) {
 func TestARevokeBetweenAdmissionAndSpendVoidsTheGrantWithoutWaitingOnTheRecord(t *testing.T) {
 	w := newWorld(t)
 	dir, pemKey := t.TempDir(), agentKeyPEM(t)
-	keys := newKeyReloader(t, w, dir)
+	keys := newKeyReloader(t, w, dir, edgeLogin(t, w))
 	putList(t, dir, agentList(t, pemKey, 3, true))
 	if _, err := keys.Current(ctx(t), tenant); err != nil { // admission
 		t.Fatal(err)
