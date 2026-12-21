@@ -187,7 +187,7 @@ class StackCheckServices(unittest.TestCase):
     def test_a_monotonic_watchdog_ends_a_call_the_clock_resets_would_never_time_out(self):
         """A1648: the run sets and resets the host clock, so real-time timers (timeout, the step timeout) can be pushed out and never fire (runs 70, 73, 74, 75); a sleep-based watchdog counts monotonic time, kills the call and restarts the runner container."""
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
-        self.assertEqual(wf.count("run_bounded() {"), 2, "the suite step and leg B")
+        self.assertEqual(wf.count("run_bounded() {"), 3, "the suite step, and leg B's suite and score steps")
         self.assertIn('( sleep "$secs";', wf)
         self.assertIn("restart -t 5 bench-runner", wf)
         self.assertEqual(wf.count('run_bounded "$RUNNER_BOUND" $compose exec'), 2, "leg A and leg B")
@@ -290,7 +290,7 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
 
     def test_a_hang_ends_the_step_not_the_job_and_leaves_progress_lines(self):
         """A1648: the suite step and leg B each carry a step timeout below the job's, and both runner calls write the progress log and the traceback dump."""
-        for step in ("run", "legb"):
+        for step in ("run", "legbrun"):
             block = self.wf.split(f"      - id: {step}\n", 1)[1].split("\n      - id:", 1)[0]
             minutes = int(re.search(r"timeout-minutes: (\d+)", block).group(1))
             self.assertLess(minutes, 60)
@@ -312,7 +312,7 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
         self.assertNotIn("--story", line[0])
 
     def test_leg_b_clears_the_targets_state_and_runs_all_ten_cases_under_its_own_id(self):
-        leg = self.wf[self.wf.index("      - id: legb\n"):self.wf.index("      - id: legreplay\n")]
+        leg = self.wf[self.wf.index("      - id: legbup\n"):self.wf.index("      - id: legreplay\n")]
         self.assertIn('b_id="${BASE_RUN_ID}-b"', leg)
         self.assertIn("down --volumes --remove-orphans", leg)
         self.assertNotIn("--only-file", leg)
@@ -335,7 +335,7 @@ class Gw1ExposureAfterTheWindow(unittest.TestCase):
 
     def test_both_legs_run_the_same_script_at_the_end_of_the_leg(self):
         self.assertEqual(1, self.wf.count("bash tools/ci/gw1_reconcile_exposure.sh A run score \"$RUN_ID\""))
-        leg = self.wf[self.wf.index("      - id: legb\n"):self.wf.index("      - id: legreplay\n")]
+        leg = self.wf[self.wf.index("      - id: legbup\n"):self.wf.index("      - id: legreplay\n")]
         self.assertEqual(1, leg.count('bash tools/ci/gw1_reconcile_exposure.sh B run-b score-b "$b_id"'))
         self.assertLess(leg.index("--exposure /bench-out/run-b/exposure.json"), leg.index("gw1_reconcile_exposure.sh B"), "after leg B's own scoring")
         self.assertLess(leg.index("gw1_reconcile_exposure.sh B"), leg.index("service-logs-b/$svc.log"), "before leg B's logs are captured, so they show the sweep")
@@ -407,7 +407,7 @@ class Gw1SyntheticSpan(unittest.TestCase):
         (bin_dir / "sudo").write_text('#!/bin/sh\necho "sudo $*" >> "$CALLS"\n')
         (bin_dir / "docker").write_text(
             '#!/bin/sh\necho "docker $*" >> "$CALLS"\n'
-            'case "$*" in "ps -q --filter status=running") echo c1; echo c2 ;; "ps -q --filter status=paused") echo c1; echo c2 ;; esac\n'
+            'case "$*" in "ps -q --filter status=running") echo c1; echo c2 ;; "ps -q --filter status=paused") echo c1; echo c2 ;; pause*) [ -z "$PAUSE_FAILS" ] || exit 1 ;; esac\n'
         )
         for f in ("sudo", "docker"):
             (bin_dir / f).chmod(0o755)
@@ -456,6 +456,66 @@ class Gw1SyntheticSpan(unittest.TestCase):
         s, u = (tmp / "gw1-synthetic.state").read_text().split()
         self.assertGreater(float(u), 0)
         self.assertGreater(float(s), 0)
+
+    def test_a_step_that_never_ends_is_ended_on_the_monotonic_clock_and_the_clock_still_returns(self):
+        """Run 89: leg B ran past every bound inside the span, so the clock stayed synthetic and not even a cancel reached the runner."""
+        tmp, calls, env = self._sandbox()
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        env["GW1_STEP_BOUND_S"] = "2"
+        began = time.monotonic()
+        r = self._wrap(env, 'sleep 50 &\necho $! > "$CALLS.child"\nwait\n', tmp)
+        self.assertLess(time.monotonic() - began, 20, "the whole process group is ended at the bound, a background child included")
+        child = int(pathlib.Path(str(calls) + ".child").read_text())
+        time.sleep(0.5)
+        status = pathlib.Path(f"/proc/{child}/status")
+        state = next((ln.split()[1] for ln in status.read_text().splitlines() if ln.startswith("State:")), "gone") if status.exists() else "gone"
+        self.assertIn(state, ("gone", "Z"), "a process of the step outlived the bound (a zombie is ended, only not reaped)")
+        pathlib.Path(str(calls) + ".child").unlink()
+        self.assertNotEqual(0, r.returncode, "a step ended by the bound fails")
+        lines = calls.read_text().splitlines()
+        self.assertTrue(lines[-2].startswith("docker pause") and lines[-1].startswith("sudo date -s @"), lines)
+        self.assertIn("watchdog: the step ran past 2s", (tmp / "clock.log").read_text())
+
+    def test_the_bound_is_a_whole_number_of_seconds(self):
+        tmp, calls, env = self._sandbox()
+        env["GW1_STEP_BOUND_S"] = "0"
+        self.assertEqual(2, self._wrap(env, "true\n", tmp).returncode)
+
+    def test_every_step_with_a_timeout_carries_it_as_the_bound_and_the_long_steps_have_one(self):
+        by_id = {st.get("id"): st for st in self.steps}
+        for st in self.steps:
+            if "timeout-minutes" in st and st.get("shell", "").startswith("bash tools/ci/gw1_synthetic_step.sh"):
+                self.assertEqual(str(st["timeout-minutes"] * 60), st["env"]["GW1_STEP_BOUND_S"], st.get("name"))
+        for step_id in ("run", "legbrun", "reconcile", "legbreconcile"):
+            self.assertIn("GW1_STEP_BOUND_S", by_id[step_id]["env"], step_id)
+        for step_id in ("reconcile", "legbreconcile"):
+            self.assertGreaterEqual(int(by_id[step_id]["env"]["GW1_STEP_BOUND_S"]), 60 + 300 + 660, "the reconcile script's own bounds fit inside the step's")
+
+    def test_no_step_of_leg_b_holds_the_synthetic_clock_for_more_than_one_part_of_the_leg(self):
+        """Run 89: leg B as one step held the synthetic clock past what the runner survives. Each part is its own step, in leg A's order."""
+        ids = [st.get("id") for st in self.steps]
+        order = ["legbup", "legbrun", "legbscore", "legbreconcile", "legb", "legreplay"]
+        self.assertEqual(order, [i for i in ids if i in order])
+        by_id = {st.get("id"): st for st in self.steps}
+        self.assertIn("reset_and_up", by_id["legbup"]["run"])
+        self.assertIn("python -m benchmark.runner", by_id["legbrun"]["run"])
+        self.assertNotIn("benchmark.scoring", by_id["legbrun"]["run"])
+        self.assertIn("benchmark.scoring", by_id["legbscore"]["run"])
+        self.assertIn("gw1_reconcile_exposure.sh B", by_id["legbreconcile"]["run"])
+        self.assertIn("service-logs-b/$svc.log", by_id["legb"]["run"])
+        self.assertIn('echo "leg_b=$code"', by_id["legb"]["run"])
+        self.assertIn("reconcile_b=$RECONCILE_B", by_id["legb"]["run"], "the Result step reads leg B's reconcile from the legb step")
+
+    def test_a_container_that_cannot_be_paused_is_killed_before_the_clock_goes_real(self):
+        tmp, calls, env = self._sandbox()
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        env["PAUSE_FAILS"] = "1"
+        self._wrap(env, "true\n", tmp)
+        lines = calls.read_text().splitlines()
+        kill = next(i for i, ln in enumerate(lines) if ln.startswith("docker kill"))
+        self.assertTrue(lines[-1].startswith("sudo date -s @"))
+        self.assertLess(kill, len(lines) - 1, "killed before the clock is real")
+        self.assertIn("could not be paused", (tmp / "clock.log").read_text())
 
     def test_outside_the_span_nothing_is_moved_or_paused(self):
         tmp, calls, env = self._sandbox()
