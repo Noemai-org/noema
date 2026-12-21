@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -121,5 +122,73 @@ func TestReLabellingAV6EventBreaksIt(t *testing.T) {
 	r.Body, r.SchemaVersion = string(bj), "4.0"
 	if _, err := chain.VerifyRows("ten_ver", []chain.Row{r}); breakOf(t, err) != chain.BreakHash {
 		t.Errorf("6.0 re-labelled 4.0: break %v, want %s", err, chain.BreakHash)
+	}
+}
+
+// kindRow is v6Row for a SECURITY_EVENT-shaped row whose signed body carries kind as given (nil: no kind member), at version, hashed again so only the kind rule can break it.
+func kindRow(t *testing.T, eventType string, kind any, version string) chain.Row {
+	t.Helper()
+	r := v6Row(t, eventType, "core-edge", "", version, version)
+	var body map[string]any
+	dec := json.NewDecoder(strings.NewReader(r.Body))
+	dec.UseNumber()
+	if err := dec.Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if kind != nil {
+		body["kind"] = kind
+	}
+	h, err := chain.Hash(r.PrevHash, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bj, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Body, r.Hash = string(bj), h
+	return r
+}
+
+// A1680 (SR finding 1; REQ-AUD-001, INV-10, PERD 32.2): the verifier, not only the writer, checks the SecurityKind of a stored event against the SecurityKinds of the
+// version inside the signed bytes (A1089). A Mode 2 kind is a v6 kind only, a kind is carried by SECURITY_EVENT and only there, and an unknown kind is a break.
+func TestTheVerifierChecksTheSecurityKindOfTheSignedVersion(t *testing.T) {
+	ok := []struct {
+		name, version string
+		kind          any
+	}{
+		{"a Mode 2 kind in v6", "6.0", "DELEGATION_INVALID"},
+		{"a Mode 2 kind in a later v6 minor", "6.1", "PROPOSAL_REPLAYED"},
+		{"a v3 kind in v6", "6.0", "SIGNATURE_INVALID"},
+		{"a v3 kind in v3", "3.0", "SIGNATURE_INVALID"},
+		{"a v3 kind in v4", "4.0", "SIGNATURE_INVALID"},
+	}
+	for _, c := range ok {
+		if n, err := chain.VerifyRows("ten_ver", []chain.Row{kindRow(t, "SECURITY_EVENT", c.kind, c.version)}); err != nil || n != 1 {
+			t.Errorf("%s: verified %d, err %v; want OK", c.name, n, err)
+		}
+	}
+	bad := []struct {
+		name, typ, version string
+		kind               any
+	}{
+		{"a Mode 2 kind in v3", "SECURITY_EVENT", "3.0", "DELEGATION_INVALID"},
+		{"a Mode 2 kind in v4", "SECURITY_EVENT", "4.0", "CREDENTIAL_REVOKED"},
+		{"a Mode 2 kind in a v4 minor", "SECURITY_EVENT", "4.5", "PROPOSAL_REPLAYED"},
+		{"an unknown kind in v6", "SECURITY_EVENT", "6.0", "AGENT_SAID_SO"},
+		{"an unknown kind in v3", "SECURITY_EVENT", "3.0", "AGENT_SAID_SO"},
+		{"a lower-case kind", "SECURITY_EVENT", "6.0", "delegation_invalid"},
+		{"a kind that is not a string", "SECURITY_EVENT", "6.0", 7},
+		{"an empty kind", "SECURITY_EVENT", "6.0", ""},
+		{"a SECURITY_EVENT with no kind", "SECURITY_EVENT", "6.0", nil},
+		{"a SECURITY_EVENT with no kind in v3", "SECURITY_EVENT", "3.0", nil},
+		{"a kind on another type", "GRANT_SPENT", "6.0", "SIGNATURE_INVALID"},
+		{"a kind on a Mode 2 type", "PROPOSAL_RECEIVED", "6.0", "PROPOSAL_REPLAYED"},
+	}
+	for _, c := range bad {
+		_, err := chain.VerifyRows("ten_ver", []chain.Row{kindRow(t, c.typ, c.kind, c.version)})
+		if got := breakOf(t, err); got != chain.BreakSchema {
+			t.Errorf("%s: break %s (%v), want %s", c.name, got, err, chain.BreakSchema)
+		}
 	}
 }
