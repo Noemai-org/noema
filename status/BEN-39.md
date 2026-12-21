@@ -644,7 +644,7 @@ Text only; no code. Written for the Steward to record in `docs/open-decisions.md
 
 ## M2: the stateless MCP facade (2026-12-20; draft, held)
 
-Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. Not pushed, no PR. **Held:** M2 merges only after every P task, and only after the SoT text for A1499 is applied (the CONFLICT block above).
+Branch `claude/ben-39-m2-mcp`, stacked on `claude/ben-39-p1b-schemas`. PR noema#1595. **Held:** M2 merges only after every P task, and only after the SoT text for A1499 is applied (A1499, `DEC-2026-12-18-rulings-a1499-a1506` §1.1; A1688: the A1499 SoT text applies after the merge).
 
 - **Built.**
   - `services/core/cmd/mcpfacade/`, in the existing core module, with no `go.mod` change and the standard library only.
