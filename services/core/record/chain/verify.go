@@ -141,9 +141,6 @@ func VerifyRows(tenantID string, rows []Row) (int64, error) {
 		if !actors.emitters[r.WrittenBy] || !validActorFor(r.Actor, r.WrittenBy, signedVersion) {
 			return checked, brk(BreakSchema, "written_by or actor is not an emitter or principal of PERD v1.17 section 32.1")
 		}
-		if d := checkSignedKind(body, r.EventType, signedVersion); d != "" {
-			return checked, brk(BreakSchema, d)
-		}
 		for k, v := range map[string]string{"event_id": r.EventID, "prev_hash": r.PrevHash, "written_by": r.WrittenBy, "actor": r.Actor, "event_type": r.EventType,
 			"object_ref": r.ObjectRef, "payload_hash": r.PayloadHash, "correlation_id": r.CorrelationID, "tenant_id": tenantID} {
 			if body[k] != v {
@@ -152,6 +149,10 @@ func VerifyRows(tenantID string, rows []Row) (int64, error) {
 		}
 		if n, ok := body["seq"].(json.Number); !ok || n.String() != fmt.Sprint(r.Seq) {
 			return checked, brk(BreakColumns, "seq differs between the column and the hashed event")
+		}
+		// A1680: the kind rule runs once every column is bound to the signed body, so it reads the event type the body signed; a tampered column is COLUMNS.
+		if d := checkSignedKind(body, r.EventType, signedVersion); d != "" {
+			return checked, brk(BreakSchema, d)
 		}
 		got, err := Hash(r.PrevHash, body)
 		if err != nil {
