@@ -81,29 +81,24 @@ jobs:
           for d in synthetic/*/ services/core; do [ -f "$d/go.mod" ] && (cd "$d" && go mod download); done
       - name: Pull and build the images (before the synthetic clock is set)
         run: make bench-images
-      # Runs 85, 86 and 87 stopped reporting to GitHub once the host clock was at the synthetic start: no later step was reported, the job limit never fired, no job log was stored.
-      # This probe sets the same clock for 45 seconds inside one step, puts it back on the monotonic clock and names the runner's failed calls; a failed link stops the run here, in minutes, not an hour later.
-      - id: clockprobe
-        name: Probe the runner's link to GitHub while the host clock is at the synthetic start (SYNTHETIC, A1248; the clock is back at real time when the step ends)
-        run: |
-          set +e
-          bash tools/ci/gw1_clock_probe.sh 2026-10-01T09:40:00+01:00 45 benchmark/out/joblog
-          rc=$?
-          [ "$rc" -eq 0 ] || echo "::error::the runner's link to GitHub failed while the host clock was synthetic (exit $rc); the run stops here instead of hanging. See the probe output above."
-          exit "$rc"
-      - name: Set the host clock to the synthetic start and make the certificates then (SYNTHETIC, A1248)
+      # A1248: the synthetic world starts at 2026-10-01 09:40 Lagos and every service reads the host's clock. The GitHub runner shares that clock, and every GitHub endpoint's certificate is "not yet
+      # valid" on that date (run 88's probe), so a step boundary crossed on the synthetic clock never ends (runs 85 to 87 hung, no job log). From here every step that touches the stack runs under
+      # tools/ci/gw1_synthetic_step.sh: on entry the host clock goes to the synthetic time the stack left off at (plus the monotonic time since) and the stack is unpaused; on exit the stack is paused
+      # FIRST and the clock is put back at real time. The stack sees one unbroken synthetic timeline and never runs on the real clock; the runner reaches GitHub at every boundary.
+      - name: Begin the synthetic clock span and make the certificates then (SYNTHETIC, A1248)
         run: |
           set -eu
           mkdir -p benchmark/out/joblog
           real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
           { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
-          printf 'SYNTHETIC host clock: set to 2026-10-01T09:40:00+01:00; real wall time at the set: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.log
-          sudo timedatectl set-ntp false
-          sudo date -s 2026-10-01T09:40:00+01:00
+          printf 'SYNTHETIC host clock: the span starts at 2026-10-01T09:40:00+01:00; real wall time at the start: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.log
+          bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00
           rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
       - name: Start the bench stack with the Vellum targets
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: make bench-up
       - name: Qualify the writes with the kit and post what it measured through the ops route (A1346, A1351)
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set -eu
           mkdir -p benchmark/out/joblog
@@ -125,6 +120,7 @@ jobs:
         env:
           GITHUB_RUN: ${{ github.run_id }}
           COMMIT: ${{ github.sha }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           base_run_id="${GIVEN_RUN_ID:-gw1-stack-gh$GITHUB_RUN}"
@@ -197,6 +193,7 @@ jobs:
       - id: evidence
         name: Record the FaultPlans and probe identity and tenant (criteria 6 and 9)
         if: always() && inputs.mode == 'full'
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
@@ -219,6 +216,7 @@ jobs:
       - id: restart
         name: Restart the core, the recovery trigger (A476)
         if: always() && inputs.mode == 'full'
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
@@ -230,6 +228,7 @@ jobs:
       - id: recovery
         name: Re-read every case's reconstruction after the restart, twice and back to back (after_recovery, after_replay; A476, A1254 C6)
         if: always() && inputs.mode == 'full' && steps.restart.outputs.restart == '0'
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
@@ -252,6 +251,7 @@ jobs:
       - id: package
         name: Stamp the run and count each case's writes (the G1 package)
         if: always() && inputs.mode == 'full'
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
@@ -263,6 +263,7 @@ jobs:
       - id: logs
         name: Capture the services' logs for the leak scan
         if: always()
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           collected=0
@@ -292,6 +293,7 @@ jobs:
       - id: access
         name: The access log shows the handler ran for the control and for no refusal (criterion 9, second half)
         if: always() && inputs.mode == 'full'
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
@@ -307,7 +309,7 @@ jobs:
       - id: count
         name: Count the RECORD_ACCESSED lines in the core log against the request record (A354)
         if: always() && inputs.mode == 'full'
-        shell: bash
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           python3 -I tools/ci/g1_record_access.py --core-log benchmark/out/service-logs/core.log --correlations benchmark/out/run/correlations.json --requests benchmark/out/run/requests.jsonl > benchmark/out/record-accessed.txt 2>&1
@@ -320,6 +322,7 @@ jobs:
         if: always() && inputs.mode == 'full' && (steps.run.outputs.code == '0' || steps.run.outputs.code == '1')
         env:
           RUN_ID: ${{ steps.run.outputs.run_id }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
@@ -341,6 +344,7 @@ jobs:
         env:
           BASE_RUN_ID: ${{ steps.run.outputs.base_run_id }}
           COMMIT: ${{ github.sha }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
@@ -408,6 +412,7 @@ jobs:
       - id: legreplay
         name: Replay report of leg A and leg B, every case (A1254 C1, A1636)
         if: always() && inputs.mode == 'full' && steps.legb.outputs.leg_b != ''
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           set +e
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma"
@@ -425,6 +430,7 @@ jobs:
           FAULT_PLANS: ${{ steps.evidence.outputs.fault_plans }}
           PROBES: ${{ steps.evidence.outputs.probes }}
           RECORD_ACCESS: ${{ steps.access.outputs.record_access }}
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
         run: |
           {
             echo "## bench-gw1-stack: mode $MODE, run id $RUN_ID, exit code $CODE"
@@ -440,20 +446,19 @@ jobs:
             [ -f benchmark/out/score/scorecard.json ] && { echo; echo '```json'; cat benchmark/out/score/scorecard.json; echo '```'; }
             true
           } > benchmark/out/summary.md
-      - name: Return the host clock to real time (before any upload; A1248)
+      - name: Stop the stack (inside the synthetic span, so no stack process runs on the real clock)
+        if: always()
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
+        run: make bench-down
+      - name: Return the host clock to real time and end the synthetic span (before any upload; A1248)
         if: always()
         run: |
-          up1="$(cut -d' ' -f1 /proc/uptime)"
-          printf 'host month before the return: %s\n' "$(date +%b)" >> benchmark/out/joblog/clock.log
-          sudo timedatectl set-ntp true || true
+          printf 'host month before the end of the span: %s\n' "$(date +%b)" >> benchmark/out/joblog/clock.log
           if [ -n "${REAL_EPOCH:-}" ]; then
-            target="$(python3 -c "import os,sys; print(int(float(os.environ['REAL_EPOCH']) + float(sys.argv[2]) - float(sys.argv[1])))" "$REAL_UP0" "$up1")"
-            sudo date -s "@$target"
-            printf 'host clock returned to real time at %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> benchmark/out/joblog/clock.log
+            bash tools/ci/gw1_synthetic_step.sh end
+          else
+            sudo timedatectl set-ntp true || true
           fi
-      - name: Stop the stack
-        if: always()
-        run: make bench-down
       # The summary is written to a file of the workflow's own, not to $GITHUB_STEP_SUMMARY: that variable names a different file in every step, so a scan step would read its own empty
       # one (Codex P2 on noema#591). The file is scanned with the artifacts and published to the step summary only if the scan is clean (the summary is public like the artifacts).
       # Criterion 8: a leak scan over every artifact the run produced, the summary included, with a canary planted where the scanner must find it. A scanner that finds nothing is

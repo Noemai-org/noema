@@ -5,8 +5,13 @@
 2. `gw1-qualification-post` runs the kit, which imports `jsonschema`; only the bench runner's image installs it.
 """
 import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
+import tempfile
+import time
 import unittest
 
 import yaml
@@ -56,7 +61,7 @@ class StackCheckServices(unittest.TestCase):
     def test_the_kit_runs_from_the_pinned_environment_installed_before_the_clock_is_set(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         install = wf.index("pip install --require-hashes -r benchmark/requirements.lock")
-        clock = wf.index("date -s ")
+        clock = wf.index("gw1_synthetic_step.sh begin ")  # the synthetic span begins here; its first step sets the clock
         self.assertLess(install, clock, "a package install after the synthetic date fails on certificates")
         self.assertLess(wf.index("go mod download"), clock, "the kit builds the mocks; their modules come from the network, which the synthetic date breaks")
         self.assertIn("/tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1", wf)
@@ -352,6 +357,122 @@ class Gw1ExposureAfterTheWindow(unittest.TestCase):
     def test_a_case_still_open_after_the_window_is_a_failure_never_retried(self):
         self.assertIn('[ "$exposure" -eq 0 ] && [ "$scored" -eq 0 ] && exit 0\nexit 1', self.script)
         self.assertNotIn("--force", self.script)
+
+
+class Gw1SyntheticSpan(unittest.TestCase):
+    """Runs 85 to 87: the GitHub runner shares the host clock, and on the synthetic date every GitHub certificate is "not yet valid" (run 88's probe), so a step boundary crossed on that clock
+    never ends. Every step that touches the stack runs under tools/ci/gw1_synthetic_step.sh: synthetic clock and stack unpaused inside the step, stack paused and the clock real at every boundary
+    (A1248 kept: the stack sees one unbroken synthetic timeline). SYNTHETIC."""
+
+    root = COMPOSE.parents[1]
+    wf_text = (root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+    steps = yaml.safe_load(wf_text)["jobs"]["gw1-stack"]["steps"]
+    shell = "bash tools/ci/gw1_synthetic_step.sh {0}"
+
+    def _index(self, prefix):
+        return next(i for i, st in enumerate(self.steps) if st.get("name", "").startswith(prefix))
+
+    def test_every_step_that_touches_the_stack_inside_the_span_runs_under_the_wrapper(self):
+        begin = self._index("Begin the synthetic clock span")
+        end = self._index("Return the host clock to real time and end the synthetic span")
+        self.assertLess(begin, end)
+        inside = self.steps[begin + 1:end]
+        self.assertTrue(inside)
+        for st in inside:
+            self.assertEqual(self.shell, st.get("shell", "").split("  #")[0].strip(), st.get("name"))
+        for st in self.steps[:begin] + self.steps[end:]:
+            body = st.get("run", "")
+            for needle in ("$compose", "make bench-up", "make bench-down", "docker compose"):
+                self.assertNotIn(needle, body, "outside the span the stack would run on the real clock: " + st.get("name", ""))
+
+    def test_the_span_ends_after_the_stack_stops_and_before_any_scan_or_upload(self):
+        stop = self._index("Stop the stack")
+        end = self._index("Return the host clock to real time and end the synthetic span")
+        self.assertEqual(stop + 1, end)
+        self.assertIn("gw1_synthetic_step.sh end", self.steps[end]["run"])
+        for prefix in ("Leak scan", "Upload the artifacts", "Upload the stamped evidence"):
+            self.assertLess(end, self._index(prefix))
+
+    def test_the_begin_step_does_not_move_the_clock_and_the_synthetic_start_is_unchanged(self):
+        begin = self.steps[self._index("Begin the synthetic clock span")]["run"]
+        self.assertIn("gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00", begin)
+        self.assertNotIn("date -s", begin, "the clock moves only at the entry of a stack step")
+
+    def _sandbox(self):
+        tmp = pathlib.Path(tempfile.mkdtemp(prefix="gw1span-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        calls = tmp / "calls.log"
+        (bin_dir / "sudo").write_text('#!/bin/sh\necho "sudo $*" >> "$CALLS"\n')
+        (bin_dir / "docker").write_text(
+            '#!/bin/sh\necho "docker $*" >> "$CALLS"\n'
+            'case "$*" in "ps -q --filter status=running") echo c1; echo c2 ;; "ps -q --filter status=paused") echo c1; echo c2 ;; esac\n'
+        )
+        for f in ("sudo", "docker"):
+            (bin_dir / f).chmod(0o755)
+        env = {
+            "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(calls), "RUNNER_TEMP": str(tmp), "GW1_CLOCK_LOG": str(tmp / "clock.log"),
+            "REAL_EPOCH": str(int(time.time())), "REAL_UP0": open("/proc/uptime").read().split()[0],
+        }
+        return tmp, calls, env
+
+    def _wrap(self, env, body, cwd):
+        script = pathlib.Path(cwd) / "step.sh"
+        script.write_text(body)
+        return subprocess.run(["bash", str(self.root / "tools" / "ci" / "gw1_synthetic_step.sh"), str(script)], env=env, cwd=cwd, capture_output=True, text=True, timeout=60)
+
+    def test_inside_the_span_the_clock_is_synthetic_before_the_unpause_and_real_only_after_the_pause(self):
+        tmp, calls, env = self._sandbox()
+        start = 1759308000  # 2026-10-01T08:40:00Z, the synthetic start
+        (tmp / "gw1-synthetic.state").write_text(f"{start} {open('/proc/uptime').read().split()[0]}\n")
+        r = self._wrap(env, 'echo "step ran" >> "$CALLS"\n', tmp)
+        self.assertEqual(0, r.returncode, r.stderr)
+        lines = calls.read_text().splitlines()
+        order = [ln.split()[0] + " " + ln.split()[1] if ln.startswith(("sudo", "docker")) else ln for ln in lines]
+        self.assertEqual(["sudo date", "docker ps", "docker unpause", "step ran", "docker ps", "docker pause", "sudo date"], order)
+        self.assertIn("docker unpause c1 c2", lines)
+        self.assertIn("docker pause c1 c2", lines)
+        synthetic = float(lines[0].split("@")[1])
+        self.assertGreaterEqual(synthetic, start)
+        self.assertLess(synthetic, start + 30, "the stack resumes where it left off, plus only the monotonic time since")
+        real = float(lines[-1].split("@")[1])
+        self.assertLess(abs(real - time.time()), 30, "the boundary is crossed on the real clock")
+        self.assertFalse((tmp / "gw1-synthetic.state.active").exists())
+
+    def test_a_failing_step_keeps_its_exit_code_and_still_pauses_the_stack_and_returns_the_clock(self):
+        tmp, calls, env = self._sandbox()
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        r = self._wrap(env, "false\necho never >> \"$CALLS\"\n", tmp)
+        self.assertEqual(1, r.returncode, "bash -e, as the runner runs a step")
+        lines = calls.read_text().splitlines()
+        self.assertNotIn("never", lines)
+        self.assertTrue(lines[-2].startswith("docker pause") and lines[-1].startswith("sudo date -s @"), lines)
+
+    def test_the_synthetic_time_left_at_exit_is_where_the_next_step_resumes(self):
+        tmp, calls, env = self._sandbox()
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        self._wrap(env, "true\n", tmp)
+        s, u = (tmp / "gw1-synthetic.state").read_text().split()
+        self.assertGreater(float(u), 0)
+        self.assertGreater(float(s), 0)
+
+    def test_outside_the_span_nothing_is_moved_or_paused(self):
+        tmp, calls, env = self._sandbox()
+        r = self._wrap(env, 'echo "step ran" >> "$CALLS"\n', tmp)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual(["step ran"], calls.read_text().splitlines())
+
+    def test_end_refuses_while_a_step_is_inside_the_span_and_otherwise_returns_the_clock(self):
+        tmp, calls, env = self._sandbox()
+        (tmp / "gw1-synthetic.state").write_text("1759308000 1\n")
+        (tmp / "gw1-synthetic.state.active").write_text("")
+        wrapper = str(self.root / "tools" / "ci" / "gw1_synthetic_step.sh")
+        self.assertEqual(2, subprocess.run(["bash", wrapper, "end"], env=env, cwd=tmp, capture_output=True, timeout=30).returncode)
+        (tmp / "gw1-synthetic.state.active").unlink()
+        self.assertEqual(0, subprocess.run(["bash", wrapper, "end"], env=env, cwd=tmp, capture_output=True, timeout=30).returncode)
+        self.assertFalse((tmp / "gw1-synthetic.state").exists())
+        self.assertIn("sudo timedatectl set-ntp true", calls.read_text())
 
 
 if __name__ == "__main__":
