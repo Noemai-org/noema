@@ -535,5 +535,189 @@ class Gw1SyntheticSpan(unittest.TestCase):
         self.assertIn("sudo timedatectl set-ntp true", calls.read_text())
 
 
+class Gw1LeaseKeeper(unittest.TestCase):
+    """Runs 89 to 91: the runner renews its job lease every 60 s, a renewal that needs a new TLS connection fails on the synthetic date, and one failed renewal makes the runner abandon
+    the job (actions/runner JobDispatcher). tools/ci/gw1_lease_keeper.sh times the renewals from the runner's diagnostic log and, for each one that falls inside a step, pauses the stack, puts
+    the clock at real time until the renewal is seen, then resumes the stack where it left off; a pause past the stall limit flags the run. The period is shortened here. SYNTHETIC."""
+
+    root = COMPOSE.parents[1]
+    keeper = root / "tools" / "ci" / "gw1_lease_keeper.sh"
+    wrapper = root / "tools" / "ci" / "gw1_synthetic_step.sh"
+    line = "[INFO JobDispatcher] Successfully renew job 0, job is valid till later\n"
+
+    def _sandbox(self, docker_extra=""):
+        tmp = pathlib.Path(tempfile.mkdtemp(prefix="gw1lease-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        bin_dir = tmp / "bin"
+        bin_dir.mkdir()
+        calls = tmp / "calls.log"
+        (bin_dir / "sudo").write_text('#!/bin/sh\necho "sudo $*" >> "$CALLS"\n')
+        (bin_dir / "docker").write_text(
+            '#!/bin/sh\necho "docker $*" >> "$CALLS"\n' + docker_extra +
+            'case "$*" in "ps -q --filter status=running") echo c1; echo c2 ;; "ps -q --filter status=paused") echo c1; echo c2 ;; "pause c2") [ -z "$PAUSE_FAILS" ] || exit 1 ;; esac\n'
+        )
+        for f in ("sudo", "docker"):
+            (bin_dir / f).chmod(0o755)
+        (tmp / "diag").mkdir()
+        (tmp / "diag" / "Runner_1.log").write_text("[INFO HostContext] started\n")
+        lease = tmp / "gw1-lease"
+        lease.mkdir()
+        env = {
+            "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(calls), "RUNNER_TEMP": str(tmp), "GW1_CLOCK_LOG": str(tmp / "clock.log"), "GW1_LEASE_FLAGS": str(tmp / "lease.flags"),
+            "GW1_RUNNER_DIAG": str(tmp / "diag"), "REAL_EPOCH": str(int(time.time())), "REAL_UP0": open("/proc/uptime").read().split()[0],
+            "GW1_LEASE_PERIOD_S": "2", "GW1_LEASE_LEAD_MS": "600", "GW1_STALL_LIMIT_MS": "1500", "GW1_LEASE_RESUME_MS": "300",
+        }
+        (tmp / "lease.flags").write_text("")
+        return tmp, calls, env, lease
+
+    def _start(self, env, lease):
+        proc = subprocess.Popen(["bash", str(self.keeper), str(lease)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def stop():
+            (lease / "stop").touch()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        self.addCleanup(stop)
+        self._until(lambda: (lease / "pid").exists(), 5)
+        return proc
+
+    def _until(self, cond, secs):
+        end = time.monotonic() + secs
+        while time.monotonic() < end:
+            if cond():
+                return True
+            time.sleep(0.02)
+        return False
+
+    def _renew(self, tmp):
+        with open(tmp / "diag" / "Runner_1.log", "a") as f:
+            f.write(self.line)
+
+    def _calls(self, calls):
+        return calls.read_text().splitlines() if calls.exists() else []
+
+    def test_a_renewal_inside_a_step_is_made_on_the_real_clock_with_the_stack_paused_and_the_stack_resumes_where_it_left_off(self):
+        tmp, calls, env, lease = self._sandbox()
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        self._renew(tmp)
+        self.assertTrue(self._until(lambda: (lease / "last").exists(), 3))
+        self.assertTrue(self._until(lambda: any(c.startswith("sudo date -s") for c in self._calls(calls)), 4), "the keeper paused for the next renewal")
+        before = self._calls(calls)
+        self.assertNotIn("docker unpause c1", before, "the stack stays paused until the renewal is seen")
+        self._renew(tmp)
+        self.assertTrue(self._until(lambda: "renewal was made on the real clock" in (tmp / "clock.log").read_text(), 3))
+        lines = self._calls(calls)
+        kinds = [" ".join(c.split()[:2]) for c in lines]
+        self.assertEqual(["docker ps", "docker pause", "docker pause", "sudo date", "sudo date", "docker unpause", "docker unpause"], kinds[:7])
+        self.assertEqual({"docker pause c1", "docker pause c2"}, set(lines[1:3]))
+        real, synthetic = float(lines[3].split("@")[1]), float(lines[4].split("@")[1])
+        self.assertLess(abs(real - time.time()), 30)
+        self.assertGreaterEqual(synthetic, real - 30, "the synthetic time the stack resumes at is where it was paused plus the time that passed")
+        self.assertEqual("", (tmp / "lease.flags").read_text(), "a pause inside the stall limit does not flag the run")
+
+    def test_outside_a_step_the_keeper_never_touches_the_stack_or_the_clock(self):
+        tmp, calls, env, lease = self._sandbox()
+        self._start(env, lease)
+        self._renew(tmp)
+        time.sleep(3)
+        self.assertEqual([], self._calls(calls))
+
+    def test_a_renewal_not_seen_still_resumes_the_stack_inside_the_stall_limit(self):
+        tmp, calls, env, lease = self._sandbox()
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        self._renew(tmp)
+        self.assertTrue(self._until(lambda: "NOT seen" in ((tmp / "clock.log").read_text() if (tmp / "clock.log").exists() else ""), 6))
+        kinds = [" ".join(c.split()[:2]) for c in self._calls(calls)]
+        self.assertEqual("docker unpause", kinds[-1])
+        self.assertEqual("", (tmp / "lease.flags").read_text())
+
+    def test_a_pause_past_the_stall_limit_flags_the_run(self):
+        tmp, calls, env, lease = self._sandbox(docker_extra='case "$1" in unpause) sleep 1.5 ;; esac\n')
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        self._renew(tmp)
+        self.assertTrue(self._until(lambda: (tmp / "lease.flags").read_text() != "", 8))
+        self.assertIn("ran past the stall limit", (tmp / "lease.flags").read_text())
+
+    def test_a_container_that_cannot_be_paused_leaves_the_clock_synthetic_and_the_others_are_unpaused(self):
+        tmp, calls, env, lease = self._sandbox()
+        env["PAUSE_FAILS"] = "1"
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        self._renew(tmp)
+        self.assertTrue(self._until(lambda: "could not be paused" in ((tmp / "clock.log").read_text() if (tmp / "clock.log").exists() else ""), 5))
+        lines = self._calls(calls)
+        self.assertFalse(any(c.startswith("sudo date") for c in lines), "no container may run on the real clock")
+        self.assertIn("docker unpause c1", lines)
+
+    def test_the_keeper_waits_for_a_step_s_entry_or_exit_that_holds_the_clock_lock(self):
+        import fcntl
+        tmp, calls, env, lease = self._sandbox()
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        with open(lease / "lock", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self._renew(tmp)
+            time.sleep(2.2)
+            self.assertFalse(any(c.startswith("docker pause") for c in self._calls(calls)), "nothing is paused while the lock is held")
+        self.assertTrue(self._until(lambda: any(c.startswith("docker pause") for c in self._calls(calls)), 5))
+
+    def test_a_step_that_ends_while_the_keeper_waits_for_the_lock_is_not_paused_again(self):
+        import fcntl
+        tmp, calls, env, lease = self._sandbox()
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        with open(lease / "lock", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self._renew(tmp)
+            time.sleep(2.2)
+            (lease / "synthetic").unlink()
+        time.sleep(1.5)
+        self.assertEqual([], self._calls(calls), "the step's exit has paused the stack and put the clock at real time; the keeper leaves both alone")
+
+    def test_begin_starts_the_keeper_only_once_a_renewal_is_seen_and_end_stops_it(self):
+        tmp, calls, env, lease = self._sandbox()
+        env["GW1_LEASE_FIRST_S"] = "1"
+        r = subprocess.run(["bash", str(self.wrapper), "begin", "2026-10-01T09:40:00+01:00"], env=env, cwd=tmp, capture_output=True, text=True, timeout=30)
+        self.assertEqual(3, r.returncode, "with no renewal seen the span does not begin")
+        self.assertIn("no lease renewal", r.stderr)
+        self._until(lambda: not (lease / "pid").exists() or subprocess.run(["kill", "-0", (lease / "pid").read_text().strip()]).returncode != 0, 5)
+        env["GW1_LEASE_FIRST_S"] = "10"
+        writer = subprocess.Popen(["bash", "-c", f'sleep 1; printf "%s" "{self.line.strip()}\n" >> "{tmp / "diag" / "Runner_1.log"}"'])
+        r = subprocess.run(["bash", str(self.wrapper), "begin", "2026-10-01T09:40:00+01:00"], env=env, cwd=tmp, capture_output=True, text=True, timeout=30)
+        writer.wait()
+        self.assertEqual(0, r.returncode, r.stderr)
+        pid = (lease / "pid").read_text().strip()
+        self.assertEqual(0, subprocess.run(["kill", "-0", pid]).returncode, "the keeper runs across the steps")
+        r = subprocess.run(["bash", str(self.wrapper), "end"], env=env, cwd=tmp, capture_output=True, text=True, timeout=30)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertTrue(self._until(lambda: subprocess.run(["kill", "-0", pid], stderr=subprocess.DEVNULL).returncode != 0, 5), "end stops the keeper")
+
+    def test_a_step_run_with_no_keeper_flags_the_run(self):
+        tmp, calls, env, lease = self._sandbox()
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        script = tmp / "step.sh"
+        script.write_text('[ -e "$RUNNER_TEMP/gw1-lease/synthetic" ] && echo "step ran with the flag" >> "$CALLS"\n')
+        r = subprocess.run(["bash", str(self.wrapper), str(script)], env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertIn("step ran with the flag", self._calls(calls), "inside a step the keeper is told the stack runs on the synthetic clock")
+        self.assertIn("lease keeper was not running", (tmp / "lease.flags").read_text())
+        self.assertFalse((lease / "synthetic").exists(), "the flag is cleared at the step's exit")
+
+    def test_every_other_clock_move_inside_the_span_holds_the_lock_and_the_result_reads_the_flags(self):
+        rec = (self.root / "tools" / "ci" / "gw1_reconcile_exposure.sh").read_text()
+        self.assertRegex(rec, r'flock -w 30 "\$lk"')
+        self.assertIn('"$@" sudo date -s "@$target"', rec)
+        wf = (self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('(["flock", "-w", "30", lk] + c) if c[:3] == ["sudo", "date", "-s"] else c', wf)
+        self.assertIn("benchmark/out/joblog/lease.flags ] || {", wf)
+        self.assertIn('REAL_EPOCH="$real_epoch" REAL_UP0="$up0" bash tools/ci/gw1_synthetic_step.sh begin', wf)
+
+
 if __name__ == "__main__":
     unittest.main()

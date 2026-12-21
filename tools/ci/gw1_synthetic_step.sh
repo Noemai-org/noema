@@ -19,6 +19,13 @@
 # runs with the clock untouched (the span has not begun, or has ended). REAL_EPOCH and REAL_UP0 (from GITHUB_ENV) give the
 # real time on the monotonic clock. Every move is logged to benchmark/out/joblog/clock.log, never to the job log.
 #
+# The runner's job lease: a step can run for many minutes on the synthetic clock, and the runner renews its job lease every
+# 60 s; a renewal that needs a new TLS connection then fails and the runner abandons the job (runs 89, 90, 91). `begin`
+# starts gw1_lease_keeper.sh, which pauses the stack and puts the clock at real time for each renewal that falls inside a
+# step, and waits until it has seen one renewal, so it knows when the next falls due; `end` stops it. A step's entry and
+# exit hold the same lock as the keeper (DIR/lock, DIR = $RUNNER_TEMP/gw1-lease), and neither moves the clock while a
+# renewal is about to fall due: the entry waits for it on the real clock, the exit lets the keeper take it.
+#
 # Usage:
 #   shell: bash tools/ci/gw1_synthetic_step.sh {0}      run one step's script inside the synthetic span
 #   bash tools/ci/gw1_synthetic_step.sh begin START     begin the span (the clock is NOT moved here; the first step enters it)
@@ -27,7 +34,17 @@ set -u
 state="${RUNNER_TEMP:?RUNNER_TEMP is not set}/gw1-synthetic.state"
 log="${GW1_CLOCK_LOG:-benchmark/out/joblog/clock.log}"
 mkdir -p "$(dirname "$log")"
+lease="$RUNNER_TEMP/gw1-lease"
+flags="${GW1_LEASE_FLAGS:-$(dirname "$log")/lease.flags}"
 up() { cut -d' ' -f1 /proc/uptime; }
+ms() { local u; read -r u _ < /proc/uptime; echo $(( 10#${u/./} * 10 )); }
+last_ms() { cat "$lease/last" 2>/dev/null || echo 0; }
+# Until the next renewal falls due (negative when it is overdue), on the monotonic clock; the runner renews every 60 s.
+due_in() { echo $(( $(last_ms) + ${GW1_LEASE_PERIOD_S:-60} * 1000 - $(ms) )); }
+# Wait (at most $1 ms) until the keeper has seen a renewal after the one it last saw.
+await_renewal() { local was end; was="$(last_ms)"; end=$(( $(ms) + $1 )); while [ "$(last_ms)" = "$was" ] && [ "$(ms)" -lt "$end" ]; do sleep 0.05; done; }
+lock() { mkdir -p "$lease"; exec 8> "$lease/lock"; flock -w 30 8 || note "the clock lock was not free in 30 s; going on without it"; }
+unlock() { flock -u 8 2>/dev/null; exec 8>&-; }
 note() { printf '%s\n' "$*" >> "$log"; }
 add() { python3 -I -c 'import sys; print(f"{float(sys.argv[1]) + float(sys.argv[2]) - float(sys.argv[3]):.6f}")' "$@"; }
 real_now() { add "${REAL_EPOCH:?REAL_EPOCH is not set}" "$(up)" "${REAL_UP0:?REAL_UP0 is not set}"; }
@@ -39,9 +56,32 @@ case "${1:-}" in
     sudo timedatectl set-ntp false
     printf '%s %s\n' "$epoch" "$(up)" > "$state"
     note "synthetic span begun: start $start; the clock is set at the entry of each stack step and returned to real time at its exit"
+    mkdir -p "$lease"; rm -f "$lease"/*; : > "$flags"
+    diag="${GW1_RUNNER_DIAG:-}"
+    if [ -z "$diag" ]; then
+      found="$(sudo find / -xdev -maxdepth 7 -type f -name 'Runner_*.log' -path '*/_diag/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)"
+      [ -z "$found" ] || diag="$(dirname "$found")"
+    fi
+    if [ -z "$diag" ]; then echo "begin: the runner's diagnostic log is not found, so its job lease cannot be kept" >&2; exit 3; fi
+    sudo_read=""; [ -r "$diag" ] && [ -x "$diag" ] || sudo_read=1
+    REAL_EPOCH="${REAL_EPOCH:?REAL_EPOCH is not set}" REAL_UP0="${REAL_UP0:?REAL_UP0 is not set}" GW1_CLOCK_LOG="$(realpath "$log")" GW1_LEASE_FLAGS="$(realpath "$flags")" \
+      GW1_RUNNER_DIAG="$diag" GW1_DIAG_SUDO="$sudo_read" setsid nohup bash "$(dirname "$0")/gw1_lease_keeper.sh" "$lease" < /dev/null > /dev/null 2>&1 &
+    first="${GW1_LEASE_FIRST_S:-90}"
+    end=$(( $(ms) + first * 1000 ))
+    while [ ! -s "$lease/last" ] && [ "$(ms)" -lt "$end" ]; do sleep 0.2; done
+    if [ ! -s "$lease/last" ]; then
+      echo "begin: no lease renewal of the runner was seen in ${first}s, so its lease cannot be kept on the synthetic clock" >&2
+      touch "$lease/stop"; exit 3
+    fi
+    note "lease keeper running; a renewal was seen"
     exit 0 ;;
   end)
     if [ -f "$state.active" ]; then echo "end: a step is still inside the synthetic span" >&2; exit 2; fi
+    if [ -d "$lease" ]; then
+      touch "$lease/stop"
+      pid="$(cat "$lease/pid" 2>/dev/null)"
+      if [ -n "$pid" ]; then for _ in $(seq 1 40); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done; kill "$pid" 2>/dev/null; fi
+    fi
     rm -f "$state"
     sudo date -s "@$(real_now)" > /dev/null
     sudo timedatectl set-ntp true || true
@@ -55,8 +95,13 @@ script="$1"
 
 leave() {
   [ -f "$state.active" ] || return 0
-  s="$(date +%s.%N)"; u="$(up)"
-  printf '%s %s\n' "$s" "$u" > "$state"
+  lock
+  d="$(due_in)"
+  if [ "$d" -gt -300 ] && [ "$d" -lt 1200 ]; then
+    # A renewal falls due while the stack would be pausing: the keeper takes it first (it needs the lock and the flag).
+    unlock; await_renewal 3000; lock
+  fi
+  rm -f "$lease/synthetic"
   ids="$(timeout 60 docker ps -q --filter status=running)"
   # A container that cannot be paused must not run on the real clock: it is killed, and the run fails on it later. `timeout` is a
   # relative timer, which a change of the clock does not move.
@@ -66,20 +111,33 @@ leave() {
     note "exit: a container could not be paused; the ones still running are killed"
     [ -z "$left" ] || timeout 60 docker kill $left > /dev/null 2>&1 || note "exit: a container could not be killed"
   fi
+  s="$(date +%s.%N)"; u="$(up)"
+  printf '%s %s\n' "$s" "$u" > "$state"
   sudo date -s "@$(real_now)" > /dev/null
   rm -f "$state.active"
+  unlock
   note "exit: stack paused at synthetic $(date -u -d "@${s%.*}" +%Y-%m-%dT%H:%M:%SZ); host clock real at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 
 if [ -f "$state" ]; then
-  read -r s u < "$state"
-  target="$(add "$s" "$(up)" "$u")"
   touch "$state.active"
   trap leave EXIT
+  if [ ! -s "$lease/pid" ] || ! kill -0 "$(cat "$lease/pid")" 2>/dev/null; then
+    note "entry: the lease keeper is not running"
+    echo "the lease keeper was not running at a step's entry, so the runner's lease was not kept" >> "$flags"
+  fi
+  d="$(due_in)"
+  # A renewal about to fall due is taken here, on the real clock, with the stack still paused.
+  if [ "$d" -gt -300 ] && [ "$d" -lt 2500 ]; then await_renewal $(( d + 3000 )); fi
+  lock
+  read -r s u < "$state"
+  target="$(add "$s" "$(up)" "$u")"
   sudo date -s "@$target" > /dev/null
   ids="$(timeout 60 docker ps -q --filter status=paused)"
   # shellcheck disable=SC2086
   [ -z "$ids" ] || timeout 120 docker unpause $ids > /dev/null 2>&1 || note "entry: a container could not be unpaused"
+  touch "$lease/synthetic"
+  unlock
   note "entry: host clock synthetic at $(date -u +%Y-%m-%dT%H:%M:%SZ); stack unpaused"
 fi
 

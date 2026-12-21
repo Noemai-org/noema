@@ -28,7 +28,10 @@ case "$closes" in
   20[0-9][0-9]-*)
     target="$(python3 -I -c 'import re, sys; from datetime import datetime, timezone; m = re.fullmatch(r"(.{19})(?:\.[0-9]{1,9})?Z", sys.argv[1]); t = datetime.strptime(m[1], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc); print(int(t.timestamp()) + 61)' "$closes")" || { echo "leg $leg: closes_at could not be read" >> "$log"; exit 2; }
     printf 'leg %s: SYNTHETIC host clock at %s; the latest closes_at is %s; advanced to %s (A1663)\n' "$leg" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$closes" "$(date -u -d "@$target" +%Y-%m-%dT%H:%M:%SZ)" >> "$clock"
-    sudo date -s "@$target" > /dev/null || { echo "leg $leg: the clock could not be advanced" >> "$log"; exit 2; }
+    # The advance holds the clock lock of the synthetic span (gw1_lease_keeper.sh), so it never lands inside a pause for a lease renewal.
+    lk="${RUNNER_TEMP:-/nonexistent}/gw1-lease/lock"
+    if [ -e "$lk" ]; then set -- flock -w 30 "$lk"; else set --; fi
+    "$@" sudo date -s "@$target" > /dev/null || { echo "leg $leg: the clock could not be advanced" >> "$log"; exit 2; }
     ;;
   *) echo "leg $leg: the latest closes_at was not read" >> "$log"; exit 2 ;;
 esac

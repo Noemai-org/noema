@@ -92,7 +92,7 @@ jobs:
           real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
           { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
           printf 'SYNTHETIC host clock: the span starts at 2026-10-01T09:40:00+01:00; real wall time at the start: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.log
-          bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00
+          REAL_EPOCH="$real_epoch" REAL_UP0="$up0" bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00  # also starts the lease keeper (gw1_lease_keeper.sh; runs 89 to 91)
           rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
       - name: Start the bench stack with the Vellum targets
         shell: bash tools/ci/gw1_synthetic_step.sh {0}  # A1248 with the runner's link kept: the stack runs only on the synthetic clock, the runner crosses step boundaries only on the real one
@@ -362,7 +362,8 @@ jobs:
           make bench-down
           $compose down --volumes --remove-orphans >> benchmark/out/joblog/reset-b.log 2>&1
           mark "reset, synthetic start and bring-up"
-          python3 -I -c 'import subprocess, sys; sys.path.insert(0, "."); from benchmark.suites.g1 import reset_and_up; sys.exit(reset_and_up(lambda c: subprocess.run(c, check=False).returncode))'
+          # The reset's clock move holds the span's clock lock (gw1_lease_keeper.sh), so it never lands inside a pause for a lease renewal; every other command runs as G1 runs it.
+          python3 -I -c 'import os, subprocess, sys; sys.path.insert(0, "."); from benchmark.suites.g1 import reset_and_up; lk = os.environ["RUNNER_TEMP"] + "/gw1-lease/lock"; sys.exit(reset_and_up(lambda c: subprocess.run((["flock", "-w", "30", lk] + c) if c[:3] == ["sudo", "date", "-s"] else c, check=False).returncode))'
           up=$?
           if [ "$up" -eq 0 ]; then
             mark "qualification"
@@ -744,6 +745,8 @@ jobs:
           RECONCILE_B: ${{ steps.legb.outputs.reconcile_b }}
         run: |
           fail=0
+          # gw1_lease_keeper.sh: a pause of the stack for a lease renewal that ran past the stall limit, or a step run with no keeper, means a call could have timed out only because of the harness.
+          [ ! -s benchmark/out/joblog/lease.flags ] || { echo "::error::the lease keeper flagged the run: $(head -n 1 benchmark/out/joblog/lease.flags)"; fail=1; }
           [ "${FILES_MATCH:-missing}" = 0 ] || { echo "::error::the uploaded set and the scanned set differ (files_match=${FILES_MATCH:-missing})."; fail=1; }
           [ "${COLLECTED:-missing}" = 0 ] || { echo "::error::a service's log could not be collected (collected=${COLLECTED:-missing})."; fail=1; }
           [ "${SCAN:-missing}" = 0 ] || { echo "::error::the leak scan (exit ${SCAN:-missing}); nothing was uploaded."; fail=1; }
