@@ -23,6 +23,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
 
 // engageScope engages one scope as the administrator, the state the control plane leaves.
@@ -334,6 +335,38 @@ func TestANewProcessSeededFromTheRecordServesTheRecordedList(t *testing.T) {
 	putList(t, dir, agentList(t, pemKey, 4, false))
 	if _, err := after.Current(ctx(t), tenant); err == nil {
 		t.Fatal("other bytes at the recorded generation were accepted after a restart")
+	}
+}
+
+// A1674, SR B1 (A1513, S4): a delegation revoked between admission and the spend voids the grant with SECURITY_EVENT CREDENTIAL_REVOKED. The spend's check appends
+// nothing inside the spend transaction (which holds the Record's chain head), so it neither waits on the head nor answers INVALID; the transition is recorded
+// after the transaction, outside it.
+func TestARevokeBetweenAdmissionAndSpendVoidsTheGrantWithoutWaitingOnTheRecord(t *testing.T) {
+	w := newWorld(t)
+	dir, pemKey := t.TempDir(), agentKeyPEM(t)
+	keys := newKeyReloader(t, w, dir)
+	putList(t, dir, agentList(t, pemKey, 3, true))
+	if _, err := keys.Current(ctx(t), tenant); err != nil { // admission
+		t.Fatal(err)
+	}
+	w.led.AgentKeys = keys
+	g := w.issueSigned(t, 1, crypto.GrantV2SigningMessage, func(g *controller.Grant) { g.SchemaVersion = "2.0"; agentGrant(g) })
+	putList(t, dir, agentList(t, pemKey, 4, false)) // the revocation
+	out, err := w.ctl.Execute(ctx(t), tenant, g.GrantID)
+	if err != nil || out.Void != controller.VoidWritesDisabled || out.AgentKeysInvalid {
+		t.Fatalf("outcome %+v, err %v: want the grant voided as revoked", out, err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM decision_grant WHERE grant_id = $1 AND status = 'VOID'`, g.GrantID); n != 1 {
+		t.Fatalf("%d void grants", n)
+	}
+	if n := w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT' AND body ->> 'kind' = 'CREDENTIAL_REVOKED'`, tenant); n != 1 {
+		t.Fatalf("%d CREDENTIAL_REVOKED events", n)
+	}
+	if n := w.count(t, `SELECT count(*) FROM grant_spend`); n != 0 || w.target.count() != 0 {
+		t.Fatalf("%d spends, %d dispatches", n, w.target.count())
+	}
+	if got := keyListEvents(t, w); len(got) != 2 || got[0] != 3 || got[1] != 4 {
+		t.Fatalf("key list events %v: want the first load and the revocation, recorded outside the spend", got)
 	}
 }
 

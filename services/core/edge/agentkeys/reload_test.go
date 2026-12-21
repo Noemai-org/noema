@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -662,5 +663,129 @@ func TestTheSeedIsTheRecordsAndComesBeforeTheFirstCheck(t *testing.T) {
 	}
 	if l, err := current(t, r); err != nil || l.Generation() != 3 {
 		t.Fatalf("the held list after a late seed: %v %v", l, err)
+	}
+}
+
+// A1674, SR B1 (A1513, S4; OD-P-228 points 4 and 5): the check at the E8 spend runs inside the spend transaction, which holds the Record's chain head, so it
+// appends nothing: it answers from the recorded VALID list and the file as it is now, and the transition is left to the next check outside the transaction.
+// A revocation in the file is seen (authorized false); a file that is broken or not higher is INVALID; an unrecorded list never authorises on its own.
+func TestTheSpendCheckAppendsNothing(t *testing.T) {
+	before := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	d := good(t)
+	r, rec, dir := reloader(t, d)
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	revoked := good(t)
+	revoked["generation"] = 4
+	revoked["delegations"] = []any{}
+	kept := good(t)
+	kept["generation"] = 4
+	kept["keys"] = []any{keyAt(d, 0)}
+	older := good(t)
+	older["generation"] = 2
+	for _, tc := range []struct {
+		name              string
+		raw               []byte
+		valid, authorized bool
+	}{
+		{"unchanged", bytesOf(t, d), true, true},
+		{"the delegation revoked", bytesOf(t, revoked), true, false},
+		{"a higher list that still delegates", bytesOf(t, kept), true, true},
+		{"a broken file", []byte("{"), false, false},
+		{"an older generation", bytesOf(t, older), false, false},
+	} {
+		name := tc.name
+		install(t, dir, tc.raw)
+		valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", before)
+		if valid != tc.valid || ok != tc.authorized {
+			t.Errorf("%s: valid %v authorized %v, want %v %v", name, valid, ok, tc.valid, tc.authorized)
+		}
+		if got := rec.all(); len(got) != 1 {
+			t.Fatalf("%s: the spend check appended: %+v", name, got)
+		}
+	}
+	install(t, dir, bytesOf(t, revoked))
+	if _, err := current(t, r); err != nil { // the next check outside the transaction records the transition
+		t.Fatal(err)
+	}
+	if got := rec.all(); len(got) != 2 || got[1].Generation != 4 {
+		t.Fatalf("events %+v", got)
+	}
+}
+
+// A1674, SR B1: with no recorded VALID list held (never loaded, or held back because its event could not be appended), the spend check is INVALID and appends
+// nothing.
+func TestTheSpendCheckWithNoRecordedListIsInvalidAndAppendsNothing(t *testing.T) {
+	before := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	r, rec, _ := reloader(t, good(t))
+	if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", before); valid || ok {
+		t.Fatalf("never loaded: valid %v authorized %v", valid, ok)
+	}
+	if got := rec.all(); len(got) != 0 {
+		t.Fatalf("the spend check appended: %+v", got)
+	}
+	rec.setFail(true)
+	if _, err := current(t, r); !errors.Is(err, agentkeys.ErrRecordFirst) {
+		t.Fatal(err)
+	}
+	rec.setFail(false)
+	if valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", before); valid || ok {
+		t.Fatalf("held back: valid %v authorized %v", valid, ok)
+	}
+	if got := rec.all(); len(got) != 0 {
+		t.Fatalf("the spend check appended: %+v", got)
+	}
+}
+
+// blockingRecorder, once blocking, holds every append until released: the Record's chain head held by a spend transaction.
+type blockingRecorder struct {
+	block   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingRecorder) RecordKeyListChange(context.Context, agentkeys.Change) error {
+	if !b.block.Load() {
+		return nil
+	}
+	b.entered <- struct{}{}
+	<-b.release
+	return nil
+}
+
+// A1674, SR B1: the deadlock's shape. A check outside the spend is appending a transition (it holds the tenant's transition lock and waits on the Record); the
+// spend's check must still answer at once, without that lock and without appending.
+func TestTheSpendCheckDoesNotWaitOnATransitionBeingRecorded(t *testing.T) {
+	dir := t.TempDir()
+	install(t, dir, bytesOf(t, good(t)))
+	b := &blockingRecorder{entered: make(chan struct{}, 4), release: make(chan struct{})}
+	r, err := agentkeys.NewReloader(dir, []string{tenant}, bounds, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer close(b.release)
+	if _, err := r.Current(context.Background(), tenant); err != nil { // the first load goes in
+		t.Fatal(err)
+	}
+	b.block.Store(true)
+	d := good(t)
+	d["generation"] = 4
+	d["delegations"] = []any{}
+	install(t, dir, bytesOf(t, d))
+	go func() { _, _ = r.Current(context.Background(), tenant) }()
+	<-b.entered // a transition is being appended, under the tenant's lock
+	answered := make(chan [2]bool, 1)
+	go func() {
+		v, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+		answered <- [2]bool{v, ok}
+	}()
+	select {
+	case got := <-answered:
+		if got != [2]bool{true, false} {
+			t.Fatalf("valid %v authorized %v, want the revocation seen", got[0], got[1])
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the spend check waited on a transition being recorded")
 	}
 }
