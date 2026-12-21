@@ -73,7 +73,8 @@ func Verify(bundleJSON, keysJSON []byte) (Result, error) {
 }
 
 // checkSignature is checkSignatures of record/verify, over one event and the published keys: the signed bytes are the RFC 8785 form of the stored body, the
-// key must be in the set and belong to the emitter that wrote the event, and the signature must verify over the record-event domain tag. A retired key still
+// key must be in the set and belong to the emitter that wrote the event, and the signature must verify over the record-event domain tag of the body's version
+// (the v6 label for major 6, A1680). A retired key still
 // verifies; an event signed under a revoked key at or after compromised_since is UNTRUSTED_KEY.
 func checkSignature(e Event, keys map[string]Key) *Error {
 	fail := func(k Kind, d string) *Error { return &Error{Kind: k, Seq: e.Seq, Detail: d} }
@@ -95,7 +96,7 @@ func checkSignature(e Event, keys map[string]Key) *Error {
 		return fail(KindSignature, "the signing key does not belong to the emitter that wrote the event")
 	}
 	raw, err := hex.DecodeString(k.PublicKey)
-	if err != nil || len(raw) != ed25519.PublicKeySize || !signing.Verify(ed25519.PublicKey(raw), signing.RecordEventTag, canon, e.SigValue) {
+	if err != nil || len(raw) != ed25519.PublicKeySize || !signing.Verify(ed25519.PublicKey(raw), signing.RecordEventTagFor(versionOf(doc)), canon, e.SigValue) {
 		return fail(KindSignature, "the signature does not verify")
 	}
 	if k.Status == "REVOKED" && k.CompromisedSince != nil {
@@ -106,6 +107,12 @@ func checkSignature(e Event, keys map[string]Key) *Error {
 		}
 	}
 	return nil
+}
+
+// versionOf is the schema_version of the signed body: it chooses the label the signature is checked under (signing.RecordEventTagFor, A1680).
+func versionOf(doc map[string]any) string {
+	s, _ := doc["schema_version"].(string)
+	return s
 }
 
 func atOf(doc map[string]any) string {
