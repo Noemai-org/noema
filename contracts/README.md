@@ -636,7 +636,8 @@ Date: 2026-12-20. Status: [REC] until a decision record adopts it (PERD P.2). Bu
   - An `AGENT` principal carries `agent_id`, `delegation_ref`, `assurance` and `agent_verification`.
   - A `MODE_2` source requires an `AGENT` principal.
   - No other actor kind carries an agent member.
-  - `assurance: SESSION` on an `AGENT` principal requires all nine facts (A1512).
+  - An `AGENT` principal has `assurance: SESSION` and all nine facts (A1512 item 5, A1683). An agent intent is `SESSION` at creation; `UNSPECIFIED` and `STEP_UP` are refused.
+  - A `proposal` source's `raw_ref` is a Record event id (common.v3 `RecordEventId`), never free text from the body (AGENT-09).
 - **References.** Every reference is to a current version: `common.v3`, `enums.v4` and `intent-slot.v3`. `intent-slot.v3` differs from v2 only in the Quantity unit (A905). The signature's domain label is `noema/intent-object/v5`, in the form of v4's.
 - **Migration note.** Additive. No document is changed. The gate admits v5 only from the proposal path (P5); the Mode 1 path stays on v3 and v4.
 - **Tests.** `tools/contracts/test_ben39_p1c.py`; fixtures `{valid,invalid}/intent-object.v5`.
