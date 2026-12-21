@@ -98,14 +98,28 @@ func routeFinMembers(t *testing.T) map[string][]byte {
 	return membersOf(p)
 }
 
-// routeAcctMembers is the acct pack file as it is on main: one file, no manifest, no graph, no limits.
+// routeAcctMembers is the acct pack file and the action graphs it names (GW1: the contact update has one), as members the way the verified pack set gives them: no limits.
 func routeAcctMembers(t *testing.T) map[string][]byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "acct_v1.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string][]byte{"pack": raw}
+	members := map[string][]byte{"pack": raw}
+	var head struct {
+		Graphs []string `json:"action_graph_files"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range head.Graphs {
+		b, err := os.ReadFile(filepath.Join(psrcPacks(), filepath.FromSlash(g)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		members["graph:"+g] = b
+	}
+	return members
 }
 
 func routeSet(t *testing.T, packs map[string]map[string][]byte) packset.Set {
@@ -162,8 +176,28 @@ func TestACapabilityIsRoutedToThePackThatDeclaresItInOneTenant(t *testing.T) {
 	if !reg.Registered(routeFinCap) || reg.Registered(routeAcctCap) {
 		t.Fatal("the fin pack must answer for its own capability and not for the acct pack's")
 	}
-	if _, err := acct.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Fatalf("a pack.v2 pack is not decoded by trustpack: got %v, want errPackRouteNoTrustPack", err)
+	acctPack, err := acct.TrustPack()
+	if err != nil || !strings.HasPrefix(acctPack.Ref(), "acct@") {
+		t.Fatalf("the acct route's trustpack.Pack (GW1: a governed pack is carried): %v", err)
+	}
+	if !acctPack.IsGovernedWrite(routeAcctCap) || acctPack.IsGovernedWrite(routeFinCap) {
+		t.Fatal("the acct pack must name its contact update, and only it, a governed write")
+	}
+}
+
+// A pack of a version trustpack does not decode is still routed with the verified bytes of its own file and no trustpack.Pack: Trust refuses it (errPackRouteNoTrustPack).
+func TestAPackOfAnotherVersionIsRoutedWithoutATrustPack(t *testing.T) {
+	other := map[string][]byte{"pack": []byte(`{"schema_version":"2.0","capabilities":[{"capability_id":"x.cap"}],"intent_nodes":[{"node_id":"x.node"}]}`)}
+	r, err := newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"x@1": other})})
+	if err != nil {
+		t.Fatalf("a pack of another version must be routed: %v", err)
+	}
+	route, err := r.PackOfCapability("ten_aa", "x.cap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := route.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
+		t.Fatalf("got %v, want errPackRouteNoTrustPack", err)
 	}
 }
 
@@ -204,7 +238,11 @@ func TestATenantIsNeverRoutedToAPackItIsNotBoundTo(t *testing.T) {
 // INV-16: a capability that two packs of one tenant both declare is ambiguous; no router is built, so nothing is read against a guess. A second tenant that holds only one of them is not affected.
 func TestACapabilityTwoPacksOfOneTenantDeclareRefusesTheRouter(t *testing.T) {
 	acct := routeAcctMembers(t)
-	twin := map[string][]byte{"pack": []byte(strings.Replace(string(acct["pack"]), `"pack_id": "acct"`, `"pack_id": "acct2"`, 1))}
+	twin := map[string][]byte{}
+	for name, b := range acct {
+		twin[name] = b
+	}
+	twin["pack"] = []byte(strings.Replace(string(acct["pack"]), `"pack_id": "acct"`, `"pack_id": "acct2"`, 1))
 	if string(twin["pack"]) == string(acct["pack"]) {
 		t.Fatal("the synthetic twin was not made: the pack id was not found")
 	}
@@ -276,8 +314,9 @@ func TestOnlyAGovernedWriteLeavesAVersion3PackWithoutATrustPack(t *testing.T) {
 	if err != nil || route.Ref != "fin@1" || !bytes.Equal(route.Raw, governed["pack"]) {
 		t.Fatalf("the governed pack's route: ref %q, err %v", route.Ref, err)
 	}
-	if _, err := route.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Fatalf("got %v, want errPackRouteNoTrustPack", err)
+	tp, err := route.TrustPack()
+	if err != nil || len(tp.GovernedCapabilities()) == 0 || tp.IsGovernedWrite(routeFinCap) {
+		t.Fatalf("the governed pack must carry a trustpack.Pack that names its governed capabilities and not a plain one: %v", err)
 	}
 	broken := routeFinWith(t, map[string]any{"surprise": true})
 	_, err = newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": broken})})

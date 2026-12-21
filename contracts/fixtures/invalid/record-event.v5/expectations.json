@@ -1,4 +1,7 @@
 {
+  "EffectSlotDispatchedPayload__dispatched_4_6_correction_not_a_boolean.json": "type",
+  "EffectSlotDispatchedPayload__dispatched_4_6_mode_handoff.json": "enum",
+  "EffectSlotDispatchedPayload__dispatched_4_6_qualified_tier_d.json": "enum",
   "EffectSlotDispatchedPayload__dispatched_capability_id_upper_case.json": "pattern",
   "EffectSlotDispatchedPayload__dispatched_grant_id_not_a_grant.json": "pattern",
   "EffectSlotDispatchedPayload__dispatched_missing_capability_id.json": "required",

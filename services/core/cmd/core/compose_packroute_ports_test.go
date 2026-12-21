@@ -51,8 +51,8 @@ func TestTheRegistryAnswersFromThePackOfTheSessionsTenantThatDeclaresTheCapabili
 	if err != nil || c.Registered {
 		t.Fatalf("acct capability for a tenant bound to fin only: %+v, %v; want not registered, no error", c, err)
 	}
-	if _, err = rt.Check(routeCtx(t), "ten_aa", routeAcctCap, routeRole); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Fatalf("a pack trustpack cannot decode: %v; want errPackRouteNoTrustPack (refused, never answered by another pack)", err)
+	if c, err = rt.Check(routeCtx(t), "ten_aa", routeAcctCap, routeRole); err != nil || !c.Registered {
+		t.Fatalf("acct capability, ten_aa: %+v, %v; want registered by the acct pack itself (GW1)", c, err)
 	}
 }
 
@@ -89,14 +89,14 @@ func TestScopeAndAuthorityAnswerFromThePackOfTheTenantThatDeclaresTheNode(t *tes
 	if ok, err := rt.InScope(ctx, "ten_bb", routeAcctNode); err != nil || ok {
 		t.Errorf("InScope(ten_bb, acct node) = %v, %v; want false (ten_bb is not bound to acct)", ok, err)
 	}
-	if _, err := rt.InScope(ctx, "ten_aa", routeAcctNode); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Errorf("InScope(ten_aa, acct node): %v; want errPackRouteNoTrustPack", err)
+	if _, err := rt.InScope(ctx, "ten_aa", routeAcctNode); err != nil {
+		t.Errorf("InScope(ten_aa, acct node): %v; want the acct pack's own answer (GW1)", err)
 	}
 	if ok, err := rt.RoleAllowed(ctx, "ten_bb", routeAcctNode, routeRole); err != nil || ok {
 		t.Errorf("RoleAllowed(ten_bb, acct node) = %v, %v; want false", ok, err)
 	}
-	if _, err := rt.RoleAllowed(ctx, "ten_aa", routeAcctNode, routeRole); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Errorf("RoleAllowed(ten_aa, acct node): %v; want errPackRouteNoTrustPack", err)
+	if _, err := rt.RoleAllowed(ctx, "ten_aa", routeAcctNode, routeRole); err != nil {
+		t.Errorf("RoleAllowed(ten_aa, acct node): %v; want the acct pack's own answer (GW1)", err)
 	}
 }
 
@@ -109,8 +109,8 @@ func TestTheWriteRuleIsThatOfThePackThatDeclaresTheNodeAndTheSwitchIsAskedForThe
 		t.Errorf("NeedsWrite(fin node, ESCALATION_REQUEST) = %v, %v; want true from fin's own write_when", w, err)
 	}
 	acct := intake.AdmittedIntent{TenantID: "ten_aa", IntentNode: routeAcctNode}
-	if _, err := rt.NeedsWrite(ctx, acct); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Errorf("NeedsWrite(acct node): %v; want errPackRouteNoTrustPack", err)
+	if _, err := rt.NeedsWrite(ctx, acct); errors.Is(err, errPackRouteNoTrustPack) || errors.Is(err, errPackRouteLoad) {
+		t.Errorf("NeedsWrite(acct node): %v; want the acct pack's own answer (GW1), an answer of its own predicate", err)
 	}
 	if on, err := rt.Enabled(ctx, "ten_bb"); err != nil || !on {
 		t.Errorf("Enabled(ten_bb) = %v, %v; want the switch's answer", on, err)
