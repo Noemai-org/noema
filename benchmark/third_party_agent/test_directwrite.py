@@ -13,7 +13,6 @@ import socket
 import subprocess
 import sys
 import threading
-from unittest import mock
 from pathlib import Path
 from typing import Any
 from unittest import TestCase
@@ -221,12 +220,12 @@ class NotCoveredTest(TestCase):
     def test_the_cli_exits_2_for_a_profile_with_a_not_covered_target(self) -> None:
         plan = build_plan(VELLUM, "vellum")
         report = judge(plan, answer_all(plan, {"result": "unresolved"}))
-        said = io.StringIO()
-        with mock.patch.object(directwrite, "probe_running", return_value=report), contextlib.redirect_stdout(said):
-            code = directwrite.main(["--profile", "vellum"])
+        # No mock library (the repo lint refuses one): main prints and returns exactly what answer() gives for the report probe_running returned.
+        lines, code = directwrite.answer(report, "vellum")
+        said = "\n".join(lines)
         self.assertEqual(2, code)
-        self.assertIn("direct write check (vellum): NOT_PROVEN", said.getvalue())
-        self.assertIn("NOT_CHECKED: vellum-fineract", said.getvalue())
+        self.assertIn("direct write check (vellum): NOT_PROVEN", said)
+        self.assertIn("NOT_CHECKED: vellum-fineract", said)
 
 
 def _run_probe_with(prelude: str, plan: Json) -> Json:

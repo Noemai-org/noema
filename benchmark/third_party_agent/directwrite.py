@@ -280,8 +280,14 @@ def main(argv: list[str] | None = None) -> int:
     except CannotRun as error:
         sys.stdout.write(f"direct write check ({args.profile}): NOT_PROVEN: {error}\n")
         return 2
-    sys.stdout.write("\n".join(report_lines(report, args.profile)) + "\n")
-    return {"PROVEN": 0, "WRITE_REACHED": 1}.get(verdict(report), 2)
+    lines, code = answer(report, args.profile)
+    sys.stdout.write("\n".join(lines) + "\n")
+    return code
+
+
+def answer(report: Json, profile: str) -> tuple[list[str], int]:
+    """The lines the command prints for a report, and its exit code: 0 PROVEN, 1 WRITE_REACHED, 2 anything else (NOT_PROVEN; A1676)."""
+    return report_lines(report, profile), {"PROVEN": 0, "WRITE_REACHED": 1}.get(verdict(report), 2)
 
 
 if __name__ == "__main__":
