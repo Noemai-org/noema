@@ -852,7 +852,10 @@ jobs:
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           mkdir -p benchmark/out/joblog
           $compose exec -T bench-runner python -m benchmark.replay --suite /bench-out/suite --first /bench-out/leg-a/run --second /bench-out/run-b --all --out /bench-out/replay >> benchmark/out/joblog/replay.log 2>&1
-          echo "leg_replay=$?" >> "$GITHUB_OUTPUT"
+          replayed=$?
+          # Each case's result and the NAMES of the fields that differ, never their values: the summary line alone did not say which case differed (gw1-run-94).
+          python3 -I -c 'import json, sys; [print("replay", c["case_id"], c["result"], ",".join(d["field"] for d in c["differences"]) or "-") for c in json.load(open(sys.argv[1]))["cases"]]' benchmark/out/replay/replay.json >> benchmark/out/joblog/replay.log 2>&1
+          echo "leg_replay=$replayed" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Summary of leg B
         if: always()

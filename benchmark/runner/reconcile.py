@@ -93,7 +93,9 @@ def reconciled_exposure(run: Path, api: PublicApi, sessions: SessionProvider, *,
                 return entries, rounds
             sleep(poll_s)
     finally:
-        recorder.append(run / "reconcile-requests.jsonl")
+        own = run / "reconcile-requests.jsonl"  # the reconcile's own record: it starts it, since the runner writes only requests.jsonl (gw1-run-93, gw1-run-94)
+        own.touch(exist_ok=True)
+        recorder.append(own)
 
 
 def main(argv: list[str] | None = None) -> int:
