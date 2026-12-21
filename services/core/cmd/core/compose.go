@@ -876,7 +876,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		w, werr := LoadWorkerConfig(env)
 		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
 	}
-	if c.Proposals, err = proposalHandler(ingress, nil, nil, ids, ids, clk); err != nil {
+	if c.Proposals, err = modeTwoHandler(ingress, c, surf, env, clk, ids); err != nil {
 		logger.Warn("Mode 2 is configured but not composed; the proposal routes refuse every request", "reason", err.Error()) // fixed text, no value
 		c.Proposals = nil
 	}
