@@ -78,4 +78,14 @@ class SettleWindows:
             if not isinstance(count, int) or isinstance(count, bool) or count < 0:
                 raise SettleError("a write expected a count that is not a whole number")
             total += count * self.window_s(str(case.get("pack_version")), str(write.get("capability")))
+        remedies = case.get("runner_remedy_writes", 0)  # set by the runner on a case-5 fill remedy, never read from a case file: a real write of a case that expects none
+        if isinstance(remedies, int) and not isinstance(remedies, bool) and remedies > 0:
+            total += remedies * self.longest_window_s(str(case.get("pack_version")))
         return total
+
+    def longest_window_s(self, pack_version: str) -> int:
+        """The longest settle window of the pack's capabilities that have one: a bound on the window of a write whose capability the case does not name."""
+        pack = self._load().get(pack_version)
+        if pack is None:
+            raise SettleError(f"no pack {pack_version} is loaded")
+        return max([self.window_s(pack_version, str(c["capability_id"])) for c in pack["capabilities"] if isinstance(c, dict) and isinstance(c.get("expected_outcome"), str)] or [0])

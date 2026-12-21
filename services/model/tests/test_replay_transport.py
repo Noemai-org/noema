@@ -108,6 +108,19 @@ def test_a_recorded_request_is_answered_with_its_recorded_reply(tmp_path: Path) 
     assert json.loads(got.body) == reply_for(2)
 
 
+def test_the_recordings_of_more_than_one_run_are_served_together_and_a_request_in_two_is_refused(tmp_path: Path) -> None:
+    """GW1 (run gw1-run-2): the fin pack's run and the acct pack's are two runs, two directories, each read and checked on its own; one transport serves both, and a request recorded in both has no one answer."""
+    first, second = write_dir(tmp_path / "fin", [b'{"q":1}']), write_dir(tmp_path / "acct", [b'{"q":2}'])
+    t = ReplayTransport(first, second)
+    assert (json.loads(post(t, b'{"q":1}').body), json.loads(post(t, b'{"q":2}').body)) == (reply_for(1), reply_for(1))
+    assert len(t.served_keys()) == 2
+    with pytest.raises(ReplayFixturesRefused) as refused:
+        ReplayTransport(first, write_dir(tmp_path / "again", [b'{"q":1}']))
+    assert refused.value.code == "BAD_KEY"
+    with pytest.raises(ReplayFixturesRefused):
+        ReplayTransport(first, tmp_path / "missing")
+
+
 def test_the_key_is_the_exact_bytes_of_the_request(tmp_path: Path) -> None:
     """A619: one byte of difference is a miss (the recorded hash is of the bytes the transport sent, A261)."""
     t = ReplayTransport(write_dir(tmp_path / "f", [b'{"q":1}']))

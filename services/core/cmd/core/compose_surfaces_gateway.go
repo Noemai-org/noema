@@ -45,7 +45,7 @@ func checkGatewaySetting(env Env, name string) error {
 // absent, or with no runner (the write path is not built) or no Recorder, the process starts and each reason is a gap line in fixed text, never a value; no worker is started and no
 // pool opened. With every setting and a runner, the gateway is built and its closer closes the workers and the pools.
 func buildGatewaySurface(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, rec *orchestratorRecorder, runner turnRunner,
-	failed func(string, error)) (*gatewayService, []string, error) {
+	failed func(string, error), packs ...func(tenantID, declared string) error) (*gatewayService, []string, error) {
 	var absent []string
 	given := 0
 	for _, name := range gatewaySettingNames {
@@ -72,7 +72,7 @@ func buildGatewaySurface(ctx context.Context, env Env, clk clock.Clock, ids chai
 	case runner == nil:
 		return nil, []string{"input gateway: write path not built"}, nil
 	}
-	svc, err := buildGatewayService(ctx, env, clk, ids, records, recorderStarts{rec: rec}, runner, failed)
+	svc, err := buildGatewayService(ctx, env, clk, ids, records, recorderStarts{rec: rec}, runner, failed, packs...)
 	if err != nil {
 		return nil, nil, err
 	}
