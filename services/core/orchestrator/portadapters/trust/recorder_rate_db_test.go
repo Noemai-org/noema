@@ -252,3 +252,31 @@ func TestTheGrantIssueLockWaitsAndFailsClosed(t *testing.T) {
 type failingLimits struct{ err error }
 
 func (f failingLimits) RateOf(string, string) (int, bool, error) { return 0, false, f.err }
+
+// A1675: the lock is the principal's for the capability. A holder of the same principal's lock for another capability, or of another principal's lock for the same
+// capability, does not hold the count up (no Record append, so it runs without pgsodium too).
+func TestTheGrantIssueLockIsThePrincipalsForTheCapability(t *testing.T) {
+	const principal = "usr_88213"
+	w := rateWorld(t, 2)
+	ctx := recCtx(t)
+	holder, err := w.trust.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	for _, name := range []string{rateLockName(recTenant, principal, "work.cap.other_cap"), rateLockName(recTenant, "usr_SYNTHOTHER", recCap)} {
+		if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tx, err := w.trust.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	free, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if held, err := holdRates(free, tx, rateLimitsStub{limit: 2, declared: true}, recTenant, principal, []string{recCap}); err != nil || len(held) != 1 {
+		t.Fatalf("held %+v, %v: another capability's or another principal's lock held the principal's count for the capability up", held, err)
+	}
+}
