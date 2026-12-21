@@ -1087,6 +1087,37 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertTrue(paused and max(paused) <= 1.5, paused)
         self.assertEqual("", (tmp / "lease.flags").read_text())
 
+    def test_a_slow_pause_end_never_carries_an_agent_pause_past_the_stall_limit(self):
+        """gw1-run-100 leg B: an agent's connection that never came made each pause run to the loop's bound, and setting the clock
+        back and unpausing then took about 0.5 s against the 0.4 s kept for it (2.06 to 2.10 s against 2.00 s). The keeper keeps
+        back what the pause's end has been measured to take; the limit itself is never raised."""
+        tmp, calls, env, lease = self._sandbox(docker_extra='case "$1" in pause|unpause) sleep 0.45 ;; esac\n')
+        env.update({"GW1_LEASE_PERIOD_S": "60", "GW1_AGENT_PERIOD_S": "2", "GW1_AGENT_GRID_S": "1"})
+        ss = tmp / "ss.out"
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        time.sleep(1)
+        ss.write_text(self._sock("provjobd", 41000))
+        self.assertTrue(self._until(lambda: self._log(tmp).count("provjobd's connection was NOT seen") >= 3, 20), self._log(tmp))
+        paused = [float(m) for m in re.findall(r"the stack paused ([0-9.]+) s", self._log(tmp))]
+        self.assertTrue(paused and max(paused) <= 1.5, paused)
+        self.assertEqual("", (tmp / "lease.flags").read_text())
+
+    def test_a_pause_s_end_once_measured_is_kept_back_in_every_later_pause(self):
+        """The end of a pause can be slower than its start (unpausing alone is slow here). The first pause cannot know it; every
+        later one keeps back the longest end measured, so none runs past the stall limit again."""
+        tmp, calls, env, lease = self._sandbox(docker_extra='case "$1" in unpause) sleep 0.45 ;; esac\n')
+        env.update({"GW1_LEASE_PERIOD_S": "60", "GW1_AGENT_PERIOD_S": "2", "GW1_AGENT_GRID_S": "1"})
+        ss = tmp / "ss.out"
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        time.sleep(1)
+        ss.write_text(self._sock("provjobd", 41000))
+        self.assertTrue(self._until(lambda: self._log(tmp).count("provjobd's connection was NOT seen") >= 4, 20), self._log(tmp))
+        paused = [float(m) for m in re.findall(r"the stack paused ([0-9.]+) s", self._log(tmp))]
+        self.assertGreaterEqual(len(paused), 4, paused)
+        self.assertTrue(max(paused[1:]) <= 1.5, paused)
+
     def test_every_read_of_the_containers_states_holds_the_clock_lock(self):
         """gw1-run-98: the logs step read the containers' states while an agent breath had the stack paused, took every database
         for a failed service, and put their logs (Postgres's own time stamps) before the leak scan. A pause holds the clock lock,
