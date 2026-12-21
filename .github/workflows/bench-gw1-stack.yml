@@ -839,7 +839,23 @@ jobs:
           real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
           { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
           REAL_EPOCH="$real_epoch" REAL_UP0="$up0" bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00
+      - name: Which host processes hold connections out (process names and ports only; before the span)
+        run: |
+          sudo ss -tnpH state established 2>/dev/null | awk '{ split($4, r, ":"); p = $NF; sub(/.*\(\("/, "", p); sub(/".*/, "", p); print p, "port", r[length(r)] }' | sort | uniq -c | sort -rn | head -n 20
+          systemctl list-units --type=service --state=running --no-legend 2>/dev/null | awk '{ print $1 }' | head -n 40
       - name: Up to twenty minutes on the synthetic clock (runner_bound_seconds, at most 1200), with no stack
+        timeout-minutes: 25
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
+        env:
+          GW1_STEP_BOUND_S: "1500"
+          PROBE_SECONDS: ${{ inputs.runner_bound_seconds }}
+        run: |
+          case "$PROBE_SECONDS" in ''|0*|*[!0-9]*) echo "runner_bound_seconds must be a positive whole number"; exit 2 ;; esac
+          [ "$PROBE_SECONDS" -le 1200 ] || PROBE_SECONDS=1200
+          sleep "$PROBE_SECONDS"
+      - name: Three minutes on the real clock between the two spells (the span stays open; the stack would be paused)
+        run: sleep 180
+      - name: The same again on the synthetic clock, after the real-clock gap
         timeout-minutes: 25
         shell: bash tools/ci/gw1_synthetic_step.sh {0}
         env:
