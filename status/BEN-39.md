@@ -62,3 +62,18 @@ Author: Claude Code subagent (P9 of the Phase 0 build table; D10, [OPEN] b, OD-P
 ## Pre-work for the next agent
 - Exact next step: none for P9's mutants. The CI evidence of P9's head (`ddb62c725`) is in the PR body: compose job 156045522991, both checks PROVEN.
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-21 · BEN-39 · P9 fix pass (BO2)
+
+## Session summary
+- What changed: noema#1587. A1676: red `5184e2525`, green `247b342dd` (NOT_COVERED or UNKNOWN gives NOT_PROVEN, exit 2; only no route or a connect timeout counts as blocked); `d5cc454b5` follows main's mock routes; `28516e024` removes `unittest.mock` (lint).
+- Why: A1676 (relayed 21 Dec 2026, not yet committed).
+- Risks: a post-send timeout, reset or TCP refusal is FAIL (exit 1), stricter than NOT_PROVEN; SR may prefer exit 2.
+- Tests added: `test_directwrite.py` (A1676). Mutants: 10 of 10 killed, plus 1 for the lint change.
+- Regression cases added: the reds. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR re-reads at the final head. Case 10's positive control is in P10 (noema#1592).
+- Open questions (owner): none new.
+- Files to read first: `benchmark/third_party_agent/directwrite.py`.
+- Do not touch: the netcheck branch of noema#1387.
