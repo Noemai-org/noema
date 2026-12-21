@@ -23,9 +23,22 @@ func tiOwnedNode(t *testing.T) (node, kind string) {
 	if err != nil || len(kinds) == 0 {
 		t.Fatalf("the real pack gives no ownership data: %v", err)
 	}
-	for n, k := range kinds {
-		return n, k
+	// The node must have candidates to read: the one whose write rule is a predicate, not one of the governed write nodes (chosen by name order, so the test is deterministic).
+	whens, err := tiPack(t).WriteWhens()
+	if err != nil {
+		t.Fatal(err)
 	}
+	names := make([]string, 0, len(kinds))
+	for n := range kinds {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		if strings.Contains(whens[n].Predicate, "question_type") { // GW1: the governed intents also have a write_when, over their subject alone; this node reads its slots to decide
+			return n, kinds[n]
+		}
+	}
+	t.Fatal("no node of the real pack both owns a resource and has a write_when")
 	return "", ""
 }
 

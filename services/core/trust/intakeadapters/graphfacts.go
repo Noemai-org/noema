@@ -16,6 +16,9 @@ import (
 // evidencePacketVariable is the predicate variable the question's EvidencePacket fills; the graph's conditions of the verified step read it.
 const evidencePacketVariable = "evidence_packet_hash"
 
+// caseVariable is the predicate variable the continuation learns: the id of the case an earlier step created. A first evaluation has none, so it is null there (never asked of the source).
+const caseVariable = "case_id"
+
 // Conditions gives every predicate of the intent node's action graph: node preconditions and edge conditions.
 type Conditions func(ctx context.Context, tenantID, intentNode string) ([]string, error)
 
@@ -85,6 +88,8 @@ func (r *GraphFacts) Read(ctx context.Context, q intake.RunnableQuery) (predicat
 			}
 		case q.Facts != nil && q.Facts[name] != "":
 			given.Variables[name] = predicate.Value{Kind: r.scope.Variables[name].Kind, S: q.Facts[name]} // a reference or a string: the declared kind holds the text
+		case name == caseVariable:
+			given.Variables[name] = predicate.Value{} // no case yet: null, so a step that needs one is not runnable
 		default:
 			fromSource = append(fromSource, name)
 		}

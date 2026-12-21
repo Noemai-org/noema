@@ -19,6 +19,7 @@ const pgDispatchBudget = "NS002"
 const (
 	eventGrantSpent        = "GRANT_SPENT"
 	eventDispatchAttempted = "DISPATCH_ATTEMPTED"
+	eventSlotDispatched    = "EFFECT_SLOT_DISPATCHED"
 	eventSecurity          = "SECURITY_EVENT"
 	kindCollision          = "IDEMPOTENCY_COLLISION"
 )
@@ -141,6 +142,10 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		if answer != slotReserved {
 			return controller.SpendResult{SlotAnswer: answer}, nil
 		}
+		// A1662, PERD 32.4: the slot is DISPATCHED in this transaction, so the event that says so is appended here, before anything is sent; if it cannot be, nothing is spent or dispatched.
+		if err := l.record(ctx, tx, g.TenantID, g.CorrelationID, g.GrantID, eventSlotDispatched, "", "", slotDispatched(g, cmd.Facts)); err != nil {
+			return controller.SpendResult{}, fixed("the Record event EFFECT_SLOT_DISPATCHED could not be appended", err)
+		}
 	}
 	if err := l.record(ctx, tx, g.TenantID, g.CorrelationID, g.GrantID, eventGrantSpent, "", "",
 		map[string]any{"grant_id": g.GrantID, "nonce": g.Nonce, "idempotency_key": cmd.IdempotencyKey, "attempt": attempt}); err != nil {
@@ -158,6 +163,33 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	return controller.SpendResult{Spent: true, Attempt: attempt}, nil
 }
+
+// slotDispatched is the payload of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662), in the generated contract type. The slot, the grant, the capability and the decision are the grant's own;
+// rests_on_absence is true exactly when the reserved epoch is after the slot's first, which only a release on a recorded finding of absence opens (A921): the epoch is the one this spend reserved
+// (reserveSlot refuses any other). The mode, the tier, its currentness and the correction flag are what the tier gate read at E7 (controller.DispatchFacts), and are left out when the step is not a
+// governed write, so a reader finds them missing and never assumes them.
+func slotDispatched(g controller.Grant, facts *controller.DispatchFacts) contracts.RecordEventV4EffectSlotDispatchedPayload {
+	rests := restsOnAbsence(g.SlotEpoch)
+	p := contracts.RecordEventV4EffectSlotDispatchedPayload{SlotKey: contracts.CommonV2SlotKey(g.SlotKey), SlotEpoch: g.SlotEpoch, GrantId: contracts.CommonV1GrantId(g.GrantID),
+		CapabilityId: contracts.CommonV1PackId(g.CapabilityID), RestsOnAbsence: &rests}
+	if g.DecisionID != "" {
+		d := contracts.CommonV1DecisionId(g.DecisionID)
+		p.DecisionId = &d
+	}
+	if facts != nil {
+		mode := contracts.RecordEventV4EffectSlotDispatchedPayloadMode(facts.Mode)
+		tier := contracts.RecordEventV4EffectSlotDispatchedPayloadQualifiedTier(facts.QualifiedTier)
+		current, correction := facts.QualificationCurrent, facts.Correction
+		p.Mode, p.QualificationCurrent, p.Correction = &mode, &current, &correction
+		if facts.QualifiedTier != "" {
+			p.QualifiedTier = &tier
+		}
+	}
+	return p
+}
+
+// restsOnAbsence: a slot epoch after the first is opened only by a release on a recorded finding of absence (A921), so a dispatch at such an epoch rests on that absence.
+func restsOnAbsence(epoch int64) bool { return epoch > 1 }
 
 // slotReserved is the answer of effect_slot_reserve that permits a dispatch (INV-37); every other answer (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED) forbids it.
 const slotReserved = "RESERVED"

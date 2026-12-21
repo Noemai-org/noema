@@ -39,9 +39,9 @@ class Fintech(unittest.TestCase):
         for t in self.pack["trust_profiles"]:
             self.assertIn("fin.src.case_system", t["evidence_required"], t["profile_id"])
 
-    def test_exactly_two_intent_nodes_and_no_upper_case_class(self):  # DEC C2; REQ-CAP-001
+    def test_exactly_the_five_intent_nodes_and_no_upper_case_class(self):  # DEC C2; REQ-CAP-001
         ids = [n["node_id"] for n in self.pack["intent_nodes"]]
-        self.assertEqual(ids, ["fin.payments.exception.investigate", "fin.meta.out_of_scope"])
+        self.assertEqual(ids, ["fin.payments.exception.investigate", "fin.meta.out_of_scope", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold"])  # GW1 (A1320) adds the three governed-write nodes
         self.assertNotIn("intent_classes", self.pack)
         blob = json.dumps(self.pack)
         for legacy in ("TRANSFER_FUNDS", "VERIFY_TRANSACTION", "DISPUTE_TRANSACTION", "RECOVER_FUNDS", "VIEW_PAYMENT_STATUS",
