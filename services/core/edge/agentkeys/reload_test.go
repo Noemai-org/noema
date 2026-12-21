@@ -2,6 +2,7 @@ package agentkeys_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge/agentkeys"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 // BEN-39 P4 (OD-P-228 points 1 to 8; A1490 D13; A1507; A1509 as amended; A1556; SYNTHETIC): the synchronous reload. Every case drives the real file through
@@ -487,5 +489,156 @@ func TestAnInvalidListThatStaysInvalidForTheSameReasonMakesOneEvent(t *testing.T
 	}
 	if n := r.Metrics().Transitions(agentkeys.StateValid, agentkeys.StateInvalid, agentkeys.ReasonUnparsable); n != 1 {
 		t.Fatalf("%d transitions counted", n)
+	}
+}
+
+// A1674 (restart; A1556; OD-P-228 point 8; SYNTHETIC): a brand-new process is seeded from what the Record holds, never from a live Reloader. recorded turns the
+// changes a process appended into the rows the Record stores (record_read_chain_t's projection: the emitter, the type, the object and the payload as JSON).
+func recorded(t testing.TB, changes []agentkeys.Change) []chain.Row {
+	t.Helper()
+	var rows []chain.Row
+	for i, c := range changes {
+		p, err := agentkeys.Payload(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(raw)
+		rows = append(rows, chain.Row{Seq: int64(i + 1), WrittenBy: "core-edge", Actor: "core-edge", EventType: "AGENT_KEY_LIST_STATE_CHANGED", ObjectRef: c.Tenant, Payload: &s})
+	}
+	return rows
+}
+
+// restart builds a brand-new Reloader on the same directory and seeds it from the Record's rows, as the composition does at start.
+func restart(t testing.TB, dir string, rows []chain.Row) (*agentkeys.Reloader, *changes) {
+	t.Helper()
+	rec := &changes{}
+	r, err := agentkeys.NewReloader(dir, []string{tenant}, bounds, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedFromRows(t, r, rows)
+	return r, rec
+}
+
+// A1674, SR B2 (A1556): the file the Record last holds VALID, unchanged across a restart, is accepted by the new process at its generation: the seed restores
+// the digest as well as the generation.
+func TestAFreshReloaderSeededFromTheRecordAcceptsTheRecordedFile(t *testing.T) {
+	r, rec, dir := reloader(t, good(t))
+	first, err := current(t, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, freshRec := restart(t, dir, recorded(t, rec.all()))
+	l, err := current(t, fresh)
+	if err != nil {
+		t.Fatalf("the recorded VALID file refused after a restart: %v", err)
+	}
+	if l.Generation() != 3 || l.Digest() != first.Digest() {
+		t.Fatalf("generation %d digest %s", l.Generation(), l.Digest())
+	}
+	if got := freshRec.all(); len(got) != 1 || got[0].To != agentkeys.StateValid || got[0].Generation != 3 {
+		t.Fatalf("events %+v", got)
+	}
+}
+
+// A1674, A1556 (P1b's obligation on P2/P4): monotonicity holds in the new process: other bytes at the recorded generation and a lower generation are refused;
+// only the recorded bytes are accepted at that generation.
+func TestAFreshReloaderRefusesAnEqualGenerationWithOtherBytesAndAnOlderOne(t *testing.T) {
+	d := good(t)
+	r, rec, dir := reloader(t, d)
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	g4 := good(t)
+	g4["generation"] = 4
+	g4["keys"] = []any{keyAt(d, 0)}
+	install(t, dir, bytesOf(t, g4))
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	fresh, _ := restart(t, dir, recorded(t, rec.all()))
+	other := good(t)
+	other["generation"] = 4 // the recorded generation, other bytes
+	install(t, dir, bytesOf(t, other))
+	if _, err := current(t, fresh); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
+		t.Fatalf("an equal generation with another digest after a restart: %v", err)
+	}
+	install(t, dir, bytesOf(t, d)) // generation 3
+	if _, err := current(t, fresh); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
+		t.Fatalf("a lower generation after a restart: %v", err)
+	}
+	install(t, dir, bytesOf(t, g4))
+	if l, err := current(t, fresh); err != nil || l.Generation() != 4 {
+		t.Fatalf("the recorded bytes refused after a restart: %v %v", l, err)
+	}
+}
+
+// A1674 ("a revoked key cannot return"; A1556; OD-P-228 point 8): a key removed at generation 4 stays removed in a new process seeded from the Record, even when
+// the Record's last event is a fault (INVALID): the list before the revocation is refused, the recorded generation with the key put back is refused, and the
+// recorded list, when it comes back, does not hold the key.
+func TestARevokedKeyCannotReturnAfterARestart(t *testing.T) {
+	d := good(t)
+	r, rec, dir := reloader(t, d)
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	revoked := good(t)
+	revoked["generation"] = 4
+	revoked["keys"] = []any{keyAt(d, 0)}
+	install(t, dir, bytesOf(t, revoked))
+	if _, err := current(t, r); err != nil {
+		t.Fatal(err)
+	}
+	install(t, dir, []byte("{")) // a fault: the Record's last event is INVALID
+	if _, err := current(t, r); reasonOf(err) != agentkeys.ReasonUnparsable {
+		t.Fatal(err)
+	}
+	fresh, _ := restart(t, dir, recorded(t, rec.all()))
+	install(t, dir, bytesOf(t, d)) // the list before the revocation, generation 3, with agk_SYNTH02
+	if _, err := current(t, fresh); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
+		t.Fatalf("the list before the revocation was accepted after a restart: %v", err)
+	}
+	back := good(t)
+	back["generation"] = 4
+	back["keys"] = []any{keyAt(d, 0), keyAt(d, 1)} // the recorded generation with the revoked key put back
+	install(t, dir, bytesOf(t, back))
+	if _, err := current(t, fresh); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
+		t.Fatalf("the revoked key was put back at the recorded generation: %v", err)
+	}
+	install(t, dir, bytesOf(t, revoked))
+	l, err := current(t, fresh)
+	if err != nil {
+		t.Fatalf("the recorded list refused after a restart: %v", err)
+	}
+	if _, ok := l.Key("agk_SYNTH02"); ok {
+		t.Fatal("the revoked key is back")
+	}
+}
+
+// seedFromRows seeds r from the Record's last VALID AGENT_KEY_LIST_STATE_CHANGED of the tenant.
+func seedFromRows(t testing.TB, r *agentkeys.Reloader, rows []chain.Row) {
+	t.Helper()
+	var gen int64
+	for _, row := range rows {
+		var p struct {
+			To         string `json:"to_state"`
+			Generation int64  `json:"generation"`
+		}
+		if row.EventType != "AGENT_KEY_LIST_STATE_CHANGED" || row.Payload == nil {
+			continue
+		}
+		if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
+			t.Fatal(err)
+		}
+		if p.To == "VALID" {
+			gen = p.Generation
+		}
+	}
+	if err := r.Seed(tenant, gen); err != nil {
+		t.Fatal(err)
 	}
 }
