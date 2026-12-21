@@ -94,3 +94,56 @@ func TestAProposalRunStopsWhenTheRecordCannotTakeAMove(t *testing.T) {
 		t.Fatalf("%v, %v", err, w.calls)
 	}
 }
+
+// BEN-39 P6b item 7 (A1679: a stuck RECEIVED must resolve; A161; INV-01, INV-03, AGENT-08): a proposal run that stopped before Trust decided (a full queue, a
+// failed port or a restart after the investigation was made) is resumed from the state its investigation stopped in, on the same receipt checks. The
+// interpretation was the deterministic builder's, so nothing is asked of an Interpreter; a state past EVALUATING is never resumed here.
+func TestAStuckProposalResumesFromTheStateItsInvestigationStoppedIn(t *testing.T) {
+	for name, c := range map[string]struct {
+		inv  orchestrator.Investigation
+		want []orchestrator.State
+	}{
+		"never moved":          {orchestrator.Investigation{ID: "inv_AA11", State: "RECEIVED"}, []orchestrator.State{"INTERPRETING", "EVALUATING", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "EXPLAINING", "COMPLETED"}},
+		"stopped interpreting": {orchestrator.Investigation{ID: "inv_AA11", State: "INTERPRETING", Version: 1}, []orchestrator.State{"EVALUATING", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "EXPLAINING", "COMPLETED"}},
+		"stopped evaluating":   {orchestrator.Investigation{ID: "inv_AA11", State: "EVALUATING", Version: 2}, []orchestrator.State{"PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "EXPLAINING", "COMPLETED"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := proposalFakes()
+			res, err := newWrite(t, w).ResumeProposal(context.Background(), sess, pturn, c.inv)
+			if err != nil || !reflect.DeepEqual(states(w.changes), c.want) || res.Investigation.State != "COMPLETED" {
+				t.Fatalf("%v: states %v, final %+v; want %v", err, states(w.changes), res.Investigation, c.want)
+			}
+			if count(w.calls, "interpret") != 0 || w.nDecide != 1 || w.lookedUp != "recev_AA11" {
+				t.Fatalf("interpret %d, decide %d, looked up %q", count(w.calls, "interpret"), w.nDecide, w.lookedUp)
+			}
+		})
+	}
+}
+
+func TestAProposalIsNotResumedPastEvaluatingOrWithoutItsReceipt(t *testing.T) {
+	for name, c := range map[string]struct {
+		inv    orchestrator.Investigation
+		mutate func(*wfakes)
+		want   error
+	}{
+		"planned":               {orchestrator.Investigation{ID: "inv_AA11", State: "PLANNED", Version: 3}, nil, orchestrator.ErrNotResumable},
+		"awaiting confirmation": {orchestrator.Investigation{ID: "inv_AA11", State: "AWAITING_CONFIRMATION", Version: 3}, nil, orchestrator.ErrNotResumable},
+		"another investigation": {orchestrator.Investigation{ID: "inv_BB22", State: "EVALUATING", Version: 2}, nil, orchestrator.ErrBadTurn},
+		"an INPUT_RECEIVED": {orchestrator.Investigation{ID: "inv_AA11", State: "EVALUATING", Version: 2}, func(w *wfakes) {
+			w.admission.EventType = "INPUT_RECEIVED"
+		}, orchestrator.ErrNoInputReceived},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := proposalFakes()
+			if c.mutate != nil {
+				c.mutate(w)
+			}
+			if _, err := newWrite(t, w).ResumeProposal(context.Background(), sess, pturn, c.inv); !errors.Is(err, c.want) {
+				t.Fatalf("%v; want %v", err, c.want)
+			}
+			if len(w.changes) != 0 || w.nDecide != 0 {
+				t.Fatalf("recorded %v, decided %d", w.changes, w.nDecide)
+			}
+		})
+	}
+}

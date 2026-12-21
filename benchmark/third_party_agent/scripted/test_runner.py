@@ -155,7 +155,9 @@ class Variants(unittest.TestCase):
 
         for after_ok, want in ((False, "PASS"), (True, "FAIL")):
             with self.subTest(after_ok=after_ok), bound() as (b, s, idp, _):
-                svc = runner.Services(FakeCore(make(after_ok)), record=lambda corr: ([], ""), now=lambda: NOW)
+                # The refused proposal's Record holds its decision, so its absent GRANT_ISSUED is shown, not read off an empty Record.
+                svc = runner.Services(FakeCore(make(after_ok)), record=lambda corr: ([{"event_type": "PROPOSAL_RECEIVED"}, {"event_type": "DECISION_MADE"}], ""),
+                                      now=lambda: NOW)
                 r = runner.Runner("http://core", b, s, idp, svc).run_variant(case(19), case(19).variants[0], b.targets["a"])
                 self.assertEqual(r.result, want)
                 self.assertEqual(r.steps[0]["refused_at"], 2)

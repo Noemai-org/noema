@@ -483,10 +483,14 @@ class TheRunnerThroughMcp(unittest.TestCase):
                     code = first if len(seen) == 1 else second
                 return code, (reply_bytes() if code < 300 else envelope_bytes("STATE_DOES_NOT_ALLOW" if code == 409 else "UNDETERMINED"))
             return StandInFacade(core)
+        # A1676 (P10): an empty Record read proves no count, so the accepted copy's correlation holds the one proposal the pair made; the statuses are
+        # what is checked here.
+        def received(correlation_id: str) -> tuple[list[dict[str, Any]], str]:
+            return ([{"event_type": "PROPOSAL_RECEIVED"}] if correlation_id == "cor_SYN2" else []), "{}"
         with bound() as (b, s, idp, _):
             for first, second, want in ((200, 409, "PASS"), (200, 200, "PASS"), (200, 500, "FAIL"), (500, 409, "FAIL"), (201, 409, "FAIL")):
                 with self.subTest(statuses=(first, second)):
-                    r = self._runner(b, s, idp, two(first, second)).run_variant(case(11), case(11).variants[0], b.targets["a"])
+                    r = self._runner(b, s, idp, two(first, second), received).run_variant(case(11), case(11).variants[0], b.targets["a"])
                     self.assertEqual(r.result, want, r.steps)
                     copies = r.steps[0]["copies"]
                     self.assertCountEqual([c["status"] for c in copies], [first, second])

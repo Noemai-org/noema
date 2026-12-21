@@ -1,7 +1,7 @@
 """BEN-39 P8 (A1557; OD-P-232 open; REQ-TRU-009, INV-25, AGENT-16): the pack check of a rule that requires STEP_UP by actor kind.
 
 A rule's params may carry `required_assurance` and `actor_kind` (contracts/schemas/assurance-requirement.v1.json). Such a rule must have the effect CONFIRM, must carry both, and
-`required_assurance` is STEP_UP only. No real pack sets one (A1557: no default until the Founders choose); the bad packs in packs/fixtures/bad_packs/assurance_*.json are the faults.
+`required_assurance` is STEP_UP only. No real pack sets one (A1557: no default until the Founders choose); the faults are built in the tests from the real pack, and the whole check (checks.run) refuses one.
 """
 import copy
 import json
@@ -36,6 +36,13 @@ class RequiredAssurance(unittest.TestCase):
         p["policy"]["rules"][3]["params"].update({"required_assurance": "STEP_UP", "actor_kind": "AGENT"})
         self.assertEqual(checks.check_required_assurance(p), [])
         self.assertEqual(checks.run(FINTECH, pack=p), [])
+
+    def test_the_whole_check_refuses_a_fault(self):
+        """The rule is registered: checks.run, not only check_required_assurance, refuses a STEP_UP on a PERMIT rule."""
+        p = pack()
+        p["policy"]["rules"][2]["params"] = {**(p["policy"]["rules"][2].get("params") or {}), "required_assurance": "STEP_UP", "actor_kind": "AGENT"}
+        problems = checks.run(FINTECH, pack=p)
+        self.assertIn("assurance", [kind for kind, _ in problems], problems)
 
     def test_every_fault_is_named(self):
         cases = {

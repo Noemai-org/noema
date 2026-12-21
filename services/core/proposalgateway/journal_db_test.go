@@ -28,6 +28,7 @@ func TestMain(m *testing.M) { testpg.Main(m) }
 type dbWorld struct {
 	t     *testing.T
 	admin *pgxpool.Pool
+	dsn   string
 	j     *RecordJournal
 }
 
@@ -49,7 +50,7 @@ func newDBWorld(t *testing.T) dbWorld {
 		j.Append[id] = testpg.EmitterLogin(t, admin, dsn, id, "core-edge")
 		j.Read[id] = testpg.TenantLogin(t, admin, dsn, "record_read", id)
 	}
-	return dbWorld{t: t, admin: admin, j: j}
+	return dbWorld{t: t, admin: admin, dsn: dsn, j: j}
 }
 
 func received(tenant, principal, agent, requestID, prp, body, sig string) Received {
@@ -57,7 +58,7 @@ func received(tenant, principal, agent, requestID, prp, body, sig string) Receiv
 		Payload: contracts.RecordEventV6ProposalReceivedPayload{ProposalId: contracts.CommonV3ProposalId(prp), RequestId: contracts.CommonV3ClientRequestId(requestID),
 			AgentId: contracts.CommonV3AgentId(agent), Kid: "agk_SYNTH01", DelegationRef: "dlg_SYNTH01", CapabilityId: "work.cap.move_item", TargetRef: "work.item:IT-7",
 			BodySha256: contracts.CommonV3Hash(body), ParamsSha256: contracts.CommonV3Hash(body), SignatureSha256: contracts.CommonV3Hash(sig),
-			KeyListDigest: contracts.CommonV3Hash(body), KeyListGeneration: 1, Assurance: contracts.EnumsV4AssuranceSESSION,
+			KeyListDigest: contracts.CommonV3Hash(body), KeyListGeneration: 1, Assurance: string(contracts.EnumsV4AssuranceSESSION),
 			AgentVerification: contracts.RecordEventV6ProposalReceivedPayloadAgentVerification{Facts: understanding.AllAgentFacts()}}}
 }
 

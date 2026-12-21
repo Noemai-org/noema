@@ -33,7 +33,24 @@ const (
 // database's own: nothing was spent and the grant is still ISSUED.
 func (l *Ledger) Spend(ctx context.Context, cmd controller.SpendCommand) (controller.SpendResult, error) {
 	res, err := l.spendOnce(ctx, cmd)
+	settleKeyList(ctx, l.AgentKeys, cmd.Grant)
 	return res, publicSpendError(err)
+}
+
+// keyListSettler is the half of the agent key list that records, outside any spend transaction, a transition the spend's check saw (A1674, SR B1): the check
+// inside the transaction appends nothing, because the transaction holds the Record's chain head.
+type keyListSettler interface {
+	Settle(ctx context.Context, tenant string)
+}
+
+// settleKeyList runs after the spend transaction has ended, committed or rolled back, for a grant whose spend read the key list.
+func settleKeyList(ctx context.Context, keys controller.AgentKeys, g controller.Grant) {
+	if !readsKeyList(g) {
+		return
+	}
+	if s, ok := keys.(keyListSettler); ok {
+		s.Settle(ctx, g.TenantID)
+	}
 }
 
 // spendOnce is Spend before its error is given its fixed public text (publicSpendError): the errors inside it still carry what the classification below reads.
@@ -285,10 +302,10 @@ func engagedScopes(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Sco
 	return out, rows.Err()
 }
 
-// agentRefusal answers the agent key-list check for g, and the zero result when the spend may commit. A human grant never reads the list. An agent grant with no delegation, or with no
-// list wired, is refused (fail closed): nothing can authorise it.
+// agentRefusal answers the agent key-list check for g, and the zero result when the spend may commit. A grant that is not an agent's (readsKeyList) never reads the list. An agent grant
+// with no delegation, or with no list wired, is refused (fail closed): nothing can authorise it.
 func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.Grant, now time.Time) controller.SpendResult {
-	if g.ActorKind == nil || *g.ActorKind != contracts.EnumsV2ActorKindAGENT {
+	if !readsKeyList(g) {
 		return controller.SpendResult{}
 	}
 	if g.DelegationRef == nil {
@@ -305,4 +322,11 @@ func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.G
 		return controller.SpendResult{AgentCredentialRevoked: true}
 	}
 	return controller.SpendResult{}
+}
+
+// readsKeyList: the spend reads the agent key list for g. A grant is an agent's when its signed actor_kind says AGENT or when it carries a delegation (A1677):
+// a delegation ties it to an agent whatever its kind says, and a missing kind is never read as human. A grant with neither (a human grant, v1 or v2) keeps
+// the human path and never reads the list.
+func readsKeyList(g controller.Grant) bool {
+	return g.DelegationRef != nil || (g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT)
 }

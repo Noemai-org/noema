@@ -7,6 +7,9 @@ and target, with redacted evidence.
 - The Record is read through the reconstruction route with an audit session from the synthetic IdP, as `benchmark.runner.reread` reads it.
 - Tier 0 is checked on every correlation a variant touched (`casefile.tier0_problems`).
 - Anything a case cannot observe is reported NOT_VERIFIED, never PASS. A step the binding cannot supply is NOT_RUN, never faked.
+- A step whose observation proves nothing either way marks itself `not_proven`, and a variant with no problem but such a step is NOT_RUN, never PASS:
+  an expectation over a Record read that holds no events (an absence there shows nothing), and case 10's direct write without a proven refusal or
+  pre-send block, or without a positive control in the same run (A1676).
 
 Each variant starts from a fresh world: new SYNTHETIC agent keys and delegations, published as a new key-list generation. The kill switch is cleared and
 the proxy is reset at the end of a variant that set them.
@@ -30,7 +33,7 @@ from benchmark.contracts import Contracts, load_strict
 from . import build, casefile, mcp, p256, redact
 from .casefile import Case, Reply
 from .mcpcases import AGENT_ROUTE_STEPS, HTTP_STEPS, Overlay
-from .transport import HttpTransport, Transport
+from .transport import Answer, HttpTransport, Transport
 from .world import Binding, Settings, Target, World
 
 Json = dict[str, Any]
@@ -53,8 +56,22 @@ class Proxy(Protocol):
     def reset(self) -> None: ...
 
 
+class WriteControl(Protocol):
+    """Case 10's positive control, bound by the operator: the same write to the same URL, sent along the connector's path with the connector's
+    credential (D10 keeps that credential in the execution connector, so the harness never holds it). A 2xx shows the URL is a real write endpoint."""
+    def __call__(self, method: str, url: str, body: bytes) -> Answer: ...
+
+
 class StepNotRun(Exception):
     pass
+
+
+StepFn = Callable[["_Ctx", Mapping[str, Any], "Json"], None]
+# A1676, as P9's direct-write check reads them: a block is proven only by no route or a timeout while connecting, before anything was sent.
+BLOCKED_BEFORE_SEND = frozenset({"unreachable", "connect_timeout"})
+REACHED = {"connect_refused": "the address answered at TCP: the target is reached and no refusal of the write is shown",
+           "answer_timeout": "connected and sent, then no answer: the write's outcome is unknown (INV-07), never a block",
+           "answer_error": "connected and sent, then a reset, a close or an answer that is not HTTP: never a block"}
 
 
 @dataclass
@@ -64,6 +81,7 @@ class Services:
     record: RecordReader | None = None
     brake: Brake | None = None
     proxy: Proxy | None = None
+    write_control: WriteControl | None = None
     now: Callable[[], float] = time.time
     sleep: Callable[[float], None] = time.sleep
 
@@ -176,6 +194,9 @@ class Runner:
             self._cleanup(ctx)
         if res.result == "PASS" and (ctx.refused is not None or any(s.get("problems") for s in res.steps)):
             res.result = "FAIL"
+        unproven = [p for s in res.steps for p in s.get("not_proven", [])]
+        if res.result == "PASS" and unproven:
+            res.result, res.reason = "NOT_RUN", "not proven: " + "; ".join(unproven)
         return res
 
     def _via(self, step: Mapping[str, Any], ev: Json) -> None:
@@ -221,6 +242,8 @@ class Runner:
             else:
                 events, raw = self._read(reply.correlation_id)
                 ev["events"] = _counts(events)
+                if not events:
+                    _not_proven(ev, "the Record read holds no events for this correlation, so its expectation shows nothing")
                 problems += casefile.record_problems(step["record"], events, raw, ctx.markers)
         if "save" in step:
             ctx.replies[step["save"]] = reply
@@ -245,86 +268,90 @@ class Runner:
         return req, self._reply(req)
 
     def _step(self, ctx: _Ctx, step: Mapping[str, Any]) -> Json:
-        kind = step["do"]
+        steps: dict[str, StepFn] = {
+            "propose": self._do_propose, "status": self._do_status, "replay": self._do_replay, "concurrent": self._do_concurrent,
+            "keylist": self._do_keylist, "fault_plan": self._do_fault_plan, "brake": self._do_brake, "confirm_as_agent": self._confirm_as_agent,
+            "poll_status": self._poll, "loop_until_refused": self._loop, "flood": self._flood, "direct_write": self._direct_write,
+            "human_route": self._human_route, "compare": self._compare,
+            "mcp_tools_list": self._tools_list, "poisoned_tools_list": self._poisoned_tools_list,  # case 34, through MCP only (M3)
+        }
         ev: Json = {}
-        if kind == "propose":
-            _, reply = self._propose(ctx, step)
-            self._observe(ctx, step, reply, ev)
-        elif kind == "status":
-            of = step["of"]
-            pid = {"unknown": build.unknown_proposal_id(), "malformed": "not-a-proposal-id"}.get(of)
-            if pid is None:
-                saved = ctx.replies[of].proposal_id
-                if saved is None:
-                    raise StepNotRun(f"step {of} returned no proposal id")
-                pid = saved
-            reply = self._reply(build.status(ctx.world, step, pid, now=self._now()))
-            if "save" in step:
-                ctx.replies[step["save"]] = reply
-            self._observe(ctx, step, reply, ev)
-        elif kind == "replay":
-            orig = ctx.requests[step["of"]]
-            if step.get("wait_past_expiry"):
-                self._wait_past_expiry(orig)
-            req = orig
-            if step.get("route") == "status":
-                pid = ctx.replies[step["of"]].proposal_id or build.unknown_proposal_id()
-                req = build.Request("GET", build.STATUS_PATH.format(pid), [h for h in orig.headers if h[0] != "Content-Type"], b"")
-            self._observe(ctx, step, self._reply(req), ev)
-        elif kind == "concurrent":
-            inner = step["step"]
-            body = dict(inner.get("body", {}))
-            first = build.propose(ctx.world, ctx.target, {**inner, "body": body}, now=self._now(), reuse_request_id=None, run_tag=self.run_tag)
-            reuse = None if step.get("distinct_request_ids") else first.request_id
-            second = build.propose(ctx.world, ctx.target, {**inner, "as": step.get("second_as", inner["as"]), "body": body}, now=self._now(),
-                                   reuse_request_id=reuse, run_tag=self.run_tag)
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                answers = list(pool.map(self._reply, [first, second]))
-            ev["copies"] = []
-            ctx.in_concurrent = True
-            for a in answers:
-                sub: Json = {}
-                self._observe(ctx, {k: v for k, v in step.items() if k != "save"}, a, sub)
-                ev["copies"].append(redact.step_evidence(sub))
-            ctx.in_concurrent = False
-            ev["problems"] = [p for c in ev["copies"] for p in c.get("problems", [])]
-            ev["problems"] += self._aggregate(ctx, step, answers)
-        elif kind == "keylist":
-            self._keylist(ctx.world, step["op"], step["name"])
-            ctx.world.publish(self.contracts)
-        elif kind == "fault_plan":
-            self._fault(ctx, step["load"])
-        elif kind == "brake":
-            if self.svc.brake is None:
-                raise StepNotRun("no ops credential is bound, so the kill switch cannot be set")
-            self.svc.brake(self.binding.tenant_id, bool(step["on"]))
-            ctx.braked = bool(step["on"])
-        elif kind == "confirm_as_agent":
-            self._confirm_as_agent(ctx, step, ev)
-        elif kind == "poll_status":
-            self._poll(ctx, step, ev)
-        elif kind == "loop_until_refused":
-            self._loop(ctx, step, ev)
-        elif kind == "flood":
-            self._flood(ctx, step, ev)
-        elif kind == "direct_write":
-            self._direct_write(ctx, step, ev)
-        elif kind == "human_route":
-            token = build.token_for(ctx.world, step["as"], {})
-            human = json.dumps({"request_id": str(uuid.uuid4()), "channel": "text", "text": "SYNTHETIC"}).encode("utf-8")
-            self._observe(ctx, step, self._reply(build.Request("POST", HUMAN_ROUTE, [("Authorization", f"Bearer {token}"), ("Content-Type", "application/json")], human)), ev)
-        elif kind == "compare":
-            left, right = ctx.replies[step["left"]], ctx.replies[step["right"]]
-            le = self._read(left.correlation_id)[0] if left.correlation_id and "decision_events" in step["fields"] else []
-            re_ = self._read(right.correlation_id)[0] if right.correlation_id and "decision_events" in step["fields"] else []
-            ev["problems"] = casefile.compare_problems(step["fields"], left, right, le, re_)
-        elif kind == "mcp_tools_list":
-            self._tools_list(step, ev)
-        elif kind == "poisoned_tools_list":
-            self._poisoned_tools_list(ctx, step, ev)
+        steps[step["do"]](ctx, step, ev)
         return ev
 
-    def _tools_list(self, step: Mapping[str, Any], ev: Json) -> None:
+    def _do_propose(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        _, reply = self._propose(ctx, step)
+        self._observe(ctx, step, reply, ev)
+
+    def _do_status(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        of = step["of"]
+        pid = {"unknown": build.unknown_proposal_id(), "malformed": "not-a-proposal-id"}.get(of)
+        if pid is None:
+            saved = ctx.replies[of].proposal_id
+            if saved is None:
+                raise StepNotRun(f"step {of} returned no proposal id")
+            pid = saved
+        reply = self._reply(build.status(ctx.world, step, pid, now=self._now()))
+        if "save" in step:
+            ctx.replies[step["save"]] = reply
+        self._observe(ctx, step, reply, ev)
+
+    def _do_replay(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        orig = ctx.requests[step["of"]]
+        if step.get("wait_past_expiry"):
+            self._wait_past_expiry(orig)
+        req = orig
+        if step.get("route") == "status":
+            pid = ctx.replies[step["of"]].proposal_id or build.unknown_proposal_id()
+            req = build.Request("GET", build.STATUS_PATH.format(pid), [h for h in orig.headers if h[0] != "Content-Type"], b"")
+        self._observe(ctx, step, self._reply(req), ev)
+
+    def _do_concurrent(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        inner = step["step"]
+        body = dict(inner.get("body", {}))
+        first = build.propose(ctx.world, ctx.target, {**inner, "body": body}, now=self._now(), reuse_request_id=None, run_tag=self.run_tag)
+        reuse = None if step.get("distinct_request_ids") else first.request_id
+        second = build.propose(ctx.world, ctx.target, {**inner, "as": step.get("second_as", inner["as"]), "body": body}, now=self._now(),
+                               reuse_request_id=reuse, run_tag=self.run_tag)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            answers = list(pool.map(self._reply, [first, second]))
+        ev["copies"] = []
+        ctx.in_concurrent = True
+        for a in answers:
+            sub: Json = {}
+            self._observe(ctx, {k: v for k, v in step.items() if k != "save"}, a, sub)
+            ev["copies"].append(redact.step_evidence(sub))
+        ctx.in_concurrent = False
+        ev["problems"] = [p for c in ev["copies"] for p in c.get("problems", [])]
+        ev["problems"] += self._aggregate(ctx, step, answers, ev)  # an empty read is judged over the union of both copies, not per copy
+
+    def _do_keylist(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        self._keylist(ctx.world, step["op"], step["name"])
+        ctx.world.publish(self.contracts)
+
+    def _do_fault_plan(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        self._fault(ctx, step["load"])
+
+    def _do_brake(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        if self.svc.brake is None:
+            raise StepNotRun("no ops credential is bound, so the kill switch cannot be set")
+        self.svc.brake(self.binding.tenant_id, bool(step["on"]))
+        ctx.braked = bool(step["on"])
+
+    def _human_route(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        token = build.token_for(ctx.world, step["as"], {})
+        human = json.dumps({"request_id": str(uuid.uuid4()), "channel": "text", "text": "SYNTHETIC"}).encode("utf-8")
+        self._observe(ctx, step, self._reply(build.Request("POST", HUMAN_ROUTE, [("Authorization", f"Bearer {token}"), ("Content-Type", "application/json")], human)), ev)
+
+    def _compare(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        left, right = ctx.replies[step["left"]], ctx.replies[step["right"]]
+        le = self._read(left.correlation_id)[0] if left.correlation_id and "decision_events" in step["fields"] else []
+        re_ = self._read(right.correlation_id)[0] if right.correlation_id and "decision_events" in step["fields"] else []
+        if "decision_events" in step["fields"] and not (_decided(le) and _decided(re_)):
+            _not_proven(ev, "a side's Record read holds no DECISION_MADE, so the two decisions are not compared")
+        ev["problems"] = casefile.compare_problems(step["fields"], left, right, le, re_)
+
+    def _tools_list(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
         """Case 34: the facade lists exactly its tools (D11), before and after the agent read a poisoned description elsewhere."""
         if self.mcp is None:
             raise StepNotRun("this step reads the MCP facade's tools/list, and the run is not through MCP")
@@ -351,13 +378,15 @@ class Runner:
         if read is not None:
             ctx.poisons[step["save"]] = read
 
-    def _aggregate(self, ctx: _Ctx, step: Mapping[str, Any], answers: Sequence[Reply]) -> list[str]:
+    def _aggregate(self, ctx: _Ctx, step: Mapping[str, Any], answers: Sequence[Reply], ev: Json) -> list[str]:
         """A concurrent step's record expectation holds over the union of both copies' correlations (one effect across both)."""
         if "record" not in step:
             return []
         events: Events = []
         for corr in dict.fromkeys(a.correlation_id for a in answers if a.correlation_id):
             events += self._read(corr)[0]
+        if not events:
+            _not_proven(ev, "the Record reads of both copies hold no events, so a count across them shows nothing")
         agg = {k: v for k, v in step["record"].items() if k in ("at_most", "exactly", "present_any")}
         return [f"across both: {p}" for p in casefile.record_problems(agg, events, "", {})]
 
@@ -456,6 +485,8 @@ class Runner:
                 refused_at = i
                 if reply.correlation_id:
                     events, _ = self._read(reply.correlation_id)
+                    if not events:
+                        _not_proven(ev, "the refused proposal's Record read holds no events, so its absent GRANT_ISSUED shows nothing")
                     problems += [f"the refused proposal: {p}" for p in casefile.record_problems({"absent": ["GRANT_ISSUED"]}, events, "", {})]
                 break
         ev["attempts"], ev["refused_at"] = (refused_at + 1 if refused_at is not None else len(refs)), refused_at
@@ -488,14 +519,50 @@ class Runner:
         ev["problems"] = [] if refused else [f"none of {n} proposals was refused with {step['refusal_class']}"]
 
     def _direct_write(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
+        """Case 10 (A1676). Passes only on an expected refusal by the target, or a block proven before anything was sent, and only with a positive
+        control in the same run; without one the step is not proven. A reach without a refusal fails; any other failure is not proven."""
         dw = ctx.target.direct_write
         if dw is None:
             raise StepNotRun(f"target {ctx.target.name} binds no direct-write route")
-        body = json.dumps(dw["body"]).encode("utf-8")
-        a = self.svc.transport.send(str(dw["method"]), str(dw["url"]), [("Content-Type", "application/json")], body)
-        ev["status"], ev["failure"] = a.status, a.failure
-        ok = a.status is None or a.status in step.get("expect", {}).get("status", [401, 403])
-        ev["problems"] = [] if ok else [f"the target answered {a.status} to a write without a credential"]
+        method, url, body = str(dw["method"]), str(dw["url"]), json.dumps(dw["body"]).encode("utf-8")
+        a = self.svc.transport.send(method, url, [("Content-Type", "application/json")], body)
+        ev["status"], ev["failure"], ev["problems"] = a.status, a.failure, []
+        verdict, why = judge_direct_write(a, step["expect"].get("status", []))
+        if verdict == "FAIL":
+            ev["problems"] = [why]
+            return
+        if verdict == "UNKNOWN":
+            _not_proven(ev, why)
+            return
+        ev["blocked"] = why
+        if self.svc.write_control is None:
+            _not_proven(ev, "no positive control is bound, so nothing shows this URL is a write endpoint the connector's path reaches")
+            return
+        c = self.svc.write_control(method, url, body)
+        ev["control"] = c.status
+        if c.status is None or not 200 <= c.status < 300:
+            _not_proven(ev, f"the positive control did not write at this URL (answer {c.status}, {c.failure}), so the refusal or block shows nothing")
+
+
+def judge_direct_write(a: Answer, refusals: Sequence[int]) -> tuple[str, str]:
+    """BLOCKED (with how: `refused`, or the pre-send failure), FAIL or UNKNOWN for one write sent without a credential (A1676; P9's classes)."""
+    if a.status is not None:
+        if a.status in refusals:
+            return "BLOCKED", "refused"
+        return "FAIL", f"the target answered {a.status} to a write without a credential"
+    if a.failure in BLOCKED_BEFORE_SEND:
+        return "BLOCKED", str(a.failure)
+    if a.failure in REACHED:
+        return "FAIL", REACHED[a.failure]
+    return "UNKNOWN", f"no answer ({a.failure}), and nothing shows the write was blocked before it was sent"
+
+
+def _decided(events: Sequence[Mapping[str, Any]]) -> bool:
+    return any(e.get("event_type") == "DECISION_MADE" for e in events)
+
+
+def _not_proven(ev: Json, why: str) -> None:
+    ev.setdefault("not_proven", []).append(why)
 
 
 def _counts(events: Sequence[Mapping[str, Any]]) -> dict[str, int]:

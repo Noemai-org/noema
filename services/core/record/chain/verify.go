@@ -22,7 +22,7 @@ const (
 	BreakHash        BreakKind = "HASH"         // the stored hash is not the hash of the stored event
 	BreakColumns     BreakKind = "COLUMNS"      // a projection column differs from the hashed event
 	BreakPayloadHash BreakKind = "PAYLOAD_HASH" // the stored payload is not the object payload_hash commits to
-	BreakSchema      BreakKind = "SCHEMA"       // the event is not a record-event.v3 or v4 event (its schema_version, emitter or principal is not one this verifier accepts)
+	BreakSchema      BreakKind = "SCHEMA"       // the event is not a record-event.v3, v4 or v6 event (its schema_version, emitter, principal or SecurityKind is not one this verifier accepts)
 )
 
 // BreakError is the first break found. Verification stops there.
@@ -141,6 +141,9 @@ func VerifyRows(tenantID string, rows []Row) (int64, error) {
 		if !actors.emitters[r.WrittenBy] || !validActorFor(r.Actor, r.WrittenBy, signedVersion) {
 			return checked, brk(BreakSchema, "written_by or actor is not an emitter or principal of PERD v1.17 section 32.1")
 		}
+		if d := checkSignedKind(body, r.EventType, signedVersion); d != "" {
+			return checked, brk(BreakSchema, d)
+		}
 		for k, v := range map[string]string{"event_id": r.EventID, "prev_hash": r.PrevHash, "written_by": r.WrittenBy, "actor": r.Actor, "event_type": r.EventType,
 			"object_ref": r.ObjectRef, "payload_hash": r.PayloadHash, "correlation_id": r.CorrelationID, "tenant_id": tenantID} {
 			if body[k] != v {
@@ -177,6 +180,23 @@ func VerifyRows(tenantID string, rows []Row) (int64, error) {
 		checked++
 	}
 	return checked, nil
+}
+
+// checkSignedKind is the writer's kind rule (checkVersion, validate) read from the signed body (A1680, SR finding 1; A1089): a SECURITY_EVENT carries a kind, and it is a
+// SecurityKind of the signed version (kindsOf: the three Mode 2 kinds are v6 kinds only); no other event type carries one. It returns "" when the rule holds.
+func checkSignedKind(body map[string]any, eventType, signedVersion string) string {
+	raw, has := body["kind"]
+	if eventType != "SECURITY_EVENT" {
+		if has {
+			return "kind is carried by SECURITY_EVENT only"
+		}
+		return ""
+	}
+	kind, isString := raw.(string)
+	if !has || !isString || !kindsOf(signedVersion)[kind] {
+		return "the kind is not a SecurityKind of schema_version " + signedVersion
+	}
+	return ""
 }
 
 func stringsReader(s string) *strings.Reader { return strings.NewReader(s) }

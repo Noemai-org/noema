@@ -130,6 +130,7 @@ func (r reval) Revalidate(context.Context, controller.Grant, controller.PlanStep
 
 type world struct {
 	admin  *pgxpool.Pool
+	dsn    string
 	exec   *pgxpool.Pool
 	clk    *tickClock
 	keys   *crypto.KeyRing
@@ -159,7 +160,7 @@ func newWorld(t *testing.T) *world {
 	b := &binder{l: led, params: params, fields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "ESCALATE_CASE", ReasonCode: "CUSTOMER_DISPUTE_UNRECOGNIZED",
 		PolicyScope: "pol_escalate", LogicalResolutionEpoch: "1"}}
 	target := &fakeTarget{admin: admin, answer: controller.TransportResult{Class: controller.TransportAck2xx, ExternalAck: "CASE-1", RawCode: "201"}}
-	w := &world{admin: admin, exec: exec, clk: clk, keys: keys, led: led, target: target, bind: b, ids: gen}
+	w := &world{admin: admin, dsn: dsn, exec: exec, clk: clk, keys: keys, led: led, target: target, bind: b, ids: gen}
 	ring := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, ring)
 	w.ring = ring
@@ -170,6 +171,12 @@ func newWorld(t *testing.T) *world {
 
 // issue plays Trust: it signs a grant for the plan in the binder and stores it, as trust_rw would.
 func (w *world) issue(t *testing.T, n int, mutate ...func(*controller.Grant)) controller.Grant {
+	t.Helper()
+	return w.issueSigned(t, n, crypto.GrantSigningMessage, mutate...)
+}
+
+// issueSigned is issue under the signing label of the grant's own major (A889): a test that runs a decision-grant.v2 grant through the Controller signs it with the v2 label.
+func (w *world) issueSigned(t *testing.T, n int, label func([]byte) []byte, mutate ...func(*controller.Grant)) controller.Grant {
 	t.Helper()
 	ph, err := crypto.HashOf(w.bind.params)
 	if err != nil {
@@ -188,7 +195,7 @@ func (w *world) issue(t *testing.T, n int, mutate ...func(*controller.Grant)) co
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig, err := w.keys.SignWith(keyID, crypto.GrantSigningMessage(canon))
+	sig, err := w.keys.SignWith(keyID, label(canon))
 	if err != nil {
 		t.Fatal(err)
 	}

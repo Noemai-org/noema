@@ -150,6 +150,12 @@ type keysAnswer struct {
 	listValid, authorized bool
 	calls                 int
 	got                   string
+	settles               int
+}
+
+// Settle counts the check after the spend transaction (A1674, SR B1).
+func (k *keysAnswer) Settle(_ context.Context, tenant string) {
+	k.settles++
 }
 
 func (k *keysAnswer) DelegationStatus(_ context.Context, tenant, dlg, capability string, _ time.Time) (bool, bool) {
@@ -174,9 +180,17 @@ func TestAgentRefusal(t *testing.T) {
 		"a revoked delegation is revoked":    {&agent, &dlg, &keysAnswer{listValid: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
 		"no delegation is revoked, unread":   {&agent, nil, &keysAnswer{listValid: true, authorized: true}, controller.SpendResult{AgentCredentialRevoked: true}, 0},
 		"no list wired refuses":              {&agent, &dlg, nil, controller.SpendResult{AgentKeysInvalid: true}, 0},
-		"a human grant never reads the list": {&human, &dlg, &keysAnswer{}, controller.SpendResult{}, 0},
 		"a service grant never reads it":     {&service, nil, &keysAnswer{}, controller.SpendResult{}, 0},
 		"a v1 grant (no actor) never reads":  {nil, nil, &keysAnswer{}, controller.SpendResult{}, 0},
+		"a human grant never reads the list": {&human, nil, &keysAnswer{}, controller.SpendResult{}, 0},
+		// A1677 (SR on P5): a grant tied to an agent by its delegation is checked as an agent's whatever its actor kind says; a missing kind is refused, never
+		// read as human.
+		"no actor kind, a delegation, authorised, commits": {nil, &dlg, &keysAnswer{listValid: true, authorized: true}, controller.SpendResult{}, 1},
+		"no actor kind, a delegation, revoked":             {nil, &dlg, &keysAnswer{listValid: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
+		"no actor kind, a delegation, an INVALID list":     {nil, &dlg, &keysAnswer{}, controller.SpendResult{AgentKeysInvalid: true}, 1},
+		"no actor kind, a delegation, no list wired":       {nil, &dlg, nil, controller.SpendResult{AgentKeysInvalid: true}, 0},
+		"a human kind with a delegation is read, revoked":  {&human, &dlg, &keysAnswer{listValid: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
+		"a service kind with a delegation is read":         {&service, &dlg, &keysAnswer{}, controller.SpendResult{AgentKeysInvalid: true}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := base
@@ -193,6 +207,15 @@ func TestAgentRefusal(t *testing.T) {
 			}
 			if tc.calls == 1 && tc.keys.got != "ten_SYNTH01|dlg_SYNTH01|work.item.update" {
 				t.Fatalf("the check read %q", tc.keys.got)
+			}
+			// A1674, SR B1: the transition is recorded after the transaction, for exactly the grants whose spend reads the list.
+			settleKeyList(context.Background(), keys, g)
+			wantSettles := 0
+			if tc.dlg != nil || (tc.kind != nil && *tc.kind == agent) {
+				wantSettles = 1
+			}
+			if tc.keys != nil && tc.keys.settles != wantSettles {
+				t.Fatalf("%d settles, want %d", tc.keys.settles, wantSettles)
 			}
 		})
 	}
