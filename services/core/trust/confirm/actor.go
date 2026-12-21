@@ -9,9 +9,11 @@ import (
 // Actor kinds and confirmation (BEN-39 P8; A1490: "SELF is ineligible for an agent"; A1557; OD-P-232 open; REQ-TRU-009, INV-25, AGENT-16).
 //
 // An agent may be able to drive the session of the person it acts for, so a request an agent made is never confirmed under SELF: the requester's own answer would be the agent's. The
-// checks below refuse that at the three points a confirmation passes: when the request is created, when an event resolves it, and when approval evidence is judged. A pack rule may
+// checks below refuse that at the three points a confirmation passes: when the request is created, when an event resolves it, and when approval evidence is judged. For the same
+// reason an agent's request never reaches a role confirmation (ROLE:customer, ROLE:approver; A1678, A1496): its only requirement form is MAKER_CHECKER, the approver channel. A pack rule may
 // also require STEP_UP for an actor kind (A1557). No list is a default: with none, nothing is required, and the Founders decide whether a pack sets one (OD-P-232). A STEP_UP
-// requirement is met only by STEP_UP evidence, which TRU-15's verifier alone gives; until it has a production caller the requirement cannot be met, and it fails closed.
+// requirement is met only by STEP_UP evidence, which TRU-15's verifier alone gives; until it has a production caller the requirement cannot be met, and it fails closed: STEP_UP is
+// not operational (A1678).
 
 // The actor kinds of the contract (enums.v4 ActorKind; CON-09). An absent kind ("") means unspecified, as for every intent before Mode 2; it is never read as HUMAN or AGENT.
 const (
@@ -28,8 +30,9 @@ var (
 	ErrActorKind = errors.New("confirm: the actor kind is not one of the contract's")
 	// ErrSelfIneligibleForAgent refuses a SELF requirement on a request an agent made.
 	ErrSelfIneligibleForAgent = errors.New("confirm: a SELF requirement cannot be met for a request an agent made")
-	// ErrRoleIneligibleForAgent refuses a ROLE:<role> requirement on a request an agent made: an agent's request never reaches a role confirmation (A1678, A1496).
-	ErrRoleIneligibleForAgent = errors.New("confirm: a ROLE requirement cannot be met for a request an agent made")
+	// ErrRoleIneligibleForAgent refuses a ROLE:<role> requirement (ROLE:customer, ROLE:approver or any other) on a request an agent made, and any other form that is not
+	// MAKER_CHECKER: an agent's request never reaches a role confirmation, and its confirmation goes only to the approver channel (A1678, A1496).
+	ErrRoleIneligibleForAgent = errors.New("confirm: only a MAKER_CHECKER requirement can be met for a request an agent made")
 	// ErrAssuranceNotMet refuses a confirmation whose approval did not earn the assurance the pack requires.
 	ErrAssuranceNotMet = errors.New("confirm: the approval did not earn the assurance the pack requires")
 )
@@ -45,19 +48,30 @@ func knownKind(kind string, allowAbsent bool) bool {
 	return false
 }
 
-// CheckRequirementFor refuses to create a request the requester's kind makes unsafe: SELF for an agent. Any other requirement and kind are left to the existing checks.
+// agentRequirement refuses, for a request an agent made, every requirement form but MAKER_CHECKER, the approver channel (A1496, A1678): SELF is ErrSelfIneligibleForAgent and any
+// other form (ROLE:customer, ROLE:approver, any ROLE:<role>, an unknown form) is ErrRoleIneligibleForAgent, because the person the agent acts for may answer it. Other kinds are
+// left to the existing checks, unchanged.
+func agentRequirement(requirement, requesterKind string) error {
+	switch {
+	case requesterKind != ActorKindAgent, requirement == requirementMaker:
+		return nil
+	case requirement == requirementSelf:
+		return ErrSelfIneligibleForAgent
+	}
+	return ErrRoleIneligibleForAgent
+}
+
+// CheckRequirementFor refuses to create a request the requester's kind makes unsafe: for an agent, any requirement but MAKER_CHECKER (agentRequirement). Any other kind is left to
+// the existing checks.
 func CheckRequirementFor(requirement, requesterKind string) error {
 	if !knownKind(requesterKind, true) {
 		return ErrActorKind
 	}
-	if requirement == requirementSelf && requesterKind == ActorKindAgent {
-		return ErrSelfIneligibleForAgent
-	}
-	return nil
+	return agentRequirement(requirement, requesterKind)
 }
 
-// ResolveFor is Resolve for a request whose requester's kind is known. A SELF request an agent made is APPROVER_NOT_ELIGIBLE, in Resolve's place in the order (after the request and
-// the expiry), whatever the reply. An unknown kind is an error and no resolution.
+// ResolveFor is Resolve for a request whose requester's kind is known. An agent's request with any requirement but MAKER_CHECKER (SELF, ROLE:customer, ROLE:approver; A1678) is
+// APPROVER_NOT_ELIGIBLE, in Resolve's place in the order (after the request and the expiry), whoever answers and whatever the reply. An unknown kind is an error and no resolution.
 func ResolveFor(req Request, requesterKind string, ev Event, fresh BindingInput) (Resolution, error) {
 	if !knownKind(requesterKind, true) {
 		return "", ErrActorKind
@@ -66,14 +80,14 @@ func ResolveFor(req Request, requesterKind string, ev Event, fresh BindingInput)
 	if err != nil {
 		return "", err
 	}
-	if req.Requirement == requirementSelf && requesterKind == ActorKindAgent && res != WrongRequest && res != Expired {
+	if agentRequirement(req.Requirement, requesterKind) != nil && res != WrongRequest && res != Expired {
 		return NotEligible, nil // Resolve checks the request and the expiry before eligibility, and eligibility before the reply and the binding
 	}
 	return res, nil
 }
 
-// CheckEvidenceFor is CheckEvidence for a request whose requester's kind is known: the person's own evidence never answers a SELF request their agent made (ErrEvidenceSelf). The
-// policy is still checked first, as CheckEvidence does.
+// CheckEvidenceFor is CheckEvidence for a request whose requester's kind is known: the person's own evidence never answers a SELF request their agent made (ErrEvidenceSelf), and no
+// evidence answers any other requirement but MAKER_CHECKER on an agent's request (ErrRoleIneligibleForAgent; A1678). The policy is still checked first, as CheckEvidence does.
 func CheckEvidenceFor(pol EvidencePolicy, req Request, requesterKind string, requestedAt time.Time, exp Expected, ap VerifiedApproval, now time.Time) (string, error) {
 	if !knownKind(requesterKind, true) {
 		return "", ErrActorKind
@@ -81,8 +95,10 @@ func CheckEvidenceFor(pol EvidencePolicy, req Request, requesterKind string, req
 	if !pol.valid() {
 		return "", ErrEvidencePolicy
 	}
-	if req.Requirement == requirementSelf && requesterKind == ActorKindAgent {
+	if err := agentRequirement(req.Requirement, requesterKind); errors.Is(err, ErrSelfIneligibleForAgent) {
 		return "", ErrEvidenceSelf
+	} else if err != nil {
+		return "", err
 	}
 	return CheckEvidence(pol, req, requestedAt, exp, ap, now)
 }
@@ -106,6 +122,9 @@ func RequiredAssurance(stepUpKinds []string, requesterKind string) (string, erro
 }
 
 // CheckAssurance fails closed: no requirement is met by anything; STEP_UP is met only by STEP_UP, compared exactly; any other requirement is never met.
+//
+// STEP_UP is NOT OPERATIONAL (A1678): no production evidence verifier earns STEP_UP today (TRU-15's verifier has no production caller), so a STEP_UP requirement cannot be met in
+// production and refuses every confirmation it governs. It stays fail-closed; it must not be read as a working step-up.
 func CheckAssurance(required, earned string) error {
 	switch required {
 	case "":
