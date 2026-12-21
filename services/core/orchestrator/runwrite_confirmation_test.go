@@ -116,3 +116,20 @@ func TestAContinuationNeedsItsOwnRecordedInputOrProposal(t *testing.T) {
 		}
 	}
 }
+
+// A161, the doors kept apart (BEN-39 P6b): a Mode 1 run and a resume of a Mode 1 write start only on an INPUT_RECEIVED; an agent's PROPOSAL_RECEIVED opens
+// only RunProposal and a continuation after an ACCEPT.
+func TestAModeOneRunOrResumeNeverStartsOnAProposalReceived(t *testing.T) {
+	w := proposalFakes()
+	if _, err := newWrite(t, w).RunWrite(context.Background(), sess, turn); !errors.Is(err, orchestrator.ErrNoInputReceived) {
+		t.Fatalf("RunWrite on a PROPOSAL_RECEIVED: %v, want ErrNoInputReceived", err)
+	}
+	d := orchestrator.Decision{ID: "dec_AA11", GrantIDs: []string{"grt_AA11"}, IntentRef: "int_AA11@1"}
+	inv := orchestrator.Investigation{ID: turn.InvestigationID, State: "PLANNED", Version: 3}
+	if _, err := newWrite(t, w).ResumeWrite(context.Background(), sess, turn, inv, d); !errors.Is(err, orchestrator.ErrNoInputReceived) {
+		t.Fatalf("ResumeWrite on a PROPOSAL_RECEIVED: %v, want ErrNoInputReceived", err)
+	}
+	if len(w.changes) != 0 || w.nDecide != 0 || w.nExec != 0 {
+		t.Fatalf("%d moves, %d decisions, %d executes; want none", len(w.changes), w.nDecide, w.nExec)
+	}
+}

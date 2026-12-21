@@ -17,12 +17,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/proposalgateway"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
@@ -324,5 +327,37 @@ func TestTheWholeCoresRouterServesTheComposedGatewayOnlyWithModeTwosSettings(t *
 				t.Fatalf("%d %s; want %d and the agent envelope", rec.Code, rec.Body, tc.code)
 			}
 		})
+	}
+}
+
+// INV-02, INV-12: a tenant bound to a set is admitted at the schema gate of the pack of its set that built the intent, never at the legacy pack's gate.
+func TestAProposalIsAdmittedAtTheGateOfThePackThatBuiltIt(t *testing.T) {
+	other := strings.Replace(renamedPack("other"), "work.cap.move_item", "other.cap.move_item", 1)
+	reg := newPackRegistry(composeParts(t, composePack, nil))
+	reg.tenants = map[string]map[string]tenantPack{tenA: {"other@1.0.0": {Parts: composeParts(t, other, nil)}}}
+	s := newComposeStores()
+	ref, err := composeAdmit(t, proposalAdmission(reg, s), strings.Replace(composeProposal, "work.cap.move_item", "other.cap.move_item", 1))
+	if err != nil || ref != "int_SYNTH01@1" || len(s.saver.saved) != 1 || !strings.Contains(string(s.saver.saved[0].JSON), `"pack_id":"other"`) {
+		t.Fatalf("admitted %q, %v, saved %d; want the bound pack's intent admitted and saved", ref, err, len(s.saver.saved))
+	}
+}
+
+// INV-12: the admission's stores are the tenant's own, on its orchestrator login (the Mode 1 Interpreter's), with the store timeout; a tenant with no login has none.
+func TestTheProposalStoresAreTheTenantsOwnOnItsOrchestratorLogin(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://synthetic@127.0.0.1:1/db?pool_min_conns=0") // lazy: nothing is dialled
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	app := &chain.Appender{}
+	rec := &orchestratorRecorder{stores: map[string]*investigations.Store{tenA: {Pool: pool, Appender: app}}}
+	saver, rej, err := proposalStores{rec: rec, timeout: 2 * time.Second}.For(tenA)
+	st, okS := saver.(*intentstore.Store)
+	rr, okR := rej.(*interpreter.RecordRecorder)
+	if err != nil || !okS || !okR || st.Pool != pool || st.Appender != app || st.Timeout != 2*time.Second || rr.Pool != pool || rr.Appender != app || rr.Timeout != 2*time.Second {
+		t.Fatalf("stores %+v %+v %v; want the tenant's intent store and recorder on its login, with the store timeout", saver, rej, err)
+	}
+	if s, r, err := (proposalStores{rec: rec, timeout: time.Second}).For("ten_bb"); err == nil || s != nil || r != nil {
+		t.Fatal("a tenant with no login was given stores")
 	}
 }
