@@ -148,7 +148,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	byTenant := make(map[string]orchestrator.Executor, len(tenants))
 	for _, t := range tenants {
 		pool := parts.ExecutionPools[t]
-		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log}
+		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log, AgentKeys: s.AgentKeys}
 		var binder controller.Binder = &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
 		if s.Log != nil {
 			binder = reportingBinder{Binder: binder, log: s.Log} // A1405: log only

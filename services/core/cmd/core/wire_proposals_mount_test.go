@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/agentkeys"
 	"github.com/Noemai-org/noema/services/core/edge/session"
-	"github.com/Noemai-org/noema/services/core/execution/ledger"
+	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -210,8 +211,9 @@ func TestTheProposalRoutesTakeTheIntakeBodyLimitAndTimeout(t *testing.T) {
 	}
 }
 
-// A1674, A1677, the coordinator's addition to A1679: every Controller's ledger reads the one seeded agent key list at the E8 spend.
-func TestEveryLedgerReadsTheSeededAgentKeys(t *testing.T) {
+// A1674, A1677, the coordinator's addition to A1679: every Controller's spend reads the one seeded agent key list at E8. The field is read by reflection so this
+// file names no package outside the core's neutral vocabulary (INV-14 guard).
+func TestEverySpendReadsTheSeededAgentKeys(t *testing.T) {
 	d, parts := sideParts(t, "ten_aa", "ten_bb")
 	s := sideSeams()
 	r, err := agentkeys.NewReloader(t.TempDir(), []string{"ten_aa", "ten_bb"}, agentkeys.Bounds{FileSizeCap: 4096, MaxKeys: 2, MaxDelegations: 2}, mountNoChanges{})
@@ -225,8 +227,9 @@ func TestEveryLedgerReadsTheSeededAgentKeys(t *testing.T) {
 		t.Fatalf("side %+v, err %v", side, err)
 	}
 	for tenant, ctl := range side.Controllers {
-		if l, ok := ctl.Ledger.(*ledger.Ledger); !ok || l.AgentKeys != keys {
-			t.Errorf("%s: the ledger's AgentKeys is %v; want the seeded key list", tenant, l.AgentKeys)
+		v := reflect.ValueOf(ctl.Grants) // the same value the Controller spends through (execution_side_test)
+		if v.Kind() != reflect.Pointer || v.Elem().FieldByName("AgentKeys").Interface() != controller.AgentKeys(keys) {
+			t.Errorf("%s: the spend's AgentKeys is not the seeded key list", tenant)
 		}
 	}
 }
@@ -273,5 +276,20 @@ func TestASeedThatFailsRefusesModeTwoForThatTenantOnly(t *testing.T) {
 	}
 	if valid, authorized := keys.DelegationStatus(context.Background(), "ten_aa", "dlg_SYNTH01", "work.cap.move_item", apiEpoch); !valid || !authorized {
 		t.Fatal("the seeded tenant's spend did not read its VALID list")
+	}
+}
+
+// A1499, AGENT-16: Mode 2 is on only with both of its settings; neither leaves it off (the routes refuse), one alone refuses to start, as every other setting does.
+func TestModeTwoTakesBothItsSettingsOrNone(t *testing.T) {
+	clk := clock.NewManual(apiEpoch)
+	if in, closer, err := buildAgentIngress(context.Background(), Env{Getenv: envMap{}.get, ReadFile: os.ReadFile}, clk, ids.New(clk, nil), nil); err != nil || in != nil {
+		t.Fatalf("no settings: %+v %v; want Mode 2 off", in, err)
+	} else {
+		closer()
+	}
+	for _, e := range []envMap{{EnvAgentIngressSettings: "/nonexistent/settings.json"}, {EnvAgentKeyListDir: t.TempDir()}} {
+		if in, _, err := buildAgentIngress(context.Background(), Env{Getenv: e.get, ReadFile: os.ReadFile}, clk, ids.New(clk, nil), nil); err == nil || in != nil {
+			t.Errorf("%v: composed %+v", e, in)
+		}
 	}
 }

@@ -169,7 +169,8 @@ func buildAPI(c Components, e Env, clk clock.Clock, ids session.IDs) (http.Handl
 		return nil, errors.New("the confirmation route is configured without a logger: its refusals would not be logged (A341, AGENT-13)")
 	}
 	routes := apiRoutes(c, ids)
-	h, err := edge.Load(e.Getenv, e.ReadFile, clk, ids, routes)
+	all := append(append([]edge.Route(nil), routes...), proposalRoutes(c, ids)...) // the agent routes exist whenever the edge does, and refuse until Mode 2 is composed (A1679)
+	h, err := edge.Load(e.Getenv, e.ReadFile, clk, ids, all)
 	if err != nil {
 		return nil, fmt.Errorf("session configuration: %w", err)
 	}
@@ -761,6 +762,13 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	ingress, closeIngress, err := buildAgentIngress(ctx, env, clk, ids, recordReadPools(c.Records)) // Mode 2's parts, the seeded agent key list first (A1679, A1674); none without its two settings
+	if err != nil {
+		closeComponents()
+		return p, err
+	}
+	closeComponents = closeBoth(closeComponents, closeIngress)
+	p.Close = closeComponents
 	execParts, closeExec, err := buildExecution(ctx, env) // the Execution side's pools and receipt ring (LANE-5 slice 1); none without its four settings
 	if err != nil {
 		closeExec()
@@ -814,7 +822,8 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog,
+		AgentKeys: agentKeysOf(ingress)})
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -866,6 +875,10 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if wc := rw.workflowClient(); wc != nil && steps != nil {
 		w, werr := LoadWorkerConfig(env)
 		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
+	}
+	if c.Proposals, err = proposalHandler(ingress, nil, nil, ids, ids, clk); err != nil {
+		logger.Warn("Mode 2 is configured but not composed; the proposal routes refuse every request", "reason", err.Error()) // fixed text, no value
+		c.Proposals = nil
 	}
 	api, err := buildAPI(c, env, clk, ids)
 	if err != nil {

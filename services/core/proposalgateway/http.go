@@ -34,6 +34,20 @@ func Routes(g *Gateway, v *session.AgentVerifier, ids session.IDs, maxBody int64
 	return session.AgentMiddlewareWith(v, ids, refuseAgent)(mux), nil
 }
 
+// Disabled answers every agent-route request while Mode 2 is not composed (A1499, A1679: the routes exist and refuse until the settings exist): MODE_NOT_ENABLED in
+// the agent envelope, with a correlation the edge mints. Nothing is authenticated or read: there is nothing to reach.
+func Disabled(ids session.IDs) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		corr, err := ids.ID("corr")
+		if err != nil {
+			writeRefusal(w, refuse(http.StatusInternalServerError, "INTERNAL_ERROR"), "")
+			return
+		}
+		w.Header().Set(session.CorrelationHeader, corr)
+		writeRefusal(w, refusedModeOff, corr)
+	})
+}
+
 type handler struct {
 	g       *Gateway
 	maxBody int64
