@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
@@ -115,5 +116,24 @@ func TestAnAdapterWithAnyPartMissingOrAnyTimeoutNotPositiveIsNotBuilt(t *testing
 	}
 	if a, err := (&Source{TenantID: "ten_aa"}).Adapter(fullParts()); err == nil || a != nil {
 		t.Errorf("no client: adapter %v, err %v", a, err)
+	}
+}
+
+type versionStub struct{}
+
+func (versionStub) VersionToken(context.Context, adapters.Scope, string) (string, error) {
+	return "opaque", nil
+}
+
+func TestTheVersionPortIsGivenToTheReaderOnlyWhenPartsHaveOne(t *testing.T) { // A1425
+	src, p := theSource(), fullParts()
+	a, err := src.Adapter(p)
+	if err != nil || a.Transactions.(*portread.Reader).Versions != nil {
+		t.Fatalf("no port was given, err %v", err)
+	}
+	p.Versions = versionStub{}
+	a, err = src.Adapter(p)
+	if err != nil || a.Transactions.(*portread.Reader).Versions != p.Versions {
+		t.Fatalf("the port was not handed to the reader, err %v", err)
 	}
 }

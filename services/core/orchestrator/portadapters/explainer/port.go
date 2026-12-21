@@ -24,6 +24,11 @@ type Explainer interface {
 	Explain(ctx context.Context, s explanation.Subject, decisionID string) (explanation.Explanation, error)
 }
 
+// RejectAsker is the optional second method of explanation.Explainer: whether a REJECT is one the pack declares explainable (A1650).
+type RejectAsker interface {
+	ExplainsReject(ctx context.Context, s explanation.Subject, decisionID string) (bool, error)
+}
+
 // Port implements orchestrator.Explainer.
 type Port struct{ Explainer Explainer }
 
@@ -42,4 +47,16 @@ func (p Port) Explain(ctx context.Context, s orchestrator.Session, decisionID st
 		return orchestrator.Explanation{Blocked: true}, nil
 	}
 	return orchestrator.Explanation{Text: e.Text}, nil
+}
+
+// ExplainsReject asks whether the REJECT is one the pack declares explainable (A1650, A1655). An explainer that cannot be asked answers false: the REJECT then ends as it did, unexplained.
+func (p Port) ExplainsReject(ctx context.Context, s orchestrator.Session, decisionID string) (bool, error) {
+	if p.Explainer == nil || s.TenantID == "" || s.PrincipalID == "" || decisionID == "" {
+		return false, ErrNotUsable
+	}
+	asker, ok := p.Explainer.(RejectAsker)
+	if !ok {
+		return false, nil
+	}
+	return asker.ExplainsReject(ctx, explanation.Subject{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, decisionID)
 }

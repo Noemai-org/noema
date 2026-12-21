@@ -729,3 +729,102 @@ func TestTheMovementSeamSeesTheCallersScopeInItsContext(t *testing.T) {
 		t.Fatalf("scope %+v (set %v), want %+v", w.p.gotScope, w.p.gotScopeOK, want)
 	}
 }
+
+// A1649: after a write the explanation follows the Outcome verdict, not the original's classification. The outcomes the pack declares so (data) take the verdict as their variant; every other
+// outcome keeps the sealed classification; a verdict the pack has no variant for is still a variant name, and the explainer blocks it (no template), never a false text.
+func TestAnOutcomeThePackExplainsByVerdictCarriesTheVerdictAsItsVariant(t *testing.T) {
+	byVerdict := func(c *rowreader.Config) { c.ExplainsByVerdict = map[string]bool{caseOut: true} }
+	rows := goodRows()
+	rows.Classification = "REJECTED_CONFIRMED" // the original's state, which the write has changed
+	if f := newWorld(t, rows, byVerdict).facts(t); f.Classification != "ACHIEVED" {
+		t.Errorf("an ACHIEVED verdict: the variant is %q", f.Classification)
+	}
+	rows.Executions[0].Verdict = "NOT_ACHIEVED"
+	if f := newWorld(t, rows, byVerdict).facts(t); f.Classification != "NOT_ACHIEVED" {
+		t.Errorf("a NOT_ACHIEVED verdict: the variant is %q", f.Classification)
+	}
+	rows.Executions[0].Verdict = "ACHIEVED"
+	if f := newWorld(t, rows).facts(t); f.Classification != "REJECTED_CONFIRMED" {
+		t.Errorf("an outcome the pack does not explain by verdict keeps the classification: %q", f.Classification)
+	}
+	two := goodRows()
+	two.Executions = append(two.Executions, rowreader.Execution{GrantID: "grt_0002", CapabilityID: "syn.cap.other", ReceiptID: "rcp_0002", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "NOT_ACHIEVED", OutcomeID: caseOut})
+	if _, err := newWorld(t, two, byVerdict).s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); !errors.Is(err, rowreader.ErrAmbiguous) {
+		t.Errorf("two different verdicts of one outcome: %v", err)
+	}
+}
+
+// A1650, A1655: a Trust REJECT whose single reason code the pack lists is explained as the no-write outcome, with the variant `REJECT_<REASON>` and the sealed snapshot's facts. A REJECT with
+// an unlisted reason, with two reasons, or any other outcome is not explained; the pack's list needs the no-write outcome.
+func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *testing.T) {
+	declared := func(c *rowreader.Config) {
+		c.NoWriteOutcome = noWriteOut
+		c.ExplainsRejects = map[string]bool{"SYN_REASON": true}
+	}
+	rejectRows := func(reasons ...string) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.ReasonCodes = string(contracts.EnumsV1DecisionOutcomeREJECT), reasons
+		return r
+	}
+	w := newWorld(t, rejectRows("syn.reason.syn_reason"), declared)
+	f, err := askFacts(t, w)
+	if err != nil || string(f.OutcomeId) != noWriteOut || f.Classification != "REJECT_SYN_REASON" || len(f.Facts) != 3 {
+		t.Fatalf("outcome %q variant %q facts %d err %v; want the no-write outcome, REJECT_SYN_REASON and the three movement facts", f.OutcomeId, f.Classification, len(f.Facts), err)
+	}
+	if yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); err != nil || !yes {
+		t.Errorf("ExplainsReject: %v, %v; want true", yes, err)
+	}
+	for name, rows := range map[string]rowreader.Rows{"an unlisted reason": rejectRows("syn.reason.other"), "two reasons": rejectRows("syn.reason.syn_reason", "syn.reason.other"), "no reason": rejectRows()} {
+		w := newWorld(t, rows, declared)
+		if _, err := askFacts(t, w); !errors.Is(err, rowreader.ErrNoVerdict) {
+			t.Errorf("%s: %v; want ErrNoVerdict", name, err)
+		}
+		if yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); err != nil || yes {
+			t.Errorf("%s: ExplainsReject %v, %v; want false", name, yes, err)
+		}
+	}
+	own := rejectRows("syn.reason.syn_reason")
+	own.Executions = []rowreader.Execution{caseExec()}
+	own.Executions[0].OwnGrant = true
+	if yes, _ := newWorld(t, own, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
+		t.Error("a REJECT with a grant of its own was declared explainable")
+	}
+	clarify := rejectRows("syn.reason.syn_reason")
+	clarify.DecisionOutcome = string(contracts.EnumsV1DecisionOutcomeCLARIFY)
+	if yes, _ := newWorld(t, clarify, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
+		t.Error("a CLARIFY was declared explainable")
+	}
+}
+
+func TestTheRejectListNeedsTheNoWriteOutcomeAndLegalReasonCodes(t *testing.T) {
+	for name, edit := range map[string]func(*rowreader.Config){
+		"no no-write outcome": func(c *rowreader.Config) { c.ExplainsRejects = map[string]bool{"SYN_REASON": true} },
+		"a lower-case code": func(c *rowreader.Config) {
+			c.NoWriteOutcome = noWriteOut
+			c.ExplainsRejects = map[string]bool{"syn": true}
+		},
+	} {
+		c := cfg()
+		edit(&c)
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+			t.Errorf("%s: %v; want ErrConfig", name, err)
+		}
+	}
+}
+
+// A1649: a source answers only the outcomes of its own pack when it is given them; another pack's outcome is ErrOtherOutcome, so the caller asks the source of that pack. A malformed outcome id is refused.
+func TestASourceAnswersOnlyTheOutcomesOfItsOwnPack(t *testing.T) {
+	own := func(c *rowreader.Config) { c.Outcomes = map[string]bool{caseOut: true} }
+	if f := newWorld(t, goodRows(), own).facts(t); string(f.OutcomeId) != caseOut {
+		t.Errorf("an outcome of its own pack: %q", f.OutcomeId)
+	}
+	other := func(c *rowreader.Config) { c.Outcomes = map[string]bool{"syn.outcome.elsewhere": true} }
+	if _, err := askFacts(t, newWorld(t, goodRows(), other)); !errors.Is(err, rowreader.ErrOtherOutcome) {
+		t.Errorf("another pack's outcome: %v; want ErrOtherOutcome", err)
+	}
+	c := cfg()
+	c.Outcomes = map[string]bool{"NOT AN ID": true}
+	if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		t.Errorf("a malformed outcome id: %v; want ErrConfig", err)
+	}
+}
