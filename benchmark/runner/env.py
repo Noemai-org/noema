@@ -91,12 +91,15 @@ ISSUER_ROLES = frozenset({"customer", "ops", "approver", "audit"})
 class IdpSessionProvider:
     """Session tokens from the synthetic IdP (`services/core/cmd/synthetic-idp`, REQ-SEC-001). A token lives 15 minutes, so it is issued on demand
     and reused until `refresh_margin_s` before it expires; one token per principal and role set. The issuer runs with an empty environment and
-    its output is never put in an error (a token is a secret). A principal or role that could be read as a flag is refused, not passed on."""
+    its output is never put in an error (a token is a secret). A principal or role that could be read as a flag is refused, not passed on.
+
+    A token's life is timed on the wall clock: the issuer dates it by the wall clock and the core checks its expiry against the wall clock, which a GW1 run moves forward
+    (A1248, A1663, A1668). Timed on the monotonic clock, a cached token outlived its expiry and was refused (gw1-run-97, case 5's fifth fill)."""
 
     component = "session provider"
 
     def __init__(self, binary: Path, key_file: Path, *, kid: str, audience: str, tenant_id: str, ttl_s: int = 600, refresh_margin_s: int = 60,
-                 timeout_s: float = 10.0, now: Callable[[], float] = time.monotonic) -> None:
+                 timeout_s: float = 10.0, now: Callable[[], float] = time.time) -> None:
         self.binary, self.key_file = Path(binary), Path(key_file)
         self.kid, self.audience, self.tenant_id = kid, audience, tenant_id
         self.ttl_s, self.refresh_margin_s, self.timeout_s, self._now = ttl_s, refresh_margin_s, timeout_s, now
