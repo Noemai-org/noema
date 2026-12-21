@@ -165,17 +165,26 @@ class StackCheckServices(unittest.TestCase):
         base = yaml.safe_load((COMPOSE / "bench-model.yml").read_text())["services"]["model"]["volumes"]
         self.assertIn("../../services/model/tests/fixtures/replay/g1-compile", [v["source"] for v in base if isinstance(v, dict)])
 
-    def test_a_full_run_that_ended_in_its_first_leg_scans_what_it_produced(self):
-        """A full run with no second leg is scanned over the first leg's existing paths, so its logs can be read; a complete full run keeps the fixed list."""
-        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
-        self.assertIn('[ "$MODE" = full ] && [ ! -d benchmark/out/run-b ]', wf)
-        self.assertIn("benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence", wf, "the complete full run's list is unchanged")
+    def test_each_leg_scans_its_fixed_list_and_uploads_and_lists_the_same_paths(self):
+        """Leg A's job and leg B's job each scan a fixed list (the paths that exist, A1380, A1648), and the upload and row 12's list name the same paths, so the uploaded set is the scanned set."""
+        wf = yaml.safe_load((COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
+        want = {"gw1-stack": ["run", "score", "evidence", "service-logs", "joblog", "mock-case.log", "mock-case-collector.err", "summary.md", "record-accessed.txt"],
+                "gw1-stack-b": ["run-b", "score-b", "replay", "service-logs-b", "joblog", "summary.md"]}
+        for job, paths in want.items():
+            steps = {st.get("id") or st.get("name"): st for st in wf["jobs"][job]["steps"]}
+            scan, files = steps["scan"]["run"], steps["files"]["run"]
+            upload = next(st for st in wf["jobs"][job]["steps"] if st.get("name", "").startswith("Upload the artifacts"))["with"]["path"].split()
+            self.assertEqual(sorted(f"benchmark/out/{x}" + ("/" if "." not in x else "") for x in paths), sorted(upload), job)
+            for x in paths:
+                self.assertIn(f"benchmark/out/{x}", scan, job)
+                self.assertIn(x, files, job)
+            self.assertIn('for p in "${all[@]}"; do [ -e "$p" ] && set -- "$@" "$p"; done', scan, job)
+            self.assertNotIn("leg-a", scan + files, job)
 
     def test_a_full_run_with_a_missing_path_scans_the_paths_that_exist(self):
         """A1648: run 69 lost its whole evidence because the scanner refused a missing replay directory (exit 2); a full run with a second leg scans the paths that exist, and the Result step still fails the run on the step's own exit code."""
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
-        self.assertIn('if [ "$MODE" = full ] && [ -d benchmark/out/run-b ]; then', wf)
-        self.assertIn('for p in "${all[@]}"; do [ -e "$p" ] && set -- "$@" "$p"; done', wf)
+        self.assertEqual(2, wf.count('for p in "${all[@]}"; do [ -e "$p" ] && set -- "$@" "$p"; done'), "each leg's job")
         self.assertIn("The replay of leg A and leg B is not IDENTICAL", wf)
 
     def test_every_call_of_the_suite_step_has_a_relative_timer(self):
@@ -307,7 +316,7 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
     def test_the_replay_compares_every_case_with_no_exclusion(self):
         line = [x for x in self.wf.splitlines() if "python -m benchmark.replay" in x]
         self.assertEqual(len(line), 1)
-        self.assertIn("--suite /bench-out/suite --first /bench-out/run --second /bench-out/run-b --all --out /bench-out/replay", line[0])
+        self.assertIn("--suite /bench-out/suite --first /bench-out/leg-a/run --second /bench-out/run-b --all --out /bench-out/replay", line[0], "leg A's results, from its scanned artifact")
         self.assertNotIn("--exclude-mutated", line[0])
         self.assertNotIn("--story", line[0])
 
@@ -320,11 +329,28 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
         self.assertIn("qualify_gw1", leg, "the reset took the posted qualification with the core database")
 
     def test_the_result_step_requires_every_part_of_the_pass_definition(self):
-        result = self.wf[self.wf.index("      - name: Result"):self.wf.index("  joblog-scan:")]
-        for needle in ("LEG_REPLAY", "RECORD_ACCESS", "RECORD_ACCESSED", "SCAN", "LEG_B", "correct_terminal_handling", "score-b/scorecard.json", "FILES_MATCH", "RECONCILE_A", "RECONCILE_B"):
-            self.assertIn(needle, result)
-        self.assertIn('[ "${RECONCILE_A:-missing}" = 0 ]', result, "A1663: leg A's score after the window must be clean")
-        self.assertIn('[ "${RECONCILE_B:-missing}" = 0 ]', result, "A1663: leg B's score after the window must be clean")
+        """The pass definition is split between the two jobs' Result steps, and together they hold every part of it; the run passes only when both jobs pass."""
+        jobs = yaml.safe_load(self.wf)["jobs"]
+        result_a = next(st for st in jobs["gw1-stack"]["steps"] if st.get("name", "").startswith("Result"))["run"]
+        result_b = next(st for st in jobs["gw1-stack-b"]["steps"] if st.get("name", "").startswith("Result"))["run"]
+        for needle in ("RECORD_ACCESS", "RECORD_ACCESSED", "SCAN", "correct_terminal_handling", "score/scorecard.json", "FILES_MATCH", "RECONCILE_A", "lease.flags", "PACKAGE", "FAULT_PLANS", "PROBES", "RECOVERY", "REPLAY", "RESTART", "COLLECTED"):
+            self.assertIn(needle, result_a)
+        for needle in ("LEG_REPLAY", "LEG_B", "SCAN", "correct_terminal_handling", "score-b/scorecard.json", "FILES_MATCH", "RECONCILE_B", "lease.flags", "FETCHED"):
+            self.assertIn(needle, result_b)
+        self.assertIn('[ "${RECONCILE_A:-missing}" = 0 ]', result_a, "A1663: leg A's score after the window must be clean")
+        self.assertIn('[ "${RECONCILE_B:-missing}" = 0 ]', result_b, "A1663: leg B's score after the window must be clean")
+        self.assertIn('[ "${LEG_REPLAY:-missing}" = 0 ]', result_b)
+        self.assertIn('t["n"] == 10 and t["k"] == 10', result_b)
+
+    def test_leg_b_makes_the_same_suite_as_leg_a(self):
+        """Leg B runs on its own runner, so it makes the suite with leg A's generator call (same seed, same timer) and the scorer's flat subset view with leg A's call."""
+        gen = re.findall(r"run_bounded 360 \$compose exec -T bench-runner timeout -s TERM -k 20 300 python -m benchmark\.generator gw1 --seed (\d+) --out /bench-out/suite ", self.wf)
+        self.assertEqual(2, len(gen))
+        self.assertEqual(1, len(set(gen)), "the same seed in both legs")
+        legbscore = self.wf.split("      - id: legbscore\n", 1)[1].split("\n      - id:", 1)[0]
+        self.assertEqual(2, self.wf.count("subset_suite(Path(\"/bench-out/suite\"), ids, Path(\"/bench-out/gw1-subset\"), \"gw1\")"))
+        self.assertIn("subset_suite(", legbscore)
+        self.assertLess(legbscore.index("subset_suite("), legbscore.index("python -m benchmark.scoring"))
 
 
 class Gw1ExposureAfterTheWindow(unittest.TestCase):
@@ -367,33 +393,52 @@ class Gw1SyntheticSpan(unittest.TestCase):
     root = COMPOSE.parents[1]
     wf_text = (root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
     steps = yaml.safe_load(wf_text)["jobs"]["gw1-stack"]["steps"]
+    steps_b = yaml.safe_load(wf_text)["jobs"]["gw1-stack-b"]["steps"]  # probes 93 to 97: leg B runs in its own job on a fresh runner
     shell = "bash tools/ci/gw1_synthetic_step.sh {0}"
 
-    def _index(self, prefix):
-        return next(i for i, st in enumerate(self.steps) if st.get("name", "").startswith(prefix))
+    def _index(self, prefix, steps=None):
+        return next(i for i, st in enumerate(self.steps if steps is None else steps) if st.get("name", "").startswith(prefix))
 
     def test_every_step_that_touches_the_stack_inside_the_span_runs_under_the_wrapper(self):
-        begin = self._index("Begin the synthetic clock span")
-        end = self._index("Return the host clock to real time and end the synthetic span")
-        self.assertLess(begin, end)
-        inside = self.steps[begin + 1:end]
-        self.assertTrue(inside)
-        for st in inside:
-            self.assertEqual(self.shell, st.get("shell", "").split("  #")[0].strip(), st.get("name"))
-        for st in self.steps[:begin] + self.steps[end:]:
-            body = st.get("run", "")
-            for needle in ("$compose", "make bench-up", "make bench-down", "docker compose"):
-                self.assertNotIn(needle, body, "outside the span the stack would run on the real clock: " + st.get("name", ""))
+        for steps in (self.steps, self.steps_b):
+            begin = self._index("Begin the synthetic clock span", steps)
+            end = self._index("Return the host clock to real time and end the synthetic span", steps)
+            self.assertLess(begin, end)
+            inside = steps[begin + 1:end]
+            self.assertTrue(inside)
+            for st in inside:
+                self.assertEqual(self.shell, st.get("shell", "").split("  #")[0].strip(), st.get("name"))
+            for st in steps[:begin] + steps[end:]:
+                body = st.get("run", "")
+                for needle in ("$compose", "make bench-up", "make bench-down", "docker compose"):
+                    self.assertNotIn(needle, body, "outside the span the stack would run on the real clock: " + st.get("name", ""))
 
     def test_the_span_ends_after_the_stack_stops_and_before_any_scan_or_upload(self):
-        stop = self._index("Stop the stack")
-        end = self._index("Return the host clock to real time and end the synthetic span")
-        self.assertEqual(stop + 1, end)
-        self.assertIn("gw1_synthetic_step.sh end", self.steps[end]["run"])
-        for prefix in ("Leak scan", "Upload the artifacts", "Upload the stamped evidence"):
-            self.assertLess(end, self._index(prefix))
+        for steps in (self.steps, self.steps_b):
+            stop = self._index("Stop the stack", steps)
+            end = self._index("Return the host clock to real time and end the synthetic span", steps)
+            self.assertEqual(stop + 1, end)
+            self.assertIn("gw1_synthetic_step.sh end", steps[end]["run"])
+            for prefix in ("Leak scan", "Upload the artifacts", "Upload the stamped evidence"):
+                self.assertLess(end, self._index(prefix, steps))
+
+    def test_leg_b_reads_leg_a_from_its_scanned_artifact_before_the_span_and_only_its_results(self):
+        """Leg A's results reach leg B's replay only through the artifact the gw1-stack job uploaded after its clean leak scan, fetched on the real clock; only run/ is taken, and it is not uploaded again."""
+        fetch = self._index("Leg A's results", self.steps_b)
+        self.assertLess(fetch, self._index("Begin the synthetic clock span", self.steps_b))
+        body = self.steps_b[fetch]["run"]
+        self.assertIn('artifacts?name=bench-gw1-stack-$RUN', body)
+        self.assertIn("unzip -q \"$RUNNER_TEMP/leg-a/a.zip\" 'run/*' -d benchmark/out/leg-a", body)
+        wf = yaml.safe_load(self.wf_text)
+        self.assertEqual("gw1-stack", wf["jobs"]["gw1-stack-b"]["needs"])
+        self.assertIn("needs.gw1-stack.outputs.code == '0' || needs.gw1-stack.outputs.code == '1'", wf["jobs"]["gw1-stack-b"]["if"])
+        self.assertEqual({"contents": "read", "actions": "read"}, wf["jobs"]["gw1-stack-b"]["permissions"])
+        for st in self.steps_b:
+            self.assertNotIn("leg-a", st.get("with", {}).get("path", ""), st.get("name"))
+        self.assertEqual(["gw1-stack", "gw1-stack-b"], wf["jobs"]["joblog-scan"]["needs"], "both jobs' logs are scanned")
 
     def test_the_begin_step_does_not_move_the_clock_and_the_synthetic_start_is_unchanged(self):
+        self.assertEqual(self.steps[self._index("Begin the synthetic clock span")], self.steps_b[self._index("Begin the synthetic clock span", self.steps_b)], "both legs begin alike")
         begin = self.steps[self._index("Begin the synthetic clock span")]["run"]
         self.assertIn("gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00", begin)
         self.assertNotIn("date -s", begin, "the clock moves only at the entry of a stack step")
@@ -482,8 +527,8 @@ class Gw1SyntheticSpan(unittest.TestCase):
         self.assertEqual(2, self._wrap(env, "true\n", tmp).returncode)
 
     def test_every_step_with_a_timeout_carries_it_as_the_bound_and_the_long_steps_have_one(self):
-        by_id = {st.get("id"): st for st in self.steps}
-        for st in self.steps:
+        by_id = {st.get("id"): st for st in self.steps + self.steps_b}
+        for st in self.steps + self.steps_b:
             if "timeout-minutes" in st and st.get("shell", "").startswith("bash tools/ci/gw1_synthetic_step.sh"):
                 self.assertEqual(str(st["timeout-minutes"] * 60), st["env"]["GW1_STEP_BOUND_S"], st.get("name"))
         for step_id in ("run", "legbrun", "reconcile", "legbreconcile"):
@@ -493,10 +538,11 @@ class Gw1SyntheticSpan(unittest.TestCase):
 
     def test_no_step_of_leg_b_holds_the_synthetic_clock_for_more_than_one_part_of_the_leg(self):
         """Run 89: leg B as one step held the synthetic clock past what the runner survives. Each part is its own step, in leg A's order."""
-        ids = [st.get("id") for st in self.steps]
+        ids = [st.get("id") for st in self.steps_b]
         order = ["legbup", "legbrun", "legbscore", "legbreconcile", "legb", "legreplay"]
         self.assertEqual(order, [i for i in ids if i in order])
-        by_id = {st.get("id"): st for st in self.steps}
+        self.assertFalse(set(order) & {st.get("id") for st in self.steps}, "leg B is the gw1-stack-b job's alone")
+        by_id = {st.get("id"): st for st in self.steps_b}
         self.assertIn("reset_and_up", by_id["legbup"]["run"])
         self.assertIn("python -m benchmark.runner", by_id["legbrun"]["run"])
         self.assertNotIn("benchmark.scoring", by_id["legbrun"]["run"])
