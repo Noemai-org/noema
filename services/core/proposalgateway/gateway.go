@@ -286,7 +286,7 @@ func (g *Gateway) received(v Verified, p contracts.ActionProposalV1, correlation
 		AgentId: contracts.CommonV3AgentId(v.Session.AgentID), Kid: contracts.CommonV3AgentKeyId(v.Kid), DelegationRef: contracts.CommonV3DelegationId(v.Session.DelegationRef),
 		CapabilityId: p.CapabilityId, TargetRef: p.TargetRef, BodySha256: contracts.CommonV3Hash(body), ParamsSha256: contracts.CommonV3Hash(params),
 		SignatureSha256: contracts.CommonV3Hash(v.SignatureSHA256), KeyListDigest: contracts.CommonV3Hash(v.KeyListDigest),
-		KeyListGeneration: contracts.CommonV3PositiveInt(v.KeyListGen), Assurance: contracts.EnumsV4AssuranceSESSION,
+		KeyListGeneration: contracts.CommonV3PositiveInt(v.KeyListGen), Assurance: string(contracts.EnumsV4AssuranceSESSION),
 		AgentVerification: contracts.RecordEventV6ProposalReceivedPayloadAgentVerification{Facts: facts}}
 	if p.StatedReasoning != nil { // kept as a hash only, as data (A1490 D4); never parsed, never given to a model or to Trust
 		h := contracts.CommonV3Hash(crypto.Hash([]byte(*p.StatedReasoning)))

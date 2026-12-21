@@ -146,6 +146,38 @@ func TestEveryWrongAgentTokenIsRefused(t *testing.T) {
 	}
 }
 
+// A1683 (P3): claim names are case-sensitive. encoding/json matches a struct field by case folding, so a token that spells a claim in another case, alone
+// or beside the exact spelling, would decode into that claim; each is refused, at the top level and inside cnf. SYNTHETIC tokens, validly signed.
+func TestAgentClaimNamesAreCaseSensitive(t *testing.T) {
+	i := newAgentIssuer(t)
+	v := agentVerifier(t, i)
+	base := agentClaims(nil)
+	swap := func(from, to string) string { return strings.Replace(base, from, to, 1) }
+	tokens := map[string]string{
+		"sub then SUB":               swap(`"sub":"usr_SYNTH01"`, `"sub":"usr_SYNTH01","SUB":"usr_SYNTH02"`),
+		"SUB then sub":               swap(`"sub":"usr_SYNTH01"`, `"SUB":"usr_SYNTH02","sub":"usr_SYNTH01"`),
+		"Sub alone":                  swap(`"sub":`, `"Sub":`),
+		"a folded long s alone":      swap(`"sub":`, `"\u017fub":`),
+		"sub then a folded long s":   swap(`"sub":"usr_SYNTH01"`, `"sub":"usr_SYNTH01","\u017fub":"usr_SYNTH02"`),
+		"actor_kind then Actor_Kind": swap(`"actor_kind":"AGENT"`, `"actor_kind":"AGENT","Actor_Kind":"HUMAN"`),
+		"kid then KID in cnf":        swap(`"kid":"agk_SYNTH01"`, `"kid":"agk_SYNTH01","KID":"agk_SYNTH02"`),
+		"Kid alone in cnf":           swap(`"kid":`, `"Kid":`),
+		"a Kelvin-sign kid in cnf":   swap(`"kid":`, `"\u212aid":`),
+		"CNF alone":                  swap(`"cnf":`, `"CNF":`),
+	}
+	for name, claims := range tokens {
+		if claims == base {
+			t.Fatalf("%s: the substitution did not apply", name)
+		}
+		if p, err := v.VerifyAgent(i.sign(t, agentHeader, claims)); !errors.Is(err, session.ErrInvalid) {
+			t.Errorf("%s: accepted with principal %q, key %q (err %v)", name, p.ID, p.KeyID, err)
+		}
+	}
+	if _, err := v.VerifyAgent(i.sign(t, agentHeader, base)); err != nil {
+		t.Fatalf("the exact spelling must still verify: %v", err)
+	}
+}
+
 func jsonInt(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
 // The agent token's lifetime ceiling is below the human ceiling (A1518 (b)), and the verifier refuses to start otherwise; there is no default.
