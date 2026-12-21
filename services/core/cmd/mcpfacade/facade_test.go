@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -81,7 +82,7 @@ func (c *stubCore) last(t *testing.T) seen {
 
 func newFacade(t *testing.T, core *stubCore, mutate func(*settings)) http.Handler {
 	t.Helper()
-	srv := httptest.NewServer(core)
+	srv := httptest.NewTLSServer(core)
 	t.Cleanup(srv.Close)
 	env := validEnv()
 	env[EnvCoreBaseURL] = srv.URL
@@ -94,7 +95,14 @@ func newFacade(t *testing.T, core *stubCore, mutate func(*settings)) http.Handle
 	if mutate != nil {
 		mutate(&s)
 	}
-	return newHandler(s, newClient())
+	return newHandler(s, newClient(s, rootsOf(srv)))
+}
+
+// rootsOf trusts the test server's own certificate and nothing else.
+func rootsOf(srv *httptest.Server) *x509.CertPool {
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	return pool
 }
 
 func rpc(t *testing.T, h http.Handler, body string, header http.Header) *httptest.ResponseRecorder {
@@ -265,7 +273,7 @@ func TestACoreErrorIsAToolErrorWithTheEnvelopeUnchanged(t *testing.T) {
 // A reply that is not a JSON object, a redirect, a reply over the bound and silence are all tool errors that say the state is not known; none is success (AGENT-07).
 func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 	other := &stubCore{status: 200, reply: replyAllow}
-	otherSrv := httptest.NewServer(other)
+	otherSrv := httptest.NewTLSServer(other)
 	defer otherSrv.Close()
 	cases := map[string]*stubCore{
 		"not json":   {status: 200, reply: "ok"},
@@ -280,7 +288,7 @@ func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 			t.Fatalf("%s: want a tool error saying the state is not known and not success, got %+v", name, tr)
 		}
 	}
-	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	redirSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, otherSrv.URL+"/v1/proposals", http.StatusTemporaryRedirect)
 	}))
 	defer redirSrv.Close()
@@ -290,7 +298,9 @@ func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := result(t, rpc(t, newHandler(s, newClient()), call(proposeTool, oddArgs), creds()))
+	roots := rootsOf(redirSrv)
+	roots.AddCert(otherSrv.Certificate())
+	tr := result(t, rpc(t, newHandler(s, newClient(s, roots)), call(proposeTool, oddArgs), creds()))
 	if !tr.IsError || other.n() != 0 {
 		t.Fatalf("a redirect was followed or read as success (other calls %d): %+v", other.n(), tr)
 	}

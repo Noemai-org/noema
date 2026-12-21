@@ -5,6 +5,8 @@
 package main
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -106,12 +108,22 @@ func loadSettings(getenv func(string) string) (settings, error) {
 }
 
 // newClient is the client of the core: no proxy from the environment (the credentials go to the core and nowhere else), no redirect followed (a 3xx is read as an
-// unreadable reply, never chased with the caller's credentials), and no transparent decompression (the reply's bytes are the core's).
-func newClient() *http.Client {
+// unreadable reply, never chased with the caller's credentials), and no transparent decompression (the reply's bytes are the core's). roots are the certificate
+// authorities trusted for the core; nil means the system's.
+func newClient(s settings, roots *x509.CertPool) *http.Client {
 	return &http.Client{
-		Transport:     &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true},
+		Transport: &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true, DialContext: dialerOf(s).DialContext,
+			TLSClientConfig: &tls.Config{RootCAs: roots}},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+}
+
+// dialerOf is the dialer of the core's connections.
+func dialerOf(settings) *net.Dialer { return &net.Dialer{} }
+
+// newServer is the facade's listener.
+func newServer(s settings, h http.Handler) *http.Server {
+	return &http.Server{Addr: s.listen, Handler: h, ReadHeaderTimeout: s.readTimeout, ReadTimeout: s.readTimeout}
 }
 
 func run(getenv func(string) string) error {
@@ -119,7 +131,7 @@ func run(getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: s.listen, Handler: newHandler(s, newClient()), ReadHeaderTimeout: s.readTimeout, ReadTimeout: s.readTimeout}
+	srv := newServer(s, newHandler(s, newClient(s, nil)))
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() {
