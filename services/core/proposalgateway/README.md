@@ -9,9 +9,9 @@ For each request, in this order (A1490 D3):
 
 1. `session.AgentMiddleware` (P3) checks the agent token: one `Authorization` header, the agent role, one delegation, the key binding.
 2. The gateway refuses everything while Mode 2 is off (`MODE_NOT_ENABLED`).
-3. It checks the signature header, then the tenant's VALID key list (P4). The key must be in the list and be the token's key. The delegation must be the token's, must name this principal and key, and must be unexpired.
-4. It checks the `Noema-Agent-Signature` over the exact method, path as sent, body bytes, token, audience and tenant (P2), with freshness.
-5. Only then does it read the body: a closed `action-proposal.v1`, with no member repeated at any depth and nothing after it, held to the contract's patterns and bounds. The delegation must cover the capability (`OUT_OF_SCOPE` otherwise).
+3. It checks the signature header, then the tenant's VALID key list (P4). The key must be in the list and be the token's key.
+4. It checks the `Noema-Agent-Signature` over the exact method, path as sent, body bytes, token, audience and tenant (P2), with freshness. Then the delegation: the token's, naming this principal and key, unexpired.
+5. Only then does it read the body: a closed `action-proposal.v1`, with no member repeated at any depth and nothing after it, held to the contract's patterns and bounds. The delegation must cover the capability: a capability outside it is answered exactly as a body outside the contract (A1679, no oracle), and the Record keeps `OUT_OF_SCOPE`.
 6. It records `PROPOSAL_RECEIVED` before anything else (EC-E16). The payload holds ids and hashes only; the stated reasoning is kept as a hash.
 7. It deduplicates (layer 1) from the Record alone. There is no proposal table (INV-30).
    - A repeat of the same request id with the same body appends `PROPOSAL_DEDUPLICATED` and answers the original. It is never evaluated again, so no second grant can exist.
@@ -30,14 +30,21 @@ Every credential fault reads the same `CREDENTIALS_REFUSED` (`SESSION_INVALID`):
 - a revoked, expired or foreign delegation;
 - an INVALID list (D13 point 5).
 
-A status read is signed like a proposal and has no body. It answers only for the same tenant, principal and agent. Any other proposal id reads the same `NOT_AVAILABLE` as an unknown or malformed one (D15).
+A status read is signed like a proposal and has no body. It answers only for the same tenant, principal and agent, under the delegation the proposal was received under: the handle expires with that delegation (A1490 (h), A1679). Any other proposal id reads the same `NOT_AVAILABLE` as an unknown or malformed one (D15), and is recorded as `CROSS_SCOPE_ATTEMPT`.
+
+**Every refusal after a valid agent session is in the Record before it is answered** (A1679, A1518, A1510 item 2; `settle.go`, `security.go`). A body outside the contract is the gate's `INTENT_REJECTED_AT_GATE` (`SHAPE`); every other refusal is a `SECURITY_EVENT` of its record-event.v6 kind, with the signature's hash and the internal code in its payload. If the Record cannot take it the answer is `UNDETERMINED`. A signature the Record already refused is answered with that refusal and never evaluated again. A refusal of the `Authorization` header itself (no session) is not recorded.
+
+**A stuck receipt resolves** (A1679). Propose holds the request's key (a session advisory lock, `hold|` plus the layer-1 key, distinct from Receive's transaction lock) over the receipt and the admission. A repeat reads what the Record holds of the proposal (`Progress`): a recorded gate refusal is answered again; an admitted intent whose run never started is run; a receipt with nothing after it is admitted and run from the recorded receipt. A second request on a held key is `PROPOSAL_IN_FLIGHT`.
+
+Every reply passes the core's redactor (`platform/redaction`, A1490 (c)).
+
+## Mounting (A1679)
+
+`cmd/core` mounts both routes whenever the edge is served, in the `proposals` public area, which holds agent routes only (`edge.Route.Agent`). Until Mode 2 is composed they answer every request with `Disabled` (`MODE_NOT_ENABLED`). Mode 2's settings are `NOEMA_AGENT_INGRESS_SETTINGS_FILE` and `NOEMA_AGENT_KEY_LIST_DIR` (`cmd/core/wire_proposals_mount.go`); its body limit and timeout are the intake's `NOEMA_MAX_BODY_BYTES` and `NOEMA_INPUT_RECORD_TIMEOUT` (A1685).
 
 ## Not here (BEN-39 P6b, stacked next)
 
-- The `Runner` implementation: the orchestrator entry that runs an admitted proposal intent from the Record's `PROPOSAL_RECEIVED`, and the state read.
-- The composition in `cmd/core` (settings, logins, the listener).
-
-Until both land, the routes are not mounted, and Mode 2 stays off as A1499 requires.
+- The `Runner` implementation and the composition of the admission in `cmd/core`. Until they are composed, Mode 2 stays refused even with its settings.
 
 ## Settings (no default in code, AGENT-16)
 

@@ -93,7 +93,8 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 		if err := tx.Commit(ctx); err != nil {
 			return Receipt{}, fmt.Errorf("proposalgateway: commit: %w", err)
 		}
-		return Receipt{ProposalID: string(o.payload.ProposalId), CorrelationID: o.correlationID, EventID: o.eventID, Deduplicated: true}, nil
+		return Receipt{ProposalID: string(o.payload.ProposalId), CorrelationID: o.correlationID, EventID: o.eventID, Deduplicated: true,
+			DelegationRef: string(o.payload.DelegationRef)}, nil
 	}
 	replayed, err := j.find(ctx, rp, "", `(payload::jsonb)->>'signature_sha256' = $3 AND $4 = $4`, string(r.Payload.SignatureSha256), "")
 	if err != nil {
@@ -110,7 +111,7 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 	if err := tx.Commit(ctx); err != nil {
 		return Receipt{}, fmt.Errorf("proposalgateway: commit: %w", err)
 	}
-	return Receipt{ProposalID: string(r.Payload.ProposalId), CorrelationID: r.CorrelationID, EventID: st.EventID}, nil
+	return Receipt{ProposalID: string(r.Payload.ProposalId), CorrelationID: r.CorrelationID, EventID: st.EventID, DelegationRef: string(r.Payload.DelegationRef)}, nil
 }
 
 // Find reads the received event of proposalID for exactly this principal and agent in the tenant's own chain; anything else is ErrNotFound.
@@ -127,7 +128,7 @@ func (j *RecordJournal) Find(ctx context.Context, tenantID, principalID, agentID
 	}
 	for _, p := range got {
 		if actorPrincipal(p.actor) == principalID {
-			return Receipt{ProposalID: proposalID, CorrelationID: p.correlationID, EventID: p.eventID}, nil
+			return Receipt{ProposalID: proposalID, CorrelationID: p.correlationID, EventID: p.eventID, DelegationRef: string(p.payload.DelegationRef)}, nil
 		}
 	}
 	return Receipt{}, ErrNotFound

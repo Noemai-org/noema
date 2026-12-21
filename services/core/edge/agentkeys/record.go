@@ -2,8 +2,10 @@ package agentkeys
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -88,4 +90,56 @@ func (r *RecordChanges) RecordKeyListChange(ctx context.Context, c Change) error
 		return fmt.Errorf("agentkeys: commit: %w", err)
 	}
 	return nil
+}
+
+// digestRe is the shape of a list digest: what crypto.Hash returns.
+var digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// LastRecorded finds a tenant's last VALID state in its chain rows (record_read_chain_t's projection, in chain order): the payload of the last
+// AGENT_KEY_LIST_STATE_CHANGED that core-edge wrote about the tenant with to_state VALID (A1674). found is false when the Record holds none (the first start). A
+// VALID event whose payload does not name a positive generation and a digest is an error: the composition does not start on a Record it cannot read.
+func LastRecorded(tenant string, rows []chain.Row) (rec Recorded, found bool, err error) {
+	for _, row := range rows {
+		if row.EventType != eventKeyListChanged || row.WrittenBy != recordEmitter || row.ObjectRef != tenant {
+			continue
+		}
+		if row.Payload == nil {
+			return Recorded{}, false, errors.New("agentkeys: a recorded key-list change has no payload")
+		}
+		var p struct {
+			To         State  `json:"to_state"`
+			Digest     string `json:"digest"`
+			Generation int64  `json:"generation"`
+		}
+		if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
+			return Recorded{}, false, fmt.Errorf("agentkeys: a recorded key-list change: %w", err)
+		}
+		if p.To != StateValid {
+			continue
+		}
+		if p.Generation < 1 || !digestRe.MatchString(p.Digest) {
+			return Recorded{}, false, errors.New("agentkeys: a recorded VALID key-list change names no generation or digest")
+		}
+		rec, found = Recorded{Generation: p.Generation, Digest: p.Digest}, true
+	}
+	return rec, found, nil
+}
+
+// SeedFromRecord reads the tenant's chain through q (a login of that tenant holding record_read: the database takes the tenant from the login) and seeds the
+// Reloader with the last VALID state it holds, before the first check (A1674). A Record with no such event seeds nothing.
+func (r *Reloader) SeedFromRecord(ctx context.Context, tenant string, q chain.Queryer) error {
+	rows, err := chain.ReadChain(ctx, q)
+	if err != nil {
+		return fmt.Errorf("agentkeys: read the Record: %w", err)
+	}
+	return r.SeedFromRows(tenant, rows)
+}
+
+// SeedFromRows seeds the Reloader from the tenant's chain rows already read: the last VALID state they hold, or nothing when they hold none.
+func (r *Reloader) SeedFromRows(tenant string, rows []chain.Row) error {
+	rec, found, err := LastRecorded(tenant, rows)
+	if err != nil || !found {
+		return err
+	}
+	return r.Seed(tenant, rec)
 }

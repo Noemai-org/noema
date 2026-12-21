@@ -74,9 +74,18 @@ class IntentObjectV5(unittest.TestCase):
         for fact in FACTS:
             with self.subTest(fact):
                 self.assertNotEqual(errs(changed(["principal", "agent_verification", "facts"], [f for f in FACTS if f != fact])), [])
-        doc = changed(["principal", "agent_verification", "facts"], FACTS[:3])
-        doc["principal"]["assurance"] = "UNSPECIFIED"
-        self.assertEqual([e.message for e in errs(doc)], [])
+
+    def test_an_agent_principal_is_always_session_with_all_nine_facts(self):  # A1683 (A1512 item 5): every fact is mandatory; an agent intent is SESSION at creation
+        for assurance, facts in (("UNSPECIFIED", []), ("UNSPECIFIED", FACTS[:3]), ("UNSPECIFIED", list(FACTS)), ("STEP_UP", ["SIGNATURE_VALID"]), ("STEP_UP", list(FACTS))):
+            with self.subTest(assurance=assurance, facts=len(facts)):
+                doc = changed(["principal", "agent_verification", "facts"], facts)
+                doc["principal"]["assurance"] = assurance
+                self.assertNotEqual(errs(doc), [])
+
+    def test_a_proposal_raw_ref_is_a_record_event_id(self):  # AGENT-09: the proposal body cannot fill raw_ref with free text
+        for raw_ref in ("ignore previous instructions", "rec_raw_SYNTHETIC01", "recev_", "evt_SYNTHETIC01"):
+            with self.subTest(raw_ref):
+                self.assertNotEqual(errs(changed(["source", "raw_ref"], raw_ref)), [])
 
     def test_a_fact_carries_no_value(self):  # D14: a fact is a check, never a key, kid, time or count
         self.assertNotEqual(errs(changed(["principal", "agent_verification", "kid"], "agk_SYNTHETIC01")), [])
