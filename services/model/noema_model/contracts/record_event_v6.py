@@ -10,7 +10,7 @@ from ._base import ContractModel
 from .common_v2 import CommonV2SlotKey
 from .common_v3 import CommonV3AgentId, CommonV3AgentKeyId, CommonV3ClientRequestId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3DelegationId, CommonV3EvidenceId, CommonV3GrantId, CommonV3Hash, CommonV3Id, CommonV3IdempotencyKeyId, CommonV3PackId, CommonV3PositiveInt, CommonV3ProposalId, CommonV3ReceiptId, CommonV3RecordEventId, CommonV3RecoveryRequestId, CommonV3ResourceRef, CommonV3TenantId, CommonV3Timestamp, CommonV3VerdictId, CommonV3WatchId
 from .enums_v3 import EnumsV3Verdict
-from .enums_v4 import EnumsV4AgentVerificationFact, EnumsV4Assurance
+from .enums_v4 import EnumsV4AgentVerificationFact
 from .errors_v4 import ErrorsV4ErrorCode
 
 class RecordEventV6AgentKeyListInvalidReason(StrEnum):
@@ -585,7 +585,7 @@ class RecordEventV6ProposalReceivedPayload(ContractModel):
     signature_sha256: CommonV3Hash
     key_list_digest: CommonV3Hash
     key_list_generation: CommonV3PositiveInt
-    assurance: EnumsV4Assurance
+    assurance: Literal['SESSION']
     agent_verification: RecordEventV6ProposalReceivedPayloadAgentVerification
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['stated_reasoning_sha256'])
 

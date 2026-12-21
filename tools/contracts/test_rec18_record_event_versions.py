@@ -26,6 +26,8 @@ SCHEMA_NAME = "record-event-versions.v1"
 V3_TYPES = SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
 V4_TYPES = SCHEMAS["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
 V4_DEFS = SCHEMAS["record-event.v4.json"]["$defs"]
+# A1680 (BEN-39 P1d, SR finding 2): the table also lists the three types only record-event.v6 has, each at 6.0, the version the chain writer gives them by default.
+V6_ONLY = sorted(set(SCHEMAS["record-event.v6.json"]["$defs"]["RecordEventType"]["enum"]) - set(V4_TYPES))
 
 # The payload definitions of the minors 4.1 to 4.4, by the event they define and the minor that added them (test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py).
 DEFINED = {
@@ -75,9 +77,12 @@ class TheTableIsOneContractFile(unittest.TestCase):
     def test_the_file_is_valid_against_its_schema(self):  # AGENT-15: a contract file has a schema
         self.assertEqual(errs(table()), [])
 
-    def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type
-        self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES))
-        self.assertEqual(len(table()["versions"]), 73)
+    def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type; A1680: and the three types only v6 has
+        self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES + V6_ONLY))
+        self.assertEqual(len(table()["versions"]), 73 + 3)
+        self.assertEqual(V6_ONLY, ["AGENT_KEY_LIST_STATE_CHANGED", "PROPOSAL_DEDUPLICATED", "PROPOSAL_RECEIVED"])
+        for event_type in V6_ONLY:
+            self.assertEqual(table()["versions"][event_type], {"schema_version": "6.0"}, event_type)
 
     def test_a_type_with_a_payload_definition_carries_the_minor_that_added_it(self):  # rule 1
         for event_type, (minor, definition) in DEFINED.items():
@@ -113,12 +118,15 @@ class TheTableIsOneContractFile(unittest.TestCase):
             with self.subTest(event_type):
                 self.assertEqual(table()["versions"][event_type].get("also_written_as"), ALSO.get(event_type))
 
-    def test_every_version_is_the_version_of_a_schema_that_has_the_type(self):  # a "3.x" type is in record-event.v3, and every type is in v4
+    def test_every_version_is_the_version_of_a_schema_that_has_the_type(self):  # a "3.x" type is in record-event.v3, every other type is in v4 or, at "6.x" only, a type only v6 has (A1680)
         for event_type, entry in table()["versions"].items():
             with self.subTest(event_type):
                 if entry["schema_version"].startswith("3."):
                     self.assertIn(event_type, V3_TYPES)
-                self.assertIn(event_type, V4_TYPES)
+                if entry["schema_version"].startswith("6."):
+                    self.assertIn(event_type, V6_ONLY)
+                else:
+                    self.assertIn(event_type, V4_TYPES)
 
     def test_no_event_type_or_text_of_the_table_names_an_industry_term(self):  # INV-14, A1050
         self.assertEqual(WORDS.findall(TABLE_FILE.read_text(encoding="utf-8")), [])
@@ -189,11 +197,11 @@ class TheSchemaRefusesAWrongTable(unittest.TestCase):
         self.assertEqual(entry["required"], ["schema_version"])
         self.assertEqual(set(entry["properties"]), {"schema_version", "payload", "served", "also_written_as"})
 
-    def test_the_version_is_a_three_or_four_point_minor_and_nothing_else(self):
+    def test_the_version_is_a_three_four_or_six_point_minor_and_nothing_else(self):  # A1680 adds major 6 (the types only record-event.v6 has); major 5 stays refused
         pattern = SCHEMAS[SCHEMA_NAME + ".json"]["$defs"]["Entry"]["properties"]["schema_version"]["pattern"]
-        for good in ("3.0", "4.0", "4.4", "4.12"):
+        for good in ("3.0", "4.0", "4.4", "4.12", "6.0"):
             self.assertTrue(re.fullmatch(pattern, good), good)
-        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n"):
+        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n", "7.0", "6", "6.x", "56.0"):
             self.assertFalse(re.fullmatch(pattern, bad), bad)
 
 

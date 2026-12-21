@@ -13,6 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/proposalgateway"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -25,9 +26,15 @@ import (
 // end-user role, and hands RunProposal to the SAME one bounded pool, so Mode 2 adds no worker and no setting. The reply is RECEIVED at once; the agent reads
 // the rest with GET /v1/proposals/{proposal_id}, whose state is read from the verified Record of the proposal's own correlation (proposalView).
 
-// proposalTurnRunner is the run of one proposal: orchestrator.WriteRunner.RunProposal.
+// proposalTurnRunner is the run of one proposal from the state its investigation is in: orchestrator.WriteRunner.ResumeProposal.
 type proposalTurnRunner interface {
-	RunProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn) (orchestrator.Result, error)
+	ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation) (orchestrator.Result, error)
+}
+
+// runHold is the per-proposal run hold (proposalgateway.RecordJournal.Hold): a session advisory lock that a run holds while it runs, so a run in this or any
+// other process is never made twice, and a run that died (its session with it) leaves the proposal free to resume. Another holder is proposalgateway.ErrInFlight.
+type runHold interface {
+	Hold(ctx context.Context, tenantID, key string) (func(), error)
 }
 
 // proposalRows reads the verified rows of one correlation of one tenant's Record, in chain order.
@@ -46,17 +53,19 @@ type proposalRuns struct {
 	stores  startStores
 	runner  proposalTurnRunner
 	rows    proposalRows
+	hold    runHold
+	clk     clock.Clock   // the status's reading time: a grant that expired unspent is NOT_EXECUTED (Q7)
 	bound   time.Duration // the start setting (NOEMA_INVESTIGATION_START_TIMEOUT_MS): it bounds the store call and the Record read
 }
 
 var _ proposalgateway.Runner = (*proposalRuns)(nil)
 
 // newProposalRuns refuses a composition with a member missing. stores is the tenants' proposal stores, never the Mode 1 stores.
-func newProposalRuns(starter *turnStarter, stores startStores, runner proposalTurnRunner, rows proposalRows, bound time.Duration) (*proposalRuns, error) {
-	if starter == nil || stores == nil || runner == nil || rows == nil || bound <= 0 {
-		return nil, errors.New("cmd/core: the proposal runs need the pool, the proposal stores, the runner, the Record reader and the start setting")
+func newProposalRuns(starter *turnStarter, stores startStores, runner proposalTurnRunner, rows proposalRows, hold runHold, clk clock.Clock, bound time.Duration) (*proposalRuns, error) {
+	if starter == nil || stores == nil || runner == nil || rows == nil || hold == nil || clk == nil || bound <= 0 {
+		return nil, errors.New("cmd/core: the proposal runs need the pool, the proposal stores, the runner, the Record reader, the run hold, the clock and the start setting")
 	}
-	return &proposalRuns{starter: starter, stores: stores, runner: runner, rows: rows, bound: bound}, nil
+	return &proposalRuns{starter: starter, stores: stores, runner: runner, rows: rows, hold: hold, clk: clk, bound: bound}, nil
 }
 
 // sessionOf is the orchestrator session of a verified agent session: the principal's, with the end-user role (the only principal an agent acts for, A1490), the
@@ -77,7 +86,9 @@ func sessionOf(a understanding.AgentSession) (orchestrator.Session, error) {
 		AssertedBy: a.AssertedBy}, nil
 }
 
-// Run starts the proposal's run and answers RECEIVED; an investigation that has already moved is not run again and its state is read instead.
+// Run starts the proposal's run and answers RECEIVED. An investigation that has moved is read from the Record: one past RECEIVED is answered as it is and never
+// run again; one the Record still shows as RECEIVED (no decision) is a run that stopped, or one still running, and is handed to the pool, where the run hold
+// tells them apart (A1679: a stuck RECEIVED resolves on the retry; item 7).
 func (p *proposalRuns) Run(ctx context.Context, a understanding.AgentSession, q proposalgateway.RunRequest) (proposalgateway.View, error) {
 	sess, err := sessionOf(a)
 	if err != nil {
@@ -104,18 +115,49 @@ func (p *proposalRuns) Run(ctx context.Context, a understanding.AgentSession, q 
 		return proposalgateway.View{}, fmt.Errorf("cmd/core: the proposal's investigation cannot be started: %w", err)
 	}
 	if inv.Version > 0 {
-		return p.State(ctx, a, q.CorrelationID, q.ProposalID) // it has moved: a run is never made twice
+		view, err := p.State(ctx, a, q.CorrelationID, q.ProposalID)
+		if err != nil || view.Progress != contracts.ProposalReplyV1ProposalProgressRECEIVED {
+			return view, err // it has moved past RECEIVED: a run is never made twice
+		}
 	}
 	turn := orchestrator.ProposalTurn{InvestigationID: invID, CorrelationID: q.CorrelationID, ProposalReceivedRef: q.ProposalReceivedRef, RequestID: q.RequestID, IntentRef: q.IntentRef}
 	job := startJob{key: sess.TenantID + "/" + q.ProposalReceivedRef, session: sess, turn: orchestrator.Turn{InvestigationID: invID, CorrelationID: q.CorrelationID},
-		do: func(rctx context.Context) error {
-			_, err := p.runner.RunProposal(rctx, sess, turn)
-			return err
-		}}
+		do: func(rctx context.Context) error { return p.resume(rctx, sess, turn, inv) }}
 	if err := p.starter.submit(job); err != nil {
 		return proposalgateway.View{}, err
 	}
-	return proposalgateway.View{Progress: "RECEIVED"}, nil
+	return proposalgateway.View{Progress: contracts.ProposalReplyV1ProposalProgressRECEIVED}, nil
+}
+
+// resume is one run of the pool. It takes the proposal's run hold first: another holder is a live run, here or in another process, and nothing is done. Under
+// the hold the Record is read again, and a proposal it shows decided is not evaluated again; otherwise the run resumes from the stored state inv, whose moves are
+// made against its version. The hold is released when the run ends; a process that dies releases it with its database session.
+func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, turn orchestrator.ProposalTurn, inv orchestrator.Investigation) error {
+	hctx, cancel := context.WithTimeout(ctx, p.bound)
+	release, err := p.hold.Hold(hctx, sess.TenantID, "run|"+turn.ProposalReceivedRef)
+	cancel()
+	if errors.Is(err, proposalgateway.ErrInFlight) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cmd/core: the proposal's run hold: %w", err)
+	}
+	defer release()
+	rctx, cancel := context.WithTimeout(ctx, p.bound)
+	rows, err := p.rows.Rows(rctx, sess.TenantID, turn.CorrelationID)
+	cancel()
+	if err != nil {
+		return err
+	}
+	view, err := proposalView(rows, p.clk.Now())
+	if err != nil {
+		return err
+	}
+	if view.Progress != contracts.ProposalReplyV1ProposalProgressRECEIVED {
+		return nil // decided: one decision per proposal
+	}
+	_, err = p.runner.ResumeProposal(ctx, sess, turn, inv)
+	return err
 }
 
 // State reads the proposal's progress from the verified Record of its correlation, as the session's tenant. The gateway has already found the proposal for this
@@ -130,7 +172,7 @@ func (p *proposalRuns) State(ctx context.Context, a understanding.AgentSession, 
 	if err != nil {
 		return proposalgateway.View{}, err
 	}
-	return proposalView(rows)
+	return proposalView(rows, p.clk.Now())
 }
 
 // recordRows is proposalRows over the Record reader's per-tenant record_read logins: one read-only REPEATABLE READ transaction reads the tenant's whole chain,
@@ -154,6 +196,11 @@ func (r recordRows) Rows(ctx context.Context, tenantID, correlationID string) ([
 	if err != nil {
 		return nil, err
 	}
+	return verifiedCorrelation(tenantID, correlationID, all)
+}
+
+// verifiedCorrelation verifies the tenant's whole chain from genesis and keeps the rows of one correlation, in chain order: what a status poll reads is what was verified.
+func verifiedCorrelation(tenantID, correlationID string, all []chain.Row) ([]chain.Row, error) {
 	if _, err := chain.VerifyRows(tenantID, all); err != nil {
 		return nil, fmt.Errorf("cmd/core: the Record does not verify: %w", err)
 	}

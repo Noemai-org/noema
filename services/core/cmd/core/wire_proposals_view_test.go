@@ -7,6 +7,7 @@ package main
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -18,6 +19,26 @@ func viewRow(eventType, payload string) chain.Row {
 		r.Payload = &payload
 	}
 	return r
+}
+
+// viewNow is the SYNTHETIC reading time of the view tests; viewLater is a grant expiry after it.
+var (
+	viewNow   = time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	viewLater = viewNow.Add(time.Minute)
+)
+
+// granted is a GRANT_ISSUED row of the contract's payload, expiring at expires.
+func granted(expires time.Time) chain.Row {
+	return viewRow("GRANT_ISSUED", `{"grant_id":"grt_SYNTH01","decision_id":"dec_SYNTH01","capability_id":"work.cap.move_item","plan_step":1,"expires_at":"`+expires.Format(time.RFC3339)+`"}`)
+}
+
+// confirmed is a CONFIRMATION_RECEIVED row of the payload the confirmation store records (trustpg2.RecordEvents.Received).
+func confirmed(accepted bool) chain.Row {
+	a := "false"
+	if accepted {
+		a = "true"
+	}
+	return viewRow("CONFIRMATION_RECEIVED", `{"confirmation_request_id":"cfr_SYNTH01","confirmation_id":"cfe_SYNTH01","accepted":`+a+`}`)
 }
 
 func decided(outcome string, codes ...string) chain.Row {
@@ -53,9 +74,9 @@ func TestTheProposalViewIsReadFromTheRecord(t *testing.T) {
 		"a confirmation asked":         {[]chain.Row{received, decided("CONFIRM"), viewRow("CONFIRMATION_REQUESTED", "")}, contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION},
 		"a confirmation expired":       {[]chain.Row{received, decided("CONFIRM"), viewRow("CONFIRMATION_EXPIRED", "")}, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED},
 		"allowed, nothing yet":         {[]chain.Row{received, decided("ALLOW")}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
-		"confirmed then granted":       {[]chain.Row{received, decided("CONFIRM"), viewRow("CONFIRMATION_RECEIVED", ""), viewRow("GRANT_ISSUED", "")}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
+		"confirmed then granted":       {[]chain.Row{received, decided("CONFIRM"), confirmed(true), granted(viewLater)}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
 		"a receipt is not an outcome":  {[]chain.Row{received, decided("ALLOW"), viewRow("GRANT_SPENT", ""), viewRow("RECEIPT", "")}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
-		"voided, nothing spent":        {[]chain.Row{received, decided("ALLOW"), viewRow("GRANT_ISSUED", ""), viewRow("GRANT_VOIDED", "")}, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED},
+		"voided, nothing spent":        {[]chain.Row{received, decided("ALLOW"), granted(viewLater), viewRow("GRANT_VOIDED", "")}, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED},
 		"spent, then voided":           {[]chain.Row{received, decided("ALLOW"), viewRow("GRANT_SPENT", ""), viewRow("GRANT_VOIDED", "")}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
 		"achieved":                     {[]chain.Row{received, decided("ALLOW"), viewRow("GRANT_SPENT", ""), verdict("ACHIEVED")}, contracts.ProposalReplyV1ProposalProgressEFFECTCONFIRMED},
 		"not achieved":                 {[]chain.Row{received, decided("ALLOW"), viewRow("GRANT_SPENT", ""), verdict("NOT_ACHIEVED")}, contracts.ProposalReplyV1ProposalProgressEFFECTNOTESTABLISHED},
@@ -73,7 +94,7 @@ func TestTheProposalViewIsReadFromTheRecord(t *testing.T) {
 		"a recovery after an achieved": {[]chain.Row{received, decided("ALLOW"), viewRow("GRANT_SPENT", ""), verdict("ACHIEVED"), viewRow("RECOVERY_REQUESTED", "")}, contracts.ProposalReplyV1ProposalProgressEFFECTNOTESTABLISHED},
 		"a verdict after a rejection":  {[]chain.Row{received, decided("REJECT"), verdict("ACHIEVED")}, contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION},
 	} {
-		got, err := proposalView(c.rows)
+		got, err := proposalView(c.rows, viewNow)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -85,7 +106,7 @@ func TestTheProposalViewIsReadFromTheRecord(t *testing.T) {
 }
 
 func TestTheProposalViewCarriesTheLatestDecision(t *testing.T) {
-	got, err := proposalView([]chain.Row{decided("CONFIRM", "CONFIRMATION_REQUIRED"), viewRow("CONFIRMATION_RECEIVED", ""), decided("REJECT", "AMOUNT_ABOVE_LIMIT", "NO_PERMITTING_RULE")})
+	got, err := proposalView([]chain.Row{decided("CONFIRM", "CONFIRMATION_REQUIRED"), confirmed(true), decided("REJECT", "AMOUNT_ABOVE_LIMIT", "NO_PERMITTING_RULE")}, viewNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +114,7 @@ func TestTheProposalViewCarriesTheLatestDecision(t *testing.T) {
 		got.Progress != contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION {
 		t.Fatalf("%+v", got)
 	}
-	if got, _ := proposalView([]chain.Row{viewRow("PROPOSAL_RECEIVED", "")}); got.DecisionID != "" || got.Outcome != "" || got.Codes != nil {
+	if got, _ := proposalView([]chain.Row{viewRow("PROPOSAL_RECEIVED", "")}, viewNow); got.DecisionID != "" || got.Outcome != "" || got.Codes != nil {
 		t.Fatalf("an undecided proposal carries a decision: %+v", got)
 	}
 }
@@ -110,7 +131,69 @@ func TestAnUnreadableDecisionOrVerdictIsAnError(t *testing.T) {
 		"a verdict off the enum":    {decided("ALLOW"), verdict("SUCCESS")},
 		"a verdict not JSON":        {decided("ALLOW"), viewRow("VERDICT", "[")},
 	} {
-		if got, err := proposalView(rows); err == nil {
+		if got, err := proposalView(rows, viewNow); err == nil {
+			t.Errorf("%s: read as %+v", name, got)
+		}
+	}
+}
+
+// BEN-39 P6b item 8 (A1513 item 3, Q7; INV-03, AGENT-08): a spend the agent key list refused writes nothing and leaves its grant issued until it expires, and
+// is never retried. Once the grant has expired unspent nothing can execute it, so the status is the coarse terminal NOT_EXECUTED, never EXECUTION_STARTED
+// for ever. A grant spent before its expiry is unaffected: its receipt is not an outcome and its verdict decides.
+func TestAGrantThatExpiredUnspentReadsAsNotExecuted(t *testing.T) {
+	expired := granted(viewNow.Add(-time.Second))
+	for name, c := range map[string]struct {
+		rows []chain.Row
+		want contracts.ProposalReplyV1ProposalProgress
+	}{
+		"allowed, the grant expired unspent":   {[]chain.Row{decided("ALLOW"), expired}, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED},
+		"expiring at the reading time":         {[]chain.Row{decided("ALLOW"), granted(viewNow)}, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED},
+		"confirmed, the grant expired unspent": {[]chain.Row{decided("CONFIRM"), confirmed(true), expired}, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED},
+		"the grant still live":                 {[]chain.Row{decided("ALLOW"), granted(viewLater)}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
+		"spent before it expired":              {[]chain.Row{decided("ALLOW"), expired, viewRow("GRANT_SPENT", "")}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
+		"attempted before it expired":          {[]chain.Row{decided("ALLOW"), expired, viewRow("DISPATCH_ATTEMPTED", "")}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
+		"spent, then a verdict":                {[]chain.Row{decided("ALLOW"), expired, viewRow("GRANT_SPENT", ""), verdict("ACHIEVED")}, contracts.ProposalReplyV1ProposalProgressEFFECTCONFIRMED},
+		"a new grant of a new decision":        {[]chain.Row{decided("ALLOW"), expired, decided("ALLOW"), granted(viewLater)}, contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED},
+	} {
+		got, err := proposalView(c.rows, viewNow)
+		if err != nil || got.Progress != c.want {
+			t.Errorf("%s: %s %v; want %s", name, got.Progress, err, c.want)
+		}
+	}
+	for name, rows := range map[string][]chain.Row{
+		"a grant with no payload":        {decided("ALLOW"), viewRow("GRANT_ISSUED", "")},
+		"a grant with no expiry":         {decided("ALLOW"), viewRow("GRANT_ISSUED", `{"grant_id":"grt_SYNTH01"}`)},
+		"a grant expiry not a timestamp": {decided("ALLOW"), viewRow("GRANT_ISSUED", `{"grant_id":"grt_SYNTH01","expires_at":"soon"}`)},
+	} {
+		if got, err := proposalView(rows, viewNow); err == nil {
+			t.Errorf("%s: read as %+v", name, got)
+		}
+	}
+}
+
+// BEN-39 P6b item 9 (REQ-TRU-009, SoT 43.2a; A341: the first answer wins): a principal's or an approver's DECLINE is final and no fresh evaluation follows it, so the proposal is
+// NOT_EXECUTED once the Record holds it, never AWAITING_CONFIRMATION for ever. An ACCEPT waits for the fresh evaluation's decision. An answer outside the contract is an error.
+func TestADeclinedConfirmationReadsAsNotExecuted(t *testing.T) {
+	for name, c := range map[string]struct {
+		rows []chain.Row
+		want contracts.ProposalReplyV1ProposalProgress
+	}{
+		"declined":                       {[]chain.Row{decided("CONFIRM"), viewRow("CONFIRMATION_REQUESTED", ""), confirmed(false)}, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED},
+		"accepted, the decision to come": {[]chain.Row{decided("CONFIRM"), viewRow("CONFIRMATION_REQUESTED", ""), confirmed(true)}, contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION},
+		"declined, then decided":         {[]chain.Row{decided("CONFIRM"), confirmed(false), decided("REJECT", "DECLINED_BY_APPROVER")}, contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION},
+		"a new request after a decline":  {[]chain.Row{decided("CONFIRM"), confirmed(false), decided("CONFIRM")}, contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION},
+	} {
+		got, err := proposalView(c.rows, viewNow)
+		if err != nil || got.Progress != c.want {
+			t.Errorf("%s: %s %v; want %s", name, got.Progress, err, c.want)
+		}
+	}
+	for name, row := range map[string]chain.Row{
+		"no payload": viewRow("CONFIRMATION_RECEIVED", ""),
+		"no answer":  viewRow("CONFIRMATION_RECEIVED", `{"confirmation_request_id":"cfr_SYNTH01"}`),
+		"not a bool": viewRow("CONFIRMATION_RECEIVED", `{"accepted":"no"}`),
+	} {
+		if got, err := proposalView([]chain.Row{decided("CONFIRM"), row}, viewNow); err == nil {
 			t.Errorf("%s: read as %+v", name, got)
 		}
 	}

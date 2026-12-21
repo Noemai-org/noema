@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -97,8 +98,9 @@ func NewAgentVerifier(c AgentConfig) (*AgentVerifier, error) {
 	return &AgentVerifier{sig: v, maxLife: c.MaxLifetime}, nil
 }
 
-// agentClaims is the closed claim set of an agent token. It is decoded with DisallowUnknownFields at every depth, after a walk that refuses a repeated
-// member at any depth: there is no assurance, scope or second binding a token could add.
+// agentClaims is the closed claim set of an agent token (agentClaimMembers spells it). It is decoded with DisallowUnknownFields at every depth, after a
+// walk that refuses, at any depth, a member name that is not an exact name of the set and two names equal under case folding (A1683): there is no
+// assurance, scope, second binding or second spelling a token could add.
 type agentClaims struct {
 	Sub           string   `json:"sub"`
 	Aud           string   `json:"aud"`
@@ -121,8 +123,8 @@ func (a *AgentVerifier) VerifyAgent(token string) (AgentPrincipal, error) {
 	if err != nil {
 		return AgentPrincipal{}, err
 	}
-	if !noRepeatedMembers(cb) {
-		return AgentPrincipal{}, invalid("claims repeated")
+	if !strictMembers(cb, agentClaimMembers) {
+		return AgentPrincipal{}, invalid("claims members")
 	}
 	dec := json.NewDecoder(bytes.NewReader(cb))
 	dec.DisallowUnknownFields()
@@ -159,11 +161,20 @@ func agentAuthnRef(kid, sub, agentID, delegationRef, keyID string, iat int64) st
 	return "ses_" + hex.EncodeToString(sum[:])[:32]
 }
 
-// noRepeatedMembers walks a JSON document and is false when any object, at any depth, repeats a member, or when the document is not one JSON value.
-func noRepeatedMembers(b []byte) bool {
+// memberSet is a closed set of object member names, each mapped to the member set of its value when that value is an object, or to nil when it is not.
+type memberSet map[string]memberSet
+
+// agentClaimMembers is agentClaims's closed claim set, spelled exactly (A1683): encoding/json matches a field name by case folding, so the walk, not the
+// decoder, decides which names an agent token may carry.
+var agentClaimMembers = memberSet{"sub": nil, "aud": nil, "iss": nil, "tenant_id": nil, "roles": nil, "iat": nil, "exp": nil, "actor_kind": nil,
+	"agent_id": nil, "delegation_ref": nil, "cnf": memberSet{"kid": nil}}
+
+// strictMembers walks a JSON document and is false when the document is not one JSON value, or when any object, at any depth, has a member name that is
+// not an exact, case-sensitive name of its closed set, or two member names that are equal under case folding (A1683).
+func strictMembers(b []byte, allowed memberSet) bool {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
-	if !walkValue(dec, 0) {
+	if !walkValue(dec, 0, allowed) {
 		return false
 	}
 	_, err := dec.Token()
@@ -173,7 +184,8 @@ func noRepeatedMembers(b []byte) bool {
 // maxClaimDepth bounds the walk; an agent token's claims are two levels deep.
 const maxClaimDepth = 8
 
-func walkValue(dec *json.Decoder, depth int) bool {
+// walkValue walks one value. allowed is the member set when the value may be an object; an object where the set is nil is refused.
+func walkValue(dec *json.Decoder, depth int, allowed memberSet) bool {
 	if depth > maxClaimDepth {
 		return false
 	}
@@ -187,21 +199,12 @@ func walkValue(dec *json.Decoder, depth int) bool {
 	}
 	switch d {
 	case '{':
-		seen := map[string]bool{}
-		for dec.More() {
-			k, err := dec.Token()
-			name, ok := k.(string)
-			if err != nil || !ok || seen[name] {
-				return false
-			}
-			seen[name] = true
-			if !walkValue(dec, depth+1) {
-				return false
-			}
+		if allowed == nil || !walkMembers(dec, depth, allowed) {
+			return false
 		}
 	case '[':
 		for dec.More() {
-			if !walkValue(dec, depth+1) {
+			if !walkValue(dec, depth+1, nil) {
 				return false
 			}
 		}
@@ -210,6 +213,32 @@ func walkValue(dec *json.Decoder, depth int) bool {
 	}
 	_, err = dec.Token()
 	return err == nil
+}
+
+// walkMembers walks an object's members after its opening brace.
+func walkMembers(dec *json.Decoder, depth int, allowed memberSet) bool {
+	var seen []string
+	for dec.More() {
+		k, err := dec.Token()
+		name, ok := k.(string)
+		if err != nil || !ok {
+			return false
+		}
+		next, known := allowed[name]
+		if !known {
+			return false
+		}
+		for _, s := range seen {
+			if strings.EqualFold(s, name) {
+				return false
+			}
+		}
+		seen = append(seen, name)
+		if !walkValue(dec, depth+1, next) {
+			return false
+		}
+	}
+	return true
 }
 
 type agentCtxKey struct{}

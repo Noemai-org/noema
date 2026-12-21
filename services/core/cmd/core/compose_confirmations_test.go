@@ -75,3 +75,23 @@ func TestTheConfirmationRouteIsBuiltWhenTrustIsFullyBuilt(t *testing.T) {
 		t.Error("the confirmation route is not built on the healthy path")
 	}
 }
+
+// BEN-39 P6b item 10 (A1678): the production route's store says the requester's kind, so the route resolves with it (a store that cannot answers nothing); a tenant with no login
+// has no kind, never a person's.
+func TestTheProductionConfirmationStoreSaysTheRequestersKind(t *testing.T) {
+	clk := clock.NewManual(time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC))
+	cfg, _, err := buildConfirmations(osEnv(envMap{EnvConfirmationTimeout: "1000"}), clk, ids.New(clk, nil), ccPools(t, "ten_aa"), &chain.Appender{}, nil)
+	if err != nil || cfg == nil {
+		t.Fatalf("%v %v", cfg, err)
+	}
+	kinds, ok := cfg.Requests.(requesterKinds)
+	if !ok {
+		t.Fatal("the production store cannot say the requester's kind: the route would answer nothing")
+	}
+	if kind, err := kinds.RequesterKind(context.Background(), "ten_zz", "cfr_ABC12"); err == nil {
+		t.Fatalf("a tenant with no login read as %q", kind)
+	}
+	if _, ok := cfg.Requests.(confirmationIntents); !ok {
+		t.Fatal("the continuation can no longer read the request's intent")
+	}
+}

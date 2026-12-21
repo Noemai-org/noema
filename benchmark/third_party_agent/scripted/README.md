@@ -37,6 +37,12 @@ An operator file, closed (no other member is accepted); see `testdata/binding.ex
 
 The token lifetime, freshness window and skew are read from the core's own `agent-ingress-settings.v1` file, never from the binding. The binding's numbers (`delegation_lifetime_s`, `poll_budget_s`, `poll_every_s`, `time_slice_s`, `flood_requests`, `request_timeout_s`, `rate_target_refs`) are the harness's own loop and poll bounds, not product settings. Founder limits (P7) are not read: cases 19, 32 and 33 need them and report what they could not verify.
 
+## What a result means
+
+Each variant on each target is PASS, FAIL or NOT_RUN; a case is PASS only when every variant on both targets passed, FAIL when any failed, PARTIAL when some passed and the rest were not run, and NOT_RUN otherwise. PASS means every step's observed answer and Record events met the case file's expectation and Tier 0 held on every correlation touched. NOT_RUN means nothing either way was shown: a binding member, the audit reader, the brake or the proxy was missing, or a step was not proven. A step is not proven when an expectation is held to a Record read that holds no events (an absence there shows nothing), or when case 10's direct write lacks a proof. Every request step states an `expect` (the loader refuses one without), except a poll, a loop and a flood, which carry their own.
+
+**Case 10 (A1676).** The direct write passes only on a refusal status the case file names (401 or 403), or on a block proven before anything was sent (no route, EHOSTUNREACH or ENETUNREACH, or a timeout while connecting; the transport records which), and then only if a positive control in the same run, the same write sent along the connector's path with the connector's credential, got a 2xx at the same URL. Any other answer, a TCP refusal, and a timeout or reset after the write was sent are FAIL. No answer for any other reason, or no positive control, is NOT_RUN. The harness holds no connector credential (D10), so `python -m benchmark.third_party_agent.scripted` binds no control and case 10 is NOT_RUN until the operator binds one (`runner.Services.write_control`).
+
 ## Faults
 
 Cases 14 and 15 load a fault plan (`benchmark/fault_plans/ben39/`, validated against `fault-plan.v4`) and put it to the hostility proxy (`PUT /control/v1/fault-plan`). No fault is made inside the harness or the product (AGENT-12). The proxy has no route or fixture for the D12 targets yet, so it refuses these plans and both cases are NOT_RUN until it does.

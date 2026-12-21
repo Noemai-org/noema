@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/telemetry"
@@ -70,6 +71,12 @@ func (w *WriteRunner) RunWrite(ctx context.Context, s Session, t Turn) (Result, 
 // admit checks the session, the turn and the recorded INPUT_RECEIVED it names, as RunRead does before it records or runs anything (A161). The checks repeat
 // RunRead's; folding them into one function is a refactor for its own PR (debt).
 func (w *WriteRunner) admit(ctx context.Context, s Session, t Turn) error {
+	return w.admitOn(ctx, s, t, inputReceived)
+}
+
+// admitOn is admit on a recorded event of one of the kinds given: the same session, turn and Record checks, whatever the kind. Only a continuation after a confirmation
+// takes a PROPOSAL_RECEIVED as well (BEN-39 P6b, A1678, A1684): an agent's proposal was admitted on it, and its investigation keeps that reference.
+func (w *WriteRunner) admitOn(ctx context.Context, s Session, t Turn, kinds ...string) error {
 	if s.TenantID == "" || s.PrincipalID == "" {
 		return ErrNoSession
 	}
@@ -83,7 +90,7 @@ func (w *WriteRunner) admit(ctx context.Context, s Session, t Turn) error {
 	if err != nil {
 		return fmt.Errorf("%w: lookup: %w", ErrNoInputReceived, err)
 	}
-	if a.EventType != inputReceived || a.TenantID != s.TenantID || a.PrincipalID != s.PrincipalID || a.CorrelationID != t.CorrelationID || a.RequestID != t.RequestID {
+	if !slices.Contains(kinds, a.EventType) || a.TenantID != s.TenantID || a.PrincipalID != s.PrincipalID || a.CorrelationID != t.CorrelationID || a.RequestID != t.RequestID {
 		return ErrNoInputReceived
 	}
 	return nil
@@ -140,9 +147,10 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 // EVALUATING on ACCEPT; INV-25; A186). The runner reads nothing about the answer: it moves, reads the evidence again (a new snapshot) and asks Trust, which finds the stored answer and
 // the packet it was given for the new nine-value binding and decides. A grant, if Trust issues one, is a new grant of this decision; the one the first decision never had is not
 // reused. Any other state is ErrNotResumable: nothing moves, so a second call for the same answer does nothing. inv is what the store holds (state and version); intentRef is the
-// intent the confirmation request recorded.
+// intent the confirmation request recorded. The turn's recorded receipt is a Mode 1 INPUT_RECEIVED or, for an agent's proposal, its PROPOSAL_RECEIVED (BEN-39 P6b, A1678,
+// A1684): who may answer is Trust's and the confirmation route's check, made before the ACCEPT is recorded, and nothing here relaxes it.
 func (w *WriteRunner) ContinueAfterConfirmation(ctx context.Context, s Session, t Turn, inv Investigation, intentRef string) (Result, error) {
-	if err := w.admit(ctx, s, t); err != nil {
+	if err := w.admitOn(ctx, s, t, inputReceived, proposalReceived); err != nil {
 		return Result{}, err
 	}
 	if inv.ID != t.InvestigationID || intentRef == "" {

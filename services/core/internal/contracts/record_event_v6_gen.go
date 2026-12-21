@@ -931,7 +931,7 @@ type RecordEventV6ProposalReceivedPayload struct {
 	SignatureSha256       CommonV3Hash                                          `json:"signature_sha256"`
 	KeyListDigest         CommonV3Hash                                          `json:"key_list_digest"`
 	KeyListGeneration     CommonV3PositiveInt                                   `json:"key_list_generation"`
-	Assurance             EnumsV4Assurance                                      `json:"assurance"`
+	Assurance             string                                                `json:"assurance"`
 	AgentVerification     RecordEventV6ProposalReceivedPayloadAgentVerification `json:"agent_verification"`
 }
 
@@ -946,6 +946,9 @@ func (t *RecordEventV6ProposalReceivedPayload) UnmarshalJSON(b []byte) error {
 	var a alias
 	if err := json.Unmarshal(b, &a); err != nil {
 		return fmt.Errorf("contracts: RecordEventV6ProposalReceivedPayload: %w", err)
+	}
+	if a.Assurance != "SESSION" {
+		return fmt.Errorf("contracts: RecordEventV6ProposalReceivedPayload.assurance: must be %s", "\"SESSION\"")
 	}
 	_ = raw
 	*t = RecordEventV6ProposalReceivedPayload(a)

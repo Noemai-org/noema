@@ -8,7 +8,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -25,7 +24,8 @@ import (
 // How a value is resolved (nothing is guessed):
 //   - a string literal, or an identifier or `pkg.Name` that is a string constant of this module, gives its value;
 //   - an EventType that is a parameter of the enclosing function is followed to the arguments of every call of that function (by name, in the same package), up to four calls deep;
-//   - an absent SchemaVersion, or "", is the chain default (record/chain/version.go, versionOf): "3.0" for a type of record-event.v3, "4.0" for a type only record-event.v4 has;
+//   - an absent SchemaVersion, or "", is the chain default (record/chain/version.go, versionOf): "3.0" for a type of record-event.v3, "4.0" for a type only record-event.v4 has,
+//     "6.0" for a type only record-event.v6 has (the three Mode 2 types, which the table lists at 6.0, A1680);
 //   - anything else is NOT resolved. A writer that is not resolved fails unless it is listed in declaredWriters, with the types it writes, and those are then held to the table.
 // A writer whose version disagrees with the table fails unless it is listed in knownDisagreements, which names its owner and the task that fixes it. A listed disagreement that no
 // longer exists fails too, so the list cannot rot.
@@ -37,6 +37,8 @@ const (
 
 // declaredWriters are the writers whose event type this test cannot resolve from the source. Each names the types it writes (the test checks them against the table) and the reason.
 var declaredWriters = map[string]declared{
+	"proposalgateway/security.go:securityEvent": {types: []string{"SECURITY_EVENT"}, versionFromTable: true,
+		reason: "BEN-39 P7b: the version is contracts.EventMinor(SECURITY_EVENT) at run time, or major 6 for the three kinds only record-event.v6 lists (DELEGATION_INVALID, CREDENTIAL_REVOKED, PROPOSAL_REPLAYED); the package's database test decodes the signed body and compares the version"},
 	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED"}, versionFromTable: true,
 		reason: "Ledger.record takes the event type from its callers (Append's controller.Event, Void, Spend, Complete) and the version from contracts.EventMinor at run time (A1136, A1154); the package's own database tests decode the signed body of REVALIDATION_FAILED and GRANT_VOIDED and compare it with the table"},
 	"outcome/postremedy/writer.go:appendEvent": {versionFromTable: true,
@@ -101,7 +103,6 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 		t.Fatalf("found only %d writers under services/core: the walk is broken", len(lits))
 	}
 	v3 := v3Types(t)
-	v6Only := v6OnlyTypes()
 	seen := map[string]bool{}
 	for _, l := range lits {
 		types, resolved := w.literalTypes(l)
@@ -132,17 +133,8 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 			case !versionOK:
 				t.Errorf("%s: %s: the SchemaVersion is not a constant", name, eventType)
 				continue
-			case v6Only[eventType]:
-				// BEN-39 P1d: a type only record-event.v6 has is not in the v4 table; the chain writes it at 6.0 when the caller names none, and at no other version.
-				if v != "" && v != chain.SchemaVersionV6 {
-					t.Errorf("%s: %s is a record-event.v6 type written at %q; want %s", name, eventType, v, chain.SchemaVersionV6)
-				}
-				continue
 			case v == "":
-				v = "4.0"
-				if v3[eventType] {
-					v = "3.0"
-				}
+				v = chainDefault(eventType, v3)
 			}
 			allowed, ok := contracts.EventSchemaVersions(eventType)
 			if !ok {
@@ -493,15 +485,23 @@ func callsEventMinor(fd *ast.FuncDecl) bool {
 	return found
 }
 
-// v6OnlyTypes is the types record-event.v6 has and record-event.v4 does not (the three Mode 2 types, BEN-39 P1d).
-func v6OnlyTypes() map[string]bool {
-	out := map[string]bool{}
-	for _, e := range chain.EventTypesV6() {
-		if !slices.Contains(chain.EventTypesV4(), e) {
-			out[e] = true
+// chainDefault is the version the chain writer gives eventType when the caller names none (record/chain/version.go, versionOf): "3.0" for a type of record-event.v3,
+// "6.0" for a type only record-event.v6 has (A1680), "4.0" for every other type.
+func chainDefault(eventType string, v3 map[string]bool) string {
+	if v3[eventType] {
+		return chain.SchemaVersion
+	}
+	for _, e := range chain.EventTypesV4() {
+		if e == eventType {
+			return chain.SchemaVersionV4
 		}
 	}
-	return out
+	for _, e := range chain.EventTypesV6() {
+		if e == eventType {
+			return chain.SchemaVersionV6
+		}
+	}
+	return chain.SchemaVersionV4
 }
 
 func v3Types(t *testing.T) map[string]bool {
