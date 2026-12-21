@@ -637,6 +637,32 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertIn("message poll failed on the synthetic clock", (tmp / "clock.log").read_text())
         self.assertEqual("", (tmp / "lease.flags").read_text())
 
+    def test_a_step_shell_that_dies_without_its_exit_has_the_clock_returned_by_the_keeper(self):
+        tmp, calls, env, lease = self._sandbox()
+        gone = subprocess.Popen(["true"])
+        gone.wait()
+        (lease / "synthetic").write_text(f"{gone.pid}\n")
+        (tmp / "gw1-synthetic.state").write_text("1759308000 1.00\n")
+        (tmp / "gw1-synthetic.state.active").touch()
+        self._start(env, lease)
+        self.assertTrue(self._until(lambda: not (lease / "synthetic").exists(), 5))
+        lines = self._calls(calls)
+        kinds = [" ".join(c.split()[:2]) for c in lines]
+        self.assertEqual(["docker ps", "docker pause", "sudo date"], kinds[:3], "paused first, then the real clock")
+        self.assertLess(abs(float(lines[2].split("@")[1]) - time.time()), 30)
+        self.assertFalse((tmp / "gw1-synthetic.state.active").exists(), "the span can end")
+        self.assertNotEqual("1759308000", (tmp / "gw1-synthetic.state").read_text().split()[0], "the next step resumes the stack where it stopped")
+        self.assertIn("died inside the synthetic span", (tmp / "lease.flags").read_text())
+
+    def test_a_live_step_shell_is_left_alone(self):
+        tmp, calls, env, lease = self._sandbox()
+        env["GW1_LEASE_PERIOD_S"] = "60"
+        (lease / "synthetic").write_text(f"{os.getpid()}\n")
+        self._start(env, lease)
+        time.sleep(1.5)
+        self.assertEqual([], self._calls(calls))
+        self.assertTrue((lease / "synthetic").exists())
+
     def test_outside_a_step_the_keeper_never_touches_the_stack_or_the_clock(self):
         tmp, calls, env, lease = self._sandbox()
         self._start(env, lease)
@@ -724,6 +750,7 @@ class Gw1LeaseKeeper(unittest.TestCase):
         r = subprocess.run(["bash", str(self.wrapper), str(script)], env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertIn("step ran with the flag", self._calls(calls), "inside a step the keeper is told the stack runs on the synthetic clock")
+        self.assertNotIn("died inside", (tmp / "lease.flags").read_text())
         self.assertIn("lease keeper was not running", (tmp / "lease.flags").read_text())
         self.assertFalse((lease / "synthetic").exists(), "the flag is cleared at the step's exit")
 

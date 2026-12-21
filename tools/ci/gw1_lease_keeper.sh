@@ -35,6 +35,7 @@
 # Usage: gw1_lease_keeper.sh DIR   (started by `gw1_synthetic_step.sh begin`; ended by `touch DIR/stop`)
 set -u
 dir="${1:?usage: gw1_lease_keeper.sh DIR}"
+state="${GW1_SYNTHETIC_STATE:-$(dirname "$dir")/gw1-synthetic.state}"  # the span's state (gw1_synthetic_step.sh), kept current by recover()
 log="${GW1_CLOCK_LOG:?GW1_CLOCK_LOG is not set}"
 flags="${GW1_LEASE_FLAGS:?GW1_LEASE_FLAGS is not set}"
 diagdir="${GW1_RUNNER_DIAG:?GW1_RUNNER_DIAG is not set}"
@@ -142,6 +143,32 @@ breathe() {
   exec 9>&-
 }
 
+# The dead man's switch: a step's shell that dies without its exit (a SIGKILL, say) would leave the host clock synthetic for
+# good, and the runner could never report again (every dead run stayed "in progress" with no log). If the shell named in
+# the flag is gone, the stack is paused and the clock is put at real time here, as the step's exit would have done.
+orphaned() {
+  local pid; pid="$(cat "$dir/synthetic" 2>/dev/null)"
+  [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null
+}
+recover() {
+  exec 9> "$dir/lock"; flock -w 5 9
+  orphaned || { exec 9>&-; return; }
+  local ids s
+  ids="$(timeout 10 docker ps -q --filter status=running)"
+  # shellcheck disable=SC2086
+  if [ -n "$ids" ] && ! timeout 60 docker pause $ids > /dev/null 2>&1; then
+    ids="$(timeout 10 docker ps -q --filter status=running)"
+    [ -z "$ids" ] || timeout 60 docker kill $ids > /dev/null 2>&1
+  fi
+  s="$(date +%s.%N)"
+  [ ! -f "$state" ] || printf '%s %s\n' "$s" "$(cut -d' ' -f1 /proc/uptime)" > "$state"
+  sudo date -s "@$(real_epoch)" > /dev/null
+  rm -f "$dir/synthetic" "$state.active"
+  note "lease keeper: the step's shell died without its exit; the stack was paused and the clock put at real time here"
+  echo "a step's shell died inside the synthetic span without its exit" >> "$flags"
+  exec 9>&-
+}
+
 last=""; done_for=""; retry_at=""; retry_done=""; breaths=0; polls_failed=0
 echo $$ > "$dir/pid"
 note "lease keeper: started; it times the runner's lease renewals and announced retries"
@@ -155,6 +182,7 @@ while [ ! -e "$dir/stop" ]; do
     if [ "$poll_failed" = 1 ]; then note "lease keeper: the runner's message poll failed$( [ -e "$dir/synthetic" ] && echo ' on the synthetic clock' )"; fi
     [ -z "$retry_due" ] || retry_at="$retry_due"
   fi
+  if orphaned; then recover; fi
   if [ -e "$dir/synthetic" ]; then
     now="$(ms)"; r=0; t=0
     if [ -n "$last" ] && [ "$done_for" != "$last" ] && [ "$now" -ge $(( last + period_ms - lead_ms )) ]; then r=1; done_for="$last"; fi

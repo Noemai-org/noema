@@ -142,7 +142,7 @@ if [ -f "$state" ]; then
   ids="$(timeout 60 docker ps -q --filter status=paused)"
   # shellcheck disable=SC2086
   [ -z "$ids" ] || timeout 120 docker unpause $ids > /dev/null 2>&1 || note "entry: a container could not be unpaused"
-  touch "$lease/synthetic"
+  echo $$ > "$lease/synthetic"  # the keeper returns the clock to real time itself if this shell dies without its exit
   unlock
   note "entry: host clock synthetic at $(date -u +%Y-%m-%dT%H:%M:%SZ); stack unpaused"
 fi
