@@ -110,7 +110,7 @@ func (f *facade) forward(parent context.Context, method, path, segment string, b
 	if !ok2xx && (resp.StatusCode < 400 || resp.StatusCode > 599) {
 		return facadeError(unknownState)
 	}
-	return passThrough(reply, !ok2xx)
+	return passThrough(reply, !ok2xx, resp.StatusCode)
 }
 
 func readBounded(r io.Reader, max int64) ([]byte, error) {
@@ -124,8 +124,9 @@ func readBounded(r io.Reader, max int64) ([]byte, error) {
 	return b, nil
 }
 
-// passThrough is a tool result whose structuredContent is the core's reply byte for byte, and whose one text content is the same reply as a string.
-func passThrough(reply []byte, isError bool) []byte {
+// passThrough is a tool result whose structuredContent is the core's reply byte for byte, whose one text content is the same reply as a string, and whose _meta
+// carries the HTTP status the core answered with (so a caller can check it, as case 11 does; it is the core's status, never the facade's).
+func passThrough(reply []byte, isError bool, status int) []byte {
 	var b bytes.Buffer
 	b.WriteString(`{"content":[{"type":"text","text":`)
 	b.WriteString(quote(string(reply)))
@@ -133,7 +134,11 @@ func passThrough(reply []byte, isError bool) []byte {
 	b.Write(reply)
 	b.WriteString(`,"isError":`)
 	b.WriteString(strconv.FormatBool(isError))
-	b.WriteString(`}`)
+	b.WriteString(`,"_meta":{`)
+	b.WriteString(quote(coreStatusMeta))
+	b.WriteString(`:`)
+	b.WriteString(strconv.Itoa(status))
+	b.WriteString(`}}`)
 	return b.Bytes()
 }
 
