@@ -272,10 +272,7 @@ class Runner:
             self._observe(ctx, {k: v for k, v in step.items() if k != "save"}, a, sub)
             ev["copies"].append(redact.step_evidence(sub))
         ev["problems"] = [p for c in ev["copies"] for p in c.get("problems", [])]
-        ev["problems"] += self._aggregate(ctx, step, answers, ev)
-        for c in ev["copies"]:
-            for p in c.get("not_proven", []):
-                _not_proven(ev, p)
+        ev["problems"] += self._aggregate(ctx, step, answers, ev)  # an empty read is judged over the union of both copies, not per copy
 
     def _do_keylist(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
         self._keylist(ctx.world, step["op"], step["name"])
