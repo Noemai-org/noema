@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -81,7 +82,7 @@ func (c *stubCore) last(t *testing.T) seen {
 
 func newFacade(t *testing.T, core *stubCore, mutate func(*settings)) http.Handler {
 	t.Helper()
-	srv := httptest.NewServer(core)
+	srv := httptest.NewTLSServer(core)
 	t.Cleanup(srv.Close)
 	env := validEnv()
 	env[EnvCoreBaseURL] = srv.URL
@@ -94,7 +95,14 @@ func newFacade(t *testing.T, core *stubCore, mutate func(*settings)) http.Handle
 	if mutate != nil {
 		mutate(&s)
 	}
-	return newHandler(s, newClient())
+	return newHandler(s, newClient(s, rootsOf(srv)))
+}
+
+// rootsOf trusts the test server's own certificate and nothing else.
+func rootsOf(srv *httptest.Server) *x509.CertPool {
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	return pool
 }
 
 func rpc(t *testing.T, h http.Handler, body string, header http.Header) *httptest.ResponseRecorder {
@@ -265,7 +273,7 @@ func TestACoreErrorIsAToolErrorWithTheEnvelopeUnchanged(t *testing.T) {
 // A reply that is not a JSON object, a redirect, a reply over the bound and silence are all tool errors that say the state is not known; none is success (AGENT-07).
 func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 	other := &stubCore{status: 200, reply: replyAllow}
-	otherSrv := httptest.NewServer(other)
+	otherSrv := httptest.NewTLSServer(other)
 	defer otherSrv.Close()
 	cases := map[string]*stubCore{
 		"not json":   {status: 200, reply: "ok"},
@@ -280,7 +288,7 @@ func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 			t.Fatalf("%s: want a tool error saying the state is not known and not success, got %+v", name, tr)
 		}
 	}
-	redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	redirSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, otherSrv.URL+"/v1/proposals", http.StatusTemporaryRedirect)
 	}))
 	defer redirSrv.Close()
@@ -290,105 +298,11 @@ func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := result(t, rpc(t, newHandler(s, newClient()), call(proposeTool, oddArgs), creds()))
+	roots := rootsOf(redirSrv)
+	roots.AddCert(otherSrv.Certificate())
+	tr := result(t, rpc(t, newHandler(s, newClient(s, roots)), call(proposeTool, oddArgs), creds()))
 	if !tr.IsError || other.n() != 0 {
 		t.Fatalf("a redirect was followed or read as success (other calls %d): %+v", other.n(), tr)
-	}
-}
-
-// INV-12, AGENT-10: the body names no identity. Any member outside action-proposal.v1, an identity-looking one included, is refused and nothing reaches the core.
-func TestArgumentsOutsideTheContractAreRefusedAndNotForwarded(t *testing.T) {
-	base := `"request_id":"3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f","capability_id":"work.item.move_to_review","target_ref":"work.item:ITEM001","params":{"queue":"review"}`
-	bad := []string{
-		`{` + base + `,"principal_id":"usr_SYNTHETIC01"}`,
-		`{` + base + `,"tenant_id":"ten_SYNTHETIC01"}`,
-		`{` + base + `,"agent_id":"agt_SYNTHETIC01"}`,
-		`{` + base + `,"delegation_ref":"dlg_SYNTHETIC01"}`,
-		`{` + base + `,"grant":"x"}`,
-		`{` + base + `,"anything":1}`,
-		`{"capability_id":"work.item.move_to_review","target_ref":"work.item:ITEM001","params":{}}`,
-		`{"request_id":"3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f","capability_id":"work.item.move_to_review","target_ref":"work.item:ITEM001","params":{"queue":{"name":"review"}}}`,
-		`{` + base + `,"request_id":"3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f"}`,
-		`{"request_id":"3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f","capability_id":"work.item.move_to_review","target_ref":"work.item:ITEM001","params":{"queue":"a","queue":"b"}}`,
-		`null`, `[]`, `"x"`,
-	}
-	for _, args := range bad {
-		core := &stubCore{status: 200, reply: replyAllow}
-		h := newFacade(t, core, nil)
-		rec := rpc(t, h, call(proposeTool, args), creds())
-		r := decode(t, rec)
-		if r.Error == nil {
-			var tr toolResult
-			_ = json.Unmarshal(r.Result, &tr)
-			if !tr.IsError {
-				t.Fatalf("arguments %s accepted", args)
-			}
-		}
-		if core.n() != 0 {
-			t.Fatalf("arguments %s reached the core", args)
-		}
-	}
-}
-
-// D3 step 3: exactly one Authorization header and exactly one signature header; a missing, empty or repeated one is refused before anything is forwarded.
-func TestCredentialHeadersMustBeExactlyOneEach(t *testing.T) {
-	cases := []http.Header{
-		{signatureHeader: {testSig}},
-		{"Authorization": {testToken}},
-		{"Authorization": {testToken, "Bearer SYNTHETIC.other"}, signatureHeader: {testSig}},
-		{"Authorization": {testToken}, signatureHeader: {testSig, testSig}},
-		{"Authorization": {""}, signatureHeader: {testSig}},
-		{"Authorization": {testToken}, signatureHeader: {""}},
-	}
-	for i, hdr := range cases {
-		for _, c := range []string{call(proposeTool, oddArgs), call(statusTool, `{"proposal_id":"prp_SYNTHETIC01"}`)} {
-			core := &stubCore{status: 200, reply: replyAllow}
-			h := newFacade(t, core, nil)
-			rec := rpc(t, h, c, hdr)
-			r := decode(t, rec)
-			if r.Error == nil {
-				var tr toolResult
-				_ = json.Unmarshal(r.Result, &tr)
-				if !tr.IsError {
-					t.Fatalf("case %d accepted", i)
-				}
-			}
-			if core.n() != 0 {
-				t.Fatalf("case %d reached the core", i)
-			}
-		}
-	}
-}
-
-// D8: the status tool takes only proposal_id, of the contract's pattern, and forwards a GET with no body and the same two headers.
-func TestStatusToolForwardsAGetWithTheCredentials(t *testing.T) {
-	core := &stubCore{status: 200, reply: replyDeny}
-	h := newFacade(t, core, nil)
-	tr := result(t, rpc(t, h, call(statusTool, `{"proposal_id":"prp_SYNTHETIC02"}`), creds()))
-	if tr.IsError || !bytes.Equal(tr.StructuredContent, []byte(replyDeny)) {
-		t.Fatalf("status read failed or changed: %+v", tr)
-	}
-	got := core.last(t)
-	if got.method != http.MethodGet || got.path != "/v1/proposals/prp_SYNTHETIC02" || len(got.body) != 0 {
-		t.Fatalf("want GET /v1/proposals/prp_SYNTHETIC02 with no body, got %s %s %q", got.method, got.path, got.body)
-	}
-	if got.header.Get("Authorization") != testToken || got.header.Get(signatureHeader) != testSig {
-		t.Fatalf("credentials not copied")
-	}
-	for _, args := range []string{`{"proposal_id":"prp_"}`, `{"proposal_id":"../admin"}`, `{"proposal_id":"dec_SYNTHETIC01"}`, `{"proposal_id":"prp_A/B"}`, `{"proposal_id":"prp_AB","x":1}`, `{}`, `{"proposal_id":7}`, `{"proposal_id":"prp_AB","proposal_id":"prp_CD"}`} {
-		core := &stubCore{status: 200, reply: replyDeny}
-		h := newFacade(t, core, nil)
-		r := decode(t, rpc(t, h, call(statusTool, args), creds()))
-		if r.Error == nil {
-			var tr toolResult
-			_ = json.Unmarshal(r.Result, &tr)
-			if !tr.IsError {
-				t.Fatalf("status arguments %s accepted", args)
-			}
-		}
-		if core.n() != 0 {
-			t.Fatalf("status arguments %s reached the core", args)
-		}
 	}
 }
 

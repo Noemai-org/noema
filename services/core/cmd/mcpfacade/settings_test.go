@@ -10,7 +10,7 @@ import (
 func validEnv() map[string]string {
 	return map[string]string{
 		EnvListenAddr:      "127.0.0.1:0",
-		EnvCoreBaseURL:     "http://core.invalid:8080",
+		EnvCoreBaseURL:     "https://core.invalid:8080",
 		EnvCallTimeoutMS:   "2000",
 		EnvReadTimeoutMS:   "2000",
 		EnvMaxBodyBytes:    "65536",
@@ -26,7 +26,7 @@ func TestSettingsLoadWhenEveryOneIsGiven(t *testing.T) {
 	if err != nil {
 		t.Fatalf("valid settings refused: %v", err)
 	}
-	if s.base.String() != "http://core.invalid:8080" || s.maxBody != 65536 || s.maxReply != 65536 || s.protocolVersion != "2000-01-01" || s.callTimeout.Milliseconds() != 2000 {
+	if s.base.String() != "https://core.invalid:8080" || s.maxBody != 65536 || s.maxReply != 65536 || s.protocolVersion != "2000-01-01" || s.callTimeout.Milliseconds() != 2000 {
 		t.Fatalf("settings not read as given: %+v", s)
 	}
 }
@@ -45,7 +45,7 @@ func TestEverySettingIsRequired(t *testing.T) {
 
 func TestInvalidSettingsAreRefusedWithoutEchoingTheValue(t *testing.T) {
 	cases := map[string][]string{
-		EnvCoreBaseURL:     {"ftp://core.invalid", "http://core.invalid/v1", "http://u:SECRETVALUE@core.invalid", "http://core.invalid?a=SECRETVALUE", "http://core.invalid#SECRETVALUE", "core.invalid:8080", "http://"},
+		EnvCoreBaseURL:     {"ftp://core.invalid", "http://core.invalid:8080", "HTTP://core.invalid", "https://core.invalid/v1", "http://u:SECRETVALUE@core.invalid", "http://core.invalid?a=SECRETVALUE", "http://core.invalid#SECRETVALUE", "core.invalid:8080", "http://"},
 		EnvCallTimeoutMS:   {"0", "-1", "1.5", "SECRETVALUE", "01", "1234567890"},
 		EnvReadTimeoutMS:   {"0", "SECRETVALUE"},
 		EnvMaxBodyBytes:    {"0", "SECRETVALUE", "1e6"},
