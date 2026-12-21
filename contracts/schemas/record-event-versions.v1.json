@@ -15,7 +15,7 @@
       "maxLength": 4000
     },
     "versions": {
-      "description": "Event type to its entry. The keys are exactly the event types of record-event.v4 (checked by the drift guard, not by this schema).",
+      "description": "Event type to its entry. The keys are exactly the event types of record-event.v4 and the types only record-event.v6 has (A1680) (checked by the drift guard, not by this schema).",
       "type": "object",
       "propertyNames": {
         "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
@@ -38,9 +38,9 @@
       "type": "object",
       "properties": {
         "schema_version": {
-          "description": "The version a Record event of this type is written with: 3.0 for a type of record-event.v3 whose payload no later minor defines (its hashed bytes do not change, A1089), 4.0 for a type only record-event.v4 has and whose payload no minor defines, or the 4.x minor that defines the payload.",
+          "description": "The version a Record event of this type is written with: 3.0 for a type of record-event.v3 whose payload no later minor defines (its hashed bytes do not change, A1089), 4.0 for a type only record-event.v4 has and whose payload no minor defines, the 4.x minor that defines the payload, or 6.0 for a type only record-event.v6 has (A1680; additive: every table valid before stays valid).",
           "type": "string",
-          "pattern": "^(3|4)\\.[0-9]+$"
+          "pattern": "^(3|4|6)\\.[0-9]+$"
         },
         "payload": {
           "description": "The $defs name in record-event.v4 of the payload definition.",

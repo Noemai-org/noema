@@ -284,7 +284,7 @@ func TestAVerifiedProposalIsRecordedFirstWithHashesOnly(t *testing.T) {
 	rec := w.j.got[0]
 	pl := rec.Payload
 	if rec.Actor != "end_user:usr_SYNTH01" || rec.PrincipalID != "usr_SYNTH01" || rec.TenantID != tTenant || pl.AgentId != "agt_SYNTH01" || pl.Kid != "agk_SYNTH01" ||
-		pl.DelegationRef != "dlg_SYNTH01" || pl.Assurance != contracts.EnumsV4AssuranceSESSION || len(pl.AgentVerification.Facts) != 9 || pl.KeyListGeneration != 1 ||
+		pl.DelegationRef != "dlg_SYNTH01" || pl.Assurance != string(contracts.EnumsV4AssuranceSESSION) || len(pl.AgentVerification.Facts) != 9 || pl.KeyListGeneration != 1 ||
 		!strings.HasPrefix(string(pl.KeyListDigest), "sha256:") || pl.StatedReasoningSha256 == nil {
 		t.Fatalf("the received event %+v", rec)
 	}

@@ -10,7 +10,7 @@ import (
 //
 // An agent may be able to drive the session of the person it acts for, so a request an agent made is never confirmed under SELF: the requester's own answer would be the agent's. The
 // checks below refuse that at the three points a confirmation passes: when the request is created, when an event resolves it, and when approval evidence is judged. For the same
-// reason an agent's request never reaches a role confirmation (ROLE:customer, ROLE:approver; A1678, A1496): its only requirement form is MAKER_CHECKER, the approver channel. A pack rule may
+// reason an agent's request never reaches a role confirmation (ROLE:approver; A1678, A1496): its only requirement form is MAKER_CHECKER, the approver channel. A pack rule may
 // also require STEP_UP for an actor kind (A1557). No list is a default: with none, nothing is required, and the Founders decide whether a pack sets one (OD-P-232). A STEP_UP
 // requirement is met only by STEP_UP evidence, which TRU-15's verifier alone gives; until it has a production caller the requirement cannot be met, and it fails closed: STEP_UP is
 // not operational (A1678).
@@ -30,7 +30,7 @@ var (
 	ErrActorKind = errors.New("confirm: the actor kind is not one of the contract's")
 	// ErrSelfIneligibleForAgent refuses a SELF requirement on a request an agent made.
 	ErrSelfIneligibleForAgent = errors.New("confirm: a SELF requirement cannot be met for a request an agent made")
-	// ErrRoleIneligibleForAgent refuses a ROLE:<role> requirement (ROLE:customer, ROLE:approver or any other) on a request an agent made, and any other form that is not
+	// ErrRoleIneligibleForAgent refuses a ROLE:<role> requirement (ROLE:approver or any other) on a request an agent made, and any other form that is not
 	// MAKER_CHECKER: an agent's request never reaches a role confirmation, and its confirmation goes only to the approver channel (A1678, A1496).
 	ErrRoleIneligibleForAgent = errors.New("confirm: only a MAKER_CHECKER requirement can be met for a request an agent made")
 	// ErrAssuranceNotMet refuses a confirmation whose approval did not earn the assurance the pack requires.
@@ -49,7 +49,7 @@ func knownKind(kind string, allowAbsent bool) bool {
 }
 
 // agentRequirement refuses, for a request an agent made, every requirement form but MAKER_CHECKER, the approver channel (A1496, A1678): SELF is ErrSelfIneligibleForAgent and any
-// other form (ROLE:customer, ROLE:approver, any ROLE:<role>, an unknown form) is ErrRoleIneligibleForAgent, because the person the agent acts for may answer it. Other kinds are
+// other form (ROLE:approver, any ROLE:<role>, an unknown form) is ErrRoleIneligibleForAgent, because the person the agent acts for may answer it. Other kinds are
 // left to the existing checks, unchanged.
 func agentRequirement(requirement, requesterKind string) error {
 	switch {
@@ -70,7 +70,7 @@ func CheckRequirementFor(requirement, requesterKind string) error {
 	return agentRequirement(requirement, requesterKind)
 }
 
-// ResolveFor is Resolve for a request whose requester's kind is known. An agent's request with any requirement but MAKER_CHECKER (SELF, ROLE:customer, ROLE:approver; A1678) is
+// ResolveFor is Resolve for a request whose requester's kind is known. An agent's request with any requirement but MAKER_CHECKER (SELF, any ROLE:<role>; A1678) is
 // APPROVER_NOT_ELIGIBLE, in Resolve's place in the order (after the request and the expiry), whoever answers and whatever the reply. An unknown kind is an error and no resolution.
 func ResolveFor(req Request, requesterKind string, ev Event, fresh BindingInput) (Resolution, error) {
 	if !knownKind(requesterKind, true) {

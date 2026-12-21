@@ -42,11 +42,11 @@ func TestASelfRequirementIsRefusedForAnAgentAtCreation(t *testing.T) {
 		{"MAKER_CHECKER", "AGENT", nil},
 		// A1678 (A1496): an agent's request never reaches a role confirmation; only MAKER_CHECKER (the approver channel) remains for it.
 		{"ROLE:approver", "AGENT", confirm.ErrRoleIneligibleForAgent},
-		{"ROLE:customer", "AGENT", confirm.ErrRoleIneligibleForAgent},
+		{"ROLE:holder", "AGENT", confirm.ErrRoleIneligibleForAgent},
 		{"ROLE:approver", "HUMAN", nil},
-		{"ROLE:customer", "HUMAN", nil},
+		{"ROLE:holder", "HUMAN", nil},
 		{"ROLE:approver", "SERVICE", nil},
-		{"ROLE:customer", "", nil},
+		{"ROLE:holder", "", nil},
 		{"SELF", "agent", confirm.ErrActorKind},
 		{"MAKER_CHECKER", "ROBOT", confirm.ErrActorKind},
 	} {
@@ -154,10 +154,10 @@ func TestAStepUpRequirementFailsClosed(t *testing.T) {
 	}
 }
 
-// A1678 (A1496; SR B1): an agent's request never reaches a role confirmation. ROLE:customer and ROLE:approver are APPROVER_NOT_ELIGIBLE for an AGENT request whoever answers,
+// A1678 (A1496; SR B1): an agent's request never reaches a role confirmation. ROLE:holder and ROLE:approver (any ROLE:<role>; the pack names its roles) are APPROVER_NOT_ELIGIBLE for an AGENT request whoever answers,
 // the represented person or another holder of the role, and whatever the reply; a human's role request resolves as before; Resolve's order (request, expiry) is kept.
 func TestAnAgentsRequestNeverReachesARoleConfirmation(t *testing.T) {
-	for _, requirement := range []string{"ROLE:customer", "ROLE:approver"} {
+	for _, requirement := range []string{"ROLE:holder", "ROLE:approver"} {
 		role := requirement[len("ROLE:"):]
 		req := request(requirement)
 		for _, approver := range []string{"prn_req", "prn_other"} {
@@ -187,7 +187,7 @@ func TestAnAgentsRequestNeverReachesARoleConfirmation(t *testing.T) {
 
 // A1678 (A1496): approval evidence never answers a role requirement on an agent's request, not even a checker's valid step-up token; a human's is judged as before.
 func TestEvidenceNeverAnswersARoleRequirementOnAnAgentsRequest(t *testing.T) {
-	for _, requirement := range []string{"ROLE:customer", "ROLE:approver"} {
+	for _, requirement := range []string{"ROLE:holder", "ROLE:approver"} {
 		req := makerRequest()
 		req.Requirement = requirement
 		if got, err := confirm.CheckEvidenceFor(policy, req, "AGENT", t0, forApprover(), good(t), t0.Add(2*time.Minute)); !errors.Is(err, confirm.ErrRoleIneligibleForAgent) || got != "" {
