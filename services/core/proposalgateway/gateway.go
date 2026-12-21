@@ -166,13 +166,15 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	return reply(got, view)
 }
 
-// Status handles GET /v1/proposals/{proposal_id}: signed like every agent-route request, and readable only by the same agent, principal and tenant.
-func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID string) (contracts.ProposalReplyV1, *Refusal) {
+// Status handles GET /v1/proposals/{proposal_id}: signed like every agent-route request (A1515 item 1), and readable only by the same agent, principal and
+// tenant. correlationID is the one the edge minted for this request. A refusal after the session is audited by its kind, as Propose's are (A1510 item 2, A1683).
+func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID, correlationID string) (contracts.ProposalReplyV1, *Refusal) {
 	if !g.c.Enabled {
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
-	v, r, _ := g.v.verify(ctx, in, false) // a status read's refusals are not audited here (BEN-39 P7b covers POST /v1/proposals)
+	v, r, kind := g.v.verify(ctx, in, false)
 	if r != nil {
+		g.audit(ctx, in.Agent.Tenant, in.Agent.PrincipalType, in.Agent.ID, in.Agent.AgentID, correlationID, kind)
 		return contracts.ProposalReplyV1{}, r
 	}
 	if !proposalIDRe.MatchString(proposalID) {

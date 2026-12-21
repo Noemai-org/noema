@@ -244,7 +244,7 @@ func TestModeTwoOffRefusesEverything(t *testing.T) {
 	if _, r := w.propose(w.good()); r == nil || r.Code != "MODE_NOT_ENABLED" || r.Class != contracts.ErrorsV5AgentReasonClassNOTPERMITTED {
 		t.Fatalf("refusal %+v; want MODE_NOT_ENABLED as NOT_PERMITTED", r)
 	}
-	if _, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_SYNTH01", nil), "prp_SYNTH01"); r == nil || r.Code != "MODE_NOT_ENABLED" {
+	if _, r := w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_SYNTH01", nil), "prp_SYNTH01", "corr_SYNTH01"); r == nil || r.Code != "MODE_NOT_ENABLED" {
 		t.Fatalf("status refusal %+v", r)
 	}
 	if len(w.j.got) != 0 || w.a.calls != 0 {
@@ -486,7 +486,7 @@ func TestAStatusIsTheSameAgentsOnlyAndNotFoundReadsTheSame(t *testing.T) {
 	w := newWorld(t, true)
 	w.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "evt_MINE01"}
 	read := func(id string) (contracts.ProposalReplyV1, *Refusal) {
-		return w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/"+id, nil), id)
+		return w.g.Status(context.Background(), w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/"+id, nil), id, "corr_SYNTH01")
 	}
 	got, r := read("prp_MINE01")
 	if r != nil || got.ProposalId != "prp_MINE01" || got.Deduplicated || w.r.states != 1 {
@@ -511,12 +511,12 @@ func TestAStatusIsTheSameAgentsOnlyAndNotFoundReadsTheSame(t *testing.T) {
 		first = r
 	}
 	in := w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_MINE01", []byte(`{}`))
-	if _, r := w.g.Status(context.Background(), in, "prp_MINE01"); r == nil {
+	if _, r := w.g.Status(context.Background(), in, "prp_MINE01", "corr_SYNTH01"); r == nil {
 		t.Fatal("a status read with a body was answered")
 	}
 	in = w.signed(w.key, "agk_SYNTH01", http.MethodGet, tPath+"/prp_MINE01", nil)
 	in.Header.Del(proposalsig.Header)
-	if _, r := w.g.Status(context.Background(), in, "prp_MINE01"); r == nil || r.Class != contracts.ErrorsV5AgentReasonClassCREDENTIALSREFUSED {
+	if _, r := w.g.Status(context.Background(), in, "prp_MINE01", "corr_SYNTH01"); r == nil || r.Class != contracts.ErrorsV5AgentReasonClassCREDENTIALSREFUSED {
 		t.Fatalf("an unsigned status read: %+v; a token alone reads nothing", r)
 	}
 }

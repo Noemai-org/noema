@@ -74,7 +74,7 @@ func (h handler) status(w http.ResponseWriter, r *http.Request) {
 	}
 	defer cancel()
 	corr := session.CorrelationFromContext(r.Context())
-	out, refused := h.g.Status(ctx, in, r.PathValue("proposal_id"))
+	out, refused := h.g.Status(ctx, in, r.PathValue("proposal_id"), corr)
 	answer(w, out, refused, corr)
 }
 

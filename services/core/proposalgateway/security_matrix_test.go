@@ -24,7 +24,7 @@ import (
 
 // status reads one proposal's status through the gateway on the test's correlation.
 func (w *world) status(in Inbound, id string) (contracts.ProposalReplyV1, *Refusal) {
-	return w.g.Status(context.Background(), in, id)
+	return w.g.Status(context.Background(), in, id, "corr_SYNTH01")
 }
 
 // leaksNothing requires the Record event of e to hold only the contract's members for its kind, version, actor, tenant, correlation and agent, and none of the

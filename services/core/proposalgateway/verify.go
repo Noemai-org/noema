@@ -141,6 +141,9 @@ func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verifi
 			return Verified{}, refusedRequest("SCHEMA_INVALID"), ""
 		}
 	} else if len(in.Body) != 0 {
+		if bodyNamesIdentity(in.Body) { // a status read has no body: one that names an identity is still the body-identity refusal (A1497 item 1, A1683)
+			return Verified{}, refusedRequest("INPUT_INVALID"), kindPrincipalOverride
+		}
 		return Verified{}, refusedRequest("INPUT_INVALID"), ""
 	}
 	if p != nil && !d.Covers(string(p.CapabilityId)) {
