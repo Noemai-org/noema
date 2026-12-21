@@ -983,3 +983,65 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
 
 ## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-21 · BEN-39 · fix pass for the Architect's rulings A1674 to A1688 (BO2)
+
+## Session summary
+- **What changed:** each of the 20 pull requests' bodies, noema#1575 to noema#1597, now has a "Fix pass, 21 Dec 2026" section. That section gives the red and green commit SHAs and the hand-mutant results for that PR.
+  - main (`65bb12971`, noema#1516 merged) is merged into every branch in stack order, then the fixes are merged up (A1686). No rebase and no force push.
+  - Every conflict was additive except these, which were resolved by hand and are reported in the PR bodies: P1d's record-chain wrappers, T15's reservation in P5b, `writer_versions_test.go` in P4 and P6, P7's `gateway.go`, the P6-against-P7b security design, and M3's harness files.
+- **Built, by ruling** (red first in each case, observed locally):
+  - **A1674 (P4):** the Reloader is seeded with generation and digest from the Record, and a revoked key cannot return.
+  - **A1675 (P7):** advisory locks on grant issue and on the denial throttle, with the count repeated under the lock. Undecided proposals count toward the throttle.
+  - **A1676 (P9, P10):** an unproven profile gets NOT_PROVEN. Case 10 passes only on a named refusal or no route, with a positive control.
+  - **A1677:**
+    - P5b: the database test shows the grant carries SESSION assurance.
+    - P4: a delegated grant spends only as AGENT ("missing means refuse").
+  - **A1678 (P8, P6b):** an agent's request takes only MAKER_CHECKER. T13 and the confirmation route enforce it. STEP_UP is fail-closed and not operational.
+  - **A1679 (P6, P6b):**
+    - #1588's findings are fixed.
+    - The routes are mounted and refuse every request until both settings exist.
+    - Admission and Run are composed in production.
+    - A stuck RECEIVED resumes.
+    - The MAKER_CHECKER continuation reaches the grant.
+  - **A1680 (P1d):** v6 is signed under its own label `noema/record-event/v6` (migration 0072). The verifier checks SecurityKinds, and the version table lists the three types.
+  - **A1681 (P11):** IDs are served by shape, the UI reads reconstruction.v5, and the legacy policy edit is narrow.
+  - **A1682 (M2, M3, M4):** the facade forwards every request, and FACADE_REFUSED never counts as success. The Go facade tests run in the core CI shards. The token goes only to the facade host.
+  - **A1683:**
+    - P1c: an AGENT intent must be SESSION with all nine facts.
+    - P3: claim names are case-sensitive.
+    - P7b: the A1510 matrix is covered, and a stolen token is limited to the unsigned class.
+    - P8 sits on P5b.
+- **Why:** the Architect's rulings A1674 to A1688, relayed on 21 Dec 2026. None is committed yet in `docs` or `noema`, so each still needs its decision record. A1677 and A1685 also need the Steward's records.
+- **Risks, and how they are contained:**
+  - **P7:** the throttle now counts undecided proposals, which is fail-closed. A multi-step plan at the rate limit fails at Record without a recorded REJECT. Both are readings for the Architect.
+  - **P7b:** a per-agent event limit against A1518 replay. The CONFLICT block on noema#1591 applies the safer reading (refuse before evaluation).
+  - **P1d:** the version table schema is widened in place; SR to confirm, or it becomes a v2.
+  - **P6b:** the status poll is linear in the tenant's chain: 44 ms at 1,000 rows and 462 ms at 10,000, locally. There is no PERD §47 budget.
+- **Tests added:** listed per PR body, each naming its ruling ID. The DB-backed tests are CI-only, because there is no pgsodium locally.
+- **Regression cases added:** each red is the regression case for its finding.
+- **Debt entries:** none.
+- **Conflicts raised:** noema#1591, the per-agent SECURITY_EVENT limit (A1510) against A1518 replay.
+
+## Pre-work for the next agent
+- **Exact next step:** SR re-reads once at the final heads (A1686).
+  - **A1684 is not met:** no permitted proposal has yet been shown reaching an achieved, verified outcome through the mounted stack. That needs a `deploy/compose` overlay with `NOEMA_AGENT_INGRESS_SETTINGS_FILE`, `NOEMA_AGENT_KEY_LIST_DIR` and a SYNTHETIC agent key list; the Founder's values (A1685); and a dispatched bench-stack run of a permitted case.
+  - Owner: BO2, with IL for the stack.
+- **Open questions (owner):**
+  - The Architect:
+    - P7's undecided count and its multi-step plan reading;
+    - the P7b-8 doubled ceiling;
+    - the CONFLICT on noema#1591;
+    - T13's NOT_AUTHORIZED reason;
+    - the capability registered by two packs;
+    - case 10's positive-control binding;
+    - the Mode 2 REQUEST item basis in reconstruction;
+    - the [OPEN] on whether Execution should record a spend refused with AgentKeysInvalid.
+  - The Founder:
+    - A1685's values;
+    - OD-P-230;
+    - OD-P-227;
+    - the facade's bounds;
+    - mTLS on the facade hop.
+- **Files to read first:** the PR bodies' fix-pass sections; `services/core/cmd/core/wire_proposals_compose.go`; `services/core/proposalgateway/security.go` and `settle.go`; `services/core/execution/ledger/spend.go` (`agentRefusal`); `services/core/migrations/0072_record_event_v6_signing_label.sql`.
+- **Do not touch:** the five pinned contracts; integ/gw1; the merged migrations.
