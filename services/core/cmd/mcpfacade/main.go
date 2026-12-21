@@ -24,7 +24,8 @@ import (
 const (
 	// EnvListenAddr is the address the facade listens on, host:port.
 	EnvListenAddr = "NOEMA_MCP_LISTEN_ADDR"
-	// EnvCoreBaseURL is the core edge's origin, http or https, scheme and host only (no path, query, fragment or user info): the signed path is the core's route path.
+	// EnvCoreBaseURL is the core edge's origin, https only, scheme and host only (no path, query, fragment or user info): the signed path is the core's route path.
+	// The agent's bearer token and signature cross this hop, so plain http is refused and no flag allows it.
 	EnvCoreBaseURL = "NOEMA_MCP_CORE_BASE_URL"
 	// EnvCallTimeoutMS is the deadline of one call to the core.
 	EnvCallTimeoutMS = "NOEMA_MCP_CALL_TIMEOUT_MS"
@@ -79,9 +80,9 @@ func loadSettings(getenv func(string) string) (settings, error) {
 	}
 	s.listen = getenv(EnvListenAddr)
 	u, err := url.Parse(getenv(EnvCoreBaseURL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.Path != "" || u.RawPath != "" || u.Opaque != "" ||
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawPath != "" || u.Opaque != "" ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawFragment != "" {
-		return settings{}, fmt.Errorf("mcpfacade: %s must be an http or https origin with no path, query, fragment or user info", EnvCoreBaseURL)
+		return settings{}, fmt.Errorf("mcpfacade: %s must be an https origin with no path, query, fragment or user info", EnvCoreBaseURL)
 	}
 	s.base = u
 	for _, t := range []struct {
@@ -113,17 +114,19 @@ func loadSettings(getenv func(string) string) (settings, error) {
 func newClient(s settings, roots *x509.CertPool) *http.Client {
 	return &http.Client{
 		Transport: &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true, DialContext: dialerOf(s).DialContext,
-			TLSClientConfig: &tls.Config{RootCAs: roots}},
+			TLSClientConfig: &tls.Config{RootCAs: roots}, TLSHandshakeTimeout: s.callTimeout, ResponseHeaderTimeout: s.callTimeout, IdleConnTimeout: s.callTimeout},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
-// dialerOf is the dialer of the core's connections.
-func dialerOf(settings) *net.Dialer { return &net.Dialer{} }
+// dialerOf is the dialer of the core's connections, bounded by the call deadline, which bounds the whole call already (no bound here is looser than before).
+func dialerOf(s settings) *net.Dialer { return &net.Dialer{Timeout: s.callTimeout} }
 
-// newServer is the facade's listener.
+// newServer is the facade's listener. The read bound covers the request's header and body and an idle connection; a reply is written after the body is read and one
+// call is made, so its write is bounded by the read bound plus the call deadline. Every bound comes from a setting (AGENT-16).
 func newServer(s settings, h http.Handler) *http.Server {
-	return &http.Server{Addr: s.listen, Handler: h, ReadHeaderTimeout: s.readTimeout, ReadTimeout: s.readTimeout}
+	return &http.Server{Addr: s.listen, Handler: h, ReadHeaderTimeout: s.readTimeout, ReadTimeout: s.readTimeout, IdleTimeout: s.readTimeout,
+		WriteTimeout: s.readTimeout + s.callTimeout}
 }
 
 func run(getenv func(string) string) error {
