@@ -160,7 +160,7 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		return intake.Confirmation{Status: intake.ConfirmationPending, RequestID: req.ID}, nil
 	}
 	b.EvidenceSetHash, b.PolicyVersion, b.PlanHash = f.ConfirmationBindingEvidenceHash, f.PolicyVersion, planHash
-	res, err := confirm.Resolve(req, stored.Answer.Event, b)
+	res, err := confirm.ResolveFor(req, requesterKind(a), stored.Answer.Event, b) // A1678: an agent's SELF or ROLE request never proceeds; a person's resolves as Resolve does
 	if err != nil {
 		return intake.Confirmation{}, fmt.Errorf("%w: resolve the confirmation: %v", ErrBadAnswer, err)
 	}
@@ -240,15 +240,19 @@ func (c ConfirmationPath) NewRequestFor(ctx context.Context, a intake.AdmittedIn
 // no caller, so the assurance a confirmation can earn is none, and CheckAssurance fails closed. The refusal comes before any request is asked for or any answer is read, so no
 // confirmation it governs is ever given. A person's intent has no kind (it is never read as HUMAN); an agent's is AGENT. A list outside the contract is an error, never a guess.
 func stepUpMet(kinds []string, a intake.AdmittedIntent) error {
-	requester := ""
-	if a.Agent != nil {
-		requester = confirm.ActorKindAgent
-	}
-	required, err := confirm.RequiredAssurance(kinds, requester)
+	required, err := confirm.RequiredAssurance(kinds, requesterKind(a))
 	if err != nil {
 		return err
 	}
 	return confirm.CheckAssurance(required, "")
+}
+
+// requesterKind is the actor kind of the admitted intent's requester: AGENT for an agent's proposal, and none for a person's intent (never read as HUMAN).
+func requesterKind(a intake.AdmittedIntent) string {
+	if a.Agent != nil {
+		return confirm.ActorKindAgent
+	}
+	return ""
 }
 
 // sealedFactsOf is the facts of a FactSet; nil for none.

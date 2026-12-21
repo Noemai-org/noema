@@ -103,7 +103,7 @@ func TestTheProposeRouteAnswersTheReplyContract(t *testing.T) {
 
 func TestTheStatusRouteReadsTheProposalItNames(t *testing.T) {
 	s := serve(t, 4096)
-	s.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "recev_MINE01"}
+	s.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "recev_MINE01", DelegationRef: "dlg_SYNTH01"}
 	resp, out := s.send(t, http.MethodGet, tPath+"/prp_MINE01", nil, tPath+"/prp_MINE01")
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(out), `"prp_MINE01"`) {
 		t.Fatalf("%d %s", resp.StatusCode, out)
@@ -130,7 +130,7 @@ func TestNoAgentTokenNoRoute(t *testing.T) {
 // The signed path is the path as sent: a percent-encoded variant of the route is another path, and its signature over the plain path fails.
 func TestAnEncodedPathIsAnotherPath(t *testing.T) {
 	s := serve(t, 4096)
-	s.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "recev_MINE01"}
+	s.j.found[tTenant+"|usr_SYNTH01|agt_SYNTH01|prp_MINE01"] = Receipt{ProposalID: "prp_MINE01", CorrelationID: "corr_MINE01", EventID: "recev_MINE01", DelegationRef: "dlg_SYNTH01"}
 	resp, out := s.send(t, http.MethodGet, tPath+"/prp_%4DINE01", nil, tPath+"/prp_MINE01")
 	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(string(out), `"CREDENTIALS_REFUSED"`) {
 		t.Fatalf("%d %s", resp.StatusCode, out)
@@ -178,5 +178,16 @@ func TestTheMiddlewaresRefusalsAreTheAgentEnvelope(t *testing.T) {
 	}
 	if len(s.j.got) != 0 {
 		t.Fatalf("%d recorded", len(s.j.got))
+	}
+}
+
+// A1490 D4 and amendment (c), SR's finding on noema#1588: every reply passes the core's redactor (platform/redaction, A154) before it is written: a long digit
+// run that is not a typed ID is masked to its last four digits, as on every other outward surface.
+func TestTheReplyPassesTheRedactor(t *testing.T) {
+	s := serve(t, 4096)
+	s.r.view.DecisionID = "dec_9876543210" // SYNTHETIC: not a typed ID the redactor exempts
+	resp, out := s.send(t, http.MethodPost, tPath, []byte(tBody), tPath)
+	if resp.StatusCode != http.StatusOK || bytes.Contains(out, []byte("9876543210")) || !bytes.Contains(out, []byte("******3210")) {
+		t.Fatalf("%d %s; want the digit run masked to its last four", resp.StatusCode, out)
 	}
 }

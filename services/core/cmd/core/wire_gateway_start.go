@@ -313,6 +313,7 @@ func closeInReverse(closers ...func()) func() {
 // gatewayService is the Input Gateway with its Start, its pools and its readiness. Open is true from the end of buildGatewayService until Close.
 type gatewayService struct {
 	Gateway *inputgateway.Gateway
+	starter *turnStarter // the one bounded pool of investigation workers; Mode 2's runs use it too (BEN-39 P6b, wire_proposals_compose.go)
 	closeFn func()
 	open    atomic.Bool
 }
@@ -370,7 +371,7 @@ func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chai
 		}
 		return nil, nil
 	}
-	svc := &gatewayService{Gateway: g, closeFn: closeInReverse(starter.Shutdown, closePools)}
+	svc := &gatewayService{Gateway: g, starter: starter, closeFn: closeInReverse(starter.Shutdown, closePools)}
 	svc.open.Store(true)
 	return svc, nil
 }
