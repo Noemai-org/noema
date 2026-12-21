@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
+	"log/slog"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -46,6 +48,8 @@ const explainerIdentity = "core-explainer"
 type explainerSeams struct {
 	// Templates gives the pack's templates and each locale's forbidden-claim list, from the manifest-verified pack. The manifest pins no template file yet, so nothing reads them verified.
 	Templates func(Env) (explanation.Templates, map[string][]string, error)
+	// TemplatesOfSets gives the templates of every pack of the tenants' sets, merged by locale, from the loader's verified members (A1538). It is used when the tenants have pack sets and replaces Templates.
+	TemplatesOfSets func(map[string]packset.Set) (explanation.Templates, map[string][]string, error)
 	// Candidates reads the candidate item of the resolved transaction (the movement facts' source).
 	Candidates factsource.CandidateReader
 	// Facts builds the facts source's Config (kinds, units, locale formats, zone, owner queues) from the verified pack bytes. No pack member holds the fact kinds yet (status/EXP-07.md), so
@@ -77,12 +81,30 @@ var errNoExplainerLogin = errors.New("cmd/core: no explainer login for this tena
 // calls AppendExplanation, because only the Explainer may, after the validator has passed the text (TestOnlyTheExplainerCallsAppendExplanation).
 type tenantExplainer map[string]*explanation.Explainer
 
+// ExplainsReject routes the question to that tenant's own Explainer (A1650).
+func (t tenantExplainer) ExplainsReject(ctx context.Context, s explanation.Subject, decisionID string) (bool, error) {
+	ex, ok := t[s.TenantID]
+	if !ok {
+		return false, errNoExplainerLogin
+	}
+	return ex.ExplainsReject(ctx, s, decisionID)
+}
+
 func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, decisionID string) (explanation.Explanation, error) {
 	ex, ok := t[s.TenantID]
 	if !ok {
 		return explanation.Explanation{}, errNoExplainerLogin
 	}
-	return ex.Explain(ctx, s, decisionID)
+	out, err := ex.Explain(ctx, s, decisionID)
+	logBlocked(out)
+	return out, err
+}
+
+// logBlocked leaves the rule codes of a blocked explanation in the log: fixed upper-case words (the Record's own `rules`), never the text (A1310, AGENT-13).
+func logBlocked(ex explanation.Explanation) {
+	if ex.Blocked {
+		slog.Info("explanation blocked", "rules", strings.Join(ex.Rules, ","))
+	}
 }
 
 func gapOf(name string) string { return "explainer: " + name + " missing" }
@@ -165,7 +187,13 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return nil, nil, nil, errors.New("cmd/core: the pack's fact kinds, units or locale formats cannot be used")
 	}
-	templates, forbidden, err := in.Seams.Templates(in.Env)
+	templatesOf := in.Seams.Templates
+	if in.Seams.TemplatesOfSets != nil && len(in.PackSets) > 0 {
+		templatesOf = func(Env) (explanation.Templates, map[string][]string, error) {
+			return in.Seams.TemplatesOfSets(in.PackSets)
+		}
+	}
+	templates, forbidden, err := templatesOf(in.Env)
 	if err != nil {
 		return nil, nil, nil, errors.New("cmd/core: the explanation templates cannot be loaded")
 	}
@@ -194,8 +222,21 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return fail(errors.New("cmd/core: the explainer's movement source is not configured"))
 	}
-	source, err := rowreader.NewSource(rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
-		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales()}, reader, movements, in.Seams.Locales, in.Clock)
+	sourceCfg := rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
+		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}
+	primaryID, primaryOutcomes := packIdentity(in.Pack)
+	others, err := extraSources(in.PackSets, primaryID, locale, zone, sourceCfg, reader, in.Seams.Locales, in.Clock)
+	if err != nil {
+		return fail(err)
+	}
+	if len(others) > 0 && len(primaryOutcomes) > 0 {
+		sourceCfg.Outcomes = primaryOutcomes // the configured pack answers its own outcomes only; each other pack's source answers its own (A1649)
+	}
+	primary, err := rowreader.NewSource(sourceCfg, reader, movements, in.Seams.Locales, in.Clock)
+	var source explanation.FactsSource = primary
+	if len(others) > 0 {
+		source = append(routedFacts{primary}, others...)
+	}
 	if err != nil {
 		return fail(fmt.Errorf("cmd/core: the explainer's facts source is not configured; check %s, %s and %s", EnvExplainerSourceLabel, EnvExplainerCaseCapability, EnvExplainerNoWriteOutcome))
 	}
@@ -277,4 +318,22 @@ func commonBoundLocale(logins map[string]*pgxpool.Pool, sets map[string]packset.
 		locale = l
 	}
 	return locale, ""
+}
+
+// packIdentity is the pack id and the outcome ids of a pack document: the outcomes the configured pack's source answers for.
+func packIdentity(pack []byte) (string, map[string]bool) {
+	var doc struct {
+		PackID   string `json:"pack_id"`
+		Outcomes []struct {
+			ID string `json:"outcome_id"`
+		} `json:"outcome_definitions"`
+	}
+	if json.Unmarshal(pack, &doc) != nil {
+		return "", nil
+	}
+	out := map[string]bool{}
+	for _, o := range doc.Outcomes {
+		out[o.ID] = true
+	}
+	return doc.PackID, out
 }

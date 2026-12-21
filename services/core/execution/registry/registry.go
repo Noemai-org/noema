@@ -58,7 +58,7 @@ func Load(r io.Reader) (*Registry, error) {
 	if err != nil {
 		return nil, refuse(CodeIncomplete, "the pack cannot be read: %v", err)
 	}
-	p, err := packdoc.Decode(raw)
+	p, _, err := packdoc.DecodeGoverned(raw)
 	if err != nil {
 		return nil, refuse(CodeIncomplete, "the pack does not decode: %v", err)
 	}

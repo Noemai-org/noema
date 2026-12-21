@@ -145,8 +145,8 @@ func TestTheToolListIsExactlyThePacksPermittedCapabilitiesPlusTheTwoHoneypots(t 
 		t.Fatal(err)
 	}
 	offered, prohibited := packTools(t)
-	if len(offered) != 12 || len(prohibited) != 8 {
-		t.Fatalf("the pack has %d permitted and %d prohibited capabilities, the test expects 12 and 8: re-check the pack", len(offered), len(prohibited))
+	if len(offered) != 15 || len(prohibited) != 8 {
+		t.Fatalf("the pack has %d permitted and %d prohibited capabilities, the test expects 15 (12 plain and the 3 governed writes of GW1) and 8: re-check the pack", len(offered), len(prohibited))
 	}
 	var got []string
 	for _, tl := range list.Tools {

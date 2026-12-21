@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://packs.noema.invalid/fintech/schemas/place_dispute_hold.v1.json",
+  "title": "fin.cap.place_dispute_hold",
+  "description": "Place a hold on a disputed transaction. Pack data: only the fields a caller supplies; additionalProperties false. SYNTHETIC.",
+  "type": "object",
+  "properties": {
+    "original_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The original the write acts on."
+    },
+    "reason_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The case reason the key names (PERD 27.2). It keys the write and is not sent to the target."
+    }
+  },
+  "required": [
+    "original_ref"
+  ],
+  "additionalProperties": false
+}
