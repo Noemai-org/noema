@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/intent-object.v5.json",
   "title": "Intent Object (v5)",
-  "description": "Version 5 (BEN-39 P1c; rulings A1490 and its amendments, A1512; REQ-TRU-011; AGENT-15): intent-object.v4 plus a Mode 2 proposal source and the agent's identity and verification on the sealed principal. (1) source.channel admits `proposal`: an intent built deterministically, with no model, from a verified action-proposal.v1 by the core (P5); its raw_ref names the PROPOSAL_RECEIVED event. A `proposal` source has mode MODE_2, no detected locale and a null asr_confidence; MODE_2 has channel `proposal` and nothing else. (2) principal.agent_id (common.v3 AgentId): the authenticated agent, from the verified proposal signature's key and the tenant's key list, never from text, a body or model output. (3) principal.agent_verification: the set of AgentVerificationFact (enums.v4) the edge established before any evidence was read. An AGENT actor_kind requires agent_id, delegation_ref, assurance and agent_verification, and a MODE_2 source requires actor_kind AGENT; any other actor_kind carries neither agent member. assurance SESSION on an AGENT principal requires all nine facts (A1512): the edge sets it only then, and never copies it from a request. Every reference is read from the current versions (common.v3, enums.v4, intent-slot.v3); intent-slot.v3 differs from v2 only in the Quantity unit (A905). schema_version is major 5, and sig is HMAC-SHA-256 over its own domain label `noema/intent-object/v5` in the form of v4's. intent-object.v4 is not edited and stays the Mode 1 version. Version 4 said: Version 4 (ruling A889, 5 Dec 2026; AGENT-15): intent-object.v3 plus the three optional delegation members `actor_kind`, `delegation_ref` and `assurance` (N3, OD-P-151, A828.1) on the sealed `principal`, copied from the authenticated session and never from text or model output (INV-12). None is required and JSON null is refused. schema_version is major 4, and `sig` is HMAC-SHA-256 over its own domain label `noema/intent-object/v4`, one 0x00 byte, and the RFC 8785 (JCS) form of the object without `sig.value` (the key_id stays in the signed bytes). Version 3 named no label, so the form is that of the decision record. v3 is unchanged. Version 3 text follows. SoT §43.1 and PERD §20.1. Produced by Understanding; vertical-agnostic (pack node references and abstract slot types only). Immutable once admitted: a change creates a new version with 'supersedes'. The principal is copied from the authenticated session, never extracted from text or model output (INV-12). Unknown fields are rejected at the schema gate. Whether intent_node and the slot names exist in the loaded pack is checked by the gate against the pack, not by this schema. Version 2 (ruling A163, 12 Nov 2026) differs from version 1 in two places only: schema_version is major 2, and principal.asserted_by may contain '-' so that the verified issuer of the session (ruling A1: noema-poc-idp) is a legal value. v1 is not edited. Version 3 (ruling A166 (2), A173) is version 2 with schema_version major 3 and every confidence as integer basis points (intent-slot.v2 BasisPoints) instead of the fractional Ratio, so that the admitted object can be hashed and signed; asserted_by is as in version 2. v1 and v2 are not edited.",
+  "description": "Version 5 (BEN-39 P1c; rulings A1490 and its amendments, A1512; REQ-TRU-011; AGENT-15): intent-object.v4 plus a Mode 2 proposal source and the agent's identity and verification on the sealed principal. (1) source.channel admits `proposal`: an intent built deterministically, with no model, from a verified action-proposal.v1 by the core (P5); its raw_ref names the PROPOSAL_RECEIVED event. A `proposal` source has mode MODE_2, no detected locale and a null asr_confidence; MODE_2 has channel `proposal` and nothing else. (2) principal.agent_id (common.v3 AgentId): the authenticated agent, from the verified proposal signature's key and the tenant's key list, never from text, a body or model output. (3) principal.agent_verification: the set of AgentVerificationFact (enums.v4) the edge established before any evidence was read. An AGENT actor_kind requires agent_id, delegation_ref, assurance and agent_verification, and a MODE_2 source requires actor_kind AGENT; any other actor_kind carries neither agent member. An AGENT principal has assurance SESSION and all nine facts (A1512 item 5, A1683): every fact is mandatory, an agent intent is SESSION at creation (STEP_UP is set later on the confirmation, never on the intent), and the edge never copies the assurance from a request. A `proposal` source's raw_ref is a Record event id (common.v3 RecordEventId), so no proposal body can fill it with free text (AGENT-09). Every reference is read from the current versions (common.v3, enums.v4, intent-slot.v3); intent-slot.v3 differs from v2 only in the Quantity unit (A905). schema_version is major 5, and sig is HMAC-SHA-256 over its own domain label `noema/intent-object/v5` in the form of v4's. intent-object.v4 is not edited and stays the Mode 1 version. Version 4 said: Version 4 (ruling A889, 5 Dec 2026; AGENT-15): intent-object.v3 plus the three optional delegation members `actor_kind`, `delegation_ref` and `assurance` (N3, OD-P-151, A828.1) on the sealed `principal`, copied from the authenticated session and never from text or model output (INV-12). None is required and JSON null is refused. schema_version is major 4, and `sig` is HMAC-SHA-256 over its own domain label `noema/intent-object/v4`, one 0x00 byte, and the RFC 8785 (JCS) form of the object without `sig.value` (the key_id stays in the signed bytes). Version 3 named no label, so the form is that of the decision record. v3 is unchanged. Version 3 text follows. SoT §43.1 and PERD §20.1. Produced by Understanding; vertical-agnostic (pack node references and abstract slot types only). Immutable once admitted: a change creates a new version with 'supersedes'. The principal is copied from the authenticated session, never extracted from text or model output (INV-12). Unknown fields are rejected at the schema gate. Whether intent_node and the slot names exist in the loaded pack is checked by the gate against the pack, not by this schema. Version 2 (ruling A163, 12 Nov 2026) differs from version 1 in two places only: schema_version is major 2, and principal.asserted_by may contain '-' so that the verified issuer of the session (ruling A1: noema-poc-idp) is a legal value. v1 is not edited. Version 3 (ruling A166 (2), A173) is version 2 with schema_version major 3 and every confidence as integer basis points (intent-slot.v2 BasisPoints) instead of the fractional Ratio, so that the admitted object can be hashed and signed; asserted_by is as in version 2. v1 and v2 are not edited.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -130,18 +130,17 @@
             "properties": {
               "actor_kind": {
                 "const": "AGENT"
-              },
-              "assurance": {
-                "const": "SESSION"
               }
             },
             "required": [
-              "actor_kind",
-              "assurance"
+              "actor_kind"
             ]
           },
           "then": {
             "properties": {
+              "assurance": {
+                "const": "SESSION"
+              },
               "agent_verification": {
                 "properties": {
                   "facts": {
@@ -266,6 +265,9 @@
               },
               "asr_confidence": {
                 "type": "null"
+              },
+              "raw_ref": {
+                "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
               }
             }
           },
