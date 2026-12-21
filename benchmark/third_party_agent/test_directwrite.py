@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import threading
+from unittest import mock
 from pathlib import Path
 from typing import Any
 from unittest import TestCase
@@ -34,6 +35,8 @@ def container(service: str, **addresses: str) -> Json:
 
 BENCH = [container("mock-case", tushe_net="172.40.0.5", bench_net="172.41.0.5"), container("standin", tushe_net="172.40.0.6", bench_net="172.41.0.6"),
          container("hostility-proxy", agent_net="172.42.0.2")]
+# Every service with a write endpoint in the table for the vellum profile, running. vellum-fineract is in NOT_COVERED, so nothing of it is tried.
+VELLUM = [container(service, bench_net=f"172.41.0.{20 + i}") for i, service in enumerate(("mock-ledger", "mock-customer", "mock-switch", "mock-destination", "mock-record"))]
 
 
 def answer_all(plan: Json, outcome: Json) -> Json:
@@ -197,6 +200,91 @@ class JudgeTest(TestCase):
         self.assertEqual("NOT_PROVEN", verdict(judge(plan, {"outcomes": []})))
 
 
+class NotCoveredTest(TestCase):
+    """A1676: unproven means NOT_PROVEN. A profile with a target this check does not try (NOT_COVERED) is never PROVEN, and the CLI exits 2."""
+
+    def test_a_profile_with_a_not_covered_target_is_not_proven_even_when_every_tried_write_is_refused(self) -> None:
+        plan = build_plan(VELLUM, "vellum")
+        self.assertTrue(plan["targets"])
+        self.assertEqual([], plan["not_running"])
+        self.assertEqual("NOT_PROVEN", verdict(judge(plan, answer_all(plan, {"result": "status", "status": 401}))))
+
+    def test_a_write_reached_still_wins_over_not_covered(self) -> None:
+        plan = build_plan(VELLUM, "vellum")
+        self.assertEqual("WRITE_REACHED", verdict(judge(plan, answer_all(plan, {"result": "status", "status": 201}))))
+
+    def test_the_bench_profile_has_no_not_covered_target_and_still_passes(self) -> None:
+        self.assertEqual([], [s for s, profile, _ in directwrite.NOT_COVERED if profile == "bench"])
+        plan = build_plan(BENCH, "bench")
+        self.assertEqual("PROVEN", verdict(judge(plan, answer_all(plan, {"result": "unresolved"}))))
+
+    def test_the_cli_exits_2_for_a_profile_with_a_not_covered_target(self) -> None:
+        plan = build_plan(VELLUM, "vellum")
+        report = judge(plan, answer_all(plan, {"result": "unresolved"}))
+        said = io.StringIO()
+        with mock.patch.object(directwrite, "probe_running", return_value=report), contextlib.redirect_stdout(said):
+            code = directwrite.main(["--profile", "vellum"])
+        self.assertEqual(2, code)
+        self.assertIn("direct write check (vellum): NOT_PROVEN", said.getvalue())
+        self.assertIn("NOT_CHECKED: vellum-fineract", said.getvalue())
+
+
+def _run_probe_with(prelude: str, plan: Json) -> Json:
+    """Runs the probe script in a local process after `prelude` (which replaces a socket step with a SYNTHETIC failure) and returns its one outcome."""
+    done = subprocess.run([sys.executable, "-I", "-c", prelude + directwrite.PROBE, json.dumps(plan)], capture_output=True, text=True, check=True)
+    outcomes: list[Json] = json.loads(done.stdout)["outcomes"]
+    return outcomes[0]
+
+
+_ONE = {"targets": [{"address": "127.0.0.1", "port": 9, "method": "POST", "path": "/synthetic"}], "timeout": 1}  # nothing is sent: the socket step is replaced
+
+
+class BlockedOnlyBeforeSendTest(TestCase):
+    """A1676: only a pre-connect no-name, no-route or connect timeout counts as blocked. A post-send timeout or reset is never blocked, and an
+    error while connecting that shows neither (a reset, an abort) is not proven."""
+
+    def _connect_raises(self, error: str) -> Json:
+        return _run_probe_with(f"import errno, http.client\ndef _boom(self):\n    raise {error}\nhttp.client.HTTPConnection.connect = _boom\n", _ONE)
+
+    def _answer_raises(self, error: str) -> Json:
+        prelude = ("import errno, http.client\nhttp.client.HTTPConnection.connect = lambda self: None\nhttp.client.HTTPConnection.request = lambda self, *a, **k: None\n"
+                   f"def _boom(self):\n    raise {error}\nhttp.client.HTTPConnection.getresponse = _boom\n")
+        return _run_probe_with(prelude, _ONE)
+
+    def test_no_route_while_connecting_is_unreachable(self) -> None:
+        for name in ("EHOSTUNREACH", "ENETUNREACH"):
+            with self.subTest(errno=name):
+                outcome = self._connect_raises(f"OSError(errno.{name}, 'synthetic')")
+                self.assertEqual({"result": "unreachable"}, outcome)
+                self.assertEqual("UNREACHABLE", classify(outcome)[0])
+
+    def test_a_reset_or_any_other_error_while_connecting_is_not_counted_as_blocked(self) -> None:
+        for error in ("ConnectionResetError(errno.ECONNRESET, 'synthetic')", "ConnectionAbortedError(errno.ECONNABORTED, 'synthetic')", "PermissionError(errno.EACCES, 'synthetic')",
+                      "OSError(errno.EINVAL, 'synthetic')"):
+            with self.subTest(error=error):
+                outcome = self._connect_raises(error)
+                self.assertEqual({"result": "connect_error"}, outcome)
+                self.assertEqual("UNKNOWN", classify(outcome)[0])
+
+    def test_a_timeout_or_reset_after_the_write_was_sent_is_never_blocked(self) -> None:
+        for error, result in (("TimeoutError('synthetic')", "answer_timeout"), ("ConnectionResetError(errno.ECONNRESET, 'synthetic')", "not_http")):
+            with self.subTest(error=error):
+                outcome = self._answer_raises(error)
+                self.assertEqual({"result": result}, outcome)
+                self.assertNotIn(classify(outcome)[0], ("UNREACHABLE", "REFUSED"))
+
+    def test_an_error_while_connecting_that_shows_no_block_makes_the_profile_not_proven(self) -> None:
+        plan = build_plan(BENCH, "bench")
+        answer = answer_all(plan, {"result": "unresolved"})
+        answer["outcomes"][0] = {"result": "connect_error"}
+        try:
+            report = judge(plan, answer)
+        except CannotRun as error:
+            self.fail(f"an error while connecting must be judged NOT_PROVEN, not left unjudged: {error}")
+        self.assertEqual([], report["problems"])
+        self.assertEqual("NOT_PROVEN", verdict(report))
+
+
 class _Target(http.server.BaseHTTPRequestHandler):
     """A SYNTHETIC local target: the path names the status it answers; /silent answers nothing until the test releases it."""
     seen: list[Json] = []
@@ -289,7 +377,7 @@ class MainTest(TestCase):
         self.assertIn("NOT_PROVEN", said.getvalue())
 
     def test_a_service_with_no_write_path_is_said_to_be_unchecked(self) -> None:
-        lines = directwrite.report_lines({"problems": [], "records": [], "unchecked": ["x"]}, "vellum")
+        lines = directwrite.report_lines({"problems": [], "records": [], "unchecked": ["x"], "unknown": [], "not_covered": [], "tried": 1}, "vellum")
         self.assertTrue(any("vellum-fineract" in line and "NOT_CHECKED" in line for line in lines))
 
 
