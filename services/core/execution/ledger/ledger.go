@@ -62,7 +62,7 @@ type Ledger struct {
 	Log *slog.Logger
 	// Boundary is called at each boundary inside a transaction (see Point). Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
-	// AgentKeys is the per-tenant agent key list (BEN-39 P4, OD-P-228 point 4, S4): spend reads it for a grant whose actor_kind is AGENT as the last read before the commit, after
+	// AgentKeys is the per-tenant agent key list (BEN-39 P4, OD-P-228 point 4, S4): spend reads it for an agent's grant (actor_kind AGENT, or any grant carrying a delegation, A1677) as the last read before the commit, after
 	// the brake and the policy reads. Optional for a deployment with no agent ingress: nil refuses every agent grant (fail closed) and never touches a human grant.
 	AgentKeys controller.AgentKeys
 }

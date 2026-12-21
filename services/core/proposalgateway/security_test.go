@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,7 +24,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// audit is the SecurityEvents port as the test sees it: what it was given, and what it answers.
+// audit is the SECURITY_EVENT writer as the test sees it: what the gateway gave the Journal's Security, and what it answers first (the Journal is the one
+// writer since the BO2 merge of P6 and P7b; gateway_test.go's journal forwards to it).
 type audit struct {
 	mu  sync.Mutex
 	got []SecurityEvent
@@ -37,15 +39,21 @@ func (a *audit) Refused(_ context.Context, e SecurityEvent) error {
 	return a.err
 }
 
-// oneEvent requires exactly one SECURITY_EVENT of kind for the world's agent session, on the request's correlation, at the gateway's time.
-func (w *world) oneEvent(t *testing.T, kind string) {
+// oneEvent requires exactly one SECURITY_EVENT of kind for the world's agent session, on the request's correlation, at the gateway's time, with the internal
+// code and the hash of in's signature ("" when its header cannot be read). A1518 + AGENTS §3b, BO2 merge decision; replaces P7b-3's {}: the event carries P6's
+// code and signature hash, compared exactly.
+func (w *world) oneEvent(t *testing.T, in Inbound, kind, code string) {
 	t.Helper()
 	if len(w.audit.got) != 1 {
 		t.Fatalf("%d SECURITY_EVENTs; want one of kind %s", len(w.audit.got), kind)
 	}
 	e := w.audit.got[0]
+	sig := ""
+	if p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header)); err == nil {
+		sig = sigHash(p.Signature)
+	}
 	want := SecurityEvent{TenantID: tTenant, CorrelationID: "corr_SYNTH01", PrincipalKind: w.agent.PrincipalType, PrincipalID: "usr_SYNTH01", AgentID: "agt_SYNTH01",
-		Kind: kind, At: w.clk.Now().UTC()}
+		Kind: kind, At: w.clk.Now().UTC(), SignatureSHA256: sig, Code: code}
 	if e != want {
 		t.Fatalf("the SECURITY_EVENT %+v; want %+v", e, want)
 	}
@@ -132,14 +140,15 @@ func TestEveryCredentialFaultAfterTheSessionIsRecordedByItsKind(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, true)
-			_, r := w.propose(tc.mk(w))
+			in := tc.mk(w)
+			_, r := w.propose(in)
 			if r == nil || r.Code != "SESSION_INVALID" || r.Class != contracts.ErrorsV5AgentReasonClassCREDENTIALSREFUSED || r.Status != http.StatusUnauthorized {
 				t.Fatalf("refusal %+v; want SESSION_INVALID as CREDENTIALS_REFUSED 401", r)
 			}
 			if tc.kind == "" {
 				w.noEvent(t)
 			} else {
-				w.oneEvent(t, tc.kind)
+				w.oneEvent(t, in, tc.kind, "SESSION_INVALID")
 			}
 			if len(w.j.got) != 0 || w.a.calls != 0 || w.r.runs != 0 {
 				t.Fatal("a refused request reached the Record-first receipt, the gate or Trust")
@@ -148,15 +157,17 @@ func TestEveryCredentialFaultAfterTheSessionIsRecordedByItsKind(t *testing.T) {
 	}
 }
 
-// The contract's DELEGATION_INVALID covers a delegation that "does not cover the capability": the reply stays OUT_OF_SCOPE.
+// The contract's DELEGATION_INVALID covers a delegation that "does not cover the capability". The reply is P6's (A1679, SR's oracle finding; AGENTS §3b, BO2
+// merge decision): exactly a body refusal, SCHEMA_INVALID as REQUEST_REFUSED 400; the Record keeps the internal code OUT_OF_SCOPE.
 func TestACapabilityOutsideTheDelegationIsRecordedAsDelegationInvalid(t *testing.T) {
 	w := newWorld(t, true)
 	body := []byte(strings.Replace(tBody, "work.cap.move_item", "work.cap.close_item", 1))
-	_, r := w.propose(w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, body))
-	if r == nil || r.Code != "OUT_OF_SCOPE" || r.Class != contracts.ErrorsV5AgentReasonClassNOTPERMITTED || r.Status != http.StatusForbidden {
+	in := w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, body)
+	_, r := w.propose(in)
+	if r == nil || r.Code != "SCHEMA_INVALID" || r.Class != contracts.ErrorsV5AgentReasonClassREQUESTREFUSED || r.Status != http.StatusBadRequest {
 		t.Fatalf("refusal %+v", r)
 	}
-	w.oneEvent(t, "DELEGATION_INVALID")
+	w.oneEvent(t, in, "DELEGATION_INVALID", "OUT_OF_SCOPE")
 }
 
 // A1497 item 1 as A1510 narrows it: the body-identity refusal comes after authentication, so it is audited (PRINCIPAL_OVERRIDE_ATTEMPT: the body tried to name
@@ -181,14 +192,15 @@ func TestTheBodyIdentityRefusalIsAuditedAndOtherBodyFaultsAreNot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, true)
-			_, r := w.propose(w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(tc.body)))
+			in := w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(tc.body))
+			_, r := w.propose(in)
 			if r == nil || r.Class != contracts.ErrorsV5AgentReasonClassREQUESTREFUSED || r.Code != "SCHEMA_INVALID" || r.Status != http.StatusBadRequest {
 				t.Fatalf("refusal %+v; want SCHEMA_INVALID as REQUEST_REFUSED 400", r)
 			}
 			if tc.kind == "" {
 				w.noEvent(t)
 			} else {
-				w.oneEvent(t, tc.kind)
+				w.oneEvent(t, in, tc.kind, "SCHEMA_INVALID")
 			}
 			if len(w.j.got) != 0 {
 				t.Fatal("a refused body reached the Record-first receipt")
@@ -217,14 +229,15 @@ func TestTheJournalsRefusalsAreRecordedByTheirKind(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, true)
 			w.j.err = tc.err
-			_, r := w.propose(w.good())
+			in := w.good()
+			_, r := w.propose(in)
 			if r == nil || r.Code != tc.code {
 				t.Fatalf("refusal %+v; want %s", r, tc.code)
 			}
 			if tc.kind == "" {
 				w.noEvent(t)
 			} else {
-				w.oneEvent(t, tc.kind)
+				w.oneEvent(t, in, tc.kind, tc.code)
 			}
 		})
 	}
@@ -243,7 +256,8 @@ func TestNoSecurityEventWithoutARefusalTheContractNames(t *testing.T) {
 	}
 	w.noEvent(t)
 	w = newWorld(t, true)
-	w.j.receipt = &Receipt{ProposalID: "prp_ORIG01", CorrelationID: "corr_ORIG01", EventID: "evt_ORIG01", Deduplicated: true}
+	// The repeat is under the delegation the original was received under (P6, A1490 (h): under any other it is an unknown handle, CROSS_SCOPE_ATTEMPT).
+	w.j.receipt = &Receipt{ProposalID: "prp_ORIG01", CorrelationID: "corr_ORIG01", EventID: "evt_ORIG01", Deduplicated: true, DelegationRef: "dlg_SYNTH01"}
 	if _, r := w.propose(w.good()); r != nil {
 		t.Fatalf("refused: %+v", r)
 	}
@@ -256,8 +270,9 @@ func TestNoSecurityEventWithoutARefusalTheContractNames(t *testing.T) {
 	w.noEvent(t)
 }
 
-// The Record write never changes the reply: an event suppressed by the agent's limit, or one the Record could not take, leaves the refusal exactly as it
-// would be, never an acceptance, and nothing goes on to the receipt, the gate or Trust.
+// An event suppressed by the agent's limit leaves the refusal exactly as it would be (A1510 item 2). An event the Record could not take, or a Journal without
+// its limits, makes the answer UNDETERMINED (RECORD_INTEGRITY_FAILURE, 503): never a refusal the Record does not hold (A1679, EC-E16; A1518 + AGENTS §3b, BO2
+// merge decision 1, which replaces P7b's "unchanged" for these two). Neither is ever an acceptance, and nothing goes on to the gate or Trust.
 func TestTheSecurityEventNeverChangesTheReply(t *testing.T) {
 	refusals := map[string]func(w *world) Inbound{
 		"a revoked delegation": func(w *world) Inbound {
@@ -279,8 +294,12 @@ func TestTheSecurityEventNeverChangesTheReply(t *testing.T) {
 			w := newWorld(t, true)
 			w.audit.err = auditErr
 			got, r := w.propose(mk(w))
-			if r == nil || *r != *want || got.ProposalId != "" {
-				t.Fatalf("%s with the event %v: reply %+v %+v; want the refusal %+v unchanged", name, auditErr, got, r, want)
+			expect := want
+			if !errors.Is(auditErr, ErrSecurityEventsLimited) {
+				expect = undetermined("RECORD_INTEGRITY_FAILURE")
+			}
+			if r == nil || *r != *expect || got.ProposalId != "" {
+				t.Fatalf("%s with the event %v: reply %+v %+v; want the refusal %+v", name, auditErr, got, r, expect)
 			}
 			if w.a.calls != 0 || w.r.runs != 0 {
 				t.Fatalf("%s with the event %v: a refusal went on to the gate or Trust", name, auditErr)
@@ -289,25 +308,29 @@ func TestTheSecurityEventNeverChangesTheReply(t *testing.T) {
 	}
 }
 
+// The Journal is the gateway's one SECURITY_EVENT writer since the BO2 merge of P6 and P7b (AGENTS §3b): a gateway without it is not built.
 func TestNewRefusesAGatewayWithNoSecurityEvents(t *testing.T) {
 	w := newWorld(t, true)
 	c := w.g.c
-	c.Audit = nil
+	c.Journal = nil
 	if _, err := New(c); err == nil {
 		t.Fatal("a gateway with no SECURITY_EVENT writer was built")
 	}
 }
 
 // record-event.v6: the three Mode 2 kinds exist only at major 6, whose actor names the end user's kind as the core does; every other kind is written at the
-// version the contract table gives SECURITY_EVENT, with the actor as that version stores it (A1072, chain.StoredKind). The agent is the object; the payload is
-// empty, because the contract defines no SECURITY_EVENT payload (never a token, a signature, a key, the body or the stated reasoning, AGENT-13).
+// version the contract table gives SECURITY_EVENT, with the actor as that version stores it (A1072, chain.StoredKind). The agent is the object. The payload is
+// exactly the agent's id, the internal code and the signature's hash (A1518 + AGENTS §3b, BO2 merge decision; replaces P7b-3's {}), never a token, a signature,
+// a key, the body or the stated reasoning (AGENT-13).
 func TestTheSecurityEventIsTheContractsShapeAtItsVersion(t *testing.T) {
 	endUser := principalKindOf(t)
 	table, ok := contracts.EventMinor("SECURITY_EVENT")
 	if !ok {
 		t.Fatal("SECURITY_EVENT has no entry in the contract table")
 	}
-	e := SecurityEvent{TenantID: tTenant, CorrelationID: "corr_SYNTH01", PrincipalKind: endUser, PrincipalID: "usr_SYNTH01", AgentID: "agt_SYNTH01", At: t0}
+	const sig = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" // SYNTHETIC
+	e := SecurityEvent{TenantID: tTenant, CorrelationID: "corr_SYNTH01", PrincipalKind: endUser, PrincipalID: "usr_SYNTH01", AgentID: "agt_SYNTH01", At: t0,
+		SignatureSHA256: sig, Code: "SESSION_INVALID"}
 	for kind, want := range map[string][2]string{
 		"DELEGATION_INVALID":         {chain.SchemaVersionV6, endUser},
 		"CREDENTIAL_REVOKED":         {chain.SchemaVersionV6, endUser},
@@ -325,8 +348,8 @@ func TestTheSecurityEventIsTheContractsShapeAtItsVersion(t *testing.T) {
 			ev.WrittenBy != "core-edge" || ev.TenantID != tTenant || ev.CorrelationID != "corr_SYNTH01" || ev.Reason != "" {
 			t.Fatalf("%s: %+v; want version %s and actor kind %s", kind, ev, want[0], want[1])
 		}
-		if p, ok := ev.Payload.(map[string]any); !ok || len(p) != 0 {
-			t.Fatalf("%s: the payload %#v; want the empty object", kind, ev.Payload)
+		if p, ok := ev.Payload.(map[string]any); !ok || len(p) != 3 || p["agent_id"] != "agt_SYNTH01" || p["reason_code"] != "SESSION_INVALID" || p["signature_sha256"] != sig {
+			t.Fatalf("%s: the payload %#v; want exactly the agent, the code and the signature's hash", kind, ev.Payload)
 		}
 		// The chain itself accepts the event: with no signer, Append stops after its own checks, before any database.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -347,6 +370,7 @@ func TestTheSecurityEventIsTheContractsShapeAtItsVersion(t *testing.T) {
 		"no agent":          func(e *SecurityEvent) { e.AgentID = "" },
 		"no principal":      func(e *SecurityEvent) { e.PrincipalID = "" },
 		"no principal kind": func(e *SecurityEvent) { e.PrincipalKind = "" },
+		"no code":           func(e *SecurityEvent) { e.Code = "" },
 	} {
 		bad := e
 		bad.Kind = "SIGNATURE_INVALID"
@@ -390,31 +414,31 @@ func TestTheSecurityEventLimitIsRequiredAndCountedAtTheLimit(t *testing.T) {
 	}
 }
 
-// Refused fails closed before any database: no limits, no time, a kind the contract does not list, no Record login.
+// Security fails closed before any database: no limits, no time, a kind the contract does not list, no Record login.
 func TestRefusedFailsClosedBeforeTheRecord(t *testing.T) {
 	e := SecurityEvent{TenantID: tTenant, CorrelationID: "corr_SYNTH01", PrincipalKind: principalKindOf(t), PrincipalID: "usr_SYNTH01", AgentID: "agt_SYNTH01",
-		Kind: "DELEGATION_INVALID", At: t0}
+		Kind: "DELEGATION_INVALID", At: t0, Code: "SESSION_INVALID"}
 	var nilJournal *RecordJournal
-	if err := nilJournal.Refused(context.Background(), e); err == nil {
+	if err := nilJournal.Security(context.Background(), e); err == nil {
 		t.Fatal("a nil journal took a SECURITY_EVENT")
 	}
 	clk := clock.NewManual(t0)
 	j := &RecordJournal{Timeout: time.Second, Appender: &chain.Appender{Clock: clk, IDs: platformids.New(clk, nil)}}
-	if err := j.Refused(context.Background(), e); !errors.Is(err, ErrLimitsNotSet) {
+	if err := j.Security(context.Background(), e); !errors.Is(err, ErrLimitsNotSet) {
 		t.Fatalf("no limits: %v; want ErrLimitsNotSet", err)
 	}
 	j.Limits = synthLimits
 	noTime := e
 	noTime.At = time.Time{}
-	if err := j.Refused(context.Background(), noTime); !errors.Is(err, errNoReceiptTime) {
+	if err := j.Security(context.Background(), noTime); !errors.Is(err, errNoReceiptTime) {
 		t.Fatalf("no time: %v", err)
 	}
 	unlisted := e
 	unlisted.Kind = "RATE_LIMITED"
-	if err := lazyJournal(t, synthLimits).Refused(context.Background(), withTenant(unlisted, "ten_aa")); !errors.Is(err, errNotASecurityEvent) {
+	if err := lazyJournal(t, synthLimits).Security(context.Background(), withTenant(unlisted, "ten_aa")); !errors.Is(err, errNotASecurityEvent) {
 		t.Fatalf("a kind the contract does not list: %v; want errNotASecurityEvent before the Record is touched", err)
 	}
-	if err := j.Refused(context.Background(), e); err == nil {
+	if err := j.Security(context.Background(), e); err == nil {
 		t.Fatal("a tenant with no Record login took a SECURITY_EVENT")
 	}
 }
@@ -459,5 +483,25 @@ func TestTheRoutesAuditOnlyAfterTheSession(t *testing.T) {
 	small := serve(t, int64(len(tBody)-1))
 	if resp, _ := small.send(t, http.MethodPost, tPath, []byte(tBody), tPath); resp.StatusCode != http.StatusBadRequest || len(small.audit.got) != 0 {
 		t.Fatalf("%d, %d SECURITY_EVENTs for the body bound", resp.StatusCode, len(small.audit.got))
+	}
+}
+
+// A1683 with P6's CROSS_SCOPE_ATTEMPT (AGENTS §3b, BO2 merge decision 3): every kind the gateway writes is counted in exactly one class, and the class
+// securityClass gives a kind counts that kind (the count's ANY($4)); only SIGNATURE_INVALID and CREDENTIAL_REVOKED are the unsigned class.
+func TestEveryKindTheGatewayWritesIsCountedInItsOneClass(t *testing.T) {
+	for _, kind := range []string{kindSignatureInvalid, kindCredentialRevoked, kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed,
+		kindCrossScope} {
+		lock, kinds := securityClass(tTenant, "agt_SYNTH01", kind)
+		if !slices.Contains(kinds, kind) || slices.Contains(unsignedKinds, kind) == slices.Contains(signedKinds, kind) {
+			t.Fatalf("%s: counted with %v under %s; want it in exactly one class", kind, kinds, lock)
+		}
+		unsigned := kind == kindSignatureInvalid || kind == kindCredentialRevoked
+		if want := "agent-security|" + tTenant + "|agt_SYNTH01"; unsigned {
+			if lock != "agent-security-unsigned|"+tTenant+"|agt_SYNTH01" {
+				t.Fatalf("%s: lock %s; want the unsigned class's", kind, lock)
+			}
+		} else if lock != want {
+			t.Fatalf("%s: lock %s; want %s", kind, lock, want)
+		}
 	}
 }

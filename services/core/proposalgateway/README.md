@@ -9,9 +9,9 @@ For each request, in this order (A1490 D3):
 
 1. `session.AgentMiddleware` (P3) checks the agent token: one `Authorization` header, the agent role, one delegation, the key binding.
 2. The gateway refuses everything while Mode 2 is off (`MODE_NOT_ENABLED`).
-3. It checks the signature header, then the tenant's VALID key list (P4). The key must be in the list and be the token's key. The delegation must be the token's, must name this principal and key, and must be unexpired.
-4. It checks the `Noema-Agent-Signature` over the exact method, path as sent, body bytes, token, audience and tenant (P2), with freshness.
-5. Only then does it read the body: a closed `action-proposal.v1`, with no member repeated at any depth and nothing after it, held to the contract's patterns and bounds. The delegation must cover the capability (`OUT_OF_SCOPE` otherwise).
+3. It checks the signature header, then the tenant's VALID key list (P4). The key must be in the list and be the token's key.
+4. It checks the `Noema-Agent-Signature` over the exact method, path as sent, body bytes, token, audience and tenant (P2), with freshness. Then the delegation: the token's, naming this principal and key, unexpired.
+5. Only then does it read the body: a closed `action-proposal.v1`, with no member repeated at any depth and nothing after it, held to the contract's patterns and bounds. The delegation must cover the capability: a capability outside it is answered exactly as a body outside the contract (A1679, no oracle), and the Record keeps `OUT_OF_SCOPE`.
 6. It records `PROPOSAL_RECEIVED` before anything else (EC-E16). The payload holds ids and hashes only; the stated reasoning is kept as a hash.
 7. It deduplicates (layer 1) from the Record alone. There is no proposal table (INV-30).
    - A repeat of the same request id with the same body appends `PROPOSAL_DEDUPLICATED` and answers the original. It is never evaluated again, so no second grant can exist.
@@ -30,7 +30,17 @@ Every credential fault reads the same `CREDENTIALS_REFUSED` (`SESSION_INVALID`):
 - a revoked, expired or foreign delegation;
 - an INVALID list (D13 point 5).
 
-A status read is signed like a proposal and has no body. It answers only for the same tenant, principal and agent. Any other proposal id reads the same `NOT_AVAILABLE` as an unknown or malformed one (D15).
+A status read is signed like a proposal and has no body. It answers only for the same tenant, principal and agent, under the delegation the proposal was received under: the handle expires with that delegation (A1490 (h), A1679). Any other proposal id reads the same `NOT_AVAILABLE` as an unknown or malformed one (D15), and is recorded as `CROSS_SCOPE_ATTEMPT`.
+
+**Every refusal after a valid agent session is in the Record before it is answered** (A1679, A1518, A1510 item 2; `settle.go`, `security.go`). A body outside the contract is the gate's `INTENT_REJECTED_AT_GATE` (`SHAPE`); every other refusal is a `SECURITY_EVENT` of its record-event.v6 kind, with the signature's hash and the internal code in its payload. If the Record cannot take it the answer is `UNDETERMINED`. A signature the Record already refused is answered with that refusal and never evaluated again. A refusal of the `Authorization` header itself (no session) is not recorded.
+
+**A stuck receipt resolves** (A1679). Propose holds the request's key (a session advisory lock, `hold|` plus the layer-1 key, distinct from Receive's transaction lock) over the receipt and the admission. A repeat reads what the Record holds of the proposal (`Progress`): a recorded gate refusal is answered again; an admitted intent whose run never started is run; a receipt with nothing after it is admitted and run from the recorded receipt. A second request on a held key is `PROPOSAL_IN_FLIGHT`.
+
+Every reply passes the core's redactor (`platform/redaction`, A1490 (c)).
+
+## Mounting (A1679)
+
+`cmd/core` mounts both routes whenever the edge is served, in the `proposals` public area, which holds agent routes only (`edge.Route.Agent`). Until Mode 2 is composed they answer every request with `Disabled` (`MODE_NOT_ENABLED`). Mode 2's settings are `NOEMA_AGENT_INGRESS_SETTINGS_FILE` and `NOEMA_AGENT_KEY_LIST_DIR` (`cmd/core/wire_proposals_mount.go`); its body limit and timeout are the intake's `NOEMA_MAX_BODY_BYTES` and `NOEMA_INPUT_RECORD_TIMEOUT` (A1685).
 
 ## The agent-edge limits (BEN-39 P7)
 
@@ -38,7 +48,7 @@ These sit beside T11's per-principal rate (REQ-TRU-012), which Trust applies to 
 
 1. **The agent's rate (case 33).** It holds a per-agent advisory lock to the commit. It counts the agent's `PROPOSAL_RECEIVED` and `PROPOSAL_DEDUPLICATED` events in the window. At the limit the request is refused with `REQUEST_RATE_LIMITED` (`TRY_LATER`, 429), and nothing is appended.
 2. **Layer 1 and the replay check, as in P6.** A repeat of an earlier proposal is answered with the original and is never throttled.
-3. **The denial throttle (case 32).** It counts the principal's received proposals for the same target (the reference as sent) whose correlation holds a `DECISION_MADE` REJECT or an `INTENT_REJECTED_AT_GATE`, from any of its agents, in the window. At the limit the new proposal is refused with `RATE_LIMITED` (`NOT_PERMITTED`, 403, the class T11's REJECT has), and nothing is appended.
+3. **The denial throttle (case 32).** It counts the principal's received proposals for the same target (the reference as sent) whose correlation holds a `DECISION_MADE` REJECT or an `INTENT_REJECTED_AT_GATE`, from any of its agents, in the window, together with its received proposals on the target that hold neither a decision nor a gate refusal yet (each counts as the refusal it may become, so the limit is hard, A1675). The count runs under `pg_advisory_xact_lock` keyed by the tenant, the principal (the Record actor) and the target, held through the append to the commit. At the limit the new proposal is refused with `RATE_LIMITED` (`NOT_PERMITTED`, 403, the class T11's REJECT has), and nothing is appended.
 
 The values are `Limits` (`limits.go`): `AgentRequests` with `AgentWindow`, and `TargetDenials` with `DenialWindow`. They are the Founders' and are **not set yet** (A1490 D16; none is in A1518). Each is required and positive, and none has a default: without them every receipt is refused (fail closed). A status read does not need them.
 
@@ -55,7 +65,7 @@ A1510 item 2 (narrowing A1497 item 1): a refusal of an agent route after the age
 
 Which kind each refusal writes (`security.go`, `verify.go`), from record-event.v6's `SecurityKind`:
 
-| Refusal (the reply does not change) | Kind |
+| Refusal | Kind |
 |---|---|
 | Signature header absent, repeated or malformed; the signature does not verify or is stale; the key is another agent's or not the token's key; any request the agent's key did not sign, whatever else is wrong with it (the signature is checked before the delegation, A1683) | `SIGNATURE_INVALID` |
 | The tenant's list is INVALID, is not the tenant's, or does not hold the key | `CREDENTIAL_REVOKED` |
@@ -63,20 +73,18 @@ Which kind each refusal writes (`security.go`, `verify.go`), from record-event.v
 | A JSON document of the body names an identity (the edge body guard's member names, `session.NamesIdentity`, read for each document in order, so trailing data does not hide one): the body-identity refusal; also a status read whose body names one | `PRINCIPAL_OVERRIDE_ATTEMPT` |
 | The request id was used for another body (`IDEMPOTENCY_CONFLICT`) | `REQUEST_ID_REUSED` |
 | A recorded signature arrived on another request (A1518) | `PROPOSAL_REPLAYED` |
-| Mode 2 off; any other body fault (a status read's body included); the body over the route's limit; a proposal not found on a status read; a key in flight; the agent's rate; the denial throttle; missing limits; a Record failure | none: no kind covers it (open readings in `status/BEN-39.md`, P7b) |
+| A status handle that is not this agent's, principal's and delegation's, unknown, malformed or expired with its delegation (case 31, P6) | `CROSS_SCOPE_ATTEMPT` |
+| Mode 2 off; any other body fault (a status read's body included; it is the gate's `SHAPE` refusal); the body over the route's limit; a key in flight; the agent's rate; the denial throttle; missing limits; a Record failure | none: no kind covers it (open readings in `status/BEN-39.md`, P7b) |
 
-The event: actor the represented principal, object the agent (`agt_`), the request's correlation, the kind, and an empty payload (record-event.v6 defines no `SECURITY_EVENT` payload; no token, signature, key, body or reasoning, AGENT-13). The three Mode 2 kinds are written at major 6; every other kind at the contract table's version, with the actor as that version stores it (as Execution does for CREDENTIAL_REVOKED, P4).
+The event: actor the represented principal, object the agent (`agt_`), the request's correlation, the kind, and a payload of the agent's id, the internal code and the signature's hash (A1518: the replay key; P6's payload, the BO2 merge decision under AGENTS §3b; no token, signature, key, body or reasoning, AGENT-13). The three Mode 2 kinds are written at major 6; every other kind at the contract table's version, with the actor as that version stores it (as Execution does for CREDENTIAL_REVOKED, P4).
 
-The limit is `Limits.SecurityEvents` in `Limits.SecurityWindow`: required, positive, no default, and not set yet (a Founder value). Without it every receipt is refused, as for the other limits. The limit is counted for two classes of the agent's events apart, so a stolen token cannot exhaust the agent's budget (A1683): the **unsigned** class (`SIGNATURE_INVALID`, `CREDENTIAL_REVOKED`), which anyone holding the session token can cause, and the **signed** class (`DELEGATION_INVALID`, `PRINCIPAL_OVERRIDE_ATTEMPT`, `REQUEST_ID_REUSED`, `PROPOSAL_REPLAYED`), which needs a request the agent's key signed. Each class has the configured limit. `RecordJournal.Refused` holds the per-agent lock of the event's class to the commit, counts the agent's `SECURITY_EVENT`s of that class (object the agent, `body.kind` in the class) in the window from the Record, and appends only below the limit. Over the limit, nothing is appended and a log line (correlation and kind only) says so.
+The limit is `Limits.SecurityEvents` in `Limits.SecurityWindow`: required, positive, no default, and not set yet (a Founder value). Without it every receipt is refused, as for the other limits. The limit is counted for two classes of the agent's events apart, so a stolen token cannot exhaust the agent's budget (A1683): the **unsigned** class (`SIGNATURE_INVALID`, `CREDENTIAL_REVOKED`), which anyone holding the session token can cause, and the **signed** class (`DELEGATION_INVALID`, `PRINCIPAL_OVERRIDE_ATTEMPT`, `REQUEST_ID_REUSED`, `PROPOSAL_REPLAYED`, `CROSS_SCOPE_ATTEMPT`), which needs a request the agent's key signed. Each class has the configured limit. `RecordJournal.Security` holds the per-agent lock of the event's class to the commit, counts the agent's `SECURITY_EVENT`s of that class (object the agent, `body.kind` in the class) in the window from the Record, and appends only below the limit. Over the limit, nothing is appended and a log line (correlation and kind only) says so.
 
-The event never changes the reply. A suppressed event, or one the Record could not take, leaves the refusal exactly as it was: never an acceptance, never another class. There is no metric yet (the package has no metric facility).
+A suppressed event leaves the refusal as it was. An event the Record could not take, or missing limits, make the answer `UNDETERMINED` (`RECORD_INTEGRITY_FAILURE`): never a refusal the Record does not hold (A1679, EC-E16; the BO2 merge decision). Neither is ever an acceptance. There is no metric yet (the package has no metric facility).
 
 ## Not here (BEN-39 P6b, stacked next)
 
-- The `Runner` implementation: the orchestrator entry that runs an admitted proposal intent from the Record's `PROPOSAL_RECEIVED`, and the state read.
-- The composition in `cmd/core` (settings, logins, the listener).
-
-Until both land, the routes are not mounted, and Mode 2 stays off as A1499 requires.
+- The `Runner` implementation and the composition of the admission in `cmd/core`. Until they are composed, Mode 2 stays refused even with its settings.
 
 ## Settings (no default in code, AGENT-16)
 

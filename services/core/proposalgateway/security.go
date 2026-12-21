@@ -1,63 +1,54 @@
 package proposalgateway
 
-// BEN-39 P7b: the SECURITY_EVENT of a refused proposal (A1510 items 2 and 5; A1497 item 1 as A1510 narrows it; A1518; record-event.v6 SecurityKind; REQ-SEC-001,
-// REQ-SEC-003, REQ-AUD-001; INV-12, INV-21, AGENT-13, AGENT-16). A refusal of POST /v1/proposals after the agent session is valid (the middleware verified the
-// agent token) appends one SECURITY_EVENT, of the kind record-event.v6 gives that refusal; a refusal no kind covers appends none. Nothing is appended for a
-// request refused before the session: the middleware's refusals stay out of the Record. The events are limited per agent: they are counted from the Record (the
-// only store, INV-30) under a per-agent lock, in the same transaction as the append, against a configured limit with no default (Limits.SecurityEvents). The
-// event never changes the reply: a suppressed event, or one the Record could not take, leaves the refusal as it is, never an acceptance.
+// BEN-39 P6 and P7b (A1679 on noema#1588, SR B1, B3; A1518; A1510 items 2 and 5; A1497 item 1 as A1510 narrows it; A1683; A1490 D3 and its fifth amendment;
+// record-event.v6 SecurityKind; EC-E16, INV-12, INV-21, INV-30, AGENT-13, AGENT-16; REQ-SEC-001, REQ-SEC-003, REQ-AUD-001): the Record side of a refusal after a
+// valid agent session, of a refused signature's replay, of a received proposal's admission and of the per-key hold. The Record is the only store: there is no
+// table of refusals or of proposals; every read is the tenant's own chain through its record_read login.
 //
-// The event names the represented principal as its actor (D2: limits and attribution stay on the principal), the agent as its object, the request's
-// correlation, and its kind. Its payload is empty: record-event.v6 defines no SECURITY_EVENT payload, and the event carries no token, signature, key, body or
-// stated reasoning (AGENT-13).
+// A refusal after the session appends one SECURITY_EVENT of the kind record-event.v6 gives it, before the refusal is answered; nothing is appended for a request
+// refused before the session (the middleware's refusals stay out of the Record). The events are limited per agent and per class (A1510 item 2, A1683): counted
+// from the Record under a per-agent, per-class lock, in the same transaction as the append, against a configured limit with no default (Limits.SecurityEvents).
+// The event names the represented principal as its actor (D2), the agent as its object, the request's correlation and its kind. Its payload holds the agent's
+// id, the internal code and the hash of the signature bytes (A1518: the replay key and its answer; A1518 + AGENTS §3b, BO2 merge decision; replaces P7b-3's {}),
+// never a token, a key, a body or stated reasoning (AGENT-13).
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
-
-const eventSecurity = "SECURITY_EVENT"
 
 // The SecurityKinds of record-event.v6 the proposal path writes, and the refusal each records. A refusal that none of them covers writes no SECURITY_EVENT.
 const (
 	kindSignatureInvalid  = "SIGNATURE_INVALID"          // the proposal signature is absent, malformed, stale or does not verify, or is under a key that is not the session's
 	kindCredentialRevoked = "CREDENTIAL_REVOKED"         // the signing key is absent from the tenant's VALID list, or the list is INVALID (record-event.v6)
-	kindDelegationInvalid = "DELEGATION_INVALID"         // the token's delegation is absent, expired, bound to another key, of another principal or not covering the capability
+	kindDelegationInvalid = "DELEGATION_INVALID"         // the delegation is absent, expired, bound to another key, of another principal or not covering the capability
 	kindPrincipalOverride = "PRINCIPAL_OVERRIDE_ATTEMPT" // the body names an identity (A1497 item 1: the body-identity refusal)
 	kindRequestIDReused   = "REQUEST_ID_REUSED"          // the request_id was used for another body (layer 1, IDEMPOTENCY_CONFLICT)
 	kindProposalReplayed  = "PROPOSAL_REPLAYED"          // a recorded signature arrived again on another request (A1518)
+	kindCrossScope        = "CROSS_SCOPE_ATTEMPT"        // a status handle that is not this agent's, principal's and delegation's, or whose delegation is gone (case 31)
 )
 
-// SecurityEvent is one refusal after a valid agent session, as its SECURITY_EVENT records it. PrincipalKind is the session's principal kind in the core's
-// vocabulary; At is the gateway's time of the refusal (the clock interface, INV-21), which the per-agent window counts back from.
-type SecurityEvent struct {
-	TenantID      string
-	CorrelationID string
-	PrincipalKind string
-	PrincipalID   string
-	AgentID       string
-	Kind          string
-	At            time.Time
-}
+const (
+	eventSecurity = "SECURITY_EVENT"
+	eventAdmitted = "INTENT_ADMITTED"
+	eventRejected = "INTENT_REJECTED_AT_GATE"
+	holdPrefix    = "hold|" // the hold's lock is not Receive's transaction lock on the same key: the two never block each other
+)
 
-// SecurityEvents records the SECURITY_EVENT of a refusal (RecordJournal). ErrSecurityEventsLimited says the agent's events reached their limit and none was
-// appended.
-type SecurityEvents interface {
-	Refused(ctx context.Context, e SecurityEvent) error
-}
-
-// ErrSecurityEventsLimited is the per-agent limit: the event was not appended. The refusal it was for stands unchanged. errNotASecurityEvent is an event the
-// contract cannot hold (a kind it does not list, or no principal or agent); nothing is appended for it.
+// ErrSecurityEventsLimited is the per-agent limit: the event was not appended. errNotASecurityEvent is an event the contract cannot hold (a kind it does not
+// list, or no principal, agent or code); nothing is appended for it.
 var (
 	ErrSecurityEventsLimited = errors.New("proposalgateway: the agent's SECURITY_EVENTs reached the configured limit in the window; this one was not appended")
 	errNotASecurityEvent     = errors.New("proposalgateway: not a SECURITY_EVENT the contract holds")
@@ -66,15 +57,14 @@ var (
 // The two classes of an agent's SECURITY_EVENTs, each counted against the configured limit apart, under its own lock (A1683: a stolen token cannot exhaust an
 // agent's event budget). The unsigned class is a refusal before the agent's signing key is shown to have signed the request: anyone holding the session
 // token can cause one. The signed class is a refusal of a request the agent's key signed (verify checks the signature before the delegation, the body, the
-// scope and the receipt), which a stolen token alone cannot cause. So an attacker with the token fills the unsigned class only, and the agent's own refusals
-// keep their room.
+// scope and the receipt), which a stolen token alone cannot cause.
 var (
 	unsignedKinds = []string{kindSignatureInvalid, kindCredentialRevoked}
-	signedKinds   = []string{kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed}
+	signedKinds   = []string{kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed, kindCrossScope}
 )
 
 // securityClass is the lock key and the kinds counted with kind: the unsigned class, or the signed class for any other kind (the safer reading for a kind
-// neither lists: Refused takes only the kinds securityEvent builds).
+// neither lists: Security takes only the kinds securityEvent builds).
 func securityClass(tenantID, agentID, kind string) (string, []string) {
 	if slices.Contains(unsignedKinds, kind) {
 		return "agent-security-unsigned|" + tenantID + "|" + agentID, unsignedKinds
@@ -82,27 +72,18 @@ func securityClass(tenantID, agentID, kind string) (string, []string) {
 	return "agent-security|" + tenantID + "|" + agentID, signedKinds
 }
 
-// kindOfReceipt is the SecurityKind of a Journal refusal, or "" for one no kind covers: a key in flight, the agent's rate, the denial throttle, missing limits and
-// a Record failure ([OPEN] P7b-1, P7b-3).
-func kindOfReceipt(err error) string {
-	switch {
-	case errors.Is(err, ErrConflict):
-		return kindRequestIDReused
-	case errors.Is(err, ErrReplayed):
-		return kindProposalReplayed
-	}
-	return ""
-}
+// sigHash is the hash of a signature's bytes as received: the replay key (A1518).
+func sigHash(sig []byte) string { return crypto.Hash(sig) }
 
-// securityEvent is the Record event of e. The three kinds only record-event.v6 lists are written at major 6, whose actor spells the end user's kind as the core
-// does; every other kind at the version the contract table gives SECURITY_EVENT, with the actor as that version stores it (A1072, chain.StoredKind), as
-// Execution writes CREDENTIAL_REVOKED (BEN-39 P4). A kind the contract does not list is refused: none is invented.
+// securityEvent is the SECURITY_EVENT of one refusal. The three kinds only record-event.v6 lists are written at major 6, whose actor spells the end user's kind
+// as the core does; every other kind at the version the contract table gives SECURITY_EVENT, with the actor as that version stores it (A1072, chain.StoredKind),
+// as Execution writes CREDENTIAL_REVOKED. A kind the contract does not list is refused: none is invented.
 func securityEvent(e SecurityEvent) (chain.Event, error) {
 	if !slices.Contains(chain.SecurityKindsV6(), e.Kind) {
 		return chain.Event{}, fmt.Errorf("%w: %q is not a SecurityKind of record-event.v6", errNotASecurityEvent, e.Kind)
 	}
-	if e.PrincipalKind == "" || e.PrincipalID == "" || e.AgentID == "" {
-		return chain.Event{}, fmt.Errorf("%w: it needs the session's principal and agent", errNotASecurityEvent)
+	if e.PrincipalKind == "" || e.PrincipalID == "" || e.AgentID == "" || e.Code == "" {
+		return chain.Event{}, fmt.Errorf("%w: it needs the session's principal, its agent and the refusal's code", errNotASecurityEvent)
 	}
 	version, listed := contracts.EventMinor(eventSecurity)
 	if !listed {
@@ -112,13 +93,18 @@ func securityEvent(e SecurityEvent) (chain.Event, error) {
 	if !slices.Contains(chain.SecurityKinds(), e.Kind) {
 		version, kind = chain.SchemaVersionV6, e.PrincipalKind
 	}
+	payload := map[string]any{"agent_id": e.AgentID, "reason_code": e.Code}
+	if e.SignatureSHA256 != "" {
+		payload["signature_sha256"] = e.SignatureSHA256
+	}
 	return chain.Event{TenantID: e.TenantID, CorrelationID: e.CorrelationID, WrittenBy: emitter, Actor: kind + ":" + e.PrincipalID, EventType: eventSecurity,
-		Kind: e.Kind, ObjectRef: e.AgentID, SchemaVersion: version, Payload: map[string]any{}}, nil
+		Kind: e.Kind, ObjectRef: e.AgentID, SchemaVersion: version, Payload: payload}, nil
 }
 
-// Refused appends the SECURITY_EVENT of one refusal, in one transaction: it holds the agent's lock to the commit, counts the agent's SECURITY_EVENTs in the
-// window and appends only below the limit (ErrSecurityEventsLimited otherwise). Without valid Limits, a time or a kind the contract lists, nothing is appended.
-func (j *RecordJournal) Refused(ctx context.Context, e SecurityEvent) error {
+// Security appends the SECURITY_EVENT of one refusal, before the refusal is answered, in one transaction: it holds the lock of the agent's class to the commit,
+// counts the agent's SECURITY_EVENTs of that class in the window and appends only below the limit (ErrSecurityEventsLimited otherwise). Without valid Limits, a
+// time or an event the contract holds, nothing is appended.
+func (j *RecordJournal) Security(ctx context.Context, e SecurityEvent) error {
 	if j == nil {
 		return ErrLimitsNotSet
 	}
@@ -179,18 +165,122 @@ func (j *RecordJournal) underSecurityLimit(ctx context.Context, tx pgx.Tx, rp *p
 	return nil
 }
 
-// audit records the SECURITY_EVENT of a refusal of kind ("" records nothing) for the session's agent. It never changes the refusal: a suppressed event and one the
-// Record could not take are logged with the correlation and the kind only (AGENT-13), and the caller answers the refusal it already had.
-func (g *Gateway) audit(ctx context.Context, tenantID, principalKind, principalID, agentID, correlationID, kind string) {
-	if kind == "" {
-		return
+// RefusedSignature answers the code the edge recorded for the first refusal of this signature in the tenant's chain, if there is one (A1518).
+func (j *RecordJournal) RefusedSignature(ctx context.Context, tenantID, signatureSHA256 string) (string, bool, error) {
+	_, rp, err := j.usable(tenantID)
+	if err != nil {
+		return "", false, err
 	}
-	err := g.c.Audit.Refused(ctx, SecurityEvent{TenantID: tenantID, CorrelationID: correlationID, PrincipalKind: principalKind, PrincipalID: principalID,
-		AgentID: agentID, Kind: kind, At: g.c.Now().UTC()})
-	switch {
-	case errors.Is(err, ErrSecurityEventsLimited):
-		slog.Info("agent security event suppressed by the per-agent limit", "correlation_id", correlationID, "kind", kind)
-	case err != nil:
-		slog.Warn("agent security event not recorded", "correlation_id", correlationID, "kind", kind)
+	ctx, cancel := context.WithTimeout(ctx, j.Timeout)
+	defer cancel()
+	var payload string
+	err = rp.QueryRow(ctx, `SELECT payload::text FROM record_read_chain_t()
+		WHERE event_type = $1 AND written_by = $2 AND (payload::jsonb)->>'signature_sha256' = $3 ORDER BY seq LIMIT 1`, eventSecurity, emitter, signatureSHA256).Scan(&payload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
 	}
+	if err != nil {
+		return "", false, fmt.Errorf("proposalgateway: read the Record: %w", err)
+	}
+	var p struct {
+		Code string `json:"reason_code"`
+	}
+	if err := json.Unmarshal([]byte(payload), &p); err != nil || p.Code == "" {
+		return "", false, errors.New("proposalgateway: a recorded refusal cannot be read")
+	}
+	return p.Code, true, nil
+}
+
+// Progress reads a received proposal's admission from its correlation: the first INTENT_ADMITTED (its intent at its version) or the gate's recorded reason codes.
+func (j *RecordJournal) Progress(ctx context.Context, tenantID, correlationID string) (Progress, error) {
+	_, rp, err := j.usable(tenantID)
+	if err != nil {
+		return Progress{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, j.Timeout)
+	defer cancel()
+	rows, err := rp.Query(ctx, `SELECT event_type, payload::text FROM record_read_chain_t()
+		WHERE correlation_id = $1 AND event_type IN ($2, $3) ORDER BY seq`, correlationID, eventAdmitted, eventRejected)
+	if err != nil {
+		return Progress{}, fmt.Errorf("proposalgateway: read the Record: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var eventType, payload string
+		if err := rows.Scan(&eventType, &payload); err != nil {
+			return Progress{}, fmt.Errorf("proposalgateway: read the Record: %w", err)
+		}
+		return progressOf(eventType, payload)
+	}
+	return Progress{}, rows.Err()
+}
+
+// progressOf reads the first admission event of a proposal.
+func progressOf(eventType, payload string) (Progress, error) {
+	var p struct {
+		IntentID string   `json:"intent_id"`
+		Version  int      `json:"version"`
+		Codes    []string `json:"reason_codes"`
+	}
+	if err := json.Unmarshal([]byte(payload), &p); err != nil {
+		return Progress{}, errors.New("proposalgateway: an admission event cannot be read")
+	}
+	if eventType == eventRejected {
+		if len(p.Codes) == 0 {
+			return Progress{}, errors.New("proposalgateway: a gate refusal without codes")
+		}
+		return Progress{Rejected: p.Codes}, nil
+	}
+	if p.IntentID == "" || p.Version < 1 {
+		return Progress{}, errors.New("proposalgateway: an admission without its intent")
+	}
+	return Progress{IntentRef: fmt.Sprintf("%s@%d", p.IntentID, p.Version)}, nil
+}
+
+// Hold takes a session-scoped advisory lock on the key, on one connection of the tenant's core-edge login kept for the request, without waiting: another
+// request holding it is ErrInFlight. Release unlocks it; if the unlock cannot be confirmed the connection is closed, which ends its session and its lock.
+func (j *RecordJournal) Hold(ctx context.Context, tenantID, key string) (func(), error) {
+	ap, _, err := j.usable(tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return holdOn(ctx, ap, holdPrefix+key, j.Timeout)
+}
+
+func holdOn(ctx context.Context, ap *pgxpool.Pool, key string, timeout time.Duration) (func(), error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	conn, err := ap.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("proposalgateway: hold: %w", err)
+	}
+	var locked bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, key).Scan(&locked); err != nil {
+		closeConn(conn, timeout)
+		return nil, fmt.Errorf("proposalgateway: hold: %w", err)
+	}
+	if !locked {
+		conn.Release()
+		return nil, ErrInFlight
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			uctx, stop := context.WithTimeout(context.Background(), timeout)
+			defer stop()
+			var unlocked bool
+			if err := conn.QueryRow(uctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, key).Scan(&unlocked); err != nil || !unlocked {
+				closeConn(conn, timeout)
+				return
+			}
+			conn.Release()
+		})
+	}, nil
+}
+
+// closeConn takes the connection out of the pool and closes it: its session ends, and every advisory lock it held with it.
+func closeConn(conn *pgxpool.Conn, timeout time.Duration) {
+	ctx, stop := context.WithTimeout(context.Background(), timeout)
+	defer stop()
+	_ = conn.Hijack().Close(ctx)
 }

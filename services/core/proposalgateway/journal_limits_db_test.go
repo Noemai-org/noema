@@ -9,7 +9,9 @@ package proposalgateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -118,9 +120,11 @@ func TestRefusedProposalsForOneTargetThrottleThePrincipalOnItAcrossAgents(t *tes
 		t.Fatal(err)
 	}
 	w.decide("ten_aa", allowed, "DECISION_MADE", "ALLOW") // an ALLOW is not a denial
-	if err := receive(onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", "4b1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_UNDER1", h1, sig("3")), target, w.clk.Now())); err != nil {
+	under := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", "4b1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_UNDER1", h1, sig("3")), target, w.clk.Now())
+	if err := receive(under); err != nil {
 		t.Fatalf("one denial of two: %v", err)
 	}
+	w.decide("ten_aa", under, "DECISION_MADE", "ALLOW") // decided, so it is not counted as a refusal it may become (A1675)
 	r2 := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH02", "5b1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_DENY02", h1, sig("4")), target, w.clk.Now())
 	if err := receive(r2); err != nil {
 		t.Fatal(err)
@@ -184,5 +188,102 @@ func TestTheAgentsRateIsCountedUnderTheAgentsLock(t *testing.T) {
 	defer cancelOther()
 	if err := w.j.underAgentRate(other, begin(), w.j.Read["ten_aa"], received("ten_aa", "usr_SYNTH01", "agt_SYNTH02", rq1, "prp_AGENT2", h1, s2)); err != nil {
 		t.Fatalf("another agent waited on the first agent's lock: %v", err)
+	}
+}
+
+// A1675 (case 32 under a burst): the denial throttle is hard. k agents of one principal send a new proposal for one target at once, with one refusal already recorded
+// on it and a limit of two. Exactly one is received: an undecided proposal counts as a possible refusal, under the lock of the tenant, the principal and the target, so
+// the principal's refusals on the target can never pass the limit, however its agents race. The others are throttled and append nothing.
+func TestKParallelAgentsOfOnePrincipalCannotPassTheDenialThrottle(t *testing.T) {
+	const limit = 2
+	const k = limit + 3
+	w := withLimits(newDBWorld(t), Limits{AgentRequests: 1000, AgentWindow: time.Hour, TargetDenials: limit, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour})
+	ctx := context.Background()
+	const target = "work.item:IT-9"
+	sig := func(i int) string { return "sha256:" + repeat(string("bcdef789"[i])) } // hex, as a real signature hash
+	first := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH09", "0c1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_DENYK0", h1, sig(6)), target, w.clk.Now())
+	if _, err := w.j.Receive(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	w.decide("ten_aa", first, "DECISION_MADE", "REJECT")
+	rs := make([]Received, k)
+	for i := range rs {
+		rs[i] = onTarget(received("ten_aa", "usr_SYNTH01", fmt.Sprintf("agt_SYNTHK%d", i), fmt.Sprintf("%db1c2d3e-4f50-4617-8899-aabbccddeef0", i), fmt.Sprintf("prp_RACEK%d", i), h1, sig(i)), target, w.clk.Now())
+	}
+	errs := make([]error, k)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < k; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			_, errs[i] = w.j.Receive(ctx, rs[i])
+		}()
+	}
+	close(start)
+	wg.Wait()
+	var admitted []Received
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			admitted = append(admitted, rs[i])
+		case !errors.Is(err, ErrThrottled):
+			t.Fatalf("agent %d: %v; want a receipt or ErrThrottled", i, err)
+		}
+	}
+	if len(admitted) != limit-1 {
+		t.Fatalf("%d of %d racing agents were received on a target with one refusal of a limit of %d; want %d", len(admitted), k, limit, limit-1)
+	}
+	if n := w.events("ten_aa", "PROPOSAL_RECEIVED"); n != limit {
+		t.Fatalf("%d proposals received; a throttled proposal was appended", n)
+	}
+	for _, r := range admitted {
+		w.decide("ten_aa", r, "DECISION_MADE", "REJECT")
+	}
+	next := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH09", "0d1c2d3e-4f50-4617-8899-aabbccddeeff", "prp_AFTERK", h1, sig(7)), target, w.clk.Now())
+	if _, err := w.j.Receive(ctx, next); !errors.Is(err, ErrThrottled) {
+		t.Fatalf("after the limit's refusals: %v; want ErrThrottled", err)
+	}
+}
+
+// A1675: the denial throttle is counted under the lock of the tenant, the principal and the target. While another receipt holds it, the count waits and, past the
+// deadline, refuses; a holder of another target's or another principal's lock does not hold it up. Nothing is appended, so this runs without pgsodium too.
+func TestTheDenialThrottleIsCountedUnderTheLockOfThePrincipalAndTheTarget(t *testing.T) {
+	w := newDBWorld(t)
+	ctx := context.Background()
+	begin := func() pgx.Tx {
+		tx, err := w.j.Append["ten_aa"].Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = tx.Rollback(ctx) }) // before the database is dropped
+		return tx
+	}
+	holder := begin() // one transaction holds every lock of the test, so the pool is never exhausted
+	hold := func(r Received) {
+		if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, throttleLockName(r)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := onTarget(received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_FIRST1", h1, s1), "work.item:IT-7", dbT0)
+	hold(onTarget(r, "work.item:IT-8", dbT0))
+	other := r
+	other.Actor, other.PrincipalID = "end_user:usr_SYNTH02", "usr_SYNTH02"
+	hold(other)
+	free, cancelFree := context.WithTimeout(ctx, 5*time.Second)
+	defer cancelFree()
+	counter := begin()
+	if err := w.j.underDenialThrottle(free, counter, w.j.Read["ten_aa"], r); err != nil {
+		t.Fatalf("a holder of another target's or another principal's lock held the count up: %v", err)
+	}
+	_ = counter.Rollback(ctx) // gives its lock back
+	hold(r)
+	another := r
+	another.Payload.AgentId = "agt_SYNTH02" // another agent of the same principal waits too
+	short, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	if err := w.j.underDenialThrottle(short, begin(), w.j.Read["ten_aa"], another); err == nil {
+		t.Fatal("the denial throttle was counted beside a holder of the principal's lock on the target")
 	}
 }

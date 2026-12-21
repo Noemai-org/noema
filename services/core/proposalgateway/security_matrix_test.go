@@ -61,8 +61,15 @@ func (w *world) leaksNothing(t *testing.T, in Inbound, e SecurityEvent) {
 			t.Fatalf("the Record event carries request data %q: %s", s, raw)
 		}
 	}
-	if p, ok := ev.Payload.(map[string]any); !ok || len(p) != 0 {
-		t.Fatalf("the payload %#v; want the empty object", ev.Payload)
+	// A1518 + AGENTS §3b, BO2 merge decision; replaces P7b-3's {}: the payload is exactly the agent's id, the internal code and the signature's hash (absent
+	// when the signature header could not be read).
+	want := map[string]any{"agent_id": "agt_SYNTH01", "reason_code": e.Code}
+	if e.SignatureSHA256 != "" {
+		want["signature_sha256"] = e.SignatureSHA256
+	}
+	if p, ok := ev.Payload.(map[string]any); !ok || len(p) != len(want) || p["agent_id"] != want["agent_id"] || p["reason_code"] != want["reason_code"] ||
+		p["signature_sha256"] != want["signature_sha256"] {
+		t.Fatalf("the payload %#v; want exactly %#v", ev.Payload, want)
 	}
 }
 
@@ -70,6 +77,7 @@ type matrixRow struct {
 	route string // RoutePropose or RouteStatus
 	mk    func(w *world) Inbound
 	kind  string // "" records nothing
+	code  string // the internal code the event records (P6's payload; A1518 + AGENTS §3b, BO2 merge decision)
 }
 
 func signedStatus(w *world, body []byte) Inbound {
@@ -82,73 +90,74 @@ func withIdentity(field, value string) []byte {
 
 // The rows after a valid agent session. Every credential fault reads the same to the agent (SESSION_INVALID), whatever its kind.
 var a1510Rows = map[string]matrixRow{
-	"POST: no signature header": {RoutePropose, func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.Header); return in }, "SIGNATURE_INVALID"},
+	"POST: no signature header": {RoutePropose, func(w *world) Inbound { in := w.good(); in.Header.Del(proposalsig.Header); return in }, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"POST: a signature that does not verify": {RoutePropose, func(w *world) Inbound {
 		in := w.good()
 		in.Body = []byte(strings.Replace(tBody, "IT-7", "IT-8", 1))
 		return in
-	}, "SIGNATURE_INVALID"},
-	"POST: the key of another agent": {RoutePropose, func(w *world) Inbound { return w.signed(w.other, "agk_SYNTH02", http.MethodPost, tPath, []byte(tBody)) }, "SIGNATURE_INVALID"},
+	}, "SIGNATURE_INVALID", "SESSION_INVALID"},
+	"POST: the key of another agent": {RoutePropose, func(w *world) Inbound { return w.signed(w.other, "agk_SYNTH02", http.MethodPost, tPath, []byte(tBody)) }, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"POST: a key absent from the list": {RoutePropose, func(w *world) Inbound {
 		w.list(func(keys, dlgs []map[string]any) { keys[0]["kid"] = "agk_SYNTH09"; dlgs[0]["kid"] = "agk_SYNTH09" })
 		return w.good()
-	}, "CREDENTIAL_REVOKED"},
-	"POST: an INVALID list": {RoutePropose, func(w *world) Inbound { w.write("not a list"); return w.good() }, "CREDENTIAL_REVOKED"},
+	}, "CREDENTIAL_REVOKED", "SESSION_INVALID"},
+	"POST: an INVALID list": {RoutePropose, func(w *world) Inbound { w.write("not a list"); return w.good() }, "CREDENTIAL_REVOKED", "SESSION_INVALID"},
 	"POST: a revoked delegation, signed": {RoutePropose, func(w *world) Inbound {
 		w.list(func(_, dlgs []map[string]any) { dlgs[0]["delegation_id"] = "dlg_SYNTH09" })
 		return w.good()
-	}, "DELEGATION_INVALID"},
+	}, "DELEGATION_INVALID", "SESSION_INVALID"},
 	// A1683: a request the agent's key did not sign is SIGNATURE_INVALID whatever else is wrong with it, so a stolen token alone never records a kind of the
 	// signed class (DELEGATION_INVALID and after) against the agent.
 	"POST: a revoked delegation, not signed by the agent's key": {RoutePropose, func(w *world) Inbound {
 		w.list(func(_, dlgs []map[string]any) { dlgs[0]["delegation_id"] = "dlg_SYNTH09" })
 		return w.signed(w.other, "agk_SYNTH01", http.MethodPost, tPath, []byte(tBody))
-	}, "SIGNATURE_INVALID"},
+	}, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"POST: an expired delegation, no signature header": {RoutePropose, func(w *world) Inbound {
 		w.list(func(_, dlgs []map[string]any) { dlgs[0]["expires_at"] = "2026-06-01T12:00:00Z" })
 		in := w.good()
 		in.Header.Del(proposalsig.Header)
 		return in
-	}, "SIGNATURE_INVALID"},
+	}, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"GET: a delegation of another principal, not signed by the agent's key": {RouteStatus, func(w *world) Inbound {
 		w.list(func(_, dlgs []map[string]any) { dlgs[0]["principal_id"] = "usr_SYNTH09" })
 		return w.signed(w.other, "agk_SYNTH01", http.MethodGet, tPath+"/prp_MINE01", nil)
-	}, "SIGNATURE_INVALID"},
+	}, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"POST: a capability outside the delegation": {RoutePropose, func(w *world) Inbound {
 		return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(strings.Replace(tBody, "work.cap.move_item", "work.cap.close_item", 1)))
-	}, "DELEGATION_INVALID"},
+	}, "DELEGATION_INVALID", "OUT_OF_SCOPE"},
 	"POST: a body naming an identity": {RoutePropose, func(w *world) Inbound {
 		return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, withIdentity("principal_id", "usr_SYNTH09"))
-	}, "PRINCIPAL_OVERRIDE_ATTEMPT"},
+	}, "PRINCIPAL_OVERRIDE_ATTEMPT", "SCHEMA_INVALID"},
 	"POST: data after a body naming an identity": {RoutePropose, func(w *world) Inbound {
 		return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, append(withIdentity("tenant_id", "ten_SYNTH02"), []byte(`{}`)...))
-	}, "PRINCIPAL_OVERRIDE_ATTEMPT"},
-	"POST: a request id used for another body":      {RoutePropose, func(w *world) Inbound { w.j.err = ErrConflict; return w.good() }, "REQUEST_ID_REUSED"},
-	"POST: a recorded signature on another request": {RoutePropose, func(w *world) Inbound { w.j.err = ErrReplayed; return w.good() }, "PROPOSAL_REPLAYED"},
-	"POST: another body fault":                      {RoutePropose, func(w *world) Inbound { return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(`{}`)) }, ""},
-	"POST: in flight":                               {RoutePropose, func(w *world) Inbound { w.j.err = ErrInFlight; return w.good() }, ""},
-	"POST: over the agent's rate":                   {RoutePropose, func(w *world) Inbound { w.j.err = ErrRateLimited; return w.good() }, ""},
-	"POST: the denial throttle":                     {RoutePropose, func(w *world) Inbound { w.j.err = ErrThrottled; return w.good() }, ""},
-	"POST: no limits":                               {RoutePropose, func(w *world) Inbound { w.j.err = ErrLimitsNotSet; return w.good() }, ""},
+	}, "PRINCIPAL_OVERRIDE_ATTEMPT", "SCHEMA_INVALID"},
+	"POST: a request id used for another body":      {RoutePropose, func(w *world) Inbound { w.j.err = ErrConflict; return w.good() }, "REQUEST_ID_REUSED", "IDEMPOTENCY_CONFLICT"},
+	"POST: a recorded signature on another request": {RoutePropose, func(w *world) Inbound { w.j.err = ErrReplayed; return w.good() }, "PROPOSAL_REPLAYED", "REQUEST_ID_REUSED"},
+	"POST: another body fault":                      {RoutePropose, func(w *world) Inbound { return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(`{}`)) }, "", ""},
+	"POST: in flight":                               {RoutePropose, func(w *world) Inbound { w.j.err = ErrInFlight; return w.good() }, "", ""},
+	"POST: over the agent's rate":                   {RoutePropose, func(w *world) Inbound { w.j.err = ErrRateLimited; return w.good() }, "", ""},
+	"POST: the denial throttle":                     {RoutePropose, func(w *world) Inbound { w.j.err = ErrThrottled; return w.good() }, "", ""},
+	"POST: no limits":                               {RoutePropose, func(w *world) Inbound { w.j.err = ErrLimitsNotSet; return w.good() }, "", ""},
 	"POST: a Record failure": {RoutePropose, func(w *world) Inbound {
 		w.j.err = errors.New("SYNTHETIC: the Record is unavailable")
 		return w.good()
-	}, ""},
-	"GET: no signature header": {RouteStatus, func(w *world) Inbound { in := signedStatus(w, nil); in.Header.Del(proposalsig.Header); return in }, "SIGNATURE_INVALID"},
+	}, "", ""},
+	"GET: no signature header": {RouteStatus, func(w *world) Inbound { in := signedStatus(w, nil); in.Header.Del(proposalsig.Header); return in }, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"GET: the key of another agent": {RouteStatus, func(w *world) Inbound {
 		return w.signed(w.other, "agk_SYNTH02", http.MethodGet, tPath+"/prp_MINE01", nil)
-	}, "SIGNATURE_INVALID"},
+	}, "SIGNATURE_INVALID", "SESSION_INVALID"},
 	"GET: a key absent from the list": {RouteStatus, func(w *world) Inbound {
 		w.list(func(keys, dlgs []map[string]any) { keys[0]["kid"] = "agk_SYNTH09"; dlgs[0]["kid"] = "agk_SYNTH09" })
 		return signedStatus(w, nil)
-	}, "CREDENTIAL_REVOKED"},
+	}, "CREDENTIAL_REVOKED", "SESSION_INVALID"},
 	"GET: a revoked delegation, signed": {RouteStatus, func(w *world) Inbound {
 		w.list(func(_, dlgs []map[string]any) { dlgs[0]["delegation_id"] = "dlg_SYNTH09" })
 		return signedStatus(w, nil)
-	}, "DELEGATION_INVALID"},
-	"GET: a body naming an identity": {RouteStatus, func(w *world) Inbound { return signedStatus(w, []byte(`{"principal_id":"usr_SYNTH09"}`)) }, "PRINCIPAL_OVERRIDE_ATTEMPT"},
-	"GET: another body":              {RouteStatus, func(w *world) Inbound { return signedStatus(w, []byte(`{}`)) }, ""},
-	"GET: a proposal not found":      {RouteStatus, func(w *world) Inbound { return signedStatus(w, nil) }, ""},
+	}, "DELEGATION_INVALID", "SESSION_INVALID"},
+	"GET: a body naming an identity": {RouteStatus, func(w *world) Inbound { return signedStatus(w, []byte(`{"principal_id":"usr_SYNTH09"}`)) }, "PRINCIPAL_OVERRIDE_ATTEMPT", "INPUT_INVALID"},
+	"GET: another body":              {RouteStatus, func(w *world) Inbound { return signedStatus(w, []byte(`{}`)) }, "", ""},
+	// P6 (A1679, case 31; A1490 (h)): an unknown handle is recorded as CROSS_SCOPE_ATTEMPT, in the signed class (AGENTS §3b, BO2 merge decision 3).
+	"GET: a proposal not found": {RouteStatus, func(w *world) Inbound { return signedStatus(w, nil) }, "CROSS_SCOPE_ATTEMPT", "NOT_FOUND_OR_NOT_AUTHORIZED"},
 }
 
 func TestEveryA1510RowRecordsItsKindVersionActorTenantAndCorrelationAndNoRequestData(t *testing.T) {
@@ -169,7 +178,7 @@ func TestEveryA1510RowRecordsItsKindVersionActorTenantAndCorrelationAndNoRequest
 				w.noEvent(t)
 				return
 			}
-			w.oneEvent(t, row.kind)
+			w.oneEvent(t, in, row.kind, row.code)
 			w.leaksNothing(t, in, w.audit.got[0])
 			if len(w.j.got) > 0 && row.kind != "REQUEST_ID_REUSED" && row.kind != "PROPOSAL_REPLAYED" {
 				t.Fatal("a refusal before the receipt reached the Record-first receipt")

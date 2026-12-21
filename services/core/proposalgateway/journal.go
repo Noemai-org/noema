@@ -32,7 +32,8 @@ const (
 //
 // The agent-edge limits (BEN-39 P7, limits.go) are read from the Record in the same transaction, in this order: the agent's rate first, under a per-agent advisory
 // lock held to the commit, so a burst cannot pass the count together (a repeat counts, case 33); then layer 1, so a repeat is answered with its original, never
-// throttled; then the replay check; then the denial throttle on the principal and the target (case 32). A refusal appends nothing. Without valid Limits every
+// throttled; then the replay check; then the denial throttle on the principal and the target (case 32), under a lock of the tenant, the principal and the target held to the
+// commit, counting undecided proposals as possible refusals (A1675). A refusal appends nothing. Without valid Limits every
 // receipt is refused (fail closed); Find, a status read, does not need them.
 type RecordJournal struct {
 	Append   map[string]*pgxpool.Pool
@@ -114,7 +115,8 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 		if err := tx.Commit(ctx); err != nil {
 			return Receipt{}, fmt.Errorf("proposalgateway: commit: %w", err)
 		}
-		return Receipt{ProposalID: string(o.payload.ProposalId), CorrelationID: o.correlationID, EventID: o.eventID, Deduplicated: true}, nil
+		return Receipt{ProposalID: string(o.payload.ProposalId), CorrelationID: o.correlationID, EventID: o.eventID, Deduplicated: true,
+			DelegationRef: string(o.payload.DelegationRef)}, nil
 	}
 	replayed, err := j.find(ctx, rp, "", `(payload::jsonb)->>'signature_sha256' = $3 AND $4 = $4`, string(r.Payload.SignatureSha256), "")
 	if err != nil {
@@ -123,7 +125,7 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 	if len(replayed) > 0 {
 		return Receipt{}, ErrReplayed
 	}
-	if err := j.underDenialThrottle(ctx, rp, r); err != nil {
+	if err := j.underDenialThrottle(ctx, tx, rp, r); err != nil {
 		return Receipt{}, err
 	}
 	st, err := j.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: r.Actor,
@@ -134,7 +136,7 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 	if err := tx.Commit(ctx); err != nil {
 		return Receipt{}, fmt.Errorf("proposalgateway: commit: %w", err)
 	}
-	return Receipt{ProposalID: string(r.Payload.ProposalId), CorrelationID: r.CorrelationID, EventID: st.EventID}, nil
+	return Receipt{ProposalID: string(r.Payload.ProposalId), CorrelationID: r.CorrelationID, EventID: st.EventID, DelegationRef: string(r.Payload.DelegationRef)}, nil
 }
 
 // underAgentRate holds the agent's lock to the commit and refuses the receipt when the agent's proposals recorded in its window (received and repeated) have reached
@@ -155,14 +157,20 @@ func (j *RecordJournal) underAgentRate(ctx context.Context, tx pgx.Tx, rp *pgxpo
 	return nil
 }
 
-// underDenialThrottle refuses a new proposal when the principal's proposals for the same target, from any of its agents, were refused that many times in the
-// window: a received proposal whose correlation holds a REJECT decision or a gate refusal. Another principal's, another target's, an ALLOW and an older refusal do
-// not count. The target is the reference the proposal names, as received.
-func (j *RecordJournal) underDenialThrottle(ctx context.Context, rp *pgxpool.Pool, r Received) error {
+// underDenialThrottle refuses a new proposal when the principal's proposals for the same target, from any of its agents, were refused, or are not yet decided, that many
+// times in the window (A1675: the limit is hard). It first takes, in the receipt's transaction tx, the advisory lock of the tenant, the principal and the target, held to the
+// commit, so the principal's receipts on one target are counted one after another. A refusal is a received proposal whose correlation holds a REJECT decision or a gate
+// refusal; an undecided one holds neither a decision nor a gate refusal and counts as a refusal it may become, so racing agents cannot pass the limit together. Another
+// principal's, another target's, an ALLOW (or any other decision) and an older proposal do not count. The target is the reference the proposal names, as received.
+func (j *RecordJournal) underDenialThrottle(ctx context.Context, tx pgx.Tx, rp *pgxpool.Pool, r Received) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, throttleLockName(r)); err != nil {
+		return fmt.Errorf("proposalgateway: the throttle's lock: %w", err)
+	}
 	var n int
 	if err := rp.QueryRow(ctx, `WITH c AS (SELECT correlation_id, actor, event_type, payload::jsonb AS p, ((body::jsonb)->>'at')::timestamptz AS at FROM record_read_chain_t())
 		SELECT count(*) FROM c r WHERE r.event_type = $1 AND r.actor = $2 AND r.p->>'target_ref' = $3 AND r.at > $4
-		AND EXISTS (SELECT 1 FROM c d WHERE d.correlation_id = r.correlation_id AND (d.event_type = $5 OR (d.event_type = $6 AND d.p->>'decision_outcome' = 'REJECT')))`,
+		AND (EXISTS (SELECT 1 FROM c d WHERE d.correlation_id = r.correlation_id AND (d.event_type = $5 OR (d.event_type = $6 AND d.p->>'decision_outcome' = 'REJECT')))
+		OR NOT EXISTS (SELECT 1 FROM c d WHERE d.correlation_id = r.correlation_id AND d.event_type IN ($5, $6)))`,
 		eventReceived, r.Actor, string(r.Payload.TargetRef), j.Limits.denialSince(r.At), eventGateRefusal, eventDecision).Scan(&n); err != nil {
 		return fmt.Errorf("proposalgateway: count the refusals on the target: %w", err)
 	}
@@ -170,6 +178,12 @@ func (j *RecordJournal) underDenialThrottle(ctx context.Context, rp *pgxpool.Poo
 		return ErrThrottled
 	}
 	return nil
+}
+
+// throttleLockName is the key of the transaction-scoped advisory lock of one principal's denial throttle on one target in one tenant (A1675): the principal is the Record
+// actor the throttle counts. The target is last, so the key is unambiguous.
+func throttleLockName(r Received) string {
+	return "target-denials|" + r.TenantID + "|" + r.Actor + "|" + string(r.Payload.TargetRef)
 }
 
 // Find reads the received event of proposalID for exactly this principal and agent in the tenant's own chain; anything else is ErrNotFound.
@@ -186,7 +200,7 @@ func (j *RecordJournal) Find(ctx context.Context, tenantID, principalID, agentID
 	}
 	for _, p := range got {
 		if actorPrincipal(p.actor) == principalID {
-			return Receipt{ProposalID: proposalID, CorrelationID: p.correlationID, EventID: p.eventID}, nil
+			return Receipt{ProposalID: proposalID, CorrelationID: p.correlationID, EventID: p.eventID, DelegationRef: string(p.payload.DelegationRef)}, nil
 		}
 	}
 	return Receipt{}, ErrNotFound

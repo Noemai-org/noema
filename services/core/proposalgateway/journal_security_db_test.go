@@ -1,7 +1,7 @@
 package proposalgateway
 
 // BEN-39 P7b on a real PostgreSQL (A1510 item 2; record-event.v6; REQ-AUD-001, REQ-SEC-003; INV-30; AGENT-13, AGENT-16; SYNTHETIC): a refusal after a valid agent
-// session appends one SECURITY_EVENT, signed into the tenant's chain at its kind's version, with the agent as its object and an empty payload. The agent's events
+// session appends one SECURITY_EVENT, signed into the tenant's chain at its kind's version, with the agent as its object and P6's payload (the agent, the internal code and the signature's hash; A1518 + AGENTS §3b, BO2 merge decision; replaces P7b-3's {}). The agent's events
 // are limited per agent from the Record alone (no counter table, no in-process count): at the configured count in the window the next is not appended, another
 // agent and another tenant are counted apart, and the window counts back from the refusal's time. The count runs under a per-agent lock held to the commit. The
 // tests that append run in CI (the local database has no pgsodium); the lock test appends nothing.
@@ -21,7 +21,8 @@ import (
 )
 
 func refusal(tenant, agent, kind string, at time.Time) SecurityEvent {
-	return SecurityEvent{TenantID: tenant, CorrelationID: "corr_SEC" + agent[4:], PrincipalKind: chain.KindEndUser, PrincipalID: "usr_SYNTH01", AgentID: agent, Kind: kind, At: at}
+	return SecurityEvent{TenantID: tenant, CorrelationID: "corr_SEC" + agent[4:], PrincipalKind: chain.KindEndUser, PrincipalID: "usr_SYNTH01", AgentID: agent, Kind: kind, At: at,
+		SignatureSHA256: s1, Code: "SESSION_INVALID"}
 }
 
 func TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent(t *testing.T) {
@@ -29,19 +30,20 @@ func TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent(t *testin
 	l.SecurityEvents, l.SecurityWindow = 2, 10*time.Minute
 	w := withLimits(newDBWorld(t), l)
 	ctx := context.Background()
-	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "DELEGATION_INVALID", w.clk.Now())); err != nil {
+	if err := w.j.Security(ctx, refusal("ten_aa", "agt_SYNTH01", "DELEGATION_INVALID", w.clk.Now())); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "PRINCIPAL_OVERRIDE_ATTEMPT", w.clk.Now())); err != nil { // the signed class, as the first and third (A1683)
+	if err := w.j.Security(ctx, refusal("ten_aa", "agt_SYNTH01", "PRINCIPAL_OVERRIDE_ATTEMPT", w.clk.Now())); err != nil { // the signed class, as the first and third (A1683)
 		t.Fatal(err)
 	}
-	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "PROPOSAL_REPLAYED", w.clk.Now())); !errors.Is(err, ErrSecurityEventsLimited) {
+	if err := w.j.Security(ctx, refusal("ten_aa", "agt_SYNTH01", "PROPOSAL_REPLAYED", w.clk.Now())); !errors.Is(err, ErrSecurityEventsLimited) {
 		t.Fatalf("the third event of a limit of two: %v; want ErrSecurityEventsLimited", err)
 	}
 	if n := w.events("ten_aa", "SECURITY_EVENT"); n != 2 {
 		t.Fatalf("%d SECURITY_EVENTs; want 2: an event over the limit was appended", n)
 	}
-	// What the Record holds: the kind, its version, the principal as that version stores it, the agent as the object, the empty payload, and nothing else.
+	// What the Record holds: the kind, its version, the principal as that version stores it, the agent as the object, P6's payload, and nothing else.
+	// A1518 + AGENTS §3b, BO2 merge decision; replaces P7b-3's {}: the payload is the agent, the internal code and the signature's hash, exactly (jsonb text).
 	rows, err := w.admin.Query(ctx, `SELECT schema_version, actor, object_ref, correlation_id, written_by, (body::jsonb)->>'kind', payload::text FROM record_event
 		WHERE tenant_id = 'ten_aa' AND event_type = 'SECURITY_EVENT' ORDER BY seq`)
 	if err != nil {
@@ -55,9 +57,10 @@ func TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
+	payload := `{"agent_id": "agt_SYNTH01", "reason_code": "SESSION_INVALID", "signature_sha256": "` + s1 + `"}`
 	want := []stored{
-		{chain.SchemaVersionV6, chain.KindEndUser + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "DELEGATION_INVALID", "{}"},
-		{chain.SchemaVersion, chain.StoredKind(chain.KindEndUser) + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "PRINCIPAL_OVERRIDE_ATTEMPT", "{}"},
+		{chain.SchemaVersionV6, chain.KindEndUser + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "DELEGATION_INVALID", payload},
+		{chain.SchemaVersion, chain.StoredKind(chain.KindEndUser) + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "PRINCIPAL_OVERRIDE_ATTEMPT", payload},
 	}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("the Record holds %+v; want %+v", got, want)
@@ -71,17 +74,17 @@ func TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent(t *testin
 	if _, err := w.j.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH02", rq1, "prp_FIRST1", h1, s1)); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH02", "CREDENTIAL_REVOKED", w.clk.Now())); err != nil {
+	if err := w.j.Security(ctx, refusal("ten_aa", "agt_SYNTH02", "CREDENTIAL_REVOKED", w.clk.Now())); err != nil {
 		t.Fatalf("another agent: %v", err)
 	}
-	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH02", "CREDENTIAL_REVOKED", w.clk.Now())); err != nil {
+	if err := w.j.Security(ctx, refusal("ten_aa", "agt_SYNTH02", "CREDENTIAL_REVOKED", w.clk.Now())); err != nil {
 		t.Fatalf("another agent's second: %v (a receipt was counted as an event)", err)
 	}
-	if err := w.j.Refused(ctx, refusal("ten_bb", "agt_SYNTH01", "DELEGATION_INVALID", w.clk.Now())); err != nil {
+	if err := w.j.Security(ctx, refusal("ten_bb", "agt_SYNTH01", "DELEGATION_INVALID", w.clk.Now())); err != nil {
 		t.Fatalf("another tenant: %v", err)
 	}
 	// Past the window the agent's earlier events no longer count.
-	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "PROPOSAL_REPLAYED", w.at(10*time.Minute+time.Second))); err != nil {
+	if err := w.j.Security(ctx, refusal("ten_aa", "agt_SYNTH01", "PROPOSAL_REPLAYED", w.at(10*time.Minute+time.Second))); err != nil {
 		t.Fatalf("after the window: %v", err)
 	}
 	if n := w.events("ten_aa", "SECURITY_EVENT"); n != 5 {
@@ -166,7 +169,7 @@ func TestAStolenTokenCannotExhaustTheAgentsSecurityEventBudget(t *testing.T) {
 	suppressed := 0
 	for round := 0; round < 3; round++ { // 12 attempts against a limit of 2
 		for _, e := range attacker {
-			err := w.j.Refused(ctx, e)
+			err := w.j.Security(ctx, e)
 			switch {
 			case errors.Is(err, ErrSecurityEventsLimited):
 				suppressed++
@@ -179,11 +182,11 @@ func TestAStolenTokenCannotExhaustTheAgentsSecurityEventBudget(t *testing.T) {
 		t.Fatalf("%d of the attacker's %d events suppressed; want all but %d", suppressed, 3*len(attacker), l.SecurityEvents)
 	}
 	for _, e := range agent {
-		if err := w.j.Refused(ctx, e); err != nil {
+		if err := w.j.Security(ctx, e); err != nil {
 			t.Fatalf("the real agent's signed refusal %s after the attacker's flood: %v; want it appended", e.Kind, err)
 		}
 	}
-	if err := w.j.Refused(ctx, agent[0]); !errors.Is(err, ErrSecurityEventsLimited) {
+	if err := w.j.Security(ctx, agent[0]); !errors.Is(err, ErrSecurityEventsLimited) {
 		t.Fatalf("the agent's third signed event of a limit of two: %v; want ErrSecurityEventsLimited", err)
 	}
 	if n := w.events("ten_aa", "SECURITY_EVENT"); n != 2*l.SecurityEvents {

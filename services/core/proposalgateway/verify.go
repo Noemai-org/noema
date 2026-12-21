@@ -54,8 +54,14 @@ var (
 	refusedModeOff     = refuse(http.StatusForbidden, "MODE_NOT_ENABLED")
 	refusedCredentials = refuse(http.StatusUnauthorized, "SESSION_INVALID")
 	refusedRequest     = func(code string) *Refusal { return refuse(http.StatusBadRequest, code) }
-	refusedScope       = refuse(http.StatusForbidden, "OUT_OF_SCOPE")
+	// refusedScope is a capability outside the delegation. It is answered exactly as a body outside the contract (SCHEMA_INVALID: its status, class and
+	// message), so the reply is no oracle of the delegation's ceiling (SR on noema#1588; A1679; A1490 D15, "no probing"). OUT_OF_SCOPE is the code the Record
+	// keeps (failure.code).
+	refusedScope = refusedRequest("SCHEMA_INVALID")
 )
+
+// codeOutOfScope is the internal code of refusedScope: the Record keeps it, the agent is never shown it.
+const codeOutOfScope = "OUT_OF_SCOPE"
 
 // Keys is the tenant's agent key list as it stands at this check (edge/agentkeys Reloader): a VALID list, or an error for an INVALID one.
 type Keys interface {
@@ -96,64 +102,88 @@ type verifier struct {
 	now      func() time.Time
 }
 
-// verify runs D3 steps 3 to 8 for one request: the token, the signature header, the VALID list, the key, the signature over the exact bytes, the delegation,
-// then the body and, for a proposal, the delegation's ceiling (the signature before the delegation since A1683; the reply is the same either way). A status read (proposal false) has no body and no ceiling. With a refusal it returns the
-// SecurityKind record-event.v6 gives it (BEN-39 P7b), or "" for one no kind covers; the refusal itself is the same whatever the kind (D13 point 5, D15).
-func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verified, *Refusal, string) {
+// failure is a refusal of verify, with how the Record keeps it (A1679, A1518, A1510 item 2): kind is the SecurityKind of a refusal after the agent session,
+// shape a body that fails the contract after its signature verified (the gate's refusal). Neither is set for a request whose Authorization header fails the
+// middleware's own check, repeated here: it has no session.
+type failure struct {
+	r     *Refusal
+	kind  string
+	code  string // the internal code recorded when it is not r.Code (OUT_OF_SCOPE)
+	shape bool
+}
+
+// recorded is the internal code the Record keeps for the failure.
+func (f *failure) recorded() string {
+	if f.code != "" {
+		return f.code
+	}
+	return f.r.Code
+}
+
+func refusedAs(r *Refusal, kind string) *failure { return &failure{r: r, kind: kind} }
+
+// verify runs D3 steps 3 to 8 for one request: the token, the signature header, the VALID list, the key, the signature over the exact bytes, the
+// delegation, then the body and, for a proposal, the delegation's ceiling. A status read (proposal false) has no body and no ceiling. Verified carries the
+// signature's hash as soon as the header is read, so a later refusal can be recorded against it.
+func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verified, *failure) {
 	a := in.Agent
 	auth := in.Header.Values("Authorization")
 	token, ok := strings.CutPrefix(firstOf(auth), "Bearer ")
 	if len(auth) != 1 || !ok || token == "" {
-		return Verified{}, refusedCredentials, "" // the middleware's own check, repeated: a request that fails it has no session to audit
+		return Verified{}, &failure{r: refusedCredentials}
 	}
 	params, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header))
-	if err != nil {
-		return Verified{}, refusedCredentials, kindSignatureInvalid
+	if err != nil { // after the session: recorded (A1510 item 2), with no signature to name
+		return Verified{}, refusedAs(refusedCredentials, kindSignatureInvalid)
 	}
+	out := Verified{Kid: params.Kid, SignatureSHA256: sigHash(params.Signature), Body: in.Body}
 	list, err := v.keys.Current(ctx, a.Tenant)
 	if err != nil || list == nil || list.Tenant() != a.Tenant {
-		return Verified{}, refusedCredentials, kindCredentialRevoked // no VALID list of the tenant holds the key
+		return out, refusedAs(refusedCredentials, kindCredentialRevoked)
 	}
 	key, ok := list.Key(params.Kid)
 	if !ok {
-		return Verified{}, refusedCredentials, kindCredentialRevoked
+		return out, refusedAs(refusedCredentials, kindCredentialRevoked)
 	}
 	if key.AgentID != a.AgentID || a.KeyID != params.Kid {
-		return Verified{}, refusedCredentials, kindSignatureInvalid // signed under a key that is not the session's ([OPEN] P7b-4)
+		return out, refusedAs(refusedCredentials, kindSignatureInvalid)
 	}
 	scope := proposalsig.Scope{Audience: v.audience, Tenant: a.Tenant, Method: in.Method, Path: in.Path, BodySHA256: crypto.Hash(in.Body),
 		TokenSHA256: crypto.Hash([]byte(token)), Kid: params.Kid, Created: params.Created, Expires: params.Expires, Nonce: params.Nonce}
-	// The signature is checked before the delegation: both refusals are the same SESSION_INVALID, but a request the agent's key did not sign is recorded as
-	// SIGNATURE_INVALID whatever else is wrong with it, so a stolen token alone never records a kind of the signed class against the agent (A1683).
+	// The signature before the delegation (as P7b orders it, A1683): both refusals read the same, but a request the agent's key did not sign is recorded as
+	// SIGNATURE_INVALID whatever else is wrong with it.
 	if err := v.sigs.Verify(key.Public, scope, params.Signature); err != nil {
-		return Verified{}, refusedCredentials, kindSignatureInvalid
+		return out, refusedAs(refusedCredentials, kindSignatureInvalid)
 	}
 	d, ok := list.Delegation(a.DelegationRef)
 	if !ok || d.Kid != params.Kid || d.PrincipalID != a.ID || !v.now().Before(d.ExpiresAt) {
-		return Verified{}, refusedCredentials, kindDelegationInvalid
+		return out, refusedAs(refusedCredentials, kindDelegationInvalid)
 	}
-	// The body is read only once the signature over its exact bytes holds: an unsigned or mis-signed request learns nothing of the contract's rules.
-	var p *contracts.ActionProposalV1
-	if proposal {
-		if p, err = parseProposal(in.Body); err != nil {
-			if bodyNamesIdentity(in.Body) { // the body-identity refusal (A1497 item 1); any other body fault has no kind ([OPEN] P7b-2)
-				return Verified{}, refusedRequest("SCHEMA_INVALID"), kindPrincipalOverride
-			}
-			return Verified{}, refusedRequest("SCHEMA_INVALID"), ""
-		}
-	} else if len(in.Body) != 0 {
-		if bodyNamesIdentity(in.Body) { // a status read has no body: one that names an identity is still the body-identity refusal (A1497 item 1, A1683)
-			return Verified{}, refusedRequest("INPUT_INVALID"), kindPrincipalOverride
-		}
-		return Verified{}, refusedRequest("INPUT_INVALID"), ""
-	}
-	if p != nil && !d.Covers(string(p.CapabilityId)) {
-		return Verified{}, refusedScope, kindDelegationInvalid // record-event.v6: a delegation that does not cover the capability
-	}
-	s := understanding.AgentSession{Session: understanding.Session{TenantID: a.Tenant, PrincipalID: a.ID, PrincipalType: a.PrincipalType, AuthnRef: a.AuthnRef,
+	out.Session = understanding.AgentSession{Session: understanding.Session{TenantID: a.Tenant, PrincipalID: a.ID, PrincipalType: a.PrincipalType, AuthnRef: a.AuthnRef,
 		AssertedBy: a.AssertedBy}, AgentID: a.AgentID, DelegationRef: a.DelegationRef, Facts: understanding.AllAgentFacts()}
-	return Verified{Session: s, Kid: params.Kid, KeyListDigest: list.Digest(), KeyListGen: list.Generation(), SignatureSHA256: crypto.Hash(params.Signature),
-		Proposal: p, Body: in.Body}, nil, ""
+	out.KeyListDigest, out.KeyListGen = list.Digest(), list.Generation()
+	// The body is read only once the signature over its exact bytes holds: an unsigned or mis-signed request learns nothing of the contract's rules.
+	if proposal {
+		if out.Proposal, err = parseProposal(in.Body); err != nil {
+			return out, bodyFault(refusedRequest("SCHEMA_INVALID"), in.Body)
+		}
+	} else if len(in.Body) != 0 { // a status read has no body: one that names an identity is still the body-identity refusal (A1497 item 1, A1683)
+		return out, bodyFault(refusedRequest("INPUT_INVALID"), in.Body)
+	}
+	if out.Proposal != nil && !d.Covers(string(out.Proposal.CapabilityId)) {
+		return out, &failure{r: refusedScope, kind: kindDelegationInvalid, code: codeOutOfScope}
+	}
+	return out, nil
+}
+
+// bodyFault is a body refused after its signature verified: the gate's refusal (SHAPE, A1679), and also the body-identity refusal when the body names an
+// identity (PRINCIPAL_OVERRIDE_ATTEMPT, A1497 item 1 as A1510 narrows it, A1683). Any other body fault has no SecurityKind ([OPEN] P7b-2).
+func bodyFault(r *Refusal, body []byte) *failure {
+	f := &failure{r: r, shape: true}
+	if bodyNamesIdentity(body) {
+		f.kind = kindPrincipalOverride
+	}
+	return f
 }
 
 // bodyNamesIdentity reports whether any JSON document of b, read in order until one does not decode, names an identity as the edge's body guard reads names
