@@ -4,6 +4,7 @@
    dependants started and the `migrate` step found the database unreachable.
 2. `gw1-qualification-post` runs the kit, which imports `jsonschema`; only the bench runner's image installs it.
 """
+import datetime
 import json
 import os
 import pathlib
@@ -499,6 +500,25 @@ class Gw1Clock(unittest.TestCase):
         self.assertLess(abs(float(wall) - time.time()), 5)
         self.assertGreater(float(mono2), float(mono))
 
+    def test_forward_to_moves_the_clock_forward_to_a_case_s_instant_and_never_back(self):
+        """A1668 (a): each case starts at its own fixed instant of the suite, reached by moving the host clock forward to it, exactly and in one process."""
+        lagos = datetime.timezone(datetime.timedelta(hours=1))
+        future = int(time.time()) + 3600
+        r = self._run("forward-to", datetime.datetime.fromtimestamp(future, lagos).isoformat())
+        self.assertEqual(0, r.returncode, r.stderr)
+        self.assertEqual(f"@{future}.000000000", r.stdout.strip(), "to the instant, not to the instant plus the time it took")
+        r = self._run("forward-to", datetime.datetime.fromtimestamp(int(time.time()) - 60, lagos).isoformat())
+        self.assertEqual(3, r.returncode, "an instant already passed is refused: the clock never goes back")
+        self.assertEqual("PASSED", r.stdout.strip())
+        for bad in ("2026-10-01T09:40:00", "x", "", "2026-10-01T09:40:00.5+01:00"):
+            self.assertEqual(2, self._run("forward-to", bad).returncode, f"{bad!r}: an instant has whole seconds and an offset")
+
+    def test_until_prints_the_whole_seconds_from_now_to_an_instant(self):
+        lagos = datetime.timezone(datetime.timedelta(hours=1))
+        ahead = int(self._run("until", datetime.datetime.fromtimestamp(int(time.time()) + 120, lagos).isoformat()).stdout)
+        self.assertTrue(115 <= ahead <= 120, ahead)
+        self.assertLess(int(self._run("until", datetime.datetime.fromtimestamp(int(time.time()) - 60, lagos).isoformat()).stdout), -55)
+
     def test_no_shell_line_sets_the_synthetic_clock(self):
         """Every `sudo date -s` left in the wrapper and the keeper puts the clock at REAL time; the synthetic clock is set only through the helper."""
         for name in ("gw1_synthetic_step.sh", "gw1_lease_keeper.sh"):
@@ -580,7 +600,8 @@ class Gw1SyntheticSpan(unittest.TestCase):
             '#!/bin/sh\necho "docker $*" >> "$CALLS"\n'
             'case "$*" in "ps -q --filter status=running") echo c1; echo c2 ;; "ps -q --filter status=paused") echo c1; echo c2 ;; pause*) [ -z "$PAUSE_FAILS" ] || exit 1 ;; esac\n'
         )
-        for f in ("sudo", "docker"):
+        (bin_dir / "ss").write_text('#!/bin/sh\ncat "$SS_FILE" 2>/dev/null\n')  # the host agents' sockets, as the test writes them
+        for f in ("sudo", "docker", "ss"):
             (bin_dir / f).chmod(0o755)
         env = {
             "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(calls), "RUNNER_TEMP": str(tmp), "GW1_CLOCK_LOG": str(tmp / "clock.log"),
@@ -741,6 +762,7 @@ class Gw1LeaseKeeper(unittest.TestCase):
             "PATH": f"{bin_dir}:{os.environ['PATH']}", "CALLS": str(calls), "RUNNER_TEMP": str(tmp), "GW1_CLOCK_LOG": str(tmp / "clock.log"), "GW1_LEASE_FLAGS": str(tmp / "lease.flags"),
             "GW1_RUNNER_DIAG": str(tmp / "diag"), "REAL_EPOCH": str(int(time.time())), "REAL_UP0": open("/proc/uptime").read().split()[0],
             "GW1_LEASE_PERIOD_S": "2", "GW1_LEASE_LEAD_MS": "600", "GW1_STALL_LIMIT_MS": "1500", "GW1_LEASE_RESUME_MS": "300",
+            "GW1_AGENT_SS": str(bin_dir / "ss"), "SS_FILE": str(tmp / "ss.out"),
         }
         (tmp / "lease.flags").write_text("")
         return tmp, calls, env, lease
@@ -905,6 +927,105 @@ class Gw1LeaseKeeper(unittest.TestCase):
         time.sleep(1.5)
         self.assertEqual([], self._calls(calls), "the step's exit has paused the stack and put the clock at real time; the keeper leaves both alone")
 
+    @staticmethod
+    def _sock(agent, port):
+        """One `ss -tnpH state all` line of an agent's outbound connection (documentation addresses, SYNTHETIC)."""
+        return f'ESTAB 0 0 10.1.0.4:{port} 203.0.113.7:443 users:(("{agent}",pid=812,fd=9))\n'
+
+    def _log(self, tmp):
+        return (tmp / "clock.log").read_text() if (tmp / "clock.log").exists() else ""
+
+    def _ask(self, box, ordinal, at):
+        (box / "request.tmp").write_text(f"{ordinal} {at}\n")
+        os.replace(box / "request.tmp", box / "request")
+
+    def _ack(self, box):
+        return (box / "ack").read_text().strip() if (box / "ack").exists() else ""
+
+    def _case_box(self, env, tmp):
+        box = tmp / "case-clock"
+        box.mkdir()
+        env["GW1_CASE_CLOCK_DIR"] = str(box)
+        env["GW1_LEASE_PERIOD_S"] = "60"
+        return box
+
+    def test_a_case_s_instant_is_reached_by_moving_the_host_clock_forward_once(self):
+        """A1668 (a): the runner, in its container, asks for the case's instant; the keeper, on the host, moves the clock forward to it under the clock lock and answers."""
+        tmp, calls, env, lease = self._sandbox()
+        box = self._case_box(env, tmp)
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        epoch = int(time.time()) + 600
+        at = datetime.datetime.fromtimestamp(epoch, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+        self._ask(box, 3, at)
+        self.assertTrue(self._until(lambda: self._ack(box) == f"3 {at} MOVED", 5), self._ack(box))
+        lines = self._calls(calls)
+        self.assertIn(f"sudo python3 -I {self.keeper.parent}/gw1_clock.py forward-to {at}", lines)
+        self.assertIn(f"@{epoch}.000000000", lines, "to the case's instant exactly")
+        self.assertFalse(any(c.startswith("docker") for c in lines), "a move forward is a jump of the clock, not a pause of the stack")
+        self.assertRegex(self._log(tmp), r"case clock: case 3 moved forward 59[0-9] s")
+        time.sleep(0.5)
+        self._ask(box, 3, at)
+        time.sleep(0.5)
+        self.assertEqual(1, sum(1 for c in self._calls(calls) if "forward-to" in c), "a request already answered is not served again")
+        self.assertEqual("", (tmp / "lease.flags").read_text())
+
+    def test_a_case_s_instant_already_passed_is_refused_and_flags_the_run(self):
+        tmp, calls, env, lease = self._sandbox()
+        box = self._case_box(env, tmp)
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        at = datetime.datetime.fromtimestamp(int(time.time()) - 30, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+        self._ask(box, 0, at)
+        self.assertTrue(self._until(lambda: self._ack(box) == f"0 {at} PASSED", 5), self._ack(box))
+        self.assertFalse(any(c.startswith("@") for c in self._calls(calls)), "never moved back")
+        self.assertIn("already past case 0's instant", (tmp / "lease.flags").read_text())
+
+    def test_outside_a_step_a_case_s_instant_is_not_moved_to(self):
+        tmp, calls, env, lease = self._sandbox()
+        box = self._case_box(env, tmp)
+        self._start(env, lease)
+        at = datetime.datetime.fromtimestamp(int(time.time()) + 600, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+        self._ask(box, 1, at)
+        self.assertTrue(self._until(lambda: self._ack(box) == f"1 {at} NOT_IN_SPAN", 5), self._ack(box))
+        self.assertEqual([], self._calls(calls))
+
+    def test_a_host_agent_s_next_connection_is_made_on_the_real_clock_timed_from_its_last(self):
+        """A1669, probe 98: hosted-compute-agent and provjobd open a new TLS connection about every 90 s, which fails on the synthetic date. The keeper times each agent's next
+        connection from the last one it saw and puts it on the real clock, as it does the lease renewal. The period is shortened here."""
+        tmp, calls, env, lease = self._sandbox()
+        env.update({"GW1_LEASE_PERIOD_S": "60", "GW1_AGENT_PERIOD_S": "2", "GW1_AGENT_GRID_S": "1"})
+        ss = tmp / "ss.out"
+        ss.write_text(self._sock("hosted-compute-", 40999))  # open before the keeper started: not a new connection, so it times nothing
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        time.sleep(0.6)
+        self.assertEqual([], self._calls(calls))
+        ss.write_text(self._sock("hosted-compute-", 40999) + self._sock("provjobd", 41000))
+        seen = time.monotonic()
+        self.assertTrue(self._until(lambda: any(c.startswith("sudo date -s") for c in self._calls(calls)), 4), "a pause for provjobd's next connection")
+        self.assertGreater(time.monotonic() - seen, 2 - 0.6 - 0.4, "not before the lead")
+        self.assertNotIn("docker unpause c1", self._calls(calls), "the stack stays paused until the connection is seen")
+        ss.write_text(self._sock("provjobd", 41001))
+        self.assertTrue(self._until(lambda: "provjobd's connection was made on the real clock" in self._log(tmp), 3), self._log(tmp))
+        kinds = [" ".join(c.split()[:2]) for c in self._calls(calls)]
+        self.assertEqual(["docker ps", "docker pause", "docker pause", "sudo date", "sudo python3", "@", "docker unpause", "docker unpause"], [k if not k.startswith("@") else "@" for k in kinds[:8]])
+        self.assertNotIn("hosted-compute", self._log(tmp), "an agent with no new connection is not timed")
+        self.assertEqual("", (tmp / "lease.flags").read_text())
+
+    def test_a_host_agent_connection_not_seen_is_tried_again_on_its_grid(self):
+        """provjobd's gaps in probe 98 were 90 to 240 s, all on a 30 s grid: a connection not seen at its time is waited for again one grid step later."""
+        tmp, calls, env, lease = self._sandbox()
+        env.update({"GW1_LEASE_PERIOD_S": "60", "GW1_AGENT_PERIOD_S": "2", "GW1_AGENT_GRID_S": "1"})
+        ss = tmp / "ss.out"
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        time.sleep(0.4)
+        ss.write_text(self._sock("provjobd", 41000))
+        self.assertTrue(self._until(lambda: self._log(tmp).count("provjobd's connection was NOT seen") >= 2, 8), self._log(tmp))
+        self.assertGreaterEqual(sum(1 for c in self._calls(calls) if c.startswith("docker unpause c1")), 2, "each pause ends inside the stall limit")
+        self.assertEqual("", (tmp / "lease.flags").read_text())
+
     def test_begin_starts_the_keeper_only_once_a_renewal_is_seen_and_end_stops_it(self):
         tmp, calls, env, lease = self._sandbox()
         env["GW1_LEASE_FIRST_S"] = "1"
@@ -945,6 +1066,20 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertNotIn("died inside", (tmp / "lease.flags").read_text())
         self.assertIn("lease keeper was not running", (tmp / "lease.flags").read_text())
         self.assertFalse((lease / "synthetic").exists(), "the flag is cleared at the step's exit")
+
+    def test_both_legs_ask_for_each_case_s_instant_and_the_keeper_is_told_where(self):
+        wf = (self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        runs = [m.start() for m in re.finditer(r"python -m benchmark\.runner \\", wf)]
+        self.assertEqual(2, len(runs), "leg A and leg B")
+        for at in runs:
+            lines = []
+            for ln in wf[at:].splitlines():
+                lines.append(ln)
+                if not ln.rstrip().endswith("\\"):
+                    break
+            self.assertIn("--case-clock /bench-out/case-clock", "\n".join(lines), "the command itself, not a later line")
+        wrapper = self.wrapper.read_text()
+        self.assertIn('GW1_CASE_CLOCK_DIR="${GW1_CASE_CLOCK_DIR:-$PWD/benchmark/out/case-clock}"', wrapper)
 
     def test_the_lease_probe_runs_alone_touches_no_stack_and_its_control_cannot_count(self):
         wf = yaml.safe_load((self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
