@@ -12,6 +12,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from benchmark.third_party_agent.demo import __main__ as cli
 from benchmark.third_party_agent.demo import driver
@@ -209,6 +210,67 @@ class TheFacade(unittest.TestCase):
             self.assertEqual(driver.read_status(agent, Silent(), ["prp_SYN1"], now=lambda: NOW)["proposals"][0]["answer"], "NO_ANSWER")
             row = driver.read_status(agent, Refusing(), ["prp_SYN1"], now=lambda: NOW)["proposals"][0]
             self.assertEqual((row["answer"], row["facade_refusal"]), ("FACADE_REFUSED", "TOOL_ERROR_UNRECOGNISED"))
+
+
+class Recorder:
+    """SYNTHETIC: keeps every request it is handed and answers an empty HTTP 200; it reads nothing."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+
+    def send(self, method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+        self.sent.append((method, url))
+        return Answer(200, b"")
+
+
+class TheTokenStaysWithTheFacade(unittest.TestCase):
+    """A1682: M4's driver sends the bearer token only to a configured facade host. Any URL whose scheme, host and port are not exactly the
+    configured facade_url's is refused before any request; nothing reaches the inner transport."""
+
+    def test_only_the_configured_origin_is_sent_to(self) -> None:
+        guard = getattr(driver, "FacadeOnly", lambda inner, url: inner)
+        for other in ("https://facade.invalid/mcp", "http://other.invalid/mcp", "http://facade.invalid:8080/mcp", "http://facade.invalid.other.invalid/mcp",
+                      "http://127.0.0.1/mcp", "ftp://facade.invalid/mcp", "http:///mcp"):
+            with self.subTest(other=other):
+                inner = Recorder()
+                with self.assertRaises(driver.DemoError):
+                    guard(inner, FACADE).send("POST", other, [("Authorization", "Bearer SYNTHETIC")], b"{}")
+                self.assertEqual(inner.sent, [])
+        for same in (FACADE, "http://FACADE.invalid/mcp", "http://facade.invalid:80/mcp", "http://facade.invalid/other"):
+            with self.subTest(same=same):
+                inner = Recorder()
+                self.assertEqual(guard(inner, FACADE).send("POST", same, [], b"{}").status, 200)
+                self.assertEqual(len(inner.sent), 1)
+
+    def test_the_status_read_and_the_probe_go_through_the_guard(self) -> None:
+        def elsewhere(inner: Any, facade_url: str, *args: Any, **kwargs: Any) -> Any:
+            return inner.send("POST", "http://other.invalid/mcp", [("Authorization", "Bearer SYNTHETIC")], b"{}")
+
+        with agent_files() as (path, _, _b):
+            agent = driver.load_agent(path)
+            f = Recorder()
+            with mock.patch.object(driver.mcp, "tool_answer", elsewhere), self.assertRaises(driver.DemoError):
+                driver.read_status(agent, f, ["prp_SYN1"], now=lambda: NOW)
+            with mock.patch.object(driver.mcp, "handshake", lambda inner, url, *a: elsewhere(inner, url)), self.assertRaises(driver.DemoError):
+                driver.probe(agent, f)
+        self.assertEqual(f.sent, [])
+
+    def test_a_facade_url_with_user_info_a_query_a_fragment_or_a_bad_port_is_refused(self) -> None:
+        with agent_files() as (path, _, _b):
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            for url in ("http://facade.invalid@other.invalid/mcp", "http://u:p@facade.invalid/mcp", "http://facade.invalid/mcp?x=1",
+                        "http://facade.invalid/mcp#x", "http://facade.invalid:99999/mcp", "http://facade.invalid:x/mcp"):
+                with self.subTest(url=url):
+                    path.write_text(json.dumps({**doc, "facade_url": url}), encoding="utf-8")
+                    with self.assertRaises(driver.DemoError):
+                        driver.load_settings(path)
+
+    def test_a_refused_destination_exits_2_from_the_command_line(self) -> None:
+        with agent_files() as (path, _, _b):
+            with mock.patch.object(driver.mcp, "handshake", lambda inner, url, *a: inner.send("POST", "http://other.invalid/", [], b"{}")):
+                rc, text = run_cli("probe", "--settings", str(path))
+        self.assertEqual(rc, 2)
+        self.assertIn("facade_url", text)
 
 
 class TheSurvivors(unittest.TestCase):
