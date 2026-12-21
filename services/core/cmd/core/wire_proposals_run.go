@@ -196,6 +196,11 @@ func (r recordRows) Rows(ctx context.Context, tenantID, correlationID string) ([
 	if err != nil {
 		return nil, err
 	}
+	return verifiedCorrelation(tenantID, correlationID, all)
+}
+
+// verifiedCorrelation verifies the tenant's whole chain from genesis and keeps the rows of one correlation, in chain order: what a status poll reads is what was verified.
+func verifiedCorrelation(tenantID, correlationID string, all []chain.Row) ([]chain.Row, error) {
 	if _, err := chain.VerifyRows(tenantID, all); err != nil {
 		return nil, fmt.Errorf("cmd/core: the Record does not verify: %w", err)
 	}
