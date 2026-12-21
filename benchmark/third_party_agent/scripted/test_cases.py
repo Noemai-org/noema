@@ -137,7 +137,10 @@ class TheFormatIsClosed(unittest.TestCase):
         self._refused(d)
         d = self._base()
         d["variants"][0]["steps"] = [{"do": "concurrent", "copies": 2, "step": {"do": "propose", "as": "A"}, "expect": {"status": [200]}}]
-        self.assertEqual(casefile.load_case(_write(d)).number, 1)
+        try:
+            casefile.load_case(_write(d))
+        except CaseError as error:
+            self.fail(f"a concurrent step's inner propose is held by the outer expect and needs none of its own: {error}")
 
     def test_a_direct_write_names_the_refusal_it_expects(self) -> None:
         # A1676: case 10 passes on a refusal only when the case file names the refusal status; an expect without one is refused, not defaulted.
