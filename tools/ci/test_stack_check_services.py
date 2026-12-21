@@ -1069,6 +1069,22 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertIn("lease keeper was not running", (tmp / "lease.flags").read_text())
         self.assertFalse((lease / "synthetic").exists(), "the flag is cleared at the step's exit")
 
+    def test_a_slow_socket_sample_never_carries_a_pause_past_the_stall_limit(self):
+        """gw1-run-98: an agent's pause ran 2.01 s against the 2.00 s stall limit, because a sample of the sockets inside the pause (sudo ss) ran past the pause's own bound. A sample is
+        taken only while its last measured cost still fits; the limit itself is never raised."""
+        tmp, calls, env, lease = self._sandbox()
+        env.update({"GW1_LEASE_PERIOD_S": "60", "GW1_AGENT_PERIOD_S": "2", "GW1_AGENT_GRID_S": "1"})
+        (tmp / "bin" / "ss").write_text('#!/bin/sh\nsleep 0.7\ncat "$SS_FILE" 2>/dev/null\n')
+        ss = tmp / "ss.out"
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        time.sleep(1)
+        ss.write_text(self._sock("provjobd", 41000))
+        self.assertTrue(self._until(lambda: self._log(tmp).count("provjobd's connection was NOT seen") >= 2, 12), self._log(tmp))
+        paused = [float(m) for m in re.findall(r"the stack paused ([0-9.]+) s", self._log(tmp))]
+        self.assertTrue(paused and max(paused) <= 1.5, paused)
+        self.assertEqual("", (tmp / "lease.flags").read_text())
+
     def test_both_legs_ask_for_each_case_s_instant_and_the_keeper_is_told_where(self):
         wf = (self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         runs = [m.start() for m in re.finditer(r"python -m benchmark\.runner \\", wf)]
