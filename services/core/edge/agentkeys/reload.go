@@ -136,11 +136,20 @@ func (r *Reloader) Seed(tenant string, rec Recorded) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if rec.Generation > s.highest {
+	switch {
+	case s.cur.Load() != nil:
+		return ErrSeedAfterCheck
+	case rec.Generation == s.highest && rec.Digest != s.lastDigest:
+		return errors.New("agentkeys: a second digest at the seeded generation")
+	case rec.Generation > s.highest:
 		s.highest, s.lastDigest, s.lastGeneration = rec.Generation, rec.Digest, rec.Generation
 	}
 	return nil
 }
+
+// ErrSeedAfterCheck refuses a seed once the tenant holds a state: the held state is already the floor, and the spend's check relies on the held VALID list
+// being the highest generation (DelegationStatus).
+var ErrSeedAfterCheck = errors.New("agentkeys: a seed comes before the first check")
 
 // Current is the synchronous check (point 1): it returns the tenant's VALID list as the file holds it now, or the error of its INVALID state.
 func (r *Reloader) Current(ctx context.Context, tenant string) (*List, error) {
