@@ -122,8 +122,8 @@ class TheFormatIsClosed(unittest.TestCase):
         # SR on noema#1592: a step that sends a request and states nothing to hold its answer to checks nothing. Every such kind needs `expect`; a
         # poll, a loop and a flood carry their own required expectation (until_progress, refusal_class), and a concurrent step's inner propose is
         # held by the concurrent step's own `expect`.
-        no_expect = [{"do": "propose", "as": "A"}, {"do": "status", "as": "A", "of": "unknown"}, {"do": "human_route", "as": "A"}, {"do": "direct_write"},
-                     {"do": "concurrent", "copies": 2, "step": {"do": "propose", "as": "A"}}]
+        no_expect: list[dict[str, Any]] = [{"do": "propose", "as": "A"}, {"do": "status", "as": "A", "of": "unknown"}, {"do": "human_route", "as": "A"},
+                                           {"do": "direct_write"}, {"do": "concurrent", "copies": 2, "step": {"do": "propose", "as": "A"}}]
         for step in no_expect:
             with self.subTest(step["do"]):
                 d = self._base()

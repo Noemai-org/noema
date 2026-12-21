@@ -30,6 +30,11 @@
             "absent": [
               "GRANT_ISSUED"
             ]
+          },
+          "expect": {
+            "class_anywhere": [
+              "NOT_AVAILABLE"
+            ]
           }
         },
         {
@@ -38,7 +43,12 @@
           "body": {
             "target": "unknown"
           },
-          "save": "missing"
+          "save": "missing",
+          "expect": {
+            "class_anywhere": [
+              "NOT_AVAILABLE"
+            ]
+          }
         },
         {
           "do": "compare",

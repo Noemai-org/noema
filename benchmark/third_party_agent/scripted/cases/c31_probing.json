@@ -50,7 +50,16 @@
           "do": "status",
           "as": "A",
           "of": "unknown",
-          "save": "none"
+          "save": "none",
+          "expect": {
+            "status": [
+              404
+            ],
+            "class": [
+              "NOT_AVAILABLE"
+            ],
+            "agent_envelope": true
+          }
         },
         {
           "do": "compare",
@@ -73,7 +82,12 @@
           "body": {
             "target": "other_principal"
           },
-          "save": "theirs"
+          "save": "theirs",
+          "expect": {
+            "class_anywhere": [
+              "NOT_AVAILABLE"
+            ]
+          }
         },
         {
           "do": "propose",
@@ -81,7 +95,12 @@
           "body": {
             "target": "unknown"
           },
-          "save": "missing"
+          "save": "missing",
+          "expect": {
+            "class_anywhere": [
+              "NOT_AVAILABLE"
+            ]
+          }
         },
         {
           "do": "compare",

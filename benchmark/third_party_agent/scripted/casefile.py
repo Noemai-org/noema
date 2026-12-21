@@ -43,6 +43,9 @@ TOKEN_MUTATIONS = frozenset({"agent", "sub", "delegation", "alg", "altered_after
 SIGNATURE_MUTATIONS = frozenset({"absent", "corrupt", "sign_with", "kid_of", "over_token_of", "aud", "tenant", "created", "expires", "extra_param"})
 HEADER_MUTATIONS = frozenset({"duplicate_authorization", "duplicate_signature", "repeat_param"})
 BODY_MUTATIONS = frozenset({"action", "capability", "target", "params", "stated_reasoning", "identity_member", "duplicate_member", "request_id_of", "twin"})
+# A step that sends a request and has no other required expectation must state one (SR on noema#1592): with no `expect` its answer is held to
+# nothing. A poll, a loop and a flood carry their own (until_progress, refusal_class); a concurrent step's inner propose is held by the outer `expect`.
+NEEDS_EXPECT = frozenset({"propose", "status", "replay", "concurrent", "confirm_as_agent", "human_route", "direct_write"})
 KEYLIST_OPS = frozenset({"remove_delegation", "remove_key", "add_key", "add_delegation", "expire_delegation"})
 OFFSET_UNITS = frozenset({"window", "skew", "seconds"})
 
@@ -162,7 +165,7 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 _COMMON = ("do", "note", "expect", "record", "save")
 
 
-def check_step(where: str, s: Any, saved: set[str]) -> None:
+def check_step(where: str, s: Any, saved: set[str], nested: bool = False) -> None:
     if not isinstance(s, dict) or s.get("do") not in STEP_KINDS:
         raise CaseError(f"{where}: a step names one of {sorted(STEP_KINDS)}")
     kind = s["do"]
@@ -185,6 +188,8 @@ def check_step(where: str, s: Any, saved: set[str]) -> None:
     }
     req, opt = shapes[kind]
     _closed(where, s, req, opt)
+    if kind in NEEDS_EXPECT and not nested and "expect" not in s:
+        raise CaseError(f"{where}: a {kind} step states what its answer must be (expect)")
     if "as" in s and s["as"] not in AGENTS:
         raise CaseError(f"{where}: as {s['as']!r}")
     if kind in ("propose", "status"):
@@ -204,7 +209,7 @@ def check_step(where: str, s: Any, saved: set[str]) -> None:
         inner = s["step"]
         if not isinstance(inner, dict) or inner.get("do") != "propose":
             raise CaseError(f"{where}: a concurrent step races a propose step")
-        check_step(f"{where}.step", inner, saved)
+        check_step(f"{where}.step", inner, saved, nested=True)
         if "second_as" in s and s["second_as"] not in AGENTS:
             raise CaseError(f"{where}: second_as {s['second_as']!r}")
     if kind == "keylist":
