@@ -209,3 +209,24 @@ func TestTheTableListsTheModeTwoTypesAtTheWritersVersion(t *testing.T) {
 		}
 	}
 }
+
+// A1680, REQ-AUD-001 (INV-10): the kind rule reads the signed body, so editing the event_type column of a signed SECURITY_EVENT is a COLUMNS break at that event, as
+// for every other event (property_test.go, TestAnySingleTamperingIsDetectedAtTheEventItTouches; found by its rapid draw in CI on P4's head ad892d1b3), not a SCHEMA
+// break caused by the kind the honest body carries. The edited column is one the signed version lists, so only the column binding can catch it.
+func TestEditingTheTypeColumnOfASecurityEventIsAColumnsBreak(t *testing.T) {
+	for _, edited := range []string{"VERDICT", "GRANT_SPENT", "PROPOSAL_RECEIVED"} {
+		r := kindRow(t, "SECURITY_EVENT", "INJECTION_DETECTED", "6.0")
+		r.EventType = edited
+		_, err := chain.VerifyRows("ten_ver", []chain.Row{r})
+		if got := breakOf(t, err); got != chain.BreakColumns {
+			t.Errorf("event_type column edited to %s: break %s (%v), want %s", edited, got, err, chain.BreakColumns)
+		}
+	}
+	// The other way: a GRANT_SPENT row (no kind) whose column is edited to SECURITY_EVENT is a COLUMNS break too, not a missing-kind SCHEMA break.
+	r := kindRow(t, "GRANT_SPENT", nil, "6.0")
+	r.EventType = "SECURITY_EVENT"
+	_, err := chain.VerifyRows("ten_ver", []chain.Row{r})
+	if got := breakOf(t, err); got != chain.BreakColumns {
+		t.Errorf("event_type column edited to SECURITY_EVENT: break %s (%v), want %s", got, err, chain.BreakColumns)
+	}
+}
