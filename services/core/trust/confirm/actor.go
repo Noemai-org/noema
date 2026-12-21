@@ -28,6 +28,8 @@ var (
 	ErrActorKind = errors.New("confirm: the actor kind is not one of the contract's")
 	// ErrSelfIneligibleForAgent refuses a SELF requirement on a request an agent made.
 	ErrSelfIneligibleForAgent = errors.New("confirm: a SELF requirement cannot be met for a request an agent made")
+	// ErrRoleIneligibleForAgent refuses a ROLE:<role> requirement on a request an agent made: an agent's request never reaches a role confirmation (A1678, A1496).
+	ErrRoleIneligibleForAgent = errors.New("confirm: a ROLE requirement cannot be met for a request an agent made")
 	// ErrAssuranceNotMet refuses a confirmation whose approval did not earn the assurance the pack requires.
 	ErrAssuranceNotMet = errors.New("confirm: the approval did not earn the assurance the pack requires")
 )
