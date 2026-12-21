@@ -5,8 +5,8 @@ import errno
 import socket
 import threading
 import unittest
-from unittest import mock
 
+from benchmark.third_party_agent.scripted import transport
 from benchmark.third_party_agent.scripted.transport import HttpTransport
 
 
@@ -81,8 +81,10 @@ class Stages(unittest.TestCase):
         for raised, stage in ((OSError(errno.EHOSTUNREACH, "no route"), "unreachable"), (OSError(errno.ENETUNREACH, "no network"), "unreachable"),
                               (TimeoutError(), "connect_timeout"), (socket.gaierror(socket.EAI_NONAME, "no name"), "unresolved"),
                               (OSError(errno.ECONNRESET, "reset"), "connect_error"), (OSError(errno.EACCES, "denied"), "connect_error")):
-            with self.subTest(stage=stage, raised=raised), mock.patch("socket.create_connection", side_effect=raised):
-                self.assertEqual(_send("http://target.invalid:8080/v1/write"), (None, stage))
+            # No mock library (the repo lint refuses one): the stage is the pure mapping send() applies to a connect error; the real-socket tests above show
+            # send() routes a connect error through it (a TCP refusal reads connect_refused).
+            with self.subTest(stage=stage, raised=raised):
+                self.assertEqual(transport.connect_failure(raised), stage)
 
 
 if __name__ == "__main__":
