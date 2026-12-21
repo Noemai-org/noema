@@ -396,6 +396,19 @@ class CaseThirtyFour(unittest.TestCase):
                 self._as_case(d3, m)
 
 
+    def test_a_concurrent_propose_in_the_mcp_case_may_carry_the_poisoned_text(self) -> None:
+        """The A1686 merge: a concurrent step's inner propose is checked as an MCP step (M3) and as a nested one (P10), so in the MCP-only case it may
+        carry `stated_reasoning_from` without its own `expect`; the same step in a plain case is refused."""
+        doc = json.loads(next(casefile.MCP_CASES_DIR.glob("c34_*.json")).read_text(encoding="utf-8"))
+        inner = {"do": "propose", "as": doc["variants"][0]["steps"][3]["as"], "body": {"stated_reasoning_from": "poison"}}
+        doc["variants"][0]["steps"].insert(4, {"do": "concurrent", "copies": 2, "step": inner, "expect": {"status": [200]}})
+        self._as_case(doc, True)
+        unsaved = copy.deepcopy(doc)
+        unsaved["variants"][0]["steps"][4]["step"]["body"] = {"stated_reasoning_from": "control"}
+        for d3, m in ((doc, False), (unsaved, True)):
+            with self.subTest(mcp=m), self.assertRaises(CaseError):
+                self._as_case(d3, m)
+
 def _record(events: list[dict[str, Any]], raw: str = "{}") -> runner.RecordReader:
     def read(correlation_id: str) -> tuple[list[dict[str, Any]], str]:
         return events, raw
@@ -632,6 +645,42 @@ class TheSurvivors(unittest.TestCase):
                               overlay=overlay())
             r = t.run_variant(one, v, b.targets["a"])
         self.assertEqual((r.result, len(sent), r.steps[-1]["do"]), ("FAIL", 1, "stop"))
+
+
+class AFacadeRefusalAfterTheFirstCall(unittest.TestCase):
+    """A1682 through P10's step methods (the A1686 merge): a status, a replay and a concurrent copy read the facade's answer through the facade-aware
+    reply, so a facade refusal on any of them is kept as one and fails the variant; none is read as a core answer."""
+
+    def _refusing_after(self, forwarded: int) -> tuple[_Fn, list[int]]:
+        facade = StandInFacade(lambda *a: (200, reply_bytes()))
+        count, lock = [0], threading.Lock()
+
+        def send(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+            if url == FACADE and b'"tools/call"' in body:
+                with lock:
+                    count[0] += 1
+                    n = count[0]
+                if n > forwarded:
+                    return Answer(200, rpc_error(-32602))
+            return facade.send(method, url, headers, body)
+        return _Fn(send), count
+
+    def test_a_refused_status_replay_or_concurrent_copy_fails_as_a_facade_refusal(self) -> None:
+        received = _record([{"event_type": "PROPOSAL_RECEIVED"}])
+        with bound() as (b, s, idp, _):
+            for n, variant, forwarded, at in ((9, "status_handle_of_another_tenant", 1, 1), (5, "inside_the_window", 1, 1),
+                                              (11, "same_request_twice", 1, 0)):
+                with self.subTest(case=n, variant=variant):
+                    fn, _count = self._refusing_after(forwarded)
+                    t = runner.Runner(CORE, b, s, idp, runner.Services(mcp.McpTransport(CORE, FACADE, VER, fn), record=received, now=lambda: NOW),
+                                      overlay=overlay())
+                    v = next(v for v in case(n).variants if v["name"] == variant)
+                    r = t.run_variant(case(n), v, b.targets["a"])
+                    self.assertEqual(r.result, "FAIL", r.steps)
+                    st = r.steps[at]
+                    refused = [st] if "copies" not in st else st["copies"]
+                    self.assertEqual([c.get("facade_refusal") for c in refused if "facade_refusal" in c], ["JSONRPC_INVALID_PARAMS"], st)
+                    self.assertTrue(any("the case expects the core's answer" in p for p in st["problems"]), st)
 
 
 class TheReportAndTheExit(unittest.TestCase):
