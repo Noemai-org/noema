@@ -17,8 +17,8 @@
 # window, threshold, TTL or case changes (AGENT-16, A1653).
 #
 # The stall limit: no pause may reach the shortest deadline the stack puts on a call (a connector's timeout_ms of 3000 in
-# packs/benchmark/gwsyn_v1.json), or a call that was in flight could time out only because of the pause. The keeper
-# resumes the stack before GW1_STALL_LIMIT_MS (2000 ms, a third below that deadline) whether or not it saw the renewal,
+# the packs the run loads, packs/fintech and packs/acct; none is shorter), or a call that was in flight could time out
+# only because of the pause. The keeper resumes the stack before GW1_STALL_LIMIT_MS (2000 ms, a third below that deadline) whether or not it saw the renewal,
 # and a pause that still ran longer is written to GW1_LEASE_FLAGS: the Result step fails the run on any line there. The
 # limit is a property of this harness, never of the product, and is never raised to let a run count.
 #
