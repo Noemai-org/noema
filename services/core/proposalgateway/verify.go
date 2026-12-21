@@ -135,7 +135,7 @@ func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verifi
 	var p *contracts.ActionProposalV1
 	if proposal {
 		if p, err = parseProposal(in.Body); err != nil {
-			if session.NamesIdentity(in.Body) { // the body-identity refusal (A1497 item 1); any other body fault has no kind ([OPEN] P7b-2)
+			if bodyNamesIdentity(in.Body) { // the body-identity refusal (A1497 item 1); any other body fault has no kind ([OPEN] P7b-2)
 				return Verified{}, refusedRequest("SCHEMA_INVALID"), kindPrincipalOverride
 			}
 			return Verified{}, refusedRequest("SCHEMA_INVALID"), ""
@@ -150,6 +150,22 @@ func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verifi
 		AssertedBy: a.AssertedBy}, AgentID: a.AgentID, DelegationRef: a.DelegationRef, Facts: understanding.AllAgentFacts()}
 	return Verified{Session: s, Kid: params.Kid, KeyListDigest: list.Digest(), KeyListGen: list.Generation(), SignatureSHA256: crypto.Hash(params.Signature),
 		Proposal: p, Body: in.Body}, nil, ""
+}
+
+// bodyNamesIdentity reports whether any JSON document of b, read in order until one does not decode, names an identity as the edge's body guard reads names
+// (session.NamesIdentity). Data after a document that names an identity, or an identity in a document after the first, is still the body-identity refusal
+// (A1497 item 1 as A1510 narrows it; A1683, SR's finding). It decides no refusal: the body is refused whatever this says.
+func bodyNamesIdentity(b []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	for {
+		var doc json.RawMessage
+		if dec.Decode(&doc) != nil {
+			return false
+		}
+		if session.NamesIdentity(doc) {
+			return true
+		}
+	}
 }
 
 func firstOf(v []string) string {
