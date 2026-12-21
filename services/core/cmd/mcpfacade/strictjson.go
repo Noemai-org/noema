@@ -71,3 +71,51 @@ func strictJSON(b []byte) error {
 	}
 	return nil
 }
+
+// strictMessage is strictJSON for one JSON-RPC message, except inside the value of params.arguments: that value is the tool call's arguments, forwarded to the core
+// byte for byte, and it is the core's to refuse (A1682; the core refuses a repeated member, A1490 D3 step 4, and records it). The message itself, every other member
+// and the member names of params, arguments included, are held strict, so a repeated arguments member is still refused before any tool is chosen.
+func strictMessage(b []byte) error {
+	if !json.Valid(b) {
+		return errNotStrict
+	}
+	masked := b
+	for _, span := range argumentsSpans(b) {
+		masked = append(append(append([]byte(nil), masked[:span[0]]...), "null"...), masked[span[1]:]...)
+	}
+	return strictJSON(masked)
+}
+
+// argumentsSpans are the byte spans of every value of params.arguments in a syntactically valid message, last first, so each can be replaced in turn. A message that
+// is not an object, or whose params is not an object, has none.
+func argumentsSpans(b []byte) [][2]int {
+	var spans [][2]int
+	for _, params := range memberValues(b, 0, "params") {
+		spans = append(spans, memberValues(b[params[0]:params[1]], params[0], "arguments")...)
+	}
+	return spans
+}
+
+// memberValues are the spans, offset by base and last first, of every value of the member name in the JSON object b; nil when b is not an object.
+func memberValues(b []byte, base int, name string) [][2]int {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil
+	}
+	var spans [][2]int
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return nil
+		}
+		if key == name {
+			end := base + int(dec.InputOffset())
+			spans = append([][2]int{{end - len(raw), end}}, spans...)
+		}
+	}
+	return spans
+}

@@ -25,13 +25,12 @@ const (
 	statusTool  = "get_proposal_status"
 	// signatureHeader is the proposal-signature header of BEN-39 P2, taken from the core's own verifier so the two cannot drift. It is copied, never read or made here.
 	signatureHeader = proposalsig.Header
-	// proposalIDPattern is common.v3 ProposalId's pattern; a test holds it equal to the contract.
+	// proposalIDPattern is common.v3 ProposalId's pattern, shown in the status tool's input schema; a test holds it equal to the contract. The core checks it.
 	proposalIDPattern = `^prp_[0-9A-Za-z]{2,32}$`
 )
 
 var (
-	proposalIDRe = regexp.MustCompile(proposalIDPattern)
-	integerIDRe  = regexp.MustCompile(`\A-?(0|[1-9][0-9]*)\z`)
+	integerIDRe = regexp.MustCompile(`\A-?(0|[1-9][0-9]*)\z`)
 )
 
 // The two tools' fixed descriptions (A1490 D4, D8; INV-07, AGENT-07). They are text a client may show; they grant nothing.
@@ -103,7 +102,7 @@ func (f *facade) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
 		return
 	}
-	if strictJSON(body) != nil {
+	if strictMessage(body) != nil {
 		writeError(w, http.StatusBadRequest, nil, codeParseError, "Parse error")
 		return
 	}
