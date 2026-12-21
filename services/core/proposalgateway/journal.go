@@ -123,7 +123,7 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 	if len(replayed) > 0 {
 		return Receipt{}, ErrReplayed
 	}
-	if err := j.underDenialThrottle(ctx, rp, r); err != nil {
+	if err := j.underDenialThrottle(ctx, tx, rp, r); err != nil {
 		return Receipt{}, err
 	}
 	st, err := j.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: r.Actor,
@@ -158,7 +158,7 @@ func (j *RecordJournal) underAgentRate(ctx context.Context, tx pgx.Tx, rp *pgxpo
 // underDenialThrottle refuses a new proposal when the principal's proposals for the same target, from any of its agents, were refused that many times in the
 // window: a received proposal whose correlation holds a REJECT decision or a gate refusal. Another principal's, another target's, an ALLOW and an older refusal do
 // not count. The target is the reference the proposal names, as received.
-func (j *RecordJournal) underDenialThrottle(ctx context.Context, rp *pgxpool.Pool, r Received) error {
+func (j *RecordJournal) underDenialThrottle(ctx context.Context, tx pgx.Tx, rp *pgxpool.Pool, r Received) error {
 	var n int
 	if err := rp.QueryRow(ctx, `WITH c AS (SELECT correlation_id, actor, event_type, payload::jsonb AS p, ((body::jsonb)->>'at')::timestamptz AS at FROM record_read_chain_t())
 		SELECT count(*) FROM c r WHERE r.event_type = $1 AND r.actor = $2 AND r.p->>'target_ref' = $3 AND r.at > $4
@@ -170,6 +170,12 @@ func (j *RecordJournal) underDenialThrottle(ctx context.Context, rp *pgxpool.Poo
 		return ErrThrottled
 	}
 	return nil
+}
+
+// throttleLockName is the key of the transaction-scoped advisory lock of one principal's denial throttle on one target in one tenant (A1675): the principal is the Record
+// actor the throttle counts. The target is last, so the key is unambiguous.
+func throttleLockName(r Received) string {
+	return "target-denials|" + r.TenantID + "|" + r.Actor + "|" + string(r.Payload.TargetRef)
 }
 
 // Find reads the received event of proposalID for exactly this principal and agent in the tenant's own chain; anything else is ErrNotFound.
