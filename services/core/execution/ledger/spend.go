@@ -320,6 +320,10 @@ func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.G
 		return controller.SpendResult{AgentKeysInvalid: true}
 	case !authorized:
 		return controller.SpendResult{AgentCredentialRevoked: true}
+	case g.ActorKind == nil || *g.ActorKind != contracts.EnumsV2ActorKindAGENT:
+		// A1677: "Missing means refuse, not human." The revocation is read above whatever the kind; a delegated grant whose signed kind is missing or not AGENT
+		// never spends, even on an authorised delegation.
+		return controller.SpendResult{AgentCredentialRevoked: true}
 	}
 	return controller.SpendResult{}
 }
