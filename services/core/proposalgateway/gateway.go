@@ -35,15 +35,17 @@ type Receipt struct {
 	DelegationRef string
 }
 
-// SecurityEvent is one refusal after a valid agent session (A1679; A1518; A1490 D3, fifth amendment): SECURITY_EVENT of record-event.v6, written by the
-// edge before the refusal is answered. It holds ids, the hash of the signature bytes and the internal code; never a token, a key or a body.
+// SecurityEvent is one refusal after a valid agent session (A1679; A1518; A1510 item 2; A1490 D3, fifth amendment): SECURITY_EVENT, written by the edge
+// before the refusal is answered. It holds ids, the hash of the signature bytes and the internal code; never a token, a key or a body (AGENT-13). The actor is
+// the represented principal (PrincipalKind in the core's vocabulary, PrincipalID); the agent is the object.
 type SecurityEvent struct {
 	TenantID        string
 	CorrelationID   string
-	Actor           string // <kind>:<usr_…>, the represented principal (v6 spelling)
-	Kind            string // a SecurityKind of record-event.v6
+	PrincipalKind   string
+	PrincipalID     string
 	AgentID         string
-	SignatureSHA256 string
+	Kind            string // a SecurityKind of record-event.v6
+	SignatureSHA256 string // "" when the signature header could not be read
 	Code            string // the internal refusal code (errors.v5), the one a replay of the signature is answered with
 }
 
@@ -135,15 +137,25 @@ func New(c Config) (*Gateway, error) {
 }
 
 // Propose handles POST /v1/proposals. correlationID is the one the edge minted for this request; a deduplicated reply carries the original's.
+// Every refusal after a valid agent session is in the Record before it is answered (settle, A1679, A1518). The receipt and the admission run under one
+// hold of the request's key, so a retry of a receipt that committed with nothing after it resumes it, and no second request can admit it too (A1679, SR B3).
 func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string) (contracts.ProposalReplyV1, *Refusal) {
 	if !g.c.Enabled {
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
-	v, r := g.v.verify(ctx, in, true)
-	if r != nil {
+	v, f := g.v.verify(ctx, in, true)
+	if r := g.settle(ctx, in, v, f, correlationID); r != nil {
 		return contracts.ProposalReplyV1{}, r
 	}
 	p := *v.Proposal
+	release, err := g.c.Journal.Hold(ctx, v.Session.TenantID, holdKey(v.Session, string(p.RequestId)))
+	if errors.Is(err, ErrInFlight) {
+		return contracts.ProposalReplyV1{}, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT")
+	}
+	if err != nil {
+		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE")
+	}
+	defer release()
 	rec, err := g.received(v, p, correlationID)
 	if err != nil {
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
@@ -151,33 +163,59 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	got, err := g.c.Journal.Receive(ctx, rec)
 	switch {
 	case errors.Is(err, ErrConflict):
-		return contracts.ProposalReplyV1{}, refusedRequest("IDEMPOTENCY_CONFLICT")
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindRequestIDReused, refusedRequest("IDEMPOTENCY_CONFLICT"))
 	case errors.Is(err, ErrInFlight):
 		return contracts.ProposalReplyV1{}, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT")
 	case errors.Is(err, ErrReplayed):
-		return contracts.ProposalReplyV1{}, refusedRequest("REQUEST_ID_REUSED")
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindProposalReplayed, refusedRequest("REQUEST_ID_REUSED"))
 	case err != nil:
 		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE") // the Record could not take it: nothing proceeds (EC-E16)
 	}
+	if got.Deduplicated && got.DelegationRef != v.Session.DelegationRef {
+		// The proposal's handle lived as long as the delegation it was received under (A1490 (h), D8): under another it is an unknown handle.
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindCrossScope, notAvailable)
+	}
+	return g.advance(ctx, v, p, got)
+}
+
+// advance takes a received proposal as far as the Record says it has not yet gone: a new or stuck receipt is admitted and run; an admitted intent whose run
+// never started is run; a recorded gate refusal is answered again; anything further is read. Nothing is admitted twice: the intent store and the run are
+// reached only while the hold is held, and only when the Record holds no admission of the proposal.
+func (g *Gateway) advance(ctx context.Context, v Verified, p contracts.ActionProposalV1, got Receipt) (contracts.ProposalReplyV1, *Refusal) {
+	var prog Progress
 	if got.Deduplicated {
-		view, err := g.c.Run.State(ctx, v.Session, got.CorrelationID, got.ProposalID)
+		var err error
+		if prog, err = g.c.Journal.Progress(ctx, v.Session.TenantID, got.CorrelationID); err != nil {
+			return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE")
+		}
+		if len(prog.Rejected) > 0 {
+			return contracts.ProposalReplyV1{}, gateRefusal(prog.Rejected)
+		}
+		if prog.IntentRef != "" {
+			view, err := g.c.Run.State(ctx, v.Session, got.CorrelationID, got.ProposalID)
+			if err != nil {
+				return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
+			}
+			if view.Progress != contracts.ProposalReplyV1ProposalProgressRECEIVED {
+				return reply(got, view)
+			}
+		}
+	}
+	intentRef := prog.IntentRef
+	if intentRef == "" {
+		intentID, err := g.c.IDs.ID("int")
 		if err != nil {
 			return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
 		}
-		return reply(got, view)
-	}
-	intentID, err := g.c.IDs.ID("int")
-	if err != nil {
-		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
-	}
-	intentRef, err := g.c.Admit.Admit(ctx, p, v.Session, proposal.Ref{IntentID: intentID, CorrelationID: got.CorrelationID,
-		CreatedAt: g.c.Now().UTC().Format(time.RFC3339), RawRef: got.EventID})
-	var refused *Refusal
-	if errors.As(err, &refused) {
-		return contracts.ProposalReplyV1{}, refused
-	}
-	if err != nil {
-		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
+		intentRef, err = g.c.Admit.Admit(ctx, p, v.Session, proposal.Ref{IntentID: intentID, CorrelationID: got.CorrelationID,
+			CreatedAt: g.c.Now().UTC().Format(time.RFC3339), RawRef: got.EventID})
+		var refused *Refusal
+		if errors.As(err, &refused) {
+			return contracts.ProposalReplyV1{}, refused
+		}
+		if err != nil {
+			return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
+		}
 	}
 	view, err := g.c.Run.Run(ctx, v.Session, got.CorrelationID, got.ProposalID, intentRef)
 	if err != nil {
@@ -186,24 +224,33 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	return reply(got, view)
 }
 
-// Status handles GET /v1/proposals/{proposal_id}: signed like every agent-route request, and readable only by the same agent, principal and tenant.
+// Status handles GET /v1/proposals/{proposal_id}: signed like every agent-route request, and readable only by the same agent, principal and tenant, under the
+// delegation the proposal was received under (its handle expires with it, A1490 (h), A1679). Any other handle is recorded (CROSS_SCOPE_ATTEMPT, case 31) and
+// reads as an unknown one.
 func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID string) (contracts.ProposalReplyV1, *Refusal) {
 	if !g.c.Enabled {
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
-	v, r := g.v.verify(ctx, in, false)
-	if r != nil {
+	v, f := g.v.verify(ctx, in, false)
+	if r := g.settle(ctx, in, v, f, in.CorrelationID); r != nil {
 		return contracts.ProposalReplyV1{}, r
 	}
 	if !proposalIDRe.MatchString(proposalID) {
-		return contracts.ProposalReplyV1{}, notAvailable
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, in.CorrelationID, kindCrossScope, notAvailable)
 	}
 	got, err := g.c.Journal.Find(ctx, v.Session.TenantID, v.Session.PrincipalID, v.Session.AgentID, proposalID)
-	if errors.Is(err, ErrNotFound) {
-		return contracts.ProposalReplyV1{}, notAvailable
+	if errors.Is(err, ErrNotFound) || (err == nil && got.DelegationRef != v.Session.DelegationRef) {
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, in.CorrelationID, kindCrossScope, notAvailable)
 	}
 	if err != nil {
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
+	}
+	prog, err := g.c.Journal.Progress(ctx, v.Session.TenantID, got.CorrelationID)
+	if err != nil {
+		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE")
+	}
+	if len(prog.Rejected) > 0 {
+		return contracts.ProposalReplyV1{}, gateRefusal(prog.Rejected)
 	}
 	view, err := g.c.Run.State(ctx, v.Session, got.CorrelationID, got.ProposalID)
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/platform/redaction"
 )
 
 const (
@@ -53,7 +54,7 @@ func (h handler) inbound(w http.ResponseWriter, r *http.Request) (Inbound, conte
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	// The signed path is the path as sent (EscapedPath), so a percent-encoded variant of the route is a different path and fails the signature.
-	return Inbound{Agent: a, Method: r.Method, Path: r.URL.EscapedPath(), Header: r.Header, Body: body}, ctx, cancel, true
+	return Inbound{Agent: a, Method: r.Method, Path: r.URL.EscapedPath(), Header: r.Header, Body: body, CorrelationID: corr}, ctx, cancel, true
 }
 
 func (h handler) propose(w http.ResponseWriter, r *http.Request) {
@@ -92,12 +93,15 @@ func writeRefusal(w http.ResponseWriter, r *Refusal, corr string) {
 	writeJSON(w, r.Status, Envelope(r, corr))
 }
 
+// writeJSON writes one reply through the core's redactor (platform/redaction; A1490 D4 and amendment (c), A1679): a typed ID passes, any other long digit run
+// is masked to its last four digits, as on every other outward surface.
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
+	b = []byte(redaction.New().MaskIdentifiers(string(b)))
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

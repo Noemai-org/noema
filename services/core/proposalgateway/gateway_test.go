@@ -395,13 +395,14 @@ func TestEveryCredentialFaultIsOneClassAndNothingIsRecorded(t *testing.T) {
 	}
 }
 
-// A1490 D2: a delegation only narrows; a capability outside its ceiling is NOT_PERMITTED before the Record.
-func TestACapabilityOutsideTheDelegationIsNotPermitted(t *testing.T) {
+// A1490 D2: a delegation only narrows; a capability outside its ceiling is refused before PROPOSAL_RECEIVED. A1679 (SR's oracle finding on noema#1588, D15):
+// the agent reads it as a body refusal (REQUEST_REFUSED), not NOT_PERMITTED, and OUT_OF_SCOPE is the code the Record keeps.
+func TestACapabilityOutsideTheDelegationIsRefusedBeforeTheReceipt(t *testing.T) {
 	w := newWorld(t, true)
 	body := []byte(strings.Replace(tBody, "work.cap.move_item", "work.cap.close_item", 1))
 	_, r := w.propose(w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, body))
-	if r == nil || r.Code != "OUT_OF_SCOPE" || r.Class != contracts.ErrorsV5AgentReasonClassNOTPERMITTED || len(w.j.got) != 0 {
-		t.Fatalf("refusal %+v, %d recorded", r, len(w.j.got))
+	if r == nil || r.Class != contracts.ErrorsV5AgentReasonClassREQUESTREFUSED || len(w.j.got) != 0 || len(w.j.security) != 1 || w.j.security[0].Code != "OUT_OF_SCOPE" {
+		t.Fatalf("refusal %+v, %d received, recorded %+v", r, len(w.j.got), w.j.security)
 	}
 }
 

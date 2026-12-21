@@ -76,7 +76,8 @@ func sigHashOf(t *testing.T, in Inbound) string {
 }
 
 // A1679, A1518, A1490 D3 and the fifth amendment: a refusal after a valid agent session writes a SECURITY_EVENT of the matching kind before it is answered,
-// with ids, the signature's hash and the internal code only. A request whose credential headers cannot be read names no single signature (case 27): nothing.
+// with ids, the signature's hash and the internal code only. A signature header that cannot be read is after the session too (A1510 item 2): it is recorded,
+// naming no signature.
 func TestEveryRefusalAfterAValidSessionIsRecordedFirst(t *testing.T) {
 	scope := []byte(strings.Replace(tBody, "work.cap.move_item", "work.cap.close_item", 1))
 	cases := map[string]struct {
@@ -121,7 +122,7 @@ func TestEveryRefusalAfterAValidSessionIsRecordedFirst(t *testing.T) {
 				t.Fatalf("%d security events; want one", len(w.j.security))
 			}
 			e := w.j.security[0]
-			if e.Kind != tc.kind || e.Code != tc.code || e.TenantID != tTenant || e.CorrelationID != "corr_SYNTH01" || e.Actor != "end_user:usr_SYNTH01" ||
+			if e.Kind != tc.kind || e.Code != tc.code || e.TenantID != tTenant || e.CorrelationID != "corr_SYNTH01" || e.PrincipalKind+":"+e.PrincipalID != "end_user:usr_SYNTH01" ||
 				e.AgentID != "agt_SYNTH01" || e.SignatureSHA256 != sigHashOf(t, in) {
 				t.Fatalf("event %+v; want kind %s code %s", e, tc.kind, tc.code)
 			}
@@ -139,8 +140,8 @@ func TestEveryRefusalAfterAValidSessionIsRecordedFirst(t *testing.T) {
 		},
 	} {
 		w := newWorld(t, true)
-		if _, r := w.propose(mk(w)); r == nil || len(w.j.security) != 0 {
-			t.Fatalf("%s: refusal %+v, %d events; want a refusal and nothing recorded (case 27)", name, r, len(w.j.security))
+		if _, r := w.propose(mk(w)); r == nil || len(w.j.security) != 1 || w.j.security[0].Kind != "SIGNATURE_INVALID" || w.j.security[0].SignatureSHA256 != "" {
+			t.Fatalf("%s: refusal %+v, events %+v; want a refusal and one SIGNATURE_INVALID naming no signature (A1510 item 2)", name, r, w.j.security)
 		}
 	}
 	// A Record that cannot take the event makes the answer UNDETERMINED: never a refusal the Record does not hold (EC-E16).

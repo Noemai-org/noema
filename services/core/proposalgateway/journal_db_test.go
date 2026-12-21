@@ -28,6 +28,7 @@ func TestMain(m *testing.M) { testpg.Main(m) }
 type dbWorld struct {
 	t     *testing.T
 	admin *pgxpool.Pool
+	dsn   string
 	j     *RecordJournal
 }
 
@@ -49,7 +50,7 @@ func newDBWorld(t *testing.T) dbWorld {
 		j.Append[id] = testpg.EmitterLogin(t, admin, dsn, id, "core-edge")
 		j.Read[id] = testpg.TenantLogin(t, admin, dsn, "record_read", id)
 	}
-	return dbWorld{t: t, admin: admin, j: j}
+	return dbWorld{t: t, admin: admin, dsn: dsn, j: j}
 }
 
 func received(tenant, principal, agent, requestID, prp, body, sig string) Received {
