@@ -6,9 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
@@ -79,5 +82,31 @@ func TestTheExplainersCandidateReadIsNeverAnEmptyAnswerWhenTheReadFailsOrAnswers
 	none := &candReadFake{resp: contracts.CandidatesResponseV3{TenantId: "ten_aa"}}
 	if _, found, err := adapterFor(t, none).Resolved(factsource.WithScope(context.Background(), scopeA), "ten_aa", "x.thing:tx_9"); found || err != nil {
 		t.Errorf("a subject not in the answer: found %v err %v", found, err)
+	}
+}
+
+// A1402 for the explanation (gw1-run-22, the second tenant of a deployment that serves several): the explainer's candidate read is one read per served tenant, never the first tenant's read
+// for every tenant. A request of the second tenant reaches its own read (it fails there on the dial, not at the tenant check). SYNTHETIC.
+func TestTheExplainersCandidateReadServesEveryTenantTheDeploymentServes(t *testing.T) {
+	dir := t.TempDir()
+	tok, key := filepath.Join(dir, "token"), filepath.Join(dir, "key")
+	for _, f := range []string{tok, key} {
+		if err := os.WriteFile(f, []byte("synthetic-"+filepath.Base(f)+"-value\n"), 0o400); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v := tiVerified(t)
+	set := envMap{standinsource.EnvURL: "http://127.0.0.1:1", standinsource.EnvTenantID: "ten_aa", standinsource.EnvTenantURLs: "ten_aa=http://127.0.0.1:1,ten_bb=http://127.0.0.1:1", standinsource.EnvRuntimeTokenFile: tok, standinsource.EnvPrincipalKeyFile: key,
+		EnvReadTimeoutMS: "200", EnvExplainerSourceLabel: "SYNTHETIC records"}
+	r, err := explainerCandidates(Env{Getenv: set.get}, clock.NewManual(time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)), v, v.Pack)
+	if err != nil || r == nil {
+		t.Fatalf("the read was not built: %v", err)
+	}
+	for _, tenant := range []string{"ten_aa", "ten_bb"} {
+		ctx := factsource.WithScope(context.Background(), factsource.Scope{TenantID: tenant, PrincipalID: "usr_100", CorrelationID: "corr_abc123"})
+		_, _, err := r.Resolved(ctx, tenant, "x.thing:T1")
+		if errors.Is(err, errReadTenant) {
+			t.Fatalf("%s: the read was refused as another tenant's", tenant)
+		}
 	}
 }

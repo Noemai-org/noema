@@ -28,7 +28,7 @@ func fieldValue() *rapid.Generator[string] {
 func fields() *rapid.Generator[crypto.IdempotencyKeyFields] {
 	return rapid.Custom(func(t *rapid.T) crypto.IdempotencyKeyFields {
 		return crypto.IdempotencyKeyFields{
-			TenantID: fieldValue().Draw(t, "tenant"), PrincipalID: fieldValue().Draw(t, "principal"), TransactionID: fieldValue().Draw(t, "transaction"),
+			TenantID: fieldValue().Draw(t, "tenant"), PrincipalID: fieldValue().Draw(t, "principal"), SubjectRef: fieldValue().Draw(t, "transaction"),
 			LogicalAction: fieldValue().Draw(t, "action"), ReasonCode: fieldValue().Draw(t, "reason"), PolicyScope: fieldValue().Draw(t, "policy"),
 			LogicalResolutionEpoch: fieldValue().Draw(t, "epoch"),
 		}
@@ -91,7 +91,7 @@ func TestEachFieldAndEachBoundaryChangesTheKey(t *testing.T) {
 // REQ-EXE-002: "ignores attempt number; a policy publish never creates a new key". The attempt number and a policy version are not inputs:
 // the fields are exactly the seven of PERD 27.2, all strings, none named for an attempt, a retry, or a version. A future field fails this.
 func TestThereIsNoAttemptOrPolicyVersionInput(t *testing.T) {
-	want := []string{"TenantID", "PrincipalID", "TransactionID", "LogicalAction", "ReasonCode", "PolicyScope", "LogicalResolutionEpoch"}
+	want := []string{"TenantID", "PrincipalID", "SubjectRef", "LogicalAction", "ReasonCode", "PolicyScope", "LogicalResolutionEpoch"}
 	ty := reflect.TypeOf(crypto.IdempotencyKeyFields{})
 	if ty.NumField() != len(want) {
 		t.Fatalf("the key has %d inputs, PERD 27.2 has %d", ty.NumField(), len(want))

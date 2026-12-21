@@ -255,7 +255,9 @@ BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge core-explainer admin,core-edg
 BENCH_PUBLISHER = $(if $(NOEMA_BENCH_POLICY_PUBLISHER),-f deploy/compose/bench-policy-publisher.yml)
 # BENCH_OVERLAY: more Compose files for one run, given by the caller (the G1 workflow adds the reconstruction check's viewer, A1046); empty by default.
 BENCH_OVERLAY ?=
-BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_PUBLISHER) $(BENCH_OVERLAY) --profile bench
+# BENCH_PROFILES: more Compose profiles for one run, given by the caller (the GW1 workflow adds `--profile vellum`, A1340); empty by default.
+BENCH_PROFILES ?=
+BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_PUBLISHER) $(BENCH_OVERLAY) --profile bench $(BENCH_PROFILES)
 # BENCH_MAX_BODY_BYTES has no default: the body limit is not an approved number, so a person gives it. bench-up refuses without it and makes the synthetic IdP first (bench-tokens), because
 # the core mounts its public key. Compose interpolates the variable for every command, so bench-down gets a placeholder when none is given (it uses no value).
 BENCH_TENANT ?= ten_alpha

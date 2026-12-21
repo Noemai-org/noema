@@ -499,3 +499,8 @@ func TestARecordThatDoesNotVerifyIsNotBelieved(t *testing.T) {
 	}
 	w.held(t, 1, 1, 0)
 }
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (f fixedAt) After(time.Duration) <-chan time.Time {
+	panic("synthetic clock: After is not used here")
+}
