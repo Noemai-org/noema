@@ -171,7 +171,7 @@ func PlanParams() map[string]any {
 func (w *World) PlanFor() controller.PlanStep {
 	step := controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
 		Params: PlanParams(), TimeoutMS: 3000, Conditional: true, GovernedWrite: w.GovernedWrite,
-		KeyFields: controller.KeyFields{TransactionID: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
+		KeyFields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
 	step.RevalidationReads = w.PlanReads
 	if w.GovernedWrite {
 		step.ConnectorRef, step.ConnectorCommand, step.MinConnectorTier = "sim-conn", "sim.cmd.create_case", tierOrA(w.MinTier)

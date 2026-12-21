@@ -165,3 +165,24 @@ func answered(resp *http.Response) string {
 	}
 	return "HTTP " + resp.Status
 }
+
+// GW1 (A1332): the qualification harness asks for the kind of fresh subject a command needs; only the seed charge the refund accepts is on offer besides the default.
+func TestAFreshSubjectCanBeAnUnmatchedCharge(t *testing.T) {
+	ts, truth := newServer(t)
+	c, body, _ := do(t, truth, "POST", "/control/v1/subjects", benchCred, `{"template":"ENT-1003"}`)
+	ref, _ := body["subject_ref"].(string)
+	if c != 200 || !subjectRe.MatchString(ref) {
+		t.Fatalf("a fresh charge: %d %v", c, body)
+	}
+	apply := strings.ReplaceAll(strings.ReplaceAll(applyBody(), probeRef, ref), probeSubject, subjectID(ref))
+	apply = strings.Replace(apply, "fin.cap.reverse_failed_debit", "fin.cap.refund_unmatched_charge", 1)
+	apply = strings.Replace(apply, "125000", "7500", 1)
+	if c, body, _ := do(t, ts, "POST", "/v1/apply", writeCred, apply); c != 200 || body["result"] != "APPLIED" {
+		t.Fatalf("refund on the fresh charge: %d %v", c, body)
+	}
+	for _, bad := range []string{`{"template":"ENT-1004"}`, `{"template":"NOPE"}`, `{"template":"ENT-1003","x":1}`, `[`} {
+		if c, _, _ := do(t, truth, "POST", "/control/v1/subjects", benchCred, bad); c != 400 {
+			t.Errorf("%s: %d, want 400", bad, c)
+		}
+	}
+}
