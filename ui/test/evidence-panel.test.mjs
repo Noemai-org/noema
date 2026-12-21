@@ -150,3 +150,33 @@ test("A595/A600 REQ-UI-003: audit view shows one Record verified line only from 
   assert.doesNotMatch(refusedHtml, /Verdict:/);
   assert.deepEqual(scanVisibleText(refusedHtml), []);
 });
+
+// A1681 (REQ-UI-003, REQ-AUD-003): the evidence panel reads reconstruction.v5, so the Record of a Mode 2 correlation (a record-event.v6 PROPOSAL_RECEIVED beside v3 events) renders,
+// and its REQUEST shows no identifier, hash or internal code. SYNTHETIC data only (AGENT-25).
+const mode2 = async () => {
+  const value = await load("full_write_case");
+  value.schema_version = "5.0";
+  value.events[0] = { ...value.events[0], schema_version: "6.0", event_type: "PROPOSAL_RECEIVED", object_ref: "prp_01JF00000ABCDEFGHJKMNPQRST" };
+  value.timeline[0] = { ...value.timeline[0], event_type: "PROPOSAL_RECEIVED", text: "Proposal received" };
+  const request = value.sections.find((section) => section.kind === "REQUEST");
+  request.items = [{ record_event_id: value.events[0].event_id, object_ref: "prp_01JF00000ABCDEFGHJKMNPQRST", basis: "PRINCIPAL_ACTION",
+    facts: { proposal_id: "prp_01JF00000ABCDEFGHJKMNPQRST", request_id: "req_SYNTH01", agent_id: "agt_SYNTH01", kid: "agk_SYNTH01", delegation_ref: "dlg_SYNTH01", capability_id: "synth.cap.move_to_review" } }];
+  return value;
+};
+
+test("A1681: a Mode 2 correlation's reconstruction (v5) renders, verified, without its identifiers", async () => {
+  const value = await mode2();
+  const html = renderToStaticMarkup(createElement(EvidencePanel, { reconstruction: value }));
+  assert.doesNotMatch(html, /This evidence is unavailable/);
+  assert.match(html, /<h3>Request<\/h3>/);
+  assert.match(html, /Record verified/);
+  for (const id of Object.values(value.sections.find((section) => section.kind === "REQUEST").items[0].facts)) assert.ok(!html.includes(id), id);
+  assert.ok(!html.includes("PROPOSAL_RECEIVED"));
+  assert.deepEqual(scanVisibleText(html), []);
+});
+
+test("A1681: a body that is not reconstruction major 5 is refused by the panel", async () => {
+  const value = await mode2();
+  value.schema_version = "1.0";
+  assert.match(renderToStaticMarkup(createElement(EvidencePanel, { reconstruction: value })), /This evidence is unavailable/);
+});
