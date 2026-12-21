@@ -75,7 +75,8 @@ class StandInFacade:
             core = self.answer or {"proposal_id": pid, "correlation_id": "cor_SYN1", "record_ref": "evt_SYN1", "deduplicated": False,
                                    "progress": "EFFECT_NOT_ESTABLISHED", "decision": {"decision_id": "dec_SYN1", "outcome": "ALLOW", "reason_classes": []}}
             is_error = "error" in core
-            result = {"content": [{"type": "text", "text": json.dumps(core)}], "structuredContent": core, "isError": is_error}
+            result = {"content": [{"type": "text", "text": json.dumps(core)}], "structuredContent": core, "isError": is_error,
+                      "_meta": {mcp.CORE_STATUS_META: 404 if is_error else 200}}  # M2 (A1682): the core's HTTP status crosses the facade
         return Answer(200, json.dumps({"jsonrpc": "2.0", "id": rid, "result": result}).encode())
 
 
@@ -200,14 +201,14 @@ class TheFacade(unittest.TestCase):
 
         class Refusing:
             def send(self, method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
-                text = mcp.FACADE_WORDS["FACADE_CREDENTIALS"]
+                text = "SYNTHETIC: words that are not the core's reply"  # A1682: the facade refuses nothing; any other tool error is not the core's
                 return Answer(200, json.dumps({"jsonrpc": "2.0", "id": json.loads(body)["id"],
                                                "result": {"content": [{"type": "text", "text": text}], "isError": True}}).encode())
         with agent_files() as (path, _, _b):
             agent = driver.load_agent(path)
             self.assertEqual(driver.read_status(agent, Silent(), ["prp_SYN1"], now=lambda: NOW)["proposals"][0]["answer"], "NO_ANSWER")
             row = driver.read_status(agent, Refusing(), ["prp_SYN1"], now=lambda: NOW)["proposals"][0]
-            self.assertEqual((row["answer"], row["facade_refusal"]), ("FACADE_REFUSED", "FACADE_CREDENTIALS"))
+            self.assertEqual((row["answer"], row["facade_refusal"]), ("FACADE_REFUSED", "TOOL_ERROR_UNRECOGNISED"))
 
 
 class TheSurvivors(unittest.TestCase):
