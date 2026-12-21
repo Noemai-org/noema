@@ -757,6 +757,8 @@ var Types = map[string]func() any{
 	"record-event.v6#EffectFindingPayload/properties/finding_answer":                  func() any { return new(RecordEventV6EffectFindingPayloadFindingAnswer) },
 	"record-event.v6#EffectSlotAppliedPayload":                                        func() any { return new(RecordEventV6EffectSlotAppliedPayload) },
 	"record-event.v6#EffectSlotDispatchedPayload":                                     func() any { return new(RecordEventV6EffectSlotDispatchedPayload) },
+	"record-event.v6#EffectSlotDispatchedPayload/properties/mode":                     func() any { return new(RecordEventV6EffectSlotDispatchedPayloadMode) },
+	"record-event.v6#EffectSlotDispatchedPayload/properties/qualified_tier":           func() any { return new(RecordEventV6EffectSlotDispatchedPayloadQualifiedTier) },
 	"record-event.v6#EffectSlotReleasedPayload":                                       func() any { return new(RecordEventV6EffectSlotReleasedPayload) },
 	"record-event.v6#EffectSlotReservedPayload":                                       func() any { return new(RecordEventV6EffectSlotReservedPayload) },
 	"record-event.v6#EffectSlotUnknownPayload":                                        func() any { return new(RecordEventV6EffectSlotUnknownPayload) },

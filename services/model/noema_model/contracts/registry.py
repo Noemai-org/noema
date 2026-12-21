@@ -884,6 +884,8 @@ TYPES: dict[str, Any] = {
     "record-event.v6#EffectFindingPayload/properties/finding_answer": record_event_v6.RecordEventV6EffectFindingPayloadFindingAnswer,
     "record-event.v6#EffectSlotAppliedPayload": record_event_v6.RecordEventV6EffectSlotAppliedPayload,
     "record-event.v6#EffectSlotDispatchedPayload": record_event_v6.RecordEventV6EffectSlotDispatchedPayload,
+    "record-event.v6#EffectSlotDispatchedPayload/properties/mode": record_event_v6.RecordEventV6EffectSlotDispatchedPayloadMode,
+    "record-event.v6#EffectSlotDispatchedPayload/properties/qualified_tier": record_event_v6.RecordEventV6EffectSlotDispatchedPayloadQualifiedTier,
     "record-event.v6#EffectSlotReleasedPayload": record_event_v6.RecordEventV6EffectSlotReleasedPayload,
     "record-event.v6#EffectSlotReservedPayload": record_event_v6.RecordEventV6EffectSlotReservedPayload,
     "record-event.v6#EffectSlotUnknownPayload": record_event_v6.RecordEventV6EffectSlotUnknownPayload,
