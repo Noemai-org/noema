@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"time"
@@ -141,7 +142,7 @@ var _ intake.Recorder = (*RecorderAdapter)(nil)
 
 // NewRecorderAdapter builds the adapter and its recorder.Writer. A missing port, key, clock, ID source, entropy or lifetime is ErrConfig.
 func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
-	if c.Begin == nil || c.Facts == nil || c.Keys == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 {
+	if c.Begin == nil || c.Facts == nil || c.Keys == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 || isNilLimits(c.RateLimits) {
 		return nil, ErrConfig
 	}
 	issuer, err := grants.NewIssuer(c.Keys, c.IDs, c.Entropy, c.GrantLifetime)
@@ -170,6 +171,11 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	if err != nil {
 		return intake.RecordResult{}, fmt.Errorf("trustport: begin: %w", err)
 	}
+	held, err := a.holdRates(ctx, tx, r)
+	if err != nil {
+		rollback(ctx, tx)
+		return intake.RecordResult{}, err
+	}
 	res, err := a.writer.Write(ctx, tx, req)
 	if errors.Is(err, recorder.ErrDecisionConflict) {
 		err = fmt.Errorf("%w: %w", ErrRecordConflict, err)
@@ -179,6 +185,9 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	}
 	if err == nil {
 		err = answerShape(res, len(r.Steps))
+	}
+	if err == nil {
+		err = withinRates(ctx, tx, r.TenantID, r.PrincipalID, held) // A1675: the hard limit, counted again under the locks before the commit
 	}
 	if err != nil {
 		rollback(ctx, tx)
@@ -198,6 +207,30 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
 	return out, nil
+}
+
+// holdRates takes the rate locks of the request's write steps in tx (BEN-39 P7, A1675) before anything is written. A request with no step takes none.
+func (a *RecorderAdapter) holdRates(ctx context.Context, tx pgx.Tx, r intake.RecordRequest) ([]heldRate, error) {
+	if len(r.Steps) == 0 {
+		return nil, nil
+	}
+	if isNilLimits(a.rates) {
+		return nil, ErrConfig
+	}
+	caps := make([]string, 0, len(r.Steps))
+	for _, s := range r.Steps {
+		caps = append(caps, s.CapabilityID)
+	}
+	return holdRates(ctx, tx, a.rates, r.TenantID, r.PrincipalID, caps)
+}
+
+// isNilLimits is true for a missing TenantRateLimits, a typed nil included.
+func isNilLimits(l TenantRateLimits) bool {
+	if l == nil {
+		return true
+	}
+	v := reflect.ValueOf(l)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).

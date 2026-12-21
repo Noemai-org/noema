@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,13 +56,53 @@ type heldRate struct {
 	limit      int
 }
 
-// holdRates is not yet built (BEN-39 P7 red).
-func holdRates(_ context.Context, _ pgx.Tx, _ TenantRateLimits, _, _ string, _ []string) ([]heldRate, error) {
-	return nil, nil
+// grantCountSQL counts the grants Trust issued to one principal for one capability in the last hour of the database clock (TRU-11; migration 0041 is its index). It is the one
+// count of T11's check before the decision and of the grant-issue transaction's count again.
+const grantCountSQL = `SELECT count(*) FROM decision_grant
+		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'`
+
+// holdRates takes, in the grant-issue transaction tx, the advisory lock of the tenant, the principal and each capability of the request that declares a rate (A1675), once per
+// capability and in a fixed order, and returns them with their limits. The lock is held to the commit, so the principal's grants for the capability are issued one transaction
+// after another. A capability that declares no limit is not locked. A limit that cannot be read is an error, and so is a declared limit with no tenant or principal (ErrSession).
+func holdRates(ctx context.Context, tx pgx.Tx, limits TenantRateLimits, tenantID, principalID string, capabilities []string) ([]heldRate, error) {
+	caps := slices.Clone(capabilities)
+	slices.Sort(caps)
+	caps = slices.Compact(caps)
+	var held []heldRate
+	for _, c := range caps {
+		limit, declared, err := limits.RateOf(tenantID, c)
+		if err != nil {
+			return nil, fmt.Errorf("trustport: the capability's rate: %w", err)
+		}
+		if !declared {
+			continue
+		}
+		if tenantID == "" || principalID == "" {
+			return nil, ErrSession
+		}
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, rateLockName(tenantID, principalID, c)); err != nil {
+			return nil, fmt.Errorf("trustport: the rate's lock: %w", err)
+		}
+		held = append(held, heldRate{capability: c, limit: limit})
+	}
+	return held, nil
 }
 
-// withinRates is not yet built (BEN-39 P7 red).
-func withinRates(_ context.Context, _ pgx.Tx, _, _ string, _ []heldRate) error { return nil }
+// withinRates counts the principal's grants again in tx, after the transaction issued its own and under the locks holdRates took, so the count holds every grant committed
+// before the lock was granted and every grant this transaction issued. More than the limit is ErrRateLimited: the caller rolls back and nothing is issued. A stored decision
+// returned again issues nothing new, so a retry at the limit is not refused. A count that fails is an error.
+func withinRates(ctx context.Context, tx pgx.Tx, tenantID, principalID string, held []heldRate) error {
+	for _, h := range held {
+		var n int
+		if err := tx.QueryRow(ctx, grantCountSQL, tenantID, principalID, h.capability).Scan(&n); err != nil {
+			return fmt.Errorf("trustport: count the principal's grants: %w", err)
+		}
+		if n > h.limit {
+			return ErrRateLimited
+		}
+	}
+	return nil
+}
 
 // Rates implements intake.Rates (TRU-11, REQ-TRU-012): has the principal used up the hourly rate of the capability. It counts the grants Trust issued to the principal for the
 // capability in the last hour, on the database clock, as the tenant's own trust_rw login; the limit is the descriptor's, in the pack of the session's tenant.
@@ -115,9 +156,7 @@ func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) 
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	var n int
-	err = pool.QueryRow(ctx, `SELECT count(*) FROM decision_grant
-		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'`,
-		q.TenantID, q.PrincipalID, q.CapabilityID).Scan(&n)
+	err = pool.QueryRow(ctx, grantCountSQL, q.TenantID, q.PrincipalID, q.CapabilityID).Scan(&n)
 	if err != nil {
 		return false, storeErr(ctx)
 	}
