@@ -75,14 +75,19 @@ class RecordEventV6EffectFindingPayloadFindingAnswer(StrEnum):
     NOT_YET_KNOWN = 'NOT_YET_KNOWN'
 
 
-class RecordEventV6EffectSlotDispatchedPayload(ContractModel):
-    """A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, n... Source: record-event.v6.json#$defs/EffectSlotDispatchedPayload"""
+class RecordEventV6EffectSlotDispatchedPayloadMode(StrEnum):
+    """A1662: the tier gate's need at E7: AUTONOMOUS when the grant carries no recorded approval, APPROVED when it follows one (decision-grant confirmation_event_id). A handoff never dispatches, so it is never written. Source: record-event.v6.json#$defs/EffectSlotDispatchedPayload/properties/mode"""
 
-    model_config = ConfigDict(extra="forbid")
-    slot_key: CommonV2SlotKey
-    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
-    grant_id: CommonV3GrantId
-    capability_id: CommonV3PackId
+    AUTONOMOUS = 'AUTONOMOUS'
+    APPROVED = 'APPROVED'
+
+
+class RecordEventV6EffectSlotDispatchedPayloadQualifiedTier(StrEnum):
+    """A1662: the tier of the connector qualification the tier gate read at E7. Source: record-event.v6.json#$defs/EffectSlotDispatchedPayload/properties/qualified_tier"""
+
+    A = 'A'
+    B = 'B'
+    C = 'C'
 
 
 class RecordEventV6EffectSlotReservedPayload(ContractModel):
@@ -455,6 +460,23 @@ class RecordEventV6EffectSlotAppliedPayload(ContractModel):
     grant_id: CommonV3GrantId
     capability_id: CommonV3PackId
     finding_id: RecordEventV6FindingId
+
+
+class RecordEventV6EffectSlotDispatchedPayload(ContractModel):
+    """A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. The four slot members are required; no other member is valid (no mon... Source: record-event.v6.json#$defs/EffectSlotDispatchedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    slot_key: CommonV2SlotKey
+    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
+    grant_id: CommonV3GrantId
+    capability_id: CommonV3PackId
+    decision_id: CommonV3DecisionId | None = Field(default=None)
+    mode: RecordEventV6EffectSlotDispatchedPayloadMode | None = Field(default=None)
+    qualified_tier: RecordEventV6EffectSlotDispatchedPayloadQualifiedTier | None = Field(default=None)
+    qualification_current: bool | None = Field(default=None)
+    correction: bool | None = Field(default=None)
+    rests_on_absence: bool | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['correction', 'decision_id', 'mode', 'qualification_current', 'qualified_tier', 'rests_on_absence'])
 
 
 class RecordEventV6EffectSlotReleasedPayload(ContractModel):

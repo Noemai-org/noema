@@ -41,7 +41,24 @@ type Config struct {
 	// Locales is the set of language tags the pack allows an explanation in (A1070). It is pack data with no default: an empty set, a tag that is not a BCP-47 tag or a tag listed twice
 	// is refused.
 	Locales []string
+	// ExplainsByVerdict is the set of outcome ids the pack explains by the Outcome verdict (A1649): its templates are keyed `<outcome>/<VERDICT>`. For such an outcome the facts' classification
+	// carries the verdict of the decision's own grants, so the template is the verdict's and never the original's (the sealed classification); a verdict with no template is blocked by the
+	// explainer. Pack data with no default; an outcome not listed keeps the sealed classification.
+	ExplainsByVerdict map[string]bool
+	// ExplainsRejects is the set of reason codes of a Trust REJECT the pack declares explainable (A1650, A1655): the pack keys a template `<NoWriteOutcome>/REJECT_<REASON>` for each. A REJECT
+	// whose reason codes are all in the set is explained by that template, with the sealed snapshot's facts; any other REJECT has no explanation (ErrNoVerdict). Pack data with no default; it
+	// needs NoWriteOutcome.
+	ExplainsRejects map[string]bool
+	// Outcomes is the set of outcome ids this source answers for (A1649): the outcomes of the pack whose fact kinds Facts holds. A decision whose outcome is another's is ErrOtherOutcome, and the
+	// caller asks the source of that pack. Pack data with no default; empty means this source answers for every outcome.
+	Outcomes map[string]bool
 }
+
+// ErrOtherOutcome is returned for a decision whose outcome is not one of Config.Outcomes: another pack's source explains it.
+var ErrOtherOutcome = errors.New("rowreader: the outcome is another pack's")
+
+// rejectPrefix starts the template variant of an explainable REJECT: `<outcome>/REJECT_<REASON>` (A1650).
+const rejectPrefix = "REJECT_"
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
 type RowsReader interface {
@@ -75,6 +92,19 @@ var _ explanation.FactsSource = (*Source)(nil)
 func NewSource(cfg Config, reader RowsReader, movements Movements, locales Locales, clk clock.Clock) (*Source, error) {
 	if cfg.NoWriteOutcome != "" && !outcomeRe.MatchString(cfg.NoWriteOutcome) {
 		return nil, ErrConfig
+	}
+	for outcome := range cfg.Outcomes {
+		if !outcomeRe.MatchString(outcome) {
+			return nil, ErrConfig
+		}
+	}
+	if len(cfg.ExplainsRejects) > 0 && cfg.NoWriteOutcome == "" {
+		return nil, ErrConfig
+	}
+	for reason := range cfg.ExplainsRejects {
+		if !classificationRe.MatchString(reason) {
+			return nil, ErrConfig
+		}
 	}
 	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
@@ -164,12 +194,27 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		return contracts.ExplanationFactsV3{}, ErrNoClassification
 	}
 	outcome, err := s.outcomeOf(rows)
+	reject := ""
+	if reason, ok := s.explainableReject(rows); ok {
+		outcome, reject, err = s.cfg.NoWriteOutcome, rejectPrefix+reason, nil
+	}
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
+	}
+	if len(s.cfg.Outcomes) > 0 && !s.cfg.Outcomes[outcome] {
+		return contracts.ExplanationFactsV3{}, ErrOtherOutcome
 	}
 	row, err := s.caseRow(rows)
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
+	}
+	variant := rows.Classification
+	if reject != "" {
+		variant = reject
+	} else if s.cfg.ExplainsByVerdict[outcome] {
+		if variant, err = verdictOf(rows, outcome); err != nil {
+			return contracts.ExplanationFactsV3{}, err
+		}
 	}
 	asOf := s.clk.Now()
 	facts, unknowns, err := s.movement(factsource.WithScope(ctx, factsource.Scope{TenantID: sub.TenantID, PrincipalID: sub.PrincipalID, CorrelationID: rows.CorrelationID}), sub.TenantID, rows.SubjectRef)
@@ -185,8 +230,56 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
 		Facts: append(facts, cf...), Unknowns: append(unknowns, cu...),
 		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
-		OutcomeId: contracts.CommonV1PackId(outcome), Classification: rows.Classification,
+		OutcomeId: contracts.CommonV1PackId(outcome), Classification: variant,
 	}, nil
+}
+
+// explainableReject is the one reason code of a REJECT decision the pack declares explainable (A1650): the decision is a REJECT with no grant of its own, it has exactly one reason code, and
+// the pack lists it. Two reason codes, an unlisted one or any other outcome is not explainable here.
+func (s *Source) explainableReject(rows Rows) (string, bool) {
+	if len(s.cfg.ExplainsRejects) == 0 || rows.DecisionOutcome != string(contracts.EnumsV1DecisionOutcomeREJECT) || len(rows.ReasonCodes) != 1 {
+		return "", false
+	}
+	token := rejectToken(rows.ReasonCodes[0])
+	if !s.cfg.ExplainsRejects[token] {
+		return "", false
+	}
+	for _, e := range rows.Executions {
+		if e.OwnGrant {
+			return "", false
+		}
+	}
+	return token, true
+}
+
+// rejectToken is the template token of a stored reason code: the text after its last dot, upper-cased (`<pack>.reason.already_corrected` is ALREADY_CORRECTED). A code that does not make a legal
+// token is "", which no pack lists.
+func rejectToken(code string) string {
+	token := strings.ToUpper(code[strings.LastIndex(code, ".")+1:])
+	if !classificationRe.MatchString(token) {
+		return ""
+	}
+	return token
+}
+
+// ExplainsReject reports whether the decision is a REJECT the pack declares explainable (A1650, A1655). The orchestrator asks it after Trust's REJECT; a read that fails is an error, never a
+// guess.
+func (s *Source) ExplainsReject(ctx context.Context, sub explanation.Subject, decisionID string) (bool, error) {
+	if s == nil {
+		return false, ErrConfig
+	}
+	if sub.TenantID == "" || sub.PrincipalID == "" || !decisionRe.MatchString(decisionID) {
+		return false, ErrBadRequest
+	}
+	if len(s.cfg.ExplainsRejects) == 0 {
+		return false, nil
+	}
+	rows, err := s.reader.Read(ctx, sub.TenantID, decisionID)
+	if err != nil {
+		return false, passThrough(err)
+	}
+	_, ok := s.explainableReject(rows)
+	return ok, nil
 }
 
 // outcomeOf is the outcome to explain, chosen the same way every time (A727): the verdict row of the decision's own grants wins when there is one; with none, the Decision Record alone
@@ -240,6 +333,27 @@ func verdictOutcome(rows Rows) (string, error) {
 		return "", ErrNoVerdict
 	}
 	return outcome, nil
+}
+
+// verdictOf is the one verdict the decision's own grants of `outcome` carry (A1649). Two different verdicts are ErrAmbiguous: this source never chooses, and a verdict that is not an upper-case code is ErrMismatch.
+func verdictOf(rows Rows, outcome string) (string, error) {
+	verdict := ""
+	for _, e := range rows.Executions {
+		if !e.OwnGrant || e.Verdict == "" || e.OutcomeID != outcome {
+			continue
+		}
+		if !classificationRe.MatchString(e.Verdict) {
+			return "", ErrMismatch
+		}
+		if verdict != "" && verdict != e.Verdict {
+			return "", ErrAmbiguous
+		}
+		verdict = e.Verdict
+	}
+	if verdict == "" {
+		return "", ErrNoVerdict
+	}
+	return verdict, nil
 }
 
 // caseRow is what the case receipt of the investigation says. No receipt of the case capability is a row that is not known (a status answer has no case); two are ErrAmbiguous. The row is
