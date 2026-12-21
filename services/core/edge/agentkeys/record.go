@@ -132,6 +132,11 @@ func (r *Reloader) SeedFromRecord(ctx context.Context, tenant string, q chain.Qu
 	if err != nil {
 		return fmt.Errorf("agentkeys: read the Record: %w", err)
 	}
+	return r.SeedFromRows(tenant, rows)
+}
+
+// SeedFromRows seeds the Reloader from the tenant's chain rows already read: the last VALID state they hold, or nothing when they hold none.
+func (r *Reloader) SeedFromRows(tenant string, rows []chain.Row) error {
 	rec, found, err := LastRecorded(tenant, rows)
 	if err != nil || !found {
 		return err

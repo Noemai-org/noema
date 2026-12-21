@@ -626,11 +626,7 @@ func TestARevokedKeyCannotReturnAfterARestart(t *testing.T) {
 // seedFromRows seeds r as the composition does: the Record's last VALID AGENT_KEY_LIST_STATE_CHANGED of the tenant, generation and digest.
 func seedFromRows(t testing.TB, r *agentkeys.Reloader, rows []chain.Row) {
 	t.Helper()
-	rec, found, err := agentkeys.LastRecorded(tenant, rows)
-	if err != nil || !found {
-		t.Fatalf("the Record's last VALID state: %+v %v %v", rec, found, err)
-	}
-	if err := r.Seed(tenant, rec); err != nil {
+	if err := r.SeedFromRows(tenant, rows); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -657,6 +653,9 @@ func TestTheSeedIsTheRecordsAndComesBeforeTheFirstCheck(t *testing.T) {
 	}
 	if err := r.Seed(tenant, agentkeys.Recorded{Generation: 2, Digest: "sha256:" + strings.Repeat("cd", 32)}); err == nil {
 		t.Error("a second digest at the seeded generation was accepted")
+	}
+	if err := r.Seed(tenant, agentkeys.Recorded{Digest: otherDigest}); err == nil {
+		t.Error("a seed with no generation was accepted after a seed")
 	}
 	if _, err := current(t, r); err != nil {
 		t.Fatal(err)
@@ -687,31 +686,44 @@ func TestTheSpendCheckAppendsNothing(t *testing.T) {
 	kept["keys"] = []any{keyAt(d, 0)}
 	older := good(t)
 	older["generation"] = 2
+	same := good(t) // the held generation, other bytes
+	same["keys"] = []any{keyAt(d, 0)}
+	added := good(t) // higher, with a delegation the held list does not have
+	added["generation"] = 4
+	added["delegations"] = []any{dlgAt(d, 0), map[string]any{"delegation_id": "dlg_SYNTH02", "principal_id": "usr_SYNTH01", "kid": "agk_SYNTH01",
+		"capabilities": []any{"work.item.move"}, "expires_at": "2026-12-31T00:00:00Z"}}
 	for _, tc := range []struct {
 		name              string
-		raw               []byte
+		raw               []byte // nil: the file is deleted
+		ref               string
 		valid, authorized bool
 	}{
-		{"unchanged", bytesOf(t, d), true, true},
-		{"the delegation revoked", bytesOf(t, revoked), true, false},
-		{"a higher list that still delegates", bytesOf(t, kept), true, true},
-		{"a broken file", []byte("{"), false, false},
-		{"an older generation", bytesOf(t, older), false, false},
+		{"unchanged", bytesOf(t, d), "dlg_SYNTH01", true, true},
+		{"the delegation revoked", bytesOf(t, revoked), "dlg_SYNTH01", true, false},
+		{"a higher list that still delegates", bytesOf(t, kept), "dlg_SYNTH01", true, true},
+		{"a broken file", []byte("{"), "dlg_SYNTH01", false, false},
+		{"an older generation", bytesOf(t, older), "dlg_SYNTH01", false, false},
+		{"the held generation, other bytes", bytesOf(t, same), "dlg_SYNTH01", false, false},
+		{"an unrecorded list never authorises alone", bytesOf(t, added), "dlg_SYNTH02", true, false},
+		{"the file deleted", nil, "dlg_SYNTH01", false, false},
 	} {
-		name := tc.name
-		install(t, dir, tc.raw)
-		valid, ok := r.DelegationStatus(context.Background(), tenant, "dlg_SYNTH01", "work.item.move", before)
+		if tc.raw == nil {
+			if err := os.Remove(filepath.Join(dir, tenant+".json")); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			install(t, dir, tc.raw)
+		}
+		valid, ok := r.DelegationStatus(context.Background(), tenant, tc.ref, "work.item.move", before)
 		if valid != tc.valid || ok != tc.authorized {
-			t.Errorf("%s: valid %v authorized %v, want %v %v", name, valid, ok, tc.valid, tc.authorized)
+			t.Errorf("%s: valid %v authorized %v, want %v %v", tc.name, valid, ok, tc.valid, tc.authorized)
 		}
 		if got := rec.all(); len(got) != 1 {
-			t.Fatalf("%s: the spend check appended: %+v", name, got)
+			t.Fatalf("%s: the spend check appended: %+v", tc.name, got)
 		}
 	}
 	install(t, dir, bytesOf(t, revoked))
-	if _, err := current(t, r); err != nil { // the next check outside the transaction records the transition
-		t.Fatal(err)
-	}
+	r.Settle(context.Background(), tenant) // after the transaction: the transition is recorded
 	if got := rec.all(); len(got) != 2 || got[1].Generation != 4 {
 		t.Fatalf("events %+v", got)
 	}
@@ -790,5 +802,62 @@ func TestTheSpendCheckDoesNotWaitOnATransitionBeingRecorded(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the spend check waited on a transition being recorded")
+	}
+}
+
+// A1674: the seed is read only from what core-edge recorded about this tenant: the last VALID state, past any later INVALID one; another emitter's or another
+// tenant's event is not the list's; a VALID event that names no generation or digest is an error; a Record with none seeds nothing.
+func TestTheSeedIsReadFromTheTenantsOwnRecordedChanges(t *testing.T) {
+	d4 := "sha256:" + strings.Repeat("44", 32)
+	valid := func(gen int64, digest string) agentkeys.Change {
+		return agentkeys.Change{Tenant: tenant, To: agentkeys.StateValid, Generation: gen, Digest: digest}
+	}
+	rows := recorded(t, []agentkeys.Change{valid(3, otherDigest), valid(4, d4), {Tenant: tenant, From: agentkeys.StateValid, To: agentkeys.StateInvalid, Reason: agentkeys.ReasonMissing}})
+	foreign := recorded(t, []agentkeys.Change{valid(9, otherDigest)})
+	foreign[0].WrittenBy = "core-trust"
+	other := recorded(t, []agentkeys.Change{{Tenant: "ten_SYNTH09", To: agentkeys.StateValid, Generation: 9, Digest: otherDigest}})
+	got, found, err := agentkeys.LastRecorded(tenant, append(append(rows, foreign...), other...))
+	if err != nil || !found || got != (agentkeys.Recorded{Generation: 4, Digest: d4}) {
+		t.Fatalf("%+v %v %v", got, found, err)
+	}
+	if _, found, err := agentkeys.LastRecorded(tenant, nil); found || err != nil {
+		t.Fatalf("an empty Record: %v %v", found, err)
+	}
+	for name, payload := range map[string]string{
+		"no generation": `{"to_state":"VALID","digest":"` + d4 + `"}`,
+		"no digest":     `{"to_state":"VALID","generation":4}`,
+		"not JSON":      `{`,
+	} {
+		bad := recorded(t, []agentkeys.Change{valid(4, d4)})
+		bad[0].Payload = &payload
+		if _, _, err := agentkeys.LastRecorded(tenant, bad); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
+	bad := recorded(t, []agentkeys.Change{valid(4, d4)})
+	bad[0].Payload = nil
+	if _, _, err := agentkeys.LastRecorded(tenant, bad); err == nil {
+		t.Error("no payload: read")
+	}
+	r, rec, _ := reloader(t, good(t))
+	if err := r.SeedFromRows(tenant, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := current(t, r); err != nil || len(rec.all()) != 1 {
+		t.Fatalf("a first start with an empty Record: %v", err)
+	}
+}
+
+// A1674 ("check the file matches them"): at the seeded generation only the file whose digest and generation both match the seed is accepted. A seed whose
+// digest is the file's but whose generation is higher (a Record the file does not match) refuses the file.
+func TestAFileMustMatchBothTheSeededDigestAndGeneration(t *testing.T) {
+	probe, _, dir := reloader(t, good(t)) // the live file, at generation 3
+	l, err := current(t, probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, _ := restart(t, dir, recorded(t, []agentkeys.Change{{Tenant: tenant, To: agentkeys.StateValid, Generation: 5, Digest: l.Digest()}}))
+	if _, err := current(t, fresh); reasonOf(err) != agentkeys.ReasonGenerationNotHigher {
+		t.Fatalf("the file at generation 3 accepted against a seed of generation 5 with its digest: %v", err)
 	}
 }
