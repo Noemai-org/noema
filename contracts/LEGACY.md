@@ -33,13 +33,17 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 `candidates-request.v2.json` is not marked legacy. `candidates-request.v3.json` is version 2 with `filters` allowed empty, for the resource kinds a pack marks `time_bounded: false` (A1184, A1187 (3)); a time-bounded kind is still asked with version 2. Core reads version 2 at `services/core/evidence/candidates_api/reader.go` and the model client builds it with `build_request_v2`. Marking it legacy would say something the code does not do. It becomes legacy when version 3 can carry a bounded search, which is a contract change (NEU-01 `status/NEU-01.md`, Q1).
 
+## Excused: `approval-packet.v1.json` and `packet_labels.v1.json`
+
+Both are superseded by a version 2 and neither is marked legacy (A1449). The core still builds, stores and checks the approval packet as version 1 (`services/core/trust/approvalpacket`, `cmd/core/approval_packet_route.go`, migration 0053); `packet_labels.v1.json` is unread, and the ruling removed the mark. The reasons are in `legacy-versions.json`, `not_legacy`.
+
 ## The legacy versions
 
 | Folder | Legacy versions | Latest version | Why it is still in use, or the note |
 |---|---|---|---|
 | contracts/schemas | `action-graph.v1.json` | `action-graph.v2.json` |  |
 | contracts/schemas | `benchmark-case.v1.json`, `benchmark-case.v2.json`, `benchmark-case.v3.json` | `benchmark-case.v4.json` |  |
-| contracts/schemas | `benchmark-case-result.v1.json`, `benchmark-case-result.v2.json`, `benchmark-case-result.v3.json` | `benchmark-case-result.v4.json` |  |
+| contracts/schemas | `benchmark-case-result.v1.json`, `benchmark-case-result.v2.json`, `benchmark-case-result.v3.json`, `benchmark-case-result.v4.json` | `benchmark-case-result.v5.json` | The replay and oracle tools still read version 2 of the result; the governed runner and scorer moved to version 5 (A1447) |
 | contracts/schemas | `benchmark-fixture.v1.json` | `benchmark-fixture.v2.json` |  |
 | contracts/schemas | `benchmark-oracle.v1.json` | `benchmark-oracle.v2.json` |  |
 | contracts/schemas | `benchmark-scorecard.v1.json`, `benchmark-scorecard.v2.json`, `benchmark-scorecard.v3.json` | `benchmark-scorecard.v4.json` |  |

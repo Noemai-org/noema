@@ -181,3 +181,25 @@ func TestTheReaderSatisfiesTheControllersQualifierPort(t *testing.T) { // EXE-15
 		Qualification(ctx context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error)
 	} = (*qualstore.Reader)(nil)
 }
+
+func TestTheInFlightHorizonIsReadOnlyFromARecordThatVerifies(t *testing.T) { // REQ-OUT-006, INV-34, A1024: the horizon of a finding comes from the signed record, never from a default
+	s, v := ring(t)
+	raw, err := s.Seal(record(contracts.ConnectorQualificationRecordV1TierA, "x-conn", "x.cmd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &qualstore.Reader{Pool: &fakePool{row: fakeRow{raw: raw}}, Verifier: v}
+	got, err := r.InFlightHorizon(deadline(t), "ten_a", "x-conn", "x.cmd")
+	if err != nil || got != 30 {
+		t.Fatalf("got %d %v, want 30", got, err)
+	}
+	forged := []byte(strings.Replace(string(raw), `"in_flight_horizon_seconds":30`, `"in_flight_horizon_seconds":1`, 1))
+	for name, row := range map[string]fakeRow{"no row": {err: pgx.ErrNoRows}, "a forged record": {raw: forged}, "a read that failed": {err: errors.New("synthetic")}} {
+		if got, err := (&qualstore.Reader{Pool: &fakePool{row: row}, Verifier: v}).InFlightHorizon(deadline(t), "ten_a", "x-conn", "x.cmd"); err == nil || got != 0 {
+			t.Errorf("%s: got %d %v, want an error and no number", name, got, err)
+		}
+	}
+	if _, err := r.InFlightHorizon(context.Background(), "ten_a", "x-conn", "x.cmd"); err == nil {
+		t.Error("a read with no deadline was served")
+	}
+}

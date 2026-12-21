@@ -37,7 +37,7 @@ func descriptors(t testing.TB) []contracts.CapabilityDescriptorV2 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := packdoc.Decode(b) // PCK-07: the pack declares its version; this is the core's view of it
+	p, _, err := packdoc.DecodeGoverned(b) // GW1 (A1320): the pack carries governed writes; PCK-07: the pack declares its version; this is the core's view of it
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,8 +95,8 @@ func TestAllowedCapabilitiesGiveAHandleThatNamesThem(t *testing.T) {
 		}
 		n++
 	}
-	if n != 12 {
-		t.Fatalf("%d allowed capabilities, want 12", n)
+	if n != 15 {
+		t.Fatalf("%d allowed capabilities, want 15 (12 plain and the 3 governed writes of GW1)", n)
 	}
 }
 
