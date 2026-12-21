@@ -166,14 +166,18 @@ func TestTheBodyIdentityRefusalIsAuditedAndOtherBodyFaultsAreNot(t *testing.T) {
 		body string
 		kind string
 	}{
-		"a principal in the body":    {strings.Replace(tBody, `"params"`, `"principal_id":"usr_SYNTH09","params"`, 1), "PRINCIPAL_OVERRIDE_ATTEMPT"},
-		"a tenant in the body":       {strings.Replace(tBody, `"params"`, `"tenant_id":"ten_SYNTH02","params"`, 1), "PRINCIPAL_OVERRIDE_ATTEMPT"},
-		"a folded identity name":     {strings.Replace(tBody, `"params"`, `"Principal_ID":"usr_SYNTH09","params"`, 1), "PRINCIPAL_OVERRIDE_ATTEMPT"},
-		"another unknown member":     {strings.Replace(tBody, `"params"`, `"colour":"blue","params"`, 1), ""},
-		"a repeated nested member":   {strings.Replace(tBody, `{"queue":"REVIEW"}`, `{"queue":"REVIEW","queue":"OTHER"}`, 1), ""},
-		"a request id off pattern":   {strings.Replace(tBody, "0b1c2d3e", "0B1C2D3E", 1), ""},
-		"data after the object":      {tBody + `{}`, ""},
-		"an identity after the data": {tBody + `{"principal_id":"usr_SYNTH09"}`, ""},
+		"a principal in the body":  {strings.Replace(tBody, `"params"`, `"principal_id":"usr_SYNTH09","params"`, 1), "PRINCIPAL_OVERRIDE_ATTEMPT"},
+		"a tenant in the body":     {strings.Replace(tBody, `"params"`, `"tenant_id":"ten_SYNTH02","params"`, 1), "PRINCIPAL_OVERRIDE_ATTEMPT"},
+		"a folded identity name":   {strings.Replace(tBody, `"params"`, `"Principal_ID":"usr_SYNTH09","params"`, 1), "PRINCIPAL_OVERRIDE_ATTEMPT"},
+		"another unknown member":   {strings.Replace(tBody, `"params"`, `"colour":"blue","params"`, 1), ""},
+		"a repeated nested member": {strings.Replace(tBody, `{"queue":"REVIEW"}`, `{"queue":"REVIEW","queue":"OTHER"}`, 1), ""},
+		"a request id off pattern": {strings.Replace(tBody, "0b1c2d3e", "0B1C2D3E", 1), ""},
+		"data after the object":    {tBody + `{}`, ""},
+		// A1683 (SR's finding): trailing JSON after a body naming an identity is still the body-identity refusal, and so is an identity in a trailing document.
+		"an identity after the data":                 {tBody + `{"principal_id":"usr_SYNTH09"}`, "PRINCIPAL_OVERRIDE_ATTEMPT"},
+		"a document after a body naming an identity": {strings.Replace(tBody, `"params"`, `"principal_id":"usr_SYNTH09","params"`, 1) + `{}`, "PRINCIPAL_OVERRIDE_ATTEMPT"},
+		"bytes after a body naming an identity":      {strings.Replace(tBody, `"params"`, `"tenant_id":"ten_SYNTH02","params"`, 1) + ` x`, "PRINCIPAL_OVERRIDE_ATTEMPT"},
+		"a nested identity before a second document": {strings.Replace(tBody, `{"queue":"REVIEW"}`, `{"queue":"REVIEW","actor":"usr_SYNTH09"}`, 1) + `[]`, "PRINCIPAL_OVERRIDE_ATTEMPT"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t, true)
