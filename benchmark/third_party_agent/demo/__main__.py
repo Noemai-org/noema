@@ -34,7 +34,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"the settings, binding, key, token and agent-ingress settings are usable; nothing was sent. {driver.NOTE}")
         return 0
     transport = HttpTransport(float(agent.settings.request_timeout_s))
-    why = driver.probe(agent, transport)
+    try:
+        why = driver.probe(agent, transport)
+    except driver.DemoError as error:
+        print(f"unusable input: {error}", file=sys.stderr)
+        return 2
     if why is not None:
         print(why, file=sys.stderr)
         return 3

@@ -10,6 +10,7 @@ not verified: the core verifies them. Standard library only (AGENT-14). SYNTHETI
 import json
 import re
 import time
+import urllib.parse
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,7 +20,7 @@ from benchmark.contracts import SCHEMAS, load_strict
 
 from ..scripted import build, casefile, mcp, p256, redact, wire
 from ..scripted.p256 import PrivateKey
-from ..scripted.transport import Transport
+from ..scripted.transport import Answer, Transport
 from ..scripted.world import BindingError
 from ..scripted.world import load_settings as load_ingress_settings
 
@@ -95,8 +96,8 @@ def load_settings(path: Path) -> DemoSettings:
     doc = _load(path, "settings")
     _closed(doc, "settings", SETTINGS)
     url = doc["facade_url"]
-    if not isinstance(url, str) or not re.fullmatch(r"https?://[^/\s]+(/\S*)?", url):
-        raise DemoError("facade_url is an http or https URL")
+    if not isinstance(url, str) or not re.fullmatch(r"https?://[^/\s]+(/\S*)?", url) or origin(url) is None:
+        raise DemoError("facade_url is an http or https URL with a host, and no user info, query or fragment")
     if not isinstance(doc["mcp_protocol_version"], str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", doc["mcp_protocol_version"]):
         raise DemoError("mcp_protocol_version is the facade's configured revision, YYYY-MM-DD")
     for k in ("key_file", "token_file", "binding_file", "agent_ingress_settings_file"):
@@ -107,6 +108,34 @@ def load_settings(path: Path) -> DemoSettings:
         raise DemoError("request_timeout_s is a positive whole number of seconds")
     return DemoSettings(url, doc["mcp_protocol_version"], Path(doc["key_file"]), Path(doc["token_file"]), Path(doc["binding_file"]),
                         Path(doc["agent_ingress_settings_file"]), t)
+
+
+def origin(url: str) -> tuple[str, str, int] | None:
+    """The scheme, host and port a request to `url` goes to, the default port made explicit; None for anything but an http or https URL with a
+    host and a valid port, or a URL with user info, a query or a fragment (each could make the host a reader sees differ from the one used)."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        port = u.port
+    except ValueError:
+        return None
+    if u.scheme not in ("http", "https") or not u.hostname or "@" in u.netloc or u.query or u.fragment or "?" in url or "#" in url:
+        return None
+    return u.scheme, u.hostname, port if port is not None else (443 if u.scheme == "https" else 80)
+
+
+class FacadeOnly:
+    """A1682: the agent's bearer token goes only to the configured facade. A Transport that refuses, before anything is sent, every request whose
+    scheme, host and port are not exactly facade_url's."""
+
+    def __init__(self, inner: Transport, facade_url: str) -> None:
+        self.inner, self.origin = inner, origin(facade_url)
+        if self.origin is None:
+            raise DemoError("facade_url is an http or https URL with a host, and no user info, query or fragment")
+
+    def send(self, method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+        if origin(url) != self.origin:
+            raise DemoError("a request to another scheme, host or port than facade_url's was refused; nothing was sent")
+        return self.inner.send(method, url, headers, body)
 
 
 def load_binding(path: Path) -> DemoBinding:
@@ -164,7 +193,8 @@ def load_agent(settings_path: Path) -> Agent:
 def probe(agent: Agent, transport: Transport) -> str | None:
     """None when the facade answers the configured revision and lists exactly its two tools; otherwise why not."""
     ids = iter(range(1, 1_000_000))
-    return mcp.handshake(transport, agent.settings.facade_url, agent.settings.mcp_protocol_version, lambda: next(ids))
+    return mcp.handshake(FacadeOnly(transport, agent.settings.facade_url), agent.settings.facade_url, agent.settings.mcp_protocol_version,
+                         lambda: next(ids))
 
 
 def status_headers(agent: Agent, proposal_id: str, now: int) -> list[tuple[str, str]]:
@@ -185,8 +215,9 @@ def read_status(agent: Agent, transport: Transport, proposal_ids: Sequence[str],
     if bad or not proposal_ids:
         raise DemoError(f"each proposal id is a common.v3 ProposalId (positions {bad})")
     rows: list[Json] = []
+    only = FacadeOnly(transport, agent.settings.facade_url)
     for n, pid in enumerate(proposal_ids, 1):
-        a = mcp.tool_answer(transport, agent.settings.facade_url, agent.settings.mcp_protocol_version, n, mcp.STATUS_TOOL,
+        a = mcp.tool_answer(only, agent.settings.facade_url, agent.settings.mcp_protocol_version, n, mcp.STATUS_TOOL,
                             json.dumps({"proposal_id": pid}).encode("utf-8"), status_headers(agent, pid, now()))
         r = casefile.parse_answer(a.status, a.body, a.tool_error, a.facade_refusal)
         answer = "FACADE_REFUSED" if r.facade_refusal else "NO_ANSWER" if r.tool_error is None else "CORE_ERROR" if r.tool_error else "REPLY"
