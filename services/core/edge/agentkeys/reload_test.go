@@ -382,6 +382,9 @@ func TestTheSpendCheckAppliesTheDelegationRule(t *testing.T) {
 				tc.edit(d)
 			}
 			r, _, _ := reloader(t, d)
+			if _, err := current(t, r); err != nil { // admission loads and records the list; the spend's check reads the recorded one (A1674, SR B1)
+				t.Fatal(err)
+			}
 			valid, ok := r.DelegationStatus(context.Background(), tenant, tc.dlg, tc.cap, tc.now)
 			if !valid || ok != tc.authorized {
 				t.Fatalf("valid %v authorized %v, want true %v", valid, ok, tc.authorized)

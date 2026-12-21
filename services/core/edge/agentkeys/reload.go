@@ -267,15 +267,40 @@ func (r *Reloader) transition(ctx context.Context, tenant string, s *tenantSlot,
 	return nil, next.err
 }
 
-// DelegationStatus is the check at the E8 spend, immediately before the commit (A1509 as amended; S4): listValid is false when the tenant's list is INVALID
-// (or held back); authorized is true only when the delegation is in the VALID list, unexpired at now, covers the capability, and its one key is present.
-// It reads the file like every other check point.
-func (r *Reloader) DelegationStatus(ctx context.Context, tenant, delegationRef, capability string, now time.Time) (listValid, authorized bool) {
-	l, err := r.Current(ctx, tenant)
-	if err != nil || l == nil {
+// DelegationStatus is the check at the E8 spend, immediately before the commit (A1509 as amended; A1513, S4). It runs inside the spend transaction, which
+// holds the Record's chain head, so it has no side effect (A1674, SR B1): it appends nothing and takes no transition lock. It answers from the recorded VALID
+// list the tenant holds and the file as it is now. listValid is false when no recorded VALID list is held (never loaded, INVALID or held back), or when the file
+// changed to bytes that are unreadable, invalid or not higher than the held generation. authorized is true only when the delegation is in the held list and,
+// when the file changed, in the new list too: an unrecorded list can revoke at the spend but never authorise alone (Record first). The transition itself is
+// recorded by the next check outside the transaction (Settle).
+func (r *Reloader) DelegationStatus(_ context.Context, tenant, delegationRef, capability string, now time.Time) (listValid, authorized bool) {
+	s, ok := r.tenants[tenant]
+	if !ok {
 		return false, false
 	}
-	return true, Authorizes(l, delegationRef, capability, now)
+	cur := s.cur.Load()
+	if cur == nil || cur.list == nil {
+		return false, false
+	}
+	raw, err := readLimited(s.path, r.bounds.FileSizeCap)
+	if err != nil {
+		return false, false
+	}
+	if crypto.Hash(raw) == cur.list.Digest() {
+		return true, Authorizes(cur.list, delegationRef, capability, now)
+	}
+	// The held VALID list is the highest generation this process holds (a seed comes before the first check), so other bytes must be higher.
+	l, err := Parse(raw, tenantOf(s), r.bounds)
+	if err != nil || l.Generation() <= cur.list.Generation() {
+		return false, false
+	}
+	return true, Authorizes(cur.list, delegationRef, capability, now) && Authorizes(l, delegationRef, capability, now)
+}
+
+// Settle is the check after the spend transaction has ended: it records the transition the spend's check saw and could not record (A1674, SR B1). Its answer
+// is not used; a failure is already counted and logged by the transition.
+func (r *Reloader) Settle(ctx context.Context, tenant string) {
+	_, _ = r.Current(ctx, tenant)
 }
 
 // Authorizes is the delegation rule every check point applies to a VALID list: present, unexpired at now, the capability inside its ceiling, and its key present.
