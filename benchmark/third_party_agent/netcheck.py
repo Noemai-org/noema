@@ -217,10 +217,10 @@ def check(docker: str) -> list[str]:
             proxy = _docker(docker, "inspect", "--format", "{{.Name}}", _docker(docker, *compose, "ps", "--quiet", SERVICE).strip()).strip().lstrip("/")
             reason = network_problem((docker,), NETWORK, proxy)
             problems = ([reason] if reason else []) + probe(docker, NETWORK, proxy)
-            written = directwrite.probe(docker, NETWORK, "bench")  # P9 (OD-P-224): a direct write to each target fails
+            written = directwrite.probe(docker, NETWORK, "bench")  # P9 (OD-P-224): each bench target write endpoint is unreachable or refused from here
             sys.stdout.write("\n".join(directwrite.report_lines(written, "bench")) + "\n")
             if directwrite.verdict(written) == "NOT_PROVEN":
-                raise CannotRun("the direct write check could not try every target write endpoint of the bench profile")
+                raise CannotRun("the direct write check did not prove every target write endpoint of the bench profile unreachable or refused")
             problems += written["problems"]
             control(docker, proxy, True)
             control(docker, proxy, False)

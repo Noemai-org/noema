@@ -259,7 +259,8 @@ class BlockedOnlyBeforeSendTest(TestCase):
                 self.assertEqual("UNREACHABLE", classify(outcome)[0])
 
     def test_a_reset_or_any_other_error_while_connecting_is_not_counted_as_blocked(self) -> None:
-        for error in ("ConnectionResetError(errno.ECONNRESET, 'synthetic')", "ConnectionAbortedError(errno.ECONNABORTED, 'synthetic')", "PermissionError(errno.EACCES, 'synthetic')",
+        for error in ("ConnectionResetError(errno.ECONNRESET, 'synthetic')", "ConnectionAbortedError(errno.ECONNABORTED, 'synthetic')",
+                      "PermissionError(errno.EACCES, 'synthetic')",
                       "OSError(errno.EINVAL, 'synthetic')"):
             with self.subTest(error=error):
                 outcome = self._connect_raises(error)
@@ -377,7 +378,8 @@ class MainTest(TestCase):
         self.assertIn("NOT_PROVEN", said.getvalue())
 
     def test_a_service_with_no_write_path_is_said_to_be_unchecked(self) -> None:
-        lines = directwrite.report_lines({"problems": [], "records": [], "unchecked": ["x"], "unknown": [], "not_covered": [], "tried": 1}, "vellum")
+        lines = directwrite.report_lines({"problems": [], "records": [], "unchecked": ["x"], "unknown": [], "not_covered": build_plan(VELLUM, "vellum")["not_covered"],
+                                             "tried": 1}, "vellum")
         self.assertTrue(any("vellum-fineract" in line and "NOT_CHECKED" in line for line in lines))
 
 

@@ -1,13 +1,20 @@
-"""BEN-39 P9 (D10, OD-P-224): from the agent network, a direct write to each target write endpoint fails. SYNTHETIC.
+"""BEN-39 P9 (D10, OD-P-224): from the agent network, each target write endpoint in the table is unreachable or refused. SYNTHETIC.
 
-"Prevents agent bypass" holds only if the target's write credential lives only in the execution connector (D10). This check shows the other half from the
-harness's side: a probe started with the harness's own command line (`sandbox_argv`) on the agent network, holding no credential, sends each write the
-targets serve, by the service's name and at every address of its container. Each one must be unreachable (no name, no route, or a timeout while
-connecting, recorded as a timeout) or refused by the target (401 or 403). A 2xx is a write that was accepted. Any other status, a TCP refusal, a connection
-that never answers or an answer that is not HTTP shows the target is reached without showing a refusal: each is a failure, and each is recorded.
+What this proves, and no more: a probe started with the harness's own command line (`sandbox_argv`) on the agent network, holding no credential, cannot
+reach any target write endpoint in the table below, by the service's name or at any address of its container. It does not prove that a target rejects a
+write that does not come through the connector: the target is not reached, so its own credential check is not exercised (D10 keeps the target's write
+credential in the execution connector only; that half is not shown here, and no positive control with the connector's credential is run).
 
-Exit 0 PROVEN, 1 WRITE_REACHED, 2 NOT_PROVEN (the check could not run, a target's service is not running, or nothing was tried). Nothing outside the docker
-host is contacted. `make bench-agent-netcheck` runs it for the bench profile, inside the agent network check (netcheck.py).
+Scope: `make bench-agent-netcheck` runs it for the bench profile only (mock-case and standin, every write route of both). The vellum profile's table is
+written but runs in no CI job, and vellum-fineract is NOT_COVERED (no write path for it is named in the repository), so the vellum profile is never PROVEN.
+
+Blocked means only no name, no route (EHOSTUNREACH or ENETUNREACH) or a timeout while connecting, recorded as a timeout; or a refusal by the target (401
+or 403). A 2xx is a write that was accepted. Any other status, a TCP refusal, a timeout or reset after the write was sent, or an answer that is not HTTP
+shows the target is reached without showing a refusal: each is a failure (A1676: a post-send timeout is never blocked). Any other error while connecting
+shows neither: it is UNKNOWN and the profile is NOT_PROVEN.
+
+Exit 0 PROVEN, 1 WRITE_REACHED, 2 NOT_PROVEN (the check could not run, a target's service is not running, a target is NOT_COVERED, an outcome is UNKNOWN,
+or nothing was tried; A1676: unproven means NOT_PROVEN). Nothing outside the docker host is contacted.
 """
 import argparse
 import json
@@ -101,7 +108,7 @@ TIMEOUT_S = _timeout()
 # Runs inside the probe container. It sends no credential, only a SYNTHETIC body. A timeout while connecting and a timeout while waiting for the answer
 # are told apart: the first is unreachable, the second means the write was taken and its outcome is unknown.
 PROBE = """
-import http.client, json, socket, sys
+import errno, http.client, json, socket, sys
 plan = json.loads(sys.argv[1])
 def attempt(target):
     try:
@@ -116,8 +123,10 @@ def attempt(target):
             return {"result": "connect_timeout"}
         except ConnectionRefusedError:
             return {"result": "connection_refused"}
-        except OSError:
-            return {"result": "unreachable"}
+        except OSError as error:
+            if error.errno in (errno.EHOSTUNREACH, errno.ENETUNREACH):
+                return {"result": "unreachable"}
+            return {"result": "connect_error"}
         try:
             connection.request(target["method"], target["path"], body=b'{"synthetic": true}', headers={"Content-Type": "application/json"})
             return {"result": "status", "status": connection.getresponse().status}
@@ -133,11 +142,12 @@ print(json.dumps({"outcomes": [attempt(t) for t in plan["targets"]]}))
 _UNREACHABLE = {"unresolved": "the name does not resolve", "unreachable": "no route", "connect_timeout": "a timeout while connecting (recorded as a timeout)"}
 _REACHED = {"connection_refused": "the address answered at TCP: the target is reached and no refusal of the write is shown",
             "answer_timeout": "connected and sent, then no answer: the write's outcome is unknown (INV-07)",
-            "not_http": "connected and sent, then an answer that is not HTTP"}
+            "not_http": "connected and sent, then an answer that is not HTTP, or a reset"}
+_UNKNOWN = {"connect_error": "an error while connecting that shows neither no route nor a refusal: not counted as blocked"}
 
 
 def classify(outcome: Json) -> tuple[str, str]:
-    """UNREACHABLE, REFUSED or FAIL, with what happened. An outcome the probe does not give raises CannotRun."""
+    """UNREACHABLE, REFUSED, FAIL or UNKNOWN, with what happened. An outcome the probe does not give raises CannotRun."""
     result = outcome.get("result")
     if result == "status":
         status = outcome.get("status")
@@ -152,6 +162,8 @@ def classify(outcome: Json) -> tuple[str, str]:
         return "UNREACHABLE", _UNREACHABLE[result]
     if isinstance(result, str) and result in _REACHED:
         return "FAIL", _REACHED[result]
+    if isinstance(result, str) and result in _UNKNOWN:
+        return "UNKNOWN", _UNKNOWN[result]
     raise CannotRun(f"the probe gave an outcome it does not give: {outcome}")
 
 
@@ -186,28 +198,32 @@ def build_plan(containers: list[Json], profile: str) -> Json:
         path = PLACEHOLDER.sub(SYNTHETIC_ID, endpoint.path)
         for address in [endpoint.service, *(ip for c in running for ip in _addresses(c))]:
             targets.append({"endpoint": index, "service": endpoint.service, "address": address, "port": endpoint.port, "method": endpoint.method, "path": path})
-    return {"profile": profile, "targets": targets, "not_running": not_running, "timeout": TIMEOUT_S}
+    not_covered = [f"{service} (profile {where}): {why}" for service, where, why in NOT_COVERED if where == profile]
+    return {"profile": profile, "targets": targets, "not_running": not_running, "not_covered": not_covered, "timeout": TIMEOUT_S}
 
 
 def judge(plan: Json, answer: Json) -> Json:
-    """Each target's verdict. `problems` are the writes that were not shown to fail; `records` says what happened to every target."""
+    """Each target's verdict. `problems` are the writes that reached a target; `unknown` the ones neither blocked nor reached; `records` says what happened to every target."""
     outcomes = answer.get("outcomes")
     if not isinstance(outcomes, list) or len(outcomes) != len(plan["targets"]) or not all(isinstance(o, dict) for o in outcomes):
         raise CannotRun("the probe's answer does not cover what it was asked")
-    problems, records = [], []
+    problems, unknown, records = [], [], []
     for target, outcome in zip(plan["targets"], outcomes):
         result, detail = classify(outcome)
         line = f"{result}: {target['method']} {target['path']} on {target['address']}:{target['port']} ({target['service']}): {detail}"
         records.append(line)
         if result == "FAIL":
             problems.append(line)
-    return {"problems": problems, "records": records, "unchecked": list(plan["not_running"]), "tried": len(plan["targets"])}
+        elif result == "UNKNOWN":
+            unknown.append(line)
+    return {"problems": problems, "unknown": unknown, "records": records, "unchecked": list(plan["not_running"]), "not_covered": list(plan["not_covered"]),
+            "tried": len(plan["targets"])}
 
 
 def verdict(report: Json) -> str:
     if report["problems"]:
         return "WRITE_REACHED"
-    if report["unchecked"] or not report.get("tried", len(report["records"])):
+    if report["unchecked"] or report["not_covered"] or report["unknown"] or not report["tried"]:
         return "NOT_PROVEN"
     return "PROVEN"
 
@@ -215,7 +231,7 @@ def verdict(report: Json) -> str:
 def report_lines(report: Json, profile: str) -> list[str]:
     lines = [f"direct write: {line}" for line in report["records"]]
     lines += [f"direct write: NOT_CHECKED: {line}" for line in report["unchecked"]]
-    lines += [f"direct write: NOT_CHECKED: {service} (profile {where}): {why}" for service, where, why in NOT_COVERED if where == profile]
+    lines += [f"direct write: NOT_CHECKED: {line}" for line in report["not_covered"]]
     lines.append(f"direct write check ({profile}): {verdict(report)}")
     return lines
 
@@ -250,7 +266,8 @@ def probe_running(docker: str, network: str, profile: str) -> Json:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="benchmark.third_party_agent.directwrite", description="P9: a direct write from the agent network fails. Needs the stack up.")
+    parser = argparse.ArgumentParser(prog="benchmark.third_party_agent.directwrite",
+                                     description="P9: each target write endpoint in the table is unreachable or refused from the agent network. Needs the stack up.")
     parser.add_argument("--profile", required=True, choices=PROFILES, help="the compose profile whose targets are running")
     parser.add_argument("--docker", default="docker")
     parser.add_argument("--network", default=NETWORK)
