@@ -32,7 +32,7 @@ func TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent(t *testin
 	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "DELEGATION_INVALID", w.clk.Now())); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "SIGNATURE_INVALID", w.clk.Now())); err != nil {
+	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "PRINCIPAL_OVERRIDE_ATTEMPT", w.clk.Now())); err != nil { // the signed class, as the first and third (A1683)
 		t.Fatal(err)
 	}
 	if err := w.j.Refused(ctx, refusal("ten_aa", "agt_SYNTH01", "PROPOSAL_REPLAYED", w.clk.Now())); !errors.Is(err, ErrSecurityEventsLimited) {
@@ -57,7 +57,7 @@ func TestARefusalAfterTheSessionAppendsOneSecurityEventLimitedPerAgent(t *testin
 	}
 	want := []stored{
 		{chain.SchemaVersionV6, chain.KindEndUser + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "DELEGATION_INVALID", "{}"},
-		{chain.SchemaVersion, chain.StoredKind(chain.KindEndUser) + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "SIGNATURE_INVALID", "{}"},
+		{chain.SchemaVersion, chain.StoredKind(chain.KindEndUser) + ":usr_SYNTH01", "agt_SYNTH01", "corr_SECSYNTH01", "core-edge", "PRINCIPAL_OVERRIDE_ATTEMPT", "{}"},
 	}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("the Record holds %+v; want %+v", got, want)
@@ -219,12 +219,15 @@ func TestEachClassOfSecurityEventIsCountedUnderItsOwnAgentLock(t *testing.T) {
 		}
 		cancel()
 		free, cancelFree := context.WithTimeout(ctx, 5*time.Second)
-		if err := w.j.underSecurityLimit(free, begin(), w.j.Read["ten_aa"], refusal("ten_aa", "agt_SYNTH01", tc.free, w.clk.Now())); err != nil {
+		other := begin()
+		if err := w.j.underSecurityLimit(free, other, w.j.Read["ten_aa"], refusal("ten_aa", "agt_SYNTH01", tc.free, w.clk.Now())); err != nil {
 			t.Fatalf("%s waited on %s: %v", tc.free, tc.held, err)
 		}
 		cancelFree()
-		if err := holder.Rollback(ctx); err != nil {
-			t.Fatal(err)
+		for _, tx := range []pgx.Tx{other, holder} { // both locks are free again for the next case
+			if err := tx.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

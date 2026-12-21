@@ -1,8 +1,8 @@
 // Package proposalgateway is the Mode 2 proposal path of the core (BEN-39 P6; A1490 D1 to D4, D7, D8, D13 to D15; A1499; POC-FR-16): POST /v1/proposals and
 // GET /v1/proposals/{proposal_id}. It runs after the edge has verified the agent session (edge/session AgentMiddleware: the token, the role, one
 // Authorization header) and after the edge's body bound and identity guard. It checks, in this order and before any evidence is read: the deployment
-// enables Mode 2; one signature header; the closed body; the tenant's VALID key list, the key, its agent and the token's key binding, the delegation,
-// its principal, its expiry and its ceiling; the proposal signature and its freshness. Only then does it append PROPOSAL_RECEIVED (Record first), and
+// enables Mode 2; one signature header; the tenant's VALID key list, the key, its agent and the token's key binding; the proposal signature and its
+// freshness; the delegation, its principal and its expiry; the closed body; the delegation's ceiling. Only then does it append PROPOSAL_RECEIVED (Record first), and
 // only then does a proposal reach the deterministic builder, the gate, the intent store and Trust. Every refusal an agent sees is one coarse class
 // (errors.v5 AgentReasonClass); the internal code stays in the Record and the metrics.
 package proposalgateway
@@ -96,8 +96,8 @@ type verifier struct {
 	now      func() time.Time
 }
 
-// verify runs D3 steps 3 to 8 for one request: the token, the signature header, the VALID list, the key, the delegation, the signature over the exact
-// bytes, then the body and, for a proposal, the delegation's ceiling. A status read (proposal false) has no body and no ceiling. With a refusal it returns the
+// verify runs D3 steps 3 to 8 for one request: the token, the signature header, the VALID list, the key, the signature over the exact bytes, the delegation,
+// then the body and, for a proposal, the delegation's ceiling (the signature before the delegation since A1683; the reply is the same either way). A status read (proposal false) has no body and no ceiling. With a refusal it returns the
 // SecurityKind record-event.v6 gives it (BEN-39 P7b), or "" for one no kind covers; the refusal itself is the same whatever the kind (D13 point 5, D15).
 func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verified, *Refusal, string) {
 	a := in.Agent
@@ -121,15 +121,16 @@ func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verifi
 	if key.AgentID != a.AgentID || a.KeyID != params.Kid {
 		return Verified{}, refusedCredentials, kindSignatureInvalid // signed under a key that is not the session's ([OPEN] P7b-4)
 	}
-	now := v.now()
-	d, ok := list.Delegation(a.DelegationRef)
-	if !ok || d.Kid != params.Kid || d.PrincipalID != a.ID || !now.Before(d.ExpiresAt) {
-		return Verified{}, refusedCredentials, kindDelegationInvalid
-	}
 	scope := proposalsig.Scope{Audience: v.audience, Tenant: a.Tenant, Method: in.Method, Path: in.Path, BodySHA256: crypto.Hash(in.Body),
 		TokenSHA256: crypto.Hash([]byte(token)), Kid: params.Kid, Created: params.Created, Expires: params.Expires, Nonce: params.Nonce}
+	// The signature is checked before the delegation: both refusals are the same SESSION_INVALID, but a request the agent's key did not sign is recorded as
+	// SIGNATURE_INVALID whatever else is wrong with it, so a stolen token alone never records a kind of the signed class against the agent (A1683).
 	if err := v.sigs.Verify(key.Public, scope, params.Signature); err != nil {
 		return Verified{}, refusedCredentials, kindSignatureInvalid
+	}
+	d, ok := list.Delegation(a.DelegationRef)
+	if !ok || d.Kid != params.Kid || d.PrincipalID != a.ID || !v.now().Before(d.ExpiresAt) {
+		return Verified{}, refusedCredentials, kindDelegationInvalid
 	}
 	// The body is read only once the signature over its exact bytes holds: an unsigned or mis-signed request learns nothing of the contract's rules.
 	var p *contracts.ActionProposalV1

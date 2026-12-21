@@ -63,6 +63,25 @@ var (
 	errNotASecurityEvent     = errors.New("proposalgateway: not a SECURITY_EVENT the contract holds")
 )
 
+// The two classes of an agent's SECURITY_EVENTs, each counted against the configured limit apart, under its own lock (A1683: a stolen token cannot exhaust an
+// agent's event budget). The unsigned class is a refusal before the agent's signing key is shown to have signed the request: anyone holding the session
+// token can cause one. The signed class is a refusal of a request the agent's key signed (verify checks the signature before the delegation, the body, the
+// scope and the receipt), which a stolen token alone cannot cause. So an attacker with the token fills the unsigned class only, and the agent's own refusals
+// keep their room.
+var (
+	unsignedKinds = []string{kindSignatureInvalid, kindCredentialRevoked}
+	signedKinds   = []string{kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed}
+)
+
+// securityClass is the lock key and the kinds counted with kind: the unsigned class, or the signed class for any other kind (the safer reading for a kind
+// neither lists: Refused takes only the kinds securityEvent builds).
+func securityClass(tenantID, agentID, kind string) (string, []string) {
+	if slices.Contains(unsignedKinds, kind) {
+		return "agent-security-unsigned|" + tenantID + "|" + agentID, unsignedKinds
+	}
+	return "agent-security|" + tenantID + "|" + agentID, signedKinds
+}
+
 // kindOfReceipt is the SecurityKind of a Journal refusal, or "" for one no kind covers: a key in flight, the agent's rate, the denial throttle, missing limits and
 // a Record failure ([OPEN] P7b-1, P7b-3).
 func kindOfReceipt(err error) string {
@@ -140,16 +159,18 @@ func (j *RecordJournal) Refused(ctx context.Context, e SecurityEvent) error {
 	return nil
 }
 
-// underSecurityLimit holds the agent's lock to the commit and refuses when the agent's SECURITY_EVENTs recorded in the window have reached the limit. The lock
-// waits, within the journal's timeout, so two refusals of one agent are counted one after the other and cannot both read the count below the limit.
+// underSecurityLimit holds the lock of the agent's class of e to the commit and refuses when the agent's SECURITY_EVENTs of that class recorded in the window
+// have reached the limit. The lock waits, within the journal's timeout, so two refusals of one agent and class are counted one after the other and cannot both
+// read the count below the limit.
 func (j *RecordJournal) underSecurityLimit(ctx context.Context, tx pgx.Tx, rp *pgxpool.Pool, e SecurityEvent) error {
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "agent-security|"+e.TenantID+"|"+e.AgentID); err != nil {
+	lock, kinds := securityClass(e.TenantID, e.AgentID, e.Kind)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, lock); err != nil {
 		return fmt.Errorf("proposalgateway: the agent's lock: %w", err)
 	}
 	var n int
 	if err := rp.QueryRow(ctx, `SELECT count(*) FROM record_read_chain_t()
-		WHERE event_type = $1 AND object_ref = $2 AND ((body::jsonb)->>'at')::timestamptz > $3`,
-		eventSecurity, e.AgentID, j.Limits.securitySince(e.At)).Scan(&n); err != nil {
+		WHERE event_type = $1 AND object_ref = $2 AND ((body::jsonb)->>'at')::timestamptz > $3 AND (body::jsonb)->>'kind' = ANY($4)`,
+		eventSecurity, e.AgentID, j.Limits.securitySince(e.At), kinds).Scan(&n); err != nil {
 		return fmt.Errorf("proposalgateway: count the agent's SECURITY_EVENTs: %w", err)
 	}
 	if j.Limits.securityOver(n) {
