@@ -118,6 +118,9 @@ type RecorderConfig struct {
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
+	// RateLimits is the hourly rate each capability's descriptor declares, in the pack of the request's tenant (REQ-TRU-012; BEN-39 P7, A1675): the transaction that issues the
+	// grants holds the lock of the tenant, the principal and each limited capability, and counts the principal's grants again before it commits. Required: without it nothing is built.
+	RateLimits TenantRateLimits
 }
 
 // RecorderAdapter implements intake.Recorder (T15): it writes the Decision Record, the grants and their events with recorder.Writer inside one transaction it opens and commits,
@@ -130,6 +133,8 @@ type RecorderAdapter struct {
 	escalation recorder.EscalationSet
 
 	txTimeout time.Duration
+	// rates is RecorderConfig.RateLimits.
+	rates TenantRateLimits
 }
 
 var _ intake.Recorder = (*RecorderAdapter)(nil)
@@ -144,7 +149,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
 	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver}
-	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
+	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout, rates: c.RateLimits}, nil
 }
 
 // Record writes the decision and its grants in one transaction. The checks that need no database run first, so a refused request opens no transaction. If the context ends

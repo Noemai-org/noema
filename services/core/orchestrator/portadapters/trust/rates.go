@@ -2,8 +2,11 @@ package trustport
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -34,6 +37,31 @@ func (o OnePackLimits) RateOf(_, capabilityID string) (int, bool, error) {
 	limit, declared := o.Pack.RatePerPrincipalPerHour(capabilityID)
 	return limit, declared, nil
 }
+
+// ErrRateLimited is the grant-issue transaction's refusal (BEN-39 P7, A1675): counted again under the lock of the tenant, the principal and the capability, the grants the
+// transaction issued would take the principal past the capability's declared hourly rate. Nothing is committed: T11's own REJECT RATE_LIMITED is the answer of the check before it,
+// and this is the hard limit behind that check.
+var ErrRateLimited = errors.New("trustport: the principal's grants for the capability would exceed its declared hourly rate")
+
+// rateLockName is the key of the transaction-scoped advisory lock of one principal's rate for one capability in one tenant (A1675). The capability is last, so the key is
+// unambiguous for any tenant and principal ID.
+func rateLockName(tenantID, principalID, capabilityID string) string {
+	return "t11-rate|" + tenantID + "|" + principalID + "|" + capabilityID
+}
+
+// heldRate is one rate-limited capability of a request whose lock the grant-issue transaction holds, with the limit its descriptor declares.
+type heldRate struct {
+	capability string
+	limit      int
+}
+
+// holdRates is not yet built (BEN-39 P7 red).
+func holdRates(_ context.Context, _ pgx.Tx, _ TenantRateLimits, _, _ string, _ []string) ([]heldRate, error) {
+	return nil, nil
+}
+
+// withinRates is not yet built (BEN-39 P7 red).
+func withinRates(_ context.Context, _ pgx.Tx, _, _ string, _ []heldRate) error { return nil }
 
 // Rates implements intake.Rates (TRU-11, REQ-TRU-012): has the principal used up the hourly rate of the capability. It counts the grants Trust issued to the principal for the
 // capability in the last hour, on the database clock, as the tenant's own trust_rw login; the limit is the descriptor's, in the pack of the session's tenant.
