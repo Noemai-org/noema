@@ -185,12 +185,16 @@ func TestAgentRefusal(t *testing.T) {
 		"a human grant never reads the list": {&human, nil, &keysAnswer{}, controller.SpendResult{}, 0},
 		// A1677 (SR on P5): a grant tied to an agent by its delegation is checked as an agent's whatever its actor kind says; a missing kind is refused, never
 		// read as human.
-		"no actor kind, a delegation, authorised, commits": {nil, &dlg, &keysAnswer{listValid: true, authorized: true}, controller.SpendResult{}, 1},
-		"no actor kind, a delegation, revoked":             {nil, &dlg, &keysAnswer{listValid: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
-		"no actor kind, a delegation, an INVALID list":     {nil, &dlg, &keysAnswer{}, controller.SpendResult{AgentKeysInvalid: true}, 1},
-		"no actor kind, a delegation, no list wired":       {nil, &dlg, nil, controller.SpendResult{AgentKeysInvalid: true}, 0},
-		"a human kind with a delegation is read, revoked":  {&human, &dlg, &keysAnswer{listValid: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
-		"a service kind with a delegation is read":         {&service, &dlg, &keysAnswer{}, controller.SpendResult{AgentKeysInvalid: true}, 1},
+		// A1677 ("Missing means refuse, not human"): the revocation is read, and a delegated grant whose signed kind is missing or not AGENT is refused even when the
+		// delegation is authorised: nothing but an AGENT grant may spend on a delegation.
+		"no actor kind, a delegation, authorised, refused":  {nil, &dlg, &keysAnswer{listValid: true, authorized: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
+		"a human kind, a delegation, authorised, refused":   {&human, &dlg, &keysAnswer{listValid: true, authorized: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
+		"a service kind, a delegation, authorised, refused": {&service, &dlg, &keysAnswer{listValid: true, authorized: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
+		"no actor kind, a delegation, revoked":              {nil, &dlg, &keysAnswer{listValid: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
+		"no actor kind, a delegation, an INVALID list":      {nil, &dlg, &keysAnswer{}, controller.SpendResult{AgentKeysInvalid: true}, 1},
+		"no actor kind, a delegation, no list wired":        {nil, &dlg, nil, controller.SpendResult{AgentKeysInvalid: true}, 0},
+		"a human kind with a delegation is read, revoked":   {&human, &dlg, &keysAnswer{listValid: true}, controller.SpendResult{AgentCredentialRevoked: true}, 1},
+		"a service kind with a delegation is read":          {&service, &dlg, &keysAnswer{}, controller.SpendResult{AgentKeysInvalid: true}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := base
