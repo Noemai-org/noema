@@ -268,6 +268,9 @@ func TestASeedThatFailsRefusesModeTwoForThatTenantOnly(t *testing.T) {
 	if l, err := keys.Current(context.Background(), "ten_bb"); err == nil || l != nil {
 		t.Fatalf("the unseeded tenant has a list: %v %v", l, err)
 	}
+	if _, err := r.Current(context.Background(), "ten_bb"); err != nil { // the Reloader itself now holds ten_bb's VALID list: the refusal must not rest on it
+		t.Fatal(err)
+	}
 	if valid, authorized := keys.DelegationStatus(context.Background(), "ten_bb", "dlg_SYNTH01", "work.cap.move_item", apiEpoch); valid || authorized {
 		t.Fatal("the unseeded tenant's spend read a VALID list")
 	}
@@ -287,7 +290,13 @@ func TestModeTwoTakesBothItsSettingsOrNone(t *testing.T) {
 	} else {
 		closer()
 	}
-	for _, e := range []envMap{{EnvAgentIngressSettings: "/nonexistent/settings.json"}, {EnvAgentKeyListDir: t.TempDir()}} {
+	settings := filepath.Join(t.TempDir(), "settings.json") // a VALID SYNTHETIC settings document (AGENT-25): only the missing key-list directory may refuse
+	if err := os.WriteFile(settings, []byte(`{"schema_version":"1.0","label":"SYNTHETIC","agent_token_lifetime_max_s":240,"proposal_signature_freshness_window_s":40,`+
+		`"proposal_signature_skew_s":10,"key_file_size_cap_bytes":65536,"max_keys":7,"max_delegations":9,"max_delegation_depth":1,"replay_retention_s":61}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []envMap{{EnvAgentIngressSettings: "/nonexistent/settings.json"}, {EnvAgentKeyListDir: t.TempDir()},
+		{EnvAgentIngressSettings: settings, edge.EnvMaxBody: "4096", EnvInputRecordTimeout: "3s"}} {
 		if in, _, err := buildAgentIngress(context.Background(), Env{Getenv: e.get, ReadFile: os.ReadFile}, clk, ids.New(clk, nil), nil); err == nil || in != nil {
 			t.Errorf("%v: composed %+v", e, in)
 		}
