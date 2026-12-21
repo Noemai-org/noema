@@ -49,6 +49,8 @@ poll="${GW1_LEASE_POLL_S:-0.05}"
 rd() { if [ -n "${GW1_DIAG_SUDO:-}" ]; then sudo "$@"; else "$@"; fi; }
 note() { printf '%s\n' "$*" >> "$log"; }
 ms() { local u; read -r u _ < /proc/uptime; echo $(( 10#${u/./} * 10 )); }
+here="$(cd "$(dirname "$0")" && pwd)"
+clk() { python3 -I "$here/gw1_clock.py" "$@"; }  # the clock read and set exactly, in one process (gw1-run-93)
 secs() { awk -v m="$1" 'BEGIN { printf "%.2f", m / 1000 }'; }
 real_epoch() { local u; read -r u _ < /proc/uptime; awk -v e="$REAL_EPOCH" -v u="$u" -v u0="$REAL_UP0" 'BEGIN { printf "%.2f", e + u - u0 }'; }
 newest() { rd find "$diagdir" -maxdepth 1 -name 'Runner_*.log' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-; }
@@ -101,7 +103,7 @@ breathe() {
   if [ "$want_renew" = 1 ] && [ "$(ms)" -gt $(( last + period_ms + 1000 )) ]; then want_renew=0; fi
   if [ "$want_retry" = 1 ] && [ "$(ms)" -gt $(( retry_at + 1000 )) ]; then want_retry=0; fi
   if [ "$want_renew" = 0 ] && [ "$want_retry" = 0 ]; then exec 9>&-; return; fi
-  local t0 ids id pids=() paused=() failed=0 s u frozen p got_renew=0 got_retry=0 what
+  local t0 ids id pids=() paused=() failed=0 s m frozen p got_renew=0 got_retry=0 what
   t0="$(ms)"
   ids="$(timeout 10 docker ps -q --filter status=running)"
   for id in $ids; do timeout 10 docker pause "$id" > /dev/null 2>&1 & pids+=("$!:$id"); done
@@ -111,7 +113,7 @@ breathe() {
     note "lease keeper: a container could not be paused; the clock stayed synthetic this time"
     exec 9>&-; return
   fi
-  s="$(date +%s.%N)"; u="$(ms)"
+  read -r s m <<< "$(clk now)"
   sudo date -s "@$(real_epoch)" > /dev/null
   renew_new=0; poll_failed=0
   local new_retry=""
@@ -124,7 +126,8 @@ breathe() {
     [ $(( $(ms) - t0 )) -lt $(( limit_ms - resume_ms )) ] || break
     sleep "$poll"
   done
-  sudo date -s "@$(awk -v s="$s" -v d="$(( $(ms) - u ))" 'BEGIN { printf "%.3f", s + d / 1000 }')" > /dev/null
+  # Back at the wall time of the pause plus the monotonic time since, exactly: a clock set short makes a monotonic wait end before the wall deadline it waited for (gw1-run-93).
+  sudo python3 -I "$here/gw1_clock.py" set-from "$s" "$m" > /dev/null || note "lease keeper: the synthetic clock could not be set"
   unpause "${paused[@]}"
   frozen=$(( $(ms) - t0 ))
   [ -z "$new_retry" ] || retry_at="$new_retry"
@@ -153,15 +156,15 @@ orphaned() {
 recover() {
   exec 9> "$dir/lock"; flock -w 5 9
   orphaned || { exec 9>&-; return; }
-  local ids s
+  local ids s m
   ids="$(timeout 10 docker ps -q --filter status=running)"
   # shellcheck disable=SC2086
   if [ -n "$ids" ] && ! timeout 60 docker pause $ids > /dev/null 2>&1; then
     ids="$(timeout 10 docker ps -q --filter status=running)"
     [ -z "$ids" ] || timeout 60 docker kill $ids > /dev/null 2>&1
   fi
-  s="$(date +%s.%N)"
-  [ ! -f "$state" ] || printf '%s %s\n' "$s" "$(cut -d' ' -f1 /proc/uptime)" > "$state"
+  read -r s m <<< "$(clk now)"
+  [ ! -f "$state" ] || printf '%s %s\n' "$s" "$m" > "$state"
   sudo date -s "@$(real_epoch)" > /dev/null
   rm -f "$dir/synthetic" "$state.active"
   note "lease keeper: the step's shell died without its exit; the stack was paused and the clock put at real time here"

@@ -14,7 +14,7 @@
 # The stack sees one unbroken synthetic timeline; only the length of the pause between two steps passes for it as an idle
 # stall. Nothing else is changed: no window, threshold, TTL or case (AGENT-16, A1653).
 #
-# State: $RUNNER_TEMP/gw1-synthetic.state holds "<synthetic epoch at the last exit> <uptime then>". It is written by the
+# State: $RUNNER_TEMP/gw1-synthetic.state holds "<synthetic epoch at the last exit> <monotonic clock then>". It is written by the
 # step that begins the synthetic span (`begin`) and removed by the step that ends it (`end`). With no state file the step
 # runs with the clock untouched (the span has not begun, or has ended). REAL_EPOCH and REAL_UP0 (from GITHUB_ENV) give the
 # real time on the monotonic clock. Every move is logged to benchmark/out/joblog/clock.log, never to the job log.
@@ -37,6 +37,9 @@ mkdir -p "$(dirname "$log")"
 lease="$RUNNER_TEMP/gw1-lease"
 flags="${GW1_LEASE_FLAGS:-$(dirname "$log")/lease.flags}"
 up() { cut -d' ' -f1 /proc/uptime; }
+here="$(cd "$(dirname "$0")" && pwd)"
+# The clock is read and set exactly, in nanoseconds and in one process (gw1_clock.py): gw1-run-93 lost time at each set to the latency of `sudo date -s` and the grain of /proc/uptime.
+clk() { python3 -I "$here/gw1_clock.py" "$@"; }
 ms() { local u; read -r u _ < /proc/uptime; echo $(( 10#${u/./} * 10 )); }
 last_ms() { cat "$lease/last" 2>/dev/null || echo 0; }
 # Until the next renewal falls due (negative when it is overdue), on the monotonic clock; the runner renews every 60 s.
@@ -54,7 +57,7 @@ case "${1:-}" in
     start="${2:?usage: gw1_synthetic_step.sh begin START}"
     epoch="$(date -d "$start" +%s)" || { echo "begin: the synthetic start is not a date" >&2; exit 2; }
     sudo timedatectl set-ntp false
-    printf '%s %s\n' "$epoch" "$(up)" > "$state"
+    printf '%s %s\n' "$epoch" "$(clk mono)" > "$state"
     note "synthetic span begun: start $start; the clock is set at the entry of each stack step and returned to real time at its exit"
     mkdir -p "$lease"; rm -f "$lease"/*; : > "$flags"
     if [ "${GW1_LEASE_KEEPER:-on}" = off ]; then
@@ -117,7 +120,7 @@ leave() {
     note "exit: a container could not be paused; the ones still running are killed"
     [ -z "$left" ] || timeout 60 docker kill $left > /dev/null 2>&1 || note "exit: a container could not be killed"
   fi
-  s="$(date +%s.%N)"; u="$(up)"
+  read -r s u <<< "$(clk now)"
   printf '%s %s\n' "$s" "$u" > "$state"
   sudo date -s "@$(real_now)" > /dev/null
   rm -f "$state.active"
@@ -137,8 +140,8 @@ if [ -f "$state" ]; then
   if [ "$d" -gt -300 ] && [ "$d" -lt 2500 ]; then await_renewal $(( d + 3000 )); fi
   lock
   read -r s u < "$state"
-  target="$(add "$s" "$(up)" "$u")"
-  sudo date -s "@$target" > /dev/null
+  # The wall time at the last exit plus the monotonic time since, set in the process that reads the monotonic clock (gw1_clock.py).
+  sudo python3 -I "$here/gw1_clock.py" set-from "$s" "$u" > /dev/null || note "entry: the synthetic clock could not be set"
   ids="$(timeout 60 docker ps -q --filter status=paused)"
   # shellcheck disable=SC2086
   [ -z "$ids" ] || timeout 120 docker unpause $ids > /dev/null 2>&1 || note "entry: a container could not be unpaused"

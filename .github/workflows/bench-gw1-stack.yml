@@ -702,7 +702,8 @@ jobs:
           up=$?
           if [ "$up" -eq 0 ]; then
             mark "qualification"
-            /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification-b.json > benchmark/out/joblog/qualify-b.log 2>&1
+            # Leg B's own measurement, at the path the post reads (bench-gw1-ops.yml: /bench-out/qualification.json): on its own runner there is no other file there (gw1-run-93; in one job the post read leg A's).
+            /tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification.json > benchmark/out/joblog/qualify-b.log 2>&1
             qcode=$?
             if [ "$qcode" -eq 0 ]; then
               mark "qualification post"

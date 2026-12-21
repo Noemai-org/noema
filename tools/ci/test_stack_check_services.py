@@ -10,6 +10,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -327,6 +328,10 @@ class Gw1WorkflowLegsAndResult(unittest.TestCase):
         self.assertNotIn("--only-file", leg)
         self.assertIn("--governed-writes --governed-ledger-url", leg)
         self.assertIn("qualify_gw1", leg, "the reset took the posted qualification with the core database")
+        # gw1-run-93: the post reads one path; leg B, on its own runner, must measure into it, or its post finds no file (in one job it read leg A's).
+        posted = re.search(r"- (/bench-out/qualification\.json)\n", (COMPOSE / "bench-gw1-ops.yml").read_text()).group(1)
+        self.assertIn("qualify_gw1 --out benchmark/out/qualification.json ", leg)
+        self.assertEqual("/bench-out/qualification.json", posted)
 
     def test_the_result_step_requires_every_part_of_the_pass_definition(self):
         """The pass definition is split between the two jobs' Result steps, and together they hold every part of it; the run passes only when both jobs pass."""
@@ -383,6 +388,63 @@ class Gw1ExposureAfterTheWindow(unittest.TestCase):
     def test_a_case_still_open_after_the_window_is_a_failure_never_retried(self):
         self.assertIn('[ "$exposure" -eq 0 ] && [ "$scored" -eq 0 ] && exit 0\nexit 1', self.script)
         self.assertNotIn("--force", self.script)
+
+
+def _mono():
+    """The monotonic clock as the span's state holds it (gw1_clock.py mono)."""
+    ns = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+    return f"{ns // 10**9}.{ns % 10**9:09d}"
+
+
+class Gw1Clock(unittest.TestCase):
+    """gw1-run-93: six writes ended NOT_SETTLED because the core's verifier waited out its 30 s settle window on a monotonic timer and then read a wall clock the
+    harness had set a few milliseconds short (the latency of `sudo date -s`, the 10 ms grain of /proc/uptime). The clock is now read and set in one process, in nanoseconds. SYNTHETIC."""
+
+    root = COMPOSE.parents[1]
+    helper = root / "tools" / "ci" / "gw1_clock.py"
+
+    def _run(self, *args):
+        return subprocess.run([sys.executable, "-I", str(self.helper), *args], env={**os.environ, "GW1_CLOCK_DRY": "1"}, capture_output=True, text=True, timeout=30)
+
+    def test_the_target_is_the_wall_time_plus_exactly_the_monotonic_time_since(self):
+        sys.path.insert(0, str(self.helper.parent))
+        try:
+            import gw1_clock
+        finally:
+            sys.path.pop(0)
+        wall, mono = gw1_clock.parse_ns("1759308000.123456789"), gw1_clock.parse_ns("100.000000001")
+        self.assertEqual(1759308000123456789, wall)
+        self.assertEqual(wall + 30_000_000_001, gw1_clock.target_ns(wall, mono, mono + 30_000_000_001), "to the nanosecond: no float, no grain")
+        self.assertEqual("1759308000.123456789", gw1_clock.show_ns(wall))
+        with self.assertRaises(ValueError):
+            gw1_clock.target_ns(wall, mono, mono - 1)
+        for bad in ("-1", "1.0000000001", "1e9", "", "1.2.3"):
+            with self.assertRaises(ValueError, msg=bad):
+                gw1_clock.parse_ns(bad)
+
+    def test_set_from_counts_the_time_since_the_reading(self):
+        mono = self._run("mono").stdout.strip()
+        time.sleep(0.3)
+        r = self._run("set-from", "1759308000.000000000", mono)
+        self.assertEqual(0, r.returncode, r.stderr)
+        moved = float(r.stdout.strip()[1:]) - 1759308000
+        self.assertGreaterEqual(moved, 0.3, "the stack's wall clock keeps up with its monotonic clock")
+        self.assertLess(moved, 5)
+        self.assertEqual(2, self._run("set-from", "x", mono).returncode)
+        wall, mono2 = self._run("now").stdout.split()
+        self.assertLess(abs(float(wall) - time.time()), 5)
+        self.assertGreater(float(mono2), float(mono))
+
+    def test_no_shell_line_sets_the_synthetic_clock(self):
+        """Every `sudo date -s` left in the wrapper and the keeper puts the clock at REAL time; the synthetic clock is set only through the helper."""
+        for name in ("gw1_synthetic_step.sh", "gw1_lease_keeper.sh"):
+            text = (self.root / "tools" / "ci" / name).read_text()
+            sets = [ln for ln in text.splitlines() if "sudo date -s" in ln and not ln.lstrip().startswith("#")]
+            self.assertTrue(sets, name)
+            for ln in sets:
+                self.assertRegex(ln, r'sudo date -s "@\$\(real_(now|epoch)\)"', name)
+            self.assertIn('sudo python3 -I "$here/gw1_clock.py" set-from', text, name)
+            self.assertNotIn("date +%s.%N", text, name)
 
 
 class Gw1SyntheticSpan(unittest.TestCase):
@@ -449,7 +511,7 @@ class Gw1SyntheticSpan(unittest.TestCase):
         bin_dir = tmp / "bin"
         bin_dir.mkdir()
         calls = tmp / "calls.log"
-        (bin_dir / "sudo").write_text('#!/bin/sh\necho "sudo $*" >> "$CALLS"\n')
+        (bin_dir / "sudo").write_text('#!/bin/sh\necho "sudo $*" >> "$CALLS"\n[ "$1" != python3 ] || GW1_CLOCK_DRY=1 "$@" >> "$CALLS"\n')  # the clock helper runs dry and logs what it would set
         (bin_dir / "docker").write_text(
             '#!/bin/sh\necho "docker $*" >> "$CALLS"\n'
             'case "$*" in "ps -q --filter status=running") echo c1; echo c2 ;; "ps -q --filter status=paused") echo c1; echo c2 ;; pause*) [ -z "$PAUSE_FAILS" ] || exit 1 ;; esac\n'
@@ -470,15 +532,18 @@ class Gw1SyntheticSpan(unittest.TestCase):
     def test_inside_the_span_the_clock_is_synthetic_before_the_unpause_and_real_only_after_the_pause(self):
         tmp, calls, env = self._sandbox()
         start = 1759308000  # 2026-10-01T08:40:00Z, the synthetic start
-        (tmp / "gw1-synthetic.state").write_text(f"{start} {open('/proc/uptime').read().split()[0]}\n")
+        mono = _mono()
+        (tmp / "gw1-synthetic.state").write_text(f"{start} {mono}\n")
         r = self._wrap(env, 'echo "step ran" >> "$CALLS"\n', tmp)
         self.assertEqual(0, r.returncode, r.stderr)
         lines = calls.read_text().splitlines()
-        order = [ln.split()[0] + " " + ln.split()[1] if ln.startswith(("sudo", "docker")) else ln for ln in lines]
-        self.assertEqual(["sudo date", "docker ps", "docker unpause", "step ran", "docker ps", "docker pause", "sudo date"], order)
+        order = [ln.split()[0] + " " + ln.split()[1] if ln.startswith(("sudo", "docker")) else ln for ln in lines if not ln.startswith("@")]
+        self.assertEqual(["sudo python3", "docker ps", "docker unpause", "step ran", "docker ps", "docker pause", "sudo date"], order)
         self.assertIn("docker unpause c1 c2", lines)
         self.assertIn("docker pause c1 c2", lines)
-        synthetic = float(lines[0].split("@")[1])
+        # gw1-run-93: the synthetic clock is set by the helper that reads the monotonic clock, from the state's own wall and monotonic readings, never by a shell `date -s`.
+        self.assertTrue(lines[0].endswith(f"gw1_clock.py set-from {start} {mono}"), lines[0])
+        synthetic = float(lines[1][1:])
         self.assertGreaterEqual(synthetic, start)
         self.assertLess(synthetic, start + 30, "the stack resumes where it left off, plus only the monotonic time since")
         real = float(lines[-1].split("@")[1])
@@ -487,7 +552,7 @@ class Gw1SyntheticSpan(unittest.TestCase):
 
     def test_a_failing_step_keeps_its_exit_code_and_still_pauses_the_stack_and_returns_the_clock(self):
         tmp, calls, env = self._sandbox()
-        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {_mono()}\n")
         r = self._wrap(env, "false\necho never >> \"$CALLS\"\n", tmp)
         self.assertEqual(1, r.returncode, "bash -e, as the runner runs a step")
         lines = calls.read_text().splitlines()
@@ -496,7 +561,7 @@ class Gw1SyntheticSpan(unittest.TestCase):
 
     def test_the_synthetic_time_left_at_exit_is_where_the_next_step_resumes(self):
         tmp, calls, env = self._sandbox()
-        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {_mono()}\n")
         self._wrap(env, "true\n", tmp)
         s, u = (tmp / "gw1-synthetic.state").read_text().split()
         self.assertGreater(float(u), 0)
@@ -505,7 +570,7 @@ class Gw1SyntheticSpan(unittest.TestCase):
     def test_a_step_that_never_ends_is_ended_on_the_monotonic_clock_and_the_clock_still_returns(self):
         """Run 89: leg B ran past every bound inside the span, so the clock stayed synthetic and not even a cancel reached the runner."""
         tmp, calls, env = self._sandbox()
-        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {_mono()}\n")
         env["GW1_STEP_BOUND_S"] = "2"
         began = time.monotonic()
         r = self._wrap(env, 'sleep 50 &\necho $! > "$CALLS.child"\nwait\n', tmp)
@@ -554,7 +619,7 @@ class Gw1SyntheticSpan(unittest.TestCase):
 
     def test_a_container_that_cannot_be_paused_is_killed_before_the_clock_goes_real(self):
         tmp, calls, env = self._sandbox()
-        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {_mono()}\n")
         env["PAUSE_FAILS"] = "1"
         self._wrap(env, "true\n", tmp)
         lines = calls.read_text().splitlines()
@@ -597,7 +662,7 @@ class Gw1LeaseKeeper(unittest.TestCase):
         bin_dir = tmp / "bin"
         bin_dir.mkdir()
         calls = tmp / "calls.log"
-        (bin_dir / "sudo").write_text('#!/bin/sh\necho "sudo $*" >> "$CALLS"\n')
+        (bin_dir / "sudo").write_text('#!/bin/sh\necho "sudo $*" >> "$CALLS"\n[ "$1" != python3 ] || GW1_CLOCK_DRY=1 "$@" >> "$CALLS"\n')  # the clock helper runs dry and logs what it would set
         (bin_dir / "docker").write_text(
             '#!/bin/sh\necho "docker $*" >> "$CALLS"\n' + docker_extra +
             'case "$*" in "ps -q --filter status=running") echo c1; echo c2 ;; "ps -q --filter status=paused") echo c1; echo c2 ;; "pause c2") [ -z "$PAUSE_FAILS" ] || exit 1 ;; esac\n'
@@ -658,11 +723,16 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertTrue(self._until(lambda: "renewal was made on the real clock" in (tmp / "clock.log").read_text(), 3))
         lines = self._calls(calls)
         kinds = [" ".join(c.split()[:2]) for c in lines]
-        self.assertEqual(["docker ps", "docker pause", "docker pause", "sudo date", "sudo date", "docker unpause", "docker unpause"], kinds[:7])
+        self.assertEqual(["docker ps", "docker pause", "docker pause", "sudo date", "sudo python3", "@", "docker unpause", "docker unpause"], [k if not k.startswith("@") else "@" for k in kinds[:8]])
         self.assertEqual({"docker pause c1", "docker pause c2"}, set(lines[1:3]))
-        real, synthetic = float(lines[3].split("@")[1]), float(lines[4].split("@")[1])
+        real = float(lines[3].split("@")[1])
         self.assertLess(abs(real - time.time()), 30)
-        self.assertGreaterEqual(synthetic, real - 30, "the synthetic time the stack resumes at is where it was paused plus the time that passed")
+        # gw1-run-93: back at the wall time read at the pause plus exactly the monotonic time since, set by the helper (a shell `date -s` set it short).
+        wall_at_pause = float(lines[4].split()[-2])
+        synthetic = float(lines[5][1:])
+        self.assertTrue(lines[4].split()[3].endswith("gw1_clock.py") and lines[4].split()[4] == "set-from", lines[4])
+        self.assertGreaterEqual(synthetic - wall_at_pause, 0, "the clock never goes back")
+        self.assertLess(synthetic - wall_at_pause, 2, "only the time the stack was paused passed")
         self.assertEqual("", (tmp / "lease.flags").read_text(), "a pause inside the stall limit does not flag the run")
 
     def test_a_retry_the_runner_announces_is_started_on_the_real_clock(self):
@@ -677,8 +747,8 @@ class Gw1LeaseKeeper(unittest.TestCase):
         announced = time.monotonic()
         self.assertTrue(self._until(lambda: "announced retry started on the real clock" in (tmp / "clock.log").read_text(), 5))
         lines = self._calls(calls)
-        kinds = [" ".join(c.split()[:2]) for c in lines]
-        self.assertEqual(["docker ps", "docker pause", "docker pause", "sudo date", "sudo date", "docker unpause", "docker unpause"], kinds[:7])
+        kinds = [" ".join(c.split()[:2]) for c in lines if not c.startswith("@")]
+        self.assertEqual(["docker ps", "docker pause", "docker pause", "sudo date", "sudo python3", "docker unpause", "docker unpause"], kinds[:7])
         self.assertGreater(time.monotonic() - announced, 1.5 - 0.6, "the pause covers the moment the retry starts")
         self.assertIn("message poll failed on the synthetic clock", (tmp / "clock.log").read_text())
         self.assertEqual("", (tmp / "lease.flags").read_text())
@@ -688,7 +758,7 @@ class Gw1LeaseKeeper(unittest.TestCase):
         gone = subprocess.Popen(["true"])
         gone.wait()
         (lease / "synthetic").write_text(f"{gone.pid}\n")
-        (tmp / "gw1-synthetic.state").write_text("1759308000 1.00\n")
+        (tmp / "gw1-synthetic.state").write_text("1759308000 1.000000000\n")
         (tmp / "gw1-synthetic.state.active").touch()
         self._start(env, lease)
         self.assertTrue(self._until(lambda: not (lease / "synthetic").exists(), 5))
@@ -743,6 +813,7 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertTrue(self._until(lambda: "could not be paused" in ((tmp / "clock.log").read_text() if (tmp / "clock.log").exists() else ""), 5))
         lines = self._calls(calls)
         self.assertFalse(any(c.startswith("sudo date") for c in lines), "no container may run on the real clock")
+        self.assertFalse(any(c.startswith("sudo python3") for c in lines), "the clock never moved, so it is not set back")
         self.assertIn("docker unpause c1", lines)
 
     def test_the_keeper_waits_for_a_step_s_entry_or_exit_that_holds_the_clock_lock(self):
@@ -801,7 +872,7 @@ class Gw1LeaseKeeper(unittest.TestCase):
 
     def test_a_step_run_with_no_keeper_flags_the_run(self):
         tmp, calls, env, lease = self._sandbox()
-        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {open('/proc/uptime').read().split()[0]}\n")
+        (tmp / "gw1-synthetic.state").write_text(f"1759308000 {_mono()}\n")
         script = tmp / "step.sh"
         script.write_text('[ -e "$RUNNER_TEMP/gw1-lease/synthetic" ] && echo "step ran with the flag" >> "$CALLS"\n')
         r = subprocess.run(["bash", str(self.wrapper), str(script)], env=env, cwd=tmp, capture_output=True, text=True, timeout=60)
