@@ -7,3 +7,10 @@ export type EnumsV3ActorKind = "HUMAN" | "SERVICE" | "AGENT";
 export function parseEnumsV3ActorKind(v: unknown, p: string = "$"): EnumsV3ActorKind {
   return oneOfLit(v, p, ["HUMAN", "SERVICE", "AGENT"] as const);
 }
+
+/** EnumsV3Verdict, generated from enums.v3.json#$defs/Verdict. Outcome Verdict (SoT §43.4). Anything except ACHIEVED creates a RecoveryRequest to Trust. */
+export type EnumsV3Verdict = "ACHIEVED" | "NOT_ACHIEVED" | "PARTIALLY_ACHIEVED" | "PENDING_EXTERNAL" | "UNKNOWN" | "COMPENSATED";
+
+export function parseEnumsV3Verdict(v: unknown, p: string = "$"): EnumsV3Verdict {
+  return oneOfLit(v, p, ["ACHIEVED", "NOT_ACHIEVED", "PARTIALLY_ACHIEVED", "PENDING_EXTERNAL", "UNKNOWN", "COMPENSATED"] as const);
+}

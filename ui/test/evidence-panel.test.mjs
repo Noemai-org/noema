@@ -23,10 +23,10 @@ test("A524: denied responses never render supplied content; 200 uses the validat
 });
 import { scanVisibleText } from "../build/js/privacy.js";
 
-const load = async (name) => JSON.parse(await readFile(new URL(`../../contracts/fixtures/valid/reconstruction.v3/${name}.json`, import.meta.url), "utf8"));
+const load = async (name) => JSON.parse(await readFile(new URL(`../../contracts/fixtures/valid/reconstruction.v5/${name}.json`, import.meta.url), "utf8"));
 
 test("REQ-UI-003: every committed synthetic reconstruction renders without exposing references", async () => {
-  const root = new URL("../../contracts/fixtures/valid/reconstruction.v3/", import.meta.url);
+  const root = new URL("../../contracts/fixtures/valid/reconstruction.v5/", import.meta.url);
   const files = (await readdir(root)).filter((file) => file.endsWith(".json"));
   assert.ok(files.length > 0);
   for (const file of files) {
@@ -115,7 +115,7 @@ test("REQ-UI-003: unsafe explanation digits cause refusal before rendering", asy
 });
 
 test("REQ-UI-003: malformed conditional reconstruction fixtures are never presented as verified", async () => {
-  const root = new URL("../../contracts/fixtures/invalid/reconstruction.v3/", import.meta.url);
+  const root = new URL("../../contracts/fixtures/invalid/reconstruction.v5/", import.meta.url);
   const names = ["sections_out_of_order.json", "decision_outcome_unknown_value.json", "execution_state_succeeded.json", "action_without_grant_state.json", "grant_state_unknown_value.json", "claim_without_bound_status.json", "claim_status_not_a_fact_status.json", "claim_text_empty.json"];
   for (const name of names) {
     const value = JSON.parse(await readFile(new URL(name, root), "utf8"));

@@ -18,7 +18,7 @@ Given one correlation (one customer request and everything that happened to it),
 ## What is done
 
 - `Build(ctx, db, tenant, correlation)` reads the tenant's whole chain in one read-only REPEATABLE READ transaction as `record_read`, verifies it with `chain.VerifyRows`, and builds the body from those same rows. A chain that does not verify gives `ErrIntegrity` and the handler answers 409 `RECORD_INTEGRITY_FAILURE` with no events.
-- The body follows `contracts/schemas/reconstruction.v3.json`: twelve sections in REQ-AUD-003 order, every event of the correlation in chain order, a timeline, canonical JSON (RFC 8785). Same Record gives the same bytes.
+- The body follows `contracts/schemas/reconstruction.v5.json` (BEN-39 P11, A1681; `schema_version` major 5; its events are record-event.v3, v4 or v6, the majors the chain writes): twelve sections in REQ-AUD-003 order, every event of the correlation in chain order, a timeline, canonical JSON (RFC 8785). Same Record gives the same bytes.
 - `project.go` is the one table mapping event type to section, basis and the payload keys that may become facts. A fact outside its contract type makes the build fail (`ErrUnprojectable`, 500), never a partial body.
 - REC-16 (A1090): the remedy, the approval packet, the work order and the qualification a write relied on are shown from the Record alone: the five `EFFECT_SLOT_*` events and `WORK_ORDER_ISSUED` are ACTION items (the slot's state is the event's own type; a work order must name tier C), `APPROVAL_PACKET_ISSUED`, `APPROVAL_GRANTED`, `APPROVAL_EXPIRED` and `CONNECTOR_QUALIFIED` are AUTHORITY items. A packet is shown by the hash of what the approver saw, served as written (a digest is not masked); no packet text, instruction or signature is in the Record or served. The payloads are record-event.v4 minor 4.3 and the slot payloads of 4.1. No writer produces the new events yet.
 - ACTION items come from `RECEIPT` events; `grant_state` is derived from Record events alone (`VALID`, `MISSING`, `SPENT`, `EXPIRED`, `UNMATCHED`). A dispatch with no receipt is `DISPATCHED`, outcome unknown (INV-07).
@@ -32,7 +32,8 @@ Given one correlation (one customer request and everything that happened to it),
 ## What is not done
 
 - Bit-for-bit decision replay (REQ-EXP-004) (`doc.go`).
-- The UI parsers of `reconstruction.v3` are closed and do not read `payloads`; the benchmark runner's reconstruction reader does not either (other owners). v4-only event types cannot be in a served chain until the chain writer writes record-event 4.x; they are tested in memory.
+- A Mode 2 correlation's REQUEST is its `PROPOSAL_RECEIVED`, by identifiers only; `agent_id`, `kid` and `delegation_ref` are in `idShapes` with their common.v3 patterns and are served as written exactly as every other ID is (A1681). Its body is validated against reconstruction.v5 by `tools/contracts/test_ben39_p11.py` (`testdata/mode2_body.v5.json`: `go test ./record/reconstruct/ -run Mode2Body -update`).
+- The UI's evidence panel parses `reconstruction.v5` (A1681). The UI parsers of `reconstruction.v3` are closed and do not read `payloads`; the benchmark runner's reconstruction reader does not either (other owners). v4-only event types cannot be in a served chain until the chain writer writes record-event 4.x; they are tested in memory.
 - A verified-head checkpoint for long chains (the whole chain is read per request; REC-05 would help).
 - A reconstruction is "consistent, not authenticated" (ruling A40): signatures are checked by `record/verify`, not here.
 
@@ -55,7 +56,7 @@ The per-tenant `record_read` login files; the `audit` role in the session; an ac
 | `record/payloadguard` | masking of served facts | [../payloadguard](../payloadguard/README.md) |
 | `cmd/core` | mounts the route | [../../cmd/core](../../cmd/core/) |
 | `edge/session` | session and role gate in front | [../../edge/session](../../edge/session/README.md) |
-| Contracts | `reconstruction.v3`, `reconstruction.v4` (payloads), `record-event.v4` | [../../../../contracts](../../../../contracts/) |
+| Contracts | `reconstruction.v5` (served), `reconstruction.v3`, `reconstruction.v4` (payloads), `record-event.v4`, `record-event.v6` | [../../../../contracts](../../../../contracts/) |
 | CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
 
 ## How to run its tests
