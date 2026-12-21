@@ -839,12 +839,16 @@ jobs:
           real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
           { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
           REAL_EPOCH="$real_epoch" REAL_UP0="$up0" bash tools/ci/gw1_synthetic_step.sh begin 2026-10-01T09:40:00+01:00
-      - name: Twenty minutes on the synthetic clock, with no stack
+      - name: Up to twenty minutes on the synthetic clock (runner_bound_seconds, at most 1200), with no stack
         timeout-minutes: 25
+        shell: bash tools/ci/gw1_synthetic_step.sh {0}
         env:
           GW1_STEP_BOUND_S: "1500"
-        shell: bash tools/ci/gw1_synthetic_step.sh {0}
-        run: sleep 1200
+          PROBE_SECONDS: ${{ inputs.runner_bound_seconds }}
+        run: |
+          case "$PROBE_SECONDS" in ''|0*|*[!0-9]*) echo "runner_bound_seconds must be a positive whole number"; exit 2 ;; esac
+          [ "$PROBE_SECONDS" -le 1200 ] || PROBE_SECONDS=1200
+          sleep "$PROBE_SECONDS"
       - name: End the span
         if: always()
         run: |
@@ -858,6 +862,10 @@ jobs:
             echo "renewals: $(sudo grep -c 'Successfully renew job' "$f")"
             echo "renewal failures: $(sudo grep -c 'Catch exception during renew' "$f")"
             echo "renewal out of retries: $(sudo grep -c 'Lock renewal has run out of retry' "$f")"
+            echo "message poll failures: $(sudo grep -c 'Catch exception during get next message' "$f")"
+            echo "message poll back-offs: $(sudo grep -c 'seconds before retrying' "$f")"
+            echo "connection refreshes: $(sudo grep -c 'Refreshing broker connection\|re-create VssConnection\|RefreshBrokerConnection' "$f")"
+            echo "certificate errors: $(sudo grep -ci 'certificate\|RemoteCertificate\|NotTimeValid\|SSL' "$f")"
             echo "exception names:"; sudo grep -oE '[A-Z][A-Za-z.]*(Exception|Error)' "$f" | sort | uniq -c | sort -rn | head -n 12
           done
           echo "== clock log"; cat benchmark/out/joblog/clock.log 2>/dev/null | grep -v '^lease keeper: the stack paused' | head -n 40

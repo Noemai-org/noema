@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # GW1 (noema#1516): keeps the GitHub runner's job lease while the stack runs on the synthetic clock (A1248).
 #
+# Why (2): the runner's listener long-polls GitHub for messages for the whole job. A poll that needs a new connection fails
+# on the synthetic date; the listener then logs "Sleeping for N seconds before retrying.", builds a new connection and
+# retries, and after ten failed polls in one wait it gives up and shuts the job down (BrokerMessageListener.
+# GetNextMessageAsync). Each announced retry is therefore put on the real clock as well, so one failure is followed by
+# a retry that connects; the count of failed polls is logged at the end.
+#
 # Why: the runner renews its job lease every 60 s (actions/runner v2.338.2, JobDispatcher.RenewJobRequestAsync). A renewal
 # that needs a new TLS connection fails while the host clock is at the synthetic date, because every GitHub endpoint's
 # certificate is "not yet valid" then (run 88's probe). One failed renewal after the first is fatal: its retry path reads
@@ -37,6 +43,7 @@ period_ms=$(( ${GW1_LEASE_PERIOD_S:-60} * 1000 ))  # the runner's renewal interv
 lead_ms="${GW1_LEASE_LEAD_MS:-800}"
 limit_ms="${GW1_STALL_LIMIT_MS:-2000}"
 resume_ms="${GW1_LEASE_RESUME_MS:-400}"  # kept inside the limit for setting the clock and unpausing
+post_ms="${GW1_LEASE_POST_MS:-700}"  # how long an announced retry is given on the real clock to open its connection
 poll="${GW1_LEASE_POLL_S:-0.05}"
 rd() { if [ -n "${GW1_DIAG_SUDO:-}" ]; then sudo "$@"; else "$@"; fi; }
 note() { printf '%s\n' "$*" >> "$log"; }
@@ -50,9 +57,13 @@ diag="$(newest)"
 offset="$(rd stat -c %s "$diag")"
 looked="$(ms)"
 
-# A new renewal line since the last look (only whole lines are read; a line still being written is read at the next look).
+# Reads the lines the runner added since the last look (whole lines only; a line still being written is read at the next
+# look) and returns 0 if there were any. It sets: renew_new=1 for a lease renewal, retry_due=<ms> for a retry the runner
+# announced ("Sleeping for N seconds before retrying.": the message poll or the session after a failed connection; the
+# retry opens a new connection, so it too must fall on the real clock), poll_failed=1 for a failed message poll.
+renew_new=0; poll_failed=0; retry_due=""
 seen() {
-  local now size chunk whole n
+  local now size chunk whole wait_s
   now="$(ms)"
   if [ $(( now - looked )) -ge 10000 ]; then
     looked="$now"
@@ -67,40 +78,63 @@ seen() {
   case "$chunk" in *$'\n'*) ;; *) return 1 ;; esac
   whole="${chunk%$'\n'*}"
   offset=$(( offset + $(LC_ALL=C; printf '%s' "$whole" | wc -c) + 1 ))
-  n="$(printf '%s\n' "$whole" | grep -c 'Successfully renew job')"
-  [ "$n" -gt 0 ]
+  case "$whole" in *'Successfully renew job'*) renew_new=1 ;; esac
+  case "$whole" in *'Catch exception during get next message'*) poll_failed=1; polls_failed=$(( polls_failed + 1 )) ;; esac
+  wait_s="$(printf '%s\n' "$whole" | grep -oE 'Sleeping for [0-9]+(\.[0-9]+)? seconds before retrying' | tail -n 1 | awk '{ print $3 }')"
+  [ -z "$wait_s" ] || retry_due=$(( now + $(awk -v w="$wait_s" 'BEGIN { printf "%d", w * 1000 }') ))
+  return 0
 }
 
 renewed() { last="$(ms)"; printf '%s\n' "$last" > "$dir/last.tmp" && mv "$dir/last.tmp" "$dir/last"; }
 
 unpause() { local id p=(); for id in "$@"; do timeout 20 docker unpause "$id" > /dev/null 2>&1 & p+=("$!"); done; for id in "${p[@]}"; do wait "$id" || note "lease keeper: a container could not be unpaused"; done; }
 
+# One pause of the stack on the real clock, for the runner's next connection: the lease renewal (if it falls due now; it
+# ends when the renewal is seen) and an announced retry (if it falls due now; it ends post_ms after the retry starts, the
+# time a new connection takes, or when the retry is seen failing). Never longer than the stall limit.
 breathe() {
+  local want_renew="$1" want_retry="$2"
   exec 9> "$dir/lock"
-  if ! flock -w 5 9; then note "lease keeper: the clock lock was not free; no pause for this renewal"; exec 9>&-; return; fi
-  if [ ! -e "$dir/synthetic" ] || [ "$(ms)" -gt $(( last + period_ms + 1000 )) ]; then exec 9>&-; return; fi
-  local t0 ids id pids=() paused=() failed=0 s u got=0 frozen p
+  if ! flock -w 5 9; then note "lease keeper: the clock lock was not free; no pause this time"; exec 9>&-; return; fi
+  if [ ! -e "$dir/synthetic" ]; then exec 9>&-; return; fi
+  if [ "$want_renew" = 1 ] && [ "$(ms)" -gt $(( last + period_ms + 1000 )) ]; then want_renew=0; fi
+  if [ "$want_retry" = 1 ] && [ "$(ms)" -gt $(( retry_at + 1000 )) ]; then want_retry=0; fi
+  if [ "$want_renew" = 0 ] && [ "$want_retry" = 0 ]; then exec 9>&-; return; fi
+  local t0 ids id pids=() paused=() failed=0 s u frozen p got_renew=0 got_retry=0 what
   t0="$(ms)"
   ids="$(timeout 10 docker ps -q --filter status=running)"
   for id in $ids; do timeout 10 docker pause "$id" > /dev/null 2>&1 & pids+=("$!:$id"); done
   for p in "${pids[@]}"; do if wait "${p%%:*}"; then paused+=("${p#*:}"); else failed=1; fi; done
   if [ "$failed" = 1 ]; then
     unpause "${paused[@]}"
-    note "lease keeper: a container could not be paused; the clock stayed synthetic for this renewal"
+    note "lease keeper: a container could not be paused; the clock stayed synthetic this time"
     exec 9>&-; return
   fi
   s="$(date +%s.%N)"; u="$(ms)"
   sudo date -s "@$(real_epoch)" > /dev/null
+  renew_new=0; poll_failed=0
+  local new_retry=""
   while :; do
-    if seen; then renewed; got=1; break; fi
+    retry_due=""; seen
+    [ -z "$retry_due" ] || new_retry="$retry_due"
+    if [ "$renew_new" = 1 ]; then renew_new=0; renewed; got_renew=1; fi
+    if [ "$want_retry" = 1 ] && { [ "$poll_failed" = 1 ] || [ "$(ms)" -ge $(( retry_at + post_ms )) ]; }; then got_retry=1; fi
+    { [ "$want_renew" = 0 ] || [ "$got_renew" = 1 ]; } && { [ "$want_retry" = 0 ] || [ "$got_retry" = 1 ]; } && break
     [ $(( $(ms) - t0 )) -lt $(( limit_ms - resume_ms )) ] || break
     sleep "$poll"
   done
   sudo date -s "@$(awk -v s="$s" -v d="$(( $(ms) - u ))" 'BEGIN { printf "%.3f", s + d / 1000 }')" > /dev/null
   unpause "${paused[@]}"
   frozen=$(( $(ms) - t0 ))
-  if [ "$got" = 1 ]; then note "lease keeper: the stack paused $(secs "$frozen") s; the renewal was made on the real clock"
-  else note "lease keeper: the stack paused $(secs "$frozen") s; the renewal was NOT seen within the stall limit"; fi
+  [ -z "$new_retry" ] || retry_at="$new_retry"
+  what=""
+  if [ "$want_renew" = 1 ]; then
+    if [ "$got_renew" = 1 ]; then what="the renewal was made on the real clock"; else what="the renewal was NOT seen within the stall limit"; fi
+  fi
+  if [ "$want_retry" = 1 ]; then
+    what="${what:+$what; }the announced retry started on the real clock$( [ "$poll_failed" = 1 ] && echo ' and failed' )"
+  fi
+  note "lease keeper: the stack paused $(secs "$frozen") s; $what"
   if [ "$frozen" -gt "$limit_ms" ]; then
     echo "a pause of the stack ($(secs "$frozen") s) ran past the stall limit ($(secs "$limit_ms") s), below the shortest connector deadline" >> "$flags"
   fi
@@ -108,18 +142,28 @@ breathe() {
   exec 9>&-
 }
 
-last=""; done_for=""; breaths=0
+last=""; done_for=""; retry_at=""; retry_done=""; breaths=0; polls_failed=0
 echo $$ > "$dir/pid"
-note "lease keeper: started; it times the runner's lease renewals"
+note "lease keeper: started; it times the runner's lease renewals and announced retries"
 while [ ! -e "$dir/stop" ]; do
+  renew_new=0; poll_failed=0; retry_due=""
   if seen; then
-    if [ -e "$dir/synthetic" ]; then note "lease keeper: a renewal was made on the synthetic clock (it held)"; fi
-    renewed
+    if [ "$renew_new" = 1 ]; then
+      if [ -e "$dir/synthetic" ]; then note "lease keeper: a renewal was made on the synthetic clock (it held)"; fi
+      renewed
+    fi
+    if [ "$poll_failed" = 1 ]; then note "lease keeper: the runner's message poll failed$( [ -e "$dir/synthetic" ] && echo ' on the synthetic clock' )"; fi
+    [ -z "$retry_due" ] || retry_at="$retry_due"
   fi
-  if [ -n "$last" ] && [ "$done_for" != "$last" ] && [ -e "$dir/synthetic" ] && [ "$(ms)" -ge $(( last + period_ms - lead_ms )) ]; then
-    done_for="$last"
-    breathe
+  if [ -e "$dir/synthetic" ]; then
+    now="$(ms)"; r=0; t=0
+    if [ -n "$last" ] && [ "$done_for" != "$last" ] && [ "$now" -ge $(( last + period_ms - lead_ms )) ]; then r=1; done_for="$last"; fi
+    if [ -n "$retry_at" ] && [ "$retry_done" != "$retry_at" ] && [ "$now" -ge $(( retry_at - lead_ms )) ]; then t=1; retry_done="$retry_at"; fi
+    # A renewal and a retry that fall due close together share one pause.
+    if [ "$r" = 1 ] && [ -n "$retry_at" ] && [ "$retry_done" != "$retry_at" ] && [ "$retry_at" -le $(( last + period_ms + 600 )) ]; then t=1; retry_done="$retry_at"; fi
+    if [ "$t" = 1 ] && [ -n "$last" ] && [ "$done_for" != "$last" ] && [ $(( last + period_ms )) -le $(( retry_at + 600 )) ]; then r=1; done_for="$last"; fi
+    if [ "$r" = 1 ] || [ "$t" = 1 ]; then breathe "$r" "$t"; fi
   fi
   sleep "$poll"
 done
-note "lease keeper: stopped after $breaths pauses"
+note "lease keeper: stopped after $breaths pauses; the runner's message poll failed $polls_failed times"

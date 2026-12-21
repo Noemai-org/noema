@@ -619,6 +619,24 @@ class Gw1LeaseKeeper(unittest.TestCase):
         self.assertGreaterEqual(synthetic, real - 30, "the synthetic time the stack resumes at is where it was paused plus the time that passed")
         self.assertEqual("", (tmp / "lease.flags").read_text(), "a pause inside the stall limit does not flag the run")
 
+    def test_a_retry_the_runner_announces_is_started_on_the_real_clock(self):
+        tmp, calls, env, lease = self._sandbox()
+        env["GW1_LEASE_PERIOD_S"] = "60"
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        self._renew(tmp)
+        self.assertTrue(self._until(lambda: (lease / "last").exists(), 3))
+        with open(tmp / "diag" / "Runner_1.log", "a") as f:
+            f.write("[ERR BrokerMessageListener] Catch exception during get next message.\n[INFO BrokerMessageListener] Sleeping for 1.5 seconds before retrying.\n")
+        announced = time.monotonic()
+        self.assertTrue(self._until(lambda: "announced retry started on the real clock" in (tmp / "clock.log").read_text(), 5))
+        lines = self._calls(calls)
+        kinds = [" ".join(c.split()[:2]) for c in lines]
+        self.assertEqual(["docker ps", "docker pause", "docker pause", "sudo date", "sudo date", "docker unpause", "docker unpause"], kinds[:7])
+        self.assertGreater(time.monotonic() - announced, 1.5 - 0.6, "the pause covers the moment the retry starts")
+        self.assertIn("message poll failed on the synthetic clock", (tmp / "clock.log").read_text())
+        self.assertEqual("", (tmp / "lease.flags").read_text())
+
     def test_outside_a_step_the_keeper_never_touches_the_stack_or_the_clock(self):
         tmp, calls, env, lease = self._sandbox()
         self._start(env, lease)
