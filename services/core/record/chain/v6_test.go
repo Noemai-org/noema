@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -189,6 +190,22 @@ func TestTheVerifierChecksTheSecurityKindOfTheSignedVersion(t *testing.T) {
 		_, err := chain.VerifyRows("ten_ver", []chain.Row{kindRow(t, c.typ, c.kind, c.version)})
 		if got := breakOf(t, err); got != chain.BreakSchema {
 			t.Errorf("%s: break %s (%v), want %s", c.name, got, err, chain.BreakSchema)
+		}
+	}
+}
+
+// A1680 (SR finding 2), A1136: the contract table lists every record-event.v6 type, and a Mode 2 type at exactly the version the writer gives it when the caller names
+// none (SchemaVersionV6), so a writer of a Mode 2 type is held to the table by writer_versions_test.go with no exception of its own.
+func TestTheTableListsTheModeTwoTypesAtTheWritersVersion(t *testing.T) {
+	for _, typ := range newV6Types {
+		got, ok := contracts.EventSchemaVersions(typ)
+		if !ok || !reflect.DeepEqual(got, []string{chain.SchemaVersionV6}) {
+			t.Errorf("the table gives %s %v (listed %v), want [%s]", typ, got, ok, chain.SchemaVersionV6)
+		}
+	}
+	for _, typ := range chain.EventTypesV6() {
+		if _, ok := contracts.EventMinor(typ); !ok {
+			t.Errorf("record-event.v6 type %s has no entry in contracts/record-event-versions.json", typ)
 		}
 	}
 }

@@ -117,5 +117,49 @@ class Ben39P1d(unittest.TestCase):
         self.assertNotIn("customer", kinds)
 
 
+
+class Ben39P1dEventVersions(unittest.TestCase):
+    """A1680 (SR finding 2): contracts/record-event-versions.json (A1136) lists the three Mode 2 types, at the version the chain writer gives them (record/chain
+    version.go: SchemaVersionV6, "6.0"), so a writer of a Mode 2 type is held to the table like every other writer and needs no exception in writer_versions_test.go."""
+
+    TABLE = ROOT / "contracts" / "record-event-versions.json"
+
+    def table(self):
+        return json.loads(self.TABLE.read_text(encoding="utf-8"))
+
+    def test_the_table_lists_the_three_mode_2_types_at_six_point_zero(self):
+        versions = self.table()["versions"]
+        for t in sorted(NEW_TYPES):
+            self.assertEqual(versions.get(t), {"schema_version": "6.0"}, t)
+
+    def test_the_table_lists_no_other_type_record_event_v4_does_not_have(self):
+        v4 = set(SCHEMAS["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"])
+        self.assertEqual(set(self.table()["versions"]) - v4, NEW_TYPES)
+
+    def test_the_table_with_the_mode_2_types_is_valid_and_passes_the_drift_guard(self):
+        import drift
+
+        self.assertEqual(list(validator_for("record-event-versions.v1", SCHEMAS, REGISTRY).iter_errors(self.table())), [])
+        self.assertEqual(drift.check_record_event_versions(SCHEMAS, self.table()), [])
+
+    def test_the_drift_guard_holds_a_mode_2_type_to_six_and_nothing_else_to_six(self):
+        import drift
+
+        for change, needle in (
+            (lambda v: v["PROPOSAL_RECEIVED"].update(schema_version="4.0"), "PROPOSAL_RECEIVED"),
+            (lambda v: v["PROPOSAL_RECEIVED"].update(schema_version="3.0"), "PROPOSAL_RECEIVED"),
+            (lambda v: v["AGENT_KEY_LIST_STATE_CHANGED"].update(schema_version="5.0"), "AGENT_KEY_LIST_STATE_CHANGED"),
+            (lambda v: v["GRANT_ISSUED"].update(schema_version="6.0"), "GRANT_ISSUED"),
+            (lambda v: v["APPROVAL_GRANTED"].update(schema_version="6.0"), "APPROVAL_GRANTED"),
+            (lambda v: v.pop("PROPOSAL_DEDUPLICATED"), "PROPOSAL_DEDUPLICATED"),
+            (lambda v: v["PROPOSAL_RECEIVED"].update(payload="EffectSlotReservedPayload"), "PROPOSAL_RECEIVED"),
+        ):
+            doc = copy.deepcopy(self.table())
+            doc["versions"].setdefault("PROPOSAL_RECEIVED", {"schema_version": "6.0"})
+            doc["versions"].setdefault("PROPOSAL_DEDUPLICATED", {"schema_version": "6.0"})
+            doc["versions"].setdefault("AGENT_KEY_LIST_STATE_CHANGED", {"schema_version": "6.0"})
+            change(doc["versions"])
+            self.assertTrue(any(needle in p for p in drift.check_record_event_versions(SCHEMAS, doc)), needle)
+
 if __name__ == "__main__":
     unittest.main()
