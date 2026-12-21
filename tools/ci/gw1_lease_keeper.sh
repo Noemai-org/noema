@@ -119,11 +119,12 @@ agent_socks() {
 # Samples the agents' sockets. A socket not there at the last look is a new connection: a_new names its agent, and the agent's
 # next connection is timed from now. The first look only learns what is already open, so it times nothing.
 declare -A a_known=() a_due=() a_done=()
-a_new=""; a_sampled=0; a_primed=""
+a_new=""; a_sampled=0; a_primed=""; a_cost="$limit_ms"
 agents_look() {
   local now agent port fresh="" k
   declare -A cur=()
   now="$(ms)"; a_sampled="$now"
+  # A sample's own cost (sudo ss can take hundreds of ms on a busy host) is kept, so that a pause samples only while it still fits (gw1-run-98).
   while read -r agent port; do
     [ -n "$agent" ] || continue
     cur["$agent:$port"]=1
@@ -134,6 +135,7 @@ agents_look() {
   a_known=(); for k in "${!cur[@]}"; do a_known[$k]=1; done
   a_primed=1
   a_new="$fresh"
+  a_cost=$(( $(ms) - now ))
 }
 
 renewed() { last="$(ms)"; printf '%s\n' "$last" > "$dir/last.tmp" && mv "$dir/last.tmp" "$dir/last"; }
@@ -170,7 +172,7 @@ breathe() {
     [ -z "$retry_due" ] || new_retry="$retry_due"
     if [ "$renew_new" = 1 ]; then renew_new=0; renewed; got_renew=1; fi
     if [ "$want_retry" = 1 ] && { [ "$poll_failed" = 1 ] || [ "$(ms)" -ge $(( retry_at + post_ms )) ]; }; then got_retry=1; fi
-    if [ -n "$want_agents" ]; then
+    if [ -n "$want_agents" ] && [ $(( $(ms) - t0 + a_cost )) -lt $(( limit_ms - resume_ms )) ]; then
       agents_look
       for a in $want_agents; do case "$a_new" in *" $a "*) case "$got_agents" in *" $a "*) ;; *) got_agents="$got_agents $a " ;; esac ;; esac; done
       if [ -z "$agents_at" ] && [ -n "$got_agents" ] && all_in "$want_agents" "$got_agents"; then agents_at="$(ms)"; fi
