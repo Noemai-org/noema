@@ -454,16 +454,19 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if requestID != "" {
 		// A1337: the packet is built first, in this transaction, with the request id already minted and the deadline from the database's clock; its hash is the ninth value of the binding,
 		// so the request is bound to the one packet its approver will be shown. A request with no packet spec keeps the eight-value binding byte for byte.
+		// The TTL is read from the writer's clock once and serves the packet and the request both: two readings could straddle a second, and the request's deadline would then be a
+		// second shorter than the packet's, which 0071 refuses (gw1-run-94).
+		ttl := r.ConfirmationRequest.ExpiresAt - w.Clock.Now().Unix()
 		var packet builtPacket
 		if r.ConfirmationRequest.Packet != nil {
-			if packet, err = w.buildPacket(ctx, tx, r, requestID, decisionID); err != nil {
+			if packet, err = w.buildPacket(ctx, tx, r, requestID, decisionID, ttl); err != nil {
 				return Result{}, err
 			}
 			if requestBinding, err = bindingOfRequest(r.ConfirmationRequest, packet.Hash); err != nil {
 				return Result{}, fmt.Errorf("%w: the binding cannot be computed: %v", ErrRequest, err)
 			}
 		}
-		expires, err := w.insertRequest(ctx, tx, r, requestID, requestBinding, packet.Hash, d.IntentVersion())
+		expires, err := w.insertRequest(ctx, tx, r, requestID, requestBinding, packet.Hash, d.IntentVersion(), ttl)
 		if err != nil {
 			return Result{}, err
 		}
