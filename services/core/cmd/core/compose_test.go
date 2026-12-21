@@ -54,6 +54,8 @@ func full() Components {
 		Events: &events.Handler{},
 		// The candidate read the model service's Evidence link calls (A1274) is part of the slice too.
 		EvidenceRead: &fakeRead{},
+		// The Outcome watch (A1191): its sweep is part of the slice too.
+		OutcomeWatch: &outcomeWatch{},
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/evidence/effectread"
 	"github.com/Noemai-org/noema/services/core/outcome/request"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
@@ -84,7 +85,15 @@ func TestEveryWriteOfEveryPackGraphHasAVerifiableOutcomeAndAReader(t *testing.T)
 		t.Fatal(err)
 	}
 	caseCap, recordCap := firstPackID("cap.create_escalation_case"), firstPackID("cap.record_investigation_evidence")
-	readers, rerr := outcomes.readers(caseCap, stubTarget{}, recordCap, stubTarget{})
+	sources := map[string]effectread.Source{}
+	for _, id := range governedCapabilities(t) {
+		sources[id] = effectread.StubSource{}
+	}
+	governed, gerr := outcomes.effectReaders(sources)
+	if gerr != nil {
+		t.Fatalf("the governed readers: %v", gerr)
+	}
+	readers, rerr := outcomes.readers(caseCap, stubTarget{}, recordCap, stubTarget{}, governed)
 	if rerr != nil {
 		t.Fatalf("the readers of the pack's outcomes: %v", rerr)
 	}
@@ -127,6 +136,30 @@ func TestEveryWriteOfEveryPackGraphHasAVerifiableOutcomeAndAReader(t *testing.T)
 	if len(got) != len(want) || (len(got) > 0 && got[0] != want[0]) {
 		t.Fatalf("the list of writes with no reader is %v, the debt entry lists %v: the two must agree", got, want)
 	}
+}
+
+// governedCapabilities are the capabilities the pack declares as governed writes: the data decides which they are, the test names none.
+func governedCapabilities(t *testing.T) []string {
+	t.Helper()
+	var doc struct {
+		Capabilities []struct {
+			ID       string          `json:"capability_id"`
+			Governed json.RawMessage `json:"governed_write"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(wpPackBytes(t), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, c := range doc.Capabilities {
+		if len(c.Governed) > 0 {
+			out = append(out, c.ID)
+		}
+	}
+	if len(out) < 2 {
+		t.Fatalf("the pack declares %d governed capabilities", len(out))
+	}
+	return out
 }
 
 type stubTarget struct{}
