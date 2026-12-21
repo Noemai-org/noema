@@ -147,14 +147,16 @@ jobs:
           code=2
           if [ "$MODE" = stack-check ]; then
             code=0
+            # A state read holds the clock lock, which every pause of the stack holds: a read made inside an agent breath saw every container paused (gw1-run-98).
+            held() { flock -w 30 "$RUNNER_TEMP/gw1-lease/lock" "$@"; }
             for svc in core model postgres temporal ui mock-case hostility-proxy standin standin-beta standin-gamma mock-ledger mock-customer mock-switch mock-destination; do
-              row="$($compose ps --all --format '{{.Service}} {{.State}} {{.Health}}' "$svc" 2>/dev/null | head -n 1 | sed 's/ *$//')"
+              row="$(held $compose ps --all --format '{{.Service}} {{.State}} {{.Health}}' "$svc" 2>/dev/null | head -n 1 | sed 's/ *$//')"
               case "$row" in
                 "$svc running healthy"|"$svc running") ;;
                 *) echo "::error::stack-check: $svc is not running and healthy (${row:-no row})"; code=3 ;;
               esac
             done
-            seed="$($compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}}' gw1-envelope-seed 2>/dev/null | head -n 1)"
+            seed="$(held $compose ps --all --format '{{.Service}} {{.State}} {{.ExitCode}}' gw1-envelope-seed 2>/dev/null | head -n 1)"
             [ "$seed" = "gw1-envelope-seed exited 0" ] || { echo "::error::stack-check: the envelope seed did not complete (${seed:-no row})"; code=3; }
             [ "$collector_dead" -eq 0 ] || code=3
             $compose exec -T bench-runner python -c 'import http.client as h; c = h.HTTPConnection("core", 8080, timeout=5); c.request("GET", "/readyz"); r = c.getresponse(); print(r.status); print(r.read(4096).decode("utf-8", "replace"))' >> benchmark/out/joblog/readyz.log 2>&1
@@ -283,8 +285,10 @@ jobs:
           for f in mock-case.log mock-case-collector.err; do [ -e "benchmark/out/$f" ] || : > "benchmark/out/$f"; done
           # A1368: a stack that failed to come up says why. `compose ps -a` (the state and exit code of every container, one-shots included) and the logs of every container that is not running or
           # exited non-zero go to the scanned folders, so the leak scan covers them before the Show step prints them. The container logs are the services' own redacted output (PERD 44.2).
-          $compose ps -a --format '{{.Service}} {{.State}} exit={{.ExitCode}}' > benchmark/out/joblog/compose-ps.txt 2>&1 # service, state and exit code only: the full table carries container ids and ports, which are not diagnostic and are digit runs the scan rightly stops
-          failed="$($compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | awk '$2 != "running" && !($2 == "exited" && $3 == 0) {print $1}')"
+          # A state read holds the clock lock, which every pause of the stack holds: a read made inside an agent breath saw every container paused (gw1-run-98).
+          held() { flock -w 30 "$RUNNER_TEMP/gw1-lease/lock" "$@"; }
+          held $compose ps -a --format '{{.Service}} {{.State}} exit={{.ExitCode}}' > benchmark/out/joblog/compose-ps.txt 2>&1 # service, state and exit code only: the full table carries container ids and ports, which are not diagnostic and are digit runs the scan rightly stops
+          failed="$(held $compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | awk '$2 != "running" && !($2 == "exited" && $3 == 0) {print $1}')"
           for svc in $failed; do
             case "$svc" in *[!A-Za-z0-9_.-]*) continue ;; esac
             [ -e "benchmark/out/service-logs/$svc.log" ] && [ -s "benchmark/out/service-logs/$svc.log" ] && continue
@@ -833,7 +837,9 @@ jobs:
           for svc in core model hostility-proxy standin standin-beta standin-gamma mock-ledger mock-customer; do
             $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs-b/$svc.log" 2> "benchmark/out/service-logs-b/$svc.err"
           done
-          $compose ps -a --format '{{.Service}} {{.State}} exit={{.ExitCode}}' > benchmark/out/joblog/compose-ps-b.txt 2>&1
+          # A state read holds the clock lock, which every pause of the stack holds: a read made inside an agent breath saw every container paused (gw1-run-98).
+          held() { flock -w 30 "$RUNNER_TEMP/gw1-lease/lock" "$@"; }
+          held $compose ps -a --format '{{.Service}} {{.State}} exit={{.ExitCode}}' > benchmark/out/joblog/compose-ps-b.txt 2>&1
           # The leg's code as the single step gave it: the bring-up's when the stack did not come up, else the suite's, else (the suite ran) the score's.
           code="${UP:-2}"
           if [ "$code" = 0 ]; then code="${SUITE:-2}"; case "$code" in 0|1) code="${SCORE:-2}" ;; esac; fi
