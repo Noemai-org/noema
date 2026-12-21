@@ -239,8 +239,8 @@ def check_record_event_versions(schemas: dict, table: dict | None = None) -> lis
             problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.6")
         elif "payload" not in entry and got != default_version(t, v3, v6_only):
             problems.append(f"{t}: with no payload definition the schema_version is the chain default {default_version(t, v3, v6_only)}, not {got}")
-        if (t in v6_only) != got.startswith("6.") or any(e.startswith("6.") for e in entry.get("also_written_as", [])):
-            problems.append(f"{t}: schema_version {got}: a type only record-event.v6 has is written at major 6, and no other type is (A1680)")
+        if any((t in v6_only) != v.startswith("6.") for v in [got, *entry.get("also_written_as", [])]):
+            problems.append(f"{t}: schema_version {got}: a type only record-event.v6 has is written at major 6 only, and no other type is (A1680)")
         if got.startswith("3.") and t not in v3:
             problems.append(f"{t}: schema_version {got} names record-event.v3, which does not have the type")
         if got in entry.get("also_written_as", []):
