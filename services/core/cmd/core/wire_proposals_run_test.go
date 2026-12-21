@@ -11,10 +11,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/proposalgateway"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
@@ -119,7 +121,7 @@ func newProposalWorld(t *testing.T, c startConfig) *proposalWorld {
 	w := &proposalWorld{st: &fakeStarter{created: true}, pr: &fakeProposalRunner{}, rows: &fakeRows{}, hold: &fakeRunHold{}, f: &failures{}}
 	w.pr.hold = w.hold
 	w.s = newStarter(t, c, &fakeStarter{}, &fakeRunner{}, w.f) // the Mode 1 store is never asked for a proposal
-	runs, err := newProposalRuns(w.s, fakeStores{by: map[string]*fakeStarter{tenA: w.st}}, w.pr, w.rows, w.hold, c.Start)
+	runs, err := newProposalRuns(w.s, fakeStores{by: map[string]*fakeStarter{tenA: w.st}}, w.pr, w.rows, w.hold, clock.NewManual(viewNow), c.Start)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,20 +294,22 @@ func TestNewProposalRunsRefusesAnIncompleteComposition(t *testing.T) {
 	stores := fakeStores{by: map[string]*fakeStarter{}}
 	for name, build := range map[string]func() (*proposalRuns, error){
 		"no starter": func() (*proposalRuns, error) {
-			return newProposalRuns(nil, stores, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, 1)
+			return newProposalRuns(nil, stores, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, clock.NewManual(viewNow), 1)
 		},
 		"no stores": func() (*proposalRuns, error) {
-			return newProposalRuns(s, nil, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, 1)
+			return newProposalRuns(s, nil, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, clock.NewManual(viewNow), 1)
 		},
-		"no runner": func() (*proposalRuns, error) { return newProposalRuns(s, stores, nil, &fakeRows{}, &fakeRunHold{}, 1) },
+		"no runner": func() (*proposalRuns, error) {
+			return newProposalRuns(s, stores, nil, &fakeRows{}, &fakeRunHold{}, clock.NewManual(viewNow), 1)
+		},
 		"no hold": func() (*proposalRuns, error) {
-			return newProposalRuns(s, stores, &fakeProposalRunner{}, &fakeRows{}, nil, 1)
+			return newProposalRuns(s, stores, &fakeProposalRunner{}, &fakeRows{}, nil, clock.NewManual(viewNow), 1)
 		},
 		"no rows": func() (*proposalRuns, error) {
-			return newProposalRuns(s, stores, &fakeProposalRunner{}, nil, &fakeRunHold{}, 1)
+			return newProposalRuns(s, stores, &fakeProposalRunner{}, nil, &fakeRunHold{}, clock.NewManual(viewNow), 1)
 		},
 		"no deadline": func() (*proposalRuns, error) {
-			return newProposalRuns(s, stores, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, 0)
+			return newProposalRuns(s, stores, &fakeProposalRunner{}, &fakeRows{}, &fakeRunHold{}, clock.NewManual(viewNow), 0)
 		},
 	} {
 		if r, err := build(); err == nil || r != nil {
@@ -411,5 +415,16 @@ func TestAProposalRefusedOnAFullQueueRunsOnItsRetry(t *testing.T) {
 	w.s.Shutdown()
 	if len(w.pr.turns) != 3 || w.pr.turns[2].ProposalReceivedRef != "recev_01ARZ3NDEKTSV4RRFFQ69G5FAX" {
 		t.Fatalf("runs %+v", w.pr.turns)
+	}
+}
+
+// Q7 (A1513 item 3) through the status read: the reading time is the composition's clock, never the wall's.
+func TestAProposalsStatusReadsAGrantThatExpiredUnspentAsNotExecuted(t *testing.T) {
+	w := newProposalWorld(t, cfg(1, 1))
+	w.rows.rows = []chain.Row{decided("ALLOW"), granted(viewNow.Add(-time.Second))}
+	v, err := w.runs.State(t.Context(), agentOf(tenA), corrA, "prp_SYNTH01")
+	w.s.Shutdown()
+	if err != nil || v.Progress != contracts.ProposalReplyV1ProposalProgressNOTEXECUTED {
+		t.Fatalf("%+v %v; want NOT_EXECUTED", v, err)
 	}
 }

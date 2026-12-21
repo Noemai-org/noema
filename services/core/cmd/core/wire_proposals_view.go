@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/proposalgateway"
@@ -42,7 +43,7 @@ type viewVerdict struct {
 }
 
 // proposalView reads the progress of one proposal from the rows of its correlation, which the caller has verified (chain.VerifyRows) and given in chain order.
-func proposalView(rows []chain.Row) (proposalgateway.View, error) {
+func proposalView(rows []chain.Row, now time.Time) (proposalgateway.View, error) {
 	var (
 		d                               *viewDecision
 		granted, spent, voided, expired bool

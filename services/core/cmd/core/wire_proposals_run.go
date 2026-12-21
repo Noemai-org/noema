@@ -13,6 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/proposalgateway"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -53,17 +54,18 @@ type proposalRuns struct {
 	runner  proposalTurnRunner
 	rows    proposalRows
 	hold    runHold
+	clk     clock.Clock   // the status's reading time: a grant that expired unspent is NOT_EXECUTED (Q7)
 	bound   time.Duration // the start setting (NOEMA_INVESTIGATION_START_TIMEOUT_MS): it bounds the store call and the Record read
 }
 
 var _ proposalgateway.Runner = (*proposalRuns)(nil)
 
 // newProposalRuns refuses a composition with a member missing. stores is the tenants' proposal stores, never the Mode 1 stores.
-func newProposalRuns(starter *turnStarter, stores startStores, runner proposalTurnRunner, rows proposalRows, hold runHold, bound time.Duration) (*proposalRuns, error) {
-	if starter == nil || stores == nil || runner == nil || rows == nil || hold == nil || bound <= 0 {
-		return nil, errors.New("cmd/core: the proposal runs need the pool, the proposal stores, the runner, the Record reader, the run hold and the start setting")
+func newProposalRuns(starter *turnStarter, stores startStores, runner proposalTurnRunner, rows proposalRows, hold runHold, clk clock.Clock, bound time.Duration) (*proposalRuns, error) {
+	if starter == nil || stores == nil || runner == nil || rows == nil || hold == nil || clk == nil || bound <= 0 {
+		return nil, errors.New("cmd/core: the proposal runs need the pool, the proposal stores, the runner, the Record reader, the run hold, the clock and the start setting")
 	}
-	return &proposalRuns{starter: starter, stores: stores, runner: runner, rows: rows, hold: hold, bound: bound}, nil
+	return &proposalRuns{starter: starter, stores: stores, runner: runner, rows: rows, hold: hold, clk: clk, bound: bound}, nil
 }
 
 // sessionOf is the orchestrator session of a verified agent session: the principal's, with the end-user role (the only principal an agent acts for, A1490), the
@@ -147,7 +149,7 @@ func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, tu
 	if err != nil {
 		return err
 	}
-	view, err := proposalView(rows)
+	view, err := proposalView(rows, p.clk.Now())
 	if err != nil {
 		return err
 	}
@@ -170,7 +172,7 @@ func (p *proposalRuns) State(ctx context.Context, a understanding.AgentSession, 
 	if err != nil {
 		return proposalgateway.View{}, err
 	}
-	return proposalView(rows)
+	return proposalView(rows, p.clk.Now())
 }
 
 // recordRows is proposalRows over the Record reader's per-tenant record_read logins: one read-only REPEATABLE READ transaction reads the tenant's whole chain,
