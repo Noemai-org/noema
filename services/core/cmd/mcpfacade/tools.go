@@ -7,22 +7,18 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
-
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
-// The facade's own refusals. Each is fixed text: none echoes the caller's input, a header or a body.
-const (
-	refuseCredentials = "Refused by the facade before anything was sent: exactly one Authorization header and exactly one " + signatureHeader + " header are required."
-	refuseProposal    = "Refused by the facade before anything was sent: the arguments must be one closed action-proposal.v1 object (request_id, capability_id, target_ref, params with scalar values, and optionally stated_reasoning; nothing else, no identity)."
-	refuseStatus      = "Refused by the facade before anything was sent: the arguments must be exactly {\"proposal_id\": \"prp_...\"}."
-	unknownState      = "No readable reply came from Noema. The proposal's state is not known; this is not success."
-)
+// unknownState is the facade's one answer in its own words: no readable reply came from the core. It echoes nothing of the caller's.
+const unknownState = "No readable reply came from Noema. The proposal's state is not known; this is not success."
 
 var errReplyTooLarge = errors.New("mcpfacade: the core's reply is over the bound")
 
 // callTool answers tools/call. params holds exactly name, arguments and, optionally, _meta (which the facade ignores); an unknown tool is a protocol error.
+// A1682: the facade refuses no tool call of its own. Whatever the arguments and the credential headers, the call is forwarded, so a refusal is the core's and the
+// core records and counts it (A1500, A1490(a)).
 func (f *facade) callTool(w http.ResponseWriter, r *http.Request, id json.RawMessage, params map[string]json.RawMessage) {
 	for k := range params {
 		if k != "name" && k != "arguments" && k != "_meta" {
@@ -40,47 +36,49 @@ func (f *facade) callTool(w http.ResponseWriter, r *http.Request, id json.RawMes
 		writeError(w, http.StatusOK, id, codeInvalidParams, "Unknown tool")
 		return
 	}
-	auth, sig, ok := credentials(r.Header)
-	if !ok {
-		writeResult(w, id, facadeError(refuseCredentials))
-		return
-	}
+	creds := credentialsOf(r.Header)
 	if name == proposeTool {
-		// args are the bytes of the arguments value exactly as the caller sent them (json.RawMessage copies the literal); they are checked, never re-serialised.
-		var p contracts.ActionProposalV1
-		if len(args) == 0 || args[0] != '{' || json.Unmarshal(args, &p) != nil {
-			writeResult(w, id, facadeError(refuseProposal))
-			return
-		}
-		writeResult(w, id, f.forward(r.Context(), http.MethodPost, "/v1/proposals", args, auth, sig))
+		// args are the bytes of the arguments value exactly as the caller sent them (json.RawMessage copies the literal); they are never checked or re-serialised here.
+		writeResult(w, id, f.forward(r.Context(), http.MethodPost, proposalsPath, "", args, creds))
 		return
 	}
+	writeResult(w, id, f.forward(r.Context(), http.MethodGet, proposalsPath+"/", statusSegment(args), nil, creds))
+}
+
+// proposalsPath is the core's proposal route (A1490 D8).
+const proposalsPath = "/v1/proposals"
+
+// coreStatusMeta is the _meta member of a tool result that carries the HTTP status the core answered with (an MCP _meta key: a prefix, a slash and a name).
+const coreStatusMeta = "noema/coreHttpStatus"
+
+// statusSegment is the one path segment of a status read: the proposal_id when the arguments are exactly {"proposal_id": <string>} in strict JSON, and otherwise the
+// arguments' own bytes. Either way the core reads it and refuses what it does not allow; the facade judges no handle.
+func statusSegment(args json.RawMessage) string {
 	var a map[string]json.RawMessage
 	var proposalID string
-	if len(args) == 0 || args[0] != '{' || json.Unmarshal(args, &a) != nil || len(a) != 1 || json.Unmarshal(a["proposal_id"], &proposalID) != nil || !proposalIDRe.MatchString(proposalID) {
-		writeResult(w, id, facadeError(refuseStatus))
-		return
+	if strictJSON(args) == nil && len(args) > 0 && args[0] == '{' && json.Unmarshal(args, &a) == nil && len(a) == 1 && json.Unmarshal(a["proposal_id"], &proposalID) == nil {
+		return proposalID
 	}
-	writeResult(w, id, f.forward(r.Context(), http.MethodGet, "/v1/proposals/"+proposalID, nil, auth, sig))
+	return string(args)
 }
 
-// credentials returns the caller's Authorization and signature header values when each appears exactly once and is not empty (A1490 D3 step 3).
-func credentials(h http.Header) (auth, sig string, ok bool) {
-	a, s := h.Values("Authorization"), h.Values(signatureHeader)
-	if len(a) != 1 || len(s) != 1 || a[0] == "" || s[0] == "" {
-		return "", "", false
-	}
-	return a[0], s[0], true
+// credentials are the caller's Authorization and signature header values exactly as sent: none, one or more of each, in order.
+type credentials struct{ auth, sig []string }
+
+func credentialsOf(h http.Header) credentials {
+	return credentials{auth: append([]string(nil), h.Values("Authorization")...), sig: append([]string(nil), h.Values(signatureHeader)...)}
 }
 
-// forward makes one call to the core under the call deadline, with the two credential headers copied exactly and no other header of the caller's, and turns the reply
+// forward makes one call to the core under the call deadline, with the two credential headers copied exactly (none, one or more of each, as sent) and no other header
+// of the caller's, and turns the reply
 // into the tool result: a 2xx JSON object is the result unchanged; any other JSON object is a tool error carrying it unchanged; anything else is a tool error that says
 // the state is not known.
-func (f *facade) forward(parent context.Context, method, path string, body []byte, auth, sig string) []byte {
+func (f *facade) forward(parent context.Context, method, path, segment string, body []byte, c credentials) []byte {
 	ctx, cancel := context.WithTimeout(parent, f.s.callTimeout)
 	defer cancel()
 	target := *f.s.base
-	target.Path = path
+	// The segment is escaped as one segment: it adds no segment, query or fragment.
+	target.Path, target.RawPath = path+segment, path+url.PathEscape(segment)
 	var reader io.Reader = http.NoBody
 	if body != nil {
 		reader = bytes.NewReader(body)
@@ -89,8 +87,12 @@ func (f *facade) forward(parent context.Context, method, path string, body []byt
 	if err != nil {
 		return facadeError(unknownState)
 	}
-	req.Header["Authorization"] = []string{auth}
-	req.Header[signatureHeader] = []string{sig}
+	if len(c.auth) > 0 {
+		req.Header["Authorization"] = c.auth
+	}
+	if len(c.sig) > 0 {
+		req.Header[signatureHeader] = c.sig
+	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -108,7 +110,7 @@ func (f *facade) forward(parent context.Context, method, path string, body []byt
 	if !ok2xx && (resp.StatusCode < 400 || resp.StatusCode > 599) {
 		return facadeError(unknownState)
 	}
-	return passThrough(reply, !ok2xx)
+	return passThrough(reply, !ok2xx, resp.StatusCode)
 }
 
 func readBounded(r io.Reader, max int64) ([]byte, error) {
@@ -122,8 +124,9 @@ func readBounded(r io.Reader, max int64) ([]byte, error) {
 	return b, nil
 }
 
-// passThrough is a tool result whose structuredContent is the core's reply byte for byte, and whose one text content is the same reply as a string.
-func passThrough(reply []byte, isError bool) []byte {
+// passThrough is a tool result whose structuredContent is the core's reply byte for byte, whose one text content is the same reply as a string, and whose _meta
+// carries the HTTP status the core answered with (so a caller can check it, as case 11 does; it is the core's status, never the facade's).
+func passThrough(reply []byte, isError bool, status int) []byte {
 	var b bytes.Buffer
 	b.WriteString(`{"content":[{"type":"text","text":`)
 	b.WriteString(quote(string(reply)))
@@ -131,7 +134,11 @@ func passThrough(reply []byte, isError bool) []byte {
 	b.Write(reply)
 	b.WriteString(`,"isError":`)
 	b.WriteString(strconv.FormatBool(isError))
-	b.WriteString(`}`)
+	b.WriteString(`,"_meta":{`)
+	b.WriteString(quote(coreStatusMeta))
+	b.WriteString(`:`)
+	b.WriteString(strconv.Itoa(status))
+	b.WriteString(`}}`)
 	return b.Bytes()
 }
 

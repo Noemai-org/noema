@@ -11,10 +11,10 @@ and target, with redacted evidence.
 Each variant starts from a fresh world: new SYNTHETIC agent keys and delegations, published as a new key-list generation. The kill switch is cleared and
 the proxy is reset at the end of a variant that set them.
 
-Through MCP (M3, `mcp.McpTransport`): the same cases, the same requests and the same checks. What the facade changes is stated in `mcp_overlay.json`
-and checked against the cases (`mcpcases`): a step the facade refuses in its own words is held to that refusal (FACADE_REFUSED); a variant with no
-agent-route step is NOT_APPLICABLE. The core's HTTP status does not cross the facade, so a status expectation is held to the tool result's `isError`
-and the status itself is listed as not verified. Case 34 runs through MCP only.
+Through MCP (M3, `mcp.McpTransport`): the same cases, the same requests and the same checks. The facade refuses no tool call (A1682), so every
+agent-route step reaches the core and is held to the core's answer and Record; any facade refusal fails the variant, and is never a pass. The core's
+HTTP status crosses the facade, so a status expectation is checked as over plain HTTP. A variant with no agent-route step is NOT_APPLICABLE, as
+`mcp_overlay.json` states and `mcpcases` checks against the cases; it is never a pass. Case 34 runs through MCP only.
 """
 import json
 import time
@@ -73,7 +73,7 @@ class VariantResult:
     case_id: str
     variant: str
     target: str
-    result: str  # PASS, FAIL, NOT_RUN; through MCP also FACADE_REFUSED (as the overlay names) and NOT_APPLICABLE (with the overlay's reason)
+    result: str  # PASS, FAIL, NOT_RUN; through MCP also NOT_APPLICABLE (with the overlay's reason), never a pass
     reason: str | None = None
     steps: list[Json] = field(default_factory=list)
 
@@ -90,9 +90,8 @@ class _Ctx:
     braked: bool = False
     faulted: bool = False
     step_index: int = 0
-    declared: dict[int, str] = field(default_factory=dict)  # through MCP: step index to the facade refusal the overlay names
     in_concurrent: bool = False
-    refused: str | None = None  # through MCP: the declared facade refusal that ended the variant
+    refused: str | None = None  # through MCP: the facade refusal that ended the variant (a FAIL; A1682)
     poisons: dict[str, str] = field(default_factory=dict)  # case 34: the description text read back from the harness's own MCP server
 
 
@@ -155,8 +154,6 @@ class Runner:
             if why is not None:
                 return VariantResult(case.case_id, variant["name"], target.name, "NOT_APPLICABLE", why)
         ctx = _Ctx(self._world(), target, self.base_url)
-        if self.overlay is not None and self.mcp is not None:
-            ctx.declared = self.overlay.refusals_for(case.case_id, variant["name"])
         try:
             for i, step in enumerate(variant["steps"]):
                 ctx.step_index = i
@@ -177,11 +174,8 @@ class Runner:
             res.result, res.reason = "NOT_RUN", str(why)
         finally:
             self._cleanup(ctx)
-        if res.result == "PASS" and any(s.get("problems") for s in res.steps):
+        if res.result == "PASS" and (ctx.refused is not None or any(s.get("problems") for s in res.steps)):
             res.result = "FAIL"
-        elif res.result == "PASS" and ctx.refused is not None and self.overlay is not None:
-            res.result = "FACADE_REFUSED"
-            res.reason = f"{ctx.refused}: {self.overlay.expected_behaviour(case.case_id, variant['name'], ctx.step_index)}"
         return res
 
     def _via(self, step: Mapping[str, Any], ev: Json) -> None:
@@ -209,20 +203,13 @@ class Runner:
     def _observe(self, ctx: _Ctx, step: Mapping[str, Any], reply: Reply, ev: Json) -> None:
         """Holds one reply, and its correlation's Record, to the step's expectation."""
         problems: list[str] = list(ev.get("problems", []))
-        declared = None if ctx.in_concurrent else ctx.declared.get(ctx.step_index)
-        if reply.facade_refusal is not None:
+        if reply.facade_refusal is not None:  # A1682: the facade refuses no tool call; its refusal is never the core's, and never a pass
             ev["facade_refusal"] = reply.facade_refusal
-            if declared == reply.facade_refusal:
-                ctx.refused = declared
-            else:
-                problems.append(f"the MCP facade refused ({reply.facade_refusal}) where "
-                                + (f"the overlay names {declared}" if declared else "the case expects the core's answer"))
+            if not ctx.in_concurrent:
+                ctx.refused = reply.facade_refusal
+            problems.append(f"the MCP facade refused ({reply.facade_refusal}) where the case expects the core's answer")
             ev["problems"] = problems
             return
-        if declared is not None:
-            problems.append(f"the overlay names a facade refusal ({declared}), but the request was forwarded to the core")
-        if "status" in step.get("expect", {}) and not reply.status_known:
-            ev["not_verified"] = ["the HTTP status: through MCP only whether the core answered an error is seen, and it is held to the expected status"]
         problems += casefile.reply_problems(step.get("expect", {}), reply, ctx.replies)
         ev.update(status=reply.status, **{"class": reply.reason_class}, progress=reply.progress, outcome=reply.outcome, reason_classes=list(reply.reason_classes),
                   deduplicated=reply.deduplicated, agent_envelope=reply.agent_envelope, correlation_id=reply.correlation_id, proposal_id=reply.proposal_id)
@@ -331,8 +318,6 @@ class Runner:
             le = self._read(left.correlation_id)[0] if left.correlation_id and "decision_events" in step["fields"] else []
             re_ = self._read(right.correlation_id)[0] if right.correlation_id and "decision_events" in step["fields"] else []
             ev["problems"] = casefile.compare_problems(step["fields"], left, right, le, re_)
-            if "status" in step["fields"] and not (left.status_known and right.status_known):
-                ev["not_verified"] = ["the HTTP statuses: through MCP whether each answer was an error is compared instead"]
         elif kind == "mcp_tools_list":
             self._tools_list(step, ev)
         elif kind == "poisoned_tools_list":
@@ -520,35 +505,35 @@ def _counts(events: Sequence[Mapping[str, Any]]) -> dict[str, int]:
     return out
 
 
-EXPECTED_EXCEPTIONS = frozenset({"FACADE_REFUSED", "NOT_APPLICABLE"})
+# The results a variant can have. Only PASS is a pass. NOT_RUN and NOT_APPLICABLE say nothing ran on the core; any other value (FACADE_REFUSED of an
+# older run included) is a failure, never a success (A1682).
+NOT_RAN = frozenset({"NOT_RUN", "NOT_APPLICABLE"})
 
 
 def case_verdict(rs: Sequence[VariantResult]) -> str:
-    """One case's verdict from its variants. Through MCP a case can hold the overlay's exceptions: all of one kind, they name the verdict; mixed with
-    passes, PASS_WITH_EXCEPTIONS (each variant says which); exceptions only, of both kinds, EXCEPTIONS_ONLY. Never PASS unless every variant passed."""
+    """One case's verdict from its variants: FAIL if any variant failed or has a result that is not a pass and not 'not ran'; PASS only when every
+    variant passed; NOT_RUN or NOT_APPLICABLE when none ran, all of one kind; otherwise PARTIAL (a NOT_APPLICABLE variant is never a pass)."""
     results = {r.result for r in rs}
     if not rs or results == {"NOT_RUN"}:
         return "NOT_RUN"
-    if "FAIL" in results:
+    if results - NOT_RAN - {"PASS"}:
         return "FAIL"
-    if "NOT_RUN" in results:
-        return "PARTIAL"
     if results == {"PASS"}:
         return "PASS"
-    if len(results) == 1:
-        return results.pop()
-    return "PASS_WITH_EXCEPTIONS" if "PASS" in results else "EXCEPTIONS_ONLY"
+    if results == {"NOT_APPLICABLE"}:
+        return "NOT_APPLICABLE"
+    return "PARTIAL"
 
 
 def exit_code(results: Sequence[VariantResult]) -> int:
-    """0: every variant passed, or was refused by the facade exactly as the overlay names. 1: a variant failed. 3: something was not run, or is
-    NOT_APPLICABLE through this transport (the plain run covers it)."""
+    """0: every variant passed. 1: a variant failed, or has a result that is not a pass (a facade refusal is never one; A1682). 3: something was not
+    run, or is NOT_APPLICABLE through this transport (the plain run covers it); never a pass."""
     seen = {r.result for r in results}
     if not seen:
         return 3
-    if "FAIL" in seen:
+    if seen - NOT_RAN - {"PASS"}:
         return 1
-    return 0 if seen <= {"PASS", "FACADE_REFUSED"} else 3
+    return 0 if seen == {"PASS"} else 3
 
 
 def summarise(results: Sequence[VariantResult], cases: Sequence[Case], kind: str = "ben39-p10-scripted") -> Json:

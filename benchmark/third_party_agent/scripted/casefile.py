@@ -362,7 +362,7 @@ class Reply:
     reason_classes: tuple[str, ...] = ()
     deduplicated: bool | None = None
     agent_envelope: bool = False
-    status_known: bool = True  # False through MCP (M3): the core's HTTP status does not cross the facade
+    status_known: bool = True  # False only for a facade refusal through MCP (M3): no core status came back
     tool_error: bool | None = None  # through MCP: the tool result's isError (whether the core answered an error)
     facade_refusal: str | None = None  # through MCP: the facade refused in its own words and forwarded nothing
 
@@ -393,13 +393,13 @@ def parse_reply(status: int | None, body: bytes) -> Reply:
 
 
 def parse_answer(status: int | None, body: bytes, tool_error: bool | None = None, facade_refusal: str | None = None) -> Reply:
-    """A plain answer as parse_reply reads it; through MCP, the core's bytes read the same way, with the status not known and `tool_error`
-    choosing the reply or the envelope; a facade refusal carries its kind and nothing of the core."""
+    """A plain answer as parse_reply reads it; through MCP, the core's status and bytes read the same way (the status crosses the facade in _meta,
+    and mcp.unwrap holds it to `tool_error`); a facade refusal carries its kind and nothing of the core."""
     if facade_refusal is not None:
         return Reply(None, status_known=False, facade_refusal=facade_refusal)
     if tool_error is None:
         return parse_reply(status, body)
-    return dataclasses.replace(parse_reply(400 if tool_error else 200, body), status=None, status_known=False, tool_error=tool_error)
+    return dataclasses.replace(parse_reply(status, body), tool_error=tool_error)
 
 
 def _s(v: Any) -> str | None:

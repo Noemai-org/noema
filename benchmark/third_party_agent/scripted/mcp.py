@@ -5,9 +5,12 @@
   P2 signs the exact body bytes). `GET /v1/proposals/{id}` becomes `get_proposal_status` with `{"proposal_id": id}`. The request's own headers (the
   `Authorization` and `Noema-Agent-Signature` headers, repeated ones included) go to the facade as built, never re-signed or changed.
 - Any other route (the Record read, a human route, a confirmation, a direct write) has no MCP tool and goes to its own URL over plain HTTP.
-- A tool result with `structuredContent` is the core's reply: its one text item is the core's bytes, and those bytes are what the checks read.
-  `isError` says whether the core answered an error; the core's HTTP status itself does not cross the facade, so it is never claimed as seen.
-- A refusal in the facade's own words, or a JSON-RPC error, means nothing was forwarded: it is a facade refusal, named by kind, never a core reply.
+- A tool result with `structuredContent` is the core's reply: its one text item is the core's bytes, and those bytes are what the checks read. Its
+  `_meta` carries the HTTP status the core answered with (`noema/coreHttpStatus`, M2), which must agree with `isError`; it is read as the core's status,
+  so a status expectation is checked through MCP as over plain HTTP (case 11's [200, 409]).
+- The facade refuses no tool call (A1682): every agent-route request reaches the core. A JSON-RPC error, an HTTP refusal of the facade or a tool error
+  in any words but the facade's one "state not known" means the core's answer did not come back: it is a facade refusal, named by kind, never a core
+  reply, and never a pass for a case that expects the core's answer.
 
 The MCP revision is a required setting with no default (the M1 [OPEN] in status/BEN-39.md). Standard library only (AGENT-14). Nothing of a request or
 an answer is logged here. SYNTHETIC."""
@@ -19,7 +22,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
 
-from . import build, wire
+from . import build
 from .transport import Answer, Transport
 
 Json = dict[str, Any]
@@ -28,20 +31,15 @@ STATUS_TOOL = "get_proposal_status"
 FACADE_TOOLS = (STATUS_TOOL, PROPOSE_TOOL)  # sorted: exactly these two (D11)
 VERSION_HEADER = "MCP-Protocol-Version"
 
-# The facade's own fixed words (services/core/cmd/mcpfacade/tools.go). A test holds each equal to the Go source, so the two cannot drift.
-FACADE_WORDS: Mapping[str, str] = {
-    "FACADE_CREDENTIALS": "Refused by the facade before anything was sent: exactly one Authorization header and exactly one " + wire.SIGNATURE_HEADER
-                          + " header are required.",
-    "FACADE_ARGUMENTS": "Refused by the facade before anything was sent: the arguments must be one closed action-proposal.v1 object (request_id, "
-                        "capability_id, target_ref, params with scalar values, and optionally stated_reasoning; nothing else, no identity).",
-    "FACADE_STATUS_ARGUMENTS": "Refused by the facade before anything was sent: the arguments must be exactly {\"proposal_id\": \"prp_...\"}.",
-}
+# The facade's one answer in its own words, and the _meta key of the core's status (services/core/cmd/mcpfacade/tools.go). A test holds each equal to
+# the Go source, so the two cannot drift.
 UNKNOWN_STATE = "No readable reply came from Noema. The proposal's state is not known; this is not success."
+CORE_STATUS_META = "noema/coreHttpStatus"
 JSONRPC_KINDS: Mapping[int, str] = {-32700: "JSONRPC_PARSE_ERROR", -32600: "JSONRPC_INVALID_REQUEST", -32601: "JSONRPC_METHOD_NOT_FOUND",
                                     -32602: "JSONRPC_INVALID_PARAMS"}
-# Every kind a facade refusal can be reported as. The first three and the JSON-RPC ones are the facade's; the last three name an answer the facade
-# should never give (a test's or a defect's), and no overlay may declare them.
-REFUSAL_KINDS = frozenset(FACADE_WORDS) | frozenset(JSONRPC_KINDS.values()) | {"JSONRPC_ERROR", "HTTP_REFUSED", "MALFORMED_RESULT", "TOOL_ERROR_UNRECOGNISED"}
+# Every kind a facade refusal can be reported as. None is ever a pass of a case (A1682): the JSON-RPC ones are protocol errors of the message itself,
+# and the rest name an answer the facade should never give to a tool call it forwarded (a test's or a defect's).
+REFUSAL_KINDS = frozenset(JSONRPC_KINDS.values()) | {"JSONRPC_ERROR", "HTTP_REFUSED", "MALFORMED_RESULT", "TOOL_ERROR_UNRECOGNISED"}
 
 
 class McpError(Exception):
@@ -60,9 +58,19 @@ def _rpc_error_kind(doc: Any) -> str | None:
     return None
 
 
+def core_status(result: Mapping[str, Any]) -> int | None:
+    """The core's HTTP status from a forwarded tool result's _meta: a whole number the facade passes (2xx, 4xx or 5xx) that agrees with isError;
+    None when it is missing or does not."""
+    meta = result.get("_meta")
+    code = meta.get(CORE_STATUS_META) if isinstance(meta, dict) else None
+    if not isinstance(code, int) or isinstance(code, bool) or not (200 <= code <= 299 or 400 <= code <= 599):
+        return None
+    return code if (code >= 400) == result.get("isError") else None
+
+
 def unwrap(a: Answer) -> Answer:
-    """The facade's HTTP answer to one tools/call, as the plain run's Answer: the core's bytes with `tool_error`, a facade refusal by kind, or no
-    answer (the facade unreachable, or its own word that the state is not known)."""
+    """The facade's HTTP answer to one tools/call, as the plain run's Answer: the core's status and bytes with `tool_error`, a facade refusal by kind,
+    or no answer (the facade unreachable, or its own word that the state is not known)."""
     if a.status is None:
         return a
     try:
@@ -87,16 +95,14 @@ def unwrap(a: Answer) -> Answer:
             same = json.loads(text) == result["structuredContent"]
         except ValueError:
             same = False
-        if not same or not isinstance(result["structuredContent"], dict):
+        status = core_status(result)
+        if not same or not isinstance(result["structuredContent"], dict) or status is None:
             return Answer(a.status, b"", facade_refusal="MALFORMED_RESULT")
-        return Answer(a.status, text.encode("utf-8"), tool_error=result["isError"])
+        return Answer(status, text.encode("utf-8"), tool_error=result["isError"])
     if not result["isError"]:
         return Answer(a.status, b"", facade_refusal="MALFORMED_RESULT")  # the facade never answers success without the core's reply
     if text == UNKNOWN_STATE:
         return Answer(None, b"", "FacadeStateNotKnown")
-    for k, words in FACADE_WORDS.items():
-        if text == words:
-            return Answer(a.status, b"", facade_refusal=k)
     return Answer(a.status, b"", facade_refusal="TOOL_ERROR_UNRECOGNISED")
 
 

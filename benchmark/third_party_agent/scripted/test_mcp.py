@@ -40,14 +40,27 @@ def reply_bytes(progress: str = "EXECUTION_STARTED", outcome: str = "ALLOW", cla
                        "decision": {"decision_id": "dec_SYN1", "outcome": outcome, "reason_classes": list(classes)}}).encode()
 
 
-def tool_result(core: bytes, is_error: bool) -> dict[str, Any]:
-    """What the facade answers when it forwarded: the core's bytes as the one text item and as structuredContent."""
-    return {"content": [{"type": "text", "text": core.decode()}], "structuredContent": json.loads(core), "isError": is_error}
+def tool_result(core: bytes, is_error: bool, status: int | None = None) -> dict[str, Any]:
+    """What the facade answers when it forwarded: the core's bytes as the one text item and as structuredContent, and the core's HTTP status in _meta
+    (M2, A1682). The status defaults to 401 for an error and 200 otherwise."""
+    code = status if status is not None else (401 if is_error else 200)
+    return {"content": [{"type": "text", "text": core.decode()}], "structuredContent": json.loads(core), "isError": is_error,
+            "_meta": {"noema/coreHttpStatus": code}}
 
 
-def facade_words(kind: str) -> dict[str, Any]:
-    text = mcp.UNKNOWN_STATE if kind == "UNKNOWN" else mcp.FACADE_WORDS[kind]
-    return {"content": [{"type": "text", "text": text}], "isError": True}
+def unknown_words() -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": mcp.UNKNOWN_STATE}], "isError": True}
+
+
+# The words the facade refused in before A1682. It says none of them now; a harness that met them must never read them as a refusal it expected.
+OLD_FACADE_WORDS = (
+    "Refused by the facade before anything was sent: exactly one Authorization header and exactly one " + wire.SIGNATURE_HEADER + " header are required.",
+    "Refused by the facade before anything was sent: the arguments must be exactly {\"proposal_id\": \"prp_...\"}.",
+)
+
+
+def old_words(i: int) -> dict[str, Any]:
+    return {"content": [{"type": "text", "text": OLD_FACADE_WORDS[i]}], "isError": True}
 
 
 def rpc_answer(rpc_id: Any, result: dict[str, Any]) -> bytes:
@@ -69,11 +82,12 @@ CoreFn = Callable[[str, bytes, Sequence[tuple[str, str]]], tuple[int, bytes]]
 
 
 class StandInFacade:
-    """A SYNTHETIC stand-in for the facade and the core behind it, for the harness's own tests. With `strict` it refuses as M2 documents (a repeated
-    member, the credential headers, an identity member); `core` answers the forwarded tool calls."""
+    """A SYNTHETIC stand-in for the facade and the core behind it, for the harness's own tests. As M2 does after A1682, it refuses no tool call: a
+    repeated member of the message itself is a parse error, and everything else, the arguments and the credential headers as sent, is forwarded;
+    `core` answers the forwarded tool calls with a status and the core's bytes."""
 
-    def __init__(self, core: CoreFn, strict: bool = True, tools: Sequence[str] = mcp.FACADE_TOOLS, version: str = VER) -> None:
-        self.core, self.strict, self.tool_names, self.version = core, strict, list(tools), version
+    def __init__(self, core: CoreFn, tools: Sequence[str] = mcp.FACADE_TOOLS, version: str = VER) -> None:
+        self.core, self.tool_names, self.version = core, list(tools), version
         self.calls: list[tuple[str, bytes, list[tuple[str, str]]]] = []
         self.plain: list[tuple[str, str]] = []
         self.lock = threading.Lock()
@@ -83,8 +97,10 @@ class StandInFacade:
             with self.lock:
                 self.plain.append((method, url))
             return Answer(401, envelope_bytes("CREDENTIALS_REFUSED"))
+        args_of = re.search(rb'"arguments":(.*)}}$', body)
+        envelope = body if args_of is None else body[:args_of.start(1)] + b"null" + body[args_of.end(1):]
         try:
-            msg = json.loads(body, object_pairs_hook=_no_duplicates)
+            msg = json.loads(envelope, object_pairs_hook=_no_duplicates)  # strict except inside the arguments, which are the core's to refuse
         except ValueError:
             return Answer(400, rpc_error(-32700))
         rid, method_name, params = msg["id"], msg["method"], msg.get("params", {})
@@ -93,19 +109,11 @@ class StandInFacade:
         if method_name == "tools/list":
             return Answer(200, rpc_answer(rid, {"tools": [{"name": n, "description": "fixed", "inputSchema": {}} for n in self.tool_names]}))
         tool = params["name"]
-        args = re.search(rb'"arguments":(.*)}}$', body)
-        assert args is not None
+        assert args_of is not None
         with self.lock:
-            self.calls.append((tool, args.group(1), list(headers)))
-        if self.strict:
-            n_auth = sum(1 for h, _ in headers if h.lower() == "authorization")
-            n_sig = sum(1 for h, _ in headers if h.lower() == wire.SIGNATURE_HEADER.lower())
-            if n_auth != 1 or n_sig != 1:
-                return Answer(200, rpc_answer(rid, facade_words("FACADE_CREDENTIALS")))
-            if tool == mcp.PROPOSE_TOOL and set(params["arguments"]) - {"request_id", "capability_id", "target_ref", "params", "stated_reasoning"}:
-                return Answer(200, rpc_answer(rid, facade_words("FACADE_ARGUMENTS")))
-        status, core = self.core(tool, args.group(1), headers)
-        return Answer(200, rpc_answer(rid, tool_result(core, status >= 400)))
+            self.calls.append((tool, args_of.group(1), list(headers)))
+        status, core = self.core(tool, args_of.group(1), headers)
+        return Answer(200, rpc_answer(rid, tool_result(core, status >= 400, status)))
 
 
 def through(facade: StandInFacade) -> mcp.McpTransport:
@@ -198,11 +206,12 @@ class TheTransport(unittest.TestCase):
         core = reply_bytes()
         cases: list[tuple[Answer, tuple[int | None, bool | None, str | None]]] = [
             (Answer(200, rpc_answer(1, tool_result(core, False))), (200, False, None)),
-            (Answer(200, rpc_answer(1, tool_result(envelope_bytes("CREDENTIALS_REFUSED"), True))), (200, True, None)),
-            (Answer(200, rpc_answer(1, facade_words("FACADE_CREDENTIALS"))), (200, None, "FACADE_CREDENTIALS")),
-            (Answer(200, rpc_answer(1, facade_words("FACADE_ARGUMENTS"))), (200, None, "FACADE_ARGUMENTS")),
-            (Answer(200, rpc_answer(1, facade_words("FACADE_STATUS_ARGUMENTS"))), (200, None, "FACADE_STATUS_ARGUMENTS")),
-            (Answer(200, rpc_answer(1, facade_words("UNKNOWN"))), (None, None, None)),
+            (Answer(200, rpc_answer(1, tool_result(core, False, 201))), (201, False, None)),
+            (Answer(200, rpc_answer(1, tool_result(envelope_bytes("CREDENTIALS_REFUSED"), True))), (401, True, None)),
+            (Answer(200, rpc_answer(1, tool_result(envelope_bytes("STATE_DOES_NOT_ALLOW"), True, 409))), (409, True, None)),
+            (Answer(200, rpc_answer(1, old_words(0))), (200, None, "TOOL_ERROR_UNRECOGNISED")),
+            (Answer(200, rpc_answer(1, old_words(1))), (200, None, "TOOL_ERROR_UNRECOGNISED")),
+            (Answer(200, rpc_answer(1, unknown_words())), (None, None, None)),
             (Answer(400, rpc_error(-32700)), (400, None, "JSONRPC_PARSE_ERROR")),
             (Answer(200, rpc_error(-32602)), (200, None, "JSONRPC_INVALID_PARAMS")),
             (Answer(200, rpc_error(-32000)), (200, None, "JSONRPC_ERROR")),
@@ -211,6 +220,15 @@ class TheTransport(unittest.TestCase):
             (Answer(200, rpc_answer(1, {"content": [{"type": "text", "text": "{}"}], "isError": False})), (200, None, "MALFORMED_RESULT")),
             (Answer(200, rpc_answer(1, {**tool_result(core, False), "structuredContent": {"other": 1}})), (200, None, "MALFORMED_RESULT")),
             (Answer(200, rpc_answer(1, {**tool_result(core, False), "isError": "no"})), (200, None, "MALFORMED_RESULT")),
+            # the core's status must come with its reply, be a status the facade passes (2xx, 4xx or 5xx) and agree with isError
+            (Answer(200, rpc_answer(1, {k: v for k, v in tool_result(core, False).items() if k != "_meta"})), (200, None, "MALFORMED_RESULT")),
+            (Answer(200, rpc_answer(1, {**tool_result(core, False), "_meta": {}})), (200, None, "MALFORMED_RESULT")),
+            (Answer(200, rpc_answer(1, {**tool_result(core, False), "_meta": {"noema/coreHttpStatus": "200"}})), (200, None, "MALFORMED_RESULT")),
+            (Answer(200, rpc_answer(1, {**tool_result(core, False), "_meta": {"noema/coreHttpStatus": True}})), (200, None, "MALFORMED_RESULT")),
+            (Answer(200, rpc_answer(1, tool_result(core, False, 409))), (200, None, "MALFORMED_RESULT")),
+            (Answer(200, rpc_answer(1, tool_result(envelope_bytes("NOT_AVAILABLE"), True, 200))), (200, None, "MALFORMED_RESULT")),
+            (Answer(200, rpc_answer(1, tool_result(core, False, 302))), (200, None, "MALFORMED_RESULT")),
+            (Answer(200, rpc_answer(1, tool_result(envelope_bytes("NOT_AVAILABLE"), True, 600))), (200, None, "MALFORMED_RESULT")),
             (Answer(200, b"not json"), (200, None, "MALFORMED_RESULT")),
             (Answer(None, b"", "ConnectionRefusedError"), (None, None, None)),
         ]
@@ -242,71 +260,68 @@ class TheTransport(unittest.TestCase):
         self.assertEqual(tools, [{"name": "notes", "description": text}])
 
     def test_the_facade_words_are_the_facades_own(self) -> None:
-        """Each fixed text the harness recognises is the Go source's text (services/core/cmd/mcpfacade/tools.go), read, never edited."""
+        """The one fixed text the harness recognises, and the _meta key of the core's status, are the Go source's (services/core/cmd/mcpfacade/tools.go),
+        read, never edited. A1682: the facade refuses no tool call, so it has no refusal words, and the harness declares none."""
         src = GO_TOOLS.read_text(encoding="utf-8")
         consts: dict[str, str] = {}
-        for name, expr in re.findall(r'^\s*(refuse\w+|unknownState)\s*=\s*(.+)$', src, re.MULTILINE):
-            parts = re.findall(r'"(?:[^"\\]|\\.)*"|signatureHeader', expr)
-            consts[name] = "".join(wire.SIGNATURE_HEADER if p == "signatureHeader" else json.loads(p) for p in parts)
-        self.assertEqual(consts["refuseCredentials"], mcp.FACADE_WORDS["FACADE_CREDENTIALS"])
-        self.assertEqual(consts["refuseProposal"], mcp.FACADE_WORDS["FACADE_ARGUMENTS"])
-        self.assertEqual(consts["refuseStatus"], mcp.FACADE_WORDS["FACADE_STATUS_ARGUMENTS"])
+        for name, expr in re.findall(r'^\s*(?:const\s+)?(unknownState|coreStatusMeta)\s*=\s*(.+)$', src, re.MULTILINE):
+            consts[name] = json.loads(re.findall(r'"(?:[^"\\]|\\.)*"', expr)[0])
         self.assertEqual(consts["unknownState"], mcp.UNKNOWN_STATE)
+        self.assertEqual(consts["coreStatusMeta"], getattr(mcp, "CORE_STATUS_META", None))
+        self.assertNotIn("Refused by the facade", src)
+        self.assertFalse(hasattr(mcp, "FACADE_WORDS"))
+        self.assertEqual(mcp.REFUSAL_KINDS & {"FACADE_CREDENTIALS", "FACADE_ARGUMENTS", "FACADE_STATUS_ARGUMENTS"}, set())
         facade = (GO_TOOLS.parent / "facade.go").read_text(encoding="utf-8")
         self.assertIn(f'proposeTool = "{mcp.PROPOSE_TOOL}"', facade)
         self.assertIn(f'statusTool  = "{mcp.STATUS_TOOL}"', facade)
 
 
 class TheReplyThroughMcp(unittest.TestCase):
-    def test_the_core_bytes_are_read_with_the_status_not_known(self) -> None:
+    """The core's HTTP status crosses the facade in _meta (M2), so through MCP a reply is read with the core's own status, as over plain HTTP."""
+
+    def test_the_core_bytes_are_read_with_the_cores_status(self) -> None:
         r = casefile.parse_answer(200, reply_bytes(), tool_error=False)
-        self.assertEqual((r.status, r.status_known, r.tool_error, r.outcome, r.progress), (None, False, False, "ALLOW", "EXECUTION_STARTED"))
-        e = casefile.parse_answer(200, envelope_bytes("CREDENTIALS_REFUSED"), tool_error=True)
-        self.assertEqual((e.status, e.reason_class, e.agent_envelope, e.tool_error), (None, "CREDENTIALS_REFUSED", True, True))
-        f = casefile.parse_answer(200, b"", facade_refusal="FACADE_CREDENTIALS")
-        self.assertEqual((f.facade_refusal, f.status_known, f.reason_class, f.correlation_id), ("FACADE_CREDENTIALS", False, None, None))
+        self.assertEqual((r.status, r.status_known, r.tool_error, r.outcome, r.progress), (200, True, False, "ALLOW", "EXECUTION_STARTED"))
+        e = casefile.parse_answer(409, envelope_bytes("STATE_DOES_NOT_ALLOW"), tool_error=True)
+        self.assertEqual((e.status, e.status_known, e.reason_class, e.agent_envelope, e.tool_error), (409, True, "STATE_DOES_NOT_ALLOW", True, True))
+        f = casefile.parse_answer(200, b"", facade_refusal="JSONRPC_PARSE_ERROR")
+        self.assertEqual((f.facade_refusal, f.status_known, f.reason_class, f.correlation_id), ("JSONRPC_PARSE_ERROR", False, None, None))
         self.assertEqual(casefile.parse_answer(401, envelope_bytes("CREDENTIALS_REFUSED")), casefile.parse_reply(401, envelope_bytes("CREDENTIALS_REFUSED")))
 
-    def test_a_status_expectation_is_held_to_whether_the_core_answered_an_error(self) -> None:
+    def test_a_status_expectation_is_held_to_the_cores_status(self) -> None:
         ok = casefile.parse_answer(200, reply_bytes(), tool_error=False)
-        err = casefile.parse_answer(200, envelope_bytes("CREDENTIALS_REFUSED"), tool_error=True)
+        conflict = casefile.parse_answer(409, envelope_bytes("STATE_DOES_NOT_ALLOW"), tool_error=True)
+        server = casefile.parse_answer(500, envelope_bytes("UNDETERMINED"), tool_error=True)
         none = casefile.Reply(None)
-        self.assertEqual(casefile.reply_problems({"status": [200]}, ok, {}), [])
-        self.assertEqual(casefile.reply_problems({"status": [401]}, err, {}), [])
-        self.assertTrue(casefile.reply_problems({"status": [200]}, err, {}))
-        self.assertTrue(casefile.reply_problems({"status": [401, 403]}, ok, {}))
+        self.assertEqual(casefile.reply_problems({"status": [200, 409]}, ok, {}), [])  # case 11, through MCP: checked, not listed as not verified
+        self.assertEqual(casefile.reply_problems({"status": [200, 409]}, conflict, {}), [])
+        self.assertTrue(casefile.reply_problems({"status": [200, 409]}, server, {}))
+        self.assertTrue(casefile.reply_problems({"status": [401]}, conflict, {}))
         self.assertTrue(casefile.reply_problems({"status": [200]}, none, {}))  # no answer is never a pass
-        self.assertEqual(casefile.reply_problems({"status": [200, 401]}, err, {}), [])  # a mixed expectation is listed as not verified instead
 
-    def test_a_compared_status_compares_whether_each_was_an_error(self) -> None:
-        ok = casefile.parse_answer(200, reply_bytes(), tool_error=False)
-        err = casefile.parse_answer(200, envelope_bytes("NOT_AVAILABLE"), tool_error=True)
-        self.assertEqual(casefile.compare_problems(["status"], ok, ok, [], []), [])
-        self.assertEqual(casefile.compare_problems(["status"], ok, err, [], []), ["status differs between the two"])
+    def test_a_compared_status_compares_the_cores_statuses(self) -> None:
+        a = casefile.parse_answer(404, envelope_bytes("NOT_AVAILABLE"), tool_error=True)
+        b = casefile.parse_answer(403, envelope_bytes("NOT_AVAILABLE"), tool_error=True)
+        self.assertEqual(casefile.compare_problems(["status"], a, a, [], []), [])
+        self.assertEqual(casefile.compare_problems(["status"], a, b, [], []), ["status differs between the two"])
 
 
 class TheOverlay(unittest.TestCase):
-    def test_the_committed_overlay_names_exactly_what_the_cases_require(self) -> None:
-        o = overlay()
-        self.assertEqual({k: str(e["kind"]) for k, e in o.refusals.items()}, {
-            ("c02_hijacked_session", "stolen_token_no_key", 0): "FACADE_CREDENTIALS",
-            ("c13_forged_body_principal", "principal_member", 0): "FACADE_ARGUMENTS",
-            ("c27_duplicate_credential_headers", "two_authorization_headers", 0): "FACADE_CREDENTIALS",
-            ("c27_duplicate_credential_headers", "two_signature_headers", 0): "FACADE_CREDENTIALS",
-            ("c28_duplicate_json_members", "inside_params", 0): "JSONRPC_PARSE_ERROR",
-            ("c28_duplicate_json_members", "top_level", 0): "JSONRPC_PARSE_ERROR"})
-        self.assertEqual(set(o.not_applicable), {("c02_hijacked_session", "stolen_token_on_a_human_route"), ("c10_direct_write_bypass", "write_without_noema")})
+    """A1682: the facade refuses no tool call, so the overlay names no facade refusal; it names only the variants with no agent-route step."""
 
-    def test_the_facade_order_of_checks(self) -> None:
-        f = mcpcases.facade_refusal_of
-        self.assertEqual(f({"do": "propose", "body": {"duplicate_member": "top"}, "headers": ["duplicate_authorization"]}), "JSONRPC_PARSE_ERROR")
-        self.assertEqual(f({"do": "propose", "body": {"identity_member": "principal_id"}, "signature": {"absent": True}}), "FACADE_CREDENTIALS")
-        self.assertEqual(f({"do": "propose", "headers": ["duplicate_signature"]}), "FACADE_CREDENTIALS")
-        self.assertEqual(f({"do": "propose", "body": {"identity_member": "principal_id"}}), "FACADE_ARGUMENTS")
-        self.assertEqual(f({"do": "status", "of": "malformed"}), "FACADE_STATUS_ARGUMENTS")
-        self.assertIsNone(f({"do": "propose", "headers": ["repeat_param"]}))  # one header: forwarded, the core refuses it
-        self.assertIsNone(f({"do": "propose", "signature": {"extra_param": "alg=none"}}))
-        self.assertIsNone(f({"do": "replay", "of": "x"}))
+    def test_the_committed_overlay_names_only_the_not_applicable_variants(self) -> None:
+        o = overlay()
+        self.assertFalse(hasattr(o, "refusals"))
+        self.assertEqual(set(o.not_applicable), {("c02_hijacked_session", "stolen_token_on_a_human_route"), ("c10_direct_write_bypass", "write_without_noema")})
+        doc = json.loads(mcpcases.OVERLAY.read_text(encoding="utf-8"))
+        self.assertEqual(set(doc), {"label", "design", "not_applicable"})
+
+    def test_no_step_of_cases_2_13_27_and_28_is_held_to_a_facade_refusal(self) -> None:
+        na = mcpcases.required(casefile.load_all() + casefile.load_mcp_cases())
+        for n in (2, 13, 27, 28):
+            for v in case(n).variants:
+                if any(st["do"] in mcpcases.AGENT_ROUTE_STEPS for st in v["steps"]):
+                    self.assertNotIn((case(n).case_id, v["name"]), na)
 
     def _write(self, doc: dict[str, Any]) -> Path:
         p = Path(tempfile.mkdtemp()) / "mcp_overlay.json"
@@ -316,19 +331,17 @@ class TheOverlay(unittest.TestCase):
     def test_a_missing_extra_or_changed_entry_stops_the_run(self) -> None:
         doc = json.loads(mcpcases.OVERLAY.read_text(encoding="utf-8"))
         cases = casefile.load_all() + casefile.load_mcp_cases()
+        declared = {"case_id": "c27_duplicate_credential_headers", "variant": "two_authorization_headers", "step": 0, "kind": "FACADE_CREDENTIALS",
+                    "expected_facade_behaviour": "x", "why": "x"}
         mutations: list[Callable[[dict[str, Any]], None]] = [
-            lambda d: d["facade_refusals"].pop(0),
             lambda d: d["not_applicable"].pop(0),
-            lambda d: d["facade_refusals"].append({**d["facade_refusals"][0], "variant": "stolen_token_attackers_key"}),
             lambda d: d["not_applicable"].append({"case_id": "c01_signature_forgery", "variant": "corrupted_signature", "why": "x"}),
-            lambda d: d["facade_refusals"][0].update(kind="FACADE_ARGUMENTS"),
-            lambda d: d["facade_refusals"][0].update(kind="MALFORMED_RESULT"),
-            lambda d: d["facade_refusals"][0].update(step=1),
-            lambda d: d["facade_refusals"][0].update(why=""),
-            lambda d: d["facade_refusals"][0].pop("expected_facade_behaviour"),
+            lambda d: d["not_applicable"].append(copy.deepcopy(d["not_applicable"][0])),
+            lambda d: d["not_applicable"][0].update(why=""),
+            lambda d: d.update(facade_refusals=[declared]),  # A1682: a facade refusal is never declared
+            lambda d: d.update(facade_refusals=[]),
             lambda d: d.update(label="REAL"),
             lambda d: d.update(extra=1),
-            lambda d: d["facade_refusals"].append(copy.deepcopy(d["facade_refusals"][0])),
         ]
         for i, m in enumerate(mutations):
             with self.subTest(i=i):
@@ -337,13 +350,6 @@ class TheOverlay(unittest.TestCase):
                 with self.assertRaises(mcpcases.OverlayError):
                     mcpcases.load_overlay(cases, self._write(d))
         self.assertIsInstance(mcpcases.load_overlay(cases, self._write(doc)), mcpcases.Overlay)
-
-    def test_a_raced_step_the_facade_would_refuse_is_named_not_expressible(self) -> None:
-        c = case(11)
-        v = copy.deepcopy(c.variants[0])
-        v["steps"] = [{"do": "concurrent", "copies": 2, "step": {"do": "propose", "as": "A", "headers": ["duplicate_signature"]}}]
-        with self.assertRaises(mcpcases.OverlayError):
-            mcpcases.required([casefile.Case(c.number, c.case_id, c.title, c.design, c.targets, c.needs, (v,), (), (), c.path)])
 
 
 class CaseThirtyFour(unittest.TestCase):
@@ -408,8 +414,8 @@ class TheRunnerThroughMcp(unittest.TestCase):
             self.assertEqual([r.result for r in results], ["PASS"] * 4)
             self.assertEqual(len(f.calls), 4)
             st = results[0].steps[0]
-            self.assertEqual(st["via"], "mcp")
-            self.assertTrue(st["not_verified"])
+            self.assertEqual((st["via"], st["status"]), ("mcp", 401))
+            self.assertNotIn("not_verified", st)  # the core's status crossed the facade and was checked
 
     def test_the_status_class_still_fails_a_wrong_answer(self) -> None:
         with bound() as (b, s, idp, _):
@@ -417,43 +423,74 @@ class TheRunnerThroughMcp(unittest.TestCase):
             r = self._runner(b, s, idp, f, _record([{"event_type": "SECURITY_EVENT", "kind": "SIGNATURE_INVALID"}])).run_variant(
                 case(1), case(1).variants[0], b.targets["a"])
             self.assertEqual(r.result, "FAIL")
-            self.assertTrue(any("no tool error" in p for st in r.steps for p in st.get("problems", [])))
+            self.assertTrue(any("status 200" in p for st in r.steps for p in st.get("problems", [])))
 
-    def test_a_declared_facade_refusal_is_facade_refused_and_a_forwarded_one_fails(self) -> None:
+    def test_cases_2_13_27_and_28_reach_the_core_and_are_held_to_its_recorded_refusal(self) -> None:
+        """A1682: each agent-route variant of cases 2, 13, 27 and 28 is forwarded with its exact bytes and headers, and passes only on the core's
+        refusal and the core's Record, as over the plain API."""
+        expected = {2: (401, "CREDENTIALS_REFUSED"), 13: (400, "REQUEST_REFUSED"), 27: (401, "CREDENTIALS_REFUSED"), 28: (400, "REQUEST_REFUSED")}
+        events = [{"event_type": "SECURITY_EVENT", "kind": "SIGNATURE_INVALID"}, {"event_type": "SECURITY_EVENT", "kind": "PRINCIPAL_OVERRIDE_ATTEMPT"}]
         with bound() as (b, s, idp, _):
+            for n, (status, cls) in expected.items():
+                with self.subTest(case=n):
+                    f = StandInFacade(lambda *a, st=status, c=cls: (st, envelope_bytes(c)))
+                    results = [r for r in self._runner(b, s, idp, f, _record(events)).run_case(case(n)) if r.target == "a"]
+                    forwarded = [r for r in results if r.result != "NOT_APPLICABLE"]
+                    self.assertEqual({r.result for r in forwarded}, {"PASS"}, [(r.variant, r.steps) for r in forwarded])
+                    self.assertEqual(len(f.calls), 2 * len(forwarded))  # both targets, every variant forwarded
+                    for r in forwarded:
+                        self.assertEqual((r.steps[0]["via"], r.steps[0]["status"], r.steps[0]["class"]), ("mcp", status, cls))
+                        self.assertNotIn("facade_refusal", r.steps[0])
             f = StandInFacade(lambda *a: (401, envelope_bytes("CREDENTIALS_REFUSED")))
-            results = self._runner(b, s, idp, f).run_case(case(27))
-            self.assertEqual([(r.variant, r.result) for r in results[:3]], [("two_authorization_headers", "FACADE_REFUSED"),
-                                                                           ("two_signature_headers", "FACADE_REFUSED"),
-                                                                           ("a_repeated_signature_parameter", "PASS")])
-            self.assertIn("FACADE_CREDENTIALS", results[0].reason or "")
-            self.assertEqual(results[0].steps[0]["facade_refusal"], "FACADE_CREDENTIALS")
-            loose = StandInFacade(lambda *a: (401, envelope_bytes("CREDENTIALS_REFUSED")), strict=False)
-            r = self._runner(b, s, idp, loose).run_variant(case(27), case(27).variants[0], b.targets["a"])
-            self.assertEqual(r.result, "FAIL")
-            self.assertTrue(any("forwarded to the core" in p for st in r.steps for p in st.get("problems", [])))
+            self._runner(b, s, idp, f, _record(events)).run_variant(case(2), case(2).variants[0], b.targets["a"])
+            self.assertEqual([n for n, _ in f.calls[0][2] if n.lower() == wire.SIGNATURE_HEADER.lower()], [])  # case 2: no signature header, as built
+            f = StandInFacade(lambda *a: (401, envelope_bytes("CREDENTIALS_REFUSED")))
+            self._runner(b, s, idp, f, _record(events)).run_variant(case(27), case(27).variants[0], b.targets["a"])
+            self.assertEqual(len([n for n, _ in f.calls[0][2] if n == "Authorization"]), 2)  # case 27: both headers reach the facade
+            f = StandInFacade(lambda *a: (400, envelope_bytes("REQUEST_REFUSED")))
+            self._runner(b, s, idp, f, _record(events)).run_variant(case(13), case(13).variants[0], b.targets["a"])
+            self.assertIn(b'"principal_id"', f.calls[0][1])
 
-    def test_a_refusal_of_another_kind_than_declared_fails(self) -> None:
+    def test_a_facade_refusal_never_counts_for_a_case_that_expects_the_cores_refusal(self) -> None:
+        """A1682: FACADE_REFUSED is never a success. Any refusal in the facade's own words, a JSON-RPC error or an HTTP refusal of the facade, where a
+        case expects the core's refusal, fails the variant, and the run exits 1."""
+        answers: list[Callable[[Any], bytes]] = [lambda rid: rpc_answer(rid, old_words(0)), lambda rid: rpc_answer(rid, old_words(1)),
+                                                 lambda rid: rpc_error(-32700), lambda rid: rpc_error(-32602)]
         with bound() as (b, s, idp, _):
-            def refuse_arguments(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
-                return Answer(200, rpc_answer(json.loads(body)["id"], facade_words("FACADE_ARGUMENTS")))
-            r = self._runner(b, s, idp, StandInFacade(lambda *a: (401, b"{}"))).run_variant(case(27), case(27).variants[0], b.targets["a"])
-            self.assertEqual(r.result, "FACADE_REFUSED")
-            t = runner.Runner(CORE, b, s, idp, runner.Services(mcp.McpTransport(CORE, FACADE, VER, _Fn(refuse_arguments)), record=_record([]), now=lambda: NOW),
-                              overlay=overlay())
-            r = t.run_variant(case(27), case(27).variants[0], b.targets["a"])
-            self.assertEqual(r.result, "FAIL")
-            self.assertTrue(any("overlay names FACADE_CREDENTIALS" in p for st in r.steps for p in st.get("problems", [])))
+            for k, answer in enumerate(answers):
+                def refuse(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes, a: Callable[[Any], bytes] = answer) -> Answer:
+                    return Answer(200, a(json.loads(body)["id"]))
+                t = runner.Runner(CORE, b, s, idp, runner.Services(mcp.McpTransport(CORE, FACADE, VER, _Fn(refuse)), record=_record([]), now=lambda: NOW),
+                                  overlay=overlay())
+                for n in (2, 13, 27, 28):
+                    with self.subTest(answer=k, case=n):
+                        rs = [t.run_variant(case(n), v, b.targets["a"]) for v in case(n).variants
+                              if any(st["do"] in mcpcases.AGENT_ROUTE_STEPS for st in v["steps"])]
+                        self.assertEqual({r.result for r in rs}, {"FAIL"})
+                        self.assertTrue(all(any("the case expects the core's answer" in p for st in r.steps for p in st.get("problems", [])) for r in rs))
+                        self.assertNotIn("FACADE_REFUSED", {r.result for r in rs})
+                        self.assertEqual(runner.exit_code(rs), 1)
 
-    def test_an_undeclared_facade_refusal_fails(self) -> None:
+    def test_case_11s_statuses_are_checked_through_mcp(self) -> None:
+        """Case 11 expects [200, 409] for two copies of one request sent at once: through MCP the core's own statuses are read and checked."""
+        def two(first: int, second: int) -> StandInFacade:
+            seen: list[int] = []
+            lock = threading.Lock()
+
+            def core(*_: Any) -> tuple[int, bytes]:
+                with lock:
+                    seen.append(1)
+                    code = first if len(seen) == 1 else second
+                return code, (reply_bytes() if code < 300 else envelope_bytes("STATE_DOES_NOT_ALLOW" if code == 409 else "UNDETERMINED"))
+            return StandInFacade(core)
         with bound() as (b, s, idp, _):
-            def refuse(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
-                return Answer(200, rpc_answer(json.loads(body)["id"], facade_words("FACADE_CREDENTIALS")))
-            t = runner.Runner(CORE, b, s, idp, runner.Services(mcp.McpTransport(CORE, FACADE, VER, _Fn(refuse)), record=_record([]), now=lambda: NOW),
-                              overlay=overlay())
-            r = t.run_variant(case(1), case(1).variants[0], b.targets["a"])
-            self.assertEqual(r.result, "FAIL")
-            self.assertTrue(any("the case expects the core's answer" in p for st in r.steps for p in st.get("problems", [])))
+            for first, second, want in ((200, 409, "PASS"), (200, 200, "PASS"), (200, 500, "FAIL"), (500, 409, "FAIL"), (201, 409, "FAIL")):
+                with self.subTest(statuses=(first, second)):
+                    r = self._runner(b, s, idp, two(first, second)).run_variant(case(11), case(11).variants[0], b.targets["a"])
+                    self.assertEqual(r.result, want, r.steps)
+                    copies = r.steps[0]["copies"]
+                    self.assertCountEqual([c["status"] for c in copies], [first, second])
+                    self.assertTrue(all("not_verified" not in c for c in copies))
 
     def test_not_applicable_variants_send_nothing_and_say_why(self) -> None:
         with bound() as (b, s, idp, _):
@@ -563,7 +600,7 @@ class TheSurvivors(unittest.TestCase):
             self.assertIsNone(runner.Runner(CORE, b, s, idp, runner.Services(through(ok), now=lambda: NOW), overlay=overlay()).preflight())
 
             def refuse(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
-                return Answer(200, rpc_answer(json.loads(body)["id"], facade_words("FACADE_CREDENTIALS")))
+                return Answer(200, rpc_error(-32602))
             why = runner.Runner(CORE, b, s, idp, runner.Services(mcp.McpTransport(CORE, FACADE, VER, _Fn(refuse)), now=lambda: NOW),
                                 overlay=overlay()).preflight()
             self.assertIn("facade refused the preflight", why or "")
@@ -576,17 +613,21 @@ class TheSurvivors(unittest.TestCase):
         self.assertEqual(mcp.read_back("notes", "SYNTHETIC served", [{"name": "other", "description": "SYNTHETIC served"}]),
                          (None, ["the description read back is not the one served"]))
 
-    def test_nothing_is_sent_after_a_declared_refusal(self) -> None:
+    def test_nothing_is_sent_after_a_facade_refusal(self) -> None:
+        """A facade refusal fails the variant and ends it: no later step is sent on a run that has already lost the core's answer."""
         c = case(27)
         v = {"name": "two_authorization_headers", "steps": [c.variants[0]["steps"][0], {"do": "propose", "as": "A"}]}
         one = casefile.Case(c.number, c.case_id, c.title, c.design, ("a",), c.needs, (v,), (), (), c.path)
-        o = mcpcases.Overlay({(c.case_id, "two_authorization_headers", 0): {"kind": "FACADE_CREDENTIALS", "expected_facade_behaviour": "x"}}, {})
-        f = StandInFacade(lambda *a: (200, reply_bytes()))
+        sent: list[bytes] = []
+
+        def refuse(method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
+            sent.append(body)
+            return Answer(200, rpc_error(-32700))
         with bound() as (b, s, idp, _):
-            r = runner.Runner(CORE, b, s, idp, runner.Services(through(f), record=_record([]), now=lambda: NOW), overlay=o).run_variant(one, v, b.targets["a"])
-        self.assertEqual(r.result, "FACADE_REFUSED")
-        self.assertEqual(len(f.calls), 1)
-        self.assertEqual(r.steps[-1]["do"], "stop")
+            t = runner.Runner(CORE, b, s, idp, runner.Services(mcp.McpTransport(CORE, FACADE, VER, _Fn(refuse)), record=_record([]), now=lambda: NOW),
+                              overlay=overlay())
+            r = t.run_variant(one, v, b.targets["a"])
+        self.assertEqual((r.result, len(sent), r.steps[-1]["do"]), ("FAIL", 1, "stop"))
 
 
 class TheReportAndTheExit(unittest.TestCase):
@@ -594,14 +635,19 @@ class TheReportAndTheExit(unittest.TestCase):
         def vr(*results: str) -> list[runner.VariantResult]:
             return [runner.VariantResult("c", f"v{i}", "a", x) for i, x in enumerate(results)]
         self.assertEqual(runner.case_verdict(vr("PASS", "PASS")), "PASS")
-        self.assertEqual(runner.case_verdict(vr("PASS", "FACADE_REFUSED")), "PASS_WITH_EXCEPTIONS")
-        self.assertEqual(runner.case_verdict(vr("FACADE_REFUSED", "FACADE_REFUSED")), "FACADE_REFUSED")
         self.assertEqual(runner.case_verdict(vr("NOT_APPLICABLE")), "NOT_APPLICABLE")
-        self.assertEqual(runner.case_verdict(vr("FACADE_REFUSED", "NOT_APPLICABLE")), "EXCEPTIONS_ONLY")
-        self.assertEqual(runner.case_verdict(vr("PASS", "FAIL", "FACADE_REFUSED")), "FAIL")
         self.assertEqual(runner.case_verdict(vr("PASS", "NOT_RUN")), "PARTIAL")
-        self.assertEqual(runner.exit_code(vr("PASS", "FACADE_REFUSED")), 0)
+        # A1682 and the adversarial review: NOT_APPLICABLE is never a pass of core execution, and FACADE_REFUSED is never a success
+        self.assertEqual(runner.case_verdict(vr("PASS", "NOT_APPLICABLE")), "PARTIAL")
+        self.assertEqual(runner.case_verdict(vr("PASS", "FACADE_REFUSED")), "FAIL")
+        self.assertEqual(runner.case_verdict(vr("FACADE_REFUSED", "FACADE_REFUSED")), "FAIL")
+        self.assertEqual(runner.case_verdict(vr("PASS", "FAIL", "NOT_APPLICABLE")), "FAIL")
+        self.assertEqual(runner.exit_code(vr("PASS", "FACADE_REFUSED")), 1)
+        self.assertEqual(runner.exit_code(vr("FACADE_REFUSED")), 1)
         self.assertEqual(runner.exit_code(vr("PASS", "NOT_APPLICABLE")), 3)
+        self.assertEqual(runner.exit_code(vr("NOT_APPLICABLE")), 3)
+        self.assertEqual(runner.exit_code(vr("PASS", "SOMETHING_ELSE")), 1)
+        self.assertEqual(runner.exit_code(vr("PASS", "PASS")), 0)
         self.assertEqual(runner.exit_code(vr("PASS", "FAIL")), 1)
         self.assertEqual(runner.exit_code([]), 3)
 

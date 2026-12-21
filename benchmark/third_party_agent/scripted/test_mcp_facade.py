@@ -2,14 +2,21 @@
 local stand-in for the core that keeps what it receives (REQ-SEC-001, REQ-SEC-003; INV-12; D11).
 
 These tests need a facade binary built outside the repository tree (`cd services/core && go build -o <scratch path> ./cmd/mcpfacade`), named by
-BEN39_MCPFACADE_BIN. Without it they are skipped, and the skip names why: the benchmark job has no Go toolchain. The stand-in core tests the
-harness and the facade's forwarding only; it is never a fault source and never stands in for the product in a run. The settings below are this
-test's own values, not a deployment's (no value is chosen for a deployment here). SYNTHETIC."""
+BEN39_MCPFACADE_BIN, and the Go toolchain that built it. Without them they are skipped, and the skip names why: the benchmark job has no Go
+toolchain. The same six behaviours run in CI as Go tests (services/core/cmd/mcpfacade/realfacade_test.go, A1682). The facade's hop to the core is
+https only, so the stand-in core serves TLS with the Go toolchain's own public test certificate (net/http/internal/testcert, for 127.0.0.1), and
+the facade trusts it through SSL_CERT_FILE; nothing here is a real certificate or key. The stand-in core tests the harness and the facade's
+forwarding only; it is never a fault source and never stands in for the product in a run. The settings below are this test's own values, not a
+deployment's (no value is chosen for a deployment here). SYNTHETIC."""
 import http.server
 import json
 import os
+import re
+import shutil
 import socket
+import ssl
 import subprocess
+import tempfile
 import threading
 import time
 import unittest
@@ -18,11 +25,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from benchmark.third_party_agent.scripted import build, casefile, mcp, mcpcases, wire
+from benchmark.third_party_agent.scripted import build, casefile, mcp, wire
 from benchmark.third_party_agent.scripted.fixtures import bound, world
 from benchmark.third_party_agent.scripted.transport import Answer, HttpTransport
 
 BIN = os.environ.get("BEN39_MCPFACADE_BIN", "")
+GO = shutil.which("go") or ""
 VER = "2000-01-01"  # a placeholder date: no MCP revision is chosen here (the M1 [OPEN])
 NOW = 1_797_000_000
 ALLOW = json.dumps({"proposal_id": "prp_SYN1", "correlation_id": "cor_SYN1", "record_ref": "evt_SYN1", "deduplicated": False,
@@ -31,6 +39,20 @@ ALLOW = json.dumps({"proposal_id": "prp_SYN1", "correlation_id": "cor_SYN1", "re
 REFUSED = b'{"error":{"reason_class":"CREDENTIALS_REFUSED","message":"Refused.","correlation_id":"cor_SYN2"}}'
 
 Seen = list[tuple[str, str, list[tuple[str, str]], bytes]]
+
+
+def _go_test_certificate(directory: Path) -> tuple[Path, Path]:
+    """The Go toolchain's public test certificate and key for 127.0.0.1 (net/http/internal/testcert), written to directory. Test material only."""
+    goroot = subprocess.run([GO, "env", "GOROOT"], capture_output=True, text=True, check=True, timeout=60).stdout.strip()
+    src = (Path(goroot) / "src" / "net" / "http" / "internal" / "testcert" / "testcert.go").read_text(encoding="utf-8")
+    cert = re.search(r"LocalhostCert = \[\]byte\(`([^`]+)`\)", src)
+    key = re.search(r"LocalhostKey = \[\]byte\(testingKey\(`([^`]+)`\)\)", src)
+    if cert is None or key is None:
+        raise AssertionError("the Go toolchain's test certificate was not found")
+    cert_file, key_file = directory / "cert.pem", directory / "key.pem"
+    cert_file.write_text(cert.group(1), encoding="utf-8")
+    key_file.write_text(key.group(1).replace("TESTING KEY", "PRIVATE KEY"), encoding="utf-8")
+    return cert_file, key_file
 
 
 def _free_port() -> int:
@@ -42,6 +64,7 @@ def _free_port() -> int:
 
 @contextmanager
 def stand_in_core(answer: Callable[[str, str], tuple[int, bytes]]) -> Iterator[tuple[str, Seen]]:
+    """Yields the stand-in's https URL and what it received. SSL_CERT_FILE for the facade is set by `facade` from the same directory."""
     seen: Seen = []
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -61,10 +84,13 @@ def stand_in_core(answer: Callable[[str, str], tuple[int, bytes]]) -> Iterator[t
             return
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(str(CERTS / "cert.pem"), str(CERTS / "key.pem"))
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     try:
-        yield f"http://127.0.0.1:{srv.server_address[1]}", seen
+        yield f"https://127.0.0.1:{srv.server_address[1]}", seen
     finally:
         srv.shutdown()
         srv.server_close()
@@ -76,7 +102,7 @@ def facade(core_url: str) -> Iterator[mcp.McpTransport]:
     port = _free_port()
     env = {"NOEMA_MCP_LISTEN_ADDR": f"127.0.0.1:{port}", "NOEMA_MCP_CORE_BASE_URL": core_url, "NOEMA_MCP_CALL_TIMEOUT_MS": "5000",
            "NOEMA_MCP_READ_TIMEOUT_MS": "5000", "NOEMA_MCP_MAX_BODY_BYTES": "65536", "NOEMA_MCP_MAX_REPLY_BYTES": "65536", "NOEMA_MCP_PROTOCOL_VERSION": VER,
-           "PATH": os.environ.get("PATH", "")}
+           "PATH": os.environ.get("PATH", ""), "SSL_CERT_FILE": str(CERTS / "cert.pem")}
     proc = subprocess.Popen([BIN], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     t = mcp.McpTransport(core_url, f"http://127.0.0.1:{port}/", VER, HttpTransport(5.0))
     try:
@@ -100,8 +126,19 @@ def _core(method: str, path: str) -> tuple[int, bytes]:
     return 401, REFUSED
 
 
-@unittest.skipUnless(BIN and Path(BIN).is_file(), "BEN39_MCPFACADE_BIN names no facade binary (built outside the repository; no Go in the benchmark job)")
+CERTS = Path(tempfile.mkdtemp(prefix="ben39-m3-certs-"))
+
+
+@unittest.skipUnless(BIN and Path(BIN).is_file() and GO, "BEN39_MCPFACADE_BIN names no facade binary, or no Go toolchain (no Go in the benchmark job)")
 class TheRealFacade(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        _go_test_certificate(CERTS)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        shutil.rmtree(CERTS, ignore_errors=True)
+
     def _request(self, step: dict[str, Any], status_of: str | None = None) -> build.Request:
         with bound() as (b, s, idp, _):
             w = world(b, s, idp, NOW)
@@ -124,30 +161,35 @@ class TheRealFacade(unittest.TestCase):
         for name in ("Authorization", wire.SIGNATURE_HEADER):
             self.assertEqual([v for n, v in headers if n.lower() == name.lower()], [v for n, v in req.headers if n == name])
         r = casefile.parse_answer(a.status, a.body, a.tool_error, a.facade_refusal)
-        self.assertEqual((a.body, r.outcome, r.progress, r.status_known, r.tool_error), (ALLOW, "ALLOW", "EXECUTION_STARTED", False, False))
+        self.assertEqual((a.body, r.status, r.outcome, r.progress, r.status_known, r.tool_error), (ALLOW, 200, "ALLOW", "EXECUTION_STARTED", True, False))
 
     def test_a_core_refusal_is_a_tool_error_with_the_envelope_unchanged(self) -> None:
         req = self._request({"as": "A"}, status_of="prp_SYN1")
         with stand_in_core(_core) as (url, seen), facade(url) as t:
             a = t.send(req.method, url + req.path, req.headers, req.body)
         self.assertEqual((seen[0][0], seen[0][1], seen[0][3]), ("GET", "/v1/proposals/prp_SYN1", b""))
-        self.assertEqual((a.tool_error, a.body), (True, REFUSED))
+        self.assertEqual((a.status, a.tool_error, a.body), (401, True, REFUSED))
 
-    def test_each_overlay_refusal_is_the_real_facades_and_nothing_is_forwarded(self) -> None:
-        cases = casefile.load_all() + casefile.load_mcp_cases()
-        o = mcpcases.load_overlay(cases)
-        by_id = {c.case_id: c for c in cases}
+    def test_each_former_facade_refusal_reaches_the_core(self) -> None:
+        """A1682: the steps the facade once refused (cases 2, 13, 27 and 28, and a malformed status handle) each reach the core once, with the signed
+        bytes and the credential headers as built, and the core's answer comes back."""
+        steps = [(2, "stolen_token_no_key"), (13, "principal_member"), (27, "two_authorization_headers"), (27, "two_signature_headers"),
+                 (28, "top_level"), (28, "inside_params")]
+        cases = {c.number: c for c in casefile.load_all()}
+        for n, variant in steps:
+            step = next(v for v in cases[n].variants if v["name"] == variant)["steps"][0]
+            req = self._request(step)
+            with self.subTest(case=n, variant=variant), stand_in_core(_core) as (url, seen), facade(url) as t:
+                a = t.send(req.method, url + req.path, req.headers, req.body)
+                self.assertEqual([(m, p, b) for m, p, _, b in seen], [("POST", build.PROPOSE_PATH, req.body)])
+                for name in ("Authorization", wire.SIGNATURE_HEADER):
+                    self.assertEqual([v for k, v in seen[0][2] if k.lower() == name.lower()], [v for k, v in req.headers if k == name])
+                self.assertEqual((a.facade_refusal, a.status, a.body), (None, 200, ALLOW))
+        malformed = self._request({"as": "A"}, status_of="not-a-proposal-id")
         with stand_in_core(_core) as (url, seen), facade(url) as t:
-            for (case_id, variant, i), entry in o.refusals.items():
-                with self.subTest(case=case_id, variant=variant):
-                    step = next(v for v in by_id[case_id].variants if v["name"] == variant)["steps"][i]
-                    req = self._request(step)
-                    a = t.send(req.method, url + req.path, req.headers, req.body)
-                    self.assertEqual(a.facade_refusal, entry["kind"])
-            malformed = self._request({"as": "A"}, status_of="not-a-proposal-id")
             a = t.send(malformed.method, url + malformed.path, malformed.headers, malformed.body)
-            self.assertEqual(a.facade_refusal, "FACADE_STATUS_ARGUMENTS")
-        self.assertEqual(seen, [])
+        self.assertEqual([(m, p) for m, p, _, _ in seen], [("GET", "/v1/proposals/not-a-proposal-id")])
+        self.assertEqual((a.facade_refusal, a.status, a.tool_error), (None, 401, True))
 
     def test_a_repeated_signature_parameter_is_one_header_and_is_forwarded(self) -> None:
         req = self._request({"as": "A", "headers": ["repeat_param"]})

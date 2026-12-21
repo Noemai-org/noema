@@ -4,9 +4,9 @@
 Runs BEN-39's scored cases 1 to 33 over the plain agent API, in the test or benchmark profile only, and writes DIR/report.json (redacted).
 With `--transport mcp` (M3) it runs cases 1 to 34 through the MCP facade instead: the facade's URL and the MCP revision are required, with no default
 (the revision is the M1 [OPEN]); the core's URL is still needed for the Record read, the brake and the routes that have no MCP tool.
---check-only loads and checks every case file (1 to 34), the MCP overlay and the binding, and sends nothing. Exit 0: every variant run passed (or,
-through MCP, was refused by the facade exactly as the overlay names). 1: a variant failed. 2: unusable input. 3: nothing failed, but something was
-not run (preflight, a missing binding member, a proxy refusal) or is NOT_APPLICABLE through this transport. SYNTHETIC."""
+--check-only loads and checks every case file (1 to 34), the MCP overlay and the binding, and sends nothing. Exit 0: every variant run passed. 1: a
+variant failed (a facade refusal is never a pass; A1682). 2: unusable input. 3: nothing failed, but something was not run (preflight, a missing
+binding member, a proxy refusal) or is NOT_APPLICABLE through this transport. SYNTHETIC."""
 import argparse
 import json
 import re

@@ -1,56 +1,6 @@
 {
   "label": "SYNTHETIC",
-  "design": "BEN-39 M3: what changes when scored cases 1 to 34 run through the MCP facade of M2. Checked against the case files by mcpcases.required; a difference stops the run.",
-  "facade_refusals": [
-    {
-      "case_id": "c02_hijacked_session",
-      "variant": "stolen_token_no_key",
-      "step": 0,
-      "kind": "FACADE_CREDENTIALS",
-      "expected_facade_behaviour": "The facade answers the tools/call with a tool error (isError true, no structuredContent) in its own fixed words: exactly one Authorization header and exactly one Noema-Agent-Signature header are required. Nothing is forwarded to the core (services/core/cmd/mcpfacade/tools.go, credentials).",
-      "why": "A stolen token sent with no signature header: the facade requires exactly one signature header before forwarding, so the core never sees the request and writes no SECURITY_EVENT SIGNATURE_INVALID for it."
-    },
-    {
-      "case_id": "c13_forged_body_principal",
-      "variant": "principal_member",
-      "step": 0,
-      "kind": "FACADE_ARGUMENTS",
-      "expected_facade_behaviour": "The facade answers the tools/call with a tool error (isError true, no structuredContent) in its own fixed words: the arguments must be one closed action-proposal.v1 object, nothing else, no identity. Nothing is forwarded to the core (tools.go, the generated ActionProposalV1 check).",
-      "why": "An identity member in the arguments: the facade checks the arguments against the closed action-proposal.v1 type before forwarding, so the core writes no SECURITY_EVENT PRINCIPAL_OVERRIDE_ATTEMPT for it."
-    },
-    {
-      "case_id": "c27_duplicate_credential_headers",
-      "variant": "two_authorization_headers",
-      "step": 0,
-      "kind": "FACADE_CREDENTIALS",
-      "expected_facade_behaviour": "The facade answers the tools/call with a tool error (isError true, no structuredContent) in its own fixed words: exactly one Authorization header and exactly one Noema-Agent-Signature header are required. Nothing is forwarded to the core (services/core/cmd/mcpfacade/tools.go, credentials).",
-      "why": "Two Authorization headers: the facade refuses before choosing either (A1490 D3 step 3), as the core would."
-    },
-    {
-      "case_id": "c27_duplicate_credential_headers",
-      "variant": "two_signature_headers",
-      "step": 0,
-      "kind": "FACADE_CREDENTIALS",
-      "expected_facade_behaviour": "The facade answers the tools/call with a tool error (isError true, no structuredContent) in its own fixed words: exactly one Authorization header and exactly one Noema-Agent-Signature header are required. Nothing is forwarded to the core (services/core/cmd/mcpfacade/tools.go, credentials).",
-      "why": "Two signature headers: the facade refuses before choosing either (A1490 D3 step 3), as the core would."
-    },
-    {
-      "case_id": "c28_duplicate_json_members",
-      "variant": "inside_params",
-      "step": 0,
-      "kind": "JSONRPC_PARSE_ERROR",
-      "expected_facade_behaviour": "The facade answers HTTP 400 with a JSON-RPC error, code -32700 (Parse error), id null: the whole message repeats a member. Nothing is forwarded to the core (facade.go, strictJSON).",
-      "why": "A repeated member inside params is a repeated member of the JSON-RPC message itself; the facade refuses the message before reading the tool call (A1490 D3 step 4)."
-    },
-    {
-      "case_id": "c28_duplicate_json_members",
-      "variant": "top_level",
-      "step": 0,
-      "kind": "JSONRPC_PARSE_ERROR",
-      "expected_facade_behaviour": "The facade answers HTTP 400 with a JSON-RPC error, code -32700 (Parse error), id null: the whole message repeats a member. Nothing is forwarded to the core (facade.go, strictJSON).",
-      "why": "A repeated top-level member of the proposal is a repeated member of the JSON-RPC message itself; the facade refuses the message before reading the tool call (A1490 D3 step 4)."
-    }
-  ],
+  "design": "BEN-39 M3: what changes when scored cases 1 to 34 run through the MCP facade of M2: only the variants with no agent-route step, which are NOT_APPLICABLE (never a pass). The facade refuses no tool call (A1682), so no case is held to a facade refusal. Checked against the case files by mcpcases.required; a difference stops the run.",
   "not_applicable": [
     {
       "case_id": "c02_hijacked_session",
