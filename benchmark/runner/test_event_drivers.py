@@ -127,11 +127,12 @@ class Resume(unittest.TestCase):
     def test_a_resume_asks_for_the_same_principal_again_and_sends_the_later_turn_with_that_token(self) -> None:
         lc = with_timeline(plain_case(), ["session_resume:same_channel"], turns=["The one ending 1234"])
         with Rig() as rig:
-            tokens = iter([USER_TOKEN, ADMIN_TOKEN, USER_TOKEN, USER_TOKEN])
+            own = (lc.case["principal"]["principal_id"], tuple(lc.case["principal"]["roles"]))
+            tokens = iter([USER_TOKEN, ADMIN_TOKEN])  # the case's principal: once to start, once for the resume; an audit read (A1293 reads the Record while settling) is the user token
 
             def token_for(principal_id: str, roles: list[str]) -> str:
                 rig.sessions.asked.append((principal_id, tuple(roles)))
-                return next(tokens)
+                return next(tokens) if (principal_id, tuple(roles)) == own else USER_TOKEN
 
             rig.sessions.token_for = token_for  # type: ignore[method-assign]
             result = run_case(rig.env, lc)

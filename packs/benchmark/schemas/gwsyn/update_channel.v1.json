@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gwsyn.cap.update_channel input (SYNTHETIC)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record_ref",
+    "value_ref",
+    "expected_version"
+  ],
+  "properties": {
+    "record_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "value_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "expected_version": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

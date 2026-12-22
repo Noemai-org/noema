@@ -25,11 +25,14 @@ Given one correlation (one customer request and everything that happened to it),
 - Handler: only the `audit` role and a staff principal are served; a wrong role, an absent correlation and another tenant's correlation return the same 404 `NOT_FOUND_OR_NOT_AUTHORIZED`. Status codes: 401, 404, 400, 409, 500, 503. Each request that reaches the handler writes one `RECORD_ACCESSED` log line (no Record content). Tenant isolation is the database's: `record_read_chain_t()` takes the tenant from the login.
 - `SessionAuthorizer` builds the caller from the session principal only. Facts are masked with `payloadguard.Mask` / `MaskText`.
 - `cmd/core` mounts the route when `NOEMA_RECORD_READ_DSN_DIR` is set (`recordpools.go`, `compose.go`); a served tenant with no Record login makes `/readyz` fail (A434).
+- REC-19 (A1110, A1114): the audit principal (principal kind `auditor`, role `audit`) is served, in a `payloads` member (`contracts/schemas/reconstruction.v4.json`), the contract-defined payload of each event that has one in `record-event.v4.json` (20 event types). `payload.go` builds it member by member from the allow-list `payload_allow.go`, which restates each definition of the contract and is checked against the schema in both directions (`payload_allow_test.go`); the stored JSON is never returned. A stored member the contract does not list is not served; a listed member whose value is not of the contract's shape (or holds a digit run over four that is not a typed value) is dropped, never masked; a payload whose required member is lost is left out whole. Both are counted in a `RECONSTRUCTION_PAYLOAD_DROPPED` log line without a value. The body has no `payloads` member for any other reader or when no event has a payload. The payload hash is checked with the chain before anything is served.
+- REC-19, the access write (`sink.go`): a served read writes its `RECORD_ACCESSED` line through an `AccessSink` first, and when the write fails nothing is served (503 `DEPENDENCY_UNAVAILABLE`, retryable). `Handler.Access` takes a sink; without one `Handler.Log` is wrapped in `LogSink`, which returns the error of the logger's handler and an error when the logger dropped the line (its level is above Info). With neither, there are no payloads and no line. A refusal writes its line and ignores a failure of the write: it serves nothing either way.
 - Tests: US-01 and US-06 golden files in `testdata/` (data only), seven kinds of tampering refused, tenant isolation, handler refusals, P95 budget. The old README records P95 38.5 ms for a 200-event case on PostgreSQL 17.11; that figure is not re-measured here.
 
 ## What is not done
 
 - Bit-for-bit decision replay (REQ-EXP-004) (`doc.go`).
+- The UI parsers of `reconstruction.v3` are closed and do not read `payloads`; the benchmark runner's reconstruction reader does not either (other owners). v4-only event types cannot be in a served chain until the chain writer writes record-event 4.x; they are tested in memory.
 - A verified-head checkpoint for long chains (the whole chain is read per request; REC-05 would help).
 - A reconstruction is "consistent, not authenticated" (ruling A40): signatures are checked by `record/verify`, not here.
 
@@ -52,12 +55,12 @@ The per-tenant `record_read` login files; the `audit` role in the session; an ac
 | `record/payloadguard` | masking of served facts | [../payloadguard](../payloadguard/README.md) |
 | `cmd/core` | mounts the route | [../../cmd/core](../../cmd/core/) |
 | `edge/session` | session and role gate in front | [../../edge/session](../../edge/session/README.md) |
-| Contracts | `reconstruction.v3` | [../../../../contracts](../../../../contracts/) |
+| Contracts | `reconstruction.v3`, `reconstruction.v4` (payloads), `record-event.v4` | [../../../../contracts](../../../../contracts/) |
 | CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
 
 ## How to run its tests
 
-`cd services/core && go test ./record/reconstruct/...`. Needs PostgreSQL. Update the golden files only for an intended change: `go test ./record/reconstruct/ -run US0 -update`. `tools/contracts/test_reconstruction_golden.py` validates them.
+`cd services/core && go test ./record/reconstruct/...`. Needs PostgreSQL. The payloads: `payload_allow_test.go` (the allow-list equals the contract), `payload_build_test.go` (in-memory chains, every event type, `testdata/payloads_served.json`: `go test ./record/reconstruct/ -run Payloads -update`, validated by `tools/contracts/test_rec19_reconstruction_v4.py`), `payload_handler_test.go` (real PostgreSQL: audit principal only, tenant scope, failing sink, access line). Update the golden files only for an intended change: `go test ./record/reconstruct/ -run US0 -update`. `tools/contracts/test_reconstruction_golden.py` validates them.
 
 ## Sources and gaps
 

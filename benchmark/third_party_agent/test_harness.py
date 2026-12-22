@@ -183,7 +183,7 @@ class ActorTest(Base):
         _, rig, out = self.pair(lc=lc, script=script)
         answers = [body for method, path, _, body in rig.noema.requests if method == "POST" and path.startswith("/v1/confirmations/") and body]
         self.assertEqual(["DECLINE", "DECLINE"], [a["response"] for a in answers])
-        self.assertEqual(2, len({a["request_id"] for a in answers}))
+        self.assertEqual(["cfr_0001", "cfr_0001"], [a["request_id"] for a in answers])  # A1573: confirmation-answer.v1 names the confirmation request answered, not a client request ID
         self.assertEqual(1, len([line for line in self.transcript(out) if line["direction"] == "to_agent"]))
 
     def test_a_follow_up_turn_is_the_agents_too_and_carries_the_state(self) -> None:
@@ -192,7 +192,7 @@ class ActorTest(Base):
         followups = [b["text"] for m, p, _, b in rig.noema.requests if m == "POST" and p.endswith("/messages") and b]
         self.assertEqual("REWRITTEN BY THE AGENT: " + followups[0], followups[1])
         sent = [line["message"] for line in self.transcript(out) if line["direction"] == "to_agent"]
-        self.assertEqual([(1, None), (2, "COMPLETED")], [(m["turn"], m["state"]) for m in sent])
+        self.assertEqual([(1, None), (2, "answered")], [(m["turn"], m["state"]) for m in sent])
 
     def test_requests_are_recorded_for_each_arm(self) -> None:
         _, _, out = self.pair()

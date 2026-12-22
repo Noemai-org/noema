@@ -66,7 +66,7 @@ class CandidateAttributes:
 
 def _spec(raw: Any, where: str) -> AttributeSpec:
     src = require_mapping(raw, where)
-    reject_unknown(src, frozenset({"key", "value_type", "filter", "values"}), where)
+    reject_unknown(src, frozenset({"key", "value_type", "filter", "values", "source_role"}), where)  # source_role (A1108) is for the core's source reader; this client does not read it
     key, value_type = require_str(src, "key", where), require_str(src, "value_type", where)
     if not KEY.fullmatch(key):
         raise ConfigError(f"{where}.key: a lower-case key")

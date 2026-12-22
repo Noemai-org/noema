@@ -14,7 +14,7 @@ When a person says "send to Tunde", core needs a number for how well a stored co
 
 ## What is done
 
-- `Load(data)` builds a `Matcher` from `packs/fintech/lexicons/recipient_matcher.json` (pack data, kind `recipient_matcher`, required from manifest version 5; `platform/packload` returns the verified bytes). The loader refuses a file of any other shape (`ErrData`).
+- `Load(data)` builds a `Matcher` from `packs/fintech/lexicons/party_matcher.json` (pack data, kind `party_matcher`, required from manifest version 5; `platform/packload` returns the verified bytes). The loader refuses a file of any other shape (`ErrData`).
 - `Match` and `Score(query, name, phonetic)` normalise (NFC, case folding, NFKD, marks dropped, the pack's folding map), split into at most eight tokens, score each pair at its best tier (exact, folded, alias, phonetic, initial) and take the best one-to-one assignment over the number of query tokens, in exact fractions (`math/big`).
 - Parity is the acceptance: `contracts/fixtures/recipient_match_vectors.json` holds 644 synthetic cases; `matcher_test.go` and the Python test `services/model/tests/test_matcher_vectors.py` must both give the same fraction. The old README says the expected values come from the Python reference.
 - A share that does not fit an `int64` is `ErrShare`.

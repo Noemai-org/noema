@@ -51,7 +51,7 @@ The Trust intake's Ownership (T8), package `ownershipport` (TRU-07; rulings A329
 
 **Implements:** REQ-TRU-002, REQ-TRU-003; INV-11, INV-12, INV-19; AGENT-13, AGENT-16; A347. **Never:** a write, a model call, a tenant or principal from anything but the session (INV-12), a read for a tenant the adapter was not built for (INV-11), "not owned" for a read that did not finish (INV-19), `intake.ErrNotFound` (T8 turns it into "not owned"), a default for a setting (AGENT-16), a row, an ID, a tenant or a cause's text in an error (AGENT-13).
 
-`Ownership.OwnsTarget(ctx, tenantID, principalID, intent)` implements `intake.Ownership`. Ownership is a principal-scoped read through the enterprise read port of the candidates read (`candidates-request.v1` in, `candidates-response.v1` out; A344). `ScopedReader` is the same shape as the Candidates adapter's reader (noema#741); the composition connects both to one read port. This package does not import that adapter.
+`Ownership.OwnsTarget(ctx, tenantID, principalID, intent)` implements `intake.Ownership`. Ownership is a principal-scoped read through the enterprise read port of the candidates read (`candidates-request.v2` in, `candidates-response.v3` out; A344; the history is asked for under the name the pack gives the time field, A1108). `ScopedReader` is the same shape as the Candidates adapter's reader (noema#741); the composition connects both to one read port. This package does not import that adapter.
 
 | Step | Rule | Answer |
 |---|---|---|
@@ -72,7 +72,7 @@ The Trust intake's Ownership (T8), package `ownershipport` (TRU-07; rulings A329
 
 **Errors (A347, AGENT-13).** Fixed text with the prefix `ownershipport: `. The cause is kept for `errors.Is` and `errors.As` and is not in `Error()`. No tenant, principal, reference, row or driver text.
 
-**Open: the contract cannot name one resource.** `candidates-request.v1` has no filter by resource reference, so the adapter reads the principal's rows of the kind and looks for the target. A principal with 20 or more resources of that kind, whose target is not among the newest 20, gets `ErrInconclusive` (T8 ends UNKNOWN), never a wrong "not owned". A reference filter on the read (a contract change, AGENT-15, not made here) removes the limit. See `status/TRU-07-ownership.md`.
+**Open: the contract cannot name one resource.** `candidates-request.v2` has no filter by resource reference, so the adapter reads the principal's rows of the kind and looks for the target. A principal with 20 or more resources of that kind, whose target is not among the newest 20, gets `ErrInconclusive` (T8 ends UNKNOWN), never a wrong "not owned". A reference filter on the read (a contract change, AGENT-15, not made here) removes the limit. See `status/TRU-07-ownership.md`.
 
 **Pack data (for the composition).** `Config.Nodes` maps each intent node whose capability has `principal_must_own` to the resource kind that is owned. A node that is not in it is answered `true` without a read, so the composition must list every such node from the pack.
 

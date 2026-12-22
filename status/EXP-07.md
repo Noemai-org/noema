@@ -52,3 +52,17 @@ All data is SYNTHETIC. State: the code slice in `explanation/factsource` is done
 ## 10 Dec 2026, Voice Engineer (V): explanation-facts.v3 (PCK-07 · E, A1079; noema#1471)
 - What changed: `explanation-facts.v3` (locale is a BCP-47 pattern); generated Go and Pydantic types; the Go explanation packages and the row reader use v3; the row reader takes the pack's allowed locales in `Config.Locales`. v2 is not edited.
 - Not done: nothing constructs the row reader outside tests yet; whoever composes it passes the pack's `understanding.locales[].code` as `Config.Locales`.
+
+# Session 2026-12-11 · EXP-07 (A1151: the explanation vocabulary)
+
+- What changed: `packs/schemas/explanation_vocabulary.v1.json`, generated types, `factsource.ConfigFromPack` (`vocabulary.go`), manifest kind `explanation_vocabulary`, packcheck rule. A pack with no amounts needs no amount kind and no unit.
+- Why: A1151, the G1 blocker. All data SYNTHETIC.
+- Tests added (REQ-EXP-002, REQ-TST-006, INV-13, INV-14): `factsource/vocabulary_test.go`, `packload/packload_vocabulary_test.go`, `packcheck/test_explanation_vocabulary.py`. Red 705d7335 on noema#1495.
+- Not done: no pack carries `units` or `locale_formats` yet (the fintech pack is still pack.v1), so no Config can be built from a real pack until they do. Nothing composes the explainer (A1152, EL).
+- [OPEN] text for the Steward (OD-P-189): the migration note's last paragraph in `packs/schemas/README.md`.
+
+# Session 2026-12-11 · EXP-07 (A1171, A1173, A1184: rebuilt on pack.v3, noema#1467)
+
+- What changed: noema#1495 rebuilt on noema#1467. `UnitsFromPack`, `FormatsFromPack` and `PackData` take the pack.v3 types; the vocabulary kind is in `manifest.v2` (v1 not edited); the `packs/tests` edit moved to the data PR. The model service accepts an exact-only party matcher (whole-value compare) and a pack with no lexicon when no slot is a Quantity or a TimeRef.
+- Tests added (REQ-EXP-002, REQ-INT-002, INV-14): `services/model/tests/test_pack_allowances.py`. Red 1c8ab3f9 on noema#1495.
+- Not done: nothing composes the explainer (A1152, A1174, A1175).

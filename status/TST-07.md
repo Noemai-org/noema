@@ -24,3 +24,39 @@
 ## Pre-work for the next agent
 - Exact next step: when an `acct` pack lands, add its conformance file under `packs/conformance/`; the loop picks it up. A tenant run of the three packs belongs to DEM-03.
 - Do not touch: the frozen roots, `PROTECTED_PREFIXES` or `CONNECTOR_BASE` without a Founder's approval.
+
+# Session 2026-12-10 WAT · TST-07 fin and acct in one tenant (A1053, A1095)
+
+## Session summary
+- What changed: `core-frozen-diff` validates `packs/acct_v1.json`, binds `fin` and `acct` to one tenant through the core's own `trust/packset.Resolve` (`tools/ci/tst07/`, run from a throwaway module), and compares the core binary of the pull request's base with this change's. Stacked on noema#1187; merges noema#1170's branch for the `acct` pack.
+- Why: A1095 asks for TST-07 with `fin` and `acct` in one tenant.
+- Does not show: a running core that serves both packs. `acct` has no manifest and the composition that loads a tenant's pack set is not built (`trust/packset` says so). No service, database or live stack. `tel` is not run.
+- Tests added (REQ-TST-011, INV-14, INV-16): three in `tools/ci/test_core_frozen_diff.py`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when the pack-set composition exists, run the same two packs in a live stack; add `acct`'s manifest.
+
+# Session 2026-12-11 · TST-07 (A1148, A1169)
+
+## Session summary
+- What changed (PR links): #1497. `packs/schemas/**` counts as a contract; an `_e2e` directory under adapters is a harness only if it holds `_test.go` files alone and nothing outside tests imports it; exemptions by PR number in `tools/ci/core_frozen_exemptions.json`, read from the base.
+- Why: A1148 and A1169.
+- Risks: an exemption reaches a PR only once the list is on that PR's base branch.
+- Tests added: `tools/ci/test_core_frozen_diff.py`.
+
+## Pre-work for the next agent
+- Open questions (Architect): `adapters/outcome_e2e/` holds `doc.go` and `README.md`, so it does not qualify as a harness. #1185 has no exemption and changes a connector with the core.
+
+# Session 2026-12-11 12:25 WAT · TST-07 (A1177)
+
+## Session summary
+- What changed (PR links): #1500. `packs/tests/` is not pack data; the scope diff is taken from the merge-base with the live base branch; #1185 is in the exemption list.
+- Why: A1177. PRs failed for other people's merged work (#1185, #1489).
+- Risks: the check is looser for pack tests and for #1185 only, each by ruling.
+- Tests added: `PackTestsAreContractTests`, `TheLiveBase` (REQ-TST-011, INV-14).
+
+## Pre-work for the next agent
+- Exact next step: after #1500 merges, open PRs need a re-run to pick it up.
+- Open questions (owner): none.
+

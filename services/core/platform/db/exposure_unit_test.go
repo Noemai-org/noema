@@ -32,7 +32,7 @@ func TestTheMeterIsKeyedByTenantAndUnit(t *testing.T) {
 	for _, u := range []struct {
 		unit  string
 		limit int64
-	}{{unitItems, 100}, {unitHours, 40}, {"NGN", 1000}} {
+	}{{unitItems, 100}, {unitHours, 40}, {"XTA", 1000}} {
 		if err := w.envelope("ten_a", u.unit, u.limit); err != nil {
 			t.Fatalf("envelope in %s: %v", u.unit, err)
 		}
@@ -48,8 +48,8 @@ func TestTheMeterIsKeyedByTenantAndUnit(t *testing.T) {
 	if used, limit, err := w.reserveAs("ten_a", unitHours, 40, "dec_4"); err != nil || used != 40 || limit != 40 {
 		t.Fatalf("hours with a full items meter: used %d limit %d, %v", used, limit, err)
 	}
-	if used, _, err := w.read("ten_a", "NGN"); err != nil || used != 0 {
-		t.Fatalf("NGN read beside two full pack units: used %d, %v", used, err)
+	if used, _, err := w.read("ten_a", "XTA"); err != nil || used != 0 {
+		t.Fatalf("XTA read beside two full pack units: used %d, %v", used, err)
 	}
 	_, _, err = w.reserveAs("ten_a", unitItems, 100, "dec_4")
 	wantSQLState(t, err, "23505") // a decision reserved in one unit is not replayed in another
@@ -64,7 +64,7 @@ func TestTheMeterIsKeyedByTenantAndUnit(t *testing.T) {
 // integer within 2^53-1.
 func TestAUnitHasTheShapeOfACurrencyCodeOrAPackUnit(t *testing.T) {
 	w := newCfWorld(t)
-	for _, bad := range []string{"items", "ITEMS", "ng", "ngn", "tst.unit.", "tst.unit.Items", "Tst.unit.items", "tst.units.items", "tst.unit.items ", " NGN", ""} {
+	for _, bad := range []string{"items", "ITEMS", "ng", "ngn", "tst.unit.", "tst.unit.Items", "Tst.unit.items", "tst.units.items", "tst.unit.items ", " XTA", ""} {
 		wantState(t, w.envelope("ten_a", bad, 10), "23")
 		_, _, err := w.reserveAs("ten_a", bad, 1, "dec_x")
 		wantSQLState(t, err, "23514")
@@ -80,13 +80,13 @@ func TestAUnitHasTheShapeOfACurrencyCodeOrAPackUnit(t *testing.T) {
 // A1069: the `unit` column is NOT NULL on both tables; `currency` stays, readable and legacy: it equals the unit for a currency unit and is NULL for a pack unit (never a second source of truth).
 func TestTheUnitColumnIsTheKeyAndTheCurrencyColumnIsLegacy(t *testing.T) {
 	w := newCfWorld(t)
-	if err := w.envelope("ten_a", "NGN", 100); err != nil {
+	if err := w.envelope("ten_a", "XTA", 100); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.envelope("ten_a", unitItems, 100); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct{ unit, decision string }{{"NGN", "dec_1"}, {unitItems, "dec_2"}} {
+	for _, c := range []struct{ unit, decision string }{{"XTA", "dec_1"}, {unitItems, "dec_2"}} {
 		if _, _, err := w.reserveAs("ten_a", c.unit, 5, c.decision); err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +109,7 @@ func TestTheUnitColumnIsTheKeyAndTheCurrencyColumnIsLegacy(t *testing.T) {
 		}
 	}
 	// the legacy column can never disagree with the unit
-	_, err := w.admin.Exec(ctx(t), `INSERT INTO exposure_entry (tenant_id, decision_id, unit, currency, magnitude) VALUES ('ten_a', 'dec_z', 'NGN', 'USD', 1)`)
+	_, err := w.admin.Exec(ctx(t), `INSERT INTO exposure_entry (tenant_id, decision_id, unit, currency, magnitude) VALUES ('ten_a', 'dec_z', 'XTA', 'USD', 1)`)
 	wantSQLState(t, err, "23514")
 	_, err = w.admin.Exec(ctx(t), `INSERT INTO exposure_entry (tenant_id, decision_id, unit, magnitude) VALUES ('ten_a', 'dec_z', NULL, 1)`)
 	wantSQLState(t, err, "23502")
@@ -150,10 +150,10 @@ func TestTheUnitMigrationKeepsEveryExistingRow(t *testing.T) {
 	}
 	for _, q := range []string{
 		`INSERT INTO tenant (tenant_id, name) VALUES ('ten_a', 'A'), ('ten_b', 'B')`,
-		`SELECT provision_exposure_envelope('ten_a', 'NGN', 1000)`,
+		`SELECT provision_exposure_envelope('ten_a', 'XTA', 1000)`,
 		`SELECT provision_exposure_envelope('ten_a', 'USD', 500)`,
-		`SELECT provision_exposure_envelope('ten_b', 'NGN', 70)`,
-		`INSERT INTO exposure_entry (tenant_id, decision_id, currency, amount_minor) VALUES ('ten_a', 'dec_1', 'NGN', 300), ('ten_a', 'dec_2', 'USD', 20), ('ten_b', 'dec_1', 'NGN', 7)`,
+		`SELECT provision_exposure_envelope('ten_b', 'XTA', 70)`,
+		`INSERT INTO exposure_entry (tenant_id, decision_id, currency, amount_minor) VALUES ('ten_a', 'dec_1', 'XTA', 300), ('ten_a', 'dec_2', 'USD', 20), ('ten_b', 'dec_1', 'XTA', 7)`,
 		`INSERT INTO exposure_release (tenant_id, decision_id, reason) VALUES ('ten_a', 'dec_2', 'WATCH_CLOSED')`,
 		`INSERT INTO exposure_late_success (tenant_id, decision_id) VALUES ('ten_a', 'dec_1')`,
 	} {
@@ -182,7 +182,7 @@ func TestTheUnitMigrationKeepsEveryExistingRow(t *testing.T) {
 		envs = append(envs, e)
 	}
 	rows.Close()
-	want := []env{{"ten_a", "NGN", 1000}, {"ten_a", "USD", 500}, {"ten_b", "NGN", 70}}
+	want := []env{{"ten_a", "USD", 500}, {"ten_a", "XTA", 1000}, {"ten_b", "XTA", 70}} // ORDER BY tenant_id, unit: USD sorts before XTA
 	if len(envs) != len(want) {
 		t.Fatalf("envelopes %v, want %v", envs, want)
 	}
@@ -193,7 +193,7 @@ func TestTheUnitMigrationKeepsEveryExistingRow(t *testing.T) {
 	}
 	var n int
 	if err := pool.QueryRow(ctx(t), `SELECT count(*) FROM exposure_entry WHERE (tenant_id, decision_id, unit, currency, magnitude) IN
-		(('ten_a', 'dec_1', 'NGN', 'NGN', 300), ('ten_a', 'dec_2', 'USD', 'USD', 20), ('ten_b', 'dec_1', 'NGN', 'NGN', 7))`).Scan(&n); err != nil || n != 3 {
+		(('ten_a', 'dec_1', 'XTA', 'XTA', 300), ('ten_a', 'dec_2', 'USD', 'USD', 20), ('ten_b', 'dec_1', 'XTA', 'XTA', 7))`).Scan(&n); err != nil || n != 3 {
 		t.Fatalf("%d of 3 entries kept with their unit, legacy currency and magnitude: %v", n, err)
 	}
 	if err := pool.QueryRow(ctx(t), `SELECT (SELECT count(*) FROM exposure_release) + (SELECT count(*) FROM exposure_late_success)`).Scan(&n); err != nil || n != 2 {

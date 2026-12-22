@@ -162,7 +162,7 @@ func TestAFoundEffectOfTheExpectedCommandIsAchievedAndRecordedAsFound(t *testing
 		t.Fatalf("result %+v err %v, want ACHIEVED/PREDICATE_TRUE with a FOUND finding", res, err)
 	}
 	w := r.oneWrite(t, "a found effect")
-	want := effectfinding.Finding{Answer: effectverify.Found, Capability: capability, TargetRef: targetRef, AsOf: readAt, InFlightHorizonSeconds: 120}
+	want := effectfinding.Finding{Answer: effectverify.Found, Capability: capability, TargetRef: targetRef, AsOf: readAt, InFlightHorizonSeconds: 120, PredicateResult: string(verifier.Achieved)}
 	if w.TenantID != tenant || w.CorrelationID != corr || w.ReadID != readID || w.Finding != want {
 		t.Errorf("write %+v, want tenant %s, correlation %s, read %s and the finding %+v", w, tenant, corr, readID, want)
 	}
@@ -429,11 +429,11 @@ func TestADuplicateDeliveryOfTheSameReadWritesNothingTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := r.oneWrite(t, "the first delivery")
-	r.st.known = map[string]effectfinding.Recorded{tenant + "|" + corr + "|" + readID: {EventID: "recev_synth1", Answer: first.Finding.Answer}}
+	r.st.known = map[string]effectfinding.Recorded{tenant + "|" + corr + "|" + readID: {EventID: "recev_synth1", Answer: first.Finding.Answer, PredicateResult: first.Finding.PredicateResult}}
 	asked := len(r.rd.asked)
 	res, err := r.run(t, request())
-	if err != nil || !res.Replayed || res.EventID != "recev_synth1" || res.Answer != effectverify.AbsentAuthoritative {
-		t.Fatalf("second delivery: %+v %v, want the stored finding, replayed", res, err)
+	if err != nil || !res.Replayed || res.EventID != "recev_synth1" || res.Answer != effectverify.AbsentAuthoritative || res.Verdict != verifier.NotAchieved || !res.AbsenceProven {
+		t.Fatalf("second delivery: %+v %v, want the stored finding and its stored verdict NOT_ACHIEVED, replayed", res, err)
 	}
 	if len(r.rd.asked) != asked || len(r.st.writes) != 1 {
 		t.Errorf("second delivery asked the connector %d more times and wrote %d: it does neither", len(r.rd.asked)-asked, len(r.st.writes)-1)
@@ -443,9 +443,9 @@ func TestADuplicateDeliveryOfTheSameReadWritesNothingTwice(t *testing.T) {
 // A redelivery that loses the race (the other delivery stored its finding between the lookup and the insert) gets that finding and appends nothing.
 func TestADeliveryThatLosesTheRaceReturnsTheFindingTheOtherStored(t *testing.T) {
 	r := newRig(t, absent(horizonAt.Add(time.Second)), nil)
-	r.st.raceFound = &effectfinding.Recorded{EventID: "recev_other", Answer: effectverify.AbsentAuthoritative}
+	r.st.raceFound = &effectfinding.Recorded{EventID: "recev_other", Answer: effectverify.AbsentAuthoritative, PredicateResult: string(verifier.NotAchieved)}
 	res, err := r.run(t, request())
-	if err != nil || !res.Replayed || res.EventID != "recev_other" || res.Answer != effectverify.AbsentAuthoritative {
+	if err != nil || !res.Replayed || res.EventID != "recev_other" || res.Answer != effectverify.AbsentAuthoritative || res.Verdict != verifier.NotAchieved {
 		t.Fatalf("result %+v err %v, want the other delivery's finding, replayed", res, err)
 	}
 	r.nothingWritten(t, "a lost race")
@@ -603,4 +603,45 @@ func TestThePackageImportsNoPowerNoAdapterAndNoDatabase(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A1192, A1156: every decision that is written stores its verdict as the finding's predicate result, and a replay of the read returns that verdict from the Record: it never answers "no verdict".
+func TestEveryWrittenFindingStoresItsVerdictAndAReplayReturnsIt(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer  effectfinding.Answer
+		verdict verifier.Verdict
+		proven  bool
+	}{
+		"found, the expected command": {found(command), verifier.Achieved, false},
+		"found, another command":      {found("ex.cmd.other"), verifier.NotAchieved, false},
+		"absent, authoritative":       {absent(horizonAt.Add(time.Second)), verifier.NotAchieved, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, c.answer, nil)
+			first, err := r.run(t, request())
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := r.oneWrite(t, name)
+			if w.Finding.PredicateResult != string(c.verdict) {
+				t.Fatalf("stored predicate result %q, want %q", w.Finding.PredicateResult, c.verdict)
+			}
+			r.st.known = map[string]effectfinding.Recorded{tenant + "|" + corr + "|" + readID: {EventID: first.EventID, Answer: w.Finding.Answer, PredicateResult: w.Finding.PredicateResult}}
+			again, err := r.run(t, request())
+			if err != nil || !again.Replayed || again.Verdict != first.Verdict || again.Verdict != c.verdict || again.AbsenceProven != c.proven || again.Answer != first.Answer || again.EventID != first.EventID {
+				t.Fatalf("replay %+v %v, want the first delivery's verdict %s, answer and event, replayed", again, err, c.verdict)
+			}
+		})
+	}
+}
+
+// A finding stored before 4.5 holds no predicate result. A replay of it is an error and never a verdict that nothing on the Record supports (INV-04).
+func TestAReplayOfAFindingWithNoStoredVerdictIsAnErrorAndNeverAVerdict(t *testing.T) {
+	r := newRig(t, absent(horizonAt.Add(time.Second)), nil)
+	r.st.known = map[string]effectfinding.Recorded{tenant + "|" + corr + "|" + readID: {EventID: "recev_old", Answer: effectverify.AbsentAuthoritative}}
+	res, err := r.run(t, request())
+	if !errors.Is(err, effectfinding.ErrNoStoredVerdict) || res.Verdict != "" {
+		t.Fatalf("result %+v err %v, want ErrNoStoredVerdict and no verdict", res, err)
+	}
+	r.nothingWritten(t, "a replay with no stored verdict")
 }

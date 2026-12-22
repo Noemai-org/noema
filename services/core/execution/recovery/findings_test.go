@@ -27,8 +27,8 @@ func (s *rowsStub) Rows(_ context.Context, tenantID string) ([]chain.Row, error)
 }
 
 const (
-	capCase   = "fin.cap.create_escalation_case"
-	targetTx  = "fin.transaction:txn_synth1"
+	capCase   = "x.cap.create_escalation_case"
+	targetTx  = "x.transaction:txn_synth1"
 	corrFind  = "corr_synth01"
 	dispatchT = "2026-12-09T10:00:00Z"
 )
@@ -70,8 +70,8 @@ func TestAnAnswerOfAnotherCorrelationOrAnotherWriteOrAPlainReadIsNoFinding(t *te
 	plain := `{"receipt_id":"rcp_1","query":"q","status":200}`
 	cases := map[string][]chain.Row{
 		"another correlation": {dispatchAt(1, corrFind, capCase, targetTx, dispatchT), findingRow(2, "corr_other", "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00Z", 30)},
-		"another capability":  {dispatchAt(1, corrFind, capCase, targetTx, dispatchT), findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", "fin.cap.route_to_internal_owner", targetTx, "2026-12-09T10:05:00Z", 30)},
-		"another target":      {dispatchAt(1, corrFind, capCase, targetTx, dispatchT), findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, "fin.transaction:txn_other", "2026-12-09T10:05:00Z", 30)},
+		"another capability":  {dispatchAt(1, corrFind, capCase, targetTx, dispatchT), findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", "x.cap.route_to_internal_owner", targetTx, "2026-12-09T10:05:00Z", 30)},
+		"another target":      {dispatchAt(1, corrFind, capCase, targetTx, dispatchT), findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, "x.transaction:txn_other", "2026-12-09T10:05:00Z", 30)},
 		"a plain read":        {dispatchAt(1, corrFind, capCase, targetTx, dispatchT), {Seq: 2, EventType: "VERIFICATION_READ", CorrelationID: corrFind, Payload: &plain}},
 		"no dispatch":         {findingRow(1, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00Z", 30)},
 		"no finding":          {dispatchAt(1, corrFind, capCase, targetTx, dispatchT)},
@@ -93,7 +93,7 @@ func TestAFindingThatIsOffTheContractAndAFailedReadAreErrors(t *testing.T) {
 		"a negative horizon":         findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00Z", -1),
 		"a fractional horizon":       findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00Z", "1.5"),
 		"an instant with no zone":    findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00", 30),
-		"an unknown member":          {Seq: 2, EventID: "recev_2", EventType: "VERIFICATION_READ", CorrelationID: corrFind, Payload: ptr(`{"finding_answer":"FOUND","capability":"fin.cap.x_y","target_ref":"fin.transaction:t","as_of":"2026-12-09T10:05:00Z","in_flight_horizon_seconds":1,"ack":"A"}`)},
+		"an unknown member":          {Seq: 2, EventID: "recev_2", EventType: "VERIFICATION_READ", CorrelationID: corrFind, Payload: ptr(`{"finding_answer":"FOUND","capability":"x.cap.x_y","target_ref":"x.transaction:t","as_of":"2026-12-09T10:05:00Z","in_flight_horizon_seconds":1,"ack":"A"}`)},
 		"a payload that is not JSON": {Seq: 2, EventID: "recev_2", EventType: "VERIFICATION_READ", CorrelationID: corrFind, Payload: ptr(`{"finding_answer":`)},
 	} {
 		if got, err := (recovery.RecordFindings{Rows: &rowsStub{rows: append(append([]chain.Row{}, good...), bad)}}).Latest(context.Background(), findReq()); err == nil {

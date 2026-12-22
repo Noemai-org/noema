@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -14,8 +15,8 @@ import (
 
 const errPrefix = "effectfinding: "
 
-// SchemaVersion is the record-event.v4 minor of a VERIFICATION_READ event that records one find_effect answer (A1047, A888, A945).
-const SchemaVersion = "4.2"
+// SchemaVersion is the record-event.v4 minor of a VERIFICATION_READ event that records one find_effect answer (A1047, A888, A945). Minor 4.5 adds the finding's predicate result (A1192).
+const SchemaVersion = "4.5"
 
 // EventType is the Record event type of a finding.
 const EventType = "VERIFICATION_READ"
@@ -70,6 +71,9 @@ type Request struct {
 	// SlotKey and SlotEpoch name the write's effect slot (A890: every governed write has one).
 	SlotKey   string
 	SlotEpoch int64
+	// SlotWasUnknown says that the caller read the write's slot as UNKNOWN (A1167). Only then does an EFFECT_CONFIRMED finding ask for the settle of the slot to APPLIED (A985, migration 0059), in the
+	// same transaction; a claim the database refuses (the slot is not UNKNOWN) rolls the whole finding back. An EFFECT_ABSENT_CONFIRMED finding never settles, whatever this says.
+	SlotWasUnknown bool
 	// DispatchedAt is the instant of the dispatch the finding is about.
 	DispatchedAt time.Time
 	// SettleWindowSeconds is the pack's settle window and InFlightHorizonSeconds the connector's absence_conditions.in_flight_horizon_seconds (its qualification record). nil is missing, and missing is a fault.
@@ -78,6 +82,9 @@ type Request struct {
 	// WatchDeadline is the end of the watch a NOT_YET_KNOWN answer waits in (INV-28). MaxAge is the pack's freshness limit; zero declares none.
 	WatchDeadline time.Time
 	MaxAge        time.Duration
+	// RemedyWatch asks that the post-remedy watch of this write be opened if, and only if, this read makes the write's verdict ACHIEVED with a FOUND finding of its own effect (A1147: the remedy reaches
+	// ACHIEVED late). The writer hands it to its Store with that finding and with no other, and opens nothing itself. Its slot must be this request's. nil asks for none.
+	RemedyWatch *verifier.RemedyWatch
 }
 
 // Result is what a read decided. Answer is the finding written on the Record, empty when the read gave no usable answer and nothing was written. A replayed read returns the finding the first delivery wrote
@@ -107,6 +114,8 @@ type Finding struct {
 	TargetRef              string
 	AsOf                   time.Time
 	InFlightHorizonSeconds int64
+	// PredicateResult is the verdict the read decided (the Verdict enum Outcome writes), stored with the finding so that a replay of the same read returns it from the Record (A1192, A1193(d)).
+	PredicateResult string
 }
 
 // SlotFinding is the finding of the write's effect slot, written with the event in one transaction. AsOf is the finding's instant.
@@ -124,16 +133,27 @@ type Write struct {
 	ReadID        string
 	Finding       Finding
 	Slot          *SlotFinding
+	// Watch is set only for a FOUND finding whose verdict is ACHIEVED and whose request asked for it: the Store opens the watch in the same transaction as the finding and rolls the finding back with
+	// it if the watch cannot open (A1147, EC-E16).
+	Watch *verifier.RemedyWatch
+	// Settle asks the Store to call effect_slot_settle in the transaction that stores the finding (A1167): set only for an EFFECT_CONFIRMED slot finding of a slot the caller read as UNKNOWN.
+	Settle bool
 }
 
 // Recorded is a finding as the Record holds it.
 type Recorded struct {
 	EventID string
 	Answer  effectverify.Kind
+	// PredicateResult is the verdict the finding stored, or "" for a finding written before minor 4.5, which holds none (A1192).
+	PredicateResult string
 }
 
 // ErrRequest is returned, with nothing read and nothing written, for a request that is not well formed or a context with no deadline.
 var ErrRequest = errors.New(errPrefix + "the request is not well formed")
+
+// ErrNoStoredVerdict is returned for a replay of a read whose finding holds no predicate result (a finding written before record-event.v4 minor 4.5): no verdict is returned, since nothing on the Record
+// supports one (INV-04, A1192).
+var ErrNoStoredVerdict = errors.New(errPrefix + "the stored finding holds no verdict")
 
 // ErrAlreadyRecorded is returned by Store.Record when another delivery of the same read stored its finding between the lookup and the insert.
 var ErrAlreadyRecorded = errors.New(errPrefix + "the read already has its finding")
@@ -192,6 +212,14 @@ func (f Finding) Payload() (contracts.RecordEventV4EffectFindingPayload, error) 
 	case f.InFlightHorizonSeconds < 0:
 		return contracts.RecordEventV4EffectFindingPayload{}, fmt.Errorf("%sthe in-flight horizon is negative", errPrefix)
 	}
-	return contracts.RecordEventV4EffectFindingPayload{FindingAnswer: answer, Capability: contracts.CommonV1PackId(f.Capability), TargetRef: contracts.CommonV1ResourceRef(f.TargetRef),
-		AsOf: contracts.CommonV1Timestamp(asOf), InFlightHorizonSeconds: f.InFlightHorizonSeconds}, nil
+	p := contracts.RecordEventV4EffectFindingPayload{FindingAnswer: answer, Capability: contracts.CommonV1PackId(f.Capability), TargetRef: contracts.CommonV1ResourceRef(f.TargetRef),
+		AsOf: contracts.CommonV1Timestamp(asOf), InFlightHorizonSeconds: f.InFlightHorizonSeconds}
+	if f.PredicateResult != "" {
+		v := contracts.EnumsV3Verdict(f.PredicateResult)
+		if err := v.UnmarshalJSON([]byte(strconv.Quote(f.PredicateResult))); err != nil {
+			return contracts.RecordEventV4EffectFindingPayload{}, fmt.Errorf("%sthe predicate result %q is not a verdict: %w", errPrefix, f.PredicateResult, err)
+		}
+		p.PredicateResult = &v
+	}
+	return p, nil
 }

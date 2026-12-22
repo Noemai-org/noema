@@ -74,6 +74,30 @@ None sent or accepted for this task.
 ## Pre-work for the next agent
 - Exact next step: SR reads it (Tier 1).
 
+# Session 2026-12-11 12:35 WAT · PLT-02 (A1179)
+
+## Session summary
+- What changed (PR links): #1502. The head commit is part of every pull-request workflow's concurrency group.
+- Why: A1179. A green push cancelled the red commit's run, so the failing test was never observed (it happened on #1498).
+- Risks: superseded commits now run to the end, so the runner queue is longer. Runs of the same commit still cancel each other.
+- Tests added: `test_a_new_commit_never_cancels_the_run_of_the_commit_before_it` (AGENT-11).
+
+## Pre-work for the next agent
+- Exact next step: if the queue grows too long, say so to the Architect; do not remove the commit from the group.
+
+
+# Session 2026-12-19 · PLT-02 (A1506c, IL)
+
+## Session summary
+- What changed: `.github/workflows/safeguards.yml` now runs `test_check_pr_trace`, `test_g1_record_access` and `test_reduce_compile_recordings_workflow`, which nothing ran. A new guard, `tools/ci/test_safeguards_wires_every_ci_test.py`, fails when any `tools/ci/test_*.py` is not named in `safeguards.yml`.
+- Red: `36f9d7d0c` (the guard alone; local run fails listing four missing names, the guard itself included). Red not observed in CI: queue (A770).
+- Finding: the ruling says five unreferenced tests. On `origin/main` I find three (plus the guard). `origin/integ/gw1` adds three more, `test_compose_entrypoints_exist`, `test_seed_envelope_columns` and `test_stack_check_services`, none wired. That is six together, not five. When #1516 merges, this guard goes red until its three are wired, which is the guard doing its job; EL needs to add three lines to `safeguards.yml` on integ/gw1 (I never push to it, A771).
+- Risks: Tier 1 (`.github/`). The three newly wired tests pass locally.
+
+## Pre-work for the next agent
+- Exact next step: SR reads; after #1516 merges, wire its three tests.
+- Do not touch: integ/gw1.
+
 # Session 2026-12-11 · PLT-02 (A1144)
 
 ## Session summary

@@ -44,7 +44,7 @@ func ringDir(t *testing.T, keys map[string]string) string {
 func record() contracts.ConnectorQualificationRecordV1 {
 	lag := int64(120)
 	return contracts.ConnectorQualificationRecordV1{
-		SchemaVersion: "1.0", ConnectorId: "ledger-a", Command: "x.cmd", Tier: contracts.ConnectorQualificationRecordV1TierA,
+		SchemaVersion: "1.0", ConnectorId: "conn-a", Command: "x.cmd", Tier: contracts.ConnectorQualificationRecordV1TierA,
 		QualifiedAt: "2026-12-05T08:00:00Z", ValidUntil: "2026-12-05T10:00:00Z",
 		AbsenceConditions: contracts.ConnectorQualificationRecordV1AbsenceConditions{InFlightHorizonSeconds: 30, RetryHorizonSeconds: 3600, DedupWindowSeconds: 86400, ReadYourWrites: false, LagBoundSeconds: &lag},
 		MissingGuarantees: []contracts.ConnectorQualificationRecordV1MissingGuaranteesItem{},
@@ -76,7 +76,7 @@ func TestTheSignatureIsHMACSHA256OverTheLabelAZeroByteAndTheCanonicalRecord(t *t
 	}
 	// the independent recomputation (A1040): label, 0x00, JCS of the record WITHOUT its sig member; the stored bytes carry sig, the signature does not cover it
 	body, err := crypto.CanonicalJSON(map[string]any{
-		"schema_version": "1.0", "connector_id": "ledger-a", "command": "x.cmd", "tier": "A", "qualified_at": "2026-12-05T08:00:00Z", "valid_until": "2026-12-05T10:00:00Z",
+		"schema_version": "1.0", "connector_id": "conn-a", "command": "x.cmd", "tier": "A", "qualified_at": "2026-12-05T08:00:00Z", "valid_until": "2026-12-05T10:00:00Z",
 		"absence_conditions": map[string]any{"in_flight_horizon_seconds": 30, "retry_horizon_seconds": 3600, "dedup_window_seconds": 86400, "read_your_writes": false, "lag_bound_seconds": 120},
 		"missing_guarantees": []any{}, "kit_run_sha256": "sha256:" + strings.Repeat("c", 64),
 	})
@@ -116,7 +116,7 @@ func TestASignedRecordVerifiesAndAnyChangeOrAnotherLabelDoesNot(t *testing.T) { 
 		"tier raised C to A": func(x *contracts.ConnectorQualificationRecordV1) {
 			x.Tier = contracts.ConnectorQualificationRecordV1TierC
 		},
-		"another connector": func(x *contracts.ConnectorQualificationRecordV1) { x.ConnectorId = "ledger-b" },
+		"another connector": func(x *contracts.ConnectorQualificationRecordV1) { x.ConnectorId = "conn-b" },
 		"another command":   func(x *contracts.ConnectorQualificationRecordV1) { x.Command = "y.cmd" },
 		"a later valid_until": func(x *contracts.ConnectorQualificationRecordV1) {
 			x.ValidUntil = "2027-12-05T10:00:00Z"

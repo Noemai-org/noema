@@ -157,7 +157,7 @@ func (s *trustStandIn) issueCreateAt(ctx context.Context, version string) (strin
 	}
 	s.mu.Lock()
 	s.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: true, AdapterExists: true, Params: params,
-		KeyFields: controller.KeyFields{TransactionID: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
+		KeyFields: controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
 		TimeoutMS: dispatchMS}
 	s.mu.Unlock()
 	return g.GrantID, nil
@@ -269,7 +269,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	def := pack.Definitions[caseOpened]
 	st := &store.Store{Pool: pool["outcome_rw"], Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen, Signers: signers}, RollbackTimeout: 5 * time.Second}
 	pubs := publicKeys{receiptKeyID: {Key: ring.PublicKeys()[receiptKeyID], Status: receiptsig.Active}}
-	v, err := verifier.New(verifier.Config{Clock: clk, Waiter: waiter{clk}, IDs: gen, Targets: reader{cases}, TargetEntity: "case", Store: st, Signer: outcomeSigner{outKeys}, Authenticity: receiptsig.Checker{Keys: pubs}, Scope: pack.Scope,
+	v, err := verifier.New(verifier.Config{Clock: clk, Waiter: waiter{clk}, IDs: gen, Targets: map[string]verifier.TargetReader{"case": reader{cases}}, Store: st, Signer: outcomeSigner{outKeys}, Authenticity: receiptsig.Checker{Keys: pubs}, Scope: pack.Scope,
 		Budget: verifier.ReadBudget{Backoffs: []time.Duration{time.Second, 3 * time.Second, 9 * time.Second}, MaxPages: 3}})
 	if err != nil {
 		t.Fatal(err)
@@ -282,3 +282,8 @@ func newStack(t *testing.T, mc mockCase) *stack {
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
 func jsonMarshal(v any) ([]byte, error)   { return json.Marshal(v) }
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (c *tickClock) After(time.Duration) <-chan time.Time {
+	panic("synthetic clock: After is not used here")
+}

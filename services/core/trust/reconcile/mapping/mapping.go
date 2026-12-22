@@ -1,7 +1,7 @@
 // Package mapping turns a source's stored payload into rows of the reconciliation rule set's vocabulary, by a versioned mapping that is pack data (ENV-04; ruling A208, relayed;
 // REQ-RES-001, REQ-CTX-001; INV-19, INV-21, AGENT-16).
 //
-// The rule set speaks of entities such as `debit` and `switch` with enum fields; the Evidence Layer stores the ports' own words. This package is the one place the two meet. It has
+// The rule set speaks of entities such as `item` and `option` with enum fields; the Evidence Layer stores the ports' own words. This package is the one place the two meet. It has
 // two closed forms and no expression language: a lookup (`path` and `map`: a payload string to an enum value) and one quantifier (`any_of`, `where`, `value`: if some element of
 // a payload list has every listed field equal, the value). A field the payload does not give, or gives as a value the mapping does not list, is left UNSET: absence is never a
 // negative fact (INV-19) and nothing is defaulted. A mapping that is not whole fails at load.

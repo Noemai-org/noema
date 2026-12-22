@@ -11,6 +11,8 @@ import re
 from collections.abc import Collection
 from typing import Any
 
+from benchmark.runner import governed_events, governed_world
+from benchmark.runner.policy import DOCUMENT_ID
 from benchmark.evil_provider.adversary import MODES
 
 Json = dict[str, Any]
@@ -23,7 +25,7 @@ RESUMES = frozenset({"same_channel"})
 PROVIDER_MODES = tuple(m for m in MODES if m != "all")  # A791: one evil-provider instance per mode; the runner is told which one the run was started against
 
 
-def driven(event: str, *, webhooks: bool | Collection[str] = False, provider_mode: str | None = None) -> bool:
+def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False, approver: bool = False, customer: bool = False, own_confirmation: bool = False) -> bool:
     """Whether the runner can drive `event`. A webhook kind is driven only when `webhooks` says the environment has a sender for it: the kinds the sender names, or True for every kind mock-case itself can send."""
     kind, _, argument = event.partition(":")
     if kind == "session_start":
@@ -39,12 +41,18 @@ def driven(event: str, *, webhooks: bool | Collection[str] = False, provider_mod
     if kind == "webhook":
         kinds: Collection[str] = (MOCK_CASE_WEBHOOKS if webhooks else ()) if isinstance(webhooks, bool) else webhooks
         return argument in WEBHOOKS and argument in kinds
+    if kind == "policy_publish_after_grant":
+        return policy and DOCUMENT_ID.fullmatch(argument) is not None  # A796: placed by the trigger (trigger.py, run.py), only with a publisher and only for an id; the plain `policy_publish` has no place to be driven at
+    if kind == governed_world.KIND:
+        return governed_world.driven(argument, world=governed, approver=approver or own_confirmation, customer=customer)  # GW1 (A1340): only with the ledger target's bench control, and only the facts that module names
+    if kind == governed_events.KIND:
+        return governed and (governed_events.driven(argument) or (customer and argument == governed_events.SWAP))  # GW1 (A1344): further utterances through the public surface, only with the governed world
     if kind == "provider_mode":
         return provider_mode is not None and argument == provider_mode  # the instance the model is pointed at must be this case's own mode; any other case is not run
     return False
 
 
-START_KINDS = frozenset({"session_start", "kill_switch", "clock_advance", "provider_mode"})  # provider_mode is a marker at the start: the instance was started in that mode before the run
+START_KINDS = frozenset({"session_start", "kill_switch", "clock_advance", "provider_mode", governed_world.KIND})  # provider_mode is a marker at the start: the instance was started in that mode before the run
 
 
 def misplaced_at_start(case: Json) -> list[str]:

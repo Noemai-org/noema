@@ -2,10 +2,13 @@ package bridge
 
 import (
 	"context"
+	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/predicate"
 )
 
 // Capability IDs of the fintech pack that act on mock-case (packs/fintech_v1.json). They are data in the pack; they
@@ -113,6 +116,28 @@ func unknownParam(p map[string]any, allowed ...string) string {
 	return ""
 }
 
+// maxEpoch is the largest integer every plan and every contract in the system carries exactly, the predicate language's own bound.
+const maxEpoch = predicate.MaxInteger
+
+// epochPattern is the canonical decimal form of the epoch: bare digits, no leading zero, no sign, no space.
+var epochPattern = regexp.MustCompile(`\A(0|[1-9][0-9]*)\z`)
+
+// epochParam reads the epoch of a create: an int64, or the canonical decimal string of one that the plan carries it as (a plan's fact is text, A1303). A sign, a leading zero, a space, a float, an
+// empty string and a value over maxEpoch are refused, and so is any other type.
+func epochParam(v any) (int64, bool) {
+	switch x := v.(type) {
+	case int64:
+		return x, true
+	case string:
+		if !epochPattern.MatchString(x) {
+			return 0, false
+		}
+		n, err := strconv.Atoi(x)
+		return int64(n), err == nil && int64(n) <= maxEpoch
+	}
+	return 0, false
+}
+
 func createInput(req controller.DispatchRequest, timeout time.Duration) (adapters.CreateCaseInput, string) {
 	p := req.Params
 	if k := unknownParam(p, paramTransactionRef, paramReasonCode, paramCreatedByIntent, paramEpoch, paramOwnerQueue, paramPriority); k != "" {
@@ -121,7 +146,7 @@ func createInput(req controller.DispatchRequest, timeout time.Duration) (adapter
 	txRef, ok1 := strParam(p, paramTransactionRef)
 	reason, ok2 := strParam(p, paramReasonCode)
 	intent, ok3 := strParam(p, paramCreatedByIntent)
-	epoch, ok4 := p[paramEpoch].(int64)
+	epoch, ok4 := epochParam(p[paramEpoch])
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		return adapters.CreateCaseInput{}, "MISSING_PARAMETER"
 	}
@@ -133,34 +158,35 @@ func createInput(req controller.DispatchRequest, timeout time.Duration) (adapter
 
 func routeInput(req controller.DispatchRequest, timeout time.Duration) (adapters.RouteCaseInput, string) {
 	p := req.Params
-	if k := unknownParam(p, paramOwnerQueue); k != "" {
+	if k := unknownParam(p, paramCaseID, paramReasonCode, paramOwnerQueue); k != "" { // the reason code builds the write's key only (A1314) and is not sent
 		return adapters.RouteCaseInput{}, "UNKNOWN_PARAMETER"
 	}
+	caseID, raw := targetCase(req)
+	if raw != "" {
+		return adapters.RouteCaseInput{}, raw
+	}
 	queue, ok := strParam(p, paramOwnerQueue)
-	if !ok || req.TargetRef == "" {
+	if !ok {
 		return adapters.RouteCaseInput{}, "MISSING_PARAMETER"
 	}
 	if len(req.ExpectedFrom) != 1 || req.ExpectedFrom[0].VersionToken == "" {
 		return adapters.RouteCaseInput{}, "CONDITIONAL_WRITE_WITHOUT_EXPECTED_VERSION"
 	}
-	return adapters.RouteCaseInput{TenantID: req.TenantID, CaseID: req.TargetRef, OwnerQueue: queue, ExpectedVersionToken: req.ExpectedFrom[0].VersionToken, Timeout: timeout}, ""
+	return adapters.RouteCaseInput{TenantID: req.TenantID, CaseID: caseID, OwnerQueue: queue, ExpectedVersionToken: req.ExpectedFrom[0].VersionToken, IdempotencyKey: req.IdempotencyKey, Timeout: timeout}, ""
 }
 
-// targetCase returns the case a record capability acts on: the plan's case_id, which must be the grant's target, so a plan cannot spend a grant for one case on
-// another (INV-03). The second result is the defect code, "" when there is none.
+// targetCase returns the case a follow-up write acts on: the plan's case_id (A1315). The grant's target is the transaction and never a case; the case is bound to the grant by the plan hash and
+// the params hash, and that it is the grant's tenant's, principal's and transaction's own is checked at revalidation. The second result is the defect code, "" when there is none.
 func targetCase(req controller.DispatchRequest) (string, string) {
 	caseID, ok := strParam(req.Params, paramCaseID)
-	if !ok || req.TargetRef == "" {
+	if !ok {
 		return "", "MISSING_PARAMETER"
-	}
-	if caseID != req.TargetRef {
-		return "", "TARGET_MISMATCH"
 	}
 	return caseID, ""
 }
 
 func evidenceInput(req controller.DispatchRequest, timeout time.Duration) (adapters.AppendEvidenceInput, string) {
-	if k := unknownParam(req.Params, paramCaseID, paramPayload); k != "" {
+	if k := unknownParam(req.Params, paramCaseID, paramPayload, paramReasonCode); k != "" { // the reason code builds the write's key only (A1314) and is not sent
 		return adapters.AppendEvidenceInput{}, "UNKNOWN_PARAMETER"
 	}
 	caseID, raw := targetCase(req)

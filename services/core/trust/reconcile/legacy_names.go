@@ -1,15 +1,17 @@
 package reconcile
 
+import "github.com/Noemai-org/noema/services/core/internal/contracts"
+
 // legacyClassificationNames is the one table of the old classification names (A1067, ruling D1 of the neutrality register; AGENT-15). Four names of the closed twelve were renamed in
 // enums.v3 (PERD §22.3); the other eight and the terminal rules (REQ-STM-002) are unchanged. The old names stay as data: a pack's rule set, trust limits, explanation templates and advice,
 // and every sealed snapshot and Record event already stored carry them, and a merged contract (context-snapshot.v1 names enums.v1) lists only them. So the core reads each old name as its new
 // name here and nowhere else, and writes an old name only where the contract it writes under lists no other (StoredName). Remove an entry only when no merged contract, pack or stored value
 // carries it.
 var legacyClassificationNames = map[string]Classification{
-	"DEBIT_POSTED_CREDIT_UNCONFIRMED": OriginAppliedCounterpartUnconfirmed,
-	"SETTLEMENT_PENDING":              FinalityPending,
-	"REVERSAL_PENDING":                CompensationPending,
-	"REVERSED_CONFIRMED":              CompensationConfirmed,
+	string(contracts.EnumsV1TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED): OriginAppliedCounterpartUnconfirmed,
+	string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING):            FinalityPending,
+	string(contracts.EnumsV1TransactionClassificationREVERSALPENDING):              CompensationPending,
+	"REVERSED_CONFIRMED": CompensationConfirmed,
 }
 
 // ParseClassification reads a classification name: a name of the twelve (enums.v3), or an old name of the four renamed (A1067), which is read as its new name. Anything else is not a

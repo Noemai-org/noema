@@ -5,9 +5,9 @@ file, never an argument or an environment value). The route is proposed here and
 unavailable loader, never a silent pass. A fixture that already holds cases is seeded into mock-case through its bench seed route (A1001), after the stand-in has the fixture; with no seeder or no tenant it is
 refused. Generated layer only (INV-22)."""
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
-from benchmark.fixtures.standin import derive
+from benchmark.fixtures.standin import derive, host_start
 from benchmark.oracle_client.transport import HttpError, JsonClient, TransportError, read_secret
 from benchmark.runner.env import EnvironmentUnavailable
 
@@ -23,12 +23,24 @@ class StandInFixtureLoader:
     component = "fixture loader"
     unavailable_reason = None
 
-    def __init__(self, base_url: str, credential_file: Path, *, timeout: float = 10.0, seeder: CaseSeeder | None = None, tenant_id: str | None = None) -> None:
-        self._seeder, self._tenant_id = seeder, tenant_id
-        self._client = JsonClient(base_url, token=read_secret(credential_file), timeout=timeout)
+    def __init__(self, base_url: str, credential_file: Path, *, timeout: float = 10.0, seeder: CaseSeeder | None = None, tenant_id: str | None = None,
+                 start: Callable[[], str] = host_start, tenant_urls: dict[str, str] | None = None) -> None:
+        self._seeder, self._tenant_id, self._start = seeder, tenant_id, start
+        self._token, self._timeout, self._tenant_urls = read_secret(credential_file), timeout, dict(tenant_urls or {})
+        self._client = JsonClient(base_url, token=self._token, timeout=timeout)
+
+    def for_tenant(self, tenant_id: str) -> "StandInFixtureLoader":
+        """The loader that fills the stand-in of this tenant (A1402: one stand-in per tenant). A tenant with no stand-in of its own keeps this loader's, so the single-tenant run is unchanged."""
+        if tenant_id not in self._tenant_urls:
+            return self
+        other = object.__new__(StandInFixtureLoader)
+        other.__dict__.update(self.__dict__)
+        other._tenant_id = tenant_id
+        other._client = JsonClient(self._tenant_urls[tenant_id], token=self._token, timeout=self._timeout)
+        return other
 
     def load(self, fixture: Json) -> None:
-        payload = derive(fixture)
+        payload = derive(fixture, self._start())
         if fixture["cases"] and (self._seeder is None or self._tenant_id is None):
             raise EnvironmentUnavailable(self.component, "the fixture holds existing cases and this run has no case seeder or no tenant id")
         existing = self._existing(fixture)

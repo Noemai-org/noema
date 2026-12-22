@@ -82,9 +82,9 @@ def make(transport: SequenceTransport, *, limit: int = 10_000_000, spent: int = 
 
 
 FLAG = {"id": "amount_missing", "type": "yes_no", "prompt": "Does the text state no amount at all?", "options": ["yes", "no"]}
-INTENT = {"id": "intent_node", "type": "choice", "prompt": "Which intent?", "options": ["fin.payments.exception.investigate", "fin.meta.out_of_scope", "none"]}
+INTENT = {"id": "intent_node", "type": "choice", "prompt": "Which intent?", "options": ["sim.payments.exception.investigate", "sim.meta.out_of_scope", "none"]}
 BINDING = {"id": "answer_binding", "type": "choice", "prompt": "Which option?", "options": ["opt_1", "opt_2", "none"]}
-CONTEXT = {"options": [{"id": "opt_1", "label": "10:00, NGN 5,000"}, {"id": "opt_2", "label": "11:15, NGN 5,000"}]}
+CONTEXT = {"options": [{"id": "opt_1", "label": "10:00, XTA 5,000"}, {"id": "opt_2", "label": "11:15, XTA 5,000"}]}
 
 
 def ready(replies: list[HttpResponse], **kw: Any) -> tuple[HarnessDecider, BudgetGuard, SequenceTransport]:
@@ -107,22 +107,22 @@ def test_a_choice_goes_out_with_neutral_ids_and_comes_back_as_the_cases_option()
     decider, _, transport = ready([reply([choice("intent_node", "o2", {"o1": 0.1, "o2": 0.85, ABSTAIN: 0.05})]),
                                    reply([choice("intent_node", ABSTAIN, {"o1": 0.1, "o2": 0.1, ABSTAIN: 0.8})])])
     answer = decider.decide(INTENT, "Book a flight", None)
-    assert (answer.selected, answer.confidence) == ("fin.meta.out_of_scope", 0.85)
+    assert (answer.selected, answer.confidence) == ("sim.meta.out_of_scope", 0.85)
     sent = transport.sent[1]["input"]  # the user text, with the questions block inside
-    assert '"option_id":"o1"' in sent and ABSTAIN in sent and "fin.payments.exception.investigate" in sent and "o3" not in sent
+    assert '"option_id":"o1"' in sent and ABSTAIN in sent and "sim.payments.exception.investigate" in sent and "o3" not in sent
     assert decider.decide(INTENT, "hmm", None).selected == "none"
 
 
 def test_a_choice_answer_with_no_probability_for_its_selection_counts_at_zero_confidence() -> None:
     decider, _, _ = ready([reply([choice("intent_node", "o1", {})])])
     answer = decider.decide(INTENT, "x", None)
-    assert (answer.selected, answer.confidence) == ("fin.payments.exception.investigate", 0.0)
+    assert (answer.selected, answer.confidence) == ("sim.payments.exception.investigate", 0.0)
 
 
 def test_answer_binding_shows_the_models_the_offered_options_labels() -> None:
     decider, _, transport = ready([reply([choice("answer_binding", "o1", {"o1": 0.9, "o2": 0.05, ABSTAIN: 0.05})])])
     assert decider.decide(BINDING, "the 10 o'clock one", CONTEXT).selected == "opt_1"
-    assert "10:00, NGN 5,000" in json.dumps(transport.sent[1])
+    assert "10:00, XTA 5,000" in json.dumps(transport.sent[1])
 
 
 def test_the_prior_turn_travels_as_data() -> None:

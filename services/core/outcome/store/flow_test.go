@@ -123,7 +123,7 @@ func newFlowOn(t *testing.T, auth verifier.Authenticity, failAppend int32, pool 
 	pg := &pages{byKey: []verifier.TargetPage{done(theCase("OPEN"))}, byTx: []verifier.TargetPage{done(theCase("OPEN"))}}
 	keys := crypto.NewKeyRing(map[string][]byte{"k_out": []byte("synthetic-test-key-not-a-secret")})
 	build := func(store verifier.Store) *verifier.Verifier {
-		v, err := verifier.New(verifier.Config{Clock: clk, Waiter: waiter{clk}, IDs: gen, Targets: pg, TargetEntity: "case", Store: store, Signer: hmacSigner{keys}, Authenticity: authResult{auth}, Scope: pack.Scope,
+		v, err := verifier.New(verifier.Config{Clock: clk, Waiter: waiter{clk}, IDs: gen, Targets: map[string]verifier.TargetReader{"case": pg}, Store: store, Signer: hmacSigner{keys}, Authenticity: authResult{auth}, Scope: pack.Scope,
 			Budget: verifier.ReadBudget{Backoffs: []time.Duration{time.Second, 3 * time.Second, 9 * time.Second}, MaxPages: 3}})
 		if err != nil {
 			t.Fatal(err)

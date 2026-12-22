@@ -1,24 +1,24 @@
 # packs/fintech/lexicons
 
-Date: 2026-12-06 · Status: English and Pidgin amount and time lexicons and the recipient matcher's data exist and are SYNTHETIC; Yoruba, Hausa and Igbo files are not built
+Date: 2026-12-06 · Status: English and Pidgin amount and time lexicons and the party matcher's data exist and are SYNTHETIC; Yoruba, Hausa and Igbo files are not built
 
 ## What this is for
 
-Words that people use for money, numbers and time are pack data, not code. This folder holds the lexicon files that the model service's compiler reads to turn spoken or typed phrases such as "twenty thousand" or "dis morning" into one exact quantity or time, and the data of the recipient matcher that scores how well a typed name fits a known payee. A pack for another industry or language brings its own files and the engine does not change. Every entry is invented for the proof of concept and has not been reviewed by a native speaker.
+Words that people use for money, numbers and time are pack data, not code. This folder holds the lexicon files that the model service's compiler reads to turn spoken or typed phrases such as "twenty thousand" or "dis morning" into one exact quantity or time, and the data of the party matcher that scores how well a typed name fits a known payee. A pack for another industry or language brings its own files and the engine does not change. Every entry is invented for the proof of concept and has not been reviewed by a native speaker.
 
 ## Tasks and requirements
 
 - UND-06 – Lexicon v0 for amounts and times in en-NG and pcm, numeral tables for yo, ha and ig – tasks.csv says In progress (blocked: true)
 - PCK-01 – Fintech pack v1 rewritten to SoT §15.3 shapes (owning task for the amount and time lexicons, as the earlier README states) – tasks.csv says Done
-- AMB-01 – Deterministic ranking (the recipient matcher feeds the ranker) – tasks.csv says In progress (blocked: true)
+- AMB-01 – Deterministic ranking (the party matcher feeds the ranker) – tasks.csv says In progress (blocked: true)
 - GOV-10 – Review of lexicon v0 and fallback template drafts by field contributors – tasks.csv says Backlog (blocked: true)
-- The earlier README names "T6.3 of DEC-2026-10-20 (session D)" as the owner of `recipient_matcher.json`; no task ID for it was found in tasks.csv.
+- The earlier README names "T6.3 of DEC-2026-10-20 (session D)" as the owner of `party_matcher.json`; no task ID for it was found in tasks.csv.
 - Requirements and rules cited: REQ-CAP-001, REQ-AG-001, REQ-AG-002, REQ-NFR-005, REQ-INT-003, REQ-AMB-003; AGENT-16, AGENT-25 (SYNTHETIC label), A532, A538, A634; SoT §51 (packs are data).
 
 ## What is done
 
 - `fin.lex.en_ng.json` (English: amounts and numeral words, words that mark an amount as uncertain, the joiner of a spoken number, relative times, direction words and phrases; UND-06 slice 1, A634) and `fin.lex.pcm.json` (Nigerian Pidgin; only `dis morning` for now; UND-16, run 6; A532) exist.
-- `recipient_matcher.json` carries the matcher's tiers, folding, nicknames, variants and phonetic rules (table below). The engine is `noema_model.understanding.resolution.matcher`; the core builds its matcher from the verified bytes (see the manifest section of [../../README.md](../../README.md)).
+- `party_matcher.json` carries the matcher's tiers, folding, nicknames, variants and phonetic rules (table below). The engine is `noema_model.understanding.resolution.matcher`; the core builds its matcher from the verified bytes (see the manifest section of [../../README.md](../../README.md)).
 - The merge of the lexicon files is checked: files must agree on offset and currency, and a word that two files define must mean the same.
 
 ## What is not done
@@ -46,7 +46,7 @@ Words that people use for money, numbers and time are pack data, not code. This 
 |---|---|---|
 | fintech pack | owns these files and the manifest that pins the matcher data | [packs/README.md](../../README.md) |
 | compiler | `load_pack_lexicons` merges the `fin.lex.*.json` files | [services/model/noema_model/understanding/compiler](../../../services/model/noema_model/understanding/compiler) |
-| recipient matcher engine | scores names from `recipient_matcher.json` | [services/model/noema_model/understanding/resolution](../../../services/model/noema_model/understanding/resolution) |
+| party matcher engine | scores names from `party_matcher.json` | [services/model/noema_model/understanding/resolution](../../../services/model/noema_model/understanding/resolution) |
 | core pack loader | builds its matcher from the verified bytes | [services/core/platform/packload](../../../services/core/platform/packload) |
 | shared vectors | parity vectors for the two matchers | [contracts/fixtures/recipient_match_vectors.json](../../../contracts/fixtures/recipient_match_vectors.json) |
 | lexicon golden | model-side test fixture | [services/model/tests/fixtures/lexicon_golden.v1.json](../../../services/model/tests/fixtures/lexicon_golden.v1.json) |
@@ -57,9 +57,9 @@ Words that people use for money, numbers and time are pack data, not code. This 
 
 From the repository root, with the model service's dependencies installed: `cd services/model && python -m pytest` (what `model.yml` runs); the test that reads this README is `services/model/tests/test_compile_run6.py`. Pack shape tests: `python3 -m unittest discover -s packs/tests -p 'test_*.py'`.
 
-## `recipient_matcher.json`
+## `party_matcher.json`
 
-The data of the composed recipient matcher (REQ-AMB-003, D5). The engine is `noema_model.understanding.resolution.matcher`;
+The data of the composed party matcher (REQ-AMB-003, D5). The engine is `noema_model.understanding.resolution.matcher`;
 nothing about names is in code. A pack for another industry brings its own file and the engine does not change.
 
 | Section | What it carries | Used for |
@@ -82,4 +82,4 @@ Amounts, numerals and relative times (REQ-INT-003), one file per language, named
 
 - Read: the earlier README, `services/model/tests/test_compile_run6.py`, `.github/workflows/model.yml`, `status/UND-06.md`, tasks.csv rows UND-06, AMB-01, GOV-10, PCK-01.
 - `services/model/tests/test_compile_run6.py` reads this README and checks that the text of the "`fin.lex.*.json`" section says SYNTHETIC.
-- Not recorded: a task ID for the recipient matcher's data; whether the model tests were run in CI at the head of this change.
+- Not recorded: a task ID for the party matcher's data; whether the model tests were run in CI at the head of this change.

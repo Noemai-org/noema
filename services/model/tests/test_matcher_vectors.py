@@ -8,11 +8,12 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from noema_model.understanding.resolution.matcher import RecipientMatcher
+from noema_model.understanding.resolution.matcher import PartyMatcher
+from tests.support_candidates import matcher_file
 
 ROOT = Path(__file__).resolve().parents[3]
 VECTORS = ROOT / "contracts" / "fixtures" / "recipient_match_vectors.json"
-DATA = ROOT / "packs" / "fintech" / "lexicons" / "recipient_matcher.json"
+DATA = matcher_file()
 
 
 def _doc() -> dict[str, Any]:
@@ -29,9 +30,9 @@ def test_the_vector_file_is_synthetic_and_names_the_pack_data_it_is_built_from()
 
 
 def test_every_vector_is_the_reference_matchers_exact_fraction_in_lowest_terms() -> None:
-    shipped = RecipientMatcher.from_file(DATA)
+    shipped = PartyMatcher.from_file(DATA)
     doc = _doc()
-    others = {name: RecipientMatcher(data) for name, data in doc.get("datasets", {}).items()}
+    others = {name: PartyMatcher(data) for name, data in doc.get("datasets", {}).items()}
     for case in doc["cases"]:
         matcher = others[case["dataset"]] if "dataset" in case else shipped
         got = matcher.score(case["query"], case["display"], phonetic=case["phonetic"])
@@ -42,7 +43,7 @@ def test_every_vector_is_the_reference_matchers_exact_fraction_in_lowest_terms()
 
 
 def test_the_vectors_cover_every_tier_and_both_phonetic_modes() -> None:
-    matcher = RecipientMatcher.from_file(DATA)
+    matcher = PartyMatcher.from_file(DATA)
     seen: set[Fraction] = set()
     on_off_differ = False
     cases = {c["name"]: c for c in _doc()["cases"] if "dataset" not in c}

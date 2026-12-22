@@ -176,3 +176,24 @@ func EventTypes() []string { return sorted(eventTypes) }
 
 // EventTypesV4 lists the Record event types of record-event.v4, sorted.
 func EventTypesV4() []string { return sorted(eventTypesV4) }
+
+// InvalidError is an event the Appender refuses before it writes anything, with the fixed name of the field or condition that refused it (never a value), so a log can say which refusal it was (A1310).
+type InvalidError struct {
+	Field string
+	err   error
+}
+
+func (e *InvalidError) Error() string { return e.err.Error() }
+func (e *InvalidError) Unwrap() error { return e.err }
+
+// Invalid marks err as the refusal of the named field or condition.
+func Invalid(field string, err error) error { return &InvalidError{Field: field, err: err} }
+
+// InvalidField is the fixed name of the field an Appender refusal names, or empty for any other error.
+func InvalidField(err error) string {
+	var e *InvalidError
+	if errors.As(err, &e) {
+		return e.Field
+	}
+	return ""
+}

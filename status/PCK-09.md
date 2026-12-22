@@ -60,3 +60,15 @@ State: green locally, not pushed. Authored By: Engineering Lead (EL).
 ## Pre-work for the next agent
 - Exact next step: an `acct` evidence source that gives `profile.id` and `profile.current_channel_kind`.
 - Do not touch: the equal ranking weights (A981 interim).
+
+# Session 2026-12-11 · PCK-09 (A1165)
+
+## Session summary
+- What changed (PR links): #1498. `packs/acct/` gets its own manifest, evidence mapping and reconciliation rules.
+- Why: A1165, so C1's real-manifest test and TST-07 can run.
+- Risks: only a confirmed update resolves; every other state stays INSUFFICIENT_EVIDENCE.
+- Tests added: `packs/tests/test_acct_evidence.py`.
+
+## Pre-work for the next agent
+- Exact next step: C1 loads it in the real-manifest test (A1161); TST-07 uses its hash once #1477 merges.
+- Open questions: the pack-set loader takes one manifest path for every pack (C1).

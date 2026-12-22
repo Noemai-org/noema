@@ -163,6 +163,54 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 - Exact next step: C1 queues the `delegation_ref` pattern check as a CON-09 follow-up (A1013): the generated types do not validate string patterns, so a malformed `delegation_ref` loads. The release flow test and the slot's Record events (record-event.v4, A983) remain.
 - Do not touch: the slot key (A851); the signing label per major.
 
+
+# Session 2026-12-10 UTC · EXE-14 (slice 4, A1113: Execution settles its own slot from Outcome's verdict)
+
+## Session summary
+- What changed (PR link: to be opened by C2; branch `feat/EXE-14-slot-settle` on `integ/rec18-writer-out06`): new package `execution/slotsettle`. `Settler.Settle(ctx, correlation)` reads the tenant's verified chain, finds Outcome's `VERDICT` (served members, bound to the slot's holding grant through the `RECEIPT` of the same correlation) and the `VERIFICATION_READ` findings, and moves a DISPATCHED slot with `effect_slot_advance`: to APPLIED on an ACHIEVED verdict plus a FOUND finding of the slot (`EFFECT_SLOT_APPLIED`, naming the finding), to UNKNOWN on a UNKNOWN verdict (`EFFECT_SLOT_UNKNOWN`). The event is appended first and the move made in the same transaction, as the tenant's execution login. A replay, a lost race, silence, NOT_YET_KNOWN, an absence and contradictory findings write nothing.
+- Why: A1113 (Execution writes both events when it receives Outcome's verdict and settles its own slot); A985, A944; INV-37, INV-38.
+- Risks, and how they are contained: P0 path (execution, Record events). No migration, no contract change, no new dependency. Execution calls only `effect_slot_advance` (a boundary test refuses any other slot function in the package). Deviations from the brief, disclosed: (1) `effect_slot_settle` is not used: it is EXECUTE for `outcome_rw` only and refuses any state but UNKNOWN, so a DISPATCHED slot goes to APPLIED by the holder's advance, which 0049 and A944 allow; (2) the brief said `effect_slot_advance` refuses UNKNOWN for the holder: it allows DISPATCHED to UNKNOWN and refuses every arrow out of UNKNOWN (test `TestEffectSlotAdvanceIsByTheHoldingGrantAndAlongTheThreeArrowsOnly`, unchanged); (3) APPLIED needs both the ACHIEVED verdict and the FOUND finding (the safer reading).
+- Tests added (REQ-EXE-009, REQ-VER-006, INV-37, INV-38, INV-11, A985): `execution/slotsettle/settle_test.go`, `boundary_test.go`.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none (decisions needed are in the hand-off report).
+
+## Pre-work for the next agent
+- Exact next step: compose `Settle` after Outcome's verdict (orchestrator, after G1); decide who settles an UNKNOWN slot on a FOUND finding (only `outcome_rw` may call `effect_slot_settle` today); the release path (`effect_slot_release`) is not built.
+- Open questions (Architect): is a FOUND finding without an ACHIEVED verdict enough for APPLIED? Should the two events carry minor 4.4 rather than 4.0 in `schema_version`?
+- Files to read first: `services/core/execution/slotsettle/README.md`, `migrations/0049_effect_slot.sql`, `migrations/0059_effect_slot_findings_move_unknown.sql`.
+- Do not touch: the migrations; `platform/db/effect_slot*_test.go`.
+
+
+# Session 2026-12-10 UTC · EXE-14 (slice 4 amended, A1135 as settled by A1146: Execution moves nothing out of UNKNOWN)
+
+## Session summary
+- What changed (PR link: noema#1486; branch `feat/EXE-14-slot-settle`): `execution/slotsettle` no longer carries a skip reason that tells Outcome to settle an UNKNOWN slot (the skip reason that named an Outcome settle is removed from the code, the README, `status` and the tests). `decide` now leaves an UNKNOWN slot alone before it reads a verdict or a finding: no move, no write, no error; the skip is the new closed word `SLOT_UNKNOWN`. A DISPATCHED slot still goes to APPLIED only when Outcome's verdict is ACHIEVED and the slot's own finding is FOUND (event `EFFECT_SLOT_APPLIED`, same transaction), and to UNKNOWN on an UNKNOWN verdict (`EFFECT_SLOT_UNKNOWN`).
+- Why: A1135 as settled by A1146: A1135 sits under A985. An UNKNOWN slot is moved only by the A985 finding, through the table trigger of migration 0059 (unchanged).
+- Reading applied (A1146 against A1113): DISPATCHED to UNKNOWN on an UNKNOWN verdict is a move into UNKNOWN, which A1113 keeps; A1146 forbids moves out of UNKNOWN. Kept. If the Architect reads it otherwise, that part stops and a CONFLICT block follows.
+- Not changed: the `schema_version` of the two events (A1136 is a later change); release is not built; no migration, no contract change, no dependency.
+- Risks, and how they are contained: P0 path (execution). The package calls one slot function, `effect_slot_advance`, from `move` alone, after a read of the slot that goes on only for DISPATCHED; a boundary test holds this over the source.
+- Tests added (REQ-EXE-009, REQ-VER-006, INV-37, INV-38; A985, A1146): `TestAnUnknownSlotIsNeverMovedWrittenOrFlaggedByExecution` (four scenarios: slot row and chain unchanged), `TestAppliedOnlyOnADispatchedSlotWithAFoundFindingUnderAnAchievedVerdict`, `TestTheOnlySlotFunctionCalledIsTheHoldersAdvanceFromDispatched`, `TestTheSkipReasonThatNamedAnOutcomeSettleIsGone`.
+- Regression cases added: the same, committed red first (78e2912ab). The two guards that pass today (`TestAppliedOnly...`, `TestTheOnlySlotFunction...`) hold the rules the red tests do not exercise.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: compose `Settle` after Outcome's verdict (orchestrator); A1136 changes the events' `schema_version` later; the release path is not built.
+- Do not touch: the migrations; `platform/db/effect_slot*_test.go`.
+
+
+# Session 2026-12-10 UTC · EXE-14 (slice 4 amended, A1136: the events carry the minor of the contract table)
+
+## Session summary
+- What changed (PR link: noema#1486; branch `feat/EXE-14-slot-settle`): `Settler.move` puts `SchemaVersion: contracts.EventMinor(eventType)` on `EFFECT_SLOT_APPLIED` and `EFFECT_SLOT_UNKNOWN` (table: "4.4"; both were written as "4.0"). A type the table lacks is refused with `ErrPayload` before the transaction begins; the append and the slot advance stay in the one transaction. `record/chain/writer_versions_test.go` gains `declared.versionFromTable` and one `declaredWriters` entry for `execution/slotsettle/settle.go:move` (the walk reads constants only; it cannot read a call of `contracts.EventMinor`; it still holds the two types to the table). The `knownDisagreements` entry of REVALIDATION_FAILED is untouched.
+- Why: A1136 (D8; OD-P-187): an event carries the minor version that defines its payload, from one contract table.
+- Risks, and how they are contained: P0 path (execution, Record). No migration, no contract change. The walk entry is a weaker static check for this one writer; its version is held by the package's DB tests, which decode the stored column and the signed body and compare both with `contracts.EventMinor` (a mutant that writes "4.0" fails them).
+- Tests added (REQ-AUD-001, REQ-EXE-009; A1136): `versionIsTheTables` in `TestAFoundFindingUnderAnAchievedVerdictAppliesTheSlotAndWritesItsEvent` and `TestAnUnknownVerdictMovesTheSlotToUnknownAndWritesItsEvent` (replaces the pinned "4.0").
+- Regression cases added: the same, committed red first. Debt entries: none.
+- Conflicts raised: the walker cannot resolve a `contracts.EventMinor` call (see the pull request report); resolved by the `versionFromTable` declaration, to be confirmed by the REC-18 owner.
+
+## Pre-work for the next agent
+- Exact next step: a later change to the walker may resolve `contracts.EventMinor(<type>)` itself; then remove the `versionFromTable` entry.
+- Do not touch: the migrations; `knownDisagreements` of REVALIDATION_FAILED (the Execution ledger owner).
+
 # Session 2026-12-10 14:10 WAT · EXE-14 (A1086: the production slot-key derivation)
 
 ## Session summary

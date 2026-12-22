@@ -47,8 +47,8 @@ func dpiInsertPhase(tenant, decision, caps, params, facts, phase string) string 
 }
 
 const (
-	dpiCaps   = `["fin.refund_correction"]`
-	dpiParams = `{"fin.refund_correction": {"limit_class": "standard"}}`
+	dpiCaps   = `["sim.refund_correction"]`
+	dpiParams = `{"sim.refund_correction": {"limit_class": "standard"}}`
 	dpiFacts  = `{"case_id": "case_1"}`
 )
 
@@ -59,7 +59,7 @@ func TestTrustStoresThePlanInputsOfItsAllowDecisionAndExecutionReadsThem(t *test
 		t.Fatalf("Trust stores the inputs of its ALLOW decision: %v", err)
 	}
 	var caps string
-	if err := w.executionA.QueryRow(ctx(t), `SELECT capabilities::text FROM decision_plan_inputs WHERE decision_id = 'dec_allow'`).Scan(&caps); err != nil || caps != `["fin.refund_correction"]` {
+	if err := w.executionA.QueryRow(ctx(t), `SELECT capabilities::text FROM decision_plan_inputs WHERE decision_id = 'dec_allow'`).Scan(&caps); err != nil || caps != `["sim.refund_correction"]` {
 		t.Fatalf("Execution reads %q, %v", caps, err)
 	}
 	if n := countRows(t, w.executionB, "decision_plan_inputs"); n != 0 {
@@ -94,9 +94,9 @@ func TestThePlanInputsMustBelongToOneAllowDecisionAndHaveTheShapeThePlannerTakes
 		"capabilities that are not a list":     dpiInsert("ten_a", "dec_allow", `{"a": 1}`, dpiParams, dpiFacts),
 		"a capability that is not a string":    dpiInsert("ten_a", "dec_allow", `[1]`, dpiParams, dpiFacts),
 		"a capability that is not a pack ID":   dpiInsert("ten_a", "dec_allow", `["Refund"]`, dpiParams, dpiFacts),
-		"a capability twice":                   dpiInsert("ten_a", "dec_allow", `["fin.refund_correction", "fin.refund_correction"]`, dpiParams, dpiFacts),
+		"a capability twice":                   dpiInsert("ten_a", "dec_allow", `["sim.refund_correction", "sim.refund_correction"]`, dpiParams, dpiFacts),
 		"policy params that are not an object": dpiInsert("ten_a", "dec_allow", dpiCaps, `[]`, dpiFacts),
-		"a policy param that is not a string":  dpiInsert("ten_a", "dec_allow", dpiCaps, `{"fin.refund_correction": {"limit_class": 1}}`, dpiFacts),
+		"a policy param that is not a string":  dpiInsert("ten_a", "dec_allow", dpiCaps, `{"sim.refund_correction": {"limit_class": 1}}`, dpiFacts),
 		"policy params keyed by a non-ID":      dpiInsert("ten_a", "dec_allow", dpiCaps, `{"Refund": {"limit_class": "standard"}}`, dpiFacts),
 		"facts that are not an object":         dpiInsert("ten_a", "dec_allow", dpiCaps, dpiParams, `[]`),
 		"a fact that is not a string":          dpiInsert("ten_a", "dec_allow", dpiCaps, dpiParams, `{"case_id": 1}`),
@@ -199,13 +199,13 @@ func TestAStoredPlanInputsRowIsNeverChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []*pgxpool.Pool{w.trustA, w.admin} {
-		for _, stmt := range []string{`UPDATE decision_plan_inputs SET capabilities = '["fin.x"]'::jsonb`, `DELETE FROM decision_plan_inputs`, `TRUNCATE decision_plan_inputs`} {
+		for _, stmt := range []string{`UPDATE decision_plan_inputs SET capabilities = '["sim.x"]'::jsonb`, `DELETE FROM decision_plan_inputs`, `TRUNCATE decision_plan_inputs`} {
 			if err := tryAs(t, p, stmt); err == nil {
 				t.Errorf("%q succeeded", stmt)
 			}
 		}
 	}
-	for _, stmt := range []string{`UPDATE decision_plan_inputs SET capabilities = '["fin.x"]'::jsonb`, `DELETE FROM decision_plan_inputs`} {
+	for _, stmt := range []string{`UPDATE decision_plan_inputs SET capabilities = '["sim.x"]'::jsonb`, `DELETE FROM decision_plan_inputs`} {
 		wantCode(t, tryAs(t, w.executionA, stmt), denied, "Execution changes a row")
 	}
 	if n := countRows(t, w.admin, "decision_plan_inputs"); n != 1 {
@@ -225,14 +225,14 @@ func tryCommit(t *testing.T, p *pgxpool.Pool, stmt string) error {
 // object of strings); which capabilities are authorised is the decision's, not the table's.
 func TestPolicyParamsOfAnyAuthorisedCapabilityAreStored(t *testing.T) {
 	w := newDpiWorld(t)
-	params := `{"fin.refund_correction": {"limit_class": "standard"}, "fin.other": {"limit_class": "high"}}`
+	params := `{"sim.refund_correction": {"limit_class": "standard"}, "sim.other": {"limit_class": "high"}}`
 	if err := tryCommit(t, w.trustA, dpiInsert("ten_a", "dec_allow", dpiCaps, params, dpiFacts)); err != nil {
 		t.Fatalf("policy params of a second authorised capability: %v", err)
 	}
 	var got string
 	c, cancel := cfCtx()
 	defer cancel()
-	if err := w.admin.QueryRow(c, `SELECT policy_params ->> 'fin.other' FROM decision_plan_inputs WHERE tenant_id = 'ten_a' AND decision_id = 'dec_allow'`).Scan(&got); err != nil || got == "" {
-		t.Errorf("stored params of fin.other: %q, %v", got, err)
+	if err := w.admin.QueryRow(c, `SELECT policy_params ->> 'sim.other' FROM decision_plan_inputs WHERE tenant_id = 'ten_a' AND decision_id = 'dec_allow'`).Scan(&got); err != nil || got == "" {
+		t.Errorf("stored params of sim.other: %q, %v", got, err)
 	}
 }

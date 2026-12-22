@@ -40,7 +40,7 @@ The composition (EL) that supplies the payment and locale seams.
 | `factsource/rowreader` | reads stored rows | [rowreader](rowreader/README.md) |
 | `evidence/candidates_api` | the candidate item shape | [../../evidence/candidates_api](../../evidence/candidates_api/README.md) |
 | `record/payloadguard` | masking | [../../record/payloadguard](../../record/payloadguard/README.md) |
-| Slot inventory | which kinds exist | [../facts-inventory.md](../facts-inventory.md) |
+| Slot inventory | which kinds exist | [facts-inventory.md](../../../../packs/fintech/explanation/facts-inventory.md) |
 | CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
 
 ## How to run its tests
