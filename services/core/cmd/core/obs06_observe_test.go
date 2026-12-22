@@ -18,7 +18,9 @@ import (
 func sigRow(seq int64) chain.Row {
 	return chain.Row{Seq: seq, EventType: "SECURITY_EVENT", Body: `{"kind":"SIGNATURE_INVALID"}`}
 }
-func otherRow(seq int64, typ string) chain.Row { return chain.Row{Seq: seq, EventType: typ, Body: `{}`} }
+func otherRow(seq int64, typ string) chain.Row {
+	return chain.Row{Seq: seq, EventType: typ, Body: `{}`}
+}
 
 // fakeChains is a chain reader over rows held for each tenant; a tenant can be made to fail.
 type fakeChains struct {
@@ -53,7 +55,9 @@ func sigGate(t *testing.T, o *obsMetrics) (value uint64, shown string) {
 
 // AGENT-16: the interval is read from NOEMA_METRICS_OBSERVE_INTERVAL_MS, has no default, and a present invalid value is an error that names the setting and never the value.
 func TestTheObserveIntervalIsRequiredHasNoDefaultAndIsCheckedWithoutEchoingIt(t *testing.T) {
-	env := func(v string) Env { return Env{Getenv: func(k string) string { return map[string]string{EnvMetricsObserveInterval: v}[k] }} }
+	env := func(v string) Env {
+		return Env{Getenv: func(k string) string { return map[string]string{EnvMetricsObserveInterval: v}[k] }}
+	}
 	if d, on, err := observeInterval(env("")); on || err != nil || d != 0 {
 		t.Fatalf("absent: %v %v %v; want off, no error, no value", d, on, err)
 	}
