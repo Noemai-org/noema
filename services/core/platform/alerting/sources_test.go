@@ -145,3 +145,42 @@ func TestASourcesDocumentIsReadStrictly(t *testing.T) {
 		}
 	}
 }
+
+// REQ-OBS-001, AGENT-21: a wired gate whose source is down goes back to NO SOURCE, so its zero is not read as health; a count it already holds stays visible; only a wired gate can be detached.
+func TestDetachReturnsAWiredGateToNoSourceAndKeepsItsCount(t *testing.T) {
+	s, err := alerting.NewProduction()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wired, none := alerting.Sources()
+	m := wired[0].Metric
+	if err := s.Attach(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Detach(m); err != nil {
+		t.Fatalf("Detach(%s): %v", m, err)
+	}
+	if out := expoOf(t, s); strings.Contains(out, m+" 0\n") || !strings.Contains(out, "# HELP "+m+" NO SOURCE") {
+		t.Fatalf("a gate whose source is down reads as a zero:\n%s", out)
+	}
+	if err := s.Attach(m); err != nil {
+		t.Fatal(err)
+	}
+	c, ok := s.Counter(m)
+	if !ok {
+		t.Fatalf("%s is labelled", m)
+	}
+	c.Inc()
+	if err := s.Detach(m); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(expoOf(t, s), m+" 1\n") {
+		t.Fatal("a count was hidden when the source went down")
+	}
+	if err := s.Detach(none[0].Metric); !errors.Is(err, alerting.ErrNotWired) {
+		t.Errorf("Detach of a gate with no source = %v, want ErrNotWired", err)
+	}
+	if err := s.Detach("noema_not_a_gate_total"); !errors.Is(err, alerting.ErrNotWired) {
+		t.Errorf("Detach of a non-gate = %v, want ErrNotWired", err)
+	}
+}

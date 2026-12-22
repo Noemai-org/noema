@@ -146,3 +146,6 @@ func (s *Standard) Attach(metric string) error {
 	}
 	return fmt.Errorf("%w: %s", ErrNotWired, metric)
 }
+
+// Detach says that the source of a wired gate is down: STUB (red commit).
+func (s *Standard) Detach(metric string) error { return ErrNotWired }
