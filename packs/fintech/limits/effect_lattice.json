@@ -1,0 +1,147 @@
+{
+  "classifications": [
+    {
+      "classification": "SUCCESS_CONFIRMED",
+      "state": "EFFECT_CONFIRMED",
+      "terminal": true,
+      "freezes_target": false,
+      "finality": {
+        "kind": "IRREVOCABLE"
+      }
+    },
+    {
+      "classification": "REJECTED_CONFIRMED",
+      "state": "EFFECT_ABSENT_CONFIRMED",
+      "terminal": true,
+      "freezes_target": false,
+      "finality": {
+        "kind": "UNDECLARED"
+      },
+      "variants": {
+        "irrevocable": {
+          "kind": "IRREVOCABLE"
+        },
+        "revocable": {
+          "kind": "REVOCABLE_WITHIN",
+          "window_seconds": 1800
+        },
+        "undeclared": {
+          "kind": "UNDECLARED"
+        }
+      }
+    },
+    {
+      "classification": "REVERSED_CONFIRMED",
+      "state": "CORRECTION_CONFIRMED",
+      "terminal": true,
+      "freezes_target": false,
+      "finality": {
+        "kind": "IRREVOCABLE"
+      }
+    },
+    {
+      "classification": "CONTRADICTORY_STATE",
+      "state": "CONTRADICTORY",
+      "terminal": false,
+      "freezes_target": true,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    },
+    {
+      "classification": "POSSIBLE_DUPLICATE",
+      "state": "CONTRADICTORY",
+      "terminal": false,
+      "freezes_target": true,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    },
+    {
+      "classification": "DEBIT_POSTED_CREDIT_UNCONFIRMED",
+      "state": "EFFECT_PENDING",
+      "terminal": false,
+      "freezes_target": false,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    },
+    {
+      "classification": "SETTLEMENT_PENDING",
+      "state": "EFFECT_PENDING",
+      "terminal": false,
+      "freezes_target": false,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    },
+    {
+      "classification": "REVERSAL_PENDING",
+      "state": "CORRECTION_PENDING",
+      "terminal": false,
+      "freezes_target": false,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    },
+    {
+      "classification": "EXECUTION_OUTCOME_UNKNOWN",
+      "state": "EFFECT_UNKNOWN",
+      "terminal": false,
+      "freezes_target": false,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    },
+    {
+      "classification": "PARTIAL",
+      "state": "EFFECT_PENDING",
+      "terminal": false,
+      "freezes_target": false,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    },
+    {
+      "classification": "EVENT_ORDER_UNCERTAIN",
+      "state": "ORDER_UNCERTAIN",
+      "terminal": false,
+      "freezes_target": false,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    },
+    {
+      "classification": "INSUFFICIENT_EVIDENCE",
+      "state": "INSUFFICIENT_EVIDENCE",
+      "terminal": false,
+      "freezes_target": false,
+      "finality": {
+        "kind": "UNDECLARED"
+      }
+    }
+  ],
+  "reasons": {
+    "reject": "fin.reason.already_corrected",
+    "not_established": "fin.reason.finality_not_established",
+    "envelope_full": "fin.reason.exposure_envelope_full"
+  },
+  "original": {
+    "source": "fin.src.core_ledger",
+    "list": "entries",
+    "where": [
+      {
+        "field": "entry_type",
+        "equals": "DEBIT"
+      }
+    ],
+    "field": "amount_minor",
+    "watch": {
+      "key": "original_key",
+      "correlation": "original_correlation",
+      "capability": "original_capability",
+      "target": "original_target"
+    },
+    "finality": "finality"
+  }
+}

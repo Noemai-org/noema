@@ -1,6 +1,7 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { Overlay } from "./overlay.js";
+import { DemoHeader } from "./demo-header.js";
 import { pollInvestigation } from "./polling.js";
 import { progressCopy } from "./progress-copy.js";
 import { CustomerAnswer } from "./customer-answer.js";
@@ -62,7 +63,7 @@ function LiveOverlay({ context }: { context: HostContext }) {
       .catch(() => { if (!controller.signal.aborted) setLost(true); });
   };
   return createElement("main", { className: "overlay", "aria-label": "Noema" },
-    createElement("h1", null, "Noema"),
+    createElement(DemoHeader),
     createElement("section", { "aria-label": "Messages", "aria-live": "polite" },
       lost ? createElement("p", { role: "status" }, "Connection lost.") : null,
       state ? createElement("p", { role: "status" }, progressCopy(state.state)) : null,

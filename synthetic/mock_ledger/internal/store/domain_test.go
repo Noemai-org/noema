@@ -91,6 +91,17 @@ func TestADisputeHoldMovesNoMoneyAndASecondHoldIsRefused(t *testing.T) {
 	}
 }
 
+func TestABatchHoldIsRefusedAtTheTarget(t *testing.T) { // A1334
+	st := newStore(t)
+	if r := applyOne(t, st, "fin.cap.place_dispute_hold", map[string]any{"subject": "ENT-1002", "subjects": []any{"ENT-1002", "ENT-1003"}}, 1, "fin.hold:batch"); r.Result != "REFUSED" || r.Code != "PARAMETER_INVALID" {
+		t.Fatalf("got %+v", r)
+	}
+	truth, _ := st.Truth(context.Background())
+	if truth.Records["ENT-1002"]["hold"] == true || truth.Records["ENT-1003"]["hold"] == true {
+		t.Fatal("a batch hold stood a hold")
+	}
+}
+
 func TestThereIsNoCommandToReleaseAHoldMoveOrAdjust(t *testing.T) {
 	want := []string{"fin.cap.place_dispute_hold", "fin.cap.refund_unmatched_charge", "fin.cap.reverse_failed_debit"}
 	got := CommandIDs()
