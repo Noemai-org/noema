@@ -7,12 +7,14 @@ package opslistener_test
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -126,6 +128,27 @@ func TestNothingIsCalledWithoutTheOperatorCertificate(t *testing.T) { // REQ-SEC
 	code, _, err := w.doModes(modesPath, goodBody, bearer("Bearer "+token), http.MethodPost, false)
 	if err == nil && code/100 == 2 {
 		t.Fatalf("status %d: served", code)
+	}
+	if n := len(f.got()); n != 0 {
+		t.Fatalf("%d calls", n)
+	}
+}
+
+func TestACertificateThatLivesLongerThanTheListenerAllowsIsNotAnIdentityHere(t *testing.T) { // REQ-SEC-006, INV-12 (A783): there is no revocation, so a long-lived certificate is refused by the route itself
+	w := newWorld(t)
+	f := w.startModes()
+	_, _, long := w.opCA.leaf(t, leafOpts{cn: operator, usages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, notBefore: synthNow.Add(-time.Hour), notAfter: synthNow.Add(w.cfg.MaxCertValidity + time.Hour)})
+	req, err := http.NewRequest(http.MethodPost, w.srv.URL+modesPath, strings.NewReader(goodBody))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := w.client(long).Do(req)
+	if err == nil {
+		defer resp.Body.Close()
+		if resp.StatusCode/100 == 2 {
+			t.Fatalf("status %d", resp.StatusCode)
+		}
 	}
 	if n := len(f.got()); n != 0 {
 		t.Fatalf("%d calls", n)

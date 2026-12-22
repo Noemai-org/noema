@@ -183,7 +183,9 @@ func TestTheMainBuildsTheListenerWithTheModeRouteAndNoSettingsMeansNoRoute(t *te
 			for _, el := range cl.Elts {
 				if kv, ok := el.(*ast.KeyValueExpr); ok {
 					if id, ok := kv.Key.(*ast.Ident); ok && id.Name == "Modes" {
-						found = true
+						if v, ok := kv.Value.(*ast.Ident); ok && v.Name == "modeRoute" {
+							found = true
+						}
 					}
 				}
 			}

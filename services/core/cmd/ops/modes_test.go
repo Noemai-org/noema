@@ -231,6 +231,10 @@ func TestATokenOfAnotherTenantChangesNothing(t *testing.T) { // REQ-SEC-004, INV
 	if _, err := w.change(mTenantA, w.token(mTenantA, req, func(c map[string]any) { h, _ := operator.ActionHash(mTenantB, req); c["action_hash"] = h }), req); !errors.Is(err, operator.ErrNotForThisRequest) {
 		t.Fatalf("a hash of B: %v", err)
 	}
+	// a token that claims B but carries the hash of A's action, presented on A's route, would change B if the claim were not compared with the route
+	if _, err := w.change(mTenantA, w.token(mTenantA, req, func(c map[string]any) { c["tenant_id"] = mTenantB }), req); !errors.Is(err, operator.ErrNotForThisRequest) {
+		t.Fatalf("a claim of B on A's route: %v", err)
+	}
 	if w.versions(mTenantA)+w.versions(mTenantB) != 0 || w.events(mTenantA)+w.events(mTenantB) != 0 {
 		t.Fatal("a refused token changed something")
 	}

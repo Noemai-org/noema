@@ -336,6 +336,15 @@ func TestEveryTokenTheCoreWillNotAcceptIsOneError(t *testing.T) { // REQ-TRU-017
 	}
 }
 
+func TestATokenThatClaimsAnotherTenantWithTheHashOfThisOneIsNotForThisRequest(t *testing.T) { // REQ-SEC-004, INV-12: the tenant of the change is the token's, so it must be the route's
+	key := newKey(t)
+	cl := goodClaims(t) // action_hash is for tenant ten_aa
+	cl["tenant_id"] = "ten_bb"
+	if _, err := verifier(t, key).Verify(mint(t, key, goodHeader(), cl), tenant, request()); !errors.Is(err, operator.ErrNotForThisRequest) {
+		t.Fatalf("%v", err)
+	}
+}
+
 func TestOnlyTheLowSpellingOfASignatureIsAccepted(t *testing.T) { // INV-12: one token has one spelling
 	key := newKey(t)
 	tok := mint(t, key, goodHeader(), goodClaims(t))
