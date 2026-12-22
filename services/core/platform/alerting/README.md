@@ -40,11 +40,11 @@ EL: mount `Handler`, build `NewStandard` once, call `ObserveRecord` from a sweep
 |---|---|---|
 | `platform/metrics` | the registry | [metrics](../metrics/) |
 | `record/completeness`, `record/verify` | their `Metrics` hooks are implemented here | [completeness](../../record/completeness/), [verify](../../record/verify/) |
-| `adapters/outcome_e2e` | the real-flow tests (`obs04_test.go`, `obs04_latency_test.go`) | [outcome_e2e](../../adapters/outcome_e2e/) |
+| `adapters/obs04_e2e` | the real-flow tests (`obs04_test.go`, `obs04_latency_test.go`) | [obs04_e2e](../../adapters/obs04_e2e/) |
 
 ## How to run its tests
 
-`cd services/core && go test -race ./platform/alerting/... && go test ./adapters/outcome_e2e -run OBS04 -v` (the second needs the PostgreSQL the test harness starts).
+`cd services/core && go test -race ./platform/alerting/... && go test ./adapters/obs04_e2e -run OBS04 -v` (the second needs the PostgreSQL the test harness starts).
 
 ## Sources and gaps
 

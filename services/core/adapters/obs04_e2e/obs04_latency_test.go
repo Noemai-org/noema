@@ -1,4 +1,4 @@
-package outcomee2e_test
+package obs04e2e_test
 
 // OBS-04 item 1: the latency of the four hot paths (grant issue, grant verify, spend, Record append), measured here and printed as numbers: the exact P50, P95 and P99 of hotPathRuns runs of
 // each, in nanoseconds, and the same runs counted in the stage histograms of the registry. Run: cd services/core && go test ./adapters/outcome_e2e -run OBS04HotPath -v
@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
@@ -216,7 +217,7 @@ func (w *benchWorld) issueFor(ctx context.Context, n int) (grantID, idemKey stri
 	}
 	now := w.clk.Now()
 	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_ob%06d", n), DecisionID: fmt.Sprintf("dec_ob%06d", n), PrincipalID: principal, IntentHash: hash(1),
-		CapabilityID: createPlan().CapabilityID, TargetRef: target, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
+		CapabilityID: bridge.CapCreateEscalationCase, TargetRef: target, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
 		PolicyVersion: policyScope + "@1.0", PackVersion: "fintech@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: "n_ob" + letters(n), SingleUse: true, TenantID: tenant, CorrelationID: corr}
 	canon, err := crypto.CanonicalJSON(g)

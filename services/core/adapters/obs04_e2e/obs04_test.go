@@ -1,4 +1,4 @@
-package outcomee2e_test
+package obs04e2e_test
 
 // OBS-04 on the real US-06 stack (REQ-OBS-001, REQ-OBS-002, REQ-AUD-004, DEBT-02 criterion 2's fixture): per-power timing from the real Execution, Outcome, Record append, Trust issuer and
 // Understanding client, read with the simulated clock; the correlation chain of a completed case read back from the Record; and a forged receipt signature taken from the Record to a metric to

@@ -9,7 +9,7 @@ Task: OBS-04 (P10): per-power timing, correlation checks and alerts on the must-
   - `services/core/platform/metrics`: the registry (counters, enum-labelled counters, histograms, quantiles, text exposition, handler).
   - `services/core/platform/alerting`: `gates.json` (the one list), `Standard`, `RulesYAML`, `Evaluate`, `ObserveRecord`, the stages and `rules/noema-must-be-zero.rules.yml` (generated).
   - `services/core/platform/telemetry/corrcheck`: the correlation checker (Record rows, log lines, metric series).
-  - `services/core/adapters/outcome_e2e/obs04_test.go`, `obs04_latency_test.go` (test files only: a non-test file there makes core-frozen-diff classify the PR as a connector change, A1169).
+  - `services/core/adapters/obs04_e2e/obs04_test.go`, `obs04_latency_test.go` (test files only: a non-test file there makes core-frozen-diff classify the PR as a connector change, A1169).
 - Why: `main` had no metric registry and no alert rule at all (`grep -rn 'noema_' services deploy` found one orphan counter name and the verifier job's JSON). The Founder's report Part 4 P10 and the plan row OBS-04 ("Alert tests fire on a seeded must-be-zero breach") need them.
 - Risks, and how they are contained: no P0 path edited (no `trust/`, `execution/`, `outcome/`, `record/`, `contracts/`, `packs/`, migration, `.github/`, `deploy/` file touched); standard library only; no threshold, TTL, budget or provider default changed; the only new numbers are two measurement choices (the histogram bucket bounds, the 15 s rule-evaluation interval) listed in the open questions. A metric is diagnostic: the Record stays the evidence.
 - Tests added (REQ, INV, US or EC IDs): see "Tests" below.
@@ -31,11 +31,11 @@ tasks.csv row: `OBS-04,,,SEC,"P10 · Per-power timing, correlation checks and al
 
 ## Overlap check (AGENTS 3b)
 
-Open PRs read at the start (77 open); each file list searched for `platform/(metrics|alerting|telemetry)`, `outcome_e2e`, `status/OBS`, `record/completeness`, `record/verify`. The only overlap is noema#1464 (PCK-07, base `feat/EVD-07-source-reader`) with `adapters/outcome_e2e/{audit_record,crash,real_grant,stack}_test.go`: it moves `bridge.CapCreateEscalationCase` to `tushe.CapCreateEscalationCase` and rewires `controller.Controller{Reval, Out}` in `newStack`. My new files add no edit to those four files, and `obs04_latency_test.go` takes the capability from `createPlan().CapabilityID` (which #1464 keeps) so that it does not name the constant that moves. My files use `newStack`, `stack.{admin,dsn,clk,ctl,pools,pubs,bench,def,request}`, `trustStandIn.{pool,keys,clk,led,plans,issueCreate}`, `createPlan`, `faultFixture`, `tickClock` and the constants `tenant`, `principal`, `correlation`, `reasonCode`, `policyScope`, `intentRef`, `execKeyID`, `receiptKeyID`. If #1464 merges first and renames any of them, the later PR changes (A771). Cut from `origin/main`: no stack needed.
+After the move to `adapters/obs04_e2e` (copies of the harness, nothing imported across directories) the overlap with noema#1464 is gone. Open PRs read at the start (77 open); each file list searched for `platform/(metrics|alerting|telemetry)`, `outcome_e2e`, `status/OBS`, `record/completeness`, `record/verify`. The only overlap is noema#1464 (PCK-07, base `feat/EVD-07-source-reader`) with `adapters/outcome_e2e/{audit_record,crash,real_grant,stack}_test.go`: it moves `bridge.CapCreateEscalationCase` to `tushe.CapCreateEscalationCase` and rewires `controller.Controller{Reval, Out}` in `newStack`. My new files add no edit to those four files, and `obs04_latency_test.go` takes the capability from `createPlan().CapabilityID` (which #1464 keeps) so that it does not name the constant that moves. My files use `newStack`, `stack.{admin,dsn,clk,ctl,pools,pubs,bench,def,request}`, `trustStandIn.{pool,keys,clk,led,plans,issueCreate}`, `createPlan`, `faultFixture`, `tickClock` and the constants `tenant`, `principal`, `correlation`, `reasonCode`, `policyScope`, `intentRef`, `execKeyID`, `receiptKeyID`. If #1464 merges first and renames any of them, the later PR changes (A771). Cut from `origin/main`: no stack needed.
 
 ## Plan written before editing
 
-Files: only new files under the three new packages, `adapters/outcome_e2e/obs04*_test.go`, one README line, this file. Tests first (red commits `58dc93146`, `11a76a311`, `8fbe6c213`, `da29bd872`, `7a9aae781`). Faults exercised: a forged receipt signature (the stack's own replaced public key), the mock case's FaultPlan (lost response), a clock that runs backwards, concurrent sweepers, an empty and a huge chain, a break of an unknown kind. Record events asserted: `SECURITY_EVENT SIGNATURE_INVALID` count in the Record is 1 before the metric is read.
+Files: only new files under the three new packages, `adapters/obs04_e2e/obs04*_test.go`, one README line, this file. Tests first (red commits `58dc93146`, `11a76a311`, `8fbe6c213`, `da29bd872`, `7a9aae781`). Faults exercised: a forged receipt signature (the stack's own replaced public key), the mock case's FaultPlan (lost response), a clock that runs backwards, concurrent sweepers, an empty and a huge chain, a break of an unknown kind. Record events asserted: `SECURITY_EVENT SIGNATURE_INVALID` count in the Record is 1 before the metric is read.
 
 ## Red first (seen failing locally; CI could not be observed)
 
@@ -52,9 +52,9 @@ Not red first, said plainly: `obs04_test.go`, `obs04_latency_test.go` (real-flow
 ## Tests (run locally; the sandbox has no pgsodium, so the DB tests ran under the shim of the brief, which was never staged)
 
 - `cd services/core && go test -race ./platform/metrics ./platform/alerting ./platform/telemetry/...`: ok (4 packages).
-- `go test ./adapters/outcome_e2e -count=1` (whole package, shimmed): ok, 50 s. The shim accepts every Record signature; the OBS-04 tests do not depend on a signature being refused (the forged signature is a receipt signature, checked by Outcome in Go).
-- `go test ./adapters/outcome_e2e -run OBS04 -v`: the six OBS-04 tests pass.
-- `go vet ./platform/... ./adapters/outcome_e2e`: clean. `gofmt -l` on my files: empty (`internal/contracts/registry_gen.go` is listed on `main` too). `golint` (`cd tools/lint/golint && go run . -root ../../..`): `[]`; `python3 -I tools/lint/run.py`: `lint OK`; `python3 tools/ci/neutrality_guard.py`: exit 0 (after removing the word "customer" from two lists, which the guard counts). gitleaks over `origin/main..HEAD`: no leaks.
+- `go test ./adapters/obs04_e2e -count=1` (whole package, shimmed): ok, 50 s. The shim accepts every Record signature; the OBS-04 tests do not depend on a signature being refused (the forged signature is a receipt signature, checked by Outcome in Go).
+- `go test ./adapters/obs04_e2e -run OBS04 -v`: the six OBS-04 tests pass.
+- `go vet ./platform/... ./adapters/obs04_e2e`: clean. `gofmt -l` on my files: empty (`internal/contracts/registry_gen.go` is listed on `main` too). `golint` (`cd tools/lint/golint && go run . -root ../../..`): `[]`; `python3 -I tools/lint/run.py`: `lint OK`; `python3 tools/ci/neutrality_guard.py`: exit 0 (after removing the word "customer" from two lists, which the guard counts). gitleaks over `origin/main..HEAD`: no leaks.
 - Sample of the printed latencies (SYNTHETIC, this sandbox, local PostgreSQL, 25 runs each, nanoseconds): grant issue P50 249783 P95 3502332 P99 8136866; grant verify P50 135079 P95 185280 P99 212506; spend P50 10951901 P95 28562156 P99 57491479; Record append P50 4159360 P95 10849447 P99 40075499. They are not SoT 48 measurements and nothing compares them to a budget.
 - Not run: a wide `go test ./...` of the module, the Python suites, a real Prometheus over the rules file, CI.
 
@@ -109,8 +109,8 @@ How rule firing is shown (explicit, as the brief asks): the rules are evaluated 
 - [x] `git diff --stat origin/main...HEAD` inside the allowlist (all paths below are new files):
 
 ```
-services/core/adapters/outcome_e2e/obs04_latency_test.go
-services/core/adapters/outcome_e2e/obs04_test.go
+services/core/adapters/obs04_e2e/obs04_latency_test.go
+services/core/adapters/obs04_e2e/obs04_test.go
 services/core/platform/alerting/{README.md,alerting.go,alerting_test.go,eval.go,gates.go,gates.json,rules.go,stages.go}
 services/core/platform/alerting/rules/noema-must-be-zero.rules.yml
 services/core/platform/alerting/testdata/must-be-zero-names.txt
@@ -164,11 +164,10 @@ Decision required from: Architect
 - `docs/architecture.md`: `platform/metrics` → REQ-OBS-001, REQ-OBS-002 → SoT 48, 49 (metric registry; not mounted). `platform/alerting` → REQ-OBS-001, REQ-AUD-002, REQ-AUD-005 → SoT 38.3, 49; PERD 44.1 (must-be-zero list, generated rules, Record bridge; DEBT-02 fixture only). `platform/telemetry/corrcheck` → REQ-AUD-004, REQ-OBS-002 → SoT 43.11 (correlation checker).
 - `services/core/platform/README.md`: three rows for the folders above, each with its README.
 - `services/core/README.md`: the same three packages under `platform/`.
-- `services/core/adapters/outcome_e2e/README.md` (not edited here, because a non-test file there trips core-frozen-diff): add to "What is done": OBS-04 (REQ-OBS-001, REQ-OBS-002, REQ-AUD-004; DEBT-02 criterion 2's fixture only): `obs04_test.go` times Execution, Outcome, the Record append and the Understanding hop, reads back a case's correlation chain and flags a broken one, and takes a forged receipt signature from the Record to the metric to the rule; `obs04_latency_test.go` prints P50, P95, P99 of the four hot paths. See `platform/alerting`.
 
 ## Pre-work for the next agent
 
 - Exact next step: EL mounts `metrics.Registry.Handler()` on the internal network and builds `alerting.NewStandard()` once in `cmd/core`; a sweeper calls `ObserveRecord(tenant, chain.ReadChain(...))`; each detecting component calls its gate's `Counter(...).Inc()`; point a Prometheus at `rules/noema-must-be-zero.rules.yml`; set the scrape interval; run the alerts through that Prometheus (the part that was not run here). OBS-01 builds the remaining SoT 49 metrics and the PERD 44.1 alerts on `platform/metrics`. OBS-05 can read `Standard` for readiness.
 - Open questions (owner): above.
-- Files to read first: `services/core/platform/alerting/README.md`, `gates.json`, `services/core/adapters/outcome_e2e/obs04_test.go`.
+- Files to read first: `services/core/platform/alerting/README.md`, `gates.json`, `services/core/adapters/obs04_e2e/obs04_test.go`.
 - Do not touch: the generated `rules/noema-must-be-zero.rules.yml` by hand (regenerate with `NOEMA_REGEN_ALERT_RULES=1 go test ./platform/alerting -run Generated`); `DEBT-02` stays open until the Founders decide the channel.

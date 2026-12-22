@@ -12,7 +12,7 @@ A read-only checker of the correlation chain (SoT 43.11, REQ-AUD-004, AGENT-13) 
 
 ## What is done
 
-`corrcheck.go` and its tests, including the negative cases (a missing or foreign correlation ID, a body that disagrees, a broken or dangling link, a log line with no chain, a series with an identifier). The real-flow test is `adapters/outcome_e2e/obs04_test.go`: the chain of a completed US-06 case passes, and the same rows with a link broken are flagged.
+`corrcheck.go` and its tests, including the negative cases (a missing or foreign correlation ID, a body that disagrees, a broken or dangling link, a log line with no chain, a series with an identifier). The real-flow test is `adapters/obs04_e2e/obs04_test.go`: the chain of a completed US-06 case passes, and the same rows with a link broken are flagged.
 
 ## What is not done
 
