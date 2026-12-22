@@ -6,6 +6,7 @@ import (
 	"regexp"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 // evaluation holds what one Evaluate call learns as it goes: the admitted intent T1 read, the capability T4 saw, the evaluation's one clock reading (Unix
@@ -23,6 +24,9 @@ type evaluation struct {
 	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.
 	resolution     *RecordResolution
 	reconciliation *RecordReconciliation
+	classification reconcile.Classification
+	sealedFacts    map[string]string // the facts the pack declares from sealed evidence (A1377); nil when the reconciliation gave none
+	original       *PlanMagnitude    // the sealed original's magnitude (GW1); nil when the reconciliation gave none // T10: the classification the reconciliation derived, for the governed gate of T11
 	now            int64
 	bb             *decide.BasisBuilder
 	// policyVersions are the policy versions T11 used, kept for the Decision Input (REQ-TRU-007).
@@ -56,6 +60,8 @@ type evaluation struct {
 	// first is the capabilities a first evaluation of a write plans (A511: authorized and runnable, sorted), valid once firstRead is true. Read once, by firstCapabilities.
 	first     []string
 	firstRead bool
+	// firstWhy names which side of an empty first set was empty (A1390), a fixed vocabulary: none_authorized, none_runnable or none_both. For the reader of the stop only; it changes no decision.
+	firstWhy string
 }
 
 func (e *evaluation) steps() decide.Steps {

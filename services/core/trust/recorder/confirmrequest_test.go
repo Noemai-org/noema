@@ -601,3 +601,40 @@ func TestThePinnedCompositesHoldALongDigitRunSoTheTestsProveTheGuardExemptsTheCo
 		}
 	}
 }
+
+// A897, INV-25: a REJECT that refuses an ACCEPT whose binding changed names the request it refuses; the writer stores it like a decline (resting on that request, no grant), and appends
+// SECURITY_EVENT CONFIRMATION_REFUSED in the same transaction. Naming a request on any other outcome, or with a decline, is ErrRequest and nothing is written.
+func TestARefusedConfirmationIsARejectWithASecurityEventInTheSameTransaction(t *testing.T) {
+	w := newWorld(t)
+	b := evaluatedWith(t, "evs_01ABC", "3.1")
+	reason, err := decide.Core("NOT_AUTHORIZED")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := resolved(t).Reject(pass, reason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err = b.Attach(d); err != nil {
+		t.Fatal(err)
+	}
+	refused := w.openRequest(t)
+	r := request(t, d, b)
+	r.RefusedRequestID = refused
+	res, err := w.write(t, r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Record.Outcome != "REJECT" || len(res.Grants) != 0 {
+		t.Errorf("the record is %s with %d grants", res.Record.Outcome, len(res.Grants))
+	}
+	se := w.eventsOf(t, "SECURITY_EVENT")
+	if len(se) != 1 || payloadOf(t, se[0])["confirmation_request_id"] != refused || payloadOf(t, se[0])["refusal_reason"] != "CONFIRMATION_BINDING_MISMATCH" {
+		t.Errorf("SECURITY_EVENT events %v", se)
+	}
+	both := request(t, d, b)
+	both.RefusedRequestID, both.DeclinedRequestID = refused, refused
+	if _, err := w.write(t, both, true); !errors.Is(err, recorder.ErrRequest) {
+		t.Errorf("a refusal that also names a decline: err %v, want ErrRequest", err)
+	}
+}

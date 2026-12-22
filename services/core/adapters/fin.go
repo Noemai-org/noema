@@ -83,6 +83,8 @@ const (
 	PostingPending  PostingStatus = "PENDING"
 	PostingPosted   PostingStatus = "POSTED"
 	PostingReversed PostingStatus = "REVERSED"
+	// PostingNotPosted is an entry that was attempted and never posted: an explicit fact of the source, never inferred from an empty list (INV-19; A1325 (a), A1353).
+	PostingNotPosted PostingStatus = "NOT_POSTED"
 )
 
 // LedgerEntry is the normalised fin.ledger_entry payload.
@@ -96,7 +98,40 @@ type LedgerEntry struct {
 	PostingStatus  PostingStatus
 	PostedAt       string // RFC 3339, the target's clock (SYNTHETIC in the POC)
 	Version        int64
+	// The original write of a failed attempt (A1342, v2 of the entry): the idempotency key, the correlation, the capability and the target the write was sent with, as the source holds them.
+	// Each is optional and present only on the entry that is the original of a failed attempt; a source that does not hold one leaves it empty, and nothing here invents it. A remedy that
+	// needs one the entry lacks fails closed. Every other entry carries none of the four.
+	OriginalKey         string
+	OriginalCorrelation string
+	OriginalCapability  string
+	OriginalTarget      string
+	// Finality is how final the source says the entry's absence is (A1353, v2 of the entry): IRREVOCABLE, REVOCABLE or UNDECLARED, mapped from the source's own status. A source that states none, or one that
+	// states a value outside the three, leaves it empty, and an empty finality means UNDECLARED, never irrevocable (fail closed). Present only on the entry of a failed attempt.
+	Finality string
 }
+
+// The three values an entry's finality may carry.
+const (
+	FinalityIrrevocable = "IRREVOCABLE"
+	FinalityRevocable   = "REVOCABLE"
+	FinalityUndeclared  = "UNDECLARED"
+)
+
+// KnownFinality returns the finality as the entry states it when it is one of the three, and empty otherwise: an unknown value is the same as none (A1353).
+func KnownFinality(s string) string {
+	switch s {
+	case FinalityIrrevocable, FinalityRevocable, FinalityUndeclared:
+		return s
+	}
+	return ""
+}
+
+var (
+	originalKeyRe         = regexp.MustCompile(`^idk_v1_[0-9a-f]{64}$`)
+	originalCorrelationRe = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
+	originalCapabilityRe  = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
+	originalTargetRe      = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+:[A-Za-z0-9_.-]{1,64}$`)
+)
 
 // Validate refuses an entry with a missing field or a value the port does not know.
 func (e LedgerEntry) Validate() error {
@@ -106,7 +141,7 @@ func (e LedgerEntry) Validate() error {
 		return malformed("ledger.entry_type")
 	}
 	switch e.PostingStatus {
-	case PostingPending, PostingPosted, PostingReversed:
+	case PostingPending, PostingPosted, PostingReversed, PostingNotPosted:
 	default:
 		return malformed("ledger.posting_status")
 	}
@@ -120,6 +155,15 @@ func (e LedgerEntry) Validate() error {
 	}
 	if e.Version <= 0 {
 		return malformed("ledger.version")
+	}
+	for field, check := range map[string]struct {
+		value string
+		re    *regexp.Regexp
+	}{"original_key": {e.OriginalKey, originalKeyRe}, "original_correlation": {e.OriginalCorrelation, originalCorrelationRe},
+		"original_capability": {e.OriginalCapability, originalCapabilityRe}, "original_target": {e.OriginalTarget, originalTargetRe}} {
+		if check.value != "" && !check.re.MatchString(check.value) {
+			return malformed("entry." + field)
+		}
 	}
 	return nil
 }

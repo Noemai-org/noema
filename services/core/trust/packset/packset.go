@@ -180,6 +180,21 @@ func (s Set) Member(ref, name string) ([]byte, bool) {
 	return append([]byte(nil), data...), true
 }
 
+// MemberNames lists, sorted, the names of the members the pack with this exact pack_ref holds; a ref that is not in the set gives none. It lets a caller read the pack's own limits files
+// without a guess at their names (A1361). The names mean nothing across packs.
+func (s Set) MemberNames(ref string) []string {
+	e, ok := s.packs[ref]
+	if !ok {
+		return nil
+	}
+	names := make([]string, 0, len(e.members))
+	for name := range e.members {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
 // RiskSignals is the union of the risk signal names of every pack of the set, sorted, each once (the packs of one tenant share them).
 func (s Set) RiskSignals() []string {
 	return append([]string(nil), s.signals...)
