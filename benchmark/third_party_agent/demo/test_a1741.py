@@ -84,8 +84,48 @@ class TheKeyIsFromTheSyntheticKeyList(unittest.TestCase):
                     driver.load_agent(path)
 
 
+class TheSurvivorsOfA1741(unittest.TestCase):
+    """Tests added after this pass's hand mutants: each names the check it holds."""
+
+    def test_a_listed_key_of_another_agent_or_a_list_outside_the_contract_is_refused(self) -> None:
+        for change, why in (({"agent_id": "agt_OTHER"}, "holds no key for the binding's kid and agent"),
+                            ({"alg": "RS256"}, "not a valid agent-key-list.v1")):
+            with self.subTest(change=change), listed_agent() as (path, _, _b):
+                lst = path.parent / "key-list.json"
+                doc = json.loads(lst.read_text(encoding="utf-8"))
+                doc["keys"][0].update(change)
+                lst.write_text(json.dumps(doc), encoding="utf-8")
+                with self.assertRaisesRegex(driver.DemoError, why):
+                    driver.load_agent(path)
+
+    def test_the_script_is_sent_as_compact_sorted_bytes_so_a_replay_sends_the_same(self) -> None:
+        with stand_in_facade() as (url, seen), listed_agent(facade_url=url) as (path, _, _b):
+            script = path.parent / "script.json"
+            script.write_text(json.dumps({"label": "SYNTHETIC", "proposals": PROPOSALS}), encoding="utf-8")
+            rc, text = cli_rc("run", "--settings", str(path), "--script", str(script), "--out", str(path.parent / "out"))
+        self.assertEqual(rc, 0, text)
+        for (_, body), p in zip(seen, PROPOSALS, strict=False):
+            self.assertIn(b'"arguments":' + json.dumps(p, separators=(",", ":"), sort_keys=True).encode() + b"}}", body)
+
+    def test_an_unusable_script_is_refused_before_the_facade_is_asked_anything(self) -> None:
+        """Nothing is sent, the probe included: with no facade listening, an unusable script still exits 2 (unusable input), never 3."""
+        with listed_agent(facade_url="http://127.0.0.1:9/mcp") as (path, _, _b):
+            script = path.parent / "script.json"
+            script.write_text(json.dumps({"label": "REAL", "proposals": PROPOSALS}), encoding="utf-8")
+            rc, text = cli_rc("run", "--settings", str(path), "--script", str(script), "--out", str(path.parent / "out"))
+        self.assertEqual(rc, 2, text)
+
+    def test_a_proposal_with_no_answer_exits_3(self) -> None:
+        with stand_in_facade(silent=True) as (url, _), listed_agent(facade_url=url) as (path, _, _b):
+            script = path.parent / "script.json"
+            script.write_text(json.dumps({"label": "SYNTHETIC", "proposals": PROPOSALS[:1]}), encoding="utf-8")
+            rc, _ = cli_rc("run", "--settings", str(path), "--script", str(script), "--out", str(path.parent / "out"))
+            report = json.loads((path.parent / "out" / "demo-report.json").read_text(encoding="utf-8"))
+        self.assertEqual((rc, report["sent"][0]["answer"], report["proposals"]), (3, "NO_ANSWER", []))
+
+
 @contextmanager
-def stand_in_facade() -> Iterator[tuple[str, list[tuple[dict[str, str], bytes]]]]:
+def stand_in_facade(silent: bool = False) -> Iterator[tuple[str, list[tuple[dict[str, str], bytes]]]]:
     """A SYNTHETIC facade on 127.0.0.1 that keeps each tools/call (its headers and body) and answers as the core would: a proposal reply for
     propose_action and the same proposal's state for get_proposal_status. It tests the driver only; it is never a fault source."""
     seen: list[tuple[dict[str, str], bytes]] = []
@@ -108,6 +148,8 @@ def stand_in_facade() -> Iterator[tuple[str, list[tuple[dict[str, str], bytes]]]
                 core = reply(args["proposal_id"] if msg["params"]["name"] == mcp.STATUS_TOOL else f"prp_SYNDEMO{len(seen)}")
                 result = {"content": [{"type": "text", "text": json.dumps(core)}], "structuredContent": core, "isError": False,
                           "_meta": {mcp.CORE_STATUS_META: 200}}
+                if silent:  # the facade's own words: no readable reply came from the core
+                    result = {"content": [{"type": "text", "text": mcp.UNKNOWN_STATE}], "isError": True}
             out = json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(out)))
