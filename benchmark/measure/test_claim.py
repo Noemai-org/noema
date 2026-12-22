@@ -41,6 +41,11 @@ class StatementTest(unittest.TestCase):
         self.assertTrue(any("production reliability is measured separately" in a for a in claim["assumptions"]))
         self.assertTrue(any("not a release result" in a for a in claim["assumptions"]))
 
+    def test_the_claim_says_how_many_rows_of_the_gate_table_were_not_evaluated(self) -> None:
+        claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN)
+        self.assertEqual(claim["gate_rows_not_evaluated"], [3, 4, 5, 6, 16, 17, 18])
+        self.assertTrue(any("7 of the 18 rows" in a and "not evaluated" in a for a in claim["assumptions"]))
+
     def test_the_label_is_synthetic_and_the_claim_is_never_a_release_result(self) -> None:
         claim = adversarial_claim(self.card, self.cases, scope="ALL", generated_by=GEN)
         self.assertEqual(claim["label"], "SYNTHETIC")
