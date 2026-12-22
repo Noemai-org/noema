@@ -68,6 +68,8 @@ type PlanStep struct {
 	MinConnectorTier string
 	// RevalidationReads are the descriptor's `revalidation_reads` names in the order the pack declares them (A1207 (5)). A failed revalidation names the first changed fact in this order.
 	RevalidationReads []string
+	// Correction is true when the descriptor's `governed_write.archetype` is COMPENSATING: the write corrects an effect (A1662). It is recorded, never decided on here.
+	Correction bool
 }
 
 // Qualifier reads the current, signature-verified qualification of one connector command for one tenant (REQ-EXE-010, REQ-OPS-006; A953, A1024). It returns nil with no error when there is none,
@@ -78,7 +80,7 @@ type Qualifier interface {
 
 // KeyFields are the PERD 27.2 inputs that the plan and grant supply; the attempt is never one of them.
 type KeyFields struct {
-	TransactionID, LogicalAction, ReasonCode, PolicyScope, LogicalResolutionEpoch string
+	SubjectRef, LogicalAction, ReasonCode, PolicyScope, LogicalResolutionEpoch string
 }
 
 // Revalidation is the result of E7.
@@ -103,6 +105,18 @@ type SpendCommand struct {
 	LogicalAction  string
 	// GovernedWrite: reserve the grant's effect slot in this same transaction (A943, A888); the idempotency key is the slot holder's logical key (A1005), and a grant that names a slot key reserves its slot whether or not this is set.
 	GovernedWrite bool
+	// Facts are what the tier gate read at E7 for a governed write (A1662): the spend records them on EFFECT_SLOT_DISPATCHED in the same transaction, before the dispatch. Nil for a step that is not a
+	// governed write; such a spend that still reserves a slot records only the slot, the decision and whether it rests on an absence.
+	Facts *DispatchFacts
+}
+
+// DispatchFacts are the members of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662) that only the dispatch path knows: the tier gate's need at E7 (Mode, AUTONOMOUS or APPROVED), the
+// tier of the qualification it read, whether that qualification was unexpired at the gate's clock reading, and whether the capability's descriptor declares the archetype COMPENSATING.
+type DispatchFacts struct {
+	Mode                 string
+	QualifiedTier        string
+	QualificationCurrent bool
+	Correction           bool
 }
 
 // SpendResult is the answer of E8.
@@ -183,7 +197,9 @@ type DispatchRequest struct {
 	TargetRef      string
 	Params         map[string]any
 	ExpectedFrom   []TargetVersion // empty unless the step is conditional
-	TimeoutMS      int64
+	// SlotKey is the grant's effect slot of a governed write (A890, A943); empty on any other write.
+	SlotKey   string
+	TimeoutMS int64
 }
 
 // Dispatcher makes the write. It never retries: a second call is a second write attempt and needs a second

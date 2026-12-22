@@ -1,5 +1,5 @@
 {
-  "pack_file": "/run/pack/fintech_v1.json",
+  "pack_file": "/run/pack/fintech_g1_compile.json",
   "lexicon_dir": "/run/pack/fintech/lexicons",
   "out_of_scope_node": "fin.meta.out_of_scope",
   "timeout_s": 2.5,

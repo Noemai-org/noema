@@ -34,6 +34,9 @@ type Service struct {
 	// Clarifications is optional (A803, interim, relayed): the facts a CLARIFY is recorded with (the round, the candidate set's version, the expiry). Nil means a CLARIFY is returned and not
 	// recorded, as before; a composed service records it, and an answer it cannot give is an UNKNOWN, never a CLARIFY nobody recorded.
 	Clarifications ClarificationFacts
+	// Governed is optional (GW1, A1320): the finality and exposure gate of a governed write, asked once at the end of T11 for the plan's one write step. Nil means no capability is governed. The
+	// composition builds it whenever the pack declares a governed capability, and /readyz names the gap when it is missing, so a governed write never goes ungated.
+	Governed Governed
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
@@ -55,6 +58,8 @@ type Result struct {
 	FailedBecause string
 	// FailedError is the error that failed the step, for a report that describes it by type and static text only (A1310); nil when no step failed with an error.
 	FailedError error
+	// Governed is true for an ESCALATE that came from the governed gate (A1405): a Record-only handoff, which no escalation workflow follows. False for every other decision.
+	Governed bool
 }
 
 // ErrNotBuilt is what a step that does not exist yet returns: the evaluation ends in UNKNOWN INTERNAL_ERROR at that step (fail closed, INV-16).
@@ -125,6 +130,7 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 		// A534 (interim, relayed, not yet committed): an ESCALATE the evaluation accepted was recorded before it was returned (recordEscalate in run), with no step and no grant; its decision ID is what the action decisions
 		// that follow it name as their disposition.
 		res.DecisionID = e.late.recorded.DecisionID
+		res.Governed = e.late.governedEscalate // A1405
 	case decide.Clarify:
 		// A803 (interim, relayed): a CLARIFY the evaluation accepted was recorded before it was returned (recordClarify in run), early, with no step and no grant; with no ClarificationFacts it carries no ID.
 		res.DecisionID = e.late.recorded.DecisionID
