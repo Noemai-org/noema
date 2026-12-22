@@ -70,6 +70,12 @@ func workerOptions(f *fatalState) worker.Options { return worker.Options{OnFatal
 
 func (s sdkConnection) Close() { s.c.Close() }
 
+// CheckHealth asks the Temporal server whether it is serving (the SDK's own health check): the readiness probe of the workflow engine (OBS-05). The error is never shown to a caller.
+func (s sdkConnection) CheckHealth(ctx context.Context) error {
+	_, err := s.c.CheckHealth(ctx, &client.CheckHealthRequest{})
+	return err
+}
+
 // temporalWorkerIdentity is the identity the core gives the Temporal client, in place of the SDK's default (the process id and the host name). The default is printed on every worker line of the
 // core's log and can hold a long digit run that the leak scan refuses (A1260); a fixed name carries no host and no process.
 const temporalWorkerIdentity = "noema-core"

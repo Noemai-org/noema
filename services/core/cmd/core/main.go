@@ -99,7 +99,7 @@ func main() {
 	// The components other tasks build are plugged in by newProcess (compose.go) as their constructors land (/readyz names every one that is still missing).
 	env := Env{Getenv: os.Getenv, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	clk := clock.System{}
-	p, err := newProcess(ctx, env, clk, ids.New(clk, nil), os.Stdout, productionDeps())
+	p, err := newProcess(ctx, env, clk, ids.New(clk, nil), os.Stdout, liveDeps())
 	logger := p.Logger // the redacting logger every component received
 	if err != nil {
 		logger.Error("configuration", "error", err.Error()) // names the setting, the adapter or the tenant, never a value

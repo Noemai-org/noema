@@ -7,8 +7,12 @@ package main
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -388,4 +392,94 @@ func composeWholeCore(t *testing.T, change func(*composeDeps)) *Process {
 	}
 	<-p.Surfaces.Recovery.Done()
 	return p
+}
+
+// REQ-NFR-002 on a real outage: the database stops accepting connections (the server's own switch, and its sessions are ended), the next /readyz check says not ready, and when it accepts
+// connections again the check says ready. No fake stands in for the database.
+func TestARealDatabaseOutageMakesTheCoreNotReadyAndRecoveryMakesItReady(t *testing.T) {
+	admin, dsn := testpg.NewDatabase(t)
+	var name string
+	if err := admin.QueryRow(t.Context(), `SELECT current_database()`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	probePool, err := pgxpool.New(t.Context(), dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probePool.Close()
+	c := Components{Records: oneTenantDBs{"ten_a": probePool}, ServedTenants: []string{"ten_a"}}
+	check := withDependencies(ready, dependenciesOf(c, nil), 5*time.Second)
+	if ok, reason := check(); !ok {
+		t.Fatalf("before the outage: %q", reason)
+	}
+	// the maintenance connection is the admin pool's own database, which stays reachable: switch the probed database off from there
+	maint, err := pgxpool.New(t.Context(), strings.Replace(dsn, "/"+name, "/postgres", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer maint.Close()
+	if _, err := maint.Exec(t.Context(), `ALTER DATABASE "`+name+`" ALLOW_CONNECTIONS false`); err != nil {
+		t.Fatalf("cannot start the outage: %v", err)
+	}
+	t.Cleanup(func() { _, _ = maint.Exec(context.Background(), `ALTER DATABASE "`+name+`" ALLOW_CONNECTIONS true`) })
+	if _, err := maint.Exec(t.Context(), `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1`, name); err != nil {
+		t.Fatal(err)
+	}
+	if ok, reason := check(); ok || reason != "dependency not available: record database" {
+		t.Fatalf("during the outage: ready %v, reason %q", ok, reason)
+	}
+	if _, err := maint.Exec(t.Context(), `ALTER DATABASE "`+name+`" ALLOW_CONNECTIONS true`); err != nil {
+		t.Fatal(err)
+	}
+	if ok, reason := check(); !ok {
+		t.Fatalf("after the outage: %q", reason)
+	}
+}
+
+// INV-16, bounded goroutines: a probe that has not returned from an earlier check is not started again; the dependency counts as down until it returns.
+func TestAProbeStillRunningIsNotStartedAgain(t *testing.T) {
+	var calls atomic.Int32
+	release := make(chan struct{})
+	check := withDependencies(ready, []dependency{dep("record database", func(context.Context) error { calls.Add(1); <-release; return nil })}, probeBound)
+	for i := 0; i < 5; i++ {
+		if ok, _ := check(); ok {
+			t.Fatal("ready while the probe has not returned")
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("the probe was started %d times while the first had not returned", n)
+	}
+	close(release)
+	time.Sleep(2 * probeBound) // the first probe returns and its mark is cleared
+	if ok, reason := check(); !ok {
+		t.Fatalf("not ready after the probe returned: %q", reason)
+	}
+}
+
+// The binary runs the live dependencies: main passes liveDeps() to newProcess, not productionDeps() (a source check, because main itself cannot be called from a test).
+func TestMainComposesTheProcessWithTheLiveDependencies(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), "main.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var arg string
+	ast.Inspect(f, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "newProcess" && len(c.Args) > 0 {
+				if last, ok := c.Args[len(c.Args)-1].(*ast.CallExpr); ok {
+					if lid, ok := last.Fun.(*ast.Ident); ok {
+						arg = lid.Name
+					}
+				}
+			}
+		}
+		return true
+	})
+	if arg != "liveDeps" {
+		t.Fatalf("main builds the process with %q; want liveDeps", arg)
+	}
 }
