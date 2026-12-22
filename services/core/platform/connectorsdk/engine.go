@@ -82,7 +82,7 @@ var (
 	errRead             = errors.New("sdk: the subject could not be read")
 )
 
-// prohibitedWord marks a command that names a release of a hold: refused whatever the configuration says (BD-08, INV-05; the Fineract adapter refuses the same word).
+// prohibitedWord marks a command that names a release of a hold: refused whatever the configuration says (BD-08, INV-05; the coded REST adapter refuses the same word).
 const prohibitedWord = "release"
 
 // Engine is the safe order of one governed write (REQ-EXE-010). It implements Connector.
