@@ -70,10 +70,12 @@ type executionSeams struct {
 // executionSide is what was built: a Controller for each tenant, the Executor over them, the two pass-through ports, and the gap lines of what is missing.
 type executionSide struct {
 	Controllers map[string]*controller.Controller
-	Executor    orchestrator.Executor
-	Verifier    orchestrator.Verifier
-	Bindings    orchestrator.Bindings
-	Gaps        []string
+	// Metrics are the counters every Controller of the side shares (A1734: noema_agent_key_list_spend_refusals_total); a registry reads them here when one exists (A722).
+	Metrics  *controller.Metrics
+	Executor orchestrator.Executor
+	Verifier orchestrator.Verifier
+	Bindings orchestrator.Bindings
+	Gaps     []string
 }
 
 // millis reads a required setting of whole milliseconds. Absent is (0, false, nil). Present and not a positive whole number that fits a duration is an error that names the setting

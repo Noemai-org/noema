@@ -240,6 +240,9 @@ func TestEscalatePortsAreTheRealOnesOverTheLoadedKeys(t *testing.T) {
 	if ports.Issuer == nil {
 		t.Fatal("no issuer")
 	}
+	if ex.Controller.Metrics == nil { // A1734, A1510: the worker's Controller counts an INVALID-list refusal
+		t.Fatal("the worker's Controller has no Metrics")
+	}
 	msg := crypto.GrantSigningMessage([]byte(`{"synthetic":"grant"}`))
 	good := crypto.Sign(secret, msg)
 	if !ex.Controller.Keys.VerifyWith("grant.hmac.1", msg, good) {
