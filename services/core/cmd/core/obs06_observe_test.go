@@ -11,8 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 )
 
 func sigRow(seq int64) chain.Row {
@@ -198,4 +201,45 @@ func waitUntil(t *testing.T, ok func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("the condition was not reached")
+}
+
+// AGENT-21: a gate that was attached by a good pass goes back to NO SOURCE the moment a later read fails (a zero read from a source that is down is not health), with no count to show.
+func TestAGateAttachedByAGoodPassGoesBackToNoSourceWhenALaterReadFails(t *testing.T) {
+	o, _ := newObs(t)
+	f := &fakeChains{rows: map[string][]chain.Row{"ten_aa": {otherRow(1, "DECISION_MADE")}}}
+	obs := newRecordObserver(o, []string{"ten_aa"}, f.read, time.Minute, nil)
+	obs.Pass(context.Background())
+	if !strings.Contains(obsText(t, o), "\n"+gateSignatureInvalid+" 0\n") {
+		t.Fatal("the good pass did not attach the gate")
+	}
+	f.fail = map[string]bool{"ten_aa": true}
+	obs.Pass(context.Background())
+	if out := obsText(t, o); strings.Contains(out, "\n"+gateSignatureInvalid+" 0\n") || !strings.Contains(out, "# HELP "+gateSignatureInvalid+" NO SOURCE") {
+		t.Fatalf("the source is down and the gate still reads a zero:\n%s", out)
+	}
+}
+
+// txRecorder is a Record login that only notes how the transaction was asked for, and refuses it.
+type txRecorder struct{ opts pgx.TxOptions }
+
+func (r *txRecorder) BeginTx(_ context.Context, o pgx.TxOptions) (pgx.Tx, error) {
+	r.opts = o
+	return nil, errors.New("synthetic: not a database")
+}
+
+type txDBs struct{ r *txRecorder }
+
+func (d txDBs) For(string) (reconstruct.TxBeginner, error) { return d.r, nil }
+
+// DEBT-04, REQ-AUD-003: the observer reads the Record only in a read-only REPEATABLE READ transaction, as the reconstruction does.
+func TestTheObserverReadsInAReadOnlyRepeatableReadTransaction(t *testing.T) {
+	rec := &txRecorder{}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := recordsReader(txDBs{rec})(ctx, "ten_aa"); err == nil {
+		t.Fatal("the synthetic login answered")
+	}
+	if rec.opts.IsoLevel != pgx.RepeatableRead || rec.opts.AccessMode != pgx.ReadOnly {
+		t.Fatalf("transaction options %+v; want REPEATABLE READ and read only", rec.opts)
+	}
 }
