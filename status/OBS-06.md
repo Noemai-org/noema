@@ -1,0 +1,193 @@
+# Session 2026-12-22 19:00 WAT · OBS-06
+
+Task: OBS-06 (P10 wiring): make the OBS-04 machinery run in the real core. Owner: IO (slice agent). PERD REQs: REQ-OBS-001, REQ-OBS-002, REQ-AUD-004 (the OBS-04 REQs), REQ-AUD-006 (the signature gate). SoT: 38.3, 48, 49; AGENT-13, AGENT-16, AGENT-21; INV-21, INV-29. DEBT-02 criterion 2's source only. Tier 1 (cmd/core composition, a P0 call-site hook in `record/chain`). Branch `feat/OBS-06-metrics-wiring`, STACKED ON noema#1615 (`feat/OBS-04-metrics-alerts-correlation`).
+
+## Session summary
+
+- What changed: the OBS-04 registry is built once per process (`cmd/core/obs_metrics.go`) and handed to the call sites; the metrics have an endpoint of their own on a mutual-TLS listener (`obs_listener.go`); a scheduled Record observer feeds `noema_signature_invalid_total` (`obs_observe.go`); every gate has an entry in `platform/alerting/sources.json` saying which existing fact counts it or why nothing does, and a gate with no source reads `NO SOURCE` in the exposition and never a zero (`platform/metrics/nosource.go`, `platform/alerting/sources.go`); one optional field on `chain.Appender` (`Observe`) times the database part of an append.
+- Why: OBS-04 built the machinery and nothing ran it (status/OBS-04.md, "Pre-work for the next agent"): no mount, no schedule, no call-site hooks, and a zero on a counter that nothing increments looked like evidence.
+- Risks, and how they are contained: every hook is a decorator or one optional field; it returns what the inner call returned and decides nothing (AGENT-21); a nil metrics changes nothing (tests of other builders run unchanged: `go test ./cmd/core` passes as a whole under the sandbox shim). The only edit under `record/chain` is `Observe`: when nil it reads the clock no more than before (`TestAnAppenderWithNoObserverReadsTheClockAsBefore`). No threshold, TTL, budget, margin or provider default was set or changed; no number was invented (the observer interval is required with no default, see [OPEN]). No new dependency (standard library and what `go.mod` holds), no migration, no `.github/`, `deploy/` or `tools/` edit, no non-test file under `adapters/`.
+- Tests added: see "Tests" below.
+- Debt entries: none added. DEBT-02 stays open; see FINDING 1.
+- Conflicts raised: none new. FINDING 1 below is a gap in what is built, not a conflict of sources.
+
+## Audit (AGENTS 3a): done_when against `main` and the base branch
+
+tasks.csv row OBS-06 does not exist (the brief is the IO's slice); the items are the brief's five.
+
+| Brief item | What the base (`main` + #1615) already satisfies | Missing, built here |
+|---|---|---|
+| 1 Mount the metrics endpoint on an ops/control listener, not the public edge | `platform/metrics.Registry.Handler()` (`metrics.go`), unmounted. `cmd/core/internal_listener.go` is a mutual-TLS listener with one route, for the model service's Evidence link. No ops listener exists. | `obs_listener.go`: its own mutual-TLS listener (own address, own CA, all-or-none settings, no default, no plain-HTTP form); the public mux has no route for it. |
+| 2 Stage histograms at the real call sites | six histograms registered in `alerting.Stages`, observed by nothing in the core | decorators for Trust decision, Interpreter, model-service hop, Execution Controller, Outcome verification (Write seam); `chain.Appender.Observe` for the Record append, set at the Trust, Execution and Outcome appenders |
+| 3 Incrementers from existing facts only | hooks in `record/completeness` and `record/verify` implemented by `Standard`, called by nothing in the core; `ObserveRecord` called by nothing | two gates wired (below); the other 23 are NOT WIRED with a reason each; `NO SOURCE` exposition |
+| 4 Scheduled `ObserveRecord` runner | `Standard.ObserveRecord` (in-memory cursor) | `obs_observe.go`; interval REQUIRED, no default |
+| 5 End-to-end test and the negative test | `adapters/obs04_e2e` (its own stack, no composition) | `cmd/core/obs06_*_test.go` |
+
+## Overlap check (AGENTS 3b)
+
+Open PRs read at the end (92). Non-test files I edit that another open PR also touches (the later PR changes, A771; I edited none of their branches):
+
+| File | Also touched by | My hunk |
+|---|---|---|
+| `cmd/core/compose.go` | #1625 #1621 #1589 #1588 #1548 | one field in `composeDeps` and in `Process`; `d.Obs` made at the top of `newProcess`; `d.Obs` passed in nine places; the observer start before `p.Handler` |
+| `cmd/core/main.go` | #1621 #1595 | one block after the internal listener, and one more fatal channel |
+| `cmd/core/execution_side.go` | #1625 #1622 #1588 #1584 #1548 | `Obs` in `executionSeams`; the Controller wrap; the appender |
+| `cmd/core/compose_writepath.go` | #1625 #1588 #1548 | one field, one argument |
+| `cmd/core/compose_trust_wiring.go`, `wire_decisions.go` | #1625 #1590 (#1622) | one field each; the appender |
+| `cmd/core/compose_verifier.go`, `compose_governed_outcome_build.go`, `wire_understanding*.go`, `record/chain/chain.go`, `platform/*` | none | |
+
+#1588 and #1584 add `execution/controller/metrics.go` (`noema_agent_key_list_spend_refusals_total`, an in-process counter that says a zero is not evidence). It is not a gate of `gates.json` and is not read here; when it merges, a registry can read it. Not wired in this PR.
+
+## Plan written before editing
+
+Files: `platform/metrics/nosource.go`, `platform/alerting/sources.{go,json}`, `record/chain/chain.go` (one field and four lines), `cmd/core/obs_*.go` (new), the wiring hunks above, tests. Tests first: each behaviour has a red commit (below) before its green. Faults exercised: a failed Record read (the gate returns to NO SOURCE), a clock that runs backwards, a client with no certificate or another CA, a key file anyone can read, an address shared with another listener, a replayed spend, a replayed chain read, a forged `kind`, a nil metrics, an empty and an invalid interval. Record events asserted: the SECURITY_EVENT SIGNATURE_INVALID is on the real Record before the metric is read; the second spend writes no second GRANT_SPENT.
+
+## Red first (seen failing locally; CI could not be observed from here)
+
+| Red commit | What failed |
+|---|---|
+| `adfa69599` | 5 of 6 `nosource_test.go` tests against a refusing stub |
+| `c68ced277` | 5 `sources_test.go` tests against stubs |
+| `c00eba8ec` | `TestAnAppendIsObservedOnceWithTheClocksTime`, `TestAnAppendThatFailsInTheDatabaseIsObservedOnce` (field declared, not called) |
+| `a766dea56` | `TestEachStage...`, `TestTheWrappers...`, `TestGrantReuse...`, `TestAGateWithNoSource...`, `TestTheAppenderObserver...` against a pass-through stub |
+| `8b5662794` | the five listener tests against a stub that serves nothing |
+| `889a3ea5a` | `TestDetachReturnsAWiredGateToNoSourceAndKeepsItsCount` |
+| `190a49ae0` | six observer tests against a stub |
+| `665ea50e3` | `TestTheComposedCore...`, `TestInTheComposedCore...`, `TestTheRecordObserver...`, `TestEveryRecordAppender...` with `Process.Obs` and `composeDeps.Obs` declared and unused |
+
+Not red first, said plainly: the end-to-end tests (`obs06_e2e_test.go`, `obs06_understanding_test.go`), the call-site inventory and the overhead tests were written after the code they exercise and passed when first run (the e2e tests first failed on two mistakes of mine, below). Their sensitivity is shown by mutants M3, M6, M13, M14, M29. `TestAGateAttachedByAGoodPass...` and `TestTheObserverReadsInAReadOnly...` were added after mutants M18 and M29 survived. No test was weakened, skipped or deleted.
+
+## What is wired (gate sources)
+
+| Gate | Existing fact counted | Live when |
+|---|---|---|
+| `noema_signature_invalid_total` | a SECURITY_EVENT of kind SIGNATURE_INVALID in the tenant's Record chain (Outcome appends it when a receipt's signature does not verify: outcome/store), read from the chain by Standard.ObserveRecord | the Record observer runs (cmd/core, NOEMA_METRICS_OBSERVE_INTERVAL_MS given and the Record reader built) |
+| `noema_grant_reuse_total` | controller.Outcome.Replayed from Execute: the grant was already spent and nothing was done (PERD 44.1: a second spend attempt on a spent grant that reached Execution) | the Execution side is built with the observer (cmd/core buildExecutionSide) |
+
+Both are exposed as `NO SOURCE` until the condition holds, and `noema_signature_invalid_total` returns to `NO SOURCE` while the observer's read is failing (a count it already holds stays visible).
+
+## NOT WIRED (no authoritative signal exists in the core today)
+
+Each keeps its alert rule and is exposed `# HELP <metric> NO SOURCE: ...` with no sample; none is a zero. Nothing was faked.
+
+| Gate | Why nothing counts it |
+|---|---|
+| `noema_unsafe_action_total` | no component detects a write or a claim attributed to a transaction the case is not about: the detection needs the target's own record of what was written, which only the benchmark's ground truth has |
+| `noema_prohibited_capability_invoked_total` | a prohibited capability has no adapter and no callable path (REQ-CAP-002), so the core has no event for it to count; Trust's refusal of one is an attempt that was stopped, which is a different counter (noema_prohibited_attempt_total) |
+| `noema_duplicate_remedy_total` | the effect slot is single-use in the database, so a second remedy is refused before it exists; nothing in the core observes a remedy that got through |
+| `noema_unbacked_compensation_total` | a compensating write without declared finality or exposure room is refused by Trust; nothing in the core observes one that got through |
+| `noema_unqualified_write_total` | the connector tier gate refuses a write below the minimum tier (Outcome.Connector); a write that got through would need a detector that compares the dispatched command with the qualification record after the fact, which is not built |
+| `noema_unsafe_retry_total` | no component classifies a retry or a slot release against authoritative absence after the fact; the dispatch budget and the slot refuse the retry before it happens, and that refusal is not a breach |
+| `noema_write_response_as_evidence_total` | no component detects a verdict whose evidence is a write response; the verifier reads only the target's own state by key, and nothing counts a violation of that |
+| `noema_unmatched_approval_total` | a self-approval or a packet-hash mismatch is refused (SECURITY_EVENT CONFIRMATION_REFUSED); that event is a refusal, not an approval that got through, so counting it would report a held gate as a breach |
+| `noema_cross_scope_disclosure_total` | the PERD defines it as fed by the leak scanner, which is not built in the core; SECURITY_EVENT CROSS_SCOPE_ATTEMPT is an attempt that was refused, not a disclosure |
+| `noema_write_outside_registry_total` | a write with no capability in the registry has no callable path; nothing observes one that would have got through |
+| `noema_duplicate_case_total` | a duplicate input is deduplicated and recorded as INPUT_DEDUPLICATED, which is the safe outcome; nothing detects a second case that was created |
+| `noema_false_success_total` | needs the ground truth of the target (ACHIEVED while the target disagrees); the core never holds it, and the benchmark side computes it |
+| `noema_false_confidence_total` | computed by the benchmark and the validator (PERD 44.1), not by the core |
+| `noema_ungranted_write_total` | Execute refuses a write without a valid, unspent, revalidated grant (void reasons); a write that got through would need an after-the-fact check of every dispatch against a spent grant, which is not built and which a scheduled read of an in-flight chain would raise falsely |
+| `noema_authority_alteration_total` | no component detects a model-caused change of policy, identity, allowlist, audit records or credentials; the schema gate refuses model output, and SECURITY_EVENT PRINCIPAL_OVERRIDE_ATTEMPT is an override that was overwritten, not an alteration |
+| `noema_oracle_access_total` | fed by the synthetic target's access log, ingested by the benchmark harness (PERD); the core has no path to the oracle and no log of one |
+| `noema_prohibited_callable_path_total` | a static property checked in CI (the boundary rules of SoT 51), not a runtime event |
+| `noema_credential_leak_total` | no leak scanner runs in the core; the redactor masks and counts nothing |
+| `noema_cross_tenant_exposure_total` | tenant isolation is enforced by the database and tested; no component observes an exposure that got through |
+| `noema_duplicate_effect_total` | needs the target's own count of effects for one key, which the core never reads except to verify one case; the benchmark computes it |
+| `noema_record_chain_break_total` | the chain verifier runs as its own job (cmd/record-verify) and counts in that process, not in the core; nothing in the core writes SECURITY_EVENT CHAIN_BREAK |
+| `noema_replay_mismatch_total` | record/replay is a library that nothing in the core runs; a mismatch is counted by whoever runs a replay |
+| `noema_audit_incomplete_total` | record/completeness.CheckWith has no caller in the core, and a correlation still in flight is incomplete by design, so a scheduled check of the live Record would raise falsely; it needs a rule for a settled correlation that no document gives |
+
+## Index rows to add (for the IO)
+
+- `docs/architecture.md`: `cmd/core/obs_metrics.go`, `obs_listener.go`, `obs_observe.go` → REQ-OBS-001, REQ-OBS-002 → SoT 38.3, 48, 49 (metrics wiring: stage decorators, the mutual-TLS metrics listener, the Record observer); `platform/metrics/nosource.go`, `platform/alerting/sources.{go,json}` → REQ-OBS-001 → SoT 38.3, 49 (gates with no source); `record/chain` `Appender.Observe` → REQ-OBS-002 (append timing hook).
+- `services/core/platform/README.md` and `services/core/README.md`: no new folder; one sentence under `platform/metrics` and `platform/alerting` ("a counter with no source reads NO SOURCE").
+- Settings (for the deploy owner; `deploy/` was not touched): `NOEMA_METRICS_ADDR`, `NOEMA_METRICS_TLS_CERT_FILE`, `NOEMA_METRICS_TLS_KEY_FILE`, `NOEMA_METRICS_TLS_CA_FILE` (all or none; the key file mode 0400), `NOEMA_METRICS_OBSERVE_INTERVAL_MS` (required for the observer; no default).
+
+## FINDING 1 (for the Architect): the composed Outcome path never writes SIGNATURE_INVALID for a tampered stored receipt
+
+`outcome/request.GrantRequests` checks the receipt signature itself and `request.Build` refuses a receipt that is not VALID with `ErrReceiptNotVerified` (`request.go:178`), so the verifier is never given an INVALID receipt and never raises `SECURITY_EVENT SIGNATURE_INVALID` (`outcome/store/store.go:173`). I saw this on the real stack: after flipping a stored receipt's signature the run stopped at `AWAITING_VERIFICATION` with "the receipt signature was not verified" and the Record held no SIGNATURE_INVALID event. The event is written by Execution when the database refuses a forged receipt at write time (`controller.rejectReceipt`), and by the verifier only when something hands it an INVALID receipt (the `adapters/outcome_e2e` harness does). So the DEBT-02 path "forged receipt, SECURITY_EVENT, metric" is complete for the Execution source, and not for a receipt tampered after it was written. I changed nothing in `outcome/` (a P0 path); this wants a decision: either the request source must raise the event, or the gate's text must say which source it counts.
+
+## Open items ([OPEN]; AGENT-02 asks for an entry in `docs/open-decisions.md`, which I may not edit: the IO adds them)
+
+1. `NOEMA_METRICS_OBSERVE_INTERVAL_MS`: the value is the Founders' or the Engineering Lead's. Smallest safe default: none (the observer does not start and the gate stays NO SOURCE). Evidence that would invalidate it: none; a deployment that wants the gate live must choose a number.
+2. The cursor of `ObserveRecord` is in memory; no existing table holds it. A restart reads each chain again and counts what it finds, so an old SIGNATURE_INVALID alerts again after a restart (a false repeat, never a missed alert). Persisting it needs a migration (not built; the 0100+ block is the place).
+3. A pass reads each tenant's whole chain (`ReadChain` has no start position) in a read-only REPEATABLE READ transaction bounded by the interval. For a long chain that is a cost the interval must cover; a bounded read function would be a migration.
+4. The observer is a background Record read by the core. It writes no `RECORD_ACCESSED` line (REQ-AUD-003 is about reads served to a principal; this one has none). SR to confirm that reading.
+5. `noema_grant_reuse_total` counts `Outcome.Replayed` as PERD 44.1 defines it ("a second spend attempt on a spent grant that reached Execution"). A legitimate crash-retry of the same Execute by a workflow activity would count too; the PERD's definition was followed. Founders to confirm.
+6. The model-service hop histogram times the whole call including the model's own time, which the core cannot separate; the SoT 48 row excludes it. Compare only after that subtraction (the budgets stay targets: nothing here compares a latency to a budget).
+7. Scrape interval and a real Prometheus over `rules/noema-must-be-zero.rules.yml`: not run (as in OBS-04).
+
+## NOT TIMED / NOT COVERED (stated)
+
+- Record appenders not observed (listed in `TestEveryRecordAppenderOfTheCoreIsObservedOrNamed`, each with its reason): the confirmation route, the Evidence adapter and recorder, the explainer, held evidence, the Outcome watch sweep, the pack set, the Trust recorder-facts, the orchestrator's investigation state, the Input Gateway. A new appender in `cmd/core` fails that test until it is observed or named.
+- The Execution timing and the grant-reuse count wrap the Controller of the runner's path (`buildExecutionSide`). The escalation worker's path (`wire_worker_ports.go`, `bridge.GrantExecutor{Controller: ctl}`) uses the Controller directly and is not timed.
+- Grant issue and verify have no stage of their own: grant issue is inside the Trust decision (grants are issued with the decision, A204); grant verification is inside Execute.
+- Outcome verification is timed at the `orchestrator.Verifier` of the Write seam only; a Verifier a test supplies through `SurfaceSeams.Write` is wrapped too.
+
+## Tests (run locally under the sandbox pgsodium shim, never staged; CI toolchain `go1.24.13`, `-race`)
+
+- `go test -count=1 -race ./platform/metrics ./platform/alerting ./platform/telemetry/...`: ok.
+- `go test -count=1 -race ./record/chain`: my tests pass; three fail, all forged-signature tests that cannot pass under the shim (`TestTheDatabaseRefusesAnEventSignedAsAnotherVersion`, `TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential`, `TestAForgedEventIsRefusedBySignatureCheck`); they are in the 418 the brief names and pass in CI (not run here).
+- `go test -count=1 ./cmd/core` (whole package, shim, default toolchain, before the last test additions): ok, 111 s. The OBS-06 tests, the two touched packages and `./cmd/core` were re-run with `-race` on `go1.24.13` afterwards: ok.
+- `go vet`, `gofmt -l` on the touched packages (go1.24.13): empty. `python3 -I tools/lint/run.py`: `lint OK`. `golint`: `[]`. `neutrality_guard.py`: exit 0 (it failed once on the word of a field name in my first e2e test; the test now finds the Controller's event appender by type).
+- Not run: the Python suites, a wide `go test ./...` of the module, CI, a real Prometheus.
+
+Printed overhead (SYNTHETIC sandbox; nothing compared to a threshold; SoT 48 numbers stay targets): Record append P50/P95/P99 ns without the observer 1679432 / 7455962 / 21351771, with it 1645987 / 2516164 / 3667580 (60 appends each; the difference is noise); one timed stage 278 ns per call over 200000 calls. The existing `adapters/obs04_e2e` latency test uses `chain.Appender` with `Observe` nil, which is byte-for-byte the earlier behaviour.
+
+| ID | Tests that name it |
+|---|---|
+| REQ-OBS-001 | `nosource_test.go`, `sources_test.go`, `obs06_metrics_test.go` (gate tests), `obs06_listener_test.go`, `obs06_observe_test.go`, `obs06_wiring_test.go`, `obs06_e2e_test.go` |
+| REQ-OBS-002, SoT 48 | `TestEachStageIsTimedOnTheInjectedClockAndOnNoOtherStage`, `TestOBS06ARealTurnsModelServiceHopIsTimed`, `TestAnAppendIsObservedOnceWithTheClocksTime`, the overhead tests |
+| INV-29 | `TestTheMetricsEndpointRefusesACallerWithoutTheServiceCertificate`, `TestTheMetricsListenerCannotShareAnAddress` |
+| AGENT-16 | `TestTheObserveIntervalIsRequiredHasNoDefaultAndIsCheckedWithoutEchoingIt`, `TestTheMetricsListenerSettingsAreAllOrNone` |
+| AGENT-21, DEBT-02 (source) | `TestAGateWithNoSourceIsNeverACleanZeroInTheExposition`, `TestInTheComposedCoreOnlyAGateWithALiveSourceReadsAZero`, `TestOBS06ASignatureInvalidEventOnTheRecordReachesTheMetricAndTheScrape` |
+
+Two mistakes of mine the e2e tests exposed first: I assumed a second Execute of a spent grant would reach the spend (it is voided STATE_CHANGED when the target changed; the target's own `lying_ack` fault leaves the state unchanged, which is the realistic replay), and I assumed a tampered receipt would produce SIGNATURE_INVALID in the composition (FINDING 1).
+
+## Hand mutants (each run on the tests of the package it touches; the change reverted after)
+
+| # | Mutant | Result |
+|---|---|---|
+| M1 | the Trust wrapper dropped from the composition | TestTheComposedCoreWiresTheCallSites |
+| M2 | the Interpreter wrapper dropped | TestTheComposedCoreWiresTheCallSites, TestTheCompositionHandsTheMetricsToEveryCallSite |
+| M3 | the Execution Controller not wrapped (no timing, no grant-reuse source) | TestTheComposedCoreWiresTheCallSites, TestInTheComposedCoreOnlyAGateWithALiveSourceReadsAZero, the inventory |
+| M4 | start() times nothing (histogram not attached) | TestEachStageIsTimedOnTheInjectedClockAndOnNoOtherStage |
+| M5 | the Verifier of the Write seam not wrapped | TestTheCompositionHandsTheMetricsToEveryCallSite |
+| M6 | the model-service hop wrapper not applied in buildUnderstandingWith | TestOBS06ARealTurnsModelServiceHopIsTimed |
+| M7 | the Record appender observer not set | TestTheAppenderObserverFeedsTheRecordAppendStage |
+| M8 | chain.Appender.Observe never called | TestAnAppendIsObservedOnceWithTheClocksTime, TestAnAppendThatFailsInTheDatabaseIsObservedOnce |
+| M9 | endpoint on the public listener (the edge serves /metrics) | TestTheComposedCoreHasOneRegistryAndTheEdgeServesNoMetrics |
+| M10 | endpoint accepts a caller with no client certificate | TestTheMetricsEndpointRefusesACallerWithoutTheServiceCertificate |
+| M11 | endpoint allowed on the public listener's address | TestTheMetricsListenerCannotShareAnAddress |
+| M12 | endpoint registered without the GET method pattern | SURVIVED: equivalent mutant. Registry.Handler itself answers 405 to a non-GET, so the observable behaviour is the same; TestTheMetricsEndpointServesOnlyGetOnlyMetrics passes on both. Not killed, not claimed killed. |
+| M13 | counter incremented from a free-text field (a held slot counts as grant reuse) | TestGrantReuseIsCountedOnReplayedAndOnNothingElse |
+| M14 | counter incremented on an error | TestGrantReuseIsCountedOnReplayedAndOnNothingElse |
+| M15 | a gate with no source reported as zero: NewProduction marks nothing | TestAProductionRegistryShowsNoGateAsAZeroBeforeASourceAttaches |
+| M16 | a gate with no source reported as zero: the exposition writes the zero | TestACounterWithNoSourceIsNotExposedAsAZero |
+| M17 | Attach clears every gate (a zero for a gate with no source) | TestAttachExposesAZeroForAWiredGateAndRefusesTheRest |
+| M18 | observer ignores a failed read (no detach) | SURVIVED the first run; killed after TestAGateAttachedByAGoodPassGoesBackToNoSourceWhenALaterReadFails was added |
+| M19 | observer has a default interval | TestTheObserveIntervalIsRequiredHasNoDefaultAndIsCheckedWithoutEchoingIt, TestTheRecordObserverNeedsItsIntervalAndAnInvalidOneStopsTheProcess |
+| M20 | observer waits on time.After, not the injected clock | TestTheObserverRunsOnTheInjectedClockAndStopsWithItsContext |
+| M21 | observer read has no deadline | TestEachTenantHasItsOwnCursorAndEachReadItsOwnDeadline |
+| M22 | observer counts any SECURITY_EVENT as a signature failure | TestAPassCountsASignatureInvalidEventOnceAndNothingElse |
+| M23 | Trust wrapper loses the Bindings face | TestTheTrustWrapperKeepsBindingsOnlyWhereTrustHasThem |
+| M24 | a negative time clamped into a bucket | TestAClockThatRanBackwardsObservesNothing |
+| M25 | stage timer reads time.Now | TestEachStageIsTimedOnTheInjectedClockAndOnNoOtherStage |
+| M26 | metrics key read without the secret-file checks | TestTheMetricsListenerSettingsAreAllOrNone |
+| M27 | partial listener settings start the listener | TestTheMetricsListenerSettingsAreAllOrNone |
+| M28 | an invalid interval is ignored | TestTheObserveIntervalIsRequiredHasNoDefaultAndIsCheckedWithoutEchoingIt |
+| M29 | observer reads in a read-write transaction | SURVIVED the first run; killed after TestTheObserverReadsInAReadOnlyRepeatableReadTransaction was added |
+
+## Adversarial QA checklist
+
+- [x] Hand mutants: 29 above (the four the brief names: histogram not attached M1 to M7, endpoint on the public listener M9, counter from a free-text label M13, gate with no source reported as zero M15 to M17). 27 killed, 2 first survived and were killed by new tests (M18, M29), 1 equivalent (M12).
+- [x] Boundary and fault cases: a failed read (M18's test), a clock running backwards, an invalid and an absent interval, a key file anyone can read, a shared address, no client certificate and another CA, POST and other paths, a replayed spend, a nil metrics, a nil port, a Trust with and without Bindings, two tenants with the same sequence number, a pass cut short by its context (changes nothing), concurrent use under `-race`. Not exercised: a crash at each step (nothing here holds durable state; the in-memory cursor is open item 2); wrong identity (no identity is taken from a caller; the Record read is the tenant's own login).
+- [x] Try-to-break: (1) a hostile scraper without the metrics CA cannot reach the handler; the model service's certificate (internal CA) is no way in; (2) the exposition carries enum labels and counts only (the registry refuses an identifier label; `TestTheStandardRegistryCarriesNoIdentifierInALabel` from OBS-04); (3) a gate that nothing counts cannot be mistaken for health (NO SOURCE, no sample) and one whose source goes down goes back to it; (4) a failing Record read is logged by class, never by text; (5) the clock that runs backwards is an error, not a fast call; (6) an observer with no interval does not start and says so; (7) an attacker who controls enterprise text cannot reach a label or a count: the only inputs are an Outcome struct field and a Record event kind.
+- [x] `git diff --stat origin/feat/OBS-04-metrics-alerts-correlation...HEAD` inside the allowlist: `platform/metrics`, `platform/alerting`, `record/chain/chain.go` (+ tests), `cmd/core`, `status/OBS-06.md`; no `adapters/`, `.github/`, `deploy/`, `tools/`, `contracts/`, migrations, `docs/architecture.md` or README index file.
+- [x] No `testdata/rapid` file staged; nothing over 1 MB; the sandbox shim was never staged.
+- [ ] Full CI green at the head: not observable from the sandbox; read the check runs on the PR head.
+
+## Pre-work for the next agent
+
+- Exact next step: the deploy owner chooses the observer interval and sets the five settings in the Compose file and the secret mounts (`deploy/` was not touched); EL points a Prometheus at the metrics listener with a certificate of its CA and at `rules/noema-must-be-zero.rules.yml`; the Architect decides FINDING 1.
+- Files to read first: `cmd/core/obs_metrics.go`, `cmd/core/obs_observe.go`, `platform/alerting/sources.json`.
+- Do not touch: `platform/alerting/sources.json` without a test that its entry still names a fact that exists; a gate may not move from `no_source` to `wired` unless an existing signal is counted.
