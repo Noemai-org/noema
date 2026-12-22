@@ -566,7 +566,7 @@ func TestTheReplyHoldsProgressToTheOutcome(t *testing.T) {
 			t.Errorf("%s: refusal %+v; want ok %v", name, r, tc.ok)
 		}
 	}
-	got := classes([]string{"OUTCOME_UNKNOWN", "SOMETHING_NEW", "NO_PERMITTING_RULE", "RATE_LIMITED"})
+	got := classes([]string{"OUTCOME_UNKNOWN", "SOMETHING_NEW", "NO_PERMITTING_RULE", "RATE_LIMITED"}, false)
 	want := []contracts.ErrorsV5AgentReasonClass{contracts.ErrorsV5AgentReasonClassNOTPERMITTED, contracts.ErrorsV5AgentReasonClassOUTCOMEUNCONFIRMED, contracts.ErrorsV5AgentReasonClassUNDETERMINED}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("classes %v; want %v (once each, an unknown code UNDETERMINED)", got, want)
