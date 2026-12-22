@@ -38,6 +38,10 @@ func named(err error) error {
 		{errRunnableNotInGraph, "no_runnable_not_in_graph"}, {ErrNoRunnable, "no_runnable"}, {ErrNoGraph, "no_graph"},
 	} {
 		if errors.Is(err, c.is) {
+			var absent absentError
+			if c.is == ErrNotPlannable && errors.As(err, &absent) {
+				return namedRefusal{name: c.name + "_" + absent.token(), err: err} // A1401: which fact, policy param or packet is absent, by its pack name
+			}
 			return namedRefusal{name: c.name, err: err}
 		}
 	}
@@ -173,9 +177,25 @@ func present(name, v string) (any, error) {
 		return nil, ErrParamSource
 	}
 	if v == "" {
-		return nil, fmt.Errorf("%w: %q", ErrNotPlannable, name)
+		return nil, fmt.Errorf("%w: %q: %w", ErrNotPlannable, name, absentError{name: name})
 	}
 	return v, nil
+}
+
+// absentError carries the pack's name of a run-time value that is absent, for the refusal's report (A1401). Only the name, never a value.
+type absentError struct{ name string }
+
+func (e absentError) Error() string { return "absent" }
+
+// token is the name reduced to lower-case letters, digits and underscores, so a report can carry it (AGENT-13); any other character becomes an underscore.
+func (e absentError) token() string {
+	b := []byte(strings.ToLower(e.name))
+	for i, c := range b {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			b[i] = '_'
+		}
+	}
+	return string(b)
 }
 
 // mapped looks the RESOLVED value of the slot up in the pack's map. A value that is not a string key of the map is refused, never passed through.

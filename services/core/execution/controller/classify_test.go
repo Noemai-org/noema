@@ -65,7 +65,7 @@ func TestClassifyProperty(t *testing.T) {
 
 // REQ-EXE-002: the key is stable, sensitive to each of the seven fields, and has no attempt input.
 func TestIdempotencyKeyProperty(t *testing.T) {
-	base := crypto.IdempotencyKeyFields{TenantID: "ten_a", PrincipalID: "usr_1", TransactionID: "tx_1", LogicalAction: "act", ReasonCode: "R", PolicyScope: "pol", LogicalResolutionEpoch: "0"}
+	base := crypto.IdempotencyKeyFields{TenantID: "ten_a", PrincipalID: "usr_1", SubjectRef: "tx_1", LogicalAction: "act", ReasonCode: "R", PolicyScope: "pol", LogicalResolutionEpoch: "0"}
 	k := crypto.IdempotencyKey(base)
 	if k != crypto.IdempotencyKey(base) {
 		t.Fatal("the key must be stable")
@@ -73,7 +73,7 @@ func TestIdempotencyKeyProperty(t *testing.T) {
 	edits := []func(f *crypto.IdempotencyKeyFields){
 		func(f *crypto.IdempotencyKeyFields) { f.TenantID += "x" },
 		func(f *crypto.IdempotencyKeyFields) { f.PrincipalID += "x" },
-		func(f *crypto.IdempotencyKeyFields) { f.TransactionID += "x" },
+		func(f *crypto.IdempotencyKeyFields) { f.SubjectRef += "x" },
 		func(f *crypto.IdempotencyKeyFields) { f.LogicalAction += "x" },
 		func(f *crypto.IdempotencyKeyFields) { f.ReasonCode += "x" },
 		func(f *crypto.IdempotencyKeyFields) { f.PolicyScope += "x" },

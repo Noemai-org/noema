@@ -30,7 +30,7 @@ V4_DEFS = SCHEMAS["record-event.v4.json"]["$defs"]
 # The payload definitions of the minors 4.1 to 4.4, by the event they define and the minor that added them (test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py).
 DEFINED = {
     "EFFECT_SLOT_RESERVED": ("4.1", "EffectSlotReservedPayload"),
-    "EFFECT_SLOT_DISPATCHED": ("4.1", "EffectSlotDispatchedPayload"),
+    "EFFECT_SLOT_DISPATCHED": ("4.6", "EffectSlotDispatchedPayload"),  # A1662: the writer writes 4.6
     "VERIFICATION_READ": ("4.5", "EffectFindingPayload"),
     "CONNECTOR_QUALIFIED": ("4.3", "ConnectorQualifiedPayload"),
     "WORK_ORDER_ISSUED": ("4.3", "WorkOrderIssuedPayload"),
@@ -44,7 +44,7 @@ DEFINED = {
     "POST_REMEDY_WATCH_CLOSED": ("4.4", "PostRemedyWatchClosedPayload"),
     "INCIDENT_OPENED": ("4.4", "IncidentOpenedPayload"),
     "REVALIDATION_FAILED": ("4.5", "RevalidationFailedPayload"),  # A1139 added it at 4.4; A1154 moved the writer to 4.5
-    "GRANT_VOIDED": ("4.6", "GrantVoidedPayload"),  # A1154, A1182 at 4.5; A1530 principal_ref at 4.6
+    "GRANT_VOIDED": ("4.7", "GrantVoidedPayload"),  # A1154, A1182 at 4.5; A1530 principal_ref at 4.7
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",

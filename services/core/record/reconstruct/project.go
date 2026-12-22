@@ -2,6 +2,7 @@ package reconstruct
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -114,12 +115,12 @@ var projections = map[string]projection{
 	"APPROVAL_PACKET_ISSUED":       {secAuthority, basisRule, packetKeys, nil},
 	"APPROVAL_GRANTED":             {secAuthority, basisPrincipal, packetKeys, nil},
 	"APPROVAL_EXPIRED":             {secAuthority, basisRule, packetKeys, nil},
-	"EFFECT_SLOT_RESERVED":         {secAction, basisRule, slotKeys, nil},
-	"EFFECT_SLOT_DISPATCHED":       {secAction, basisRule, slotKeys, nil},
-	"EFFECT_SLOT_APPLIED":          {secAction, basisRule, slotKeys, nil},
-	"EFFECT_SLOT_UNKNOWN":          {secAction, basisRule, slotKeys, nil},
-	"EFFECT_SLOT_RELEASED":         {secAction, basisRule, slotKeys, nil},
-	"WORK_ORDER_ISSUED":            {secAction, basisRule, []string{"grant_id", "capability_id", "connector_id", "tier", "slot_key", "slot_epoch"}, nil},
+	"EFFECT_SLOT_RESERVED":         {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_DISPATCHED":       {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_APPLIED":          {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_UNKNOWN":          {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_RELEASED":         {secAuthority, basisRule, slotKeys, nil},
+	"WORK_ORDER_ISSUED":            {secAuthority, basisRule, []string{"grant_id", "capability_id", "connector_id", "tier", "slot_key", "slot_epoch"}, nil},
 	evExplanation:                  {secExplain, basisRule, []string{"fact_id", "text", "bound_fact_status", "disclosed_refs"}, []string{"text", "bound_fact_status"}},
 }
 
@@ -135,7 +136,8 @@ const (
 // Limits and patterns of reconstruction.v3.json and common.v1.json. A fact outside them is an error, never served.
 const (
 	maxSafeInt      = 1<<53 - 1
-	maxServedInt    = 9999 // an integer fact has at most four digits (A154): a number cannot be masked, so a longer one is refused
+	maxServedInt    = 9999  // an integer fact has at most four digits (A154): a number cannot be masked, so a longer one is refused
+	maxServedScore  = 10000 // A1479: the ranking scores top_bp, second_bp and margin_bp are 0 to 10000 basis points, and 10000 is a full match; they alone may have five digits, and never more
 	maxFactString   = 200
 	maxFactList     = 50
 	maxClaimText    = 300
@@ -182,11 +184,31 @@ func maskText(s string) string { return payloadguard.MaskText(s) }
 
 // errProjection marks a Record object that cannot be served under the contract. The endpoint refuses rather than serve
 // a partial or invalid narrative.
-type errProjection struct{ detail string }
+type errProjection struct{ detail, why string }
 
 func (e *errProjection) Error() string { return "reconstruct: cannot project the Record: " + e.detail }
 
-func projErr(format string, a ...any) error { return &errProjection{fmt.Sprintf(format, a...)} }
+func projErr(format string, a ...any) error {
+	why := format
+	if len(a) > 0 { // the fact key the rule names is one of the code's own (snake_case); any other value stays a placeholder
+		if k, ok := a[0].(string); ok && whyKeyRe.MatchString(k) {
+			why = strings.Replace(format, "%s", k, 1)
+		}
+	}
+	return &errProjection{detail: fmt.Sprintf(format, a...), why: why}
+}
+
+var whyKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,40}$`)
+
+// Why is the fixed text of the rule that refused a reconstruction as unprojectable: the format of the refusal, with the fact key it names when that is one of the code's own, and never a value of the
+// Record (AGENT-13, A1310). It is empty for any other error. The access path logs it so a refusal says which rule it was.
+func Why(err error) string {
+	var pe *errProjection
+	if errors.As(err, &pe) {
+		return pe.why
+	}
+	return ""
+}
 
 // fact checks one value against the contract and returns it in the form it is served.
 func fact(key string, v any, known map[string]bool) (any, error) {
@@ -222,6 +244,8 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 		return patternFact(key, v, digestRe)
 	case "tier":
 		return enumFact(key, v, connectorTiers)
+	case "top_bp", "second_bp", "margin_bp":
+		return intFact(key, v, 0, maxServedScore) // served as the Record holds it, never clamped (A1479)
 	case "slot_epoch":
 		return intFact(key, v, 1, maxServedInt)
 	case "candidate_count":

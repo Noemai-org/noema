@@ -128,6 +128,13 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	if err := plugIntentNodeRunnable(parts.Service, pack, c.PolicyFacts); err != nil {
 		return nil, nil, err
 	}
+	if c.packRoutes != nil && parts.Service.Runnable != nil { // a node of another pack of the tenant's set is asked of its own pack (GW1, A1359)
+		routed, err := routedNodeRunnables(c.packRoutes, c.packFacts, parts.Service.Runnable)
+		if err != nil {
+			return nil, nil, err
+		}
+		parts.Service.Runnable = routed
+	}
 	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: classedRunnable{runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}, Fresh: freshEvidence{c.Ports.Evidence}, Stopped: routeStopped(c.AccessLog)}}
 	issuer, err := newRouteGrantIssuer(routeDecider{decider})
 	if err != nil {

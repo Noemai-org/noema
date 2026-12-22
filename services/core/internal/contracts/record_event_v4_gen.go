@@ -194,15 +194,21 @@ func (t *RecordEventV4EffectSlotAppliedPayload) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV4EffectSlotDispatchedPayload is generated from record-event.v4.json#$defs/EffectSlotDispatchedPayload.
-// A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, n...
+// A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. The four slot members are required; no other member is valid (no mon...
 type RecordEventV4EffectSlotDispatchedPayload struct {
-	SlotKey      CommonV2SlotKey `json:"slot_key"`
-	SlotEpoch    int64           `json:"slot_epoch"`
-	GrantId      CommonV1GrantId `json:"grant_id"`
-	CapabilityId CommonV1PackId  `json:"capability_id"`
+	SlotKey              CommonV2SlotKey                                        `json:"slot_key"`
+	SlotEpoch            int64                                                  `json:"slot_epoch"`
+	GrantId              CommonV1GrantId                                        `json:"grant_id"`
+	CapabilityId         CommonV1PackId                                         `json:"capability_id"`
+	DecisionId           *CommonV1DecisionId                                    `json:"decision_id,omitempty"`
+	Mode                 *RecordEventV4EffectSlotDispatchedPayloadMode          `json:"mode,omitempty"`
+	QualifiedTier        *RecordEventV4EffectSlotDispatchedPayloadQualifiedTier `json:"qualified_tier,omitempty"`
+	QualificationCurrent *bool                                                  `json:"qualification_current,omitempty"`
+	Correction           *bool                                                  `json:"correction,omitempty"`
+	RestsOnAbsence       *bool                                                  `json:"rests_on_absence,omitempty"`
 }
 
-var RecordEventV4EffectSlotDispatchedPayloadShape = objectShape{name: "RecordEventV4EffectSlotDispatchedPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, required: []string{"slot_key", "slot_epoch", "grant_id", "capability_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, closed: true}
+var RecordEventV4EffectSlotDispatchedPayloadShape = objectShape{name: "RecordEventV4EffectSlotDispatchedPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true, "decision_id": true, "mode": true, "qualified_tier": true, "qualification_current": true, "correction": true, "rests_on_absence": true}, required: []string{"slot_key", "slot_epoch", "grant_id", "capability_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true, "decision_id": true, "mode": true, "qualified_tier": true, "qualification_current": true, "correction": true, "rests_on_absence": true}, closed: true}
 
 func (t *RecordEventV4EffectSlotDispatchedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV4EffectSlotDispatchedPayloadShape.check(b)
@@ -217,6 +223,51 @@ func (t *RecordEventV4EffectSlotDispatchedPayload) UnmarshalJSON(b []byte) error
 	_ = raw
 	*t = RecordEventV4EffectSlotDispatchedPayload(a)
 	return nil
+}
+
+// RecordEventV4EffectSlotDispatchedPayloadMode is generated from record-event.v4.json#$defs/EffectSlotDispatchedPayload/properties/mode.
+// A1662: the tier gate's need at E7: AUTONOMOUS when the grant carries no recorded approval, APPROVED when it follows one (decision-grant confirmation_event_id). A handoff never dispatches, so it is never written.
+type RecordEventV4EffectSlotDispatchedPayloadMode string
+
+const (
+	RecordEventV4EffectSlotDispatchedPayloadModeAUTONOMOUS RecordEventV4EffectSlotDispatchedPayloadMode = "AUTONOMOUS"
+	RecordEventV4EffectSlotDispatchedPayloadModeAPPROVED   RecordEventV4EffectSlotDispatchedPayloadMode = "APPROVED"
+)
+
+func (e *RecordEventV4EffectSlotDispatchedPayloadMode) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectSlotDispatchedPayloadMode: %w", err)
+	}
+	switch v := RecordEventV4EffectSlotDispatchedPayloadMode(s); v {
+	case RecordEventV4EffectSlotDispatchedPayloadModeAUTONOMOUS, RecordEventV4EffectSlotDispatchedPayloadModeAPPROVED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4EffectSlotDispatchedPayloadMode: %q is not one of its values", s)
+}
+
+// RecordEventV4EffectSlotDispatchedPayloadQualifiedTier is generated from record-event.v4.json#$defs/EffectSlotDispatchedPayload/properties/qualified_tier.
+// A1662: the tier of the connector qualification the tier gate read at E7.
+type RecordEventV4EffectSlotDispatchedPayloadQualifiedTier string
+
+const (
+	RecordEventV4EffectSlotDispatchedPayloadQualifiedTierA RecordEventV4EffectSlotDispatchedPayloadQualifiedTier = "A"
+	RecordEventV4EffectSlotDispatchedPayloadQualifiedTierB RecordEventV4EffectSlotDispatchedPayloadQualifiedTier = "B"
+	RecordEventV4EffectSlotDispatchedPayloadQualifiedTierC RecordEventV4EffectSlotDispatchedPayloadQualifiedTier = "C"
+)
+
+func (e *RecordEventV4EffectSlotDispatchedPayloadQualifiedTier) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectSlotDispatchedPayloadQualifiedTier: %w", err)
+	}
+	switch v := RecordEventV4EffectSlotDispatchedPayloadQualifiedTier(s); v {
+	case RecordEventV4EffectSlotDispatchedPayloadQualifiedTierA, RecordEventV4EffectSlotDispatchedPayloadQualifiedTierB, RecordEventV4EffectSlotDispatchedPayloadQualifiedTierC:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4EffectSlotDispatchedPayloadQualifiedTier: %q is not one of its values", s)
 }
 
 // RecordEventV4EffectSlotReleasedPayload is generated from record-event.v4.json#$defs/EffectSlotReleasedPayload.
