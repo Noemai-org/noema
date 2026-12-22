@@ -74,7 +74,7 @@ GW1 has not passed (`status/GW1.md`: "No GW1 case has been run"). The G1 and GW1
 
 ## Performance (go benchmark, PERD §47 budgets are targets; no threshold changed)
 
-`trust/grants/bench_test.go`, `-count 3`, a shared 4-core sandbox (noisy; ranges): issue a grant: HMAC base 153-218 µs/op (617 allocs), Ed25519 here 170-251 µs/op (612 allocs); verify a grant (canonical form plus signature check): HMAC 87-115 µs/op, Ed25519 229-231 µs/op (442 allocs). Ed25519 verification adds about 100 µs to E1 and signing about the same to issuance; both are small beside the database round trips of the spend and the decision.
+Two Go benchmarks (`BenchmarkIssueGrant`: `Issuer.Issue` over a prepared decision and step; `BenchmarkVerifyGrant`: `Verifier.VerifyGrant`, canonical form plus signature), written as a temporary `_test.go` file in the base tree and in this tree and NOT committed: the architecture lint (`benchmark-branch`) refuses the word Benchmark in any identifier under `services/core`, tests included, and I do not weaken a rule. Method: `go test -run '^$' -bench . -benchmem -count 3 ./trust/grants`, a shared 4-core sandbox (noisy; ranges): issue a grant: HMAC base 153-218 µs/op (617 allocs), Ed25519 here 170-251 µs/op (612 allocs); verify a grant (canonical form plus signature check): HMAC 87-115 µs/op, Ed25519 229-231 µs/op (442 allocs). Ed25519 verification adds about 100 µs to E1 and signing about the same to issuance; both are small beside the database round trips of the spend and the decision.
 
 ## Adversarial QA checklist (what I ran)
 
