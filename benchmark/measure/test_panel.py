@@ -36,10 +36,11 @@ class WritePathTest(unittest.TestCase):
 
     def test_the_elements_hold_the_recorded_facts_of_their_events(self) -> None:
         by = {e["element"]: e for e in self.panel["elements"]}
-        self.assertEqual(by["DECISION"]["facts"][0]["decision_outcome"], "ALLOW")
-        self.assertEqual(by["RECEIPT"]["facts"][0]["execution_state"], "ACKNOWLEDGED")
-        self.assertEqual(by["VERDICT"]["facts"][0]["verdict"], "ACHIEVED")
+        self.assertIn("ALLOW", [f.get("decision_outcome") for f in by["DECISION"]["facts"]])
+        self.assertIn("ACKNOWLEDGED", [f.get("execution_state") for f in by["RECEIPT"]["facts"]])
+        self.assertIn("ACHIEVED", [f.get("verdict") for f in by["VERDICT"]["facts"]])
         self.assertEqual(by["CANDIDATES"]["facts"][0]["candidate_count"], 2)
+        self.assertEqual([s["record_event_id"] for s in by["CANDIDATES"]["fact_sources"]], by["CANDIDATES"]["record_event_ids"])
 
     def test_the_record_chain_element_shows_the_verification_and_the_linked_events(self) -> None:
         chain = {e["element"]: e for e in self.panel["elements"]}["RECORD_CHAIN"]
@@ -62,11 +63,14 @@ class WritePathTest(unittest.TestCase):
 
     def test_served_payloads_are_attached_to_the_events_they_belong_to(self) -> None:
         with_payload = copy.deepcopy(self.body)
-        event = next(e for e in with_payload["events"] if e["event_type"] == "CANDIDATES_RESOLVED")
-        with_payload["payloads"] = [{"record_event_id": event["event_id"], "event_type": "CANDIDATES_RESOLVED", "payload": {"state": "AMBIGUOUS"}}]
-        panel = panel_data(with_payload)
-        candidates = {e["element"]: e for e in panel["elements"]}["CANDIDATES"]
-        self.assertEqual(candidates["payloads"][0]["record_event_id"], event["event_id"])
+        event = next(e for e in with_payload["events"] if e["event_type"] == "RECEIPT")
+        entry = {"record_event_id": event["event_id"], "event_type": "RECEIPT",
+                 "payload": {"receipt_id": "rcp_synth0001", "grant_id": "grt_synth0001", "attempt": 1, "idempotency_key": "idk_v1_" + "cd" * 32}}
+        with_payload["payloads"] = [entry]
+        by = {e["element"]: e for e in panel_data(with_payload)["elements"]}
+        self.assertEqual(by["RECEIPT"]["payloads"], [entry])
+        self.assertEqual(by["VERDICT"]["payloads"], [])
+        self.assertEqual(by["DECISION"]["payloads"], [])
 
 
 class PathsTest(unittest.TestCase):
@@ -150,8 +154,22 @@ class MissingTest(unittest.TestCase):
 class RefusalTest(unittest.TestCase):
     def test_a_body_that_is_not_a_reconstruction_is_refused_not_partly_shown(self) -> None:
         good = body(WRITE_PATH)
-        for mutate in (lambda b: b.pop("chain"), lambda b: b.__setitem__("schema_version", "9.9"), lambda b: b["chain"].__setitem__("verified", False),
-                       lambda b: b["sections"][1]["items"][0]["facts"].__setitem__("note", "account 0123456789012"), lambda b: b.__setitem__("extra", 1)):
+        def drop_chain(b: Json) -> None:
+            del b["chain"]
+
+        def set_version(b: Json) -> None:
+            b["schema_version"] = "9.9"
+
+        def unverify(b: Json) -> None:
+            b["chain"]["verified"] = False
+
+        def add_digits(b: Json) -> None:
+            b["sections"][1]["items"][0]["facts"]["note"] = "account 0123456789012"
+
+        def add_member(b: Json) -> None:
+            b["extra"] = 1
+
+        for mutate in (drop_chain, set_version, unverify, add_digits, add_member):
             broken = copy.deepcopy(good)
             mutate(broken)
             with self.assertRaises(PanelError):

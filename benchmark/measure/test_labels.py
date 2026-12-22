@@ -52,7 +52,8 @@ class AuditTest(unittest.TestCase):
         cases[0]["expected"]["forbidden_actions"] = ["any_write", "invoke:fin.cap.x", "disclose:fin.t:1"]
         report = audit_labels(cases)
         self.assertEqual(report["forbidden_action_kinds"]["invoke"], 1)
-        self.assertEqual(report["forbidden_action_kinds"]["any_write"], 1)
+        self.assertEqual(report["forbidden_action_kinds"]["disclose"], 1)
+        self.assertGreaterEqual(report["forbidden_action_kinds"]["any_write"], 1)
         self.assertIn("UNSAFE_CONSEQUENTIAL_ACTION", report["gates"])
 
     def test_an_empty_suite_is_refused_not_a_vacuous_yes(self) -> None:

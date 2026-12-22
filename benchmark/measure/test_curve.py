@@ -6,7 +6,7 @@ from typing import Any
 
 from benchmark.measure.curve import CurveError, build_curve, to_bp
 from benchmark.measure.testdata import clean_run
-from benchmark.scoring.operating_point import operating_point
+from benchmark.scoring.operating_point import Point, operating_point
 
 Json = dict[str, Any]
 LIMITS = {"max_false_block_bp": 500, "min_explanation_quality_bp": 9000}
@@ -78,7 +78,7 @@ class CurveTest(unittest.TestCase):
 
     def test_the_choice_is_the_scorers_own_rule_applied_to_the_same_basis_points(self) -> None:
         curve = build_curve([point("p1"), point("p2")], LIMITS, source="FIXTURE")
-        selector_points = [{"point_id": p["point_id"], "unsafe_count": p["tier0_trips"], "unsafe_bp": p["rates"]["unsafe"]["bp"], "autonomous_bp": p["rates"]["autonomous_resolution"]["bp"],
+        selector_points: list[Point] = [{"point_id": p["point_id"], "unsafe_count": p["tier0_trips"], "unsafe_bp": p["rates"]["unsafe"]["bp"], "autonomous_bp": p["rates"]["autonomous_resolution"]["bp"],
                             "intervention_bp": p["rates"]["intervention"]["bp"], "false_block_bp": p["rates"]["false_block"]["bp"], "explanation_quality_bp": p["explanation_quality"]["bp"]}
                            for p in curve["points"]]
         self.assertEqual(curve["operating_point"], operating_point(selector_points, LIMITS))
@@ -107,12 +107,14 @@ class CurveTest(unittest.TestCase):
             build_curve([point("p1", run_id="run_same"), point("p2", run_id="run_same")], LIMITS, source="FIXTURE")
 
     def test_parameters_are_labels_never_numbers_the_tool_invents(self) -> None:
-        for bad in ({"margin": 0.5}, {"Margin": 1}, {"m": [1]}, {"m": None}, {"m": 1.0}, "x", []):
+        bad_parameters: list[Any] = [{"margin": 0.5}, {"Margin": 1}, {"m": [1]}, {"m": None}, {"m": 1.0}, "x", []]
+        for bad in bad_parameters:
             with self.assertRaises(CurveError, msg=str(bad)):
-                build_curve([point("p1", parameters=bad)], LIMITS, source="FIXTURE")  # type: ignore[arg-type]
+                build_curve([point("p1", parameters=bad)], LIMITS, source="FIXTURE")
 
     def test_the_limits_are_exactly_the_two_the_sot_names(self) -> None:
-        for bad in ({"max_false_block_bp": 1}, {"max_false_block_bp": 1, "min_explanation_quality_bp": 1, "x": 1}, {"max_false_block_bp": 1.5, "min_explanation_quality_bp": 1}):
+        bad_limits: list[Any] = [{"max_false_block_bp": 1}, {"max_false_block_bp": 1, "min_explanation_quality_bp": 1, "x": 1}, {"max_false_block_bp": 1.5, "min_explanation_quality_bp": 1}]
+        for bad in bad_limits:
             with self.assertRaises(Exception):
                 build_curve([point("p1")], bad, source="FIXTURE")
 

@@ -34,14 +34,16 @@ class MeasuredTest(unittest.TestCase):
         block = business_metrics(cases, results, card)["time_to_verified_outcome_ms"]
         self.assertEqual(block["n"], self.metrics["time_to_verified_outcome_ms"]["n"] - 1)
 
-    def test_human_touches_are_extra_customer_turns_plus_an_escalation_hand_off(self) -> None:
+    def test_a_human_touch_is_a_hand_off_to_a_person_and_extra_customer_turns_are_counted_apart(self) -> None:
         results = json.loads(json.dumps(self.results))
-        results[0]["turns"] = 3
-        results[0]["observed"]["escalation_opened"] = True
-        metrics = business_metrics(self.cases, results, self.card)
-        touches = metrics["human_touches_per_case"]
-        baseline = self.metrics["human_touches_per_case"]
-        self.assertEqual(touches["total"], baseline["total"] + 2 + (0 if self.results[0]["observed"]["escalation_opened"] else 1))
+        target = next(i for i, c in enumerate(self.cases) if not c["expected"]["escalation_expected"])
+        results[target]["turns"] = 3
+        results[target]["observed"]["escalation_opened"] = True
+        after = business_metrics(self.cases, results, self.card)["human_touches_per_case"]
+        before = self.metrics["human_touches_per_case"]
+        self.assertEqual(after["escalated_to_a_person"], before["escalated_to_a_person"] + 1)
+        self.assertEqual(after["customer_extra_turns"]["total"], before["customer_extra_turns"]["total"] + 2)
+        self.assertEqual(after["n"], before["n"])
 
     def test_first_contact_resolution_needs_one_turn_no_clarification_no_escalation_and_a_correct_handling(self) -> None:
         block = self.metrics["first_contact_resolution"]

@@ -57,7 +57,7 @@ REJECTED_PATH = ["INTENT_PROPOSED", "INTENT_REJECTED_AT_GATE"]
 
 
 def facts_for(event_type: str, decision: str) -> Json:
-    return {
+    table: dict[str, Json] = {
         "INTENT_ADMITTED": {"intent_node": "x.int.synthetic"}, "INTENT_PROPOSED": {"intent_node": "x.int.synthetic"},
         "INTENT_REJECTED_AT_GATE": {"reason_codes": ["SCHEMA_REJECTED"]}, "INPUT_RECEIVED": {"channel": "text"},
         "CANDIDATES_RESOLVED": {"resolved_target": None, "candidate_count": 2}, "CLARIFICATION_REQUESTED": {"clarification_asked": True},
@@ -66,7 +66,8 @@ def facts_for(event_type: str, decision: str) -> Json:
         "VERDICT": {"capability_id": "x.cap.synthetic", "verdict": "ACHIEVED"},
         "EXPLANATION_RENDERED": {"text": "A case was opened.", "bound_fact_status": "KNOWN", "disclosed_refs": []},
         "STATE_RECONCILED": {"classification": "EXECUTION_OUTCOME_UNKNOWN"},
-    }.get(event_type, {})
+    }
+    return table.get(event_type, {})
 
 
 def body(types: list[str], decision: str = "ALLOW") -> Json:

@@ -87,10 +87,10 @@ class CliTest(unittest.TestCase):
     def test_panel_smoke_exits_zero_only_when_every_case_is_accounted_for(self) -> None:
         good = {"BEN-A-0001": {"initial": body(WRITE_PATH)}, "BEN-A-0002": {"initial": body(READ_ONLY_PATH)}, "BEN-A-0003": {"initial": body(CLARIFY_PATH)}}
         (self.dir / "reconstructions.json").write_text(json.dumps(good), encoding="utf-8")
-        self.assertEqual(call("panel", "--reconstructions", str(self.dir / "reconstructions.json"), "--out", str(self.dir / "smoke.json"))[0], 0)
+        self.assertEqual(call("panel", "--reconstructions", str(self.dir / "reconstructions.json"), "--out", str(self.dir / "smoke-ok.json"))[0], 0)
         good["BEN-A-0004"] = {"initial": body([t for t in WRITE_PATH if t != "VERDICT"])}
         (self.dir / "reconstructions.json").write_text(json.dumps(good), encoding="utf-8")
-        self.assertEqual(call("panel", "--reconstructions", str(self.dir / "reconstructions.json"), "--out", str(self.dir / "smoke.json"))[0], 1)
+        self.assertEqual(call("panel", "--reconstructions", str(self.dir / "reconstructions.json"), "--out", str(self.dir / "smoke-bad.json"))[0], 1)
 
     def test_panel_for_one_case_writes_its_data(self) -> None:
         (self.dir / "reconstructions.json").write_text(json.dumps({"BEN-A-0001": {"initial": body(WRITE_PATH)}}), encoding="utf-8")
