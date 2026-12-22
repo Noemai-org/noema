@@ -136,8 +136,18 @@ var a1510Rows = map[string]matrixRow{
 	"POST: another body fault":                      {RoutePropose, func(w *world) Inbound { return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(`{}`)) }, "", ""},
 	"POST: in flight":                               {RoutePropose, func(w *world) Inbound { w.j.err = ErrInFlight; return w.good() }, "", ""},
 	"POST: over the agent's rate":                   {RoutePropose, func(w *world) Inbound { w.j.err = ErrRateLimited; return w.good() }, "", ""},
-	"POST: the denial throttle":                     {RoutePropose, func(w *world) Inbound { w.j.err = ErrThrottled; return w.good() }, "", ""},
-	"POST: no limits":                               {RoutePropose, func(w *world) Inbound { w.j.err = ErrLimitsNotSet; return w.good() }, "", ""},
+	// A1725: the agent's rate is asked first, before settle; at the limit nothing is appended, whatever else is wrong with the request (A1510 allows not writing).
+	"POST: the agent's rate asked first, a body fault": {RoutePropose, func(w *world) Inbound {
+		w.j.rate = func() error { return ErrRateLimited }
+		return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, withIdentity("principal_id", "usr_SYNTH09"))
+	}, "", ""},
+	"POST: the agent's rate asked first, another agent's key": {RoutePropose, func(w *world) Inbound {
+		w.j.rate = func() error { return ErrRateLimited }
+		return w.signed(w.other, "agk_SYNTH02", http.MethodPost, tPath, []byte(tBody))
+	}, "", ""},
+	"GET: the agent's rate asked first": {RouteStatus, func(w *world) Inbound { w.j.rate = func() error { return ErrRateLimited }; return signedStatus(w, nil) }, "", ""},
+	"POST: the denial throttle":         {RoutePropose, func(w *world) Inbound { w.j.err = ErrThrottled; return w.good() }, "", ""},
+	"POST: no limits":                   {RoutePropose, func(w *world) Inbound { w.j.err = ErrLimitsNotSet; return w.good() }, "", ""},
 	"POST: a Record failure": {RoutePropose, func(w *world) Inbound {
 		w.j.err = errors.New("SYNTHETIC: the Record is unavailable")
 		return w.good()
