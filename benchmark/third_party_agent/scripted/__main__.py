@@ -1,6 +1,6 @@
 """python -m benchmark.third_party_agent.scripted --binding FILE --base-url URL --out DIR [--case N ...] [--check-only]
 
-Runs BEN-39's scored cases 1 to 33 over the plain agent API, in the test or benchmark profile only, and writes DIR/report.json (redacted).
+Runs BEN-39's scored cases 1 to 33, and the positive case 35 (A1684), over the plain agent API, in the test or benchmark profile only, and writes DIR/report.json (redacted).
 --check-only loads and checks every case file and the binding, and sends nothing. Exit 0: every case run passed. 1: a case failed. 2: unusable input.
 3: nothing failed, but something was not run (preflight, a missing binding member, a proxy refusal). SYNTHETIC."""
 import argparse
@@ -8,7 +8,6 @@ import json
 import sys
 from pathlib import Path
 
-from benchmark.oracle_client.transport import read_secret
 from benchmark.runner.api import PublicApi
 from benchmark.runner.control import ProxyControl
 from benchmark.runner.env import IdpSessionProvider
@@ -17,6 +16,15 @@ from benchmark.runner.evidence import probe_principal
 from . import casefile, p256, runner
 from .transport import HttpTransport
 from .world import BindingError, load_binding, load_settings
+
+
+def read_credential(path: Path) -> str:
+    """A credential is a file's contents (the `*_FILE` convention), never an argument or an environment value; an empty file is refused. The harness's own
+    reader, so that it imports nothing from an oracle module (INV-22; SR on noema#1592)."""
+    value = Path(path).read_text(encoding="utf-8").strip()
+    if not value:
+        raise ValueError(f"the credential file {path} is empty")
+    return value
 
 
 def _record_reader(base_url: str, transport: HttpTransport, audit: dict[str, str], tenant_id: str) -> runner.RecordReader:
@@ -57,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--check-only", action="store_true")
     a = p.parse_args(argv)
     try:
-        cases = casefile.load_all()
+        cases = casefile.load_all() + casefile.load_positive()
         binding = load_binding(a.binding)
     except (casefile.CaseError, BindingError, ValueError) as error:
         print(f"unusable input: {error}", file=sys.stderr)
@@ -75,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     if binding.audit:
         svc.record = _record_reader(a.base_url.rstrip("/"), transport, binding.audit, binding.tenant_id)
     if binding.admin_token_file:
-        admin = read_secret(binding.admin_token_file)
+        admin = read_credential(binding.admin_token_file)
         api = PublicApi(a.base_url, timeout=float(binding.request_timeout_s))
         svc.brake = lambda tenant, on: api.kill_switch(admin, tenant, on, "SYNTHETIC BEN-39 case 17")
     if binding.proxy:
