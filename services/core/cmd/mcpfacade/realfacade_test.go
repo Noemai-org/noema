@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"net"
@@ -38,13 +39,23 @@ func (c realStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.stubCore.ServeHTTP(w, r)
 }
 
-// startFacade serves the real facade on a loopback socket in front of core and returns its URL.
+// startFacade serves the real facade on a loopback socket in front of core and returns its URL. The facade's listener is mutual TLS (SR condition 1 on
+// noema#1595, A1743): post connects as an agent with a client certificate of the configured CA.
 func startFacade(t *testing.T, core http.Handler) string {
+	t.Helper()
+	return startFacadeWith(t, core, nil)
+}
+
+// startFacadeWith is startFacade with the settings changed by mutate first.
+func startFacadeWith(t *testing.T, core http.Handler, mutate func(map[string]string)) string {
 	t.Helper()
 	coreSrv := mtlsServer(t, core)
 	env := validEnv()
 	env[EnvCoreBaseURL] = coreSrv.URL
 	env[EnvListenAddr] = "127.0.0.1:0"
+	if mutate != nil {
+		mutate(env)
+	}
 	s, err := loadSettings(getenvOf(env))
 	if err != nil {
 		t.Fatal(err)
@@ -54,9 +65,14 @@ func startFacade(t *testing.T, core http.Handler) string {
 		t.Fatal(err)
 	}
 	srv := newServer(s, newHandler(s, newClient(s)))
-	go func() { _ = srv.Serve(ln) }()
+	go func() { _ = serve(srv, ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return "http://" + ln.Addr().String() + "/"
+	return "https://" + ln.Addr().String() + "/"
+}
+
+// agentClient is an MCP client of the facade over mutual TLS: p's client certificate, and the facade's certificate checked against p's CA.
+func agentClient(p *testPKI) *http.Client {
+	return &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: p.pool, Certificates: []tls.Certificate{p.client}}}}
 }
 
 // post sends one JSON-RPC message to the facade with the given extra headers (repeated ones included) and returns the HTTP status and body.
@@ -71,7 +87,7 @@ func post(t *testing.T, url, body string, hdr http.Header) (int, []byte) {
 	for k, vs := range hdr {
 		req.Header[k] = append([]string(nil), vs...)
 	}
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	resp, err := agentClient(sharedPKI).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

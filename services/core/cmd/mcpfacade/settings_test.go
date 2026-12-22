@@ -18,6 +18,11 @@ func validEnv() map[string]string {
 		EnvTLSCertFile:     sharedPKI.certFile,
 		EnvTLSKeyFile:      sharedPKI.keyFile,
 		EnvTLSCAFile:       sharedPKI.ca,
+		// The facade's own listener is mutual TLS (SR condition 1 on noema#1595; the Architect's ruling of 22 Dec 2026 under A1743). Named as literals so that
+		// these tests compile before the settings exist.
+		"NOEMA_MCP_LISTEN_TLS_CERT_FILE":      sharedPKI.serverCertFile,
+		"NOEMA_MCP_LISTEN_TLS_KEY_FILE":       sharedPKI.serverKeyFile,
+		"NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE": sharedPKI.ca,
 	}
 }
 
@@ -33,9 +38,13 @@ func TestSettingsLoadWhenEveryOneIsGiven(t *testing.T) {
 	}
 }
 
-// AGENT-16: no setting has a default; the facade refuses to start without each one.
+// AGENT-16: no setting has a default; the facade refuses to start without each one, except the reply bound: A1783 (the Architect, 22 Dec 2026) has the facade
+// start without it and refuse to pass on any core reply (a1783_test.go). A present, invalid reply bound is still refused (TestInvalidSettingsAreRefusedWithoutEchoingTheValue).
 func TestEverySettingIsRequired(t *testing.T) {
 	for name := range validEnv() {
+		if name == EnvMaxReplyBytes {
+			continue
+		}
 		env := validEnv()
 		delete(env, name)
 		_, err := loadSettings(getenvOf(env))
