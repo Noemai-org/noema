@@ -153,6 +153,9 @@ var b64 = base64.RawURLEncoding.Strict()
 
 // Verify returns the principal of a valid token, or an error that satisfies errors.Is(err, ErrInvalid).
 func (v *Verifier) Verify(token string) (Principal, error) {
+	if strings.ContainsAny(token, "\r\n") {
+		return Principal{}, invalid("token characters") // the base64 decoder skips CR and LF: a token with one would verify as the same bytes (SEC-22)
+	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return Principal{}, invalid("not three parts")
