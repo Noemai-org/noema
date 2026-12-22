@@ -75,7 +75,14 @@ type executionSide struct {
 	Executor orchestrator.Executor
 	Verifier orchestrator.Verifier
 	Bindings orchestrator.Bindings
-	Gaps     []string
+	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
+	Slots map[string]slotReader
+	Gaps  []string
+}
+
+// slotReader is the read-only slot view the Execution side's binder gives (A1437). It writes nothing.
+type slotReader interface {
+	SlotUnresolved(ctx context.Context, tenantID, slotKey string) (bool, error)
 }
 
 // millis reads a required setting of whole milliseconds. Absent is (0, false, nil). Present and not a positive whole number that fits a duration is an error that names the setting
@@ -147,10 +154,13 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	side.Metrics = &controller.Metrics{} // A1734: one set of counters for every tenant's Controller
 	ctls := make(map[string]*controller.Controller, len(tenants))
 	byTenant := make(map[string]orchestrator.Executor, len(tenants))
+	slots := make(map[string]slotReader, len(tenants))
 	for _, t := range tenants {
 		pool := parts.ExecutionPools[t]
 		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log}
-		var binder controller.Binder = &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
+		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
+		slots[t] = store
+		var binder controller.Binder = store
 		if s.Log != nil {
 			binder = reportingBinder{Binder: binder, log: s.Log} // A1405: log only
 		}
@@ -164,7 +174,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}
-	side.Controllers, side.Executor = ctls, &tenantExecutor{byTenant: byTenant}
+	side.Controllers, side.Executor, side.Slots = ctls, &tenantExecutor{byTenant: byTenant}, slots
 	return side, nil
 }
 
