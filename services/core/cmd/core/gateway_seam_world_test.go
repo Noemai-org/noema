@@ -27,6 +27,7 @@ import (
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
@@ -247,8 +248,8 @@ func seamAssertIdentity(t *testing.T, w *seamWorld, p session.Principal) {
 	if len(in) != 1 {
 		t.Fatalf("the Interpreter was called %d times; want once", len(in))
 	}
-	if in[0].Session != seamWantInterpreterSession(p) || in[0].Actor != p.PrincipalType+":"+p.ID {
-		t.Errorf("the Interpreter was handed %+v as %q; want %+v as %q", in[0].Session, in[0].Actor, seamWantInterpreterSession(p), p.PrincipalType+":"+p.ID)
+	if in[0].Session != seamWantInterpreterSession(p) || in[0].Actor != chain.StoredKind(p.PrincipalType)+":"+p.ID {
+		t.Errorf("the Interpreter was handed %+v as %q; want %+v as %q", in[0].Session, in[0].Actor, seamWantInterpreterSession(p), chain.StoredKind(p.PrincipalType)+":"+p.ID)
 	}
 	var ci struct {
 		TenantID     string `json:"tenant_id"`

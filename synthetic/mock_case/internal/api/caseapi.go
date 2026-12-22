@@ -268,11 +268,20 @@ func (s *Server) parseRouteCase(w http.ResponseWriter, r *http.Request) (*opCall
 	if err != nil {
 		return nil, badRequest("expected_version_token", "missing or not a version token")
 	}
+	// The key is optional: a route without one is unkeyed, as before. A route with one is keyed like a create (A1316): the same key and request again is a replay, another request under it a collision.
+	key := ""
+	if r.Header.Get("Idempotency-Key") != "" {
+		k, e := idempotencyKey(r)
+		if e != nil {
+			return nil, e
+		}
+		key = k
+	}
 	return &opCall{
-		attrs: map[string]string{"tenant_id": b.TenantID, "case_id": id}, tenant: b.TenantID, caseID: id,
+		attrs: map[string]string{"tenant_id": b.TenantID, "case_id": id}, tenant: b.TenantID, caseID: id, key: key,
 		run: func(ctx context.Context, cmd store.Cmd, eff *faultplan.Effect) reply {
 			touch := eff != nil && eff.Name == faultplan.EffectConcurrentModification
-			c, oc, err := s.st.RouteCase(ctx, cmd, b.TenantID, id, b.OwnerQueue, expected, touch)
+			c, oc, err := s.st.RouteCase(ctx, cmd, b.TenantID, id, b.OwnerQueue, expected, touch, key)
 			if err != nil {
 				return s.dbFailure(cmd.Operation, err)
 			}

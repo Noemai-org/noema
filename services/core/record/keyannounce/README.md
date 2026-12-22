@@ -1,36 +1,51 @@
-# record/keyannounce
+# services/core/record/keyannounce
 
-**What it does.** Announces key registrations on the Record. The deploy step registers public keys through `key_register` and writes no Record event (it holds no signing key). At start-up the core calls `Announcer.Announce` once per tenant: for every `signing_key` version with no `KEY_ROTATED` written by `admin` on that tenant's chain, it appends one, written and signed by `admin`, with the payload `{"key_id": "<identity>.ed25519.<version>"}` and nothing else (DEC-2026-11-01-receipt-and-record-signing D2a, D3a, D4).
+Date: 2026-12-06 · Status: built and tested library; not called by `cmd/core`
 
-**REQs.** REQ-SEC-005 (audit: `KEY_ROTATED`), REQ-AUD-001, REQ-AUD-006. SoT: INV-11.
+## What this is for
 
-**How it behaves.**
+Public signing keys are registered at deploy time, which writes no Record event. At start-up the core is meant to call `Announcer.Announce` once per tenant: for every `signing_key` version with no `KEY_ROTATED` event by `admin` on that tenant's chain it appends one (payload `{"key_id": "<identity>.ed25519.<version>"}` only), signed by `admin`. This lets an auditor see key registrations on the Record.
 
-- Exactly once per key and chain: it reads the registry and the tenant's chain, and only when something is missing takes a per-tenant advisory lock in the admin login's transaction, reads again under it, appends and commits. A second or a concurrent start-up appends nothing.
-- Fail closed, Record first: any failure is returned and the transaction is rolled back, so nothing partial is kept. The caller refuses to start.
-- One tenant per call. The keys are the deployment's and the Record is the tenant's, so every tenant's chain is announced on its own (an assumption the Founders confirm; see `status/SEC-KEY-ROTATED-startup.md`).
-- It holds no key and registers, retires or revokes nothing. The admin signer is passed in through the `chain.Appender`; the package never reads a key file.
+## Tasks and requirements
 
-**Connections it needs, per tenant.** The tenant's admin emitter login (`record_emitter`, bound by `provision_emitter_login`), the tenant's `record_read` login, and one login with SELECT on `signing_key` (the admin emitter login has none).
+- SEC-KEY-ROTATED start-up announcement – No task ID found in tasks.csv; `status/SEC-KEY-ROTATED-startup.md` records it (Founders' order A317 to A328, relayed)
+- DEC-2026-11-01-receipt-and-record-signing (D2a, D3a, D4) is the decision cited.
+- PERD REQs: REQ-SEC-005, REQ-AUD-001, REQ-AUD-006. SoT: INV-11. DEBT-04 is a debt entry.
 
-**Tests.** `go test ./record/keyannounce/` from `services/core/`. They need PostgreSQL server binaries or `NOEMA_TEST_DATABASE_URL`. Every key and datum is SYNTHETIC.
+## What is done
 
-**Not wired into `cmd/core`.** The composition root has no admin signer, admin emitter login or key-registry login yet; see the status file for the exact call.
+- `Announce` appends exactly once per key and chain: reads the registry and chain, and only when something is missing takes a per-tenant advisory lock, reads again, appends and commits. A concurrent second start appends nothing.
+- Fail closed: any error rolls back and is returned; the caller must refuse to start. Errors leave the package with a fixed text (A347) and the cause is reachable with `errors.Is`/`errors.As` (`errors_test.go`).
+- It holds no key; the admin signer is passed in through `chain.Appender`.
 
-**Errors (A347, AGENT-13).** An error that leaves the package has a fixed public text; the cause stays reachable with `errors.Is` and `errors.As`.
+## What is not done
 
-| Site (`keyannounce.go`) | Public text (all begin `keyannounce: `) | Cause kept |
+- Not wired into `cmd/core`: grep finds no import of this package outside this folder. The composition root has no admin signer, admin emitter login or key-registry login (`status/SEC-KEY-ROTATED-startup.md`).
+- The assumption that every tenant's chain announces every key is awaiting Founder confirmation (same status file).
+
+## Blockers and constraints
+
+- Protected path `/services/core/record/` (CODEOWNERS), Tier 1. Never reads a key file. INV-11.
+- Needs three connections per tenant: the admin emitter login (`provision_emitter_login`, migration 0011), the tenant's `record_read` login and a login with SELECT on `signing_key`.
+
+## What it needs
+
+EL to wire it in `cmd/core` after building the components and before serving; the admin key file and logins provisioned; a Founder answer on the per-tenant assumption.
+
+## Works with
+
+| Folder or component | Relationship | Link |
 |---|---|---|
-| `PoolKeys.KeyIDs`, the query | the signing keys could not be read | the driver's error |
-| `PoolKeys.KeyIDs`, a scan | a signing key could not be read | the scan error |
-| `PoolKeys.KeyIDs`, `rows.Err()` | the signing keys could not be read | the driver's error |
-| `Announce`, the tenant ID check | the tenant ID does not match the contract | none (the ID is not printed) |
-| `Announce`, `BeginTx` | the announcement transaction could not be started | the pool's or driver's error |
-| `Announce`, the advisory lock | the announcement lock could not be taken | the driver's error, or the deadline |
-| `Announce`, the correlation ID | a correlation ID could not be made | the generator's error |
-| `Announce`, `Appender.Append` | a key announcement could not be appended | the appender's error (and the driver's below it) |
-| `Announce`, `Commit` | the announcement could not be committed | the driver's error |
-| `missing`, `KeyRegistry.KeyIDs` (any registry) | the key registry could not be read | the registry's error |
-| `missing`, `chain.ReadChain` | the tenant's chain could not be read | the chain package's error |
+| `record/chain` | `Appender`, `ReadChain` | [../chain](../chain/README.md) |
+| `record/verify` | imported by this package's tests only | [../verify](../verify/README.md) |
+| `cmd/core` | would call it at start-up | [../../cmd/core](../../cmd/core/) |
+| Status note | state and exact call | [SEC-KEY-ROTATED-startup](../../../../status/SEC-KEY-ROTATED-startup.md) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
 
-Unchanged on purpose: the no-deadline, the missing-collaborator and the K1-shape errors (fixed texts already, no identifier). The tenant's ID, a key ID, the event type, the driver's message and a dependency's text are in none of the others. One private type, `announceError` (fixed `text`, `cause`; `Error()` returns the text, `Unwrap` the cause), the shape of `lockError` on noema#748. No logger exists in the package and none was added: the cause is the debugging channel.
+## How to run its tests
+
+`cd services/core && go test ./record/keyannounce/`. Needs PostgreSQL. All keys and data are synthetic.
+
+## Sources and gaps
+
+Read: old README, `keyannounce.go` header, `status/SEC-KEY-ROTATED-startup.md`, grep of importers. The old error-site table was dropped: read `keyannounce.go` and `errors_test.go` for it.

@@ -1,0 +1,42 @@
+# docs/security
+
+Date: 2026-12-06 · Status: three as-built security audit notes (6 and 7 Nov 2026)
+
+## What this is for
+These notes list the paths in the database that could let someone bypass row-level security or write to the Record, and what the Record carries for audit. Each is a checklist a Security Reviewer can follow against the migrations and the tests named in it. They are as-built notes, not authority: the SoT, the PERD and the rulings decide. All data is SYNTHETIC. Terms are in the [SoT glossary](https://github.com/Noemai-org/docs/blob/main/docs/NOEMA_SOURCE_OF_TRUTH.md).
+
+## Tasks and requirements
+- No task ID found in tasks.csv, status/ or the notes themselves for the three notes. They cite rulings A6, A13, A20 and A40 (proposed or interim at writing) and migrations 0012 to 0014.
+- Related tasks (tasks.csv): REC-01 – Record append – Done; REC-03 – Reconstruction endpoint v1 – Done; REC-05 – Chain verification – In progress; SEC-01 – Threat-to-test map – Done; SEC-02 – Isolation tests – Done.
+- REQ-SEC-004 (tenant isolation tested in the database, AGENTS section 10), INV-12.
+
+## What is done
+- [`decision-tables-row-security-audit.md`](decision-tables-row-security-audit.md): migration 0012 (`decision_record`, `decision_grant` row-level security enabled and forced) and the catalog test `platform/db/rls_paths_test.go` that fails on any new path touching those tables; it records a real gap found in `outcome_record_verdict` (search path).
+- [`decision-tables-row-security-audit-delta-exposure-release-expired-grant.md`](decision-tables-row-security-audit-delta-exposure-release-expired-grant.md): a delta note (11 Dec 2026, ruling A1160) beside the frozen audit above, listing what to check when the expiry release of an exposure reservation lands. Not as-built; the audit is not edited.
+- [`record-paths-audit.md`](record-paths-audit.md): which role holds what on the Record tables (ruling A20: audit reads through read functions only); checked by `platform/db/record_paths_test.go`.
+- [`record-provenance-audit.md`](record-provenance-audit.md): what the stored Record carries for who, intent, evidence, policy, decision, action, verification and outcome; a reconstruction is consistent, not authenticated (ruling A40).
+
+## What is not done
+- Each note is dated at its migration level (0001 to 0014 for the paths audit) and was not refreshed since; later migrations are not covered. Whether the tests still list every new path is not re-checked here.
+- Writer authentication of Record events was an open point at writing (ruling A40); its current state is not recorded in these notes.
+
+## Blockers and constraints
+- Notes are not authority. Migrations are forward-only and never edited after merge. Migration and key paths are Tier 1 (AGENTS section 11).
+
+## What it needs
+- A refresh when migrations after 0014 change roles or Record paths.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| Database tests | Enforce the two lists | [`../../services/core/platform/db`](../../services/core/platform/db) |
+| Migrations | What the notes audit | [`../../services/core/migrations/README.md`](../../services/core/migrations/README.md) |
+| Record | Chain and reconstruction | [`../../services/core/record`](../../services/core/record) |
+| Docs overview | Parent | [`../README.md`](../README.md) |
+
+## How to run its tests
+No test command found in this folder. The tests the notes name run with `cd services/core && go test ./platform/db` (they need a Postgres test container; not run here).
+
+## Sources and gaps
+- Read: the opening lines and headings of the three notes, the test file names, tasks.csv.
+- Not read: every table row; not verified against current migrations.

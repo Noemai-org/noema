@@ -10,6 +10,15 @@ from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1Predicate, CommonV1SlotName
 from .enums_v1 import EnumsV1ConcurrencyControl, EnumsV1ConsequenceLevel, EnumsV1Irreversibility, EnumsV1RetrySafety
 
+class CapabilityDescriptorV3AdapterBinding(ContractModel):
+    """A869 (CON-10): how a capability reaches a target, by reference. connector_ref names a connector of the tenant's pack set (action-connector.v1, CON-11), command is the connector command (the same shape as an action-con... Source: capability-descriptor.v3.json#$defs/AdapterBinding"""
+
+    model_config = ConfigDict(extra="forbid")
+    connector_ref: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.-]{1,63}\\Z')]
+    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
+    param_map: dict[str, Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]{0,63}\\Z')]]
+
+
 class CapabilityDescriptorV3GovernedWriteArchetype(StrEnum):
     """COMPENSATING corrects an effect of the enterprise's own (reverse, refund); CONTAINMENT limits harm without moving value (a hold); GUARDED_UPDATE changes a customer attribute under a version check (a contact channel). Source: capability-descriptor.v3.json#$defs/GovernedWrite/properties/archetype"""
 
@@ -100,6 +109,13 @@ class CapabilityDescriptorV3Retry(ContractModel):
     writes: Annotated[str, StringConstraints(min_length=1)]
 
 
+class CapabilityDescriptorV3RevalidationReadsItemComparison(StrEnum):
+    """CapabilityDescriptorV3RevalidationReadsItemComparison Source: capability-descriptor.v3.json#/properties/revalidation_reads/items/properties/comparison"""
+
+    EQUALS_GRANT = 'EQUALS_GRANT'
+    IN_SET = 'IN_SET'
+
+
 class CapabilityDescriptorV3Verification(ContractModel):
     """CapabilityDescriptorV3Verification Source: capability-descriptor.v3.json#/properties/verification"""
 
@@ -123,6 +139,14 @@ class CapabilityDescriptorV3Limits(ContractModel):
     rate_per_principal_per_hour: Annotated[int, Field(ge=1)]
     timeout_ms: Annotated[int, Field(ge=1)]
     circuit_breaker: CapabilityDescriptorV3LimitsCircuitBreaker
+
+
+class CapabilityDescriptorV3RevalidationReadsItem(ContractModel):
+    """CapabilityDescriptorV3RevalidationReadsItem Source: capability-descriptor.v3.json#/properties/revalidation_reads/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    comparison: CapabilityDescriptorV3RevalidationReadsItemComparison
 
 
 class CapabilityDescriptorV3GovernedWrite(ContractModel):
@@ -153,7 +177,7 @@ class CapabilityDescriptorV3(ContractModel):
     idempotency: CapabilityDescriptorV3Idempotency | None = Field(default=None)
     retry_safety: EnumsV1RetrySafety | None = Field(default=None)
     concurrency_control: EnumsV1ConcurrencyControl | None = Field(default=None)
-    revalidation_reads: list[Annotated[str, StringConstraints(min_length=1)]] | None = Field(default=None)
+    revalidation_reads: list[CapabilityDescriptorV3RevalidationReadsItem] | None = Field(default=None)
     consequence_profile: CapabilityDescriptorV3ConsequenceProfile | None = Field(default=None)
     expected_outcome: CommonV1PackId | None = Field(default=None)
     verification: CapabilityDescriptorV3Verification | None = Field(default=None)
@@ -165,9 +189,11 @@ class CapabilityDescriptorV3(ContractModel):
     prohibited: bool
     inverse_mapping: CapabilityDescriptorV3InverseMapping | None = Field(default=None)
     governed_write: CapabilityDescriptorV3GovernedWrite | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['audit', 'authority', 'blast_radius', 'compensation', 'concurrency_control', 'consequence_profile', 'expected_outcome', 'governed_write', 'idempotency', 'input_schema', 'inverse_mapping', 'limits', 'policy_templates', 'preconditions', 'recovery', 'retry', 'retry_safety', 'revalidation_reads', 'side_effect_class', 'verification'])
+    adapter_binding: CapabilityDescriptorV3AdapterBinding | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['adapter_binding', 'audit', 'authority', 'blast_radius', 'compensation', 'concurrency_control', 'consequence_profile', 'expected_outcome', 'governed_write', 'idempotency', 'input_schema', 'inverse_mapping', 'limits', 'policy_templates', 'preconditions', 'recovery', 'retry', 'retry_safety', 'revalidation_reads', 'side_effect_class', 'verification'])
 
 
+CapabilityDescriptorV3AdapterBinding.model_rebuild()
 CapabilityDescriptorV3GovernedWrite.model_rebuild()
 CapabilityDescriptorV3GovernedWriteMagnitudeBound.model_rebuild()
 CapabilityDescriptorV3GovernedWriteSlotKey.model_rebuild()
@@ -178,5 +204,6 @@ CapabilityDescriptorV3InverseMapping.model_rebuild()
 CapabilityDescriptorV3Limits.model_rebuild()
 CapabilityDescriptorV3LimitsCircuitBreaker.model_rebuild()
 CapabilityDescriptorV3Retry.model_rebuild()
+CapabilityDescriptorV3RevalidationReadsItem.model_rebuild()
 CapabilityDescriptorV3Verification.model_rebuild()
 CapabilityDescriptorV3.model_rebuild()

@@ -11,6 +11,12 @@
       "maxLength": 128,
       "description": "The case to route (descriptor case.id)."
     },
+    "reason_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Why the case was opened (a code, not free text). It builds the write's idempotency key only and is never sent to the target."
+    },
     "owner_queue": {
       "type": "string",
       "minLength": 1,

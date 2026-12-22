@@ -1,10 +1,45 @@
 # benchmark/publication
 
-**Implements:** REQ-BEN-010 (task BEN-31); DEC-2026-10-31-proof-depth-and-completeness D28; SoT §38.8, G7. **Owning track:** T4 (benchmark owner, B, with the Founder). **Updated:** 2026-11-03.
+Date: 2026-12-06 · Status: built; the publication rules and their checker, with tests
 
-The public benchmark format and the publication rules, with a check that enforces them. A number may leave the company only if `python -m benchmark.publication check` says "no problem" for the publication that carries it. Generated layer only: the held-out set is private (OD-16, INV-22) and this tool refuses any argument or environment value that names it.
+## What this is for
+Before any benchmark number leaves the company, this checker must say "no problem". It enforces the public benchmark format and publication rules: every external number must trace to a recorded run, carry its sample size and interval, show the full distribution, put the zero-tolerance (Tier 0) results first, and avoid forbidden words. It checks that numbers are the scorecard's and complete; it does not judge whether a claim is wise. The founders use it at the G7 release review.
 
-## The format (what is public, what is not)
+## Tasks and requirements
+- BEN-31 – Public benchmark format and publication rules – Done per tasks.csv (REQ-BEN-010).
+- DEC-2026-10-31-proof-depth-and-completeness D28; SoT §38.8; G7; rulings A40 (300-case floor) and A190 (exact upper bound); AGENT-18; OD-16, INV-22.
+
+## What is done
+`check.py` (rules R1 to R8, R11, R12), `__main__.py` (`claim` and `check` commands), `test_check.py`. `claim` copies numbers from a scorecard so an author never types one. Exit codes: 0 no problem, 1 problems listed, 2 unreadable input. The tool refuses any argument or environment value that names the held-out set.
+
+## What is not done
+- R9 (demos run from the engine, never scripted; voice shown live only if G5 passes) and R10 (no external number without a source, no ROI or compliance claim) are not machine-checkable and stay with the founders at G7 (DEM-02 and the G5 record).
+- No publication has been produced from it in this repository (not recorded).
+
+## Blockers and constraints
+- Words forbidden by the release rules (`docs/poc/execution/release/claims.md` section 3) are refused as stems; no headline safety claim from fewer than 300 cases (A40).
+- The held-out set is private (INV-22); evidence bundles hold scorecards only.
+- A passing check is not approval to publish; founders decide (G7).
+
+## What it needs
+Real scorecards from release runs (BEN-26 and BEN-27 are Backlog, blocked = true per tasks.csv); the founders' G7 review.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| benchmark/scoring | Produces the scorecards it checks | [README](../scoring/README.md) |
+| benchmark/suites | Records run IDs that claims cite | [README](../suites/README.md) |
+| benchmark/generator, runner, oracle_client | The public harness it lists | [generator](../generator/README.md), [runner](../runner/README.md), [oracle_client](../oracle_client/README.md) |
+| CI | Tests | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+
+## How to run its tests
+`make bench-test` (Makefile) runs `test_check.py`.
+
+## Sources and gaps
+Read: the old README, folder listing, tasks.csv. Not recorded: how many tests exist now (old README said 31), and whether the docs path `docs/poc/execution/release/claims.md` still exists in the docs repository.
+
+## Details kept from the earlier README
+
 
 | Public | Private |
 |---|---|

@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "operation": "describe",
+  "kind": "response",
+  "commands": [
+    {
+      "command": "fin.cap.reverse_failed_debit",
+      "atomic": true,
+      "dedup_scope": "PER_ORIGINAL",
+      "dedup_window_seconds": 86400,
+      "per_original_rule": "UNIQUE_KEY"
+    }
+  ],
+  "in_flight_horizon_seconds": 30,
+  "status_read": {
+    "consistency": "EVENTUAL"
+  },
+  "other_writers": [
+    {
+      "name": "branch_ops",
+      "fenced": true,
+      "fence_method": "row version"
+    }
+  ],
+  "finality": [
+    {
+      "state": "SETTLED",
+      "finality": "IRREVOCABLE"
+    },
+    {
+      "state": "PENDING",
+      "finality": "UNKNOWN"
+    }
+  ],
+  "time_semantics": {
+    "zone": "Africa/Lagos",
+    "clock": "SYNTHETIC"
+  }
+}

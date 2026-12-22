@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualstore"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -50,9 +52,11 @@ type executionIDs interface {
 // executionSeams are the parts other lanes own. A nil seam is a named gap, never a stand-in. The dispatcher and the revalidator are the bridge's over the case adapter, which cmd/core may
 // not import, so they are built where that is allowed and passed in.
 type executionSeams struct {
-	Clock       clock.Clock
-	IDs         executionIDs
-	Keys        controller.KeyVerifier // the grant key ring (E1): HMAC, the same keys Trust signs with
+	Clock clock.Clock
+	IDs   executionIDs
+	Keys  controller.KeyVerifier // the grant key ring (E1): HMAC, the same keys Trust signs with
+	// QualKeys verifies the signature of a connector qualification record (EXE-15; A1024): the verifying half of the qualification key ring (qualsig). The core never signs one.
+	QualKeys    connector.SignatureVerifier
 	Dispatcher  controller.Dispatcher
 	Revalidator controller.Revalidator
 	Intents     ledger.IntentSource
@@ -69,7 +73,14 @@ type executionSide struct {
 	Executor    orchestrator.Executor
 	Verifier    orchestrator.Verifier
 	Bindings    orchestrator.Bindings
-	Gaps        []string
+	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
+	Slots map[string]slotReader
+	Gaps  []string
+}
+
+// slotReader is the read-only slot view the Execution side's binder gives (A1437). It writes nothing.
+type slotReader interface {
+	SlotUnresolved(ctx context.Context, tenantID, slotKey string) (bool, error)
 }
 
 // millis reads a required setting of whole milliseconds. Absent is (0, false, nil). Present and not a positive whole number that fits a duration is an error that names the setting
@@ -115,6 +126,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		{s.Clock == nil, "execution: clock missing"},
 		{s.IDs == nil, "execution: ids missing"},
 		{s.Keys == nil, "execution: grant keys missing"},
+		{s.QualKeys == nil, "execution: qualification keys missing"},
 		{s.Dispatcher == nil, "execution: dispatcher missing"},
 		{s.Revalidator == nil, "execution: revalidator missing"},
 		{s.Intents == nil, "execution: intent source missing"},
@@ -139,15 +151,27 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	sort.Strings(tenants)
 	ctls := make(map[string]*controller.Controller, len(tenants))
 	byTenant := make(map[string]orchestrator.Executor, len(tenants))
+	slots := make(map[string]slotReader, len(tenants))
 	for _, t := range tenants {
 		pool := parts.ExecutionPools[t]
 		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log}
-		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans},
-			Reval: s.Revalidator, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams}
+		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
+		slots[t] = store
+		var binder controller.Binder = store
+		if s.Log != nil {
+			binder = reportingBinder{Binder: binder, log: s.Log} // A1405: log only
+		}
+		var reval controller.Revalidator = s.Revalidator
+		if s.Log != nil {
+			reval = reportingRevalidator{inner: reval, log: s.Log} // A1405: log only
+		}
+		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
+			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
+			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}}
 		ctls[t] = ctl
-		byTenant[t] = executorport.Port{Controller: ctl, Timeout: execute}
+		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}
-	side.Controllers, side.Executor = ctls, &tenantExecutor{byTenant: byTenant}
+	side.Controllers, side.Executor, side.Slots = ctls, &tenantExecutor{byTenant: byTenant}, slots
 	return side, nil
 }
 

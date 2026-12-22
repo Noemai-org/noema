@@ -104,7 +104,7 @@ func TestG2EscalateThroughTheCoreAdapterAgainstMockCase(t *testing.T) {
 	}
 
 	// 1. Create with the idempotency key of PERD 27.2, computed here independently of the controller.
-	wantKey := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenant, PrincipalID: principal, TransactionID: txRef, LogicalAction: "ESCALATE_CASE",
+	wantKey := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenant, PrincipalID: principal, SubjectRef: txRef, LogicalAction: "ESCALATE_CASE",
 		ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"})
 	c := res.Create
 	if c.IdempotencyKey != wantKey || c.State != "ACKNOWLEDGED" || c.TransportClass != "ACK_2XX" || c.RawCode != "201" || c.Attempt != 1 || c.ExternalAck == "" {
@@ -120,7 +120,7 @@ func TestG2EscalateThroughTheCoreAdapterAgainstMockCase(t *testing.T) {
 		t.Fatalf("read-back %+v does not match the case mock-case holds (%+v) and the create's acknowledgement %q", res.ReadBack, cases[0], c.ExternalAck)
 	}
 
-	// 3. Route with that token: the grant carries it, the controller sent it, mock-case applied it once.
+	// 3. Route with that token: the controller read it at revalidation and sent it, mock-case applied it once.
 	var grantJSON struct {
 		TargetRef      string `json:"target_ref"`
 		TargetVersions []struct {
@@ -134,8 +134,8 @@ func TestG2EscalateThroughTheCoreAdapterAgainstMockCase(t *testing.T) {
 	if err := jsonUnmarshal(raw, &grantJSON); err != nil {
 		t.Fatal(err)
 	}
-	if grantJSON.TargetRef != res.ReadBack.CaseID || len(grantJSON.TargetVersions) != 1 || grantJSON.TargetVersions[0].VersionToken != res.ReadBack.VersionToken {
-		t.Fatalf("the route grant %+v does not carry the case and token that were read back (%+v)", grantJSON, res.ReadBack)
+	if grantJSON.TargetRef != txRef || len(grantJSON.TargetVersions) != 0 {
+		t.Fatalf("the route grant %+v; want the transaction as its target and no version (A1315: the case is the plan's, its version is read at revalidation)", grantJSON)
 	}
 	r := *res.Route
 	if r.State != "ACKNOWLEDGED" || r.TransportClass != "ACK_2XX" || r.Attempt != 1 || r.IdempotencyKey == wantKey {
@@ -173,7 +173,7 @@ func TestG2EscalateThroughTheCoreAdapterAgainstMockCase(t *testing.T) {
 	t.Logf("G2 escalate, SYNTHETIC, tenant %s, correlation %s", tenant, correlation)
 	t.Logf("  create : grant %s, key %s, attempt %d, %s %s, receipt %s, case reference %s", createGrant, c.IdempotencyKey, c.Attempt, c.TransportClass, c.RawCode, c.ReceiptID, c.ExternalAck)
 	t.Logf("  readback: case %s, status %s, queue %s, version token %s", res.ReadBack.CaseID, res.ReadBack.Status, res.ReadBack.OwnerQueue, res.ReadBack.VersionToken)
-	t.Logf("  route  : grant %s, expected token %s, key %s, %s %s, receipt %s", res.RouteGrantID, grantJSON.TargetVersions[0].VersionToken, r.IdempotencyKey, r.TransportClass, r.RawCode, r.ReceiptID)
+	t.Logf("  route  : grant %s, expected token %s, key %s, %s %s, receipt %s", res.RouteGrantID, res.ReadBack.VersionToken, r.IdempotencyKey, r.TransportClass, r.RawCode, r.ReceiptID)
 	t.Logf("  after  : case %s, status %s, queue %s, version token %s", after.CaseID, after.Status, after.OwnerQueue, after.VersionToken)
 	t.Logf("  record : %d events, chain verified; workflow status %s", len(wantEvents), res.Status)
 }
@@ -277,24 +277,24 @@ func TestG2ACreateRacedByAnotherWriterAfterRevalidationMakesNoSecondCase(t *test
 	}
 }
 
-// US-19, REQ-EXE-004: a route grant bound to a version token that has since moved is voided at E7; nothing is written.
-func TestG2ARouteGrantBoundToAStaleTokenIsVoidedAtRevalidation(t *testing.T) {
+// A1315, INV-03: a route whose plan names a case that is not a case of the grant's transaction is voided at revalidation and changes nothing.
+func TestG2ARouteWhoseCaseIsNotOfTheGrantsTransactionIsVoidedAtRevalidation(t *testing.T) {
 	mc := startMockCase(t)
 	st := newStack(t, mc)
 	createGrant, _ := st.trust.IssueCreate(bg(t))
-	res := runEscalate(t, st, createGrant) // routes the case: its version token moves on
-	stale, err := st.trust.IssueRouteGrant(bg(t), workflows.RouteGrantRequest{TenantID: tenant, CorrelationID: correlation, CaseID: res.ReadBack.CaseID,
-		VersionToken: res.ReadBack.VersionToken, PlannedQueue: "FRAUD_REVIEW"})
+	res := runEscalate(t, st, createGrant)
+	other, err := st.trust.issue(bg(t), bridge.CapRouteToInternalOwner, "OTHER_TX", map[string]any{"owner_queue": "FRAUD_REVIEW", "case_id": res.ReadBack.CaseID},
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ROUTE_CASE_OTHER", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := bridge.GrantExecutor{Controller: st.ctl}.ExecuteGrant(bg(t), tenant, stale)
-	if err != nil || run.Void != "STATE_CHANGED" || run.ReceiptID != "" {
-		t.Fatalf("stale route: %+v, %v; want a void grant (STATE_CHANGED)", run, err)
+	run, err := bridge.GrantExecutor{Controller: st.ctl}.ExecuteGrant(bg(t), tenant, other)
+	if err != nil || run.Void != "REVALIDATION_UNAVAILABLE" || run.ReceiptID != "" {
+		t.Fatalf("route of another transaction's case: %+v, %v; want a void grant (REVALIDATION_UNAVAILABLE)", run, err)
 	}
 	now, err := st.cases.GetCase(bg(t), tenant, res.ReadBack.CaseID)
 	if err != nil || now.OwnerQueue != plannedQueue {
-		t.Fatalf("the stale route changed the case: %+v, %v", now, err)
+		t.Fatalf("the route changed the case: %+v, %v", now, err)
 	}
 }
 
@@ -329,7 +329,7 @@ func TestG2ARouteRacedByAnotherWriterAfterRevalidationIsRefusedAndTheGrantIsVoid
 	ctl := *st.ctl
 	ctl.Out = raceDispatcher{inner: st.ctl.Out, rival: func() {
 		rival = st.cases.RouteCase(bg(t), adapters.RouteCaseInput{TenantID: tenant, CaseID: caseID, OwnerQueue: "SETTLEMENT_OPS",
-			ExpectedVersionToken: cur.VersionToken, Timeout: 5 * time.Second})
+			ExpectedVersionToken: cur.VersionToken, IdempotencyKey: "idk_rival_route", Timeout: 5 * time.Second})
 	}}
 	run, err := bridge.GrantExecutor{Controller: &ctl}.ExecuteGrant(bg(t), tenant, grant)
 	if err != nil {
@@ -368,9 +368,9 @@ func TestG2ARouteRacedByAnotherWriterAfterRevalidationIsRefusedAndTheGrantIsVoid
 		t.Fatal("want the grant VOID, GRANT_SPENT still on the Record, and one GRANT_VOIDED naming SPENT -> VOID")
 	}
 	again, err := bridge.GrantExecutor{Controller: st.ctl}.ExecuteGrant(bg(t), tenant, grant)
-	// Revalidation (E7) runs before the spend check and sees the moved case, so the second execution ends there; either way
-	// it reaches no write and no receipt.
-	if err != nil || again.ReceiptID != "" || again.State != "" {
+	// The second execution reads the case afresh at E7 (A1315: the version it is conditional on is the one read there) and ends at the spend check or later; either way
+	// it makes no write and no new receipt.
+	if err != nil || st.count(t, `SELECT count(*) FROM execution_receipt WHERE grant_id = $1`, grant) != 1 {
 		t.Fatalf("second execution: %+v, %v; want no write and no new receipt", again, err)
 	}
 	if after, err := st.cases.GetCase(bg(t), tenant, caseID); err != nil || after.OwnerQueue != "SETTLEMENT_OPS" || after.VersionToken != now.VersionToken {

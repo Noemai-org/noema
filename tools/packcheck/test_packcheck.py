@@ -11,6 +11,7 @@ import string
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -280,6 +281,33 @@ class TemplateCoverage(unittest.TestCase):
         self.assertEqual(len(keys), len(outcomes) * len(classes))
         self.assertEqual(checks.template_locales(pack), ["en-NG", "pcm", "yo", "ha", "ig"])
 
+    def test_a_verdict_variant_of_an_outcome_is_allowed_and_one_of_no_outcome_is_not(self):
+        """A1649: a template keyed <outcome_id>/<VERDICT> is allowed for a verdict the outcome declares in its terminal states; a verdict it does not declare is refused. The set is pack data."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        outcome = next(o for o in pack["outcome_definitions"] if o["outcome_id"].endswith("reversed_once"))
+        self.assertEqual(outcome["terminal_states"], ["ACHIEVED", "NOT_ACHIEVED"])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", outcome["outcome_id"] + "/ACHIEVED"))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", outcome["outcome_id"] + "/COMPENSATED"))
+            problems = checks.check_templates(pack, Path(tmp))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("COMPENSATED", problems[0][1])
+
+    def test_an_explainable_reject_variant_of_an_outcome_of_the_pack_is_allowed_and_one_of_no_outcome_is_not(self):
+        """A1650: a template keyed <outcome_id>/REJECT_<REASON> is allowed for an outcome of the pack; the same key for an outcome the pack does not have, or with a lower-case reason, is refused."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        outcome = pack["outcome_definitions"][0]["outcome_id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", outcome + "/REJECT_SYN_REASON"))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in ("fin.outcome.nowhere/REJECT_SYN_REASON", outcome + "/REJECT_syn"):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), extra=("en-NG", key))
+                problems = checks.check_templates(pack, Path(tmp))
+                self.assertEqual(len(problems), 1, (key, problems))
+
     def test_a_complete_set_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             pack = self.pack_dir(Path(tmp))
@@ -368,7 +396,9 @@ class SlotQuestions(unittest.TestCase):
 
     def test_the_real_pack_asks_for_the_time_window_and_nothing_else(self):
         base, _ = real()
-        self.assertEqual(checks.slot_question_keys(base), [("fin.payments.exception.investigate", "when", "fin.clarify.when")])
+        # A1393: the three write nodes carry the investigate node's `when` slot and disambiguation exactly, so they ask the one question by the one key.
+        self.assertEqual(checks.slot_question_keys(base), [(n, "when", "fin.clarify.when") for n in (
+            "fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold")])
         self.assertEqual(self.problems(lambda d: None), [])
 
     def test_the_english_text_is_plain_language_with_no_digit_no_placeholder_and_one_question(self):
@@ -385,15 +415,19 @@ class SlotQuestions(unittest.TestCase):
         found = self.problems(lambda d: self.slot(d, "amount").__setitem__("question_key", "fin.clarify.when"))
         self.assertTrue(any("fin.clarify.when" in m and "twice" in m for m in found), found)
 
-    def test_two_nodes_may_not_share_an_options_or_attribute_key_even_when_no_slot_uses_it(self):
-        # Codex P2 on noema#1045: the single-use rule is the pack's, not one node's; check_disambiguation only looks inside a node.
+    def test_two_nodes_may_not_share_an_options_or_attribute_key_unless_their_disambiguation_is_identical(self):
+        # Codex P2 on noema#1045: the single-use rule is the pack's, not one node's; check_disambiguation only looks inside a node. A1393: a node whose disambiguation object is an identical copy asks
+        # the same questions, so the key it shares is one question; a copy that differs anywhere while it keeps the key is two questions under one template and is refused.
         base, _ = real()
-        original = next(n for n in base["intent_nodes"] if n.get("disambiguation"))
+        original = next(n for n in base["intent_nodes"] if n["node_id"] == "fin.payments.exception.investigate")
         for taken in (original["disambiguation"]["options_key"], original["disambiguation"]["attribute_order"][0]["question_key"]):
             twin = json.loads(json.dumps(original))
             twin["node_id"] = "fin.synthetic.second_node"
+            twin["slots"] = [s for s in twin["slots"] if s["name"] == "subject_resource"]
             pack = json.loads(json.dumps(base))
             pack["intent_nodes"].append(twin)
+            self.assertEqual([m for _, m in checks.check_slot_questions(pack)], [], "an identical copy is one question")
+            twin["disambiguation"]["max_candidates_before_escalate"] += 1
             found = [m for _, m in checks.check_slot_questions(pack)]
             self.assertTrue(any(taken in m and "twice" in m for m in found), (taken, found))
 
@@ -424,7 +458,7 @@ class SubjectSlot(unittest.TestCase):
         base, _ = real()
         declared = {n["node_id"]: n.get("subject_slot") for n in base["intent_nodes"]}
         self.assertEqual(declared["fin.payments.exception.investigate"], "subject_resource")
-        self.assertEqual([k for k, v in declared.items() if v], ["fin.payments.exception.investigate"])
+        self.assertEqual([k for k, v in declared.items() if v], ["fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold"])  # GW1 adds the three governed-write nodes
         for n in base["intent_nodes"]:
             if n["node_id"] in declared and declared[n["node_id"]]:
                 slot = next(s for s in n["slots"] if s["name"] == declared[n["node_id"]])
@@ -458,6 +492,32 @@ class SubjectSlot(unittest.TestCase):
             self.assertTrue(found, f"{bad!r} is accepted")
 
 
+class TelExecutableException(unittest.TestCase):
+    """TST-07, SoT 15.4 (v1.13): the telecom conformance pack carries one executable capability, tel.cap.recredit_bundle, and nothing wider is allowed."""
+
+    def write(self, **change):
+        cap = {"capability_id": "tel.cap.recredit_bundle", "prohibited": False, "risk_class": "R2_non_monetary_write", "consequence_profile": {"financial": "NONE"}}
+        cap.update(change)
+        return cap
+
+    def problems(self, pack_id, *caps):
+        return checks.check_conformance({"pack_id": pack_id, "intent_nodes": [], "trust_profiles": [1], "outcome_definitions": [1], "capabilities": list(caps)})
+
+    def test_the_one_capability_is_allowed_in_the_tel_pack(self):
+        self.assertEqual(self.problems("tel", self.write()), [])
+
+    def test_everything_else_is_still_refused(self):
+        for name, pack_id, caps in (
+                ("another pack", "ins", [self.write()]),
+                ("another capability", "tel", [self.write(capability_id="tel.cap.refund_bundle")]),
+                ("twice", "tel", [self.write(), self.write()]),
+                ("a monetary class", "tel", [self.write(risk_class="R4_monetary_write")]),
+                ("a financial consequence", "tel", [self.write(consequence_profile={"financial": "LOW"})]),
+                ("no consequence profile", "tel", [self.write(consequence_profile={})])):
+            with self.subTest(name):
+                self.assertTrue(self.problems(pack_id, *caps))
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -484,7 +544,9 @@ class WriteWhen(unittest.TestCase):
         base, _ = real()
         nodes = {n["node_id"]: n.get("write_when") for n in base["intent_nodes"]}
         self.assertEqual(nodes["fin.payments.exception.investigate"], WRITE_WHEN)
-        self.assertEqual([k for k, v in nodes.items() if v], ["fin.payments.exception.investigate"])
+        # GW1 (A1320): the three governed-write intents say when they write, beside the investigate node.
+        self.assertEqual([k for k, v in nodes.items() if v], ["fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund",
+                                                              "fin.payments.disputed_transaction.hold"])
         self.assertFalse(any({"may_write", "write_when"} & set(s) for s in base["evidence_sources"]))
         self.assertFalse(any("produced_by" in d for d in base["evidence_descriptors"]))
 
@@ -503,15 +565,19 @@ class GraphParams(unittest.TestCase):
     def test_the_real_escalation_graph_declares_the_specified_params(self):
         base, graphs = real()
         nodes = {n["node_id"]: {p["name"]: {k: v for k, v in p.items() if k != "name"} for p in n.get("params", [])} for n in graphs[G2]["nodes"]}
-        self.assertEqual(nodes["create_escalation_case"].keys(), {"transaction_ref", "reason_code"})
+        self.assertEqual(nodes["create_escalation_case"].keys(), {"transaction_ref", "reason_code", "created_by_intent", "epoch"})  # A1303: the last two are the admitted intent's own facts
+        self.assertEqual(nodes["create_escalation_case"]["created_by_intent"], {"fact": "intent_id"})
+        self.assertEqual(nodes["create_escalation_case"]["epoch"], {"fact": "logical_resolution_epoch"})
         self.assertEqual(nodes["create_escalation_case"]["transaction_ref"], {"slot": "subject_resource"})
         m = nodes["create_escalation_case"]["reason_code"]["map"]
         self.assertEqual(m["from"], "question_type")
         vocab = next(s for s in base["intent_nodes"][0]["slots"] if s["name"] == "question_type")["vocabulary"]
         self.assertEqual(set(m["values"]), set(vocab))
         self.assertLessEqual(set(m["values"].values()), {c["code"] for c in base["case_reasons"]})
-        self.assertEqual(nodes["record_investigation_evidence"], {"case_id": {"fact": "case_id"}, "payload": {"evidence_packet": True}})
-        self.assertEqual(nodes["route_to_internal_owner"], {"case_id": {"fact": "case_id"}, "owner_queue": {"policy_param": "owner_queue"}})
+        # A1314: the follow-up steps carry the case's reason code, the same map as the create's byte for byte; it builds the write's key and is never sent to the target
+        reason = nodes["create_escalation_case"]["reason_code"]
+        self.assertEqual(nodes["record_investigation_evidence"], {"case_id": {"fact": "case_id"}, "reason_code": reason, "payload": {"evidence_packet": True}})
+        self.assertEqual(nodes["route_to_internal_owner"], {"case_id": {"fact": "case_id"}, "reason_code": reason, "owner_queue": {"policy_param": "owner_queue"}})
 
     def test_case_reasons_are_unique_codes(self):
         base, graphs = real()
@@ -890,8 +956,11 @@ class OutcomeBindings(unittest.TestCase):
     def test_the_real_pack_binds_each_of_its_writes_that_can_be_bound(self):
         base, _ = real()
         got = {b["capability_id"]: b for b in base["outcome_bindings"]}
-        self.assertEqual(sorted(got), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
-        self.assertEqual(got[self.CAP]["variables"], {"case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue"})
+        self.assertEqual(sorted(got), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.place_dispute_hold", "fin.cap.record_investigation_evidence", "fin.cap.refund_unmatched_charge", "fin.cap.reverse_failed_debit", "fin.cap.route_to_internal_owner"])
+        # A1316 (changes an assertion): the route binds the subject too, and declares which variable is the subject; the evidence write's subject is the plan's case.
+        self.assertEqual(got[self.CAP]["variables"], {"subject_resource": "SUBJECT", "case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue"})
+        self.assertEqual(got[self.CAP]["subject_variable"], "subject_resource")
+        self.assertEqual(got["fin.cap.record_investigation_evidence"]["subject_variable"], "case_id")
         self.assertEqual(self.hits(base), [])
 
     def test_the_complaint_outcome_binds_its_epoch_from_the_subjects_current_epoch(self):
@@ -935,17 +1004,98 @@ class OutcomeBindings(unittest.TestCase):
         self.assertEqual(checks.disclosure_of({"variables": {}}, "any_param"), "HASHED")
 
     def test_verbatim_is_refused_for_a_reference_an_identifier_an_account_or_a_name(self):
+        for name in ("account_number", "holder_name", "payer_ref", "iban", "subject_id"):
+            self.assertFalse(checks.verbatim_allowed(name, "String"), name)
+        self.assertFalse(checks.verbatim_allowed("beneficiary", "Reference"))
+
+    def _verbatim_case_binding(self, mutate):
         base, _ = real()
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b["disclosure"] = {"case_id": "VERBATIM"}
+        mutate(b)
+        return base
+
+    def test_a1317_the_case_and_the_queue_may_be_verbatim_only_in_a_binding_with_a_well_formed_subject_variable(self):
+        """A1317: INTERNAL_PARAMS (case_id, owner_queue) are VERBATIM-able only where the binding declares subject_variable explicitly, among its variables, read by its predicate."""
+        self.assertEqual(checks.INTERNAL_PARAMS, frozenset({"case_id", "owner_queue"}))
+        base = self._verbatim_case_binding(lambda b: None)
+        self.assertEqual([m for m in self.hits(base) if "VERBATIM" in m], [])
+        for name in ("account_number", "holder_name", "payer_ref", "iban", "subject_id"):
+            self.assertFalse(checks.verbatim_allowed(name, "String"), name)
+        self.assertFalse(checks.verbatim_allowed("case_id", "Reference"))
+
+    def test_a1317_a_binding_with_no_subject_variable_is_refused(self):
+        base = self._verbatim_case_binding(lambda b: b.pop("subject_variable"))
+        self.assertTrue(any("subject_variable is required" in m for m in self.hits(base)), self.hits(base))
         self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
 
-    def test_verbatim_is_refused_by_the_params_name_even_when_the_variable_is_not_a_reference(self):
-        base, _ = real()
-        base["predicate_variables"]["case_id"] = {"type": "String"}
-        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
-        b["disclosure"] = {"case_id": "VERBATIM"}
+    def test_a1317_a_subject_variable_that_is_not_one_of_its_variables_is_refused(self):
+        base = self._verbatim_case_binding(lambda b: b.__setitem__("subject_variable", "no_such_variable"))
+        self.assertTrue(any("subject_variable must be one of" in m for m in self.hits(base)), self.hits(base))
         self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a1317_a_subject_variable_the_predicate_never_reads_is_refused(self):
+        def mutate(b):
+            b["variables"]["unread_extra"] = next(v for k, v in b["variables"].items() if k != b["subject_variable"] and v != "EPOCH")
+            b["subject_variable"] = "unread_extra"
+        base = self._verbatim_case_binding(mutate)
+        self.assertTrue(any("never reads subject_variable" in m for m in self.hits(base)), self.hits(base))
+        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    # A1522: a binding's declared subject_variable (declared, among its variables, read by its predicate) may disclose the PLAN_PARAM it is sourced from VERBATIM, whatever its name.
+    def _acct_binding(self, mutate=lambda b, base: None, disclosure=None):
+        base = json.loads((PACKS / "acct_v1.json").read_text())
+        b = base["outcome_bindings"][0]
+        b["disclosure"] = {"subject_ref": "VERBATIM"} if disclosure is None else disclosure
+        mutate(b, base)
+        return base, b
+
+    def acct_hits(self, base):
+        return [m for c, m in checks.run(PACKS / "acct_v1.json", pack=base) if c == "outcome_bindings"]
+
+    def test_a1522_the_declared_subjects_param_may_be_verbatim_whatever_its_name(self):
+        base, _ = self._acct_binding()
+        self.assertEqual([m for m in self.acct_hits(base) if "VERBATIM" in m], [])
+
+    def test_a1522_no_subject_variable_refuses_it(self):
+        base, _ = self._acct_binding(lambda b, base: b.pop("subject_variable"))
+        self.assertTrue(any("VERBATIM" in m and "subject_ref" in m for m in self.acct_hits(base)), self.acct_hits(base))
+
+    def test_a1522_a_subject_variable_that_is_not_one_of_the_variables_refuses_it(self):
+        base, _ = self._acct_binding(lambda b, base: b.__setitem__("subject_variable", "no_such_variable"))
+        self.assertTrue(any("VERBATIM" in m and "subject_ref" in m for m in self.acct_hits(base)), self.acct_hits(base))
+
+    def test_a1522_a_subject_variable_the_predicate_never_reads_refuses_it(self):
+        def mutate(b, base):
+            base["predicate_variables"]["unread_extra"] = {"type": "String"}
+            b["variables"]["unread_extra"] = "PLAN_PARAM:channel"
+            b["subject_variable"] = "unread_extra"
+        base, _ = self._acct_binding(mutate)
+        self.assertTrue(any("VERBATIM" in m and "subject_ref" in m for m in self.acct_hits(base)), self.acct_hits(base))
+
+    def test_a1522_another_identifier_param_of_a_binding_with_a_declared_subject_is_still_refused(self):
+        def mutate(b, base):
+            base["predicate_variables"]["other_resource"] = {"type": "Reference"}
+            b["variables"]["other_resource"] = "PLAN_PARAM:other_ref"
+        base, _ = self._acct_binding(mutate, {"subject_ref": "VERBATIM", "other_ref": "VERBATIM"})
+        hits = self.acct_hits(base)
+        self.assertTrue(any("VERBATIM" in m and "other_ref" in m for m in hits), hits)
+        self.assertFalse(any("VERBATIM" in m and "subject_ref" in m for m in hits), hits)
+
+    def test_a1522_an_identifier_param_in_a_binding_whose_subject_is_not_that_param_is_still_refused(self):
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
+        b["variables"]["extra_resource"] = "PLAN_PARAM:account_number"
+        b["disclosure"] = {"account_number": "VERBATIM"}
+        self.assertTrue(any("VERBATIM" in m and "account_number" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a1522_the_default_stays_hashed_and_the_name_rule_is_unchanged(self):
+        self.assertEqual(checks.DEFAULT_DISCLOSURE, "HASHED")
+        self.assertEqual(checks.disclosure_of({"variables": {}}, "subject_ref"), "HASHED")
+        self.assertFalse(checks.verbatim_allowed("subject_ref", "Reference"))
+        self.assertFalse(checks.verbatim_allowed("subject_ref", "String"))
+
+    def test_verbatim_is_refused_by_the_params_name_even_when_the_variable_is_not_a_reference(self):
         for name in ("account_number", "holder_name", "case_ref", "iban"):
             self.assertFalse(checks.verbatim_allowed(name, "String"), name)
         self.assertTrue(checks.verbatim_allowed("payload", "String"))
@@ -1331,3 +1481,39 @@ class SlotGates(unittest.TestCase):
 
     def test_a_slot_gated_twice_is_refused(self):
         self.assertTrue(any("twice" in m for m in self.hits([self.GATE, {**self.GATE, "assertion_threshold_bp": 8000}])))
+
+
+class PrincipalHeldSlots(unittest.TestCase):
+    """A1396 (GW1; AGENT-15): a slot with `resolution: principal_held` is resolved by Trust from the subjects of its kind the session's principal holds. It is a Resource slot of a kind the pack
+    declares, it is never asked for (no `question_key`), and a node has one such slot at most. SYNTHETIC."""
+
+    @staticmethod
+    def pack(**slot):
+        base = {"name": "subject_resource", "type": "Resource", "resource_kind": "acct.customer", "required": True, "resolution": "principal_held"}
+        base.update(slot)
+        return {"resource_kinds": ["acct.customer"], "intent_nodes": [{"node_id": "acct.contact.update", "slots": [base]}]}
+
+    def found(self, pack):
+        return [m for c, m in checks.check_principal_held(pack) if c == "principal_held"]
+
+    def test_a_resource_slot_of_a_declared_kind_passes(self):
+        self.assertEqual(self.found(self.pack()), [])
+
+    def test_a_slot_that_is_not_a_resource_is_refused(self):
+        self.assertTrue(any("Resource" in m for m in self.found(self.pack(type="Reference"))))
+
+    def test_a_kind_the_pack_does_not_declare_is_refused(self):
+        self.assertTrue(any("resource_kinds" in m for m in self.found(self.pack(resource_kind="acct.other"))))
+
+    def test_a_slot_with_no_kind_is_refused(self):
+        pack = self.pack()
+        del pack["intent_nodes"][0]["slots"][0]["resource_kind"]
+        self.assertTrue(any("resource_kind" in m for m in self.found(pack)))
+
+    def test_a_held_slot_is_never_asked_for(self):
+        self.assertTrue(any("question_key" in m for m in self.found(self.pack(question_key="acct.clarify.which"))))
+
+    def test_a_node_has_one_held_slot_at_most(self):
+        pack = self.pack()
+        pack["intent_nodes"][0]["slots"].append(dict(pack["intent_nodes"][0]["slots"][0], name="other_resource"))
+        self.assertTrue(any("one" in m for m in self.found(pack)))

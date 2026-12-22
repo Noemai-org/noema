@@ -30,8 +30,8 @@ func (s *trustStandIn) IssueRecord(ctx context.Context, capability, caseID, acti
 	for k, v := range extra {
 		params[k] = v
 	}
-	return s.issue(ctx, capability, caseID, params,
-		controller.KeyFields{TransactionID: txRef, LogicalAction: action, ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+	return s.issue(ctx, capability, txRef, params,
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: action, ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 }
 
 // escalatedCase runs the escalate case and returns the case the record capabilities act on.
@@ -281,22 +281,21 @@ func (blindRevalidator) Revalidate(context.Context, controller.Grant, controller
 	return controller.Revalidation{Passed: true}, nil
 }
 
-// A grant for one case cannot be used to write on another: the plan's case_id must be the grant's target. The refusal is an adapter defect, no call is
-// made and nothing is attached to either case (INV-03).
-func TestAGrantForOneCaseCannotAttachEvidenceToAnother(t *testing.T) {
+// A1315: a plan naming a case that does not exist for the grant's transaction is stopped at revalidation (E7), the grant is void and nothing is attached to the real case (INV-03).
+func TestAGrantWhoseCaseIsNotOfItsTransactionIsVoidedAtRevalidationAndAttachesNothing(t *testing.T) {
 	mc := startMockCase(t)
 	st := newStack(t, mc)
 	caseID := escalatedCase(t, st)
-	g, err := st.trust.issue(bg(t), bridge.CapRecordInvestigationEvidence, caseID, map[string]any{"case_id": "case_other", "payload": evidencePayload},
-		controller.KeyFields{TransactionID: txRef, LogicalAction: "RECORD_EVIDENCE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+	g, err := st.trust.issue(bg(t), bridge.CapRecordInvestigationEvidence, "OTHER_TX", map[string]any{"case_id": caseID, "payload": evidencePayload},
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "RECORD_EVIDENCE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := execute(t, st, g)
-	if out.Receipt == nil || out.Receipt.State != "FAILED_TERMINAL" || out.Receipt.TransportResult != "ADAPTER_NON_RETRYABLE_DEFECT" || out.Receipt.RawCode != "TARGET_MISMATCH" {
-		t.Fatalf("a plan for another case than the grant's: %+v; want a terminal adapter defect, TARGET_MISMATCH, and no call to the target", out.Receipt)
+	if out.Receipt != nil || out.Void != "REVALIDATION_UNAVAILABLE" {
+		t.Fatalf("a case of another transaction: %+v; want a void grant (REVALIDATION_UNAVAILABLE) and no receipt", out)
 	}
 	if n := len(st.evidenceOf(t, caseID)); n != 0 {
-		t.Fatalf("mock-case holds %d attachments on the grant's case, want 0", n)
+		t.Fatalf("mock-case holds %d attachments on the case, want 0", n)
 	}
 }
