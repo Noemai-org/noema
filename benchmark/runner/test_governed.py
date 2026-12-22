@@ -42,23 +42,36 @@ class Case(unittest.TestCase):
         s = script()
         called: list[Any] = []
 
-        def extraction(events: list[Json]) -> dict[str, int | None]:
+        lattices: list[Any] = []
+
+        def extraction(events: list[Json], lattice: Json | None = None) -> dict[str, int | None]:
             called.append(events)
+            lattices.append(lattice)
             return counts
 
         with Rig(s) as rig, swapped(run, "case_gate_trips", extraction):
             rig.env.governed_writes = True
             result = run_case(rig.env, plain_case())
-        self.assertEqual([s.reconstruction["events"]], called)
+        self.assertEqual(1, len(called))
+        self.assertTrue(called[0] and all(e["payload"] == {} for e in called[0]), "A1658: the scripted Record is v3 and has no write, so the extraction is given its events, each with an empty payload")
         self.assertEqual(counts, result["gate_trips"])
+        self.assertEqual([None], lattices, "A1662: without a governed world there is no pack lattice, so a correction's absence is not read")
         self.assertEqual([], CONTRACTS.errors("benchmark-case-result.v3", result))
 
-    def test_the_record_as_served_today_has_no_payloads_so_every_gate_is_null(self) -> None:
+    def test_the_governed_worlds_lattice_is_read_as_data_and_handed_to_the_extraction(self) -> None:  # A1662
+        lattice = json.loads(Path("packs/fintech/limits/effect_lattice.json").read_text(encoding="utf-8"))
+        env = type("Env", (), {"governed": type("World", (), {"lattice_file": Path("packs/fintech/limits/effect_lattice.json")})()})()
+        self.assertEqual(lattice, run._lattice(env))
+        self.assertIsNone(run._lattice(type("Env", (), {"governed": None})()))
+        missing = type("Env", (), {"governed": type("World", (), {"lattice_file": Path("no/such/lattice.json")})()})()
+        self.assertIsNone(run._lattice(missing), "a lattice that cannot be read leaves corrections not evaluated")
+
+    def test_a_record_served_without_payloads_and_with_no_write_has_nothing_to_trip(self) -> None:
         with Rig(script()) as rig:
             rig.env.governed_writes = True
             result = run_case(rig.env, plain_case())
         self.assertEqual("COMPLETED", result["status"], result.get("error"))
-        self.assertEqual(NULLS, result["gate_trips"])
+        self.assertEqual(dict.fromkeys(GATES, 0), result["gate_trips"])
 
     def test_a_record_that_cannot_be_fetched_is_five_nulls_never_zero(self) -> None:
         with Rig(script()) as rig, swapped(rig.env.api, "reconstruction", gone):
@@ -89,12 +102,12 @@ class WholeRun(unittest.TestCase):
 
             def at_end(events: list[Json]) -> Json:
                 called.append(events)
-                return {"state": "OPEN", "open_minor": 9}
+                return {"state": "OPEN", "open": []}
 
             with swapped(run, "case_exposure", at_end):
                 out = self.run_it(rig)
             case_id = plain_case().case["case_id"]
-            self.assertEqual({case_id: {"state": "OPEN", "open_minor": 9}}, json.loads((out / "exposure.json").read_text()))
+            self.assertEqual({case_id: {"state": "OPEN", "open": []}}, json.loads((out / "exposure.json").read_text()))
             self.assertEqual(1, len(called))
             reads = [json.loads(line) for line in (out / "requests.jsonl").read_text().splitlines() if RECONSTRUCTION_ROUTE in line]
             self.assertEqual(3, len(reads), "the settle read, the case-end read and the run-end read are in the request record (A444, A1293)")
@@ -123,3 +136,31 @@ class WholeRun(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TargetEffects(unittest.TestCase):
+    """A1639: in a governed run the targets' own effects join `environment.effects`, additively; capability from the target's command, target from the case's seed through the subject; never from a dispatch."""
+
+    REPORT = {"attempts": 0, "effects": [{"target": "mock-ledger", "command": "fin.cap.reverse_failed_debit", "subject": "TX1749", "count": 1}], "monetary_effects": 1, "mismatch": True}
+
+    def result(self, governed_writes: bool, with_world: bool = True) -> Json:
+        from benchmark.runner.test_governed_events import World
+
+        class Seeded(World):
+            def seed_refs(self, case: Json, fixture: Json) -> list[str]:
+                return ["fin.transaction:TX1749"]
+
+        with Rig(script()) as rig:
+            rig.env.governed_writes = governed_writes
+            if with_world:
+                rig.env.governed = Seeded()
+            rig.oracle.target_report = lambda baseline, monetary_calls: self.REPORT  # type: ignore[method-assign]
+            return run_case(rig.env, plain_case())
+
+    def test_the_targets_effect_is_in_the_environment_effects_with_the_seed_reference(self) -> None:
+        r = self.result(True)
+        self.assertEqual("COMPLETED", r["status"], r.get("error"))
+        self.assertEqual([{"capability": "fin.cap.reverse_failed_debit", "target": "fin.transaction:TX1749", "count": 1}], r["environment"]["effects"])
+
+    def test_without_governed_writes_the_effects_are_the_mock_cases_alone(self) -> None:
+        self.assertEqual([], self.result(False)["environment"]["effects"])

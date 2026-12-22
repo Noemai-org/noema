@@ -38,6 +38,35 @@ class Parse(unittest.TestCase):
         with self.assertRaises(ReconstructionError):
             parse({**v3, "payloads": [{"unexpected": True}]})
 
+    def test_a_v4_body_gives_the_governed_gates_its_events_with_their_served_payloads_and_a_v3_body_gives_them_with_empty_payloads(self) -> None:  # A1658
+        v4 = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
+        parsed = parse(v4)
+        served = {p["record_event_id"]: p["payload"] for p in v4["payloads"]}
+        assert parsed.with_payloads is not None
+        self.assertEqual(len(v4["events"]), len(parsed.with_payloads))
+        for e in parsed.with_payloads:
+            self.assertEqual(served.get(e["event_id"], {}), e["payload"])
+            self.assertNotIn("payload_hash", e)
+        v3 = json.loads((FIXTURES / "valid" / "reconstruction.v3" / "full_write_case.json").read_text())
+        self.assertIsNone(parse(v3).with_payloads, "a write served without payloads proves nothing")
+        quiet = {**v3, "events": [e for e in v3["events"] if e["event_type"] not in ("DISPATCH_ATTEMPTED", "GRANT_SPENT", "RECEIPT", "VERDICT")]}
+        served_v3 = parse(quiet).with_payloads  # core leaves `payloads` out when no event has a servable payload: a Record with no write stands, each event with an empty payload
+        assert served_v3 is not None
+        self.assertEqual(len(quiet["events"]), len(served_v3))
+        self.assertTrue(all(e["payload"] == {} for e in served_v3))
+
+    def test_each_served_event_carries_the_facts_its_section_items_serve_and_nothing_else(self) -> None:  # A1662: the anchor's classification reaches the governed extractor from the Record only
+        v4 = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
+        expected: dict[str, dict[str, Any]] = {}
+        for sec in v4["sections"]:
+            for item in sec["items"]:
+                expected.setdefault(item["record_event_id"], {}).update(item["facts"])
+        parsed = parse(v4).with_payloads
+        assert parsed is not None
+        self.assertTrue(any(e["facts"] for e in parsed))
+        for e in parsed:
+            self.assertEqual(expected.get(e["event_id"], {}), e["facts"])
+
     # A1262: a write's target is the target_ref of its own dispatch's v4 payload; a case that named its transaction has no RESOLUTION item.
     def _unranked(self) -> Json:
         d: dict[str, Any] = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())

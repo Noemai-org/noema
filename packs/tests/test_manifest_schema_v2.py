@@ -76,7 +76,7 @@ class ManifestSchemaV3Vocabulary(unittest.TestCase):
     def test_only_v3_lists_the_explanation_vocabulary_kind(self):
         v1, v2, v3 = (json.dumps(load(p)) for p in (V1, V2, V3))
         self.assertNotIn("explanation_vocabulary", v1 + v2)
-        self.assertIn('"party_matcher", "explanation_vocabulary"]', v3)
+        self.assertIn('"party_matcher", "explanation_vocabulary", "packet_labels"]', v3)
 
 
 if __name__ == "__main__":

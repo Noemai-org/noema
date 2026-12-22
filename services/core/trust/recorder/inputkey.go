@@ -211,20 +211,24 @@ func resolveState(ctx context.Context, tx pgx.Tx, r Request) (string, error) {
 		}
 		return request, nil
 	case r.Decision.Outcome() == decide.Reject:
-		if r.DeclinedRequestID == "" {
+		rests := r.DeclinedRequestID
+		if rests == "" {
+			rests = r.RefusedRequestID
+		}
+		if rests == "" {
 			return "", nil
 		}
 		// A507: the request a decline rests on is a request of this tenant (row security hides another tenant's; the tenant is in the predicate too) and of this decision's intent.
 		// A request is never updated or deleted, so a stored decline stays valid on a retry.
 		var intent string
-		err := tx.QueryRow(ctx, `SELECT intent_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, r.TenantID, r.DeclinedRequestID).Scan(&intent)
+		err := tx.QueryRow(ctx, `SELECT intent_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, r.TenantID, rests).Scan(&intent)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && intent != r.IntentID {
 			return "", errDeclinedUnowned
 		}
 		if err != nil {
 			return "", fmt.Errorf("%sread the declined request: %w", errPrefix, err)
 		}
-		return r.DeclinedRequestID, nil
+		return rests, nil
 	}
 	return "", nil
 }

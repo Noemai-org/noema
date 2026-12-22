@@ -4,7 +4,9 @@ package server
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -138,6 +140,28 @@ func TestVerificationFlapsAlternatesTheStatusReadForItsCount(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("reads = %v, want %v", got, want)
 		}
+	}
+}
+
+// A1395 (GW1; REQ-ENV-005, AGENT-12, REQ-TST-006): commit_then_drop makes the apply, then ends the connection without a word, so the caller sees silence and the effect is there. The fault is the
+// target's own and armed on the bench listener; the core carries no branch for it.
+func TestCommitThenDropWritesTheEffectAndAnswersNothing(t *testing.T) {
+	ts, truth := newServer(t)
+	arm(t, truth, "commit_then_drop", map[string]any{})
+	req, _ := http.NewRequest("POST", ts.URL+"/v1/apply", strings.NewReader(applyBody()))
+	req.Header.Set("Authorization", "Bearer "+writeCred)
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		resp.Body.Close()
+		t.Fatalf("the caller must get no answer, got %d", resp.StatusCode)
+	}
+	if v, r := versionOf(t, ts), found(t, ts); v != "v2" || r != "FOUND" {
+		t.Fatalf("the apply must have been made: version %s, effect %s", v, r)
+	}
+	if n := fired(t, truth, "fp-commit_then_drop-0"); n != 1 {
+		t.Fatalf("fired %v times", n)
+	}
+	if c, body, _ := do(t, ts, "POST", "/v1/apply", writeCred, applyBody()); c != 200 || body["result"] != "DUPLICATE" {
+		t.Fatalf("after its count the fault is spent and the same key is a duplicate: %d %v", c, body)
 	}
 }
 

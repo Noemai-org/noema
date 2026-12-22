@@ -276,7 +276,7 @@ def _canonical(raw: Any, inp: RecordOnlyInput, principal_id: str) -> dict[str, A
 
 def load_inputs(path: Path, fixture: Path | None = None) -> tuple[RecordOnlyInput, ...]:
     """The inputs of the file, in its order, each with the canonical input of the fixture and its candidate rows. Raises RecordOnlyRefused for anything that is not exactly BO's file and the fixture the Go test
-    wrote for it. The fixture is `g1_canonical_inputs.json` beside the inputs file unless a path is given."""
+    wrote for it. The fixture is the file beside the inputs file with `_inputs` replaced by `_canonical_inputs` (`g1_canonical_inputs.json` for `g1_inputs.json`) unless a path is given."""
     doc = _read_json(path, "MISSING", "NOT_JSON")
     top = _closed(doc, _TOP, _TOP_OPTIONAL)
     suite = _closed(top["suite"], _SUITE)
@@ -295,7 +295,7 @@ def load_inputs(path: Path, fixture: Path | None = None) -> tuple[RecordOnlyInpu
         _refuse("SHAPE")
     if not hmac.compare_digest(stored, _stored_digest(top)):
         _refuse("DIGEST")
-    fx = _read_fixture(fixture if fixture is not None else path.with_name(DEFAULT_FIXTURE.name))
+    fx = _read_fixture(fixture if fixture is not None else path.with_name(path.name.replace("_inputs.json", "_canonical_inputs.json")))  # g1_inputs.json -> g1_canonical_inputs.json; gw1_inputs.json -> gw1_canonical_inputs.json (A1331)
     if set(fx) != _FIXTURE_TOP or not isinstance(fx["label"], str) or not isinstance(fx["pack_ref"], str) or _PACK_REF.fullmatch(fx["pack_ref"]) is None:
         _refuse("FIXTURE")
     pin = fx["inputs_sha256"]

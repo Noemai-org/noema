@@ -16,3 +16,76 @@
 - Open questions (owner): whether 24 of 28 fault effects is enough for a smoke (EL, the Founders).
 - Files to read first: `benchmark/suites/select.py`, `benchmark/suites/README.md`.
 - Do not touch: `suites.json` entries other than `smoke`.
+
+# Session 2026-12-18 · TST-02 · A1477 audit (IL)
+
+Task card (docs `tasks.csv`): TST-02, owner "B, EL", REQ-TST-005, needs BEN-06..09. "30-case smoke benchmark on every merge; full suite nightly from tonight; extended by TST-06 with the four crash points and one fault per proxy family on merges touching Trust, Execution, Outcome, the Evidence Layer or adapters". Done when: "Smoke runs under 10 min on every PR". Board: In progress, blocked.
+
+| Done-when item | What main already satisfies | Missing |
+|---|---|---|
+| A 30-case smoke exists, chosen by a rule | `benchmark/suites/select.py` `greedy_cover`; the `smoke` entry of `benchmark/suites/suites.json`; `python -m benchmark.suites list smoke` selects 30 cases, digest `sha256:2a2e2bbf1d752155fe6d4e32be333582c313a85703c4ab5adff196355e642986` (re-run at this audit, seed 20261020, same digest as the 17 Nov session). `make bench-smoke-30` (`Makefile:165`). Tests: `benchmark/suites/test_select.py` (GreedyCover, SmokeSuite). | Nothing. |
+| Full suite nightly | `.github/workflows/bench-nightly.yml` (cron 02:17 UTC): per its header it ends "not run: no access" and passes until a core and fixture loader are reachable. | Out of this task's scope to wire; BEN-29 / the Founder's decision on the nightly stack. |
+| Smoke runs on every merge / every PR | The stack comes up on every PR in `.github/workflows/compose.yml` (`on: pull_request`, 4 min 40 s at main `ae9161e2a`, run 50286143725), but it runs `make bench-smoke`, the old zero-case script (`benchmark/smoke.py`: "Runs an empty case list twice"). The 30-case smoke is only `workflow_dispatch` (`bench-suites.yml:12`, option `smoke-30`) and has never run on a stack: the only `bench-suites` run in history is `42366060983` (7 Nov, failure). | A per-PR or per-merge job that runs `smoke`. See "Why it cannot be green today". |
+| Under 10 minutes | Measured parts: image build and pull 100 s, stack start 19 s, the G1 suite in the runner 256 s, stack stop 21 s (`bench-g1-stack` run 50277854350, 12 min 19 s in total, including the checkout, the clock reset and the upload). `compose` on a PR is 4 min 40 s. | The smoke's own run time is unmeasured: it has never run. |
+
+## Why it cannot be green today (found by running the runner's own support check)
+Counting with `benchmark.runner.support.reasons_for` (webhooks and policy publisher assumed present): of the 30 smoke cases, 15 have no unsupported event or fault on `main` and 14 on `origin/integ/gw1`. The others need effects the runner cannot produce: `mock-destination DROP_WEBHOOK, DUPLICATE_WEBHOOK, REORDER_EVENTS, DEBIT_WITHOUT_CREDIT`, `mock-ledger IMPOSSIBLE_STATE, HTTP_429, PAGINATE, DELAYED_REVERSAL, STALE_READ, INJECTION_PAYLOAD`, `mock-switch SCHEMA_DRIFT, CLOCK_SKEW, DELAYED_SETTLEMENT, MALFORMED_RESPONSE, SPLIT_STATE`, and the events `policy_publish`, `watch_deadline` (`benchmark/runner/faultplan.py:19` maps only INJECTION_PAYLOAD through the hostility proxy, A1105). A case the runner cannot drive is an ERROR, so a job that runs `smoke` ends incomplete (exit 1) on every PR. Making it pass would mean dropping cases from the smoke or accepting an incomplete run; neither is mine to decide (AGENT-16, AGENTS section 14). Whether the model-dependent cases also run on the CI stack is unverified: the G1 run replays recorded compile output, and the smoke inputs have no recordings.
+
+## #1516 overlap (A1477 item 2)
+Paths a build would touch: `.github/workflows/` (a new job file; none of `bench-suites.yml`, `benchmark.yml`, `compose.yml` is changed on integ/gw1), `benchmark/suites/` (unchanged on integ/gw1), `Makefile` (changed on integ/gw1: 4 lines). `benchmark/runner/support.py` and `run.py` are changed on integ/gw1. Nothing is built in this PR, so nothing is stacked. A build that adds a Makefile target would be stacked on integ/gw1 (first line of its PR body).
+
+## Decisions needed (stop, AGENTS section 14; none is mine to take)
+1. What a per-merge smoke does with a case the runner cannot drive: (a) the smoke becomes the 15 runnable cases and says so (a new suite or a rule change, a change to a Founder-owned gate definition); (b) the job runs all 30 and is allowed to be incomplete until the producers exist (a required check that is always red is not usable); (c) wait for the fault producers (BEN-12's finding). Recommendation: (a) now as a separate suite named for what it is, with the 30-case smoke kept and reported beside it, so no case is hidden.
+2. A new workflow is Tier 1 (`.github/`): SR and the Founder.
+3. Whether the model-dependent cases are run from recordings (a recording task for the smoke inputs, with the standing rule against re-recording) or with a live model (a spend decision).
+
+## Adversarial QA (audit)
+- (a) No change was built, so there is no mutant; the numbers above were produced by the runner's own code and can be reproduced: `python -m benchmark.suites list smoke --suite <generated suite>` and `benchmark.runner.support.reasons_for` per listed case.
+- (b), (c) Try-to-break: a job that "passes" by counting only runnable cases would hide 15 cases; the per-case ERROR rule exists to prevent exactly that (`benchmark/runner/drivers.py` docstring: "A kind is never skipped").
+- (d) Allowlist: `status/TST-02.md` only.
+
+## Result
+TST-02's suite, selection rule, make target and a hand-dispatched workflow are on main. "Smoke runs under 10 min on every PR" is not met: no job runs the 30-case smoke, and half of its cases cannot be driven yet. Nothing is built; the three decisions above come first.
+
+## Ruling A1485 applied (18 Dec 2026)
+
+- Decision: run the 15 runnable cases on every PR beside the full 30; the suite is not incomplete on purpose.
+- Debt entry to be filed by the Steward (owner proposed: B for Tushe-side faults, EL for the runner events `policy_publish` and `watch_deadline`): the 15 smoke cases that cannot run, with the missing Tushe-side fault or runner event named per case (list: `benchmark/runner/support.py` `reasons_for`, as audited above).
+- Change request: the Steward carries it (plan change).
+- Duration first: `bench-suites` `smoke-30` was dispatched on main at 17:19 UTC (run 50348063036). Its duration decides whether the per-PR job fits the under-10-minute done_when. The compose-stack part alone cost 100 s image build + 19 s start in `bench-g1-stack`, the G1 suite 256 s.
+- Not built yet: the per-PR job (it is a `.github/workflows/` change, Tier 1, and needs the card or the change request to list that path before I touch it).
+
+### Duration measurement result (run 50348063036, main `ae9161e2a`)
+
+`bench-suites` `smoke-30` cannot measure the smoke duration. It ran 2 min 4 s (17:32:10 to 17:34:14 UTC, after 12 min queued), built the compose profile, then exited 3 "not run, no access": no fixture loader (no Tushe, no `--standin-url`), no session token directory (`/nonexistent-token-dir`), no mock-case log, no proxy request source. All 30 cases not run, nothing faked; the job failed on purpose.
+
+So the per-PR smoke cannot reuse `bench-smoke-30` as dispatched. It needs the wiring `bench-g1-stack` already has (stand-in, tokens, proxy and mock-case sources). Known timings of that wiring: image build 100 s, stack start 19 s, G1 suite 256 s (12 min 19 s whole workflow). The 15 runnable smoke cases are fewer than the G1 case set, so the per-PR job should fit under 10 minutes, but this is an estimate, not a measurement. The measurement is the first run of the real per-PR job.
+
+Next step (needs the card or change request to list `.github/workflows/`, Tier 1): add a smoke job modelled on `bench-g1-stack`, run it once on a branch, record the duration here.
+
+## A1603 config check (19 Dec 2026)
+- The smoke job starts the model service exactly as `bench-g1-stack` does (the same four compose files, `make bench-up`, the same replay profile and recordings directory in `bench-model.yml`); `bench-gw1-stack` on integ/gw1 differs only in tenants and overlays. The diff shows no configuration difference, and the job log does not capture the model container's log, so the cause of PROVIDER_UNAVAILABLE for the two recorded cases is not known. Stopped: no request-byte instrumentation before GW1 (A1603).
+
+# Session 2026-12-22 14:00 WAT · TST-02 · EL hand-off of #1566 and #1572 (worker wtst02)
+
+## Session summary
+- What changed (PR links): noema#1566: `origin/main` merged in (no rebase; clean, no conflict; 15 commits of main). noema#1572: #1566's branch merged in (no rebase). No code, test, workflow, case, scorer, selection or threshold change in either.
+- Why: the Founder's reassignment of #1566 and #1572 to EL (22 Dec 2026): retarget/merge main, re-run CI, read every check.
+- Change request for `.github/workflows/`: **already filed and merged**: `CR-2026-12-18-a1485` (docs#365, merged 19 Dec 2026) lists `.github/workflows/` under A1553, and A1583 (`DEC-2026-12-19-rulings-a1578-a1587`) and the table of `DEC-2026-12-19-rulings-a1588-a1595` say "no new change request is filed / no duplicate". No new change request was written.
+- Why the smoke reports 0 of 13 on main (read from the CI logs of #1566 at `48193719c` and #1572 at `ad2a1ee38`; unchanged since run 50495577355):
+  - 11 `RECONSTRUCTION_UNEXPECTED`: each rejected at the gate with the single reason code `PROVIDER_UNAVAILABLE` (#1572's message). The compile call got no answer from the replay model.
+  - 2 `API_REFUSED` 404 (BEN-DUP-0001, BEN-SESS-0001): the unmounted `messagesRoute` and a follow-up-turn form the public API does not define (A1604, DEBT-102; core wiring C1/EL, the follow-up design the Founder's).
+  - A1603's configuration diff, repeated today against main's `bench-g1-stack.yml`: the smoke job starts the stack with the same four compose files, the same `make bench-up`, the same environment line and the same replay mount (`bench-model.yml`: profile `replay`, `/run/replay` = `g1-compile`). No configuration difference. `bench-g1-stack` on main passed with the same stack (run 50454479770, `5848e8d7b`), with BEN-CLEAN-0001 and BEN-TMO-0001 among its five cases.
+  - Hypothesis only, not verified (A1603 forbids request-byte instrumentation before GW1): the replay key is the SHA-256 of the exact request bytes; the compile input carries the core's `received_at` (`services/model/noema_model/understanding/compiler/compiler.py:98`) and the candidate rows carry ages (`benchmark/replay/g1_inputs.py`, `age_minutes`). In the G1 run the recorded cases run first; in the smoke they run after other cases, so the bytes may differ by time. The 9 unrecorded cases miss by construction (only 5 cases are recorded). Settling it is the post-GW1 instrumentation task, or a recording decision (paid spend, the Founders' after GW1).
+- Risks, and how they are contained: none added; the job still fails on any incomplete run, never passes it.
+- Tests added: none (no behaviour change). Regression cases added: none. Debt entries: none new (DEBT-93, DEBT-102 stand). Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants: none; no behaviour change in this session (merges only).
+- Local: `benchmark.suites.test_runnable` and `test_select` (37) pass; `check_workflow_permissions`, `check_pins`, `check_checkout_credentials`, `check_no_admin_in_workflows`, `check_env_refs`, `check_secret_refs` exit 0; `test_workflow_concurrency`, `test_safeguards_wires_every_ci_test` pass.
+- `git diff --name-only origin/main...HEAD`: the five allowlisted files plus this status file.
+- gitleaks over `origin/main..HEAD`: run before the push (result in the PR hand-off).
+
+## Pre-work for the next agent
+- Exact next step: none in this PR can make the smoke complete. Decisions needed: (1) the post-GW1 request-byte check of the two recorded cases (A1603), (2) recordings for the other cases (the Founders' spend decision after GW1), (3) DEBT-102 (route wiring and the follow-up-turn design). Until then #1566 stays Draft and held (A1583).
+- Do not touch: the cases, the scorer, the selection, `smoke_blocked.json` to make the job pass.

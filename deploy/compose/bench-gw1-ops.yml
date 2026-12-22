@@ -1,0 +1,43 @@
+# GW1 overlay (A1346, A1351): posts the kit's measured qualification records through the ops route at stack start. SYNTHETIC.
+# Used only with `bench-ops.yml` (NOEMA_BENCH_OPS set), beside `bench-gw1.yml`. The ops listener stays on data_net, which is internal and publishes nothing; this one-shot joins that network, mounts the
+# repository read-only, and presents the operator client certificate that tls_local.sh mints afresh for each run (throwaway, 24 hours at most, file-mounted, never committed). It measures nothing: the records
+# are the ones `qualify_gw1` wrote on the runner (`--out`), which has the mocks the kit measures; they are posted as written (`--post-only`) and a tier below a minimum posts nothing.
+services:
+  gw1-qualification-post:
+    # The bench runner's image (A1368): the kit imports the contract validator (jsonschema), which only that image installs, from the hash-pinned benchmark/requirements.lock. A plain Python image stopped here with ModuleNotFoundError.
+    image: noema-bench-runner:dev
+    # Its own profile (A1368): `compose run` starts it by name after the kit has written the records; `bench-up` must not start it before they exist (it exited 1 on the missing file and failed the start).
+    profiles: [gw1-post]
+    networks: [data_net]
+    user: "${NOEMA_BENCH_UID:?set by the workflow}:${NOEMA_BENCH_GID:?set by the workflow}"
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    working_dir: /repo
+    environment:
+      PYTHONPATH: /repo
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../..:/repo:ro
+      - ./secrets/tls:/tls:ro
+      - ${NOEMA_BENCH_OUT:?set by the workflow}:/bench-out
+    entrypoint: ["python", "-m", "benchmark.connector_kit.qualify_gw1"]
+    command:
+      - --post-only
+      - /bench-out/qualification.json
+      - --out
+      - /bench-out/qualification-posted.json
+      - --ops-url
+      - https://ops:8443
+      - --tenant
+      - "${NOEMA_GOVERNED_TENANTS:-${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}}"
+      - --ops-ca
+      - /tls/operator-ca.crt
+      - --operator-cert
+      - /tls/operator-client.crt
+      - --operator-key
+      - /tls/operator-client.key
+    depends_on:
+      ops:
+        condition: service_started
