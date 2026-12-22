@@ -628,6 +628,8 @@ var Types = map[string]func() any{
 	"reconstruction.v4#TimelineEntry":                                                 func() any { return new(ReconstructionV4TimelineEntry) },
 	"record-event-versions.v1":                                                        func() any { return new(RecordEventVersionsV1) },
 	"record-event-versions.v1#Entry":                                                  func() any { return new(RecordEventVersionsV1Entry) },
+	"record-event-versions.v2":                                                        func() any { return new(RecordEventVersionsV2) },
+	"record-event-versions.v2#Entry":                                                  func() any { return new(RecordEventVersionsV2Entry) },
 	"record-event.v1":                                                                 func() any { return new(RecordEventV1) },
 	"record-event.v1#GrantVoidReason":                                                 func() any { return new(RecordEventV1GrantVoidReason) },
 	"record-event.v1#ProviderFailoverReason":                                          func() any { return new(RecordEventV1ProviderFailoverReason) },

@@ -585,6 +585,8 @@
  "reconstruction/chain_not_verified.json": "const",
  "reconstruction/events_missing.json": "required",
  "reconstruction/extra_top_level_field.json": "additionalProperties",
+ "record-event-versions.v2/entry_unknown_member.json": "additionalProperties",
+ "record-event-versions.v2/wrong_table_version.json": "const",
  "record-event-versions/entry_unknown_member.json": "additionalProperties",
  "record-event-versions/entry_without_version.json": "required",
  "record-event-versions/no_description.json": "required",
