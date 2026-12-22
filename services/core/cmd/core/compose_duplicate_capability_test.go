@@ -6,6 +6,7 @@ package main
 // packs. SYNTHETIC: the twin packs are a served pack's verified members with only the pack id (and, for the different twin, one wording field) changed; the other inputs are placeholders.
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -108,6 +109,23 @@ func TestA1779TheServedOutcomesRefuseAnIdenticalDuplicateAcrossPacks(t *testing.
 	twin := dupTwin(t, dupMembers(t, dupTwinRef), dupRenamed)
 	if _, err := newServedOutcomes([][]byte{dupMembers(t, dupTwinRef)["pack"], twin["pack"]}); !errors.Is(err, errServedOutcomes) {
 		t.Fatalf("an identical outcome binding in two packs: %v; want errServedOutcomes (A1779)", err)
+	}
+	// The identical twin also defines the same outcome, which the loader refuses on its own; a twin whose outcome is renamed everywhere in its pack file binds the same capability to another
+	// outcome, so only the capability check can refuse it.
+	var doc struct {
+		Bindings []struct {
+			OutcomeID string `json:"outcome_id"`
+		} `json:"outcome_bindings"`
+	}
+	if err := json.Unmarshal(twin["pack"], &doc); err != nil || len(doc.Bindings) == 0 {
+		t.Fatalf("the twin's outcome bindings: %v", err)
+	}
+	renamed := []byte(strings.ReplaceAll(string(twin["pack"]), `"`+doc.Bindings[0].OutcomeID+`"`, `"syn.outcome.renamed"`))
+	if _, err := newPackOutcomes(renamed); err != nil {
+		t.Fatalf("the renamed twin alone: %v", err)
+	}
+	if _, err := newServedOutcomes([][]byte{dupMembers(t, dupTwinRef)["pack"], renamed}); !errors.Is(err, errServedOutcomes) {
+		t.Fatalf("one capability bound by two packs to different outcomes: %v; want errServedOutcomes (A1779)", err)
 	}
 }
 
