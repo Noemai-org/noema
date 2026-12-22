@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/Noemai-org/noema/services/core/edge/proposalsig"
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
@@ -45,7 +47,7 @@ func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure
 	if f.kind == "" {
 		return f.r
 	}
-	return g.recordedRefusal(ctx, in, v, correlationID, f.kind, f.r, f.recorded())
+	return g.recordedRefusal(ctx, g.c.Journal, in, v, correlationID, f.kind, f.r, f.recorded())
 }
 
 // underRate is the agent's rate (A1725, case 33), checked first: before settle reads or appends anything, so every request of the agent that reaches settle
@@ -67,15 +69,15 @@ func (g *Gateway) underRate(ctx context.Context, in Inbound, f *failure) *Refusa
 	return nil
 }
 
-// recordedRefusal records r as a SECURITY_EVENT of kind on the request's signature, under the internal code (r's own when code is empty), then answers it;
+// recordedRefusal records r through w (the request's Held while it holds its key, so on the hold's connection, A1727) as a SECURITY_EVENT of kind on the request's signature, under the internal code (r's own when code is empty), then answers it;
 // UNDETERMINED if the Record cannot take it. An event the per-agent limit drops (A1510 item 2, BEN-39 P7b) is logged with the correlation and the kind only
 // (AGENT-13), and the refusal is answered as it is.
-func (g *Gateway) recordedRefusal(ctx context.Context, in Inbound, v Verified, correlationID, kind string, r *Refusal, code string) *Refusal {
+func (g *Gateway) recordedRefusal(ctx context.Context, w securityWriter, in Inbound, v Verified, correlationID, kind string, r *Refusal, code string) *Refusal {
 	recorded := r.Code
 	if code != "" {
 		recorded = code
 	}
-	err := g.c.Journal.Security(ctx, g.securityOf(in, v, correlationID, kind, recorded))
+	err := w.Security(ctx, g.securityOf(in, v, correlationID, kind, recorded))
 	switch {
 	case errors.Is(err, ErrSecurityEventsLimited):
 		slog.Info("agent security event suppressed by the per-agent limit", "correlation_id", correlationID, "kind", kind)
@@ -87,6 +89,29 @@ func (g *Gateway) recordedRefusal(ctx context.Context, in Inbound, v Verified, c
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
 	return r
+}
+
+// kindInFlight is the SecurityKind of PROPOSAL_IN_FLIGHT: a second request with the key of a proposal being admitted now.
+const kindInFlight = "IDEMPOTENCY_COLLISION"
+
+// inFlight records PROPOSAL_IN_FLIGHT, then answers it (A1679, EL on noema#1588: a refusal after a valid session is recorded). The event names no signature:
+// TRY_LATER is the class whose identical request may succeed unchanged (errors.v5), so the identical request must never be answered again from the Record.
+func (g *Gateway) inFlight(ctx context.Context, w securityWriter, in Inbound, correlationID string) *Refusal {
+	return g.recordedRefusal(ctx, w, in, Verified{}, correlationID, kindInFlight, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT"), "")
+}
+
+// Oversized answers a body over the agent routes' limit (A1679, EL on noema#1588). The agent session verified, so the refusal is recorded before it is answered:
+// a SECURITY_EVENT SIGNATURE_INVALID (the signature over the body as sent cannot be established on bytes the edge did not read) with INPUT_INVALID, naming the
+// signature header's hash when the header can be read. UNDETERMINED if the Record cannot take it.
+func (g *Gateway) Oversized(ctx context.Context, a session.AgentPrincipal, h http.Header, correlationID string) *Refusal {
+	if !g.c.Enabled {
+		return refusedModeOff
+	}
+	var v Verified
+	if params, err := proposalsig.ParseHeader(h.Values(proposalsig.Header)); err == nil {
+		v.SignatureSHA256 = sigHash(params.Signature)
+	}
+	return g.recordedRefusal(ctx, g.c.Journal, Inbound{Agent: a}, v, correlationID, kindSignatureInvalid, refusedRequest("INPUT_INVALID"), "")
 }
 
 // signedRequest is true when the agent's key signed the request: it verified, or verify refused it after the signature held (a body fault, or a kind of the
@@ -128,7 +153,7 @@ func answerFor(code string) *Refusal {
 		return refusedScope
 	case notAvailable.Code:
 		return notAvailable
-	case "IDEMPOTENCY_CONFLICT", "REQUEST_ID_REUSED":
+	case "IDEMPOTENCY_CONFLICT", "REQUEST_ID_REUSED", "INPUT_INVALID":
 		return refusedRequest(code)
 	}
 	return undetermined("INTERNAL_ERROR")

@@ -77,18 +77,32 @@ var (
 // proposal is never evaluated again by replaying it). Progress reads a received proposal's admission. Hold takes the per-key hold that spans a proposal's
 // receipt and its admission, so a retry can resume a stuck receipt and two cannot both admit it; it is ErrInFlight when another request holds the key.
 // SecurityLimited reads whether the agent's signed class of SECURITY_EVENTs in the window counted back from at has reached its limit (BO2 merge decision 4).
+// Receive is made under the hold only (Held.Receive).
 type Journal interface {
-	Receive(ctx context.Context, r Received) (Receipt, error)
 	Find(ctx context.Context, tenantID, principalID, agentID, proposalID string) (Receipt, error)
 	Security(ctx context.Context, e SecurityEvent) error
 	RefusedSignature(ctx context.Context, tenantID, signatureSHA256 string) (string, bool, error)
 	Progress(ctx context.Context, tenantID, correlationID string) (Progress, error)
-	Hold(ctx context.Context, tenantID, key string) (func(), error)
+	Hold(ctx context.Context, tenantID, key string) (Held, error)
 	SecurityLimited(ctx context.Context, tenantID, agentID string, at time.Time) (bool, error)
 	// AgentRate is the agent's rate (A1725, case 33), asked first after a valid agent session: ErrRateLimited when what the agent's requests appended in the
 	// window (its receipts and repeats, the gate's refusals of its bodies, its signed refusals) has reached the limit. actor is the represented principal in the
 	// stored kind the gate's refusal is written with (chain.StoredKind). An error is never "below the limit".
 	AgentRate(ctx context.Context, tenantID, agentID, actor string, at time.Time) error
+}
+
+// Held is one request's hold over its key (A1679). The Record writes made while it is held, the receipt and a refusal recorded under it, go through it: on
+// the Record, on the hold's own connection, so a held request never waits for a second connection of the pool its hold already draws on (A1727). Release
+// ends the hold; it is idempotent.
+type Held interface {
+	Receive(ctx context.Context, r Received) (Receipt, error)
+	Security(ctx context.Context, e SecurityEvent) error
+	Release()
+}
+
+// securityWriter is where a refusal's SECURITY_EVENT is written: the Journal, or the request's Held while it holds its key.
+type securityWriter interface {
+	Security(ctx context.Context, e SecurityEvent) error
 }
 
 // Admitter turns a received proposal into a stored, admitted intent: the deterministic builder (no model), the gate's proposal rule and the intent store.
@@ -162,26 +176,26 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 		return contracts.ProposalReplyV1{}, r
 	}
 	p := *v.Proposal
-	release, err := g.c.Journal.Hold(ctx, v.Session.TenantID, holdKey(v.Session, string(p.RequestId)))
+	held, err := g.c.Journal.Hold(ctx, v.Session.TenantID, holdKey(v.Session, string(p.RequestId)))
 	if errors.Is(err, ErrInFlight) {
-		return contracts.ProposalReplyV1{}, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT")
+		return contracts.ProposalReplyV1{}, g.inFlight(ctx, g.c.Journal, in, correlationID)
 	}
 	if err != nil {
 		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE")
 	}
-	defer release()
+	defer held.Release()
 	rec, err := g.received(v, p, correlationID)
 	if err != nil {
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
 	}
-	got, err := g.c.Journal.Receive(ctx, rec)
+	got, err := held.Receive(ctx, rec)
 	switch {
 	case errors.Is(err, ErrConflict):
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindRequestIDReused, refusedRequest("IDEMPOTENCY_CONFLICT"), "")
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindRequestIDReused, refusedRequest("IDEMPOTENCY_CONFLICT"), "")
 	case errors.Is(err, ErrInFlight):
-		return contracts.ProposalReplyV1{}, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT")
+		return contracts.ProposalReplyV1{}, g.inFlight(ctx, held, in, correlationID)
 	case errors.Is(err, ErrReplayed):
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindProposalReplayed, refusedRequest("REQUEST_ID_REUSED"), "")
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindProposalReplayed, refusedRequest("REQUEST_ID_REUSED"), "")
 	case errors.Is(err, ErrRateLimited): // case 33: retryable, and nothing was appended
 		return contracts.ProposalReplyV1{}, refusedAgentRate
 	case errors.Is(err, ErrThrottled): // case 32: the class of T11's RATE_LIMITED, so the throttle names no control of its own
@@ -191,7 +205,7 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	}
 	if got.Deduplicated && got.DelegationRef != v.Session.DelegationRef {
 		// The proposal's handle lived as long as the delegation it was received under (A1490 (h), D8): under another it is an unknown handle.
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindCrossScope, notAvailable, "")
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindCrossScope, notAvailable, "")
 	}
 	return g.advance(ctx, v, p, got)
 }
@@ -258,11 +272,11 @@ func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID, correlatio
 		return contracts.ProposalReplyV1{}, r
 	}
 	if !proposalIDRe.MatchString(proposalID) {
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindCrossScope, notAvailable, "")
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, g.c.Journal, in, v, correlationID, kindCrossScope, notAvailable, "")
 	}
 	got, err := g.c.Journal.Find(ctx, v.Session.TenantID, v.Session.PrincipalID, v.Session.AgentID, proposalID)
 	if errors.Is(err, ErrNotFound) || (err == nil && got.DelegationRef != v.Session.DelegationRef) {
-		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, in, v, correlationID, kindCrossScope, notAvailable, "")
+		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, g.c.Journal, in, v, correlationID, kindCrossScope, notAvailable, "")
 	}
 	if err != nil {
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")

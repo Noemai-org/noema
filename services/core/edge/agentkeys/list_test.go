@@ -233,3 +233,25 @@ func TestThePatternsAreTheContracts(t *testing.T) {
 		t.Errorf("patterns %v", agentkeys.Patterns())
 	}
 }
+
+// SR's carry from noema#1581 (OD-P-228 point 3; A1490 D13): one public key under two kids is refused whole, as a repeated kid is (DUPLICATE_ID): a key names
+// one kid and one agent, so a signature cannot be accepted under a second kid or for a second agent. The same key in another PEM wrapping is the same key.
+func TestOnePublicKeyUnderTwoKidsIsRefused(t *testing.T) {
+	for name, mutate := range map[string]func(d doc){
+		"the same agent": func(d doc) { keyAt(d, 1)["public_key_pem"] = keyAt(d, 0)["public_key_pem"] },
+		"another agent": func(d doc) {
+			keyAt(d, 1)["public_key_pem"], keyAt(d, 1)["agent_id"] = keyAt(d, 0)["public_key_pem"], "agt_SYNTH02"
+		},
+		"another wrapping": func(d doc) {
+			keyAt(d, 1)["public_key_pem"] = strings.TrimSuffix(keyAt(d, 0)["public_key_pem"].(string), "\n")
+		},
+	} {
+		d := good(t)
+		mutate(d)
+		_, err := agentkeys.Parse(bytesOf(t, d), tenant, bounds)
+		var ie *agentkeys.InvalidError
+		if !errors.As(err, &ie) || ie.Reason != agentkeys.ReasonDuplicateID {
+			t.Errorf("%s: err %v; want DUPLICATE_ID", name, err)
+		}
+	}
+}
