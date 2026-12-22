@@ -23,7 +23,7 @@ def env_for(tmp_path: Path, profile: str | None) -> dict[str, str]:
     key = tmp_path / "synthetic-key"
     key.write_text("synthetic-not-a-secret\n", encoding="utf-8")
     config = tmp_path / "speech.json"
-    config.write_text(json.dumps({"version": 1, "providers": [{"kind": "aethex_ai", "endpoint": "https://speech.example.invalid/v1", "credential_file": str(key), "timeout_ms": 1000, "max_response_bytes": 4096}]}), encoding="utf-8")
+    config.write_text(json.dumps({"version": 1, "max_attempts": 2, "providers": [{"kind": "aethex_ai", "endpoint": "https://speech.example.invalid/v1", "credential_file": str(key), "timeout_ms": 1000, "max_response_bytes": 4096}]}), encoding="utf-8")
     env = {"NOEMA_MODEL_SPEECH_CONFIG": str(config)}
     if profile is not None:
         env["NOEMA_PROFILE"] = profile

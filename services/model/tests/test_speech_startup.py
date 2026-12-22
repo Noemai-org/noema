@@ -53,13 +53,19 @@ def write_config(tmp_path: Path, kinds: list[str], *, credential: bool = True, e
         key.write_text("synthetic-not-a-secret\n", encoding="utf-8")
     entries = [{"kind": kind, "endpoint": "https://speech.example.invalid/v1", "credential_file": str(key), "timeout_ms": 1000, "max_response_bytes": 4096} for kind in kinds]
     path = tmp_path / "speech.json"
-    path.write_text(json.dumps({"version": 1, "providers": entries, **(extra or {})}), encoding="utf-8")
+    path.write_text(json.dumps({"version": 1, "max_attempts": 2, "providers": entries, **(extra or {})}), encoding="utf-8")
     return {ENV_SPEECH_CONFIG: str(path)}
 
 
 def assemble(env: Mapping[str, str], log: list[str]) -> SpeechAssembly | None:
     built = Built(log)
     return assemble_speech(env, matrix=MATRIX, kinds={"stt_vendor": built.factory, "s2s_vendor": built.factory})
+
+
+def test_the_attempt_bound_is_configuration_and_reaches_the_assembly_unchanged(tmp_path: Path) -> None:
+    """VOI-10: the retry bound of the voice session is read from the speech configuration, required and never defaulted (AGENT-16); no value is committed in code or in a deployment file."""
+    assembled = assemble({**write_config(tmp_path, ["stt_vendor"]), "NOEMA_PROFILE": "bench"}, [])
+    assert assembled is not None and assembled.max_attempts == 2
 
 
 def test_no_speech_configuration_means_no_voice_and_nothing_is_built() -> None:
@@ -143,6 +149,11 @@ def test_the_guard_is_called_before_the_first_factory(tmp_path: Path, monkeypatc
     "mutate",
     [
         lambda d: d.update(version=2),
+        lambda d: d.pop("max_attempts"),
+        lambda d: d.update(max_attempts=0),
+        lambda d: d.update(max_attempts=True),
+        lambda d: d.update(max_attempts=1.5),
+        lambda d: d.update(max_attempts="2"),
         lambda d: d.update(version=True),
         lambda d: d.update(unexpected=1),
         lambda d: d.update(providers=[]),
