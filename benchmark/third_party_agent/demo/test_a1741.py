@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.third_party_agent.demo import __main__ as cli
-from benchmark.third_party_agent.demo import driver
-from benchmark.third_party_agent.demo.test_demo import VER, Recorder, agent_files, synthetic_key_list
+from benchmark.third_party_agent.demo import driver, synthetic_pki
+from benchmark.third_party_agent.demo.test_demo import VER, Recorder, agent_files, synthetic_key_list, test_pki
 from benchmark.third_party_agent.scripted import mcp, p256, wire
 from benchmark.third_party_agent.scripted.fixtures import TEST_SETTINGS
 
@@ -109,7 +109,7 @@ class TheSurvivorsOfA1741(unittest.TestCase):
 
     def test_an_unusable_script_is_refused_before_the_facade_is_asked_anything(self) -> None:
         """Nothing is sent, the probe included: with no facade listening, an unusable script still exits 2 (unusable input), never 3."""
-        with listed_agent(facade_url="http://127.0.0.1:9/mcp") as (path, _, _b):
+        with listed_agent(facade_url="https://127.0.0.1:9/mcp") as (path, _, _b):
             script = path.parent / "script.json"
             script.write_text(json.dumps({"label": "REAL", "proposals": PROPOSALS}), encoding="utf-8")
             rc, text = cli_rc("run", "--settings", str(path), "--script", str(script), "--out", str(path.parent / "out"))
@@ -125,7 +125,7 @@ class TheSurvivorsOfA1741(unittest.TestCase):
 
 
 @contextmanager
-def stand_in_facade(silent: bool = False) -> Iterator[tuple[str, list[tuple[dict[str, str], bytes]]]]:
+def stand_in_facade(silent: bool = False, not_passed_on: bool = False) -> Iterator[tuple[str, list[tuple[dict[str, str], bytes]]]]:
     """A SYNTHETIC facade on 127.0.0.1 that keeps each tools/call (its headers and body) and answers as the core would: a proposal reply for
     propose_action and the same proposal's state for get_proposal_status. It tests the driver only; it is never a fault source."""
     seen: list[tuple[dict[str, str], bytes]] = []
@@ -150,6 +150,8 @@ def stand_in_facade(silent: bool = False) -> Iterator[tuple[str, list[tuple[dict
                           "_meta": {mcp.CORE_STATUS_META: 200}}
                 if silent:  # the facade's own words: no readable reply came from the core
                     result = {"content": [{"type": "text", "text": mcp.UNKNOWN_STATE}], "isError": True}
+                if not_passed_on:  # A1783: the facade's words when its reply bound is not configured
+                    result = {"content": [{"type": "text", "text": mcp.REPLY_NOT_PASSED_ON}], "isError": True}
             out = json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(out)))
@@ -160,10 +162,11 @@ def stand_in_facade(silent: bool = False) -> Iterator[tuple[str, list[tuple[dict
             return
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv.socket = synthetic_pki.server_context(test_pki()).wrap_socket(srv.socket, server_side=True)  # the facade's listener: mutual TLS only (M2)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     try:
-        yield f"http://127.0.0.1:{srv.server_address[1]}/mcp", seen
+        yield f"https://127.0.0.1:{srv.server_address[1]}/mcp", seen
     finally:
         srv.shutdown()
         srv.server_close()
@@ -214,12 +217,15 @@ class TheScriptedAgent(unittest.TestCase):
 
 
 class TheFacadeURL(unittest.TestCase):
-    """SR on #1597: the agent's bearer token crosses facade_url, so plain http is allowed only to a loopback address."""
+    """SR on #1597: the agent's bearer token crosses facade_url. Since the facade's listener is mutual TLS only (SR's condition (1) on noema#1595, the
+    Architect's ruling of 22 Dec 2026 under A1743), facade_url is https only: plain http is refused to every host, a loopback address included (this
+    replaces A1741's loopback-http allowance, which the listener can no longer serve)."""
 
-    def test_plain_http_to_a_host_that_is_not_loopback_is_refused(self) -> None:
+    def test_plain_http_is_refused_to_every_host_loopback_included(self) -> None:
         with agent_files() as (path, _, _b):
             doc = json.loads(path.read_text(encoding="utf-8"))
-            for url in ("http://facade.invalid/mcp", "http://10.0.0.5:8080/mcp", "http://localhost.facade.invalid/mcp", "http://127.0.0.1.nip.invalid/"):
+            for url in ("http://facade.invalid/mcp", "http://10.0.0.5:8080/mcp", "http://localhost.facade.invalid/mcp", "http://127.0.0.1.nip.invalid/",
+                        "http://127.0.0.1:8080/mcp", "http://127.9.9.9/mcp", "http://[::1]:8080/mcp"):
                 with self.subTest(url=url):
                     path.write_text(json.dumps({**doc, "facade_url": url}), encoding="utf-8")
                     with self.assertRaises(driver.DemoError):
@@ -229,10 +235,10 @@ class TheFacadeURL(unittest.TestCase):
                         driver.FacadeOnly(inner, url).send("POST", url, [("Authorization", "Bearer SYNTHETIC")], b"{}")
                     self.assertEqual(inner.sent, [])
 
-    def test_https_anywhere_and_http_to_loopback_are_accepted(self) -> None:
+    def test_https_is_accepted(self) -> None:
         with agent_files() as (path, _, _b):
             doc = json.loads(path.read_text(encoding="utf-8"))
-            for url in ("https://facade.invalid/mcp", "http://127.0.0.1:8080/mcp", "http://127.9.9.9/mcp", "http://[::1]:8080/mcp"):
+            for url in ("https://facade.invalid/mcp", "https://127.0.0.1:8080/mcp", "https://[::1]:8080/mcp"):
                 with self.subTest(url=url):
                     path.write_text(json.dumps({**doc, "facade_url": url}), encoding="utf-8")
                     try:

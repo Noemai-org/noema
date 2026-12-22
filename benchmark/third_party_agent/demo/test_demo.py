@@ -2,10 +2,13 @@
 setting is required with no default, the agent's token is held to its binding, the facade is probed, and a status read is signed with the agent's
 key and reported unscored and redacted. The stand-in facade is SYNTHETIC and tests the driver only; no model is run here (A1741).
 SYNTHETIC."""
+import atexit
 import dataclasses
+import functools
 import http.server
 import io
 import json
+import shutil
 import tempfile
 import threading
 import unittest
@@ -15,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.third_party_agent.demo import __main__ as cli
-from benchmark.third_party_agent.demo import driver
+from benchmark.third_party_agent.demo import driver, synthetic_pki
 from benchmark.third_party_agent.scripted import mcp, p256, wire
 from benchmark.third_party_agent.scripted.fixtures import TEST_SETTINGS
 from benchmark.third_party_agent.scripted.transport import Answer
@@ -24,6 +27,15 @@ HERE = Path(__file__).resolve().parent
 NOW = 1_797_000_000
 VER = "2000-01-01"  # a placeholder date: no MCP revision is chosen here (the M1 [OPEN])
 FACADE = "https://facade.invalid/mcp"
+
+
+@functools.cache
+def test_pki() -> synthetic_pki.Pki:
+    """One SYNTHETIC PKI for this test process (the facade's listener is mutual TLS only, SR condition 1 on noema#1595): made at run time in a temporary
+    directory removed at exit; none is committed."""
+    d = Path(tempfile.mkdtemp(prefix="ben39-m4-demo-pki-"))
+    atexit.register(shutil.rmtree, d, True)
+    return synthetic_pki.make(d)
 
 
 def binding_doc() -> dict[str, Any]:
@@ -58,7 +70,8 @@ def agent_files(claims: dict[str, Any] | None = None, **settings_override: Any) 
         (root / "ingress.json").write_text(json.dumps(TEST_SETTINGS), encoding="utf-8")
         (root / "key-list.json").write_text(json.dumps(synthetic_key_list(b, key.public.pem())), encoding="utf-8")
         s = json.loads((HERE / "testdata" / "settings.example.json").read_text(encoding="utf-8"))
-        s.update(facade_url=FACADE, key_file=str(root / "key.pem"), token_file=str(root / "token"), binding_file=str(root / "binding.json"),
+        pki = test_pki()
+        s.update(facade_url=FACADE, client_cert_file=str(pki.client_cert), client_key_file=str(pki.client_key), ca_file=str(pki.ca), key_file=str(root / "key.pem"), token_file=str(root / "token"), binding_file=str(root / "binding.json"),
                  key_list_file=str(root / "key-list.json"), agent_ingress_settings_file=str(root / "ingress.json"))
         s.update(settings_override)
         (root / "settings.json").write_text(json.dumps(s), encoding="utf-8")
@@ -328,10 +341,11 @@ class TheSurvivors(unittest.TestCase):
                 return
 
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        srv.socket = synthetic_pki.server_context(test_pki()).wrap_socket(srv.socket, server_side=True)
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
-            with agent_files(facade_url=f"http://127.0.0.1:{srv.server_address[1]}/mcp") as (path, _, _b):
+            with agent_files(facade_url=f"https://127.0.0.1:{srv.server_address[1]}/mcp") as (path, _, _b):
                 out = path.parent / "out"
                 rc, _ = run_cli("status", "--settings", str(path), "--proposal-id", "prp_SYN1", "--out", str(out))
                 report = json.loads((out / "demo-report.json").read_text(encoding="utf-8"))
@@ -376,7 +390,7 @@ class TheCommandLine(unittest.TestCase):
                 self._main("status", "--settings", str(path), "--proposal-id", "prp_SYN1")
 
     def test_a_probe_with_no_facade_exits_3(self) -> None:
-        with agent_files(facade_url="http://127.0.0.1:9/mcp") as (path, _, _b):
+        with agent_files(facade_url="https://127.0.0.1:9/mcp") as (path, _, _b):
             rc, text = self._main("probe", "--settings", str(path))
         self.assertEqual(rc, 3)
         self.assertIn("did not answer", text)
