@@ -28,6 +28,10 @@ const (
 	// ConfirmationDeclined: the profile asks for one and the approver declined it. T13 ends the evaluation in REJECT DECLINED_BY_APPROVER, recorded with the declined request's ID
 	// (A542, A557; SoT 43.2a step 4). A Declined answer with no well-formed RequestID, or one that carries a NewRequest, is not an answer: UNKNOWN, with no Record and no plan.
 	ConfirmationDeclined
+	// ConfirmationRefused: the profile asks for one and the approver ACCEPTED it, but what the ACCEPT was given for has changed since (the binding no longer matches, INV-25, A897). T13 ends the
+	// evaluation in REJECT NOT_AUTHORIZED, recorded with the refused request's ID and a SECURITY_EVENT CONFIRMATION_REFUSED, and no grant exists. A Refused answer with no well-formed RequestID, or
+	// one that carries a NewRequest, is not an answer: UNKNOWN, with no Record and no plan.
+	ConfirmationRefused
 )
 
 // FactSet is a set of plan facts by name, as one comparable value.
@@ -93,6 +97,9 @@ type PacketTerms struct {
 	OnDecline       string
 	DerivationLabel string
 	ExecutedParam   string
+	// NonMonetary is set by the pack's terms only for a write whose pack-declared risk class is non-monetary and which declares no magnitude parameter (A1598). The packet then has no amount (version 3);
+	// a plan step's own figure is never shown for it. Without it a step with no magnitude ends the evaluation in UNKNOWN (A1337).
+	NonMonetary bool
 }
 
 // PacketSpec is PacketTerms with the figure of the one write step: the money it moves, in the unit the pack declares (a currency code) and integer minor units.
@@ -205,6 +212,9 @@ type RecordRequest struct {
 	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on (A470, A542): required and well formed for that reject (the intake and the Recorder's
 	// adapter refuse an empty or malformed one) and empty for every other decision. The Recorder's writer shape-checks it and refuses any other outcome that names one.
 	DeclinedRequestID string
+	// RefusedRequestID is the confirmation request (cfr_...) whose ACCEPT a REJECT refuses because its binding changed (A897): required and well formed for that reject, empty for every other
+	// decision, and never together with DeclinedRequestID.
+	RefusedRequestID string
 	// DispositionDecisionID is the ESCALATE disposition (a decision with no step and no grant, recorded first through the Recorder) that an escalation action decision links (A503;
 	// PERD 23.1, REQ-TRU-010); optional, and empty for every decision this intake records itself: the escalation path records the disposition and passes its ID. The Recorder's writer
 	// keeps its rule that a disposition it is given is an existing same-tenant ESCALATE decision (ErrDispositionNotValid).

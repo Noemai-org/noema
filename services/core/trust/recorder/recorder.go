@@ -159,6 +159,10 @@ type Request struct {
 	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on; empty for every other decision, and any other outcome that names one is ErrRequest
 	// (A366). With a confirmation an ALLOW follows, it is the confirmation state of the decision, which the single-decision key of the input tuple includes.
 	DeclinedRequestID string
+	// RefusedRequestID is the confirmation request (cfr_...) whose ACCEPT Trust refused because the binding it was given for no longer matches the decision (INV-25, A897: the request and what the
+	// approver saw were changed after approval). Only a REJECT names one, and never together with DeclinedRequestID. The writer rests the REJECT on that request, as a decline does, and appends
+	// SECURITY_EVENT CONFIRMATION_REFUSED in the same transaction, right after DECISION_MADE.
+	RefusedRequestID string
 	// ConfirmationBindingEvidenceHash is the evidence component of the binding of the confirmation an ALLOW follows (A435): the content digest of the evidence the decision used, which the
 	// writer needs to recompute that binding (the contract's field is still named evidence_set_hash). It is NOT the grant's evidence_set_hash: a step's EvidenceSetHash stays the snapshot's
 	// set hash, and neither the grant nor the Decision Record carries this value. Required, in the Hash form, for an ALLOW that follows a confirmation; named with no confirmation it is ErrRequest.
@@ -410,6 +414,12 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		Payload: decisionMade}); err != nil {
 		return Result{}, fmt.Errorf("%sappend DECISION_MADE: %w", errPrefix, err)
 	}
+	if r.RefusedRequestID != "" {
+		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "SECURITY_EVENT", Kind: "CONFIRMATION_REFUSED",
+			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": "CONFIRMATION_BINDING_MISMATCH"}}); err != nil {
+			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
+		}
+	}
 	var disposition *string
 	if r.DispositionDecisionID != "" {
 		disposition = &r.DispositionDecisionID
@@ -444,16 +454,19 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if requestID != "" {
 		// A1337: the packet is built first, in this transaction, with the request id already minted and the deadline from the database's clock; its hash is the ninth value of the binding,
 		// so the request is bound to the one packet its approver will be shown. A request with no packet spec keeps the eight-value binding byte for byte.
+		// The TTL is read from the writer's clock once and serves the packet and the request both: two readings could straddle a second, and the request's deadline would then be a
+		// second shorter than the packet's, which 0071 refuses (gw1-run-94).
+		ttl := r.ConfirmationRequest.ExpiresAt - w.Clock.Now().Unix()
 		var packet builtPacket
 		if r.ConfirmationRequest.Packet != nil {
-			if packet, err = w.buildPacket(ctx, tx, r, requestID, decisionID); err != nil {
+			if packet, err = w.buildPacket(ctx, tx, r, requestID, decisionID, ttl); err != nil {
 				return Result{}, err
 			}
 			if requestBinding, err = bindingOfRequest(r.ConfirmationRequest, packet.Hash); err != nil {
 				return Result{}, fmt.Errorf("%w: the binding cannot be computed: %v", ErrRequest, err)
 			}
 		}
-		expires, err := w.insertRequest(ctx, tx, r, requestID, requestBinding, packet.Hash, d.IntentVersion())
+		expires, err := w.insertRequest(ctx, tx, r, requestID, requestBinding, packet.Hash, d.IntentVersion(), ttl)
 		if err != nil {
 			return Result{}, err
 		}
@@ -589,7 +602,8 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	case !tenantRe.MatchString(r.TenantID), !correlationRe.MatchString(r.CorrelationID), !intentRe.MatchString(r.IntentID), !hashRe.MatchString(string(r.IntentHash)),
 		r.Evaluated == nil, r.DispositionDecisionID != "" && !decisionRe.MatchString(r.DispositionDecisionID),
 		r.ConfirmationEventID != "" && !confirmRe.MatchString(r.ConfirmationEventID),
-		r.DeclinedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.DeclinedRequestID)):
+		r.DeclinedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.DeclinedRequestID)),
+		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""):
 		return decide.Basis{}, "", false, ErrRequest
 	}
 	d := r.Decision

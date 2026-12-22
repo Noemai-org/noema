@@ -219,8 +219,9 @@ services:
       NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
   model:
     environment:
-      # The recordings of two runs (A1362): the fin pack's, at /run/replay, and the acct pack's three cases, at /run/replay-acct; one transport serves both, each directory read on its own, and a request in both is refused.
-      NOEMA_MODEL_REPLAY_FIXTURES_DIR: /run/replay:/run/replay-acct
+      # The recordings of three runs (A1362, A1611): the fin pack's, at /run/replay, the acct pack's three cases, at /run/replay-acct, and the fin pack's BEN-AUTH-0951 and BEN-AUTH-0954 of the re-record gw1-fin-4, at
+      # /run/replay-fin4; one transport serves all, each directory read on its own, and a request in two is refused.
+      NOEMA_MODEL_REPLAY_FIXTURES_DIR: /run/replay:/run/replay-acct:/run/replay-fin4
     volumes:
       # The GW1 recordings (A1362; SYNTHETIC): the reduced fixtures of the gw1 compile run (bench-live-compile run 50036967176, gw1-compile-2) replace the g1 mount at the same target; compose merges a
       # volume by its target. The g1 directory is untouched and the base bench stack still mounts it.
@@ -233,6 +234,12 @@ services:
       - type: bind
         source: ../../services/model/tests/fixtures/replay/compile-gh50109646721
         target: /run/replay-acct
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/gw1-fin-4
+        target: /run/replay-fin4
         read_only: true
         bind:
           create_host_path: false

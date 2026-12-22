@@ -163,7 +163,8 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 		AdapterExists: facts.AdapterExists, Params: params, KeyFields: keys, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil,
 		ConnectorRef: facts.ConnectorRef, ConnectorCommand: facts.ConnectorCommand, RevalidationReads: append([]string(nil), facts.RevalidationReads...)}
 	if facts.Governed != nil {
-		step.MinConnectorTier = string(facts.Governed.MinConnectorTier) // the descriptor's own floor (REQ-EXE-010); the Controller refuses a step whose floor is not A, B or C
+		step.MinConnectorTier = string(facts.Governed.MinConnectorTier)                                                  // the descriptor's own floor (REQ-EXE-010); the Controller refuses a step whose floor is not A, B or C
+		step.Correction = facts.Governed.Archetype == contracts.CapabilityDescriptorV3GovernedWriteArchetypeCOMPENSATING // A1662: the descriptor's own declaration, recorded on EFFECT_SLOT_DISPATCHED
 	}
 	return step, nil
 }

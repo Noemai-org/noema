@@ -81,6 +81,15 @@ var errNoExplainerLogin = errors.New("cmd/core: no explainer login for this tena
 // calls AppendExplanation, because only the Explainer may, after the validator has passed the text (TestOnlyTheExplainerCallsAppendExplanation).
 type tenantExplainer map[string]*explanation.Explainer
 
+// ExplainsReject routes the question to that tenant's own Explainer (A1650).
+func (t tenantExplainer) ExplainsReject(ctx context.Context, s explanation.Subject, decisionID string) (bool, error) {
+	ex, ok := t[s.TenantID]
+	if !ok {
+		return false, errNoExplainerLogin
+	}
+	return ex.ExplainsReject(ctx, s, decisionID)
+}
+
 func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, decisionID string) (explanation.Explanation, error) {
 	ex, ok := t[s.TenantID]
 	if !ok {
@@ -213,8 +222,21 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return fail(errors.New("cmd/core: the explainer's movement source is not configured"))
 	}
-	source, err := rowreader.NewSource(rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
-		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales()}, reader, movements, in.Seams.Locales, in.Clock)
+	sourceCfg := rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
+		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales(), ExplainsByVerdict: templates.ExplainedByVerdict(), ExplainsRejects: templates.ExplainableRejects(get(EnvExplainerNoWriteOutcome))}
+	primaryID, primaryOutcomes := packIdentity(in.Pack)
+	others, err := extraSources(in.PackSets, primaryID, locale, zone, sourceCfg, reader, in.Seams.Locales, in.Clock)
+	if err != nil {
+		return fail(err)
+	}
+	if len(others) > 0 && len(primaryOutcomes) > 0 {
+		sourceCfg.Outcomes = primaryOutcomes // the configured pack answers its own outcomes only; each other pack's source answers its own (A1649)
+	}
+	primary, err := rowreader.NewSource(sourceCfg, reader, movements, in.Seams.Locales, in.Clock)
+	var source explanation.FactsSource = primary
+	if len(others) > 0 {
+		source = append(routedFacts{primary}, others...)
+	}
 	if err != nil {
 		return fail(fmt.Errorf("cmd/core: the explainer's facts source is not configured; check %s, %s and %s", EnvExplainerSourceLabel, EnvExplainerCaseCapability, EnvExplainerNoWriteOutcome))
 	}
@@ -296,4 +318,22 @@ func commonBoundLocale(logins map[string]*pgxpool.Pool, sets map[string]packset.
 		locale = l
 	}
 	return locale, ""
+}
+
+// packIdentity is the pack id and the outcome ids of a pack document: the outcomes the configured pack's source answers for.
+func packIdentity(pack []byte) (string, map[string]bool) {
+	var doc struct {
+		PackID   string `json:"pack_id"`
+		Outcomes []struct {
+			ID string `json:"outcome_id"`
+		} `json:"outcome_definitions"`
+	}
+	if json.Unmarshal(pack, &doc) != nil {
+		return "", nil
+	}
+	out := map[string]bool{}
+	for _, o := range doc.Outcomes {
+		out[o.ID] = true
+	}
+	return doc.PackID, out
 }

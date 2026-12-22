@@ -666,3 +666,20 @@ func TestAFollowUpStepGetsItsKeyFromTheReasonItsPlanCarries(t *testing.T) {
 		t.Errorf("formKeyFields = %+v, %v; want a refusal and no key fields for a step with no reason", kf, err)
 	}
 }
+
+// A1662 (record-event.v4 minor 4.6): the step is a correction exactly when the descriptor declares the COMPENSATING archetype; the spend records the flag on EFFECT_SLOT_DISPATCHED.
+// Nothing else sets it: a containment, a guarded update and a descriptor with no governed_write give a step that is not a correction. SYNTHETIC fixtures.
+func TestTheStepIsACorrectionExactlyWhenTheDescriptorIsCompensating(t *testing.T) {
+	for fixture, want := range map[string]bool{"governed_compensating.json": true, "governed_containment.json": false, "governed_guarded_update.json": false} {
+		w := plsWorldOf(t)
+		w.facts.f.Governed, w.facts.f.GovernedWrite = plsGoverned(t, fixture), true
+		step, err := w.src.Plan(plsDeadline(t), w.grant)
+		if err != nil || step.Correction != want {
+			t.Errorf("%s: Plan = %+v, %v; want correction %v", fixture, step, err, want)
+		}
+	}
+	w := plsWorldOf(t)
+	if step, err := w.src.Plan(plsDeadline(t), w.grant); err != nil || step.Correction {
+		t.Errorf("no governed_write: Plan = %+v, %v; want no correction", step, err)
+	}
+}

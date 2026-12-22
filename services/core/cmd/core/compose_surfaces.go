@@ -53,6 +53,9 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if err != nil {
 		return c, nil, closeAll, err
 	}
+	if handler != nil {
+		handler.SetLogger(logger) // A1612: a failed stream is named by its class in the core's log
+	}
 	c.Events = handler
 	s.Gaps = append(s.Gaps, gaps...)
 
@@ -80,6 +83,16 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 		svc.Gateway.SetLogger(logger) // A1103: the 503 branch is named in the core's log
 		c.Gateway, s.Gateway = svc.Gateway, svc
 		closers = append(closers, svc.Close)
+	}
+	s.Gaps = append(s.Gaps, gaps...)
+
+	c, cont, gaps, err := buildConfirmationContinuation(ctx, env, c, rec, runner, surfaceRunFailed(logger))
+	if err != nil {
+		closeAll()
+		return c, nil, closeAll, err
+	}
+	if cont != nil {
+		closers = append(closers, cont.Shutdown)
 	}
 	s.Gaps = append(s.Gaps, gaps...)
 

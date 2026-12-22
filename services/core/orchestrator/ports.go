@@ -93,6 +93,11 @@ type Explainer interface {
 	Explain(ctx context.Context, s Session, decisionID string) (Explanation, error)
 }
 
+// RejectExplainer is the optional second face of an Explainer (A1650, A1655): whether a Trust REJECT is one the pack declares explainable. An Explainer without it explains no REJECT.
+type RejectExplainer interface {
+	ExplainsReject(ctx context.Context, s Session, decisionID string) (bool, error)
+}
+
 // Recorder appends one INVESTIGATION_STATE_CHANGED event to the Record (PERD 32.2). The runner calls it before it goes on, so if it fails nothing else happens.
 type Recorder interface {
 	AppendChange(ctx context.Context, s Session, c Change) error

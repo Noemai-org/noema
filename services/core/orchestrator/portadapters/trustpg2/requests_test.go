@@ -483,3 +483,22 @@ func TestAReplayAfterTheExpiryReturnsTheStoredEvent(t *testing.T) {
 		t.Fatalf("a replay after the expiry: %q %v, want the stored event %q", again, err, ev)
 	}
 }
+
+// Case 8, INV-25: IntentOf gives the correlation and intent reference the request was made for, read from the stored row; another tenant's and an unknown request are not found.
+func TestIntentOfGivesTheCorrelationAndIntentOfTheStoredRequest(t *testing.T) {
+	w := newReqWorld(t)
+	id, err := w.a.Open(reqCtx(t), w.newReq("sha256:i1", time.Hour, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	corr, ref, found, err := w.a.IntentOf(reqCtx(t), "ten_aa", id)
+	if err != nil || !found || corr != "cor_1" || ref != "int_1@1" {
+		t.Fatalf("IntentOf = %q, %q, %v, %v; want cor_1, int_1@1, found", corr, ref, found, err)
+	}
+	if _, _, found, err := w.a.IntentOf(reqCtx(t), "ten_bb", id); err != nil || found {
+		t.Errorf("another tenant: found=%v err=%v; want not found", found, err)
+	}
+	if _, _, found, err := w.a.IntentOf(reqCtx(t), "ten_aa", "cfr_ZZ99"); err != nil || found {
+		t.Errorf("unknown request: found=%v err=%v; want not found", found, err)
+	}
+}
