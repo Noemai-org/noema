@@ -8,6 +8,7 @@ import (
 )
 
 // ProposalReplyV1DecisionView is generated from proposal-reply.v1.json#$defs/DecisionView.
+// The decision as an agent sees it: its id, its outcome and coarse reason classes, each listed once. A1728: an ALLOW carries no reason class (a class explains a refusal); every other outcome carries at least one (decisi...
 type ProposalReplyV1DecisionView struct {
 	DecisionId    CommonV3DecisionId         `json:"decision_id"`
 	Outcome       EnumsV4DecisionOutcome     `json:"outcome"`

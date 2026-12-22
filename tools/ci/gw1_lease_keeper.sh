@@ -37,8 +37,10 @@
 # The case clock, A1668 (a): the runner, in its container, cannot move the host clock, so before each case it writes the
 # case's fixed instant of the suite to GW1_CASE_CLOCK_DIR/request ("<ordinal> <instant>"; benchmark/runner/caseclock.py) and
 # the keeper moves the host clock forward to it, exactly and under the lock, and answers in .../ack (MOVED, PASSED for an instant
-# already behind the clock, which is never moved back and flags the run, or NOT_IN_SPAN outside a step). The stack is not
-# paused for it: a move forward is a jump of the wall clock, as the reconcile advance is.
+# already behind the clock, which is never moved back and flags the run, or NOT_IN_SPAN outside a step). The keeper derives the
+# instant itself from the ordinal and the span's start (GW1_CASE_CLOCK_START; gw1_clock.py case-instant): a request that names
+# any other instant is REFUSED and flags the run (SR's follow-up on noema#1516, A1673). The stack is not paused for it: a move
+# forward is a jump of the wall clock, as the reconcile advance is.
 #
 # Everything that moves the clock holds DIR/lock (flock): this keeper, gw1_synthetic_step.sh at a step's entry and exit,
 # the reconcile advance and leg B's reset. Lines go to GW1_CLOCK_LOG: durations and states only, never a value of the
@@ -64,6 +66,7 @@ agent_grid_ms=$(( ${GW1_AGENT_GRID_S:-30} * 1000 ))  # probe 98: provjobd's gaps
 agent_post_ms="${GW1_AGENT_POST_MS:-500}"  # how long a new agent connection is kept on the real clock for its TLS handshake
 agent_sample_ms="${GW1_AGENT_SAMPLE_MS:-200}"  # how often the sockets are sampled outside a pause
 case_dir="${GW1_CASE_CLOCK_DIR:-}"
+case_start="${GW1_CASE_CLOCK_START:-}"  # the span's start (gw1_synthetic_step.sh begin): each case's instant is derived from it and the case's ordinal
 rd() { if [ -n "${GW1_DIAG_SUDO:-}" ]; then sudo "$@"; else "$@"; fi; }
 note() { printf '%s\n' "$*" >> "$log"; }
 ms() { local u; read -r u _ < /proc/uptime; echo $(( 10#${u/./} * 10 )); }
@@ -234,6 +237,14 @@ case_clock() {
   exec 9> "$dir/lock"
   if [ -z "$at" ] || case "$ordinal" in ''|*[!0-9]*) true ;; *) false ;; esac; then
     verdict=NOT_SET; note "case clock: a request that names no case and instant was refused"
+  elif [ -z "$case_start" ]; then
+    verdict=REFUSED; note "case clock: case $ordinal's instant was refused: the keeper was given no suite start"
+    echo "the keeper was given no suite start, so case $ordinal's instant could not be derived (A1673)" >> "$flags"
+  elif [ "$(clk case-instant "$case_start" "$ordinal" 2>/dev/null)" != "$at" ]; then
+    # Only the instant the ordinal gives is ever moved to (SR's follow-up on noema#1516, A1673): a request naming any other
+    # forward instant would move the synthetic clock where no case of the suite starts.
+    verdict=REFUSED; note "case clock: case $ordinal asked for an instant its ordinal does not give; refused"
+    echo "case $ordinal asked for an instant its ordinal does not give, so the clock was not moved (A1673)" >> "$flags"
   elif ! flock -w 5 9; then
     verdict=NOT_SET; note "case clock: the clock lock was not free; case $ordinal's instant was not set"
   elif [ ! -e "$dir/synthetic" ]; then

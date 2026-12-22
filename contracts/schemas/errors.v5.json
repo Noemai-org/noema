@@ -198,7 +198,7 @@
       ]
     },
     "AgentReasonClass": {
-      "description": "BEN-39 (A1490 third amendment; S3; PERD §40.1 'Never shown': internal reason codes): the coarse external reason class, the only reason a third-party agent is shown. Every ErrorCode of this file and every CoreReasonCode of enums.v4 maps to exactly one class (the AgentReasonClassCodes* lists below partition their union; tools/contracts/test_ben39_p1a.py checks it). A class never says which control acted: a brake, a rate limit, a magnitude bound and a missing rule all read NOT_PERMITTED; a revoked key, a revoked delegation and an invalid key list all read CREDENTIALS_REFUSED; a missing object and another principal's object both read NOT_AVAILABLE. OUTCOME_UNCONFIRMED is never success. TRY_LATER is the only class whose identical request may succeed unchanged.",
+      "description": "BEN-39 (A1490 third amendment; S3; PERD §40.1 'Never shown': internal reason codes): the coarse external reason class, the only reason a third-party agent is shown. Every ErrorCode of this file and every CoreReasonCode of enums.v4 maps to exactly one class (the AgentReasonClassCodes* lists below partition their union; tools/contracts/test_ben39_p1a.py checks it). A class never says which control acted: a brake, a rate limit, a magnitude bound and a missing rule all read NOT_PERMITTED; a revoked key, a revoked delegation and an invalid key list all read CREDENTIALS_REFUSED; a missing object and another principal's object both read NOT_AVAILABLE. OUTCOME_UNCONFIRMED is never success. TRY_LATER is the only class whose identical request may succeed unchanged. A closed set of nine (A1717): no free-text class, no tenth class without a Founder decision; a code no list names reads AgentReasonClassForUnmappedCode, never itself.",
       "type": "string",
       "enum": [
         "CREDENTIALS_REFUSED",
@@ -329,6 +329,13 @@
         "DEPENDENCY_UNAVAILABLE",
         "PROPOSAL_IN_FLIGHT",
         "REQUEST_RATE_LIMITED"
+      ]
+    },
+    "AgentReasonClassForUnmappedCode": {
+      "description": "BEN-39 P1a (A1717; OD-P-230): the one generic class shown for a code that no AgentReasonClassCodes* list names (a code added to ErrorCode or CoreReasonCode before its class is decided). It is never the code itself and never a finer class. The core holds its own table equal to the lists and falls back to this class (services/core proposalgateway).",
+      "type": "string",
+      "enum": [
+        "UNDETERMINED"
       ]
     },
     "AgentErrorBody": {
