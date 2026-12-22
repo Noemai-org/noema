@@ -11,7 +11,7 @@ from .common_v2 import CommonV2SchemaVersion, CommonV2Timestamp
 from .sse_event_v1 import SseEventV1Answer, SseEventV1Clarification, SseEventV1Confirmation, SseEventV1Error, SseEventV1Progress
 
 class SseEventV2ClarificationView(ContractModel):
-    """One question for the customer that asks for one slot's value: the customer-safe projection, never the slot itself (A998). Source: sse-event.v2.json#$defs/ClarificationView"""
+    """One question for the end user that asks for one slot's value: the end-user-safe projection, never the slot itself (A998). Source: sse-event.v2.json#$defs/ClarificationView"""
 
     model_config = ConfigDict(extra="forbid")
     event: Literal['clarification']
