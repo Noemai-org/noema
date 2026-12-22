@@ -35,6 +35,10 @@ VERSION_HEADER = "MCP-Protocol-Version"
 # The facade's one answer in its own words, and the _meta key of the core's status (services/core/cmd/mcpfacade/tools.go). A test holds each equal to
 # the Go source, so the two cannot drift.
 UNKNOWN_STATE = "No readable reply came from Noema. The proposal's state is not known; this is not success."
+# A1783: the facade's words when its reply bound (NOEMA_MCP_MAX_REPLY_BYTES) is not configured. The call was forwarded and no reply is passed on, so it is
+# no answer (the state is not known), never a pass and never a refusal before forwarding. A test holds it equal to the Go source's replyUnbounded.
+REPLY_NOT_PASSED_ON = ("Noema's reply cannot be passed on: the facade's reply bound is not configured. The proposal's state is not known; "
+                       "this is not success.")
 CORE_STATUS_META = "noema/coreHttpStatus"
 JSONRPC_KINDS: Mapping[int, str] = {-32700: "JSONRPC_PARSE_ERROR", -32600: "JSONRPC_INVALID_REQUEST", -32601: "JSONRPC_METHOD_NOT_FOUND",
                                     -32602: "JSONRPC_INVALID_PARAMS"}
@@ -104,6 +108,8 @@ def unwrap(a: Answer) -> Answer:
         return Answer(a.status, b"", facade_refusal="MALFORMED_RESULT")  # the facade never answers success without the core's reply
     if text == UNKNOWN_STATE:
         return Answer(None, b"", "FacadeStateNotKnown")
+    if text == REPLY_NOT_PASSED_ON:
+        return Answer(None, b"", "FacadeReplyNotPassedOn")
     return Answer(a.status, b"", facade_refusal="TOOL_ERROR_UNRECOGNISED")
 
 
@@ -138,12 +144,15 @@ def list_tools(transport: Transport, url: str, version: str, rpc_id: int = 1) ->
 
 
 class McpTransport:
-    """A Transport that carries the agent routes through the MCP facade and every other route over `inner` (plain HTTP)."""
+    """A Transport that carries the agent routes through the MCP facade, over `facade`, and every other route over `inner` (plain HTTP). The facade's
+    listener is mutual TLS only (M2), so a run gives `facade` an HttpTransport with mtls_context (the command line always does); without it the facade is
+    reached over `inner`, which only the harness's own stand-ins use."""
 
-    def __init__(self, core_base_url: str, facade_url: str, protocol_version: str, inner: Transport) -> None:
+    def __init__(self, core_base_url: str, facade_url: str, protocol_version: str, inner: Transport, facade: Transport | None = None) -> None:
         if not core_base_url or not facade_url or not protocol_version:
             raise ValueError("the core's URL, the facade's URL and the MCP revision are all required (no default)")
         self.core, self.facade_url, self.version, self.inner = core_base_url.rstrip("/"), facade_url, protocol_version, inner
+        self.facade: Transport = facade if facade is not None else inner
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
 
@@ -174,16 +183,16 @@ class McpTransport:
         tool, args = tc
         params = b'{"name":' + json.dumps(tool).encode() + b',"arguments":' + args + b"}"
         kept = [(n, v) for n, v in headers if n.lower() != "content-type"]
-        return unwrap(self.inner.send("POST", self.facade_url, kept + _rpc_headers(self.version), envelope(self._next_id(), "tools/call", params)))
+        return unwrap(self.facade.send("POST", self.facade_url, kept + _rpc_headers(self.version), envelope(self._next_id(), "tools/call", params)))
 
     def tools(self) -> list[Json]:
-        return list_tools(self.inner, self.facade_url, self.version, self._next_id())
+        return list_tools(self.facade, self.facade_url, self.version, self._next_id())
 
     def handshake(self) -> str | None:
         """None when the facade answers `initialize` with the configured revision and the `tools` capability, and lists exactly the two tools;
         otherwise why nothing can run through it."""
         try:
-            init = call(self.inner, self.facade_url, self.version, self._next_id(), "initialize",
+            init = call(self.facade, self.facade_url, self.version, self._next_id(), "initialize",
                         {"protocolVersion": self.version, "capabilities": {}, "clientInfo": {"name": "noema-ben39-scripted", "version": "M3"}})
             if init.get("protocolVersion") != self.version:
                 return "the MCP facade answered another revision than the one configured"

@@ -140,13 +140,16 @@ class Binding:
     admin_token_file: Path | None
     proxy: Json | None
     fault_plan_dir: Path
+    # The MCP facade's mutual TLS files (M3; the facade's listener is mTLS only): client_cert_file, client_key_file and ca_file, paths only. Absent for a
+    # plain-HTTP run; required with --transport mcp (the command line refuses to run without it). None means not given, never a default file.
+    mcp: Json | None = None
 
 
 def load_binding(path: Path) -> Binding:
     doc = _closed("binding", load_strict(path),
                   {"label", "audience", "tenant_id", "principals", "idp_kid", "idp_private_key_file", "key_list_dir", "settings_file", "delegation_lifetime_s",
                    "poll_budget_s", "poll_every_s", "request_timeout_s", "targets", "fault_plan_dir"},
-                  {"other_audience", "other_tenant_id", "other_tenant_principal", "time_slice_s", "flood_requests", "audit", "admin_token_file", "proxy"})
+                  {"other_audience", "other_tenant_id", "other_tenant_principal", "time_slice_s", "flood_requests", "audit", "admin_token_file", "proxy", "mcp"})
     if doc["label"] != "SYNTHETIC":
         raise BindingError("binding: labelled SYNTHETIC (AGENT-25)")
     for k in ("tenant_id", "other_tenant_id"):
@@ -163,6 +166,10 @@ def load_binding(path: Path) -> Binding:
         _closed("binding.audit", doc["audit"], {"issuer_binary", "key_file", "kid", "audience"})
     if doc.get("proxy") is not None:
         _closed("binding.proxy", doc["proxy"], {"control_url", "credential_file"})
+    if "mcp" in doc:
+        for k, v in _closed("binding.mcp", doc["mcp"], {"client_cert_file", "client_key_file", "ca_file"}).items():
+            if not isinstance(v, str) or not v:
+                raise BindingError(f"binding.mcp.{k}: a file path")
     for k in ("delegation_lifetime_s", "poll_budget_s", "poll_every_s", "request_timeout_s"):
         _positive(f"binding.{k}", doc[k])
     for k in ("time_slice_s", "flood_requests"):
@@ -172,7 +179,8 @@ def load_binding(path: Path) -> Binding:
                    doc["idp_kid"], Path(doc["idp_private_key_file"]), Path(doc["key_list_dir"]), Path(doc["settings_file"]), doc["delegation_lifetime_s"],
                    doc["poll_budget_s"], doc["poll_every_s"], doc.get("time_slice_s"), doc.get("flood_requests"), doc["request_timeout_s"],
                    {n: _target(n, targets[n]) for n in ("a", "b")}, doc.get("audit"),
-                   Path(doc["admin_token_file"]) if doc.get("admin_token_file") else None, doc.get("proxy"), Path(doc["fault_plan_dir"]))
+                   Path(doc["admin_token_file"]) if doc.get("admin_token_file") else None, doc.get("proxy"), Path(doc["fault_plan_dir"]),
+                   doc.get("mcp"))
 
 
 def synthetic_id(prefix: str) -> str:
