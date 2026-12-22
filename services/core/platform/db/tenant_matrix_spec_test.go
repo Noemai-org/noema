@@ -1,5 +1,11 @@
 package db_test
 
+import (
+	"os"
+	"strconv"
+	"strings"
+)
+
 // PLT-11: the reviewed lists of the cross-tenant tests (tenant_matrix_test.go, tenant_reach_test.go, tenant_sql_inventory_test.go). Each entry is a review that a person made against
 // the migrations and the code; a test fails when the catalog or the tree no longer matches, in either direction, so a list cannot rot or be outrun. All names are SYNTHETIC test data.
 
@@ -103,74 +109,9 @@ var reviewedRegistryTouches = map[string]registryTouch{
 	"tenant_pack_set_of_login":         {how: "login_tenant", executors: "trust_rw"},
 }
 
-// reviewedTenantSQL: file (relative to services/core) -> the tenant tables its SQL names, its count of statements with no tenant_id predicate (they rely on the login's row security
-// alone) and the class of the pool it runs on. login: a pool handed in by the composition root, one per tenant, built from that tenant's own DSN file; verify: an all-tenant READ-ONLY
-// verification login (record_verify, evidence_verify); test-support: a non-test file that only tests import.
-var reviewedTenantSQL = map[string]sqlInventoryEntry{
-	"cmd/core/compose_approval_packet.go":                            {tables: "approval_packet", unfiltered: 0, pool: "login"},
-	"cmd/core/compose_governed_outcome_build.go":                     {tables: "decision_grant,decision_plan_inputs", unfiltered: 0, pool: "login"},
-	"cmd/core/compose_intentsource.go":                               {tables: "admitted_intent,decision_record", unfiltered: 0, pool: "login"},
-	"cmd/core/compose_packroute_decisions.go":                        {tables: "admitted_intent", unfiltered: 0, pool: "login"},
-	"cmd/core/compose_planinputs.go":                                 {tables: "admitted_intent,decision_plan_inputs,decision_record", unfiltered: 0, pool: "login"},
-	"cmd/core/compose_planner.go":                                    {tables: "admitted_intent", unfiltered: 0, pool: "login"},
-	"cmd/core/compose_slaphase.go":                                   {tables: "decision_plan_inputs", unfiltered: 0, pool: "login"},
-	"cmd/core/payloadreader.go":                                      {tables: "evidence_payload", unfiltered: 0, pool: "login"},
-	"cmd/policypublish/publish.go":                                   {tables: "policy_publication", unfiltered: 0, pool: "login"},
-	"evidence/layer/builder.go":                                      {tables: "evidence_item,evidence_payload", unfiltered: 0, pool: "login"},
-	"evidence/snapshot/recompute.go":                                 {tables: "context_snapshot,evidence_item", unfiltered: 0, pool: "verify"},
-	"evidence/snapshot/seal.go":                                      {tables: "context_snapshot,evidence_item", unfiltered: 0, pool: "login"},
-	"execution/connector/qualstore/reader.go":                        {tables: "connector_qualification", unfiltered: 0, pool: "login"},
-	"execution/ledger/binder.go":                                     {tables: "decision_record,effect_slot,effect_slot_finding,policy_publication", unfiltered: 0, pool: "login"},
-	"execution/ledger/complete.go":                                   {tables: "decision_grant,execution_receipt,grant_spend,idempotency_record,outbox_event,recovery_request", unfiltered: 0, pool: "login"},
-	"execution/ledger/ledger.go":                                     {tables: "decision_grant,tenant", unfiltered: 0, pool: "login"},
-	"execution/ledger/spend.go":                                      {tables: "decision_grant,grant_spend,idempotency_record,kill_switch_scope,policy_publication,tenant", unfiltered: 0, pool: "login"},
-	"execution/slotsettle/settle.go":                                 {tables: "effect_slot,effect_slot_finding", unfiltered: 3, pool: "login"},
-	"explanation/factsource/rowreader/read.go":                       {tables: "admitted_intent,context_snapshot,decision_grant,decision_record,execution_receipt,outcome_verdict", unfiltered: 0, pool: "login"},
-	"internal/sigfixture/sigfixture.go":                              {tables: "tenant_login", unfiltered: 0, pool: "test-support"},
-	"internal/testpg/packet.go":                                      {tables: "approval_packet,confirmation_request", unfiltered: 0, pool: "test-support"},
-	"internal/testpg/scan.go":                                        {tables: "record_event", unfiltered: 1, pool: "test-support"},
-	"internal/testpg/testpg.go":                                      {tables: "tenant_login", unfiltered: 0, pool: "test-support"},
-	"orchestrator/investigations/bycorrelation.go":                   {tables: "investigation", unfiltered: 0, pool: "login"},
-	"orchestrator/investigations/store.go":                           {tables: "investigation", unfiltered: 0, pool: "login"},
-	"orchestrator/lapse/pgread/pgread.go":                            {tables: "investigation", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/recoverypg/reader.go":                 {tables: "investigation", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/evidence_sealed.go":             {tables: "admitted_intent,context_snapshot,evidence_item", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/freeze_row.go":                  {tables: "context_snapshot,decision_record", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/intakesources/admissions.go":    {tables: "admitted_intent", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/intakesources/facts.go":         {tables: "admitted_intent", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/intakesources/payloads.go":      {tables: "evidence_payload", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/intakesources/snapshotitems.go": {tables: "context_snapshot,evidence_item", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/intents.go":                     {tables: "admitted_intent", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/killswitch.go":                  {tables: "tenant", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/rates.go":                       {tables: "decision_grant", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/reconciler/store.go":            {tables: "context_snapshot,evidence_item", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trust/routescopes.go":                 {tables: "context_snapshot", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trustpg/decisions.go":                 {tables: "admitted_intent,decision_grant,decision_record", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trustpg/dispositions.go":              {tables: "decision_record", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trustpg/records.go":                   {tables: "admitted_intent,decision_grant,decision_record", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trustpg2/clarifications.go":           {tables: "decision_record", unfiltered: 0, pool: "login"},
-	"orchestrator/portadapters/trustpg2/requests.go":                 {tables: "confirmation_answer,confirmation_expiry,confirmation_request", unfiltered: 0, pool: "login"},
-	"outcome/postremedy/close.go":                                    {tables: "effect_slot_finding", unfiltered: 0, pool: "login"},
-	"outcome/store/reader.go":                                        {tables: "admitted_intent,decision_grant,decision_record,execution_receipt", unfiltered: 0, pool: "login"},
-	"outcome/store/store.go":                                         {tables: "decision_grant,execution_receipt,outbox_event,outcome_verdict", unfiltered: 0, pool: "login"},
-	"outcome/store/verdicts.go":                                      {tables: "outcome_verdict", unfiltered: 0, pool: "login"},
-	"platform/outbox/dispatcher.go":                                  {tables: "outbox_event", unfiltered: 0, pool: "login"},
-	"platform/outbox/event.go":                                       {tables: "outbox_event", unfiltered: 0, pool: "login"},
-	"record/bundle/export.go":                                        {tables: "record_chain_head,record_event", unfiltered: 0, pool: "verify"},
-	"record/chain/verify.go":                                         {tables: "record_event", unfiltered: 0, pool: "login"},
-	"record/verify/signatures.go":                                    {tables: "record_event", unfiltered: 0, pool: "verify"},
-	"record/verify/verify.go":                                        {tables: "record_chain_head,record_event,tenant", unfiltered: 0, pool: "verify"},
-	"trust/exposure/expiry.go":                                       {tables: "decision_grant,exposure_entry,exposure_release,grant_spend", unfiltered: 0, pool: "login"},
-	"trust/exposure/meter.go":                                        {tables: "exposure_entry,exposure_release", unfiltered: 1, pool: "login"},
-	"trust/policystore/published.go":                                 {tables: "policy_publication", unfiltered: 0, pool: "login"},
-	"trust/policystore/store.go":                                     {tables: "policy_publication", unfiltered: 0, pool: "login"},
-	"trust/recorder/confirmation.go":                                 {tables: "confirmation_resolution", unfiltered: 0, pool: "login"},
-	"trust/recorder/confirmrequest.go":                               {tables: "confirmation_request", unfiltered: 0, pool: "login"},
-	"trust/recorder/inputkey.go":                                     {tables: "confirmation_request,confirmation_resolution,confirmation_spend,decision_grant,decision_record", unfiltered: 0, pool: "login"},
-	"trust/recorder/packet.go":                                       {tables: "approval_packet", unfiltered: 0, pool: "login"},
-	"trust/recorder/recorder.go":                                     {tables: "confirmation_answer,confirmation_request,confirmation_resolution,confirmation_spend,decision_grant,decision_plan_inputs,decision_record,tenant", unfiltered: 0, pool: "login"},
-	"understanding/intentstore/store.go":                             {tables: "admitted_intent", unfiltered: 0, pool: "login"},
-}
+// reviewedTenantSQL is read from testdata/tenant_sql_inventory.txt: file (relative to services/core) -> the tenant tables its SQL names, its count of statements with no tenant_id
+// predicate (they rely on the login's row security alone) and the class of the pool it runs on.
+var reviewedTenantSQL = readTenantSQLInventory()
 
 // reviewedSessionStatements: file -> the exact literals that alter a session or a database setting and were reviewed.
 var reviewedSessionStatements = map[string][]string{
@@ -188,4 +129,30 @@ var reviewedPoolOpeners = map[string]string{
 	"cmd/record-verify/job.go":  "the all-tenant read-only verification login (record_verify)",
 	"internal/testpg/testpg.go": "test support: the superuser of the throwaway server and the logins it creates",
 	"internal/testpg/scan.go":   "test support: the superuser of the throwaway server",
+}
+
+func readTenantSQLInventory() map[string]sqlInventoryEntry {
+	raw, err := os.ReadFile("testdata/tenant_sql_inventory.txt")
+	if err != nil {
+		panic("tenant_sql_inventory.txt: " + err.Error())
+	}
+	out := map[string]sqlInventoryEntry{}
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "|")
+		if len(f) != 4 {
+			panic("tenant_sql_inventory.txt: want 4 fields: " + line)
+		}
+		n, err := strconv.Atoi(f[2])
+		if err != nil {
+			panic("tenant_sql_inventory.txt: " + line)
+		}
+		if _, dup := out[f[0]]; dup {
+			panic("tenant_sql_inventory.txt: duplicate " + f[0])
+		}
+		out[f[0]] = sqlInventoryEntry{tables: f[1], unfiltered: n, pool: f[3]}
+	}
+	return out
 }
