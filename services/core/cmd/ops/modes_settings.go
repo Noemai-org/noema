@@ -91,6 +91,9 @@ func loadModeSettings(env Env) (*modeSettings, error) {
 		return nil, fmt.Errorf("ops: %s must be a whole positive number of seconds", EnvOperatorMaxLifetimeSeconds)
 	}
 	s.maxLifetime = time.Duration(lifetime) * time.Second
+	if s.maxLifetime > session.CeilingLifetime {
+		return nil, fmt.Errorf("ops: %s is above the ceiling of the session tokens", EnvOperatorMaxLifetimeSeconds)
+	}
 	skew, err := strconv.Atoi(env.Getenv(EnvOperatorSkewSeconds))
 	if !skewRe.MatchString(env.Getenv(EnvOperatorSkewSeconds)) || err != nil {
 		return nil, fmt.Errorf("ops: %s must be a whole number of seconds, zero or more", EnvOperatorSkewSeconds)

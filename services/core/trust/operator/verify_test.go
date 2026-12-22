@@ -429,15 +429,12 @@ func TestAVerifierRefusesToBeBuiltWithoutWhatItNeeds(t *testing.T) { // AGENT-16
 	good := operator.Config{Keys: map[string]*ecdsa.PublicKey{kid: &key.PublicKey}, Issuer: issuer, MaxLifetime: lifetime, Skew: skew, Policy: policy, Clock: clock.NewManual(epoch)}
 	p384, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	for name, f := range map[string]func(*operator.Config){
-		"no keys":                 func(c *operator.Config) { c.Keys = nil },
-		"a nil key":               func(c *operator.Config) { c.Keys = map[string]*ecdsa.PublicKey{kid: nil} },
-		"an empty kid":            func(c *operator.Config) { c.Keys = map[string]*ecdsa.PublicKey{"": &key.PublicKey} },
-		"a key that is not P-256": func(c *operator.Config) { c.Keys = map[string]*ecdsa.PublicKey{kid: &p384.PublicKey} },
-		"no issuer":               func(c *operator.Config) { c.Issuer = "" },
-		"no lifetime":             func(c *operator.Config) { c.MaxLifetime = 0 },
-		"a lifetime above the ceiling": func(c *operator.Config) {
-			c.MaxLifetime = operator.CeilingLifetime + time.Second
-		},
+		"no keys":                        func(c *operator.Config) { c.Keys = nil },
+		"a nil key":                      func(c *operator.Config) { c.Keys = map[string]*ecdsa.PublicKey{kid: nil} },
+		"an empty kid":                   func(c *operator.Config) { c.Keys = map[string]*ecdsa.PublicKey{"": &key.PublicKey} },
+		"a key that is not P-256":        func(c *operator.Config) { c.Keys = map[string]*ecdsa.PublicKey{kid: &p384.PublicKey} },
+		"no issuer":                      func(c *operator.Config) { c.Issuer = "" },
+		"no lifetime":                    func(c *operator.Config) { c.MaxLifetime = 0 },
 		"a negative skew":                func(c *operator.Config) { c.Skew = -time.Second },
 		"a skew as long as the lifetime": func(c *operator.Config) { c.Skew = c.MaxLifetime },
 		"no clock":                       func(c *operator.Config) { c.Clock = nil },

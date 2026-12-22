@@ -9,11 +9,13 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -194,5 +196,17 @@ func TestTheMainBuildsTheListenerWithTheModeRouteAndNoSettingsMeansNoRoute(t *te
 	})
 	if !found {
 		t.Fatal("build does not give the mode route to the listener")
+	}
+}
+
+func TestTheOperatorTokenLifetimeIsHeldToTheSessionCeiling(t *testing.T) { // design note section 8: no revocation, so the lifetime is the window
+	e := modeEnv(t)
+	e[EnvOperatorMaxLifetimeSeconds] = strconv.Itoa(int(session.CeilingLifetime/time.Second) + 1)
+	if _, err := loadModeSettings(Env{Getenv: e.get}); err == nil || !strings.Contains(err.Error(), EnvOperatorMaxLifetimeSeconds) {
+		t.Fatalf("%v", err)
+	}
+	e[EnvOperatorMaxLifetimeSeconds] = strconv.Itoa(int(session.CeilingLifetime / time.Second))
+	if _, err := loadModeSettings(Env{Getenv: e.get}); err != nil {
+		t.Fatalf("the ceiling itself is allowed: %v", err)
 	}
 }

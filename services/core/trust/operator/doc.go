@@ -15,5 +15,5 @@
 // The action hash binds the token to one change: the SHA-256 of the RFC 8785 text of the tenant and every member of the request (ActionHash). The enterprise's identity provider computes the same
 // hash when it issues the token; the claim names are a proposal that the issuer of the synthetic operator token and this package must agree on before either merges (AGENT-15).
 //
-// There is no number in this package: the lifetime, the skew, the issuer and the policy are configuration (AGENT-16). The one constant, CeilingLifetime, is the ceiling edge/session already holds.
+// There is no number in this package: the lifetime, the skew, the issuer and the policy are configuration (AGENT-16). The composition (cmd/ops) holds the lifetime to the 15-minute ceiling of edge/session; Trust imports nothing of the edge.
 package operator

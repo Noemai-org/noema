@@ -19,7 +19,7 @@ REQ-TRU-017, REQ-SEC-001; INV-12, INV-25; SoT v1.18 §39; `docs/design/operator-
 
 ## What it does not do
 
-It does not decide whether a change is allowed (`trust/modes.Decide` does), call the identity provider, or know a revocation: the token's expiry is the window (design note, section 8). No number is in it; the one constant, `CeilingLifetime`, is the ceiling `edge/session` already holds. The claim names are a proposal that the issuer of the operator token must agree to before either side merges (AGENT-15).
+It does not decide whether a change is allowed (`trust/modes.Decide` does), call the identity provider, or know a revocation: the token's expiry is the window (design note, section 8). No number is in it; the lifetime ceiling of `edge/session` is held by the composition (`cmd/ops`), because Trust imports nothing of the edge. The claim names are a proposal that the issuer of the operator token must agree to before either side merges (AGENT-15).
 
 ## How to run its tests
 

@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -23,9 +22,6 @@ import (
 
 // Audience is the audience of an operator token. A token for any other audience is refused.
 const Audience = "operator"
-
-// CeilingLifetime is the longest MaxLifetime a verifier may be configured with: the ceiling of edge/session (ruling A1, item 4; design note section 8). There is no revocation, so the lifetime is the window.
-const CeilingLifetime = session.CeilingLifetime
 
 // Errors. ErrInvalid is returned for every token the core will not accept, whatever the reason. ErrNotForThisRequest is returned only for a token that is authentic and valid but names another tenant or
 // another action than the request in hand.
@@ -68,7 +64,7 @@ func (p Policy) valid() bool {
 type Config struct {
 	Keys        map[string]*ecdsa.PublicKey // by kid
 	Issuer      string
-	MaxLifetime time.Duration // the longest a token may live (exp - iat); positive and at most CeilingLifetime
+	MaxLifetime time.Duration // the longest a token may live (exp - iat); positive. The composition holds it to the session ceiling (Trust imports nothing of the edge)
 	Skew        time.Duration // the leeway on iat and exp; zero or more, below MaxLifetime
 	Policy      Policy
 	Clock       clock.Clock
@@ -88,9 +84,6 @@ type Verifier struct {
 func NewVerifier(c Config) (*Verifier, error) {
 	if len(c.Keys) == 0 || c.Issuer == "" || c.MaxLifetime <= 0 || c.Clock == nil {
 		return nil, errors.New("operator: keys, an issuer, a positive maximum lifetime and a clock are all required")
-	}
-	if c.MaxLifetime > CeilingLifetime {
-		return nil, errors.New("operator: the maximum lifetime is above the ceiling")
 	}
 	if c.Skew < 0 || c.Skew >= c.MaxLifetime {
 		return nil, errors.New("operator: the skew must be zero or more and below the maximum lifetime")
