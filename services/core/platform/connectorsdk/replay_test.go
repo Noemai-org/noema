@@ -5,6 +5,7 @@ package connectorsdk_test
 // server below is a real HTTP server that closes the connection of a POST with no answer, as a reset after the commit does. SYNTHETIC.
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,6 +31,10 @@ func postAfterGet(t *testing.T, noReplay bool) (hits int64, err error) {
 	client := &http.Client{}
 	res, err := client.Get(srv.URL) // the connection that the POST will reuse
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Read the answer to its end before closing: a body closed unread makes the transport drop the connection, so the POST would not reuse it and the hazard would show only by timing (Go 1.24 in CI).
+	if _, err := io.Copy(io.Discard, res.Body); err != nil {
 		t.Fatal(err)
 	}
 	_ = res.Body.Close()
