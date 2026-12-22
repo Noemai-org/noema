@@ -1,11 +1,27 @@
 package modesource
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 )
+
+// LoadPackFacts loads the pack through its manifest (every file pinned by its SHA-256, as the core loads it) and reads the facts the caps need from it. The pack is only read: loading it activates nothing.
+// The errors name no path and no content.
+func LoadPackFacts(dir, manifest string, maxBytes int64) (Pack, error) {
+	verified, err := packload.Load(dir, manifest, maxBytes)
+	if err != nil {
+		return nil, errors.New("modesource: the pack cannot be loaded")
+	}
+	p, err := trustpack.LoadVerifiedWithLimits(verified.Pack, verified.ActionGraphs, verified.Limits)
+	if err != nil {
+		return nil, errors.New("modesource: the pack cannot be built")
+	}
+	return FromTrustPack(p)
+}
 
 // trustPack is a Pack read from the Trust pack: the pack's own registry, the connector and command of each governed write (the descriptor's adapter binding, REQ-EXE-010) and the pack's reference.
 type trustPack struct {

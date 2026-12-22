@@ -6,6 +6,7 @@ package modesource_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -311,5 +312,30 @@ func TestAFounderWaiverStandsForTheCapabilityOnARealTenant(t *testing.T) {
 	other := fstest.MapFS{"tst.cap.plain.json": {Data: []byte(replace(rec, "tst.cap.example_write", "tst.cap.other"))}}
 	if _, err := modesource.LoadEvidence(other); err == nil {
 		t.Error("a record for another capability was loaded under this one's name")
+	}
+}
+
+func TestThePackIsLoadedThroughItsManifestAndNothingIsActivatedByLoadingIt(t *testing.T) { // SoT §39 "loading a pack never activates execution"
+	w := newWorld(t)
+	dir := filepath.Join("..", "..", "..", "..", "..", "packs")
+	pack, err := modesource.LoadPackFacts(dir, "fintech/manifest.v3.json", 1<<22)
+	if err != nil || pack.Ref() == "" {
+		t.Fatalf("%v", err)
+	}
+	if w.versions(t, tenantA)+w.versions(t, tenantB) != 0 {
+		t.Fatal("loading the pack wrote a setting")
+	}
+	for name, f := range map[string]func() error{
+		"no directory":       func() error { _, err := modesource.LoadPackFacts("", "fintech/manifest.v3.json", 1<<22); return err },
+		"no bound":           func() error { _, err := modesource.LoadPackFacts(dir, "fintech/manifest.v3.json", 0); return err },
+		"a missing file":     func() error { _, err := modesource.LoadPackFacts(dir, "fintech/missing.json", 1<<22); return err },
+		"a tiny bound":       func() error { _, err := modesource.LoadPackFacts(dir, "fintech/manifest.v3.json", 8); return err },
+		"a path that leaves": func() error { _, err := modesource.LoadPackFacts(dir, "../README.md", 1<<22); return err },
+	} {
+		if err := f(); err == nil {
+			t.Errorf("%s: loaded", name)
+		} else if strings.Contains(err.Error(), dir) {
+			t.Errorf("%s: the error names the path: %v", name, err)
+		}
 	}
 }

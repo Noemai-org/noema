@@ -11,8 +11,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
-	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
-	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
@@ -170,19 +168,11 @@ func loadOperatorKeys(env Env, dir string) (map[string]*ecdsa.PublicKey, error) 
 	return keys, nil
 }
 
-// loadPackFacts loads the pack through its manifest (every file pinned by its SHA-256, as the core loads it) and reads the facts the caps need from it. The pack is only read: loading it activates nothing.
+// loadPackFacts reads the facts the caps need from the pack the settings name.
 func loadPackFacts(s *modeSettings) (modesource.Pack, error) {
-	verified, err := packload.Load(s.packDir, s.packManifest, s.packMaxBytes)
+	facts, err := modesource.LoadPackFacts(s.packDir, s.packManifest, s.packMaxBytes)
 	if err != nil {
-		return nil, fmt.Errorf("ops: %s: the pack cannot be loaded", EnvPackDir)
-	}
-	p, err := trustpack.LoadVerifiedWithLimits(verified.Pack, verified.ActionGraphs, verified.Limits)
-	if err != nil {
-		return nil, fmt.Errorf("ops: %s: the pack cannot be built", EnvPackDir)
-	}
-	facts, err := modesource.FromTrustPack(p)
-	if err != nil {
-		return nil, fmt.Errorf("ops: %s: the pack's facts cannot be read", EnvPackDir)
+		return nil, fmt.Errorf("ops: %s: the pack cannot be used", EnvPackDir)
 	}
 	return facts, nil
 }
