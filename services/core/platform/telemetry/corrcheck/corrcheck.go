@@ -229,7 +229,7 @@ var (
 	digitRun  = regexp.MustCompile(`[0-9]{5}`)
 	longRun   = regexp.MustCompile(`[0-9A-Za-z]{10,}`)
 	idPrefix  = []string{"corr_", "ten_", "usr_", "ses_", "req_", "int_", "dec_", "grt_", "rcp_", "ver_", "cas_", "case_", "recev_", "evr_", "obx_", "inv_"}
-	idLabel   = map[string]bool{"tenant": true, "principal": true, "session": true, "user": true, "account": true, "customer": true, "case": true, "request": true, "intent": true, "decision": true, "grant": true, "receipt": true, "verdict": true}
+	idLabel   = map[string]bool{"tenant": true, "principal": true, "session": true, "user": true, "account": true, "case": true, "request": true, "intent": true, "decision": true, "grant": true, "receipt": true, "verdict": true}
 	spanLabel = map[string]bool{"trace_id": true, "span_id": true}
 )
 

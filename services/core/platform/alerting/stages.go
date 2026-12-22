@@ -14,7 +14,7 @@ type Stage struct {
 // Stages are the six timed stages. The metric names of SoT 49 are used where SoT 49 has one; the other two are proposed (status/OBS-04.md, open question 2).
 var Stages = []Stage{
 	{Power: "Understanding", Metric: "noema_intent_compile_ms", Budget: "SoT 48: intent compilation (text)"},
-	{Power: "Understanding hop", Metric: "noema_model_service_hop_ms", Budget: "SoT 48: model-service call (network round trip, excluding model time)"},
+	{Power: "Understanding hop", Metric: "noema_understanding_hop_ms", Budget: "SoT 48: model-service call (network round trip, excluding model time)"},
 	{Power: "Trust", Metric: "noema_trust_decision_ms", Budget: "SoT 48: trust decision (excluding reads)"},
 	{Power: "Execution", Metric: "noema_execution_ms", Budget: "SoT 48: safe write and receipt"},
 	{Power: "Outcome", Metric: "noema_outcome_verify_ms", Budget: "SoT 48: outcome verification (settle window plus the budget)"},

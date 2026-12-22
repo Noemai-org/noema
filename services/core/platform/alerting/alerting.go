@@ -43,6 +43,9 @@ type Standard struct {
 
 // NewStandard registers every gate and every stage in a new registry. A gate whose metric cannot be registered is an error: there is no partial registry.
 func NewStandard() (*Standard, error) {
+	if loadErr != nil {
+		return nil, loadErr
+	}
 	s := &Standard{Reg: metrics.NewRegistry(), counters: map[string]*metrics.Counter{}, vecs: map[string]*metrics.CounterVec{}, hists: map[string]*metrics.Histogram{}, cursor: map[string]int64{}}
 	for _, g := range All() {
 		if len(g.Labels) == 0 {
@@ -140,7 +143,3 @@ func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error)
 	}
 	return counted, nil
 }
-
-// ParseGates reads a gates document.
-func ParseGates(data []byte) (mustBeZero, alertOnly []Gate, err error) { return nil, nil, errStub }
-var errStub = errors.New("alerting: not built")

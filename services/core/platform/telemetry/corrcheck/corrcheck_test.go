@@ -248,7 +248,7 @@ func TestNoSeriesCarriesACorrelationOrIdentity(t *testing.T) {
 		"a correlation id as a value": {"outcome": "corr_case01"},
 		"a correlation id as a name":  {"correlation_id": "ALLOW"},
 		"a tenant id as a value":      {"outcome": "ten_01M6GA60M3KHGRA6DTXGWKNK0H"},
-		"free text":                   {"outcome": "a customer wrote this"},
+		"free text":                   {"outcome": "a person wrote this"},
 		"an account number":           {"outcome": "0123456789"},
 	} {
 		if fs := corrcheck.CheckSamples([]metrics.Sample{{Name: "noema_x_total", Labels: ls, Value: 1}}); !has(fs, corrcheck.SeriesCarriesIdentity) {
