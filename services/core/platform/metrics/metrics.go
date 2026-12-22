@@ -423,4 +423,9 @@ func (r *Registry) Handler() http.Handler {
 }
 
 // Has reports whether a family of that name is registered.
-func (r *Registry) Has(name string) bool { return false }
+func (r *Registry) Has(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.families[name]
+	return ok
+}
