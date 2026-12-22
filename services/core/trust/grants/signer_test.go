@@ -145,6 +145,7 @@ func TestIsHMACKeyID(t *testing.T) {
 	for id, want := range map[string]bool{
 		"grant.hmac.1": true, "grant.hmac.999999": true, "grant.hmac.0": false, "grant.hmac.01": false, "grant.hmac.": false, "grant.hmac.1.2": false,
 		"trust.ed25519.1": false, "grant.k1": false, "": false, "Grant.hmac.1": false,
+		"xgrant.hmac.1": false, " grant.hmac.1": false, "grant.hmac.1x": false, "grant.hmac.1\n": false,
 	} {
 		if got := grants.IsHMACKeyID(id); got != want {
 			t.Errorf("%q: got %v, want %v", id, got, want)

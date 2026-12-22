@@ -72,6 +72,9 @@ func NewKeys(keys []Key) (*Keys, error) {
 	}
 	m := make(map[string][]byte, len(keys))
 	for _, k := range keys {
+		if strings.Contains(k.ID, ".ed25519.") {
+			return nil, fmt.Errorf("%w: key %s names another algorithm; an HMAC key ID is grant.hmac.N (SoT §47.4)", ErrKeys, k.ID)
+		}
 		if k.ID == "" || len(k.Secret) < minSecret {
 			return nil, fmt.Errorf("%w: an empty ID or a short secret", ErrKeys)
 		}
@@ -137,7 +140,7 @@ type IDs interface {
 
 // Issuer builds and signs grants. The only place a DecisionGrant is built (the construct-decision-grant lint).
 type Issuer struct {
-	keys     *Keys
+	signer   Signer
 	ids      IDs
 	entropy  io.Reader
 	validity time.Duration
@@ -146,11 +149,10 @@ type Issuer struct {
 // NewIssuer refuses to start without keys, an ID source, an entropy source and a validity of at least one second. The validity (REQ-TRU-008 default
 // 10 minutes, ADOPTED) comes from configuration, not from here.
 func NewIssuer(signer Signer, ids IDs, entropy io.Reader, validity time.Duration) (*Issuer, error) {
-	keys, _ := signer.(*Keys) // STUB (red commit): the interface is accepted, but only a ring is used
-	if keys == nil || ids == nil || entropy == nil || validity < time.Second {
-		return nil, errors.New("grants: an issuer needs keys, an ID source, an entropy source and a validity of at least one second (timestamps have whole seconds)")
+	if signer == nil || signer.KeyID() == "" || signer.Algorithm() != AlgorithmHMACSHA256 || ids == nil || entropy == nil || validity < time.Second {
+		return nil, errors.New("grants: an issuer needs an HMAC signer with a key ID, an ID source, an entropy source and a validity of at least one second (timestamps have whole seconds)")
 	}
-	return &Issuer{keys: keys, ids: ids, entropy: entropy, validity: validity}, nil
+	return &Issuer{signer: signer, ids: ids, entropy: entropy, validity: validity}, nil
 }
 
 // Step is the plan step a grant is for, with the values it binds. Everything but the validity window, the nonce, the grant ID, the pack
@@ -252,11 +254,11 @@ func (i *Issuer) Issue(d decide.Decision, s Step) (contracts.DecisionGrantV1, er
 		return contracts.DecisionGrantV1{}, fmt.Errorf("%w: %v", ErrStep, err)
 	}
 	// the signature covers the domain label, a 0x00 byte and the JCS bytes (ruling of 8 Nov 2026 on noema#292)
-	sig, err := i.keys.ring.SignWith(i.keys.signing, crypto.GrantSigningMessage(canon))
+	sig, err := i.signer.Sign(crypto.GrantSigningMessage(canon))
 	if err != nil {
 		return contracts.DecisionGrantV1{}, fmt.Errorf("grants: sign: %w", err)
 	}
-	g.Sig = contracts.CommonV1Sig{KeyId: i.keys.signing, Value: sig}
+	g.Sig = contracts.CommonV1Sig{KeyId: i.signer.KeyID(), Value: sig}
 	raw, err := json.Marshal(g)
 	if err != nil {
 		return contracts.DecisionGrantV1{}, fmt.Errorf("grants: %w", err)

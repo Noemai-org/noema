@@ -79,11 +79,11 @@ func (i *Issuer) issueV2(d decide.Decision, s Step, slot *GovernedSlot) (contrac
 	if err != nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("%w: %v", ErrStep, err)
 	}
-	sig, err := i.keys.ring.SignWith(i.keys.signing, crypto.GrantV2SigningMessage(canon))
+	sig, err := i.signer.Sign(crypto.GrantV2SigningMessage(canon))
 	if err != nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("grants: sign: %w", err)
 	}
-	g.Sig = contracts.CommonV1Sig{KeyId: i.keys.signing, Value: sig}
+	g.Sig = contracts.CommonV1Sig{KeyId: i.signer.KeyID(), Value: sig}
 	raw, err := json.Marshal(g)
 	if err != nil {
 		return contracts.DecisionGrantV2{}, fmt.Errorf("grants: %w", err)
