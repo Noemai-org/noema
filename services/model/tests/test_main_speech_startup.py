@@ -78,3 +78,24 @@ def test_create_app_calls_assemble_speech_before_assemble_harness() -> None:
     create_app = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "create_app")
     order = [n.func.id for n in ast.walk(create_app) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"assemble_speech", "assemble_harness", "build_compile_service"}]
     assert order[0] == "assemble_speech" and "assemble_harness" in order
+
+
+def test_importing_the_service_and_starting_without_voice_reads_no_deployment_configuration() -> None:
+    """The container image holds only the package (services/model/Dockerfile): `deploy/speech` is not there, and the speech modules locate it at import time. A service with no speech
+    configuration must never import them, or it cannot start (the compose job at 0064f331). Voice configured is the only case that needs them, and then a missing root refuses the start."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; from noema_model import main; main.create_app(environ={}); "
+        "bad = [m for m in ('noema_model.voice.startup', 'noema_model.providers.speech.matrix', 'noema_model.providers.speech.locales') if m in sys.modules]; "
+        "sys.exit(1 if bad else 0)"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(main.__file__).resolve().parents[1])
+    assert done.returncode == 0, done.stderr[-300:]
+
+
+def test_the_environment_name_main_checks_is_the_one_the_speech_configuration_reads() -> None:
+    from noema_model.providers.speech.startup import ENV_SPEECH_CONFIG
+
+    assert main.SPEECH_ENV == ENV_SPEECH_CONFIG
