@@ -5,6 +5,7 @@ package finality
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -18,6 +19,9 @@ var (
 	ErrUnit = errors.New("finality: the remedy is not in the unit of the limits")
 	// ErrMagnitude is returned when the remedy is not positive or a usage figure is negative.
 	ErrMagnitude = errors.New("finality: the remedy or the usage is not a valid magnitude")
+	// ErrNoWatchWindow is returned when the pack declares no late-arrival watch window (A1187: no limits file, no remedy). It is an ErrLimits: a set without the window is not a whole set, so Admit
+	// refuses the remedy before dispatch. No remedy runs without a watch, and the window has no default (AGENT-16).
+	ErrNoWatchWindow = fmt.Errorf("%w: the pack declares no late-arrival watch window, so no remedy runs", ErrLimits)
 )
 
 // Limits are read by the caller from the verified pack. A magnitude is a bounded integer in one unit the pack declares (A1069, D3; M1, M3; a currency's minor unit is one kind); durations are
@@ -30,6 +34,8 @@ type Limits struct {
 	PrincipalRemediesPerDay  int64
 	PrincipalMagnitudePerDay int64
 	TenantMagnitudePerDay    int64
+	// WatchWindowSeconds is how long the post-remedy watch of a remedy stays open: the pack's `late_arrival_watch_ms` (A1187), whole seconds. Zero is not a window.
+	WatchWindowSeconds int64
 }
 
 // Usage is what a principal and a tenant have already used today, as read in the spend transaction and never cached. Every figure is zero or more.
@@ -52,7 +58,18 @@ func (l Limits) Validate() error {
 		l.PrincipalRemediesPerDay <= 0 || l.PrincipalMagnitudePerDay <= 0 || l.TenantMagnitudePerDay <= 0 {
 		return ErrLimits
 	}
+	if l.WatchWindowSeconds <= 0 {
+		return ErrNoWatchWindow
+	}
 	return nil
+}
+
+// WatchWindow is the window of a remedy's post-remedy watch, from the pack and from nothing else. Limits with no window return ErrNoWatchWindow: there is no default.
+func (l Limits) WatchWindow() (time.Duration, error) {
+	if l.WatchWindowSeconds <= 0 {
+		return 0, ErrNoWatchWindow
+	}
+	return time.Duration(l.WatchWindowSeconds) * time.Second, nil
 }
 
 // Admit applies the limits to one remedy. It fails closed: invalid limits, a remedy in another unit, a remedy that is not positive and a negative usage return a typed error and admit

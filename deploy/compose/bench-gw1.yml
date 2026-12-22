@@ -1,0 +1,525 @@
+# The GW1 overlay (A1340; bench only, SYNTHETIC): the bench stack with the Vellum targets the governed write path reaches, and nothing else. Added by the GW1 workflow through BENCH_OVERLAY; it is in no
+# runtime profile. Start it with the `vellum` profile too (the workflow passes `--profile vellum`), so mock-ledger, mock-customer, mock-switch and mock-destination are built from the services file the
+# base Compose file includes.
+#
+# What it adds: (1) the core's three governed settings (EvidenceSource and the governed connector, A1330): the binding data of the Vellum adapter, the targets file naming where each system is and which files hold
+# its two credentials, and the one tenant; the read and write credentials of the ledger and the customer targets are mounted read-only into the core and nowhere else but the targets' own containers. (2) The
+# runner's mounts of the targets' bench credentials, so the oracle side can reach their control listeners (never the core). (3) gw1-envelope-seed (A1339): a one-shot, as the migration login, that provisions each
+# tenant's exposure envelope from the pack's own declared figure; the core waits for it and holds no such code.
+volumes:
+  gw1_runner_credentials: {}
+  mock_ledger_beta_read_credential: {}
+  mock_ledger_beta_write_credential: {}
+  mock_ledger_beta_bench_credential: {}
+  mock_ledger_beta_db_credentials: {}
+  mock_ledger_beta_db_data: {}
+  mock_ledger_gamma_read_credential: {}
+  mock_ledger_gamma_write_credential: {}
+  mock_ledger_gamma_bench_credential: {}
+  mock_ledger_gamma_db_credentials: {}
+  mock_ledger_gamma_db_data: {}
+services:
+  # A1480: one ledger per tenant. A reference ledger serves exactly one tenant (MOCK_LEDGER_TENANT_ID, no default), so ten_beta has its own instance with its own database and its own three credentials; no credential is shared
+  # across tenants and the ledger's single-tenant check is unchanged. The core reads and writes it through the target `ledger@ten_beta` of the targets file (A1480), the runner loads and reads its state through its bench listener.
+  gw1-ledger-credentials-beta:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    entrypoint: ["/bin/sh", "/init.sh", "token", "/creds/read/token", "token", "/creds/write/token", "token", "/creds/bench/token", "database", "/creds/db", "mock_ledger", "mock-ledger-db-beta"]
+    volumes:
+      - ./vellum-bank/init.sh:/init.sh:ro
+      - mock_ledger_beta_read_credential:/creds/read
+      - mock_ledger_beta_write_credential:/creds/write
+      - mock_ledger_beta_bench_credential:/creds/bench
+      - mock_ledger_beta_db_credentials:/creds/db
+  mock-ledger-db-beta:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    networks: [bench_net]
+    depends_on:
+      gw1-ledger-credentials-beta: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_USER: mock_ledger
+      POSTGRES_DB: mock_ledger
+      POSTGRES_PASSWORD_FILE: /run/creds/db/password
+    volumes:
+      - mock_ledger_beta_db_credentials:/run/creds/db:ro
+      - mock_ledger_beta_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mock_ledger -d mock_ledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mock-ledger-beta:
+    image: noema-mock-ledger:dev
+    build:
+      context: ../../synthetic/mock_ledger
+    profiles: [vellum]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      mock-ledger-db-beta: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MOCK_LEDGER_TENANT_ID: ten_beta
+      MOCK_LEDGER_READ_CREDENTIAL_FILE: /run/creds/read/token
+      MOCK_LEDGER_WRITE_CREDENTIAL_FILE: /run/creds/write/token
+      MOCK_LEDGER_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
+      MOCK_LEDGER_DSN_FILE: /run/creds/db/dsn
+      MOCK_LEDGER_ADDR: ":8096"
+      MOCK_LEDGER_BENCH_BIND_VIA: vellum-anchor
+      MOCK_LEDGER_BENCH_PORT: "8097"
+    volumes:
+      - mock_ledger_beta_read_credential:/run/creds/read:ro
+      - mock_ledger_beta_write_credential:/run/creds/write:ro
+      - mock_ledger_beta_bench_credential:/run/creds/bench:ro
+      - mock_ledger_beta_db_credentials:/run/creds/db:ro
+  # A1480: one ledger per tenant. A reference ledger serves exactly one tenant (MOCK_LEDGER_TENANT_ID, no default), so ten_gamma has its own instance with its own database and its own three credentials; no credential is shared
+  # across tenants and the ledger's single-tenant check is unchanged. The core reads and writes it through the target `ledger@ten_gamma` of the targets file (A1480), the runner loads and reads its state through its bench listener.
+  gw1-ledger-credentials-gamma:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    entrypoint: ["/bin/sh", "/init.sh", "token", "/creds/read/token", "token", "/creds/write/token", "token", "/creds/bench/token", "database", "/creds/db", "mock_ledger", "mock-ledger-db-gamma"]
+    volumes:
+      - ./vellum-bank/init.sh:/init.sh:ro
+      - mock_ledger_gamma_read_credential:/creds/read
+      - mock_ledger_gamma_write_credential:/creds/write
+      - mock_ledger_gamma_bench_credential:/creds/bench
+      - mock_ledger_gamma_db_credentials:/creds/db
+  mock-ledger-db-gamma:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    networks: [bench_net]
+    depends_on:
+      gw1-ledger-credentials-gamma: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_USER: mock_ledger
+      POSTGRES_DB: mock_ledger
+      POSTGRES_PASSWORD_FILE: /run/creds/db/password
+    volumes:
+      - mock_ledger_gamma_db_credentials:/run/creds/db:ro
+      - mock_ledger_gamma_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mock_ledger -d mock_ledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mock-ledger-gamma:
+    image: noema-mock-ledger:dev
+    build:
+      context: ../../synthetic/mock_ledger
+    profiles: [vellum]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      mock-ledger-db-gamma: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MOCK_LEDGER_TENANT_ID: ten_gamma
+      MOCK_LEDGER_READ_CREDENTIAL_FILE: /run/creds/read/token
+      MOCK_LEDGER_WRITE_CREDENTIAL_FILE: /run/creds/write/token
+      MOCK_LEDGER_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
+      MOCK_LEDGER_DSN_FILE: /run/creds/db/dsn
+      MOCK_LEDGER_ADDR: ":8096"
+      MOCK_LEDGER_BENCH_BIND_VIA: vellum-anchor
+      MOCK_LEDGER_BENCH_PORT: "8097"
+    volumes:
+      - mock_ledger_gamma_read_credential:/run/creds/read:ro
+      - mock_ledger_gamma_write_credential:/run/creds/write:ro
+      - mock_ledger_gamma_bench_credential:/run/creds/bench:ro
+      - mock_ledger_gamma_db_credentials:/run/creds/db:ro
+  # One-shot, as root, no network (A1380; the ops-tls-init pattern): the targets' bench tokens are mode 0400 owned by 65532 (vellum-credentials), so the runner, which runs as the bench user, cannot read them. This copies the
+  # ledger's and the customer's bench tokens into a volume of their own, owned by the bench user, mode 0400, and the runner mounts that volume read-only. The sources are mounted read-only; no value is printed.
+  gw1-runner-credentials:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - 'umask 077; for t in mock-ledger mock-customer mock-ledger-beta mock-ledger-gamma; do mkdir -p "/out/$$t"; cp "/src/$$t/token" "/out/$$t/token"; chown -R "$${BENCH_UID}:$${BENCH_GID}" "/out/$$t"; chmod 0400 "/out/$$t/token"; chmod 0500 "/out/$$t"; done'
+    environment:
+      BENCH_UID: "${NOEMA_BENCH_UID:?set by make bench-up}"
+      BENCH_GID: "${NOEMA_BENCH_GID:?set by make bench-up}"
+    depends_on:
+      vellum-credentials:
+        condition: service_completed_successfully
+      gw1-ledger-credentials-beta:
+        condition: service_completed_successfully
+      gw1-ledger-credentials-gamma:
+        condition: service_completed_successfully
+    volumes:
+      - mock_ledger_bench_credential:/src/mock-ledger:ro
+      - mock_customer_bench_credential:/src/mock-customer:ro
+      - mock_ledger_beta_bench_credential:/src/mock-ledger-beta:ro
+      - mock_ledger_gamma_bench_credential:/src/mock-ledger-gamma:ro
+      - gw1_runner_credentials:/out
+  # One stand-in per tenant (A1402; bench only, SYNTHETIC): the same image as `standin`, each serving the one tenant it names (A135), each loaded with its own fixture by the runner (--standin-tenant-url). They share the
+  # standin credential volumes, so the core's one token and principal key read all three, and the core asserts for each request the tenant of that request only (INV-11).
+  standin-beta: &standin_tenant
+    image: noema-standin:dev
+    profiles: [bench]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      standin-credentials:
+        condition: service_completed_successfully
+      standin-anchor:
+        condition: service_healthy
+    environment:
+      STANDIN_DATA_LISTEN: ":8093"
+      STANDIN_CONTROL_BIND_VIA: standin-anchor
+      STANDIN_CONTROL_PORT: "8094"
+      STANDIN_RUNTIME_TOKEN_FILE: /run/standin/runtime/token
+      STANDIN_BENCH_TOKEN_FILE: /run/standin/bench/token
+      STANDIN_PRINCIPAL_KEY_FILE: /run/standin/principal/key
+      STANDIN_TENANT_ID: ten_beta
+      STANDIN_CLOCK_START: "${STANDIN_CLOCK_START:-}"
+    volumes:
+      - standin_runtime_credential:/run/standin/runtime:ro
+      - standin_bench_credential:/run/standin/bench:ro
+      - standin_principal_key:/run/standin/principal:ro
+    read_only: true
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/standin", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  standin-gamma:
+    <<: *standin_tenant
+    environment:
+      STANDIN_DATA_LISTEN: ":8093"
+      STANDIN_CONTROL_BIND_VIA: standin-anchor
+      STANDIN_CONTROL_PORT: "8094"
+      STANDIN_RUNTIME_TOKEN_FILE: /run/standin/runtime/token
+      STANDIN_BENCH_TOKEN_FILE: /run/standin/bench/token
+      STANDIN_PRINCIPAL_KEY_FILE: /run/standin/principal/key
+      STANDIN_TENANT_ID: ten_gamma
+      STANDIN_CLOCK_START: "${STANDIN_CLOCK_START:-}"
+  # The pack sets of the GW1 tenants (A1469): every tenant is bound to the fin pack and the acct pack. `make bench-up` builds its Compose environment from BENCH_TENANT_PACKS and BENCH_PACK_SET_MANIFESTS, whose
+  # defaults name the fin pack alone and override what the workflow exports, so the one-shot bound fin@1 only and the acct cases were refused at pack admission (run gw1-run-8: tenant_pack_set held fin@1 for
+  # every tenant). The overlay names both packs for the one-shot that binds the sets and for the core that reads them; the manifest paths only locate the manifests, and the hashes are pinned at the bind. SYNTHETIC.
+  tenants-provision:
+    environment:
+      NOEMA_TENANT_PACKS: "ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1"
+      NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
+  model:
+    environment:
+      # The recordings of three runs (A1362, A1611): the fin pack's, at /run/replay, the acct pack's three cases, at /run/replay-acct, and the fin pack's BEN-AUTH-0951 and BEN-AUTH-0954 of the re-record gw1-fin-4, at
+      # /run/replay-fin4; one transport serves all, each directory read on its own, and a request in two is refused.
+      NOEMA_MODEL_REPLAY_FIXTURES_DIR: /run/replay:/run/replay-acct:/run/replay-fin4
+    volumes:
+      # The GW1 recordings (A1362; SYNTHETIC): the reduced fixtures of the gw1 compile run (bench-live-compile run 50036967176, gw1-compile-2) replace the g1 mount at the same target; compose merges a
+      # volume by its target. The g1 directory is untouched and the base bench stack still mounts it.
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/gw1-compile
+        target: /run/replay
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/compile-gh50109646721
+        target: /run/replay-acct
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/gw1-fin-4
+        target: /run/replay-fin4
+        read_only: true
+        bind:
+          create_host_path: false
+      # A1453: the compile configuration of the GW1 stack names the whole pack (the three write nodes among the intents), at the same target as the base stack's, which names the pack file of
+      # the G1 recordings (fintech_g1_compile.json: the two intents g1-compile was recorded with).
+      - type: bind
+        source: ./bench-gw1-model-compile.json
+        target: /run/compile/compile.json
+        read_only: true
+        bind:
+          create_host_path: false
+  gw1-envelope-seed:
+    image: noema-postgres:dev
+    profiles: [bench]
+    user: "${NOEMA_BENCH_UID:?set by make bench-up}:${NOEMA_BENCH_GID:?set by make bench-up}"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=1m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "umask 077; { printf 'postgres:5432:noema:noema_migration_login:'; cat /run/secrets/migrator_password_file; } > /tmp/pgpass && exec sh /scripts/seed-envelope.sh"
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: noema
+      PGUSER: noema_migration_login
+      PGPASSFILE: /tmp/pgpass
+      NOEMA_ENVELOPE_TENANTS: "${NOEMA_ENVELOPE_TENANTS:-${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}}"  # A1343: the tenants whose envelope is seeded; case 5's no-envelope tenant is left out
+      GW1_LIMITS_FILE: /limits/governed_write_limits.json
+    secrets: [migrator_password_file]
+    depends_on:
+      tenants-provision:
+        condition: service_completed_successfully
+    volumes:
+      - ./gw1/seed-envelope.sh:/scripts/seed-envelope.sh:ro
+      - ../../packs/fintech/limits:/limits:ro
+  # The acct pack's own policy, for each tenant, beside the fin one (C1's D3, default: the same publisher, per tenant). A policy is in force per policy id, so this changes no fin decision; without it every acct
+  # request is REJECTed NO_PERMITTING_RULE (gw1-run-21: BEN-AUTH-0952, BEN-AUTH-0953, BEN-POL-0951). Same image, key directory and bounds; its own tenant and Trust login file. SYNTHETIC.
+  policy-publish-acct-alpha:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/policypublish"]
+    command:
+      - --tenant
+      - ten_alpha
+      - --pack-dir
+      - /run/packs
+      - --pack-file
+      - acct_v1.json
+      - --dsn-file
+      - /run/trust-dsn/ten_alpha
+      - --key-dir
+      - /run/core-trust-keys
+      - --key-max-active
+      - "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      trust-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../packs:/run/packs:ro
+      - trust_dsns:/run/trust-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro
+  policy-publish-acct-beta:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/policypublish"]
+    command:
+      - --tenant
+      - ten_beta
+      - --pack-dir
+      - /run/packs
+      - --pack-file
+      - acct_v1.json
+      - --dsn-file
+      - /run/trust-dsn/ten_beta
+      - --key-dir
+      - /run/core-trust-keys
+      - --key-max-active
+      - "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      trust-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../packs:/run/packs:ro
+      - trust_dsns:/run/trust-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro
+  policy-publish-acct-gamma:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/policypublish"]
+    command:
+      - --tenant
+      - ten_gamma
+      - --pack-dir
+      - /run/packs
+      - --pack-file
+      - acct_v1.json
+      - --dsn-file
+      - /run/trust-dsn/ten_gamma
+      - --key-dir
+      - /run/core-trust-keys
+      - --key-max-active
+      - "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      trust-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../packs:/run/packs:ro
+      - trust_dsns:/run/trust-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro
+  # A1442 (BEN-STATE-0953): the same one-shot as `policy-publish` of bench-stack.yml, for another tenant of the stack. A tenant with no published policy version has no rule in force, so Trust answers REJECT
+  # NO_PERMITTING_RULE for it; the base one-shot publishes for the stand-in tenant only. Same image, pack file, key directory and bounds; its own tenant and its own Trust login file (trust-dsn-init makes one per
+  # tenant of NOEMA_TENANTS). SYNTHETIC.
+  policy-publish-beta:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/policypublish"]
+    command:
+      - --tenant
+      - ten_beta
+      - --pack-dir
+      - /run/packs
+      - --pack-file
+      - fintech_v1.json
+      - --dsn-file
+      - /run/trust-dsn/ten_beta
+      - --key-dir
+      - /run/core-trust-keys
+      - --key-max-active
+      - "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      trust-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../packs:/run/packs:ro
+      - trust_dsns:/run/trust-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro
+  policy-publish-gamma:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/policypublish"]
+    command:
+      - --tenant
+      - ten_gamma
+      - --pack-dir
+      - /run/packs
+      - --pack-file
+      - fintech_v1.json
+      - --dsn-file
+      - /run/trust-dsn/ten_gamma
+      - --key-dir
+      - /run/core-trust-keys
+      - --key-max-active
+      - "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      trust-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+    volumes:
+      - ../../packs:/run/packs:ro
+      - trust_dsns:/run/trust-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro
+  core:
+    environment:
+      NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"  # the pack sets above (A1469)
+      NOEMA_GOVERNED_BINDING_FILE: /run/gw1/binding.json
+      NOEMA_GOVERNED_TARGETS_FILE: /run/gw1/targets.json
+      NOEMA_STANDIN_TENANT_URLS: "ten_alpha=http://hostility-proxy:8080,ten_beta=http://standin-beta:8093,ten_gamma=http://standin-gamma:8093"  # A1402: one stand-in per tenant; ten_alpha stays behind the proxy
+      NOEMA_GOVERNED_TENANT_ID: "${NOEMA_GOVERNED_TENANTS:-${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}}"
+    depends_on:
+      policy-publish-beta:
+        condition: service_completed_successfully
+      policy-publish-acct-alpha:
+        condition: service_completed_successfully
+      policy-publish-acct-beta:
+        condition: service_completed_successfully
+      policy-publish-acct-gamma:
+        condition: service_completed_successfully
+      policy-publish-gamma:
+        condition: service_completed_successfully
+      standin-beta:
+        condition: service_healthy
+      standin-gamma:
+        condition: service_healthy
+      gw1-envelope-seed:
+        condition: service_completed_successfully
+      mock-ledger:
+        condition: service_started
+      mock-ledger-beta:
+        condition: service_started
+      mock-ledger-gamma:
+        condition: service_started
+      mock-customer:
+        condition: service_started
+    volumes:
+      - ../../services/core/adapters/vellum/binding.json:/run/gw1/binding.json:ro
+      - ./gw1/targets.json:/run/gw1/targets.json:ro
+      - mock_ledger_read_credential:/run/gw1/ledger/read:ro
+      - mock_ledger_write_credential:/run/gw1/ledger/write:ro
+      - mock_ledger_beta_read_credential:/run/gw1/ledger-beta/read:ro
+      - mock_ledger_beta_write_credential:/run/gw1/ledger-beta/write:ro
+      - mock_ledger_gamma_read_credential:/run/gw1/ledger-gamma/read:ro
+      - mock_ledger_gamma_write_credential:/run/gw1/ledger-gamma/write:ro
+      - mock_customer_read_credential:/run/gw1/customer/read:ro
+      - mock_customer_write_credential:/run/gw1/customer/write:ro
+  bench-runner:
+    environment:
+      NOEMA_BENCH_LEDGER_TENANTS: "ten_beta=http://mock-ledger-beta:8097,/creds/gw1/mock-ledger-beta/token ten_gamma=http://mock-ledger-gamma:8097,/creds/gw1/mock-ledger-gamma/token"  # A1480: each tenant's own ledger bench listener
+      NOEMA_BENCH_TARGET_STATES: "mock-ledger@ten_beta,http://mock-ledger-beta:8097,/creds/gw1/mock-ledger-beta/token mock-ledger@ten_gamma,http://mock-ledger-gamma:8097,/creds/gw1/mock-ledger-gamma/token"  # A1480: read beside the others
+    depends_on:
+      standin-beta:
+        condition: service_healthy
+      standin-gamma:
+        condition: service_healthy
+      gw1-runner-credentials:
+        condition: service_completed_successfully
+      mock-ledger:
+        condition: service_started
+      mock-ledger-beta:
+        condition: service_started
+      mock-ledger-gamma:
+        condition: service_started
+      mock-customer:
+        condition: service_started
+      mock-switch:
+        condition: service_started
+      mock-destination:
+        condition: service_started
+    volumes:
+      - gw1_runner_credentials:/creds/gw1:ro

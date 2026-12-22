@@ -357,3 +357,14 @@ func TestDecideNamesTheTurnOfTheRunInTheEvaluation(t *testing.T) {
 		t.Fatalf("the evaluation got turn id %q, want the turn's request ID", spy.got[0].TurnID)
 	}
 }
+
+// A1405: the governed gate's mark reaches the orchestrator's Decision, and an ordinary ESCALATE does not carry it. Proves REQ-TRU-010; INV-03.
+func TestDecidePassesTheGovernedMarkOfAnEscalateOn(t *testing.T) {
+	i := &intentsStub{a: intake.AdmittedIntent{CorrelationID: "c"}}
+	for governed, want := range map[bool]bool{true: true, false: false} {
+		d, err := port(&evalSpy{res: intake.Result{Decision: decisionOf(t, decide.Escalate), DecisionID: "dec_7", Governed: governed}}, i, &recordsStub{}).Decide(ctx(t), sess, "int_ab@1", orchestrator.EvidenceRef{})
+		if err != nil || d.Governed != want {
+			t.Fatalf("governed=%v: %+v %v", governed, d, err)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -92,11 +93,25 @@ func checkParamMap(capabilityID string, pm map[string]string) error {
 	return nil
 }
 
+// ValueHashParam is the parameter a descriptor names in its param_map to bind a write to the hash of the value that was approved (A1373 D6). A descriptor that names it makes the write refuse
+// without it: the target compares the hash with the value it is asked to apply.
+const ValueHashParam = "value_hash"
+
+// ErrValueHash is a write whose descriptor binds a value hash and whose parameters carry none that is one (64 lower-case hexadecimal characters).
+var ErrValueHash = errors.New("binding: the write is bound to a value hash and carries none")
+
+var valueHashRe = regexp.MustCompile(`\A[0-9a-f]{64}\z`)
+
 // Resolve maps a capability and its parameters to the operation to call.
 func (t *Table) Resolve(capabilityID string, params map[string]any) (Operation, error) {
 	d, ok := t.byCap[capabilityID]
 	if !ok {
 		return Operation{}, ErrUnmapped
+	}
+	if _, bound := d.ParamMap[ValueHashParam]; bound {
+		if h, isText := params[ValueHashParam].(string); !isText || !valueHashRe.MatchString(h) {
+			return Operation{}, ErrValueHash
+		}
 	}
 	out := make(map[string]any, len(params))
 	for k, v := range params {

@@ -30,7 +30,7 @@ V4_DEFS = SCHEMAS["record-event.v4.json"]["$defs"]
 # The payload definitions of the minors 4.1 to 4.4, by the event they define and the minor that added them (test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py).
 DEFINED = {
     "EFFECT_SLOT_RESERVED": ("4.1", "EffectSlotReservedPayload"),
-    "EFFECT_SLOT_DISPATCHED": ("4.1", "EffectSlotDispatchedPayload"),
+    "EFFECT_SLOT_DISPATCHED": ("4.6", "EffectSlotDispatchedPayload"),  # A1662: the writer writes 4.6
     "VERIFICATION_READ": ("4.5", "EffectFindingPayload"),
     "CONNECTOR_QUALIFIED": ("4.3", "ConnectorQualifiedPayload"),
     "WORK_ORDER_ISSUED": ("4.3", "WorkOrderIssuedPayload"),

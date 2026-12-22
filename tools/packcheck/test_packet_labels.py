@@ -21,7 +21,7 @@ import test_manifest as tm  # noqa: E402
 
 REL = "fintech/labels/packet_labels.json"
 PACKS = tm.PACKS
-SCHEMA = PACKS / "schemas/packet_labels.v1.json"
+SCHEMA = PACKS / "schemas/packet_labels.v2.json"
 ENUMS = tm.ROOT / "contracts/schemas/enums.v2.json" if hasattr(tm, "ROOT") else Path(__file__).resolve().parents[2] / "contracts/schemas/enums.v2.json"
 FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
 
@@ -43,7 +43,7 @@ class EveryCodeIsLabelled(unittest.TestCase):
         self.v = real()
 
     def test_the_header_names_the_pack_the_locale_and_the_synthetic_label(self):
-        self.assertEqual((self.v["schema_version"], self.v["pack_id"], self.v["label"], self.v["locale"]), ("1.0", "fin", "SYNTHETIC", "en-NG"))
+        self.assertEqual((self.v["schema_version"], self.v["pack_id"], self.v["label"], self.v["locale"]), ("2.0", "fin", "SYNTHETIC", "en-NG"))
 
     def test_every_capability_of_the_pack_has_a_label_and_no_other_code_does(self):
         self.assertEqual(sorted(self.v["capability"]), sorted(c["capability_id"] for c in pack()["capabilities"]))
@@ -102,6 +102,15 @@ class AnUnlabelledFieldIsRefused(unittest.TestCase):
 
     def test_the_shipped_file_passes(self):
         self.assertEqual(self.problems(lambda d: None), [])
+
+    def test_each_governed_capability_has_its_three_texts_and_no_other_has_any(self):
+        """A1336 (REQ-TRU-017): a governed-write capability without packet texts fails, texts for a capability that is not governed fail, and a text that reads as a code fails."""
+        caps = [c["capability_id"] for c in json.loads((PACKS / "fintech_v1.json").read_text(encoding="utf-8"))["capabilities"] if "governed_write" in c]
+        self.assertEqual(sorted(real()["governed"]), sorted(caps))
+        self.assertTrue(any("governed: no packet texts" in p[1] for p in self.problems(lambda d: d["governed"].pop(caps[0]))))
+        self.assertTrue(self.problems(lambda d: d["governed"].__setitem__("fin.cap.lookup_account", d["governed"][caps[0]])))
+        self.assertTrue(any("reads as a code" in p[1] for p in self.problems(lambda d: d["governed"][caps[0]].__setitem__("on_approve", "CHECK_RESULT"))))
+        self.assertTrue(any("reason catalogue" in p[1] for p in self.problems(lambda d: d["governed"][caps[0]].__setitem__("reason_code", "fin.reason.made_up"))))
 
     def test_a_next_step_text_that_reads_as_a_code_fails(self):
         """Codex P2 on noema#1293 (A919): the two next-step texts are held to the same plain-language rule as a label."""
