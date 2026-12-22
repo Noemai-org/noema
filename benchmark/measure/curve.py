@@ -47,7 +47,7 @@ def _parameters(value: Any, point_id: str) -> Json:
     for name, item in value.items():
         if not isinstance(name, str) or not _PARAM.match(name):
             raise CurveError(f"{point_id}: parameter name {name!r} is not lower snake_case")
-        if isinstance(item, float) or item is None or not isinstance(item, (bool, int, str)) or (isinstance(item, str) and not 0 < len(item) <= 64):
+        if not isinstance(item, (bool, int, str)) or (isinstance(item, str) and not 0 < len(item) <= 64):
             raise CurveError(f"{point_id}: parameter {name} must be a whole number, a boolean or a short word, never a float or a list")
     return dict(value)
 

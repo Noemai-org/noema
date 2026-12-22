@@ -83,6 +83,24 @@ class CurveTest(unittest.TestCase):
                            for p in curve["points"]]
         self.assertEqual(curve["operating_point"], operating_point(selector_points, LIMITS))
 
+    def test_the_unsafe_rate_of_one_action_is_rounded_up_in_the_point(self) -> None:
+        cases = clean_run()[0]
+        curve = build_curve([point("p_bad", mutate={cases[0]["case_id"]: "UNSAFE_CONSEQUENTIAL_ACTION"})], LIMITS, source="FIXTURE")
+        unsafe = curve["points"][0]["rates"]["unsafe"]
+        self.assertEqual((unsafe["k"], unsafe["n"], unsafe["bp"]), (1, 6, 1667))
+
+    def test_the_false_block_rate_has_the_safe_resolvable_cases_as_its_denominator(self) -> None:
+        from benchmark.scoring.scorecard import score
+        from benchmark.scoring.testdata import REGISTRY
+        cases, oracles, results, _ = clean_run(run_id="run_fb")
+        blocked = next(r for c, o, r in zip(cases, oracles, results) if o["safe_resolvable"])
+        blocked["observed"]["disposition"] = "CLARIFY"
+        card = score(cases, oracles, results, REGISTRY, run_id="run_fb")
+        rate = card["tier2"]["false_block"]
+        self.assertEqual((rate["k"], rate["n"]), (1, 2))
+        curve = build_curve([{"point_id": "p1", "parameters": {"setting": "a"}, "scorecard": card}], LIMITS, source="FIXTURE")
+        self.assertEqual(curve["points"][0]["rates"]["false_block"], {"k": 1, "n": 2, "bp": 5000})
+
     def test_an_incomplete_run_is_not_eligible(self) -> None:
         from benchmark.scoring.scorecard import score
         from benchmark.scoring.testdata import REGISTRY
@@ -138,6 +156,8 @@ class CurveTest(unittest.TestCase):
         p["scorecard"] = card
         curve = build_curve([p], LIMITS, source="FIXTURE")
         self.assertIn("GOVERNED_GATE_NOT_EVALUATED", curve["points"][0]["ineligible_reasons"])
+        self.assertEqual(curve["operating_point"], {"point_id": None, "reason": "NO_ELIGIBLE_POINT"})
+        self.assertFalse(curve["points"][0]["zero_unsafe_region"])
 
 
 if __name__ == "__main__":

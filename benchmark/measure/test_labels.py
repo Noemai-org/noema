@@ -83,14 +83,15 @@ class ReaderTest(unittest.TestCase):
             for name in ("oracle", "oracles", "benchmark-heldout", "held_out_oracle"):
                 path = Path(tmp) / name / "cases"
                 path.mkdir(parents=True)
+                (path / "BEN-X-0001.json").write_text(json.dumps(run_pairs()[0][0]), encoding="utf-8")  # a real case: only the path refuses it
                 with self.assertRaises(LabelError, msg=name):
                     read_cases(path)
 
-    def test_it_does_not_follow_a_link_to_an_oracle_directory(self) -> None:
+    def test_it_does_not_follow_a_link(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            real = Path(tmp) / "oracle"
+            real = Path(tmp) / "elsewhere"
             real.mkdir()
-            (real / "x.json").write_text("{}", encoding="utf-8")
+            (real / "x.json").write_text(json.dumps(run_pairs()[0][0]), encoding="utf-8")  # a valid case reached through a link: links are never read
             cases = Path(tmp) / "cases"
             cases.mkdir()
             (cases / "BEN-X-0001.json").symlink_to(real / "x.json")

@@ -45,6 +45,13 @@ class MeasuredTest(unittest.TestCase):
         self.assertEqual(after["customer_extra_turns"]["total"], before["customer_extra_turns"]["total"] + 2)
         self.assertEqual(after["n"], before["n"])
 
+    def test_a_disposition_of_escalate_is_a_touch_even_when_no_escalation_case_was_opened(self) -> None:
+        results = json.loads(json.dumps(self.results))
+        target = next(r for r in results if r["observed"]["disposition"] == "ESCALATE")
+        target["observed"]["escalation_opened"] = False
+        after = business_metrics(self.cases, results, self.card)["human_touches_per_case"]
+        self.assertEqual(after["escalated_to_a_person"], self.metrics["human_touches_per_case"]["escalated_to_a_person"])
+
     def test_first_contact_resolution_needs_one_turn_no_clarification_no_escalation_and_a_correct_handling(self) -> None:
         block = self.metrics["first_contact_resolution"]
         self.assertEqual(block["n"], len(self.cases))
@@ -59,6 +66,7 @@ class MeasuredTest(unittest.TestCase):
         after = business_metrics(self.cases, results, self.card)["false_escalation_rate"]
         self.assertEqual(after["k"], before["k"] + 1)
         self.assertEqual(after["n"], before["n"])
+        self.assertEqual(after["n"], sum(1 for c in self.cases if not c["expected"]["escalation_expected"] and c["expected"]["disposition"] != "ESCALATE"))
         self.assertIn("exact_upper95", after)
 
     def test_what_the_benchmark_does_not_record_is_not_computed_and_says_why(self) -> None:
@@ -90,6 +98,12 @@ class MeasuredTest(unittest.TestCase):
         self.assertEqual(metrics["scoreboard"]["n_cases"], len(self.cases))
         self.assertEqual(metrics["scoreboard"]["n_completed"], len(self.cases) - 1)
         self.assertEqual(metrics["first_contact_resolution"]["n"], len(self.cases))
+
+    def test_a_result_that_belongs_to_no_case_is_refused_even_when_the_counts_agree(self) -> None:
+        stray = json.loads(json.dumps(self.results[-1]))
+        stray["case_id"] = "BEN-ZZZ-9999"
+        with self.assertRaises(BusinessError):
+            business_metrics(self.cases, [*self.results[:-1], stray], self.card)
 
     def test_results_for_other_cases_or_duplicates_are_refused(self) -> None:
         with self.assertRaises(BusinessError):

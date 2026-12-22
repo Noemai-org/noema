@@ -67,8 +67,9 @@ class CliTest(unittest.TestCase):
 
     def test_a_sweep_that_names_a_path_outside_its_folder_is_refused(self) -> None:
         sweep = {"source": "FIXTURE", "limits": None, "points": [{"point_id": "p1", "parameters": {"setting": "a"}, "scorecard": "../scorecard.json"}]}
-        (self.dir / "sweep.json").write_text(json.dumps(sweep), encoding="utf-8")
-        code, _, err = call("curve", "--sweep", str(self.dir / "sweep.json"), "--out", str(self.dir / "curve.json"))
+        (self.dir / "inner").mkdir()
+        (self.dir / "inner" / "sweep.json").write_text(json.dumps(sweep), encoding="utf-8")  # ../scorecard.json exists: only the folder rule refuses it
+        code, _, err = call("curve", "--sweep", str(self.dir / "inner" / "sweep.json"), "--out", str(self.dir / "curve.json"))
         self.assertEqual(code, 2)
         self.assertFalse((self.dir / "curve.json").exists())
 
