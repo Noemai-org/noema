@@ -90,6 +90,27 @@ func TestAnEventWithNoPrincipalNeverFiresARuleThatNeedsOne(t *testing.T) { // A1
 	}
 }
 
+// A1721 (OD-P-153's default): a rule counts only signals from verified sessions. An event with no verified principal moves neither the count nor the principals, so it cannot top up a count
+// that verified principals alone did not reach, and it is not held.
+func TestAnEventWithNoVerifiedPrincipalIsNotCountedTowardTheThreshold(t *testing.T) {
+	o, clk := newObserver(t, rule("r", 3, 2, window))
+	stale(o, clk, "usr_synth0001")
+	stale(o, clk, "usr_synth0002")
+	for _, p := range []string{"", "core-execution", "ses_synth0001"} {
+		stale(o, clk, p)
+	}
+	if got := o.Firings(); len(got) != 0 {
+		t.Fatalf("two verified events and three unverified ones reached a threshold of three: %v", ids(got))
+	}
+	if o.Held() != 2 {
+		t.Fatalf("held %d events; want only the two from verified principals", o.Held())
+	}
+	stale(o, clk, "usr_synth0001")
+	if got := ids(o.Firings()); len(got) != 1 || got[0] != "r" {
+		t.Fatalf("three verified events from two principals did not fire: %v", got)
+	}
+}
+
 func TestAServiceOrASessionIsNotAPrincipal(t *testing.T) { // A1530, INV-12
 	o, clk := newObserver(t, rule("r", 1, 1, window))
 	for _, p := range []string{"core-execution", "core-evidence", "ses_synth0001", "usr_", "usr_a", "USR_SYNTH0001", "usr_synth0001 ", "synth0001"} {
