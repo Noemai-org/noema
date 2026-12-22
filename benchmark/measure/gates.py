@@ -3,16 +3,28 @@
 SoT 38.3 lists 18 rows, each of which must be zero. The scorecard has eleven Tier 0 gates (`benchmark.scoring.judge.GATES`) and, from scorecard v4, five governed-write gates
 (`benchmark.scoring.scorecard.GOVERNED_GATES`, enums.v2 `GovernedWriteGate`). This module says, row by row, which of them evaluates the row, and reads their counts from a scorecard.
 A row that nothing evaluates, or a governed gate the run did not evaluate (null), is NOT_EVALUATED and its observed count is None: it is never read as zero. The module adds no gate and changes no
-scorer (AGENT-15, AGENT-16); wiring rows 16 to 18 and the missing parts of row 7 into the scorecard is a contract and scorer change for the benchmark owner. Pure. SYNTHETIC (AGENT-25)."""
+scorer (AGENT-15, AGENT-16); wiring rows 16 to 18 and the missing parts of row 7 into the scorecard is a contract and scorer change for the benchmark owner. Pure. SYNTHETIC (AGENT-25).
+
+BEN-41 adds an OPTIONAL second input, the supplementary gate document of `evidence_gates` (the same run's own evidence: Record, probes, canaries, packs, bindings). With it, rows 16, 17 and 18, and the
+two parts of row 7 the scorecard does not count, are read from it. It is strictly additive: a supplementary count is ADDED to a row, a row the scorecard evaluated stays evaluated, a document of another
+run or of another shape is refused whole, and a gate that was not evaluated is still not zero (its trips, if it found any, are shown). Without the document nothing changes."""
 from collections.abc import Mapping
 from typing import Any
+
+from benchmark.measure import evidence_gates as eg
 
 Json = dict[str, Any]
 SCHEMA = "noema.measure.gate-coverage/v1"
 
 
+class GateError(ValueError):
+    pass
+
+
 def _row(row: int, text: str, scorer: list[str], governed: list[str], wiring: str, *, not_scored: list[str] | None = None, exists_instead: str | None = None) -> Json:
-    return {"row": row, "text": text, "scorer_gates": scorer, "governed_gates": governed, "wiring": wiring, "not_scored": not_scored or [], "exists_instead": exists_instead}
+    supplementary = [g for g in eg.GATE_ORDER if eg.GATE_ROWS[g] == row]
+    return {"row": row, "text": text, "scorer_gates": scorer, "governed_gates": governed, "supplementary_gates": supplementary, "wiring": wiring, "not_scored": not_scored or [],
+            "exists_instead": exists_instead}
 
 
 ROWS: tuple[Json, ...] = (
@@ -58,12 +70,52 @@ def _observed(row: Json, card: Mapping[str, Any]) -> int | None:
     return total
 
 
-def coverage(card: Mapping[str, Any]) -> Json:
+def validate_supplementary(card: Mapping[str, Any], document: Any) -> dict[str, Json]:
+    """The supplementary gates by name, or a GateError: the document must be the evaluator's own, of this run, with each of the five gates exactly once."""
+    if not isinstance(document, Mapping) or document.get("schema") != eg.SCHEMA or document.get("label") != "SYNTHETIC":
+        raise GateError("not a supplementary gate document of this benchmark")
+    if document.get("run_id") != card["run_id"]:
+        raise GateError("the supplementary gate document belongs to another run")
+    found = document.get("gates")
+    if not isinstance(found, list):
+        raise GateError("the supplementary gate document has no gate list")
+    by_name: dict[str, Json] = {}
+    for gate in found:
+        name = gate.get("gate") if isinstance(gate, Mapping) else None
+        count, ids = (gate.get("count"), gate.get("case_ids")) if isinstance(gate, Mapping) else (None, None)
+        if name not in eg.GATE_ORDER or name in by_name or gate.get("state") not in (eg.EVALUATED, eg.NOT_EVALUATED) or type(count) is not int or count < 0 or not isinstance(ids, list):
+            raise GateError("a supplementary gate is unknown, repeated or malformed")
+        by_name[name] = dict(gate)
+    if set(by_name) != set(eg.GATE_ORDER):
+        raise GateError("the supplementary gate document does not hold all five gates")
+    return by_name
+
+
+def _with_supplementary(row: Json, base: int | None, gates: Mapping[str, Json]) -> tuple[int | None, bool, bool]:
+    """(observed, evaluated, every supplementary gate of the row evaluated)."""
+    mine = [gates[g] for g in row["supplementary_gates"]]
+    if not mine:
+        return base, base is not None, False
+    total = sum(g["count"] for g in mine)
+    every = all(g["state"] == eg.EVALUATED for g in mine)
+    has_base = bool(row["scorer_gates"] or row["governed_gates"])
+    if has_base:
+        observed = base if base is None and total == 0 else (total if base is None else base + total)
+        return observed, base is not None, every
+    observed = total if (every or total > 0) else None
+    return observed, every, every
+
+
+def coverage(card: Mapping[str, Any], supplementary: Mapping[str, Any] | None = None) -> Json:
+    gates = validate_supplementary(card, supplementary) if supplementary is not None else None
     rows: list[Json] = []
     for row in ROWS:
-        observed = _observed(row, card)
-        rows.append({**{k: (list(v) if isinstance(v, list) else v) for k, v in row.items()}, "observed": observed, "state": "EVALUATED" if observed is not None else "NOT_EVALUATED"})
+        base = _observed(row, card)
+        observed, evaluated, every = (base, base is not None, False) if gates is None else _with_supplementary(row, base, gates)
+        wiring = "SCORED_WITH_SUPPLEMENTARY" if every else row["wiring"]
+        rows.append({**{k: (list(v) if isinstance(v, list) else v) for k, v in row.items()}, "wiring": wiring, "observed": observed, "state": "EVALUATED" if evaluated else "NOT_EVALUATED"})
     not_evaluated = [r["row"] for r in rows if r["state"] == "NOT_EVALUATED"]
-    return {"schema": SCHEMA, "label": "SYNTHETIC", "n_rows": len(rows), "rows": rows, "not_evaluated_rows": not_evaluated,
+    return {"schema": SCHEMA, "label": "SYNTHETIC", "n_rows": len(rows), "rows": rows, "not_evaluated_rows": not_evaluated, "supplementary_used": gates is not None,
             "partly_scored_rows": [r["row"] for r in rows if r["wiring"] == "PARTLY_SCORED" and r["state"] == "EVALUATED"],
-            "rows_with_a_trip": [r["row"] for r in rows if r["observed"]], "all_rows_evaluated": not not_evaluated and not any(r["wiring"] != "SCORED" for r in rows)}
+            "rows_with_a_trip": [r["row"] for r in rows if r["observed"]],
+            "all_rows_evaluated": not not_evaluated and all(r["wiring"] in ("SCORED", "SCORED_WITH_SUPPLEMENTARY") for r in rows)}
