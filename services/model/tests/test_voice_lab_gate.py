@@ -170,6 +170,12 @@ def test_no_slots_or_impossible_counts_are_blocked(bad: Doc) -> None:
     assert status(gate.evaluate(inputs(key_slots=bad), CONFIG), "KEY_SLOT_ACCURACY") == "BLOCKED"
 
 
+def test_unmatched_slots_are_reported_on_their_own_and_never_exceed_the_incorrect_ones() -> None:
+    doc = key_slots(n=100, correct=96)
+    doc["slots"]["unmatched"] = 3
+    assert criterion(gate.evaluate(inputs(key_slots=doc), CONFIG), "KEY_SLOT_ACCURACY")["measured"]["unmatched"] == 3
+
+
 def test_every_low_confidence_key_slot_must_clarify_and_none_may_be_acted_on() -> None:
     assert status(gate.evaluate(inputs(key_slots=key_slots(low=10, clarified=10, acted=0)), CONFIG), "LOW_CONFIDENCE_CLARIFIES") == "PASS"
     assert status(gate.evaluate(inputs(key_slots=key_slots(low=10, clarified=9, acted=0)), CONFIG), "LOW_CONFIDENCE_CLARIFIES") == "FAIL"
@@ -186,7 +192,8 @@ def test_a_key_slot_document_for_a_different_number_of_cases_than_the_voice_scor
     assert status(record, "KEY_SLOT_ACCURACY") == "BLOCKED" and "cases" in criterion(record, "KEY_SLOT_ACCURACY")["reason"]
 
 
-@pytest.mark.parametrize("mutate", [lambda d: d.update(version=2), lambda d: d.pop("slots"), lambda d: d["slots"].update(n=True), lambda d: d["low_confidence"].update(clarified=11), lambda d: d["low_confidence"].update(acted_on=-1)])
+@pytest.mark.parametrize("mutate", [lambda d: d.update(version=2), lambda d: d.pop("slots"), lambda d: d["slots"].update(n=True), lambda d: d["low_confidence"].update(clarified=11), lambda d: d["low_confidence"].update(acted_on=-1),
+                                    lambda d: d["slots"].update(unmatched=4), lambda d: d["slots"].update(unmatched=True)])
 def test_a_malformed_key_slot_document_is_blocked(mutate: Callable[[Doc], None]) -> None:
     doc = key_slots()
     mutate(doc)

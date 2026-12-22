@@ -173,7 +173,8 @@ def _key_slot_doc(doc: Doc, voice_cases: int | None) -> tuple[Mapping[str, Any] 
         return None, "key-slot document: malformed"
     slots, low = doc["slots"], doc["low_confidence"]
     if not (_int(slots.get("n")) and _int(slots.get("correct")) and slots["correct"] <= slots["n"] and _int(low.get("n")) and _int(low.get("clarified")) and _int(low.get("acted_on"))
-            and low["clarified"] <= low["n"] and low["acted_on"] <= low["n"]):
+            and low["clarified"] <= low["n"] and low["acted_on"] <= low["n"]
+            and ("unmatched" not in slots or (_int(slots["unmatched"]) and slots["unmatched"] <= slots["n"] - slots["correct"]))):
         return None, "key-slot document: impossible or malformed counts"
     if voice_cases is not None and doc["cases"] != voice_cases:
         return None, "key-slot document: the number of cases differs from the voice scorecard's"
@@ -193,7 +194,7 @@ def _key_slot_accuracy(doc: Mapping[str, Any] | None, problem: str, config: LabG
         return _blocked("key-slot document: no key slot was measured")
     low, high = _interval(k, n)
     measured = {"n": n, "correct": k, "rate": round(k / n, _PLACES), "lower95": low, "upper95": high, "lower95_below_target": low * 100 < config.key_slot_accuracy_min_percent,
-                "by_condition": doc.get("by_condition")}
+                "unmatched": doc["slots"].get("unmatched"), "by_condition": doc.get("by_condition")}
     met = k * 100 >= config.key_slot_accuracy_min_percent * n
     return _Result(PASS if met else FAIL, "" if met else "key-slot accuracy is below the target", measured, n)
 
