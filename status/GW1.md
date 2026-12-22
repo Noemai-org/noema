@@ -919,3 +919,10 @@ The recording for this one request (rec-0039) is keyed on the old request bytes.
 - Open questions (owner): none from EL.
 - Files to read first: this file's lines (233) to (239); the PR body's state block; tools/ci/gw1_lease_keeper.sh (breathe); benchmark/runner/caseclock.py.
 - Do not touch: the stall limit, the 3-day and 30 s windows, the leak-scan allow file, g1-compile (A1466).
+(240) After noema#1516 merged (65bb12971), SR's follow-up 1 of A1673 was built on its own branch. The keeper now derives each case's instant from the case's ordinal and the span's start: the start plus 330 s plus the ordinal times 180 s, the runner's own formula. The wrapper passes the start (GW1_CASE_CLOCK_START), and `gw1_clock.py case-instant` computes the instant. A request that names any other instant, or arrives when no start was given, is REFUSED (the runner reads CASE_CLOCK_REFUSED); the clock is not moved and the run is flagged. Red 99661b82c, then green.
+
+## QA: the keeper's case instant derived from the ordinal (A1673, SR's follow-up 1)
+- Hand mutants, each caught: the mismatch check removed; the missing-start check removed; the slot constant changed (181 for 180); the wrapper not passing the start (its wiring test was red at 99661b82c).
+- Boundary and fault cases tested: an instant later than the ordinal's; the right instant under another ordinal; no start; a negative, non-numeric, empty or five-digit ordinal; a start with no offset; the ordinal's own instant still MOVED, PASSED when already behind, and NOT_IN_SPAN outside a step.
+- Try-to-break: before this change, a stray or corrupted request could move the synthetic clock to any forward instant. Now only the 17 instants of the suite can be reached, and each only through its own ordinal. The clock still never moves back. The runner and the keeper share one formula, and a test holds `gw1_clock.py`'s constants equal to `benchmark/runner/caseclock.py`'s.
+- No threshold, window, TTL, limit or case expectation changed. tools/ci: 621 passed. `mypy --strict` on gw1_clock.py clean; lint OK; neutrality 0 new; gitleaks clean.
