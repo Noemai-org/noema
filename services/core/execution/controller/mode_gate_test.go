@@ -116,7 +116,7 @@ func TestTheGateIsAskedAfterTheEarlierChecks(t *testing.T) {
 }
 
 // REQ-TRU-017 acceptance 4, SoT §39 "Downgrade in flight": a write that is already dispatched completes its recovery. A crash after the spend leaves a spent attempt with no receipt; the setting then changes;
-// Recover still writes the OUTCOME_UNKNOWN receipt that Outcome verifies against the target, and it never asks the gate. A second presentation of the spent grant is a replay, not a void.
+// Recover still writes the OUTCOME_UNKNOWN receipt that Outcome verifies against the target, and it never asks the gate. A second presentation of the spent grant dispatches nothing.
 func TestADowngradeNeverStrandsADispatchedWrite(t *testing.T) {
 	w, c, g, mg := withGate(t)
 	c.Boundary = func(p controller.Point) error {
@@ -138,15 +138,21 @@ func TestADowngradeNeverStrandsADispatchedWrite(t *testing.T) {
 	if mg.count() != asked {
 		t.Error("recovery asked the mode gate")
 	}
-	rc, ok := w.Snapshot().Receipts[g.Grant.GrantID]
+	rc, ok := w.Snapshot().Receipts[g.Grant.GrantID+"#1"]
 	if !ok || rc.State != controller.StateOutcomeUnknown {
 		t.Fatalf("receipt %+v", rc)
 	}
+	// Presenting the spent grant again dispatches nothing and writes no second receipt. (Like every check before the spend, E6b answers a re-presentation with a void outcome; the ledger leaves a grant that is
+	// no longer ISSUED alone, as Void documents, so the SPENT grant and its receipt are unchanged.)
+	before := len(w.Snapshot().Dispatches)
 	again, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
-	if err != nil || !again.Replayed || again.Void != "" {
+	if err != nil || again.Receipt != nil || len(w.Snapshot().Dispatches) != before {
 		t.Errorf("the spent grant presented again: %+v %v", again, err)
 	}
 	if got := w.Snapshot().Effects; len(got) > 1 {
 		t.Errorf("effects %v", got)
+	}
+	if len(w.Snapshot().Receipts) != 1 {
+		t.Errorf("receipts %v", w.Snapshot().Receipts)
 	}
 }
