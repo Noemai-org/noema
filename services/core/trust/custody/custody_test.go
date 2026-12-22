@@ -144,8 +144,20 @@ func TestTheArchiveStopsAStart(t *testing.T) {
 			t.Errorf("%s: the signing key is in the archive and Trust started", name)
 		}
 	}
-	// The older key of a rotation is revoked while the newer one signs: Trust starts, and the old key authorises nothing.
+	// The newest key signs and the archive revokes it while the older key is still active: the directory loads, but what Trust signs does not verify, so Trust does not start (the probe).
 	signDir, pubDir := mountKeys(t, 1, 2), t.TempDir()
+	opt2 := custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 2}
+	if _, err := custody.Open(opt2); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pubDir, "archive.jsonl"), []byte(archive("trust.ed25519.2", "REVOKED", `,"compromised_since":"2026-12-01T00:00:00Z"`, 2)), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := custody.Open(opt2); err == nil {
+		t.Error("the signing key is revoked in the archive, the older key is still active, and Trust started")
+	}
+	// The older key of a rotation is revoked while the newer one signs: Trust starts, and the old key authorises nothing.
+	signDir, pubDir = mountKeys(t, 1, 2), t.TempDir()
 	opt := custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 2}
 	if _, err := custody.Open(opt); err != nil {
 		t.Fatal(err)
@@ -206,4 +218,52 @@ func pubOf(t *testing.T, v int) string {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(string(raw))
+}
+
+// Two starts at once, each with its own key, over one public directory: exactly one of them wins the name and the other refuses, and the file holds the winner's key (the file is linked into
+// place, never replaced). SoT §47.4: Execution must never verify against a key that Trust does not sign with.
+func TestTwoStartsWithDifferentKeysOverOnePublicDirectoryNeverOverwriteEachOther(t *testing.T) {
+	for round := 0; round < 40; round++ {
+		pubDir := t.TempDir()
+		a, b := mountKeys(t, 1), t.TempDir()
+		if err := os.WriteFile(filepath.Join(b, "trust.ed25519.1.key"), []byte(seedHex(9)+"\n"), 0o400); err != nil {
+			t.Fatal(err)
+		}
+		errs := make(chan error, 2)
+		start := make(chan struct{})
+		for _, dir := range []string{a, b} {
+			go func() {
+				<-start
+				_, err := custody.Open(custody.Options{SigningDir: dir, PublicDir: pubDir, MaxActive: 1})
+				errs <- err
+			}()
+		}
+		close(start)
+		e1, e2 := <-errs, <-errs
+		if wins := b2i(e1 == nil) + b2i(e2 == nil); wins != 1 {
+			t.Fatalf("round %d: %d starts won (%v, %v): exactly one may win the public file", round, wins, e1, e2)
+		}
+	}
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// A public file that is a link (to a file that holds the right key) is refused: a link in the public directory could be repointed after the check.
+func TestALinkedPublicFileStopsAStart(t *testing.T) {
+	signDir, pubDir := mountKeys(t, 1), t.TempDir()
+	good := t.TempDir()
+	if _, err := custody.Open(custody.Options{SigningDir: signDir, PublicDir: good, MaxActive: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(good, "trust.ed25519.1.pub"), filepath.Join(pubDir, "trust.ed25519.1.pub")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := custody.Open(custody.Options{SigningDir: signDir, PublicDir: pubDir, MaxActive: 1}); err == nil {
+		t.Fatal("a linked public file was accepted")
+	}
 }

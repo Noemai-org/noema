@@ -113,7 +113,9 @@ func TestExecutionsVerifierCanOnlyAuthorise(t *testing.T) {
 
 // Mutation guard for the walk itself: a Signer slipped into a part of the wiring is found.
 func TestTheWalkFindsASignerInAnyField(t *testing.T) {
-	type sneaky struct{ Inner struct{ S []map[string]grants.Signer } }
+	type sneaky struct {
+		Inner struct{ S []map[string]grants.Signer }
+	}
 	var found []string
 	walk(reflect.TypeOf(sneaky{}), "sneaky", map[reflect.Type]bool{}, &found)
 	if len(found) == 0 {
