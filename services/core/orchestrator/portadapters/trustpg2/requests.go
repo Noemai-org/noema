@@ -313,13 +313,18 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return "", fmt.Errorf("trustpg2: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var correlation string
-	err = tx.QueryRow(ctx, `SELECT correlation_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation)
+	var correlation, requirement, requester string
+	err = tx.QueryRow(ctx, `SELECT correlation_id, requirement, requester_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, a.TenantID, a.RequestID).Scan(&correlation, &requirement, &requester)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", fmt.Errorf("%w: no such request", ErrRequestConflict)
 	}
 	if err != nil {
 		return "", fmt.Errorf("trustpg2: read the request: %w", err)
+	}
+	// REQ-TRU-017 (a), INV-25: a second line behind the route. Only a SELF request is answered by its requester; for any other requirement the requester, and a request that does not name one,
+	// answer nothing (the same rule as trust/confirm). The refusal is read in the answer's own transaction, so no answer can slip in between.
+	if requirement != "SELF" && (requester == "" || a.ApproverID == requester) {
+		return "", ErrSelfApproval
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles, approval_jti)
 		VALUES ($1, $2, $3, $4, $5, $6, NULLIF($7, '')) ON CONFLICT (tenant_id, confirmation_request_id) DO NOTHING`,
