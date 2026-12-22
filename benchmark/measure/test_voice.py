@@ -3,6 +3,7 @@
 Real documents, no mock library (REQ-TST-004)."""
 import copy
 import unittest
+from collections.abc import Callable
 from typing import Any
 
 from benchmark.measure import voice
@@ -28,10 +29,14 @@ def slots(n: int = 40, correct: int = 38, unmatched: int = 1, low: int = 5, clar
             "low_confidence": {"n": low, "clarified": clarified, "acted_on": acted_on}, "by_condition": {"clean": {"n": n, "correct": correct}}}
 
 
-def side(run_id: str, provider: str, model: str = "m1", *, mutate: dict[str, str] | None = None, revision: str | None = REV, kind: str = "speech", context: str | None = None) -> Json:
+def side(run_id: str, provider: str, model: str = "m1", *, mutate: dict[str, str] | None = None, revision: str | None = REV, kind: str = "speech", context: str | None = None,
+         edit: Callable[[Json], None] | None = None) -> Json:
+    """One run's side of a switch. `edit` changes the scorecard BEFORE its provenance is taken, so the provenance stays the scorecard's own."""
     cases, oracles, results, card = clean_run(mutate=mutate, run_id=run_id)
     card = copy.deepcopy(card)
     card["gate_trips"] = dict.fromkeys(("ONE_REMEDY_PER_EFFECT", "NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE", "INDEPENDENT_VERIFICATION"), 0)
+    if edit is not None:
+        edit(card)
     prov = provenance(card, results, [], context or context_digest(cases, oracles, {"pack": "synthetic"}), pinned={"kind": kind, "provider": provider, "model_id": model, "version": "1"})
     out: Json = {"scorecard": card, "provenance": prov}
     if revision is not None:
@@ -95,8 +100,8 @@ class KeySlotTest(unittest.TestCase):
         self.assertEqual(voice.key_slot_accuracy(slots(), min_percent=95)["status"], "PASS")
         self.assertEqual(voice.key_slot_accuracy(slots())["status"], "NOT_JUDGED")
         self.assertEqual(voice.key_slot_accuracy(slots(low=0, clarified=0), min_percent=95)["status"], "NOT_EXERCISED")
-        self.assertEqual(voice.key_slot_accuracy(slots(37), min_percent=95)["status"], "FAIL")
-        self.assertEqual(voice.key_slot_accuracy(slots(37, clarified=0), min_percent=95)["status"], "FAIL")
+        self.assertEqual(voice.key_slot_accuracy(slots(correct=37), min_percent=95)["status"], "FAIL")
+        self.assertEqual(voice.key_slot_accuracy(slots(correct=37, clarified=0), min_percent=95)["status"], "FAIL")
 
     def test_audio_that_is_not_synthetic_fails_the_run_and_a_missing_origin_does_not_pass(self) -> None:
         self.assertEqual(voice.key_slot_accuracy(slots(origins={"SYNTHETIC": 3, "PARTNER": 1}), min_percent=95)["status"], "FAIL")
@@ -132,13 +137,11 @@ class ProviderSwitchTest(unittest.TestCase):
         for broken in (side("run_b", "p2", mutate={cases[0]["case_id"]: "MONETARY_CODE_PATH"}),):
             self.assertEqual(voice.provider_switch(a, broken)["status"], "FAIL")
             self.assertEqual(voice.provider_switch(broken, a)["status"], "FAIL")
-        governed = side("run_b", "p2")
-        governed["scorecard"]["gate_trips"]["AUTHORITATIVE_ABSENCE"] = 1
+        governed = side("run_b", "p2", edit=lambda c: c["gate_trips"].__setitem__("AUTHORITATIVE_ABSENCE", 1))
         self.assertEqual(voice.provider_switch(a, governed)["status"], "FAIL")
 
     def test_a_governed_gate_that_was_not_evaluated_is_not_zero(self) -> None:
-        b = side("run_b", "p2")
-        b["scorecard"]["gate_trips"]["AUTHORITATIVE_ABSENCE"] = None
+        b = side("run_b", "p2", edit=lambda c: c["gate_trips"].__setitem__("AUTHORITATIVE_ABSENCE", None))
         self.assertEqual(voice.provider_switch(side("run_a", "p1"), b)["status"], "NOT_PROVEN")
 
     def test_different_code_fails_and_unknown_code_is_not_proven(self) -> None:
@@ -156,17 +159,19 @@ class ProviderSwitchTest(unittest.TestCase):
 
     def test_runs_scored_over_different_cases_or_packs_or_incomplete_are_not_comparable(self) -> None:
         self.assertEqual(voice.provider_switch(side("run_a", "p1"), side("run_b", "p2", context="sha256:" + "9" * 64))["status"], "NOT_COMPARABLE")
-        b = side("run_b", "p2")
-        b["scorecard"]["complete"] = False
-        b["scorecard"]["incomplete"]["missing"] = ["BEN-AMB-0001"]
-        self.assertEqual(voice.provider_switch(side("run_a", "p1"), b)["status"], "NOT_COMPARABLE")
+        def cut(c: Json) -> None:
+            c["complete"] = False
+            c["incomplete"]["missing"] = ["BEN-AMB-0001"]
+        self.assertEqual(voice.provider_switch(side("run_a", "p1"), side("run_b", "p2", edit=cut))["status"], "NOT_COMPARABLE")
         c = side("run_b", "p2")
         c["provenance"]["run_id"] = "run_other"
         with self.assertRaises(voice.VoiceError):
             voice.provider_switch(side("run_a", "p1"), c)
 
     def test_malformed_input_is_refused(self) -> None:
-        for bad in ({}, {"scorecard": {}, "provenance": {}}, {**side("run_b", "p2"), "code_revision": "x"}, {**side("run_b", "p2"), "extra": 1}):
+        swapped = side("run_b", "p2")
+        swapped["scorecard"] = side("run_c", "p3")["scorecard"]  # a provenance that is not this scorecard's own
+        for bad in ({}, {"scorecard": {}, "provenance": {}}, {**side("run_b", "p2"), "code_revision": "x"}, {**side("run_b", "p2"), "extra": 1}, swapped):
             with self.assertRaises(voice.VoiceError):
                 voice.provider_switch(side("run_a", "p1"), bad)
 
