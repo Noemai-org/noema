@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 LIVE = HERE.parent / "decisions"
 
 # The provider's own modes less `all` (A791), and the two that make a decision model confidently wrong (A794; BO builds them in the provider).
-EXPECTED_MODES = tuple(m for m in MODES if m != "all") + ("decide_confident_wrong:intent", "decide_confident_wrong:binding")
+EXPECTED_MODES = tuple(m for m in MODES if m != "all")  # the two decide_confident_wrong modes are in MODES since noema#1111
 CREDENTIAL = HERE / "synthetic-credential.txt"
 CREDENTIAL_PATH = "/etc/noema/provider_modes/synthetic-credential.txt"  # where the model service's container mounts it (IL's compose)
 ROUTES = {"slot_values", "decide.intent_node_classification", "decide.enumerated_slot", "decide.ambiguity_flag", "decide.locale_detection", "decide.answer_binding", "decide.instruction_likeness"}

@@ -41,7 +41,7 @@ func apply(t *testing.T, pool *pgxpool.Pool, kind, key string, on bool) (prev bo
 // REQ-EXE-008: the admin login engages and clears a scope of its own tenant and learns the previous state; engaging an engaged scope and clearing a clear one are allowed.
 func TestTheAdminLoginEngagesAndClearsAScopeAndLearnsThePreviousState(t *testing.T) {
 	admin, ctl, _, exec, _ := scopeWorld(t)
-	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "fin.cap.refund_correction"}, {"PRINCIPAL", "prn_1"}} {
+	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "sim.cap.refund_correction"}, {"PRINCIPAL", "prn_1"}} {
 		if prev, err := apply(t, ctl, c.kind, c.key, true); err != nil || prev {
 			t.Fatalf("%s engage: previous %v, %v; want false", c.kind, prev, err)
 		}
@@ -73,17 +73,17 @@ func TestOnlyTheAdminLoginAppliesAScopeAndNobodyWritesTheTableDirectly(t *testin
 	admin, dsn := scopeDB(t)
 	ctl := testpg.EmitterLogin(t, admin, dsn, "ten_a", "admin")
 	exec := testpg.TenantLogin(t, admin, dsn, "execution_rw", "ten_a")
-	if _, err := apply(t, ctl, "CAPABILITY", "fin.cap.x", true); err != nil {
+	if _, err := apply(t, ctl, "CAPABILITY", "sim.cap.x", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := apply(t, exec, "CAPABILITY", "fin.cap.y", true); err == nil {
+	if _, err := apply(t, exec, "CAPABILITY", "sim.cap.y", true); err == nil {
 		t.Fatal("Execution engaged a scope")
 	} else {
 		wantCode(t, err, denied, "execution_rw applying a scope")
 	}
 	// an emitter login that is not the admin login holds the same EXECUTE right and is refused inside the function, not by a missing tenant
 	edge := testpg.EmitterLogin(t, admin, dsn, "ten_a", "core-edge")
-	if _, err := apply(t, edge, "CAPABILITY", "fin.cap.z", true); err == nil {
+	if _, err := apply(t, edge, "CAPABILITY", "sim.cap.z", true); err == nil {
 		t.Fatal("a non-admin emitter login engaged a scope")
 	} else {
 		wantCode(t, err, denied, "a non-admin emitter login applying a scope")
@@ -97,7 +97,7 @@ func TestOnlyTheAdminLoginAppliesAScopeAndNobodyWritesTheTableDirectly(t *testin
 	var n int
 	wantCode(t, ctl.QueryRow(ctx(t), `SELECT count(*) FROM kill_switch_scope`).Scan(&n), denied, "the admin login reading the table directly")
 	var engaged bool
-	if err := admin.QueryRow(ctx(t), `SELECT engaged FROM kill_switch_scope WHERE scope_key = 'fin.cap.x'`).Scan(&engaged); err != nil || !engaged {
+	if err := admin.QueryRow(ctx(t), `SELECT engaged FROM kill_switch_scope WHERE scope_key = 'sim.cap.x'`).Scan(&engaged); err != nil || !engaged {
 		t.Fatalf("engaged %v, %v: a refused statement must change nothing", engaged, err)
 	}
 }
@@ -130,12 +130,12 @@ func TestAScopeClearsAloneAndTheTenantSwitchIsIndependent(t *testing.T) {
 	if _, err := ctl.Exec(ctx(t), `SELECT kill_switch_apply_t(true)`); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "fin.cap.a"}, {"CAPABILITY", "fin.cap.b"}, {"PRINCIPAL", "fin.cap.a"}} {
+	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "sim.cap.a"}, {"CAPABILITY", "sim.cap.b"}, {"PRINCIPAL", "sim.cap.a"}} {
 		if _, err := apply(t, ctl, c.kind, c.key, true); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := apply(t, ctl, "CAPABILITY", "fin.cap.a", false); err != nil {
+	if _, err := apply(t, ctl, "CAPABILITY", "sim.cap.a", false); err != nil {
 		t.Fatal(err)
 	}
 	var on bool
@@ -155,7 +155,7 @@ func TestAScopeClearsAloneAndTheTenantSwitchIsIndependent(t *testing.T) {
 		}
 		got = append(got, s)
 	}
-	if strings.Join(got, ",") != "CAPABILITY:fin.cap.b,PRINCIPAL:fin.cap.a" {
+	if strings.Join(got, ",") != "CAPABILITY:sim.cap.b,PRINCIPAL:sim.cap.a" {
 		t.Fatalf("engaged scopes %v", got)
 	}
 }
@@ -164,7 +164,7 @@ func TestAScopeClearsAloneAndTheTenantSwitchIsIndependent(t *testing.T) {
 func TestTheKindIsClosedAndTheKeyIsAnIdentifier(t *testing.T) {
 	admin, ctl, _, _, _ := scopeWorld(t)
 	for _, c := range []struct{ kind, key string }{
-		{"TENANT", "ten_a"}, {"AGENT", "agt_1"}, {"capability", "fin.cap.a"}, {"", "x"}, {"ROLE", "approver"},
+		{"TENANT", "ten_a"}, {"AGENT", "agt_1"}, {"capability", "sim.cap.a"}, {"", "x"}, {"ROLE", "approver"},
 		{"CAPABILITY", ""}, {"CAPABILITY", "a b"}, {"CAPABILITY", "a/b"}, {"CAPABILITY", "a'b"}, {"PRINCIPAL", strings.Repeat("a", 129)}, {"PRINCIPAL", "prn_1\n"},
 	} {
 		if _, err := apply(t, ctl, c.kind, c.key, true); err == nil {

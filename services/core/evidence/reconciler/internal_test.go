@@ -4,8 +4,10 @@ package reconciler
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -35,7 +37,7 @@ func internal(t *testing.T, p Payloads) *Reconciler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := mapping.Parse(mraw, rs, []string{"fin.src.core_ledger", "fin.src.switch", "fin.src.destination", "fin.src.case_system"}, "fin.map.v1@3", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(dir, "..", "fintech_v1.json")))
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{"fin.src.core_ledger", "fin.src.switch", "fin.src.destination", "fin.src.case_system"}), "fin.map.v1@5", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(dir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,13 +54,24 @@ func item() layer.Item {
 }
 
 func TestATrustedRowThePayloadGaveNoFieldIsUnknownAndOneItDidGiveIsKnown(t *testing.T) {
+	// a source may give more rows than one (GW1, A1320): each row after the first is of an entity the payload does not show, UNKNOWN with no field
 	ev, err := internal(t, fixed{"entries": []any{}}).rows(context.Background(), "ten_demo", item())
-	if err != nil || len(ev) != 1 || ev[0].Status != reconcile.Unknown || len(ev[0].Fields) != 0 {
+	if err != nil || len(ev) < 1 {
 		t.Fatalf("rows %+v, err %v", ev, err)
 	}
+	for _, r := range ev {
+		if r.Status != reconcile.Unknown || len(r.Fields) != 0 {
+			t.Fatalf("rows %+v, err %v", ev, err)
+		}
+	}
 	ev, err = internal(t, fixed{"entries": []any{map[string]any{"entry_type": "DEBIT", "posting_status": "POSTED"}}}).rows(context.Background(), "ten_demo", item())
-	if err != nil || len(ev) != 1 || ev[0].Status != reconcile.Known || len(ev[0].Fields) != 1 || !ev[0].Required {
+	if err != nil || len(ev) < 1 || ev[0].Status != reconcile.Known || len(ev[0].Fields) != 1 || !ev[0].Required {
 		t.Fatalf("rows %+v, err %v", ev, err)
+	}
+	for _, r := range ev[1:] {
+		if r.Status != reconcile.Unknown || len(r.Fields) != 0 {
+			t.Fatalf("rows %+v, err %v", ev, err)
+		}
 	}
 }
 
@@ -71,4 +84,23 @@ func TestAnItemExpiresAtItsReadTimePlusTheLimitThatWasApplied(t *testing.T) {
 	if got, want := expiry(it), time.Date(2026, 11, 17, 9, 0, 1, 0, time.UTC).Unix(); got != want {
 		t.Fatalf("expiry %d, want %d", got, want)
 	}
+}
+
+// withMappedSources is the sources the caller lists plus any other source a row of the mapping names: the mapping's own rows say what it reads from.
+func withMappedSources(raw []byte, base []string) []string {
+	var d struct {
+		Rows []struct {
+			Source string `json:"source"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return base
+	}
+	out := append([]string(nil), base...)
+	for _, r := range d.Rows {
+		if !slices.Contains(out, r.Source) {
+			out = append(out, r.Source)
+		}
+	}
+	return out
 }

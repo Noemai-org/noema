@@ -31,7 +31,7 @@ const Limit = 4
 // Unicode Nd character, so full-width, Arabic-Indic and Devanagari runs, and runs that mix scripts, are masked like ASCII ones (A154); the separators stay where they are. A run is
 // found with digitRun, the same definition the guard refuses by (A194, A231): there is one, with no second mode. Mask has no path, so it has no path-based exemption: a transport class that holds
 // digits shows partly masked in a served fact (the guard accepts it only at its two receipt paths, exempt below). It has no money exemption either (A331, relayed, interim): a stored
-// `NGN 12,345.00` in a structured value, a reference or any field that is not customer-visible text is masked like any other run (`NGN 12,*45.00`); MaskText is the mask of customer-visible
+// `UAA 12,345.00` in a structured value, a reference or any field that is not customer-visible text is masked like any other run (`UAA 12,*45.00`); MaskText is the mask of customer-visible
 // text, which keeps it. Masking is idempotent. record/reconstruct serves its facts through these two functions (A194).
 func Mask(s string) string {
 	return digitRun.ReplaceAllStringFunc(s, func(run string) string {
@@ -58,7 +58,7 @@ func Mask(s string) string {
 	})
 }
 
-// MaskText is Mask for customer-visible text (A331): a string that as a whole is a money string (A279, A270, A308) is shown as it is, `NGN 12,345.00` and not `NGN 12,*45.00`, because the
+// MaskText is Mask for customer-visible text (A331): a string that as a whole is a money string (A279, A270, A308) is shown as it is, `UAA 12,345.00` and not `UAA 12,*45.00`, because the
 // exemption is by the whole string and not by path; the caller says that the string is customer-visible text (a claim's text, an answer member), as Check says it by path.
 func MaskText(s string) string {
 	if isMoney(s) {
@@ -254,6 +254,9 @@ func IsCustomerVisibleTextPath(path string) bool {
 // only; `\z` is the end of the string, not a place before a final newline. The same pattern is in the model service's redactor and in the UI scan; the vector file is what keeps the three together.
 var moneyShape = regexp.MustCompile(`\A[A-Z]{3} [0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{2})?\z`)
 
+// moneyPrefixLen is the length of the part of a money string before the amount: three capital letters and one space, as moneyShape says. It names no currency (N18, INV-14).
+const moneyPrefixLen = 4
+
 // maxMoneyIntegerDigits is the most digits the integer part of a money string may hold (A279, A270). A longer amount is refused, like any other long run.
 const maxMoneyIntegerDigits = 9
 
@@ -263,7 +266,7 @@ func isMoney(s string) bool {
 	if !moneyShape.MatchString(s) {
 		return false
 	}
-	integer, _, _ := strings.Cut(s[len("NGN "):], ".")
+	integer, _, _ := strings.Cut(s[moneyPrefixLen:], ".")
 	return countDigits(integer) <= maxMoneyIntegerDigits
 }
 

@@ -35,8 +35,33 @@ openssl x509 -in "$work/tls/ops.crt" -noout -text | grep -q "DNS:ops" || fail "t
 openssl x509 -in "$work/tls/operator-ca.crt" -noout -text | grep -q "CA:TRUE" || fail "the operator CA certificate is not a CA"
 for f in ca.key operator-ca.key; do [ ! -e "$work/tls/$f" ] || fail "$f was left behind"; done
 ls -A "$work/tls" | grep -q '^\.work' && fail "the work area was left behind"
-# a second run keeps the complete set as it is
-before="$(cksum "$work/tls/operator-ca.crt")"
-sh "$here/tls_local.sh" "$work/tls" >/dev/null
-[ "$before" = "$(cksum "$work/tls/operator-ca.crt")" ] || fail "a second run changed the operator CA"
+# A831 (the Architect, on noema#1063): the operator certificates are valid for at most 24 hours, and the operator side alone is made again when the client certificate is about to expire.
+for c in operator-client ops; do
+  openssl x509 -in "$work/tls/$c.crt" -noout -checkend 86401 >/dev/null 2>&1 && fail "$c is valid for more than 24 hours"
+  openssl x509 -in "$work/tls/$c.crt" -noout -checkend 3600 >/dev/null 2>&1 || fail "$c is already about to expire"
+done
+# The Architect's order of 5 Dec (A831): every run mints a FRESH operator side of at most 24 hours; the service side is kept.
+svc_sum() { cat "$work"/tls/ca.crt "$work"/tls/model.crt "$work"/tls/core-client.crt "$work"/tls/temporal.crt | cksum; }
+svc_before="$(svc_sum)"
+op_before="$(cksum < "$work/tls/operator-client.crt")"
+sh "$here/tls_local.sh" "$work/tls" >/dev/null || fail "a second run failed"
+[ "$op_before" != "$(cksum < "$work/tls/operator-client.crt")" ] || fail "a second run kept the operator certificate"
+[ "$svc_before" = "$(svc_sum)" ] || fail "a second run changed the service side"
+openssl verify -CAfile "$work/tls/operator-ca.crt" "$work/tls/operator-client.crt" "$work/tls/ops.crt" >/dev/null 2>&1 || fail "the fresh operator certificates do not verify against the fresh operator CA"
+# A set from before A831 holds 365-day operator certificates: they are never kept.
+for old in operator-client ops; do
+  ( cd "$work" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" openssl req -x509 -newkey rsa:2048 -nodes -keyout old.key -out old.crt -days 365 -subj "/CN=$old" >/dev/null 2>&1 ) || fail "could not make a long-lived certificate"
+  cp "$work/old.crt" "$work/tls/$old.crt"; cp "$work/old.key" "$work/tls/$old.key"
+  sh "$here/tls_local.sh" "$work/tls" >/dev/null || fail "tls_local.sh failed on an old set"
+  openssl x509 -in "$work/tls/$old.crt" -noout -checkend 86401 >/dev/null 2>&1 && fail "a 365-day $old certificate was kept"
+done
+# A longer lifetime is refused: an issuer that ignores the day count must not leave a long-lived operator certificate behind.
+mkdir -p "$work/bin"
+real="$(command -v openssl)"
+printf '#!/bin/sh\nfor a in "$@"; do shift; [ "$prev" = -days ] && a=30; prev="$a"; set -- "$@" "$a"; done\nexec "%s" "$@"\n' "$real" > "$work/bin/openssl"
+chmod +x "$work/bin/openssl"
+if PATH="$work/bin:$PATH" sh "$here/tls_local.sh" "$work/long" >/dev/null 2>&1; then fail "an operator certificate longer than 24 hours was accepted"; fi
+[ ! -e "$work/long/operator-client.crt" ] || fail "a refused operator certificate was left behind"
+[ ! -e "$work/long/operator-client.key" ] || fail "a refused operator key was left behind"
+for f in operator-ca.key ca.key; do [ ! -e "$work/tls/$f" ] || fail "$f was left behind"; done
 echo "test_tls_local.sh: ok"

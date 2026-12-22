@@ -1,21 +1,58 @@
-# understanding
+# services/core/understanding
 
-**What it does.** The core's side of the Understanding boundary (UND-04, core half): the second schema gate on an Intent Object that the model service returned, the overwrite of the principal and tenant from the session, the intent hash, and the client of `POST /internal/v1/understanding:compile`.
+Date: 2026-12-06 · Status: the core's side of the Understanding boundary is built and wired into `cmd/core`
 
-**REQs.** REQ-INT-001, REQ-INP-002, REQ-INT-002 (the client side). SoT INV-02, INV-12, AGENT-09, AGENT-10. Boundary 4 of PERD §18.4.
+## What this is for
 
-**Built.**
-- `gate.go`: `Gate.Admit(raw, session, correlationID)` returns an `Admission` or a `*Rejection`. The raw bytes must be one JSON object with the closed shape of `intent-object.v3` (the proposal the model service emits; slots by `intent-slot.v2`; confidence and ASR confidence are integers in basis points, 0 to 10000, ruling A173, so the hash covers them and a fraction is a shape error) (generated decode: unknown, repeated, missing and null members are refused). Then the rules a closed shape cannot say: status `VALIDATED`, schema version `3.0`, intent id and version, the supersedes chain, `created_at`, the correlation id equal to the edge's, mode 1 only, the pack id and version equal to the loaded pack, the node known to the pack, every slot named by the node and of the node's type, `desired_outcome_refs` a subset of the node's outcomes, a signature that is exactly the neutral marker (the model service never signs, ruling A166 item 1), `principal_type` and `asserted_by` that are exactly the marker `unset` (the model sends neither, item 3; a model that sends either is refused as `IDENTITY_SET_BY_MODEL`, ruling A195, and a malformed document stays `SHAPE`). All reasons are collected, sorted and unique. A rejection names reasons and never quotes the object.
-- `packview.go`: `NewPackView(raw)` reads the gate's `PackView` from the mounted pack data (`packs/fintech_v1.json`): pack id and version, each intent node's slots by name and type, each node's outcomes. It refuses a repeated node, slot or outcome, a node of another pack or version, a slot type the gate does not know and an outcome the pack does not define (`ErrPack`). Nothing is hard-coded in the core (ruling A166 item 4).
-- `slots.go`: the per-type slot rules (a RESOLVED slot needs a well-formed `resolved_ref`, INV-06; ratios in [0,1]; a quantity is a non-negative safe integer with a currency or pack unit).
-- `identity.go`: `overwrite` writes the session's tenant and principal fields over the object and returns the NAMES of the identity members that differed (`tenant_id`, `principal_id`, `authn_ref`; `principal_type` and `asserted_by` are always the session's and are never an override, so a normal compile reports none) (the caller records `SECURITY_EVENT PRINCIPAL_OVERRIDE_ATTEMPT` with them; never the values). `canonical` and `hashOf` give the JCS form and `sha256:<hex>` of the object **after** the overwrite.
-- `client.go`: `Client.Compile` (deadline required, strict decode of `{intent_object, canonical_input}` and the optional `failovers` of A790 (at most 32 entries of exactly three members; any other shape is MALFORMED), bounded read, redirects not followed, the errors.v2 envelope mapped to `PROVIDER_UNAVAILABLE`, `INPUT_INVALID`, `UNAVAILABLE` or `MALFORMED`). It holds no credential: the caller builds the mTLS `http.Client`.
+A model service turns a customer's words into a proposed Intent Object. The core must never trust that proposal. This package is the core's second check: it admits an intent only through `Gate.Admit` (closed shape plus explicit rules), overwrites the principal and tenant from the authenticated session, computes the intent hash, and holds the client that calls the model service's compile route. Trust only ever receives an `AdmittedIntent`, which has no constructor except `Gate.Admit`. The orchestrator, the edge messages route and Trust's intake call into it.
 
-**An `AdmittedIntent` is the only thing Trust may receive.** It has no exported constructor except `Gate.Admit`.
+## Tasks and requirements
 
-**Open (see the PR's CONFLICT block).**
-- The intent hash cannot cover a fractional number: `platform/crypto.CanonicalJSON` refuses one and the Intent Object carries fractional `confidence` and `asr_confidence`. The gate therefore refuses such an object with `HASH_UNAVAILABLE` (the safer reading) until the form of the hash is decided.
-- No JSON Schema validator exists in Go (AGENT-14), so the gate is the generated closed-shape decode plus the explicit rules above. It does not model the patterns of the schema that the rules above do not restate; `tools/contracts` validates the same fixtures in Python.
-- `Session` takes `authn_ref`, `principal_type` and `asserted_by` as arguments. The edge's `session.Principal` does not carry them yet; whoever wires the edge maps them. `asserted_by` follows the contract's pattern since ruling A163 (`^[a-z][a-z0-9_-]*$`, so the POC's `noema-poc-idp` is valid); `principal_type` stays lower snake case. An `AssertedBy` off the pattern is `SESSION_INVALID`.
+- UND-04 – Schema gate in the model service and again in core; principal and tenant overwritten from the session – Done (tasks.csv)
+- UND-14 – The compile route – In progress; UND-16 – live compile acceptance run – In review, blocked=true
+- UND-08 – Provider outage path (failover reasons reach the Record) – Backlog, blocked=true
+- AMB-03 – Answer binding (the slot-answer next version, `slotanswer.go`) – Backlog, blocked=true; ruling A563, A743
+- INP-01 – Conversation continuity – Backlog
+- PERD REQs: REQ-INT-001, REQ-INP-002, REQ-INT-002 (client), REQ-AMB-001. SoT: INV-02, INV-12, INV-06, INV-14, AGENT-09, AGENT-10. Boundary 4 of PERD section 18.4.
 
-**Tests.** `go test -race ./understanding/...` from `services/core/`. The 10,000-case unknown-field run uses a fixed seed. Mutation checks done by hand: no overwrite, no correlation check, no outcome-subset check and no Mode 2 refusal each fail the suite.
+## What is done
+
+- `gate.go`: `Gate.Admit(raw, session, correlationID)` returns an `Admission` or a `*Rejection`. Closed shape of `intent-object.v3` (unknown, repeated, missing and null members refused; confidences are integers in basis points, A173), then rules: status `VALIDATED`, schema `3.0`, intent id and version, supersedes chain, correlation equal to the edge's, Mode 1 only, pack id and version equal to the loaded pack, node known, every slot named by the node and of its type, outcome refs a subset, signature exactly the neutral marker, `principal_type` and `asserted_by` exactly `unset` (otherwise `IDENTITY_SET_BY_MODEL`, A195). All reasons are collected; a rejection never quotes the object.
+- `packview.go`: `NewPackView` reads the node, slot and outcome tables from the mounted pack (`packs/fintech_v1.json`); nothing is hard-coded (A166 item 4). `slots.go`: per-type slot rules (RESOLVED needs a `resolved_ref`, INV-06).
+- `identity.go`: overwrite from the session; reports the names of identity members that differed (for `PRINCIPAL_OVERRIDE_ATTEMPT`). `canonical`/`hashOf` give the JCS form and hash after the overwrite.
+- `client.go`: `Client.Compile` (deadline required, strict decode, optional `failovers` of A790, bounded read, no redirects, error envelope mapped to four classes). It holds no credential.
+- `restore.go` (A827): reconstitutes a stored admitted intent verbatim, checked against its stored hash. `slotanswer.go`: builds version N+1 with one answered slot, then the gate re-runs. `subject.go`: reads the pack's `subject_slot`.
+- Wiring: `cmd/core/modelclient.go`, `wire_understanding.go`, `messages_route.go`. Tests include a 10,000-case unknown-field run with a fixed seed; `testdata/rapid/` holds a `rapid` counterexample file (data only; see section 10).
+
+## What is not done
+
+- Old "open" items that the files read show changed: the fractional-hash question is closed by integer basis points (A173); `Session` fields mapping to the edge principal appear in `cmd/core/messages_route.go`. No JSON Schema validator exists in Go (AGENT-14), so the gate is the generated decode plus explicit rules; `tools/contracts` validates the same fixtures in Python.
+- Not recorded: the compile route's live acceptance (UND-16 In review).
+
+## Blockers and constraints
+
+- Not a protected path in CODEOWNERS, but Tier 1 reviews apply to anything Trust consumes. No model in Trust (INV-01); model output is untrusted data (INV-02). The core never signs on the model's behalf.
+
+## What it needs
+
+The model service compile route; the mounted pack; the edge session fields (`authn_ref`, `principal_type`, `asserted_by`).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `understanding/interpreter` | orchestrates compile, gate, save | [interpreter](interpreter/README.md) |
+| `understanding/intentstore` | stores admitted intents | [intentstore](intentstore/README.md) |
+| `understanding/resume` | follow-up resolver | [resume](resume/README.md) |
+| Model service | the compile route | [../../model](../../model/) |
+| Trust intake | consumes `AdmittedIntent` | [../trust/intake](../trust/intake/) |
+| Pack | node and slot tables | [../../../packs/fintech_v1.json](../../../packs/fintech_v1.json) |
+| CI | core and model workflows | [core.yml](../../../.github/workflows/core.yml), [model.yml](../../../.github/workflows/model.yml) |
+
+## How to run its tests
+
+`cd services/core && go test -race ./understanding/...`.
+
+## Sources and gaps
+
+Read: old README, file headers of `restore.go`, `slotanswer.go`, `subject.go`, cmd/core grep, tasks.csv. `testdata/rapid` holds one committed counterexample (`.fail`); AGENTS section 15 says such files are committed only for a real defect, and the file's origin is not recorded.

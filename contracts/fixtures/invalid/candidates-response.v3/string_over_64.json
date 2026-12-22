@@ -1,0 +1,29 @@
+{
+  "schema_version": "3.0",
+  "tenant_id": "ten_demo",
+  "correlation_id": "corr_4c21f9",
+  "candidates": [
+    {
+      "candidate_id": "cand_001",
+      "resource_ref": "fin.transaction:tx_1",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "x",
+          "value_type": "STRING",
+          "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    }
+  ]
+}

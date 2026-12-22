@@ -138,11 +138,11 @@ func (r Requests) Latest(ctx context.Context, tenantID, principalID, intentID st
 	)
 	b := &out.Request.Binding
 	err := r.Pool.QueryRow(ctx, `SELECT confirmation_request_id, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash, policy_version,
-			requirement, requester_id, expires_at
+			requirement, requester_id, expires_at, COALESCE(approval_packet_hash, '')
 		FROM confirmation_request WHERE tenant_id = $1 AND principal_id = $2 AND intent_id = $3
 		ORDER BY requested_at DESC, confirmation_request_id DESC LIMIT 1`, tenantID, principalID, intentID).
 		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion,
-			&out.Request.Requirement, &out.Request.RequesterID, &expires)
+			&out.Request.Requirement, &out.Request.RequesterID, &expires, &b.PacketHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RequestRecord{}, false, nil
 	}
@@ -189,9 +189,9 @@ func (r Requests) lookup(ctx context.Context, tenantID, requestID string, at *ti
 	// The verdict is the database's: expires_at at or before its now() (or the instant a test names) is expired, so a request exactly at its expiry is expired (A607, A612). The expiry
 	// comes back as timestamptz, at the microsecond precision the database keeps; nothing here is rounded.
 	err := r.Pool.QueryRow(ctx, `SELECT confirmation_request_id, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash, policy_version,
-			requirement, requester_id, expires_at, expires_at <= COALESCE($3::timestamptz, now())
+			requirement, requester_id, expires_at, expires_at <= COALESCE($3::timestamptz, now()), COALESCE(approval_packet_hash, '')
 		FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, tenantID, requestID, at).
-		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion, &out.Request.Requirement, &out.Request.RequesterID, &expires, &out.Expired)
+		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion, &out.Request.Requirement, &out.Request.RequesterID, &expires, &out.Expired, &b.PacketHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return confirm.StoredRequest{}, false, nil
 	}
@@ -201,6 +201,25 @@ func (r Requests) lookup(ctx context.Context, tenantID, requestID string, at *ti
 	out.ExpiresAt = expires.UTC()
 	out.Request.ExpiresAt = expires.Unix() // the whole-second form for confirm.Resolve; the verdict above, not this, decides expiry
 	return out, true, nil
+}
+
+// IntentOf is the correlation and the intent reference (`<intent_id>@<intent_version>`) a request was made for (case 8; INV-25): what the continuation of an answered request needs, read from
+// the stored request and never from the caller. It is a read for this tenant only; an unknown ID, another tenant's and one the store does not hold are the same answer, not found. A malformed
+// tenant or ID and a context with no deadline are ErrRequestForm.
+func (r Requests) IntentOf(ctx context.Context, tenantID, requestID string) (correlationID, intentRef string, found bool, err error) {
+	if !hasDeadline(ctx) || r.Pool == nil || !safeRe.MatchString(tenantID) || !requestIDRe.MatchString(requestID) {
+		return "", "", false, ErrRequestForm
+	}
+	var intentID string
+	var version int
+	err = r.Pool.QueryRow(ctx, `SELECT correlation_id, intent_id, intent_version FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, tenantID, requestID).Scan(&correlationID, &intentID, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, fmt.Errorf("trustpg2: read the request's intent: %w", err)
+	}
+	return correlationID, fmt.Sprintf("%s@%d", intentID, version), true, nil
 }
 
 // Expire records CONFIRMATION_EXPIRED for the request, once, and only when the request has expired by the clock.

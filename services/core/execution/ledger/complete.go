@@ -22,7 +22,7 @@ const (
 // Void records a void grant (REQ-EXE-001): the grant is marked VOID, one RecoveryRequest addressed to Trust is
 // inserted (unique per grant), an outbox event wakes Trust's side, and GRANT_VOIDED goes on the Record, all in one
 // transaction. It happens once per grant: a grant that is no longer ISSUED (already void, or spent) is left alone.
-func (l *Ledger) Void(ctx context.Context, g controller.Grant, reason controller.VoidReason) error {
+func (l *Ledger) Void(ctx context.Context, g controller.Grant, reason controller.VoidReason, refusal *controller.Refusal) error {
 	return l.inTx(ctx, pgx.ReadCommitted, func(tx pgx.Tx) error {
 		var status string
 		err := tx.QueryRow(ctx, `SELECT status FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2 FOR UPDATE`, g.TenantID, g.GrantID).Scan(&status)
@@ -35,7 +35,7 @@ func (l *Ledger) Void(ctx context.Context, g controller.Grant, reason controller
 		if _, err := tx.Exec(ctx, `UPDATE decision_grant SET status = 'VOID' WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID); err != nil {
 			return fmt.Errorf("%smark grant void: %w", errPrefix, err)
 		}
-		return l.addRecoveryRequest(ctx, tx, g.TenantID, g.CorrelationID, g.GrantID, reason, voidChange{from: statusIssued, policyVersion: g.PolicyVersion})
+		return l.addRecoveryRequest(ctx, tx, g.TenantID, g.CorrelationID, g.GrantID, reason, voidChange{from: statusIssued, policyVersion: g.PolicyVersion, refusal: refusal})
 	})
 }
 
@@ -68,6 +68,10 @@ func (l *Ledger) addRecoveryRequest(ctx context.Context, tx pgx.Tx, tenantID, co
 	if change.policyVersion != "" { // S11: the policy version the grant was issued under, so a void by a policy change is told apart
 		body["policy_version"] = change.policyVersion
 	}
+	if change.refusal != nil { // record-event.v4 minor 4.5 (A1154): the refusal of a capability names its errors.v4 code and the capability, never free text
+		body["refusal_reason"] = change.refusal.Reason
+		body["capability_id"] = change.refusal.CapabilityID
+	}
 	return l.record(ctx, tx, tenantID, correlationID, grantID, eventGrantVoided, "", string(reason), body)
 }
 
@@ -76,6 +80,7 @@ type voidChange struct {
 	from          string
 	receiptID     string
 	policyVersion string
+	refusal       *controller.Refusal
 }
 
 func (l *Ledger) outbox(ctx context.Context, tx pgx.Tx, id, tenantID, topic string, payload any) error {

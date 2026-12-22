@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "EXPOSURE_ENVELOPE_FULL",
+    "message": "The limit for automatic corrections is reached.",
+    "retryable": false,
+    "correlation_id": "corr_4c21f9"
+  }
+}

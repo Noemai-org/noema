@@ -1,4 +1,54 @@
-# orchestrator/lapse
+# services/core/orchestrator/lapse
+
+Date: 2026-12-06 · Status: pure rule built and tested; timer not running in the core process
+
+## What this is for
+
+The pure rule of the clarification timers: given an investigation's facts and "now", it says which lapse is due, if any (expire the options, go dormant, or expire the investigation). It reads no clock, store or timer. A Temporal timer asks it; Postgres stays the authority (INV-30).
+
+## Tasks and requirements
+
+- AMB-05 – Clarification timeout, abandonment and resume – Backlog (blocked=true) per tasks.csv.
+- REQ-AMB-006 (US-11; EC-T06, EC-C03 in part). SoT: AGENT-16, INV-30.
+
+## What is done
+
+- `lapse.go`: `Config.Next(Investigation, now)`; `due.go`: `NextDue`. Tests: `lapse_test.go`, `due_test.go`, `from_limits_test.go`.
+- `pgread/` reads the facts from Postgres; `workflows/lapse.go` has the `ClarificationLapse` workflow.
+
+## What is not done
+
+- The Temporal timer is not registered in the core worker (`cmd/core/worker.go` registers `EscalateCase` only) and `pgread` is not imported outside its folder.
+- The resume with its re-reads (named in `status/AMB-05.md`).
+
+## Blockers and constraints
+
+- No industry or country term in code in `services/core` (INV-14, AGENT-04). The four powers stay separate (BD-05, AGENT-22); `trust`, `execution` and `outcome` internals are not imported across (SoT section 51, `arch-lint.yml`). Tenant and principal come only from the authenticated session (INV-12). `.github/CODEOWNERS` has no line for this folder; a PR that also touches `contracts/`, `packs/` or `AGENTS.md` is Tier 1 (AGENTS.md section 11).
+- All durations are configuration with no default (AGENT-16; `[ADOPTED DEC-2026-10-17]`: 10 minutes, 30 minutes, 72 hours per the old note).
+
+## What it needs
+
+- Wiring in `cmd/core`; configuration values; the plan row for AMB-05 to be unblocked.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| pgread | Postgres facts reader | [services/core/orchestrator/lapse/pgread](pgread) |
+| workflows | `ClarificationLapse` | [services/core/workflows](../../workflows) |
+| orchestrator | the package whose ports these adapters fill | [services/core/orchestrator](..) |
+| `core.yml` workflow | CI job that runs the core tests (`go test -race`) and `go vet` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+From `services/core/`: `go test ./orchestrator/lapse/`. Also `make test` (Makefile: `cd services/core && go test ./...`); CI runs the core tests with `-race` in `.github/workflows/core.yml`.
+
+## Sources and gaps
+
+- Read: old README, file list, `workflows/lapse.go`, `cmd/core/worker.go`.
+- tasks.csv says Backlog; the rule, reader and workflow exist in code.
+
+## Earlier notes (kept from earlier sessions)
 
 **Implements:** REQ-AMB-006 (US-11; EC-T06, EC-C03 in part). **Owning task:** AMB-05.
 

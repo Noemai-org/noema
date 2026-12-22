@@ -32,22 +32,22 @@ type FreezeSet struct {
 	RuleID        string
 	Evidence      []string
 	Labels        []string
-	// Cause is why the target is frozen (A794): a contradiction or a confirmed reversal. Empty reads as CONTRADICTION, which is what every row written before the member existed is.
+	// Cause is why the target is frozen (A794): a contradiction or a confirmed compensation. Empty reads as CONTRADICTION, which is what every row written before the member existed is.
 	Cause FreezeCause
 }
 
 // FreezeCause says why a freeze row exists (A794, A800): the payload member `cause` of both freeze events. A contradiction freeze is lifted by a Trust resolution or escalation; a
-// reversal freeze is never lifted automatically, only by an operator-resolved decision.
+// compensation freeze is never lifted automatically, only by an operator-resolved decision.
 type FreezeCause string
 
 // The two causes.
 const (
 	CauseContradiction FreezeCause = "CONTRADICTION"
-	CauseReversal      FreezeCause = "REVERSAL"
+	CauseCompensation  FreezeCause = "REVERSAL"
 )
 
 // Valid reports whether the cause is one of the two.
-func (c FreezeCause) Valid() bool { return c == CauseContradiction || c == CauseReversal }
+func (c FreezeCause) Valid() bool { return c == CauseContradiction || c == CauseCompensation }
 
 // OrDefault returns the cause, reading an empty one as CONTRADICTION. Any other value is returned as it is: a caller that must not accept an unknown cause checks Valid.
 func (c FreezeCause) OrDefault() FreezeCause {
@@ -57,9 +57,9 @@ func (c FreezeCause) OrDefault() FreezeCause {
 	return c
 }
 
-// NewReversalFreeze builds the row for a confirmed reversal (A794, A789): the same facts as a contradiction's, with the cause REVERSAL. The evidence is sorted and without duplicates. A
-// reversal freeze has no matrix pairs, so it has no labels.
-func NewReversalFreeze(tenantID, target, rulesetID, ruleID string, evidence []string) (FreezeSet, error) {
+// NewCompensationFreeze builds the row for a confirmed compensation (A794, A789): the same facts as a contradiction's, with the cause REVERSAL. The evidence is sorted and without duplicates. A
+// compensation freeze has no matrix pairs, so it has no labels.
+func NewCompensationFreeze(tenantID, target, rulesetID, ruleID string, evidence []string) (FreezeSet, error) {
 	if tenantID == "" || target == "" || rulesetID == "" {
 		return FreezeSet{}, ErrFreezeFacts
 	}
@@ -72,7 +72,7 @@ func NewReversalFreeze(tenantID, target, rulesetID, ruleID string, evidence []st
 		}
 	}
 	sort.Strings(ev)
-	return FreezeSet{TenantID: tenantID, Target: target, RulesetID: rulesetID, RuleID: ruleID, Evidence: ev, Cause: CauseReversal}, nil
+	return FreezeSet{TenantID: tenantID, Target: target, RulesetID: rulesetID, RuleID: ruleID, Evidence: ev, Cause: CauseCompensation}, nil
 }
 
 // NewFreezeSet builds the row for a contradictory result. Anything else is ErrNotContradictory: a waiting result, an unknown outcome or a converged state never freezes. The row is built from

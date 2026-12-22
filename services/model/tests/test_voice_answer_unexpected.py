@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
+from noema_model.providers.speech.locales import LOCALES
 from noema_model.providers.speech.base import (
     AudioChunk,
     AudioCodec,
@@ -21,9 +22,9 @@ from noema_model.providers.speech.tts import SynthesisRequest
 from noema_model.voice.answer import DeliveryMode, deliver_answer
 from tests.support import MASKING, run
 
-CAPS = ProviderCapabilities("fake", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), tuple((loc, Support.YES) for loc in Locale),
+CAPS = ProviderCapabilities("fake", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), tuple((loc, Support.YES) for loc in map(Locale, LOCALES)),
                             None, Support.YES, "v1", True)
-REQUEST = SynthesisRequest(text="We found your transfer.", locale=Locale.PCM, model_version="v1")
+REQUEST = SynthesisRequest(text="We found your transfer.", locale=Locale("pcm"), model_version="v1")
 
 
 class Exploding:

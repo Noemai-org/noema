@@ -23,6 +23,7 @@ func (s *Server) ControlHandler() http.Handler {
 	mux.HandleFunc("DELETE /control/v1/fault-plan", s.deletePlan)
 	mux.HandleFunc("GET /control/v1/trace", s.getTrace)
 	mux.HandleFunc("GET /control/v1/requests", s.getRequests)
+	mux.HandleFunc("GET /control/v1/attempts", s.getAttempts)
 	mux.HandleFunc("GET /control/v1/stats", s.getStats)
 	mux.HandleFunc("GET /control/v1/clock", s.getClock)
 	mux.HandleFunc("POST /control/v1/clock/advance", s.advanceClock)
@@ -77,7 +78,7 @@ func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hasFixture := func(name string) bool { _, ok := s.opt.Fixtures[name]; return ok }
-	c, err := plan.Parse(data, plan.Env{Routes: s.opt.Routes, HasFixture: hasFixture})
+	c, err := plan.Parse(data, plan.Env{Routes: s.opt.Routes, HasFixture: hasFixture, ConnectorTargets: s.opt.ConnectorTargets})
 	if err != nil {
 		controlJSON(w, 422, map[string]any{"error": map[string]any{"code": "INVALID_FAULT_PLAN", "message": err.Error()}})
 		return

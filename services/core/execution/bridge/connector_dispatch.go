@@ -1,0 +1,99 @@
+package bridge
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/Noemai-org/noema/services/core/execution/binding"
+	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+)
+
+// Applier is the connector's write: one apply, as action-connector.v1 defines it. A connector built from binding data satisfies it. It is a port of plain contract types, so this package imports no
+// adapter (INV-14).
+type Applier interface {
+	Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse
+}
+
+// ConnectorDispatcher is the generic dispatcher of a governed write (GW1, A1320; REQ-EXE-006, REQ-EXE-007, REQ-EXE-011; INV-03, INV-07, INV-12), the generic connector port that the per-capability case
+// switch gives way to (EXE-16). The pack's descriptor decides the connector command and the parameter names (Table.Resolve); the grant decides the subject, the key, the slot and the expected
+// version; nothing is read from anywhere else. One call sends one apply and never retries. A descriptor, a parameter or a slot that is missing sends nothing (an adapter defect), and an answer that is not
+// one of the contract's is NO_RESPONSE: the outcome is unknown, never a refusal.
+type ConnectorDispatcher struct {
+	Table     *binding.Table
+	Connector Applier
+}
+
+var _ controller.Dispatcher = ConnectorDispatcher{}
+
+// Dispatch implements controller.Dispatcher.
+func (d ConnectorDispatcher) Dispatch(ctx context.Context, req controller.DispatchRequest) controller.TransportResult {
+	if d.Table == nil || d.Connector == nil || req.TargetRef == "" || req.SlotKey == "" || req.IdempotencyKey == "" || req.TenantID == "" {
+		return defect("NO_ADAPTER_FOR_CAPABILITY")
+	}
+	op, err := d.Table.Resolve(req.CapabilityID, req.Params)
+	if err != nil {
+		return defect("NO_ADAPTER_FOR_CAPABILITY")
+	}
+	params := make(map[string]contracts.ActionConnectorV1ApplyRequestParamsValue, len(op.Params))
+	for name, v := range op.Params {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return defect("PARAMETER_NOT_ENCODABLE")
+		}
+		params[name] = contracts.ActionConnectorV1ApplyRequestParamsValue(b)
+	}
+	var expected string
+	for _, v := range req.ExpectedFrom {
+		if v.ResourceRef == req.TargetRef {
+			expected = v.VersionToken
+		}
+	}
+	return fromApply(d.Connector.Apply(ctx, contracts.ActionConnectorV1ApplyRequest{SchemaVersion: "1.0", Operation: "apply", Kind: "request", TenantId: contracts.CommonV1TenantId(req.TenantID),
+		SubjectRef: contracts.CommonV1ResourceRef(req.TargetRef), Command: op.Name, IdempotencyKey: contracts.CommonV1IdempotencyKeyId(req.IdempotencyKey), ExpectedVersion: expected, SlotKey: req.SlotKey, Params: params}))
+}
+
+// fromApply reads the connector's answer as the transport class it is (PERD 27.1). An answer that fits no option of the contract is silence.
+func fromApply(raw contracts.ActionConnectorV1ApplyResponse) controller.TransportResult {
+	var head struct {
+		Result string `json:"result"`
+	}
+	if json.Unmarshal(raw, &head) != nil {
+		return controller.TransportResult{Class: controller.TransportNoResponse}
+	}
+	switch head.Result {
+	case "APPLIED":
+		var a contracts.ActionConnectorV1ApplyResponseOption1
+		if json.Unmarshal(raw, &a) == nil {
+			return controller.TransportResult{Class: controller.TransportAck2xx, ExternalAck: a.Effect.EffectRef}
+		}
+	case "DUPLICATE":
+		var a contracts.ActionConnectorV1ApplyResponseOption2
+		if json.Unmarshal(raw, &a) == nil {
+			return controller.TransportResult{Class: controller.TransportDuplicate409, ExternalAck: a.Existing.EffectRef}
+		}
+	case "VERSION_CONFLICT":
+		var a contracts.ActionConnectorV1ApplyResponseOption3
+		if json.Unmarshal(raw, &a) == nil {
+			return controller.TransportResult{Class: controller.TransportVersionConflict}
+		}
+	case "REFUSED":
+		var a contracts.ActionConnectorV1ApplyResponseOption4
+		if json.Unmarshal(raw, &a) == nil {
+			return controller.TransportResult{Class: controller.TransportRejected4xx, RawCode: a.Code}
+		}
+	case "TRANSPORT_UNKNOWN":
+		var a contracts.ActionConnectorV1ApplyResponseOption5
+		if json.Unmarshal(raw, &a) == nil {
+			switch a.TransportClass {
+			case contracts.ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT:
+				return controller.TransportResult{Class: controller.TransportTimeout}
+			case contracts.ActionConnectorV1ApplyResponseOption5TransportClassCONNECTIONRESET:
+				return controller.TransportResult{Class: controller.TransportConnectionReset}
+			case contracts.ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR:
+				return controller.TransportResult{Class: controller.TransportServer5xx}
+			}
+		}
+	}
+	return controller.TransportResult{Class: controller.TransportNoResponse}
+}

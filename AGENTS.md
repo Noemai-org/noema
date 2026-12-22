@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs AGENTS.md at docs commit f7918533ff35ed1bde5ceebcaef3cd5edb685292. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs AGENTS.md at docs commit 5e3672f8e619e8038201dd86692ab0035cb38565. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # Instructions for AI agents (and the humans working with them)
 
@@ -10,7 +10,7 @@ This file adds no product rules. It adds the working practice for applying the [
 
 - **Noema:** models understand; Noema makes understanding safe to act on, makes the action happen correctly, and proves the outcome (SoT §0.1, item 4).
 - **What we are building now:** the POC, one narrow, hostile workflow. Noema is not its POC (SoT §0.1, item 1).
-- **Dates:** build from Mon 19 Oct to Sat 12 Dec 2026, with the demo on Sat 12 Dec at 14:00 (re-baselined by DEC-2026-11-03-demo-date-and-no-scope-cut). If the time box and the safety gates conflict, the gates win and the date moves (SoT §40.2).
+- **Dates:** Events (G1, GW1, code freeze, demo) are in [`docs/poc/execution/calendar.md`](docs/poc/execution/calendar.md). Tasks carry no dates (A862). If the time box and the safety gates conflict, the gates win (SoT §40.2).
 - **The three documents, in order:** the SoT, then the PERD, then the plan. Code comes last.
 - **The one rule:** when in doubt, take the safer reading, write the ambiguity down, and ask (AGENT-20). Never invent.
 
@@ -41,7 +41,7 @@ The hard part is thinking, not typing. Plan before you edit. Prefer the simplest
 4. **Where the PERD and the plan sit.**
    - The current PERD, named in [`docs/poc/perd/README.md`](docs/poc/perd/README.md), is the detailed engineering specification for the POC, beneath the SoT (PERD P.1; [DEC-2026-10-11-poc-perd-v1.1](docs/decisions/DEC-2026-10-11-poc-perd-v1.1.md)).
    - The current plan, named in [`docs/poc/execution/README.md`](docs/poc/execution/README.md), is the dated execution layer, beneath the PERD ([DEC-2026-10-11-poc-4week-plan](docs/decisions/DEC-2026-10-11-poc-4week-plan.md)).
-   - Tushe endpoint semantics are governed by (DEC-2026-10-16 E10): the [Tushe specification v1.0](docs/poc/tushe/Noema_Tushe_Synthetic_Enterprise_Environment_Spec_v1.0.md); Tushe's response of 7 Oct 2026 ([`docs/poc/tushe/responses/`](docs/poc/tushe/responses/README.md)); [DEC-2026-10-12](docs/decisions/DEC-2026-10-12-tushe-environment-scope.md); [`docs/poc/tushe/tushe-spec-delta-v1.2.md`](docs/poc/tushe/tushe-spec-delta-v1.2.md); and the signed worksheet in `docs/poc/tushe/acceptance/`. Nobody infers endpoint semantics from memory or from one observed response (plan, "How to use this plan").
+   - Tushe endpoint semantics are governed by (DEC-2026-10-16 E10): the [Tushe specification v1.0](docs/poc/tushe/Noema_Tushe_Synthetic_Enterprise_Environment_Spec_v1.0.md); Tushe's response of 7 Oct 2026 ([`docs/poc/tushe/responses/`](docs/poc/tushe/responses/README.md)); [DEC-2026-10-12](docs/decisions/DEC-2026-10-12-tushe-environment-scope.md); [`docs/poc/tushe/tushe-spec-delta-v1.2.md`](docs/poc/tushe/tushe-spec-delta-v1.2.md); and the signed worksheet in `docs/poc/tushe/acceptance/`. Nobody infers endpoint semantics from memory or from one observed response (plan, "How to use this plan"). Tushe is optional (A861). These sources govern only where Tushe is used.
 5. **Labels stay until adopted.** A PERD item marked `[REC]`, `[ASM]` or `[OQ]` stays marked until a decision record adopts it (PERD P.2). Task GOV-06 adopts the PERD §67.3 defaults provisionally; until then and after, they are tracked as OD-P entries in [`docs/open-decisions.md`](docs/open-decisions.md).
 6. **Everything else under `docs/` is derived and non-normative**: indexes, registers and checklists that point to SoT sections. If one disagrees with the SoT, the SoT is right. Fix the derived document; do not "fix" the SoT.
 7. **`docs/archive/` is non-authoritative.** Never implement, cite or quote from it. Its vocabulary is superseded. That includes READY / WAITING / BLOCKED trust states, Execution and Action Contracts, a Validation layer, "intent infrastructure" and "Intent OS", card-replacement and account-inquiry wedges, and the archive's Temporal-as-a-requirement framing. The current position is different and is set by the SoT: Temporal is the durable workflow engine (SoT §35.6, PERD §36.1), and it is never authoritative (INV-30).
@@ -64,18 +64,21 @@ Run this at the start of every session.
 1. **Read the standing material:** this file; SoT §0.1, §0.3 to §0.6, §44 (AGENT-01 to AGENT-29) and §45 (INV-01 to INV-30); PERD §54 and §71.
 2. **Identify the task.**
    - Find the task ID on the board, or in [`docs/poc/execution/tasks.csv`](docs/poc/execution/tasks.csv).
-   - Read its row in the plan: Owner, REQ, Needs, Done when.
+   - Read its row in the plan: Owner, REQ, Inputs (stack on), Done when.
    - Read the gate it moves toward (plan §3.1).
-3. **Check that the task may start.**
-   - Every task in its Needs column is Done.
-   - Its gate's conditions hold:
+3. **Check what counts and what may merge.**
+   - Inputs never block a start (A859). If an input isn't merged, stack on its branch (A769, A773). If it doesn't exist yet, build against the contract or pack field the plan specifies.
+   - These conditions decide what counts or merges, not when work starts:
      - no Phase B result counts before G0 passes, and G0 passes only when both halves, G0-T and G0-N, pass (plan §3, DEC-2026-10-16 E4);
-     - if G1 failed, week 2 starts with the slice and ambiguity work waits (plan §3.1);
      - no comparison arm starts before G3 passes (SoT §38.5, plan §3.1);
-     - after the code freeze (Wed 9 Dec 12:00 WAT), only the fixes plan §11 allows merge.
-   - The work-in-progress limit holds: at most 4 open PRs per driving founder, at most 2 of them P0; see the current plan §5.
+     - after the code freeze (calendar.md), only the fixes plan §11 allows merge.
 
    If any check fails, stop and report.
+
+3a. **Audit before you build.** Read the task's `tasks.csv` row (done_when, REQ IDs), its `status/<ID>.md` file and every merged PR for it on `main`. Write a table in `status/<ID>.md`: each done_when item, what `main` already satisfies (PR link, test, `file:line`), and what is missing. Build only what is missing. If the task is already complete, say so with the evidence and build nothing. `tasks.csv` status is the Steward's and may be stale; an agent never edits it (section 9).
+
+3b. **Check for overlap.** For every non-test path you will edit, check the open integration branches and open pull requests that touch it (`git fetch origin main <branch> && git diff origin/main...origin/<branch> -- <path>`, or the pull request's file list). Record the overlaps in the audit table. If a path overlaps an open branch, stack on it (A769, A773; section 11) and merge that branch into yours when it moves (no rebase). If none overlaps, cut from `origin/main`. Put new behaviour in new files; make any composition or wiring change one small commit at the end. If your work and the other branch conflict in meaning, the branch that merges first wins and the later pull request changes; never edit the other agent's branch (A771).
+
 4. **Read or write the task card** (PERD §61.4; template [`docs/poc/perd/templates/task-card.md`](docs/poc/perd/templates/task-card.md)). Read the PERD REQ blocks it cites ([`requirements-index.csv`](docs/poc/perd/requirements-index.csv) lists them) and the SoT IDs those REQs cite. Use [`docs/requirements-index.md`](docs/requirements-index.md) to find the SoT section each ID points to.
 5. **Read the latest session file for this task ID** (section 9), and any open CONFLICT blocks, debt entries and decision records that touch it.
 6. **Write a short plan before editing:**
@@ -90,7 +93,7 @@ Run this at the start of every session.
 
 - One task card, one branch, one PR. Touch only the modules on the card's allowlist (REQ-AGT-002).
 - Do not leak logic across tasks or modules. Modules communicate only through contracts (AGENT-19).
-- Build the POC, not the platform. Keeping an interface clean for later is required; building the later feature is not (AGENT-03). Mode 2 is not built in the POC (POC-FR-16).
+- Build the POC, not the platform. Keeping an interface clean for later is required; building the later feature is not (AGENT-03). Mode 2 ingress is built only as BEN-39, after G1 and GW1 (A1058, POC-FR-16).
 - Every change traces to at least one SoT requirement ID (AGENT-01) and, for build work, at least one PERD REQ and the SoT IDs that REQ cites (REQ-AGT-001).
 - If the task needs something no ID covers, follow AGENT-02 exactly:
   1. identify the missing decision;
@@ -115,10 +118,11 @@ Each line points to its source. Read the source; do not rely on this summary.
 - No model in Trust, Execution or the Outcome verdict (INV-01). Model output is untrusted data and crosses only the schema gate (INV-02, BD-11, AGENT-09).
 - Identity comes only from the authenticated session (INV-12, AGENT-10).
 - No write without a valid, unspent, revalidated grant (INV-03, INV-17). No retry without a new grant (AGENT-08). A timeout, a 5xx or silence is `OUTCOME_UNKNOWN` (INV-07, AGENT-07). An HTTP 200 is not an outcome (AGENT-21, INV-04).
-- No money movement. Prohibited capabilities have no adapter and no callable path (BD-08, INV-05, REQ-CAP-002).
+- No new money moves. The only monetary writes are the bounded corrections of the enterprise's own effects that BD-08 allows, each through a qualified connector. Every other capability is prohibited: it has no adapter and no callable path (BD-08, INV-05, REQ-CAP-002). Resend is prohibited.
 - Postgres is the only authoritative store. Temporal is never authoritative, and workflow code does no I/O (INV-30).
 - The Record comes first: if the append fails, nothing is dispatched (PERD §32.4, EC-E16).
 - No industry or country terms in core (INV-14, AGENT-04). Packs are loaded as data, never imported as code (SoT §51).
+- Target systems (Vellum Group, including Apache Fineract) are reached only through connectors under `adapters/`. Noema never reads a target's database. There is no command layer in front of Fineract. "Vellum" never appears in core services, the model service, contracts or migrations (INV-14) (A861).
 - The CI boundary rules of SoT §51: no provider SDK in the core manifest; no core database driver or Temporal client in the model service; `trust`, `execution` and `outcome` do not import each other's internals; packs are data; explanation output is never imported by decision, grant or verdict code.
 - The oracle and the held-out set are unreachable. Agents never request, read or infer them (INV-22, REQ-AGT-004).
 - Agents never change a safety threshold, TTL, retry budget, margin, freshness limit or provider default (REQ-AGT-005, AGENT-16, AGENT-28).
@@ -150,6 +154,7 @@ From PERD §36.1. The "never use instead" column is that table's rejected altern
 | Playwright | Manual QA |
 | OpenTelemetry, Prometheus-style metrics, JSON logs with redaction | Vendor-specific agents |
 | Docker Compose | Kubernetes |
+| Apache Fineract, an official pinned release or digest, unmodified, the Vellum Bank target in the `vellum` profile only (A861) | Third-party images, an unpinned `latest`, patched forks, any use inside the core |
 
 Excluded: Redis (until a REQ needs it), vector databases, graph databases, Kafka and Kubernetes (PERD §36.1, SoT §34.5).
 
@@ -361,6 +366,8 @@ The sources are SoT §47, PERD §41 and §42, and the threat-to-test map in [`do
 
 - Every PR targets `main`, except a stacked PR (A769, which replaces A749). An agent waiting on PR #N to merge works now, in a branch cut from #N's branch, and opens its PR with that branch as the base. The first line of its PR body says "STACKED ON #N. Do not merge until #N has merged." Up to 4 PRs may stack on one #N. The Founder merges #N first; the stacked PR then retargets to `main` (GitHub does it when #N's branch is deleted, otherwise the Founder changes the base by hand); the Founder merges it only after that. If #N changes after the stacked agent started, the agent merges #N's branch into its own, with no rebase. `pr-base-guard` is red on a stacked PR until it retargets to `main`; that is expected, and a red guard is never merged past. SR, Codex and the Founder read the stacked PR's own diff against its base. Otherwise never base a PR on another PR's branch.
 - Any PR that adds a top-level owned path adds its CODEOWNERS line in the same PR.
+- A PR stays a draft until its final head is green on every check; only then it is marked Ready.
+- Agents create no timers, wake-ups or subscriptions of their own (A1046).
 - Before opening a PR, run the trace check locally against the PR body (`tools/ci/check_pr_trace.py` in the `noema` repository).
 - Until branch protection is enabled, `pr-base-guard` and `main-merge-audit` are the enforcement. A red `pr-base-guard` is never merged past, and a `governance` issue from `main-merge-audit` is resolved before the next merge.
 
@@ -368,16 +375,22 @@ The sources are SoT §47, PERD §41 and §42, and the threat-to-test map in [`do
 
 **The PR description,** in this order:
 
-1. Task ID, REQ IDs and SoT IDs (REQ-AGT-001, AGENT-01). CI checks these (plan task PLT-02).
-2. The plan written in step 6 of section 3.
-3. The SoT §52 five questions, plus "does it increase or decrease the unsafe autonomy surface?"
-4. The plan §13.1 PR checklist ([`pr-checklist.md`](docs/poc/execution/templates/pr-checklist.md)), ticked honestly.
-5. The hand-off report (plan §4.1 step 6).
-6. CONFLICT blocks, if any.
+1. A plain-English block, first in the body (after the `STACKED ON` line when stacked):
+   - In plain English: what this PR is for, in two or three sentences a non-engineer can read.
+   - Authored by: the agent role.
+   - Status: Draft, Ready for SR or Ready for Founder, with the head SHA and CI state.
+   - Blockers: none, or named with an owner.
+   - Stacked on: the pull request number, or none.
+2. Task ID, REQ IDs and SoT IDs (REQ-AGT-001, AGENT-01). CI checks these (plan task PLT-02).
+3. The plan written in step 6 of section 3.
+4. The SoT §52 five questions, plus "does it increase or decrease the unsafe autonomy surface?"
+5. The plan §13.1 PR checklist ([`pr-checklist.md`](docs/poc/execution/templates/pr-checklist.md)), ticked honestly.
+6. The hand-off report (plan §4.1 step 6).
+7. CONFLICT blocks, if any.
 
 **Reviews.** Review gates are set by tier (A143, plan §4). **Tier 1** (trust, execution, outcome, record, migrations, identity): Codex READY + SR READY + one independent role review (EL, C1 or C2, not the author) + CI + one Founder approval. **Tier 2** (contracts, packs, benchmark, voice, docs): Codex where A14 applies + one independent reviewer READY (SR counts) + CI + one Founder approval; `.github` and `deploy` still need SR. An agent's report is not acceptance (plan §4.1).
 
-**Review standing (A656, A657, A669, A670, A673, A685, A686, A687, A690, A701, A702, A738, A748, A749, A769, A750, A751, A752, A770, A771, A773; Interim, in force when `DEC-2026-11-25-architect-rulings-a673-a684` merges; A690 when `DEC-2026-11-25-architect-rulings-a690-a700` merges).** **Tier 1 normal rule (A686):** SR's READY plus green CI plus Codex's READY at the same head. **Stand-in (A686):** if Codex has posted nothing on that head 30 minutes after SR's READY (A738; it was 60), and CI is green, SR's READY stands in for Codex, and SR says so in the comment. **The 30-minute clock starts only when Codex's review is not still running, and a Codex finding on the head ends the stand-in (A750).** If Codex has posted NOT READY on the head, the stand-in does not apply: the finding is fixed (a code push) and gets a fresh READY. A Codex NOT READY at an older head says nothing about a newer head. Heads that already carry an SR stand-in READY from before 25 Nov 2026 keep it. No Tier 1 pull request stalls on Codex's silence. **Independent role read (A685, A463):** an independent role read (EL, C1 or C2, not the author) applies to **migrations only**, the same before and after Codex's return. Key, identity and `.github` paths stay SR paths (A541), which is not an extra read. **Review load and tiers (A690, A701, A702):** SR reads Tier 1 only. **A PR's tier follows the paths it touches, and the highest tier wins; a "refactor", "test" or "docs" label never lowers it.** Tier 1 paths: `trust/`, `execution/`, `outcome/`, `record/`, `contracts/`, `packs/`; security, identity, **keys and secrets**; `.github/`, **`deploy/`** and `tools/ci/`; the oracle and held-out paths; `AGENTS.md`, `CLAUDE.md` and `docs/decisions/`. Everything else is Tier 2: it needs green CI, Codex READY if Codex has posted, and the Founder's approval; SR does not read it. **Re-read rule (A669, amended by A738 and A748):** a push after READY keeps the READY only if one of these is true: every changed file is `*_test.go` or `test_*.py` outside `tools/ci/`, `.github/`, `contracts/` and `packs/`, and the push adds cases without editing any existing assertion; or every changed file is `*.md` outside `docs/decisions/`, `AGENTS.md` and `CLAUDE.md`, or is under `status/`. Anything else is a code push and needs a fresh READY at the new head. The pusher states in the push comment which case applies. A merge-main commit voids no earlier read (A468) unless its conflict resolution changed code. Green CI at the head is required in every case. **Speed rules (A738):** *Red to green:* the agent pushes the red, does one background wait (up to 20 minutes, A455) for the first failing job, reads it, and pushes the green; it never holds a green for a prompt. *Dependent work:* an agent waiting on a PR works now, stacked on that PR's branch (A769, replacing A749, A753, A766 and A767; the rule is in AGENTS §11: the first line of its PR body is "STACKED ON #N. Do not merge until #N has merged.", up to 4 PRs on one #N, the Founder merges #N first and then the stacked PR, `pr-base-guard` is red until the retarget and never merged past, and readers read the stacked PR's diff against its base). *Stacking in force (A773):* stacking (A769) is in force on the Founder's order; an agent that is waiting on a PR stacks on it and does not wait. *CI throughput (A770, restating A455):* 20 minutes after pushing a red, the owner pushes the green, with the local red recorded in a PR comment ("red not observed in CI: queue"); nobody waits longer for a runner. This is an Interim exception to AGENT-11 (A455), not a change to the SoT rule. Safer reading, applied by the Steward on SR's finding on docs#253 (AGENT-20), until the Architect confirms or replaces it: the comment names the failing test, its first failing assertion and the red commit's SHA; the red is its own commit pushed before the green; the red commit's own run is never lost, so IL's concurrency change must either exempt the head of a red-then-green pair from cancellation or re-run the red commit's tests once a runner frees and post the result, which must be a failure for a commit labelled red; and SR does not read a Tier 1 PR with "red not observed in CI" on any commit until that result is posted, and notes it in the READY. *One owner per branch (A771):* only the PR's "Authored By" agent pushes to its branch; anyone else posts the exact fix as a comment; the owner may name a second agent as co-author for a stated period in the PR body, which is how a hand-off is done. *Agent dependencies:* an agent that needs information, data or any item from another agent first checks the repository, the open PRs and the agents' committed work, and asks another agent only when it does not exist anywhere in the repository. *SR* reads a PR once, at its green head. *Codex findings outside a PR's diff* become a follow-up only where the diff neither changes nor newly reaches that code; SR decides, and each follow-up condition names an owner and a task or PR (A751, A730 generalised). *Golden regeneration (A752):* A742's regeneration of a golden is an exception to A533 for that one PR; it changes identifiers only, and no assertion is edited. *QA before any report (all required):* the red seen failing in CI; the green read at every check on the head; hand mutants run; `git diff --stat` shows only allowlist paths; gitleaks run locally; the PR body traced and listing what is not done; no test weakened. **Codex's return (A670, A673):** Codex returned to usage on **25 November 2026** (recorded by the Steward in `DEC-2026-11-25-architect-rulings-a673-a684`). **Review labels (A673, A687):** only Codex posts "Codex Review"; every other agent labels its comments with its own role name (SR, EL, C1, C2, FE and so on). This paragraph governs over the older Tier text above and in plan §4 and §13.1 until a plan version restates it (A671; plan v1.29 states the earlier form of A656 and A657).
+**Review standing (A656, A657, A669, A670, A673, A685, A686, A687, A690, A701, A702, A738, A748, A749, A769, A750, A751, A752, A770, A771, A773, A1224, A1226; Interim, in force when `DEC-2026-11-25-architect-rulings-a673-a684` merges; A690 when `DEC-2026-11-25-architect-rulings-a690-a700` merges).** **Tier 1 normal rule (A686):** SR's READY plus green CI plus Codex's READY at the same head. **Stand-in (A686):** if Codex has posted nothing on that head 30 minutes after SR's READY (A738; it was 60), and CI is green, SR's READY stands in for Codex, and SR says so in the comment. **The 30-minute clock starts only when Codex's review is not still running, and a Codex finding on the head ends the stand-in (A750).** If Codex has posted NOT READY on the head, the stand-in does not apply: the finding is fixed (a code push) and gets a fresh READY. A Codex NOT READY at an older head says nothing about a newer head. Heads that already carry an SR stand-in READY from before 25 Nov 2026 keep it. No Tier 1 pull request stalls on Codex's silence. **Independent role read (A685, A463):** an independent role read (EL, C1 or C2, not the author) applies to **migrations only**, the same before and after Codex's return. Key, identity and `.github` paths stay SR paths (A541), which is not an extra read. **Review load and tiers (A690, A701, A702):** SR reads Tier 1 only. **A PR's tier follows the paths it touches, and the highest tier wins; a "refactor", "test" or "docs" label never lowers it.** Tier 1 paths: `trust/`, `execution/`, `outcome/`, `record/`, `contracts/`, `packs/`; security, identity, **keys and secrets**; `.github/`, **`deploy/`** and `tools/ci/`; the oracle and held-out paths; `AGENTS.md`, `CLAUDE.md` and `docs/decisions/`. Everything else is Tier 2: it needs green CI, Codex READY if Codex has posted, and the Founder's approval; SR does not read it. **Re-read rule (A1224, narrowed by A1226; replaces A669, A738 and A748):** SR reads a pull request once. READY sticks: SR does not read again after a push that only merges `main` or resolves a conflict in tests, docs, READMEs or status files; fixes a test; renumbers or renames a file or updates a path; or re-runs CI. Rewording or renaming that changes an identifier, a compared string or an error code counts as logic, not as rewording. SR reads again when a push changes non-test logic in `trust`, `execution`, `outcome`, `record`, `contracts` or a migration's SQL. **Always read again:** any push to `.github/`, `deploy/` or `tools/ci/`; key, identity and secret paths; `AGENTS.md`, `CLAUDE.md` and `docs/decisions/`. **`packs/` data** gets a fresh read only when the push changes a threshold, weight, floor, margin, limit or capability; a change to wording, a path or a format does not. The pusher says in one line which kind of change the push is. **Migrations:** the independent read happens once; changing the migration's SQL after it needs one more independent read, and a renumber does not. A note marked "non-blocking", "nit" or "confirm" never holds up a merge; it becomes a follow-up after the merge. **Merging:** green CI plus READY does not drop the other gates: the Founder's approval from the Founder's own account, a green `pr-base-guard`, no open CONFLICT block and no unfixed Codex finding on the head. Green CI at the head is required in every case. **Speed rules (A738):** *Red to green:* the agent pushes the red, does one background wait (up to 20 minutes, A455) for the first failing job, reads it, and pushes the green; it never holds a green for a prompt. *Dependent work:* an agent waiting on a PR works now, stacked on that PR's branch (A769, replacing A749, A753, A766 and A767; the rule is in AGENTS §11: the first line of its PR body is "STACKED ON #N. Do not merge until #N has merged.", up to 4 PRs on one #N, the Founder merges #N first and then the stacked PR, `pr-base-guard` is red until the retarget and never merged past, and readers read the stacked PR's diff against its base). *Stacking in force (A773):* stacking (A769) is in force on the Founder's order; an agent that is waiting on a PR stacks on it and does not wait. *CI throughput (A770, restating A455):* 20 minutes after pushing a red, the owner pushes the green, with the local red recorded in a PR comment ("red not observed in CI: queue"); nobody waits longer for a runner. This is an Interim exception to AGENT-11 (A455), not a change to the SoT rule. Safer reading, applied by the Steward on SR's finding on docs#253 (AGENT-20), until the Architect confirms or replaces it: the comment names the failing test, its first failing assertion and the red commit's SHA; the red is its own commit pushed before the green; the red commit's own run is never lost, so IL's concurrency change must either exempt the head of a red-then-green pair from cancellation or re-run the red commit's tests once a runner frees and post the result, which must be a failure for a commit labelled red; and SR does not read a Tier 1 PR with "red not observed in CI" on any commit until that result is posted, and notes it in the READY. *One owner per branch (A771):* only the PR's "Authored By" agent pushes to its branch; anyone else posts the exact fix as a comment; the owner may name a second agent as co-author for a stated period in the PR body, which is how a hand-off is done. *Agent dependencies:* an agent that needs information, data or any item from another agent first checks the repository, the open PRs and the agents' committed work, and asks another agent only when it does not exist anywhere in the repository. *SR* reads a PR once, at its green head. *Codex findings outside a PR's diff* become a follow-up only where the diff neither changes nor newly reaches that code; SR decides, and each follow-up condition names an owner and a task or PR (A751, A730 generalised). *Golden regeneration (A752):* A742's regeneration of a golden is an exception to A533 for that one PR; it changes identifiers only, and no assertion is edited. *QA before any report (all required):* the red seen failing in CI; the green read at every check on the head; hand mutants run; `git diff --stat` shows only allowlist paths; gitleaks run locally; the PR body traced and listing what is not done; no test weakened. **Codex's return (A670, A673):** Codex returned to usage on **25 November 2026** (recorded by the Steward in `DEC-2026-11-25-architect-rulings-a673-a684`). **Review labels (A673, A687):** only Codex posts "Codex Review"; every other agent labels its comments with its own role name (SR, EL, C1, C2, FE and so on). This paragraph governs over the older Tier text above and in plan §4 and §13.1 until a plan version restates it (A671; plan v1.29 states the earlier form of A656 and A657).
 
 **Approval and merge.** One approval from a Founder who did not author or drive the pull request is enough to merge any pull request in `docs` or `noema`, whatever paths it changes (A111, [DEC-2026-11-09-one-founder-approval](docs/decisions/DEC-2026-11-09-one-founder-approval.md)). The other gates above and in plan §13.1 are unchanged.
 
@@ -411,7 +424,15 @@ The PR checklist and the task definition of done are in plan §13.1. These are t
 
 - the diff is inside the allowlist;
 - the docs and the session file are updated;
-- the PR description is complete (section 11).
+- the PR description is complete (section 11);
+- the adversarial QA checklist is written into the status file (`status/<task-id>.md` in the `noema` repository; in `docs`, the session file) with evidence:
+  - hand mutants of the change, each caught by a test;
+  - boundary and fault cases: empty, huge, concurrent, replayed, a crash at each step, wrong tenant, wrong identity;
+  - a try-to-break pass: how an attacker, a retry or clock skew would defeat it;
+  - `git diff --stat` inside the allowlist, gitleaks clean and the full CI green at the head (the QA list in section 11, Review standing);
+  - `check_pr_trace.py` passes on the PR body (section 11, Pull request shape).
+
+  The agent's report is not acceptance (plan §4.1; section 11, Reviews).
 
 **Before calling a task Done:**
 
@@ -442,13 +463,14 @@ Stop, write down what you found, and ask, when:
 
 - two sources conflict;
 - no ID covers the work;
-- a Needs task is not Done, or a gate blocks the work;
+- a gate blocks a result from counting or a PR from merging;
 - the change would touch a path outside the allowlist;
 - it would add a dependency, service, datastore, tool or capability;
 - it would change a contract without the AGENT-15 steps;
 - it would touch a threshold, TTL, budget or provider default;
 - it needs a Tushe behaviour that has not been shown;
 - it needs held-out or oracle access;
+- a write would go through a connector with no qualification record, or one whose tier is below the capability's minimum (a connector is never trusted on its own description);
 - a test can pass only by weakening it;
 - a safety gate, invariant or must-be-zero metric fails;
 - a secret or real personal data appears;
@@ -478,6 +500,8 @@ Entries:
 - 2026-11-26 · a pull request ticked "the diff is inside the allowlist" from the owner's memory of the work, not from the branch's actual changes (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before ticking the allowlist box, run `git log main..HEAD` and read the pull request's file list, and tick it only against both · approved by: pending EL review
 - 2026-11-26 · a test that names a `ses_` session reference can read as a secret to the scanner and fail the secret-scan job after the push (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before pushing such a test in the `noema` repository, run the checksum-pinned gitleaks of its secret-scan job (`.github/workflows/safeguards.yml`, `tools/ci/install_tools.sh`, `tools/ci/gitleaks_range.py`) over the range from the pull request's base (normally `origin/main`) to `HEAD`, and push only when it reports nothing · approved by: pending EL review
 - 2026-11-29 · a `rapid` counterexample file (`testdata/rapid/**/*.fail`) was committed again (noema#1106), the third time after noema#592 and noema#600; the check in the 2026-11-15 line is a manual habit and it failed · IL adds a CI check that refuses any committed `testdata/rapid` file (A798); until it lands, run `git diff --name-only --cached | grep testdata/rapid` before every commit · approved by: pending EL review
+- 2026-12-05 · a new migration's table failed the tenant-isolation guard in CI on an early head of noema#1188 (TRU-19, head `49ee38e5`; the fix is in `status/TRU-19.md`) · before pushing a migration, run `cd services/core && go test -run TestEveryTenantTable ./platform/db` (in the `noema` repository); the same test then fails locally, not in CI (C1's lesson, relayed by the Architect, ruling A877's order of 5 Dec 2026) · approved by: pending EL review
+- 2026-12-06 · a stacked pull request (noema#1163) was merged into its base branch after the base's own pull request had already merged into `main`, so its contracts never reached `main` (the Architect's ruling A941) · before merging a stacked pull request, confirm that its base pull request is still open; if the base has merged, retarget the stacked pull request to `main` first (A941; AGENTS §11, stacked PRs) · approved by: pending EL review
 
 ## 16. Where things are
 
@@ -502,6 +526,7 @@ Entries:
 | Debt register | [`docs/poc/execution/debt.md`](docs/poc/execution/debt.md) |
 | Execution templates | [`docs/poc/execution/templates/`](docs/poc/execution/templates/daily-note.md) |
 | Session files | `docs/poc/execution/sessions/` (created by the first session; section 9) |
+| Vellum Group reference enterprise | `synthetic/` and `adapters/fineract/` in `noema`; A861 |
 | Archive (non-authoritative) | [`docs/archive/`](docs/archive/README.md) |
 
 The full map of which document owns which question is [`docs/README.md`](docs/README.md).

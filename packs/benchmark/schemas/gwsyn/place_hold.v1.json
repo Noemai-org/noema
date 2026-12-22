@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "gwsyn.cap.place_hold input (SYNTHETIC)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "original_ref"
+  ],
+  "properties": {
+    "original_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  }
+}

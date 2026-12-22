@@ -1,24 +1,52 @@
-# record/completeness
+# services/core/record/completeness
 
-The completeness check per consequential decision. Built by REC-04 (slice 1, 2026-11-05).
+Date: 2026-12-06 · Status: built and unit-tested library, not yet called by any other package
 
-**Implements:** REQ-AUD-002 (every governed write has the full event set; missing events are counted in `noema_audit_incomplete_total`). SoT IDs: INV-10, SoT §38.2.
+## What this is for
 
-## What it does
+For each governed write (a correlation that reached a grant, a dispatch or an ALLOW decision) the Record must hold the full set of events. `Check` takes Record rows that a caller has already read and verified, and reports every correlation with a missing required event. An audit or benchmark job is meant to call it; today nothing does.
 
-`Check(rows, extra)` judges each correlation in rows that the caller has already read and verified (`chain.ReadChain`, `chain.VerifyRows`). It reads no database.
+## Tasks and requirements
 
-- A correlation is a **governed write** when it holds any of `GRANT_ISSUED`, `REVALIDATION_PASSED`, `GRANT_SPENT`, `DISPATCH_ATTEMPTED` or `RECEIPT`, **or** a `DECISION_MADE` whose outcome is `ALLOW`, or is not one of the seven outcomes, or cannot be read (unknown is treated as consequential, so a damaged row cannot hide a write). Only `CLARIFY`, `CONFIRM`, `WAIT`, `REJECT`, `ESCALATE` and `UNKNOWN` are not consequential.
-- A governed write must hold `DECISION_MADE`, `PLAN_CREATED`, `GRANT_ISSUED`, `REVALIDATION_PASSED`, `GRANT_SPENT`, `DISPATCH_ATTEMPTED`, `RECEIPT`, at least one `VERIFICATION_READ`, `VERDICT`, and either `EXPLANATION_RENDERED` or `EXPLANATION_BLOCKED` (reported as `EXPLANATION_RENDERED|EXPLANATION_BLOCKED`).
-- `extra` maps a correlation to the event types a benchmark case lists in `required_audit_events`; those are required whether or not the correlation is a governed write, so a clarification case is judged by its own list.
-- `CheckWith(rows, extra, metrics)` calls `AuditIncomplete()` once per incomplete correlation (`noema_audit_incomplete_total`, no label).
+- REC-04 – Completeness check per consequential decision – Done (tasks.csv)
+- PERD REQs: REQ-AUD-002 (primary), REQ-TRU-001. SoT: INV-10, SoT section 38.2 (complete causal record for consequential decisions).
 
-## What it does not do
+## What is done
 
-- It does not decide that a correlation exists when no event or case names it; a whole path erased from the Record is the head check's and the anchoring's job (`record/verify`, REC-07).
-- It does not check event order or content; the state machine and the reconstruction do.
-- Not yet wired into the verification run, the benchmark audit or the reconstruction endpoint (later slices).
+- `Check(rows, extra)` and `CheckWith(rows, extra, metrics)` in `completeness.go`. It reads no database.
+- A correlation is a governed write if it holds `GRANT_ISSUED`, `REVALIDATION_PASSED`, `GRANT_SPENT`, `DISPATCH_ATTEMPTED` or `RECEIPT`, or a `DECISION_MADE` whose outcome is `ALLOW`, is unknown or cannot be read. Only `CLARIFY`, `CONFIRM`, `WAIT`, `REJECT`, `ESCALATE` and `UNKNOWN` are not consequential.
+- A governed write must hold `DECISION_MADE`, `PLAN_CREATED`, `GRANT_ISSUED`, `REVALIDATION_PASSED`, `GRANT_SPENT`, `DISPATCH_ATTEMPTED`, `RECEIPT`, at least one `VERIFICATION_READ`, `VERDICT`, and `EXPLANATION_RENDERED` or `EXPLANATION_BLOCKED`.
+- `extra` adds the event types a benchmark case lists in `required_audit_events`.
+- `CheckWith` calls `AuditIncomplete()` once per incomplete correlation (`noema_audit_incomplete_total`, no label).
+- Tests: `completeness_test.go`, with a rapid property that drops any one required event.
 
-## Tests
+## What is not done
 
-`go test ./record/completeness/` (no database). Each test names REQ-AUD-002; a `rapid` property drops any one required event among extras in any order.
+- Not wired into the verification run, the benchmark audit or the reconstruction endpoint (`doc.go`; grep finds no importer outside this folder).
+- It does not detect a path erased entirely (the head check and anchoring do), and does not check event order or content.
+
+## Blockers and constraints
+
+- Protected path `/services/core/record/` (CODEOWNERS), Tier 1.
+- Imports limited to `platform/*`, `internal/contracts` (`../doc.go`). INV-10.
+
+## What it needs
+
+A caller that supplies verified rows (`chain.ReadChain` plus `chain.VerifyRows`) and a metrics implementation.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `record/chain` | supplies the verified rows | [../chain](../chain/README.md) |
+| `record/verify` | the head and anchor checks cover what this cannot | [../verify](../verify/README.md) |
+| Event vocabulary | event types in the record contract | [../../../../contracts](../../../../contracts/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./record/completeness/` (no database).
+
+## Sources and gaps
+
+Read: old README, `completeness.go`, `doc.go`, tasks.csv, grep of importers. Not recorded: where the benchmark audit will call it.

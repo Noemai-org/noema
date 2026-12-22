@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "MAGNITUDE_EXCEEDS_BOUND",
+    "message": "The amount is above what can be corrected here.",
+    "retryable": false,
+    "correlation_id": "corr_4c21f9"
+  }
+}

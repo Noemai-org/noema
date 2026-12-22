@@ -165,7 +165,7 @@ func TestAReaderWithoutAnAlertRefuses(t *testing.T) {
 // SoT 29, REQ-CTX-007: a flag is advisory. When the Record refused the event, the payload still comes back and the alert carries the flag, by names only.
 func TestAFlaggedPayloadWhoseEventFailedIsReturnedAndAlerted(t *testing.T) {
 	fnd := []injection.Finding{{Field: "p.narration", PatternID: "p.override"}}
-	s := &scrFake{res: injection.Result{Pack: "fin.ctx.injection_patterns@1", Findings: fnd}, err: fmt.Errorf("%w: cause SECRET-TEXT", injection.ErrRecord)}
+	s := &scrFake{res: injection.Result{Pack: "sim.ctx.injection_patterns@1", Findings: fnd}, err: fmt.Errorf("%w: cause SECRET-TEXT", injection.ErrRecord)}
 	a := &alertFake{}
 	r, _ := rdr(t, s, a)
 	got, err := read(t, r)

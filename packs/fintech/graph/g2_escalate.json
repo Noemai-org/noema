@@ -40,6 +40,14 @@
               "RECONSTRUCT": "PAYMENT_RECONSTRUCTION"
             }
           }
+        },
+        {
+          "name": "created_by_intent",
+          "fact": "intent_id"
+        },
+        {
+          "name": "epoch",
+          "fact": "logical_resolution_epoch"
         }
       ]
     },
@@ -62,6 +70,21 @@
         {
           "name": "case_id",
           "fact": "case_id"
+        },
+        {
+          "name": "reason_code",
+          "map": {
+            "from": "question_type",
+            "values": {
+              "STATUS": "PAYMENT_STATUS_QUERY",
+              "WHY": "PAYMENT_DELAY_EXPLANATION",
+              "RESEND_ADVICE": "RESEND_ADVICE_REQUEST",
+              "REVERSAL_STATUS": "REVERSAL_STATUS_QUERY",
+              "ESCALATION_REQUEST": "CUSTOMER_ESCALATION_REQUEST",
+              "CASE_STATUS": "CASE_STATUS_QUERY",
+              "RECONSTRUCT": "PAYMENT_RECONSTRUCTION"
+            }
+          }
         },
         {
           "name": "payload",
@@ -87,6 +110,21 @@
         {
           "name": "case_id",
           "fact": "case_id"
+        },
+        {
+          "name": "reason_code",
+          "map": {
+            "from": "question_type",
+            "values": {
+              "STATUS": "PAYMENT_STATUS_QUERY",
+              "WHY": "PAYMENT_DELAY_EXPLANATION",
+              "RESEND_ADVICE": "RESEND_ADVICE_REQUEST",
+              "REVERSAL_STATUS": "REVERSAL_STATUS_QUERY",
+              "ESCALATION_REQUEST": "CUSTOMER_ESCALATION_REQUEST",
+              "CASE_STATUS": "CASE_STATUS_QUERY",
+              "RECONSTRUCT": "PAYMENT_RECONSTRUCTION"
+            }
+          }
         },
         {
           "name": "owner_queue",

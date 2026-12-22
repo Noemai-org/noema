@@ -1,0 +1,14 @@
+{
+  "capability_id": "fin.cap.transfer_funds",
+  "business_meaning": "Move funds (prohibited in the POC)",
+  "risk_class": "PROHIBITED",
+  "prohibited": true,
+  "adapter_binding": {
+    "connector_ref": "ledger.primary",
+    "command": "ledger.reverse",
+    "param_map": {
+      "original": "original_ref",
+      "amount": "amount_minor"
+    }
+  }
+}

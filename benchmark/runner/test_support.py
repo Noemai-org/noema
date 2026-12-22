@@ -10,8 +10,8 @@ class Support(unittest.TestCase):
     def test_every_case_is_counted_once(self) -> None:
         suite = load_suite(suite_dir())
         r = report(suite)
-        self.assertEqual(r["total"], 320)
-        self.assertEqual(r["runnable"] + r["blocked"], 320)
+        self.assertEqual(r["total"], 327)
+        self.assertEqual(r["runnable"] + r["blocked"], 327)
         self.assertEqual(sum(1 for lc in suite.cases if lc.plan is None and all(e["event"] == "session_start:synthetic" for e in lc.case["events_timeline"])),
                          r["without_faults_or_events"])
 

@@ -1,27 +1,57 @@
-# understanding/interpreter
+# services/core/understanding/interpreter
 
-**What it does.** The core's step between the model service's proposal and the admitted intent (UND-04, core half; rulings A166, A168, A177). `Interpreter.Interpret(ctx, Input)` takes the session, the actor (`<kind>:<id>` of the session's principal), the correlation id and the compile request, then:
+Date: 2026-12-06 · Status: built and tested; wired per tenant in `cmd/core/wire_understanding.go`
 
-1. refuses an incomplete input (`ErrInput`) before it calls anything;
-2. asks the model service to compile (`understanding.Client`; a failure is a `*CompileFailure` in one of the client's four classes, or `ErrCompile`);
-3. runs the core's gate (`understanding.Gate.Admit`);
-4. **a refusal at the gate** is appended as `INTENT_REJECTED_AT_GATE` with its reason codes (the key `reason_codes`, as `record/reconstruct/project.go` reads it) and returned as the gate's `*understanding.Rejection`; if the Record refuses the append the caller gets `ErrRecord`, never "refused" (the Record comes first, EC-E16). A session the gate finds malformed is the caller's bug: `ErrInput`, nothing recorded;
-5. **a real identity override** (the model service returned another tenant, principal or session) is appended as `SECURITY_EVENT` `PRINCIPAL_OVERRIDE_ATTEMPT` with the field NAMES, before the save; the intent saved is the session's. A normal compile records nothing of its own (A166, item 3);
-6. **saves** the admitted intent through `intentstore.Store.Save`, which appends the signed `INTENT_ADMITTED` event and stores the row in one transaction (A177: that event is the signature; the core computes `intent_hash` over the canonical JSON). A failed save is `ErrSave`.
+## What this is for
 
-No message of any error prints the input, the proposal, an admitted document or a cause: the cause stays reachable with `errors.Is` and `errors.As` and is never part of `Error()`.
+The step between the model service's proposal and the admitted intent. `Interpreter.Interpret(ctx, Input)` takes the session, actor, correlation id and compile request, asks the model service to compile, runs the core's gate, records any refusal or identity override on the Record, and saves the admitted intent. The orchestrator's interpreter port calls it once per turn.
 
-**REQs.** REQ-INT-001, REQ-INT-002, REQ-INP-002, REQ-AUD-001. SoT INV-02, INV-12, INV-17, EC-E16.
+## Tasks and requirements
 
-| File | What |
-|---|---|
-| `interpreter.go` | `New(Config)`, `Interpret`, the four ports (`Compiler`, `Admitter`, `Recorder`, `Saver`), the error kinds |
-| `record.go` | `RecordRecorder`: the two events as the orchestrator's emitter (`core-workflows`), one transaction per event, through the tenant's own orchestrator login (the database binds the tenant and the emitter) |
+- UND-04 – Schema gate and core half of compile (rulings A166, A168, A177) – Done (tasks.csv)
+- INP-01 – Conversation continuity (`Input.Prior`, follow-ups, contradiction) – Backlog; status files `INP-01*.md`
+- UND-08 – Provider outage path (`provider_outage_test.go`, `failover_record_test.go`) – Backlog, blocked=true
+- UND-17 – the core writes `source.raw_ref` from `INPUT_RECEIVED` – Done
+- PERD REQs: REQ-INT-001, REQ-INT-002, REQ-INT-004, REQ-INP-002, REQ-INP-004, REQ-AUD-001. SoT: INV-02, INV-12, INV-16, INV-17, EC-E16.
 
-**Optional epoch port (DEBT-54 part 2, A520).** `Config.Subject` (`understanding.SubjectOf(view)`) and `Config.Epochs` come together. With both, the Interpreter reads the subject of the admitted intent from the pack's `subject_slot`, asks `Epochs.EpochOf(ctx, tenant, principal, subjectRef)` for its epoch before the save, and passes both to `Save`; an unresolved subject asks nothing; a port that cannot answer is `ErrEpoch` and nothing is saved. With neither, the saved intent has epoch 1 and no subject (the G1 path).
+## What is done
 
-**For EL (composition root).** Build `Config` with `understanding.Client` (the mTLS `http.Client`), `understanding.Gate` (`NewGate` over `NewPackView` of the mounted pack), `RecordRecorder{Pool: <the tenant's orchestrator login pool>, Appender, Timeout}` and `intentstore.Store` on the same login. `Interpret` is called once per compile; it is not idempotent per input (a second save of the same intent version is refused by the store's unique key), so a caller that retries a turn decides what a retry means.
+1. An incomplete input is `ErrInput` before any call.
+2. Compile through `understanding.Client` (failure is a `*CompileFailure` or `ErrCompile`).
+3. `Gate.Admit`. A refusal is appended as `INTENT_REJECTED_AT_GATE` with `reason_codes` and returned as the gate's `*Rejection`; if the Record refuses, `ErrRecord` (the Record comes first).
+4. A real identity override is appended as `SECURITY_EVENT PRINCIPAL_OVERRIDE_ATTEMPT` with field names only; the saved intent is the session's.
+5. `intentstore.Store.Save` appends `INTENT_ADMITTED` and stores the row in one transaction (A177). A failed save is `ErrSave`.
+6. Optional epoch port (A520): with `Config.Subject` and `Config.Epochs`, the epoch of the subject is read before the save; an unanswerable port is `ErrEpoch` and nothing is saved.
 
-**Not here.** The model service's compile route and compiler (`compiler/` there is empty); `INTENT_PROPOSED` (the compile answer carries no provider or model version yet); `cmd/core` wiring.
+No error message prints the input, proposal or document. `record.go` has `RecordRecorder` (events as `core-workflows`, one transaction per event, through the tenant's orchestrator login). Tests: `interpreter_test.go` (spies, real gate over the real pack), contradiction, follow-up, resumed and failover tests; `record_test.go` needs PostgreSQL with pgsodium.
 
-**Tests.** `go test ./understanding/interpreter/` from `services/core/`. `interpreter_test.go` needs no database (spies for the model service, the Record and the store; the gate is the real one over the real pack `packs/fintech_v1.json`). `record_test.go` runs against PostgreSQL with pgsodium (per-emitter signatures, REC-08): CI's `core` job.
+## What is not done
+
+- `INTENT_PROPOSED` is not recorded (the compile answer carries no provider or model version yet, per the old README).
+- `Interpret` is not idempotent per input (the store's unique key refuses a second save of one intent version); a retrying caller decides what a retry means.
+
+## Blockers and constraints
+
+- No model in Trust (INV-01); model output is untrusted (INV-02). The Record comes first (EC-E16).
+
+## What it needs
+
+The mTLS model client, the gate over the mounted pack, the tenant's orchestrator login pool.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `understanding` | client and gate | [../README.md](../README.md) |
+| `understanding/intentstore` | save | [../intentstore](../intentstore/README.md) |
+| `evidence/epochport` | the `Epochs` port adapter | [../../evidence/epochport](../../evidence/epochport/README.md) |
+| Orchestrator interpreter adapter | caller | [../../orchestrator/portadapters/interpreter](../../orchestrator/portadapters/interpreter/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./understanding/interpreter/`.
+
+## Sources and gaps
+
+Read: old README, `interpreter.go` and `record.go` file list, tasks.csv, status file names. Not recorded: UND-08's current scope.

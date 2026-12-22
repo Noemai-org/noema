@@ -13,17 +13,20 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 )
 
 const routeCap = "fin.cap.route_to_internal_owner"
 
 type stepSpy struct {
-	got []intake.ContinuationRequest
-	res intake.Result
-	err error
+	got  []intake.ContinuationRequest
+	corr []string
+	res  intake.Result
+	err  error
 }
 
-func (s *stepSpy) EvaluateStep(_ context.Context, r intake.ContinuationRequest) (intake.Result, error) {
+func (s *stepSpy) EvaluateStep(ctx context.Context, r intake.ContinuationRequest) (intake.Result, error) {
+	s.corr = append(s.corr, telemetry.CorrelationFrom(ctx))
 	s.got = append(s.got, r)
 	return s.res, s.err
 }
@@ -172,5 +175,22 @@ func TestDecideRouteReturnsTrustsErrorAndNeverInventsAnOutcome(t *testing.T) {
 	res, err = decider(&stepSpy{}, routeScope()).DecideRoute(ctx(t), routeReq()) // the zero Decision has no outcome
 	if !errors.Is(err, trustport.ErrBadAnswer) || len(res.GrantIDs) != 0 {
 		t.Errorf("a zero decision: %+v %v, want ErrBadAnswer", res, err)
+	}
+}
+
+// A1310 (AGENT-13): a step that stops on an error is reported through Stopped with that error, so the caller can describe it by type and static text.
+func TestAStepThatStopsOnAnErrorIsReportedWithIt(t *testing.T) {
+	boom := errors.New("injected")
+	sc := routeScope()
+	sc.err = boom
+	var gotOutcome string
+	var gotErr error
+	d := decider(&stepSpy{}, sc)
+	d.Stopped = func(outcome, _ string, _ []string, cause error) { gotOutcome, gotErr = outcome, cause }
+	if _, err := d.DecideRoute(context.Background(), routeReq()); !errors.Is(err, boom) {
+		t.Fatalf("error %v", err)
+	}
+	if gotOutcome != "ERROR" || !errors.Is(gotErr, boom) {
+		t.Errorf("reported %q, %v; want ERROR and the error", gotOutcome, gotErr)
 	}
 }

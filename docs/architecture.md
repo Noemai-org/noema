@@ -40,6 +40,10 @@ This file describes what was built. It never defines architecture, requirements 
 3. The workflow reads the case back by the receipt's idempotency key (`ReadBackCase`), asks Trust for a route grant bound to the version token, and runs `ExecuteGrant` again.
 4. Nothing says "succeeded". The workflow ends `AWAITING_VERIFICATION`. Outcome's verdict is a separate call (below); nothing triggers it yet.
 
+## Verdict to lifecycle (REC-14)
+
+One derived table maps each Outcome Verdict to the investigation state it leads to, with no new state: `services/core/orchestrator/verdictlifecycle` (README there). Only ACHIEVED is success (INV-04); UNKNOWN always leads to RECOVERING (INV-07). The tests are the guard.
+
 ## Not built
 
 Trust (decisions, grants, policy), Understanding, Evidence, Outcome's watch workflow (OUT-03), callbacks (REQ-VER-005) and the inbound event inbox (OUT-04), the trigger that calls `Verify` from the `outcome.verify` outbox event, the registry and planner, the other adapters (Tushe-dependent work is paused), the worker process in `cmd/core`, and the other PERD §38.2 tables. In the first end-to-end case a test fixture stands in for Trust's grant issuing and for the plan and intent reads (`execution/e2e/stack_test.go`); no code outside tests does.

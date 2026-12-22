@@ -1,0 +1,8 @@
+{
+  "finding_answer": "FOUND",
+  "capability": "syn.cap.write",
+  "target_ref": "fin.transaction:txn_synth1",
+  "as_of": "2026-12-11T10:00:00Z",
+  "in_flight_horizon_seconds": 60,
+  "predicate_result": "ACHIEVED"
+}

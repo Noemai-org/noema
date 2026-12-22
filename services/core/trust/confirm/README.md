@@ -1,0 +1,57 @@
+# services/core/trust/confirm
+
+Date: 2026-12-06 · Status: built: confirmation binding and resolution
+
+## What this is for
+
+Some actions need a person to approve them. This package defines what the approval is bound to: a hash over the exact action, target, evidence and policy version. If any of these changed since the request, the approval is no use and a new decision is needed. An approval can lead to a fresh evaluation, never straight to a grant. The intake (T13) and the recorder use it.
+
+## Tasks and requirements
+
+- TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
+- TRU-15 – N2 · Approval evidence – tasks.csv says Unassessed
+- PERD REQ: REQ-TRU-009. SoT: §43.2a, INV-25.
+
+## What is done
+
+- `BindingHash(BindingInput)` computes the binding over the values of SoT §43.2a.
+- `Resolve(req, event, fresh)` decides whether a reply can proceed; `Resolution.MayLeadToGrant` is true only for `Proceed`.
+- Tests: `confirm_test.go`, `maker_checker_role_test.go` (maker-checker role rule).
+
+## What is not done
+
+- Expiry (`CONFIRMATION_EXPIRED`) and the approver's display and signature are not built here (`trust/recorder/doc.go`).
+- TRU-15 (approval evidence above a pack threshold) is Unassessed in tasks.csv; no code for it found here.
+
+## Blockers and constraints
+
+- The import rules in `trust/doc.go`: Trust may import `platform/*`, `internal/contracts` and read-only `evidence`; it must never import `execution`, `outcome`, a model, a provider or an explanation package (INV-01, SoT §51). The CI check is `arch-lint.yml`.
+- Trust is deterministic, uses no model and no float for anything it decides on, and reads time only through `platform/clock` (INV-21).
+- `/services/core/trust/` is a protected path in `.github/CODEOWNERS`, and it is a Tier 1 path for review (AGENTS.md section 11), so a change needs SR READY, green CI and a Founder approval.
+- INV-25 (approval bound to the exact action); INV-12 (identity from the session).
+
+## What it needs
+
+- The blocker of TRU-07 (tasks.csv: In progress, blocked true; not named).
+- Pack approver rules and the confirmation TTL ceiling (pack limits).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| trust/recorder | writes the request and the spend | [services/core/trust/recorder/README.md](../recorder/README.md) |
+| trust/intake | T13 calls it through a port | [services/core/trust/intake/README.md](../intake/README.md) |
+| confirmation store adapter | stores requests and answers | [services/core/orchestrator/portadapters/trustpg2](../../orchestrator/portadapters/trustpg2) |
+| Trust root | parent | [services/core/trust/README.md](../README.md) |
+| Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+| Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race ./trust/confirm/` (the command in the earlier `trust/README.md`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). No database needed.
+
+## Sources and gaps
+
+- Read: `doc.go`, `confirm.go`, tests, importers; many `status/TRU-07-*.md` files exist (names only).
+- Not recorded: which part of TRU-07 is still open.
