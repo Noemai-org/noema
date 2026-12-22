@@ -142,7 +142,7 @@ def asker_over(transport: FakeTransport) -> ProviderAsker:
 
 
 def test_through_the_real_adapter_the_reported_version_and_the_structured_slots_become_the_answer() -> None:
-    slots = {"intent": "dispute_charge", "amount_minor": 1000, "currency": "NGN"}
+    slots = {"intent": "dispute_charge", "amount_minor": 1000, "currency": "XTA"}
     answer = asyncio.run(asker_over(FakeTransport(chat_body(json.dumps(slots)))).ask(SUBSET["cases"][0]))
     assert answer == CaseAnswer(slots=slots, answered_by="2026-11-01")
 

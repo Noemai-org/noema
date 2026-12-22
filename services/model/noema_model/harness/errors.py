@@ -1,7 +1,7 @@
 """Typed rejections. The harness rejects; it never repairs, guesses or falls back to a heuristic (REQ-INT-002).
 
 Each rejection carries a code from /contracts/schemas/errors.v1.json, a retryable flag that follows the catalogue
-(only a transient provider or dependency failure is retryable), a safe fixed message with no customer text and no run of
+(only a transient provider or dependency failure is retryable), a safe fixed message with no user text and no run of
 five digits, and the CallRecord when a call was made.
 """
 

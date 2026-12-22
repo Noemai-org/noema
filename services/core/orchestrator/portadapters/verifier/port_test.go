@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	verifierport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/verifier"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
 type outcome struct {
@@ -93,5 +95,58 @@ func TestAnythingElseIsAnErrorNeverAVerdict(t *testing.T) {
 		if err := call(); !errors.Is(err, verifierport.ErrNotUsable) {
 			t.Errorf("%s: err %v, want ErrNotUsable", name, err)
 		}
+	}
+}
+
+// openThenAnswer is an Outcome whose settle window is open for the first call and has passed for the second.
+type openThenAnswer struct {
+	calls   int
+	readyAt time.Time
+	clk     *clock.Manual
+}
+
+func (o *openThenAnswer) Verify(_ context.Context, _ verifier.Request) (verifier.Result, error) {
+	o.calls++
+	if o.clk.Now().Before(o.readyAt) {
+		return verifier.Result{}, &verifier.ErrSettleWindowOpen{ReadyAt: o.readyAt}
+	}
+	return verifier.Result{Verdict: verifier.Achieved}, nil
+}
+
+// manualWaiter moves the manual clock by what it was asked to wait, and records it.
+type manualWaiter struct {
+	clk  *clock.Manual
+	asks []time.Duration
+	err  error
+}
+
+func (w *manualWaiter) Wait(_ context.Context, d time.Duration) error {
+	w.asks = append(w.asks, d)
+	if w.err != nil {
+		return w.err
+	}
+	w.clk.Advance(d)
+	return nil
+}
+
+// A1254 B1, REQ-VER-001, INV-04, AGENT-21: an open settle window is waited out (the time from the clock) and the write is verified once more; if the context ends first the error stands, never a verdict.
+func TestAnOpenSettleWindowIsWaitedOutAndVerifiedOnce(t *testing.T) {
+	start := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
+	clk := clock.NewManual(start)
+	o := &openThenAnswer{readyAt: start.Add(30 * time.Second), clk: clk}
+	w := &manualWaiter{clk: clk}
+	r := &reqs{req: verifier.Request{TenantID: "ten_aa", ReceiptID: "rcpt_1"}}
+	got, err := verifierport.Port{Verifier: o, Requests: r, Clock: clk, Waiter: w}.Verify(context.Background(), sess, "dec_AA11", "grt_AA11")
+	if err != nil || got != contracts.EnumsV1VerdictACHIEVED || o.calls != 2 || len(w.asks) != 1 || w.asks[0] != 30*time.Second {
+		t.Fatalf("got %q, %v; calls %d, waits %v; want ACHIEVED, 2 calls, one wait of 30s", got, err, o.calls, w.asks)
+	}
+
+	clk2 := clock.NewManual(start)
+	o2 := &openThenAnswer{readyAt: start.Add(30 * time.Second), clk: clk2}
+	w2 := &manualWaiter{clk: clk2, err: context.DeadlineExceeded}
+	got, err = verifierport.Port{Verifier: o2, Requests: r, Clock: clk2, Waiter: w2}.Verify(context.Background(), sess, "dec_AA11", "grt_AA11")
+	var open *verifier.ErrSettleWindowOpen
+	if got != "" || !errors.As(err, &open) || o2.calls != 1 {
+		t.Errorf("a context that ends first: got %q, %v, calls %d; want no verdict, the settle-window error, 1 call", got, err, o2.calls)
 	}
 }

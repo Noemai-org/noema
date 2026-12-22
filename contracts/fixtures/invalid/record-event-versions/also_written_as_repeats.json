@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "description": "SYNTHETIC: a table of three event types.",
+  "versions": {
+    "EXPOSURE_RESERVED": {
+      "schema_version": "4.2",
+      "also_written_as": [
+        "3.0",
+        "3.0"
+      ]
+    }
+  }
+}

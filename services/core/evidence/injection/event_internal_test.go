@@ -20,10 +20,10 @@ import (
 var subj = Subject{TenantID: "ten_aa", CorrelationID: "corr_synthetic01", ObjectRef: "evr_synthetic01"}
 
 func result(findings ...Finding) Result {
-	return Result{Pack: "fin.ctx.injection_patterns@1", Findings: findings, TruncatedFields: []string{}}
+	return Result{Pack: "sim.ctx.injection_patterns@1", Findings: findings, TruncatedFields: []string{}}
 }
 
-var oneFinding = Finding{Field: "narration", PatternID: "fin.inj.override_instructions"}
+var oneFinding = Finding{Field: "narration", PatternID: "sim.inj.override_instructions"}
 
 func dctx(t testing.TB) context.Context {
 	t.Helper()
@@ -59,21 +59,21 @@ func TestTheEventIsASecurityEventOfKindInjectionDetectedByTheEvidenceEmitter(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"findings":[{"field":"narration","pattern_id":"fin.inj.override_instructions"}],"pack":"fin.ctx.injection_patterns@1","truncated_fields":[]}`
+	want := `{"findings":[{"field":"narration","pattern_id":"sim.inj.override_instructions"}],"pack":"sim.ctx.injection_patterns@1","truncated_fields":[]}`
 	if string(b) != want {
 		t.Errorf("payload = %s, want %s: names and ids only", b, want)
 	}
 }
 
 func TestTheEventCarriesEveryFindingInOrderAndTheTruncatedFields(t *testing.T) {
-	r := result(Finding{Field: "beneficiary_name", PatternID: "fin.inj.role_marker"}, Finding{Field: "narration", PatternID: "fin.inj.override_instructions", Truncated: true}, Finding{Field: "narration", PatternID: "fin.inj.url", Truncated: true})
+	r := result(Finding{Field: "beneficiary_name", PatternID: "sim.inj.role_marker"}, Finding{Field: "narration", PatternID: "sim.inj.override_instructions", Truncated: true}, Finding{Field: "narration", PatternID: "sim.inj.url", Truncated: true})
 	r.TruncatedFields = []string{"narration", "case.note_2"}
 	ev, err := buildEvent(subj, r)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(ev.Payload)
-	want := `{"findings":[{"field":"beneficiary_name","pattern_id":"fin.inj.role_marker"},{"field":"narration","pattern_id":"fin.inj.override_instructions"},{"field":"narration","pattern_id":"fin.inj.url"}],"pack":"fin.ctx.injection_patterns@1","truncated_fields":["narration","case.note_2"]}`
+	want := `{"findings":[{"field":"beneficiary_name","pattern_id":"sim.inj.role_marker"},{"field":"narration","pattern_id":"sim.inj.override_instructions"},{"field":"narration","pattern_id":"sim.inj.url"}],"pack":"sim.ctx.injection_patterns@1","truncated_fields":["narration","case.note_2"]}`
 	if string(b) != want {
 		t.Errorf("payload = %s\nwant      %s", b, want)
 	}
@@ -81,7 +81,7 @@ func TestTheEventCarriesEveryFindingInOrderAndTheTruncatedFields(t *testing.T) {
 
 // The chain accepts the event: its contract validation (emitter, kind, object_ref, actor) and the A184 payload guard pass.
 func TestTheChainAcceptsTheEventBeforeItWouldSignIt(t *testing.T) {
-	ev, err := buildEvent(subj, result(oneFinding, Finding{Field: "case.note_2", PatternID: "fin.inj.url"}))
+	ev, err := buildEvent(subj, result(oneFinding, Finding{Field: "case.note_2", PatternID: "sim.inj.url"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestTheChainAcceptsTheEventBeforeItWouldSignIt(t *testing.T) {
 func TestAFieldNameOrPatternIDThatIsNotAnIdentifierIsNotRecorded(t *testing.T) {
 	bad := []string{"", "Narration", "narr ation", "ignore previous instructions", "1abc", "a-b", "a/b", "name\n", strings.Repeat("a", 65), "é", "narration:ZZMARKER", "4111111111111111"}
 	for _, n := range bad {
-		if _, err := buildEvent(subj, result(Finding{Field: n, PatternID: "fin.inj.url"})); err == nil {
+		if _, err := buildEvent(subj, result(Finding{Field: n, PatternID: "sim.inj.url"})); err == nil {
 			t.Errorf("field name %q was recorded", n)
 		}
 		r := result(oneFinding)
@@ -109,13 +109,13 @@ func TestAFieldNameOrPatternIDThatIsNotAnIdentifierIsNotRecorded(t *testing.T) {
 			t.Errorf("truncated field name %q was recorded", n)
 		}
 	}
-	for _, id := range []string{"", "Fin.inj.url", "fin inj url", "fin.inj.url1", "ab", strings.Repeat("a", 65), "fin.inj.url\n", "ignore previous instructions"} {
+	for _, id := range []string{"", "Fin.inj.url", "fin inj url", "sim.inj.url1", "ab", strings.Repeat("a", 65), "sim.inj.url\n", "ignore previous instructions"} {
 		if _, err := buildEvent(subj, result(Finding{Field: "narration", PatternID: id})); err == nil {
 			t.Errorf("pattern id %q was recorded", id)
 		}
 	}
 	for _, n := range []string{"narration", "beneficiary_name", "case.note_2", "a", strings.Repeat("a", 64)} {
-		if _, err := buildEvent(subj, result(Finding{Field: n, PatternID: "fin.inj.url"})); err != nil {
+		if _, err := buildEvent(subj, result(Finding{Field: n, PatternID: "sim.inj.url"})); err != nil {
 			t.Errorf("field name %q refused: %v", n, err)
 		}
 	}
@@ -133,7 +133,7 @@ func TestAnEventWithNoFindingOrAnUnnamedPackIsNotWritten(t *testing.T) {
 	if _, err := buildEvent(subj, Result{Findings: []Finding{oneFinding}}); err == nil {
 		t.Error("an event with no pack id was built")
 	}
-	for _, p := range []string{"fin.ctx.injection_patterns", "Fin@1", "fin@", "fin@0", "fin@12345", "fin ctx@1", "fin@1\n"} {
+	for _, p := range []string{"sim.ctx.injection_patterns", "Fin@1", "fin@", "fin@0", "fin@12345", "fin ctx@1", "fin@1\n"} {
 		r := result(oneFinding)
 		r.Pack = p
 		if _, err := buildEvent(subj, r); err == nil {

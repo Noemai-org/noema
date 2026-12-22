@@ -148,3 +148,10 @@ Built: `services/core/understanding` (gate, slot rules, identity overwrite, inte
 - **EL note 1 (answered, not coded):** `int_X@1` is the contract's `IntentRef` (`common.v1.json#IntentRef`, pattern `^int_[0-9A-Za-z]{2,32}@[0-9]+$`), not a single-ID form. The core has no parser for it. The parser and its shared test belong with the Trust adapter (noema#572, C1) that first needs one; I did not add one here (AGENT-02).
 - **Security Reviewer's two wiring conditions (for the wiring PR, A286, mine):** (1) the composition root gives `Session.AuthnRef` as an opaque session reference, never a bearer token or cookie value, because the canonical input goes to the model service (INV-29); (2) a test that the `Sessions` resolver is built from the verified edge session only and that no answer can come from request input.
 - Debt: none. Conflicts raised: none.
+
+# Session 2026-12-06 · UND-04 · A971: the stored rapid failure replayed and deleted (Core Engineer 2)
+
+- What changed: deleted `services/core/understanding/testdata/rapid/TestNoPrincipalOrTenantInTheModelOutputEverSurvives/TestNoPrincipalOrTenantInTheModelOutputEverSurvives-20261114130127-1185.fail` (the stored failing input, found 14 Nov 2026: principal "" and tenant "", refused at the gate with SCHEMA_VERSION).
+- Why: ruling A971 (order of 6 Dec 2026): replay it; a passing replay means the file is deleted with its output. A failing replay would be a real defect.
+- Replay: `go test ./understanding -run 'TestNoPrincipalOrTenantInTheModelOutputEverSurvives$' -count=1 -v -rapid.failfile=<absolute path of the file>` on main `dfc03908` passes (rapid reports `OK, passed 100 tests`; with a path it cannot open, rapid prints `ignoring fail file`, which did not appear). The default run, which replays the folder, also passes.
+- Debt entries: none. Conflicts raised: none. Tests added: none (a deletion).

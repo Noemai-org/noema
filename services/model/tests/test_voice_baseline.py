@@ -9,6 +9,7 @@ inside the stand-in core so that no transcript is ever kept, and the report (cou
 
 import asyncio
 import json
+import math
 import os
 import stat
 import struct
@@ -22,6 +23,7 @@ import pytest
 from noema_model.providers.speech.base import AudioChunk, AudioCodec, FinalTranscript, Locale, SpeechEvent, StreamRequest, TokenConfidence
 from noema_model.providers.speech.errors import ProviderError, ProviderFailure
 from noema_model.providers.speech.tts import SynthesisRequest
+from noema_model.voice import baseline
 from noema_model.voice.baseline import (
     AudioStore,
     BaselineSettings,
@@ -190,7 +192,7 @@ def test_the_pause_is_the_larger_of_the_minimum_and_what_the_published_connectio
 
 
 def item(label: str, audio_s: float = 10.0, answer_s: float = 4.0, origin: AudioOrigin = AudioOrigin.SYNTHETIC) -> ManifestItem:
-    return ManifestItem(label=label, locale=Locale.PCM, origin=origin, speaker_ref="synthetic" if origin is AudioOrigin.SYNTHETIC else "spk-01", audio_s=audio_s, answer_s=answer_s,
+    return ManifestItem(label=label, locale=Locale("pcm"), origin=origin, speaker_ref="synthetic" if origin is AudioOrigin.SYNTHETIC else "spk-01", audio_s=audio_s, answer_s=answer_s,
                         script="send ten thousand naira" if origin is AudioOrigin.TEAM_RECORDING else None)
 
 
@@ -221,7 +223,7 @@ def test_an_empty_manifest_or_a_bad_item_is_refused() -> None:
         with pytest.raises(ValueError):
             item("x", audio_s=bad)
     with pytest.raises(ValueError):
-        ManifestItem(label="x", locale=Locale.PCM, origin=AudioOrigin.TEAM_RECORDING, speaker_ref="spk-01", audio_s=5.0, answer_s=1.0, script=None)  # a recording needs its script to be counted
+        ManifestItem(label="x", locale=Locale("pcm"), origin=AudioOrigin.TEAM_RECORDING, speaker_ref="spk-01", audio_s=5.0, answer_s=1.0, script=None)  # a recording needs its script to be counted
 
 
 # ---- the resampler and the word error rate -----------------------------------------------------------------------------------------------------------------------------
@@ -248,6 +250,126 @@ def test_the_same_rate_is_returned_unchanged_and_odd_byte_counts_are_refused() -
     assert downsample_pcm16(pcm([1, 2, 3]), 16000, 16000) == pcm([1, 2, 3])
     with pytest.raises(ValueError):
         downsample_pcm16(b"\x00\x01\x02", 48000, 16000)
+
+
+
+# ---- the rational resampler (A1621, A1622): any downward ratio that is not a whole number, for example 22,050 Hz text-to-speech audio to 16 kHz ---------------------------------
+# Each test reaches the function through the module, so only these tests fail while it does not exist. Every input is SYNTHETIC: a generated tone or constant, never audio from a person.
+
+
+def tone(freq_hz: float, rate_hz: int, seconds: float, amplitude: float) -> bytes:
+    count = int(rate_hz * seconds)
+    return pcm([int(round(amplitude * math.sin(2 * math.pi * freq_hz * n / rate_hz))) for n in range(count)])
+
+
+def samples_of(data: bytes) -> list[int]:
+    return list(struct.unpack(f"<{len(data) // 2}h", data))
+
+
+def interior(samples: list[int]) -> list[int]:
+    """The output without its first and last 5 %, where the filter reaches past the ends of the input and reads zeros."""
+    edge = len(samples) // 20
+    return samples[edge:len(samples) - edge]
+
+
+def rms(samples: list[int]) -> float:
+    return math.sqrt(sum(s * s for s in samples) / len(samples))
+
+
+def db(ratio: float) -> float:
+    return 20 * math.log10(ratio)
+
+
+@pytest.mark.parametrize("count", [0, 1, 2, 440, 441, 442, 1001, 22050, 22051, 33075])
+def test_the_resampled_length_from_22050_hz_is_exactly_floor_n_times_320_over_441(count: int) -> None:
+    out = baseline.resample_pcm16(pcm([0] * count), 22050, 16000)
+    assert len(out) == 2 * (count * 320 // 441)  # 16,000 / 22,050 reduced by their greatest common divisor, 50: 320/441 (A1621 wrote 160/441, which is 44,100 to 16,000)
+
+
+@pytest.mark.parametrize("count", [0, 1, 440, 441, 442, 44100, 44101])
+def test_the_resampled_length_from_44100_hz_is_exactly_floor_n_times_160_over_441(count: int) -> None:
+    out = baseline.resample_pcm16(pcm([0] * count), 44100, 16000)
+    assert len(out) == 2 * (count * 160 // 441)
+
+
+def test_one_second_at_22050_hz_is_exactly_one_second_at_16_khz() -> None:
+    out = baseline.resample_pcm16(tone(1000, 22050, 1.0, 8000), 22050, 16000)
+    assert len(out) == 2 * 16000 and len(out) / 2 / 16000 == 1.0
+
+
+@pytest.mark.parametrize("level", [10000, -10000, 1])
+def test_a_constant_keeps_its_level(level: int) -> None:
+    out = interior(samples_of(baseline.resample_pcm16(pcm([level] * 22050), 22050, 16000)))
+    assert all(abs(db(s / level)) <= 0.5 for s in out) if level != 1 else all(s == 1 for s in out)
+
+
+def test_a_1_khz_tone_keeps_its_level_within_half_a_decibel_and_its_frequency() -> None:
+    amplitude = 10000.0
+    out = interior(samples_of(baseline.resample_pcm16(tone(1000, 22050, 1.0, amplitude), 22050, 16000)))
+    assert abs(db(rms(out) / (amplitude / math.sqrt(2)))) <= 0.5
+    crossings = sum(1 for a, b in zip(out, out[1:]) if (a < 0) != (b < 0))
+    assert abs(crossings / 2 / (len(out) / 16000) - 1000) <= 10  # two zero crossings a cycle: the tone is still 1 kHz at the new rate
+
+
+def test_a_10_khz_tone_above_the_new_nyquist_limit_is_attenuated_at_least_40_db_against_a_1_khz_tone() -> None:
+    passed = rms(interior(samples_of(baseline.resample_pcm16(tone(1000, 22050, 1.0, 10000), 22050, 16000))))
+    aliased = rms(interior(samples_of(baseline.resample_pcm16(tone(10000, 22050, 1.0, 10000), 22050, 16000))))
+    assert db(aliased / passed) <= -40.0  # without a filter it would fold to 6 kHz at almost full level
+
+
+@pytest.mark.parametrize("level", [32767, -32768])
+def test_full_scale_does_not_overflow(level: int) -> None:
+    out = samples_of(baseline.resample_pcm16(pcm([level] * 4410), 22050, 16000))
+    assert interior(out) == [level] * len(interior(out))
+
+
+def test_the_ringing_of_a_full_scale_square_wave_is_clamped_to_the_16_bit_range() -> None:
+    square = pcm(([32767] * 22 + [-32768] * 22) * 200)  # about 500 Hz at full scale: the filter's ringing at each edge goes past full scale
+    out = samples_of(baseline.resample_pcm16(square, 22050, 16000))
+    assert max(out) == 32767 and min(out) == -32768
+
+
+def test_empty_input_gives_empty_output() -> None:
+    assert baseline.resample_pcm16(b"", 22050, 16000) == b""
+
+
+def test_an_odd_byte_count_is_refused() -> None:
+    with pytest.raises(ValueError):
+        baseline.resample_pcm16(b"\x00\x01\x02", 22050, 16000)
+
+
+def test_the_same_rate_returns_the_input_unchanged() -> None:
+    data = pcm([1, -2, 3, 32767, -32768])
+    assert baseline.resample_pcm16(data, 22050, 22050) == data
+
+
+@pytest.mark.parametrize("src,dst", [(16000, 22050), (16000, 48000), (22050, 0), (0, 16000), (-22050, 16000), (True, 16000)])
+def test_an_upward_ratio_or_a_rate_that_is_not_a_positive_whole_number_is_refused(src: int, dst: int) -> None:
+    with pytest.raises(ValueError):
+        baseline.resample_pcm16(pcm([1, 2, 3]), src, dst)
+
+
+@pytest.mark.parametrize("src", [47999, 1_000_000_000])
+def test_a_rate_whose_filter_would_be_too_large_to_build_is_refused_before_it_is_built(src: int) -> None:
+    # Codex on noema#1577 at 3be4a6923: a provider-declared rate sets the number of phases (47,999 to 16,000 is 16000/47999) or the filter's length (10^9 Hz); either is refused whatever the input's length
+    with pytest.raises(ValueError):
+        baseline.resample_pcm16(pcm([1, 2, 3]), src, 16000)
+    with pytest.raises(ValueError):
+        baseline.resample_pcm16(b"", src, 16000)
+
+
+@pytest.mark.parametrize("src", [22050, 44100, 24000, 37800])
+def test_the_rates_the_vendor_may_send_are_still_resampled(src: int) -> None:
+    assert len(baseline.resample_pcm16(pcm([0] * src), src, 16000)) == 2 * 16000
+
+
+def test_identical_input_gives_byte_identical_output() -> None:
+    data = tone(1000, 22050, 0.5, 9000) + tone(3000, 22050, 0.5, 9000)
+    assert baseline.resample_pcm16(data, 22050, 16000) == baseline.resample_pcm16(bytes(data), 22050, 16000)
+
+
+def test_the_whole_number_downsampler_is_not_changed_by_the_resampler() -> None:
+    assert downsample_pcm16(pcm([3, 3, 3, 6, 9, 12]), 48000, 16000) == pcm([3, 9])  # A1621: downsample_pcm16 keeps its averaging, byte for byte
 
 
 @pytest.mark.parametrize("reference,hypothesis,rate", [
@@ -291,7 +413,7 @@ class Stt:
         if self.fail:
             raise ProviderError(ProviderFailure.RATE_LIMITED)
         self.clock.now += 600
-        yield FinalTranscript(self.text, tuple(TokenConfidence(w, None) for w in self.text.split()), None, Locale.PCM, None)
+        yield FinalTranscript(self.text, tuple(TokenConfidence(w, None) for w in self.text.split()), None, Locale("pcm"), None)
 
 
 class Tts:
@@ -329,7 +451,7 @@ def frames(seconds: float) -> tuple[AudioChunk, ...]:
 def one_session(origin: AudioOrigin, text: str, fail: bool = False) -> tuple[object, float | None]:
     clock = Clock()
     core = StandIn(clock, "send ten thousand naira" if origin is AudioOrigin.TEAM_RECORDING else None)
-    result = run(asyncio.wait_for(measure_session(stt=Stt(clock, text, fail), tts=Tts(clock), core=core, utterance=Utterance("L", Locale.PCM, frames(8.0), origin), stt_request=REQUEST,
+    result = run(asyncio.wait_for(measure_session(stt=Stt(clock, text, fail), tts=Tts(clock), core=core, utterance=Utterance("L", Locale("pcm"), frames(8.0), origin), stt_request=REQUEST,
                                                   tts_model_version="v", clock_ms=clock, deadline_s=1.0, core_deadline_s=1.0, tts_deadline_s=1.0, cleanup_s=0.2, bounds_s=(5.0, 15.0),
                                                   budget=AudioBudget(total_s=600.0)), timeout=8.0))
     return result, core.wer

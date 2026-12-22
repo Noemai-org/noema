@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
@@ -53,10 +54,10 @@ func TestAV2PackWithAQuantitySlotAndUnitsLoadsAndTakesItsUnitsFromThePack(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.Admit(raw(t, withUnit("XYZ")), session, corr); err != nil {
+	if _, err := g.Admit(synthRaw(t, withUnit("XYZ")), session, corr); err != nil {
 		t.Errorf("a unit the v2 pack declares was refused: %v", err)
 	}
-	if _, err := g.Admit(raw(t, withUnit("NGN")), session, corr); err == nil {
+	if _, err := g.Admit(synthRaw(t, withUnit("USD")), session, corr); err == nil {
 		t.Error("a unit the v2 pack does not declare was admitted: the v2 pack has no fallback")
 	}
 }
@@ -76,7 +77,7 @@ func TestAV1PackWithNoUnitsKeepsTheTransitionalCheck(t *testing.T) { // the fall
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.Admit(raw(t, withUnit("NGN")), session, corr); err != nil {
+	if _, err := g.Admit(synthRaw(t, withUnit(string(contracts.MoneyV1CurrencyCodeNGN))), session, corr); err != nil {
 		t.Errorf("a v1 pack's transitional check refused a currency of the money contract: %v", err)
 	}
 }

@@ -18,6 +18,11 @@ var ErrPack = errors.New(prefix + "the pack data is not usable")
 // The slot types the gate knows (intent-slot.v1).
 var packSlotType = map[string]bool{"Resource": true, "Quantity": true, "Party": true, "TimeRef": true, "Reference": true}
 
+// heldResolution is the contract's word (intent-node.v2, `slots[].resolution`) for a slot whose subject Trust resolves from what the session's principal holds (A1396).
+const heldResolution = "principal_held"
+
+var resourceKindRe = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*$`)
+
 type packFile struct {
 	SchemaVersion string `json:"schema_version"`
 	PackID        string `json:"pack_id"`
@@ -29,8 +34,10 @@ type packFile struct {
 		Outcomes    []string        `json:"outcome_definitions"`
 		SubjectSlot json.RawMessage `json:"subject_slot"`
 		Slots       []struct {
-			Name string `json:"name"`
-			Type string `json:"type"`
+			Name         string `json:"name"`
+			Type         string `json:"type"`
+			ResourceKind string `json:"resource_kind"`
+			Resolution   string `json:"resolution"`
 		} `json:"slots"`
 	} `json:"intent_nodes"`
 	OutcomeDefinitions []struct {
@@ -199,6 +206,15 @@ func NewPackView(raw []byte) (PackView, error) {
 			if s.Type == "Quantity" {
 				hasQuantity = true
 			}
+			if s.Resolution == heldResolution { // A1396: Trust resolves this slot from what the principal holds; the kind is the pack's
+				if s.Type != "Resource" || !resourceKindRe.MatchString(s.ResourceKind) {
+					return nil, packErr("a held slot is not a Resource slot of a kind")
+				}
+				if node.Held == nil {
+					node.Held = map[string]string{}
+				}
+				node.Held[s.Name] = s.ResourceKind
+			}
 		}
 		if len(n.SubjectSlot) > 0 { // present: null, a number or an unknown or non-Resource slot are all refused (the contract's member is a slot name, never null)
 			var name string
@@ -241,6 +257,12 @@ func (v *packView) Node(id string) (Node, bool) {
 		return Node{}, false
 	}
 	out := Node{Slots: make(map[string]string, len(n.Slots)), Outcomes: make(map[string]bool, len(n.Outcomes)), SubjectSlot: n.SubjectSlot}
+	if len(n.Held) > 0 {
+		out.Held = make(map[string]string, len(n.Held))
+		for k, kind := range n.Held {
+			out.Held[k] = kind
+		}
+	}
 	for k, t := range n.Slots {
 		out.Slots[k] = t
 	}

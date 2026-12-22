@@ -19,6 +19,11 @@
     "unmodified": true,
     "note": "The LICENSE in the pinned source is the Apache License, Version 2.0, January 2004. Fineract is run unmodified and never patched; Noema distributes none of it."
   },
+  "gradle": {
+    "distribution_url": "https://services.gradle.org/distributions/gradle-9.7.1-bin.zip",
+    "distribution_sha256": "acd53f1edaf02f1a8ff99879f8a34b302661a057d9b063ae9e35b552f804d20a",
+    "note": "The URL the pinned source's gradle-wrapper.properties names (it holds no distributionSha256Sum). The digest equals Gradle's published .sha256 and the digest of a download, read on 2026-12-05."
+  },
   "images": {
     "database": "postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24",
     "jdk": "eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec",
@@ -27,6 +32,6 @@
   "build": {
     "from": "source",
     "patches": [],
-    "command": "./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"
+    "command": "sh ./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "grant_id": "grt_synth0001",
+  "reason": "POLICY_SUPERSEDED",
+  "from_status": "ISSUED",
+  "to_status": "VOID",
+  "policy_version": "synth.policy@1.0"
+}

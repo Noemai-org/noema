@@ -1,11 +1,46 @@
 # benchmark/replay
 
-**Implements:** REQ-BEN-002, REQ-NFR-001 (task BEN-05: the G1 evidence run). **Owning track:** T4 (benchmark owner). **Updated:** 2026-10-31.
+Date: 2026-12-06 · Status: built; compares two recorded runs, runs nothing
 
-The replay diff. Given two runs of the same cases through Noema's public API, it reports whether the Trust decisions and the verdicts are identical (INV-21). It is a pure function of recorded files: it runs nothing, calls no model and reads no oracle. Generated layer only; it refuses any argument or environment value that names `benchmark-heldout` (INV-22, REQ-AGT-004). SYNTHETIC data (AGENT-25).
+## What this is for
+The replay diff answers one question: if the same cases are run twice through Noema's public API, are the Trust decisions and verdicts identical (INV-21)? It reads two recorded result sets and reports IDENTICAL, DIFFERENT or NOT_COMPARABLE. It is the evidence tool for the first-gate "run twice and diff" checks. It calls no model and reads no oracle.
 
-```
-python -m benchmark.runner --suite S --out RUN_A --run-id <id-a> --commit-sha <sha> ...    # first run
+## Tasks and requirements
+- BEN-05 – Run US-01 and US-06 twice through the public API; diff – In progress per tasks.csv (REQ-NFR-001, REQ-BEN-002).
+- BEN-18 – Replay the full suite twice from a clean environment – In progress, blocked = true per tasks.csv (REQ-NFR-001, REQ-NFR-004; `--all` mode).
+- INV-21, INV-22, REQ-AGT-004, AGENT-25.
+
+## What is done
+`compare.py`, `report.py`, `__main__.py` (flags `--story`, `--all`, `--exclude-mutated`, `--open-exclusions`), `g1_inputs.py` with `g1_inputs.json` and `g1_canonical_inputs.json` (the five G1 inputs), `open_exclusions.json` (a reviewed registry), tests `test_compare.py`, `test_cli.py`, `test_g1_inputs.py`. Output `replay.json` and `replay.md`, byte-identical for the same inputs. Exit codes: 0 identical; 1 different or not comparable; 2 unusable input; 3 a run is NOT_RUN.
+
+## What is not done
+- An errored or missing case is NOT_COMPARABLE, so the full-suite check cannot pass until every case can run. The old README said 177 of 320 could not run; that count is stale and the live number is the one the runner's `--support` report gives.
+- The diff does not cover the Trust decision payload or Record events (the report says so in its Limits section).
+- `open_exclusions.json` names one open case (`BEN-CLEAN-1007`, a partner-held fault not wired); until closed the verdict says "IDENTICAL on 5 of 6 cases".
+
+## Blockers and constraints
+Refuses an argument or environment value naming `benchmark-heldout` (INV-22). The two runs must differ in run ID and agree on commit, suite digest, generator version, seed, pack and policy version. Never remove a case by kind: only by the named registry. `/benchmark/` is protected in `.github/CODEOWNERS`.
+
+## What it needs
+Two real runs from the runner against a running core (BEN-05, BEN-18 are not finished per tasks.csv).
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| benchmark/runner | Produces the two runs | [README](../runner/README.md) |
+| benchmark/generator | Produces the suite and the manifest | [README](../generator/README.md) |
+| Result contract | `benchmark-case-result.v2` | [contracts/schemas](../../contracts/schemas) |
+| G1 evidence workflow | Runs the G1 pair | [bench-g1-stack.yml](../../.github/workflows/bench-g1-stack.yml) |
+| CI | Tests and mypy | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+
+## How to run its tests
+`make bench-test` (Makefile).
+
+## Sources and gaps
+Read: the old README, folder listing, tasks.csv, workflows list. Not recorded: the current number of cases that cannot run; the old "177 of 320" was not re-measured.
+
+## Details kept from the earlier README
+ --out RUN_A --run-id <id-a> --commit-sha <sha> ...    # first run
 python -m benchmark.runner --suite S --out RUN_B --run-id <id-b> --commit-sha <sha> ...    # second run, a separate run with its own ID
 python -m benchmark.replay  --suite S --first RUN_A --second RUN_B --out OUT [--story US-01 --story US-06] [--exclude-mutated [--open-exclusions FILE]]
 ```

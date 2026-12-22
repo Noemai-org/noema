@@ -79,25 +79,27 @@ class ClosedSets(unittest.TestCase):
 
 class TheTable(unittest.TestCase):
     """services/core/record/chain/actors.json is the one machine-readable source of the emitter and principal-kind sets; the core derives its
-    sets from it. The contract lists every emitter of the table; the core accepts those with the scope RUNTIME (Go tests check the core side)."""
+    sets from it. The contract lists every emitter of the table and every name of contract_only (A928: the mocks, which are no emitter); the core accepts the emitters with the scope RUNTIME (Go tests check the core side)."""
 
     def names(self, key):
         return [e["name"] for e in ACTORS[key]]
 
     def test_the_contract_lists_exactly_the_emitters_of_the_table(self):
-        self.assertEqual(sorted(V3["$defs"]["Emitter"]["enum"]), sorted(self.names("emitters")))
-        self.assertEqual(sorted(self.names("emitters")), sorted(EMITTERS), "the table and the sets typed from the PERD differ")
+        listed = self.names("emitters") + self.names("contract_only")
+        self.assertEqual(sorted(V3["$defs"]["Emitter"]["enum"]), sorted(listed))
+        self.assertEqual(sorted(listed), sorted(EMITTERS), "the table and the sets typed from the PERD differ")
 
     def test_the_contract_lists_exactly_the_principal_kinds_of_the_table(self):
         self.assertEqual(sorted(V3["$defs"]["PrincipalKind"]["enum"]), sorted(self.names("principal_kinds")))
         self.assertEqual(sorted(self.names("principal_kinds")), sorted(KINDS))
 
-    def test_the_core_accepts_seventeen_of_the_eighteen_and_the_table_says_which_is_not_written_by_the_core(self):
+    def test_the_core_accepts_ten_of_the_eighteen_and_the_table_says_which_are_not_written_by_the_core(self):
         scopes = {e["name"]: e["scope"] for e in ACTORS["emitters"]}
         self.assertEqual(set(scopes.values()), {"RUNTIME", "BENCHMARK_ONLY"})
         self.assertEqual(sorted(n for n, s in scopes.items() if s != "RUNTIME"), ["benchmark-runner"])
-        self.assertEqual(sum(1 for s in scopes.values() if s == "RUNTIME"), 17)
-        self.assertEqual(len(scopes), 18)
+        self.assertEqual(sum(1 for s in scopes.values() if s == "RUNTIME"), 10)
+        self.assertEqual(len(scopes), 11)
+        self.assertEqual(sorted(self.names("contract_only")), sorted(f"mock-{n}" for n in ("ledger", "switch", "destination", "customer", "policy", "case", "clock")))
         note = next(e["note"] for e in ACTORS["emitters"] if e["name"] == "benchmark-runner")
         self.assertIn("never appends", note)
 
@@ -118,7 +120,7 @@ class TheTable(unittest.TestCase):
 
     def test_service_is_not_a_principal_kind_and_no_name_is_listed_twice(self):
         self.assertNotIn("service", self.names("principal_kinds"))
-        every = self.names("emitters") + self.names("not_emitters")
+        every = self.names("emitters") + self.names("contract_only") + self.names("not_emitters")
         self.assertEqual(len(every), len(set(every)))
 
 

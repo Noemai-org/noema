@@ -53,3 +53,11 @@ Run against `test_pool.py` (bench) and `test_compile_acceptance_pool.py` with `t
 ## Pre-work for the next agent
 - Exact next step: none. If the pipeline's stages change, update `STAGES`; the gate guard fails the test with "the stage never completed".
 - Do not touch: the pool size or any limit.
+
+# Session 2026-12-06 05:30 WAT · UND-16 · Codex P2 on the late-start tests (Core Engineer 2)
+
+## Session summary
+- What changed: the two late-start tests now run the harness with a call timeout of 5 s (`LATE_CALL_TIMEOUT_MS`, a test value), not the 200 ms default of `tests/support.py::raw_config`. `harness_for` gains an optional `timeout_ms` (default unchanged).
+- Why: Codex found that the 100 ms forced delay sat inside the 200 ms provider timeout; a loaded runner could cancel the late call before it reached the pool, and the other workers would wait for a stage outcome that never registers.
+- Evidence: the five tests of the file pass 5 of 5 runs under three busy loops; the model tests that can be collected here pass (3579; 17 errors are the missing `fastapi` on this machine, none touch this change). The follow-up is test-only and no failing test was written first: the harm Codex names is a timing race that cannot be forced without sleeping; this is disclosed.
+- Debt entries: none. Conflicts raised: none.

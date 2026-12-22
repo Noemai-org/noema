@@ -30,7 +30,8 @@ from tests.support_pipeline import G_A, GOOD_MENTIONS, FakeSource, ScriptedModel
 
 STAGES = (1, 5, 1)  # the calls each stage of the pipeline starts together: the node classification, the fan-out of the run's finding, the candidates' screening
 GATE_GUARD_S = 10.0  # only a guard against a hung test (the pipeline changed shape): a stage's gate opens by count, never by time
-LATE_START_S = 0.1  # a start later than the old 50 ms hold and inside the harness call timeout of 200 ms: it forces the old control to fail, and the gate to hold the workers until the late call arrives
+LATE_START_S = 0.1  # a start later than the old 50 ms hold: it forces the old control to fail, and the gate to hold the workers until the late call arrives
+LATE_CALL_TIMEOUT_MS = 5_000  # the harness call timeout of the late-start runs: far above LATE_START_S, so a loaded runner cannot cancel the late call before it reaches the pool (a test value, no product setting)
 
 
 class PooledModel:
@@ -98,7 +99,7 @@ class LatePool:
 def pipeline_at(workers: int, *, late_fifth_s: float = 0.0) -> tuple[PooledModel, PipelineResult]:
     pool = BoundedBlockingPool(workers, name="test-llm")
     model = PooledModel(LatePool(pool, nth=1 + STAGES[1], stall_s=late_fifth_s) if late_fifth_s else pool)  # type: ignore[arg-type]
-    harness, _ = harness_for(model)  # type: ignore[arg-type]
+    harness, _ = harness_for(model, timeout_ms=LATE_CALL_TIMEOUT_MS if late_fifth_s else None)  # type: ignore[arg-type]
     try:
         result = run(run_pipeline(make_input(), pipeline_config(), harness, FakeSource((candidate("a"),)), normaliser, no_errors))
     finally:

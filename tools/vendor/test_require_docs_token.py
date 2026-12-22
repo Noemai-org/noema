@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 SCRIPT = HERE / "require_docs_token.py"
 WORKFLOW = ROOT / ".github/workflows/docs-drift.yml"
-LINE = "DOCS_READ_TOKEN is not set. See docs/vendors/README.md."
+LINE = "DOCS_READ_TOKEN is not set. See tools/vendor/README.md."
 
 
 def run(token):

@@ -29,6 +29,21 @@ func (e *escPort) Start(_ context.Context, s orchestrator.Session, r orchestrato
 	return e.err
 }
 
+// queuePort plays the pack's priority routing (A891): the queue a decision's escalation case goes to. It records what it was asked.
+type queuePort struct {
+	queue string
+	err   error
+	asked []string
+	by    orchestrator.Session
+}
+
+const testQueue = "SYNTH_ESCALATION_OPS"
+
+func (q *queuePort) QueueFor(_ context.Context, s orchestrator.Session, decisionID string) (string, error) {
+	q.asked, q.by = append(q.asked, decisionID), s
+	return q.queue, q.err
+}
+
 func escalating(id, intent string) *fakes {
 	f := happy()
 	f.decision = orchestrator.Decision{ID: id, Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: intent}
@@ -45,7 +60,10 @@ func runnerWith(t *testing.T, f *fakes, e orchestrator.Escalation) *orchestrator
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r.WithEscalation(e)
+	if e == nil {
+		return r.WithEscalation(e)
+	}
+	return r.WithEscalation(e).WithEscalationQueues(&queuePort{queue: testQueue})
 }
 
 func TestAnEscalateThatNamesTheRunsOwnIntentStartsTheEscalationAfterEscalatingIsRecorded(t *testing.T) {
@@ -55,8 +73,8 @@ func TestAnEscalateThatNamesTheRunsOwnIntentStartsTheEscalationAfterEscalatingIs
 	if err != nil || res.Investigation.State != "ESCALATING" {
 		t.Fatalf("err %v state %s; want ESCALATING", err, res.Investigation.State)
 	}
-	if len(e.reqs) != 1 || e.reqs[0] != (orchestrator.EscalationRequest{InvestigationID: turn.InvestigationID, DispositionDecisionID: "dec_ZZ99", IntentRef: "int_AA11"}) {
-		t.Fatalf("starts %+v; want one, for the investigation, the decision and the intent", e.reqs)
+	if len(e.reqs) != 1 || e.reqs[0] != (orchestrator.EscalationRequest{InvestigationID: turn.InvestigationID, DispositionDecisionID: "dec_ZZ99", IntentRef: "int_AA11", Queue: testQueue}) {
+		t.Fatalf("starts %+v; want one, for the investigation, the decision, the intent and the pack's queue", e.reqs)
 	}
 	if e.session != sess {
 		t.Errorf("session %+v; want the verified session (INV-12)", e.session)

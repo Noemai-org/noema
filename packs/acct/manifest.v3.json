@@ -1,0 +1,67 @@
+{
+  "manifest_id": "acct.manifest",
+  "version": 2,
+  "label": "SYNTHETIC",
+  "note": "The manifest of the acct pack (A1165, A1141), in the form platform/packload reads from the pack's own directory; paths are relative to packs/. It pins the SHA-256 of the pack file, the evidence mapping and the reconciliation rules. Any edit to one of them needs its SHA-256 updated here, in the same pull request. SYNTHETIC.",
+  "expected": {
+    "evidence_mapping_id": "acct.map@2",
+    "recon_rule_set_id": "acct.recon.rules@1"
+  },
+  "files": [
+    {
+      "kind": "pack",
+      "path": "acct_v1.json",
+      "sha256": "e9e1eed5c49ec048260c20809369cc6d83850315f5a73757cf54cfbd7875df5f"
+    },
+    {
+      "kind": "evidence_mapping",
+      "path": "acct/evidence_mapping/mapping.v1.json",
+      "sha256": "276f4b2eb0939ad87510dfd6b3b47305eb9c43490990260e16682230557d594f"
+    },
+    {
+      "kind": "recon_rules",
+      "path": "acct/recon_rules/rules.v1.json",
+      "sha256": "7d394e91b3238a4b245e951a02934290e0916dc6666e754b286f4044ff5ff0b8"
+    },
+    {
+      "kind": "limits",
+      "path": "acct/limits/trust_limits.json",
+      "sha256": "9f3b49dae874fdf6f03303db98c03aff4b81b866eb8510738b32675d94496515"
+    },
+    {
+      "kind": "explanation_vocabulary",
+      "path": "acct/explanation/vocabulary.json",
+      "sha256": "732d9947804fde224e943a088f320b0d383bf30ffa3f0327c676f1c9cca2106b"
+    },
+    {
+      "kind": "action_graph",
+      "path": "acct/graph/g1_contact.json",
+      "sha256": "03a9370df73a7ccdb10d57701e538504908a77fb5f2d64605de18a20ac15db43"
+    },
+    {
+      "kind": "limits",
+      "path": "acct/limits/governed_write_limits.json",
+      "sha256": "1a100134268e2093667b3d0e7597d3b6ee0b7c163c53f32c396e3a74a6d6fd87"
+    },
+    {
+      "kind": "packet_labels",
+      "path": "acct/labels/packet_labels.json",
+      "sha256": "a44c3b2fce8292146331fc8cc7bc39a8ba0de1ea5128156fadea6bb714a25fc4"
+    },
+    {
+      "kind": "limits",
+      "path": "acct/limits/sealed_facts.json",
+      "sha256": "d2befd5c7121f1f185f035f80bb6d8beab8485b949d7d64534d0efe06c251da0"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "acct/templates/en-NG.forbidden.json",
+      "sha256": "585c83fd8760da8803714b3de0a22f5dae2af7392e6faba0d94ab77478f7610a"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "acct/templates/en-NG.json",
+      "sha256": "22a854cb71d3353df663be1afcc46354eccaaee0462e5e8c2a66a6d1fd059173"
+    }
+  ]
+}

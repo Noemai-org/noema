@@ -78,7 +78,8 @@ class DecisionRecordV3(ContractModel):
     slot_epoch: Annotated[int, Field(ge=1)] | None = Field(default=None)
     connector_tier: DecisionRecordV3ConnectorTier | None = Field(default=None)
     approval_packet_hash: CommonV1Hash | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['actor_kind', 'approval_packet_hash', 'assurance', 'clarification', 'connector_tier', 'delegation_ref', 'effect_state', 'finality', 'freeze_event_id', 'reevaluate_at', 'slot_epoch', 'slot_key'])
+    evidence_finding_ref: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_.:|-]{1,200}\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['actor_kind', 'approval_packet_hash', 'assurance', 'clarification', 'connector_tier', 'delegation_ref', 'effect_state', 'evidence_finding_ref', 'finality', 'freeze_event_id', 'reevaluate_at', 'slot_epoch', 'slot_key'])
 
 
 DecisionRecordV3Authority.model_rebuild()

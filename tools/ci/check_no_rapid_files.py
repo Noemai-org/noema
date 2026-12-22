@@ -2,8 +2,8 @@
 """No committed `testdata/rapid` counterexample file (A798; AGENTS.md section 15, the lesson of 2026-11-15, noema#592 and noema#600).
 
 `rapid` writes a `*.fail` file under `testdata/rapid/` when a property test fails, and a `git add -A` after a red run or a mutant run commits it. Such a file holds a mutant's or a stub's failure,
-not a defect of the code. This check fails when any tracked file sits under a `testdata/rapid/` directory and is not in BASELINE, the three that were committed before this check and are kept (each
-belongs to a real defect with its regression test). A real new counterexample is committed only by adding its path to BASELINE in the same pull request, with the regression test, which a reviewer reads
+not a defect of the code. This check fails when any tracked file sits under a `testdata/rapid/` directory and is not in BASELINE (empty now: the files that were kept before this check were replayed under A971 and deleted; a file kept for
+a real defect would belong to it with its regression test). A real new counterexample is committed only by adding its path to BASELINE in the same pull request, with the regression test, which a reviewer reads
 (`tools/ci` is a Tier 1 path). The list only grows by that reviewed step.
 
 Usage: check_no_rapid_files.py [repo_root]   (reads `git ls-files`; an unreadable list fails)."""
@@ -11,11 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-BASELINE = frozenset({
-    "services/core/execution/controller/testdata/rapid/TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant/TestINV03NoDispatchWithoutAValidUnexpiredUnusedMatchingGrant-20261105140333-1593.fail",
-    "services/core/execution/controller/testdata/rapid/TestINV07ATimeoutAFiveXXOrSilenceNeverMapsToSuccessOrFailure/TestINV07ATimeoutAFiveXXOrSilenceNeverMapsToSuccessOrFailure-20261107121215-1917.fail",
-    "services/core/understanding/testdata/rapid/TestNoPrincipalOrTenantInTheModelOutputEverSurvives/TestNoPrincipalOrTenantInTheModelOutputEverSurvives-20261114130127-1185.fail",
-})
+BASELINE: frozenset[str] = frozenset()
 
 
 def violations(paths: list[str]) -> list[str]:

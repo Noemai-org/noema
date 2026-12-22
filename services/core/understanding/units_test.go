@@ -24,11 +24,11 @@ func unit(code string, exp int, patterns ...string) map[string]any {
 func packWith(t *testing.T, units any) []byte {
 	t.Helper()
 	m := map[string]any{
-		"pack_id": "fin", "pack_version": "1.0.0",
-		"outcome_definitions": []any{map[string]any{"outcome_id": "fin.outcome.explained"}, map[string]any{"outcome_id": "fin.outcome.escalated"}},
+		"pack_id": "synth", "pack_version": "1.0.0",
+		"outcome_definitions": []any{map[string]any{"outcome_id": "synth.outcome.explained"}, map[string]any{"outcome_id": "synth.outcome.escalated"}},
 		"intent_nodes": []any{map[string]any{
-			"node_id": "fin.payments.exception.investigate", "pack": "fin", "pack_version": "1.0.0",
-			"outcome_definitions": []any{"fin.outcome.explained", "fin.outcome.escalated"},
+			"node_id": "synth.records.exception.investigate", "pack": "synth", "pack_version": "1.0.0",
+			"outcome_definitions": []any{"synth.outcome.explained", "synth.outcome.escalated"},
 			"slots": []any{
 				map[string]any{"name": "transaction", "type": "Resource"}, map[string]any{"name": "amount", "type": "Quantity"},
 				map[string]any{"name": "counterparty", "type": "Party"}, map[string]any{"name": "when", "type": "TimeRef"},
@@ -59,14 +59,26 @@ func gateFor(t *testing.T, units any) *understanding.Gate {
 	return g
 }
 
+// synthRaw is raw() for the synthetic pack of packWith: the proposal names that pack and its one node and outcome, so no other pack's ids are in this file.
+func synthRaw(t *testing.T, mutate func(m map[string]any)) []byte {
+	return raw(t, func(m map[string]any) {
+		m["pack"] = map[string]any{"pack_id": "synth", "pack_version": "1.0.0"}
+		m["intent_node"] = "synth.records.exception.investigate"
+		m["desired_outcome_refs"] = []any{"synth.outcome.explained"}
+		if mutate != nil {
+			mutate(m)
+		}
+	})
+}
+
 func withUnit(code string) func(m map[string]any) {
 	return func(m map[string]any) { m["slots"].(map[string]any)["amount"].(map[string]any)["unit"] = code }
 }
 
 func TestAUnitTheLoadedPackDeclaresIsAcceptedWhateverTheCode(t *testing.T) { // N18: nothing about the code is in the core
-	g := gateFor(t, []any{unit("XYZ", 0, "{major} XYZ"), unit("fin.unit.points", 0, "{major} pts")})
-	for _, code := range []string{"XYZ", "fin.unit.points"} {
-		if _, err := g.Admit(raw(t, withUnit(code)), session, corr); err != nil {
+	g := gateFor(t, []any{unit("XYZ", 0, "{major} XYZ"), unit("synth.unit.points", 0, "{major} pts")})
+	for _, code := range []string{"XYZ", "synth.unit.points"} {
+		if _, err := g.Admit(synthRaw(t, withUnit(code)), session, corr); err != nil {
 			t.Errorf("a unit the pack declares (%s) was refused: %v", code, err)
 		}
 	}
@@ -74,8 +86,8 @@ func TestAUnitTheLoadedPackDeclaresIsAcceptedWhateverTheCode(t *testing.T) { // 
 
 func TestAUnitThePackDoesNotDeclareIsRefusedWhenThePackDeclaresUnits(t *testing.T) { // the pack is the only source (A905): no currency list, no pattern fallback
 	g := gateFor(t, []any{unit("XYZ", 0, "{major} XYZ")})
-	for _, code := range []string{"NGN", "USD", "fin.unit.stars", "xyz"} {
-		_, err := g.Admit(raw(t, withUnit(code)), session, corr)
+	for _, code := range []string{"QTZ", "USD", "synth.unit.stars", "xyz"} {
+		_, err := g.Admit(synthRaw(t, withUnit(code)), session, corr)
 		if err == nil {
 			t.Errorf("a unit the pack does not declare (%s) was admitted", code)
 			continue
@@ -86,12 +98,12 @@ func TestAUnitThePackDoesNotDeclareIsRefusedWhenThePackDeclaresUnits(t *testing.
 	}
 }
 
-func TestAPackWithoutUnitsKeepsTheTransitionalCheck(t *testing.T) { // not ruled: the fin pack carries no units until it moves to pack.v2 (a point for the Architect)
+func TestAPackWithoutUnitsKeepsTheTransitionalCheck(t *testing.T) { // not ruled: the real pack carries no units until it moves to pack.v2 (a point for the Architect)
 	g := gateFor(t, nil)
-	if _, err := g.Admit(raw(t, nil), session, corr); err != nil {
+	if _, err := g.Admit(synthRaw(t, nil), session, corr); err != nil {
 		t.Errorf("a pack without units refused the unit it accepted before: %v", err)
 	}
-	if _, err := g.Admit(raw(t, withUnit("USD")), session, corr); err == nil {
+	if _, err := g.Admit(synthRaw(t, withUnit("USD")), session, corr); err == nil {
 		t.Error("a pack without units admitted a unit the money contract does not list")
 	}
 }
@@ -99,20 +111,20 @@ func TestAPackWithoutUnitsKeepsTheTransitionalCheck(t *testing.T) { // not ruled
 func TestThePackViewRefusesUnitsThatAreOffTheContract(t *testing.T) { // the same bounds as pack.v2 (A905, A922): the view never trusts what the schema would refuse
 	cases := map[string]any{
 		"an empty list":               []any{},
-		"not a list":                  map[string]any{"code": "NGN"},
-		"a repeated code":             []any{unit("NGN", 2, "{major}.{minor} NGN"), unit("NGN", 2, "{major}.{minor} NGN")},
-		"a lower-case code":           []any{unit("ngn", 2, "x")},
+		"not a list":                  map[string]any{"code": "QTZ"},
+		"a repeated code":             []any{unit("QTZ", 2, "{major}.{minor} QTZ"), unit("QTZ", 2, "{major}.{minor} QTZ")},
+		"a lower-case code":           []any{unit("qtz", 2, "x")},
 		"a code of two letters":       []any{unit("NG", 2, "x")},
-		"a pack unit id off its form": []any{unit("fin.points", 0, "x")},
-		"an exponent of ten":          []any{unit("NGN", 10, "x")},
-		"a negative exponent":         []any{unit("NGN", -1, "x")},
-		"a fractional exponent":       []any{map[string]any{"code": "NGN", "minor_exponent": 2.5, "display_patterns": []any{"x"}}},
-		"no patterns":                 []any{unit("NGN", 2)},
-		"nine patterns":               []any{unit("NGN", 2, "a", "b", "c", "d", "e", "f", "g", "h", "i")},
-		"a repeated pattern":          []any{unit("NGN", 2, "a", "a")},
-		"a pattern over 40":           []any{unit("NGN", 2, "0123456789012345678901234567890123456789X")},
-		"a pattern with a line break": []any{unit("NGN", 2, "a\nb")},
-		"a missing exponent":          []any{map[string]any{"code": "NGN", "display_patterns": []any{"x"}}},
+		"a pack unit id off its form": []any{unit("synth.points", 0, "x")},
+		"an exponent of ten":          []any{unit("QTZ", 10, "x")},
+		"a negative exponent":         []any{unit("QTZ", -1, "x")},
+		"a fractional exponent":       []any{map[string]any{"code": "QTZ", "minor_exponent": 2.5, "display_patterns": []any{"x"}}},
+		"no patterns":                 []any{unit("QTZ", 2)},
+		"nine patterns":               []any{unit("QTZ", 2, "a", "b", "c", "d", "e", "f", "g", "h", "i")},
+		"a repeated pattern":          []any{unit("QTZ", 2, "a", "a")},
+		"a pattern over 40":           []any{unit("QTZ", 2, "0123456789012345678901234567890123456789X")},
+		"a pattern with a line break": []any{unit("QTZ", 2, "a\nb")},
+		"a missing exponent":          []any{map[string]any{"code": "QTZ", "display_patterns": []any{"x"}}},
 	}
 	for name, units := range cases {
 		if _, err := understanding.NewPackView(packWith(t, units)); !errors.Is(err, understanding.ErrPack) {
