@@ -138,3 +138,30 @@ func TestFindEffectAnswersRoundTrip(t *testing.T) { // INV-37
 		t.Error("NotYetKnown must be JSON")
 	}
 }
+
+func TestAnAnswerOfAnotherMajorVersionIsUnreadableWhateverItsResult(t *testing.T) { // versioned contracts: a new major is another contract
+	for _, raw := range []string{
+		`{"schema_version":"2.0","operation":"apply","kind":"response","result":"REFUSED","code":"TENANT_MISMATCH"}`,
+		`{"schema_version":"2.0","operation":"apply","kind":"response","result":"VERSION_CONFLICT","current_version":"v2"}`,
+		`{"schema_version":"2.0","operation":"apply","kind":"response","result":"TRANSPORT_UNKNOWN","transport_class":"TIMEOUT"}`,
+		`{"schema_version":"2.0","operation":"apply","kind":"response","result":"DUPLICATE","existing":{"command":"x.c","effect_ref":"a:1","applied_at":"2026-12-05T12:00:00Z"}}`,
+		`{"schema_version":"1","operation":"apply","kind":"response","result":"REFUSED","code":"TENANT_MISMATCH"}`,
+		`{"schema_version":"1.x","operation":"apply","kind":"response","result":"REFUSED","code":"TENANT_MISMATCH"}`,
+	} {
+		if o := sdk.Classify(contracts.ActionConnectorV1ApplyResponse(raw)); o.Class != sdk.ClassUnknown || o.Transport != contracts.ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE {
+			t.Errorf("%s: %+v", raw, o)
+		}
+	}
+	// A later minor of major 1 is the same contract.
+	if o := sdk.Classify(contracts.ActionConnectorV1ApplyResponse(`{"schema_version":"1.7","operation":"apply","kind":"response","result":"REFUSED","code":"TENANT_MISMATCH"}`)); o.Class != sdk.ClassRefused {
+		t.Errorf("%+v", o)
+	}
+	for _, raw := range []string{
+		`{"schema_version":"2.0","operation":"find_effect","kind":"response","result":"NOT_YET_KNOWN"}`,
+		`{"schema_version":"2.0","operation":"find_effect","kind":"response","result":"ABSENT_AUTHORITATIVE","as_of":"2026-12-05T12:00:00Z"}`,
+	} {
+		if got := sdk.ClassifyFind(contracts.ActionConnectorV1FindEffectResponse(raw)); got.Kind != sdk.FindNotYetKnown {
+			t.Errorf("%s: %+v", raw, got)
+		}
+	}
+}

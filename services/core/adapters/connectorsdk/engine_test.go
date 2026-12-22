@@ -513,3 +513,27 @@ func TestAnUnauthenticatedReadInFindEffectUnbindsToo(t *testing.T) {
 		t.Fatalf("%+v", o)
 	}
 }
+
+func TestAnEffectThatTheReadBackShowsUnderAnotherPayloadIsNotThisWrite(t *testing.T) { // INV-03: the key's effect must be this write's
+	m := newTarget()
+	m.onWrite = func(m *memTarget, w sdk.Write) {
+		commit(m, w)
+		m.effects[len(m.effects)-1].PayloadDigest = "sha256:" + strings.Repeat("0", 64)
+	}
+	if o := apply(bound(t, m), req(key1, "v1", 1)); o.Class != sdk.ClassUnknown {
+		t.Fatalf("%+v", o)
+	}
+}
+
+func TestAReplayedAnswerWhoseEffectIsInTheRecordIsADuplicateNotAnApply(t *testing.T) {
+	m := newTarget()
+	m.writeWire = sdk.Wire{Status: 200, Cached: true}
+	if o := apply(bound(t, m), req(key1, "v1", 1)); o.Class != sdk.ClassDuplicate {
+		t.Fatalf("%+v", o)
+	}
+	m2 := newTarget()
+	m2.writeWire, m2.onWrite = sdk.Wire{Status: 200, Cached: true}, nil
+	if o := apply(bound(t, m2), req(key1, "v1", 1)); o.Class != sdk.ClassUnknown {
+		t.Fatalf("a replay with no effect in the record proves nothing: %+v", o)
+	}
+}
