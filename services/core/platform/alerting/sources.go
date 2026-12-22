@@ -147,5 +147,13 @@ func (s *Standard) Attach(metric string) error {
 	return fmt.Errorf("%w: %s", ErrNotWired, metric)
 }
 
-// Detach says that the source of a wired gate is down: STUB (red commit).
-func (s *Standard) Detach(metric string) error { return ErrNotWired }
+// Detach says that the source of a wired gate is down (a reader that cannot read, for one): the gate returns to NO SOURCE and its zero is no longer shown as health. A count it already holds
+// stays visible. It is refused (ErrNotWired) for a gate that has no source and for a name that is no gate.
+func (s *Standard) Detach(metric string) error {
+	for _, w := range wiredGates {
+		if w.Metric == metric {
+			return s.Reg.MarkNoSource(metric)
+		}
+	}
+	return fmt.Errorf("%w: %s", ErrNotWired, metric)
+}
