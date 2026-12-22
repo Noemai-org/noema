@@ -13,7 +13,7 @@ type Binding struct {
 }
 
 // Path says how the step reached its grant. Confirmed is true when a confirmation event is spent for it; NamedApprover is true when that confirmation was an approval by the approver the
-// customer's setting names (`ROLE:<role>` or MAKER_CHECKER) and not the requester's own confirmation of intent (SELF).
+// enterprise's setting names (`ROLE:<role>` or MAKER_CHECKER) and not the requester's own confirmation of intent (SELF).
 type Path struct {
 	Confirmed     bool
 	NamedApprover bool
@@ -24,7 +24,7 @@ type Path struct {
 //
 //   - no setting: inactive (NO_CONFIG);
 //   - OFF, READ or SHADOW, or a window that is closed: no grant, whatever the path (MODE_INSUFFICIENT), so these modes perform no write;
-//   - ASSISTED: a grant only after the named approver's approval (APPROVAL_REQUIRED); a confirmation of the customer's own intent is not that;
+//   - ASSISTED: a grant only after the named approver's approval (APPROVAL_REQUIRED); a confirmation of the requester's own intent is not that;
 //   - GOVERNED: a grant with no per-action approval.
 //
 // The mode that counts is the effective one, so a cap below the setting changes what the step needs, and an absent cap allows nothing.

@@ -49,7 +49,7 @@ func NewTrustGateWith(caps CapSource, confs Confirmations, clk clock.Clock) (*Tr
 }
 
 // SQLConfirmations reads the confirmation event of the step from the tenant's own tables, in the Writer's transaction: it is Confirmed only for an ACCEPT answer of a request of the same tenant, and
-// NamedApprover only when that request's approver requirement is not SELF, that is `ROLE:<role>` or MAKER_CHECKER. The customer's own confirmation of intent (SELF) is not an approval (SoT §39: three
+// NamedApprover only when that request's approver requirement is not SELF, that is `ROLE:<role>` or MAKER_CHECKER. The requester's own confirmation of intent (SELF) is not an approval (SoT §39: three
 // confirmations, kept separate).
 type SQLConfirmations struct{}
 

@@ -1,6 +1,6 @@
 package modegate_test
 
-// TRU-21 (REQ-TRU-017; SoT v1.18 §39 "ASSISTED", "Three confirmations, kept separate"): the named approver's approval and the customer's own confirmation of intent are different paths, and in ASSISTED only the
+// TRU-21 (REQ-TRU-017; SoT v1.18 §39 "ASSISTED", "Three confirmations, kept separate"): the named approver's approval and the requester's own confirmation of intent are different paths, and in ASSISTED only the
 // first lets a grant be issued. SYNTHETIC values. The real SQL reads real confirmation rows.
 
 import (
@@ -40,7 +40,7 @@ func (w *world) authorizeWith(g *modegate.TrustGate, tenant, event string) (mode
 	return g.Authorize(ctx(w.t), tx, recorder.ModeStep{TenantID: tenant, CapabilityID: capID, ConfirmationEventID: event})
 }
 
-// SoT §39 ASSISTED: every action is approved by the named approver before the grant. No confirmation, the customer's own confirmation (SELF) and an event that does not exist are not that.
+// SoT §39 ASSISTED: every action is approved by the named approver before the grant. No confirmation, the requester's own confirmation (SELF) and an event that does not exist are not that.
 func TestAssistedIssuesOnlyAfterTheNamedApprover(t *testing.T) {
 	w := newWorld(t)
 	w.set(tenantA, 0, true, modes.WriteAssisted)
@@ -77,7 +77,7 @@ func TestGovernedCappedByTheTierNeedsTheApprover(t *testing.T) {
 	}
 }
 
-// The real SQL, over real rows: an ACCEPT of a ROLE or MAKER_CHECKER request is the named approver's; an ACCEPT of a SELF request is the customer's own confirmation; a DECLINE, an event of another tenant
+// The real SQL, over real rows: an ACCEPT of a ROLE or MAKER_CHECKER request is the named approver's; an ACCEPT of a SELF request is the requester's own confirmation; a DECLINE, an event of another tenant
 // and no event are no confirmation at all.
 func TestTheSQLReadsHowAStepWasConfirmed(t *testing.T) {
 	w := newWorld(t)

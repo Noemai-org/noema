@@ -142,7 +142,7 @@ func TestADowngradeNeverStrandsADispatchedWrite(t *testing.T) {
 	if !ok || rc.State != controller.StateOutcomeUnknown {
 		t.Fatalf("receipt %+v", rc)
 	}
-	// Presenting the spent grant again dispatches nothing and writes no second receipt. (Like every check before the spend, E6b answers a re-presentation with a void outcome; the ledger leaves a grant that is
+	// Presenting the spent grant again dispatches nothing and writes no second receipt. (Like every check before the spend, E6b answers a re-presentation with a void outcome; the store leaves a grant that is
 	// no longer ISSUED alone, as Void documents, so the SPENT grant and its receipt are unchanged.)
 	before := len(w.Snapshot().Dispatches)
 	again, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)

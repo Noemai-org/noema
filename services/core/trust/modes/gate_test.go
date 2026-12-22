@@ -36,7 +36,7 @@ func TestOnlyAssistedAndGovernedIssueAGrant(t *testing.T) {
 	}
 }
 
-// SoT §39 ASSISTED: every action needs the named approver's approval. No confirmation and a confirmation of the customer's own intent are not that.
+// SoT §39 ASSISTED: every action needs the named approver's approval. No confirmation and a confirmation of the requester's own intent are not that.
 func TestAssistedNeedsTheNamedApprover(t *testing.T) {
 	c := conf(3, true, modes.WriteAssisted)
 	for _, p := range []modes.Path{autonomous, selfOnly, {NamedApprover: true}} {
