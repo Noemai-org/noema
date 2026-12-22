@@ -7,11 +7,11 @@ import (
 	"encoding/json"
 	"testing"
 
-	sdk "github.com/Noemai-org/noema/services/core/adapters/connectorsdk"
+	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
-var effect = contracts.ActionConnectorV1Effect{Command: "x.cmd.credit_back", EffectRef: "ledger:7:tx:9", AppliedAt: "2026-12-05T12:00:00Z"}
+var effect = contracts.ActionConnectorV1Effect{Command: "x.cmd.apply_change", EffectRef: "store:7:tx:9", AppliedAt: "2026-12-05T12:00:00Z"}
 
 func TestClassifyReadsEachResultOfTheContract(t *testing.T) { // REQ-CAP-007
 	for _, c := range []struct {
@@ -75,9 +75,9 @@ func TestClassifyNeverReadsAnUnreadableAnswerAsASuccessOrARefusal(t *testing.T) 
 func TestBuildersNeverInventASuccess(t *testing.T) { // AGENT-21
 	bad := []contracts.ActionConnectorV1Effect{
 		{},
-		{Command: "x.cmd.credit_back", EffectRef: "", AppliedAt: "2026-12-05T12:00:00Z"},
+		{Command: "x.cmd.apply_change", EffectRef: "", AppliedAt: "2026-12-05T12:00:00Z"},
 		{Command: "Bad Command", EffectRef: "a:1", AppliedAt: "2026-12-05T12:00:00Z"},
-		{Command: "x.cmd.credit_back", EffectRef: "a:1", AppliedAt: "yesterday"},
+		{Command: "x.cmd.apply_change", EffectRef: "a:1", AppliedAt: "yesterday"},
 	}
 	for i, e := range bad {
 		if got := sdk.Classify(sdk.Applied(e)); got.Class != sdk.ClassUnknown {
@@ -162,6 +162,21 @@ func TestAnAnswerOfAnotherMajorVersionIsUnreadableWhateverItsResult(t *testing.T
 	} {
 		if got := sdk.ClassifyFind(contracts.ActionConnectorV1FindEffectResponse(raw)); got.Kind != sdk.FindNotYetKnown {
 			t.Errorf("%s: %+v", raw, got)
+		}
+	}
+}
+
+func TestReadableIsTrueOnlyForAWellFormedAnswerOfTheContract(t *testing.T) { // CON-13: a connector must not emit another contract's message
+	for _, raw := range []contracts.ActionConnectorV1ApplyResponse{sdk.Applied(effect), sdk.Duplicate(effect), sdk.VersionConflict("v2"), sdk.Refused("TENANT_MISMATCH"),
+		sdk.Unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE), sdk.Unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT)} {
+		if !sdk.Readable(raw) {
+			t.Errorf("%s", raw)
+		}
+	}
+	for _, raw := range []string{``, `<html>`, `{"schema_version":"2.0","operation":"apply","kind":"response","result":"REFUSED","code":"X_Y"}`,
+		`{"schema_version":"1.0","operation":"apply","kind":"response","result":"PARTIALLY_APPLIED"}`, `{"success":true}`} {
+		if sdk.Readable(contracts.ActionConnectorV1ApplyResponse(raw)) {
+			t.Errorf("%s", raw)
 		}
 	}
 }

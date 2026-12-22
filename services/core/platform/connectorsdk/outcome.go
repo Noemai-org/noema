@@ -100,40 +100,53 @@ var unreadable = Outcome{Class: ClassUnknown, Transport: contracts.ActionConnect
 // Classify reads an apply answer strictly: the contract's closed shapes, major version 1, and the patterns the generated types leave unchecked. Anything it cannot read is an unknown
 // outcome with transport class UNPARSEABLE (INV-07, AGENT-21): not a success, and not a refusal either, because an answer nobody can read does not say the write did not happen.
 func Classify(raw contracts.ActionConnectorV1ApplyResponse) Outcome {
+	o, _ := read(raw)
+	return o
+}
+
+// Readable reports whether an apply answer is a well-formed answer of the contract: the one thing a connector may emit. An answer that is not (another major version, an unknown result, a
+// member the contract does not have, a malformed effect) is read as an unknown outcome by Classify, but a connector must never have produced it: it says what the target said, in the
+// contract's words, or it says UNPARSEABLE itself.
+func Readable(raw contracts.ActionConnectorV1ApplyResponse) bool {
+	_, ok := read(raw)
+	return ok
+}
+
+func read(raw contracts.ActionConnectorV1ApplyResponse) (Outcome, bool) {
 	var head struct {
 		Result string `json:"result"`
 	}
 	if json.Unmarshal(raw, &head) != nil {
-		return unreadable
+		return unreadable, false
 	}
 	switch head.Result {
 	case "APPLIED":
 		var a contracts.ActionConnectorV1ApplyResponseOption1
 		if json.Unmarshal(raw, &a) == nil && majorOne(a.SchemaVersion) && validEffect(a.Effect) {
-			return Outcome{Class: ClassApplied, Effect: a.Effect}
+			return Outcome{Class: ClassApplied, Effect: a.Effect}, true
 		}
 	case "DUPLICATE":
 		var a contracts.ActionConnectorV1ApplyResponseOption2
 		if json.Unmarshal(raw, &a) == nil && majorOne(a.SchemaVersion) && validEffect(a.Existing) {
-			return Outcome{Class: ClassDuplicate, Effect: a.Existing}
+			return Outcome{Class: ClassDuplicate, Effect: a.Existing}, true
 		}
 	case "VERSION_CONFLICT":
 		var a contracts.ActionConnectorV1ApplyResponseOption3
 		if json.Unmarshal(raw, &a) == nil && majorOne(a.SchemaVersion) && a.CurrentVersion != "" && len(a.CurrentVersion) <= 256 {
-			return Outcome{Class: ClassVersionConflict, CurrentVersion: a.CurrentVersion}
+			return Outcome{Class: ClassVersionConflict, CurrentVersion: a.CurrentVersion}, true
 		}
 	case "REFUSED":
 		var a contracts.ActionConnectorV1ApplyResponseOption4
 		if json.Unmarshal(raw, &a) == nil && majorOne(a.SchemaVersion) && codeRe.MatchString(a.Code) {
-			return Outcome{Class: ClassRefused, Code: a.Code}
+			return Outcome{Class: ClassRefused, Code: a.Code}, true
 		}
 	case "TRANSPORT_UNKNOWN":
 		var a contracts.ActionConnectorV1ApplyResponseOption5
 		if json.Unmarshal(raw, &a) == nil && majorOne(a.SchemaVersion) {
-			return Outcome{Class: ClassUnknown, Transport: a.TransportClass}
+			return Outcome{Class: ClassUnknown, Transport: a.TransportClass}, true
 		}
 	}
-	return unreadable
+	return unreadable, false
 }
 
 // FindKind is the class of a find_effect answer.

@@ -48,7 +48,7 @@ const (
 	StaleRead           Effect = "STALE_READ"            // a GET is answered with the earlier answer of the same path and query, if the proxy has one
 )
 
-// Rule arms one effect. It matches a request by method ("" for any) and a path fragment ("" for any). Count is how many matching requests it applies to; 0 is every matching request until Reset.
+// Rule arms one effect. It matches a request by method ("" for any, "WRITE" for any but GET and HEAD) and a path fragment ("" for any). Count is how many matching requests it applies to; 0 is every matching request until Reset.
 type Rule struct {
 	Effect  Effect
 	Method  string
@@ -198,11 +198,19 @@ func WritesIn(entries []Entry) (attempts, forwarded int) {
 	return attempts, forwarded
 }
 
+// methodIs reports whether a request's method is the rule's. The rule's WRITE is every method but GET and HEAD.
+func methodIs(rule, method string) bool {
+	if rule == "WRITE" {
+		return method != http.MethodGet && method != http.MethodHead
+	}
+	return rule == method
+}
+
 func (p *Proxy) take(method, path string) (Rule, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for i, r := range p.rules {
-		if (r.Method != "" && r.Method != method) || (r.PathHas != "" && !strings.Contains(path, r.PathHas)) {
+		if (r.Method != "" && !methodIs(r.Method, method)) || (r.PathHas != "" && !strings.Contains(path, r.PathHas)) {
 			continue
 		}
 		out := *r

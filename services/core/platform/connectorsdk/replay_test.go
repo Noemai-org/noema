@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	sdk "github.com/Noemai-org/noema/services/core/adapters/connectorsdk"
+	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 func postAfterGet(t *testing.T, noReplay bool) (hits int64, err error) {

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters/conformance/wire"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 )
 
 // upstream is a tiny target: POST /v1/apply commits (counts) and answers JSON; GET /v1/state answers the number of commits. It injects no fault of its own.
@@ -301,6 +301,21 @@ func TestTheCredentialIsForwardedAndNeverLogged(t *testing.T) {
 	for _, e := range p.Entries() {
 		if strings.Contains(strings.ToLower(strings.Join([]string{e.Method, e.Path, string(e.Effect), e.Outcome}, " ")), "synthetic-token") {
 			t.Fatal("the log holds the credential")
+		}
+	}
+}
+
+func TestAWriteRuleMatchesEveryMethodButGet(t *testing.T) {
+	_, p := start(t)
+	p.Arm(wire.Rule{Effect: wire.ServiceUnavailable, Method: "WRITE"})
+	if res, _, _ := get(p); res.StatusCode != 200 {
+		t.Fatalf("a GET matched a WRITE rule: %d", res.StatusCode)
+	}
+	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
+		req, _ := http.NewRequest(method, p.URL()+"/v1/apply", strings.NewReader("{}"))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode != 503 {
+			t.Errorf("%s: %v %v", method, err, res)
 		}
 	}
 }

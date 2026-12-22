@@ -7,7 +7,7 @@
 //   - wire.go: what an HTTP answer or a transport error lets a connector say (ClassifyWire). A success status is a transport fact that still needs an independent read of the target's own
 //     record; a timeout, a reset, a 5xx, a 429 and a 409 are unknown outcomes; only a fresh 4xx or a request that was never sent is a refusal.
 //   - engine.go: the safe order of one governed write over a Target the author describes (check the request, read, find the key, compare the version, write once, read back). Use it, or
-//     follow the same order in a hand-written connector; the conformance suite (adapters/conformance) tests the order, not the code.
+//     follow the same order in a hand-written connector; the conformance suite (platform/connectorsdk/conformance) tests the order, not the code.
 //   - guard.go: a circuit and a rate limiter in front of a connector's writes (Guard). It takes them as two small ports; execution/breaker's Breaker and RateLimiter satisfy them (the
 //     12-line adapter for the Breaker is in guard_test.go and the guide), so the SDK imports nothing from execution.
 //   - funcs.go: a Connector made of four functions, for a connector whose methods differ in shape and for a wrapper that overrides one operation.
@@ -18,5 +18,5 @@
 // State is per process: the engine's bound flag and the guard's circuit and counts live in memory and are lost at a restart. A restarted process starts unbound, with a closed circuit and an
 // empty allowance; recovery after a restart is find_effect by key, which needs no state of the connector.
 //
-// May import: the standard library, internal/contracts and platform/clock (the adapters rule). Execution imports this package, never the reverse.
+// May import: the standard library, internal/contracts and platform/clock. An adapter, Execution and the conformance runs import this package, never the reverse.
 package connectorsdk

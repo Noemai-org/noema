@@ -1,5 +1,5 @@
 {
-  "label": "SYNTHETIC. The tier rule of A884, one vector per row: the tier a set of missing guarantees gives. services/core/adapters/conformance (Go, TierOf) and benchmark/connector_kit (Python, tier_of) both read this file, so the two cannot drift apart. A has nothing missing; B misses only NO_PER_ORIGINAL_RULE and UNFENCED_OTHER_WRITERS; anything else is C.",
+  "label": "SYNTHETIC. The tier rule of A884, one vector per row: the tier a set of missing guarantees gives. services/core/platform/connectorsdk/conformance (Go, TierOf) and benchmark/connector_kit (Python, tier_of) both read this file, so the two cannot drift apart. A has nothing missing; B misses only NO_PER_ORIGINAL_RULE and UNFENCED_OTHER_WRITERS; anything else is C.",
   "vectors": [
     {"missing": [], "tier": "A"},
     {"missing": ["NO_PER_ORIGINAL_RULE"], "tier": "B"},

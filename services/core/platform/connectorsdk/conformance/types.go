@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters/connectorsdk"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
@@ -62,8 +62,8 @@ type Options struct {
 	Timeout time.Duration
 }
 
-// Attempts is what reached the wire since the last Mark: every write request the connector sent, and how many of them the proxy passed on to the target.
-type Attempts struct{ Writes, Forwarded int }
+// Attempts is what reached the wire since the last Mark: every write request the connector sent, how many of them the proxy passed on to the target, and the read requests.
+type Attempts struct{ Writes, Forwarded, Reads int }
 
 // Harness is the target side of a conformance run: a real target, a wire proxy in front of it, the connector under test wired through the proxy, and the controls and the truth view of the
 // target that only the bench has. It is the Go form of the qualification kit's Target (benchmark/connector_kit/kit.py): the connector's own answers never serve as the truth.

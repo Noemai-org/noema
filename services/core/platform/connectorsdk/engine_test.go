@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/Noemai-org/noema/services/core/adapters/connectorsdk"
+	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
 const (
-	cmdCredit = "x.cmd.credit_back"
+	cmdChange = "x.cmd.apply_change"
 	subject   = "x.account:12"
 	key1      = contracts.CommonV1IdempotencyKeyId("idk_v1_abababababababababababababababababababababababababababababababab")
 	key2      = contracts.CommonV1IdempotencyKeyId("idk_v1_cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd")
@@ -70,22 +70,22 @@ func (m *memTarget) Absent(context.Context, string, string) (time.Time, bool) {
 
 func commit(m *memTarget, w sdk.Write) {
 	m.effects = append(m.effects, sdk.Observed{Key: w.Key, PayloadDigest: w.Digest,
-		Effect: contracts.ActionConnectorV1Effect{Command: w.Command, EffectRef: "ledger:12:tx:" + fmt.Sprint(len(m.effects)+1), AppliedAt: "2026-12-05T12:00:00Z"}})
+		Effect: contracts.ActionConnectorV1Effect{Command: w.Command, EffectRef: "store:12:tx:" + fmt.Sprint(len(m.effects)+1), AppliedAt: "2026-12-05T12:00:00Z"}})
 }
 
 func newTarget() *memTarget {
-	return &memTarget{identity: sdk.Identity{System: "synthetic-ledger", Tenant: "ten_aa"}, version: "v1", writeWire: sdk.Wire{Status: 200}, onWrite: commit}
+	return &memTarget{identity: sdk.Identity{System: "synthetic-store", Tenant: "ten_aa"}, version: "v1", writeWire: sdk.Wire{Status: 200}, onWrite: commit}
 }
 
 func engineConfig() sdk.Config {
 	d := contracts.ActionConnectorV1DescribeResponse{SchemaVersion: "1.0", Operation: "describe", Kind: "response", InFlightHorizonSeconds: 31536000,
-		Commands:      []contracts.ActionConnectorV1DescribeResponseCommandsItem{{Command: cmdCredit, Atomic: true, DedupScope: "PER_SUBJECT", DedupWindowSeconds: 600, PerOriginalRule: "NONE"}},
+		Commands:      []contracts.ActionConnectorV1DescribeResponseCommandsItem{{Command: cmdChange, Atomic: true, DedupScope: "PER_SUBJECT", DedupWindowSeconds: 600, PerOriginalRule: "NONE"}},
 		StatusRead:    contracts.ActionConnectorV1DescribeResponseStatusRead{Consistency: "READ_YOUR_WRITES"},
 		OtherWriters:  []contracts.ActionConnectorV1DescribeResponseOtherWritersItem{},
 		Finality:      []contracts.ActionConnectorV1DescribeResponseFinalityItem{{State: "POSTED", Finality: "UNKNOWN"}},
 		TimeSemantics: contracts.ActionConnectorV1DescribeResponseTimeSemantics{Zone: "UTC", Clock: "SYNTHETIC"}}
-	return sdk.Config{Tenant: "ten_aa", Expect: sdk.Identity{System: "synthetic-ledger", Tenant: "ten_aa"}, Description: d, Clock: clock.NewManual(epoch),
-		Commands: map[string]sdk.Command{cmdCredit: {Plan: func(req contracts.ActionConnectorV1ApplyRequest) (map[string]json.RawMessage, string) {
+	return sdk.Config{Tenant: "ten_aa", Expect: sdk.Identity{System: "synthetic-store", Tenant: "ten_aa"}, Description: d, Clock: clock.NewManual(epoch),
+		Commands: map[string]sdk.Command{cmdChange: {Plan: func(req contracts.ActionConnectorV1ApplyRequest) (map[string]json.RawMessage, string) {
 			if strings.Contains(strings.ToLower(req.Command), "release") {
 				return nil, "PROHIBITED_CAPABILITY"
 			}
@@ -115,7 +115,7 @@ func bound(t *testing.T, m *memTarget) *sdk.Engine {
 func req(key contracts.CommonV1IdempotencyKeyId, version string, amount int) contracts.ActionConnectorV1ApplyRequest {
 	r := applyReq()
 	r.IdempotencyKey, r.ExpectedVersion = key, version
-	r.Params = map[string]contracts.ActionConnectorV1ApplyRequestParamsValue{"amount_minor": contracts.ActionConnectorV1ApplyRequestParamsValue(fmt.Sprint(amount)), "currency": contracts.ActionConnectorV1ApplyRequestParamsValue(`"NGN"`)}
+	r.Params = map[string]contracts.ActionConnectorV1ApplyRequestParamsValue{"amount_minor": contracts.ActionConnectorV1ApplyRequestParamsValue(fmt.Sprint(amount)), "currency": contracts.ActionConnectorV1ApplyRequestParamsValue(`"XXX"`)}
 	return r
 }
 
@@ -126,10 +126,10 @@ func apply(e *sdk.Engine, r contracts.ActionConnectorV1ApplyRequest) sdk.Outcome
 func TestABoundEngineAppliesOnceAndTheEffectIsTheTargetsOwn(t *testing.T) {
 	m := newTarget()
 	o := apply(bound(t, m), req(key1, "v1", 1050))
-	if o.Class != sdk.ClassApplied || o.Effect.EffectRef != "ledger:12:tx:1" || len(m.writes) != 1 {
+	if o.Class != sdk.ClassApplied || o.Effect.EffectRef != "store:12:tx:1" || len(m.writes) != 1 {
 		t.Fatalf("%+v, writes %d", o, len(m.writes))
 	}
-	if m.writes[0].Key != string(key1) || m.writes[0].Subject != subject || m.writes[0].Command != cmdCredit || m.writes[0].ExpectedVersion != "v1" || !strings.HasPrefix(m.writes[0].Digest, "sha256:") {
+	if m.writes[0].Key != string(key1) || m.writes[0].Subject != subject || m.writes[0].Command != cmdChange || m.writes[0].ExpectedVersion != "v1" || !strings.HasPrefix(m.writes[0].Digest, "sha256:") {
 		t.Fatalf("what was sent: %+v", m.writes[0])
 	}
 }
@@ -147,8 +147,8 @@ func TestAnEngineThatIsNotBoundRefusesAndSendsNothing(t *testing.T) { // fail cl
 
 func TestBindRefusesATargetThatIsNotTheOneConfigured(t *testing.T) { // the wrong target identity
 	for name, id := range map[string]sdk.Identity{
-		"another system": {System: "other-ledger", Tenant: "ten_aa"},
-		"another tenant": {System: "synthetic-ledger", Tenant: "ten_bb"},
+		"another system": {System: "other-store", Tenant: "ten_aa"},
+		"another tenant": {System: "synthetic-store", Tenant: "ten_bb"},
 		"nothing":        {},
 	} {
 		m := newTarget()
@@ -201,11 +201,11 @@ func TestARequestIsCheckedBeforeAnythingIsReadOrWritten(t *testing.T) { // INV-1
 func TestACommandThePlanRefusesIsRefusedWithItsCode(t *testing.T) {
 	m := newTarget()
 	cfg := engineConfig()
-	c := cfg.Commands[cmdCredit]
+	c := cfg.Commands[cmdChange]
 	c.Plan = func(contracts.ActionConnectorV1ApplyRequest) (map[string]json.RawMessage, string) {
 		return nil, "PROHIBITED_CAPABILITY"
 	}
-	cfg.Commands[cmdCredit] = c
+	cfg.Commands[cmdChange] = c
 	e, _ := sdk.New(cfg, m)
 	_ = e.Bind(context.Background())
 	if o := apply(e, req(key1, "v1", 1)); o.Code != "PROHIBITED_CAPABILITY" || len(m.writes) != 0 {
@@ -346,7 +346,7 @@ func TestATimeoutAfterTheCommitIsUnknownAndTheEffectIsFoundByTheKey(t *testing.T
 		t.Fatalf("%+v", o)
 	}
 	got := sdk.ClassifyFind(e.FindEffect(context.Background(), contracts.ActionConnectorV1FindEffectRequest{SchemaVersion: "1.0", Operation: "find_effect", Kind: "request", TenantId: "ten_aa", SubjectRef: subject, IdempotencyKey: key1}))
-	if got.Kind != sdk.FindFound || got.Effect.EffectRef != "ledger:12:tx:1" {
+	if got.Kind != sdk.FindFound || got.Effect.EffectRef != "store:12:tx:1" {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -427,7 +427,7 @@ func TestNoAnswerCarriesTargetTextOrACredential(t *testing.T) { // AGENT-13, INV
 func TestDescribeIsTheAuthorsStatementAndValid(t *testing.T) {
 	e := bound(t, newTarget())
 	d, err := e.Describe(context.Background())
-	if err != nil || len(d.Commands) != 1 || d.Commands[0].Command != cmdCredit {
+	if err != nil || len(d.Commands) != 1 || d.Commands[0].Command != cmdChange {
 		t.Fatalf("%+v %v", d, err)
 	}
 	raw, _ := json.Marshal(d)
@@ -443,14 +443,14 @@ func TestNewRefusesAnIncompleteConfiguration(t *testing.T) {
 		"no clock":                func(c *sdk.Config) { c.Clock = nil },
 		"no commands":             func(c *sdk.Config) { c.Commands = nil },
 		"no expected identity":    func(c *sdk.Config) { c.Expect = sdk.Identity{} },
-		"a command with no plan":  func(c *sdk.Config) { c.Commands[cmdCredit] = sdk.Command{} },
-		"a command not described": func(c *sdk.Config) { c.Commands["x.cmd.undescribed"] = c.Commands[cmdCredit] },
+		"a command with no plan":  func(c *sdk.Config) { c.Commands[cmdChange] = sdk.Command{} },
+		"a command not described": func(c *sdk.Config) { c.Commands["x.cmd.undescribed"] = c.Commands[cmdChange] },
 		"a bad command name": func(c *sdk.Config) {
-			c.Commands["Bad Name"] = c.Commands[cmdCredit]
+			c.Commands["Bad Name"] = c.Commands[cmdChange]
 			c.Description.Commands[0].Command = "Bad Name"
 		},
 		"a release command": func(c *sdk.Config) {
-			c.Commands["x.cmd.release_hold"] = c.Commands[cmdCredit]
+			c.Commands["x.cmd.release_hold"] = c.Commands[cmdChange]
 			c.Description.Commands = append(c.Description.Commands, contracts.ActionConnectorV1DescribeResponseCommandsItem{Command: "x.cmd.release_hold", DedupScope: "NONE", PerOriginalRule: "NONE"})
 		},
 		"a described command that is not served": func(c *sdk.Config) {
