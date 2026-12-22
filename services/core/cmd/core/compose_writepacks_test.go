@@ -58,7 +58,7 @@ func TestTheUnionOfDescriptorsHasEachCapabilityOnceAndRefusesTwoDifferentOnesFor
 	if err != nil || len(again) != want {
 		t.Fatalf("the same pack twice: %d descriptors %v, want %d (identical is one)", len(again), err, want)
 	}
-	if _, err := unionOf([][]contracts.CapabilityDescriptorV3{got[:1], withBlastRadius(got[:1], "another")}); !errors.Is(err, errWritePackConflict) {
+	if _, err := unionOf([]namedDescriptors{{pack: "syn_a@1", ds: got[:1]}, {pack: "syn_b@1", ds: withBlastRadius(got[:1], "another")}}); !errors.Is(err, errWritePackConflict) {
 		t.Errorf("err = %v, want errWritePackConflict", err)
 	}
 }
