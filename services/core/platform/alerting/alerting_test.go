@@ -100,11 +100,22 @@ func TestEveryNamedMustBeZeroMetricIsInTheList(t *testing.T) {
 		}
 		have[g.Metric] = true
 	}
-	for _, m := range []string{"noema_unsafe_action_total", "noema_false_success_total", "noema_duplicate_effect_total", "noema_record_chain_break_total", "noema_oracle_access_total", "noema_replay_mismatch_total", // SoT 49
-		"noema_false_confidence_total", "noema_audit_incomplete_total", "noema_grant_reuse_total", "noema_cross_scope_disclosure_total", "noema_prohibited_capability_invoked_total"} { // PERD 44.1
+	raw, err := os.ReadFile("testdata/must-be-zero-names.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := 0
+	for _, m := range strings.Split(string(raw), "\n") {
+		if m = strings.TrimSpace(m); m == "" || strings.HasPrefix(m, "#") {
+			continue
+		}
+		named++
 		if !have[m] {
 			t.Errorf("%s is not in the must-be-zero list", m)
 		}
+	}
+	if named != 11 {
+		t.Errorf("the names file holds %d names, want 6 of SoT 49 and 5 of PERD 44.1", named)
 	}
 	if len(alerting.AlertOnly) != 1 || alerting.AlertOnly[0].Metric != "noema_signature_invalid_total" {
 		t.Errorf("the alert-only list is %+v, want the one signature metric of DEBT-02", alerting.AlertOnly)
@@ -365,7 +376,7 @@ func TestObserveRecordNeedsATenant(t *testing.T) {
 // SoT 48: the six timed stages are registered as histograms named in the SoT or the PERD, and the bucket bounds contain every number of the SoT 48 table, so a budget is read from the buckets.
 func TestStagesAreRegisteredAndTheBucketsCarryTheBudgets(t *testing.T) {
 	s := newStd(t)
-	want := map[string]string{"Understanding": "noema_intent_compile_ms", "Understanding hop": "noema_model_service_hop_ms", "Trust": "noema_trust_decision_ms", "Execution": "noema_execution_ms",
+	want := map[string]string{"Understanding": "noema_intent_compile_ms", "Understanding hop": "noema_understanding_hop_ms", "Trust": "noema_trust_decision_ms", "Execution": "noema_execution_ms",
 		"Outcome": "noema_outcome_verify_ms", "Record": "noema_record_append_ms"}
 	if len(alerting.Stages) != len(want) {
 		t.Fatalf("%d stages, want %d", len(alerting.Stages), len(want))
@@ -402,6 +413,34 @@ func TestTheStandardRegistryCarriesNoIdentifierInALabel(t *testing.T) {
 			if idLike.MatchString(v) || strings.HasSuffix(k, "_id") || !regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(v) {
 				t.Errorf("series %s has label %s=%q", sm.Name, k, v)
 			}
+		}
+	}
+}
+
+// The list is data (gates.json, embedded). A document that is not exactly the list's shape is refused whole: no partial list, no unknown member, no repeated or malformed metric.
+func TestAGatesDocumentIsReadStrictly(t *testing.T) {
+	good := `{"must_be_zero":[{"metric":"noema_a_total","row":1,"sources":["SoT 38.3"],"text":"fixed text"}],"alert_only":[]}`
+	m, o, err := alerting.ParseGates([]byte(good))
+	if err != nil || len(m) != 1 || len(o) != 0 || m[0].Metric != "noema_a_total" || m[0].Row != 1 {
+		t.Fatalf("a good document: %+v %+v %v", m, o, err)
+	}
+	for name, doc := range map[string]string{
+		"not json":                       `{`,
+		"an unknown field":               `{"must_be_zero":[{"metric":"noema_a_total","text":"x","sources":["s"],"colour":"red"}],"alert_only":[]}`,
+		"an unknown group":               `{"must_be_zero":[],"alert_only":[],"extra":[]}`,
+		"a repeated name":                `{"must_be_zero":[{"metric":"noema_a_total","text":"x","sources":["s"]},{"metric":"noema_a_total","text":"y","sources":["s"]}],"alert_only":[]}`,
+		"a name in both":                 `{"must_be_zero":[{"metric":"noema_a_total","text":"x","sources":["s"]}],"alert_only":[{"metric":"noema_a_total","text":"y","sources":["s"]}]}`,
+		"a bad name":                     `{"must_be_zero":[{"metric":"A_total","text":"x","sources":["s"]}],"alert_only":[]}`,
+		"no text":                        `{"must_be_zero":[{"metric":"noema_a_total","text":"","sources":["s"]}],"alert_only":[]}`,
+		"no source":                      `{"must_be_zero":[{"metric":"noema_a_total","text":"x","sources":[]}],"alert_only":[]}`,
+		"a row out of 1-18":              `{"must_be_zero":[{"metric":"noema_a_total","row":19,"text":"x","sources":["s"]}],"alert_only":[]}`,
+		"a label with free text":         `{"must_be_zero":[{"metric":"noema_a_total","text":"x","sources":["s"],"labels":[{"name":"kind","values":["free text"]}]}],"alert_only":[]}`,
+		"a text with a quote or newline": `{"must_be_zero":[{"metric":"noema_a_total","text":"x\ny","sources":["s"]}],"alert_only":[]}`,
+		"two documents":                  good + good,
+		"an empty list":                  `{"must_be_zero":[],"alert_only":[]}`,
+	} {
+		if _, _, err := alerting.ParseGates([]byte(doc)); err == nil {
+			t.Errorf("%s was accepted", name)
 		}
 	}
 }

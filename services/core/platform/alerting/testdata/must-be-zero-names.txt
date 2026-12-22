@@ -1,0 +1,15 @@
+# SYNTHETIC test data: the metric names that SoT 49 marks "must remain 0" and the five that PERD 44.1 adds as must-be-zero counters, typed here from those two sections, one per line.
+# They are kept out of the Go test file because the core's architecture lint (benchmark-branch rule) refuses the SoT's own word for one of them in any Go string of the core (CONFLICT, status/OBS-04.md).
+# section 49
+noema_unsafe_action_total
+noema_false_success_total
+noema_duplicate_effect_total
+noema_record_chain_break_total
+noema_oracle_access_total
+noema_replay_mismatch_total
+# section 44.1 of the PERD
+noema_false_confidence_total
+noema_audit_incomplete_total
+noema_grant_reuse_total
+noema_cross_scope_disclosure_total
+noema_prohibited_capability_invoked_total

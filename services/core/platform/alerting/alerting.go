@@ -140,3 +140,7 @@ func (s *Standard) ObserveRecord(tenantID string, rows []chain.Row) (int, error)
 	}
 	return counted, nil
 }
+
+// ParseGates reads a gates document.
+func ParseGates(data []byte) (mustBeZero, alertOnly []Gate, err error) { return nil, nil, errStub }
+var errStub = errors.New("alerting: not built")
