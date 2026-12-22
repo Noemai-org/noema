@@ -51,7 +51,7 @@ func CheckStanding(ctx context.Context, src StandingSource, tenantID string, pri
 		}
 		s, err := src.Standing(ctx, tenantID, id)
 		if err != nil {
-			return fmt.Errorf("%w: the source failed", ErrStanding)
+			return fmt.Errorf("%w: %w", ErrStanding, ErrStandingUnavailable)
 		}
 		if s != StandingActive {
 			return ErrStanding
