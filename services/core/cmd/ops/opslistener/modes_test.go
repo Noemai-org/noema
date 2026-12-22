@@ -17,7 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
-	"github.com/Noemai-org/noema/services/core/trust/operator"
+	opertoken "github.com/Noemai-org/noema/services/core/trust/operator"
 )
 
 const (
@@ -217,8 +217,8 @@ func TestEveryRefusalIsAPlainEnvelopeWithItsCodeAndNamesNothing(t *testing.T) { 
 		status int
 		body   string
 	}{
-		"a token the core will not accept": {operator.ErrInvalid, http.StatusUnauthorized, `{"error":"not_authenticated"}`},
-		"a token for another request":      {operator.ErrNotForThisRequest, http.StatusForbidden, `{"error":"refused","code":"TOKEN_NOT_FOR_REQUEST","reason":"the token is for another tenant or another change"}`},
+		"a token the core will not accept": {opertoken.ErrInvalid, http.StatusUnauthorized, `{"error":"not_authenticated"}`},
+		"a token for another request":      {opertoken.ErrNotForThisRequest, http.StatusForbidden, `{"error":"refused","code":"TOKEN_NOT_FOR_REQUEST","reason":"the token is for another tenant or another change"}`},
 		"no permission":                    {&modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator may not change a mode"}, http.StatusForbidden, `{"error":"refused","code":"NOT_PERMITTED","reason":"the operator may not change a mode"}`},
 		"another tenant's setting":         {&modes.Refusal{Code: modes.CodeCrossTenant, Reason: "the prior setting is not this tenant's"}, http.StatusForbidden, `{"error":"refused","code":"CROSS_TENANT","reason":"the prior setting is not this tenant's"}`},
 		"no step up":                       {&modes.Refusal{Code: modes.CodeStepUpRequired, Reason: "raising a mode needs a fresh strong login"}, http.StatusForbidden, `{"error":"refused","code":"STEP_UP_REQUIRED","reason":"raising a mode needs a fresh strong login"}`},
