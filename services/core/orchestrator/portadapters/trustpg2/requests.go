@@ -24,6 +24,8 @@ var (
 	ErrAlreadyAnswered = errors.New("trustpg2: the request was already answered")
 	// ErrApprovalReplayed: the approval token's once-only id was already used for another answer in this tenant (A832, migration 0075). Nothing was recorded.
 	ErrApprovalReplayed = errors.New("trustpg2: the approval token was already used")
+	// ErrSelfApproval: the answerer is the request's requester and the requirement is not SELF (REQ-TRU-017 (a), INV-25). The store refuses it as a second line behind the route. Nothing was recorded.
+	ErrSelfApproval = errors.New("trustpg2: the requester cannot answer their own request")
 	// ErrRequestForm: a field is not in the contract's form, or the context has no deadline.
 	ErrRequestForm = errors.New("trustpg2: the request or answer is not in the contract's form")
 	// ErrRequestExpired: the request had already expired on the DATABASE clock when the answer arrived (A368 (iv)). Nothing was recorded.
