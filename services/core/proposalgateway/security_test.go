@@ -49,8 +49,8 @@ func (w *world) oneEvent(t *testing.T, in Inbound, kind, code string) {
 	}
 	e := w.audit.got[0]
 	sig := ""
-	if p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header)); err == nil {
-		sig = sigHash(p.Signature)
+	if p, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header)); err == nil && kind != kindInFlight {
+		sig = sigHash(p.Signature) // PROPOSAL_IN_FLIGHT's event names no signature (P6, A1679), so its identical request is never answered from the Record
 	}
 	want := SecurityEvent{TenantID: tTenant, CorrelationID: "corr_SYNTH01", PrincipalKind: w.agent.PrincipalType, PrincipalID: "usr_SYNTH01", AgentID: "agt_SYNTH01",
 		Kind: kind, At: w.clk.Now().UTC(), SignatureSHA256: sig, Code: code}
@@ -210,8 +210,8 @@ func TestTheBodyIdentityRefusalIsAuditedAndOtherBodyFaultsAreNot(t *testing.T) {
 }
 
 // The Journal's refusals: another body under a used request_id is REQUEST_ID_REUSED; a verified signature that arrives again on another request is
-// PROPOSAL_REPLAYED (A1518). A key in flight, P7's rate and throttle, a Record failure and missing limits have no kind of their own in the contract and write
-// nothing ([OPEN] P7b-1, P7b-3). Each reply is the one P6 and P7 give.
+// PROPOSAL_REPLAYED (A1518). A key in flight is recorded as IDEMPOTENCY_COLLISION with no signature (P6, EL on noema#1588, A1679). P7's rate and throttle,
+// a Record failure and missing limits have no kind of their own in the contract and write nothing ([OPEN] P7b-1, P7b-3). Each reply is the one P6 and P7 give.
 func TestTheJournalsRefusalsAreRecordedByTheirKind(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err  error
@@ -220,7 +220,7 @@ func TestTheJournalsRefusalsAreRecordedByTheirKind(t *testing.T) {
 	}{
 		"another body":         {ErrConflict, "IDEMPOTENCY_CONFLICT", "REQUEST_ID_REUSED"},
 		"a replayed signature": {ErrReplayed, "REQUEST_ID_REUSED", "PROPOSAL_REPLAYED"},
-		"in flight":            {ErrInFlight, "PROPOSAL_IN_FLIGHT", ""},
+		"in flight":            {ErrInFlight, "PROPOSAL_IN_FLIGHT", "IDEMPOTENCY_COLLISION"},
 		"over the agent rate":  {ErrRateLimited, "REQUEST_RATE_LIMITED", ""},
 		"throttled":            {ErrThrottled, "RATE_LIMITED", ""},
 		"no limits":            {ErrLimitsNotSet, "RECORD_INTEGRITY_FAILURE", ""},
@@ -492,8 +492,10 @@ func TestTheRoutesAuditOnlyAfterTheSession(t *testing.T) {
 		t.Fatalf("the SECURITY_EVENTs %+v; want one DELEGATION_INVALID on the edge's correlation", s.audit.got)
 	}
 	small := serve(t, int64(len(tBody)-1))
-	if resp, _ := small.send(t, http.MethodPost, tPath, []byte(tBody), tPath); resp.StatusCode != http.StatusBadRequest || len(small.audit.got) != 0 {
-		t.Fatalf("%d, %d SECURITY_EVENTs for the body bound", resp.StatusCode, len(small.audit.got))
+	// A body over the bound after a valid session is recorded (P6, EL on noema#1588, A1679): SIGNATURE_INVALID with INPUT_INVALID, then answered 400.
+	if resp, _ := small.send(t, http.MethodPost, tPath, []byte(tBody), tPath); resp.StatusCode != http.StatusBadRequest || len(small.audit.got) != 1 ||
+		small.audit.got[0].Kind != "SIGNATURE_INVALID" || small.audit.got[0].Code != "INPUT_INVALID" {
+		t.Fatalf("%d, SECURITY_EVENTs %+v for the body bound; want one SIGNATURE_INVALID with INPUT_INVALID", resp.StatusCode, small.audit.got)
 	}
 }
 

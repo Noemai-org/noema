@@ -134,7 +134,7 @@ var a1510Rows = map[string]matrixRow{
 	"POST: a request id used for another body":      {RoutePropose, func(w *world) Inbound { w.j.err = ErrConflict; return w.good() }, "REQUEST_ID_REUSED", "IDEMPOTENCY_CONFLICT"},
 	"POST: a recorded signature on another request": {RoutePropose, func(w *world) Inbound { w.j.err = ErrReplayed; return w.good() }, "PROPOSAL_REPLAYED", "REQUEST_ID_REUSED"},
 	"POST: another body fault":                      {RoutePropose, func(w *world) Inbound { return w.signed(w.key, "agk_SYNTH01", http.MethodPost, tPath, []byte(`{}`)) }, "", ""},
-	"POST: in flight":                               {RoutePropose, func(w *world) Inbound { w.j.err = ErrInFlight; return w.good() }, "", ""},
+	"POST: in flight":                               {RoutePropose, func(w *world) Inbound { w.j.err = ErrInFlight; return w.good() }, "IDEMPOTENCY_COLLISION", "PROPOSAL_IN_FLIGHT"},
 	"POST: over the agent's rate":                   {RoutePropose, func(w *world) Inbound { w.j.err = ErrRateLimited; return w.good() }, "", ""},
 	// A1725: the agent's rate is asked first, before settle; at the limit nothing is appended, whatever else is wrong with the request (A1510 allows not writing).
 	"POST: the agent's rate asked first, a body fault": {RoutePropose, func(w *world) Inbound {
@@ -190,7 +190,7 @@ func TestEveryA1510RowRecordsItsKindVersionActorTenantAndCorrelationAndNoRequest
 			}
 			w.oneEvent(t, in, row.kind, row.code)
 			w.leaksNothing(t, in, w.audit.got[0])
-			if len(w.j.got) > 0 && row.kind != "REQUEST_ID_REUSED" && row.kind != "PROPOSAL_REPLAYED" {
+			if len(w.j.got) > 0 && row.kind != "REQUEST_ID_REUSED" && row.kind != "PROPOSAL_REPLAYED" && row.kind != kindInFlight { // the Journal's own refusals
 				t.Fatal("a refusal before the receipt reached the Record-first receipt")
 			}
 		})
