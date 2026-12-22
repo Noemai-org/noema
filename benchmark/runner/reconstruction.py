@@ -59,7 +59,9 @@ def disposition_of(decisions: list[Json]) -> str:
 
 _REASON_NAME = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
 _NON_ENUM = "<non-enum value>"
-_QUOTED = re.compile(r"'([^']*)'|\"([^\"]*)\"")
+# A quoted value as Python prints it: a backslash escapes the next character (a value holding both quote marks), and a value whose closing quote was cut off (the contract error is cut at
+# 160 characters, benchmark/contracts.py) runs to the end of the message.
+_QUOTED = re.compile(r"'((?:[^'\\]|\\.)*)(?:'|\\?\Z)|\"((?:[^\"\\]|\\.)*)(?:\"|\\?\Z)", re.S)
 _NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
 
 

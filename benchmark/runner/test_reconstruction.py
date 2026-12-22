@@ -140,7 +140,10 @@ class Parse(unittest.TestCase):
     def test_a_contract_error_never_echoes_a_free_text_value_cut_short_or_with_both_quotes(self) -> None:  # A1602, AGENT-13
         """The contract error is cut at 160 characters (benchmark/contracts.py), so a long value loses its closing quote; and Python quotes a value that holds both quote marks with
         backslash escapes. Neither may let the value's words through."""
-        for name, value in (("cut short", "the holder Jane Example " + "x" * 200), ("both quotes", "x'y\"Jane Example 4111222233334444")):
+        for name, value in (("cut short", "the holder Jane Example " + "x" * 200), ("both quotes", "x'y\"Jane Example 4111222233334444"),
+                            ("both quotes, closed", "x'y\"a\"Jane Example 4111222233334444"),
+                            ("double-quoted, cut short", "Jane's friend Jane's Example holder " + "x" * 200),
+                            ("cut after a backslash", "Jane Example " + "x" * 120 + "\n" + "y" * 100)):
             with self.subTest(name):
                 with self.assertRaises(ReconstructionError) as caught:
                     parse(self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", value]))
