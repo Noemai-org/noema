@@ -1,4 +1,4 @@
-package sdk_test
+package connectorsdk_test
 
 // CON-13 (REQ-CAP-003; INV-07, AGENT-08): the guard puts the existing circuit breaker and rate limiter in front of a connector's writes. With the circuit open nothing reaches the target,
 // every refusal is definite (nothing was sent), the breaker counts only what the connector says about the target, and reads are never blocked. Time is the simulated clock. SYNTHETIC.
@@ -11,13 +11,11 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/Noemai-org/noema/services/core/adapters/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/execution/breaker"
-	"github.com/Noemai-org/noema/services/core/execution/connector/sdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
-
-var epoch = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 
 // scripted is a connector that answers from a list and counts what reaches it. It models the connector, never a failure mode of a target.
 type scripted struct {
@@ -57,6 +55,18 @@ func (s *scripted) Apply(ctx context.Context, _ contracts.ActionConnectorV1Apply
 	return a
 }
 
+// breakerCircuit is the 12-line adapter from execution/breaker's Breaker (its Allow returns a concrete *Permit) to sdk.Circuit. A composition root writes the same.
+type breakerCircuit struct{ b *breaker.Breaker }
+
+func (c breakerCircuit) Allow() (sdk.Permit, error) {
+	p, err := c.b.Allow()
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+func (c breakerCircuit) Timeout() time.Duration { return c.b.Timeout() }
+
 func guarded(t *testing.T, inner sdk.Connector, clk clock.Clock, perHour int64) *sdk.Guard {
 	t.Helper()
 	params, err := breaker.ParamsOf(contracts.CapabilityDescriptorV2Limits{RatePerPrincipalPerHour: perHour, TimeoutMs: 250,
@@ -72,16 +82,11 @@ func guarded(t *testing.T, inner sdk.Connector, clk clock.Clock, perHour int64) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	g, err := sdk.NewGuard(inner, b, l)
+	g, err := sdk.NewGuard(inner, breakerCircuit{b}, l)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return g
-}
-
-func applyReq() contracts.ActionConnectorV1ApplyRequest {
-	return contracts.ActionConnectorV1ApplyRequest{SchemaVersion: "1.0", Operation: "apply", Kind: "request", TenantId: "ten_aa", SubjectRef: "x.account:12", Command: "x.cmd.credit_back",
-		IdempotencyKey: "idk_v1_abababababababababababababababababababababababababababababababab", ExpectedVersion: "v1", SlotKey: "slot-1"}
 }
 
 var unknownTimeout = sdk.Unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT)
@@ -247,7 +252,7 @@ func TestNewGuardRefusesMissingParts(t *testing.T) {
 	_ = g
 	params, _ := breaker.ParamsOf(contracts.CapabilityDescriptorV2Limits{RatePerPrincipalPerHour: 1, TimeoutMs: 1, CircuitBreaker: contracts.CapabilityDescriptorV2LimitsCircuitBreaker{ErrorRate: "0.5", WindowS: 1}})
 	b, _ := breaker.New(clk, params, breaker.Policy{MinSamples: 1, Cooldown: time.Second}, nil)
-	if _, err := sdk.NewGuard(&scripted{}, b, nil); err == nil {
+	if _, err := sdk.NewGuard(&scripted{}, breakerCircuit{b}, nil); err == nil {
 		t.Fatal("a guard with no rate limiter")
 	}
 	if _, err := sdk.NewGuard(&scripted{}, nil, nil); err == nil {

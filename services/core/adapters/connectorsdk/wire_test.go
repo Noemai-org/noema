@@ -1,4 +1,4 @@
-package sdk_test
+package connectorsdk_test
 
 // CON-13 (REQ-CAP-007; INV-07, AGENT-07, AGENT-21): what a wire answer lets a connector say. A success status is a transport fact that still needs an independent read, a timeout or a 5xx is
 // an unknown outcome, and only a request that was refused before the target's store may be called refused. SYNTHETIC.
@@ -10,7 +10,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/connector/sdk"
+	sdk "github.com/Noemai-org/noema/services/core/adapters/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 

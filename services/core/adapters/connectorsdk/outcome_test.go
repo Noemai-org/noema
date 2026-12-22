@@ -1,4 +1,4 @@
-package sdk_test
+package connectorsdk_test
 
 // CON-13 (REQ-CAP-007, REQ-EXE-010; INV-07, INV-37, AGENT-07, AGENT-21): the SDK reads an apply answer strictly. Nothing but a well-formed APPLIED or DUPLICATE with an effect is a claim of
 // an effect, and anything it cannot read is an unknown outcome, never a success and never a refusal. SYNTHETIC.
@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/connector/sdk"
+	sdk "github.com/Noemai-org/noema/services/core/adapters/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 

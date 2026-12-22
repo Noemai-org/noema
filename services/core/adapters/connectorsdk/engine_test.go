@@ -1,4 +1,4 @@
-package sdk_test
+package connectorsdk_test
 
 // CON-13 (REQ-CAP-007, REQ-EXE-010; INV-03, INV-07, INV-37, INV-38, AGENT-08, AGENT-21): the engine is the safe order of one governed write over a target the author describes. A request is
 // checked before anything is read, the target is read before anything is written, the write is sent once, and the answer is never trusted: APPLIED needs the effect to be read back from
@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/execution/connector/sdk"
+	sdk "github.com/Noemai-org/noema/services/core/adapters/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -115,7 +115,7 @@ func bound(t *testing.T, m *memTarget) *sdk.Engine {
 func req(key contracts.CommonV1IdempotencyKeyId, version string, amount int) contracts.ActionConnectorV1ApplyRequest {
 	r := applyReq()
 	r.IdempotencyKey, r.ExpectedVersion = key, version
-	r.Params = map[string]contracts.ActionConnectorV1ApplyRequestParamsValue{"amount_minor": contracts.ActionConnectorV1ApplyRequestParamsValue(fmt.Sprint(amount)), "currency": `"NGN"`}
+	r.Params = map[string]contracts.ActionConnectorV1ApplyRequestParamsValue{"amount_minor": contracts.ActionConnectorV1ApplyRequestParamsValue(fmt.Sprint(amount)), "currency": contracts.ActionConnectorV1ApplyRequestParamsValue(`"NGN"`)}
 	return r
 }
 
@@ -181,7 +181,9 @@ func TestARequestIsCheckedBeforeAnythingIsReadOrWritten(t *testing.T) { // INV-1
 		"another contract":      func(r *contracts.ActionConnectorV1ApplyRequest) { r.SchemaVersion = "2.0" },
 		"another operation":     func(r *contracts.ActionConnectorV1ApplyRequest) { r.Operation = "find_effect" },
 		"a response as request": func(r *contracts.ActionConnectorV1ApplyRequest) { r.Kind = "response" },
-		"an unknown parameter":  func(r *contracts.ActionConnectorV1ApplyRequest) { r.Params["note"] = `"x"` },
+		"an unknown parameter": func(r *contracts.ActionConnectorV1ApplyRequest) {
+			r.Params["note"] = contracts.ActionConnectorV1ApplyRequestParamsValue(`"x"`)
+		},
 	}
 	want := map[string]string{"another tenant": "TENANT_MISMATCH", "an unknown command": "UNKNOWN_COMMAND", "a release": "UNKNOWN_COMMAND", "a bad key": "INVALID_PARAMS", "an empty key": "INVALID_PARAMS",
 		"a bad subject": "INVALID_PARAMS", "another contract": "UNSUPPORTED_CONTRACT_VERSION", "another operation": "INVALID_REQUEST", "a response as request": "INVALID_REQUEST", "an unknown parameter": "INVALID_PARAMS"}
