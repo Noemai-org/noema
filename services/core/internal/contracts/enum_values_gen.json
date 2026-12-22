@@ -5,7 +5,13 @@
  "RecordEventV4Emitter": [
   "benchmark-runner"
  ],
+ "RecordEventV5Emitter": [
+  "benchmark-runner"
+ ],
  "ScorecardViewV1GateGate": [
+  "ORACLE_ACCESS"
+ ],
+ "ScorecardViewV2GateGate": [
   "ORACLE_ACCESS"
  ]
 }

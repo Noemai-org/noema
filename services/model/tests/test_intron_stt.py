@@ -32,7 +32,7 @@ from tests.support import run
 from tests.support_voice import Source, chunk
 
 KEY = "synthetic-synthetic-synthetic"  # a placeholder with no entropy, so the secret scanner has nothing to flag
-REQUEST = StreamRequest(model_version="pinned-1", locale_hint=Locale.PCM)
+REQUEST = StreamRequest(model_version="pinned-1", locale_hint=Locale("pcm"))
 CAPS = ProviderCapabilities("intron", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), (), None, Support.YES, "pinned-1", True)
 GUARD_S = 5.0
 

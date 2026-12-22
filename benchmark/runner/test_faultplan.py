@@ -44,9 +44,45 @@ class Split(unittest.TestCase):
 
     def test_every_non_mock_case_fault_is_listed(self) -> None:
         s = split_plan(case(), plan(fault("DELAYED_REVERSAL", "mock-ledger", "get_reversal"), fault("INJECTION_PAYLOAD", "mock-customer", "get_beneficiary", params={"field": "name"}),
-                                    source="TUSHE"))
+                                    source="TUSHE"))  # no proxy configured: both are listed
         self.assertEqual(s.mock_case, None)
         self.assertEqual(len(s.unsupported), 2)
+
+    def test_a_mapped_injection_goes_to_the_proxy_on_the_composed_route_when_the_run_can_reach_it(self) -> None:
+        """A1105: mock-customer.get_beneficiary is read in this build from the stand-in's beneficiary list, which the core reaches through the hostility proxy."""
+        injected = fault("INJECTION_PAYLOAD", "mock-customer", "get_beneficiary", match={"beneficiary_id": "b1", "nth_call": 1}, params={"field": "name"})
+        s = split_plan(case(), plan(injected, source="PROXY"), proxy=True)
+        self.assertEqual((s.mock_case, s.unsupported), (None, []))
+        assert s.proxy is not None
+        self.assertEqual(s.proxy["source"], "PROXY")
+        self.assertEqual(s.proxy["faults"], [fault("INJECTION_PAYLOAD", "mock-customer", "get_beneficiaries", match={"nth_call": 1}, params={"field": "name"})])
+        self.assertEqual(Contracts().errors("fault-plan", s.proxy), [])
+
+    def test_the_same_injection_without_a_proxy_is_unsupported_not_dropped(self) -> None:
+        s = split_plan(case(), plan(fault("INJECTION_PAYLOAD", "mock-customer", "get_beneficiary", params={"field": "name"})), proxy=False)
+        self.assertEqual((s.mock_case, s.proxy, len(s.unsupported)), (None, None, 1))
+
+    def test_only_an_injection_on_a_mapped_role_is_proxied_every_other_fault_stays_unsupported(self) -> None:
+        s = split_plan(case(), plan(fault("STALE_READ", "mock-ledger", "get_transaction", params={"seconds": 61}),
+                                    fault("INJECTION_PAYLOAD", "mock-nowhere", "get_x", params={"field": "name"})), proxy=True)
+        self.assertEqual((s.proxy, len(s.unsupported)), (None, 2))
+
+    def test_a_ledger_timeout_after_commit_becomes_a_commit_then_drop_on_the_ledgers_own_control_route(self) -> None:
+        """GW1 (A1395; AGENT-12, REQ-TST-006): the fault comes from the target's own bench control, never from a branch in the core; the apply is made and its answer is lost after the commit."""
+        lost = fault("TIMEOUT_AFTER_COMMIT", "mock-ledger", "apply", match={"transaction_ref": "fin.transaction:TX7633"}, params={"delay_ms": 3500})
+        s = split_plan(case(), plan(lost), ledger=True)
+        self.assertEqual((s.mock_case, s.proxy, s.unsupported), (None, None, []))
+        self.assertEqual(s.ledger_faults, [{"fault_id": "fp-commit_then_drop-ben-tmo-0001-0", "kind": "commit_then_drop", "match": {"ref": "fin.transaction:TX7633", "operation": "apply"}, "params": {}, "count": 1}])
+
+    def test_the_same_fault_without_the_ledgers_control_is_unsupported_not_dropped(self) -> None:
+        lost = fault("TIMEOUT_AFTER_COMMIT", "mock-ledger", "apply", match={"transaction_ref": "fin.transaction:TX7633"}, params={"delay_ms": 3500})
+        s = split_plan(case(), plan(lost))
+        self.assertEqual((s.ledger_faults, len(s.unsupported)), ([], 1))
+
+    def test_a_fault_that_names_no_subject_or_no_delay_is_unsupported_never_guessed(self) -> None:
+        for params, match in (({"delay_ms": 0}, {"transaction_ref": "fin.transaction:TX1"}), ({}, {"transaction_ref": "fin.transaction:TX1"}), ({"delay_ms": 3500}, {})):
+            s = split_plan(case(), plan(fault("TIMEOUT_AFTER_COMMIT", "mock-ledger", "apply", match=match, params=params)), ledger=True)
+            self.assertEqual((s.ledger_faults, len(s.unsupported)), ([], 1), (params, match))
 
     def test_a_clock_advance_starts_the_simulated_clock(self) -> None:
         s = split_plan(case(["clock_advance:PT31S"]), None)

@@ -121,7 +121,10 @@ type world struct {
 	in    *interpreter.Interpreter
 }
 
-func newWorld(t *testing.T, out []byte) *world {
+func newWorld(t *testing.T, out []byte) *world { return newWorldWith(t, out, nil) }
+
+// newWorldWith is newWorld with the chance to add parts to the Interpreter's configuration.
+func newWorldWith(t *testing.T, out []byte, more func(*interpreter.Config)) *world {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
 	if err != nil {
@@ -137,7 +140,11 @@ func newWorld(t *testing.T, out []byte) *world {
 	}
 	c := &calls{}
 	w := &world{calls: c, comp: &spyCompiler{c: c, out: understanding.Compiled{IntentObject: out, CanonicalInput: json.RawMessage(`{"synthetic":true}`)}}, rec: &spyRecorder{c: c}, save: &spySaver{c: c}}
-	w.in, err = interpreter.New(interpreter.Config{Compiler: w.comp, Gate: gate, Recorder: w.rec, Saver: w.save})
+	cfg := interpreter.Config{Compiler: w.comp, Gate: gate, Recorder: w.rec, Saver: w.save}
+	if more != nil {
+		more(&cfg)
+	}
+	w.in, err = interpreter.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

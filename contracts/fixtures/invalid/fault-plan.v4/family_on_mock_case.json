@@ -1,0 +1,14 @@
+{
+  "fault_plan_id": "fp_v4_x",
+  "scenario_id": "SCN-FAM-001",
+  "seed": 7,
+  "deterministic": true,
+  "source": "PROXY",
+  "faults": [
+    {
+      "target": "mock-case",
+      "operation": "create_case",
+      "family": "PARTIAL_EFFECT"
+    }
+  ]
+}

@@ -198,10 +198,14 @@ func (s *turnStarter) run(base context.Context, j startJob) {
 // Start is the gateway's seam. It returns nil when the investigation is running, has run, or is being run by this process; an error means the turn is not accepted and the
 // gateway answers 503 (a retry is a redelivery, which Start handles the same way).
 func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
-	if t.PrincipalKind != string(session.RoleCustomer) {
-		// The start route is mounted for customer sessions only (rolesCustomer). The run's role is that constant, never a value derived from the principal type: the pack's roles
-		// (customer, ops, approver, audit) and the principal types (customer, operator, approver, auditor) differ, and Trust's technical authority (T6) reads the role (INV-12, A205 Q5).
-		return fmt.Errorf("%w: the start route takes customer sessions only", ErrStartTurn)
+	principalType, ok := session.PrincipalTypeOf(string(session.RoleEndUser))
+	if !ok {
+		return fmt.Errorf("%w: the end-user role has no principal type", ErrStartTurn)
+	}
+	if t.PrincipalKind != chain.StoredKind(principalType) { // the turn's kind is the one the Record stores (gatewayIdentity; A1072)
+		// The start route is mounted for end-user sessions only (rolesEndUser). The run's role is that constant, never a value derived from the principal type: the pack's roles
+		// (the end user's wire value, ops, approver, audit) and the principal types (end_user, operator, approver, auditor) differ, and Trust's technical authority (T6) reads the role (INV-12, A205 Q5).
+		return fmt.Errorf("%w: the start route takes end-user sessions only", ErrStartTurn)
 	}
 	invID, err := investigationIDOf(t.CorrelationID)
 	if err != nil {
@@ -218,12 +222,8 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	if err != nil {
 		return err
 	}
-	principalType, ok := session.PrincipalTypeOf(string(session.RoleCustomer))
-	if !ok {
-		return fmt.Errorf("%w: the customer role has no principal type", ErrStartTurn)
-	}
 	// A514 (amended), INV-12: the session carries the verified reference, the principal type of the edge's mapping and the verified issuer of the authenticated session.
-	sess := orchestrator.Session{TenantID: t.TenantID, PrincipalID: t.PrincipalID, Role: string(session.RoleCustomer), AuthnRef: t.SessionID, PrincipalType: principalType, AssertedBy: t.AssertedBy}
+	sess := orchestrator.Session{TenantID: t.TenantID, PrincipalID: t.PrincipalID, Role: string(session.RoleEndUser), AuthnRef: t.SessionID, PrincipalType: principalType, AssertedBy: t.AssertedBy}
 	// t.SessionID is the authenticated session's reference, put on the identity by the edge's session middleware (gatewayIdentity): the store writes it with the role as the investigation's
 	// recorded session (A441, INV-12). It is never read from the request body.
 	sctx, cancel := context.WithTimeout(ctx, s.cfg.Start)
@@ -235,7 +235,7 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	if inv.Version > 0 {
 		return nil // it has moved: it was run, or is being run, and a run is never made twice
 	}
-	job := startJob{key: t.TenantID + "/" + t.Input.EventID, session: sess, turn: orchestrator.Turn{InvestigationID: invID, CorrelationID: t.CorrelationID, Text: t.Text, InputReceivedRef: t.Input.EventID, RequestID: t.RequestID}}
+	job := startJob{key: t.TenantID + "/" + t.Input.EventID, session: sess, turn: orchestrator.Turn{InvestigationID: invID, CorrelationID: t.CorrelationID, Text: t.Text, InputReceivedRef: t.Input.EventID, RequestID: t.RequestID, PackRef: t.PackRef}}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -315,7 +315,7 @@ func (g *gatewayService) Ready() (bool, string) {
 //	svc, err := buildGatewayService(ctx, env, clk, ids, components.Records, recorderStarts{rec}, writeRunner, logFailed)
 //
 // stores is recorderStarts{rec} over buildRecorder's value, runner the *orchestrator.WriteRunner, failed a logger that records the investigation ID and the error class only.
-func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, stores startStores, runner turnRunner, failed func(string, error)) (*gatewayService, error) {
+func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, stores startStores, runner turnRunner, failed func(string, error), packs ...func(tenantID, declared string) error) (*gatewayService, error) {
 	cfg, configured, err := parseStartConfig(env)
 	if err != nil {
 		return nil, err
@@ -328,7 +328,7 @@ func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chai
 		}
 		start = starter.Start
 	}
-	g, closePools, err := buildGateway(ctx, env, clk, ids, records, start)
+	g, closePools, err := buildGateway(ctx, env, clk, ids, records, start, packs...)
 	if err != nil {
 		if starter != nil {
 			starter.Shutdown()

@@ -35,7 +35,7 @@ func answerWith(cursor int64, pad int) events.Event {
 func stream(t *testing.T, evs ...events.Event) string {
 	t.Helper()
 	f := &fakeFeed{batches: []events.Batch{{Events: evs, Done: true}}}
-	return newRigWith(t, f, nil, widen).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+	return newRigWith(t, f, nil, widen).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 }
 
 // frames splits a stream body into its frames, each with its closing blank line.
@@ -140,9 +140,9 @@ func TestTheStreamsErrorFrameNeverExceedsTheLimitEvenWithAHugeCorrelationID(t *t
 		h.ServeHTTP(w, r)
 	})
 	mux := http.NewServeMux()
-	mux.Handle(events.Route, session.Middleware(v, ids.New(clk, nil))(session.RequireRole(ids.New(clk, nil), session.RoleCustomer)(huge)))
+	mux.Handle(events.Route, session.Middleware(v, ids.New(clk, nil))(session.RequireRole(ids.New(clk, nil), session.RoleEndUser)(huge)))
 	req := httptest.NewRequest(http.MethodGet, path, nil)
-	req.Header.Set("Authorization", "Bearer "+iss.Token(edgetest.Kid, edgetest.Good(epoch, session.RoleCustomer)))
+	req.Header.Set("Authorization", "Bearer "+iss.Token(edgetest.Kid, edgetest.Good(epoch, session.RoleEndUser)))
 	rec := newRec()
 	mux.ServeHTTP(rec, req)
 	if body := rec.Body.String(); !isFault(body, "INTERNAL_SAFETY_BLOCK") || len(body) > events.MaxFrameBytes {

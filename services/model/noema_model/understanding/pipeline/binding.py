@@ -1,4 +1,4 @@
-"""Task 5: map the customer's answer to a clarification option, or to none (REQ-AMB-005).
+"""Task 5: map the user's answer to a clarification option, or to none (REQ-AMB-005).
 
 This returns a proposal only. The deterministic label-overlap confirmation that must follow, and the decision to bind, are
 Trust's (T6.4). The option labels are built by the core from enterprise data, so they travel as delimited data fields

@@ -47,7 +47,7 @@ func TestADecisionRecordInputTupleIsUnique(t *testing.T) {
 		_, err := pool.Exec(ctx(t), keyedRow, fmt.Sprintf("dec_%d", n), k.tenant, k.intentID, k.intentHash, k.snapshot, k.policy, nil)
 		return err
 	}
-	base := inputKey{"ten_a", "int_01", keyHash(1), "evs_01", "fin.pol@3.1"}
+	base := inputKey{"ten_a", "int_01", keyHash(1), "evs_01", "sim.pol@3.1"}
 	if err := insert(base); err != nil {
 		t.Fatalf("the first decision of a tuple: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestADecisionRecordInputTupleIsUnique(t *testing.T) {
 		"another intent":         {base.tenant, "int_02", base.intentHash, base.snapshot, base.policy},
 		"another intent hash":    {base.tenant, base.intentID, keyHash(2), base.snapshot, base.policy},
 		"a new context snapshot": {base.tenant, base.intentID, base.intentHash, "evs_02", base.policy},
-		"another policy version": {base.tenant, base.intentID, base.intentHash, base.snapshot, "fin.pol@3.2"},
+		"another policy version": {base.tenant, base.intentID, base.intentHash, base.snapshot, "sim.pol@3.2"},
 	} {
 		if err := insert(k); err != nil {
 			t.Errorf("%s is a different input and must be a different decision: %v", name, err)
@@ -114,7 +114,7 @@ func TestADecisionRecordTupleHasAtMostOneDecisionOfAnOutcomeThatRestsOnAConfirma
 			t.Errorf("%s: got %v, want a unique violation of decision_record_input_confirmed_key", name, err)
 		}
 	}
-	base := inputKey{"ten_a", "int_01", keyHash(1), "evs_01", "fin.pol@3.1"}
+	base := inputKey{"ten_a", "int_01", keyHash(1), "evs_01", "sim.pol@3.1"}
 	if err := insert(base, "CONFIRM", ""); err != nil {
 		t.Fatalf("the CONFIRM, resting on no confirmation: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestADecisionRecordTupleHasAtMostOneDecisionOfAnOutcomeThatRestsOnAConfirma
 		"another intent":         {base.tenant, "int_02", base.intentHash, base.snapshot, base.policy},
 		"another intent hash":    {base.tenant, base.intentID, keyHash(2), base.snapshot, base.policy},
 		"a new context snapshot": {base.tenant, base.intentID, base.intentHash, "evs_02", base.policy},
-		"another policy version": {base.tenant, base.intentID, base.intentHash, base.snapshot, "fin.pol@3.2"},
+		"another policy version": {base.tenant, base.intentID, base.intentHash, base.snapshot, "sim.pol@3.2"},
 	} {
 		if err := insert(k, "REJECT", "cfr_09OTHER"); err != nil {
 			t.Errorf("%s is a different input: %v", name, err)
@@ -168,7 +168,7 @@ func TestADecisionRecordInputTupleIsUniquePerConfirmationState(t *testing.T) {
 			t.Errorf("%s: got %v, want a unique violation of decision_record_input_state_key", name, err)
 		}
 	}
-	base := inputKey{"ten_a", "int_01", keyHash(1), "evs_01", "fin.pol@3.1"}
+	base := inputKey{"ten_a", "int_01", keyHash(1), "evs_01", "sim.pol@3.1"}
 	if err := insert(base, ""); err != nil {
 		t.Fatalf("the first decision, resting on no confirmation: %v", err)
 	}
@@ -187,7 +187,7 @@ func TestADecisionRecordInputTupleIsUniquePerConfirmationState(t *testing.T) {
 	}
 	for name, state := range map[string]string{"an empty state": "cfr_", "a wrong prefix": "cfe_01X", "a space": "cfr_01 X", "upper-case prefix": "CFR_01X", "one character": "cfr_1"} {
 		var pe *pgconn.PgError
-		err := insert(inputKey{"ten_a", "int_77", keyHash(9), "evs_77", "fin.pol@3.1"}, state)
+		err := insert(inputKey{"ten_a", "int_77", keyHash(9), "evs_77", "sim.pol@3.1"}, state)
 		if !errors.As(err, &pe) || pe.Code != "23514" {
 			t.Errorf("%s as a state: got %v, want a check violation", name, err)
 		}

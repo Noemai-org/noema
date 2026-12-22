@@ -12,12 +12,15 @@ import (
 
 const shippedAnchorLimits = "../../../../packs/fintech/limits/anchor_limits.json"
 
+// shippedPackID is the id of the pack the shipped limits belong to. The core carries no pack id (A1050, INV-14): the caller passes the id of the pack it loaded.
+const shippedPackID = "fin"
+
 func TestShippedAnchorLimitsAreTheAdoptedValues(t *testing.T) {
 	b, err := os.ReadFile(shippedAnchorLimits)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := LoadConfig(b)
+	got, err := LoadConfig(b, shippedPackID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +35,7 @@ func TestShippedAnchorLimitsAreTheAdoptedValues(t *testing.T) {
 
 func TestLoadConfigRefusesAnythingButTheWholeDocument(t *testing.T) {
 	good := `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","anchor_publisher":{"interval_s":3600,"attempts":5,"attempt_timeout_s":15,"backoff_s":2,"max_backoff_s":60}}`
-	if _, err := LoadConfig([]byte(good)); err != nil {
+	if _, err := LoadConfig([]byte(good), shippedPackID); err != nil {
 		t.Fatalf("the good document is refused: %v", err)
 	}
 	cases := map[string]string{
@@ -58,9 +61,27 @@ func TestLoadConfigRefusesAnythingButTheWholeDocument(t *testing.T) {
 	}
 	for name, doc := range cases {
 		t.Run(name, func(t *testing.T) {
-			if c, err := LoadConfig([]byte(doc)); err == nil {
+			if c, err := LoadConfig([]byte(doc), shippedPackID); err == nil {
 				t.Fatalf("accepted: %+v", c)
 			}
 		})
+	}
+}
+
+// A1050, INV-14: the pack id the document must name is the caller's, never a literal of the core. A document of any other pack loads when the caller names that pack; no expected id at all is
+// refused, so there is no default.
+func TestLoadConfigComparesTheDocumentsPackWithTheCallersAndHasNoDefault(t *testing.T) {
+	good := `{"schema_version":"1.0","pack_id":"zz1","label":"SYNTHETIC","anchor_publisher":{"interval_s":3600,"attempts":5,"attempt_timeout_s":15,"backoff_s":2,"max_backoff_s":60}}`
+	if _, err := LoadConfig([]byte(good), "zz1"); err != nil {
+		t.Fatalf("a document of the pack the caller loaded is refused: %v", err)
+	}
+	for name, want := range map[string]string{"another pack": "fin", "no pack id": "", "a prefix": "zz", "another case": "ZZ1"} {
+		if c, err := LoadConfig([]byte(good), want); err == nil {
+			t.Errorf("%s: accepted %+v for the expected pack %q", name, c, want)
+		}
+	}
+	noID := strings.Replace(good, `"pack_id":"zz1",`, ``, 1)
+	if c, err := LoadConfig([]byte(noID), ""); err == nil {
+		t.Errorf("a document with no pack id was accepted for an empty expected id: %+v", c)
 	}
 }

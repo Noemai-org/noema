@@ -22,7 +22,7 @@ Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `cur
 
 - `base.py`, `tts.py`, `errors.py`: the neutral `SpeechProvider`, `SpeechSynthesizer` and event types. A partial transcript carries no confidences and cannot be turned into a final one.
 - `guard.py` (VOI-18): the `bench` and `demo` profiles refuse any provider whose mode is speech-to-speech, and refuse an unknown profile.
-- `matrix.py` and `capability_matrix.json`: the capability matrix as data; all 36 locale and capability cells are `UNVERIFIED` and every provider has `qualified: false`.
+- `matrix.py` and `deploy/speech/capability_matrix.json`: the capability matrix as data; all 36 locale and capability cells are `UNVERIFIED` and every provider has `qualified: false`.
 - `intron_stt.py`, `intron_tts.py`, `intron_wire.py`, `intron_tts_wire.py`, `intron_connect.py`, `intron_key.py`: the Intron streaming speech-to-text and text-to-speech adapters, their pure wire functions, the WebSocket connector (`websockets` 17.3, approved by A249) and the key reader (a file only the owner can read, read at call time).
 - `registry.py` and `scaffolds.py`: kinds for Aethex AI, Indigenius and N-ATLAS as scaffolds that refuse before contacting anything, because no vendor document or sample was read for them.
 - Tests: `tests/test_speech_contract.py`, `test_speech_guard.py`, `test_intron_wire.py`, `test_intron_stt.py`, `test_intron_tts.py`, `test_intron_connect.py`, `test_intron_key_file.py`.

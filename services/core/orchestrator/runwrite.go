@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 )
 
 // WriteRunner is the Runner plus the write path of US-01 and US-06 (STM-01, A204). The state of an investigation is a projection and the Record is the truth: the
@@ -41,6 +42,8 @@ func (w *WriteRunner) RunWrite(ctx context.Context, s Session, t Turn) (Result, 
 	if err := w.admit(ctx, s, t); err != nil {
 		return Result{}, err
 	}
+	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID) // as RunRead: every port is called under the turn's own correlation (REQ-AUD-004)
+	ctx = WithTurnID(ctx, t.RequestID)                    // and under the turn's request ID, which keys an ESCALATE Trust records before the policy was evaluated (A1254, A581)
 	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: Investigation{ID: t.InvestigationID, State: "RECEIVED"}}, w: w}
 	if err := u.move("INTERPRETING"); err != nil {
 		return u.result(""), err
@@ -96,6 +99,8 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 	if err := w.admit(ctx, s, t); err != nil {
 		return Result{}, err
 	}
+	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
+	ctx = WithTurnID(ctx, t.RequestID)
 	if inv.ID != t.InvestigationID {
 		return Result{}, ErrBadTurn
 	}
@@ -131,6 +136,30 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 	return u.result(""), fmt.Errorf("%w: %s", ErrNotResumable, inv.State)
 }
 
+// ContinueAfterConfirmation takes an investigation that waits for a confirmation to its next fresh evaluation once the Record holds the ACCEPT (STM-01: AWAITING_CONFIRMATION to
+// EVALUATING on ACCEPT; INV-25; A186). The runner reads nothing about the answer: it moves, reads the evidence again (a new snapshot) and asks Trust, which finds the stored answer and
+// the packet it was given for the new nine-value binding and decides. A grant, if Trust issues one, is a new grant of this decision; the one the first decision never had is not
+// reused. Any other state is ErrNotResumable: nothing moves, so a second call for the same answer does nothing. inv is what the store holds (state and version); intentRef is the
+// intent the confirmation request recorded.
+func (w *WriteRunner) ContinueAfterConfirmation(ctx context.Context, s Session, t Turn, inv Investigation, intentRef string) (Result, error) {
+	if err := w.admit(ctx, s, t); err != nil {
+		return Result{}, err
+	}
+	if inv.ID != t.InvestigationID || intentRef == "" {
+		return Result{}, ErrBadTurn
+	}
+	if inv.State != "AWAITING_CONFIRMATION" {
+		return Result{Investigation: inv}, fmt.Errorf("%w: %s", ErrNotResumable, inv.State)
+	}
+	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
+	ctx = WithTurnID(ctx, t.RequestID)
+	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w}
+	if err := u.move("EVALUATING"); err != nil {
+		return u.result(""), err
+	}
+	return u.evaluate(intentRef)
+}
+
 // wrun is a run with the write path's budget.
 type wrun struct {
 	run
@@ -155,6 +184,11 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 	}
 	if d.IntentRef == "" {
 		d.IntentRef = intentRef
+	}
+	if d.Outcome == contracts.EnumsV1DecisionOutcomeREJECT {
+		if res, done, err := u.run.explainReject(d); done {
+			return res, err
+		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
 		res, err := u.finish(to)

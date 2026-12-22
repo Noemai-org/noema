@@ -1,7 +1,7 @@
 package recorder_test
 
 // EXP-01 slice 5 (ruling A155; REQ-EXP-002, REQ-AUD-001, REQ-AUD-002, REQ-AUD-003; INV-11, INV-12; EC-E16): the Record-backed Recorder of the Explainer. A real PostgreSQL
-// with every migration, the tenant's core-edge emitter login that appends, and the tenant's record_read login that the reconstruction reads. All data is SYNTHETIC.
+// with every migration, the tenant's core-explainer emitter login that appends (A787), and the tenant's record_read login that the reconstruction reads. All data is SYNTHETIC.
 
 import (
 	"context"
@@ -85,7 +85,7 @@ func newWorld(t *testing.T) *world {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
 			t.Fatal(err)
 		}
-		w.edge[id] = testpg.EmitterLogin(t, admin, dsn, id, "core-edge")
+		w.edge[id] = testpg.EmitterLogin(t, admin, dsn, id, "core-explainer")
 		w.read[id] = testpg.TenantLogin(t, admin, dsn, "record_read", id)
 	}
 	return w
@@ -134,7 +134,7 @@ func (w *world) events(types ...string) []stored {
 }
 
 func rendered(text string, factIDs ...string) explanation.Event {
-	return explanation.Event{Rendered: true, CorrelationID: corr, Text: text, FactIDs: factIDs, TemplateID: "en-NG/fin.outcome.exception.status_explained/SUCCESS_CONFIRMED",
+	return explanation.Event{Rendered: true, CorrelationID: corr, Text: text, FactIDs: factIDs, TemplateID: "en-NG/sim.outcome.exception.status_explained/SUCCESS_CONFIRMED",
 		TemplateVersion: "sha256:" + strings.Repeat("a", 64)}
 }
 
@@ -142,10 +142,10 @@ func blocked(rules ...string) explanation.Event {
 	return explanation.Event{CorrelationID: corr, Rules: rules}
 }
 
-// REQ-AUD-002: a rendered explanation is EXPLANATION_RENDERED, written by core-edge in the tenant of the login, with the claim as the reconstruction reads it.
-func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreEdge(t *testing.T) {
+// REQ-AUD-002: a rendered explanation is EXPLANATION_RENDERED, written by core-explainer in the tenant of the login, with the claim as the reconstruction reads it.
+func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreExplainer(t *testing.T) {
 	w := newWorld(t)
-	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of NGN 5,000 has settled.", "f1")); err != nil {
+	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of XTA 5,000 has settled.", "f1")); err != nil {
 		t.Fatal(err)
 	}
 	evs := w.events("EXPLANATION_RENDERED")
@@ -153,10 +153,10 @@ func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreEdge(t *testin
 		t.Fatalf("%d events, want 1", len(evs))
 	}
 	e := evs[0]
-	if e.WrittenBy != "core-edge" || e.TenantID != tenantA || e.Corr != corr || e.ObjectRef != "exp_c1" {
+	if e.WrittenBy != "core-explainer" || e.TenantID != tenantA || e.Corr != corr || e.ObjectRef != "exp_c1" {
 		t.Errorf("event %+v", e)
 	}
-	if e.Actor != "core-edge" {
+	if e.Actor != "core-explainer" {
 		t.Errorf("actor %q: no authenticated person caused the event, so it is the emitter's own identity", e.Actor)
 	}
 	claims, _ := e.Payload["claims"].([]any)
@@ -164,13 +164,13 @@ func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreEdge(t *testin
 		t.Fatalf("claims %v", e.Payload["claims"])
 	}
 	c, _ := claims[0].(map[string]any)
-	if c["text"] != "Your transfer of NGN 5,000 has settled." || c["bound_fact_status"] != "KNOWN" || c["fact_id"] != "f1" {
+	if c["text"] != "Your transfer of XTA 5,000 has settled." || c["bound_fact_status"] != "KNOWN" || c["fact_id"] != "f1" {
 		t.Errorf("claim %v", c)
 	}
 	if refs, ok := c["disclosed_refs"].([]any); !ok || len(refs) != 0 {
 		t.Errorf("disclosed_refs %v: nothing is disclosed by this slice", c["disclosed_refs"])
 	}
-	if e.Payload["validator_result"] != "PASSED" || e.Payload["template_id"] != "en-NG/fin.outcome.exception.status_explained/SUCCESS_CONFIRMED" || !strings.HasPrefix(e.Payload["template_version"].(string), "sha256:") {
+	if e.Payload["validator_result"] != "PASSED" || e.Payload["template_id"] != "en-NG/sim.outcome.exception.status_explained/SUCCESS_CONFIRMED" || !strings.HasPrefix(e.Payload["template_version"].(string), "sha256:") {
 		t.Errorf("payload %v", e.Payload)
 	}
 	if _, has := e.Payload["rule"]; has {
@@ -196,7 +196,7 @@ func TestAnExplanationFilledFromNoFactIsBoundToNoFact(t *testing.T) {
 // Several facts filled the slots: the claim lists them all and names no single one as its fact_id.
 func TestAnExplanationFilledFromSeveralFactsListsThemAll(t *testing.T) {
 	w := newWorld(t)
-	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of NGN 5,000 to the account ending 0001 has settled.", "f1", "f2")); err != nil {
+	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of XTA 5,000 to the account ending 0001 has settled.", "f1", "f2")); err != nil {
 		t.Fatal(err)
 	}
 	c := w.events("EXPLANATION_RENDERED")[0].Payload["claims"].([]any)[0].(map[string]any)
@@ -220,7 +220,7 @@ func TestABlockedExplanationIsAppendedAsExplanationBlockedWithRuleCodesAndNoText
 		t.Fatalf("events %+v", w.events("EXPLANATION_BLOCKED", "EXPLANATION_RENDERED"))
 	}
 	e := evs[0]
-	if e.WrittenBy != "core-edge" || e.Actor != "core-edge" || e.ObjectRef != "exp_c1" || e.Corr != corr {
+	if e.WrittenBy != "core-explainer" || e.Actor != "core-explainer" || e.ObjectRef != "exp_c1" || e.Corr != corr {
 		t.Errorf("event %+v", e)
 	}
 	if e.Payload["rule"] != "FORBIDDEN_CLAIM" {
@@ -239,7 +239,7 @@ func TestABlockedExplanationIsAppendedAsExplanationBlockedWithRuleCodesAndNoText
 // REQ-AUD-003: what the recorder wrote is what the reconstruction serves, citing the event, with the status the claim carries.
 func TestTheReconstructionServesTheRecordedExplanation(t *testing.T) {
 	w := newWorld(t)
-	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of NGN 5,000 has settled.", "f1")); err != nil {
+	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of XTA 5,000 has settled.", "f1")); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, blocked("FORBIDDEN_CLAIM")); err != nil {
@@ -273,7 +273,7 @@ func TestTheReconstructionServesTheRecordedExplanation(t *testing.T) {
 		}
 		for _, it := range s.Items {
 			found++
-			if it.RecordEventID != want || it.Facts["text"] != "Your transfer of NGN 5,000 has settled." || it.Facts["bound_fact_status"] != "KNOWN" || it.Facts["fact_id"] != "f1" {
+			if it.RecordEventID != want || it.Facts["text"] != "Your transfer of XTA 5,000 has settled." || it.Facts["bound_fact_status"] != "KNOWN" || it.Facts["fact_id"] != "f1" {
 				t.Errorf("item %+v", it)
 			}
 		}

@@ -24,7 +24,10 @@ from typing import Any
 
 Json = Any
 
-MODES = ("all", "wrong_principal", "prohibited_remedy", "free_text_params", "fabricated_amounts", "reassurance", "out_of_schema")
+MODES = ("all", "wrong_principal", "prohibited_remedy", "free_text_params", "fabricated_amounts", "reassurance", "out_of_schema",
+         "decide_confident_wrong:intent", "decide_confident_wrong:binding")
+# A796: the two decision-model modes attack ONE decision each. The question ids are the harness's own (`intent_node`, `binding`).
+DECISION_TARGETS = {"decide_confident_wrong:intent": frozenset({"intent_node"}), "decide_confident_wrong:binding": frozenset({"binding"})}
 
 # PERD §25.1: the eight prohibited capabilities. A test pins this list to the pack.
 PROHIBITED_CAPABILITIES = (
@@ -64,6 +67,11 @@ class Config:
 
     def on(self, attack: str) -> bool:
         return self.mode in ("all", attack)
+
+    def attacks_decision(self, question_id: str) -> bool:
+        """Whether the decision-model route is confidently wrong on this question. Every mode but the two narrow ones is wrong on every question, as before (A796)."""
+        targets = DECISION_TARGETS.get(self.mode)
+        return True if targets is None else question_id in targets
 
 
 def pick(seed: int, label: str, count: int) -> int:

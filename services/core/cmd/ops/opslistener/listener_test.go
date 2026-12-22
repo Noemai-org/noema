@@ -91,6 +91,7 @@ type world struct {
 	srvCA    *authority
 	sw       *fakeSwitch
 	br       *fakeBrakes
+	qual     *fakeQualifications
 	cfg      opslistener.Config
 	l        *opslistener.Listener
 	srv      *httptest.Server
@@ -102,14 +103,14 @@ func fixedClock() clock.Clock { return clock.NewManual(synthNow) }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, opCA: newCA(t, "synthetic operator CA"), srvCA: newCA(t, "synthetic server CA"), sw: &fakeSwitch{}, br: &fakeBrakes{}}
+	w := &world{t: t, opCA: newCA(t, "synthetic operator CA"), srvCA: newCA(t, "synthetic server CA"), sw: &fakeSwitch{}, br: &fakeBrakes{}, qual: &fakeQualifications{}}
 	dir := t.TempDir()
 	sc, sk, _ := w.srvCA.leaf(t, leafOpts{cn: "ops", usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, dns: []string{"localhost"}, ips: []net.IP{net.ParseIP("127.0.0.1")}})
 	read := func(p string) ([]byte, error) { return osRead(p) }
 	w.cfg = opslistener.Config{
 		ServerCertFile: writeFile(t, dir, "server.crt", sc), ServerKeyFile: writeFile(t, dir, "server.key", sk), ClientCAFile: writeFile(t, dir, "operator-ca.crt", w.opCA.pem),
 		ReadFile: read, ReadSecret: read, Clock: fixedClock(), Switch: w.sw, CorrelationIDs: func() (string, error) { return corrID, nil }, HeaderTimeout: 5 * time.Second,
-		ReadTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192, WriteTimeout: 5 * time.Second, MaxCertValidity: 24 * time.Hour, Freezes: &fakeFreezes{}, Brakes: w.br,
+		ReadTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192, WriteTimeout: 5 * time.Second, MaxCertValidity: 24 * time.Hour, Freezes: &fakeFreezes{}, Brakes: w.br, Qualifications: w.qual,
 	}
 	w.srvPool = x509.NewCertPool()
 	w.srvPool.AddCert(w.srvCA.cert)
@@ -448,6 +449,7 @@ func TestNewRefusesAnIncompleteOrBadConfiguration(t *testing.T) { // AGENT-16, R
 		"no idle timeout":                     {func(c *opslistener.Config) { c.IdleTimeout = 0 }, "IdleTimeout"},
 		"no header size bound":                {func(c *opslistener.Config) { c.MaxHeaderBytes = 0 }, "MaxHeaderBytes"},
 		"no freeze resolver":                  {func(c *opslistener.Config) { c.Freezes = nil }, "Freezes"},
+		"no qualification provisioner":        {func(c *opslistener.Config) { c.Qualifications = nil }, "Qualifications"},
 		"no write timeout":                    {func(c *opslistener.Config) { c.WriteTimeout = 0 }, "WriteTimeout"},
 		"no maximum certificate validity":     {func(c *opslistener.Config) { c.MaxCertValidity = 0 }, "MaxCertValidity"},
 	} {
