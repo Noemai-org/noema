@@ -1,0 +1,130 @@
+# OBS-05 · P14 health and readiness, P15 the written /v1 compatibility promise
+
+Date: 2026-12-22 · Owner: slice owner under the Integration Owner (IO) · Status: built, draft PR; CI not yet read when this was written
+
+This file records what was done and what was not. It defines no requirement, contract or decision. Sources: Founder's report v5.3 Part 4 P14 and P15; tasks.csv row OBS-05 (done when: "The promise is committed; the readiness check refuses a failed dependency"; inputs OBS-04, not required to start, A859); REQ-API-001, REQ-OBS-001, REQ-NFR-002; INV-16, INV-30; PERD §39.1; SoT PLAT-NFR-17.
+
+## Audit (AGENTS §3a) against `main` f60475688
+
+| done_when item | What `main` already satisfied | What was missing |
+|---|---|---|
+| Health and readiness on every image | `/healthz` and `/readyz` on core (`cmd/core/main.go:46,51`) and model (`services/model/noema_model/main.py`); ui `/healthz` (`ui/nginx.conf:7`); relay, mock-case, standin, proxies `-healthcheck`; Compose `healthcheck:` on core, model, ui and the above | readiness never asked a dependency: `composeReadiness` is "every component is composed" (`compose.go:279`) plus "the worker has not died" (`wire_worker.go:92`). A database that went down after start left `/readyz` 200. Added. |
+| The readiness check refuses a failed dependency | nothing | `readiness_dependencies.go` (record database, trust database, workflow engine) |
+| Config from the environment | settings are `NOEMA_*` variables and files; refusal on a bad one names the setting | audit written (`docs/deployment-portability.md`); one default found, `defaultAddr=":8080"` (listen address only) |
+| Compose close to a cluster | profiles, networks, hardening, digests pinned | gap list written |
+| The promise is committed | PERD §39.1 and PLAT-NFR-17 say it in one line each; no document | `docs/api/v1-compatibility.md` |
+| A CI test where mechanical | no contract-compat check exists: `tools/contracts` has `validate.py`, `drift.py`, `legacy_versions.py` (a marker, not a compatibility check); nothing pins a schema or a route | `tools/contracts/v1_compat.py`, `contracts/v1-public-surface.json`, `test_v1_compat.py` (extended the folder's pattern; run by `make contracts-validate`'s discover) |
+
+Healthcheck audit table (every Compose service, by parsing the YAML with PyYAML; long-running Noema images only): core, model, ui, webhook-relay, mock-case, standin, hostility-proxy, vellum-proxy, evil-provider, bench-runner each have one. Without one: the five target-side mocks and `mock-ledger-beta/gamma` (test environment, not Noema deployables, DEC-2026-10-16 E5; fix needs a flag in 5 separate Go modules under `synthetic/` and 5 compose entries), the control-plane `ops` and `policy-publisher` (mTLS, by design), the one-shot init, migrate and publish jobs (`restart: "no"`). **I made no edit under `deploy/`, `synthetic/` or any Dockerfile: none was strictly needed** (the core and model already expose both endpoints; a cluster calls them as probes). The gaps are in `docs/deployment-portability.md`.
+
+## Overlap check (AGENTS §3b), open PRs read with `gh api`
+
+| My path | Open PR touching it | Result |
+|---|---|---|
+| `cmd/core/compose.go` (two edits: a field in `composeDeps`, one line in `newProcess`) | #1548, #1588, #1589 (all in other hunks of `compose.go`; #1589 edits the line above `buildAPI`) | see merge check below |
+| `cmd/core/main.go` (`productionDeps()` → `liveDeps()`, one token) | #1595 (hunks near lines 99 to 135) | see below |
+| `cmd/core/worker_dial.go` (a new method) | none | clean |
+| `contracts/v1-public-surface.json` (new), `tools/contracts/*` (new), `docs/api/*` (new) | none | clean |
+| the route pin | #1588 adds `/v1/proposals` routes | after #1588 merges `main`, `TestTheCodeServesTheRoutesThePinListsAndNoOther` fails until its routes are recorded with `v1_compat.py --write` (additive). That is the pin working; it is one command, and a Tier 1 path edit. |
+
+Merge check (`git merge-tree`, my head against each head, 22 Dec): no conflict in my files with #1588, #1589 (`claude/ben-39-p6b-run`), #1548 (`feat/CAP-01-circuit`) or #1571. **One conflict: #1595 (`claude/ben-39-m2-mcp`) edits the same line of `main.go` (`newProcess(..., productionDeps())`, which it splits to pass a `gen` ID source). Whoever merges second resolves it by keeping that PR's change and `liveDeps()` as the last argument; `TestMainComposesTheProcessWithTheLiveDependencies` fails if the argument is lost.**
+
+I cut from `origin/main`, not stacked. OBS-04 (metrics and alerts) is a separate branch and not needed.
+
+## What changed
+
+| File | Change |
+|---|---|
+| `cmd/core/readiness_dependencies.go` (new) | `dependency`, `withDependencies`, `dependenciesOf`, three probes, `liveDeps`, `withLiveDependencies` |
+| `cmd/core/compose.go` | `composeDeps.Dependencies` (nil in tests) and one line in `newProcess` |
+| `cmd/core/main.go` | `liveDeps()` instead of `productionDeps()` |
+| `cmd/core/worker_dial.go` | `sdkConnection.CheckHealth` (the SDK's own health call) |
+| `tools/contracts/v1_compat.py`, `test_v1_compat.py`, `contracts/v1-public-surface.json` (new, 318 KB; long patterns are pinned by SHA-256 to stay small) | the pin and its check |
+| `docs/api/v1-compatibility.md`, `docs/deployment-portability.md` (new) | the promise; the audit and gap list |
+
+No threshold, TTL, retry budget, margin or default changed. The probe bound is the existing `probeTimeout` (2 s); a test pins it (`dependencyProbeTimeout == probeTimeout`).
+
+## Red-first evidence
+
+- `0bed4f06f` RED: `readiness_dependencies_test.go` does not compile (`undefined: dependency`, `withDependencies`, `dependenciesOf`, `liveDeps`). Green: the next commit, 15 tests then; the three added later (outage on a real database, a probe still running, main uses `liveDeps`) were written after the first green and each was mutant-checked.
+- The P15 red: `tools/contracts/test_v1_compat.py` fails at import (`No module named 'v1_compat'`) at its own commit. Green: the commit that adds `v1_compat.py` and the pin.
+- "Red not observed in CI" (no red commit was pushed). Local runs only.
+
+## Tests
+
+| Test | Proves |
+|---|---|
+| `TestReadyOnlyWhenEveryDependencyAnswers`, `...DownDependency...NoCause`, `...EveryDownDependencyIsNamedInOrder` | REQ-NFR-002: down means not ready, reason is fixed text (no DSN, host, password, driver text) |
+| `...HungDependency...`, `...ProbeThatIgnoresItsContext...`, `...PanickingProbe...`, `...StillRunningIsNotStartedAgain` | INV-16: hang, panic and a never-returning probe are "down", within the bound; goroutines stay bounded |
+| `...MissingComponentIsNamedFirst...`, `...Recovers...`, `...ShareIt`, `...NoDependencies...` | composition reason first and nothing dialled; no latch; one round shared by 20 callers; unusable config is never ready |
+| `...RecordDatabaseProbe...`, `...TrustDatabaseProbe...` | on a real Postgres: reachable answers; unreachable, one of two tenants, no login, no tenant, closed pool all fail |
+| `TestARealDatabaseOutage...` | the database is switched off with `ALTER DATABASE ... ALLOW_CONNECTIONS false` and its sessions ended: `/readyz` says not ready; switched on: ready again |
+| `TestTheWorkflowEngineProbe...` | asks the worker's connection; a connection with no health call is not assumed healthy |
+| `TestTheWholeCoreFollowsItsDependenciesThroughReadyz` | the whole core composed with every setting: 200, then 503 naming the dependency, `/healthz` still 200, then 200 |
+| `TestTheProductionProcessCarriesTheDependencyProbes`, `TestMainComposesTheProcessWithTheLiveDependencies` | production has the probes (source check on `main.go`); the composition tests have none |
+| `test_v1_compat.py` (27 tests) | the seeded changes (17 tests) (removed or renamed member, new or dropped required, enum value removed or added, type, bound, pattern in a referenced definition, `additionalProperties`, a union branch, a removed contract, a removed or added route, a cycle); `--write` refuses a breaking change; the committed tree, the pin, the routes in the code and the written promise agree; the promise names every pinned contract and route, states the four parts of the rule and has no notice period in numbers |
+
+Record events: none added; `/readyz` writes nothing.
+
+## Hand mutants
+
+| # | Mutant | Result |
+|---|---|---|
+| R1 | readiness ignores a down dependency | KILLED |
+| R2 | probes before the composition's own answer | KILLED |
+| R3 | a probe still running is started again | KILLED |
+| R4 | a panicking probe is not recovered | KILLED (the test binary crashes) |
+| R5 | no sharing among concurrent callers | KILLED |
+| R6 | the record probe asks only the first tenant | KILLED |
+| R7 | an unnamed dependency accepted | KILLED |
+| R8 | a connection with no health call assumed healthy | KILLED |
+| R9 | the process does not add the dependencies | KILLED (first run SURVIVED because my `-run` filter omitted the whole-core test; rerun with it: killed) |
+| R10 | main uses `productionDeps()` | KILLED |
+| R11 | the reason carries the error text | KILLED (an earlier version of this mutant was a no-op and is discarded) |
+| R12 | the bound is not applied (1000x) | KILLED |
+| R13 | the probe transaction is not read-only | SURVIVED: not observable (the probe rolls back, and the test login is a superuser). Defence in depth only. |
+| P1 | real tree: `locale_hint` removed from `message-request.v1.json` | KILLED (`v1_compat.py` exit 1, "the member, item or branch was removed or renamed") |
+| P2 | seeded in memory: the seeded changes listed above | each caught by its own test |
+
+## Would the pin have blocked any open PR?
+
+I ran the check on the schemas of every open PR that changes `contracts/schemas/`. Real breaking differences: none. #1607, #1570, #1568 only add (record-event minors: 20, 1 and 53 additive differences, recorded by `--write` when they merge). The other "BREAKING" lines (`the contract file is gone`) are branches cut before a contract merged to `main`; they disappear when those branches merge `main`.
+
+## Adversarial QA checklist (what I ran)
+
+- [x] Boundary and faults: no dependencies, one, many; a probe that returns an error, panics, hangs, ignores its context, never returns; a database that stops accepting connections and comes back; no served tenant; a tenant with no login; a closed pool; an unreachable port; 20 concurrent callers; the whole core composed. For P15: an empty, huge (several KB patterns, hashed), cyclic and renamed schema.
+- [x] Try to break: can a caller make `/readyz` hammer the database? No: one round at a time, a probe still running is not restarted. Can the reason leak a DSN, an address or a tenant? No: the test puts a password, host and user in the error and asserts none appears. Can a hung database hang `/readyz`? No: the bound answers it. Can the pin be satisfied by editing a description or key order? Neither is read. Can a breaking change be recorded with `--write`? No, it refuses. Can a route be dropped quietly? The routes are pinned.
+- [x] `git diff --stat origin/main...HEAD` lists only `services/core/cmd/core/{compose,main,worker_dial,readiness_dependencies}*.go`, `tools/contracts/*`, `contracts/v1-public-surface.json`, `docs/api/`, `docs/deployment-portability.md`, `status/OBS-05.md`. No path under `services/core/adapters/` (the core-frozen-diff rule), no pack, no `deploy/`.
+- [x] gitleaks over the range, gofmt, `go vet`, golint (`[]` after I moved four `time.Now` reads in my test to the clock package), neutrality guard exit 0.
+- [x] `go test -count=1 ./cmd/core/... ./edge/...` with the pgsodium shim (not committed): all ok. `python3 -m unittest discover -s tools/contracts` 797 tests OK. `validate.py` passes (142 schemas).
+- [ ] CI at the head: not read (see the PR).
+
+## Not done, and why
+
+- No `deploy/`, `synthetic/` or Dockerfile edit (none strictly needed); the mocks' healthchecks are a listed gap.
+- Core readiness does not probe the model service, the Execution and Outcome logins or the enterprise's systems (reasons in `docs/deployment-portability.md`).
+- Pack schemas, the control plane, and the internal APIs are outside the pin.
+- The notice period of a deprecation is a `[FOUNDER VALUE]`; nothing can be retired until it is set.
+- The model service's `/readyz` is unchanged.
+- Python mypy: the new Python is in `tools/contracts` (no mypy there).
+
+## Open questions (Founder or Architect)
+
+1. `[FOUNDER VALUE]` the deprecation notice period (SoT gives none).
+2. Are pack schemas under the promise (PLAT-NFR-17 says so)?
+3. Should the model service be a required dependency of core readiness? Default: no (INV-16 handles it on the request path).
+4. Public error shape: `errors.v3` is "the public body" (A187) but the session refusals still use the `errors.v2` shape.
+5. A new enumeration value on a response: additive or breaking for clients that switch on it? The promise says "announced"; the Architect should rule.
+6. PERD §39.1: unknown public fields "ignored-with-warning [REC]" versus the closed bodies in the contracts. The pin keeps closed.
+
+## Index rows to add (for the IO; I did not edit the shared index files)
+
+- `docs/architecture.md`: `cmd/core/readiness_dependencies.go` (OBS-05; REQ-NFR-002, INV-16, INV-30); `tools/contracts/v1_compat.py` and `contracts/v1-public-surface.json` (OBS-05; REQ-API-001; PLAT-NFR-17); `docs/api/v1-compatibility.md`; `docs/deployment-portability.md`.
+- `services/core/README.md`: `cmd/core` row: readiness probes.
+- `tools/contracts/README.md` and `contracts/README.md` are folder READMEs I did not edit in this PR; the IO may add one line each ("v1 pin: `v1_compat.py`, `v1-public-surface.json`").
+
+## Pre-work for the next agent
+
+- Exact next step: when #1588 (proposals routes) merges, run `python3 tools/contracts/v1_compat.py --write` and add the routes to `docs/api/v1-compatibility.md` (the test names each pinned route in the note).
+- Files to read first: `docs/api/v1-compatibility.md`, `cmd/core/readiness_dependencies.go`.
+- Do not touch: `deploy/`, `synthetic/` mocks without the Architect.

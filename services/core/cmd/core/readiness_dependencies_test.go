@@ -74,12 +74,12 @@ func TestEveryDownDependencyIsNamedInOrder(t *testing.T) {
 func TestAHungDependencyIsNotReadyWithinTheBound(t *testing.T) {
 	hang := func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }
 	check := withDependencies(ready, []dependency{dep("record database", hang)}, probeBound)
-	start := time.Now()
+	start := clock.System{}.Now()
 	ok, reason := check()
 	if ok || reason != "dependency not available: record database" {
 		t.Fatalf("ready %v, reason %q", ok, reason)
 	}
-	if took := time.Since(start); took > 20*probeBound {
+	if took := nowSince(start); took > 20*probeBound {
 		t.Fatalf("the check took %v for a bound of %v", took, probeBound)
 	}
 }
@@ -89,11 +89,11 @@ func TestAProbeThatIgnoresItsContextIsStillBounded(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	check := withDependencies(ready, []dependency{dep("record database", func(context.Context) error { <-release; return nil })}, probeBound)
-	start := time.Now()
+	start := clock.System{}.Now()
 	if ok, _ := check(); ok {
 		t.Fatal("ready with a probe that never returned")
 	}
-	if took := time.Since(start); took > 20*probeBound {
+	if took := nowSince(start); took > 20*probeBound {
 		t.Fatalf("the check took %v for a bound of %v", took, probeBound)
 	}
 }
@@ -483,3 +483,6 @@ func TestMainComposesTheProcessWithTheLiveDependencies(t *testing.T) {
 		t.Fatalf("main builds the process with %q; want liveDeps", arg)
 	}
 }
+
+// nowSince is the time since start, read through the clock package (the only place the core reads time).
+func nowSince(start time.Time) time.Duration { return clock.System{}.Now().Sub(start) }
