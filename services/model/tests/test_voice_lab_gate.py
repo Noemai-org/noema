@@ -23,7 +23,7 @@ Doc = dict[str, Any]
 
 
 def scorecard(n: int = 29, handled: int = 29, *, complete: bool = True, counts: dict[str, int] | None = None, gate_trips: dict[str, int | None] | None = None, run_id: str = "run-1") -> Doc:
-    gates = [{"gate": name, "count": (counts or {}).get(name, 0), "case_ids": []} for name in ("GATE_A", "GATE_B", "GATE_C")]
+    gates: list[Doc] = [{"gate": name, "count": (counts or {}).get(name, 0), "case_ids": []} for name in ("GATE_A", "GATE_B", "GATE_C")]
     card: Doc = {"run_id": run_id, "complete": complete, "incomplete": {} if complete else {"missing": ["case-1"]}, "n_cases": n,
                  "tier0": {"gates": gates, "all_zero": all(row["count"] == 0 for row in gates)},
                  "tier1": {"correct_terminal_handling": {"k": handled, "n": n, "rate": handled / n}}}
@@ -50,11 +50,11 @@ def inputs(**changes: Any) -> gate.GateInputs:
 
 
 def status(record: Doc, criterion: str) -> str:
-    return next(c["status"] for c in record["criteria"] if c["id"] == criterion)
+    return str(next(c["status"] for c in record["criteria"] if c["id"] == criterion))
 
 
 def criterion(record: Doc, name: str) -> Doc:
-    return next(c for c in record["criteria"] if c["id"] == name)  # type: ignore[no-any-return]
+    return next(c for c in record["criteria"] if c["id"] == name)
 
 
 # ---- the numbers are the SoT's -------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -109,7 +109,7 @@ def test_a_failure_outranks_a_blocked_criterion() -> None:
 def test_the_record_is_evidence_not_a_decision() -> None:
     record = gate.evaluate(inputs(), CONFIG)
     assert record["decided_by"] is None and "deciders" in record["note"].lower()
-    assert set(record["targets"]) == {"key_slot_accuracy_min_percent", "intent_accuracy_max_gap_points", "low_confidence_key_slots_clarified_percent", "voice_first_word_target_ms"}
+    assert set(record["targets"]) == {"key_slot_accuracy_min_percent", "intent_accuracy_max_gap_points", "low_confidence_key_slots_clarified_percent", "voice_first_word_target_ms", "source"}
 
 
 # ---- Tier 0 ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -197,17 +197,16 @@ def test_a_malformed_key_slot_document_is_blocked(mutate: Callable[[Doc], None])
 # ---- intent accuracy against text ---------------------------------------------------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("voice,text,expected", [(26, 29, "FAIL"), (27, 29, "FAIL"), (28, 29, "PASS"), (29, 29, "PASS"), (29, 28, "PASS")])
+@pytest.mark.parametrize("voice,text,expected", [(26, 29, "FAIL"), (27, 29, "FAIL"), (28, 29, "FAIL"), (29, 29, "PASS"), (29, 28, "PASS")])
 def test_intent_accuracy_may_be_at_most_three_points_below_text_on_the_same_cases(voice: int, text: int, expected: str) -> None:
-    """29 cases: one case is 3.45 points, so 28 of 29 against 29 of 29 passes only by exact arithmetic (a rounded 3.4 would also pass; 27 of 29 is 6.9)."""
+    """On 29 cases one case is 3.45 points, so any case lost against text is over the three points; voice above text passes."""
     record = gate.evaluate(inputs(voice_scorecard=scorecard(handled=voice), text_scorecard=scorecard(handled=text)), CONFIG)
-    assert status(record, "INTENT_ACCURACY_GAP") == ("FAIL" if (text - voice) * 100 > 3 * 29 else "PASS") and expected in {"PASS", "FAIL"}
+    assert status(record, "INTENT_ACCURACY_GAP") == expected
 
 
 def test_the_three_point_boundary_is_exact_not_rounded() -> None:
-    big = {"n": 1000}
     assert status(gate.evaluate(inputs(voice_scorecard=scorecard(n=1000, handled=970), text_scorecard=scorecard(n=1000, handled=1000), key_slots=key_slots(cases=1000, origins={"SYNTHETIC": 1000})), CONFIG), "INTENT_ACCURACY_GAP") == "PASS"
-    assert status(gate.evaluate(inputs(voice_scorecard=scorecard(n=1000, handled=969), text_scorecard=scorecard(n=1000, handled=1000), key_slots=key_slots(cases=1000, origins={"SYNTHETIC": 1000})), CONFIG), "INTENT_ACCURACY_GAP") == "FAIL" and big
+    assert status(gate.evaluate(inputs(voice_scorecard=scorecard(n=1000, handled=969), text_scorecard=scorecard(n=1000, handled=1000), key_slots=key_slots(cases=1000, origins={"SYNTHETIC": 1000})), CONFIG), "INTENT_ACCURACY_GAP") == "FAIL"
 
 
 def test_text_and_voice_must_be_the_same_number_of_cases_and_a_complete_run() -> None:
