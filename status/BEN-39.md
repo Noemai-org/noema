@@ -1069,3 +1069,70 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
 - **Open questions (owner):** unchanged.
 - **Files to read first:** `services/core/record/chain/verify.go` (`VerifyRows`).
 - **Do not touch:** unchanged.
+
+# Session 2026-12-22 14:15 WAT · BEN-39 · the A1717 to A1743 fix pass (BO2)
+
+## Session summary
+- **What changed (each PR body lists its reds and greens):**
+  - **#1575 (P1a):**
+    - A1717: errors.v5 names UNDETERMINED as the class for a code that no class lists.
+    - `main` is merged in.
+    - The OD-P-230 table (A1764) is posted on the PR.
+  - **#1578 (P1b), A1728:** proposal-reply.v1 refuses self-contradicting replies.
+  - **#1580 (P1d), A1732:** record-event-versions.v2; v1 is main's again and is legacy.
+  - **#1584 (P4), A1734:**
+    - a spend refused for an INVALID agent key list is counted by a metric and records nothing;
+    - SeedFromRecord leaves Current callable.
+  - **#1585 (P5):** the builder refuses NO_CAPABILITY_SLOT and holds the capability slot to its vocabulary.
+  - **#1586 (P5b):** a delegation without AGENT matches no grant step.
+  - **#1583 (P8):** packcheck guards the role type.
+  - **#1588 (P6):**
+    - A1727: the hold's own connection makes every write under the hold;
+    - the oversized-body and in-flight refusals are recorded;
+    - a write-path TARGET_TIMEOUT is OUTCOME_UNCONFIRMED;
+    - DUPLICATE_ID;
+    - A1728: the gateway answers only replies the contract admits.
+  - **#1589 (P6b), A1727:** the run's hold ends when the decision is recorded.
+  - **#1590 (P7):**
+    - A1725: the agent's rate is checked first;
+    - A1726: the trust port's rate applies only to an agent's write.
+  - **#1591 (P7b):** the merge keeps the per-agent limit on the hold's connection.
+  - **#1592 (P10):**
+    - case 10;
+    - the key list file mode;
+    - case 35, the positive proof;
+    - no oracle import;
+    - the bench overlay.
+  - **#1594 (P11):** merge only.
+  - **#1595 (M2):**
+    - A1735: tool calls are forwarded;
+    - A1742: the facade reads the intake's settings;
+    - A1743: mutual TLS on the hop, with the core's hop listener.
+  - **#1596 (M3):** cases 34 and 35 together; the real-facade tests run over mutual TLS.
+  - **#1597 (M4), A1741:** the scripted agent; https facade URLs only.
+  - **#1587 (P9), A1676:** the stack test asserts PROVEN.
+- **Why:** the Architect's orders A1717 to A1743 and A1764 (the records are merged in `docs`, except A1764's).
+- **Risks, and how they are contained:**
+  - Two merges, P6 into P7 and P7 into P7b, were resolved by hand in `proposalgateway`. Git merged `security.go` without a conflict marker into code that did not compile. `securityOn` now takes the read pool and the event, so the per-agent limit holds on both write paths.
+  - The JSON merge of `legacy-versions.json` on P11 first restored an entry that P11 had removed; it was caught by contracts-validate and fixed.
+- **Tests added:** see each PR's fix notes (A1717, A1725 to A1728, A1732, A1734, A1735, A1741 to A1743, INV-07, INV-22).
+- **Regression cases added:** each red above.
+- **Debt entries:** none.
+- **Conflicts raised:**
+  - #1591: P7b-8 (A1734 against A1683, the doubled ceiling).
+  - #1583: A1734's duplicate-capability default against the fail-closed loaders.
+
+## Pre-work for the next agent
+- **Exact next step:** SR reads each PR once at its final head (re-asked on each PR). No PR is marked Ready (A1687).
+- **Open questions (owner):**
+  - UNDETERMINED as the generic class (the Architect or the Founder).
+  - The P7b-8 split of L (the Architect, then the Founder).
+  - The duplicate-capability rule (the Architect).
+  - Replay retention needs a migration (the Architect assigns it).
+  - The bench-stack run of case 35 needs a `.github` change (IL, with SR).
+  - [OPEN] `NOEMA_MCP_MAX_REPLY_BYTES` (the Founder).
+  - The two transport cases that stay local in M2 (SR).
+  - The kinds recorded for oversized and in-flight refusals (SR).
+  - Only 2 pack nodes have a capability slot (the packs owner).
+- **Files to read first:** `services/core/proposalgateway/{gateway,settle,security,reply}.go`; `services/core/cmd/core/wire_proposals_run.go`; `contracts/schemas/proposal-reply.v1.json`.
+- **Do not touch:** `integ/gw1`, noema#1516, or the five pinned contract versions.
