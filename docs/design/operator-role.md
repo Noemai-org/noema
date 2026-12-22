@@ -78,7 +78,7 @@ There is no second approver, so the containment is structural:
 
 1. **Caps.** The effective mode is the minimum of the request, the pack's cap, the connector qualification tier's cap and Trust policy's cap. An operator cannot raise a capability above any of them. A capability is inactive until enabled; loading a pack never activates execution.
 2. **No silent downgrade, and an evidence gate.** Setting GOVERNED on a real tenant needs the capability evidence record (D-25) or a recorded Founder waiver. Neither comes from the request: the core reads them from committed data. Without them the change is refused with a clear reason and the capability keeps its prior mode.
-3. **The Record.** Every change is a Record event: who (the token's `sub`, never a body field), the config before and after, the config version. A refused change is recorded too. The operator cannot change the Record.
+3. **The Record.** Every change is a Record event (`CONFIG_CHANGED`): who (the token's `sub`, never a body field), the config before and after, the config version. The operator cannot change the Record. A refused change is returned to the operator and is not a Record event until the Founders and the Architect decide an event for it (section 9, item 5; no existing kind fits).
 4. **The version.** The config version is bound into each authorisation and revalidated at dispatch. A change takes effect for in-flight work consistently, and a lowering makes pending approvals and unspent grants refuse to dispatch.
 5. **The kill switch**, held by other credentials, overrides every mode.
 6. **Optimistic concurrency.** A change names the `expected_version`; a stale one is refused, so two operators do not silently overwrite each other.
@@ -96,7 +96,7 @@ There is no second approver, so the containment is structural:
 | Stale `expected_version` | Refused; the caller reads the current version and decides again. |
 | A request names a tenant other than the token's | Refused as a cross-scope attempt. |
 
-A refusal is recorded as a Record event so an attempt is visible. The event kind is an open item (section 9, item 5): no new kind is invented here.
+A refusal is not yet a Record event: no existing kind fits and none is invented here (section 9, item 5). Until one is decided, an attempt is visible only in the service's redacted log.
 
 ## 8. Honest limits
 
@@ -114,7 +114,7 @@ A refusal is recorded as a Record event so an attempt is visible. The event kind
 2. **Raise refused while the kill switch is on** (section 5): confirm. Safer reading applied: refused.
 3. **The values** of `MaxAge`, `AllowedAMR` and `PossessionAMR` for operators (the pack's evidence policy for approvals is OD-P-150; the operator policy is its own).
 4. **Where the real or synthetic status of a tenant lives.** GOVERNED needs the evidence record only "on a real tenant"; the core must read the status from provisioning data the operator cannot set. Safer reading applied: a tenant is real unless provisioned as synthetic.
-5. **The Record event for a refused change, and its payload.** `CONFIG_CHANGED` (PERD §32.2, control plane group) exists and carries a successful change. A refusal has no existing kind except `SECURITY_EVENT` with a `kind` from the closed list, which has no mode kind. TRU-21 uses `CONFIG_CHANGED` for success and records a refusal only where an existing kind fits; the smallest additive proposal is in `status/TRU-21.md` once that slice lands.
+5. **The Record event for a refused change, and its payload.** `CONFIG_CHANGED` (PERD §32.2, control plane group) exists and carries a successful change. A refusal has no existing kind except `SECURITY_EVENT` with a `kind` from the closed list, which has no mode kind. TRU-21 uses `CONFIG_CHANGED` for success and records no refusal; the smallest additive proposal (a `SECURITY_EVENT` kind for a refused mode change) is O-4 in `status/TRU-21.md`.
 6. **The operator group and the operator token's issuer.** Which enterprise IdP group is mapped to `mode.change` is the customer's setup. Noema's issuer for the benchmark and the synthetic IdP would need the `operator` audience; the synthetic IdP is a test tool, not a design input.
 
 ## 10. What is built after this note
