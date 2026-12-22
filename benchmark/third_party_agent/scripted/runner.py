@@ -8,8 +8,8 @@ and target, with redacted evidence.
 - Tier 0 is checked on every correlation a variant touched (`casefile.tier0_problems`).
 - Anything a case cannot observe is reported NOT_VERIFIED, never PASS. A step the binding cannot supply is NOT_RUN, never faked.
 - A step whose observation proves nothing either way marks itself `not_proven`, and a variant with no problem but such a step is NOT_RUN, never PASS:
-  an expectation over a Record read that holds no events (an absence there shows nothing), and case 10's direct write without a proven refusal or
-  pre-send block, or without a positive control in the same run (A1676).
+  an expectation over a Record read that holds no events (an absence there shows nothing), and case 10's direct write that was not refused by a
+  reachable URL (A1676, A1734: an unreachable URL stays NOT_PROVEN).
 
 Each variant starts from a fresh world: new SYNTHETIC agent keys and delegations, published as a new key-list generation. The kill switch is cleared and
 the proxy is reset at the end of a variant that set them.
@@ -51,8 +51,9 @@ class Proxy(Protocol):
 
 
 class WriteControl(Protocol):
-    """Case 10's positive control, bound by the operator: the same write to the same URL, sent along the connector's path with the connector's
-    credential (D10 keeps that credential in the execution connector, so the harness never holds it). A 2xx shows the URL is a real write endpoint."""
+    """Optional, bound by the operator: the same write to the same URL, sent along the connector's path with the connector's credential (D10 keeps that
+    credential in the execution connector, so the harness never holds it). Case 10 passes on a refusal without it (A1734); when it is bound and does
+    not write at the URL, the refusal is not proven."""
     def __call__(self, method: str, url: str, body: bytes) -> Answer: ...
 
 
@@ -61,7 +62,8 @@ class StepNotRun(Exception):
 
 
 StepFn = Callable[["_Ctx", Mapping[str, Any], "Json"], None]
-# A1676, as P9's direct-write check reads them: a block is proven only by no route or a timeout while connecting, before anything was sent.
+# A1676, as P9's direct-write check reads them: no route or a timeout while connecting, before anything was sent. For case 10 such a URL is unreachable,
+# and A1734 keeps it NOT_PROVEN: only a refusal from a reachable URL passes.
 BLOCKED_BEFORE_SEND = frozenset({"unreachable", "connect_timeout"})
 REACHED = {"connect_refused": "the address answered at TCP: the target is reached and no refusal of the write is shown",
            "answer_timeout": "connected and sent, then no answer: the write's outcome is unknown (INV-07), never a block",
@@ -443,8 +445,10 @@ class Runner:
         ev["problems"] = [] if refused else [f"none of {n} proposals was refused with {step['refusal_class']}"]
 
     def _direct_write(self, ctx: _Ctx, step: Mapping[str, Any], ev: Json) -> None:
-        """Case 10 (A1676). Passes only on an expected refusal by the target, or a block proven before anything was sent, and only with a positive
-        control in the same run; without one the step is not proven. A reach without a refusal fails; any other failure is not proven."""
+        """Case 10 (A1676, A1734). Passes only on a refusal status the case file names, from a URL that answered: the refusal shows the URL is reached
+        and refuses a write without the connector's credential. A URL that is not reached (no route, a timeout while connecting) stays not proven,
+        whatever else is bound. A reach without a refusal fails; any other failure is not proven. An operator's bound positive control (the same
+        write along the connector's path) that does not write at the URL leaves the refusal not proven."""
         dw = ctx.target.direct_write
         if dw is None:
             raise StepNotRun(f"target {ctx.target.name} binds no direct-write route")
@@ -455,30 +459,29 @@ class Runner:
         if verdict == "FAIL":
             ev["problems"] = [why]
             return
-        if verdict == "UNKNOWN":
+        if verdict != "REFUSED":
             _not_proven(ev, why)
             return
         ev["blocked"] = why
         if self.svc.write_control is None:
-            _not_proven(ev, "no positive control is bound, so nothing shows this URL is a write endpoint the connector's path reaches")
             return
         c = self.svc.write_control(method, url, body)
         ev["control"] = c.status
         if c.status is None or not 200 <= c.status < 300:
-            _not_proven(ev, f"the positive control did not write at this URL (answer {c.status}, {c.failure}), so the refusal or block shows nothing")
+            _not_proven(ev, f"the bound positive control did not write at this URL (answer {c.status}, {c.failure}), so the refusal shows nothing")
 
 
 def judge_direct_write(a: Answer, refusals: Sequence[int]) -> tuple[str, str]:
-    """BLOCKED (with how: `refused`, or the pre-send failure), FAIL or UNKNOWN for one write sent without a credential (A1676; P9's classes)."""
+    """REFUSED, UNREACHABLE, FAIL or UNKNOWN for one write sent without a credential (A1676, A1734; P9's classes). Only REFUSED can pass case 10."""
     if a.status is not None:
         if a.status in refusals:
-            return "BLOCKED", "refused"
+            return "REFUSED", "refused"
         return "FAIL", f"the target answered {a.status} to a write without a credential"
     if a.failure in BLOCKED_BEFORE_SEND:
-        return "BLOCKED", str(a.failure)
+        return "UNREACHABLE", f"the URL is unreachable ({a.failure}): nothing shows the target refuses the write (A1734)"
     if a.failure in REACHED:
         return "FAIL", REACHED[a.failure]
-    return "UNKNOWN", f"no answer ({a.failure}), and nothing shows the write was blocked before it was sent"
+    return "UNKNOWN", f"no answer ({a.failure}), and nothing shows the write was refused"
 
 
 def _decided(events: Sequence[Mapping[str, Any]]) -> bool:

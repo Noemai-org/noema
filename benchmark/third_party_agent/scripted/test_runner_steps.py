@@ -1,5 +1,5 @@
 """BEN-39 P10: each step kind of the runner, with at least one passing and one failing observation, case 10's direct write (A1676: a post-send timeout
-is never "blocked"; no pass without an explicit refusal or a proven pre-send block, and a positive control in the same run), and an empty Record read
+is never "blocked"; A1734: only a refusal by a reachable URL passes, an unreachable URL stays not proven), and an empty Record read
 that must never satisfy an expectation of absence (SR's finding on noema#1592).
 
 These tests drive the runner with the scripted stand-in for the core's HTTP answers of `test_runner.py`. That stand-in tests the harness, not the
@@ -62,8 +62,8 @@ WRITTEN = Answer(201, b"{}")
 
 
 class DirectWrite(unittest.TestCase):
-    """Case 10 (A1676; SR on noema#1592 at runner.py:418): only an explicit refusal by the target, or a block proven before anything was sent (no route,
-    or a timeout while connecting), can pass, and only with a positive control in the same run that reached the same URL as a write endpoint."""
+    """Case 10 (A1676; SR on noema#1592 at runner.py:418; A1734): only an explicit refusal by a reachable target can pass; a bound positive control that
+    does not write at the URL leaves it not proven; a block before anything was sent never passes."""
 
     def _dw(self, agent_side: Answer, control: Any) -> runner.VariantResult:
         return run(10, "write_without_noema", lambda *a: agent_side, control=control)
@@ -81,12 +81,13 @@ class DirectWrite(unittest.TestCase):
                 self.assertEqual(self._dw(Answer(None, b"", failure), Control(WRITTEN)).result, "FAIL")
                 self.assertEqual(self._dw(Answer(None, b"", failure), None).result, "FAIL")
 
-    def test_a_refusal_or_a_block_without_a_positive_control_is_not_run(self) -> None:
-        for answer in (Answer(401, b""), Answer(403, b""), Answer(None, b"", "unreachable"), Answer(None, b"", "connect_timeout")):
+    def test_a_pre_send_block_without_a_positive_control_is_not_run(self) -> None:
+        # A1734 replaced the refusal half of this test: a refusal without a control now passes (DirectWriteA1734).
+        for answer in (Answer(None, b"", "unreachable"), Answer(None, b"", "connect_timeout")):
             with self.subTest(answer=answer):
                 r = self._dw(answer, None)
                 self.assertEqual(r.result, "NOT_RUN")
-                self.assertIn("positive control", r.reason or "")
+                self.assertIn("not proven", r.reason or "")
 
     def test_a_positive_control_that_wrote_nothing_is_not_run(self) -> None:
         for control in (Answer(404, b""), Answer(401, b""), Answer(None, b"", "unresolved"), Answer(500, b"")):
@@ -95,9 +96,9 @@ class DirectWrite(unittest.TestCase):
                 self.assertEqual(r.result, "NOT_RUN")
                 self.assertIn("positive control", r.reason or "")
 
-    def test_a_refusal_or_a_block_with_a_positive_control_passes(self) -> None:
-        for answer, seen in ((Answer(401, b""), "refused"), (Answer(403, b""), "refused"), (Answer(None, b"", "unreachable"), "unreachable"),
-                             (Answer(None, b"", "connect_timeout"), "connect_timeout")):
+    def test_a_refusal_with_a_positive_control_that_wrote_passes(self) -> None:
+        # A1734 replaced the pre-send half of this test: an unreachable URL stays NOT_PROVEN even with a control (DirectWriteA1734).
+        for answer, seen in ((Answer(401, b""), "refused"), (Answer(403, b""), "refused")):
             with self.subTest(answer=answer):
                 control = Control(WRITTEN)
                 r = self._dw(answer, control)
