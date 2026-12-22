@@ -125,3 +125,14 @@ func withWorker(next readiness, r *RunningWorker) readiness {
 		return r.Check()
 	}
 }
+
+// workflowClient is the Temporal client of the worker's connection, for starting a workflow; nil when the connection is not the SDK's (a test's), and then nothing is started.
+func (r *RunningWorker) workflowClient() workflowClient {
+	if r == nil {
+		return nil
+	}
+	if c, ok := r.c.(sdkConnection); ok && c.c != nil {
+		return c.c
+	}
+	return nil
+}

@@ -202,12 +202,12 @@ func TestBodyIdentityAndUnknownFieldsAreRefused(t *testing.T) {
 // A forged role: the role is the session's. A customer session may answer only a SELF request; an ops or audit session never reaches the handler.
 func TestAForgedApproverRoleIsRefused(t *testing.T) {
 	h, iss, _, _, rc := confSetup(t, "MAKER_CHECKER")
-	rec := confPost(h, confToken(iss, session.RoleCustomer, "prn_other"), confPath, confAnswer(confRequestID, "ACCEPT"))
+	rec := confPost(h, confToken(iss, session.RoleEndUser, "prn_other"), confPath, confAnswer(confRequestID, "ACCEPT"))
 	if code, _ := errBody(t, rec); rec.Code != http.StatusForbidden || code != "APPROVER_NOT_ELIGIBLE" {
 		t.Errorf("customer on maker-checker: %d %s", rec.Code, rec.Body.String())
 	}
 	h2, iss2, _, _, rc2 := confSetup(t, "ROLE:approver")
-	rec = confPost(h2, confToken(iss2, session.RoleCustomer, "prn_other"), confPath, confAnswer(confRequestID, "ACCEPT"))
+	rec = confPost(h2, confToken(iss2, session.RoleEndUser, "prn_other"), confPath, confAnswer(confRequestID, "ACCEPT"))
 	if code, _ := errBody(t, rec); rec.Code != http.StatusForbidden || code != "APPROVER_NOT_ELIGIBLE" {
 		t.Errorf("customer on ROLE:approver: %d %s", rec.Code, rec.Body.String())
 	}
@@ -237,8 +237,8 @@ func TestEligibilityMatrix(t *testing.T) {
 		{"MAKER_CHECKER", session.RoleApprover, "prn_apr", http.StatusAccepted},
 		{"SELF", session.RoleApprover, "prn_apr", http.StatusForbidden},
 		{"SELF", session.RoleApprover, confRequester, http.StatusAccepted},
-		{"SELF", session.RoleCustomer, confRequester, http.StatusAccepted},
-		{"SELF", session.RoleCustomer, "prn_other", http.StatusForbidden},
+		{"SELF", session.RoleEndUser, confRequester, http.StatusAccepted},
+		{"SELF", session.RoleEndUser, "prn_other", http.StatusForbidden},
 		{"ROLE:approver", session.RoleApprover, "prn_apr", http.StatusAccepted},
 		{"ROLE:treasurer", session.RoleApprover, "prn_apr", http.StatusForbidden},
 		{"", session.RoleApprover, "prn_apr", http.StatusForbidden},
@@ -479,8 +479,8 @@ func TestARefusedAnswerLeavesOneFixedLogLine(t *testing.T) {
 	}
 	for _, c := range []row{
 		{name: "self-approval", requirement: "MAKER_CHECKER", role: session.RoleApprover, sub: confRequester, body: confAnswer(confRequestID, "ACCEPT"), code: 403, msg: "confirmation answer refused: not eligible", outcome: "not_eligible"},
-		{name: "customer on ROLE:approver", requirement: "ROLE:approver", role: session.RoleCustomer, sub: "prn_other", body: confAnswer(confRequestID, "ACCEPT"), code: 403, msg: "confirmation answer refused: not eligible", outcome: "not_eligible"},
-		{name: "not yours", requirement: "SELF", role: session.RoleCustomer, sub: "prn_other", body: confAnswer(confRequestID, "ACCEPT"), code: 403, msg: "confirmation answer refused: not eligible", outcome: "not_eligible"},
+		{name: "customer on ROLE:approver", requirement: "ROLE:approver", role: session.RoleEndUser, sub: "prn_other", body: confAnswer(confRequestID, "ACCEPT"), code: 403, msg: "confirmation answer refused: not eligible", outcome: "not_eligible"},
+		{name: "not yours", requirement: "SELF", role: session.RoleEndUser, sub: "prn_other", body: confAnswer(confRequestID, "ACCEPT"), code: 403, msg: "confirmation answer refused: not eligible", outcome: "not_eligible"},
 		{name: "wrong request", requirement: "MAKER_CHECKER", role: session.RoleApprover, sub: "prn_apr", body: confAnswer(other, "ACCEPT"), code: 403, msg: "confirmation answer refused: wrong request", outcome: "wrong_request"},
 		{name: "expired", requirement: "MAKER_CHECKER", role: session.RoleApprover, sub: "prn_apr", body: confAnswer(confRequestID, "ACCEPT"), dbExpired: true, code: 409, msg: "confirmation answer refused: expired", outcome: "expired"},
 		{name: "second answer", requirement: "MAKER_CHECKER", role: session.RoleApprover, sub: "prn_apr2", body: confAnswer(confRequestID, "DECLINE"), preAnswer: true, code: 409, msg: "confirmation answer refused: already answered", outcome: "already_answered"},

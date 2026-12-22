@@ -1,0 +1,11 @@
+{
+  "actor_kind_unknown.json": "enum",
+  "approver_from_text.json": "additionalProperties",
+  "approver_missing.json": "required",
+  "assurance_unknown.json": "enum",
+  "delegation_ref_too_short.json": "pattern",
+  "response_approve.json": "enum",
+  "response_expired.json": "enum",
+  "schema_version_major_1.json": "pattern",
+  "unknown_member_slot_key.json": "additionalProperties"
+}

@@ -1,0 +1,7 @@
+{
+  "idempotency_key": "idk_v1_cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "attempt": 0,
+  "params_hash": "sha256:abababababababababababababababababababababababababababababababab",
+  "capability": "synth.cap.fix_item",
+  "target_ref": "synth.record:R1"
+}

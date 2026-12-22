@@ -76,7 +76,7 @@ func facts() request.Facts {
 
 func outcome() request.Outcome {
 	return request.Outcome{
-		Definition:      request.Definition{OutcomeID: "fin.outcome.exception.case_opened", SuccessPredicate: "exists(case where case.subject == subject_resource)", SettleWindowSeconds: 30},
+		Definition:      request.Definition{OutcomeID: "sim.outcome.exception.case_opened", SuccessPredicate: "exists(case where case.subject == subject_resource)", SettleWindowSeconds: 30},
 		SubjectVariable: "subject_resource",
 		Bindings: map[string]request.Source{
 			"subject_resource": {Kind: request.FromPlanParam, Name: "transaction_ref"},
@@ -125,7 +125,7 @@ func TestARecordedGrantBuildsTheVerifierRequest(t *testing.T) {
 			t.Errorf("binding %s = %q, want %q", k, got.Bindings[k], v)
 		}
 	}
-	if got.Definition.OutcomeID != "fin.outcome.exception.case_opened" || got.Definition.SettleWindowSeconds != 30 {
+	if got.Definition.OutcomeID != "sim.outcome.exception.case_opened" || got.Definition.SettleWindowSeconds != 30 {
 		t.Errorf("definition wrong: %+v", got.Definition)
 	}
 }
@@ -177,7 +177,7 @@ func TestFactsOfAnotherTenantGrantOrCapabilityAreRefused(t *testing.T) {
 	for name, edit := range map[string]func(f *request.Facts){
 		"another tenant":                 func(f *request.Facts) { f.Receipt.TenantID = "ten_bb" },
 		"another grant":                  func(f *request.Facts) { f.Receipt.GrantID = "grt_other" },
-		"the receipt ran another action": func(f *request.Facts) { f.Receipt.LogicalAction = "fin.cap.other" },
+		"the receipt ran another action": func(f *request.Facts) { f.Receipt.LogicalAction = "sim.cap.other" },
 		"decision and grant disagree":    func(f *request.Facts) { f.DecisionIntentHash = "sha256:cccc" },
 		"no capability":                  func(f *request.Facts) { f.CapabilityID = "" },
 		"no plan hash":                   func(f *request.Facts) { f.PlanHash = "" },

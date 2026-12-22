@@ -1,9 +1,46 @@
-# understanding/resume
+# services/core/understanding/resume
 
-**What it does.** Resolves the conversation reference of a follow-up turn (`inv_<ULID>`, A234) to the latest admitted intent of that investigation, for the session that holds it. The result is the `Prior` of `interpreter.Input` (INP-01). **Implements:** REQ-INP-004 (a follow-up is accepted only for the investigation's own principal; another's is "not found" and raises a security event), EC-C03; INV-12 (tenant and principal come from the verified session alone).
+Date: 2026-12-06 · Status: built and tested with spies; wired in `cmd/core`
 
-**Order.** Incomplete resolver: a configuration error, nothing read. Invalid session or a reference that is not an investigation id: `ErrNotFound`, no read. The latest intent of `corr_<ULID>` is read as the session's tenant (`intentstore.Reader.Latest`); unknown, another tenant's and another chain all end as `ErrNotFound`. The stored document must name the session's principal, else `Denials.Denied` records a `SECURITY_EVENT` and the answer is the same `ErrNotFound` (a failure to record is named beside it). Only then is `States.Terminal` asked, and an ended investigation is `ErrTerminal` (the customer is asked for a new request, A320, A404): another principal never learns that an investigation ended.
+## What this is for
 
-**Not here.** The `Denials` and `States` implementations over the Record, and the call from the edge's conversation route, are slice 6 (EL reads). The follow-up's own handling is `understanding/interpreter` (`Input.Prior`).
+A customer's follow-up turn names a conversation by an investigation reference (`inv_<ULID>`). This package resolves it to the latest admitted intent of that investigation, but only for the session that owns it. The result is the `Prior` of `interpreter.Input`. Someone else's reference looks exactly like a missing one.
 
-**Tests.** `go test ./understanding/resume/` (spies, no database).
+## Tasks and requirements
+
+- INP-01 – Conversation continuity – Backlog (tasks.csv); the code and `status/INP-01*.md` exist
+- PERD REQs: REQ-INP-004 (a follow-up is accepted only for the investigation's own principal; another's is "not found" and raises a security event). SoT: INV-12; EC-C03; A234, A320, A404.
+
+## What is done
+
+Order in `resume.go`: an incomplete resolver is a configuration error with no read; an invalid session or a non-investigation reference is `ErrNotFound`; the latest intent of the correlation is read as the session's tenant (`intentstore.Reader.Latest`); unknown, another tenant's and another chain all end as `ErrNotFound`; a stored document that names another principal records a `SECURITY_EVENT` through `Denials` and answers the same `ErrNotFound`; only then `States.Terminal` is asked and an ended investigation is `ErrTerminal`. `cmd/core/wire_understanding.go` builds a resolver per tenant. Tests: `resume_test.go`.
+
+## What is not done
+
+- The old README said the `Denials` and `States` implementations over the Record were later work; they are wired through `orchestrator/portadapters/resumestate` (an importer of this package). Their completeness is not checked here.
+
+## Blockers and constraints
+
+- INV-12: tenant and principal from the verified session only.
+
+## What it needs
+
+An intent store reader, `Denials` and `States` implementations.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `understanding/intentstore` | `Reader.Latest` | [../intentstore](../intentstore/README.md) |
+| `understanding/interpreter` | consumes `Prior` | [../interpreter](../interpreter/README.md) |
+| Resume state adapter | implements the ports | [../../orchestrator/portadapters/resumestate](../../orchestrator/portadapters/resumestate/) |
+| `cmd/core` | composition | [../../cmd/core](../../cmd/core/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./understanding/resume/` (no database).
+
+## Sources and gaps
+
+Read: old README, `resume.go` grep, tasks.csv. Not recorded: the exact state of INP-01 slices.

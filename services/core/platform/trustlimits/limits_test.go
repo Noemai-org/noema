@@ -21,12 +21,12 @@ const (
 )
 
 func doc(floor, atRisk string) string {
-	return `{"schema_version":"3.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":` + floor + `,"clock_at_risk_remaining_bp":` + atRisk + `,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`
+	return `{"schema_version":"3.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":` + floor + `,"clock_at_risk_remaining_bp":` + atRisk + `,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`
 }
 
 func mustRefuse(t *testing.T, name, text string) {
 	t.Helper()
-	l, err := trustlimits.Load(strings.NewReader(text), "fin")
+	l, err := trustlimits.Load(strings.NewReader(text), "samplepack")
 	if err == nil {
 		t.Errorf("%s was accepted", name)
 		return
@@ -75,7 +75,7 @@ func TestThePacksFileLoadsToSevenThousandAndTwentyFiveHundred(t *testing.T) {
 // A value is never a constant of the loader: other documents give other values.
 func TestTheValuesComeFromTheDocument(t *testing.T) {
 	for _, c := range [][2]int{{7000, 1000}, {7500, 3000}, {10000, 5000}} {
-		l, err := trustlimits.Load(strings.NewReader(doc(strconv.Itoa(c[0]), strconv.Itoa(c[1]))), "fin")
+		l, err := trustlimits.Load(strings.NewReader(doc(strconv.Itoa(c[0]), strconv.Itoa(c[1]))), "samplepack")
 		floor, _ := l.AmbiguityAbsoluteFloorBP()
 		atRisk, _ := l.ClockAtRiskRemainingBP()
 		if err != nil || floor != c[0] || atRisk != c[1] {
@@ -102,13 +102,13 @@ func TestAValueThatIsNotAWholeNumberIsRefused(t *testing.T) {
 
 // No default: a missing member is refused, not read as 0 (0 is not a legal value either).
 func TestAMissingMemberIsRefusedAndNeverDefaulted(t *testing.T) {
-	head := `{"schema_version":"3.0","pack_id":"fin","label":"SYNTHETIC"`
+	head := `{"schema_version":"3.0","pack_id":"samplepack","label":"SYNTHETIC"`
 	mustRefuse(t, "no floor", head+`,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
 	mustRefuse(t, "no at-risk", head+`,"ambiguity_absolute_floor_bp":7000,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
 	mustRefuse(t, "neither", head+`}`)
-	mustRefuse(t, "no schema_version", `{"pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
+	mustRefuse(t, "no schema_version", `{"pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
 	mustRefuse(t, "no pack_id", `{"schema_version":"3.0","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
-	mustRefuse(t, "no label", `{"schema_version":"3.0","pack_id":"fin","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
+	mustRefuse(t, "no label", `{"schema_version":"3.0","pack_id":"samplepack","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
 }
 
 // The contract is closed: another member (the auto-resolve margin and the candidate cap live in the pack's intent nodes, not here) is refused.
@@ -124,12 +124,12 @@ func TestAMemberWrittenTwiceIsRefused(t *testing.T) {
 
 func TestTheEnvelopeIsChecked(t *testing.T) {
 	for name, text := range map[string]string{
-		"schema_version 4.0":                      `{"schema_version":"4.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
-		"schema_version 2.0 (the previous major)": `{"schema_version":"2.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
-		"pack_id upper":                           `{"schema_version":"3.0","pack_id":"Fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
+		"schema_version 4.0":                      `{"schema_version":"4.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
+		"schema_version 2.0 (the previous major)": `{"schema_version":"2.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
+		"pack_id upper":                           `{"schema_version":"3.0","pack_id":"Samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
 		"pack_id newline":                         `{"schema_version":"3.0","pack_id":"fin\n","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
 		"pack_id empty":                           `{"schema_version":"3.0","pack_id":"","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
-		"label":                                   `{"schema_version":"3.0","pack_id":"fin","label":"PROVISIONAL","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
+		"label":                                   `{"schema_version":"3.0","pack_id":"samplepack","label":"PROVISIONAL","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`,
 	} {
 		mustRefuse(t, name, text)
 	}
@@ -140,7 +140,7 @@ func TestNotExactlyOneObjectIsRefused(t *testing.T) {
 	for name, text := range map[string]string{"empty": "", "blank": "  ", "null": "null", "array": "[" + d + "]", "two documents": d + d, "trailing junk": d + " x", "truncated": d[:len(d)-1]} {
 		mustRefuse(t, name, text)
 	}
-	if l, err := trustlimits.Load(strings.NewReader(d+"\n"), "fin"); err != nil || !l.Loaded() {
+	if l, err := trustlimits.Load(strings.NewReader(d+"\n"), "samplepack"); err != nil || !l.Loaded() {
 		t.Errorf("a trailing newline is not trailing content: %v", err)
 	}
 }
@@ -170,7 +170,7 @@ func TestTheBoundsOfA233AreEnforced(t *testing.T) {
 		mustRefuse(t, "at-risk "+v, doc("7000", v))
 	}
 	for _, c := range [][2]string{{"7000", "1000"}, {"7000", "5000"}, {"10000", "2500"}} {
-		if _, err := trustlimits.Load(strings.NewReader(doc(c[0], c[1])), "fin"); err != nil {
+		if _, err := trustlimits.Load(strings.NewReader(doc(c[0], c[1])), "samplepack"); err != nil {
 			t.Errorf("%v is inside the bounds and was refused: %v", c, err)
 		}
 	}
@@ -187,7 +187,7 @@ func TestZeroSwitchesNeitherLimitOff(t *testing.T) {
 // The pack's identity is pinned (Security Reviewer, note 4): a document for another pack, and a call that names no pack, are refused.
 func TestThePackIDIsPinned(t *testing.T) {
 	if _, err := trustlimits.Load(strings.NewReader(doc("7000", "2500")), "other"); err == nil {
-		t.Error("a document of pack fin was accepted for pack other")
+		t.Error("a document of pack samplepack was accepted for pack other")
 	}
 	if _, err := trustlimits.Load(strings.NewReader(doc("7000", "2500")), ""); err == nil {
 		t.Error("a call naming no pack was accepted")
@@ -196,12 +196,12 @@ func TestThePackIDIsPinned(t *testing.T) {
 
 // Provisional is data, not prose (Security Reviewer, note 3): the label the document carries is exposed, and a consumer or a report can say the values are SYNTHETIC.
 func TestTheLabelIsExposed(t *testing.T) {
-	l, err := trustlimits.Load(strings.NewReader(doc("7000", "2500")), "fin")
+	l, err := trustlimits.Load(strings.NewReader(doc("7000", "2500")), "samplepack")
 	if err != nil || l.Label() != "SYNTHETIC" {
 		t.Errorf("label %q, %v; want SYNTHETIC", l.Label(), err)
 	}
 	v := strings.Replace(doc("7000", "2500"), "SYNTHETIC", "VALIDATED", 1)
-	if l, err := trustlimits.Load(strings.NewReader(v), "fin"); err != nil || l.Label() != "VALIDATED" {
+	if l, err := trustlimits.Load(strings.NewReader(v), "samplepack"); err != nil || l.Label() != "VALIDATED" {
 		t.Errorf("label %q, %v; want VALIDATED", l.Label(), err)
 	}
 	var zero trustlimits.Limits
@@ -212,7 +212,7 @@ func TestTheLabelIsExposed(t *testing.T) {
 
 // Security Reviewer, note 6: the text of an error carries no part of the document (a decode cause quotes the bad value); the cause stays reachable with errors.Is and As.
 func TestTheErrorTextCarriesNoPartOfTheDocument(t *testing.T) {
-	_, err := trustlimits.Load(strings.NewReader(strings.Replace(doc("7000", "2500"), "SYNTHETIC", "QUOTEDVALUE", 1)), "fin")
+	_, err := trustlimits.Load(strings.NewReader(strings.Replace(doc("7000", "2500"), "SYNTHETIC", "QUOTEDVALUE", 1)), "samplepack")
 	if err == nil {
 		t.Fatal("a label that is not allowed was accepted")
 	}
@@ -255,7 +255,7 @@ func TestTheLoaderAgreesWithTheContractFixtures(t *testing.T) {
 
 // docWithCeiling is a document whose only variable member is the confirmation TTL ceiling.
 func docWithCeiling(v string) string {
-	return `{"schema_version":"3.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000,"confirmation_ttl_ceiling_ms":` + v + `}`
+	return `{"schema_version":"3.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000,"confirmation_ttl_ceiling_ms":` + v + `}`
 }
 
 // A561 (interim; PERD v1.23 section 67, the provisional defaults: "confirmation TTL 10 min", adopted by DEC-2026-10-17, OD-P-31): the confirmation TTL ceiling is a required member of
@@ -277,7 +277,7 @@ func TestTheShippedFileCarriesTheTenMinuteConfirmationCeiling(t *testing.T) {
 
 func TestTheCeilingComesFromTheDocumentAndMayOnlyTighten(t *testing.T) {
 	for _, c := range []int{1, 60000, 599999, 600000} {
-		l, err := trustlimits.Load(strings.NewReader(docWithCeiling(strconv.Itoa(c))), "fin")
+		l, err := trustlimits.Load(strings.NewReader(docWithCeiling(strconv.Itoa(c))), "samplepack")
 		got, gerr := l.ConfirmationTTLCeilingMS()
 		if err != nil || gerr != nil || got != c {
 			t.Errorf("%d: got %d, %v, %v", c, got, err, gerr)
@@ -287,7 +287,7 @@ func TestTheCeilingComesFromTheDocumentAndMayOnlyTighten(t *testing.T) {
 
 // No default, no clamp: a document without the ceiling, with 0 or less, above ten minutes, or not a whole number is refused.
 func TestAMissingOrIllegalConfirmationCeilingIsRefused(t *testing.T) {
-	mustRefuse(t, "no ceiling", `{"schema_version":"3.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
+	mustRefuse(t, "no ceiling", `{"schema_version":"3.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`)
 	for _, v := range []string{"0", "-1", "600001", "601000", "9223372036854775807", "600000.5", "6e5", `"600000"`, "true", "null", "[]", "{}"} {
 		mustRefuse(t, "ceiling "+v, docWithCeiling(v))
 	}
@@ -297,10 +297,10 @@ func TestAMissingOrIllegalConfirmationCeilingIsRefused(t *testing.T) {
 // A596 (interim; AGENT-15, INV-12-style fail closed): trust-limits is v2. A v1 document is refused by Load with no compatibility path, even one that happens to carry every
 // v2 member, and a v2 document without the ceiling is refused with nothing filled in. The refusal text never carries the document.
 func TestAV1DocumentIsRefusedWithNoCompatibilityPath(t *testing.T) {
-	v1WithCeiling := `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`
-	v1Plain := `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500}`
+	v1WithCeiling := `{"schema_version":"1.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`
+	v1Plain := `{"schema_version":"1.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500}`
 	for name, text := range map[string]string{"v1 with the ceiling": v1WithCeiling, "v1 as it was (no ceiling)": v1Plain} {
-		l, err := trustlimits.Load(strings.NewReader(text), "fin")
+		l, err := trustlimits.Load(strings.NewReader(text), "samplepack")
 		if err == nil {
 			t.Fatalf("%s: Load accepted a v1 document", name)
 		}
@@ -327,7 +327,7 @@ func clarificationGetters(l trustlimits.Limits) map[string]func() (int, error) {
 
 // docWithClarification is a document whose only variable members are the three clarification times; an empty value leaves the member out.
 func docWithClarification(options, dormancy, expiry string) string {
-	d := `{"schema_version":"3.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000`
+	d := `{"schema_version":"3.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000`
 	for _, m := range [][2]string{{"clarification_options_expiry_ms", options}, {"clarification_dormancy_ms", dormancy}, {"clarification_expiry_ms", expiry}} {
 		if m[1] != "" {
 			d += `,"` + m[0] + `":` + m[1]
@@ -358,7 +358,7 @@ func TestTheShippedFileCarriesTheThreeClarificationTimes(t *testing.T) {
 
 func TestTheClarificationTimesComeFromTheDocument(t *testing.T) {
 	for _, c := range [][3]int{{1, 1, 1}, {60000, 120000, 3600000}, {600000, 1800000, 259200000}, {900000, 3600000, 604800000}} {
-		l, err := trustlimits.Load(strings.NewReader(docWithClarification(strconv.Itoa(c[0]), strconv.Itoa(c[1]), strconv.Itoa(c[2]))), "fin")
+		l, err := trustlimits.Load(strings.NewReader(docWithClarification(strconv.Itoa(c[0]), strconv.Itoa(c[1]), strconv.Itoa(c[2]))), "samplepack")
 		if err != nil {
 			t.Fatalf("%v: %v", c, err)
 		}
@@ -391,10 +391,10 @@ func TestAMissingOrIllegalClarificationTimeIsRefused(t *testing.T) {
 
 // A596 and A803 (AGENT-15): a required member is a new major, so a trust-limits.v2 document is refused by Load with no compatibility path, even one that carries the three members.
 func TestAV2DocumentIsRefusedWithNoCompatibilityPath(t *testing.T) {
-	v2 := `{"schema_version":"2.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000}`
+	v2 := `{"schema_version":"2.0","pack_id":"samplepack","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000}`
 	v2With := strings.TrimSuffix(v2, "}") + `,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000}`
 	for name, text := range map[string]string{"v2 as it was (no clarification times)": v2, "v2 with the clarification times": v2With} {
-		l, err := trustlimits.Load(strings.NewReader(text), "fin")
+		l, err := trustlimits.Load(strings.NewReader(text), "samplepack")
 		if err == nil || l.Loaded() {
 			t.Fatalf("%s: Load accepted a v2 document", name)
 		}

@@ -89,7 +89,7 @@ func TestTheReadersReadTheEpochOfTheRow(t *testing.T) {
 	// The reader takes the epoch from the column, not from a constant: a row stored with epoch 5 and a subject (as 0037 allows) reads as it is. The administrator makes it in a
 	// database where the stored epoch is not 1; the immutability trigger is disabled for the test only.
 	if _, err := w.admin.Exec(ctx(t), `ALTER TABLE admitted_intent DISABLE TRIGGER admitted_intent_immutable;
-		UPDATE admitted_intent SET logical_resolution_epoch = 5, subject_ref = 'fin.transaction:TX0001'; ALTER TABLE admitted_intent ENABLE TRIGGER admitted_intent_immutable`); err != nil {
+		UPDATE admitted_intent SET logical_resolution_epoch = 5, subject_ref = 'sim.transaction:TX0001'; ALTER TABLE admitted_intent ENABLE TRIGGER admitted_intent_immutable`); err != nil {
 		t.Fatal(err)
 	}
 	got, err := w.reader("execution_rw", tenantA).Latest(ctx(t), corr1)
@@ -129,7 +129,7 @@ func TestSaveRefusesAnEpochThatIsNotAPositiveIntegerAndAppendsNothing(t *testing
 	s := w.store(tenantA)
 	for _, bad := range []int{-1, -7, math.MaxInt32 + 1} {
 		a := admitted(tenantA, "int_01J9X3", 1, corr1)
-		a.SubjectRef = "fin.transaction:TX0001"
+		a.SubjectRef = "sim.transaction:TX0001"
 		a.LogicalResolutionEpoch = bad
 		if _, err := s.Save(ctx(t), actor, a); err == nil || !strings.Contains(err.Error(), "epoch") {
 			t.Errorf("Save of epoch %d: %v; want a refusal that names the epoch", bad, err)
@@ -169,7 +169,7 @@ func TestTheDatabaseRefusesAnEpochThatIsNotPositiveOrThatHasNoSubject(t *testing
 			VALUES ($1, $2, $3, NULL, $4, $5, $6, $7::jsonb, $8, $9)`, x.TenantID, x.IntentID, x.Version, x.IntentNode, x.IntentHash, x.CorrelationID, string(x.JSON), epoch, subject)
 		return err
 	}
-	for name, c := range map[string]struct{ epoch, subject any }{"zero": {0, "fin.transaction:TX0001"}, "negative": {-1, "fin.transaction:TX0001"}, "NULL": {nil, "fin.transaction:TX0001"},
+	for name, c := range map[string]struct{ epoch, subject any }{"zero": {0, "sim.transaction:TX0001"}, "negative": {-1, "sim.transaction:TX0001"}, "NULL": {nil, "sim.transaction:TX0001"},
 		"two with no subject": {2, nil}, "an empty subject": {1, ""}, "a subject off its shape": {1, "txn synth"}} {
 		if err := insert("int_bad", c.epoch, c.subject); err == nil {
 			t.Errorf("the table stored %s", name)
@@ -181,7 +181,7 @@ func TestTheDatabaseRefusesAnEpochThatIsNotPositiveOrThatHasNoSubject(t *testing
 	if err := insert("int_ok1", 1, nil); err != nil {
 		t.Fatalf("control: epoch 1 with no subject must be stored: %v", err)
 	}
-	if err := insert("int_ok2", 2, "fin.transaction:TX0001"); err != nil {
+	if err := insert("int_ok2", 2, "sim.transaction:TX0001"); err != nil {
 		t.Fatalf("control: epoch 2 with a subject must be stored: %v", err)
 	}
 	// A writer that does not name the columns (the raw inserts of other tests) gets the defaults: epoch 1 and no subject.
@@ -275,7 +275,7 @@ func migrationsWithout(t *testing.T, numbers ...string) fs.FS {
 // The immutability trigger never sees it: adding a column with a default is not an UPDATE.
 func TestAnUpgradeGivesTheRowsAlreadyThereEpochOne(t *testing.T) {
 	admin, _ := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx(t), admin, migrationsWithout(t, "0033", "0037", "0048")); err != nil {
+	if _, err := db.Migrate(ctx(t), admin, migrationsWithout(t, "0033", "0037", "0048", "0070")); err != nil {
 		t.Fatalf("migrate before 0033: %v", err)
 	}
 	if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, tenantA); err != nil {

@@ -234,6 +234,35 @@ class InitTrustDsn(unittest.TestCase):
         self.assertNotEqual(run(self.src, self.out, **env).returncode, 0)
         self.assertEqual(list(self.pub_out.iterdir()), [])
 
+    EXPLAINER_PASSWORD = "synthetic-explainer-login-secret"  # SYNTHETIC
+
+    def explainer_env(self) -> dict[str, str]:
+        emitters = Path(self.tmp.name) / "expl_emitters"
+        emitters.mkdir(exist_ok=True)
+        for t in ("ten_aa", "ten_bb"):
+            (emitters / f"{t}__core-explainer").write_text(self.EXPLAINER_PASSWORD + "\n", encoding="utf-8")
+        out = Path(self.tmp.name) / "expl"
+        out.mkdir(exist_ok=True)
+        self.expl_out = out
+        return {"TRUST_DSN_EMITTERS": str(emitters), "TRUST_DSN_JOBS": f"explainer:{out}"}
+
+    # A787 (after EL's migration 0046): the explainer's emitter login, from its own per-login secret, one file per tenant.
+    def test_the_explainer_group_writes_the_core_explainer_emitter_login(self) -> None:
+        env = self.explainer_env()
+        r = run(self.src, self.out, **env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for t in ("ten_aa", "ten_bb"):
+            f = self.expl_out / t
+            self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o400)
+            self.assertEqual(f.read_text(encoding="utf-8").strip(), f"postgres://record_emitter__{t}__core-explainer:{self.EXPLAINER_PASSWORD}@postgres:5432/noema")
+        self.assertNotIn(self.EXPLAINER_PASSWORD, r.stdout + r.stderr)
+
+    def test_a_missing_explainer_secret_stops_the_step_and_leaves_no_file(self) -> None:
+        env = self.explainer_env()
+        (Path(env["TRUST_DSN_EMITTERS"]) / "ten_bb__core-explainer").unlink()
+        self.assertNotEqual(run(self.src, self.out, **env).returncode, 0)
+        self.assertEqual(list(self.expl_out.iterdir()), [])
+
     def test_a_bad_job_is_refused_before_anything_is_written(self) -> None:
         env = self.jobs_env()
         good = env["TRUST_DSN_JOBS"]

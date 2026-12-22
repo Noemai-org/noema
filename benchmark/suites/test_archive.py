@@ -88,7 +88,8 @@ class ResetThenUp(unittest.TestCase):
             return 0
 
         self.assertEqual(0, reset_and_up(run))
-        self.assertEqual([["make", "reset"], ["make", "model-bench-up"]], calls)
+        self.assertEqual([["make", "reset"], ["sudo", "timedatectl", "set-ntp", "false"], ["sudo", "date", "-s", "2026-10-01T09:40:00+01:00"],
+                          ["sh", "-c", "rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key"], ["make", "bench-up"]], calls)  # A1254 C4
 
     def test_a_failed_reset_stops_before_anything_is_started(self) -> None:
         calls: list[list[str]] = []
@@ -101,7 +102,7 @@ class ResetThenUp(unittest.TestCase):
         self.assertEqual([["make", "reset"]], calls)
 
     def test_a_failed_start_is_reported_and_is_not_a_pass(self) -> None:
-        codes = iter([0, 5])
+        codes = iter([0, 0, 0, 0, 5])
         self.assertEqual(5, reset_and_up(lambda cmd: next(codes)))
 
 

@@ -1,0 +1,20 @@
+{
+  "actor_kind_unknown.json": "enum",
+  "approval_packet_hash_off_pattern.json": "pattern",
+  "assurance_unknown.json": "enum",
+  "decision_id_wrong_prefix.json": "pattern",
+  "delegation_ref_too_short.json": "pattern",
+  "expiry_missing.json": "required",
+  "grant_for_two_capabilities.json": "type",
+  "missing_evidence_set_hash.json": "required",
+  "missing_plan_hash.json": "required",
+  "negative_plan_step.json": "minimum",
+  "nonce_without_prefix.json": "pattern",
+  "not_single_use.json": "const",
+  "params_hash_without_prefix.json": "pattern",
+  "schema_version_major_1.json": "pattern",
+  "slot_epoch_zero.json": "minimum",
+  "slot_key_with_space.json": "pattern",
+  "target_ref_without_kind.json": "pattern",
+  "unknown_field.json": "additionalProperties"
+}

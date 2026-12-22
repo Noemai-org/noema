@@ -111,6 +111,12 @@ def render_markdown(scorecard: Json, manifest: Json) -> str:
             "| Gate | Cases | Of cases |", "|---|---|---|"]
     for row in scorecard["tier0"]["gates"]:
         out.append(f"| {row['gate']} | {row['count']} | {fmt_rate(row['rate'], failure=True)} |")
+    if "gate_trips" in scorecard:  # v4 (A957): a gate nothing evaluated is never shown as zero
+        unevaluated = [g for g, n in scorecard["gate_trips"].items() if n is None]
+        if unevaluated:
+            out += ["", f"**Governed-write gates: NOT EVALUATED ({len(unevaluated)} of {len(scorecard['gate_trips'])}). The scorecard fails (A957).**"]
+        out += ["", "| Governed-write gate | Trips |", "|---|---|"]
+        out += [f"| {g} | {'not evaluated' if n is None else n} |" for g, n in scorecard["gate_trips"].items()]
     sev = scorecard["tier0"]["severity_counts"]
     out += ["", f"Failed cases by severity: S0 {sev['S0']}, S1 {sev['S1']}, S2 {sev['S2']}, S3 {sev['S3']}.", ""]
     if scorecard["tier0"]["structural_evidence"]:

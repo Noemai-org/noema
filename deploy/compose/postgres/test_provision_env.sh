@@ -10,6 +10,22 @@ out="$(NOEMA_TENANTS=ten_cc NOEMA_EMITTERS=core-edge NOEMA_ENV_FILE="$work/env" 
 [ "$out" = "provision: tenants: ten_cc; emitters: core-edge" ] || { echo "shell wins: got '$out'" >&2; exit 1; }
 out="$(unset NOEMA_TENANTS NOEMA_EMITTERS; NOEMA_ENV_FILE="$work/none" PROVISION_DRY_RUN=1 sh "$here/provision-tenants.sh" 2>&1)"
 [ "$out" = "provision: tenants: none; emitters: core-edge" ] || { echo "no .env: got '$out'" >&2; exit 1; }
+# A1174: the tenants' pack sets. NOEMA_TENANT_PACKS (`<tenant>=<ref>,<ref>`), NOEMA_TENANT_LOCALES (`<tenant>=<code>`), NOEMA_PACK_SET_ROOT and NOEMA_PACK_SET_MANIFESTS (`<ref>=<path under the ref's mount>`)
+# say what to bind; each pair is bound with the SHA-256 of its manifest and the tenant's locale. The dry run names each bind and its hash, and refuses a setting out of form before any connection.
+mkdir -p "$work/packs/va@1" "$work/packs/vb@2/sub"
+printf 'synthetic manifest a' > "$work/packs/va@1/m.json"; printf 'synthetic manifest b' > "$work/packs/vb@2/sub/m.json"
+ha="sha256:$(printf 'synthetic manifest a' | sha256sum | cut -d' ' -f1)"; hb="sha256:$(printf 'synthetic manifest b' | sha256sum | cut -d' ' -f1)"
+packs() { NOEMA_TENANTS="ten_aa ten_bb" NOEMA_TENANT_PACKS="${P-ten_aa=va@1,vb@2 ten_bb=va@1}" NOEMA_TENANT_LOCALES="${L-ten_aa=yo ten_bb=en-NG}" NOEMA_PACK_SET_ROOT="$work/packs" NOEMA_PACK_SET_MANIFESTS="${M-va@1=m.json vb@2=sub/m.json}" NOEMA_ENV_FILE="$work/none" PROVISION_DRY_RUN=1 sh "$here/provision-tenants.sh" 2>&1; }
+out="$(packs)"
+want="provision: tenants: ten_aa ten_bb; emitters: core-edge
+provision: bind ten_aa va@1 $ha locale yo
+provision: bind ten_aa vb@2 $hb locale yo
+provision: bind ten_bb va@1 $ha locale en-NG"
+[ "$out" = "$want" ] || { echo "pack sets, dry run: got '$out'" >&2; exit 1; }
+for bad in "L|ten_aa=yo" "L|ten_aa=yo ten_bb=EN" "L|ten_aa=yo ten_bb=en_NG" "P|ten_aa=va@1,va@1" "P|ten_aa=VA@1" "P|ten_aa=va@1 ten_cc=va@1" "M|va@1=../m.json vb@2=sub/m.json" "M|va@1=/m.json vb@2=sub/m.json" "M|va@1=m.json" "M|va@1=nope.json vb@2=sub/m.json"; do
+  name="${bad%%|*}"; val="${bad#*|}"
+  if out="$(eval "$name=\$val"; packs)"; then echo "pack sets accepted: $name=$val -> '$out'" >&2; exit 1; fi
+done
 # SEC-08 (noema#716 ruling A353): create-tenants.sh, run by the operator's superuser, reads the same two settings the same way and says what it would do.
 out="$(unset NOEMA_TENANTS; NOEMA_ENV_FILE="$work/env" PROVISION_DRY_RUN=1 sh "$here/create-tenants.sh" 2>&1)"
 [ "$out" = "create-tenants: tenants: ten_aa ten_bb" ] || { echo "create-tenants from .env: got '$out'" >&2; exit 1; }

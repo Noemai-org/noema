@@ -118,22 +118,22 @@ func TestAReadThatRecoversWithinTheBudgetIsUsed(t *testing.T) {
 
 // INV-19, REQ-VER-001: what is not a complete, consistent, verified read is UNKNOWN, never a negative and never a success.
 func TestEvidenceThatCannotBeTrustedIsUnknown(t *testing.T) {
-	other := func(f func(*verifier.Case)) verifier.Case { c := theCase(); f(&c); return c }
+	other := func(f func(*verifier.TargetRecord)) verifier.TargetRecord { c := theCase(); f(&c); return c }
 	cases := map[string]struct {
 		key, tx []step
 		reason  verifier.Reason
 	}{
-		"an incomplete page with no cursor":           {key: []step{{page: verifier.CasePage{Complete: false}}}, tx: []step{complete(theCase())}, reason: verifier.ReasonIncompleteRead},
-		"a page that never completes":                 {key: []step{{page: verifier.CasePage{Complete: false, NextCursor: "c"}}}, tx: []step{complete(theCase())}, reason: verifier.ReasonIncompleteRead},
+		"an incomplete page with no cursor":           {key: []step{{page: verifier.TargetPage{Complete: false}}}, tx: []step{complete(theCase())}, reason: verifier.ReasonIncompleteRead},
+		"a page that never completes":                 {key: []step{{page: verifier.TargetPage{Complete: false, NextCursor: "c"}}}, tx: []step{complete(theCase())}, reason: verifier.ReasonIncompleteRead},
 		"a malformed answer":                          {key: []step{{err: &verifier.ReadError{Kind: verifier.ReadMalformed}}}, tx: []step{complete(theCase())}, reason: verifier.ReasonMalformedRead},
 		"a refused read":                              {key: []step{{err: &verifier.ReadError{Kind: verifier.ReadRefused}}}, tx: []step{complete(theCase())}, reason: verifier.ReasonReadRefused},
-		"two cases for one key":                       {key: []step{complete(theCase(), other(func(c *verifier.Case) { c.CaseID = "case_2" }))}, tx: []step{complete(theCase())}, reason: verifier.ReasonInconsistent},
-		"a case of another tenant":                    {key: []step{complete(other(func(c *verifier.Case) { c.TenantID = "ten_bb" }))}, tx: []step{complete(theCase())}, reason: verifier.ReasonInconsistent},
-		"a case under another key":                    {key: []step{complete(other(func(c *verifier.Case) { c.IdempotencyKey = "idk_v1_other" }))}, tx: []step{complete(theCase())}, reason: verifier.ReasonInconsistent},
-		"a case of another transaction":               {key: []step{complete(other(func(c *verifier.Case) { c.TransactionRef = "TX9" }))}, tx: []step{complete(theCase())}, reason: verifier.ReasonInconsistent},
-		"a status the pack does not know":             {key: []step{complete(other(func(c *verifier.Case) { c.Status = "REOPENED" }))}, tx: []step{complete(other(func(c *verifier.Case) { c.Status = "REOPENED" }))}, reason: verifier.ReasonInconsistent},
+		"two cases for one key":                       {key: []step{complete(theCase(), other(func(c *verifier.TargetRecord) { c.ID = "case_2" }))}, tx: []step{complete(theCase())}, reason: verifier.ReasonInconsistent},
+		"a case of another tenant":                    {key: []step{complete(other(func(c *verifier.TargetRecord) { c.TenantID = "ten_bb" }))}, tx: []step{complete(theCase())}, reason: verifier.ReasonInconsistent},
+		"a case under another key":                    {key: []step{complete(other(func(c *verifier.TargetRecord) { c.IdempotencyKey = "idk_v1_other" }))}, tx: []step{complete(theCase())}, reason: verifier.ReasonInconsistent},
+		"a case of another transaction":               {key: []step{complete(other(func(c *verifier.TargetRecord) { c.SubjectRef = "TX9" }))}, tx: []step{complete(theCase())}, reason: verifier.ReasonInconsistent},
+		"a status the pack does not know":             {key: []step{complete(other(func(c *verifier.TargetRecord) { c.Status = "REOPENED" }))}, tx: []step{complete(other(func(c *verifier.TargetRecord) { c.Status = "REOPENED" }))}, reason: verifier.ReasonInconsistent},
 		"the key's case missing from the transaction": {key: []step{complete(theCase())}, tx: []step{complete()}, reason: verifier.ReasonInconsistent},
-		"no case for the key, yet one for the intent": {key: []step{complete()}, tx: []step{complete(other(func(c *verifier.Case) { c.IdempotencyKey = "idk_v1_other" }))}, reason: verifier.ReasonInconsistent},
+		"no case for the key, yet one for the intent": {key: []step{complete()}, tx: []step{complete(other(func(c *verifier.TargetRecord) { c.IdempotencyKey = "idk_v1_other" }))}, reason: verifier.ReasonInconsistent},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -155,7 +155,7 @@ func TestTheTransactionReadIsScopedToTheGrantsPrincipal(t *testing.T) {
 	w := newWorld(t)
 	w.decided(t)
 	q, ok := w.read.transactionQuery()
-	if !ok || q.PrincipalID != princ || q.TransactionRef != subject || q.IdempotencyKey != "" || q.TenantID != tenant {
+	if !ok || q.PrincipalID != princ || q.SubjectRef != subject || q.IdempotencyKey != "" || q.TenantID != tenant {
 		t.Fatalf("transaction query = %+v", q)
 	}
 	w = newWorld(t, func(w *world) { w.store.receipt.PrincipalID = "" })
@@ -175,7 +175,7 @@ func TestAMalformedOrRefusedReadIsNotRetried(t *testing.T) {
 }
 
 func TestPagesAreFollowedUpToTheBudget(t *testing.T) {
-	two := []step{{page: verifier.CasePage{Complete: false, NextCursor: "p2"}}, complete(theCase())}
+	two := []step{{page: verifier.TargetPage{Complete: false, NextCursor: "p2"}}, complete(theCase())}
 	w := newWorld(t, func(w *world) { w.read.byTx = two })
 	res, _ := w.decided(t)
 	want(t, res, verifier.Achieved, verifier.ReasonPredicateTrue)
@@ -187,7 +187,7 @@ func TestPagesAreFollowedUpToTheBudget(t *testing.T) {
 // The predicate is evaluated over the transaction's cases: a duplicate, a closed case and a missing binding are never ACHIEVED.
 func TestThePredicateDecidesWhenTheKeyIsPresent(t *testing.T) {
 	dup := theCase()
-	dup.CaseID, dup.IdempotencyKey = "case_2", "idk_v1_other"
+	dup.ID, dup.IdempotencyKey = "case_2", "idk_v1_other"
 	closed := theCase()
 	closed.Status = "CLOSED"
 	t.Run("two cases for the subject and intent", func(t *testing.T) {
@@ -209,7 +209,7 @@ func TestThePredicateDecidesWhenTheKeyIsPresent(t *testing.T) {
 		ours := theCase()
 		ours.Status, ours.CreatedByIntent = "CLOSED", "int_other"
 		other := theCase()
-		other.CaseID, other.IdempotencyKey = "case_2", "idk_v1_other"
+		other.ID, other.IdempotencyKey = "case_2", "idk_v1_other"
 		w := newWorld(t, func(w *world) { w.read.byKey, w.read.byTx = []step{complete(ours)}, []step{complete(ours, other)} })
 		res, _ := w.decided(t)
 		if res.Verdict == verifier.Achieved {
@@ -239,7 +239,7 @@ func TestThePredicateDecidesWhenTheKeyIsPresent(t *testing.T) {
 	})
 	t.Run("a second case under the same key in the transaction read", func(t *testing.T) {
 		second := theCase()
-		second.CaseID = "case_2"
+		second.ID = "case_2"
 		w := newWorld(t, func(w *world) {
 			w.read.byKey, w.read.byTx = []step{complete(theCase())}, []step{complete(theCase(), second)}
 		})
@@ -363,7 +363,7 @@ func TestNewRefusesAMissingPort(t *testing.T) {
 	_ = w
 	for name, cut := range map[string]func(*verifier.Config){
 		"clock": func(c *verifier.Config) { c.Clock = nil }, "waiter": func(c *verifier.Config) { c.Waiter = nil }, "ids": func(c *verifier.Config) { c.IDs = nil },
-		"cases": func(c *verifier.Config) { c.Cases = nil }, "store": func(c *verifier.Config) { c.Store = nil }, "signer": func(c *verifier.Config) { c.Signer = nil },
+		"targets": func(c *verifier.Config) { c.Targets = nil }, "store": func(c *verifier.Config) { c.Store = nil }, "signer": func(c *verifier.Config) { c.Signer = nil },
 		"authenticity": func(c *verifier.Config) { c.Authenticity = nil }, "budget pages": func(c *verifier.Config) { c.Budget.MaxPages = 0 },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -378,5 +378,24 @@ func TestTheContextNeedsADeadline(t *testing.T) {
 	w := newWorld(t)
 	if _, err := w.v.Verify(t.Context(), w.req); err == nil || w.read.reads() != 0 {
 		t.Fatalf("a context without a deadline was accepted: %v", err)
+	}
+}
+
+// GW1 (A1326 gap 8; REQ-VER-001, INV-12): both reads carry the principal and the subject of the receipt, so a reader whose target answers by key for one subject can ask it; the by-key read
+// still has no principal or subject filter of its own.
+func TestBothReadsCarryThePrincipalAndTheSubjectOfTheReceipt(t *testing.T) {
+	w := newWorld(t)
+	w.decided(t)
+	seen := w.read.queriesSeen()
+	if len(seen) < 2 {
+		t.Fatalf("queries = %+v", seen)
+	}
+	for _, q := range seen {
+		if q.Of.PrincipalID != princ || q.Of.SubjectRef != subject {
+			t.Errorf("a read does not say whose verification it serves: %+v", q)
+		}
+		if q.IdempotencyKey != "" && (q.PrincipalID != "" || q.SubjectRef != "") {
+			t.Errorf("the by-key read must not carry a subject filter: %+v", q)
+		}
 	}
 }

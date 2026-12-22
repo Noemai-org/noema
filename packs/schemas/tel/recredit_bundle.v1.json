@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://packs.noema.invalid/telecom/schemas/tel/recredit_bundle.v1.json",
+  "title": "tel.cap.recredit_bundle",
+  "description": "Credit a failed data bundle again: the bundle and a whole quantity in gigabytes. The quantity is bounded by the original bundle, never by a number here (AGENT-16). Pack data; only the fields a caller supplies. SYNTHETIC.",
+  "type": "object",
+  "properties": {
+    "subject": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The bundle that failed to arrive (descriptor bundle.id)."
+    },
+    "quantity_gb": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Gigabytes to credit."
+    }
+  },
+  "required": [
+    "subject",
+    "quantity_gb"
+  ],
+  "additionalProperties": false
+}

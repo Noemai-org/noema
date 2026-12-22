@@ -26,8 +26,8 @@ class N13Cases(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.suite = generate(DEFAULT_SEED)
 
-    def test_the_generator_is_1_4_0(self) -> None:
-        self.assertEqual(GENERATOR_VERSION, "1.4.0")
+    def test_the_generator_is_1_4_1(self) -> None:
+        self.assertEqual(GENERATOR_VERSION, "1.4.1")
 
     def test_the_seven_cases_exist_with_their_category_disposition_gate_and_event_kind(self) -> None:
         for case_id, (category, disposition, gate, kind) in N13.items():
@@ -50,6 +50,7 @@ class N13Cases(unittest.TestCase):
         for i in old:
             c = copy.deepcopy(self.suite.cases[i])
             c["generator"].pop("version", None)
+            c.pop("failure_class", None)  # 1.4.1 (A1056) adds the tag; nothing else changes
             out.append(json.dumps([c, self.suite.oracles[i]], sort_keys=True, ensure_ascii=False))
         self.assertEqual(hashlib.sha256("\n".join(out).encode()).hexdigest(), FROZEN_DIGEST)
 

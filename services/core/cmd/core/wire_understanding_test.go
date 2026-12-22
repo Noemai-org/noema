@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -42,18 +43,33 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
-const undManifestRel = "fintech/manifest.v1.json"
+const undManifestRel = "fintech/manifest.v3.json"
 
-var undPackFiles = []string{"fintech_v1.json", undManifestRel, "fintech/evidence_mapping/mapping.v1.json", "fintech/recon_rules/rules.v1.json",
-	"fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json",
-	"fintech/limits/anchor_limits.json", "fintech/limits/execution_limits.json", "fintech/limits/masking_limits.json", "fintech/limits/session_limits.json", "fintech/limits/trust_limits.json",
-	"fintech/context/injection_patterns.v1.json", "fintech/routing/priority_routing.v1.json", "fintech/lexicons/recipient_matcher.json"} // A510: the three action graphs, (A544, A843) the five limits files and (A645) the injection patterns are pinned by the manifest too; PCK-09 (A644): so is the priority routing member
+// undPackFiles is the real pack's manifest and every file it lists (A510, A544, A645, A843, A644, A1151: the graphs, the limits, the injection patterns, the routing, the matcher and any
+// explanation vocabulary are pinned too). The list is read from the committed manifest, so a member the pack adds is copied without this test changing.
+func undPackFiles(t *testing.T) []string {
+	t.Helper()
+	man := readJSON(t, filepath.Join("..", "..", "..", "..", "packs", filepath.FromSlash(undManifestRel)))
+	files, ok := man["files"].([]any)
+	if !ok || len(files) == 0 {
+		t.Fatal("the committed manifest lists no files")
+	}
+	out := []string{undManifestRel}
+	for _, f := range files {
+		path, ok := f.(map[string]any)["path"].(string)
+		if !ok || path == "" {
+			t.Fatal("a manifest entry has no path")
+		}
+		out = append(out, path)
+	}
+	return out
+}
 
 // copyPack copies the real pack and its manifest into a fresh directory, so that a test can break one file of it.
 func copyPack(t *testing.T) string {
 	t.Helper()
 	dst := t.TempDir()
-	for _, rel := range undPackFiles {
+	for _, rel := range undPackFiles(t) {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)
@@ -441,13 +457,28 @@ func TestAPackFileChangedAfterTheManifestStopsStartup(t *testing.T) {
 	}
 }
 
+// nextVersionOf is the manifest's own id with its version raised by one (`name@N` becomes `name@N+1`), so the "other" id can never be the id the manifest holds now.
+func nextVersionOf(t *testing.T, id any) string {
+	t.Helper()
+	s, ok := id.(string)
+	at := strings.LastIndex(s, "@")
+	if !ok || at < 0 {
+		t.Fatalf("the manifest's id %v has no @version", id)
+	}
+	n, err := strconv.Atoi(s[at+1:])
+	if err != nil {
+		t.Fatalf("the manifest's id %q has no numeric version: %v", s, err)
+	}
+	return s[:at+1] + strconv.Itoa(n+1)
+}
+
 // A333 acceptance: an id other than the manifest's is refused. The manifest is edited to expect another id, with every digest still right.
 func TestAnIdOtherThanTheManifestsIsRefusedAtStartup(t *testing.T) {
 	m := newModelStub(t)
 	rec := undFakeRecorder(t, "ten_aa")
 	for name, edit := range map[string]func(exp map[string]any){
-		"the mapping":  func(exp map[string]any) { exp["evidence_mapping_id"] = "fin.map.v1@4" },
-		"the rule set": func(exp map[string]any) { exp["recon_rule_set_id"] = "fin.recon.rules@3" },
+		"the mapping":  func(exp map[string]any) { exp["evidence_mapping_id"] = nextVersionOf(t, exp["evidence_mapping_id"]) },
+		"the rule set": func(exp map[string]any) { exp["recon_rule_set_id"] = nextVersionOf(t, exp["recon_rule_set_id"]) },
 	} {
 		dir := copyPack(t)
 		man := readJSON(t, filepath.Join(dir, undManifestRel))
@@ -481,7 +512,7 @@ func TestAPackThatIsNotWhatTheManifestPinsStopsStartup(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v1.json"))
 			must(t, os.WriteFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v2.json"), b, 0o644))
 		}, packload.ErrUnlisted},
-		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v1.json" }, packload.ErrPath},
+		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v3.json" }, packload.ErrPath},
 		"no manifest":                  {func(dir string, _ envMap) { must(t, os.Remove(filepath.Join(dir, undManifestRel))) }, packload.ErrManifest},
 		"no directory":                 {func(dir string, e envMap) { e[EnvPackDir] = filepath.Join(dir, "absent") }, packload.ErrConfig},
 	}
@@ -600,7 +631,7 @@ func newUndWorld(t *testing.T, more envMap) *undWorld {
 		t.Fatal(err)
 	}
 	probe := &undProbe{port: parts.Interpreter}
-	route := edge.Route{Pattern: "GET /v1/investigations/probe", Roles: []session.Role{session.RoleCustomer, session.RoleOps}, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	route := edge.Route{Pattern: "GET /v1/investigations/probe", Roles: []session.Role{session.RoleEndUser, session.RoleOps}, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		p, _ := session.FromContext(r.Context())
 		s := orchestrator.Session{TenantID: p.Tenant, PrincipalID: p.ID, Role: string(p.Role), AuthnRef: p.AuthnRef, PrincipalType: p.PrincipalType, AssertedBy: p.AssertedBy} // a route that fills every member from the verified session (A514)
 		if probe.mutate != nil {
@@ -659,7 +690,7 @@ func authnRefOf(kid, sub string, iat int64) string {
 func TestATurnIsCompiledAdmittedAndSavedAsTheSessionsTenant(t *testing.T) {
 	u := newUndWorld(t, nil)
 	for _, tenant := range []string{"ten_aa", "ten_bb"} {
-		if code := u.as(t, session.RoleCustomer, tenant, "usr_88213"); code != http.StatusNoContent || u.probe.err != nil {
+		if code := u.as(t, session.RoleEndUser, tenant, "usr_88213"); code != http.StatusNoContent || u.probe.err != nil {
 			t.Fatalf("%s: %d, %v", tenant, code, u.probe.err)
 		}
 		if u.probe.in.Kind != orchestrator.Admitted || !regexp.MustCompile(`^int_[0-9A-Za-z]+@1$`).MatchString(u.probe.in.IntentRef) {
@@ -694,7 +725,7 @@ func TestAProposalTheGateRefusesIsRecordedAndNotSaved(t *testing.T) {
 	u.model.respond = func(ci map[string]any, n int) (int, []byte) {
 		return http.StatusOK, compiled(ci, intentFor(ci, n, func(m map[string]any) { m["intent_node"] = "fin.not.in.the.pack" }))
 	}
-	if code := u.as(t, session.RoleCustomer, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.GateFailed {
+	if code := u.as(t, session.RoleEndUser, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.GateFailed {
 		t.Fatalf("%d, %+v, %v; want a gate failure and no error", code, u.probe.in, u.probe.err)
 	}
 	if got := u.events(t, "ten_aa", "INTENT_REJECTED_AT_GATE"); got != 1 {
@@ -711,7 +742,7 @@ func TestAProposalThatNamesAnotherPrincipalIsSavedAsTheSessions(t *testing.T) {
 	u.model.respond = func(ci map[string]any, n int) (int, []byte) {
 		return http.StatusOK, compiled(ci, intentFor(ci, n, func(m map[string]any) { m["principal"].(map[string]any)["principal_id"] = "usr_other" }))
 	}
-	if code := u.as(t, session.RoleCustomer, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.Admitted {
+	if code := u.as(t, session.RoleEndUser, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.Admitted {
 		t.Fatalf("%d, %+v, %v", code, u.probe.in, u.probe.err)
 	}
 	if got := u.events(t, "ten_aa", "SECURITY_EVENT"); got != 1 {
@@ -744,7 +775,7 @@ func TestWithoutAWholeSessionNothingIsCompiled(t *testing.T) {
 		"no principal type":   func(s orchestrator.Session) orchestrator.Session { s.PrincipalType = ""; return s },
 	} {
 		u.probe.mutate = mutate
-		u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+		u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 		if !errors.Is(u.probe.err, ErrSessionUnavailable) {
 			t.Errorf("%s: got %v; want ErrSessionUnavailable", name, u.probe.err)
 		} else if msg := u.probe.err.Error(); strings.Contains(msg, "ten_") || strings.Contains(msg, "usr_") {
@@ -763,7 +794,7 @@ func TestWithoutAWholeSessionNothingIsCompiled(t *testing.T) {
 // error (A347).
 func TestAnUnknownTenantIsRefusedWithNoFallback(t *testing.T) {
 	u := newUndWorld(t, nil) // the verified tenants include ten_cc; the orchestrator's directory has ten_aa and ten_bb only
-	if code := u.as(t, session.RoleCustomer, "ten_cc", "usr_88213"); code != http.StatusNoContent {
+	if code := u.as(t, session.RoleEndUser, "ten_cc", "usr_88213"); code != http.StatusNoContent {
 		t.Fatalf("status %d", code)
 	}
 	if !errors.Is(u.probe.err, ErrNoInterpreterForTenant) || strings.Contains(u.probe.err.Error(), "ten_cc") {
@@ -782,7 +813,7 @@ func TestAnUnknownTenantIsRefusedWithNoFallback(t *testing.T) {
 func TestAModelServiceThatNeverAnswersIsAbandonedAtTheCompileBound(t *testing.T) {
 	u := newUndWorld(t, envMap{EnvCompileTimeoutMS: "150", EnvStoreTimeoutMS: "30000"})
 	u.model.hold = true
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u.probe.err)
@@ -813,7 +844,7 @@ func TestASaveThatCannotProceedGivesUpAtTheStoreBound(t *testing.T) {
 	must(t, err)
 	_, err = lock.Exec(deadline(t), `LOCK TABLE admitted_intent IN ACCESS EXCLUSIVE MODE`)
 	must(t, err)
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	must(t, lock.Rollback(deadline(t)))
 	if !errors.Is(u.probe.err, interpreter.ErrSave) {
 		t.Fatalf("got %v; want ErrSave", u.probe.err)
@@ -830,7 +861,7 @@ func TestASaveThatCannotProceedGivesUpAtTheStoreBound(t *testing.T) {
 func TestAModelServiceErrorIsACompileFailureAndNothingIsSaved(t *testing.T) {
 	u := newUndWorld(t, nil)
 	u.model.respond = func(map[string]any, int) (int, []byte) { return http.StatusInternalServerError, []byte(`{}`) }
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u.probe.err)
@@ -844,7 +875,7 @@ func TestAModelServiceErrorIsACompileFailureAndNothingIsSaved(t *testing.T) {
 func TestAModelServiceFromAnotherCAIsNeverCalled(t *testing.T) {
 	other := newModelStub(t) // its own CA: the core's CA file (the world's own stub's) does not sign it
 	u2 := newUndWorld(t, envMap{EnvModelURL: other.srv.URL})
-	u2.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u2.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u2.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u2.probe.err)
@@ -960,7 +991,7 @@ func TestARefusalThatCannotBeRecordedGivesUpAtTheStoreBound(t *testing.T) {
 	must(t, err)
 	_, err = lock.Exec(deadline(t), `LOCK TABLE record_event IN ACCESS EXCLUSIVE MODE`)
 	must(t, err)
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	must(t, lock.Rollback(deadline(t)))
 	if !errors.Is(u.probe.err, interpreter.ErrRecord) {
 		t.Fatalf("got %v; want ErrRecord", u.probe.err)

@@ -1,0 +1,7 @@
+{
+  "grant_id": "grt_synth0001",
+  "reason": "REJECTED_STALE_VERSION",
+  "from_status": "SPENT",
+  "to_status": "VOID",
+  "receipt_id": "rcp_synth0001"
+}

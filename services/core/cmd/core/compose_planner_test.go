@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -355,9 +356,20 @@ func cplEscalationPlan(t testing.TB, p *trustpack.Pack) (node string, np trustpa
 	if err != nil || len(plans) == 0 {
 		t.Fatalf("the real pack gives no node plan: %v", err)
 	}
-	for id, v := range plans {
-		return id, v
+	// The node of the graph whose first step maps a slot to a code (the escalation graph); the governed-write graphs of GW1 take their params from a slot and a fact, and are not this test's subject.
+	ids := make([]string, 0, len(plans))
+	for id := range plans {
+		ids = append(ids, id)
 	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		for _, q := range plans[id].Steps[0].Params {
+			if q.HasMap {
+				return id, plans[id]
+			}
+		}
+	}
+	t.Fatal("no node of the real pack plans a step that maps a slot to a code")
 	return "", trustpack.NodePlan{}
 }
 
@@ -437,11 +449,20 @@ func TestThePlannerPlansThePacksGraphFromTheStoredIntent(t *testing.T) {
 		t.Fatalf("buildPlanner = %v, %v, %v", pl, missing, err)
 	}
 	plan, err := pl.Plan(t.Context(), intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true,
-		Capabilities: []string{first.CapabilityID}})
+		Capabilities: []string{first.CapabilityID}, Facts: map[string]string{intake.IntentIDFact: cplIntent, intake.ResolutionEpochFact: "1"}}) // A1303: the create step's params are the intent's own facts
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantHash, err := crypto.HashOf(map[string]any{mapParamsFirst(first, target.Name): ref, mapParam.Name: code})
+	want := map[string]any{mapParamsFirst(first, target.Name): ref, mapParam.Name: code}
+	for _, q := range first.Params { // A1303: a fact param is the intent's own fact, as the plan request carries it
+		if q.Fact == intake.IntentIDFact {
+			want[q.Name] = cplIntent
+		}
+		if q.Fact == intake.ResolutionEpochFact {
+			want[q.Name] = "1"
+		}
+	}
+	wantHash, err := crypto.HashOf(want)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +547,8 @@ func TestTheTextBoundGivenIsTheOneThePlannerEnforces(t *testing.T) {
 	a := intentstore.Admitted{TenantID: cplTenant, IntentID: cplIntent, Version: 1, IntentNode: node, CorrelationID: "cor_synthetic1", JSON: canon, IntentHash: "sha256:" + hex.EncodeToString(sum[:])}
 	admitted := cplSlotsOf(a)
 	admitted.TargetRef = ref
-	req := intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true, Capabilities: []string{first.CapabilityID}}
+	req := intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true, Capabilities: []string{first.CapabilityID},
+		Facts: map[string]string{intake.IntentIDFact: cplIntent, intake.ResolutionEpochFact: "1"}} // A1303: the create step's params are the intent's own facts
 	bound := func(n int) intake.Planner {
 		pl, missing, err := buildPlanner(plannerInputs{Pack: p, Intents: cplIntentsFake{a: admitted}, Docs: cplDocsFake{a: a}, MaxTextBytes: n})
 		if err != nil || len(missing) != 0 || pl == nil {

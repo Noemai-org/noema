@@ -394,3 +394,33 @@ func TestHealthzNeedsNoCredentialAndNothingElseDoes(t *testing.T) {
 	}
 	_ = http.StatusOK
 }
+
+// A1316, REQ-EXE-006: a keyed route is replayed or refused, the case shows its route key, and a find by key matches the create key or the route key.
+func TestAKeyedRouteIsReplayedAndFoundByItsKey(t *testing.T) {
+	e := newEnv(t)
+	c := e.createCase("idk_1")
+	path := "/v1/cases/" + c.str("case_id") + "/route"
+	body := map[string]any{"tenant_id": "ten_a", "owner_queue": "DISPUTES", "expected_version_token": "v1"}
+	first := e.runtime("POST", path, key("idk_route"), body)
+	if first.status != 200 || first.str("route_idempotency_key") != "idk_route" || first.str("version_token") != "v2" {
+		t.Fatalf("%d %s", first.status, first.raw)
+	}
+	again := e.runtime("POST", path, key("idk_route"), body)
+	if again.status != 200 || again.str("version_token") != "v2" {
+		t.Fatalf("the same keyed route again answers with the case as it stands and routes nothing twice: %d %s", again.status, again.raw)
+	}
+	other := e.runtime("POST", path, key("idk_route"), map[string]any{"tenant_id": "ten_a", "owner_queue": "FRAUD_REVIEW", "expected_version_token": "v1"})
+	if other.status != 409 || other.errCode() != "IDEMPOTENCY_CONFLICT" {
+		t.Fatalf("the same key for another request is a collision: %d %s", other.status, other.raw)
+	}
+	for _, k := range []string{"idk_1", "idk_route"} {
+		found := e.runtime("GET", "/v1/cases?tenant_id=ten_a&idempotency_key="+k, nil, nil)
+		if found.status != 200 || strings.Count(string(found.raw), `"case_id"`) != 1 {
+			t.Fatalf("a find by %s matches the one case: %d %s", k, found.status, found.raw)
+		}
+	}
+	unkeyed := e.runtime("POST", path, nil, map[string]any{"tenant_id": "ten_a", "owner_queue": "DISPUTES", "expected_version_token": "v2"})
+	if unkeyed.status != 200 || unkeyed.str("route_idempotency_key") != "" {
+		t.Fatalf("a route without a key is unkeyed: the case then shows no route key: %d %s", unkeyed.status, unkeyed.raw)
+	}
+}

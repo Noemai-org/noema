@@ -24,13 +24,16 @@ from noema_model.platform.mtls import client_ssl_context
 from noema_model.understanding.compiler.assemble import Identifiers
 from noema_model.understanding.compiler.compiler import PipelineCompiler
 from noema_model.understanding.compiler.lexicon import load_pack_lexicons
-from noema_model.understanding.compiler.packconfig import load_pipeline_config
+from noema_model.understanding.compiler.packconfig import load_candidate_attributes, load_pipeline_config
 from noema_model.understanding.compiler.service import CompileService
 from noema_model.understanding.gate import UNSET, Node, PackView
-from noema_model.understanding.pipeline import NodeCatalogue
+from noema_model.understanding.pipeline import CandidateSourceError, NodeCatalogue
+from noema_model.understanding.pipeline.types import CandidateSource
 
 COMPILE_CONFIG_ENV = "NOEMA_MODEL_COMPILE_CONFIG"
-_MEMBERS = frozenset({"pack_file", "lexicon_dir", "out_of_scope_node", "timeout_s", "max_proposal_bytes", "max_request_bytes", "evidence", "evidence_tls"})
+_REQUIRED = frozenset({"pack_file", "lexicon_dir", "out_of_scope_node", "timeout_s", "max_proposal_bytes", "max_request_bytes", "evidence", "evidence_tls"})
+_MEMBERS = _REQUIRED | {"extra_packs"}  # `extra_packs` is optional: the other packs a tenant may be bound to (GW1, A1361: the pack is declared on the start); absent, the service holds the one pack, as before
+_EXTRA_MEMBERS = frozenset({"pack_file", "lexicon_dir", "out_of_scope_node"})
 _TLS_MEMBERS = frozenset({"cert_file", "key_file", "ca_file"})
 _PACK_ID = re.compile(r"[a-z][a-z0-9]*")
 _PACK_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
@@ -66,6 +69,13 @@ def _read_json(path: str, where: str) -> Any:
         return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_pairs)
     except (OSError, ValueError, RecursionError) as err:
         raise ConfigError(f"{where}: unreadable, not JSON, or a member repeated") from err
+
+
+class _NoCandidates:
+    """The source of a pack in which no node searches for candidates (A1393, A1396): the pipeline never asks it, and if it is asked the answer is a typed failure, never an empty list."""
+
+    async def fetch(self, query: object) -> Any:
+        raise CandidateSourceError("the pack has no candidate search")
 
 
 def _positive_number(source: Mapping[str, Any], key: str) -> float:
@@ -114,6 +124,20 @@ class PackFileResolver:
         return self._view if pack_ref == self.pack_ref else None
 
 
+class PackSetResolver:
+    """The packs this process holds, each by its own `<pack_id>@<pack_version>`; any other reference is None."""
+
+    def __init__(self, *resolvers: PackFileResolver) -> None:
+        refs = [r.pack_ref for r in resolvers]
+        if not resolvers or len(set(refs)) != len(refs):
+            raise ConfigError("compile: a pack is named once")
+        self._resolvers = {r.pack_ref: r for r in resolvers}
+
+    def view(self, pack_ref: str) -> PackView | None:
+        held = self._resolvers.get(pack_ref)
+        return held.view(pack_ref) if held is not None else None
+
+
 def _letters(*parts: str) -> str:
     """26 lower-case letters from the SHA-256 of the parts (each length-prefixed, so ("ab", "c") differs from ("a", "bc")): no digit, so no digit run."""
     digest = hashlib.sha256(b"".join(len(p.encode()).to_bytes(4, "big") + p.encode() for p in parts)).digest()
@@ -143,6 +167,31 @@ def _key(canonical_input: Mapping[str, Any]) -> tuple[str, str, str]:
     return str(canonical_input["tenant_id"]), str(canonical_input["correlation_id"]), str(canonical_input["request_id"])
 
 
+def _extra_packs(raw: Any, held: set[str]) -> list[tuple[Mapping[str, Any], PackFileResolver, Any, Any]]:
+    """The other packs of the configuration, each read as the first is: its own file, lexicon directory and out-of-scope node. A pack named twice, or one already held, refuses the start."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or not raw:
+        raise ConfigError("compile.extra_packs: expected a non-empty list")
+    out: list[tuple[Mapping[str, Any], PackFileResolver, Any, Any]] = []
+    for index, item in enumerate(raw):
+        where = f"compile.extra_packs[{index}]"
+        member = require_mapping(item, where)
+        reject_unknown(member, _EXTRA_MEMBERS, where)
+        missing = sorted(_EXTRA_MEMBERS - set(member))
+        if missing:
+            raise ConfigError(f"{where}: missing {missing}")
+        path = Path(require_str(member, "pack_file", where))
+        node = require_str(member, "out_of_scope_node", where)
+        pack = require_mapping(_read_json(str(path), f"{where}.pack_file"), f"{where}.pack_file")
+        resolver = PackFileResolver.from_mapping(pack, out_of_scope_node=node)
+        if resolver.pack_ref in held:
+            raise ConfigError(f"{where}: the pack {resolver.pack_ref} is already held")
+        held.add(resolver.pack_ref)
+        out.append((pack, resolver, load_pipeline_config(pack, path.parent, out_of_scope_node=node), load_pack_lexicons(pack, Path(require_str(member, "lexicon_dir", where)))))
+    return out
+
+
 def build_compile_service(environ: Mapping[str, str], harness: Harness | None, *, transport: EvidenceTransport | None = None) -> CompileService:
     """The compile service from the file `NOEMA_MODEL_COMPILE_CONFIG` names. Raises ConfigError for anything missing, unknown, out of range or unsafe: the process then does not start.
     `transport` is for tests; without it the Evidence link is the service's own mutual-TLS transport."""
@@ -152,7 +201,7 @@ def build_compile_service(environ: Mapping[str, str], harness: Harness | None, *
         raise ConfigError(f"{COMPILE_CONFIG_ENV}: names no file")
     config = require_mapping(_read_json(path, "compile config"), "compile")
     reject_unknown(config, _MEMBERS, "compile")
-    missing = sorted(_MEMBERS - set(config))
+    missing = sorted(_REQUIRED - set(config))
     if missing:
         raise ConfigError(f"compile: missing {missing}")
     if harness is None:
@@ -166,11 +215,28 @@ def build_compile_service(environ: Mapping[str, str], harness: Harness | None, *
     packs = PackFileResolver.from_mapping(pack, out_of_scope_node=out_of_scope)
     pipeline = load_pipeline_config(pack, pack_file.parent, out_of_scope_node=out_of_scope)
     lexicon = load_pack_lexicons(pack, Path(require_str(config, "lexicon_dir", "compile")))
+    extra = _extra_packs(config.get("extra_packs"), {packs.pack_ref})
     evidence = EvidenceClientConfig.from_mapping(config["evidence"])
     tls = require_mapping(config["evidence_tls"], "compile.evidence_tls")
     reject_unknown(tls, _TLS_MEMBERS, "compile.evidence_tls")
     cert, key, ca = (require_str(tls, name, "compile.evidence_tls") for name in ("cert_file", "key_file", "ca_file"))
     if transport is None:
         transport = UrllibEvidenceTransport(client_ssl_context(cert, key, ca), pool_size=evidence_pool_size(environ))
-    compiler = PipelineCompiler({packs.pack_ref: pipeline}, lexicon, harness, EvidenceClient(evidence, transport), DerivedMinter())
-    return CompileService(compiler, packs, max_proposal_bytes=max_proposal, timeout_s=timeout_s, max_request_bytes=max_request)
+
+    def source_of(held: Mapping[str, Any], config_of: Any) -> CandidateSource:
+        return (
+            EvidenceClient(evidence, transport, ranking=config_of.ranking, candidates=load_candidate_attributes(held, config_of.ranking))
+            if config_of.ranking is not None
+            else _NoCandidates()
+        )
+
+    source = source_of(pack, pipeline)
+    resolvers = [packs]
+    pipelines = {packs.pack_ref: pipeline}
+    lexicons = {packs.pack_ref: lexicon}
+    sources = {packs.pack_ref: source}
+    for held, resolver, held_pipeline, held_lexicon in extra:
+        resolvers.append(resolver)
+        pipelines[resolver.pack_ref], lexicons[resolver.pack_ref], sources[resolver.pack_ref] = held_pipeline, held_lexicon, source_of(held, held_pipeline)
+    compiler = PipelineCompiler(pipelines, lexicon, harness, source, DerivedMinter(), lexicons=lexicons, sources=sources)
+    return CompileService(compiler, PackSetResolver(*resolvers), max_proposal_bytes=max_proposal, timeout_s=timeout_s, max_request_bytes=max_request)

@@ -9,7 +9,8 @@ import unittest
 from pathlib import Path
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
-BASE = "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}"
+# A1179 (A770's safer reading): the head commit is part of the group, so a green push never cancels the run of the red commit before it.
+BASE = "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}"
 EDITED_SPLIT = "-${{ github.event.action == 'edited' && 'metadata' || 'code' }}"
 CANCEL = "${{ github.event_name == 'pull_request' }}"
 # The five bench workflows (bench-g1-stack is noema#444's) run only on dispatch or schedule, never on pull requests, and keep a deliberate single-flight named group (they spend money or hold the bench stack, so
@@ -34,6 +35,12 @@ def concurrency(text: str) -> dict[str, str]:
 
 
 class Concurrency(unittest.TestCase):
+    def test_a_new_commit_never_cancels_the_run_of_the_commit_before_it(self) -> None:  # A1179
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            if "pull_request" in triggers(text) and concurrency(text):
+                self.assertIn("github.event.pull_request.head.sha", concurrency(text).get("group", ""), f"{path.name}: two commits of one pull request share a group")
+
     def test_every_pull_request_workflow_cancels_superseded_runs_only_on_pull_requests(self) -> None:
         checked = 0
         for path in sorted(WORKFLOWS.glob("*.yml")):

@@ -1,20 +1,56 @@
-# evidence/payloadread
+# services/core/evidence/payloadread
 
-The verified payload read of the Reconciler (ENV-04 slice 2a; noema#596; REQ-CTX-001, REQ-AUD-001; INV-12, INV-19, INV-21; AGENT-13). Updated 16 Nov 2026. All data is SYNTHETIC.
+Date: 2026-12-06 · Status: built and tested; wired in `cmd/core`
 
-`Reader{Payloads}.Payload(ctx, tenantID, item)` returns the object of an evidence item's stored payload, **only when its canonical hash is the item's `PayloadHash`**. The Trust login's reader (`cmd/core`, `trustPayloads`, ruling A228) gives PostgreSQL's `jsonb` text; the hash covers the RFC 8785 form of the payload (`layer.Builder.Record`); this package decodes with exact numbers (`json.Number`, nothing rounded), makes the object canonical again with `crypto.CanonicalJSON`, hashes it and compares.
+## What this is for
+
+The Reconciler needs the stored payload of an evidence item, but only if it is exactly the payload that was sealed. `Reader.Payload(ctx, tenantID, item)` reads it as the tenant's Trust login, re-canonicalises it and compares its hash with the item's `PayloadHash`. It also screens the payload for injection text through `evidence/injection`.
+
+## Tasks and requirements
+
+- ENV-04 – Normalised adapter payloads (slice 2a, noema#596) – In review, blocked=true (tasks.csv)
+- EVD-06 – injection screen on the read (A372) – Done
+- PERD REQs: REQ-CTX-001, REQ-CTX-007, REQ-AUD-001. SoT: INV-12, INV-19, INV-21, INV-02; AGENT-13.
+
+## What is done
 
 | Step | Rule | Refusal |
 |---|---|---|
 | Context | the caller's context has a deadline | `ErrNoDeadline` |
-| Call | a reader, a tenant, an evidence ID, a payload reference, and a hash that is `sha256:` and 64 lower-case hex; nothing is read otherwise | `ErrUnusable` |
-| Read | the tenant is the caller's, never the item's or the payload's (INV-12); any failure (not found, no pool, driver, deadline) is "this item cannot be classified", never a pass | `ErrUnavailable` (wraps the cause) |
-| Decode | exactly one JSON object and nothing after it | `ErrNotObject` |
-| Canonical | no fraction, no exponent, no integer over 2^53-1 (`CanonicalJSON` refuses them); the cause is dropped so no payload text rides in an error | `ErrNotCanonical` |
-| Hash | `"sha256:" + hex(SHA-256(canonical form))` equals the item's hash | `ErrHashMismatch` |
+| Call | a reader, tenant, evidence ID, payload reference and a `sha256:` hash of 64 lower-case hex | `ErrUnusable` |
+| Read | the tenant is the caller's (INV-12); any failure means "cannot be classified" | `ErrUnavailable` |
+| Decode | exactly one JSON object, exact numbers (`json.Number`) | `ErrNotObject` |
+| Canonical | no fraction, no exponent, no integer over 2^53-1; the cause is dropped | `ErrNotCanonical` |
+| Hash | the canonical form's SHA-256 equals the item's hash | `ErrHashMismatch` |
 
-On any error the object is nil. No error carries a payload, a hash or a reference (AGENT-13).
+On any error the object is nil and no error carries a payload, hash or reference. A read whose screen is missing is refused (A372). `cmd/core` wires it in `compose_injection.go`, `wire_screened_payloads.go` and `compose_trustinputs.go`. Tests include 300 generated payloads checked against the builder's hash and `screen_test.go`; the old README records 15 hand mutants killed (listed in the PR; not re-run).
 
-**Not here.** The payload size bound (a configuration value of the reader, noema#606), the real read (`cmd/core`), and the `Classify` that builds `reconcile.Evidence` from these objects and the mapping (slice 2b, after noema#589 and noema#613 merge and the Architect answers `Required` on noema#579).
+## What is not done
 
-**Tests.** `go test ./evidence/payloadread/` from `services/core/`. They use a fake of the reader port and need no database; 300 generated payloads are checked against the builder's own hash, in canonical and pretty-printed form. 15 hand mutants on `payloadread.go` were killed (listed in the PR).
+- The payload size bound (a configuration value, noema#606) is not recorded as done.
+
+## Blockers and constraints
+
+- Protected path (CODEOWNERS), Tier 1. A hash mismatch makes the item UNKNOWN silently upstream; where that is surfaced is an open question (`status/ENV-04.md`).
+
+## What it needs
+
+The Trust login's payload reader (`trustPayloads`, ruling A228) and the screener.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `evidence/reconciler` | caller | [../reconciler](../reconciler/README.md) |
+| `evidence/injection` | screen | [../injection](../injection/README.md) |
+| `evidence/layer` | the builder that wrote the hash | [../layer](../layer/README.md) |
+| `cmd/core` | wiring | [../../cmd/core](../../cmd/core/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./evidence/payloadread/` (fake reader, no database).
+
+## Sources and gaps
+
+Read: old README, `payloadread.go` (grep), tasks.csv. The old README said the screener was not wired; the screen is part of the package now.

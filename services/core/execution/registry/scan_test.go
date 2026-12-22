@@ -112,7 +112,7 @@ func TestTheScanFindsPlantedCode(t *testing.T) {
 		"a function":   "package a\nfunc TransferFunds() {}\n",
 		"a method":     "package a\ntype C struct{}\nfunc (C) initiate_refund() {}\n",
 		"a route":      "package a\nvar r = \"/v1/cases/{id}/reverse-transaction\"\n",
-		"a capability": "package a\nconst id = \"fin.cap.adjust_balance\"\n",
+		"a capability": "package a\nconst id = \"sim.cap.adjust_balance\"\n",
 		"a field":      "package a\ntype T struct{ EditOrDeleteEvidence bool }\n",
 	}
 	for name, src := range planted {
