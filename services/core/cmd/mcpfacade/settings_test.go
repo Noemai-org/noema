@@ -11,11 +11,13 @@ func validEnv() map[string]string {
 	return map[string]string{
 		EnvListenAddr:      "127.0.0.1:0",
 		EnvCoreBaseURL:     "https://core.invalid:8080",
-		EnvCallTimeoutMS:   "2000",
-		EnvReadTimeoutMS:   "2000",
-		EnvMaxBodyBytes:    "65536",
+		EnvIntakeTimeout:   "2s",
+		EnvIntakeMaxBody:   "65536",
 		EnvMaxReplyBytes:   "65536",
 		EnvProtocolVersion: "2000-01-01",
+		EnvTLSCertFile:     sharedPKI.certFile,
+		EnvTLSKeyFile:      sharedPKI.keyFile,
+		EnvTLSCAFile:       sharedPKI.ca,
 	}
 }
 
@@ -46,9 +48,8 @@ func TestEverySettingIsRequired(t *testing.T) {
 func TestInvalidSettingsAreRefusedWithoutEchoingTheValue(t *testing.T) {
 	cases := map[string][]string{
 		EnvCoreBaseURL:     {"ftp://core.invalid", "http://core.invalid:8080", "HTTP://core.invalid", "https://core.invalid/v1", "http://u:SECRETVALUE@core.invalid", "http://core.invalid?a=SECRETVALUE", "http://core.invalid#SECRETVALUE", "core.invalid:8080", "http://"},
-		EnvCallTimeoutMS:   {"0", "-1", "1.5", "SECRETVALUE", "01", "1234567890"},
-		EnvReadTimeoutMS:   {"0", "SECRETVALUE"},
-		EnvMaxBodyBytes:    {"0", "SECRETVALUE", "1e6"},
+		EnvIntakeTimeout:   {"0", "0s", "-1s", "1.5", "SECRETVALUE", "2000"},
+		EnvIntakeMaxBody:   {"0", "SECRETVALUE", "1e6"},
 		EnvMaxReplyBytes:   {"0", "SECRETVALUE"},
 		EnvProtocolVersion: {"latest", "SECRETVALUE", "2000-1-1"},
 		EnvListenAddr:      {"SECRETVALUE"},

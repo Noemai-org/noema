@@ -6,7 +6,6 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -82,11 +81,10 @@ func (c *stubCore) last(t *testing.T) seen {
 
 func newFacade(t *testing.T, core *stubCore, mutate func(*settings)) http.Handler {
 	t.Helper()
-	srv := httptest.NewTLSServer(core)
-	t.Cleanup(srv.Close)
+	srv := mtlsServer(t, core)
 	env := validEnv()
 	env[EnvCoreBaseURL] = srv.URL
-	env[EnvMaxBodyBytes] = "4096"
+	env[EnvIntakeMaxBody] = "4096"
 	env[EnvMaxReplyBytes] = "4096"
 	s, err := loadSettings(getenvOf(env))
 	if err != nil {
@@ -95,14 +93,7 @@ func newFacade(t *testing.T, core *stubCore, mutate func(*settings)) http.Handle
 	if mutate != nil {
 		mutate(&s)
 	}
-	return newHandler(s, newClient(s, rootsOf(srv)))
-}
-
-// rootsOf trusts the test server's own certificate and nothing else.
-func rootsOf(srv *httptest.Server) *x509.CertPool {
-	pool := x509.NewCertPool()
-	pool.AddCert(srv.Certificate())
-	return pool
+	return newHandler(s, newClient(s))
 }
 
 func rpc(t *testing.T, h http.Handler, body string, header http.Header) *httptest.ResponseRecorder {
@@ -273,7 +264,7 @@ func TestACoreErrorIsAToolErrorWithTheEnvelopeUnchanged(t *testing.T) {
 // A reply that is not a JSON object, a redirect, a reply over the bound and silence are all tool errors that say the state is not known; none is success (AGENT-07).
 func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 	other := &stubCore{status: 200, reply: replyAllow}
-	otherSrv := httptest.NewTLSServer(other)
+	otherSrv := mtlsServer(t, other)
 	defer otherSrv.Close()
 	cases := map[string]*stubCore{
 		"not json":   {status: 200, reply: "ok"},
@@ -288,7 +279,7 @@ func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 			t.Fatalf("%s: want a tool error saying the state is not known and not success, got %+v", name, tr)
 		}
 	}
-	redirSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	redirSrv := mtlsServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, otherSrv.URL+"/v1/proposals", http.StatusTemporaryRedirect)
 	}))
 	defer redirSrv.Close()
@@ -298,9 +289,7 @@ func TestAnUnreadableOrMissingCoreReplyIsNeverSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	roots := rootsOf(redirSrv)
-	roots.AddCert(otherSrv.Certificate())
-	tr := result(t, rpc(t, newHandler(s, newClient(s, roots)), call(proposeTool, oddArgs), creds()))
+	tr := result(t, rpc(t, newHandler(s, newClient(s)), call(proposeTool, oddArgs), creds()))
 	if !tr.IsError || other.n() != 0 {
 		t.Fatalf("a redirect was followed or read as success (other calls %d): %+v", other.n(), tr)
 	}
@@ -374,13 +363,15 @@ func TestTransportRules(t *testing.T) {
 	if rec := rpc(t, h, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, nil); rec.Code != http.StatusAccepted || rec.Body.Len() != 0 {
 		t.Fatalf("a notification: want 202 with no body, got %d %q", rec.Code, rec.Body.String())
 	}
-	if rec := rpc(t, h, call(proposeTool, oddArgs), http.Header{"Origin": {"https://site.invalid"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusForbidden {
+	// A1735: these transport answers stay only for a message with no core route; a tools/call carrying them is forwarded (a1735_test.go).
+	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	if rec := rpc(t, h, list, http.Header{"Origin": {"https://site.invalid"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusForbidden {
 		t.Fatalf("Origin: want 403, got %d", rec.Code)
 	}
-	if rec := rpc(t, h, call(proposeTool, oddArgs), http.Header{"Mcp-Protocol-Version": {"1999-01-01"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusBadRequest {
+	if rec := rpc(t, h, list, http.Header{"Mcp-Protocol-Version": {"1999-01-01"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("another protocol version: want 400, got %d", rec.Code)
 	}
-	if rec := rpc(t, h, call(proposeTool, oddArgs), http.Header{"Content-Type": {"text/plain"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusUnsupportedMediaType {
+	if rec := rpc(t, h, list, http.Header{"Content-Type": {"text/plain"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("text/plain: want 415, got %d", rec.Code)
 	}
 	for _, body := range []string{`[` + call(proposeTool, oddArgs) + `]`, `{"jsonrpc":"2.0","id":1,"method":"ping"} {}`, `{"jsonrpc":"1.0","id":1,"method":"ping"}`, `{"jsonrpc":"2.0","id":1,"method":"ping","extra":1}`,
