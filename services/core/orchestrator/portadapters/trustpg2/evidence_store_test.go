@@ -26,8 +26,9 @@ func TestLookupReadsTheTimeOfTheRequestAndTheDecisionOfItsPacket(t *testing.T) {
 	if err := w.admin.QueryRow(reqCtx(t), `SELECT abs(extract(epoch FROM now() - requested_at)) FROM confirmation_request WHERE confirmation_request_id = $1`, id).Scan(&skew); err != nil || skew > 60 {
 		t.Fatalf("requested_at is %vs from the database clock (%v)", skew, err)
 	}
-	if got.RequestedAt.IsZero() || time.Since(got.RequestedAt).Abs() > time.Minute {
-		t.Fatalf("RequestedAt = %v, want the database's time of the request", got.RequestedAt)
+	var read float64
+	if err := w.admin.QueryRow(reqCtx(t), `SELECT abs(extract(epoch FROM requested_at - $1::timestamptz)) FROM confirmation_request WHERE confirmation_request_id = $2`, got.RequestedAt, id).Scan(&read); err != nil || got.RequestedAt.IsZero() || read > 0.001 {
+		t.Fatalf("RequestedAt = %v is %vs from the stored requested_at (%v)", got.RequestedAt, read, err)
 	}
 	w.packet(t, id)
 	got, ok, err = w.a.Lookup(reqCtx(t), "ten_aa", id)
