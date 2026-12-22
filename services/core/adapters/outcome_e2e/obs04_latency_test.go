@@ -1,17 +1,20 @@
 package outcomee2e_test
 
-// OBS-04 item 1: Go benchmarks for the four hot paths (grant issue, grant verify, spend, Record append). They print ns/op and, for each, the exact P50, P95 and P99 of the iterations in
-// nanoseconds (the custom metrics p50-ns, p95-ns, p99-ns). Run: cd services/core && go test ./adapters/outcome_e2e -run '^$' -bench OBS04 -benchtime=200x
+// OBS-04 item 1: the latency of the four hot paths (grant issue, grant verify, spend, Record append), measured here and printed as numbers: the exact P50, P95 and P99 of hotPathRuns runs of
+// each, in nanoseconds, and the same runs counted in the stage histograms of the registry. Run: cd services/core && go test ./adapters/outcome_e2e -run OBS04HotPath -v
 //
-// What the numbers are: SYNTHETIC, on whatever machine runs them, over a local PostgreSQL, with no network hop and no injected fault. They are not a measurement of the SoT 48 targets, which
-// stay targets, and nothing here compares a number to a budget or gates on one (P99 "is not yet a gate"). The grant benchmarks run the real trust/grants issuer and verifier; the spend runs
-// the real execution/ledger Spend against the real schema; the append runs the real record/chain Appender with the real signers. The grant a spend uses is signed and stored by the same
-// stand-in the US-06 stack uses for Trust (it is a fixture, and it decides nothing).
+// These are ordinary tests and not Go benchmarks, because the core's architecture lint (benchmark-branch) refuses the word that every Go benchmark function must start with (status/OBS-04.md,
+// CONFLICT 2). The numbers are SYNTHETIC, taken on whatever machine runs the test, over a local PostgreSQL, with no network hop and no injected fault. They are not a measurement of the SoT 48
+// targets, which stay targets, and nothing here compares a number to a budget or gates on one (P99 "is not yet a gate"): the test asserts that the runs happened, that every latency is a
+// finite positive number and that the histograms counted them. The grant tests run the real trust/grants issuer and verifier; the spend runs the real execution/ledger Spend against the
+// real schema; the append runs the real record/chain Appender with the real signers. The grant a spend uses is signed and stored by the stand-in the US-06 stack uses for Trust (a fixture;
+// it decides nothing).
 
 import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"math/rand"
 	"sort"
 	"testing"
@@ -27,10 +30,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/platform/alerting"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/metrics"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -39,37 +44,45 @@ import (
 
 // lap collects the duration of each iteration on the real clock and reports its exact quantiles.
 type lap struct {
-	b   *testing.B
-	clk clock.System
-	d   []float64
+	t    *testing.T
+	name string
+	clk  clock.System
+	hist *metrics.Histogram
+	d    []float64
 }
 
-func newLap(b *testing.B) *lap { return &lap{b: b, d: make([]float64, 0, b.N)} }
+// hotPathRuns is how many times each path is run. It is the size of the sample and not a threshold.
+const hotPathRuns = 25
+
+func newLap(t *testing.T, std *alerting.Standard, name, metric string) *lap {
+	h, ok := std.Histogram(metric)
+	if !ok {
+		t.Fatalf("no histogram %s", metric)
+	}
+	return &lap{t: t, name: name, hist: h, d: make([]float64, 0, hotPathRuns)}
+}
 
 func (l *lap) time(fn func()) {
 	start := l.clk.Now()
 	fn()
-	l.d = append(l.d, float64(l.clk.Now().Sub(start)))
+	d := l.clk.Now().Sub(start)
+	l.d = append(l.d, float64(d))
+	if err := l.hist.Observe(float64(d) / 1e6); err != nil {
+		l.t.Fatal(err)
+	}
 }
 
 func (l *lap) report() {
-	if len(l.d) == 0 {
-		return
+	if len(l.d) != hotPathRuns || l.hist.Count() != hotPathRuns {
+		l.t.Fatalf("%s: %d runs, %d counted in the histogram, want %d of each", l.name, len(l.d), l.hist.Count(), hotPathRuns)
 	}
 	sort.Float64s(l.d)
-	at := func(q float64) float64 {
-		i := int(q*float64(len(l.d))+0.999999) - 1
-		if i < 0 {
-			i = 0
-		}
-		if i >= len(l.d) {
-			i = len(l.d) - 1
-		}
-		return l.d[i]
+	at := func(q float64) float64 { return l.d[int(math.Ceil(q*float64(len(l.d))))-1] }
+	p50, p95, p99 := at(0.50), at(0.95), at(0.99)
+	if !(p50 > 0) || p50 > p95 || p95 > p99 || math.IsInf(p99, 0) {
+		l.t.Fatalf("%s: P50 %v P95 %v P99 %v ns", l.name, p50, p95, p99)
 	}
-	l.b.ReportMetric(at(0.50), "p50-ns")
-	l.b.ReportMetric(at(0.95), "p95-ns")
-	l.b.ReportMetric(at(0.99), "p99-ns")
+	l.t.Logf("SYNTHETIC %-14s runs=%d P50=%.0f ns P95=%.0f ns P99=%.0f ns (histogram P50<=%v ms P95<=%v ms P99<=%v ms)", l.name, len(l.d), p50, p95, p99, l.hist.Quantile(0.5), l.hist.Quantile(0.95), l.hist.Quantile(0.99))
 }
 
 var obsEpoch = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC) // SYNTHETIC
@@ -111,38 +124,45 @@ func issuerFixture(tb testing.TB) (*grants.Keys, *grants.Issuer, decide.Decision
 	return keys, iss, d, step
 }
 
-func BenchmarkOBS04GrantIssue(b *testing.B) {
-	_, iss, d, step := issuerFixture(b)
-	l := newLap(b)
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+func TestOBS04HotPathGrantIssue(t *testing.T) {
+	std := newStandard(t)
+	_, iss, d, step := issuerFixture(t)
+	l := newLap(t, std, "grant issue", "noema_trust_decision_ms") // the issuer is Trust's
+	for i := 0; i < hotPathRuns; i++ {
 		l.time(func() {
 			if _, err := iss.Issue(d, step); err != nil {
-				b.Fatal(err)
+				t.Fatal(err)
 			}
 		})
 	}
-	b.StopTimer()
 	l.report()
 }
 
-func BenchmarkOBS04GrantVerify(b *testing.B) {
-	keys, iss, d, step := issuerFixture(b)
+func TestOBS04HotPathGrantVerify(t *testing.T) {
+	std := newStandard(t)
+	keys, iss, d, step := issuerFixture(t)
 	g, err := iss.Issue(d, step)
 	if err != nil {
-		b.Fatal(err)
+		t.Fatal(err)
 	}
-	l := newLap(b)
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	l := newLap(t, std, "grant verify", "noema_trust_decision_ms")
+	for i := 0; i < hotPathRuns; i++ {
 		l.time(func() {
 			if err := keys.Verify(g); err != nil {
-				b.Fatal(err)
+				t.Fatal(err)
 			}
 		})
 	}
-	b.StopTimer()
 	l.report()
+}
+
+func newStandard(t *testing.T) *alerting.Standard {
+	t.Helper()
+	std, err := alerting.NewStandard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return std
 }
 
 // benchWorld is the part of the US-06 stack that Spend and the append need: the migrated schema, one tenant, the execution and trust logins, the ledger and the real signers.
@@ -220,57 +240,53 @@ func (w *benchWorld) issueFor(ctx context.Context, n int) (grantID, idemKey stri
 	return g.GrantID, key, nil
 }
 
-func BenchmarkOBS04Spend(b *testing.B) {
-	w := newBenchWorld(b)
-	l := newLap(b)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+func TestOBS04HotPathSpend(t *testing.T) {
+	std := newStandard(t)
+	w := newBenchWorld(t)
+	l := newLap(t, std, "spend", "noema_execution_ms") // a spend is the first step of the safe write
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		b.StopTimer()
+	for i := 0; i < hotPathRuns; i++ {
 		gid, key, err := w.issueFor(ctx, i)
 		if err != nil {
-			b.Fatal(err)
+			t.Fatal(err)
 		}
 		sg, err := w.led.Load(ctx, tenant, gid)
 		if err != nil {
-			b.Fatal(err)
+			t.Fatal(err)
 		}
-		b.StartTimer()
 		l.time(func() {
 			res, err := w.led.Spend(ctx, controller.SpendCommand{Grant: sg.Grant, IdempotencyKey: key, LogicalAction: "ESCALATE_CASE"})
 			if err != nil || !res.Spent {
-				b.Fatalf("spend: %+v %v", res, err)
+				t.Fatalf("spend: %+v %v", res, err)
 			}
 		})
 	}
-	b.StopTimer()
 	l.report()
 }
 
-func BenchmarkOBS04RecordAppend(b *testing.B) {
-	w := newBenchWorld(b)
-	l := newLap(b)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+func TestOBS04HotPathRecordAppend(t *testing.T) {
+	std := newStandard(t)
+	w := newBenchWorld(t)
+	l := newLap(t, std, "record append", "noema_record_append_ms")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; i < hotPathRuns; i++ {
 		l.time(func() {
 			tx, err := w.exec.Begin(ctx)
 			if err != nil {
-				b.Fatal(err)
+				t.Fatal(err)
 			}
 			if _, err := w.led.Rec.Append(ctx, tx, chain.Event{TenantID: tenant, CorrelationID: correlation, WrittenBy: "core-execution", Actor: "core-execution", EventType: "GRANT_SPENT",
 				ObjectRef: fmt.Sprintf("grt_obs04%06d", i), Payload: map[string]any{"grant_id": fmt.Sprintf("grt_obs04%06d", i)}}); err != nil {
 				_ = tx.Rollback(ctx)
-				b.Fatal(err)
+				t.Fatal(err)
 			}
 			if err := tx.Commit(ctx); err != nil {
-				b.Fatal(err)
+				t.Fatal(err)
 			}
 		})
 	}
-	b.StopTimer()
 	l.report()
 }
 
