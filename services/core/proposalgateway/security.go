@@ -54,29 +54,26 @@ var (
 	errNotASecurityEvent     = errors.New("proposalgateway: not a SECURITY_EVENT the contract holds")
 )
 
-// The two classes of an agent's SECURITY_EVENTs, each counted against the configured limit apart, under its own lock (A1683: a stolen token cannot exhaust an
-// agent's event budget). The unsigned class is a refusal before the agent's signing key is shown to have signed the request: anyone holding the session
-// token can cause one. The signed class is a refusal of a request the agent's key signed (verify checks the signature before the delegation, the body, the
-// scope and the receipt), which a stolen token alone cannot cause. The agent's rate does not count the unsigned class either (A1725).
+// Who a SECURITY_EVENT is counted against (A1778, keeping A1734 and A1683, with no new limit value). The unsigned kinds are refusals before the agent's
+// signing key is shown to have signed the request: anyone holding the session token can cause one, so it proves nothing about the agent it names and is
+// counted against no agent, only against the tenant's one unattributed budget. The signed kinds are refusals of a request the agent's key signed (verify
+// checks the signature before the delegation, the body, the scope and the receipt), which a stolen token alone cannot cause; with PROPOSAL_IN_FLIGHT's
+// IDEMPOTENCY_COLLISION (refused after verification, P6) they are attributed to the agent. Each budget's ceiling is the declared limit: no agent has more
+// than the limit recorded against it, and a flood of forged tokens fills only the unattributed budget. The agent's rate does not count the unsigned kinds
+// either (A1725).
 var (
-	unsignedKinds = []string{kindSignatureInvalid, kindCredentialRevoked}
-	signedKinds   = []string{kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed, kindCrossScope}
+	unsignedKinds   = []string{kindSignatureInvalid, kindCredentialRevoked}
+	signedKinds     = []string{kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed, kindCrossScope}
+	attributedKinds = append(slices.Clip(signedKinds), kindInFlight)
 )
 
-// securityClass is the lock key and the kinds counted with kind: the unsigned class, or the signed class for any other kind (the safer reading for a kind
-// neither lists: Security takes only the kinds securityEvent builds).
-func securityClass(tenantID, agentID, kind string) (string, []string) {
-	if slices.Contains(unsignedKinds, kind) {
-		return "agent-security-unsigned|" + tenantID + "|" + agentID, unsignedKinds
-	}
-	return "agent-security|" + tenantID + "|" + agentID, signedKinds
-}
-
-// securityBudget is who an event is counted against (A1778): the lock, the kinds counted with it and the agent the count is limited to ("" for none).
-// RED STUB (A1778): today's per-agent classes.
+// securityBudget is the lock, the kinds counted with kind and the agent the count is limited to ("" is the tenant's unattributed budget). A kind neither
+// list holds is attributed to the agent: Security takes only the kinds securityEvent builds, and the agent's budget is the stricter one to fill.
 func securityBudget(tenantID, agentID, kind string) (string, []string, string) {
-	lock, kinds := securityClass(tenantID, agentID, kind)
-	return lock, kinds, agentID
+	if slices.Contains(unsignedKinds, kind) {
+		return "tenant-security-unattributed|" + tenantID, unsignedKinds, ""
+	}
+	return "agent-security|" + tenantID + "|" + agentID, attributedKinds, agentID
 }
 
 // sigHash is the hash of a signature's bytes as received: the replay key (A1518).
@@ -162,11 +159,11 @@ func (j *RecordJournal) securityOn(ctx context.Context, b txBeginner, rp *pgxpoo
 // have reached the limit. The lock waits, within the journal's timeout, so two refusals of one agent and class are counted one after the other and cannot both
 // read the count below the limit.
 func (j *RecordJournal) underSecurityLimit(ctx context.Context, tx pgx.Tx, rp *pgxpool.Pool, e SecurityEvent) error {
-	lock, kinds := securityClass(e.TenantID, e.AgentID, e.Kind)
+	lock, kinds, agent := securityBudget(e.TenantID, e.AgentID, e.Kind)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, lock); err != nil {
 		return fmt.Errorf("proposalgateway: the agent's lock: %w", err)
 	}
-	n, err := j.countClass(ctx, rp, e.AgentID, e.At, kinds)
+	n, err := j.countClass(ctx, rp, agent, e.At, kinds)
 	if err != nil {
 		return err
 	}
@@ -176,11 +173,12 @@ func (j *RecordJournal) underSecurityLimit(ctx context.Context, tx pgx.Tx, rp *p
 	return nil
 }
 
-// countClass counts the agent's SECURITY_EVENTs of kinds recorded in the window counted back from at.
+// countClass counts the SECURITY_EVENTs of kinds recorded in the window counted back from at: the agent's, or with agentID "" the tenant's whichever agent
+// they name (the read is the login's tenant's chain, 0004).
 func (j *RecordJournal) countClass(ctx context.Context, rp *pgxpool.Pool, agentID string, at time.Time, kinds []string) (int, error) {
 	var n int
 	if err := rp.QueryRow(ctx, `SELECT count(*) FROM record_read_chain_t()
-		WHERE event_type = $1 AND object_ref = $2 AND ((body::jsonb)->>'at')::timestamptz > $3 AND (body::jsonb)->>'kind' = ANY($4)`,
+		WHERE event_type = $1 AND ($2 = '' OR object_ref = $2) AND ((body::jsonb)->>'at')::timestamptz > $3 AND (body::jsonb)->>'kind' = ANY($4)`,
 		eventSecurity, agentID, j.Limits.securitySince(at), kinds).Scan(&n); err != nil {
 		return 0, fmt.Errorf("proposalgateway: count the agent's SECURITY_EVENTs: %w", err)
 	}
@@ -205,7 +203,7 @@ func (j *RecordJournal) SecurityLimited(ctx context.Context, tenantID, agentID s
 	}
 	ctx, cancel := context.WithTimeout(ctx, j.Timeout)
 	defer cancel()
-	n, err := j.countClass(ctx, rp, agentID, at, signedKinds)
+	n, err := j.countClass(ctx, rp, agentID, at, attributedKinds)
 	if err != nil {
 		return false, err
 	}

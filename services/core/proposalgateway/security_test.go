@@ -507,7 +507,7 @@ func TestEveryKindTheGatewayWritesIsCountedInItsOneClass(t *testing.T) {
 	for _, kind := range []string{kindSignatureInvalid, kindCredentialRevoked, kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed,
 		kindCrossScope, kindInFlight} {
 		lock, kinds, agent := securityBudget(tTenant, "agt_SYNTH01", kind)
-		if !slices.Contains(kinds, kind) || slices.Contains(unsignedKinds, kind) == slices.Contains(signedKinds, kind) {
+		if !slices.Contains(kinds, kind) || slices.Contains(unsignedKinds, kind) == slices.Contains(attributedKinds, kind) {
 			t.Fatalf("%s: counted with %v under %s; want it in exactly one class", kind, kinds, lock)
 		}
 		if unsigned := kind == kindSignatureInvalid || kind == kindCredentialRevoked; unsigned {
