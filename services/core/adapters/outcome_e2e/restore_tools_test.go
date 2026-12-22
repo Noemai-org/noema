@@ -112,9 +112,9 @@ func redact(args []string) []string {
 func (p pgTools) backup(t testing.TB, dsn string) (string, time.Duration) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "noema.dump")
-	start := time.Now()
+	start := wallNow()
 	run(t, p.dump, "--format=custom", "--file="+file, "--dbname="+dsn)
-	return file, time.Since(start)
+	return file, wallSince(start)
 }
 
 // restoreList is the dump's table of contents without what the bootstrap step provides: the pgsodium extension and its schema, functions and privileges. The extension
@@ -158,9 +158,9 @@ func (p pgTools) restoreInto(t testing.TB, dump, list, dsn string) time.Duration
 
 // tryRestoreInto is restoreInto that returns pg_restore's failure instead of ending the test, for a restore that is meant to be refused.
 func (p pgTools) tryRestoreInto(dump, list, dsn string) (time.Duration, []byte, error) {
-	start := time.Now()
+	start := wallNow()
 	out, err := runErr(p.restore, "--exit-on-error", "--single-transaction", "--use-list="+list, "--dbname="+dsn, dump)
-	return time.Since(start), out, err
+	return wallSince(start), out, err
 }
 
 // structureQueries fingerprint everything a restore must give back besides the rows: owners, privileges, row security (enabled and forced), policies, functions with their

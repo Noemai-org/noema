@@ -339,11 +339,11 @@ func TestARestoredBackupGivesTheRecordBackWholeAndAcceptsNewSignedEvents(t *test
 	tools := findPGTools(t, w.s.admin)
 	r, dumpTime, restoreTime := w.restore(t, tools)
 
-	verifyStart := time.Now()
+	verifyStart := wallNow()
 	if fs := w.judge(t, r); len(fs) != 0 {
 		t.Fatalf("the restored database is not the source: %+v", fs)
 	}
-	verifyTime := time.Since(verifyStart)
+	verifyTime := wallSince(verifyStart)
 
 	// The command an operator runs after a restore (cmd/record-verify, as its own process, as the restricted verification login) passes on the restored database.
 	commandOut := w.runRecordVerifyCommand(t, r)

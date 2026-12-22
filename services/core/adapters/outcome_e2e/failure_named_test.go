@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -70,12 +69,12 @@ func TestADatabaseFailureBeforeTheSpendDispatchesNothingAndTheGrantRunsOnceWhenT
 	wantEvents(t, "after the failed execution", s.eventCounts(t), map[string]int{"GRANT_SPENT": before["GRANT_SPENT"], "DISPATCH_ATTEMPTED": 0, "RECEIPT": 0})
 
 	restore()
-	back := time.Now()
+	back := wallNow()
 	out, err = s.ctl.Execute(within(t, 30*time.Second), tenant, grant)
 	if err != nil || out.Receipt == nil || out.Void != "" || out.Replayed {
 		t.Fatalf("the same grant after the database came back returned %+v, %v; want one write", out, err)
 	}
-	recovered := time.Since(back)
+	recovered := wallSince(back)
 	if r, c := s.totalCreates(t); r != 1 || c != 1 {
 		t.Fatalf("the target received %d creates and committed %d after the recovery, want 1 and 1", r, c)
 	}
@@ -117,7 +116,7 @@ func TestADatabaseFailureAfterTheDispatchLeavesNoReceiptAndRecoveryNeverDispatch
 	}
 	wantEvents(t, "after the failure", s.eventCounts(t), map[string]int{"GRANT_SPENT": 1, "DISPATCH_ATTEMPTED": 1, "RECEIPT": 0})
 
-	back := time.Now()
+	back := wallNow()
 	if n, err := s.ctl.Recover(bg(t), tenant); err != nil || n != 1 {
 		t.Fatalf("Recover wrote %d receipts (%v), want 1", n, err)
 	}
@@ -131,7 +130,7 @@ func TestADatabaseFailureAfterTheDispatchLeavesNoReceiptAndRecoveryNeverDispatch
 	if err != nil || res.Verdict != verifier.Achieved {
 		t.Fatalf("verification by key: %+v, %v; want ACHIEVED (the case is there)", res, err)
 	}
-	recovered := time.Since(back)
+	recovered := wallSince(back)
 	if r, c := s.totalCreates(t); r != 1 || c != 1 {
 		t.Fatalf("after verification the target received %d creates and committed %d, want 1 and 1", r, c)
 	}
@@ -155,7 +154,7 @@ func TestARecordStoreThatStopsAnsweringStopsTheWriteBeforeTheSpendAndNothingIsDi
 		}
 		return nil
 	}
-	began := time.Now()
+	began := wallNow()
 	out, err := s.ctl.Execute(within(t, 3*time.Second), tenant, grant)
 	s.ctl.Boundary = nil
 	if release == nil {
@@ -164,7 +163,7 @@ func TestARecordStoreThatStopsAnsweringStopsTheWriteBeforeTheSpendAndNothingIsDi
 	if err == nil || out.Receipt != nil || out.Replayed {
 		t.Fatalf("Execute with the Record stalled returned %+v, %v; want an error and no write", out, err)
 	}
-	if waited := time.Since(began); waited < 2*time.Second {
+	if waited := wallSince(began); waited < 2*time.Second {
 		t.Fatalf("Execute returned after %s: it did not wait on the Record, so the stall was not what stopped it", waited)
 	}
 	release()
@@ -176,12 +175,12 @@ func TestARecordStoreThatStopsAnsweringStopsTheWriteBeforeTheSpendAndNothingIsDi
 	}
 	wantEvents(t, "after the stalled attempt", s.eventCounts(t), map[string]int{"REVALIDATION_PASSED": 1, "GRANT_SPENT": 0, "DISPATCH_ATTEMPTED": 0, "RECEIPT": 0})
 
-	back := time.Now()
+	back := wallNow()
 	out, err = s.ctl.Execute(within(t, 30*time.Second), tenant, grant)
 	if err != nil || out.Receipt == nil || out.Void != "" || out.Replayed {
 		t.Fatalf("the same grant with the Record back returned %+v, %v; want one write", out, err)
 	}
-	recovered := time.Since(back)
+	recovered := wallSince(back)
 	if r, c := s.totalCreates(t); r != 1 || c != 1 {
 		t.Fatalf("the target received %d creates and committed %d after the Record came back, want 1 and 1", r, c)
 	}
@@ -258,8 +257,7 @@ func TestARevokedConnectorCredentialVoidsTheGrantAtRevalidationAndNothingIsWritt
 	good, bad := s.credentials(t, mc)
 	revoked := true
 	sw := swappedCase{good: good, revokedClient: bad, revoked: func() bool { return revoked }}
-	ctl := *s.ctl
-	ctl.Reval, ctl.Out = bridge.CaseRevalidator{Case: sw}, bridge.CaseDispatcher{Case: sw}
+	ctl := withCase(s.ctl, sw)
 
 	grant, err := s.trust.issueCreate(bg(t))
 	if err != nil {
@@ -297,8 +295,7 @@ func TestAConnectorCredentialRevokedBetweenTheSpendAndTheWriteWritesNothingAndTh
 	good, bad := s.credentials(t, mc)
 	revoked := false
 	sw := swappedCase{good: good, revokedClient: bad, revoked: func() bool { return revoked }}
-	ctl := *s.ctl
-	ctl.Reval, ctl.Out = bridge.CaseRevalidator{Case: sw}, bridge.CaseDispatcher{Case: sw}
+	ctl := withCase(s.ctl, sw)
 	ctl.Boundary = func(p controller.Point) error {
 		if p == controller.PointAfterSpend {
 			revoked = true
@@ -463,7 +460,7 @@ func TestARestartedReleaseFinishesWhatTheOldOneStartedAndRepeatsNothing(t *testi
 		t.Fatalf("the target received %d creates and committed %d before the restart, want 1 and 1", r, c)
 	}
 
-	restarted := time.Now()
+	restarted := wallNow()
 	fresh := *s.ctl // the new release: no Boundary, no state of its own
 	fresh.Boundary = nil
 	if n, err := fresh.Recover(bg(t), tenant); err != nil || n != 1 {
@@ -480,7 +477,7 @@ func TestARestartedReleaseFinishesWhatTheOldOneStartedAndRepeatsNothing(t *testi
 	if err != nil || out.Receipt != nil || out.Void != controller.VoidStateChanged {
 		t.Fatalf("the waiting grant after the restart returned %+v, %v; want the void %s and no write: the case exists", out, err, controller.VoidStateChanged)
 	}
-	recovered := time.Since(restarted)
+	recovered := wallSince(restarted)
 	if r, c := s.totalCreates(t); r != 1 || c != 1 {
 		t.Fatalf("after the restart the target received %d creates and committed %d, want 1 and 1", r, c)
 	}

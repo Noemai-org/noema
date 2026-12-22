@@ -14,7 +14,6 @@ package outcomee2e_test
 import (
 	"context"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,18 +51,7 @@ func clusterBin(t testing.TB) string {
 // privateCluster is a PostgreSQL server of the test's own, with its data directory and archive directory.
 type privateCluster struct {
 	bin, dir, data string
-	port           int
 	asPG           []string
-}
-
-func freeTCPPort(t testing.TB) int {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().(*net.TCPAddr).Port
 }
 
 // newDir makes a directory the server's operating system user can write.
@@ -93,15 +81,19 @@ func (c *privateCluster) pgRun(t testing.TB, prog string, args ...string) []byte
 	return out
 }
 
+// pitrPort is the port number of the private clusters. They listen on a Unix socket in their own private directory and on no TCP address, so the number is only a name in the socket's file
+// name, two clusters cannot collide, and no port is ever chosen before it is bound.
+const pitrPort = 5432
+
 func (c *privateCluster) url(db string) string {
-	return fmt.Sprintf("postgres://postgres@127.0.0.1:%d/%s?sslmode=disable", c.port, db)
+	return fmt.Sprintf("postgres://postgres@/%s?host=%s&port=%d&sslmode=disable", db, c.dir, pitrPort)
 }
 
 func (c *privateCluster) start(t testing.TB) time.Duration {
 	t.Helper()
-	begin := time.Now()
-	c.pgRun(t, "pg_ctl", "-D", c.data, "-o", fmt.Sprintf("-p %d -k %s -c listen_addresses=127.0.0.1", c.port, c.dir), "-l", filepath.Join(c.dir, "log"), "-w", "-t", "120", "start")
-	return time.Since(begin)
+	begin := wallNow()
+	c.pgRun(t, "pg_ctl", "-D", c.data, "-o", fmt.Sprintf("-p %d -k %s -c listen_addresses=''", pitrPort, c.dir), "-l", filepath.Join(c.dir, "log"), "-w", "-t", "120", "start")
+	return wallSince(begin)
 }
 
 func (c *privateCluster) stop(t testing.TB) {
@@ -133,7 +125,7 @@ func TestPointInTimeRecoveryReturnsTheMigratedSchemaAsItWasAtTheTargetTime(t *te
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	c := &privateCluster{bin: bin, dir: newDir(t, root, "src"), port: freeTCPPort(t)}
+	c := &privateCluster{bin: bin, dir: newDir(t, root, "src")}
 	if os.Geteuid() == 0 {
 		c.asPG = []string{"runuser", "-u", "postgres", "--"}
 	}
@@ -169,9 +161,9 @@ func TestPointInTimeRecoveryReturnsTheMigratedSchemaAsItWasAtTheTargetTime(t *te
 
 	// The base backup, taken while the cluster is running and archiving.
 	base := newDir(t, root, "base")
-	baseStart := time.Now()
-	c.pgRun(t, "pg_basebackup", "-h", "127.0.0.1", "-p", fmt.Sprint(c.port), "-U", "postgres", "-D", filepath.Join(base, "data"), "-Fp", "-X", "stream", "-c", "fast")
-	baseTime := time.Since(baseStart)
+	baseStart := wallNow()
+	c.pgRun(t, "pg_basebackup", "-h", c.dir, "-p", fmt.Sprint(pitrPort), "-U", "postgres", "-D", filepath.Join(base, "data"), "-Fp", "-X", "stream", "-c", "fast")
+	baseTime := wallSince(baseStart)
 
 	// Work after the backup that the recovery must keep: a tenant written, then the state fingerprinted and the target time taken.
 	insertTenant(t, src, "ten_kept")
@@ -198,7 +190,7 @@ func TestPointInTimeRecoveryReturnsTheMigratedSchemaAsItWasAtTheTargetTime(t *te
 	c.stop(t)
 
 	// The recovery, on a new data directory made of the base backup, replaying the archive to the target time and then promoting.
-	rec := &privateCluster{bin: bin, dir: newDir(t, root, "rec"), port: freeTCPPort(t), asPG: c.asPG}
+	rec := &privateCluster{bin: bin, dir: newDir(t, root, "rec"), asPG: c.asPG}
 	rec.data = filepath.Join(base, "data")
 	for _, f := range []string{"recovery.signal"} {
 		if err := os.WriteFile(filepath.Join(rec.data, f), nil, 0o600); err != nil {
@@ -212,12 +204,12 @@ func TestPointInTimeRecoveryReturnsTheMigratedSchemaAsItWasAtTheTargetTime(t *te
 			t.Fatalf("chown %s: %v\n%s", base, err, out)
 		}
 	}
-	recoveryStart := time.Now()
+	recoveryStart := wallNow()
 	rec.start(t)
 	t.Cleanup(func() { rec.stopQuietly(t) })
 	got := rec.pool(t, "noema_pitr")
 	waitPromoted(t, got) // pg_ctl returns when the server accepts read-only connections, which it does during the replay
-	recoveryTime := time.Since(recoveryStart)
+	recoveryTime := wallSince(recoveryStart)
 
 	// The recovered cluster is the source at the target time.
 	tenants := tenantIDs(t, got)

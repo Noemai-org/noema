@@ -144,11 +144,11 @@ func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWh
 			t.Fatalf("only %d of %d workers reached the barrier", i, workers)
 		}
 	}
-	onAt := time.Now()
+	onAt := wallNow()
 	if err := sw.Set(within(t, 30*time.Second), tenant, "corr_killdrill", drillAdmin); err != nil {
 		t.Fatalf("the switch could not be turned on under load: %v", err)
 	}
-	setLatency := time.Since(onAt)
+	setLatency := wallSince(onAt)
 	close(release)
 	wg.Wait()
 	close(results)
@@ -201,7 +201,7 @@ func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWh
 		t.Fatalf("KILL_SWITCH_CLEAR_REFUSED events %d, want 1", n)
 	}
 
-	clearAt := time.Now()
+	clearAt := wallNow()
 	if err := sw.Clear(within(t, 30*time.Second), tenant, "corr_killdrill", drillAdmin); err != nil {
 		t.Fatalf("the administrator could not clear the switch: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestTheKillSwitchOnAndOffUnderLoadSpendsNothingAfterItIsOnAndWritesResumeWh
 		}()
 	}
 	wg2.Wait()
-	resumeTime := time.Since(clearAt)
+	resumeTime := wallSince(clearAt)
 	if int(resumed.Load()) != after {
 		t.Fatalf("%d of %d writes completed after the switch was cleared", resumed.Load(), after)
 	}
@@ -261,7 +261,7 @@ func TestARolledBackPolicyReleaseVoidsTheBadReleasesGrantsAndTheRolledBackReleas
 	if err := s.publish(t, "1.0"); err == nil {
 		t.Fatal("the rollback was done by moving the version back: the downgrade was published")
 	}
-	began := time.Now()
+	began := wallNow()
 	if err := s.publish(t, "3.0"); err != nil { // the previous document, published again as the next version
 		t.Fatalf("the rollback publication was refused: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestARolledBackPolicyReleaseVoidsTheBadReleasesGrantsAndTheRolledBackReleas
 	if out, err = s.ctl.Execute(bg(t), tenant, good); err != nil || out.Receipt == nil || out.Void != "" {
 		t.Fatalf("a grant decided under the rolled-back release returned %+v, %v; want one write", out, err)
 	}
-	rolledBack := time.Since(began)
+	rolledBack := wallSince(began)
 	if r, c := s.totalCreates(t); r != 1 || c != 1 {
 		t.Fatalf("the target received %d creates and committed %d, want 1 and 1", r, c)
 	}
@@ -313,11 +313,11 @@ func TestAnOlderProgramAgainstTheNewerMigratedSchemaIsRefusedAndTheDatabaseIsUnc
 		older[e.Name()] = &fstest.MapFile{Data: raw}
 	}
 	before := fingerprint(t, admin)
-	began := time.Now()
+	began := wallNow()
 	if applied, err := db.Migrate(bg(t), admin, older); err == nil {
 		t.Fatalf("the older image migrated the newer schema (applied %v): it must be refused", applied)
 	}
-	refused := time.Since(began)
+	refused := wallSince(began)
 	if onlySrc, onlyDst := diffLines(before, fingerprint(t, admin)); len(onlySrc)+len(onlyDst) > 0 {
 		t.Fatalf("the refused migration changed the database: %d lines gone (first %q), %d new (first %q)", len(onlySrc), first(onlySrc), len(onlyDst), first(onlyDst))
 	}

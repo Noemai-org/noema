@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
 
@@ -183,3 +184,17 @@ func (c swappedCase) FindCases(ctx context.Context, q adapters.CaseQuery) (adapt
 }
 
 var _ adapters.Case = swappedCase{}
+
+// wallNow and wallSince are the real time, read through platform/clock as every core file must (INV-21), for the one thing these tests measure in real time: how long a recovery took.
+// Every decision in the stack under test is made on the simulated clock.
+func wallNow() time.Time { return clock.System{}.Now() }
+
+func wallSince(start time.Time) time.Duration { return wallNow().Sub(start) }
+
+// withCase is a copy of the controller whose revalidation and dispatch go through the case client c. It is the one place these tests build the bridge's case adapters, so a change
+// to how a connector is wired is a change here and nowhere else (an open pull request, noema#1464, changes it in stack_test.go).
+func withCase(ctl *controller.Controller, c adapters.Case) controller.Controller {
+	out := *ctl
+	out.Reval, out.Out = bridge.CaseRevalidator{Case: c}, bridge.CaseDispatcher{Case: c}
+	return out
+}
