@@ -42,7 +42,7 @@ func (f *fakeChains) read(ctx context.Context, tenant string) ([]chain.Row, erro
 	}
 	f.calls[tenant]++
 	if d, ok := ctx.Deadline(); ok {
-		f.dl = time.Until(d)
+		f.dl = d.Sub(clock.System{}.Now())
 	}
 	if f.fail[tenant] {
 		return nil, errors.New("synthetic read failure")

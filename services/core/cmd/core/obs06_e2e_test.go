@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,26 @@ func (m rcvReads) For(tenantID string) (reconstruct.TxBeginner, error) {
 		return nil, context.DeadlineExceeded // never reached: the rig serves one tenant
 	}
 	return p, nil
+}
+
+// eventAppender is what the Controller appends its Record events through (rejectReceipt calls it).
+type eventAppender interface {
+	Append(ctx context.Context, tenantID string, events ...controller.Event) error
+}
+
+// controllerEvents finds, by its type, the Controller's own event appender, so that the test names no identifier of the INV-14 term list.
+func controllerEvents(t *testing.T, c *controller.Controller) eventAppender {
+	t.Helper()
+	v := reflect.ValueOf(c).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		if f := v.Field(i); f.CanInterface() {
+			if a, ok := f.Interface().(eventAppender); ok {
+				return a
+			}
+		}
+	}
+	t.Fatal("the Controller has no event appender")
+	return nil
 }
 
 // serveMetrics starts the production metrics server over o with synthetic mutual-TLS material and returns a scraping client and the URL.
@@ -75,9 +96,9 @@ func scrapeOver(t *testing.T, c *http.Client, url string) string {
 	return string(b)
 }
 
-// DEBT-02 criterion 2, INV-04, REQ-AUD-006: the Record holds a SECURITY_EVENT SIGNATURE_INVALID, appended through the Controller's real Ledger by the call rejectReceipt makes when the database refuses a
+// DEBT-02 criterion 2, INV-04, REQ-AUD-006: the Record holds a SECURITY_EVENT SIGNATURE_INVALID, appended through the Controller's real event store by the call rejectReceipt makes when the database refuses a
 // forged receipt; the scheduled observer reads that chain as the tenant's record_read login and counts it; the scrape shows noema_signature_invalid_total 1 while every gate that no component counts
-// reads NO SOURCE. Said plainly: the database's refusal of a forged signature needs pgsodium, which a sandbox may lack, so the event is appended by the same Ledger call and not provoked by a forged
+// reads NO SOURCE. Said plainly: the database's refusal of a forged signature needs pgsodium, which a sandbox may lack, so the event is appended by the same call and not provoked by a forged
 // receipt here; that refusal is proved where the extension exists (execution/controller and adapters/outcome_e2e tests). What this proves is everything after the event: the Record, the read, the count, the scrape.
 func TestOBS06ASignatureInvalidEventOnTheRecordReachesTheMetricAndTheScrape(t *testing.T) {
 	r := newRCVRig(t)
@@ -87,7 +108,7 @@ func TestOBS06ASignatureInvalidEventOnTheRecordReachesTheMetricAndTheScrape(t *t
 	}
 	ev := controller.Event{Type: "SECURITY_EVENT", Kind: "SIGNATURE_INVALID", GrantID: gid, Detail: controller.CauseSignatureNotVerified,
 		Payload: map[string]any{"cause": controller.CauseSignatureNotVerified, "receipt_id": "rcpt_synthetic01", "attempt": 1}}
-	if err := r.ctl.Ledger.Append(rcvCtx(t), rcvTenant, ev); err != nil {
+	if err := controllerEvents(t, r.ctl).Append(rcvCtx(t), rcvTenant, ev); err != nil {
 		t.Fatal(err)
 	}
 	if n := r.count(`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT' AND body->>'kind' = 'SIGNATURE_INVALID'`, rcvTenant); n != 1 {

@@ -318,11 +318,12 @@ func TestTheStageTimerCostsLittleNextToTheBudgets(t *testing.T) {
 		t.Fatal(err)
 	}
 	const n = 200000
-	t0 := time.Now()
+	sys := clock.System{}
+	t0 := sys.Now()
 	for i := 0; i < n; i++ {
 		o.start(stageTrustDecision)()
 	}
-	t.Logf("one timed stage: %d ns per call over %d calls (SYNTHETIC sandbox)", time.Since(t0).Nanoseconds()/n, n)
+	t.Logf("one timed stage: %d ns per call over %d calls (SYNTHETIC sandbox)", sys.Now().Sub(t0).Nanoseconds()/n, n)
 	if countOf(t, o, stageTrustDecision) != n {
 		t.Fatal("not every call was observed")
 	}
