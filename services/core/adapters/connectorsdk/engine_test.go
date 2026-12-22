@@ -467,3 +467,49 @@ func TestNewRefusesAnIncompleteConfiguration(t *testing.T) {
 		t.Error("no target accepted")
 	}
 }
+
+func TestARevokedCredentialUnbindsTheEngineAndNothingIsSentAfterIt(t *testing.T) { // credential revocation: INV-03, INV-38
+	for name, revoke := range map[string]func(m *memTarget){
+		"a write answered 401":   func(m *memTarget) { m.writeWire = sdk.Wire{Status: 401}; m.onWrite = nil },
+		"a write answered 403":   func(m *memTarget) { m.writeWire = sdk.Wire{Status: 403}; m.onWrite = nil },
+		"a read that is refused": func(m *memTarget) { m.readErr = fmt.Errorf("read: %w", sdk.ErrNotAuthenticated) },
+	} {
+		m := newTarget()
+		e := bound(t, m)
+		revoke(m)
+		first := apply(e, req(key1, "v1", 1))
+		if first.Class == sdk.ClassApplied {
+			t.Fatalf("%s: %+v", name, first)
+		}
+		writes, reads := len(m.writes), m.reads
+		o := apply(e, req(key2, "v1", 1))
+		if o.Class != sdk.ClassRefused || o.Code != "NOT_BOUND" || len(m.writes) != writes || m.reads != reads {
+			t.Errorf("%s: after the revocation %+v (writes %d to %d, reads %d to %d)", name, o, writes, len(m.writes), reads, m.reads)
+		}
+		// A find_effect on an unbound engine says nothing it does not know: never an absence.
+		if got := sdk.ClassifyFind(e.FindEffect(context.Background(), findReq(key1))); got.Kind == sdk.FindAbsent {
+			t.Errorf("%s: an unbound engine answered absent", name)
+		}
+		// Re-binding with a working credential restores it.
+		m.readErr, m.writeWire, m.onWrite = nil, sdk.Wire{Status: 200}, commit
+		if err := e.Bind(context.Background()); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if o := apply(e, req(key2, "v1", 1)); o.Class != sdk.ClassApplied {
+			t.Errorf("%s: after re-binding %+v", name, o)
+		}
+	}
+}
+
+func TestAnUnauthenticatedReadInFindEffectUnbindsToo(t *testing.T) {
+	m := newTarget()
+	e := bound(t, m)
+	m.readErr = fmt.Errorf("read: %w", sdk.ErrNotAuthenticated)
+	if got := sdk.ClassifyFind(e.FindEffect(context.Background(), findReq(key1))); got.Kind != sdk.FindNotYetKnown {
+		t.Fatalf("%+v", got)
+	}
+	m.readErr = nil
+	if o := apply(e, req(key1, "v1", 1)); o.Code != "NOT_BOUND" || len(m.writes) != 0 {
+		t.Fatalf("%+v", o)
+	}
+}
