@@ -176,3 +176,26 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 ## Pre-work for the next agent
 - Exact next step: the composition commit (C1) calls `LoadAtStart` with a writer of the error event; the A1528 recorder waits on CONFLICT 4.
 - Do not touch: the Founders' values; migration 0055; the verifier's halt.
+
+# Session 2026-12-22 WAT · EXE-13 (EL worker with C1, noema#1571: the observer counts only verified principals)
+
+## Session summary
+- What changed (PR links): noema#1571 (`feat/EXE-13-observer`, stacked on noema#1555). Merged `feat/EXE-13-pack-rules` (no rebase). One red-then-green pair for A1721 ("a rule counts only signals from verified sessions"):
+  - red `32e61b2b2`: `TestAnEventWithNoVerifiedPrincipalIsNotCountedTowardTheThreshold` (two verified and three unverified events fired a threshold of three);
+  - green `8e3383b2c`: `Observe` neither holds nor counts an event whose principal is not a PrincipalId. Before, such an event counted toward the threshold and toward no principal, so it could top up a count that verified principals alone had not reached.
+- Why: A1705, A1721; A1530 (verified principals, never sessions).
+- Risks, and how they are contained: nothing is composed; the observer is fed only by noema#1573 once composed.
+- Tests added: the one above (REQ-EXE-008, REQ-OPS-002; INV-12; A1530, A1721). No existing assertion changed.
+- Debt entries: none. Conflicts raised: none new (CONFLICT 4 is in the audit, noema#1554).
+
+## Dependency (not duplicated here)
+- noema#1570 (`principal_ref` on GRANT_VOIDED, record-event.v4 minor): another worker is moving it to the next minor. `FromGrantVoided` reads `principal_ref` by name and builds against the contract as the plan specifies it; the drift test against the generated `GrantVoidedPayload` waits for noema#1570 to merge. This branch changes no contract.
+
+## Adversarial QA
+- Hand mutant: `Observe` keeping an unverified event (the old behaviour) is the red itself and is killed by the new test. The principal check left in the counting loop is a second guard; removing it alone is not caught, because no unverified event is held any more.
+- Boundaries: the empty principal, a service name and a session id beside two verified principals; the threshold reached only after one more verified event.
+- Local runs: `go test -race ./execution/tripwire` passes; `go vet`, `gofmt` clean. gitleaks over `origin/main..HEAD`: no leaks.
+- `git diff --stat` against `feat/EXE-13-pack-rules`: `execution/tripwire/observer.go`, `observer_test.go`, `status/EXE-13.md`.
+
+## Pre-work for the next agent
+- Exact next step: after noema#1570 and noema#1573 merge, C1's composition commit.
