@@ -1055,11 +1055,12 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
     - The rule itself is unchanged: a mutant that drops it is killed by `TestTheVerifierChecksTheSecurityKindOfTheSignedVersion`.
   - **P4 (noema#1584):** test fix `057e216bf`. The restart test created the same per-tenant login role twice (CI on `cffe7520c`). The login is now created once and handed to both Reloaders. No assertion changed.
   - **P6b (noema#1589):** test fix `42fb59803`. Under `-race` on `41efa6bbe`, `composeProcess` read the core's log while the recovery surface was still writing it. The helper now uses a locked sink. No assertion changed.
-  - All three fixes are merged up the whole stack in order. The branches are pushed one at a time, with one CI wait each.
+  - **P5b (noema#1586):** red `cd3cfe6d1`, green `ccdcc584c`. The replay check `sameGrants` treated every v2 grant as governed, so an agent's retry of its own stored ALLOW was refused as a conflict (INV-21). Found by P7's k-parallel test in CI on `68eeee5fc`. It now follows issue's rule: v2 for a governed or an agent's step, a slot only on a governed step, and the same delegation. 3 of 3 mutants killed.
+  - All four fixes are merged up the whole stack in order. The branches are pushed one at a time, with one CI wait each.
 - **Why:** A1674, A1680; A738, A770.
 - **Risks, and how they are contained:** none new. The verifier still refuses every wrong kind.
-- **Tests added:** `TestEditingTheTypeColumnOfASecurityEventIsAColumnsBreak` (REQ-AUD-001, INV-10).
-- **Regression cases added:** the test above.
+- **Tests added:** `TestEditingTheTypeColumnOfASecurityEventIsAColumnsBreak` (REQ-AUD-001, INV-10); `TestARetryOfAnAgentsStoredGrantMatchesOnlyTheSameAgentStep` (INV-21, A1677).
+- **Regression cases added:** the two tests above.
 - **Debt entries:** none.
 - **Conflicts raised:** none new.
 
