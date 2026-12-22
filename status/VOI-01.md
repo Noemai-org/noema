@@ -78,3 +78,19 @@ Decision required from: founders
 - Open questions (owner): the decision above (Founders); the retention cell (Founders); Intron's model version (Founders, to Intron).
 - Files to read first: `services/model/noema_model/providers/speech/registry.py`, `deploy/speech/capability_matrix.json`, `services/model/noema_model/voice/baseline_run.py:505`.
 - Do not touch: `voice/baseline_run.py` (VOI-16's); the matrix values without a test or a written term.
+
+# Session 2026-12-22 11:30 WAT · VOI-01 · the CONFLICT closes (A1720), Voice Engineer
+
+## Session summary
+- What changed (noema#1539): this section only.
+- Why: A1720. The SoT edit of OD-P-87 has merged in `docs` (`DEC-2026-12-22-sot-v1-17-a1719-a1720`; SoT v1.17 BD-16 l.101, §35.3 l.1533, §37 l.1845, OD-04 l.2422, §51 l.2617; AGENTS §6 by GOV-115). Intron Sahara v2.5 is now an integrated speech provider for the POC baseline, behind separate speech-to-text and text-to-speech interfaces. Aethex AI, Indigenius and N-ATLAS stay refusing scaffolds.
+- **The CONFLICT block of the 2026-12-18 section is CLOSED** by that edit (alternative 1). Its first statement, "speech integrates at least Aethex AI, Indigenius and N-ATLAS", is no longer the SoT's.
+- Wording held (A1720, SoT v1.17 OD-04): synthetic audio only (A180); no partner or real speech data until each provider's data terms are approved (PERD R-18). Nothing calls Intron qualified or the sole provider.
+- The smallest safe default, applied: nothing is built. The registry row and the matrix row (A1633) wait for the VOI-01 card that A1720 gives to the Steward. Stop 1 of the 2026-12-18 section (no card) still holds; stop 2 (the Proposed records) is cleared by v1.17; stop 3 (a recorded live sample) still needs the bench key holder.
+- Risks: none; no code, matrix or test changes. Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none (one closed).
+
+## Pre-work for the next agent
+- Exact next step: when the Steward's VOI-01 card exists, red first in `test_speech_contract.py`: an `intron` row with `qualified` false and the model version null (Intron reports none). Then the one registry row and the one matrix row, with the both-direction check (A1633).
+- Open questions (owner): the matrix row's `retention_terms` cell (Founders: A377 to A379 accept Intron's email of 18 Nov as the terms of record, but the cell needs their word); Intron's model version (Founders, to Intron).
+- Files to read first: `services/model/noema_model/providers/speech/registry.py`, `deploy/speech/capability_matrix.json`, `services/model/tests/test_speech_contract.py:122`.
+- Do not touch: `voice/baseline_run.py` until the baseline report is read (A1632).
