@@ -122,6 +122,11 @@ def test_degrading_is_deterministic_per_seed_label_and_condition_and_differs_whe
     assert a.sha256 == hashlib.sha256(a.pcm).hexdigest()
 
 
+def test_the_seed_of_a_clip_depends_on_the_base_seed_the_label_and_the_condition_name() -> None:
+    seeds = {clip("street_20db").seed, clip("street_20db", label="case-2").seed, clip("generator_5db").seed, clip("street_20db", seed=lab.LAB.seed + 1).seed}
+    assert len(seeds) == 4
+
+
 def test_adding_a_condition_does_not_move_the_audio_of_the_others() -> None:
     """The seed of a clip depends on the base seed, the label and the condition's own name, never on its position in the list."""
     before = clip("street_20db").sha256

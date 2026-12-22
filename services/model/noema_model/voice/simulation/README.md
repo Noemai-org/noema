@@ -1,6 +1,6 @@
 # services/model/noema_model/voice/simulation
 
-Date: 2026-12-06 · Status: built library of seeded voice simulations
+Date: 2026-12-22 · Status: built library of seeded voice simulations; `lab.py` is the lab's English-variant conditions (VOI-20)
 
 ## What this is for
 
@@ -17,6 +17,8 @@ Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `cur
 - SoT IDs cited by the code: INV-21, AGENT-13, AGENT-16; SoT §37.5.
 
 ## What is done
+
+`lab.py` (VOI-17 as redefined, VOI-20; F-4): the lab voice gate's simulation. Conditions are data, `benchmark/voice/lab_conditions.json` (status PROPOSED: each level is an argument, none a gate threshold): a clean control, three noise conditions (STREET, MARKET, GENERATOR at a signal-to-noise ratio) and accent-like rate-and-pitch variants (a resample; it models no real accent). English only (a locale whose provider code is not English is refused), SYNTHETIC origin only (a team recording is refused), seeded per clip from the base seed, the label and the condition name (adding a condition moves no other clip), no audio kept: `manifest` holds digests and counts. The 3G network model of `channel.py` is not used by the lab. Tests: `tests/test_voice_lab_simulation.py`.
 
 `noise.py`, `channel.py`, `report.py`, `__init__.py`. Tests: `tests/test_voice_simulation.py`, `tests/test_voice_simulation_headroom.py`. The report records counts only (no audio, transcript or personal identifier) and is "ready" only with an approving native-speaker review for the locale and zero actions on a low-confidence key slot.
 

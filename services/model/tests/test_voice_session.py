@@ -513,3 +513,15 @@ def test_barge_in_emits_one_event_with_the_stop_time_and_no_audio() -> None:
     session, _ = make([Script((), final())], telemetry=telemetry)
     speak(session, 10, [5, 5, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000])
     assert [e[2] for e in telemetry.events if e[0] == "VOICE_BARGE_IN"] == [{"stopped_after_ms": 40, "within_limit": True, "release_failed": False}]
+
+
+def test_a_turn_that_is_current_but_not_final_can_set_nothing_even_with_a_token_made_for_it() -> None:
+    """Defence in depth: a token is only ever issued for a final turn, so one forged for the current turn after a failed listen is still refused."""
+    session, _ = make([Script((), final()), Script((CANARY,), None)], max_attempts=1)
+    first = listen(session, Mics()).token
+    assert first is not None
+    second = listen(session, Mics())
+    assert second.utterance is None and session.turn == first.turn + 1
+    with pytest.raises(TurnRefused) as caught:
+        session.apply_slot(session_module.TurnToken(turn=session.turn, owner=first.owner), "amount", "ten")
+    assert caught.value.code == "TURN_NOT_FINAL" and session.applied == {}

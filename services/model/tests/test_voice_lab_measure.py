@@ -69,6 +69,11 @@ def test_a_threshold_that_would_fail_open_or_is_not_a_ratio_is_refused(threshold
         measure_utterance(transcript(("ada", 0.9)), (PAYEE,), threshold=threshold, max_failed_turns=2)
 
 
+def test_the_threshold_is_checked_even_when_no_slot_was_found() -> None:
+    with pytest.raises(ValueError):
+        measure_utterance(transcript(("nothing", 0.9)), (PAYEE,), threshold=0.0, max_failed_turns=2)
+
+
 def test_no_expected_slot_or_an_empty_slot_is_refused() -> None:
     with pytest.raises(ValueError):
         measure_utterance(transcript(("ada", 0.9)), (), threshold=THRESHOLD, max_failed_turns=2)

@@ -1,6 +1,6 @@
 # services/model/noema_model/providers/speech
 
-Date: 2026-12-06 · Status: neutral types, guard and Intron adapters built; three other vendors are refusing scaffolds
+Date: 2026-12-22 · Status: neutral types, guard (wired at start-up, VOI-20) and Intron adapters built; three other vendors are refusing scaffolds; **frozen after the lab voice gate (F-4): no new provider**
 
 ## What this is for
 
@@ -22,6 +22,7 @@ Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `cur
 
 - `base.py`, `tts.py`, `errors.py`: the neutral `SpeechProvider`, `SpeechSynthesizer` and event types. A partial transcript carries no confidences and cannot be turned into a final one.
 - `guard.py` (VOI-18): the `bench` and `demo` profiles refuse any provider whose mode is speech-to-speech, and refuse an unknown profile.
+- `startup.py` (DEBT-15, VOI-20): parses the speech configuration named by `NOEMA_MODEL_SPEECH_CONFIG` (`version`, `max_attempts`, and one entry per provider: `kind`, `endpoint`, `credential_file`, `timeout_ms`, `max_response_bytes`); it opens no credential and builds nothing. `voice/startup.py` runs the guard on what it parsed before anything is built; `create_app` calls that first. Tests: `tests/test_speech_startup.py`, `tests/test_main_speech_startup.py`.
 - `matrix.py` and `deploy/speech/capability_matrix.json`: the capability matrix as data; all 36 locale and capability cells are `UNVERIFIED` and every provider has `qualified: false`.
 - `intron_stt.py`, `intron_tts.py`, `intron_wire.py`, `intron_tts_wire.py`, `intron_connect.py`, `intron_key.py`: the Intron streaming speech-to-text and text-to-speech adapters, their pure wire functions, the WebSocket connector (`websockets` 17.3, approved by A249) and the key reader (a file only the owner can read, read at call time).
 - `registry.py` and `scaffolds.py`: kinds for Aethex AI, Indigenius and N-ATLAS as scaffolds that refuse before contacting anything, because no vendor document or sample was read for them.
@@ -29,9 +30,15 @@ Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `cur
 
 ## What is not done
 
+- The speech start-up configuration can name only the registered kinds, which are the three scaffolds. Intron is not a kind there (its speech-to-text and text-to-speech adapters have different shapes from `SpeechProvider`'s single seat and need a matrix row with a pinned model version first, A182), so the guard has nothing integrated to refuse today; it is tested with synthetic rows.
+
 - The Intron adapters are not registered in `registry.py` and have no row in `capability_matrix.json`; the only caller found is `voice/baseline_run.py`. Wiring them into the service is not recorded as done.
 - No live Intron session is recorded in the repository as run by these tests; the baseline run (`services/model/bench`) needs a key and a Founder-approved host.
 - tasks.csv: VOI-01 In progress (blocked), VOI-04 In progress (blocked): TTS options for all five locales, OQ-07 and the first record naming a speech model version (Intron's responses carried none in the documents read) are open.
+
+## Frozen (F-4, VOI-20)
+
+The provider set is closed: Intron Sahara v2.5 is the one integrated provider (behind separate speech-to-text and text-to-speech interfaces); Aethex AI, Indigenius and N-ATLAS stay refusing scaffolds; no second provider is integrated, so there is no failover (a second provider is a Founder decision at pilot readiness, OD-P-88). `tests/test_voice_freeze.py` pins the module set, the registry kinds and the matrix (no row qualified), and fails on any `failover` identifier here or in `voice/`.
 
 ## Blockers and constraints
 
