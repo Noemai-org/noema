@@ -167,3 +167,17 @@ func TestStandingNeedsALiveContextWithADeadline(t *testing.T) {
 		t.Fatalf("cancelled: %v", err)
 	}
 }
+
+// (b) A source that cannot answer is told apart from a principal that is revoked: both refuse, only the first is worth a retry.
+func TestAFailedSourceIsUnavailableAndARevokedPrincipalIsNot(t *testing.T) {
+	down := &standingFake{err: errors.New("down")}
+	err := confirm.CheckStanding(standingCtx(t), down, "ten_a", "usr_a")
+	if !errors.Is(err, confirm.ErrStanding) || !errors.Is(err, confirm.ErrStandingUnavailable) {
+		t.Fatalf("a failed source: %v, want ErrStanding and ErrStandingUnavailable", err)
+	}
+	revoked := &standingFake{by: map[string]confirm.Standing{"usr_a": confirm.StandingRevoked}}
+	err = confirm.CheckStanding(standingCtx(t), revoked, "ten_a", "usr_a")
+	if !errors.Is(err, confirm.ErrStanding) || errors.Is(err, confirm.ErrStandingUnavailable) {
+		t.Fatalf("a revoked principal: %v, want ErrStanding and not ErrStandingUnavailable", err)
+	}
+}

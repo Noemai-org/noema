@@ -31,6 +31,10 @@ type StandingSource interface {
 // ErrStanding is the one refusal of CheckStanding. Its cause is never shown to a caller (A828.2): the route and the intake map it to their single refusal.
 var ErrStanding = errors.New("confirm: a principal's authority could not be shown to be in force")
 
+// ErrStandingUnavailable is the refusal when the source could not answer (it also is ErrStanding): the person is neither shown to be revoked nor to be in force, so nothing proceeds, and a caller
+// may tell the difference between "refused" and "try again".
+var ErrStandingUnavailable = errors.New("confirm: the source of a principal's standing could not answer")
+
 // CheckStanding is nil only when the source reports StandingActive for every one of principalIDs in the tenant. It asks about every principal in order and stops at the first that is not. It
 // refuses (ErrStanding) with no source, with no tenant, with no principal or an empty one, with a context that is over or has no deadline, with a source that fails, and with any value but
 // ACTIVE, compared exactly (no case folding).

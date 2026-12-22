@@ -84,6 +84,9 @@ type confirmationRouteConfig struct {
 	Continue func(tenantID, requestID string)
 	// Evidence is the approval-evidence gate (TRU-15). Optional: nil asks for no token, which is the state before the gate is composed.
 	Evidence *ApprovalEvidence
+	// Standing is the approver's authority check (TRU-23, REQ-TRU-017 (b)): when it is set, an answer is recorded only if the source shows the approver's authority in force at the time of the
+	// answer. Optional: nil asks nothing, which is the state before the source is composed (named in status/TRU-23.md).
+	Standing confirm.StandingSource
 }
 
 // Refusal outcomes and their fixed log text: one line per refused answer, carrying the outcome, tenant, request ID (from the path) and the session's principal ID only. Never the body, the answer or a role.
