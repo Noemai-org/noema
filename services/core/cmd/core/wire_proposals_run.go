@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -145,7 +146,8 @@ func (p *proposalRuns) Run(ctx context.Context, a understanding.AgentSession, q 
 
 // resume is one run of the pool. It takes the proposal's run hold first: another holder is a live run, here or in another process, and nothing is done. Under
 // the hold the Record is read again, and a proposal it shows decided is not evaluated again; otherwise the run resumes from the stored state inv, whose moves are
-// made against its version. The hold is released when the run ends; a process that dies releases it with its database session.
+// made against its version. The hold is released once Trust's decision is recorded (A1727: no pooled connection is held for the whole run; a later run reads the
+// decision on the Record and does nothing, and the grant is single use), or when the run ends before that; a process that dies releases it with its session.
 func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, turn orchestrator.ProposalTurn, inv orchestrator.Investigation) error {
 	hctx, cancel := context.WithTimeout(ctx, p.bound)
 	release, err := p.hold.Hold(hctx, sess.TenantID, "run|"+turn.ProposalReceivedRef)
@@ -156,6 +158,7 @@ func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, tu
 	if err != nil {
 		return fmt.Errorf("cmd/core: the proposal's run hold: %w", err)
 	}
+	release = sync.OnceFunc(release)
 	defer release()
 	rctx, cancel := context.WithTimeout(ctx, p.bound)
 	rows, err := p.rows.Rows(rctx, sess.TenantID, turn.CorrelationID)
@@ -170,7 +173,7 @@ func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, tu
 	if view.Progress != contracts.ProposalReplyV1ProposalProgressRECEIVED {
 		return nil // decided: one decision per proposal
 	}
-	_, err = p.runner.ResumeProposal(ctx, sess, turn, inv, nil)
+	_, err = p.runner.ResumeProposal(ctx, sess, turn, inv, release) // A1727: the hold ends once Trust's decision is recorded, not with the run
 	return err
 }
 

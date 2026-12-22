@@ -48,7 +48,7 @@ func (w *WriteRunner) ResumeProposal(ctx context.Context, s Session, t ProposalT
 	}
 	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
 	ctx = WithTurnID(ctx, t.RequestID)
-	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w}
+	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w, decided: decided}
 	for _, to := range steps {
 		if err := u.move(to); err != nil {
 			return u.result(""), err
