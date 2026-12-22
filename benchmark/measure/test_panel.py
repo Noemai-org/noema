@@ -1,11 +1,12 @@
 """BEN-40, F-8, POC-FR-17, REQ-UI-003: the evidence-panel data, built from the Record alone, and the smoke check over a run (every element accounted for, 100% of cases) (INV-22, INV-21)."""
-import builtins
+import ast
 import copy
 import json
 import unittest
 from typing import Any
-from unittest import mock
+from pathlib import Path
 
+from benchmark.measure import panel as panel_module
 from benchmark.measure.panel import ELEMENTS, PanelError, panel_data, smoke
 from benchmark.measure.testdata import CLARIFY_PATH, READ_ONLY_PATH, REJECTED_PATH, WRITE_PATH, body, without
 
@@ -50,10 +51,13 @@ class WritePathTest(unittest.TestCase):
         self.assertEqual([e["event_type"] for e in chain["chain"]["events"]], WRITE_PATH)
 
     def test_the_panel_is_a_pure_function_of_the_record_only(self) -> None:
-        def no_open(*a: Any, **k: Any) -> Any:
-            raise AssertionError("the panel builder must not read any file")
-        with mock.patch.object(builtins, "open", no_open):
-            again = panel_data(copy.deepcopy(self.body))
+        """The builder reads nothing but its argument: its source names no file, process, clock or environment call, and the same Record gives the same bytes."""
+        tree = ast.parse(Path(panel_module.__file__).read_text(encoding="utf-8"))
+        names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+        self.assertFalse(names & {"open", "Path", "read_text", "read_bytes", "environ", "getenv", "time", "datetime", "subprocess", "socket", "urlopen", "random"}, names)
+        imported = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        self.assertLessEqual(imported, {"collections.abc", "typing", "benchmark.contracts"})
+        again = panel_data(copy.deepcopy(self.body))
         self.assertEqual(json.dumps(again, sort_keys=True), json.dumps(self.panel, sort_keys=True))
 
     def test_the_input_is_not_changed(self) -> None:

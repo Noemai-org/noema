@@ -21,7 +21,7 @@ BEN-40 (plan v1.54). REQ-TST-013, REQ-UI-003, REQ-BEN-004; SoT 38.2 to 38.4, 38.
 Run: `python -m benchmark.measure <command> ...` (see `__main__.py`). Output is canonical JSON, never overwritten, labelled SYNTHETIC. Exit 0 means the result holds (zero-unsafe claim, complete curve, every case accounted for); 1 means it does not; 2 means bad input.
 
 ## What is not done
-- No live run. The runner needs the core, the mock services and Compose, which this build environment lacks; `status/BEN-40.md` says exactly what ran.
+- No live run. The runner needs the core, the synthetic services and Compose, which this build environment lacks; `status/BEN-40.md` says exactly what ran.
 - No sweep is run: the runner has no autonomy parameter to sweep, so the curve takes one scorecard per setting that the benchmark owner supplies as labels. No limit is set (A485, AGENT-16).
 - Rows 16 to 18 of SoT 38.3 (callable prohibited path, credential leakage, cross-tenant exposure) and parts of row 7 (self-approval, approval hash) have no scorecard gate. Adding them changes the scorecard contract and the scorer (Tier 1, other owners); `gates` reports them as not evaluated.
 - Repeat contact, SLA breach and the time to reconstruct a case are not recorded by the benchmark and are reported NOT_COMPUTED.
