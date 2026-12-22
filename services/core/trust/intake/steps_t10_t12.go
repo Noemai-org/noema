@@ -245,6 +245,9 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	}
 	if goOn {
 		e.late.noPolicyConfirm = res.Effect == policy.Permit
+		if res.Effect == policy.Confirm {
+			e.late.policyConfirmReason = res.ReasonCode // the CONFIRM T13 records says why (A1573)
+		}
 		if gd, stop, err := e.governedGate(ctx, r); err != nil {
 			return decide.FailStep(err)
 		} else if stop {

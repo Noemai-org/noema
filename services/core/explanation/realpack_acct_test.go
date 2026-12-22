@@ -4,11 +4,14 @@ package explanation_test
 // and ParseForbidden over the pinned bytes), give a text for the reader for every classification the acct reconciliation rules yield, and each text passes the validator and the pack's own forbidden list.
 
 import (
+	"errors"
 	"os"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/explanation"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 const acctTemplates = "../../../packs/acct/templates/"
@@ -61,8 +64,39 @@ func TestTheAcctTemplatesHoldExactlyTheKeysOfTheAcctOutcomeAndNoOther(t *testing
 	for _, c := range acctClasses {
 		want = append(want, acctOutcome+"/"+c)
 	}
+	for v := range tpl.ExplainedByVerdict() { // A1649: the verdict variants of the outcome the pack explains by verdict
+		if v != acctOutcome {
+			t.Fatalf("an outcome other than the acct outcome is explained by verdict: %s", v)
+		}
+		want = append(want, acctOutcome+"/ACHIEVED", acctOutcome+"/NOT_ACHIEVED")
+	}
+	sort.Strings(want)
 	got := summaryKeys(tpl)
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("keys %v, want %v", got, want)
+	}
+}
+
+// A1649: after a write the acct explanation follows the verdict and states the one subject fact the acct vocabulary names, from a KNOWN fact; it passes the validator and the forbidden list, and
+// says nothing the cases forbid ("has been updated").
+func TestTheAcctVerdictTemplatesFillTheSubjectFactAndPassTheValidator(t *testing.T) {
+	tpl, patterns := acctPack(t)
+	for _, verdict := range []string{"ACHIEVED", "NOT_ACHIEVED"} {
+		f := facts(acctOutcome, verdict)
+		f.Facts = []contracts.ExplanationFactsV3FactsItem{{FactId: "f1", Kind: "profile.identifier", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "ending 7216", SourceLabel: "SYNTHETIC", AsOf: "2026-11-12T09:50:00Z"}}
+		r, err := explanation.Fallback(tpl, f)
+		if err != nil {
+			t.Fatalf("%s: %v", verdict, err)
+		}
+		if strings.Join(r.FactIDs, ",") != "f1" || !strings.Contains(r.Text, "ending 7216") || strings.ContainsAny(r.Text, "{}") || strings.Contains(strings.ToLower(r.Text), "updated") {
+			t.Errorf("%s: %q %v", verdict, r.Text, r.FactIDs)
+		}
+		if p := explanation.Validate(tpl, r, f, patterns); len(p) != 0 {
+			t.Errorf("%s: %v", verdict, p)
+		}
+		f.Facts = nil
+		if _, err := explanation.Fallback(tpl, f); !errors.Is(err, explanation.ErrSlot) {
+			t.Errorf("%s: with no KNOWN subject fact the render must be ErrSlot, got %v", verdict, err)
+		}
 	}
 }

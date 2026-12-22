@@ -275,7 +275,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
-		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, Clarification: newClarification(r.Clarification),
+		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, Clarification: newClarification(r.Clarification),
 		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
 }
 
@@ -348,7 +348,7 @@ func newRequest(c *intake.NewConfirmationRequest) *recorder.NewConfirmationReque
 		ConfirmationBindingEvidenceHash: c.ConfirmationBindingEvidenceHash, PlanHash: c.PlanHash, PolicyVersion: c.PolicyVersion, Requirement: c.Requirement, RequesterID: c.RequesterID, ExpiresAt: c.ExpiresAt}
 	if p := c.Packet; p != nil {
 		out.Packet = &recorder.PacketSpec{Summary: p.Summary, ReasonCode: p.ReasonCode, SlotStatus: p.SlotStatus, ConnectorTier: p.ConnectorTier, RiskSignals: append([]string(nil), p.RiskSignals...),
-			OnApprove: p.OnApprove, OnDecline: p.OnDecline, DerivationLabel: p.DerivationLabel, ExecutedParam: p.ExecutedParam, Currency: p.Currency, AmountMinor: p.AmountMinor}
+			OnApprove: p.OnApprove, OnDecline: p.OnDecline, DerivationLabel: p.DerivationLabel, ExecutedParam: p.ExecutedParam, Currency: p.Currency, AmountMinor: p.AmountMinor, NonMonetary: p.NonMonetary}
 	}
 	return out
 }
@@ -357,6 +357,12 @@ func newRequest(c *intake.NewConfirmationRequest) *recorder.NewConfirmationReque
 // of a confirmation request id. Any other decision that names one is refused before a transaction opens (INV-03: no other outcome rests on a confirmation); the Writer then checks that the
 // request is the tenant's and the decision's intent's.
 func declinedShape(r intake.RecordRequest) error {
+	if r.RefusedRequestID != "" { // A897: a refused ACCEPT is a REJECT that rests on the request it refuses, and a decline names its own
+		if r.Decision.Outcome() != decide.Reject || r.DeclinedRequestID != "" || !recRequestRe.MatchString(r.RefusedRequestID) {
+			return fmt.Errorf("%w: only a REJECT names the request whose ACCEPT it refuses, and no decline", ErrRecordRequest)
+		}
+		return nil
+	}
 	declined := r.Decision.Outcome() == decide.Reject && hasReason(r.Decision, "DECLINED_BY_APPROVER")
 	if !declined {
 		if r.DeclinedRequestID != "" {

@@ -38,23 +38,36 @@ func tierRank(t connector.Tier) int {
 // B or better; any other write needs tier A. A qualification below the capability's minimum tier is refused whatever the approval says, and a CONFIRM that could never be satisfied is not
 // offered: a connector worse than the minimum hands off. The error is errTierUnbound or the Qualifier's own read error.
 func (c *Controller) tierVerdict(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, error) {
+	v, _, err := c.tierGate(ctx, tenantID, g, s)
+	return v, err
+}
+
+// tierGate is tierVerdict with what the gate read beside its answer (A1662): the need it judged (the mode), the tier of the qualification it read and whether that qualification was unexpired at the gate's
+// own clock reading. E7 hands these to the spend, which records them on EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6): they are the gate's inputs as read, never recomputed and never a default.
+// The facts are zero when the gate could not read a qualification (an error, or none: Current is then false and Tier empty).
+func (c *Controller) tierGate(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, DispatchFacts, error) {
 	min := connector.Tier(s.MinConnectorTier)
 	if c.Quals == nil || s.ConnectorRef == "" || s.ConnectorCommand == "" || tierRank(min) < 0 {
-		return connector.Verdict{}, errTierUnbound
+		return connector.Verdict{}, DispatchFacts{}, errTierUnbound
 	}
 	q, err := c.Quals.Qualification(ctx, tenantID, s.ConnectorRef, s.ConnectorCommand)
 	if err != nil {
-		return connector.Verdict{}, err
+		return connector.Verdict{}, DispatchFacts{}, err
 	}
 	need := connector.NeedAutonomous
 	if g.ConfirmationEventID != nil && *g.ConfirmationEventID != "" {
 		need = connector.NeedApproved
 	}
-	v := connector.Gate(need, q, c.Clock.Now())
-	if (v.Action == connector.ActionDispatch || v.Action == connector.ActionConfirm) && tierRank(q.Tier) > tierRank(min) {
-		return connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonTierBelow}, nil
+	now := c.Clock.Now()
+	facts := DispatchFacts{Mode: string(need), Correction: s.Correction}
+	if q != nil {
+		facts.QualifiedTier, facts.QualificationCurrent = string(q.Tier), now.Before(q.ExpiresAt)
 	}
-	return v, nil
+	v := connector.Gate(need, q, now)
+	if (v.Action == connector.ActionDispatch || v.Action == connector.ActionConfirm) && tierRank(q.Tier) > tierRank(min) {
+		return connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonTierBelow}, facts, nil
+	}
+	return v, facts, nil
 }
 
 // voidTier voids the grant for a tier refusal and carries the verdict in the Outcome. The grant store's void is the RecoveryRequest to Trust: a refused grant is never retried (AGENT-08).

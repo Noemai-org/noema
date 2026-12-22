@@ -27,6 +27,11 @@ class Conversation:
     correlation_id: str
 
 
+def _named(template: str, path: str) -> str | None:
+    """The correlation id a reconstruction read names (A1448): the last part of its concrete path; no other route names one the core logs."""
+    return path.rsplit("/", 1)[-1] if template == "/v1/reconstructions/{correlation_id}" else None
+
+
 class PublicApi:
     def __init__(self, base_url: str, *, timeout: float = 10.0, recorder: RequestRecorder | None = None) -> None:
         self.base_url, self.timeout, self.recorder = base_url.rstrip("/"), timeout, recorder
@@ -42,14 +47,14 @@ class PublicApi:
             return client.request(method, path, body)
         except HttpError as error:
             if self.recorder is not None:
-                self.recorder.record(method, template, error.status)
+                self.recorder.record(method, template, error.status, correlation_id=_named(template, path))
             raise
         except TransportError:
             self.unanswered[template] = self.unanswered.get(template, 0) + 1
             raise
         finally:
             if self.recorder is not None and client.last_status is not None and client.last_status < 300:
-                self.recorder.record(method, template, client.last_status)
+                self.recorder.record(method, template, client.last_status, correlation_id=_named(template, path))
 
     def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None, pack_ref: str | None = None) -> Conversation:
         body: Json = {"request_id": request_id, "channel": "text", "text": text}
@@ -72,7 +77,8 @@ class PublicApi:
         return str(self._call(token, "POST", "/v1/conversations/{conversation_ref}/messages", f"/v1/conversations/{conversation_ref}/messages", body)[0]["state"])
 
     def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
-        body = {"request_id": request_id, "response": response}
+        """confirmation-answer.v1 names the confirmation request it answers (the path's own id; the core refuses any other as a wrong request), so `request_id`, a client request ID, is not sent (A1573)."""
+        body = {"request_id": confirmation_request_id, "response": response}
         return str(self._call(token, "POST", "/v1/confirmations/{confirmation_request_id}", f"/v1/confirmations/{confirmation_request_id}", body)[0]["state"])
 
     def packet(self, token: str, confirmation_request_id: str) -> Json:
@@ -101,9 +107,12 @@ class PublicApi:
                                                                                                                   "Authorization": f"Bearer {token}"})
         found: list[tuple[str, Json]] = []
         name, data = "message", []  # type: str, list[str]
+        started = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=timeout_s) as response:
                 for raw in response:
+                    if time.monotonic() - started >= timeout_s:
+                        break  # the socket timeout bounds one silence, not the stream: a stream that keeps sending is cut at the wall-clock bound the docstring promises
                     line = raw.decode("utf-8").rstrip("\r\n")
                     if line.startswith("event:"):
                         name = line[6:].strip()

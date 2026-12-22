@@ -9,10 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"os"
-
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -113,19 +112,46 @@ func TestWithTheStoresThePlannerAndTheCeilingConfirmationsIsBuiltAndNotNamed(t *
 	}
 }
 
-// A1572 (REQ-TRU-009, REQ-TRU-015; INV-34 not claimed for a non-monetary write): the acct rule for a recently changed contact asks for the requester's own (SELF) confirmation and carries no packet
-// terms, so the request has no packet and no packet hash; second-identity approval of a non-monetary write is not built or claimed.
-func TestTheAcctConfirmRuleAsksForASelfConfirmationWithNoPacketTerms(t *testing.T) {
-	p, err := trustpack.LoadPack(os.DirFS(tiRoot()), "acct_v1.json")
-	if err != nil {
-		t.Fatalf("the acct pack does not load: %v", err)
+// A1597, A1598 (REQ-TRU-009, REQ-TRU-015; INV-25): the acct rule for a recently changed contact asks for the requester's own (SELF) confirmation, and the request carries a packet: the pack's texts, marked
+// as those of a write that moves no money, so the packet has no amount (version 3). The requirement stays the rule's own, never the packet labels' MAKER_CHECKER (A1597: nothing of A1344 returns).
+func TestTheAcctConfirmRuleAsksForASelfConfirmationWithANonMonetaryPacket(t *testing.T) {
+	pol := packPolicyOf(t, "acct/manifest.v3.json")
+	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: "acct.cap.update_contact_channel"})
+	if err != nil || !got.Required || got.Requirement != "SELF" || got.ExpiresIn != 7*time.Minute {
+		t.Fatalf("terms %+v, %v; want required SELF", got, err)
 	}
-	pol, err := newPackConfirmationPolicy(p, 7*time.Minute)
+	if got.Packet == nil || !got.Packet.NonMonetary || got.Packet.ExecutedParam != "" || got.Packet.OnApprove == "" || got.Packet.OnDecline == "" || got.Packet.DerivationLabel == "" || got.Packet.Summary == "" {
+		t.Fatalf("packet terms %+v; want the pack's texts, marked non-monetary, with no executed parameter", got.Packet)
+	}
+}
+
+// A1598: a governed write that declares a magnitude parameter keeps asking for a packet with an amount: it is never marked non-monetary, whatever its risk class.
+func TestAGovernedWriteThatDeclaresAMagnitudeIsNeverMarkedNonMonetary(t *testing.T) {
+	pol := packPolicyOf(t, "fintech/manifest.v3.json")
+	if len(pol.governed) == 0 {
+		t.Fatal("the pack gives no governed terms")
+	}
+	for id, terms := range pol.governed {
+		if terms.Packet != nil && terms.Packet.ExecutedParam != "" && terms.Packet.NonMonetary {
+			t.Errorf("%s declares a magnitude parameter and is marked non-monetary", id)
+		}
+	}
+}
+
+// packPolicyOf is the confirmation policy over one real pack as the composition loads it: through its manifest, with its limits and its packet labels.
+func packPolicyOf(t *testing.T, manifest string) packConfirmationPolicy {
+	t.Helper()
+	v, err := packload.Load(tiRoot(), manifest, 1<<20)
+	if err != nil {
+		t.Fatalf("the pack does not load through its manifest: %v", err)
+	}
+	p, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, v.Limits)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: "acct.cap.update_contact_channel"})
-	if err != nil || !got.Required || got.Requirement != "SELF" || got.Packet != nil || got.ExpiresIn != 7*time.Minute {
-		t.Fatalf("terms %+v, %v; want required SELF with no packet terms", got, err)
+	pol, err := newPackConfirmationPolicy(p.WithPacketLabels(v.PacketLabels), 7*time.Minute)
+	if err != nil {
+		t.Fatal(err)
 	}
+	return pol
 }

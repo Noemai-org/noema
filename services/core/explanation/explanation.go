@@ -511,3 +511,38 @@ func (t Templates) Question(locale, key string) (string, error) {
 	}
 	return e.text, nil
 }
+
+// ExplainedByVerdict is the set of outcome ids whose templates the pack keys by an Outcome verdict, `<outcome>/<VERDICT>` with the verdict one of the contract's (A1649). It is read from the
+// pack's own keys: core names no outcome. An outcome whose keys are all classifications is not in the set.
+func (t Templates) ExplainedByVerdict() map[string]bool {
+	verdicts := map[string]bool{}
+	for _, v := range []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictACHIEVED, contracts.EnumsV1VerdictNOTACHIEVED, contracts.EnumsV1VerdictPARTIALLYACHIEVED, contracts.EnumsV1VerdictPENDINGEXTERNAL,
+		contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictCOMPENSATED} {
+		verdicts[string(v)] = true
+	}
+	out := map[string]bool{}
+	for _, keys := range t.byLocale {
+		for key := range keys {
+			outcome, variant, ok := strings.Cut(key, "/")
+			if ok && verdicts[variant] {
+				out[outcome] = true
+			}
+		}
+	}
+	return out
+}
+
+// ExplainableRejects is the set of reason codes of a Trust REJECT the pack declares explainable for the outcome (A1650, A1655): the pack keys a template `<outcome>/REJECT_<REASON>` for each. It
+// is read from the pack's own keys: core names no reason and no outcome.
+func (t Templates) ExplainableRejects(outcome string) map[string]bool {
+	out := map[string]bool{}
+	for _, keys := range t.byLocale {
+		for key := range keys {
+			o, variant, ok := strings.Cut(key, "/")
+			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" {
+				out[reason] = true
+			}
+		}
+	}
+	return out
+}

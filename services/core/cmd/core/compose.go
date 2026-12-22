@@ -443,12 +443,6 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			if len(verified.PacketLabels) > 0 {
-				if c.EventLabels, err = parsePackLabels(verified.PacketLabels); err != nil {
-					closeAll()
-					return Components{}, TrustParts{}, closeAll, err
-				}
-			}
 			screen.annotate(&wired)
 			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins, Held: wired.heldEvidence(c.Understanding.Packs)}
 			c.trustRecordSigner = wired.TrustSigner()
@@ -463,6 +457,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 			c.PackSets = wired.PackSets
+			if c.EventLabels, err = eventLabelsOf(verified.PacketLabels, wired.PackSets); err != nil { // A1573: the single pack's labels and every pack of every tenant's set
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			c.EvidenceRead = wired.read.reader
 			adapters = wired.fill(adapters)
 			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {

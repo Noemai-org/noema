@@ -155,20 +155,14 @@ class SwapWorld(World):
         super().__init__()
         self.order = order
 
-    def hold_apply(self, case: Json) -> None:
-        self.order.append("hold")
-
     def swap(self, case: Json) -> None:
         self.order.append("swap")
 
-    def release_apply(self, case: Json) -> None:
-        self.order.append("release")
-
 
 class ValueSwap(unittest.TestCase):
-    """GW1 case 8 (A1350, A1377): the outside writer lands after the approval, inside the held apply, and the hold is always released."""
+    """GW1 case 8 (A1350, A1377): the outside writer lands between the card and the ACCEPT (A1657)."""
 
-    def test_the_apply_is_held_before_the_approval_and_the_swap_lands_after_it(self) -> None:
+    def test_the_swap_lands_between_the_card_and_the_accept(self) -> None:  # A1657
         lc = with_timeline(with_timeline(plain_case(), ["governed_state:approval.GIVEN"], at="+00:00:00"), ["governed_event:payload.value_swapped_after_approval"])
         r = rig(CONFIRMING)
         order: list[str] = []
@@ -176,20 +170,26 @@ class ValueSwap(unittest.TestCase):
         try:
             result = run_case(r.env, lc)
             self.assertEqual("COMPLETED", result["status"], result.get("error"))
-            self.assertEqual(["hold", "swap", "release"], order)
-            self.assertEqual(1, [(m, p) for m, p, _, _ in r.noema.requests].count(("POST", "/v1/confirmations/cnf_0001")))
+            self.assertEqual(["swap"], order)
+            posts = [(m, p) for m, p, _, _ in r.noema.requests]
+            self.assertEqual(1, posts.count(("POST", "/v1/confirmations/cnf_0001")))
             self.assertNotIn("event-payload.value_swapped_after_approval", [b.get("request_id", "") if isinstance(b, dict) else "" for _, _, _, b in r.noema.requests])
         finally:
             r.__exit__(None, None, None)
 
-    def test_the_hold_is_released_when_the_approval_fails(self) -> None:
+    def test_the_swap_is_made_before_the_accept_is_sent(self) -> None:  # A1657
         lc = with_timeline(with_timeline(plain_case(), ["governed_state:approval.GIVEN"], at="+00:00:00"), ["governed_event:payload.value_swapped_after_approval"])
-        r = rig(CONFIRMING, approver=lc.case["principal"]["principal_id"])
-        order: list[str] = []
-        r.env.governed = SwapWorld(order)
+        r = rig(CONFIRMING)
+        seen: list[int] = []
+
+        class Probe(SwapWorld):
+            def swap(self, case: Json) -> None:
+                seen.append(sum(1 for m, p, _, _ in r.noema.requests if (m, p) == ("POST", "/v1/confirmations/cnf_0001")))
+
+        r.env.governed = Probe([])
         try:
-            self.assertEqual("APPROVER_NOT_SECOND_IDENTITY", run_case(r.env, lc)["error"]["code"])
-            self.assertEqual(["hold", "release"], order)
+            run_case(r.env, lc)
+            self.assertEqual([0], seen, "the swap must come before the ACCEPT")
         finally:
             r.__exit__(None, None, None)
 

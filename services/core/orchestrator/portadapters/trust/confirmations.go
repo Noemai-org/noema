@@ -170,7 +170,9 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		return intake.Confirmation{Status: intake.ConfirmationGiven, EventID: stored.Answer.EventID, PlanHash: planHash, RequestID: req.ID}, nil
 	case confirm.Declined:
 		return intake.Confirmation{Status: intake.ConfirmationDeclined, RequestID: req.ID}, nil
-	case confirm.Expired, confirm.BindingChanged, confirm.PolicyChanged:
+	case confirm.BindingChanged:
+		return intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: req.ID}, nil // A897: an ACCEPT given for another binding is refused, never turned into a new request
+	case confirm.Expired, confirm.PolicyChanged:
 		return fresh, nil
 	case confirm.NotEligible:
 		return intake.Confirmation{}, ErrApproverNotEligible
