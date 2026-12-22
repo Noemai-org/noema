@@ -43,6 +43,9 @@ type confRequests struct {
 	calls   int
 	tenant  string
 	id      string
+	// TRU-15: what the store also reads with the request: when it was made and the decision of its approval packet.
+	requestedAt time.Time
+	decisionID  string
 }
 
 func (f *confRequests) Lookup(_ context.Context, tenant, id string) (confirm.StoredRequest, bool, error) {
@@ -52,7 +55,7 @@ func (f *confRequests) Lookup(_ context.Context, tenant, id string) (confirm.Sto
 	if at.IsZero() {
 		at = time.Unix(f.req.ExpiresAt, 0).UTC()
 	}
-	return confirm.StoredRequest{Request: f.req, ExpiresAt: at, Expired: f.expired}, f.found, f.err
+	return confirm.StoredRequest{Request: f.req, ExpiresAt: at, Expired: f.expired, RequestedAt: f.requestedAt, DecisionID: f.decisionID}, f.found, f.err
 }
 
 // confAnswers is a SYNTHETIC store with the first-answer-wins rule: one answer per request; the same approver with the same response again returns the stored event ID.
@@ -91,9 +94,15 @@ func confRequest(requirement string) *confRequests {
 
 func confAPI(t *testing.T, iss *edgetest.Issuer, clk *clock.Manual, rq ConfirmationRequests, rc ConfirmationAnswers) http.Handler {
 	t.Helper()
+	return confAPIWith(t, iss, clk, rq, rc, nil)
+}
+
+// confAPIWith is confAPI with the approval-evidence gate of TRU-15 (nil: no gate).
+func confAPIWith(t *testing.T, iss *edgetest.Issuer, clk *clock.Manual, rq ConfirmationRequests, rc ConfirmationAnswers, ev *ApprovalEvidence) http.Handler {
+	t.Helper()
 	e := sessionEnv(t, iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Decode: nil}
+	cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Decode: nil, Evidence: ev}
 	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})
 	if err != nil || h == nil {
 		t.Fatalf("edge: %v, %v", h, err)
