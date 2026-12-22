@@ -84,8 +84,12 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 	}
 	items = append(items, item)
 	if len(caseIDs) == 0 {
-		if noCases {
-			return items, nil
+		if noCases { // no case, so no complaint: the complaint list is the whole answer and it is empty (A1254, A2)
+			item, err = r.Rec.Record(ctx, r.answered(base(r.CaseSources.Complaint), r.pageProvenance(obs.RawHash), obs.EffectiveAt, true, map[string]any{"items": []any{}, "complete": true}))
+			if err != nil {
+				return items, fmt.Errorf("%srecord: %w", prefix, err)
+			}
+			return append(items, item), nil
 		}
 		item, err = r.Rec.Record(ctx, r.malformed(base(r.CaseSources.Complaint), adapters.Provenance{})) // no provenance: no bytes were received for this list
 		if err != nil {
@@ -103,6 +107,14 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 // pageSound is what every page must satisfy: its marker agrees with its cursor (complete has none, incomplete has one) and its provenance can back an item.
 func (r *Reader) pageProvenance(rawHash string) adapters.Provenance {
 	return adapters.Provenance{RawHash: rawHash, DataSource: r.DataSource, Synthetic: r.Synthetic}
+}
+
+// subjectRef is the reference a case names its subject by: the whole `<kind>:<id>` when the reader has the kind, the id alone otherwise.
+func (r *Reader) subjectRef(id string) string {
+	if r.SubjectKind == "" {
+		return id
+	}
+	return r.SubjectKind + ":" + id
 }
 
 func markerAgrees(complete bool, nextCursor string) bool { return complete == (nextCursor == "") }
@@ -123,6 +135,7 @@ func (r *Reader) sized(payload map[string]any) bool {
 func (r *Reader) caseList(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) (obs layer.Observation, ids []string, noCases bool) {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
+	ref = r.subjectRef(ref)
 	page, err := r.Cases.FindCases(cctx, adapters.CaseQuery{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID, TransactionRef: ref})
 	if err != nil {
 		return r.failed(o, err), nil, false

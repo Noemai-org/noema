@@ -21,7 +21,7 @@ from noema_model.platform.masking import CONTRACT_VALUE
 from noema_model.platform.redaction.digit_runs import longest_digit_run
 from noema_model.platform.redaction.money import is_money
 from noema_model.understanding.compiler.lexicon import MAX_SURFACE
-from noema_model.understanding.pipeline import MentionProposal, NodeCatalogue, NormalisedSlots, Outcome, PipelineResult, Proposal
+from noema_model.understanding.pipeline import MentionProposal, NodeCatalogue, NormalisedSlots, Outcome, PipelineResult, Proposal, QuantityReading, WindowReading
 from noema_model.understanding.pipeline.catalogue import SlotInfo
 from noema_model.understanding.resolution import Resolution, ResolutionState
 
@@ -31,7 +31,6 @@ _LOCALE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")
 _SCHEMA_VERSION = "3.0"
 _BASIS_POINTS = 10000
 _RESOLVED, _UNRESOLVED, _AMBIGUOUS = "RESOLVED", "UNRESOLVED", "AMBIGUOUS"
-_ONE_PER_NODE = ("Quantity", "TimeRef", "Party")  # the lexicon reads one amount, one window and one counterparty, so a node with two slots of one of these types cannot be assembled
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,8 +46,8 @@ class Identifiers:
 
 MAX_DIGIT_RUN = CONTRACT_VALUE  # the Record guard's limit (noema#536), the one value masking-limits.v1 admits: a stored string holds no run of more than four digits
 def _surface(surface: str, text: str) -> str | None:
-    """The customer's own words, or nothing. A surface form the model proposes enters the object only if it is a span of the text the model was given, is no longer than the lexicon's bound and holds no run of
-    more than four digits, unless the whole of it is an amount such as "NGN 12,345.00" (A308; `is_money`, as in the Record's guard) (the Record's guard would refuse such a stored string: an unknown outcome for a harmless request, and a way to carry model text into the Record). The model is unreviewed output; this is the boundary."""
+    """The user's own words, or nothing. A surface form the model proposes enters the object only if it is a span of the text the model was given, is no longer than the lexicon's bound and holds no run of
+    more than four digits, unless the whole of it is an amount such as "XXX 12,345.00" (A308; `is_money`, as in the Record's guard) (the Record's guard would refuse such a stored string: an unknown outcome for a harmless request, and a way to carry model text into the Record). The model is unreviewed output; this is the boundary."""
     if not surface or len(surface) > MAX_SURFACE or surface not in text or (longest_digit_run(surface) > MAX_DIGIT_RUN and not is_money(surface)):
         return None
     return surface
@@ -64,12 +63,12 @@ def _timestamp(moment: Any) -> str:
     return str(moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
-def _quantity(mention: MentionProposal | None, normalised: NormalisedSlots, text: str) -> dict[str, Any] | None:
-    if mention is None or not mention.present or normalised.amount_minor is None or not normalised.currency:
+def _quantity(mention: MentionProposal | None, reading: Any, text: str) -> dict[str, Any] | None:
+    if mention is None or not mention.present or not isinstance(reading, QuantityReading) or not reading.unit:
         return None
-    slot: dict[str, Any] = {"type": "Quantity", "value": normalised.amount_minor, "unit": normalised.currency, "status": _RESOLVED, "confidence": _basis_points(mention.confidence)}
+    slot: dict[str, Any] = {"type": "Quantity", "value": reading.value, "unit": reading.unit, "status": _RESOLVED, "confidence": _basis_points(mention.confidence)}
     surface = _surface(mention.surface_form, text)
-    if surface is not None:  # the value is the lexicon's; only the quotation is withheld when it is not the customer's bounded words
+    if surface is not None:  # the value is the lexicon's; only the quotation is withheld when it is not the user's bounded words
         slot["surface_form"] = surface
     return slot
 
@@ -81,16 +80,16 @@ def _party(mention: MentionProposal | None, text: str) -> dict[str, Any] | None:
     return {"type": "Party", "surface_form": surface, "confidence": _basis_points(mention.confidence)}
 
 
-def _time_ref(mention: MentionProposal | None, normalised: NormalisedSlots, text: str) -> dict[str, Any] | None:
+def _time_ref(mention: MentionProposal | None, reading: Any, text: str) -> dict[str, Any] | None:
     surface = None if mention is None or not mention.present else _surface(mention.surface_form, text)
     if mention is None or surface is None:
         return None
     slot: dict[str, Any] = {"type": "TimeRef", "surface_form": surface, "confidence": _basis_points(mention.confidence)}
-    if normalised.window is None:
+    if not isinstance(reading, WindowReading):
         slot["status"] = _UNRESOLVED
     else:
         slot["status"] = _RESOLVED
-        slot["window"] = [_timestamp(normalised.window[0]), _timestamp(normalised.window[1])]
+        slot["window"] = [_timestamp(reading.start), _timestamp(reading.end)]
     return slot
 
 
@@ -115,11 +114,11 @@ def _resource(resolution: Resolution | None) -> dict[str, Any]:
 def _slot(info: SlotInfo, proposal: Proposal, normalised: NormalisedSlots, resolution: Resolution | None, text: str) -> dict[str, Any] | None:
     mention = proposal.mentions.get(info.name)
     if info.slot_type == "Quantity":
-        return _quantity(mention, normalised, text)
+        return _quantity(mention, normalised.slots.get(info.name), text)
     if info.slot_type == "Party":
         return _party(mention, text)
     if info.slot_type == "TimeRef":
-        return _time_ref(mention, normalised, text)
+        return _time_ref(mention, normalised.slots.get(info.name), text)
     if info.slot_type == "Resource":
         return _resource(resolution) if info.candidate_search else None
     if info.slot_type == "Reference":
@@ -130,9 +129,6 @@ def _slot(info: SlotInfo, proposal: Proposal, normalised: NormalisedSlots, resol
 
 def _slots(result: PipelineResult, catalogue: NodeCatalogue, node_id: str, text: str) -> dict[str, Any]:
     info = catalogue.nodes[node_id]
-    kinds = [s.slot_type for s in info.slots if s.slot_type in _ONE_PER_NODE]
-    if len(kinds) != len(set(kinds)):
-        raise ValueError("a node with two slots of one lexicon type cannot be assembled")
     if result.proposal is None or result.normalised is None:
         raise ValueError("a proposed result carries its proposal and its normalised slots")
     built = {s.name: _slot(s, result.proposal, result.normalised, result.resolution, text) for s in info.slots}

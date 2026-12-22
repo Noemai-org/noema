@@ -91,8 +91,8 @@ func TestT14ThePlanRequestCarriesEachCapabilitysPolicyParamsAndNothingElseOnAFir
 	if !reflect.DeepEqual(got.PolicyParams, want) {
 		t.Errorf("PolicyParams %v, want %v", got.PolicyParams, want)
 	}
-	if len(got.Capabilities) != 0 || got.Facts != nil || got.EvidencePacket != "" {
-		t.Errorf("a first evaluation carried capabilities %v, facts %v, packet %q; want none", got.Capabilities, got.Facts, got.EvidencePacket)
+	if len(got.Capabilities) != 0 || !reflect.DeepEqual(got.Facts, map[string]string{IntentIDFact: tIntent}) || got.EvidencePacket != "" {
+		t.Errorf("a first evaluation carried capabilities %v, facts %v, packet %q; want none but the intent's own fact (A1303)", got.Capabilities, got.Facts, got.EvidencePacket)
 	}
 }
 

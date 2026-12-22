@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnable"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -23,7 +24,32 @@ var (
 	ErrNoGraph = errors.New("runnableport: there is no action graph for the intent node")
 	// ErrNotEvaluable is returned when nothing is runnable and the start of the graph could not be evaluated on the facts: that is not the answer "none", it is no answer.
 	ErrNotEvaluable = errors.New("runnableport: the start of the graph could not be evaluated on the facts")
+	// The cause of an unevaluable start, by the kind of the first step's refusal (diagnostic: a fixed word each, no value, no predicate text). Each is wrapped beside ErrNotEvaluable.
+	ErrFactNotInSnapshot   = errors.New("runnableport: a fact the step reads is not in the snapshot")
+	ErrPredicateRefused    = errors.New("runnableport: a predicate of the step was refused")
+	ErrPredicateNotBoolean = errors.New("runnableport: a predicate of the step is not Boolean")
+	ErrPredicateUnknown    = errors.New("runnableport: a predicate of the step is unknown on the facts")
+	ErrStepOther           = errors.New("runnableport: a step could not be evaluated for another reason")
 )
+
+// causeOf is the sentinel of the first refusal of the unevaluable steps, by the prefix of the runnable package's own reason.
+func causeOf(ne *runnable.Errors) error {
+	if len(ne.Nodes) == 0 {
+		return ErrStepOther
+	}
+	r := ne.Nodes[0].Reason
+	switch {
+	case strings.HasPrefix(r, "fact not in the snapshot"):
+		return ErrFactNotInSnapshot
+	case strings.HasPrefix(r, "predicate refused"):
+		return ErrPredicateRefused
+	case strings.HasPrefix(r, "predicate is not Boolean"):
+		return ErrPredicateNotBoolean
+	case strings.HasPrefix(r, "predicate unknown"):
+		return ErrPredicateUnknown
+	}
+	return ErrStepOther
+}
 
 // Graphs gives the action graph of an intent node, as data. An intent node with no graph is ErrNoGraph.
 type Graphs interface {
@@ -64,6 +90,9 @@ func (a Adapter) Runnable(ctx context.Context, q intake.RunnableQuery) ([]string
 	if err != nil {
 		return nil, fmt.Errorf("runnableport: read the graph: %w", err)
 	}
+	if q.CapabilityID != "" {
+		g = StepGraph(g, q.CapabilityID) // A1258: a continuation is asked about its own step only
+	}
 	f, err := a.Facts.FactsOf(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("runnableport: read the facts: %w", err)
@@ -82,7 +111,7 @@ func (a Adapter) Runnable(ctx context.Context, q intake.RunnableQuery) ([]string
 	if len(ids) > 0 || !startUnevaluable(g, ne) {
 		return append([]string{}, ids...), nil
 	}
-	return nil, fmt.Errorf("%w: %d steps could not be evaluated", ErrNotEvaluable, len(ne.Nodes))
+	return nil, fmt.Errorf("%w: %d steps could not be evaluated: %w", ErrNotEvaluable, len(ne.Nodes), causeOf(ne))
 }
 
 // startUnevaluable reports whether the unevaluable steps include a root, an error that names no node or a node the graph does not have, or a defect of the graph that makes every
@@ -144,4 +173,25 @@ func (g PackGraphs) GraphOf(ctx context.Context, tenantID, intentNode string) (r
 		out.Edges = append(out.Edges, runnable.Edge{NodeID: e.NodeID, DependsOn: e.DependsOn, Condition: e.Condition})
 	}
 	return out, nil
+}
+
+// StepGraph is the graph of one step (A1258): the nodes of the capability, each as a root of its own, with its own preconditions and the conditions of the edges into it, and with no
+// dependency on any other node. The step is asked about its own preconditions only, never about whether an earlier step is still runnable (the earlier step has run) and never about
+// the facts of the rest of the graph. A capability the graph does not hold gives an empty graph: nothing is runnable.
+func StepGraph(g runnable.Graph, capabilityID string) runnable.Graph {
+	var out runnable.Graph
+	for _, n := range g.Nodes {
+		if n.CapabilityID != capabilityID {
+			continue
+		}
+		n.Preconditions = append([]string{}, n.Preconditions...)
+		for _, e := range g.Edges {
+			if e.NodeID == n.NodeID && e.Condition != "" {
+				n.Preconditions = append(n.Preconditions, e.Condition)
+			}
+		}
+		out.Nodes = append(out.Nodes, n)
+		out.Roots = append(out.Roots, n.NodeID)
+	}
+	return out
 }

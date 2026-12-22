@@ -17,8 +17,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
 // wire_decisions.go is the decisions lane of the G1 final composition (STM-01; A537, interim, relayed, recorded in docs#229; REQ-STM-001, REQ-TRU-002, REQ-TRU-008, REQ-TRU-009;
@@ -75,13 +77,17 @@ type decisionInputs struct {
 	ConfirmationTTLCeiling time.Duration
 	// RequestPools are the Trust logins of the tenants as pools: the confirmation store is the Trust login of one tenant (A710). Empty: the store is not built.
 	RequestPools map[string]*pgxpool.Pool
+	// OwnEscalationOnly is set for the instance of ONE pack of a tenant's set (GW1, A1359): a pack that has no write in the process's escalation graph has an EMPTY escalation set (it
+	// allows no step) instead of stopping the process. Unset, such a pack is an error, as before.
+	OwnEscalationOnly bool
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
 type decisionParts struct {
-	Intents  intake.Intents
-	Recorder intake.Recorder
-	Planner  intake.Planner
+	Intents       intake.Intents
+	Recorder      intake.Recorder
+	Planner       intake.Planner
+	Confirmations intake.Confirmations
 	// RequestStores is each tenant's confirmation store, over that tenant's own Trust login, with the Record events of the store (A710, A724). It is not the Confirmations adapter, which
 	// still lacks the request read and the confirm policy. Nil when a part it needs is absent.
 	RequestStores map[string]*trustpg2.Requests
@@ -108,16 +114,20 @@ func buildDecisions(in decisionInputs) (decisionParts, error) {
 		}
 	}
 	add("Intents", intentsMissing)
-	confirmations := []string{needRequestRead, needRequestEvents, needConfirmPolicy}
-	if len(p.RequestStores) > 0 {
-		confirmations = []string{needRequestRead, needConfirmPolicy} // the store has its Record events: the request read and the confirm policy are what is still missing
-	}
-	add("Confirmations", confirmations)
 	planner, plannerMissing, err := decisionPlanner(in, intents)
 	if err != nil {
 		return decisionParts{}, err
 	}
 	p.Planner = planner
+	confirmations, confirmMissing, err := decisionConfirmations(in, p.RequestStores, planner)
+	if err != nil {
+		return decisionParts{}, err
+	}
+	p.Confirmations = confirmations
+	if len(p.RequestStores) == 0 {
+		confirmMissing = append([]string{needRequestEvents}, confirmMissing...) // no store means no Record events of the store either
+	}
+	add("Confirmations", confirmMissing) // the gaps follow the order of the TrustAdapters fields: Confirmations before Planner
 	add("Planner", plannerMissing)
 	add("Recorder", recMissing)
 	add(gapServiceRunnable, []string{needRunnableAdapt})
@@ -135,6 +145,9 @@ func (p decisionParts) fill(a TrustAdapters) TrustAdapters {
 	}
 	if p.Planner != nil {
 		a.Planner = p.Planner
+	}
+	if p.Confirmations != nil {
+		a.Confirmations = p.Confirmations
 	}
 	return a
 }
@@ -177,7 +190,7 @@ func decisionIntents(in decisionInputs) (intake.Intents, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the admitted-intent store adapter: %w", err)
 	}
-	return si, nil, nil
+	return si.WithOwnCapability(in.Pack.OwnCapability), nil, nil // GW1 (A1390): a write node that names no capability slot asks for its own graph's write
 }
 
 // decisionPlanner builds the Planner (compose_planner.go) from the pack, the Intents adapter above and the tenant's Trust login with the same read bound; the text bound has no
@@ -248,6 +261,9 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 		missing = append(missing, EnvTrustEscalationGraph)
 	case in.Pack != nil:
 		set, err := trustpack.EscalationSetFromPack(in.Pack, graph)
+		if err != nil && in.OwnEscalationOnly && errors.Is(err, trustpack.ErrEscalationGraph) {
+			set, err = trustrecorder.NewEscalationSet(), nil
+		}
 		if err != nil {
 			return trustport.RecorderConfig{}, nil, fmt.Errorf("cmd/core: %s: %w", EnvTrustEscalationGraph, err)
 		}
@@ -282,6 +298,7 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	cfg.Begin, cfg.Facts, cfg.Keys, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Keys, in.Clock, ids.New(in.Clock, entropy), entropy
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
 	cfg.Appender = &chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
+	cfg.Reserver = &exposure.Meter{Rec: cfg.Appender} // the exposure meter inside the Recorder's own transaction (A1130): ReserveIn needs the appender and the caller's deadline only
 	return cfg, nil, nil
 }
 

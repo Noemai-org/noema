@@ -37,6 +37,7 @@ Each check below has a Python test beside it (`test_*.py`) and, where marked, a 
 | Regression link (MEM-02) | `check_regression_link.py` | a fix PR has no `Regression case: <ref>` line naming a benchmark case that exists in the checkout |
 | Secret scan | gitleaks via `gitleaks_range.py` | a secret is in the commits of this change (`base..head`); config is `/.gitleaks.toml` |
 | Workflow permissions (REQ-SEC-007) | `check_workflow_permissions.py` | a workflow has no top-level `permissions:` mapping, grants `write` outside `ALLOW_WRITE` (two reviewed issue filers), uses `pull_request_target`, or names `id-token` |
+| No added file over 1 MB (A1106) | `check_added_file_size.py` | the change (base against head) adds, renames or copies a file over 1,000,000 bytes; or the base cannot be read |
 | No committed `rapid` counterexamples (A798) | `check_no_rapid_files.py` | a tracked file sits under `testdata/rapid/` and is not in the script's reviewed `BASELINE` |
 | Docs-only skip (A770) | `docs_only.py` | not a failure check: prints `run=false` so heavy jobs skip when a pull request changes only `.md` or `status/` notes; safe by default |
 | Go test shards | `go_shards.py`, `go_shard_weights.json` | not a failure check: splits the core's Go packages into balanced shards for `core.yml` |
@@ -50,7 +51,7 @@ Data-only folder: `sec07/` holds `registry.synthetic.json` (a synthetic scope re
 ## What is not done
 
 - The scan of a persistent target's real surfaces for SEC-07 is "the next slice" (`.github/workflows/sec07-nightly.yml` header, `status/SEC-07.md`); the nightly run only does the probe on synthetic surfaces.
-- `test_check_pr_conflict.py` is not run by any workflow (no reference in `.github/workflows/`). The CONFLICT canary does run through `run_canaries.py`. `test_g1_record_access.py`, `test_reduce_compile_recordings_workflow.py` and `test_regression_link_workflow.py` also have no direct reference by file name; the last is run as part of `python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow` in `safeguards.yml`.
+- `test_check_pr_conflict.py` runs in `safeguards.yml` (A973). `test_g1_record_access.py`, `test_reduce_compile_recordings_workflow.py` and `test_regression_link_workflow.py` also have no direct reference by file name; the last is run as part of `python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow` in `safeguards.yml`.
 - **Not enforced yet: oracle and fixture secrets only in `bench`.** No oracle or fixture credential has been issued, so `.env.example` lists none and the check lets no job read one. When it is issued, add the name to `.env.example` and the bench-only rule (a job-aware check, allowed only in a job with `environment: bench`) in the same pull request. A version was built in commit `803e027` of noema#29 and is in its history.
 - Leak-scanner gaps stay open: dot- or slash-split numbers, encoded forms, secrets without a secret word in the name.
 
@@ -65,7 +66,6 @@ Data-only folder: `sec07/` holds `registry.synthetic.json` (a synthetic scope re
 
 ## What it needs
 
-- Founder and Security Reviewer edit to add `test_check_pr_conflict.py` to `safeguards.yml` (stated in the old README: the workflow "needs a Founder and SR edit").
 - The credential decision (OQ-09, PLT-05) before the bench-only secret rule can be built.
 - A persistent target with real surfaces for the SEC-07 real-surface scan.
 

@@ -22,6 +22,8 @@ import ts  # noqa: E402
 
 ROOT = HERE.parents[1]
 SCHEMA_DIR = "contracts/schemas"
+# A pack component schema the services hold types for is a contract too (A1148, A1151); it is named here one by one.
+PACK_CONTRACTS = ("packs/schemas/explanation_vocabulary.v1.json",)
 GO_DIR = "services/core/internal/contracts"
 PY_DIR = "services/model/noema_model/contracts"
 # Not "contracts/": tools/ci/check_image_files.py refuses that path fragment in the ui image (the repository-level contracts directory must not ship in it).
@@ -35,12 +37,35 @@ PY_ALLOWED = {"README.md"}
 TS_ALLOWED = {"README.md"}
 
 
+EVENT_VERSIONS = "contracts/record-event-versions.json"
+
+
+def render_event_versions(root: Path = ROOT) -> dict[str, str]:
+    """The Go and Python lookups from a Record event type to the schema_version a writer puts on it, from the contract table (A1136). The shape of the table is the schema's
+    (record-event-versions.v1.json), which tools/contracts checks; here it is read defensively, so a malformed table stops generation and never writes a wrong lookup."""
+    table = json.loads((root / EVENT_VERSIONS).read_text(encoding="utf-8"))
+    versions = table.get("versions") if isinstance(table, dict) else None
+    if not isinstance(versions, dict) or not versions:
+        raise ir.GenerationError(f"{EVENT_VERSIONS}: no versions")
+    for event_type, entry in versions.items():
+        ok = isinstance(entry, dict) and isinstance(entry.get("schema_version"), str) and all(isinstance(v, str) for v in entry.get("also_written_as", []))
+        if not ok or not event_type.replace("_", "").isalnum() or not all(v.replace(".", "").isdigit() for v in [entry["schema_version"], *entry.get("also_written_as", [])]):
+            raise ir.GenerationError(f"{EVENT_VERSIONS}: the entry of {event_type!r} is malformed")
+    return {f"{GO_DIR}/event_minor_gen.go": gofmt(go.render_event_versions(table), "event_minor_gen.go"),
+            f"{PY_DIR}/event_minor.py": py.render_event_versions(table)}
+
+
 def load_schemas(root: Path = ROOT) -> dict[str, dict]:
     out = {}
     for p in sorted((root / SCHEMA_DIR).glob("*.json")):
         out[p.name] = json.loads(p.read_text(encoding="utf-8"))
     if not out:
         raise ir.GenerationError(f"no schemas in {root / SCHEMA_DIR}")
+    for rel in PACK_CONTRACTS:
+        p = root / rel
+        if p.name in out:
+            raise ir.GenerationError(f"{rel} has the name of a schema in {SCHEMA_DIR}")
+        out[p.name] = json.loads(p.read_text(encoding="utf-8"))
     return out
 
 
@@ -90,6 +115,7 @@ def render_all(schemas: dict[str, dict]) -> dict[str, str]:
     files[f"{PY_DIR}/_base.py"] = p.render_base()
     files[f"{PY_DIR}/registry.py"] = p.render_registry()
     files[f"{PY_DIR}/__init__.py"] = p.render_init()
+    files.update(render_event_versions())
     files.update(render_ts(schemas, every))
     return files
 

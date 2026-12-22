@@ -18,6 +18,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	ownershipport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownership"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -27,10 +29,10 @@ const (
 	alice         = "usr_alice"
 	bob           = "usr_bob"
 	corr          = "corr_synth01"
-	kind          = "fin.transaction"
-	otherKind     = "fin.account"
-	ownNode       = "fin.intent.lookup"
-	freeNode      = "fin.intent.free"
+	kind          = "sim.transaction"
+	otherKind     = "sim.account"
+	ownNode       = "sim.intent.lookup"
+	freeNode      = "sim.intent.free"
 	leak          = "row-secret-TX0001-ten_demo-usr_alice-postgres://u:pw@db"
 	capRows       = 20 // the contract's maxItems of candidates-response.v1
 )
@@ -52,7 +54,20 @@ type store struct {
 	tamper func(*contracts.CandidatesResponseV2)
 }
 
-func (s *store) Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
+// Read is the port the adapter calls: request v2 in, response v3 out. The store keeps its cases in the separate-values shape, translated by the SYNTHETIC field table.
+func (s *store) Read(ctx context.Context, wire contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	req, unknown := fieldstest.V1Request(wire)
+	if len(unknown) > 0 || wire.SchemaVersion != "2.0" {
+		return contracts.CandidatesResponseV3{}, fmt.Errorf("not a request v2 over the table's fields: version %q, unknown %v", wire.SchemaVersion, unknown)
+	}
+	out, err := s.read(ctx, req)
+	if err != nil {
+		return contracts.CandidatesResponseV3{}, err
+	}
+	return fieldstest.Answer(out), nil
+}
+
+func (s *store) read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
 	if err := ctx.Err(); err != nil {
 		return contracts.CandidatesResponseV2{}, err
 	}
@@ -97,7 +112,7 @@ func (s *store) reads() int {
 
 func cand(id string, k string, at time.Time) contracts.CandidatesResponseV2Candidate {
 	return contracts.CandidatesResponseV2Candidate{
-		CandidateId: "cand_" + id, ResourceRef: contracts.CommonV1ResourceRef(k + ":" + id), AmountMinor: 1000, Currency: contracts.MoneyV1CurrencyCodeNGN,
+		CandidateId: "cand_" + id, ResourceRef: contracts.CommonV1ResourceRef(k + ":" + id), AmountMinor: 1000, Currency: "UAA",
 		OccurredAt: contracts.CommonV1Timestamp(at.UTC().Format(time.RFC3339Nano)), CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: 1, Denominator: 1}, AccountLast4: "1234",
 		Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING,
 	}
@@ -126,7 +141,7 @@ func (s *store) fill(n int) { // n more rows of alice's, newer than the others
 
 func build(t *testing.T, s *store) ownershipport.Ownership {
 	t.Helper()
-	o, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: s, Nodes: map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}})
+	o, err := ownershipport.New(ownershipport.Config{Fields: fieldstest.Table(), TenantID: tenant, Reader: s, Nodes: map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -556,7 +571,7 @@ func TestErrorsHaveFixedTextAndKeepTheCause(t *testing.T) {
 		if err.Error() != c.want.Error() {
 			t.Errorf("%s: text %q is not the fixed text %q", c.name, err.Error(), c.want.Error())
 		}
-		for _, banned := range []string{"ten_", "usr_", "corr_", "cand_", "TX0001", "TX0003", "TX9999", "postgres", "row-secret", "secret", "pw@", "fin.", leak} {
+		for _, banned := range []string{"ten_", "usr_", "corr_", "cand_", "TX0001", "TX0003", "TX9999", "postgres", "row-secret", "secret", "pw@", "sim.", leak} {
 			if strings.Contains(err.Error(), banned) {
 				t.Errorf("%s: text %q carries %q", c.name, err.Error(), banned)
 			}
@@ -592,10 +607,11 @@ func (e *causeError) Error() string { return e.msg }
 // every call.
 func TestConfigIsRefusedWhenNotUsable(t *testing.T) {
 	good := func() ownershipport.Config {
-		return ownershipport.Config{TenantID: tenant, Reader: newStore(), Nodes: map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}}
+		return ownershipport.Config{Fields: fieldstest.Table(), TenantID: tenant, Reader: newStore(), Nodes: map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}}
 	}
 	cases := map[string]func(*ownershipport.Config){
 		"no reader":         func(c *ownershipport.Config) { c.Reader = nil },
+		"no field table":    func(c *ownershipport.Config) { c.Fields = candidatefields.Table{} },
 		"no tenant":         func(c *ownershipport.Config) { c.TenantID = "" },
 		"tenant off shape":  func(c *ownershipport.Config) { c.TenantID = "demo" },
 		"no nodes":          func(c *ownershipport.Config) { c.Nodes = nil },
@@ -630,7 +646,7 @@ func TestConfigIsRefusedWhenNotUsable(t *testing.T) {
 // The pack's data is copied at wiring: a later edit by the caller changes nothing here.
 func TestNodesAreCopiedAtWiring(t *testing.T) {
 	nodes := map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}
-	o, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: newStore(), Nodes: nodes})
+	o, err := ownershipport.New(ownershipport.Config{Fields: fieldstest.Table(), TenantID: tenant, Reader: newStore(), Nodes: nodes})
 	if err != nil {
 		t.Fatal(err)
 	}

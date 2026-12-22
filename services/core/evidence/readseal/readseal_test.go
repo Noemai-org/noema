@@ -48,10 +48,10 @@ func admitted(tenantID, slots string) intentstore.Admitted {
 // admittedFor builds the stored intent of one principal: the principal and the slots are the parts of the document the adapter reads.
 func admittedFor(tenantID, principalID, slots string) intentstore.Admitted {
 	doc := `{"intent_id":"` + intentID + `","version":1,"tenant_id":"` + tenantID + `","principal":{"principal_id":"` + principalID + `"},"slots":` + slots + `}`
-	return intentstore.Admitted{TenantID: tenantID, IntentID: intentID, Version: 1, IntentNode: "fin.payments.exception.investigate", CorrelationID: corr, JSON: []byte(doc)}
+	return intentstore.Admitted{TenantID: tenantID, IntentID: intentID, Version: 1, IntentNode: "sim.payments.exception.investigate", CorrelationID: corr, JSON: []byte(doc)}
 }
 
-const resolvedTx = `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"fin.transaction:TX88213"}}`
+const resolvedTx = `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"sim.transaction:TX88213"}}`
 
 type intents struct {
 	a     intentstore.Admitted
@@ -156,7 +156,7 @@ type rig struct {
 func newRig() *rig {
 	r := &rig{in: &intents{a: admitted(tenant, resolvedTx)}, rd: &reads{items: known()},
 		cl: &classifier{out: readseal.Classified{ReconciliationID: "rec_01HZ", Classification: "SUCCESS_CONFIRMED"}}, se: &sealer{}, sr: &source{tx: &tx{}}}
-	r.a = &readseal.Adapter{TenantID: tenant, TransactionSlot: "subject_resource", ResourceKind: "fin.transaction", Intents: r.in, Transactions: r.rd, Reconciler: r.cl, Sealer: r.se, Tx: r.sr, Timeout: 5 * time.Second}
+	r.a = &readseal.Adapter{TenantID: tenant, TransactionSlot: "subject_resource", ResourceKind: "sim.transaction", Intents: r.in, Transactions: r.rd, Reconciler: r.cl, Sealer: r.se, Tx: r.sr, Timeout: 5 * time.Second}
 	return r
 }
 
@@ -212,8 +212,8 @@ func TestASourceThatCouldNotAnswerIsReportedUnavailableAndTheSnapshotIsStillSeal
 		if err != nil {
 			t.Fatalf("%s: %v", st, err)
 		}
-		if !got.Unavailable || got.SnapshotID == "" || len(r.se.calls) != 1 {
-			t.Errorf("%s: got %+v, sealed %d times; want Unavailable true with a sealed snapshot", st, got, len(r.se.calls))
+		if got.Unavailable != (st != contracts.EnumsV1FactStatusUNKNOWN) || got.SnapshotID == "" || len(r.se.calls) != 1 { // A1254 A3: an UNKNOWN item is Trust's to handle
+			t.Errorf("%s: got %+v, sealed %d times; want Unavailable true (false for UNKNOWN) with a sealed snapshot", st, got, len(r.se.calls))
 		}
 	}
 }
@@ -271,11 +271,11 @@ func TestAnIntentWithNoResolvedTransactionIsRefusedAndNothingIsRead(t *testing.T
 		"no slots":                             `{}`,
 		"no subject_resource":                  `{"amount":{"type":"Quantity","status":"RESOLVED"}}`,
 		"not resolved":                         `{"subject_resource":{"type":"Resource","status":"AMBIGUOUS","candidates_ref":"cset_01"}}`,
-		"a ref on a slot that is not resolved": `{"subject_resource":{"type":"Resource","status":"AMBIGUOUS","resolved_ref":"fin.transaction:TX88213"}}`,
+		"a ref on a slot that is not resolved": `{"subject_resource":{"type":"Resource","status":"AMBIGUOUS","resolved_ref":"sim.transaction:TX88213"}}`,
 		"resolved with no ref":                 `{"subject_resource":{"type":"Resource","status":"RESOLVED"}}`,
-		"another kind":                         `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"fin.account:ACC1"}}`,
-		"no id after kind":                     `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"fin.transaction:"}}`,
-		"an id with a path":                    `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"fin.transaction:../x"}}`,
+		"another kind":                         `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"sim.account:ACC1"}}`,
+		"no id after kind":                     `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"sim.transaction:"}}`,
+		"an id with a path":                    `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"sim.transaction:../x"}}`,
 		"a ref that is not a string":           `{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":7}}`,
 	} {
 		r := newRig()

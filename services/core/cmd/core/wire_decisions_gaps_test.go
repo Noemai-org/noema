@@ -21,7 +21,7 @@ func TestConfirmationsAndPlannerAreNamedGapsWithTheirFixedReasons(t *testing.T) 
 		t.Fatalf("buildDecisions: %v", err)
 	}
 	want := map[string][]string{
-		"Confirmations":    {needRequestRead, needRequestEvents, needConfirmPolicy},
+		"Confirmations":    {needRequestEvents, needRequestRead, needConfirmCeiling, needPlannerPort},
 		"Planner":          {needPlanTextBound},
 		gapServiceRunnable: {needRunnableAdapt},
 		gapServiceHandoffs: {needHandoffAdapter},

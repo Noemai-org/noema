@@ -28,7 +28,7 @@ When a customer's words match several possible targets (for example several tran
 - No caller composes the ranker in production: `grep` finds `candidaterank` imported only by `orchestrator/portadapters/trust/ranker` (and a test); `cmd/core` does not import the adapter.
 - Slice 2 of PLT-10: the pack declaring which attribute feeds which comparator, and the candidate as a pack-typed attribute map (depends on CON-10 part 2).
 - The Record append of `CANDIDATES_RESOLVED` is the composition's job, not this package's.
-- The recipient matcher is not here: it is `evidence/recipientmatch` (no non-test importer found).
+- The recipient matcher is not here: it is `evidence/partymatch` (no non-test importer found).
 
 ## Blockers and constraints
 
@@ -46,7 +46,7 @@ GOV-06 adoption of the thresholds; CON-10 part 2 for slice 2; EL's composition o
 |---|---|---|
 | `orchestrator/portadapters/trust/ranker` | the adapter that implements Trust's `CandidateRanker` port | [ranker](../../orchestrator/portadapters/trust/ranker/) |
 | `platform/ceilings` | bounds on options shown | [ceilings](../ceilings/) |
-| `evidence/recipientmatch` | produces the recipient share fed to `ShareBP` | [recipientmatch](../../evidence/recipientmatch/) |
+| `evidence/partymatch` | produces the recipient share fed to `ShareBP` | [partymatch](../../evidence/partymatch/) |
 | Python reference | `services/model/noema_model/understanding/resolution/ranking.py`, same vectors | [model](../../../model/) |
 | Shared vectors | `contracts/fixtures/` | [fixtures](../../../../contracts/fixtures/) |
 | CI | `core` workflow | [core.yml](../../../../.github/workflows/core.yml) |

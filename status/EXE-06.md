@@ -2,7 +2,7 @@
 
 Updated 2026-11-17. Plan task EXE-06: owner C1; REQ-EXE-008, REQ-OPS-002; Needs SEC-04 (Done in `docs/poc/execution/tasks.csv` when read); done when "PUS-06 passes: 0 GRANT_ISSUED events while the switch is on". Scope for this slice is ruling A297, relayed by the user and interim until committed (AGENTS.md section 2, item 3): the Trust-side refusal only.
 
-## State: slice 1 built locally on `prep/exe06-killswitch`, not pushed, no pull request. EXE-06 is not Done.
+## State (2026-12-18 audit, A1477): every done_when item is satisfied on main; nothing is left to build. Slices 1 to 4 below are merged. The older line "slice 1 built locally, EXE-06 is not Done" is superseded by the audit table.
 
 Built: `recorder.Writer.Write` refuses a request with steps with `ErrWritesDisabled` while the request's tenant has `kill_switch` on, before anything is written. Not built (outside A297): the ops-API listener, the clear path with the operator identity (migration 0017 says EXE-06 adds the control plane's ops login to its rule, ruling A71), `KILL_SWITCH_*` events. The "Done when" is therefore not claimable: PUS-06's grant half is tested at the writer; the end-to-end case (switch set through the ops API, then a case that issues no grant, reads and explanations still answering) is not.
 
@@ -46,3 +46,32 @@ Built: `recorder.Writer.Write` refuses a request with steps with `ErrWritesDisab
 - Open questions (owner): whether C-VERIFY's setting path should move to the function (Architect); whether the event payload members `previous` and `role` belong in the Record contract (Architect).
 - Files to read first: `migrations/0042_kill_switch_control_plane.sql`, `execution/controlplane/switch.go`, `migrations/0017_kill_switch_set_only.sql`, `migrations/0011_provision_emitter_login.sql`.
 - Do not touch: `trust/**` and `outcome/**` internals (SoT section 51); the guard test of 0017.
+
+
+# Session 2026-12-18 · EXE-06 · audit of main (C1; A1477 rule 1)
+
+## Audit table
+
+Task row (`docs/poc/execution/tasks.csv`): REQ-EXE-008, REQ-OPS-002; done when "PUS-06 passes: 0 GRANT_ISSUED events while the switch is on". Main read at `ae9161e2a`. Test results are read from the tests' code and from the merged PRs' green CI; the DB-backed tests do not run in this session's container (`schema "pgsodium" does not exist`), so CI at the merge head is the run evidence, not a local run.
+
+| done_when item | What main already satisfies | Missing |
+|---|---|---|
+| 0 GRANT_ISSUED events while the switch is on (Trust side) | PR noema#703 (merged): `trust/recorder/recorder.go:63-65` (`ErrWritesDisabled`) and `:270-277` (the read of `tenant.kill_switch` on the caller's transaction, before the first write, for a decision with steps). Tests, real PostgreSQL, per-tenant `trust_rw` logins: `trust/recorder/kill_switch_test.go:67` (no grant, nothing written, 0 `GRANT_ISSUED`), `:99` (refusal before the first write, in the caller's transaction), `:128` (a decision with no step still records), `:162` (read at every write; off means normal), `:194` (another tenant's switch does not apply), `:236` (read inside the caller's transaction at write time). | none |
+| The same at Execution (a grant issued before the switch is voided, nothing dispatched) | `execution/ledger/spend.go:88-94` (tenant switch read in the spend transaction, `WritesDisabled`); `execution/controller/controller.go:149` and `:229-230` (`VoidWritesDisabled`). Tests: `execution/ledger/ledger_test.go:171` (`TestKillSwitchFlippedBetweenE6AndE8VoidsTheGrant`), `execution/controller/controller_test.go:165`, `execution/e2e/g2_test.go:388` (`TestG2TheKillSwitchStopsTheCaseBeforeAnyWrite`). | none |
+| Set and clear exist, only an operator clears, the Record names who | noema#980 (merged): migration `0042_kill_switch_control_plane.sql`, `execution/controlplane/switch.go`; tests `controlplane/switch_test.go:38` (set, the Record names the person), `:74` (clear writes two events), `:98` (a verifier cannot clear, the refusal is recorded), `:114` (unidentified caller changes nothing), `:135` (a failed append leaves the switch as it was), `:170` (the next transaction of Trust and Execution sees the change). `platform/db/kill_switch_test.go:19` and `:59` (no runtime login can clear). noema#797 (merged) added the `KILL_SWITCH_CLEARED` and `KILL_SWITCH_CLEAR_REFUSED` security kinds. | none |
+| The route that an operator uses | noema#1013 and #1044, #1055 (merged): `cmd/ops` main and the mTLS listener (`cmd/ops/opslistener/listener.go`); noema#1125 (merged): the freeze route. `cmd/core/compose_writes_test.go:297` shows the composed writes read the tenant's own switch. | none |
+| T3 stops a write step at the gate | `trust/intake/a1257_step_test.go:61`; `orchestrator/portadapters/trust/writes.go` and `killswitch.go` (WRITES_DISABLED). A confirmation still resolves while the switch is on: `trust/recorder/confirmrequest_test.go:389`. | none |
+
+Conclusion: EXE-06 is complete on main. No code is built in this task; this file is the whole change. The board row says "In progress"; the Steward owns `tasks.csv` and I have not edited it.
+
+## Overlap with #1516 (A1477 rule 2)
+
+`git diff origin/main...origin/integ/gw1 -- <path>` for the paths this task reads: `trust/recorder/recorder.go` (38 lines changed: the packet binding, A1337; the kill-switch read at `:270-277` is untouched), `execution/ledger` (two test files only), `execution/controller/controller.go` (key fields and `SlotKey`, no kill-switch line), `execution/controlplane` and `cmd/ops/opslistener` (no change), `cmd/ops/main.go` (one `strings.TrimSpace`). I edit none of them, so this task is cut from `origin/main` and is not stacked.
+
+## Not done
+
+Nothing that the done_when names. Not run: the DB-backed tests above (container without pgsodium); CI at the merge heads is their evidence.
+
+## Pre-work for the next agent
+- Exact next step: the Steward sets the board row from the table above. The scoped brake (EXE-12) is a separate task.
+- Do not touch: migrations 0017 and 0042 (guard tests).

@@ -18,7 +18,7 @@ import (
 const packFile = "../../../../packs/fintech/limits/execution_limits.json"
 
 func doc(breaker, budget string) string {
-	return `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","circuit_breaker":` + breaker + `,"dispatch_budget":` + budget + `}`
+	return `{"schema_version":"1.0","pack_id":"samplepack","label":"SYNTHETIC","circuit_breaker":` + breaker + `,"dispatch_budget":` + budget + `}`
 }
 
 const goodBreaker = `{"min_samples":7,"cooldown_s":11,"half_open_probes":1}`
@@ -57,9 +57,9 @@ func TestADocumentThatIsNotExactlyTheContractIsRefused(t *testing.T) {
 	cases := map[string]string{
 		"empty":                  ``,
 		"not json":               `{`,
-		"unknown top field":      `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `,"extra":1}`,
-		"missing breaker":        `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","dispatch_budget":` + goodBudget + `}`,
-		"missing budget":         `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `}`,
+		"unknown top field":      `{"schema_version":"1.0","pack_id":"samplepack","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `,"extra":1}`,
+		"missing breaker":        `{"schema_version":"1.0","pack_id":"samplepack","label":"SYNTHETIC","dispatch_budget":` + goodBudget + `}`,
+		"missing budget":         `{"schema_version":"1.0","pack_id":"samplepack","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `}`,
 		"zero min_samples":       doc(`{"min_samples":0,"cooldown_s":11,"half_open_probes":1}`, goodBudget),
 		"zero cooldown":          doc(`{"min_samples":7,"cooldown_s":0,"half_open_probes":1}`, goodBudget),
 		"negative cooldown":      doc(`{"min_samples":7,"cooldown_s":-1,"half_open_probes":1}`, goodBudget),
@@ -79,8 +79,8 @@ func TestADocumentThatIsNotExactlyTheContractIsRefused(t *testing.T) {
 		"pack id with a symbol":  `{"schema_version":"1.0","pack_id":"!","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `}`,
 		"pack id in capitals":    `{"schema_version":"1.0","pack_id":"FIN","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `}`,
 		"pack id empty":          `{"schema_version":"1.0","pack_id":"","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `}`,
-		"pack id with a dot":     `{"schema_version":"1.0","pack_id":"fin.x","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `}`,
-		"wrong version":          `{"schema_version":"2.0","pack_id":"fin","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `}`,
+		"pack id with a dot":     `{"schema_version":"1.0","pack_id":"sample.pack","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `}`,
+		"wrong version":          `{"schema_version":"2.0","pack_id":"samplepack","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `}`,
 	}
 	for name, in := range cases {
 		l, err := limits.Load(strings.NewReader(in))
@@ -120,7 +120,7 @@ func TestTheLoadedPolicyBuildsABreaker(t *testing.T) {
 func TestEveryRefusalCarriesTheSchemaInvalidCode(t *testing.T) {
 	for name, in := range map[string]string{
 		"empty":            ``,
-		"unknown field":    `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `,"x":1}`,
+		"unknown field":    `{"schema_version":"1.0","pack_id":"samplepack","label":"SYNTHETIC","circuit_breaker":` + goodBreaker + `,"dispatch_budget":` + goodBudget + `,"x":1}`,
 		"zero min_samples": doc(`{"min_samples":0,"cooldown_s":11,"half_open_probes":1}`, goodBudget),
 		"two probes":       doc(`{"min_samples":7,"cooldown_s":11,"half_open_probes":2}`, goodBudget),
 		"key reordered":    doc(goodBreaker, `{"max_dispatches":2,"key":["correlation_id","tenant_id","capability","target_ref"]}`),

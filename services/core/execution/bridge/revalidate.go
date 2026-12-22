@@ -39,34 +39,45 @@ var _ controller.Revalidator = CaseRevalidator{}
 func (r CaseRevalidator) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
 	switch step.CapabilityID {
 	case CapRouteToInternalOwner:
-		return r.route(ctx, g)
+		return r.route(ctx, g, step)
 	case CapCreateEscalationCase:
 		return r.create(ctx, g, step)
 	case CapRecordInvestigationEvidence:
-		return r.caseStatus(ctx, g)
+		return r.caseStatus(ctx, g, step)
 	case CapLogComplaintReference:
-		return r.complaint(ctx, g)
+		return r.complaint(ctx, g, step)
 	}
 	return controller.Revalidation{}, fmt.Errorf("bridge: no revalidation for capability %q", step.CapabilityID)
 }
 
-// route: the case still exists, is open or routed, and holds the version token the grant was issued against.
-func (r CaseRevalidator) route(ctx context.Context, g controller.Grant) (controller.Revalidation, error) {
-	if len(g.TargetVersions) != 1 {
-		return controller.Revalidation{}, errors.New("bridge: a conditional write needs exactly one expected version")
+// caseOf reads the case a follow-up write acts on: the plan's case_id, which the grant binds through the plan hash and the params hash (A1315). The grant's target is the transaction, never
+// a case. The case must be the grant's tenant's and principal's own and must be a case of the grant's transaction, by the whole reference (A1313); anything else, or a case that cannot be read,
+// is an error and the grant is void (INV-03, INV-12).
+func (r CaseRevalidator) caseOf(ctx context.Context, g controller.Grant, step controller.PlanStep) (adapters.CaseRecord, error) {
+	id, ok := strParam(step.Params, paramCaseID)
+	if !ok {
+		return adapters.CaseRecord{}, errors.New("bridge: the plan step names no case")
 	}
-	c, err := r.Case.GetCase(ctx, g.TenantID, g.TargetRef)
+	c, err := r.Case.GetCase(ctx, g.TenantID, id)
+	if err != nil {
+		return adapters.CaseRecord{}, err
+	}
+	if c.CaseID != id || c.TenantID != g.TenantID || c.PrincipalID != g.PrincipalID || c.TransactionRef != g.TargetRef {
+		return adapters.CaseRecord{}, errors.New("bridge: the case is not a case of this grant's tenant, principal and transaction")
+	}
+	return c, nil
+}
+
+// route: the case still exists, is open or routed and is the grant's own. Its current version token is the version the write is conditional on (A1315): the sealed snapshot did not read the case.
+func (r CaseRevalidator) route(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
+	c, err := r.caseOf(ctx, g, step)
 	if err != nil {
 		return controller.Revalidation{}, err
 	}
-	var changed []string
 	if c.Status != "OPEN" && c.Status != "ROUTED" {
-		changed = append(changed, FactCaseStatus)
+		return controller.Revalidation{Passed: false, ChangedFacts: []string{FactCaseStatus}}, nil
 	}
-	if c.VersionToken != g.TargetVersions[0].VersionToken {
-		changed = append(changed, FactCaseVersion)
-	}
-	return controller.Revalidation{Passed: len(changed) == 0, ChangedFacts: changed}, nil
+	return controller.Revalidation{Passed: true, ExpectedFrom: []controller.TargetVersion{{ResourceRef: "case:" + c.CaseID, Source: "mock-case", VersionToken: c.VersionToken}}}, nil
 }
 
 // create: no open or routed case exists for this principal and transaction in this resolution epoch (the
@@ -98,29 +109,35 @@ func epochOf(p map[string]any) int64 {
 	return e
 }
 
-// caseStatus is the one read of the evidence capability: the case still exists and is open or routed. A case that cannot be read is an error.
-func (r CaseRevalidator) caseStatus(ctx context.Context, g controller.Grant) (controller.Revalidation, error) {
-	c, err := r.Case.GetCase(ctx, g.TenantID, g.TargetRef)
+// caseStatus is the one read of the evidence capability: the case is the grant's own, still exists and is open or routed. A case that cannot be read is an error.
+func (r CaseRevalidator) caseStatus(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
+	_, rev, err := r.openCase(ctx, g, step)
+	return rev, err
+}
+
+// openCase is the case of the plan's case_id and whether it is open or routed.
+func (r CaseRevalidator) openCase(ctx context.Context, g controller.Grant, step controller.PlanStep) (adapters.CaseRecord, controller.Revalidation, error) {
+	c, err := r.caseOf(ctx, g, step)
 	if err != nil {
-		return controller.Revalidation{}, err
+		return adapters.CaseRecord{}, controller.Revalidation{}, err
 	}
 	if c.Status != "OPEN" && c.Status != "ROUTED" {
-		return controller.Revalidation{Passed: false, ChangedFacts: []string{FactCaseStatus}}, nil
+		return c, controller.Revalidation{Passed: false, ChangedFacts: []string{FactCaseStatus}}, nil
 	}
-	return controller.Revalidation{Passed: true}, nil
+	return c, controller.Revalidation{Passed: true}, nil
 }
 
 // complaint: the case is open or routed and holds no complaint. This is the first line against a second complaint, not the guard: a rival can write between this read
 // and the write, and the target's conditional create (If-None-Match: *) refuses it atomically (A185). An incomplete page proves nothing and is an error, not a pass.
-func (r CaseRevalidator) complaint(ctx context.Context, g controller.Grant) (controller.Revalidation, error) {
+func (r CaseRevalidator) complaint(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
 	if r.Records == nil {
 		return controller.Revalidation{}, errors.New("bridge: no records adapter, so the complaints of the case cannot be read")
 	}
-	base, err := r.caseStatus(ctx, g)
+	c, base, err := r.openCase(ctx, g, step)
 	if err != nil {
 		return controller.Revalidation{}, err
 	}
-	page, err := r.Records.FindComplaints(ctx, adapters.RecordQuery{TenantID: g.TenantID, CaseID: g.TargetRef})
+	page, err := r.Records.FindComplaints(ctx, adapters.RecordQuery{TenantID: g.TenantID, CaseID: c.CaseID})
 	if err != nil {
 		return controller.Revalidation{}, err
 	}

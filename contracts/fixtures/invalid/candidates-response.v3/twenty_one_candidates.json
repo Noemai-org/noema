@@ -1,0 +1,910 @@
+{
+  "schema_version": "3.0",
+  "tenant_id": "ten_demo",
+  "correlation_id": "corr_4c21f9",
+  "candidates": [
+    {
+      "candidate_id": "cand_001",
+      "resource_ref": "fin.transaction:tx_1",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_002",
+      "resource_ref": "fin.transaction:tx_2",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_003",
+      "resource_ref": "fin.transaction:tx_3",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_004",
+      "resource_ref": "fin.transaction:tx_4",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_005",
+      "resource_ref": "fin.transaction:tx_5",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_006",
+      "resource_ref": "fin.transaction:tx_6",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_007",
+      "resource_ref": "fin.transaction:tx_7",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_008",
+      "resource_ref": "fin.transaction:tx_8",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_009",
+      "resource_ref": "fin.transaction:tx_9",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_010",
+      "resource_ref": "fin.transaction:tx_10",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_011",
+      "resource_ref": "fin.transaction:tx_11",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_012",
+      "resource_ref": "fin.transaction:tx_12",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_013",
+      "resource_ref": "fin.transaction:tx_13",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_014",
+      "resource_ref": "fin.transaction:tx_14",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_015",
+      "resource_ref": "fin.transaction:tx_15",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_016",
+      "resource_ref": "fin.transaction:tx_16",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_017",
+      "resource_ref": "fin.transaction:tx_17",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_018",
+      "resource_ref": "fin.transaction:tx_18",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_019",
+      "resource_ref": "fin.transaction:tx_19",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_020",
+      "resource_ref": "fin.transaction:tx_20",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    },
+    {
+      "candidate_id": "cand_021",
+      "resource_ref": "fin.transaction:tx_21",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1,
+          "denominator": 1
+        },
+        "direction_fit": {
+          "numerator": 0,
+          "denominator": 1
+        }
+      }
+    }
+  ]
+}
