@@ -191,7 +191,10 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 	if err != nil {
 		return u.result(""), fmt.Errorf("orchestrator: decide: %w", err)
 	}
-	if f := u.decided; f != nil { // the decision is on the Record (Trust records it before it answers): the proposal's run hold can end here (A1727)
+	// The proposal's run hold ends here only when Trust's decision is committed to the Record: the intake appends it before it answers and returns its ID
+	// (A1727; A1771 on noema#1589). An outcome Trust did not record (no ID: UNKNOWN, a REJECT before T13, a CLARIFY with no facts) keeps the hold until the
+	// run ends, as before A1727.
+	if f := u.decided; f != nil && d.ID != "" {
 		u.decided = nil
 		f()
 	}
