@@ -91,8 +91,10 @@ type World struct {
 	DecisionAllowed bool
 	ActivePolicies  map[string]string // policy_id -> the version that is ACTIVE now
 	KillSwitch      bool
-	TargetVersion   string
-	RevalChanged    []string
+	// AgentSpend, when set, is the spend's answer for the agent key list (BEN-39 P4): the transaction rolled back and nothing was spent.
+	AgentSpend    *controller.SpendResult
+	TargetVersion string
+	RevalChanged  []string
 	// PlanReads are the capability's revalidation_reads in the pack's declared order (A1207 (5)); the plan step carries them.
 	PlanReads []string
 	// FailAppend, when set, refuses an Append of an event: the Record cannot be written (EC-E16).
@@ -392,6 +394,9 @@ func (w *World) Spend(_ context.Context, cmd controller.SpendCommand) (controlle
 	w.SpendCmds = append(w.SpendCmds, cmd)
 	if w.KillSwitch {
 		return controller.SpendResult{WritesDisabled: true}, nil
+	}
+	if w.AgentSpend != nil {
+		return *w.AgentSpend, nil
 	}
 	if cmd.GovernedWrite && w.SlotAnswer != "" {
 		return controller.SpendResult{SlotAnswer: w.SlotAnswer}, nil

@@ -34,6 +34,8 @@ type Controller struct {
 	StepParams StepParamPolicy
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
+	Metrics *Metrics
 }
 
 func (c *Controller) at(p Point) error {
@@ -232,6 +234,12 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidWritesDisabled)
 	case spend.PolicySuperseded:
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
+	case spend.AgentKeysInvalid:
+		// OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7). A1734, A1510: the refusal is not recorded, and the metric counts it.
+		c.Metrics.countAgentKeyListSpendRefusal()
+		return Outcome{AgentKeysInvalid: true}, nil
+	case spend.AgentCredentialRevoked:
+		return c.voidRevoked(ctx, g)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case spend.SlotAnswer != "":
@@ -361,6 +369,23 @@ func cloneValue(v any) any {
 	}
 }
 
+// voidRevoked voids a grant whose agent key or delegation was revoked at the spend (OD-P-228 point 4), as a brake hit is voided, and records SECURITY_EVENT CREDENTIAL_REVOKED (record-event.v6)
+// with ids only (AGENT-13). The void comes first: if the event cannot be appended the grant is void all the same, and the error says so.
+func (c *Controller) voidRevoked(ctx context.Context, g Grant) (Outcome, error) {
+	out, err := c.void(ctx, g, VoidWritesDisabled)
+	if err != nil {
+		return out, err
+	}
+	payload := map[string]any{"grant_id": g.GrantID, "capability_id": g.CapabilityID}
+	if g.DelegationRef != nil {
+		payload["delegation_ref"] = string(*g.DelegationRef)
+	}
+	if err := c.Ledger.Append(ctx, g.TenantID, Event{Type: eventSecurity, Kind: kindCredentialRevoked, GrantID: g.GrantID, Payload: payload}); err != nil {
+		return out, fmt.Errorf("%sthe grant is void; its SECURITY_EVENT CREDENTIAL_REVOKED could not be recorded: %w", errPrefix, err)
+	}
+	return out, nil
+}
+
 func (c *Controller) void(ctx context.Context, g Grant, reason VoidReason) (Outcome, error) {
 	return c.voidWith(ctx, g, reason, nil)
 }
@@ -431,7 +456,7 @@ var ErrReceiptSignature = errors.New(errPrefix + "the receipt's signature does n
 // DEC-2026-11-01 D12). The database verifies every receipt (migration 0013); this controller does not verify it again.
 var ErrSignatureRefused = errors.New(errPrefix + "the database refused the receipt's signature")
 
-// completeReceipt hands the receipt to the Ledger (E11, and the sweeper's receipt). The database verifies the Ed25519
+// completeReceipt hands the receipt to Complete (E11, and the sweeper's receipt). The database verifies the Ed25519
 // signature before the row exists. If it refuses (a forged receipt, a revoked, retired or unregistered key, or a document that does
 // not match what E8 recorded), no receipt is written, the attempt stays DISPATCHING and the sweeper takes it over; the one thing written
 // is a SECURITY_EVENT SIGNATURE_INVALID, in its own transaction (rejectReceipt, DEC-2026-11-01 D12). If verification is

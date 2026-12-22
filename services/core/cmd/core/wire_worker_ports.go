@@ -162,7 +162,7 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 		return workerPorts{}, err
 	}
 	ctl := &controller.Controller{Clock: d.Clock, Keys: grantKeyVerifier{keys: keys}, Receipts: d.Receipts, Grants: d.Grants, Bind: d.Bind, Reval: d.Reval, Ledger: d.Ledger,
-		Out: d.Out, IDs: d.IDs}
+		Out: d.Out, IDs: d.IDs, Metrics: &controller.Metrics{}} // A1734: the worker's Controller counts an INVALID-list refusal
 	return workerPorts{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: d.Reader, Issuer: issuer}, nil
 }
 
