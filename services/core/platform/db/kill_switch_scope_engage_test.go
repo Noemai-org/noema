@@ -22,7 +22,7 @@ func engage(t *testing.T, pool *pgxpool.Pool, kind, key string) (prev bool, err 
 // REQ-EXE-008: the execution login engages a scope of its own tenant, learns the previous state, and the row names that login.
 func TestTheExecutionLoginEngagesAScopeOfItsOwnTenantAndLearnsThePreviousState(t *testing.T) {
 	admin, _, _, exec, _ := scopeWorld(t)
-	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "fin.cap.refund_correction"}, {"PRINCIPAL", "prn_1"}} {
+	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "syn.cap.alpha_correction"}, {"PRINCIPAL", "prn_1"}} {
 		if prev, err := engage(t, exec, c.kind, c.key); err != nil || prev {
 			t.Fatalf("%s engage: previous %v, %v; want false", c.kind, prev, err)
 		}
@@ -43,25 +43,25 @@ func TestTheExecutionLoginEngagesAScopeOfItsOwnTenantAndLearnsThePreviousState(t
 // INV-03: the engage path cannot clear. A scope the admin cleared stays clear until engaged again, and the execution login cannot clear it by any call.
 func TestTheEngagePathNeverClearsAScope(t *testing.T) {
 	admin, ctl, _, exec, _ := scopeWorld(t)
-	if _, err := apply(t, ctl, "CAPABILITY", "fin.cap.x", true); err != nil {
+	if _, err := apply(t, ctl, "CAPABILITY", "syn.cap.x", true); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 3; i++ {
-		if prev, err := engage(t, exec, "CAPABILITY", "fin.cap.x"); err != nil || !prev {
+		if prev, err := engage(t, exec, "CAPABILITY", "syn.cap.x"); err != nil || !prev {
 			t.Fatalf("engage %d of an engaged scope: previous %v, %v; want true", i, prev, err)
 		}
 	}
-	if _, err := apply(t, exec, "CAPABILITY", "fin.cap.x", false); err == nil {
+	if _, err := apply(t, exec, "CAPABILITY", "syn.cap.x", false); err == nil {
 		t.Fatal("the execution login cleared through the admin function")
 	}
 	if _, err := exec.Exec(ctx(t), `UPDATE kill_switch_scope SET engaged = false`); err == nil {
 		t.Fatal("the execution login updated the table directly")
 	}
-	if _, err := exec.Exec(ctx(t), `INSERT INTO kill_switch_scope (tenant_id, scope_kind, scope_key, engaged, changed_by, changed_at) VALUES ('ten_a','CAPABILITY','fin.cap.y',true,'x',now())`); err == nil {
+	if _, err := exec.Exec(ctx(t), `INSERT INTO kill_switch_scope (tenant_id, scope_kind, scope_key, engaged, changed_by, changed_at) VALUES ('ten_a','CAPABILITY','syn.cap.y',true,'x',now())`); err == nil {
 		t.Fatal("the execution login inserted directly")
 	}
 	var engaged bool
-	if err := admin.QueryRow(ctx(t), `SELECT engaged FROM kill_switch_scope WHERE scope_key = 'fin.cap.x'`).Scan(&engaged); err != nil || !engaged {
+	if err := admin.QueryRow(ctx(t), `SELECT engaged FROM kill_switch_scope WHERE scope_key = 'syn.cap.x'`).Scan(&engaged); err != nil || !engaged {
 		t.Fatalf("engaged %v, %v; want still engaged", engaged, err)
 	}
 }
@@ -74,7 +74,7 @@ func TestNoLoginButExecutionCallsTheEngageFunction(t *testing.T) {
 		"outcome": testpg.TenantLogin(t, admin, dsn, "outcome_rw", "ten_a"),
 		"admin":   testpg.EmitterLogin(t, admin, dsn, "ten_a", "admin"),
 	} {
-		if _, err := engage(t, pool, "CAPABILITY", "fin.cap.z"); err == nil {
+		if _, err := engage(t, pool, "CAPABILITY", "syn.cap.z"); err == nil {
 			t.Errorf("the %s login engaged a scope through the execution function", name)
 		}
 	}
@@ -97,7 +97,7 @@ func TestTheEngageFunctionKeepsTheTenantAndTheShapesOfTheScopeTable(t *testing.T
 	if err := execB.QueryRow(ctx(t), `SELECT count(*) FROM kill_switch_scope`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("ten_b's Execution reads %d scopes, %v; want its own one", n, err)
 	}
-	for _, c := range []struct{ kind, key string }{{"TENANT", "ten_a"}, {"AGENT", "agt_1"}, {"capability", "fin.cap.a"}, {"", "x"}, {"CAPABILITY", ""}, {"CAPABILITY", "a b"}, {"PRINCIPAL", strings.Repeat("a", 129)}} {
+	for _, c := range []struct{ kind, key string }{{"TENANT", "ten_a"}, {"AGENT", "agt_1"}, {"capability", "syn.cap.a"}, {"", "x"}, {"CAPABILITY", ""}, {"CAPABILITY", "a b"}, {"PRINCIPAL", strings.Repeat("a", 129)}} {
 		if _, err := engage(t, exec, c.kind, c.key); err == nil {
 			t.Errorf("%q %q was accepted", c.kind, c.key)
 		}
