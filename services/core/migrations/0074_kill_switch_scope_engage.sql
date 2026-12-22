@@ -1,8 +1,9 @@
--- 0057: kill_switch_scope_engage_t, the tripwire's way to engage a brake scope as core-execution.
+-- 0074: kill_switch_scope_engage_t, the tripwire's way to engage a brake scope as core-execution.
 -- EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A835, A866, A1002, interim). A tripwire acts as the execution power, with the execution key ring and the execution login of its tenant, so no
 -- emitter or key is added. The login may ENGAGE a CAPABILITY or PRINCIPAL scope of its own tenant and learn the previous state; the function has no "off" argument, and clearing stays the admin
 -- login's (kill_switch_scope_apply_t of 0055). Only members of execution_rw may call it; no login writes the table directly. The kind and the key are checked by the table.
--- The number is a claim, not 0051 as first said: this function needs the table of 0055, so it runs after it, and the numbers 0052 to 0056, 0058 and 0059 are taken by open pull requests (A34; `Migrate` accepts a gap).
+-- The number is a claim (A34; `Migrate` accepts a gap): first 0057, renumbered to 0074 on 22 Dec 2026 because main is at 0071 and 0072 (noema#1541, noema#1580) and 0073 (noema#1177) are
+-- claimed. The function needs only the table of 0055, so any number after 0055 is correct. A renumber of a migration that is not on main is not an edit of a merged one.
 --
 -- record_append owns the function and, as the owner, is subject to row security: it gets the same three policies for the execution login's tenant (decision_login_tenant(), which is null for any
 -- session that is not a tenant login, so the admin emitter, which has no decision mapping, gains nothing).
