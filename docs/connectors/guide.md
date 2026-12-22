@@ -58,7 +58,7 @@ The suite is in [`services/core/platform/connectorsdk/conformance`](../../servic
 
 **Per process.** The engine's bound flag, the guard's circuit and the rate limiter's counts are in memory. A restarted process starts unbound, with a closed circuit and an empty allowance. This is also true of `execution/breaker` itself (its README: "not wired from non-test code"; per-process state). The circuit the Record shows is Execution's (CAP-01); the guard is a second line in front of the target. Recovery after a restart is `find_effect` by key, which needs no state of the connector.
 
-A minimal connector over the engine (compare `adapters/conformance_e2e/ledger_connectors_test.go`, which does exactly this over the reference target):
+A minimal connector over the engine (compare `adapters/gwsyn/ledger_connectors_test.go`, which does exactly this over the reference target):
 
 ```go
 engine, err := connectorsdk.New(connectorsdk.Config{
@@ -88,7 +88,7 @@ report, err := conformance.Run(ctx, harness, conformance.Config{
 
 The numbers are yours: the suite has no defaults (AGENT-16). `report.Checks` lists every check with its result, `report.Conformant`, `report.Tier`, `report.WriteEnabled` and `report.Record`.
 
-Real runs you can read: `services/core/adapters/conformance_e2e` (harnesses over the reference target `synthetic/mock_ledger` and over a double of the Fineract shapes; `go test ./adapters/conformance_e2e`). It needs the Go toolchain and PostgreSQL server binaries (the reference target has its own database); CI has both.
+Real runs you can read: `services/core/adapters/gwsyn` (`ledger_*_test.go`, `fineract_*_test.go`, `runs_test.go` and `mutants_test.go`: the harnesses and runs over the reference target `synthetic/mock_ledger` and over a double of the Fineract shapes; `go test ./adapters/gwsyn`). It needs the Go toolchain and PostgreSQL server binaries (the reference target has its own database); CI has both.
 
 A harness answers `ErrUnsupported` for a control the target does not offer. That is not a pass: the guarantee that probe measures is missing (A1016: a property counts only if it was measured). A control the real system can never offer (for Fineract: a clock, a held dispatch, an outside writer, a lying acknowledgement) leaves its guarantee missing in a run against a double; the kit's live run against the real system is the qualification (`benchmark/connector_kit/README.md`).
 
