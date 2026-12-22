@@ -38,7 +38,8 @@ class VocabularyTest(unittest.TestCase):
         self.assertEqual(au.validate_setting({"capabilities": {}})["default"], "OFF")
 
     def test_unknown_members_and_bad_capability_ids_are_refused(self) -> None:
-        for bad in ({"capabilities": {}, "threshold": 5}, {"capabilities": {"Not An Id": "OFF"}}, {"capabilities": []}, {"capabilities": {"fin": "OFF"}}, []):
+        bad_settings: list[Any] = [{"capabilities": {}, "threshold": 5}, {"capabilities": {"Not An Id": "OFF"}}, {"capabilities": []}, {"capabilities": {"fin": "OFF"}}, []]
+        for bad in bad_settings:
             with self.assertRaises(au.AutonomyError, msg=repr(bad)):
                 au.validate_setting(bad)
 
@@ -83,7 +84,8 @@ class PlanTest(unittest.TestCase):
         p["points"][1] = {**p["points"][1], "run_id": p["points"][0]["run_id"]}
         with self.assertRaises(au.AutonomyError):
             au.validate_plan(p)
-        for bad in ({"key": "autonomy"}, {"status": "CONFIRMED"}, {"points": []}, {"source": "LIVE"}, {"limits": {"max_false_block_bp": 1.5}}, {"extra": 1}):
+        bad_changes: list[Json] = [{"key": "autonomy"}, {"status": "CONFIRMED"}, {"points": []}, {"source": "LIVE"}, {"limits": {"max_false_block_bp": 1.5}}, {"extra": 1}]
+        for bad in bad_changes:
             with self.assertRaises(au.AutonomyError, msg=str(bad)):
                 au.validate_plan(plan(**bad))
 

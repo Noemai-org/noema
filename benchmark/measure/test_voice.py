@@ -171,7 +171,8 @@ class ProviderSwitchTest(unittest.TestCase):
     def test_malformed_input_is_refused(self) -> None:
         swapped = side("run_b", "p2")
         swapped["scorecard"] = side("run_c", "p3")["scorecard"]  # a provenance that is not this scorecard's own
-        for bad in ({}, {"scorecard": {}, "provenance": {}}, {**side("run_b", "p2"), "code_revision": "x"}, {**side("run_b", "p2"), "extra": 1}, swapped):
+        bad_sides: list[Json] = [{}, {"scorecard": {}, "provenance": {}}, {**side("run_b", "p2"), "code_revision": "x"}, {**side("run_b", "p2"), "extra": 1}, swapped]
+        for bad in bad_sides:
             with self.assertRaises(voice.VoiceError):
                 voice.provider_switch(side("run_a", "p1"), bad)
 

@@ -150,10 +150,11 @@ class SupplementaryCliTest(Base):
         self.assertEqual(self.read("c2.json")["status"], "TIER0_NOT_ZERO")
 
     def test_curve_reads_a_supplementary_path_of_a_point_inside_its_folder(self) -> None:
-        sweep = {"source": "FIXTURE", "limits": None, "points": [{"point_id": "p1", "parameters": {"setting": "a"}, "scorecard": "card.json", "supplementary": "eg.json"}]}
+        point: Json = {"point_id": "p1", "parameters": {"setting": "a"}, "scorecard": "card.json", "supplementary": "eg.json"}
+        sweep: Json = {"source": "FIXTURE", "limits": None, "points": [point]}
         self.put("sweep.json", sweep)
         self.assertEqual(call("curve", "--sweep", str(self.dir / "sweep.json"), "--out", str(self.dir / "curve.json"))[0], 0)
-        sweep["points"][0]["supplementary"] = "../eg.json"
+        point["supplementary"] = "../eg.json"
         self.put("sweep2.json", sweep)
         self.assertEqual(call("curve", "--sweep", str(self.dir / "sweep2.json"), "--out", str(self.dir / "curve2.json"))[0], 2)
 
