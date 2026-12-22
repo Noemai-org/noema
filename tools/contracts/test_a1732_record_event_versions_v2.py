@@ -64,6 +64,10 @@ class A1732NewMajor(unittest.TestCase):
         self.assertEqual(errs("record-event-versions.v2", table), [])
         self.assertNotEqual(errs("record-event-versions.v1", table), [])
 
+    def test_validate_checks_the_table_against_v2(self):  # A1732: the contract check reads the table with the v2 schema (a hand mutant pointing it at v1 survived the unit tests)
+        import validate
+        self.assertEqual(validate.check_event_versions_file(SCHEMAS, REGISTRY), [])
+
     def test_v1_is_marked_legacy_and_superseded_by_v2(self):  # A1383: a superseded version is marked
         registry = json.loads((ROOT / "contracts" / "legacy-versions.json").read_text(encoding="utf-8"))
         entry = registry["legacy"].get("contracts/schemas/record-event-versions.v1.json")
