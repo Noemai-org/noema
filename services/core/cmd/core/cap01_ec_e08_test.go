@@ -276,7 +276,7 @@ func TestCAP01ECE08TheCaseSystemIsDownSoTheCircuitOpensAndNothingIsDispatched(t 
 			t.Fatalf("grant %d: outcome %+v; want a receipt OUTCOME_UNKNOWN (a 5xx is never an outcome)", i, out)
 		}
 	}
-	// 2. The circuit opened, and the Record holds exactly that one change, as core-execution, at the 4.6 minor, with the window's own counts.
+	// 2. The circuit opened, and the Record holds exactly that one change, as core-execution, at the 4.7 minor, with the window's own counts.
 	var writtenBy, minor, raw string
 	var circuitSeq int64
 	if err := w.admin.QueryRow(ctx, `SELECT written_by, schema_version, payload::text, seq FROM record_event WHERE tenant_id = $1 AND event_type = 'CIRCUIT_STATE_CHANGED'`, e08Tenant).

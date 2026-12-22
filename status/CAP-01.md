@@ -118,13 +118,13 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
   - The breaker's state is held in memory; Postgres stays the only authority (INV-30).
   - **After a restart, every circuit starts as the write side's does today: CLOSED, with an empty window.**
   - Every change the circuit made before the restart is on the Record, once part 5b is wired.
-- **Contract:** the CIRCUIT_STATE_CHANGED payload is noema#1568 (record-event 4.6). It is merged into this branch with no rebase, so this PR waits for #1568.
+- **Contract:** the CIRCUIT_STATE_CHANGED payload is noema#1568 (record-event 4.7). It is merged into this branch with no rebase, so this PR waits for #1568.
 
 ## What is built (red first, each red its own commit)
 | part | red | green | tests |
 |---|---|---|---|
 | 4: the read circuit (`evidence/layer/circuit.go`, `classify.go` `HealthOf`, `evidence/portread/circuit.go`, the reader's three reads) | `91f245eb1` ([tests (2)](https://github.com/Noemai-org/noema/actions/runs/50468536303/job/155724724916): the six new tests fail) | `86742fdad` | `layer/circuit_test.go`, `portread/circuit_test.go` |
-| 5a: each change reports its 4.6 reason and window (`execution/breaker/change.go`, `move` in `breaker.go`) | `33f3de7df` | the next commit | `breaker/change_test.go` |
+| 5a: each change reports its 4.7 reason and window (`execution/breaker/change.go`, `move` in `breaker.go`) | `33f3de7df` | the next commit | `breaker/change_test.go` |
 
 **Part 4, in short:**
 - Each of the reader's three reads asks the circuit of its source's `ReadCapability` for the session's tenant.
@@ -149,7 +149,7 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 | part 5a: the counts swapped; the wrong undo reason; the wrong probe count; the Set ignores its reporter | caught (4 of 4) |
 
 ## Not done
-- **Part 5b, the `cmd/core` wiring.** It builds two Sets from the pack's descriptors and the limits file: the write circuits for the controller, and the read circuits for `portread` with each source's read capability. Their recorder appends CIRCUIT_STATE_CHANGED at minor 4.6 (`contracts.EventMinor`) with the Change as its payload.
+- **Part 5b, the `cmd/core` wiring.** It builds two Sets from the pack's descriptors and the limits file: the write circuits for the controller, and the read circuits for `portread` with each source's read capability. Their recorder appends CIRCUIT_STATE_CHANGED at minor 4.7 (`contracts.EventMinor`) with the Change as its payload.
 - **Part 6, EC-E08 end to end.** Mock-case FaultPlans open a circuit; the evidence is UNAVAILABLE; Trust decides UNKNOWN or ESCALATE; there are no dispatches.
 - The case-list reads (`ReadCases`) and the version read are not gated yet.
 
@@ -175,7 +175,7 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
     - `circuitLimitsOf` reads the served packs' descriptor limits (`ParamsOfV3`) and the one breaker policy of their execution-limits files (`limits.Load`).
     - No pack, no descriptor at v3, or no execution-limits file: no circuit, as before.
     - Two different policies are refused; neither is chosen (AGENT-16).
-    - `circuitRecorder` appends CIRCUIT_STATE_CHANGED at the 4.6 minor, a constant the writer guard holds to the contract's table. It writes in the tenant's own transaction over the tenant's own login and commits.
+    - `circuitRecorder` appends CIRCUIT_STATE_CHANGED at the 4.7 minor, a constant the writer guard holds to the contract's table. It writes in the tenant's own transaction over the tenant's own login and commits.
     - Each change has its own correlation ID, which is also its `object_ref`. The Record's append guard refuses an `object_ref` derived from a payload value, so it is minted, as a key announcement's is.
   - The write side (`execution_side.go`, `compose_writepath.go`):
     - One Set gates every tenant's Controller at E6.
@@ -189,7 +189,7 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
   - Part 6 (`cmd/core/cap01_ec_e08_test.go`), real throughout: the database, the case target's own binary, `buildExecutionSide`, the circuits from the real pack, and `casesource`. A stand-in plays Trust.
     - The target's FaultPlan answers every create_case 503 before it commits.
     - Each of the pack's MinSamples grants is dispatched once and is OUTCOME_UNKNOWN.
-    - The Record then holds exactly one CIRCUIT_STATE_CHANGED: core-execution, 4.6, CLOSED to OPEN, ERROR_RATE_REACHED, with the window's counts.
+    - The Record then holds exactly one CIRCUIT_STATE_CHANGED: core-execution, 4.7, CLOSED to OPEN, ERROR_RATE_REACHED, with the window's counts.
     - The next grant is voided at E6 with WRITES_DISABLED, with its GRANT_VOIDED after the circuit's event. It gets one RecoveryRequest row; its delivery is not claimed (A1433). It has no GRANT_SPENT and no DISPATCH_ATTEMPTED.
     - The target received exactly MinSamples revalidation reads and faulted creates. Nothing reached it for the refused grant, nothing was committed, and it holds no case.
 - Risks, and how they are contained:
