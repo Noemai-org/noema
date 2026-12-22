@@ -137,6 +137,19 @@ class Parse(unittest.TestCase):
         for leaked in ("free text", "12345"):
             self.assertNotIn(leaked, message)
 
+    def test_a_contract_error_never_echoes_a_free_text_value_cut_short_or_with_both_quotes(self) -> None:  # A1602, AGENT-13
+        """The contract error is cut at 160 characters (benchmark/contracts.py), so a long value loses its closing quote; and Python quotes a value that holds both quote marks with
+        backslash escapes. Neither may let the value's words through."""
+        for name, value in (("cut short", "the holder Jane Example " + "x" * 200), ("both quotes", "x'y\"Jane Example 4111222233334444")):
+            with self.subTest(name):
+                with self.assertRaises(ReconstructionError) as caught:
+                    parse(self._rejected_at_the_gate(["PROVIDER_UNAVAILABLE", value]))
+                message = str(caught.exception)
+                self.assertIn("the reconstruction breaks its contract", message)
+                self.assertIn("<non-enum value>", message)
+                for leaked in ("Jane", "Example", "holder", "xxxx"):
+                    self.assertNotIn(leaked, message)
+
     def test_a_turn_with_no_rejection_keeps_the_message_it_had(self) -> None:
         with self.assertRaises(ReconstructionError) as caught:
             parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "no_events.json").read_text()))
