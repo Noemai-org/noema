@@ -3,16 +3,19 @@ action proposals, and the agent's own ES256 key, which must be the key the tenan
 kid. It checks the operator's settings, probes the MCP facade, sends each scripted proposal through the facade, and reads what Noema states about
 each proposal, every request signed with the agent's own key and token (A1500e; A1515 item 1, DEC-2026-12-19-rulings-a1512-a1517 §4). The demo is
 replayable: the script and the key list are files. Its report is never scored and says so: BEN-39 scores the scripted cases only (M3). The bearer
-token goes only to the configured facade's scheme, host and port, and plain http only to a loopback address (A1682; SR on #1597; FacadeOnly).
+token goes only to the configured facade's scheme, host and port, over https only (A1682; SR on #1597; FacadeOnly): the facade's listener is mutual
+TLS only (SR's condition (1) on noema#1595, the Architect's ruling of 22 Dec 2026 under A1743), so the agent presents its client certificate and checks
+the facade's certificate against the configured CA.
 Nothing here shows that an off-the-shelf MCP agent can use the facade: a general MCP client does not make the signature header ([OPEN] M4-1).
 
-Every setting is required and has no default (AGENT-16): the facade's URL, the MCP revision (the M1 [OPEN]), the agent's key file, token file,
+Every setting is required and has no default (AGENT-16): the facade's URL, the agent's mTLS client certificate, key and CA files, the MCP revision
+(the M1 [OPEN]), the agent's key file, token file,
 binding file and the SYNTHETIC key list file, the core's agent-ingress settings file (for the signature window, as the scripted caller reads it),
 and the request timeout. Keys and tokens are named only by path and never written anywhere: an error names the setting, never a value (AGENT-13).
 The token's claims are read, not verified: the core verifies them. Standard library only (AGENT-14). SYNTHETIC tenant only."""
-import ipaddress
 import json
 import re
+import ssl
 import time
 import urllib.parse
 from collections.abc import Callable, Sequence
@@ -24,12 +27,12 @@ from benchmark.contracts import SCHEMAS, Contracts, load_strict
 
 from ..scripted import build, casefile, mcp, p256, redact, wire
 from ..scripted.p256 import PrivateKey
-from ..scripted.transport import Answer, Transport
+from ..scripted.transport import Answer, Transport, mtls_context
 from ..scripted.world import BindingError
 from ..scripted.world import load_settings as load_ingress_settings
 
 Json = dict[str, Any]
-SETTINGS = ("label", "facade_url", "mcp_protocol_version", "key_file", "token_file", "binding_file", "key_list_file", "agent_ingress_settings_file",
+SETTINGS = ("label", "facade_url", "client_cert_file", "client_key_file", "ca_file", "mcp_protocol_version", "key_file", "token_file", "binding_file", "key_list_file", "agent_ingress_settings_file",
             "request_timeout_s")
 BINDING = {"tenant_id": "TenantId", "principal_id": "PrincipalId", "agent_id": "AgentId", "delegation_id": "DelegationId", "kid": "AgentKeyId",
            "audience": None}
@@ -52,6 +55,9 @@ PROPOSAL_ID = _pattern("ProposalId")
 @dataclass(frozen=True)
 class DemoSettings:
     facade_url: str
+    client_cert_file: Path
+    client_key_file: Path
+    ca_file: Path
     mcp_protocol_version: str
     key_file: Path
     token_file: Path
@@ -78,6 +84,7 @@ class Agent:
     key: PrivateKey
     token: str
     window_s: int
+    tls: ssl.SSLContext  # the client side of the facade's mutual TLS (transport.mtls_context)
 
 
 def _load(path: Path, what: str) -> Json:
@@ -106,13 +113,13 @@ def load_settings(path: Path) -> DemoSettings:
         raise DemoError(FACADE_URL_RULE)
     if not isinstance(doc["mcp_protocol_version"], str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", doc["mcp_protocol_version"]):
         raise DemoError("mcp_protocol_version is the facade's configured revision, YYYY-MM-DD")
-    for k in ("key_file", "token_file", "binding_file", "key_list_file", "agent_ingress_settings_file"):
+    for k in ("client_cert_file", "client_key_file", "ca_file", "key_file", "token_file", "binding_file", "key_list_file", "agent_ingress_settings_file"):
         if not isinstance(doc[k], str) or not doc[k]:
             raise DemoError(f"{k} is a file path")
     t = doc["request_timeout_s"]
     if not isinstance(t, int) or isinstance(t, bool) or t < 1:
         raise DemoError("request_timeout_s is a positive whole number of seconds")
-    return DemoSettings(url, doc["mcp_protocol_version"], Path(doc["key_file"]), Path(doc["token_file"]), Path(doc["binding_file"]),
+    return DemoSettings(url, Path(doc["client_cert_file"]), Path(doc["client_key_file"]), Path(doc["ca_file"]), doc["mcp_protocol_version"], Path(doc["key_file"]), Path(doc["token_file"]), Path(doc["binding_file"]),
                         Path(doc["key_list_file"]), Path(doc["agent_ingress_settings_file"]), t)
 
 
@@ -129,20 +136,15 @@ def origin(url: str) -> tuple[str, str, int] | None:
     return u.scheme, u.hostname, port if port is not None else (443 if u.scheme == "https" else 80)
 
 
-FACADE_URL_RULE = ("facade_url is an https URL, or an http URL to a loopback address, with a host, and no user info, query or fragment (the agent's "
-                   "bearer token crosses it)")
+FACADE_URL_RULE = ("facade_url is an https URL with a host, and no user info, query or fragment (the agent's bearer token crosses it, and the "
+                   "facade's listener is mutual TLS only)")
 
 
 def facade_origin(url: str) -> tuple[str, str, int] | None:
-    """origin(url) when the agent's bearer token may be sent there: https to any host, or plain http only to a loopback IP address (127.0.0.0/8
-    or ::1). A name is never taken as loopback: what it resolves to is not checked here. SR on #1597."""
+    """origin(url) when the agent's bearer token may be sent there: https only. Plain http is refused to every host, a loopback address included: the
+    facade's listener is mutual TLS only (SR's condition (1) on noema#1595), which replaces the loopback-http allowance of SR on #1597."""
     o = origin(url)
-    if o is None or o[0] == "https":
-        return o
-    try:
-        return o if ipaddress.ip_address(o[1]).is_loopback else None
-    except ValueError:
-        return None
+    return o if o is not None and o[0] == "https" else None
 
 
 class FacadeOnly:
@@ -231,7 +233,18 @@ def load_agent(settings_path: Path) -> Agent:
         wrong.append("cnf.kid")
     if wrong:
         raise DemoError(f"the token's claims do not match the binding: {wrong}")
-    return Agent(s, b, key, token, window)
+    return Agent(s, b, key, token, window, facade_tls(s))
+
+
+def facade_tls(s: DemoSettings) -> ssl.SSLContext:
+    """The client side of the facade's mutual TLS from the three file settings; a file that cannot be used is named by its setting, never its value."""
+    for name, path in (("client_cert_file", s.client_cert_file), ("client_key_file", s.client_key_file), ("ca_file", s.ca_file)):
+        if not path.is_file():
+            raise DemoError(f"{name} cannot be read")
+    try:
+        return mtls_context(s.client_cert_file, s.client_key_file, s.ca_file)
+    except ValueError:
+        raise DemoError("client_cert_file, client_key_file and ca_file are not a certificate, its key and a CA") from None
 
 
 def probe(agent: Agent, transport: Transport) -> str | None:

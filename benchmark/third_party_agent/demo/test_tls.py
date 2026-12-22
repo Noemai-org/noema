@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from benchmark.third_party_agent.demo import driver, synthetic_pki
 from benchmark.third_party_agent.demo.test_a1741 import PROPOSALS, cli_rc, listed_agent, stand_in_facade
@@ -28,10 +29,12 @@ class TheTlsSettings(unittest.TestCase):
 
     def test_an_unreadable_tls_file_is_unusable_input_named_by_its_setting(self) -> None:
         for name in TLS_SETTINGS:
-            with self.subTest(name=name), agent_files(**{name: "/nonexistent/SECRETVALUE.pem"}) as (path, _, _b):
+            override: dict[str, Any] = {name: "/nonexistent/SECRETVALUE.pem"}
+            with self.subTest(name=name), agent_files(None, **override) as (path, _, _b):
                 rc, text = cli_rc("check", "--settings", str(path))
                 self.assertEqual(rc, 2, text)
                 self.assertIn(name, text)
+                self.assertEqual([n for n in TLS_SETTINGS if n != name and n in text], [])  # the one setting at fault, alone
                 self.assertNotIn("SECRETVALUE", text)
 
 
@@ -45,9 +48,11 @@ class TheHandshake(unittest.TestCase):
         other_dir = Path(tempfile.mkdtemp(prefix="ben39-m4-other-pki-"))
         try:
             other = synthetic_pki.make(other_dir, "SYNTHETIC other")
-            for name, override in (("another CA's client certificate", {"client_cert_file": str(other.client_cert), "client_key_file": str(other.client_key)}),
-                                   ("a facade outside the configured CA", {"ca_file": str(other.ca)})):
-                with self.subTest(name=name), stand_in_facade() as (url, seen), listed_agent(facade_url=url, **override) as (path, _, _b):
+            overrides: list[tuple[str, dict[str, Any]]] = [
+                ("another CA's client certificate", {"client_cert_file": str(other.client_cert), "client_key_file": str(other.client_key)}),
+                ("a facade outside the configured CA", {"ca_file": str(other.ca)})]
+            for name, override in overrides:
+                with self.subTest(name=name), stand_in_facade() as (url, seen), listed_agent(None, facade_url=url, **override) as (path, _, _b):
                     script = path.parent / "script.json"
                     script.write_text(json.dumps({"label": "SYNTHETIC", "proposals": PROPOSALS[:1]}), encoding="utf-8")
                     rc, text = cli_rc("run", "--settings", str(path), "--script", str(script), "--out", str(path.parent / "out"))

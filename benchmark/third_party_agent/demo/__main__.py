@@ -8,7 +8,8 @@ every setting, the binding, the key (it must be the one the SYNTHETIC key list h
 sends nothing. `probe` asks the MCP facade for its revision and tools. `run` is the scripted agent: it sends each proposal of the script through
 the facade and reads each one's state, every request signed with the agent's own key (A1500e). `status` reads what Noema states about each named
 proposal, signed the same way (A1515 item 1). `run` and `status` write DIR/demo-report.json: UNSCORED and redacted. The agent's token goes only
-to facade_url's scheme, host and port, and plain http only to a loopback address (A1682; SR on #1597). No interoperability with an off-the-shelf
+to facade_url's scheme, host and port, over https only, presenting the agent's client certificate (the facade's listener is mutual TLS only: SR's
+condition (1) on noema#1595; A1682; SR on #1597). No interoperability with an off-the-shelf
 MCP agent is claimed ([OPEN] M4-1). Exit 0: done (every request was answered, whatever it said). 2: unusable input. 3: the facade did not answer as
 expected, or a request had no answer. SYNTHETIC."""
 import argparse
@@ -41,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.command == "check":
         print(f"the settings, binding, key, token and agent-ingress settings are usable; nothing was sent. {driver.NOTE}")
         return 0
-    transport = HttpTransport(float(agent.settings.request_timeout_s))
+    transport = HttpTransport(float(agent.settings.request_timeout_s), agent.tls)
     why = driver.probe(agent, transport)
     if why is not None:
         print(why, file=sys.stderr)

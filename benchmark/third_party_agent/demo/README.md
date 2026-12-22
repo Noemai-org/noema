@@ -63,7 +63,9 @@ Closed: every member is required, none has a default, and no other member is acc
 | Member | Meaning |
 |---|---|
 | `label` | `SYNTHETIC` |
-| `facade_url` | the MCP facade's URL: https, or plain http only to a loopback IP address (127.0.0.0/8 or `::1`; a name is never taken as loopback), with a host and no user info, query or fragment (SR on #1597: the agent's bearer token crosses it). The agent's token is sent only to this URL's scheme, host and port (A1682): a request to any other is refused before it is sent. |
+| `facade_url` | the MCP facade's URL: **https only**, with a host and no user info, query or fragment (SR on #1597: the agent's bearer token crosses it). The facade's listener is mutual TLS only (SR's condition (1) on noema#1595; the Architect's ruling of 22 Dec 2026 under A1743), so plain http is refused to every host, a loopback address included; this replaces the loopback-http allowance of A1741's pass. The agent's token is sent only to this URL's scheme, host and port (A1682): a request to any other is refused before it is sent. |
+| `client_cert_file`, `client_key_file` | paths to the agent's client certificate and its key (PEM) for the facade's mutual TLS; issued under the facade's client CA (`NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE`). Not issued in the repository. |
+| `ca_file` | path to the CA (PEM) the facade's certificate must chain to; the system's roots are not used. TLS 1.2 or later; the facade's host is checked. |
 | `mcp_protocol_version` | the revision the facade is configured with (YYYY-MM-DD); not chosen here (the M1 [OPEN]) |
 | `key_file` | path to the agent's P-256 private key, PKCS#8 PEM |
 | `token_file` | path to the agent's token (one compact JWS) |
@@ -79,14 +81,15 @@ Closed, `testdata/binding.example.json`: `label` (`SYNTHETIC`), `tenant_id`, `pr
 ## Tests
 
 ```
-python -m unittest benchmark.third_party_agent.demo.test_demo benchmark.third_party_agent.demo.test_a1741
+python -m unittest benchmark.third_party_agent.demo.test_demo benchmark.third_party_agent.demo.test_a1741 benchmark.third_party_agent.demo.test_tls
 ```
 
-They use a SYNTHETIC stand-in facade and test the driver's own logic only.
+They use a SYNTHETIC stand-in facade and test the driver's own logic only. The stand-in serves mutual TLS as the facade does; its CA, server and client certificates are made at run time in a temporary directory by `synthetic_pki.py` (DER built with the standard library and the harness's own P-256 code, so no Go is needed), and none is committed. `test_tls.py` holds the three TLS settings, the refusal of another CA's client certificate and of a facade outside the CA, and A1783 (a reply the facade does not pass on is `NO_ANSWER`).
 
 ## Limits
 
 - The driver is the scripted SYNTHETIC agent (A1741): it sends only the proposals of its script, and signs every request, proposals and status reads, with the agent's own key (A1500e; A1515 item 1, `DEC-2026-12-19-rulings-a1512-a1517` §4 in `docs`). No model chooses anything.
-- It sends the agent's token only to `facade_url`'s scheme, host and port, and plain http only to a loopback address (A1682; SR on #1597).
+- It sends the agent's token only to `facade_url`'s scheme, host and port, over mutual TLS only (A1682; SR on #1597; SR's condition (1) on noema#1595).
+- A1783: while the facade's reply bound (`NOEMA_MCP_MAX_REPLY_BYTES`) is not configured, the facade forwards every call and passes no reply on; the demo reports each such call as `NO_ANSWER` (exit 3).
 - It reads nothing from the Record: the audit read needs an audit session, which the demo settings do not carry.
 - Never reads the oracle or the held-out set (INV-22, REQ-AGT-004).
