@@ -74,7 +74,7 @@ case "${1:-}" in
     if [ -z "$diag" ]; then echo "begin: the runner's diagnostic log is not found, so its job lease cannot be kept" >&2; exit 3; fi
     sudo_read=""; [ -r "$diag" ] && [ -x "$diag" ] || sudo_read=1
     REAL_EPOCH="${REAL_EPOCH:?REAL_EPOCH is not set}" REAL_UP0="${REAL_UP0:?REAL_UP0 is not set}" GW1_CLOCK_LOG="$(realpath "$log")" GW1_LEASE_FLAGS="$(realpath "$flags")" \
-      GW1_RUNNER_DIAG="$diag" GW1_DIAG_SUDO="$sudo_read" GW1_CASE_CLOCK_DIR="${GW1_CASE_CLOCK_DIR:-$PWD/benchmark/out/case-clock}" setsid nohup bash "$(dirname "$0")/gw1_lease_keeper.sh" "$lease" < /dev/null > /dev/null 2>&1 &
+      GW1_RUNNER_DIAG="$diag" GW1_DIAG_SUDO="$sudo_read" GW1_CASE_CLOCK_DIR="${GW1_CASE_CLOCK_DIR:-$PWD/benchmark/out/case-clock}" GW1_CASE_CLOCK_START="$start" setsid nohup bash "$(dirname "$0")/gw1_lease_keeper.sh" "$lease" < /dev/null > /dev/null 2>&1 &
     first="${GW1_LEASE_FIRST_S:-90}"
     end=$(( $(ms) + first * 1000 ))
     while [ ! -s "$lease/last" ] && [ "$(ms)" -lt "$end" ]; do sleep 0.2; done

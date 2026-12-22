@@ -61,12 +61,13 @@ func (h handler) inbound(w http.ResponseWriter, r *http.Request) (Inbound, conte
 		writeRefusal(w, refusedCredentials, corr)
 		return Inbound{}, nil, nil, false
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	body, err := io.ReadAll(io.LimitReader(r.Body, h.maxBody+1))
 	if err != nil || int64(len(body)) > h.maxBody {
-		writeRefusal(w, refusedRequest("INPUT_INVALID"), corr)
+		defer cancel()
+		writeRefusal(w, h.g.Oversized(ctx, a, r.Header, corr), corr) // after a valid session: recorded first (A1679)
 		return Inbound{}, nil, nil, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	// The signed path is the path as sent (EscapedPath), so a percent-encoded variant of the route is a different path and fails the signature.
 	return Inbound{Agent: a, Method: r.Method, Path: r.URL.EscapedPath(), Header: r.Header, Body: body, CorrelationID: corr}, ctx, cancel, true
 }

@@ -158,11 +158,15 @@ func sameGrants(res Result, r Request) bool {
 	}
 	for _, g := range res.GrantsV2 {
 		dlg := ""
-		if g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT {
+		isAgent := g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT
+		switch {
+		case isAgent && g.DelegationRef != nil:
+			dlg = string(*g.DelegationRef)
+		case isAgent:
 			dlg = "\x00an agent grant with no delegation" // matches no step: every agent step names its delegation (grants.Step validation)
-			if g.DelegationRef != nil {
-				dlg = string(*g.DelegationRef)
-			}
+		case g.DelegationRef != nil:
+			// EL on #1586 (A1677: missing means refuse, not human): a delegation with no AGENT kind is never read as a person's grant; it matches no step.
+			dlg = "\x00a delegation with no agent kind"
 		}
 		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, true, g.SlotKey != nil, dlg})
 	}

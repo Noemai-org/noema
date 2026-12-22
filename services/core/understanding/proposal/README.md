@@ -12,11 +12,11 @@ The deterministic builder of an Intent Object from a third-party agent's verifie
   - source MODE_2, channel `proposal`, no detected locale, no ASR confidence, `raw_ref` the PROPOSAL_RECEIVED event;
   - the principal is the verified agent session's, with actor_kind AGENT, the delegation, the agent, assurance SESSION and all nine verification facts (A1512);
   - the target fills the node's subject slot (the declared one, or the node's one Resource slot), and must be of that slot's resource kind;
-  - a string parameter fills the Reference slot of its name, inside its vocabulary when the slot has one; a capability slot holds the proposal's capability;
+  - a string parameter fills the Reference slot of its name, inside its vocabulary when the slot has one; a capability slot holds the proposal's capability, inside that slot's vocabulary when it has one;
   - a required slot with no parameter is left out, so Trust clarifies, as for any intent;
   - version 1, no ambiguity flag, status VALIDATED, the gate's unsigned marker.
 - No model is called (INV-01). The proposal's stated reasoning never enters the intent (AGENT-09).
-- Whatever cannot be mapped exactly is refused with a typed `*Error` whose reason carries none of the proposal's text: an unknown capability, no node, a target of another kind, a parameter the node lacks or that names the subject, a non-string value, a slot type other than Reference, a value outside the vocabulary, another capability in a capability slot.
+- Whatever cannot be mapped exactly is refused with a typed `*Error` whose reason carries none of the proposal's text: an unknown capability, no node, a target of another kind, a parameter the node lacks or that names the subject, a non-string value, a slot type other than Reference, a value outside the vocabulary, another capability in a capability slot, a node with no capability slot (Trust would otherwise ask for the node's own write, not the capability the agent named; SR on #1585).
 
 The schema gate's proposal rule is `understanding.Gate.AdmitProposal`; the stored-intent adapter's reading of a v5 document is in `orchestrator/portadapters/trust`.
 

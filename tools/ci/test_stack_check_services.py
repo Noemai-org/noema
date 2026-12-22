@@ -514,6 +514,23 @@ class Gw1Clock(unittest.TestCase):
         for bad in ("2026-10-01T09:40:00", "x", "", "2026-10-01T09:40:00.5+01:00"):
             self.assertEqual(2, self._run("forward-to", bad).returncode, f"{bad!r}: an instant has whole seconds and an offset")
 
+    def test_case_instant_is_the_runner_s_own_instant_for_the_ordinal(self):
+        """SR's follow-up on noema#1516 (A1673): the keeper derives each case's instant from its ordinal with the runner's own formula
+        and constants (benchmark/runner/caseclock.py), so the two cannot drift apart."""
+        sys.path.insert(0, str(self.root))
+        try:
+            from benchmark.runner import caseclock
+        finally:
+            sys.path.remove(str(self.root))
+        start = "2026-10-01T09:40:00+01:00"
+        for ordinal in (0, 1, 7, 16, 40):
+            r = self._run("case-instant", start, str(ordinal))
+            self.assertEqual(0, r.returncode, r.stderr)
+            self.assertEqual(caseclock.instant(ordinal, start), r.stdout.strip(), ordinal)
+        self.assertEqual("2026-10-01T09:45:30+01:00", self._run("case-instant", start, "0").stdout.strip())
+        for bad in (("x", "0"), (start, "-1"), (start, "a"), (start, ""), ("2026-10-01T09:40:00", "0"), (start, "100000")):
+            self.assertEqual(2, self._run("case-instant", *bad).returncode, bad)
+
     def test_until_prints_the_whole_seconds_from_now_to_an_instant(self):
         lagos = datetime.timezone(datetime.timedelta(hours=1))
         ahead = int(self._run("until", datetime.datetime.fromtimestamp(int(time.time()) + 120, lagos).isoformat()).stdout)
@@ -945,6 +962,11 @@ class Gw1LeaseKeeper(unittest.TestCase):
     def _ack(self, box):
         return (box / "ack").read_text().strip() if (box / "ack").exists() else ""
 
+    @staticmethod
+    def _case_start(ordinal, epoch):
+        """The suite start whose case `ordinal` falls at `epoch` (the runner's own formula: start + 330 s + ordinal x 180 s)."""
+        return datetime.datetime.fromtimestamp(epoch - 330 - ordinal * 180, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+
     def _case_box(self, env, tmp):
         box = tmp / "case-clock"
         box.mkdir()
@@ -957,8 +979,9 @@ class Gw1LeaseKeeper(unittest.TestCase):
         tmp, calls, env, lease = self._sandbox()
         box = self._case_box(env, tmp)
         (lease / "synthetic").touch()
-        self._start(env, lease)
         epoch = int(time.time()) + 600
+        env["GW1_CASE_CLOCK_START"] = self._case_start(3, epoch)
+        self._start(env, lease)
         at = datetime.datetime.fromtimestamp(epoch, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
         self._ask(box, 3, at)
         self.assertTrue(self._until(lambda: self._ack(box) == f"3 {at} MOVED", 5), self._ack(box))
@@ -977,8 +1000,10 @@ class Gw1LeaseKeeper(unittest.TestCase):
         tmp, calls, env, lease = self._sandbox()
         box = self._case_box(env, tmp)
         (lease / "synthetic").touch()
+        epoch = int(time.time()) - 30
+        env["GW1_CASE_CLOCK_START"] = self._case_start(0, epoch)
         self._start(env, lease)
-        at = datetime.datetime.fromtimestamp(int(time.time()) - 30, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+        at = datetime.datetime.fromtimestamp(epoch, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
         self._ask(box, 0, at)
         self.assertTrue(self._until(lambda: self._ack(box) == f"0 {at} PASSED", 5), self._ack(box))
         self.assertFalse(any(c.startswith("@") for c in self._calls(calls)), "never moved back")
@@ -987,11 +1012,45 @@ class Gw1LeaseKeeper(unittest.TestCase):
     def test_outside_a_step_a_case_s_instant_is_not_moved_to(self):
         tmp, calls, env, lease = self._sandbox()
         box = self._case_box(env, tmp)
+        epoch = int(time.time()) + 600
+        env["GW1_CASE_CLOCK_START"] = self._case_start(1, epoch)
         self._start(env, lease)
-        at = datetime.datetime.fromtimestamp(int(time.time()) + 600, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+        at = datetime.datetime.fromtimestamp(epoch, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
         self._ask(box, 1, at)
         self.assertTrue(self._until(lambda: self._ack(box) == f"1 {at} NOT_IN_SPAN", 5), self._ack(box))
         self.assertEqual([], self._calls(calls))
+
+    def test_a_case_s_instant_is_derived_from_its_ordinal_and_any_other_instant_is_refused(self):
+        """SR's follow-up on noema#1516 (A1673): the keeper moves the clock only to the instant the case's ordinal gives (the suite's
+        start + 330 s + ordinal x 180 s), never to whatever forward instant a request names. A request that names another instant is
+        refused, the clock is not moved, and the run is flagged."""
+        tmp, calls, env, lease = self._sandbox()
+        box = self._case_box(env, tmp)
+        (lease / "synthetic").touch()
+        epoch = int(time.time()) + 600
+        env["GW1_CASE_CLOCK_START"] = self._case_start(2, epoch)
+        self._start(env, lease)
+        later = datetime.datetime.fromtimestamp(epoch + 3600, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+        self._ask(box, 2, later)
+        self.assertTrue(self._until(lambda: self._ack(box) == f"2 {later} REFUSED", 5), self._ack(box))
+        self.assertFalse(any("forward-to" in c for c in self._calls(calls)), "a forward instant the ordinal does not give is never moved to")
+        self.assertIn("case 2 asked for an instant its ordinal does not give", (tmp / "lease.flags").read_text())
+        at = datetime.datetime.fromtimestamp(epoch, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+        self._ask(box, 4, at)
+        self.assertTrue(self._until(lambda: self._ack(box) == f"4 {at} REFUSED", 5), "case 2's instant asked under ordinal 4: " + self._ack(box))
+        self.assertFalse(any("forward-to" in c for c in self._calls(calls)))
+
+    def test_with_no_suite_start_no_case_instant_is_moved_to(self):
+        tmp, calls, env, lease = self._sandbox()
+        box = self._case_box(env, tmp)
+        env.pop("GW1_CASE_CLOCK_START", None)
+        (lease / "synthetic").touch()
+        self._start(env, lease)
+        at = datetime.datetime.fromtimestamp(int(time.time()) + 600, datetime.timezone(datetime.timedelta(hours=1))).isoformat()
+        self._ask(box, 0, at)
+        self.assertTrue(self._until(lambda: self._ack(box) == f"0 {at} REFUSED", 5), self._ack(box))
+        self.assertFalse(any("forward-to" in c for c in self._calls(calls)))
+        self.assertIn("the keeper was given no suite start", (tmp / "lease.flags").read_text())
 
     def test_a_host_agent_s_next_connection_is_made_on_the_real_clock_timed_from_its_last(self):
         """A1669, probe 98: hosted-compute-agent and provjobd open a new TLS connection about every 90 s, which fails on the synthetic date. The keeper times each agent's next
@@ -1159,6 +1218,7 @@ class Gw1LeaseKeeper(unittest.TestCase):
             self.assertIn("--case-clock /bench-out/case-clock", "\n".join(lines), "the command itself, not a later line")
         wrapper = self.wrapper.read_text()
         self.assertIn('GW1_CASE_CLOCK_DIR="${GW1_CASE_CLOCK_DIR:-$PWD/benchmark/out/case-clock}"', wrapper)
+        self.assertIn('GW1_CASE_CLOCK_START="$start"', wrapper, "the keeper is given the span's start, from which it derives each case's instant")
 
     def test_the_lease_probe_runs_alone_touches_no_stack_and_its_control_cannot_count(self):
         wf = yaml.safe_load((self.root / ".github" / "workflows" / "bench-gw1-stack.yml").read_text())
