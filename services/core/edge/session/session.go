@@ -15,7 +15,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -148,14 +147,11 @@ func LowS(s *big.Int) *big.Int {
 }
 
 // b64 is strict: the unused trailing bits of a segment must be zero, so one token has exactly one spelling. A lenient decoder ignores them,
-// and a token with a respelled last character would verify as the same bytes (found by the fuzz test in CI, 4 Nov 2026).
-var b64 = base64.RawURLEncoding.Strict()
+// and a token with a respelled last character would verify as the same bytes (found by the fuzz test in CI, 4 Nov 2026). It also refuses CR and LF (strictdecoder.go).
+var b64 = strictDecoder{}
 
 // Verify returns the principal of a valid token, or an error that satisfies errors.Is(err, ErrInvalid).
 func (v *Verifier) Verify(token string) (Principal, error) {
-	if strings.ContainsAny(token, "\r\n") {
-		return Principal{}, invalid("token characters") // the base64 decoder skips CR and LF: a token with one would verify as the same bytes (SEC-22)
-	}
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return Principal{}, invalid("not three parts")
