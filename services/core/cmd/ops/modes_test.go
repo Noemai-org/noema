@@ -42,7 +42,7 @@ const (
 	mIssuer  = "x-operator-idp"
 	mKid     = "k1"
 	mCap     = "tst.cap.example_write"
-	mCorr    = "corr_ops_mode1"
+	mCorr    = "corr_opsmode0001"
 )
 
 var mEpoch = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)

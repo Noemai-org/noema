@@ -12,6 +12,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 )
 
+// PolicyModeCap is the Trust policy's cap on a capability's mode. Trust policy has no per-capability mode ceiling today (status/TRU-21.md, OPEN O-1), so it is GOVERNED, which adds no restriction: every action is
+// still decided by the policy itself. It is one value, read by the grant path (cmd/core) and by the control plane's caps (cmd/ops), so the cap an operator is told and the cap the gate enforces are one. A Founder
+// decision that gives policy a ceiling replaces this line and nothing else.
+const PolicyModeCap = modes.Governed
+
 // Registry is the pack's capability registry as the gate needs it (execution/registry.Registry is one): whether the pack registers a capability as callable, and whether it prohibits it.
 type Registry interface {
 	Registered(id string) bool

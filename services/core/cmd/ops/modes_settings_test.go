@@ -9,6 +9,9 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/pem"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,5 +151,46 @@ func TestTheOperatorKeysAreReadByKidAndOnlyP256PublicKeysAreAccepted(t *testing.
 	}
 	if _, err := loadOperatorKeys(Env{ReadDir: os.ReadDir, ReadFile: os.ReadFile}, t.TempDir()); err == nil {
 		t.Error("an empty key directory was accepted")
+	}
+}
+
+func TestTheMainBuildsTheListenerWithTheModeRouteAndNoSettingsMeansNoRoute(t *testing.T) { // REQ-TRU-017, AGENT-16
+	mr, err := modeRouteOf(Env{Getenv: full().get}, nil, settings{}, nil, nil)
+	if err != nil || mr != nil {
+		t.Fatalf("no settings must give a nil interface: %v %v", mr, err)
+	}
+	// with the settings loadSettings carries them
+	e := modeEnv(t)
+	for k, v := range full() {
+		e[k] = v
+	}
+	s, err := loadSettings(Env{Getenv: e.get})
+	if err != nil || s.modes == nil {
+		t.Fatalf("%+v %v", s.modes, err)
+	}
+	// build hands the route to the listener: the composite literal of opslistener.Config in main.go names the field
+	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		cl, ok := n.(*ast.CompositeLit)
+		if !ok {
+			return true
+		}
+		if sel, ok := cl.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "Config" {
+			for _, el := range cl.Elts {
+				if kv, ok := el.(*ast.KeyValueExpr); ok {
+					if id, ok := kv.Key.(*ast.Ident); ok && id.Name == "Modes" {
+						found = true
+					}
+				}
+			}
+		}
+		return true
+	})
+	if !found {
+		t.Fatal("build does not give the mode route to the listener")
 	}
 }

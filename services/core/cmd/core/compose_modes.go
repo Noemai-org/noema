@@ -6,12 +6,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/trust/modes"
 )
 
 // policyModeCap is the Trust policy's cap on a capability's mode (TRU-21). Trust policy has no per-capability mode ceiling today (status/TRU-21.md, OPEN), so the composition passes GOVERNED, which adds
 // no restriction: every action is still decided by the policy itself. A Founder decision that gives policy a ceiling replaces this line and nothing else.
-const policyModeCap = modes.Governed
+const policyModeCap = modegate.PolicyModeCap
 
 // modeGateOf builds the Trust side of the mode gate (TRU-21; REQ-TRU-017) from the loaded pack: the pack's registry caps a capability, and the descriptor of a governed write names the connector
 // command whose qualification caps it. A pack that cannot give its registry is an error: nothing is composed without the gate (fail closed).
