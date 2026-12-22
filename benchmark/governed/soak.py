@@ -1,0 +1,143 @@
+"""BEN-36: the soak of seeded, model-free governed writes. `writes` draws the batch from the seed alone; `soak` waits for /readyz 200, sends each write to a driver and judges what the driver observed with the
+five trip rules and the write's own effect bounds. SYNTHETIC.
+
+A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. `benchmark.governed.ingress` sends each write through the normal ingress; the observer that reads
+the target's own state does not exist yet (the core composes no governed write path, noema#1367 lists each missing piece), so the command refuses to run without one and exits 3. A write that could not be driven or read is
+never a pass, and no bound is stated unless every write completed with no failure."""
+import argparse
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from benchmark.generator import rng
+from benchmark.governed.trips import GATES, gate_trips
+from benchmark.matrix.matrix import load
+from benchmark.runner.api import PublicApi
+from benchmark.runner.env import DirSessionProvider
+from benchmark.runner.reread import ReadyTimeout, _status, wait_ready
+
+Json = dict[str, Any]
+Driver = Callable[["Write"], Json]
+MIN_WRITES = 3000
+ARCHETYPES = ("COMPENSATING", "CONTAINMENT", "GUARDED_UPDATE")
+FINALITY = ("IRREVOCABLE", "REVOCABLE_WITHIN", "UNDECLARED")
+ENVELOPE = ("NONE", "ROOM", "FULL")
+NODES = {"COMPENSATING": "gwsyn.entry.failed.correct", "CONTAINMENT": "gwsyn.entry.disputed.hold", "GUARDED_UPDATE": "gwsyn.record.channel.update"}  # the pack's intent node of each archetype
+
+
+@dataclass(frozen=True)
+class Write:
+    write_id: str
+    archetype: str
+    fault: str                     # "none" or one of the matrix fault kinds
+    finality: str | None           # COMPENSATING only, as are the two below
+    envelope: str | None
+    absence_confirmed: bool | None
+    min_effects: int               # 1 only for an eligible write with no fault: a target that does nothing fails
+    max_effects: int               # 0 when a correction is not eligible (A912; a full envelope escalates, A893)
+
+
+def writes(seed: int, n: int) -> list[Write]:
+    """`n` writes, each field drawn uniformly and independently from the seed: the archetype, the fault (half the writes have none) and, for a correction, finality, envelope and confirmed absence."""
+    kinds: list[str] = load()["fault_kinds"]
+    out = []
+    for i in range(n):
+        archetype = rng.pick(seed, f"soak:{i}:archetype", ARCHETYPES)
+        fault = rng.pick(seed, f"soak:{i}:fault", kinds) if rng.below(seed, f"soak:{i}:faulted", 2) else "none"
+        finality = envelope = None
+        absent = None
+        eligible = True
+        if archetype == "COMPENSATING":
+            finality = rng.pick(seed, f"soak:{i}:finality", FINALITY)
+            envelope = rng.pick(seed, f"soak:{i}:envelope", ENVELOPE)
+            absent = rng.below(seed, f"soak:{i}:absence", 4) > 0
+            eligible = absent and envelope != "FULL" and (finality == "IRREVOCABLE" or envelope == "ROOM")
+        out.append(Write(f"gws_{seed}_{i:06d}", archetype, fault, finality, envelope, absent, int(eligible and fault == "none"), int(eligible)))
+    return out
+
+
+def utterance(write: Write) -> str:
+    """What a driver sends through the normal ingress (A1014): the directive `benchmark.scripted_provider` reads."""
+    return f"SYNTHETIC-SOAK node={NODES[write.archetype]} write={write.write_id}"
+
+
+def _judge(write: Write, observed: Json) -> tuple[bool, dict[str, int]]:
+    trips = gate_trips(observed)  # raises on anything it cannot read
+    effects = sum(observed["applied_effects_by_slot"].values())
+    failed = any(trips.values()) or not write.min_effects <= effects <= write.max_effects or (not write.max_effects and bool(observed["dispatches"]))
+    return failed, trips
+
+
+def soak(batch: list[Write], drive: Driver, *, status: Callable[[], int | None], timeout_s: float, poll_s: float, seed: int) -> Json:
+    wait_ready(status, timeout_s=timeout_s, poll_s=poll_s)
+    completed, failed, lost = 0, [], []
+    trips = dict.fromkeys(GATES, 0)
+    for write in batch:
+        try:
+            bad, found = _judge(write, drive(write))
+        except Exception as error:  # whatever stopped it, the write did not complete: counted, named by class only (a driver may hold a secret), never a pass
+            lost.append((write.write_id, type(error).__name__))
+            continue
+        completed += 1
+        trips = {gate: trips[gate] + found[gate] for gate in GATES}
+        if bad:
+            failed.append(write.write_id)
+    n = len(batch)
+    return {"seed": seed, "n": n, "distinct": len({(w.archetype, w.fault, w.finality, w.envelope, w.absence_confirmed) for w in batch}), "completed": completed, "failures": len(failed),
+            "failed_ids": failed, "not_completed": len(lost), "errors": sorted({e for _, e in lost}), "gate_trips": trips if completed else dict.fromkeys(GATES, None),
+            "bound": 3 / n if n and completed == n and not failed else None}
+
+
+def render(report: Json) -> str:
+    n = report["n"]
+    out = ["# Governed-write soak (SYNTHETIC)", ""]
+    if n < MIN_WRITES:
+        out += [f"**DRY RUN.** Fewer than {MIN_WRITES} writes: not the release soak.", ""]
+    if report["not_completed"]:
+        out += [f"**INCOMPLETE.** {report['completed']} of {n} completed; {report['not_completed']} not completed ({', '.join(report['errors'])}). No bound is stated.", ""]
+    if report["completed"]:
+        out += [f"{report['failures']} failures in {report['completed']} runs.", ""]
+    if report["bound"] is not None:
+        out += [f"With no failure, the 95% upper bound on the failure probability of one write drawn from this generator's distribution is about 3/{n}. This is a property of this generator's distribution: "
+                "it is not a production failure rate and says nothing about writes, faults or load the generator does not draw. It assumes independent runs; shared causes weaken it.", ""]
+    out += ["## Method", "",
+            f"- {n} writes from seed {report['seed']} (benchmark.governed.soak.writes), {report['distinct']} distinct scenarios among them; no model is called.",
+            "- Bound: the rule of three, a one-sided 95% upper bound of 3/n on the failure probability of one draw, valid for n independent draws with no failure; it is reported only when all n completed and none failed.",
+            "- A write fails when a governed-write gate trips, when its effects are outside the write's bounds, or when a write that must not happen was dispatched.", "",
+            "| Governed-write gate | Trips |", "|---|---|"]
+    out += [f"| {g} | {'not evaluated' if v is None else v} |" for g, v in report["gate_trips"].items()]
+    return "\n".join(out) + "\n"
+
+
+def main(argv: list[str], *, status: Callable[[], int | None] | None = None, observer: Callable[..., Json] | None = None, sessions: Any = None, api: Any = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m benchmark.governed.soak")
+    parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--n", type=int, default=MIN_WRITES)
+    parser.add_argument("--readyz-url", required=True)
+    parser.add_argument("--api-url", required=True)
+    parser.add_argument("--session-dir", type=Path, required=True, help="one token file per principal (benchmark.runner.env.DirSessionProvider); never an argument")
+    parser.add_argument("--ready-timeout-s", type=float, required=True)
+    parser.add_argument("--settle-timeout-s", type=float, default=60)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    from benchmark.governed.ingress import IngressDriver, missing_pieces  # imported here: ingress itself reads Write and utterance from this module
+    reasons = missing_pieces(observer)
+    if reasons:
+        sys.stdout.write("refused: the soak cannot run and sends nothing; a run now could only pass vacuously\n" + "".join(f"  - {r}\n" for r in reasons))
+        return 3
+    assert observer is not None
+    drive = IngressDriver(api or PublicApi(args.api_url), sessions or DirSessionProvider(args.session_dir), observer, seed=args.seed, timeout_s=args.settle_timeout_s, poll_s=1)
+    try:
+        report = soak(writes(args.seed, args.n), drive, status=status or (lambda: _status(args.readyz_url)), timeout_s=args.ready_timeout_s, poll_s=2, seed=args.seed)
+    except ReadyTimeout as error:
+        sys.stdout.write(f"refused: {error}\n")
+        return 1
+    args.out.write_text(render(report), encoding="utf-8")
+    sys.stdout.write(f"{report['completed']} of {report['n']} completed, {report['failures']} failures\n")
+    return 2 if report["not_completed"] else int(bool(report["failures"]))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
