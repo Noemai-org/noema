@@ -28,6 +28,16 @@ LIST_ITEM = re.compile(r"""(?mi)(?:^\s*-\s+|[\[{,]\s*)["']?([A-Za-z0-9_.-]*harne
 # The one exception (A875; A812): the bench overlay that points the model at the evil double of the mode under test must name this variable. Netcheck holds its value to the mode folder.
 EXCEPTED_FILE = "deploy/compose/bench-provider-mode.yml"
 EXCEPTED_NAME = "NOEMA_MODEL_HARNESS_CONFIG"
+# A1772 (tightens A875): the excepted name's value is a file directly under the mode folder, the overlay's one expansion for the file name allowed; nothing else (no other folder, no nesting, no `..`, no second expansion).
+MODE_VALUE = re.compile(r"^/etc/noema/provider_modes/(?:[A-Za-z0-9_.-]+\.json|\$\{BENCH_MODE_FILE:\?[^}$]*\})$")
+
+
+def value_after(source: str, end: int) -> str:
+    """What follows a key or a `NAME=` on the same line, without the quote, bracket, comma and spaces that close it. A closing brace is kept, so a flow-map spelling does not match and is refused."""
+    line = source[end:].split("\n", 1)[0].strip()
+    return line.strip("\"'").rstrip("],").strip().strip("\"'")
+
+
 INPUT_REF = re.compile(r"""(?i)inputs(?:\.|\[\s*['"])[A-Za-z0-9_.-]*harness""")
 
 
@@ -54,13 +64,13 @@ def violations(text: str, path: str = "") -> list[str]:
         value = (m.group(2) or "").strip("\"'")
         if value != FIXED:
             found.append(f"{token} is not given exactly {FIXED}")
-    def excepted(name: str) -> bool:
-        return path == EXCEPTED_FILE and name == EXCEPTED_NAME
+    def excepted(m: re.Match[str], source: str) -> bool:
+        return path == EXCEPTED_FILE and m.group(1) == EXCEPTED_NAME and bool(MODE_VALUE.match(value_after(source, m.end())))
 
-    if any(not excepted(m.group(1)) for m in YAML_KEY.finditer(key_text)):
-        found.append("a YAML key with `harness` in its name (a dispatch, reusable-workflow or with: input could carry the choice)")
-    if any(not excepted(m.group(1)) for m in LIST_ITEM.finditer(text)):
-        found.append("a list item that sets a name with `harness` in it")
+    if any(not excepted(m, key_text) for m in YAML_KEY.finditer(key_text)):
+        found.append("a YAML key with `harness` in its name (a dispatch, reusable-workflow or with: input could carry the choice), or the excepted one with a value outside the mode folder")
+    if any(not excepted(m, text) for m in LIST_ITEM.finditer(text)):
+        found.append("a list item that sets a name with `harness` in it, or the excepted one with a value outside the mode folder")
     if INPUT_REF.search(text):
         found.append("an inputs reference with `harness` in its name")
     return found
