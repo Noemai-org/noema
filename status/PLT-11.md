@@ -66,7 +66,7 @@ Tables with no `tenant_id` (reviewed in `TestEveryTableWithNoTenantIDHasBeenRevi
 
 ## Overlap check (AGENTS §3b)
 
-`gh api repos/noemai-org/noema/pulls?state=open` read on 2026-12-22 (about 70 open PRs). PRs touching `migrations/`, `platform/db/` or tenant paths: #1541 (0072 kill_switch_scope_epoch), #1177 (0073), #1168 (0074), #1610 (0075 confirmation_answer_approval_jti), each with its own test file in `platform/db/` and the shared `migrations/README.md`. None creates a table (they alter `kill_switch_scope` and `confirmation_answer`, both already forced). I touch none of their paths: new test files only, no migration, no edit of `migrations/README.md`. Branch cut from `origin/main`. Migration numbers 0090 to 0099 are not used (see "Plan").
+`gh api repos/noemai-org/noema/pulls?state=open` read on 2026-12-22 (about 70 open PRs). PRs touching `migrations/`, `platform/db/` or tenant paths: #1541 (0072 kill_switch_scope_epoch), #1177 (0073), #1168 (0074), #1610 (0075 confirmation_answer_approval_jti), each with its own test file in `platform/db/` and the shared `migrations/README.md`. None creates a table (they alter `kill_switch_scope` and `confirmation_answer`, both already forced). I touch none of their paths: new test files only, no migration, no edit of `migrations/README.md`. Branch cut from `origin/main`. Migration numbers 0090 to 0099 are not used: the audit found no table that needs a migration (see "Plan" and CONFLICT 1). Open PRs that will change my lists when they merge: #1541, #1584 and #1588 touch `execution/ledger/spend.go` or `ledger.go` (the SQL inventory counts there), #1610 and the BEN-39 PRs may add grants or tables (`reviewedGrants`); the later PR to merge updates `tenant_matrix_spec_test.go` or `testdata/tenant_sql_inventory.txt` (a test says which line).
 
 ## Plan (written before the first edit)
 
@@ -75,7 +75,7 @@ Tables with no `tenant_id` (reviewed in `TestEveryTableWithNoTenantIDHasBeenRevi
 3. Matrix test (catalog-driven): for every table holding a `tenant_id`, seed one row for tenant A and one for tenant B as the superuser (triggers and constraints off in the throwaway database only); for every role of the roles that log in per tenant, derive its privileges from `has_table_privilege`; with tenant A's login of that role assert: a SELECT sees only A's rows and none of B's, an unscoped count equals A's; an INSERT, UPDATE and DELETE naming B are refused or touch zero rows; TRUNCATE is refused; roles without a privilege are refused with 42501; an unmapped login sees nothing; the verification roles read but never write. Run in both migration shapes.
 4. Definer functions with a tenant argument: a catalog list of every SECURITY DEFINER function in `public` with a parameter named for a tenant that a non-owner role can execute; each must be named in a reviewed map with a behavioural refusal (outcome_record_verdict, receipt_insert).
 5. AST inventory: every SQL string literal in non-test `services/core` code that names a tenant table, by file, against a reviewed inventory with the pool role it runs as; a new file fails, a stale entry fails.
-6. Benchmarks `BenchmarkRowSecurity*` (grant spend path and a Record read path) with row security on and, in a scratch database, off.
+6. Cost measurements (the repository lint bans the word "benchmark" in code, so they are tests with a clock, not `Benchmark*` functions) (grant spend path and a Record read path) with row security on and, in a scratch database, off.
 7. Hand mutants (each must be caught): FORCE dropped on a table; policy `USING (true)`; policy without `WITH CHECK`; a table added with no policy; an unset or unmapped login treated as permissive (`decision_login_tenant()` falling back to a value).
 
 ## CONFLICT 1
@@ -89,3 +89,81 @@ Proposed alternatives: (1) keep the login mapping and add no GUC (blast radius: 
 Safer reading applied meanwhile (AGENT-20): (1). No migration is added; the three registry tables stay as A920 decided, and are covered by tests that no runtime role holds any privilege on them and that every definer reading them filters on `session_user`.
 Decision required from: Architect (A920 owner) for the registry tables; founders if the plan's wording "transaction-local session state" is meant literally.
 ```
+
+## What was built (summary)
+
+No migration. Every table that needs row security already had it; the work is the proof, per table, and the locks that keep it true.
+
+- `platform/db/tenant_matrix_test.go` (+ `tenant_matrix_spec_test.go`): the cross-tenant matrix (39 tables x 10 credentials x both migration shapes, two passes).
+- `platform/db/tenant_reach_test.go`: grant lock for every tenant table and role, definer functions with a tenant argument, functions over the registries.
+- `platform/db/tenant_session_state_test.go`: every session-level way to become another tenant, and a scan that no code sets one.
+- `platform/db/tenant_sql_inventory_test.go` + `testdata/tenant_sql_inventory.txt`: the repository-layer test (AST scan of every non-test file under `services/core`), pool openers.
+- `platform/db/rls_cost_test.go`: cost measurement. `platform/db/README.md`: mechanism and tests.
+
+## Red first
+
+Commit `3a5a605ea` (tests with empty reviewed lists). Failing set at it, run locally: `TestEveryTenantTableRefusesCrossTenantAccessForEveryRoleThatReachesIt` (both shapes), `TestEveryTenantTableHasOnlyTheReviewedGrants`, `TestNoRuntimePowerRoleCanTruncateDeleteReferenceOrTriggerATenantTable`, `TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed`, `TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed`, `TestEveryCoreStatementOverATenantTableIsInAReviewedFile`, `TestPoolsAreOpenedOnlyInTheReviewedFiles`, `TestNoRuntimeCodeAltersTheSessionsTenantBinding`. Not red: `TestEveryTenantTableIgnoresEverySessionSettingALoginCanMake` passed at once (the schema already conforms); its proof is the mutants M7 and M8. The red was seen locally, not in CI (no CI run of the red commit is claimed). Green: `fddbf56c5` and later.
+
+## Hand mutants (each applied to the tree, run with `go test -run TestEveryTenantTable ./platform/db` or the named test, then reverted)
+
+| # | Mutant | Result |
+|---|---|---|
+| M1 | drop FORCE on `investigation` (0025) | killed: catalog test (forced=false) and the matrix (non-superuser shape: the migration login sees both tenants) |
+| M2 | `USING (true)` on `investigation_tenant` | killed: catalog test, matrix (both shapes: A's login reads B's row) |
+| M3 | `WITH CHECK (true)` on `investigation_tenant` (a policy whose write check is open; PostgreSQL reuses USING when WITH CHECK is omitted from an ALL policy, and a FOR INSERT policy without one is a syntax error, so open-check is the constructible form) | killed: catalog test, matrix (insert naming B succeeded) |
+| M4 | new tenant table with no row security and a grant (0099) | killed: catalog test, matrix (A reads B's row), grant lock |
+| M4b | new table with correct row security but unreviewed | killed by the grant lock only (the matrix passes it from the catalog, as designed) |
+| M5 | unmapped login treated as permissive: `OR decision_login_tenant() IS NULL` on the 0018 tables | killed: catalog test, matrix |
+| M6 | `GRANT TRUNCATE ON grant_spend TO execution_rw` | killed: grant lock, matrix (TRUNCATE succeeded, and refused with 23000 not 42501) |
+| M7 | `decision_login_tenant()` falls back to a tenant for an unmapped login | killed: matrix (unmapped sees rows), session-state test |
+| M8 | `current_user` instead of `session_user` in `decision_login_tenant()` | killed: matrix, session-state test |
+| M9 | new core file with SQL over `decision_grant` | killed: `TestEveryCoreStatementOverATenantTableIsInAReviewedFile` |
+| M10 | `SET LOCAL` and `set_config` in non-test code | killed: `TestNoRuntimeCodeAltersTheSessionsTenantBinding` |
+| M11 | new definer function with a `p_tenant` argument; one over `tenant_login` | killed: the two review tests |
+| M12 | new file calling `pgxpool.New` | killed: `TestPoolsAreOpenedOnlyInTheReviewedFiles` |
+
+## Evidence
+
+- Local results at head: `go test -count=1 -run 'TestEveryTenantTable|TestNoRuntimePowerRole|TestEverySecurityDefiner|TestEveryFunctionThatTouches|TestEveryCoreStatement|TestPoolsAreOpened|TestNoRuntimeCodeAlters|TestTheTenantSQL|TestEveryTableWithNoTenantID|TestTheBound|TestRowSecurityCost' ./platform/db` ok (about 45 s on a loaded machine).
+- Wide run, `./platform/db/... ./record/... ./trust/... ./execution/... ./orchestrator/...` with the pgsodium sandbox shim (never committed), on this branch at `3a75ff882` and on `origin/main` (`f60475688`) in a second worktree: 75 packages `ok` on each, and the failing sets are IDENTICAL (24 lines each: 13 tests in 4 packages that fail only because the shim accepts every signature or pgsodium is absent, for example `TestAForgedEventIsRefusedBySignatureCheck`, `TestNoRuntimeRoleCanTouchTheControl`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, plus `cmd/core`). Commits after `3a75ff882` changed only test files, the inventory data file and the README; the focused run above covers them.
+- Not run: the CI run itself (the PR is not pushed when this is written; CI is read after the push and reported in the PR).
+
+## Cost of row security (22 Dec 2026; shared 4-vCPU sandbox that other agents were using, so noisy; no threshold asserted or changed; pgsodium shim, so signature verification is cheaper than in CI)
+
+`NOEMA_RLS_COST_N=1000 go test -v -run TestRowSecurityCostPerStatementIsMeasured ./platform/db`, three runs, medians, row security on vs off in a throwaway database: kill-switch read 192/353/174 us vs 118/195/81 us; policy-guarded insert 387/520/256 us vs 212/318/139 us. About +75 to +160 us per statement that evaluates a policy (the cost is one call of the SECURITY DEFINER `decision_login_tenant()` per statement, which carries `SET search_path`).
+Whole grant execution (Controller and store on Postgres: revalidation, spend, dispatch to a fake target, receipt, four Record appends), `n=100`, two runs: 39.9 ms vs 28.9 ms and 23.0 ms vs 15.7 ms (about +7 to +11 ms, +38 to +47 %). That test lives in the Execution store's package, and the neutrality guard refuses a new file there (the package name is a term), so it is NOT committed; the harness text is in this section's method only. The statement-level test is committed. Findings for the Architect: the dominant cost is the per-statement definer call; `(SELECT decision_login_tenant())` would not help point lookups, and any change to the policy shape also changes the catalog guard's regexp. Nothing was changed.
+
+## Adversarial QA checklist (what I ran)
+
+- [x] Hand mutants of the change: table above, all killed.
+- [x] Empty, huge, concurrent, replayed: empty = login with no mapping, and the migration login (matrix, "unmapped" and "migrator" actors, both passes); huge = 39 tables x 10 actors x 2 shapes x 2 passes, about 4000 statements; concurrent = not exercised (row security is per statement and holds no shared state; the concurrent spend tests of the Execution store exist and are unchanged); replayed = the same attacks run twice (triggers on, triggers off) in one database, B's rows byte-identical at the end (digest compared per table).
+- [x] Wrong tenant, wrong identity: A's login against B in every table and role; another tenant's login by `SET ROLE` and `SET SESSION AUTHORIZATION`; higher roles; an unmapped login becoming a mapped one.
+- [x] Try-to-break: set_config under five names, local and not; `row_security = off`; `session_replication_role`; a temporary `tenant_login` with `pg_temp` first; `RESET ALL`, `DISCARD ALL`; TRUNCATE (not restricted by row security) inside a rolled-back transaction; moving A's row to B; taking B's rows by UPDATE; clock skew is not a factor (no time in any policy).
+- [x] `git diff --stat origin/main...HEAD` inside the slice (only `status/PLT-11.md`, `services/core/platform/db/` tests, `testdata/` and README). No path under `services/core/adapters/`, `.github/`, `deploy/`, `CODEOWNERS`, or the shared indexes (core-frozen-diff rule from the IO's message: checked by listing changed paths).
+- [x] gofmt clean; `go vet ./platform/db`; golint prints `[]`; `neutrality_guard.py` exit 0 (after moving the inventory to testdata and rewording; the first draft failed it).
+- [ ] gitleaks and `check_pr_trace.py`: recorded in the PR (run before opening).
+- No test was weakened, skipped or deleted. One honest limit: the matrix drops CHECK and FOREIGN KEY constraints and switches triggers off in the throwaway database to place rows; the pass with triggers on proves the guards, the pass with triggers off proves the policy alone.
+
+## Findings worth a person's attention
+
+1. DEBT-06's text is stale: 36 of 39 tenant tables were already forced with bound policies; the register still said "no row-level security" and "no test exists yet".
+2. The migration login (non-superuser) can read, rewrite and delete `tenant_login`, `exposure_envelope` and `tenant_pack_set` (the matrix showed it deleting every login mapping) and can TRUNCATE the tables it owns. It is the provisioning role by A920 and holds no runtime duty, but it is the one credential that can undo isolation: keep its secret out of the runtime (cmd/core uses per-tenant logins only; `TestPoolsAreOpenedOnlyInTheReviewedFiles` shows only `cmd/migrate` opens it).
+3. TRUNCATE, REFERENCES and TRIGGER are not restricted by row security; no runtime role holds them (`TestNoRuntimePowerRoleCanTruncateDeleteReferenceOrTriggerATenantTable`).
+4. Roles are cluster-wide: `nonSuperMigrated` (existing test helper) grants `record_append` to `noema_migrator` and never revokes it, which made catalog checks by inheritance order-dependent; my catalog tests read direct ACLs instead.
+
+## Index rows to add (for the IO)
+
+- `services/core/platform/README.md` (db row): tenant isolation matrix, grant lock, SQL inventory (PLT-11), see `platform/db/README.md`.
+- `docs/architecture.md`: module platform/db, REQ-SEC-004, REQ-DATA-001: "database-enforced tenant isolation: row security forced on all 36 non-registry tenant tables, keyed on session_user; proof in platform/db tenant_*_test.go".
+- `services/core/README.md`: none beyond the above.
+
+## Text for the Steward: DEBT-06 Status (to replace "Open. Not resolved." only when the PR's CI is green at the final head and SR has validated)
+
+"Closed on evidence, PLT-11 (noema#<this PR>, head <sha>). Row-level security is enabled and forced on every table that holds a tenant_id except the three registry tables (tenant_login, exposure_envelope, tenant_pack_set, ruling A920), with policies keyed on the tenant of the connecting login (session_user through tenant_login; no setting a caller can write is read). Closure tests, all in services/core/platform/db and run by the core CI job: TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant; TestEveryTenantTableRefusesCrossTenantAccessForEveryRoleThatReachesIt (every table, every role, tenant A's login against tenant B, both migration shapes, with and without triggers); TestEveryTenantTableIgnoresEverySessionSettingALoginCanMake; TestEveryTenantTableHasOnlyTheReviewedGrants; TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed; TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed; and the repository-layer tests TestEveryCoreStatementOverATenantTableIsInAReviewedFile, TestPoolsAreOpenedOnlyInTheReviewedFiles, TestNoRuntimeCodeAltersTheSessionsTenantBinding. Residual, accepted by A920: the migration login owns and writes the three registry tables and holds TRUNCATE on the tables it owns; it is not a runtime login. Cost: see status/PLT-11.md." Do not use this text before the final-head CI run is green.
+
+## Pre-work for the next agent
+
+- Exact next step: SR validation; after the PRs named in the overlap check merge, the later one updates the reviewed lists the failing test names.
+- Open questions: Architect, forced policies on the three registry tables (CONFLICT 1, alternative 3); Founder, whether "transaction-local session state" in plan v1.54 PLT-11 may be read as "the connecting login's mapping" (alternative 1).
+- Files to read first: `platform/db/README.md` (tenant isolation section), `tenant_matrix_test.go`.
+- Do not touch: `testdata/tenant_sql_inventory.txt` counts without reading the statement that changed.
