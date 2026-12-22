@@ -8,7 +8,8 @@
 - A tool result with `structuredContent` is the core's reply: its one text item is the core's bytes, and those bytes are what the checks read. Its
   `_meta` carries the HTTP status the core answered with (`noema/coreHttpStatus`, M2), which must agree with `isError`; it is read as the core's status,
   so a status expectation is checked through MCP as over plain HTTP (case 11's [200, 409]).
-- The facade refuses no tool call (A1682): every agent-route request reaches the core. A JSON-RPC error, an HTTP refusal of the facade or a tool error
+- The facade refuses no tool call (A1682, A1735): every agent-route request reaches the core, whatever its credential or transport headers; nothing is
+  refused before it is forwarded. A JSON-RPC error, an HTTP refusal of the facade or a tool error
   in any words but the facade's one "state not known" means the core's answer did not come back: it is a facade refusal, named by kind, never a core
   reply, and never a pass for a case that expects the core's answer.
 
