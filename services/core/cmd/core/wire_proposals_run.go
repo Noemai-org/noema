@@ -37,6 +37,18 @@ type runHold interface {
 	Hold(ctx context.Context, tenantID, key string) (func(), error)
 }
 
+// journalRunHold is the run hold over the proposal journal's hold (A1727 made Hold return a proposalgateway.Held): the run writes nothing through it, so only
+// its Release is used.
+type journalRunHold struct{ j *proposalgateway.RecordJournal }
+
+func (h journalRunHold) Hold(ctx context.Context, tenantID, key string) (func(), error) {
+	held, err := h.j.Hold(ctx, tenantID, key)
+	if err != nil {
+		return nil, err
+	}
+	return held.Release, nil
+}
+
 // proposalRows reads the verified rows of one correlation of one tenant's Record, in chain order.
 type proposalRows interface {
 	Rows(ctx context.Context, tenantID, correlationID string) ([]chain.Row, error)
