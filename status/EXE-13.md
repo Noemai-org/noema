@@ -90,3 +90,46 @@ The pack member and loader, the five signals, the observation source, the tenant
 ## Pre-work for the next agent
 - Exact next step: merge this branch into `feat/EXE-13-pack-rules` (noema#1555), then the observer (noema#1571) and the audit (noema#1554).
 - Do not touch: migration 0055 (on main), the verifier's halt.
+
+# Session 2026-12-22 WAT · EXE-13 · the audit, refreshed for the OD-P-153 default (EL worker; A1705, A1721; noema#1554)
+
+## Session summary
+- What changed (PR links): this audit only (noema#1554, stacked on noema#1168). It reads the chain at the heads pushed on 22 Dec 2026: noema#1168 (merge main, migration renumbered 0057 to 0074), noema#1555 (the default in the loader), noema#1571 (the observer counts only verified principals).
+- Why: A1705 (the EXE-13 stack takes the smallest safe default of OD-P-153) and A1721 (`DEC-2026-12-22-rulings-a1717-a1723` §5, OD-P-153 DECIDED for that default; no threshold is set).
+- Tests added, regression cases, debt entries: none in this PR (document only). Conflicts raised: one, below (the tripwire incident payload).
+
+## Audit table (done_when against the chain and the default)
+| done_when item, or part of the A1721 default | Where the chain satisfies it | Missing |
+|---|---|---|
+| Rules are pack data with no code default; no threshold in code | `tripwire.go` (`New`), `packrules.go` (`LoadRules`, `LoadPackFile`), `packs/schemas/tripwires.v1.json`, `tools/packcheck` `check_tripwires` (noema#1555). Thresholds come from the document only (`TestARulesDocumentWithTheRulesLoadsAndTheThresholdComesFromTheDocument`). | Founder values: none are set and none are needed to merge (A1705, A1721). |
+| Absent rules mean no auto-engage (the only silent outcome) | `LoadAtStart`: a file the manifest does not pin returns no Set, no error, nothing recorded (`TestAbsentRulesStartNoTripwireAndRecordNothing`, noema#1555). The shipped pack carries no file (`test_the_shipped_pack_passes_without_the_file`). | The `cmd/core` composition that calls `LoadAtStart` (C1's one composition commit). |
+| A present rule that cannot be loaded, parsed or evaluated, or read from a verified session, refuses to load and records an error event | `LoadAtStart` returns no Set and calls `RefusalRecorder` once with a reason that never quotes the document; a failed record returns both errors (`TestPresentRulesThatCannotLoadRefuseAndRecordAnErrorEvent`, `TestARefusalWhoseEventFailsIsStillARefusal`). A rule on INJECTION_SURGE or CHAIN_VERIFICATION_FAILURE refuses (no verified principal, A1569, A1591): `TestARuleOnASignalNoVerifiedSessionCarriesRefusesToLoad`, and packcheck `test_a_signal_no_verified_session_carries_fails`. | The writer behind `RefusalRecorder`. It names OPS_ALERT_RAISED (an existing record-event.v3 type, written as 3.0; no new type). SR or the Architect confirms that choice before the composition writes it. |
+| An engaged brake stays engaged until an operator clears it (A799) | `kill_switch_scope_engage_t` (0074) has no off argument (`TestTheEngagePathNeverClearsAScope`); `Act` and `PGEngager` cannot clear; the clear stays the admin login's (0055). | none |
+| Chain-verification failure needs no threshold | The Record verifier's tenant halt is unconditional (A1529, D5) and untouched; a pack rule on that signal now refuses to load. | none for this chain. |
+| Verified-session signals only; the scope the signal justifies; never tenant-wide (A828, A1529) | The observer holds and counts only events with a verified PrincipalId (`TestAnEventWithNoVerifiedPrincipalIsNotCountedTowardTheThreshold`, noema#1571); a capability rule needs `distinct_principals` (A833); a tenant scope is refused by the schema, the loader and `PGEngager`. | A principal-scoped rule is refused at load (open question 3 below). |
+| Each firing is a Record event naming the rule | `Act` engages first, then calls `Recorder.Incident` (`act.go`). | The recorder: see CONFLICT 4. |
+| The `cmd/core` composition and the source of signals | The source is ruled (A1590: the ledger calls the observer after the receipt commits; built as noema#1573). | The composition commit, after noema#1570 (`principal_ref`, record-event.v4 minor) and noema#1573 merge. |
+
+## The PR bodies' CONFLICT blocks against the default
+- CONFLICT 1 (INCIDENT_OPENED has no writer): answered by A1528, not by the default: the writer knows the type in its v4 set. What remains is CONFLICT 4 below.
+- CONFLICT 2 (a whole-tenant pack rule has no engage path): answered by A1529 (the whole-tenant form left the schema, the loader and packcheck) and restated by A1721 (tenant-wide is never the default).
+- CONFLICT 3 (what feeds the observer): answered by A1590 (noema#1573).
+- Distinct principals (open question 2): answered by A1530 and A1569 (the payload's `principal_ref`, noema#1570); the default adds that an event with no verified principal counts toward nothing.
+
+## CONFLICT DETECTED 4 (the tripwire incident has no payload of its own)
+- Affected: REQ-EXE-008, REQ-OPS-002; A1528, A1002, A1721; AGENT-15.
+- Evidence: `contracts/schemas/record-event.v4.json` `IncidentOpenedPayload` (minor 4.4): `required` is `incident_id`, `decision_id`, `slot_key`, `unit`, `magnitude`, `opened_at`, `kind`; `kind` is the enum `["LATE_SUCCESS"]`; `additionalProperties` is false; its description says "Written by Outcome (A1113)". `contracts/record-event-versions.json` maps INCIDENT_OPENED to 4.4 with that payload. A tripwire firing has no decision, slot, unit or magnitude, and no kind for it exists.
+- Safer reading applied: nothing writes a tripwire INCIDENT_OPENED; `Act` engages first, so a firing that cannot be recorded leaves the brake on. No contract is changed here.
+- Alternatives: (a) a new minor of record-event.v4 that adds a tripwire kind to `IncidentOpenedPayload` (or a sibling payload) with the rule id and the scope (AGENT-15, both Founders); (b) another existing type, which A1528 refuses for KILL_SWITCH_CHANGED.
+- Blast radius: the Record contract, its generated models, the version table and every verifier of INCIDENT_OPENED.
+- Decision required: the Architect, then both Founders for the contract minor. Until then A1528's instruction applies: the failing test that shows the append refused, and stop.
+
+## Open questions (owner)
+1. (Architect) CONFLICT 4.
+2. (SR or the Architect) OPS_ALERT_RAISED as the error event of a refused rule set.
+3. (Architect) A principal-scoped rule: the stale-version event names its principal, so a rule could engage that principal's scope; it is refused at load until someone rules that it is wanted (the narrowest scope, A1721).
+4. (EL, C1) `last_engaged_at` (noema#1541, 0072) in the engage function, whichever merges second; and the repeat-engage write of `changed_by` (A866) in 0074.
+
+## Pre-work for the next agent
+- Exact next step: when noema#1168 merges, retarget noema#1555 and noema#1554 to `main`; when noema#1555 merges, retarget noema#1571.
+- Do not touch: migration 0055, the verifier's halt, the Founders' values.
