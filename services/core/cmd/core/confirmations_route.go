@@ -261,6 +261,10 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 		// The store records the answer and appends CONFIRMATION_RECEIVED in one transaction (PERD 32.4: the Record first); the route appends nothing itself. First answer wins.
 		_, err = c.Answers.Answer(ctx, in)
 		switch {
+		case errors.Is(err, ErrConfirmationSelfApproval): // the store's second line (TRU-23): the requester answers nothing but a SELF request
+			c.logRefusal(ctx, msgRefusedNotEligible, outcomeNotEligible, p.Tenant, pathID, p.ID)
+			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
+			return
 		case errors.Is(err, ErrApprovalReplayed):
 			c.logRefusal(ctx, msgRefusedEvidence, outcomeEvidence, p.Tenant, pathID, p.ID)
 			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
