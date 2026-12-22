@@ -14,6 +14,10 @@ import (
 // unknownState is the facade's one answer in its own words: no readable reply came from the core. It echoes nothing of the caller's.
 const unknownState = "No readable reply came from Noema. The proposal's state is not known; this is not success."
 
+// replyUnbounded is the facade's answer to every tool call while the reply bound is not configured (A1783): the call was forwarded, its reply is not passed on, and
+// the state is not known. It carries no number and nothing of the reply.
+const replyUnbounded = "Noema's reply cannot be passed on: the facade's reply bound is not configured. The proposal's state is not known; this is not success."
+
 var errReplyTooLarge = errors.New("mcpfacade: the core's reply is over the bound")
 
 // callTool answers tools/call. params holds name, optionally arguments and, optionally, _meta (which the facade ignores); an unknown tool is a protocol error.
@@ -105,6 +109,10 @@ func (f *facade) forward(parent context.Context, method, path, segment string, b
 		return facadeError(unknownState)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if !f.s.replyBounded {
+		// A1783: forwarded, as with the bound set (A1682), but no byte of the reply is read or passed on.
+		return facadeError(replyUnbounded)
+	}
 	reply, err := readBounded(resp.Body, f.s.maxReply)
 	if lead := bytes.TrimLeft(reply, " \t\r\n"); err != nil || len(lead) == 0 || lead[0] != '{' || strictJSON(reply) != nil {
 		return facadeError(unknownState)

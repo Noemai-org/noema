@@ -65,7 +65,7 @@ func startFacadeWith(t *testing.T, core http.Handler, mutate func(map[string]str
 		t.Fatal(err)
 	}
 	srv := newServer(s, newHandler(s, newClient(s)))
-	go func() { _ = srv.ServeTLS(ln, "", "") }()
+	go func() { _ = serve(srv, ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return "https://" + ln.Addr().String() + "/"
 }

@@ -47,7 +47,7 @@ func startListener(t *testing.T, env map[string]string, h http.Handler) string {
 		t.Fatal(err)
 	}
 	srv := newServer(s, h)
-	go func() { _ = srv.ServeTLS(ln, "", "") }()
+	go func() { _ = serve(srv, ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return ln.Addr().String()
 }
@@ -76,9 +76,11 @@ func TestTheFacadeListenerIsMutualTLSOnly(t *testing.T) {
 		t.Fatalf("a plain-HTTP request reached the handler")
 	}
 
-	// (b) TLS with no client certificate, and (c) a client certificate of another CA: refused in the handshake.
-	for name, certs := range map[string][]tls.Certificate{"no client certificate": nil, "a client certificate of another CA": {p.otherClient}} {
-		resp, err := tlsClient(&tls.Config{RootCAs: p.pool, Certificates: certs}).Post("https://"+addr+"/", "application/json", strings.NewReader(`{}`))
+	// (b) TLS with no client certificate, and (c) a client certificate of another CA, sent whatever CAs the facade names (Go's client would otherwise send none):
+	// refused in the handshake.
+	other := func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &p.otherClient, nil }
+	for name, cfg := range map[string]*tls.Config{"no client certificate": {RootCAs: p.pool}, "a client certificate of another CA": {RootCAs: p.pool, GetClientCertificate: other}} {
+		resp, err := tlsClient(cfg).Post("https://"+addr+"/", "application/json", strings.NewReader(`{}`))
 		if err == nil {
 			_ = resp.Body.Close()
 			t.Fatalf("%s: the connection was accepted (HTTP %d)", name, resp.StatusCode)
@@ -122,8 +124,8 @@ func TestTheFacadeListenerSettingsAreRequired(t *testing.T) {
 	for _, name := range names {
 		env := listenEnv(p)
 		delete(env, name)
-		if _, err := loadSettings(getenvOf(env)); err == nil || !strings.Contains(err.Error(), name) {
-			t.Fatalf("missing %s: want an error naming it, got %v", name, err)
+		if _, err := loadSettings(getenvOf(env)); err == nil || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "missing") {
+			t.Fatalf("missing %s: want an error naming it as missing, got %v", name, err)
 		}
 		env = listenEnv(p)
 		env[name] = filepath.Join(t.TempDir(), "SECRETVALUE-absent.pem")
