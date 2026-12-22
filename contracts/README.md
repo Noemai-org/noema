@@ -642,9 +642,9 @@ Four new schemas; no existing file is edited.
   | `OUTCOME_UNCONFIRMED` | the effect is not confirmed; never success (AGENT-07, INV-07) | `OUTCOME_UNKNOWN`, `POSTCONDITION_UNVERIFIED` |
   | `TRY_LATER` | the identical request may succeed later | exactly the retryable codes |
 
-  `AgentErrorEnvelope` is the error body on the agent routes: a class, a digit-free message and the correlation id, closed, with no code. The class set is a proposal of this task for the reviewers (S3); a change to it is a new version.
+  `AgentErrorEnvelope` is the error body on the agent routes: a class, a message and the correlation id, closed, with no code. The message is not digit-free: like every public free-text member it refuses only digit runs (five digits of any script joined by separators, or ten joined by separators or commas; `tools/contracts/digit_run.py`), so a short number such as "3" passes. A code that no list names reads `AgentReasonClassForUnmappedCode` (`UNDETERMINED`), never itself (A1717). The nine classes are a closed set (A1717, OD-P-230); a change to it is a new version and a Founder decision.
 - **Migration note.** Additive: no document is changed or invalid, and no schema is repointed. Nothing produces these versions until the BEN-39 tasks that use them (P1b to P7) merge. PERD §32.3 (prefixes) and §39.1 (error codes) need the additions in their next version. Generated Go and Pydantic models are regenerated (`make codegen`); no UI entry point reads them.
-- **Tests.** `tools/contracts/test_ben39_p1a.py`; fixtures `{valid,invalid}/enums.v4`, `{valid,invalid}/common.v3`, `{valid,invalid}/errors.v5`.
+- **Tests.** `tools/contracts/test_ben39_p1a.py` and `tools/contracts/test_a1717_reason_classes.py` (A1717: the closed set, the map, the generic class, a non-class value refused); fixtures `{valid,invalid}/enums.v4`, `{valid,invalid}/common.v3`, `{valid,invalid}/errors.v5`.
 
 ## enums.v3: the four classification names (PCK-07, neutrality register D1; ruling A1067; AGENT-15; 10 Dec 2026)
 
