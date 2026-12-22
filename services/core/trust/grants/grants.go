@@ -145,7 +145,8 @@ type Issuer struct {
 
 // NewIssuer refuses to start without keys, an ID source, an entropy source and a validity of at least one second. The validity (REQ-TRU-008 default
 // 10 minutes, ADOPTED) comes from configuration, not from here.
-func NewIssuer(keys *Keys, ids IDs, entropy io.Reader, validity time.Duration) (*Issuer, error) {
+func NewIssuer(signer Signer, ids IDs, entropy io.Reader, validity time.Duration) (*Issuer, error) {
+	keys, _ := signer.(*Keys) // STUB (red commit): the interface is accepted, but only a ring is used
 	if keys == nil || ids == nil || entropy == nil || validity < time.Second {
 		return nil, errors.New("grants: an issuer needs keys, an ID source, an entropy source and a validity of at least one second (timestamps have whole seconds)")
 	}
