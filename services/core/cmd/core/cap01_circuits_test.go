@@ -2,7 +2,7 @@ package main
 
 // CAP-01 part 5b (REQ-CAP-003; EC-E08; INV-11, INV-12, INV-30, AGENT-16; rulings A1548, A1580): the composition builds the circuits from the served packs' own descriptor limits and
 // execution-limits file, gates every Execution Controller at E6 with them, guards the three evidence roles' reads with the read capabilities the deployment names, and records each change of
-// a circuit's state on the tenant's Record as CIRCUIT_STATE_CHANGED at record-event 4.7, over the tenant's own login, before the change lets a call through. All data is SYNTHETIC (AGENT-25).
+// a circuit's state on the tenant's Record as CIRCUIT_STATE_CHANGED at record-event 4.8, over the tenant's own login, before the change lets a call through. All data is SYNTHETIC (AGENT-25).
 
 import (
 	"bytes"

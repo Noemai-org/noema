@@ -7,7 +7,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
-// Change is one state change of a circuit as CIRCUIT_STATE_CHANGED records it (record-event 4.7, A1548): the states, the closed reason and the window's calls and failures at the moment
+// Change is one state change of a circuit as CIRCUIT_STATE_CHANGED records it (record-event 4.8, A1548): the states, the closed reason and the window's calls and failures at the moment
 // of the change, taken before the change empties the window. It carries no target data.
 type Change struct {
 	From, To       State

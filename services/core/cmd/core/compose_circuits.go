@@ -2,7 +2,7 @@ package main
 
 // compose_circuits.go: the circuit breakers of CAP-01 in the composition (REQ-CAP-003; EC-E08; INV-11, INV-30, AGENT-16; rulings A1548, A1580). One circuit per tenant and capability,
 // built on first use from the capability's own descriptor limits and the policy of the pack's execution-limits file; no number is written here. Each change of a circuit's state is appended
-// to the tenant's Record as CIRCUIT_STATE_CHANGED (record-event 4.7) before it lets a call through; a change the Record refuses is undone to OPEN by the breaker (fail closed). The state is
+// to the tenant's Record as CIRCUIT_STATE_CHANGED (record-event 4.8) before it lets a call through; a change the Record refuses is undone to OPEN by the breaker (fail closed). The state is
 // held in this process and is protection, not a fact: after a restart every circuit starts CLOSED with an empty window, and the Record holds every change made before it (INV-30).
 
 import (
@@ -29,7 +29,7 @@ const (
 	// circuitEventType is the Record event of a circuit's change of state (PERD 32.2).
 	circuitEventType = "CIRCUIT_STATE_CHANGED"
 	// circuitEventMinor is the record-event.v4 minor of its payload (noema#1568). A constant, so the writer guard of record/chain (REC-18, A1136) holds it to the contract's table.
-	circuitEventMinor = "4.7"
+	circuitEventMinor = "4.8"
 )
 
 var (
@@ -94,7 +94,7 @@ func circuitLimitsOf(packs []*trustpack.Pack) (*circuitLimits, error) {
 }
 
 // circuitRecorder appends CIRCUIT_STATE_CHANGED for one circuit's change in the tenant's own transaction, over the tenant's own login, as one writer identity, and commits. Each change is
-// its own system event with a correlation ID of its own, as a key announcement is, and that ID is its object: an object_ref is minted by the core, never derived from the payload. The payload is the change and nothing of the target (record-event 4.7).
+// its own system event with a correlation ID of its own, as a key announcement is, and that ID is its object: an object_ref is minted by the core, never derived from the payload. The payload is the change and nothing of the target (record-event 4.8).
 type circuitRecorder struct {
 	login   func(tenantID string) (*pgxpool.Pool, bool)
 	app     *chain.Appender

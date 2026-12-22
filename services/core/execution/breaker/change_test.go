@@ -1,6 +1,6 @@
 package breaker_test
 
-// CAP-01 part 5 (A1548; REQ-CAP-003, REQ-AUD-004; AGENT-15): each state change reports what CIRCUIT_STATE_CHANGED (record-event 4.7) records: the states, one reason of the closed enum and
+// CAP-01 part 5 (A1548; REQ-CAP-003, REQ-AUD-004; AGENT-15): each state change reports what CIRCUIT_STATE_CHANGED (record-event 4.8) records: the states, one reason of the closed enum and
 // the window's calls and failures at the change, exactly as the contract binds them per reason. SYNTHETIC.
 
 import (
