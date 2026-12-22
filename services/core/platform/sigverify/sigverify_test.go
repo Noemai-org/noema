@@ -310,3 +310,37 @@ func TestADocumentWithoutASignatureIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A document that repeats a member name is refused: a decoder keeps the last member, a signer may have signed the first.
+func TestARepeatedMemberIsRefused(t *testing.T) {
+	r := hmacRegistry(t)
+	good := string(read(t, "grant_v1_hmac_new_key_id.json"))
+	for name, doc := range map[string]string{
+		"top level": strings.Replace(good, `"plan_step": 2,`, `"plan_step": 2, "plan_step": 3,`, 1),
+		"nested":    strings.Replace(good, `"version_token": "v_17"`, `"version_token": "v_17", "version_token": "v_18"`, 1),
+		"trailing":  good + `{}`,
+	} {
+		if err := r.VerifyDocument(sigverify.PurposeReplay, sigverify.GrantV1, "ten_demo", []byte(doc)); !errors.Is(err, sigverify.ErrSignature) {
+			t.Errorf("%s: got %v, want ErrSignature", name, err)
+		}
+	}
+}
+
+// A kind that is not self-signed cannot be verified as a document, and an unknown kind is refused before any key is read.
+func TestOnlySelfSignedKindsVerifyAsDocuments(t *testing.T) {
+	r := hmacRegistry(t)
+	doc := read(t, "grant_v1_hmac_new_key_id.json")
+	for _, kind := range []sigverify.Kind{sigverify.RecordEventV1, sigverify.ReceiptV1, sigverify.Kind("noema/unknown/v9"), ""} {
+		if err := r.VerifyDocument(sigverify.PurposeReplay, kind, "ten_demo", doc); !errors.Is(err, sigverify.ErrKind) {
+			t.Errorf("%q: got %v, want ErrKind", kind, err)
+		}
+	}
+}
+
+// A grant of one version never verifies as another: the version is part of the signed message.
+func TestAGrantV1SignatureIsNotAGrantV2Signature(t *testing.T) {
+	r := hmacRegistry(t)
+	if err := r.VerifyDocument(sigverify.PurposeReplay, sigverify.GrantV2, "ten_demo", read(t, "grant_v1_hmac_new_key_id.json")); !errors.Is(err, sigverify.ErrSignature) {
+		t.Fatalf("got %v, want ErrSignature", err)
+	}
+}
