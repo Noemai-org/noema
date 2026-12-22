@@ -38,7 +38,7 @@ def _service(text: str, name: str) -> str:
 def _binds(block: str) -> list[dict[str, str]]:
     out = []
     for m in re.finditer(r"(?ms)^\s*- type: bind\n(.*?)(?=^\s*- |\Z)", block):
-        fields = dict(re.findall(r"(?m)^\s*(source|target|read_only|create_host_path):\s*(\S+)\s*$", m.group(1)))
+        fields = dict(re.findall(r"(?m)^\s*(source|target|read_only|create_host_path):\s*(.+?)\s*$", m.group(1)))
         out.append(fields)
     return out
 
