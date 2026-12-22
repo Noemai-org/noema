@@ -9,7 +9,7 @@ Task: OBS-04 (P10): per-power timing, correlation checks and alerts on the must-
   - `services/core/platform/metrics`: the registry (counters, enum-labelled counters, histograms, quantiles, text exposition, handler).
   - `services/core/platform/alerting`: `gates.json` (the one list), `Standard`, `RulesYAML`, `Evaluate`, `ObserveRecord`, the stages and `rules/noema-must-be-zero.rules.yml` (generated).
   - `services/core/platform/telemetry/corrcheck`: the correlation checker (Record rows, log lines, metric series).
-  - `services/core/adapters/outcome_e2e/obs04_test.go`, `obs04_latency_test.go`, one README line.
+  - `services/core/adapters/outcome_e2e/obs04_test.go`, `obs04_latency_test.go` (test files only: a non-test file there makes core-frozen-diff classify the PR as a connector change, A1169).
 - Why: `main` had no metric registry and no alert rule at all (`grep -rn 'noema_' services deploy` found one orphan counter name and the verifier job's JSON). The Founder's report Part 4 P10 and the plan row OBS-04 ("Alert tests fire on a seeded must-be-zero breach") need them.
 - Risks, and how they are contained: no P0 path edited (no `trust/`, `execution/`, `outcome/`, `record/`, `contracts/`, `packs/`, migration, `.github/`, `deploy/` file touched); standard library only; no threshold, TTL, budget or provider default changed; the only new numbers are two measurement choices (the histogram bucket bounds, the 15 s rule-evaluation interval) listed in the open questions. A metric is diagnostic: the Record stays the evidence.
 - Tests added (REQ, INV, US or EC IDs): see "Tests" below.
@@ -106,10 +106,9 @@ How rule firing is shown (explicit, as the brief asks): the rules are evaluated 
 - [x] Hand mutants of the change, each caught by a test: the 26 rows above, including the four the brief names (a gate without a rule: M1; a rule on a nonexistent metric: M2 and M2b; a metric label with free text: M3; a missing correlation ID: M4).
 - [x] Boundary and fault cases: empty chain and 100000-row chain (`TestAHugeAndAnEmptyChain` in two packages); an overflow observation; NaN, infinity and negative observations; a clock that runs backwards; concurrent sweepers under `-race`; a replayed read of the same chain; two tenants with the same sequence numbers (separate cursors); an empty tenant refused; an unreadable SECURITY_EVENT body (error names no content, readable events still counted); a break of an unknown kind; an unknown label value; a malformed gates document (13 shapes refused whole). Not exercised: a crash at each step (the observer holds no durable state, so a crash loses only the in-memory cursor, which is the first item under "Try to break"); wrong identity (nothing here takes an identity from a caller).
 - [x] Try-to-break pass. (1) A restart resets `ObserveRecord`'s cursor, so the chain is counted again and an old SIGNATURE_INVALID alerts again: false repeat, not a missed alert; it is the DEBT-02 criterion 3 gap, stated, not fixed. (2) An attacker who controls enterprise text, a model output or a log field cannot make a metric label: label values come only from the enum declared in code, and `With` refuses anything else. (3) A forged second `corr_` ID in a payload is flagged by `LinkConflict`; a payload that names no link is flagged `LinkAbsent`. (4) A log line with the key repeated is read as a JSON parser reads it (last wins). (5) A hostile scrape cannot write: the handler is GET-only. (6) A gate whose count is never incremented by any component stays at zero: a zero is not evidence that the gate holds (stated in the README: most gates have no incrementer yet). (7) Clock skew: a negative duration is an error, not a fast call. (8) The rules file says nothing about delivery, and a test fails if it names a channel or a recipient.
-- [x] `git diff --stat origin/main...HEAD` inside the allowlist (all paths below are new files, plus one line in `adapters/outcome_e2e/README.md`):
+- [x] `git diff --stat origin/main...HEAD` inside the allowlist (all paths below are new files):
 
 ```
-services/core/adapters/outcome_e2e/README.md
 services/core/adapters/outcome_e2e/obs04_latency_test.go
 services/core/adapters/outcome_e2e/obs04_test.go
 services/core/platform/alerting/{README.md,alerting.go,alerting_test.go,eval.go,gates.go,gates.json,rules.go,stages.go}
@@ -165,6 +164,7 @@ Decision required from: Architect
 - `docs/architecture.md`: `platform/metrics` → REQ-OBS-001, REQ-OBS-002 → SoT 48, 49 (metric registry; not mounted). `platform/alerting` → REQ-OBS-001, REQ-AUD-002, REQ-AUD-005 → SoT 38.3, 49; PERD 44.1 (must-be-zero list, generated rules, Record bridge; DEBT-02 fixture only). `platform/telemetry/corrcheck` → REQ-AUD-004, REQ-OBS-002 → SoT 43.11 (correlation checker).
 - `services/core/platform/README.md`: three rows for the folders above, each with its README.
 - `services/core/README.md`: the same three packages under `platform/`.
+- `services/core/adapters/outcome_e2e/README.md` (not edited here, because a non-test file there trips core-frozen-diff): add to "What is done": OBS-04 (REQ-OBS-001, REQ-OBS-002, REQ-AUD-004; DEBT-02 criterion 2's fixture only): `obs04_test.go` times Execution, Outcome, the Record append and the Understanding hop, reads back a case's correlation chain and flags a broken one, and takes a forged receipt signature from the Record to the metric to the rule; `obs04_latency_test.go` prints P50, P95, P99 of the four hot paths. See `platform/alerting`.
 
 ## Pre-work for the next agent
 
