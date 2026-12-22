@@ -13,7 +13,7 @@ from typing import Any
 
 from benchmark.third_party_agent.demo import __main__ as cli
 from benchmark.third_party_agent.demo import driver
-from benchmark.third_party_agent.demo.test_demo import VER, Recorder, agent_files
+from benchmark.third_party_agent.demo.test_demo import VER, Recorder, agent_files, synthetic_key_list
 from benchmark.third_party_agent.scripted import mcp, p256, wire
 from benchmark.third_party_agent.scripted.fixtures import TEST_SETTINGS
 
@@ -25,20 +25,12 @@ PROPOSALS = [
 ]
 
 
-def key_list(b: dict[str, Any], public_pem: str) -> dict[str, Any]:
-    """The tenant's SYNTHETIC agent key list (agent-key-list.v1) naming the binding's kid, agent and delegation."""
-    return {"schema_version": "1.0", "tenant_id": b["tenant_id"], "generation": 1,
-            "keys": [{"kid": b["kid"], "agent_id": b["agent_id"], "alg": "ES256", "public_key_pem": public_pem}],
-            "delegations": [{"delegation_id": b["delegation_id"], "principal_id": b["principal_id"], "kid": b["kid"],
-                             "capabilities": ["work.item.move_to_review"], "expires_at": "2099-01-01T00:00:00Z"}]}
-
-
 @contextmanager
 def listed_agent(public: p256.PublicKey | None = None, **settings_override: Any) -> Iterator[tuple[Path, p256.PrivateKey, dict[str, Any]]]:
     """agent_files with the agent's key in the SYNTHETIC key list (or `public` in its place) named by the key_list_file setting."""
     with agent_files(**settings_override) as (path, key, b):
         lst = path.parent / "key-list.json"
-        lst.write_text(json.dumps(key_list(b, (public or key.public).pem())), encoding="utf-8")
+        lst.write_text(json.dumps(synthetic_key_list(b, (public or key.public).pem())), encoding="utf-8")
         s = json.loads(path.read_text(encoding="utf-8"))
         s["key_list_file"] = str(lst)
         path.write_text(json.dumps(s), encoding="utf-8")
@@ -70,6 +62,9 @@ class TheKeyIsFromTheSyntheticKeyList(unittest.TestCase):
 
     def test_the_key_list_file_is_required(self) -> None:
         with agent_files() as (path, _, _b):
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            doc.pop("key_list_file", None)  # agent_files gives it once the setting exists; taken out here
+            path.write_text(json.dumps(doc), encoding="utf-8")
             with self.assertRaisesRegex(driver.DemoError, "key_list_file"):
                 driver.load_settings(path)
 
@@ -79,7 +74,8 @@ class TheKeyIsFromTheSyntheticKeyList(unittest.TestCase):
                 driver.load_agent(path)
 
     def test_a_list_without_the_binding_is_refused(self) -> None:
-        for change in ({"tenant_id": "ten_OTHER"}, {"keys": []}, {"delegations": []}):
+        changes: list[dict[str, Any]] = [{"tenant_id": "ten_OTHER"}, {"keys": []}, {"delegations": []}]
+        for change in changes:
             with self.subTest(change=change), listed_agent() as (path, _, _b):
                 lst = path.parent / "key-list.json"
                 doc = {**json.loads(lst.read_text(encoding="utf-8")), **change}

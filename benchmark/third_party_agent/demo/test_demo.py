@@ -1,6 +1,6 @@
-"""BEN-39 M4: the unscored real-agent demo driver (REQ-BEN-002; INV-12, AGENT-13, AGENT-14, AGENT-16). These tests hold the driver's own logic: every
+"""BEN-39 M4: the unscored demo driver, whose agent is a scripted SYNTHETIC agent (A1741) (REQ-BEN-002; INV-12, AGENT-13, AGENT-14, AGENT-16). These tests hold the driver's own logic: every
 setting is required with no default, the agent's token is held to its binding, the facade is probed, and a status read is signed with the agent's
-key and reported unscored and redacted. The stand-in facade is SYNTHETIC and tests the driver only; no agent is chosen or run here (OD-P-227).
+key and reported unscored and redacted. The stand-in facade is SYNTHETIC and tests the driver only; no model is run here (A1741).
 SYNTHETIC."""
 import dataclasses
 import http.server
@@ -37,6 +37,14 @@ def claims_for(b: dict[str, Any], **override: Any) -> dict[str, Any]:
     return c
 
 
+def synthetic_key_list(b: dict[str, Any], public_pem: str) -> dict[str, Any]:
+    """The tenant's SYNTHETIC agent key list (agent-key-list.v1) holding the agent's public key under the binding's kid, and its delegation (A1741)."""
+    return {"schema_version": "1.0", "tenant_id": b["tenant_id"], "generation": 1,
+            "keys": [{"kid": b["kid"], "agent_id": b["agent_id"], "alg": "ES256", "public_key_pem": public_pem}],
+            "delegations": [{"delegation_id": b["delegation_id"], "principal_id": b["principal_id"], "kid": b["kid"],
+                             "capabilities": ["work.item.move_to_review"], "expires_at": "2099-01-01T00:00:00Z"}]}
+
+
 @contextmanager
 def agent_files(claims: dict[str, Any] | None = None, **settings_override: Any) -> Iterator[tuple[Path, p256.PrivateKey, dict[str, Any]]]:
     """A SYNTHETIC agent: a fresh key, a token signed with a throwaway IdP key (the driver never verifies it), a binding and a settings file."""
@@ -48,9 +56,10 @@ def agent_files(claims: dict[str, Any] | None = None, **settings_override: Any) 
         (root / "token").write_text(wire.jwt({"alg": "ES256", "typ": "JWT", "kid": "idp-synth"}, claims or claims_for(b), idp) + "\n", encoding="utf-8")
         (root / "binding.json").write_text(json.dumps(b), encoding="utf-8")
         (root / "ingress.json").write_text(json.dumps(TEST_SETTINGS), encoding="utf-8")
+        (root / "key-list.json").write_text(json.dumps(synthetic_key_list(b, key.public.pem())), encoding="utf-8")
         s = json.loads((HERE / "testdata" / "settings.example.json").read_text(encoding="utf-8"))
         s.update(facade_url=FACADE, key_file=str(root / "key.pem"), token_file=str(root / "token"), binding_file=str(root / "binding.json"),
-                 agent_ingress_settings_file=str(root / "ingress.json"))
+                 key_list_file=str(root / "key-list.json"), agent_ingress_settings_file=str(root / "ingress.json"))
         s.update(settings_override)
         (root / "settings.json").write_text(json.dumps(s), encoding="utf-8")
         yield root / "settings.json", key, b

@@ -5,6 +5,7 @@
   "key_file": "/run/demo-agent/key/private.pem",
   "token_file": "/run/demo-agent/token",
   "binding_file": "/run/demo-agent/binding.json",
+  "key_list_file": "/run/agent-keys/ten_SYNTHDEMO.json",
   "agent_ingress_settings_file": "/run/agent-ingress-settings.json",
   "request_timeout_s": 10
 }
