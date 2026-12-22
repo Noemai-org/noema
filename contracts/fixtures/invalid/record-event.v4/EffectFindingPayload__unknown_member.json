@@ -1,0 +1,8 @@
+{
+  "finding_answer": "ABSENT_AUTHORITATIVE",
+  "capability": "fin.cap.create_escalation_case",
+  "target_ref": "fin.transaction:txn_synth1",
+  "as_of": "2026-12-09T10:15:30Z",
+  "in_flight_horizon_seconds": 120,
+  "receipt_ack": "ACK-1"
+}

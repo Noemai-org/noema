@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "clarification_id": "clr_01HZZZ2A",
+  "question": "On which day, or at what time, did this happen?",
+  "slot_type": "TimeRef",
+  "accepted_input": "TEXT",
+  "candidate_set_id": "cs_01HZZ"
+}

@@ -69,20 +69,22 @@ type WriteResult struct {
 // CaseRecord is the normalised fin.case payload (PERD 34.4, [REC]) plus the fields the pack reads
 // (created_by_intent, epoch; SoT 15.3). Every read carries a version token; compare it, never parse it.
 type CaseRecord struct {
-	CaseID          string
-	Reference       string
-	Status          string // OPEN or ROUTED
-	OwnerQueue      string
-	Priority        string
-	IdempotencyKey  string
-	VersionToken    string
-	CreatedAt       string // the target's clock, RFC 3339 (SYNTHETIC in the POC)
-	TenantID        string
-	PrincipalID     string
-	TransactionRef  string
-	ReasonCode      string // the case reason (PERD 27.2), not a Trust reason code
-	CreatedByIntent string
-	Epoch           int64
+	CaseID         string
+	Reference      string
+	Status         string // OPEN or ROUTED
+	OwnerQueue     string
+	Priority       string
+	IdempotencyKey string
+	// RouteIdempotencyKey is the key the case was last routed under (A1316), empty when it was never routed with one.
+	RouteIdempotencyKey string
+	VersionToken        string
+	CreatedAt           string // the target's clock, RFC 3339 (SYNTHETIC in the POC)
+	TenantID            string
+	PrincipalID         string
+	TransactionRef      string
+	ReasonCode          string // the case reason (PERD 27.2), not a Trust reason code
+	CreatedByIntent     string
+	Epoch               int64
 	// RawHash is "sha256:" and the hex SHA-256 of the response bytes GetCase received (Evidence Layer provenance of a healthy read, INV-19). Empty on a record
 	// that is part of a page (the page carries the hash of its bytes) and on a write result.
 	RawHash string
@@ -108,7 +110,9 @@ type RouteCaseInput struct {
 	CaseID               string
 	OwnerQueue           string
 	ExpectedVersionToken string
-	Timeout              time.Duration
+	// IdempotencyKey is the key of this route (A1316): the same key with the same input is one route, and the case shows the key it was last routed under so that the route is verified by key like a create.
+	IdempotencyKey string
+	Timeout        time.Duration
 }
 
 // CaseQuery is a scoped find. Exactly one form is allowed: by IdempotencyKey (with TenantID), or by

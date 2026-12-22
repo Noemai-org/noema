@@ -27,6 +27,10 @@ func (r *run) store(d decision) (Result, error) {
 	if d.predicate != nil {
 		doc["predicate_result"] = *d.predicate
 	}
+	if d.verdict == Achieved && r.req.RemedyWatch != nil {
+		watch := *r.req.RemedyWatch
+		w.RemedyWatch = &watch
+	}
 	if d.watch != nil {
 		w.Watch = &WatchRow{WatchID: r.newID(idWatch), NextCheckAt: d.watch.NextCheckAt.UTC().Truncate(time.Microsecond), DeadlineAt: d.watch.DeadlineAt.UTC().Truncate(time.Microsecond), Triggers: append([]string{}, d.watch.Triggers...)}
 		doc["watch"] = map[string]any{"watch_id": w.Watch.WatchID, "next_check_at": w.Watch.NextCheckAt.Format(TimestampLayout),

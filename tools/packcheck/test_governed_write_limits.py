@@ -170,7 +170,7 @@ class ShapeIsRefused(unittest.TestCase):
             dst = Path(tmp) / "packs"
             shutil.copytree(PACKS, dst)
             (dst / REL).unlink()
-            m = dst / "fintech/manifest.v1.json"
+            m = dst / "fintech/manifest.v3.json"
             doc = json.loads(m.read_text(encoding="utf-8"))
             doc["files"] = [f for f in doc["files"] if f["path"] != REL]
             m.write_text(json.dumps(doc), encoding="utf-8")
@@ -185,7 +185,7 @@ class ShapeIsRefused(unittest.TestCase):
             gone = ("fintech/limits/trust_limits.json", REL)
             for rel in gone:
                 (dst / rel).unlink()
-            m = dst / "fintech/manifest.v1.json"
+            m = dst / "fintech/manifest.v3.json"
             doc = json.loads(m.read_text(encoding="utf-8"))
             doc["files"] = [f for f in doc["files"] if f["path"] not in gone]
             m.write_text(json.dumps(doc), encoding="utf-8")

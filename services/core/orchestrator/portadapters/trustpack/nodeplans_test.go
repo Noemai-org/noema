@@ -195,7 +195,7 @@ func TestANodeWhoseGraphThePackLacksHasNoPlan(t *testing.T) {
 			node := n.(map[string]any)
 			if node["action_graph"] != nil {
 				id = node["node_id"].(string)
-				node["action_graph"] = "fin.graph.synthetic_absent"
+				node["action_graph"] = "sim.graph.synthetic_absent"
 			}
 		}
 	})

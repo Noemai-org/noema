@@ -122,7 +122,7 @@ func input() workflows.EscalateInput {
 	return workflows.EscalateInput{TenantID: tenantID, CorrelationID: "corr_abc123", CreateGrantID: "grt_create", PlannedQueue: "DISPUTES", ActivityTimeout: timeout}
 }
 
-// Graph fin.graph.escalate: create, read back by key, route on the token read back. Both receipts acknowledged: the
+// Graph sim.graph.escalate: create, read back by key, route on the token read back. Both receipts acknowledged: the
 // case awaits verification, because Execution cannot say it succeeded.
 func TestEscalateRunsCreateReadBackAndRouteInOrder(t *testing.T) {
 	s := newScript()

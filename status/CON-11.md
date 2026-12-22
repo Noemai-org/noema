@@ -22,3 +22,8 @@
 # Session 2026-12-05 WAT · CON-11 · IL · A884, A886, A887
 - `subject_ref` required on FindEffectRequest and ApplyRequest; tier B rule and NO_AUTHORITATIVE_ABSENCE; mapping paths are relative templates; 408 and 5xx on apply can only be TRANSPORT_UNKNOWN.
 - Consumers to merge this head once: noema#1166, #1198, #1199, #1207, #1209.
+
+## 2026-12-08 · IL · attestations on the connector qualification record (A1020, A1031)
+- Optional `attestations`, minor version 1.1: stands_for, attested_by, attested_at, expires_at. A record with one is tier B or C.
+- Decided (A1041): `FINALITY_UNKNOWN` is not attestable; an expired attestation drops the command to tier C, checked when the command is evaluated. Merges after G1.
+- Not done: that check in the evaluator; the kit accepts no attestation (BO).

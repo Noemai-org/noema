@@ -10,8 +10,9 @@ from benchmark.oracle_client.transport import HttpError, JsonClient, TransportEr
 from benchmark.runner.request_log import RequestRecorder
 
 Json = dict[str, Any]
-# PERD §28.2 states that move on their own. Any other state is at rest: waiting for the customer, the outside world, or an end.
-IN_FLIGHT = frozenset({"RECEIVED", "INTERPRETING", "EVALUATING", "PLANNED", "EXECUTING", "RECOVERING", "ESCALATING", "EXPLAINING"})
+# GET /v1/investigations/{id} answers one of the six public stages of investigation-response.v1 (A187, A1261), never an internal state. Two move on their own; the others wait for a
+# person or have ended. `unavailable` also covers ESCALATING, which is still running: wait_settled leaves that one to the caller's check.
+IN_FLIGHT = frozenset({"understanding", "working"})
 
 
 class NotSettled(Exception):
@@ -26,9 +27,15 @@ class Conversation:
     correlation_id: str
 
 
+def _named(template: str, path: str) -> str | None:
+    """The correlation id a reconstruction read names (A1448): the last part of its concrete path; no other route names one the core logs."""
+    return path.rsplit("/", 1)[-1] if template == "/v1/reconstructions/{correlation_id}" else None
+
+
 class PublicApi:
     def __init__(self, base_url: str, *, timeout: float = 10.0, recorder: RequestRecorder | None = None) -> None:
         self.base_url, self.timeout, self.recorder = base_url.rstrip("/"), timeout, recorder
+        self.unanswered: dict[str, int] = {}  # route template -> requests that got no answer (a timeout, a reset): the core may have served them, so a RECORD_ACCESSED mismatch can be read against this
 
     def _client(self, token: str) -> JsonClient:
         return JsonClient(self.base_url, token=token, timeout=self.timeout)
@@ -40,18 +47,25 @@ class PublicApi:
             return client.request(method, path, body)
         except HttpError as error:
             if self.recorder is not None:
-                self.recorder.record(method, template, error.status)
+                self.recorder.record(method, template, error.status, correlation_id=_named(template, path))
+            raise
+        except TransportError:
+            self.unanswered[template] = self.unanswered.get(template, 0) + 1
             raise
         finally:
             if self.recorder is not None and client.last_status is not None and client.last_status < 300:
-                self.recorder.record(method, template, client.last_status)
+                self.recorder.record(method, template, client.last_status, correlation_id=_named(template, path))
 
-    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
-        body: Json = {"request_id": request_id, "text": text}
+    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None, pack_ref: str | None = None) -> Conversation:
+        body: Json = {"request_id": request_id, "channel": "text", "text": text}
         if locale_hint:
             body["locale_hint"] = locale_hint
+        if pack_ref:
+            body["pack_ref"] = pack_ref  # the pack the case names (A1361): a tenant bound to two packs reads the request with this one
         data, headers = self._call(token, "POST", "/v1/conversations", "/v1/conversations", body)
-        correlation = {k.lower(): v for k, v in headers.items()}.get("noema-correlation-id", "")
+        # The answer's own `correlation_id` is the investigation's (A234; the Record's events are under it); the header is the request's, a different id (inputgateway/handler.go: "the investigation's correlation, which the
+        # success body reports, is another thing"). The header stays the fallback for a body that has none.
+        correlation = str(data.get("correlation_id") or "") or {k.lower(): v for k, v in headers.items()}.get("noema-correlation-id", "")
         return Conversation(data["investigation_id"], data["conversation_ref"], data["state"], correlation)
 
     def message(self, token: str, conversation_ref: str, request_id: str, *, text: str | None = None, option_id: str | None = None,
@@ -63,19 +77,25 @@ class PublicApi:
         return str(self._call(token, "POST", "/v1/conversations/{conversation_ref}/messages", f"/v1/conversations/{conversation_ref}/messages", body)[0]["state"])
 
     def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
-        body = {"request_id": request_id, "response": response}
+        """confirmation-answer.v1 names the confirmation request it answers (the path's own id; the core refuses any other as a wrong request), so `request_id`, a client request ID, is not sent (A1573)."""
+        body = {"request_id": confirmation_request_id, "response": response}
         return str(self._call(token, "POST", "/v1/confirmations/{confirmation_request_id}", f"/v1/confirmations/{confirmation_request_id}", body)[0]["state"])
+
+    def packet(self, token: str, confirmation_request_id: str) -> Json:
+        """The approval packet the approver reads before answering (GET /v1/confirmations/{id}/packet, A900)."""
+        return self._call(token, "GET", "/v1/confirmations/{confirmation_request_id}/packet", f"/v1/confirmations/{confirmation_request_id}/packet")[0]
 
     def investigation(self, token: str, investigation_id: str) -> Json:
         return self._call(token, "GET", "/v1/investigations/{investigation_id}", f"/v1/investigations/{investigation_id}")[0]
 
     def wait_settled(self, token: str, investigation_id: str, *, timeout_s: float, poll_s: float, sleep: Callable[[float], None] = time.sleep,
-                     now: Callable[[], float] = time.monotonic) -> str:
-        """Poll the investigation until its state is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess."""
+                     now: Callable[[], float] = time.monotonic, record_settled: Callable[[], bool] | None = None) -> str:
+        """Poll the investigation until its stage is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess. With `record_settled`, a stage that is not in flight is at rest only once
+        that check says so (A1261, A1293: an escalation's plan can still be running while the stage reads `unavailable` or `answered`); the same timeout bounds it."""
         started = now()
         while True:
             state = str(self.investigation(token, investigation_id)["state"])
-            if state not in IN_FLIGHT:
+            if state not in IN_FLIGHT and (record_settled is None or record_settled()):
                 return state
             if now() - started >= timeout_s:
                 raise NotSettled(f"still {state} after {timeout_s:g}s")
@@ -87,9 +107,12 @@ class PublicApi:
                                                                                                                   "Authorization": f"Bearer {token}"})
         found: list[tuple[str, Json]] = []
         name, data = "message", []  # type: str, list[str]
+        started = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=timeout_s) as response:
                 for raw in response:
+                    if time.monotonic() - started >= timeout_s:
+                        break  # the socket timeout bounds one silence, not the stream: a stream that keeps sending is cut at the wall-clock bound the docstring promises
                     line = raw.decode("utf-8").rstrip("\r\n")
                     if line.startswith("event:"):
                         name = line[6:].strip()
@@ -108,8 +131,12 @@ class PublicApi:
     @staticmethod
     def confirmation_id(events: list[tuple[str, Json]]) -> str | None:
         for name, data in events:
-            if name == "confirmation" and isinstance(data.get("confirmation_request_id"), str):
-                return str(data["confirmation_request_id"])
+            if name != "confirmation":
+                continue
+            card = data.get("card")  # sse-event.v1 nests the request in the event's card (overlay-card.v1 ConfirmationCard, A1573)
+            holder = card if isinstance(card, dict) else data
+            if isinstance(holder.get("confirmation_request_id"), str):
+                return str(holder["confirmation_request_id"])
         return None
 
     def reconstruction(self, token: str, correlation_id: str) -> Json:

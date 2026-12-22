@@ -1,9 +1,10 @@
 import { createElement as h } from "react";
+import { DemoHeader } from "./demo-header.js";
 
 // Static shell only. Product messages, progress and actions await server contracts.
 export function Overlay() {
   return h("main", { className: "overlay", "aria-label": "Noema" },
-    h("h1", null, "Noema"),
+    h(DemoHeader),
     h("p", { className: "notice" }, "Messaging is not yet available."),
     h("section", { "aria-label": "Messages", "aria-live": "polite" }),
     h("label", { htmlFor: "message" }, "Your message"),

@@ -90,7 +90,7 @@ All answers carry `data_source: "stand-in"`, `synthetic: true` and the header `X
 |---|---|---|
 | `GET /standin/v1/principal` | Identity | the caller's own accounts and beneficiaries |
 | `GET /standin/v1/beneficiaries` | Beneficiary | the caller's own beneficiaries |
-| `GET /standin/v1/transactions` | Candidate search | the caller's own candidates, newest first, with `complete`; filters `account`, `from`, `to` (RFC 3339), `amount_min`, `amount_max` (integers in minor units), `counterparty` |
+| `GET /standin/v1/transactions` | Candidate search | the caller's own candidates, newest first, with `complete`; filters `account`, `from`, `to` (RFC 3339), `amount_min`, `amount_max` (integers in minor units), `counterparty` (every word of it is a word of the stored counterparty, case folded; A1248) |
 | `GET /standin/v1/transactions/{ref}/ledger-entries` | Ledger | `fin.ledger_entry` list, or `unavailable: true` |
 | `GET /standin/v1/transactions/{ref}/switch-status` | Switch | `fin.switch_record`, raw code beside semantic status, `is_terminal` |
 | `GET /standin/v1/transactions/{ref}/destination-status` | Destination | `fin.destination_status` |
@@ -144,3 +144,11 @@ With `STANDIN_CLOCK_START` set, the identity check (expiry and the five-minute l
 `go test -race ./...` in this directory (REQ-ENV-002: credential separation; REQ-CTX-006: never a global search; REQ-ENV-004: same load, same bytes; BD-08: no write). `internal/standin/testdata/derive-golden.json` is a real `derive` output; see `testdata/README.md`.
 
 `internal/standin/testdata/` is a data-only folder: `derive-golden.json` and its own short README (left as it was).
+
+## Ledger entry v2 (A1342)
+
+A `fin.ledger_entry` may carry four optional members, `original_key`, `original_correlation`, `original_capability` and `original_target`: the idempotency key, correlation, capability and target of the write of a failed attempt. They are present only on the entry that is the original of a failed attempt (the not-posted debit); every other entry is byte-identical to version 1. The stand-in serves the entries it was loaded with and adds nothing; `benchmark/fixtures/standin.py` derives the four for a not-posted debit from the transaction reference alone (SYNTHETIC). Migration note: a reader that does not know them refuses the entry (the wire is strict), so the core's reader and this stand-in change together. There is no JSON contract file for the entry (PERD 34.4 is its text); the adapter's `LedgerEntry` is the typed form.
+
+### The finality of the failed debit (A1353; migration note for ledger entry v2)
+
+A `fin.ledger_entry` may also carry `finality`: `IRREVOCABLE`, `REVOCABLE` or `UNDECLARED`, the kind of finality the source states for the failed debit. It rides on the not-posted debit only. An absent, empty or unknown value is read by the core as `UNDECLARED` (fail closed), never as irrevocable; an entry that states none is therefore byte-identical to the one before this member existed, and no G1 case reaches the finality gate. `benchmark/fixtures/standin.py` states it only when the fixture copy carries `ledger_finality` (set by the runner's governed world for the case's variants). The pack's lattice row for a confirmed rejection carries one variant for each stated value; the window of the revocable variant is the pack's `revocability_window_ms` in seconds, asserted equal by packcheck.

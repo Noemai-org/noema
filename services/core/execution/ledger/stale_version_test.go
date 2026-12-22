@@ -64,7 +64,7 @@ func TestAStaleVersionIsNeverRetriedAndIsVoidedOnce(t *testing.T) {
 	if again := mustExecute(t, w, g.GrantID); !again.Replayed || again.Receipt != nil {
 		t.Fatalf("the second execution of a spent grant: %+v, want a replay", again)
 	}
-	if err := w.led.Void(ctx(t), g, controller.VoidTargetVersionStale); err != nil {
+	if err := w.led.Void(ctx(t), g, controller.VoidTargetVersionStale, nil); err != nil {
 		t.Fatal(err)
 	}
 	if pending, err := w.led.Dispatching(ctx(t), tenant); err != nil || len(pending) != 0 {

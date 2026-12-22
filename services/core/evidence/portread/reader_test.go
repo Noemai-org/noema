@@ -92,12 +92,12 @@ func sources() portread.Sources {
 	mk := func(id, fact string) portread.Source {
 		return portread.Source{ID: id, Fact: fact, Authority: layer.AuthAuthoritative, Limit: 300 * time.Second, Sensitivity: "S3_financial_pii", ResourceKind: "fin.transaction"}
 	}
-	return portread.Sources{Ledger: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
+	return portread.Sources{Primary: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
 		Destination: mk("fin.src.destination", "beneficiary_credited")}
 }
 
 func reader(p *ports, rec *recorder) *portread.Reader {
-	return &portread.Reader{Ledger: p, Switch: p, Destination: p, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second,
+	return &portread.Reader{Primary: p, Switch: p, Destination: p, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second,
 		DataSource: "stand-in", Synthetic: true}
 }
 
@@ -140,12 +140,12 @@ func TestEveryAnswerIsRecordedWithTheSessionsScopeAndThePacksDescriptor(t *testi
 
 func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 	cases := map[string]func(*ports){
-		"a pending ledger posting": func(p *ports) {
+		"a pending posting": func(p *ports) {
 			p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
 				return adapters.LedgerRead{Entries: []adapters.LedgerEntry{entry("e1", adapters.PostingPending)}, Provenance: prov}, nil
 			}
 		},
-		"an empty ledger": func(p *ports) {
+		"an empty answer": func(p *ports) {
 			p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
 				return adapters.LedgerRead{Provenance: prov}, nil
 			}
@@ -183,16 +183,19 @@ func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 			}
 		},
 	}
-	idx := map[string]int{"a pending ledger posting": 0, "an empty ledger": 0, "a switch success that is not terminal": 1, "a switch status that is unknown": 1,
+	idx := map[string]int{"a pending posting": 0, "an empty answer": 0, "a switch success that is not terminal": 1, "a switch status that is unknown": 1,
 		"a credit that is pending": 2, "a reversal that is pending (A31)": 2}
 	for name, mutate := range cases {
 		p, rec := healthy(), &recorder{}
 		mutate(p)
-		if _, err := run(t, reader(p, rec)); err != nil {
+		if _, err := run(t, withFinality(reader(p, rec))); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if got := status(rec.got[idx[name]]); got != contracts.EnumsV1FactStatusUNKNOWN {
 			t.Errorf("%s: status %s, want UNKNOWN", name, got)
+		}
+		if got := status(rec.got[3]); strings.Contains(name, "A31") && got == contracts.EnumsV1FactStatusKNOWN { // A1250, A148: a state that can still change is not KNOWN in the finality item either
+			t.Errorf("%s: the finality item is KNOWN", name)
 		}
 	}
 }
@@ -312,8 +315,8 @@ func TestARequestOrConfigurationTheReaderRefusesReadsNothing(t *testing.T) {
 		"a read_by outside the list":      func(r *portread.Reader) { r.ReadBy = "EVERYONE" },
 		"no recorder":                     func(r *portread.Reader) { r.Rec = nil },
 		"a source with no freshness":      func(r *portread.Reader) { r.Sources.Switch.Limit = 0 },
-		"an authoritative source no fact": func(r *portread.Reader) { r.Sources.Ledger.Fact = "" },
-		"a resource kind with a path":     func(r *portread.Reader) { r.Sources.Ledger.ResourceKind = "fin/transaction" },
+		"an authoritative source no fact": func(r *portread.Reader) { r.Sources.Primary.Fact = "" },
+		"a resource kind with a path":     func(r *portread.Reader) { r.Sources.Primary.ResourceKind = "fin/transaction" },
 		"a sensitivity off the shape":     func(r *portread.Reader) { r.Sources.Destination.Sensitivity = "secret" },
 	}
 	for name, mutate := range bad {
@@ -402,7 +405,7 @@ func TestTheLedgerPayloadCarriesTheMaximumEntryVersionAsItsToken(t *testing.T) {
 		}
 		m, ok := rec.got[0].Payload.(map[string]any)
 		if !ok {
-			t.Fatalf("ledger payload is %T, want a map", rec.got[0].Payload)
+			t.Fatalf("the payload is %T, want a map", rec.got[0].Payload)
 		}
 		return m
 	}
@@ -435,4 +438,132 @@ func TestTheLedgerPayloadCarriesTheMaximumEntryVersionAsItsToken(t *testing.T) {
 			t.Errorf("unavailable ledger kept payload %#v", rec.got[0].Payload)
 		}
 	})
+}
+
+// A switch that answered "timed out" is a known observation: the rule set's EXECUTION_OUTCOME_UNKNOWN needs the switch KNOWN with that state, and the classification only escalates (INV-07, A1254).
+func TestATimedOutSwitchAnswerIsKnown(t *testing.T) {
+	p, rec := healthy(), &recorder{}
+	inner := p.sw
+	p.sw = func(c context.Context, s adapters.Scope, r string) (adapters.SwitchRead, error) {
+		got, err := inner(c, s, r)
+		got.Record.SemanticStatus, got.Record.IsTerminal, got.Record.DestinationAck = adapters.SwitchTimedOut, false, false
+		return got, err
+	}
+	if _, err := run(t, withFinality(reader(p, rec))); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(rec.got[1]); got != contracts.EnumsV1FactStatusKNOWN {
+		t.Errorf("a timed-out switch answer: status %s, want KNOWN", got)
+	}
+}
+
+// A1342 (v2 of the entry): the four members of the original write ride on the sealed row of the entry that holds them, each only when the source held it, and every other row is as before.
+func TestTheOriginalWriteMembersRideOnTheirOwnRowOnly(t *testing.T) {
+	p, rec := healthy(), &recorder{}
+	failed := entry("e1", adapters.PostingPosted)
+	failed.OriginalKey, failed.OriginalCorrelation, failed.OriginalCapability, failed.OriginalTarget = "idk_v1_"+strings.Repeat("ab", 32), "corr_abc123", "zz.cap.original", "zz.thing:TX1"
+	partial := entry("e2", adapters.PostingPosted)
+	partial.OriginalKey = failed.OriginalKey
+	p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
+		return adapters.LedgerRead{Entries: []adapters.LedgerEntry{failed, partial, entry("e3", adapters.PostingPosted)}, Provenance: prov}, nil
+	}
+	if _, err := run(t, reader(p, rec)); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := rec.got[0].Payload.(map[string]any)
+	rows, _ := payload["entries"].([]any)
+	if len(rows) != 3 {
+		t.Fatalf("rows %d", len(rows))
+	}
+	has := func(i int) []string {
+		row, _ := rows[i].(map[string]any)
+		var names []string
+		for _, n := range []string{"original_key", "original_correlation", "original_capability", "original_target"} {
+			if _, ok := row[n]; ok {
+				names = append(names, n)
+			}
+		}
+		return names
+	}
+	if len(has(0)) != 4 || len(has(1)) != 1 || has(1)[0] != "original_key" || len(has(2)) != 0 {
+		t.Fatalf("members per row: %v %v %v", has(0), has(1), has(2))
+	}
+}
+
+type versionPort struct {
+	token string
+	err   error
+	asked []string
+}
+
+func (v *versionPort) VersionToken(_ context.Context, _ adapters.Scope, subjectRef string) (string, error) {
+	v.asked = append(v.asked, subjectRef)
+	return v.token, v.err
+}
+
+// A1425 (GW1; REQ-RES-001, REQ-EXE-004; INV-17, INV-19): with the optional version port, the primary payload's version token is the connector's own, taken as given, and the read is complete
+// only for a valid answer; no answer or an empty token gives no token and an incomplete marker, so no grant can be issued from it. Without the port the payload is as before.
+func TestThePrimaryPayloadCarriesTheConnectorsTokenOnlyForAValidAnswer(t *testing.T) {
+	payloadWith := func(t *testing.T, v *versionPort) map[string]any {
+		t.Helper()
+		p, rec := healthy(), &recorder{}
+		r := reader(p, rec)
+		if v != nil {
+			r.Versions = v
+		}
+		if _, err := run(t, r); err != nil {
+			t.Fatal(err)
+		}
+		m, ok := rec.got[0].Payload.(map[string]any)
+		if !ok {
+			t.Fatalf("the payload is %T, want a map", rec.got[0].Payload)
+		}
+		return m
+	}
+	t.Run("the payload carries the connector's token as given, asked for the subject", func(t *testing.T) {
+		v := &versionPort{token: "opaque-Token_1:x"}
+		m := payloadWith(t, v)
+		if m["version_token"] != "opaque-Token_1:x" || m["complete"] != true {
+			t.Errorf("version_token %#v complete %#v; want the connector's token and true", m["version_token"], m["complete"])
+		}
+		if len(v.asked) != 1 || v.asked[0] != sources().Primary.ResourceKind+":TX1" {
+			t.Errorf("the port was asked for %v, want the pack's kind and the transaction", v.asked)
+		}
+	})
+	t.Run("no answer gives no token and an incomplete read", func(t *testing.T) {
+		m := payloadWith(t, &versionPort{err: errors.New("synthetic: the target did not answer")})
+		if tok, has := m["version_token"]; has || m["complete"] != false {
+			t.Errorf("version_token %#v complete %#v; want no token and false (INV-19)", tok, m["complete"])
+		}
+	})
+	t.Run("an empty token gives no token and an incomplete read", func(t *testing.T) {
+		m := payloadWith(t, &versionPort{token: ""})
+		if tok, has := m["version_token"]; has || m["complete"] != false {
+			t.Errorf("version_token %#v complete %#v; want no token and false (INV-19)", tok, m["complete"])
+		}
+	})
+	t.Run("without the port the token is the maximum entry version, as before", func(t *testing.T) {
+		m := payloadWith(t, nil)
+		if m["version_token"] != "1" || m["complete"] != true {
+			t.Errorf("version_token %#v complete %#v; want \"1\", true", m["version_token"], m["complete"])
+		}
+	})
+}
+
+type tenantVersions struct{ tenant, ref string }
+
+func (v *tenantVersions) VersionToken(_ context.Context, tenant, ref string) (string, error) {
+	v.tenant, v.ref = tenant, ref
+	return "opaque", nil
+}
+
+func TestTheScopedVersionsAskTheConnectorAsTheSessionsTenant(t *testing.T) { // A1425; INV-12
+	c := &tenantVersions{}
+	tok, err := portread.ScopedVersions{Connector: c}.VersionToken(context.Background(), scope, "x.thing:T1")
+	if err != nil || tok != "opaque" || c.tenant != "ten_aa" || c.ref != "x.thing:T1" {
+		t.Fatalf("token %q err %v tenant %q ref %q", tok, err, c.tenant, c.ref)
+	}
+	if _, err := (portread.ScopedVersions{}).VersionToken(context.Background(), scope, "x.thing:T1"); err == nil {
+		t.Error("no connector gave a token")
+	}
 }

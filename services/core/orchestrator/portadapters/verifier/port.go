@@ -11,6 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
 // ErrNotUsable is returned for a port with a missing part, a session without a tenant or principal, or a call without a decision or a grant.
@@ -34,6 +35,9 @@ type Requests interface {
 type Port struct {
 	Verifier Verifier
 	Requests Requests
+	// Clock and Waiter are used only when the write's settle window is open (A1254, B1): the port waits until the window has passed and verifies once more. Without them an open window is an error.
+	Clock  clock.Clock
+	Waiter verifier.Waiter
 }
 
 var _ orchestrator.Verifier = Port{}
@@ -51,6 +55,14 @@ func (p Port) Verify(ctx context.Context, s orchestrator.Session, decisionID, gr
 		return "", fmt.Errorf("%w: the request is for another tenant", ErrBadAnswer)
 	}
 	res, err := p.Verifier.Verify(ctx, req)
+	var open *verifier.ErrSettleWindowOpen
+	if errors.As(err, &open) && p.Clock != nil && p.Waiter != nil {
+		// The window is open and nothing was read or written: wait until it has passed (on the clock's time, ending with the context) and verify once more. No verdict is guessed (INV-04).
+		if werr := p.Waiter.Wait(ctx, open.ReadyAt.Sub(p.Clock.Now())); werr != nil {
+			return "", fmt.Errorf("verifierport: verify %s: %w", grantID, err)
+		}
+		res, err = p.Verifier.Verify(ctx, req)
+	}
 	if err != nil {
 		return "", fmt.Errorf("verifierport: verify %s: %w", grantID, err)
 	}

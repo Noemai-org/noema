@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/decision-record.v3.json",
   "title": "Decision Record",
-  "description": "SoT §43.2 and PERD REQ-TRU-001. Produced by Trust; exactly one of seven outcomes. Written durably before any grant (SoT §48). Rules carried by the schema: CLARIFY carries a clarification and no other outcome does; WAIT carries reevaluate_at and no other outcome does; every outcome except ALLOW names at least one reason code; an ALLOW requires all three authority layers at PASS (DEC-2026-10-18; FAIL or NOT_EVALUATED on any layer makes it invalid, fail-closed). The fail-closed evaluation order, evidence freshness and policy precedence are Trust's behaviour, not the schema's. tenant_id and correlation_id are carried because SoT §43 requires them on every object. Version 3 (ruling A889, 5 Dec 2026): decision-record.v2 plus nine optional members (actor_kind, delegation_ref, assurance, effect_state, finality, slot_key, slot_epoch, connector_tier, approval_packet_hash); none is required, and a record that carries none is a valid v3 record apart from its version. schema_version is major 3, and `sig` is HMAC-SHA-256 with the grant keys (`sig.key_id` names the key) over its own domain label `noema/decision-record/v3`, one 0x00 byte, and the RFC 8785 (JCS) form of the record without `sig.value` (the key_id stays in the signed bytes, so a signature cannot be re-attributed to another key). The bound fields are those of v2 and every optional member that is present. A v2 record does not validate as v3, and a v3 record does not validate as v2.",
+  "description": "SoT §43.2 and PERD REQ-TRU-001. Produced by Trust; exactly one of seven outcomes. Written durably before any grant (SoT §48). Rules carried by the schema: CLARIFY carries a clarification and no other outcome does; WAIT carries reevaluate_at and no other outcome does; every outcome except ALLOW names at least one reason code; an ALLOW requires all three authority layers at PASS (DEC-2026-10-18; FAIL or NOT_EVALUATED on any layer makes it invalid, fail-closed). The fail-closed evaluation order, evidence freshness and policy precedence are Trust's behaviour, not the schema's. tenant_id and correlation_id are carried because SoT §43 requires them on every object. Version 3 (ruling A889, 5 Dec 2026): decision-record.v2 plus ten optional members (actor_kind, delegation_ref, assurance, effect_state, finality, slot_key, slot_epoch, connector_tier, approval_packet_hash, evidence_finding_ref; the tenth added by A921); none is required, and a record that carries none is a valid v3 record apart from its version. schema_version is major 3, and `sig` is HMAC-SHA-256 with the grant keys (`sig.key_id` names the key) over its own domain label `noema/decision-record/v3`, one 0x00 byte, and the RFC 8785 (JCS) form of the record without `sig.value` (the key_id stays in the signed bytes, so a signature cannot be re-attributed to another key). The bound fields are those of v2 and every optional member that is present. A v2 record does not validate as v3, and a v3 record does not validate as v2.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -197,6 +197,11 @@
     },
     "approval_packet_hash": {
       "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+    },
+    "evidence_finding_ref": {
+      "description": "A921: the finding the releasing decision rests on. A release of an effect slot requires this value to equal the finding ID stored with the release (an Outcome finding of absence, A888). 1 to 200 characters of the slot-key character set, as the stored finding ID is 1 to 200 characters. Absent on every decision that releases nothing.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:|-]{1,200}$"
     }
   },
   "required": [

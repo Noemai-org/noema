@@ -8,9 +8,11 @@ package trustport
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -51,7 +53,8 @@ func svfMapping(t *testing.T) *mapping.Mapping {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := mapping.Parse(read("fintech", "evidence_mapping", "mapping.v1.json"), rs, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}, "fin.map.v1@3",
+	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), "fin.map.v1@5",
 		mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(scope))
 	if err != nil {
 		t.Fatal(err)
@@ -485,4 +488,45 @@ func TestTheRecordersFactsCarryThePermissionOfAStepThatIsNotFrozen(t *testing.T)
 
 func TestTheStepSourceIsTheRecordersPort(t *testing.T) {
 	var _ StepFactSource = (*SealedSteps)(nil)
+}
+
+// withMappedSources is the sources the caller lists plus any other source a row of the mapping names: the mapping's own rows say what it reads from.
+func withMappedSources(raw []byte, base []string) []string {
+	var d struct {
+		Rows []struct {
+			Source string `json:"source"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return base
+	}
+	out := append([]string(nil), base...)
+	for _, r := range d.Rows {
+		if !slices.Contains(out, r.Source) {
+			out = append(out, r.Source)
+		}
+	}
+	return out
+}
+
+// gw1-run-14: a step with no usable target version said only ErrStepVersion; its cause is now one of three fixed words when it carries no error of its own (REQ-EXE-003).
+func TestTheStepVersionNamesWhichConditionRefusedIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mutate func(*SealedSnapshot, *intake.RecordStep)
+		want   error
+	}{
+		"the target is not a resource reference": {func(_ *SealedSnapshot, st *intake.RecordStep) { st.TargetRef = "TX88213" }, ErrStepTargetRef},
+		"no item declares a version for it":      {func(s *SealedSnapshot, _ *intake.RecordStep) { s.Items[0].SourceRecordID = "" }, ErrStepItemCount},
+		"the snapshot is not intact":             {func(s *SealedSnapshot, _ *intake.RecordStep) { s.EvidenceSetHash = recHash(5) }, ErrStepSnapshot},
+	} {
+		t.Run(name, func(t *testing.T) {
+			snap, p := svfWorld(t)
+			p.errs = map[string]error{}
+			st := svfStep()
+			tc.mutate(&snap, &st)
+			if _, err := svfSource(t, p).TargetVersions(recCtx(t), snap, st); !errors.Is(err, ErrStepVersion) || !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want ErrStepVersion and %v", err, tc.want)
+			}
+		})
+	}
 }

@@ -52,6 +52,10 @@ type Decision struct {
 	Verdict       verifier.Verdict
 	Reason        verifier.Reason
 	AbsenceProven bool
+	// Answer is the find_effect answer Outcome believes, the one a finding on the Record states. It is ABSENT_AUTHORITATIVE only when AbsenceProven; FOUND when a usable read after the settle window found the
+	// effect, whatever the predicate said of it; NOT_YET_KNOWN when the read was not yet knowledge (NOT_YET_KNOWN itself, a FOUND or ABSENT_AUTHORITATIVE read from before the settle window, or an
+	// absence not read strictly after the in-flight horizon). It is empty when the read gave nothing that can be stated: a failed read, an undated, future or stale read, an answer that is none of the three.
+	Answer Kind
 }
 
 // readIsUsable says whether a read that answers FOUND or ABSENT_AUTHORITATIVE can be believed as of now. The read's own instant (Finding.AsOf) must be present and not later than Now (MALFORMED_READ) and,
@@ -87,11 +91,11 @@ func readFailure(err error) verifier.Reason {
 func (in Input) notYetKnown() Decision {
 	switch {
 	case in.WatchDeadline.IsZero():
-		return Decision{Verdict: verifier.Unknown, Reason: verifier.ReasonWatchUnusable}
+		return Decision{Verdict: verifier.Unknown, Reason: verifier.ReasonWatchUnusable, Answer: NotYetKnown}
 	case in.Now.Before(in.WatchDeadline):
-		return Decision{Verdict: verifier.PendingExternal, Reason: verifier.ReasonPendingCondition}
+		return Decision{Verdict: verifier.PendingExternal, Reason: verifier.ReasonPendingCondition, Answer: NotYetKnown}
 	}
-	return Decision{Verdict: verifier.Unknown, Reason: verifier.ReasonIncompleteRead}
+	return Decision{Verdict: verifier.Unknown, Reason: verifier.ReasonIncompleteRead, Answer: NotYetKnown}
 }
 
 // Decide gives the verdict for one find_effect read. With no settle time there is no verdict (ErrNoSettleTime), and nothing is decided inside the settle window (the error says when it ends). A failed read
@@ -128,14 +132,14 @@ func Decide(in Input) (Decision, error) {
 	case Found:
 		switch {
 		case in.Finding.Matches == nil:
-			return Decision{Verdict: verifier.Unknown, Reason: verifier.ReasonPredicateUnknown}, nil
+			return Decision{Verdict: verifier.Unknown, Reason: verifier.ReasonPredicateUnknown, Answer: Found}, nil
 		case *in.Finding.Matches:
-			return Decision{Verdict: verifier.Achieved, Reason: verifier.ReasonPredicateTrue}, nil
+			return Decision{Verdict: verifier.Achieved, Reason: verifier.ReasonPredicateTrue, Answer: Found}, nil
 		default:
-			return Decision{Verdict: verifier.NotAchieved, Reason: verifier.ReasonPredicateFalse}, nil
+			return Decision{Verdict: verifier.NotAchieved, Reason: verifier.ReasonPredicateFalse, Answer: Found}, nil
 		}
 	case AbsentAuthoritative:
-		return Decision{Verdict: verifier.NotAchieved, Reason: verifier.ReasonVerifiedAbsent, AbsenceProven: true}, nil
+		return Decision{Verdict: verifier.NotAchieved, Reason: verifier.ReasonVerifiedAbsent, AbsenceProven: true, Answer: AbsentAuthoritative}, nil
 	case NotYetKnown:
 		return in.notYetKnown(), nil
 	}
