@@ -31,3 +31,7 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed; green
 ## Pre-work for the next agent
 - Exact next step: slice 2 (REQ-UND-002) stays as in the 2026-12-05 section; the question of a wanted boolean for the `exact` kind (Architect).
 - Do not touch: `candidate_ranking_vectors.json`, `test_ranking_vectors.py`, the five model-pipeline files.
+
+## Ruling A1776 (the Architect, 22 Dec 2026, interim until the Steward commits)
+- The empty-expected-value fix stays. The Python `exact` kind cannot take a wanted boolean, so those shared vectors stay listed by name and skipped in `tests/test_comparator_vectors.py`; the Steward files the debt entry. Nothing to change in this PR for it.
+- CI note: the `core-frozen-diff` run of an earlier head read the old base (`feat/PLT-10-pack-comparators`) and listed 1529 files; against `main` the same script reports `scope ok (3 files)` (run locally on this branch). This commit is a new head so the check reads the retargeted base.
