@@ -1,6 +1,6 @@
 # Status · PLT-10 · the comparators of the candidate rankers, slice 1 (Core Engineer 2)
 
-Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head (shared comparator vectors, Go stub, tests); the Go comparators follow as the green commit. UND-19 (the Python side) is a separate PR stacked on this one.
+Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed; green built (the Go comparators; the five features call them), pushed 20 minutes or more after the red. UND-19 (the Python side) is a separate PR stacked on this one.
 
 # Session 2026-12-05 06:30 WAT · PLT-10
 

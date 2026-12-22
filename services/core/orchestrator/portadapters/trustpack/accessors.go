@@ -3,9 +3,11 @@ package trustpack
 import (
 	"encoding/json"
 	"regexp"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // The pack accessors of the final composition (STM-01; A550, A551, interim, relayed, not yet committed; REQ-TRU-009, REQ-STM-001; INV-14, INV-16, INV-21). Each is read-only, answers from
@@ -75,12 +77,28 @@ func (p *Pack) Registry() (*registry.Registry, error) {
 
 // document decodes the verified bytes the Pack holds. It is the one place an accessor reads them, so no accessor can read anything else.
 func (p *Pack) document() (contracts.PackV1, error) {
-	var doc contracts.PackV1
 	if !p.usable() || len(p.raw) == 0 {
-		return doc, ErrConfig
+		return contracts.PackV1{}, ErrConfig
 	}
-	if err := strictDecode(p.raw, &doc); err != nil {
+	doc, _, err := packdoc.DecodeGoverned(p.raw)
+	if err != nil {
 		return contracts.PackV1{}, packErr("the pack does not decode: %v", err)
 	}
 	return doc, nil
+}
+
+// DescriptorsV3 are the pack's capability descriptors at capability-descriptor.v3, as a pack at schema major 3 carries them (they hold `governed_write` and the adapter binding), decoded again
+// from the verified bytes on every call so the caller owns them. A pack of another major has none (false), and so does a nil or zero Pack.
+func (p *Pack) DescriptorsV3() ([]contracts.CapabilityDescriptorV3, bool) {
+	if !p.usable() || len(p.raw) == 0 {
+		return nil, false
+	}
+	var doc struct {
+		SchemaVersion string                             `json:"schema_version"`
+		Capabilities  []contracts.CapabilityDescriptorV3 `json:"capabilities"`
+	}
+	if json.Unmarshal(p.raw, &doc) != nil || !strings.HasPrefix(doc.SchemaVersion, "3.") {
+		return nil, false
+	}
+	return doc.Capabilities, true
 }

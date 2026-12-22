@@ -18,13 +18,18 @@ RECONSTRUCTION_ROUTE = "/v1/reconstructions/{correlation_id}"
 
 class RequestRecorder:
     def __init__(self) -> None:
-        self._open: tuple[str, list[Json]] | None = None
+        self._stack: list[tuple[str, list[Json]]] = []  # the case in progress is the last; a case run inside another (case 5's fills) keeps the outer one's requests (A1448)
         self._done: list[Json] = []
 
-    def begin(self, case_id: str) -> None:
-        self._open = (case_id, [])
+    @property
+    def _open(self) -> tuple[str, list[Json]] | None:
+        return self._stack[-1] if self._stack else None
 
-    def record(self, method: str, path: str, status: int) -> None:
+    def begin(self, case_id: str) -> None:
+        self._stack.append((case_id, []))
+
+    def record(self, method: str, path: str, status: int, correlation_id: str | None = None) -> None:
+        """`correlation_id` is given for a read that names one (the reconstruction route): the core logs the access under the correlation the read names, so the record does the same (A1448)."""
         if not isinstance(method, str) or not method or not method.isupper():
             raise ValueError("the method must be an upper-case word")
         if type(status) is not int:
@@ -32,16 +37,19 @@ class RequestRecorder:
         if not path.startswith("/v1/") or "?" in path or any(part and not (part.startswith("{") and part.endswith("}")) and "_" in part and any(c.isdigit() for c in part) for part in path.split("/")):
             raise ValueError("the path must be a route template (/v1/..., identifiers as {name}), never a concrete path")
         if self._open is not None:
-            self._open[1].append({"method": method, "path": path, "status": status, "kind": "reconstruction" if path == RECONSTRUCTION_ROUTE else "case"})
+            entry: Json = {"method": method, "path": path, "status": status, "kind": "reconstruction" if path == RECONSTRUCTION_ROUTE else "case"}
+            if isinstance(correlation_id, str) and correlation_id:
+                entry["correlation_id"] = correlation_id
+            self._open[1].append(entry)
 
     def end(self, case_id: str, correlation_id: str | None) -> None:
         if self._open is None or self._open[0] != case_id:
             return
-        pending = self._open[1]
-        self._open = None
-        if not isinstance(correlation_id, str) or not correlation_id:
-            return
-        self._done.extend({"case_id": case_id, "correlation_id": correlation_id, **entry} for entry in pending)
+        _, pending = self._stack.pop()
+        for entry in pending:
+            own = entry.pop("correlation_id", None)
+            if own or (isinstance(correlation_id, str) and correlation_id):
+                self._done.append({"case_id": case_id, "correlation_id": own or correlation_id, **entry})
 
     def append(self, path: Path) -> None:
         """Add this recorder's finished entries to an existing record, keeping every line already in it."""

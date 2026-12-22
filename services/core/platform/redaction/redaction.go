@@ -1,7 +1,7 @@
 // Package redaction is the mandatory redactor of the core (SEC-03; REQ-SEC-003, REQ-OBS-002; PERD §44.2; AGENT-13; ruling A154).
 //
 // The rule is the PERD's: the longest run of digits that reaches an outward surface (a log line or attribute, a trace attribute, an API or error body, explanation text, a served fact,
-// a model prompt, the UI feed) is four. MaskAccountNumbers masks every run longer than four digits to asterisks plus its last four. A digit is any Unicode decimal digit, so a number
+// a model prompt, the UI feed) is four. MaskIdentifiers masks every run longer than four digits to asterisks plus its last four. A digit is any Unicode decimal digit, so a number
 // written in full-width, Arabic-Indic or Devanagari digits is masked like an ASCII one. A run is digits with any number of separators between two digits; a comma ends a run,
 // so an amount written "20,000,000" (groups of three) is left alone. The characters that join the digits of a run, and any number of them between two digits, are the Record guard's (record/payloadguard; A194, A231, A289, A259): see separators.
 //
@@ -14,7 +14,7 @@
 //
 // May import: the standard library.
 //
-// Must never: pass a secret, a full account number or raw audio through unmasked (AGENT-13).
+// Must never: pass a secret, a full identifier or raw audio through unmasked (AGENT-13).
 package redaction
 
 import (
@@ -47,6 +47,7 @@ func Exemptions() []Exemption {
 	return []Exemption{
 		{"typed_id", "a whole token of the shape <prefix>_<ULID>: two to six lowercase letters, an underscore, then 26 Crockford base32 characters, the first 0 to 7, at least one a letter; not touching a letter, digit or underscore"},
 		{"rfc3339_timestamp", "a whole token that parses as an RFC 3339 date-time with at most nine fraction digits (a date alone is not one); not touching a letter, digit, underscore or hyphen"},
+		{"grouped_amount", "a whole token of one to three ASCII digits, one or two groups of a comma and exactly three ASCII digits, then a dot and exactly two ASCII digits; no digit of any script, comma or dot next to it, and no digit reached from either end across the separators (A1564, in force only when a Founder approves it); no currency word or symbol is in the rule"},
 		{"minor_money_field", "an integer or float attribute whose key ends in _minor"},
 		{"count_field", "an integer or float attribute whose key ends in _count"},
 		{"size_field", "an integer or float attribute whose key ends in _bytes"},
@@ -82,8 +83,13 @@ var (
 	// directly before a token of eight characters or more, so ordinary prose ("password reset", "max_tokens=100", "the bearer of news") is left alone.
 	bearerValue = regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9._~+/=\-]{8,}`)
 	secretValue = regexp.MustCompile(`(?i)((?:^|[^a-z])pin|api[_-]?key|authorization|token|secret|passw(?:or)?d|pwd|credential|cookie|(?:private|signing)[_-]?key)["']?\s*[:=]\s*(?:bearer\s+|basic\s+)?("[^"]*"|'[^']*'|[^\s,;&"']+)`)
-	typedIDRe   = regexp.MustCompile(`[a-z]{2,6}_[0-7][0-9A-HJKMNP-TV-Z]{25}`)
-	timestampRe = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})`)
+	// amountBlock is a maximal block of ASCII digits, commas and dots; groupedAmountRe is the whole shape of the one amount the grouped_amount exemption keeps (A1564). A block that is not that shape
+	// is no token, which also rules out a comma, a dot or an ASCII digit next to a token; separatorRe is one character of the digit-run separator class.
+	amountBlock     = regexp.MustCompile(`[0-9,.]+`)
+	groupedAmountRe = regexp.MustCompile(`^[1-9][0-9]{0,2}(?:,[0-9]{3}){1,2}\.[0-9]{2}$`)
+	separatorRe     = regexp.MustCompile(`^[` + separators + `]$`)
+	typedIDRe       = regexp.MustCompile(`[a-z]{2,6}_[0-7][0-9A-HJKMNP-TV-Z]{25}`)
+	timestampRe     = regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})`)
 )
 
 // Redactor masks and removes. It holds no state and is safe for concurrent use.
@@ -92,8 +98,8 @@ type Redactor struct{}
 // New returns the redactor. There is nothing to configure (A154).
 func New() *Redactor { return &Redactor{} }
 
-// MaskAccountNumbers replaces every digit run longer than four digits with asterisks plus its last four, except inside a typed ID or an RFC 3339 timestamp.
-func (r *Redactor) MaskAccountNumbers(s string) string {
+// MaskIdentifiers replaces every digit run longer than four digits with asterisks plus its last four, except inside a typed ID, an RFC 3339 timestamp or a grouped amount (A1564).
+func (r *Redactor) MaskIdentifiers(s string) string {
 	spans := exemptSpans(s)
 	if len(spans) == 0 {
 		return maskRuns(s)
@@ -142,6 +148,11 @@ func exemptSpans(s string) [][2]int {
 		}
 		spans = append(spans, [2]int{loc[0], loc[1]})
 	}
+	for _, loc := range amountBlock.FindAllStringIndex(s, -1) {
+		if groupedAmountRe.MatchString(s[loc[0]:loc[1]]) && !joinsAnotherNumber(s, loc) {
+			spans = append(spans, [2]int{loc[0], loc[1]})
+		}
+	}
 	sort.Slice(spans, func(i, j int) bool { return spans[i][0] < spans[j][0] })
 	out := spans[:0]
 	end := -1
@@ -172,6 +183,32 @@ func touches(s string, loc []int, hyphen bool) bool {
 	return false
 }
 
+// joinsAnotherNumber is true when a digit of any script is reached from either end of the span across any number of separators (A1564): the token would then be one run with that number and is not
+// exempt. A digit directly next to it is the same case, with no separator between.
+func joinsAnotherNumber(s string, loc []int) bool {
+	for i := loc[0]; i > 0; {
+		c, size := utf8.DecodeLastRuneInString(s[:i])
+		if unicode.IsDigit(c) {
+			return true
+		}
+		if !separatorRe.MatchString(string(c)) {
+			break
+		}
+		i -= size
+	}
+	for i := loc[1]; i < len(s); {
+		c, size := utf8.DecodeRuneInString(s[i:])
+		if unicode.IsDigit(c) {
+			return true
+		}
+		if !separatorRe.MatchString(string(c)) {
+			break
+		}
+		i += size
+	}
+	return false
+}
+
 func hasLetter(s string) bool {
 	for _, c := range s {
 		if c >= 'A' && c <= 'Z' {
@@ -191,7 +228,7 @@ func scrubSecrets(s string) string {
 
 // text is what a string VALUE goes through before it leaves: its secrets removed, then its digit runs masked. Keys and group names are masked only (they are names, classified by the
 // key rules, not scanned for secrets).
-func (r *Redactor) text(s string) string { return r.MaskAccountNumbers(scrubSecrets(s)) }
+func (r *Redactor) text(s string) string { return r.MaskIdentifiers(scrubSecrets(s)) }
 
 func numericKey(key string) bool {
 	for _, suf := range numericSuffixes {
@@ -208,10 +245,10 @@ func (r *Redactor) FilterAttributes(attrs map[string]string) map[string]string {
 	out := make(map[string]string, len(attrs))
 	for k, v := range attrs {
 		if secretKey(k) {
-			out[r.MaskAccountNumbers(k)] = Redacted
+			out[r.MaskIdentifiers(k)] = Redacted
 			continue
 		}
-		out[r.MaskAccountNumbers(k)] = r.text(v)
+		out[r.MaskIdentifiers(k)] = r.text(v)
 	}
 	return out
 }
@@ -252,7 +289,7 @@ func (h *handler) WithGroup(name string) slog.Handler {
 	if name == "" {
 		return h
 	}
-	return &handler{r: h.r, inner: h.inner.WithGroup(h.r.MaskAccountNumbers(name)), secret: h.secret || secretKey(name)}
+	return &handler{r: h.r, inner: h.inner.WithGroup(h.r.MaskIdentifiers(name)), secret: h.secret || secretKey(name)}
 }
 
 // redactAttr redacts one attribute. force is true inside a secret-looking group: every value under it is removed and only the shape (keys and groups) stays.
@@ -264,10 +301,10 @@ func (r *Redactor) redactAttr(a slog.Attr, force bool) slog.Attr {
 func (r *Redactor) redactNode(a slog.Attr, force bool, depth int, budget *int) slog.Attr {
 	*budget--
 	if depth > maxDepth || *budget < 0 {
-		return slog.String(r.MaskAccountNumbers(a.Key), Redacted)
+		return slog.String(r.MaskIdentifiers(a.Key), Redacted)
 	}
 	out := r.redactValue(a, force, depth, budget)
-	out.Key = r.MaskAccountNumbers(a.Key) // the key is classified by its original name above and emitted masked: an account number can be a key or a group name
+	out.Key = r.MaskIdentifiers(a.Key) // the key is classified by its original name above and emitted masked: an identifier can be a key or a group name
 	return out
 }
 
@@ -301,7 +338,7 @@ func (r *Redactor) redactValue(a slog.Attr, force bool, depth int, budget *int) 
 		}
 		return slog.String(a.Key, r.text(v.String()))
 	case slog.KindTime:
-		return slog.String(a.Key, r.MaskAccountNumbers(v.Time().UTC().Format(time.RFC3339Nano)))
+		return slog.String(a.Key, r.MaskIdentifiers(v.Time().UTC().Format(time.RFC3339Nano)))
 	default:
 		return r.redactAny(a.Key, v.Any(), force, depth, budget)
 	}

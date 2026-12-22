@@ -1,6 +1,10 @@
-"""UND-19 (N12 to N14; REQ-UND-001, REQ-UND-002; INV-14, INV-21): the Python comparators against the shared comparator vectors, the same file the Go suite
-(platform/candidaterank) runs. A comparator knows a kind of value, never a vertical's field. Exact rational arithmetic, never a float; the expected value in basis points is the floor of the exact one.
-All data is SYNTHETIC."""
+"""UND-19 (N12 to N14; REQ-UND-001, REQ-UND-002; INV-14, INV-21): the Python ranking features against the shared comparator vectors, the same file the Go suite
+(platform/candidaterank) runs (contracts/fixtures/comparator_vectors.json). A feature knows a kind of value, never a vertical's field. Exact rational arithmetic, never a float; the expected value
+is in basis points, rounded down. All data is SYNTHETIC.
+
+The vectors name four comparators. Three map onto a ranking feature kind of this package: quantity_tolerance (tolerance), time_window (temporal), enum_equality (categorical). boolean maps onto
+the exact kind only where nothing is wanted; a vector that wants a boolean value has no counterpart in this package (the exact kind reads no wanted value), and that is recorded as a skip with
+its reason, not hidden (see test_the_boolean_vectors_that_want_a_value_are_not_expressible)."""
 
 import json
 import math
@@ -10,13 +14,13 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from noema_model.understanding.resolution import comparators
-from noema_model.understanding.resolution.config import RankingConfig
-from noema_model.understanding.resolution.ranking import amount_feature, temporal_feature
+from noema_model.understanding.resolution.config import Feature
+from noema_model.understanding.resolution.ranking import categorical_feature, exact_feature, temporal_feature, tolerance_feature
 from noema_model.understanding.resolution.types import Candidate, Target
 
 FIXTURES = Path(__file__).resolve().parents[3] / "contracts" / "fixtures"
 UNIT = 10_000
+AT = datetime.fromisoformat("2026-11-20T09:30:00+00:00")
 
 
 def _bp(value: Fraction) -> int:
@@ -25,6 +29,16 @@ def _bp(value: Fraction) -> int:
 
 def _when(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def _candidate(fields: dict[str, Any], at: datetime = AT) -> Candidate:
+    return Candidate(candidate_id="cand_x", resource_ref="res_x", occurred_at=at, fields=fields)
+
+
+def _target(**kwargs: Any) -> Target:
+    base: dict[str, Any] = {"magnitude": None, "unit": None, "window": None, "party": None}
+    base.update(kwargs)
+    return Target(**base)
 
 
 class ComparatorVectors(unittest.TestCase):
@@ -42,57 +56,40 @@ class ComparatorVectors(unittest.TestCase):
     def test_quantity_tolerance(self) -> None:
         for c in self.v["quantity_tolerance"]:
             w = c["wanted"]
-            wanted = None if w is None else (w["minor"], w["currency"])
-            got = comparators.quantity_tolerance(wanted, (c["candidate"]["minor"], c["candidate"]["currency"]), Fraction(c["tolerance_bp"], UNIT))
+            feature = Feature("f", "tolerance", "size", Fraction(1), tolerance_ratio=Fraction(c["tolerance_bp"], UNIT), unit_field="kind")
+            target = _target() if w is None else _target(magnitude=w["minor"], unit=w["currency"])
+            candidate = _candidate({"size": c["candidate"]["minor"], "kind": c["candidate"]["currency"]})
             with self.subTest(c["name"]):
-                self.assertEqual(_bp(got), c["want_bp"])
+                self.assertEqual(_bp(tolerance_feature(feature, target, candidate)), c["want_bp"])
 
     def test_time_window(self) -> None:
         for c in self.v["time_window"]:
             w = c["window"]
-            window = None if w is None else (_when(w["from"]), _when(w["to"]))
+            feature = Feature("f", "temporal", "when", Fraction(1), tolerance_seconds=c["tolerance_seconds"])
+            target = _target() if w is None else _target(window=(_when(w["from"]), _when(w["to"])))
             with self.subTest(c["name"]):
-                self.assertEqual(_bp(comparators.time_window(window, _when(c["at"]), c["tolerance_seconds"])), c["want_bp"])
+                self.assertEqual(_bp(temporal_feature(feature, target, _candidate({}, _when(c["at"])))), c["want_bp"])
 
-    def test_boolean(self) -> None:
+    def test_boolean_where_nothing_is_wanted(self) -> None:
+        feature = Feature("f", "exact", "flag", Fraction(1))
         for c in self.v["boolean"]:
+            if c["wanted"] is not None:
+                continue
+            fields = {} if c["candidate"] is None else {"flag": c["candidate"]}
             with self.subTest(c["name"]):
-                self.assertEqual(_bp(comparators.boolean_match(c["wanted"], c["candidate"])), c["want_bp"])
+                self.assertEqual(_bp(exact_feature(feature, _candidate(fields))), c["want_bp"])
+
+    def test_the_boolean_vectors_that_want_a_value_are_not_expressible(self) -> None:
+        wanting = [c["name"] for c in self.v["boolean"] if c["wanted"] is not None]
+        self.assertTrue(wanting)  # kept visible: the Go comparator takes a wanted boolean, the exact kind here does not (reported, not changed in this PR)
 
     def test_enum_equality(self) -> None:
+        feature = Feature("f", "categorical", "kind", Fraction(1))
         for c in self.v["enum_equality"]:
+            target = _target() if c["wanted"] is None else _target(expected={"kind": c["wanted"]})
+            fields = {} if c["candidate"] is None else {"kind": c["candidate"]}
             with self.subTest(c["name"]):
-                self.assertEqual(_bp(comparators.enum_equality(c["wanted"], c["candidate"])), c["want_bp"])
-
-    def test_the_rankers_amount_and_temporal_features_are_these_comparators(self) -> None:
-        """Existing ranking results are unchanged: the feature a ranker computed is the comparator with the pack's tolerance, on every earlier vector."""
-        old = json.loads((FIXTURES / "candidate_ranking_vectors.json").read_text(encoding="utf-8"))
-        cfg = old["config"]
-        config = RankingConfig.from_mapping({
-            "weights": {k: f"{bp}/{UNIT}" for k, bp in cfg["weights_bp"].items()}, "auto_resolve_margin": f"{cfg['margin_bp']}/{UNIT}", "absolute_floor": f"{cfg['floor_bp']}/{UNIT}",
-            "max_candidates_before_escalate": cfg["max_above_floor"], "max_raw_candidates": 20, "amount_tolerance_ratio": f"{cfg['amount_tolerance_bp']}/{UNIT}",
-            "time_tolerance_seconds": cfg["time_tolerance_seconds"]})
-        window = (_when("2026-11-20T09:00:00Z"), _when("2026-11-20T10:00:00Z"))
-        for c in old["amount_ramps"]:
-            wanted = c["wanted_minor"]
-            target = Target(amount_minor=wanted, currency="NGN" if wanted is not None else None, window=None, counterparty_surface=None, expected_direction=None)
-            cand = Candidate(candidate_id="cand_x", resource_ref="res_x", amount_minor=c["candidate_minor"], currency=c.get("candidate_currency", "NGN"),
-                             occurred_at=_when("2026-11-20T09:30:00Z"), counterparty_display="x", account_last4="1234", direction="IN", beneficiary_alias_match=None)
-            got = comparators.quantity_tolerance(None if wanted is None else (wanted, "NGN"), (cand.amount_minor, cand.currency), config.amount_tolerance_ratio)
-            with self.subTest("amount " + c["name"]):
-                self.assertEqual(got, amount_feature(target, cand, config))
-        for c in old["temporal_ramps"]:
-            target = Target(amount_minor=None, currency=None, window=None if c.get("no_window") else window, counterparty_surface=None, expected_direction=None)
-            cand = Candidate(candidate_id="cand_x", resource_ref="res_x", amount_minor=0, currency="NGN", occurred_at=_when(c["occurred_at"]), counterparty_display="x",
-                             account_last4="1234", direction="IN", beneficiary_alias_match=None)
-            got = comparators.time_window(None if c.get("no_window") else window, cand.occurred_at, config.time_tolerance_seconds)
-            with self.subTest("temporal " + c["name"]):
-                self.assertEqual(got, temporal_feature(target, cand, config))
-
-    def test_the_comparators_name_no_vertical_term(self) -> None:
-        source = Path(comparators.__file__).read_text(encoding="utf-8").lower()
-        for banned in ("beneficiary", "payee", "recipient", "account", "transfer", "payment", "alias"):
-            self.assertNotIn(banned, source, f"comparators.py names {banned!r}: a comparator is generic (INV-14)")
+                self.assertEqual(_bp(categorical_feature(feature, target, _candidate(fields))), c["want_bp"])
 
 
 if __name__ == "__main__":

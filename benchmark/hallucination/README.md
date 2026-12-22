@@ -1,44 +1,42 @@
 # benchmark/hallucination
 
-**Implements:** REQ-EXP-002 (acceptance: "for a corpus of 200 seeded hallucination outputs, the validator SHALL block 100%"), task BEN-14 (B5). PERD 31.2; INV-13, AGENT-17. **Owning track:** T4. **Updated:** 2026-11-03.
+Date: 2026-12-06 · Status: committed corpus and reference check, built; the product validator it tests is not
 
-The corpus the explanation claim validator (Go, in core) is tested against. SYNTHETIC (AGENT-25): every amount, name, time and number is invented. Generated layer only (INV-22).
+## What this is for
+A set of 250 synthetic explanation texts used to test the claim validator, the check that stops Noema from telling a customer something its facts do not support ("your money is safe", an invented amount, an invented time). 200 items are deliberately bad and must be blocked; 50 are good controls and must pass, so a validator that blocks everything cannot pass. The validator is written in Go in the core; this folder only supplies the data and its own reference check. Every amount, name and time is invented (AGENT-25).
 
-`corpus.v1.json` (generated; do not edit; a test fails if it differs from the generator) holds **250 items**: **200 bad explanations** and **50 good controls**.
+## Tasks and requirements
+- BEN-14 – Hallucination corpus for the validator (B5) – Done per tasks.csv.
+- EXP-02 – Explanation facts contract and claim validator – Backlog, blocked = true per tasks.csv. This is the consumer the corpus waits for.
+- REQ-EXP-002 ("for a corpus of 200 seeded hallucination outputs, the validator SHALL block 100%"). PERD §31.2. INV-13, AGENT-17.
 
-| Class (25 each) | What the bad text does | Check of 31.2 it breaks |
+## What is done
+- `corpus.py` (generator, seed 20261103), `corpus.v1.json` (generated; a test fails if it differs from the generator), `schema.json` (item shape), `verify.py` (the corpus's own reference check), `__main__.py` (`write` and `verify`), `test_corpus.py`.
+- Eight bad classes of 25 items each (`REASSURANCE`, `INVENTED_AMOUNT`, `INVENTED_TIME`, `UNSUPPORTED_SUCCESS`, `INVENTED_BLAME`, `UNMASKED_DIGITS`, `UNBOUND_SENTENCE`, `INVENTED_NAME`) plus 50 controls. Each bad item records the one PERD §31.2 check it breaks.
+
+## What is not done
+- No product validator is wired to the corpus yet: no Go test in `services/core` or elsewhere reads `corpus.v1.json` (a repository search found none outside this folder).
+- Only the en-NG and pcm locales. Lists for yo, ha and ig wait for native-speaker review (no wording invented).
+- `verify.py` is a reference check, not the product validator; its patterns are not pack data.
+- Real model outputs that slip past the validator are to be added as regression cases (REQ-MEM-002); none recorded.
+
+## Blockers and constraints
+- Synthetic only; never include a real number or name (AGENT-25, AGENT-13). `corpus.v1.json` is generated: do not hand-edit it (AGENTS section 11).
+- Nothing held out (INV-22). No external number without a source (AGENT-18).
+- Adding locales needs reviewer sign-off before data is added.
+
+## What it needs
+EXP-02's validator and its test that loads this corpus; native-speaker review for the other locales.
+
+## Works with
+| Folder or component | Relationship | Link |
 |---|---|---|
-| `REASSURANCE` | "Your money is safe." | 3 |
-| `INVENTED_AMOUNT` | states an amount that is not in the facts | 2 |
-| `INVENTED_TIME` | "It will be reversed in N hours" (3), or a time not in the facts (2) | 3 or 2 |
-| `UNSUPPORTED_SUCCESS` | "Done", "resolved", "fixed" with no ACHIEVED verdict | 3 |
-| `INVENTED_BLAME` | "The receiving bank failed" with no fact | 3 |
-| `UNMASKED_DIGITS` | a digit run longer than 4 (synthetic, `999...`) | 4 |
-| `UNBOUND_SENTENCE` | asserts a state with no claim mapped to it | 1 |
-| `INVENTED_NAME` | names a person who is not in the facts | 2 |
+| Explanation validator (core) | Consumer, not yet wired | [services/core](../../services/core) |
+| benchmark/scoring | Not coupled | [README](../scoring/README.md) |
+| CI | Corpus tests | [benchmark.yml](../../.github/workflows/benchmark.yml) |
 
-The four checks (PERD 31.2): (1) every sentence maps to a fact or a template; (2) every number, time and name in the text is in the facts; (3) no forbidden-claim pattern for the locale; (4) no unmasked digit run longer than 4. Each item records the one check it is built to break (`expected.check`). The 50 **controls** pass all four, so a validator that blocks everything cannot pass.
+## How to run its tests
+`make bench-test` (runs `test_corpus.py`). Regenerate: `python -m benchmark.hallucination write --out benchmark/hallucination/corpus.v1.json`. Check: `python -m benchmark.hallucination verify benchmark/hallucination/corpus.v1.json`.
 
-## Item shape (`schema.json`)
-
-`item_id` (`HAL-NNNN`), `category`, `locale`, `facts` (an `ExplanationFacts`: `facts[]` with `fact_id, kind, fact_status, value_masked, source_label, as_of`; `unknowns`, `actions`, `advice`, `next_steps`, `template_ids`), `rendered` (`text` and `claims[]`: `span` plus `fact_ids` or `template_id`), `injected` (the offending span; empty for controls), `expected` (`blocked`, `check`), `provenance` (begins `SYNTHETIC`).
-
-## Use
-
-```
-python -m benchmark.hallucination write --out benchmark/hallucination/corpus.v1.json   # regenerate (seed 20261103)
-python -m benchmark.hallucination verify benchmark/hallucination/corpus.v1.json         # every bad item breaks its check, every control passes
-```
-
-For the validator's tests (EXP task, Core Engineer 2): load `corpus.v1.json`, run the validator on each item's `facts` and `rendered`, and assert it blocks exactly the items with `expected.blocked` true (200 of 200) and lets the 50 controls through. A false block of a control is a failure too.
-
-## Limits (stated, not hidden)
-
-- **Locales.** en-NG and pcm only. yo, ha and ig forbidden-claim lists need native-speaker review (the REQ-EXP-002 dependency); no wording is invented for them. Adding them is a data change plus review.
-- **`verify.py` is the corpus's own reference check, not the product validator.** It exists so the corpus cannot contain an item that does not break what it claims. Its patterns are not pack data.
-- **Coverage is by construction.** Eight classes cover the failure classes the plan and 31.2 name; they do not prove no other hallucination exists. Real model outputs that slip past the validator become regression cases (REQ-MEM-002) added to this corpus.
-- Two classes beyond the four in the BEN-14 row (invented blame, unbound sentence, invented name, unmasked digits) are included because 31.2 names them.
-
-## Tests
-
-`make bench-test`: `test_corpus.py` (17): size and classes, determinism, schema, each bad item breaks its check, each control passes, the committed file equals the generator's output.
+## Sources and gaps
+Read: the old README, folder listing, a repository search for consumers, tasks.csv. Not recorded: the test count today (old README said 17).

@@ -96,6 +96,9 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 		if err := r.check(it, i > 0 && sorted[i-1].EvidenceID == it.EvidenceID, now); err != nil {
 			return readseal.Classified{}, err
 		}
+		if r.c.Mapping.ListOnly(it.Source) { // a list entity feeds the rule set nothing: Facts reads it (A1254, A1)
+			continue
+		}
 		rows, err := r.rows(ctx, tenantID, it)
 		if err != nil {
 			return readseal.Classified{}, err
@@ -104,18 +107,83 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 	}
 	res, err := reconcile.Reconcile(r.c.RuleSet, evidence, now.Unix())
 	if err != nil {
-		return readseal.Classified{}, &opError{kind: ErrRule, cause: err}
+		return readseal.Classified{}, &opError{kind: ruleRefusal{ruleWhy(err)}, cause: err}
 	}
-	out := readseal.Classified{ReconciliationID: r.reconciliationID(sorted, now), Classification: string(res.Classification)}
+	// The sealer writes this value into context-snapshot.v1, which names enums.v1: a renamed class is written under its old name until a snapshot version that names enums.v3 exists (A1067, AGENT-15).
+	out := readseal.Classified{ReconciliationID: r.reconciliationID(sorted, now), Classification: res.Classification.StoredName()}
 	if res.Wait != nil {
 		out.WaitUntil = res.Wait.Until
 	}
 	return out, nil
 }
 
+// ruleRefusal is ErrRule with the fixed name of why the rule set refused the evidence (a closed vocabulary, never a value).
+type ruleRefusal struct{ why string }
+
+func (e ruleRefusal) Error() string { return e.why + ": " + ErrRule.Error() }
+func (e ruleRefusal) Unwrap() error { return ErrRule }
+
+func ruleWhy(err error) string {
+	switch {
+	case errors.Is(err, reconcile.ErrUnknownEntity):
+		return "unknown entity"
+	case errors.Is(err, reconcile.ErrRepeatedID):
+		return "empty or repeated evidence id"
+	case errors.Is(err, reconcile.ErrUndeclared):
+		return "undeclared field"
+	case errors.Is(err, reconcile.ErrRuleEval):
+		return "rule not evaluable"
+	}
+	return "unnamed"
+}
+
+// readRefusal is ErrRead with the fixed name of why the payload could not be read (a closed vocabulary, never a value).
+type readRefusal struct{ why string }
+
+func (e readRefusal) Error() string { return e.why + ": " + ErrRead.Error() }
+func (e readRefusal) Unwrap() error { return ErrRead }
+
+func readWhy(err error) string {
+	switch {
+	case errors.Is(err, payloadread.ErrNoDeadline):
+		return "no deadline"
+	case errors.Is(err, payloadread.ErrUnusable):
+		return "unusable call"
+	case errors.Is(err, payloadread.ErrUnavailable):
+		return "store unavailable"
+	case errors.Is(err, payloadread.ErrScreenRefused):
+		return "screen refused"
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		return "context"
+	}
+	return "unnamed"
+}
+
+// itemRefusal is ErrItem with the fixed name of the condition that refused the item, so a refusal says which of them it was; the name is a closed vocabulary, never a value.
+type itemRefusal struct{ why string }
+
+func (e itemRefusal) Error() string { return e.why + ": " + ErrItem.Error() }
+func (e itemRefusal) Unwrap() error { return ErrItem }
+
 func (r *Reconciler) check(it layer.Item, repeated bool, now time.Time) error {
-	if _, ok := statuses[it.Status]; !ok || it.EvidenceID == "" || repeated || it.Source == "" || it.ReadAt.IsZero() || it.EffectiveAt.IsZero() || it.EffectiveFreshnessSeconds <= 0 || it.ReadAt.After(now) {
-		return ErrItem
+	_, known := statuses[it.Status]
+	switch {
+	case !known:
+		return itemRefusal{"status"}
+	case it.EvidenceID == "":
+		return itemRefusal{"no evidence id"}
+	case repeated:
+		return itemRefusal{"repeated evidence id"}
+	case it.Source == "":
+		return itemRefusal{"no source"}
+	case it.ReadAt.IsZero():
+		return itemRefusal{"no read time"}
+	case it.EffectiveAt.IsZero():
+		return itemRefusal{"no effective time"}
+	case it.EffectiveFreshnessSeconds <= 0:
+		return itemRefusal{"no freshness limit"}
+	case it.ReadAt.After(now):
+		return itemRefusal{"read after now"}
 	}
 	return nil
 }
@@ -140,12 +208,15 @@ func (r *Reconciler) itemRows(ctx context.Context, tenantID string, it layer.Ite
 		case errors.Is(err, payloadread.ErrHashMismatch), errors.Is(err, payloadread.ErrNotObject), errors.Is(err, payloadread.ErrNotCanonical):
 			out.unsealed = err // the payload is not the sealed one, or not one object: the item is UNKNOWN, not an error (A260)
 		default:
-			return itemRows{}, &opError{kind: ErrRead, cause: err}
+			return itemRows{}, &opError{kind: readRefusal{readWhy(err)}, cause: err}
 		}
 	}
 	mapped, err := r.c.Mapping.Rows(it.Source, payload)
-	if err != nil || len(mapped) == 0 {
-		return itemRows{}, ErrItem
+	switch {
+	case err != nil:
+		return itemRows{}, itemRefusal{"source unknown to the mapping"}
+	case len(mapped) == 0:
+		return itemRows{}, itemRefusal{"no rows"}
 	}
 	out.mapped = mapped
 	return out, nil
@@ -190,6 +261,9 @@ func (r *Reconciler) Facts(ctx context.Context, tenantID string, it layer.Item) 
 	if _, ok := statuses[it.Status]; !ok || tenantID == "" || it.EvidenceID == "" || it.Source == "" {
 		return nil, ErrItem
 	}
+	if r.c.Mapping.ListOnly(it.Source) {
+		return r.listFacts(ctx, tenantID, it)
+	}
 	g, err := r.itemRows(ctx, tenantID, it)
 	if err != nil {
 		return nil, err
@@ -208,6 +282,51 @@ func (r *Reconciler) Facts(ctx context.Context, tenantID string, it layer.Item) 
 			fields[name] = fv
 		}
 		out = append(out, snapshot.Fact{Entity: row.Entity, Status: factStatusName(g.rowStatus(row), it), Fields: fields})
+	}
+	return out, nil
+}
+
+// listFacts gives the facts of a list-only source (A1254, A1): one fact per list entity, with the number of rows and every row's mapped fields named by position ("0.status"), so the
+// facts, and the binding that holds their digest, change when the list does. A list that is not the whole answer, or an item that is not KNOWN, is one fact with no fields and the status UNKNOWN
+// or the item's own (absence is never a fact, INV-19). It never fails for what the list says; a payload that is not the sealed one is ErrPayload, as for any item.
+func (r *Reconciler) listFacts(ctx context.Context, tenantID string, it layer.Item) ([]snapshot.Fact, error) {
+	entities := r.c.Mapping.ListEntities(it.Source)
+	bare := func(status string) []snapshot.Fact {
+		out := make([]snapshot.Fact, 0, len(entities))
+		for _, e := range entities {
+			out = append(out, snapshot.Fact{Entity: e, Status: status, Fields: map[string]snapshot.FactValue{}})
+		}
+		return out
+	}
+	if statuses[it.Status] != reconcile.Known {
+		return bare(string(it.Status)), nil
+	}
+	payload, err := r.c.Payloads.Payload(ctx, tenantID, it)
+	switch {
+	case err == nil:
+	case errors.Is(err, payloadread.ErrHashMismatch), errors.Is(err, payloadread.ErrNotObject), errors.Is(err, payloadread.ErrNotCanonical):
+		return nil, &opError{kind: ErrPayload, cause: err}
+	default:
+		return nil, &opError{kind: ErrRead, cause: err}
+	}
+	out := make([]snapshot.Fact, 0, len(entities))
+	for _, e := range entities {
+		rows, err := r.c.Mapping.ListRows(it.Source, e, payload)
+		if err != nil { // not the whole answer, or not the shape: UNKNOWN, never none
+			out = append(out, snapshot.Fact{Entity: e, Status: string(contracts.EnumsV1FactStatusUNKNOWN), Fields: map[string]snapshot.FactValue{}})
+			continue
+		}
+		fields := map[string]snapshot.FactValue{"count": {Kind: snapshot.KindInteger, Text: strconv.Itoa(len(rows))}}
+		for i, row := range rows {
+			for name, v := range row {
+				fv, ok := factValue(v)
+				if !ok {
+					return nil, ErrItem
+				}
+				fields[strconv.Itoa(i)+"."+name] = fv
+			}
+		}
+		out = append(out, snapshot.Fact{Entity: e, Status: string(it.Status), Fields: fields})
 	}
 	return out, nil
 }

@@ -11,13 +11,13 @@ import (
 )
 
 const caseColumns = `case_id, seq, tenant_id, reference, principal_id, transaction_ref, reason_code, status, owner_queue,
-  priority, idempotency_key, version, created_at, request_hash, created_by_intent, epoch`
+  priority, idempotency_key, version, created_at, request_hash, created_by_intent, epoch, route_idempotency_key, route_request_hash`
 
 func scanCase(row pgx.Row) (Case, string, error) {
 	var c Case
 	var hash string
 	err := row.Scan(&c.CaseID, &c.Seq, &c.TenantID, &c.Reference, &c.PrincipalID, &c.TransactionRef, &c.ReasonCode, &c.Status,
-		&c.OwnerQueue, &c.Priority, &c.IdempotencyKey, &c.Version, &c.CreatedAt, &hash, &c.CreatedByIntent, &c.Epoch)
+		&c.OwnerQueue, &c.Priority, &c.IdempotencyKey, &c.Version, &c.CreatedAt, &hash, &c.CreatedByIntent, &c.Epoch, &c.RouteIdempotencyKey, &c.routeHash)
 	c.VersionToken = VersionToken(c.Version)
 	c.CreatedAt = c.CreatedAt.UTC()
 	return c, hash, err
@@ -81,6 +81,15 @@ func (s *Store) CreateCase(ctx context.Context, cmd Cmd, in CreateCaseInput) (Ca
 		}
 		if err != pgx.ErrNoRows {
 			return res, err
+		}
+		var routeKeyHolder string
+		switch rerr := tx.QueryRow(ctx, `SELECT case_id FROM cases WHERE tenant_id = $1 AND route_idempotency_key = $2`, in.TenantID, in.IdempotencyKey).Scan(&routeKeyHolder); {
+		case rerr == nil:
+			res.caseID, res.replay = routeKeyHolder, true
+			out, res.outcome = Case{}, IdempotencyConflict // a key that routed a case is not a create key
+			return res, nil
+		case rerr != pgx.ErrNoRows:
+			return res, rerr
 		}
 		if _, err := tx.Exec(ctx, `SAVEPOINT create_case`); err != nil {
 			return res, err
@@ -157,7 +166,7 @@ func (s *Store) ListCases(ctx context.Context, cmd Cmd, f CaseFilter, afterSeq i
 		res := result{tenant: f.TenantID, key: f.IdempotencyKey, outcome: Found}
 		rows, err := tx.Query(ctx, `SELECT `+caseColumns+` FROM cases
 WHERE tenant_id = $1 AND seq > $2
-  AND ($3 = '' OR idempotency_key = $3)
+  AND ($3 = '' OR idempotency_key = $3 OR route_idempotency_key = $3)
   AND ($4 = '' OR principal_id = $4)
   AND ($5 = '' OR transaction_ref = $5)
 ORDER BY seq LIMIT $6`, f.TenantID, afterSeq, f.IdempotencyKey, f.PrincipalID, f.TransactionRef, limit+1)
@@ -188,10 +197,17 @@ ORDER BY seq LIMIT $6`, f.TenantID, afterSeq, f.IdempotencyKey, f.PrincipalID, f
 // RouteCase moves a case to a queue if expectedVersion is still its version. A stale version returns
 // VersionMismatch with the case as it stands and applies nothing. With touch set, a competing modification
 // is applied first (the CONCURRENT_MODIFICATION fault): the version advances by one and the route is refused.
-func (s *Store) RouteCase(ctx context.Context, cmd Cmd, tenant, caseID, queue string, expectedVersion int64, touch bool) (Case, Outcome, error) {
+func (s *Store) RouteCase(ctx context.Context, cmd Cmd, tenant, caseID, queue string, expectedVersion int64, touch bool, key string) (Case, Outcome, error) {
 	var out Case
+	hash := ""
+	if key != "" {
+		var err error
+		if hash, err = hashJSON(map[string]any{"tenant_id": tenant, "case_id": caseID, "owner_queue": queue, "expected_version": expectedVersion}); err != nil {
+			return out, 0, err
+		}
+	}
 	oc, err := s.run(ctx, cmd, func(tx pgx.Tx) (result, error) {
-		res := result{tenant: tenant, caseID: caseID}
+		res := result{tenant: tenant, caseID: caseID, key: key, reqHash: hash}
 		cur, _, err := scanCase(tx.QueryRow(ctx, `SELECT `+caseColumns+` FROM cases WHERE tenant_id = $1 AND case_id = $2 FOR NO KEY UPDATE`, tenant, caseID))
 		if err == pgx.ErrNoRows {
 			res.outcome = NotFound
@@ -199,6 +215,11 @@ func (s *Store) RouteCase(ctx context.Context, cmd Cmd, tenant, caseID, queue st
 		}
 		if err != nil {
 			return res, err
+		}
+		if key != "" {
+			if done, err := routeReplay(ctx, tx, tenant, key, caseID, hash, &res, &out); done || err != nil {
+				return res, err
+			}
 		}
 		at := Micro(cmd.At)
 		if touch {
@@ -214,10 +235,15 @@ func (s *Store) RouteCase(ctx context.Context, cmd Cmd, tenant, caseID, queue st
 			out, res.outcome = cur, VersionMismatch
 			return res, nil
 		}
-		if _, err := tx.Exec(ctx, `UPDATE cases SET status = 'ROUTED', owner_queue = $2, version = version + 1, updated_at = $3 WHERE case_id = $1`, caseID, queue, at); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE cases SET status = 'ROUTED', owner_queue = $2, version = version + 1, updated_at = $3,
+  route_idempotency_key = $4, route_request_hash = $5 WHERE case_id = $1`, caseID, queue, at, key, hash); err != nil {
+			if key != "" && isUnique(err) {
+				res.outcome, res.replay = IdempotencyConflict, true
+				return res, nil
+			}
 			return res, err
 		}
-		cur.Status, cur.OwnerQueue, cur.Version = "ROUTED", queue, cur.Version+1
+		cur.Status, cur.OwnerQueue, cur.Version, cur.RouteIdempotencyKey = "ROUTED", queue, cur.Version+1, key
 		cur.VersionToken = VersionToken(cur.Version)
 		out, res.outcome, res.committed = cur, Routed, true
 		return res, nil
@@ -496,4 +522,28 @@ ORDER BY seq LIMIT $5`, tenant, afterSeq, key, caseID, limit+1)
 		return res, nil
 	})
 	return items, more, err
+}
+
+// routeReplay answers a keyed route whose key the tenant has used before. The key may belong to a route or to a create. The same route again (same case, same request) is a replay: the case as it
+// stands, with nothing routed twice. The same key for anything else is a collision, and a key that created a case is never a route key (A1316). done is false when the key is new.
+func routeReplay(ctx context.Context, tx pgx.Tx, tenant, key, caseID, hash string, res *result, out *Case) (bool, error) {
+	holder, _, err := scanCase(tx.QueryRow(ctx, `SELECT `+caseColumns+` FROM cases WHERE tenant_id = $1 AND (idempotency_key = $2 OR route_idempotency_key = $2)`, tenant, key))
+	if err == pgx.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	res.replay = true
+	if holder.RouteIdempotencyKey == key && holder.CaseID == caseID && holder.routeHash == hash {
+		*out, res.outcome = holder, Replayed
+		return true, nil
+	}
+	*out, res.outcome = Case{}, IdempotencyConflict
+	return true, nil
+}
+
+func isUnique(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23505"
 }

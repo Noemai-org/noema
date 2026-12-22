@@ -20,3 +20,18 @@ State: green held locally, red pushed; no PR is open. Branch `feat/UND-04-epoch-
 - Open questions (Architect/EL): does the live case system report status CLOSED (from the noema#922 note)? Where does the subject kind come from (the pack's evidence-source descriptor, `portread.Source.ResourceKind`)?
 - Files to read first: `services/core/evidence/epochport/epochport.go`, `services/core/cmd/core/wire_epoch.go`.
 - Do not touch: `migrations/`, `intentstore`, `portread`, `interpreter` (merged, C2's).
+
+# Session 2026-12-13 · UND-04 (A1259, closes the named gap)
+
+## Session summary
+- What changed (PR #1511): `composeUnderstanding` now builds `epochport.Setup` (`epochSetupFrom`, `cmd/core/wire_understanding_compose.go`) from existing settings only: Cases = `portread.Reader` over the case client made from the read token (A1250, A1252); Kind = `NOEMA_EVIDENCE_RESOURCE_KIND`; Timeout = `NOEMA_READ_TIMEOUT_MS`. It passes the setup to `buildUnderstandingWith`, so the Interpreter stores `subject_ref` and the epoch on every admitted intent.
+- Why: A1259. The plan source keys a non-governed write on `admitted_intent.subject_ref` (A1008); with no setup it was never stored, so every escalation step was refused.
+- Behaviour: an epoch that cannot be relied on refuses the intent (`ErrEpochUnknown`), never epoch 1 (INV-19). With any of the four settings missing there is no Interpreter and `/readyz` names each missing setting after "interpreter" (fixed text, no value). An invalid read bound stops the process, naming the setting.
+- Risks: a deployment with the Understanding settings but without the case settings, the resource kind or the read bound now has no Interpreter (named gap) where before it ran at epoch 1. No new setting or value.
+- Tests added (REQ-INT-001; INV-12, INV-19): `cmd/core/wire_epoch_compose_test.go` (complete setup, each missing setting named, invalid bound, gap through Compose). `main_compose_understanding_test.go`: the two tests that need a built Interpreter now add the epoch settings (an assertion fixture change, no assertion weakened).
+- Debt entries: none. Conflicts raised: none. The NAMED GAP below is closed.
+
+## Pre-work for the next agent
+- Exact next step: none for UND-04. Production: set `NOEMA_EVIDENCE_RESOURCE_KIND`, `NOEMA_CASE_URL`, `NOEMA_CASE_READ_TOKEN_FILE` and `NOEMA_READ_TIMEOUT_MS` together with the Understanding settings.
+- Files to read first: `cmd/core/wire_understanding_compose.go`, `evidence/epochport/epochport.go`.
+- Do not touch: `migrations/`, `intentstore`, `portread`, `interpreter`.

@@ -1,28 +1,85 @@
 {
  "candidates": [
   {
-   "account_last4": "6789",
-   "amount_minor": 200000,
-   "beneficiary_alias_match": true,
+   "attributes": [
+    {
+     "key": "amount_minor",
+     "unit": "UAA",
+     "value": 200000,
+     "value_type": "INTEGER"
+    },
+    {
+     "key": "currency",
+     "value": "UAA",
+     "value_type": "STRING"
+    },
+    {
+     "key": "direction",
+     "value": "OUTGOING",
+     "value_type": "STRING"
+    },
+    {
+     "key": "account_last4",
+     "value": "6789",
+     "value_type": "STRING"
+    },
+    {
+     "key": "counterparty_ordinal",
+     "value": "1",
+     "value_type": "STRING"
+    }
+   ],
    "candidate_id": "cand_synth02",
-   "counterparty_display": "ACME SUPPLIES",
-   "currency": "NGN",
-   "direction": "OUTGOING",
+   "feature_scores": {
+    "recipient": {
+     "denominator": 1,
+     "numerator": 1
+    }
+   },
    "occurred_at": "2026-11-02T10:15:00Z",
-   "resource_ref": "test.transaction:TX0002"
+   "resource_ref": "test.item:TX0002"
   },
   {
-   "account_last4": "6789",
-   "amount_minor": 150000,
+   "attributes": [
+    {
+     "key": "amount_minor",
+     "unit": "UAA",
+     "value": 150000,
+     "value_type": "INTEGER"
+    },
+    {
+     "key": "currency",
+     "value": "UAA",
+     "value_type": "STRING"
+    },
+    {
+     "key": "direction",
+     "value": "INCOMING",
+     "value_type": "STRING"
+    },
+    {
+     "key": "account_last4",
+     "value": "6789",
+     "value_type": "STRING"
+    },
+    {
+     "key": "counterparty_ordinal",
+     "value": "2",
+     "value_type": "STRING"
+    }
+   ],
    "candidate_id": "cand_synth01",
-   "counterparty_display": "ACME SUPPLIES LTD",
-   "currency": "NGN",
-   "direction": "INCOMING",
+   "feature_scores": {
+    "recipient": {
+     "denominator": 1,
+     "numerator": 0
+    }
+   },
    "occurred_at": "2026-11-01T09:00:00Z",
-   "resource_ref": "test.transaction:TX0001"
+   "resource_ref": "test.item:TX0001"
   }
  ],
  "correlation_id": "corr_consumer01",
- "schema_version": "1.0",
+ "schema_version": "3.0",
  "tenant_id": "ten_synth01"
 }

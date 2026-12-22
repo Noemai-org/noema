@@ -291,7 +291,7 @@ func TestTheRecomputeOutputCarriesDigestsAndIdentifiersOnly(t *testing.T) {
 	if want := "recomputed_hash,snapshot_id,status,stored_hash,tenant_id"; strings.Join(keys, ",") != want {
 		t.Errorf("result keys = %v, want %s", keys, want)
 	}
-	for _, leak := range []string{a1, "payload-body-must-not-leak", "corr_synthetic", "fin.src.core_ledger"} {
+	for _, leak := range []string{a1, "payload-body-must-not-leak", "corr_synthetic", "sim.src.core_ledger"} {
 		if strings.Contains(string(raw), leak) {
 			t.Errorf("the result contains %q", leak)
 		}

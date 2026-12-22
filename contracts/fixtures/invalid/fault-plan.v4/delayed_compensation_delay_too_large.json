@@ -1,0 +1,17 @@
+{
+  "fault_plan_id": "fp_v4_x",
+  "scenario_id": "SCN-FAM-001",
+  "seed": 7,
+  "deterministic": true,
+  "source": "PROXY",
+  "faults": [
+    {
+      "target": "mock-ledger",
+      "operation": "post_adjustment",
+      "family": "DELAYED_COMPENSATION",
+      "params": {
+        "delay_ms": 600001
+      }
+    }
+  ]
+}

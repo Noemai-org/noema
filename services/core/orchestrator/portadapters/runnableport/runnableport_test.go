@@ -200,6 +200,9 @@ func TestNothingEvaluableIsAnErrorNeverNone(t *testing.T) {
 	if !errors.Is(err, runnableport.ErrNotEvaluable) || len(got) != 0 {
 		t.Errorf("Runnable = %v, %v; want no ids and ErrNotEvaluable", got, err)
 	}
+	if !errors.Is(err, runnableport.ErrPredicateRefused) {
+		t.Errorf("gw1-run-24: the cause of an unevaluable start is named by a sentinel; got %v", err)
+	}
 }
 
 // The facts source failing, returning nothing, or returning nil facts is an error: never "none" and never "all".

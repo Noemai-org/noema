@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "ALREADY_CORRECTED",
+    "message": "This item was already corrected.",
+    "retryable": false,
+    "correlation_id": "corr_4c21f9"
+  }
+}

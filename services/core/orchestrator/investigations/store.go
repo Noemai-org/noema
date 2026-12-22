@@ -1,7 +1,7 @@
 // Package investigations stores the investigation projection of PERD 28.2 (STM-01 slice 2): one row per investigation, unique per recorded input, moved by a
 // compare-and-swap on its version in the same transaction that appends the Record event INVESTIGATION_STATE_CHANGED (the Record comes first, PERD 32.4, EC-E16).
 //
-// May import: the standard library, pgx, internal packages, orchestrator, record/chain.
+// May import: the standard library, pgx, internal packages, orchestrator, record/chain, edge/session (the role constants only, A1072).
 //
 // Must never: decide a state (the machine does), take a tenant from anything but the login (the database binds it), or write a row without its Record event.
 package investigations
@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -109,8 +110,9 @@ func (s *Store) ready() error {
 	return nil
 }
 
-// roles are the four roles of A1; a session names exactly one.
-var roles = map[string]bool{"customer": true, "ops": true, "approver": true, "audit": true}
+// roles are the four roles of A1; a session names exactly one. They are the edge's own constants, so the store spells none (A1072); their values are what migration 0036's CHECK on
+// principal_role lists, which role_check_test.go reads.
+var roles = map[string]bool{string(session.RoleEndUser): true, string(session.RoleOps): true, string(session.RoleApprover): true, string(session.RoleAudit): true}
 
 // checkVerified is checkSession plus what a NEW row must carry (migration 0036): the role of the verified session and the reference of the session; and, when the session carries one, a verified
 // issuer in its form (migration 0039; an absent issuer is allowed and stored as NULL). Nothing of a request is read.

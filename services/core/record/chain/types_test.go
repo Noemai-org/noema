@@ -60,12 +60,12 @@ func TestWriterSetsEqualTheV3SchemaEnums(t *testing.T) {
 }
 
 // The sets are the ones PERD v1.17 section 32.1 names, typed here from the PERD and not read from the schema or the writer:
-// the ten identities of the section 41.1 table, the seven section 34.1 logical services with an adapter identity, and the six
+// the ten identities of the section 41.1 table, the identity of A787, and the six
 // principal kinds (the Founder's decision of 27 October 2026). fault-controller and fixture-loader are benchmark-only and are not emitters.
 func TestTheClosedSetsAreThoseOfPERD32_1(t *testing.T) {
-	// 17 of the 18 (the 17 of PERD 32.1 and the explainer's identity of A787): the benchmark runner's identity (section 41.1) is in the contract and not accepted by the core writer (types.go).
+	// 10 of the 18 the contract lists: the benchmark runner's identity (section 41.1) and the seven section 34.1 mocks (A928, OD-P-73: a target never writes the Record) are not accepted by the core writer.
 	wantEmitters := sortedCopy([]string{"core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-explainer", "core-workflows",
-		"model-service", "admin", "mock-ledger", "mock-switch", "mock-destination", "mock-customer", "mock-policy", "mock-case", "mock-clock"})
+		"model-service", "admin"})
 	if got := chain.Emitters(); !reflect.DeepEqual(got, wantEmitters) {
 		t.Fatalf("emitters %v, want %v", got, wantEmitters)
 	}
@@ -83,6 +83,9 @@ type actorsFile struct {
 	NotEmitters []struct {
 		Name string `json:"name"`
 	} `json:"not_emitters"`
+	ContractOnly []struct {
+		Name string `json:"name"`
+	} `json:"contract_only"`
 	PrincipalKinds []struct {
 		Name string `json:"name"`
 	} `json:"principal_kinds"`
@@ -115,14 +118,17 @@ func TestTheCoreAcceptsExactlyTheRuntimeEmittersOfTheTable(t *testing.T) {
 			refused = append(refused, e.Name)
 		}
 	}
+	for _, e := range table.ContractOnly { // listed by the contract, no emitter for the core
+		all, refused = append(all, e.Name), append(refused, e.Name)
+	}
 	if got := chain.Emitters(); !reflect.DeepEqual(got, sortedCopy(runtime)) {
 		t.Fatalf("the core accepts %v, the table marks %v as written by the core", got, sortedCopy(runtime))
 	}
 	if got := chain.ContractEmitters(); !reflect.DeepEqual(got, sortedCopy(all)) || !reflect.DeepEqual(got, sortedCopy(schema.Defs["Emitter"].Enum)) {
 		t.Fatalf("the contract lists %v, the table %v", sortedCopy(schema.Defs["Emitter"].Enum), sortedCopy(all))
 	}
-	if len(all) != 18 || len(runtime) != 17 || len(refused) != 1 {
-		t.Fatalf("%d emitters in the contract, %d accepted by the core, %d refused; want 18, 17 and 1", len(all), len(runtime), len(refused))
+	if len(all) != 18 || len(runtime) != 10 || len(refused) != 8 {
+		t.Fatalf("%d emitters in the contract, %d accepted by the core, %d refused; want 18, 10 and 8", len(all), len(runtime), len(refused))
 	}
 	for _, n := range table.NotEmitters {
 		for _, set := range [][]string{chain.Emitters(), chain.ContractEmitters(), schema.Defs["Emitter"].Enum} {

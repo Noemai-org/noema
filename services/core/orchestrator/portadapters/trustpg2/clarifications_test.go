@@ -13,7 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 )
 
-const clarJSON = `{"clarification_id":"clr_8Slot1","slot":"when","question_key":"fin.clarify.when","options":[],"expires_at":"2026-10-01T09:57:04Z","round":1,"mode":"SLOT"}`
+const clarJSON = `{"clarification_id":"clr_8Slot1","slot":"when","question_key":"sim.clarify.when","options":[],"expires_at":"2026-10-01T09:57:04Z","round":1,"mode":"SLOT"}`
 
 // insertDecision stores a Decision Record of the given outcome whose document carries the given clarification member (empty: none).
 func (w *reqWorld) insertDecision(t *testing.T, tenant, decisionID, intentID, outcome, clarification string) {
@@ -24,7 +24,7 @@ func (w *reqWorld) insertDecision(t *testing.T, tenant, decisionID, intentID, ou
 	}
 	basis := `"evidence_snapshot_id":null,"policy_version":null,"evidence_freshness":null`
 	if outcome == "ALLOW" {
-		basis = `"evidence_snapshot_id":"evs_synth01","policy_version":"fin.pol@3.2","evidence_freshness":[]`
+		basis = `"evidence_snapshot_id":"evs_synth01","policy_version":"sim.pol@3.2","evidence_freshness":[]`
 	}
 	doc := `{"decision_id":"` + decisionID + `","tenant_id":"` + tenant + `","outcome":"` + outcome + `","sig":{"key_id":"k1","value":"aa"},"intent_id":"` + intentID + `","correlation_id":"corr_Synth01",` +
 		`"intent_hash":"` + testpg.FixtureIntentHash + `","issued_at":"2026-10-01T09:00:00Z","expires_at":"2026-10-01T10:00:00Z",` + basis + `,` +
@@ -51,7 +51,7 @@ func TestTheClarificationTheIDNamesIsReadWithWhatTheAnswerRouteNeeds(t *testing.
 	}
 	want := time.Date(2026, 10, 1, 9, 57, 4, 0, time.UTC)
 	if got.ClarificationID != "clr_8Slot1" || got.DecisionID != "dec_Clar0001" || got.CorrelationID != "corr_Synth01" || got.IntentID != "int_Synth01" || got.Slot != "when" ||
-		got.Mode != "SLOT" || got.QuestionKey != "fin.clarify.when" || got.Round != 1 || !got.ExpiresAt.Equal(want) {
+		got.Mode != "SLOT" || got.QuestionKey != "sim.clarify.when" || got.Round != 1 || !got.ExpiresAt.Equal(want) {
 		t.Errorf("ByID = %+v; want the question of dec_Clar0001 (slot when, mode SLOT, round 1, expiry %v)", got, want)
 	}
 }
