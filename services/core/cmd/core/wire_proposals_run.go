@@ -28,7 +28,7 @@ import (
 
 // proposalTurnRunner is the run of one proposal from the state its investigation is in: orchestrator.WriteRunner.ResumeProposal.
 type proposalTurnRunner interface {
-	ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation) (orchestrator.Result, error)
+	ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation, decided func()) (orchestrator.Result, error)
 }
 
 // runHold is the per-proposal run hold (proposalgateway.RecordJournal.Hold): a session advisory lock that a run holds while it runs, so a run in this or any
@@ -39,7 +39,9 @@ type runHold interface {
 
 // journalRunHold is the run hold over the proposal journal's hold (A1727 made Hold return a proposalgateway.Held): the run writes nothing through it, so only
 // its Release is used.
-type journalRunHold struct{ j *proposalgateway.RecordJournal }
+type journalRunHold struct {
+	j *proposalgateway.RecordJournal
+}
 
 func (h journalRunHold) Hold(ctx context.Context, tenantID, key string) (func(), error) {
 	held, err := h.j.Hold(ctx, tenantID, key)
@@ -168,7 +170,7 @@ func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, tu
 	if view.Progress != contracts.ProposalReplyV1ProposalProgressRECEIVED {
 		return nil // decided: one decision per proposal
 	}
-	_, err = p.runner.ResumeProposal(ctx, sess, turn, inv)
+	_, err = p.runner.ResumeProposal(ctx, sess, turn, inv, nil)
 	return err
 }
 

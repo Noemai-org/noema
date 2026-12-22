@@ -26,14 +26,16 @@ type ProposalTurn struct{ InvestigationID, CorrelationID, ProposalReceivedRef, R
 // correlation and request (as RunWrite is on INPUT_RECEIVED, A161), records INTERPRETING (the builder's interpretation, done without a model) and EVALUATING,
 // then evaluates as RunWrite does: Trust decides and the write path follows. The Interpreter is never asked.
 func (w *WriteRunner) RunProposal(ctx context.Context, s Session, t ProposalTurn) (Result, error) {
-	return w.ResumeProposal(ctx, s, t, Investigation{ID: t.InvestigationID, State: "RECEIVED"})
+	return w.ResumeProposal(ctx, s, t, Investigation{ID: t.InvestigationID, State: "RECEIVED"}, nil)
 }
 
 // ResumeProposal runs an admitted proposal from the state its investigation is in now (inv, as the store holds it): from RECEIVED it is RunProposal, from
 // INTERPRETING it records EVALUATING and evaluates, and from EVALUATING it evaluates (A1679: a run that stopped before Trust decided resumes; BEN-39 P6b item
 // 7). The caller resumes only a proposal whose Record holds no decision, under the proposal's run hold, so Trust is asked once per proposal; every move is
 // made against the stored version, so a stale inv moves nothing (ErrStaleVersion). Any later state is ErrNotResumable: past EVALUATING, Trust has decided.
-func (w *WriteRunner) ResumeProposal(ctx context.Context, s Session, t ProposalTurn, inv Investigation) (Result, error) {
+// decided, when not nil, is called once Trust's decision is recorded, before the write path goes on (A1727: the caller's run hold ends there, so no pooled
+// connection is held for the whole run; a second run then reads the decision on the Record and does nothing). Mode 1 passes no hook.
+func (w *WriteRunner) ResumeProposal(ctx context.Context, s Session, t ProposalTurn, inv Investigation, decided func()) (Result, error) {
 	if err := w.admitProposal(ctx, s, t); err != nil {
 		return Result{}, err
 	}
