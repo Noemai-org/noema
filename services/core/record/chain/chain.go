@@ -131,6 +131,10 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	if !ok || signer == nil {
 		return Stored{}, Invalid("signer", fmt.Errorf("%sno signing key for the emitter %q: it cannot append (DEBT-03)", errPrefix, ev.WrittenBy))
 	}
+	if a.Observe != nil { // OBS-06: the database part only; nothing is read from the clock when no one observes
+		start := a.Clock.Now()
+		defer func() { a.Observe(a.Clock.Now().Sub(start)) }()
+	}
 	var seq int64
 	var prev string
 	if err := tx.QueryRow(ctx, `SELECT seq, hash FROM record_lock_head_t()`).Scan(&seq, &prev); err != nil {
