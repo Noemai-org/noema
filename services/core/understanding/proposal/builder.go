@@ -236,10 +236,15 @@ func (b *Builder) Build(p contracts.ActionProposalV1, s understanding.AgentSessi
 
 // slotsFor maps the target and the parameters onto the node's slots. The target fills the subject slot; a string parameter fills the Reference slot of its name, inside the slot's
 // vocabulary when it has one; a capability slot holds the proposal's capability. A parameter the node lacks, a parameter naming the subject, a non-string value and a slot of any
-// other type are refused. A required slot with no parameter is left out: Trust asks for it (CLARIFY), as for any intent.
+// other type are refused. A required slot with no parameter is left out: Trust asks for it (CLARIFY), as for any intent. A node with no capability slot is refused, and the capability slot
+// the builder fills is held to its vocabulary (SR and EL on #1585).
 func (n node) slotsFor(p contracts.ActionProposalV1) (map[string]contracts.IntentSlotV3Slot, error) {
 	if n.subject == "" {
 		return nil, refuse(ReasonTargetKind)
+	}
+	if !n.hasCapabilitySlot() {
+		// SR condition 2 on #1585: with no capability slot Trust would ask for the node's own write, not the capability the agent named. Refused, never guessed.
+		return nil, refuse(ReasonNoCapabilitySlot)
 	}
 	subject := n.slots[n.subject]
 	target := string(p.TargetRef)
@@ -285,10 +290,23 @@ func (n node) slotsFor(p contracts.ActionProposalV1) (map[string]contracts.Inten
 	}
 	for name, sl := range n.slots {
 		if _, set := out[name]; !set && sl.capability {
+			if sl.vocabulary != nil && !sl.vocabulary[string(p.CapabilityId)] { // EL on #1585: the filled slot is held to its vocabulary, as a parameter is
+				return nil, refuse(ReasonParamValue)
+			}
 			if err := put(name, map[string]any{"type": "Reference", "status": "RESOLVED", "value": string(p.CapabilityId)}); err != nil {
 				return nil, err
 			}
 		}
 	}
 	return out, nil
+}
+
+// hasCapabilitySlot: the node has a slot that references a capability, so the intent names the capability the agent named.
+func (n node) hasCapabilitySlot() bool {
+	for _, sl := range n.slots {
+		if sl.capability {
+			return true
+		}
+	}
+	return false
 }
