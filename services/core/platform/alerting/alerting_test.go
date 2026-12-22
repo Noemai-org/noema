@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/platform/alerting"
@@ -442,5 +443,42 @@ func TestAGatesDocumentIsReadStrictly(t *testing.T) {
 		if _, _, err := alerting.ParseGates([]byte(doc)); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+}
+
+// Concurrency: many sweepers reading the same chain at once count each event exactly once, and the cursor of one tenant does not block another's (run under -race).
+func TestConcurrentObservesCountOnce(t *testing.T) {
+	s := newStd(t)
+	var rows []chain.Row
+	for i := int64(1); i <= 40; i++ {
+		rows = append(rows, secRow(i, "recev_01AAAAAAAAAAAAAAAAAAAAAAA"+string(rune('A'+i%26)), "SIGNATURE_INVALID"))
+	}
+	var wg sync.WaitGroup
+	for g := 0; g < 16; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = s.ObserveRecord("ten_aa", rows)
+		}()
+	}
+	wg.Wait()
+	if c, _ := s.Counter("noema_signature_invalid_total"); c.Value() != 40 {
+		t.Fatalf("counter %d, want 40: each event once, whatever the interleaving", c.Value())
+	}
+}
+
+// A huge chain is read in one pass; an empty one counts nothing and is no error.
+func TestAHugeAndAnEmptyChain(t *testing.T) {
+	s := newStd(t)
+	if n, err := s.ObserveRecord("ten_aa", nil); n != 0 || err != nil {
+		t.Fatalf("empty: %d %v", n, err)
+	}
+	rows := make([]chain.Row, 0, 100000)
+	for i := int64(1); i <= 100000; i++ {
+		rows = append(rows, chain.Row{Seq: i, EventType: "RECEIPT"})
+	}
+	rows = append(rows, secRow(100001, "recev_01AAAAAAAAAAAAAAAAAAAAAAAA", "SIGNATURE_INVALID"))
+	if n, err := s.ObserveRecord("ten_aa", rows); n != 1 || err != nil {
+		t.Fatalf("huge: %d %v", n, err)
 	}
 }

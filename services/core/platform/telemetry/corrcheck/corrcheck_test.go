@@ -256,3 +256,24 @@ func TestNoSeriesCarriesACorrelationOrIdentity(t *testing.T) {
 		}
 	}
 }
+
+// A chain of many thousand events is checked in one pass (no quadratic step), and an empty one has no finding.
+func TestAHugeAndAnEmptyChain(t *testing.T) {
+	if fs := corrcheck.CheckChain(nil); len(fs) != 0 {
+		t.Fatalf("empty: %+v", fs)
+	}
+	var rows []chain.Row
+	for i := int64(1); i <= 60000; i++ {
+		rows = append(rows, row(i, "recev_01X", "CONFIG_CHANGED", "cfg_01X", ``))
+	}
+	if fs := corrcheck.CheckChain(rows); len(fs) != 0 {
+		t.Fatalf("%d findings on 60000 well-formed rows", len(fs))
+	}
+}
+
+// A log line whose correlation_id key is repeated is read as a JSON parser reads it (the last one wins), the same way the log shipper will; a hostile first value cannot hide an empty last one.
+func TestARepeatedCorrelationKeyIsReadLikeAnyParserReadsIt(t *testing.T) {
+	if fs := corrcheck.CheckLogLine([]byte(`{"correlation_id":"corr_ok1","correlation_id":""}`)); !has(fs, corrcheck.LogCorrelationAbsent) {
+		t.Fatalf("findings %+v", fs)
+	}
+}

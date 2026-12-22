@@ -6,6 +6,8 @@ package metrics_test
 import (
 	"errors"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -292,5 +294,59 @@ func TestHasTellsAFamilyFromNothing(t *testing.T) {
 	}
 	if !r.Has("noema_v_total") || r.Has("noema_w_total") || r.Has("") {
 		t.Fatal("Has does not tell a registered family from an absent one")
+	}
+}
+
+type backwards struct{ n int }
+
+func (b *backwards) Now() time.Time {
+	b.n++
+	return time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC).Add(-time.Duration(b.n) * time.Second)
+}
+func (b *backwards) After(time.Duration) <-chan time.Time { return nil }
+
+// INV-21 and clock skew: a clock that reads earlier at the stop than at the start gives a negative duration; it is refused and nothing is counted, never clamped to a fast call.
+func TestAClockThatRanBackwardsIsAnErrorNotAFastCall(t *testing.T) {
+	r := metrics.NewRegistry()
+	h, err := r.NewHistogram("noema_skew_ms", "h", []float64{1, 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := h.Time(&backwards{})
+	if err := stop(); !errors.Is(err, metrics.ErrValue) {
+		t.Fatalf("err = %v, want ErrValue", err)
+	}
+	if h.Count() != 0 {
+		t.Fatalf("a refused observation was counted: %d", h.Count())
+	}
+}
+
+// A very large observation lands in the overflow bucket and is reported as +Inf by the quantile; the sum stays finite for ordinary values and nothing panics.
+func TestAHugeObservationLandsInTheOverflowBucket(t *testing.T) {
+	r := metrics.NewRegistry()
+	h, _ := r.NewHistogram("noema_big_ms", "h", []float64{1, 10})
+	if err := h.Observe(math.MaxFloat64); err != nil {
+		t.Fatal(err)
+	}
+	if !math.IsInf(h.Quantile(0.5), 1) || h.Count() != 1 {
+		t.Fatalf("P50 %v count %d", h.Quantile(0.5), h.Count())
+	}
+}
+
+func TestTheHandlerServesTheExpositionOnGetOnly(t *testing.T) {
+	r := metrics.NewRegistry()
+	mustCounter(t, r, "noema_h_total").Inc()
+	h := r.Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "noema_h_total 1\n") || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain; version=0.0.4") {
+		t.Fatalf("GET: %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(m, "/metrics", strings.NewReader("noema_h_total 99")))
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s: %d, want 405", m, rec.Code)
+		}
 	}
 }
