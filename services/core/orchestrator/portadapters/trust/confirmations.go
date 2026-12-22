@@ -170,6 +170,12 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		if stored.Answer.EventID == "" {
 			return intake.Confirmation{}, fmt.Errorf("%w: an answer with no event ID", ErrBadAnswer)
 		}
+		if refused, err := c.standing(ctx, a.TenantID, req, stored.Answer.Event.ApproverID); err != nil || refused {
+			if err != nil {
+				return intake.Confirmation{}, err
+			}
+			return intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: req.ID, RefusalReason: confirm.RefusalApproverNotEligible}, nil // TRU-23: no grant on an approval whose authority is not in force
+		}
 		return intake.Confirmation{Status: intake.ConfirmationGiven, EventID: stored.Answer.EventID, PlanHash: planHash, RequestID: req.ID}, nil
 	case confirm.Declined:
 		return intake.Confirmation{Status: intake.ConfirmationDeclined, RequestID: req.ID}, nil

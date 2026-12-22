@@ -11,5 +11,5 @@ const (
 
 // RefusalReasonKnown is true for the two reasons above, compared exactly. The empty string is not a reason: a writer that names none uses RefusalBindingMismatch (A897).
 func RefusalReasonKnown(reason string) bool {
-	return false // RED STUB
+	return reason == RefusalBindingMismatch || reason == RefusalApproverNotEligible
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -419,7 +420,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	}
 	if r.RefusedRequestID != "" {
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "SECURITY_EVENT", Kind: "CONFIRMATION_REFUSED",
-			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": "CONFIRMATION_BINDING_MISMATCH"}}); err != nil {
+			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": refusalReason(r.RefusalReason)}}); err != nil {
 			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
 		}
 	}
@@ -606,7 +607,8 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 		r.Evaluated == nil, r.DispositionDecisionID != "" && !decisionRe.MatchString(r.DispositionDecisionID),
 		r.ConfirmationEventID != "" && !confirmRe.MatchString(r.ConfirmationEventID),
 		r.DeclinedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.DeclinedRequestID)),
-		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""):
+		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""),
+		r.RefusalReason != "" && (r.RefusedRequestID == "" || !confirm.RefusalReasonKnown(r.RefusalReason)): // TRU-23: a reason belongs to a refusal and is one of the two Trust knows
 		return decide.Basis{}, "", false, ErrRequest
 	}
 	d := r.Decision
@@ -810,4 +812,12 @@ func declinedByApprover(d decide.Decision) bool {
 		}
 	}
 	return false
+}
+
+// refusalReason is the refusal_reason of CONFIRMATION_REFUSED: empty is the binding mismatch, the only reason before TRU-23 (A897).
+func refusalReason(named string) string {
+	if named == "" {
+		return confirm.RefusalBindingMismatch
+	}
+	return named
 }
