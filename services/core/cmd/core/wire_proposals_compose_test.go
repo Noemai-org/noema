@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -262,10 +263,29 @@ func composeModeTwoEnv(t *testing.T) envMap {
 	return e
 }
 
+// lockedSink is the core's log sink for composeProcess: the core's surfaces log from their own goroutines (the recovery surface among them) while the test
+// reads what was logged, so every write and the read hold one lock (go test -race).
+type lockedSink struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *lockedSink) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *lockedSink) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 func composeProcess(t *testing.T, e envMap) (*Process, string) {
 	t.Helper()
 	clk := clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
-	var sink strings.Builder
+	var sink lockedSink
 	d := productionDeps()
 	var log []string
 	wire := d.WireTrust
