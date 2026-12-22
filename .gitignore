@@ -11,3 +11,16 @@ __pycache__/
 .pytest_cache/
 services/core/bin/
 .venv-contracts/
+
+# Audio is never committed (REQ-VOI-004, AGENT-13, A180): synthetic clips are generated in memory; raw audio stays in the bench private store.
+*.wav
+*.pcm
+*.opus
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.aac
+*.raw
+*.webm
+*.amr
