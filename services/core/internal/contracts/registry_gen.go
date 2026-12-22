@@ -434,6 +434,7 @@ var Types = map[string]func() any{
 	"errors.v5#AgentReasonClassCodesStateDoesNotAllow":                                  func() any { return new(ErrorsV5AgentReasonClassCodesStateDoesNotAllow) },
 	"errors.v5#AgentReasonClassCodesTryLater":                                           func() any { return new(ErrorsV5AgentReasonClassCodesTryLater) },
 	"errors.v5#AgentReasonClassCodesUndetermined":                                       func() any { return new(ErrorsV5AgentReasonClassCodesUndetermined) },
+	"errors.v5#AgentReasonClassForUnmappedCode":                                         func() any { return new(ErrorsV5AgentReasonClassForUnmappedCode) },
 	"errors.v5#ErrorBody":                                                               func() any { return new(ErrorsV5ErrorBody) },
 	"errors.v5#ErrorBody/properties/details/items":                                      func() any { return new(ErrorsV5ErrorBodyDetailsItem) },
 	"errors.v5#ErrorCode":                                                               func() any { return new(ErrorsV5ErrorCode) },

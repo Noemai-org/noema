@@ -348,6 +348,7 @@
  "errors.v4/tenant_scope_mismatch.json": "enum",
  "errors.v4/unknown_code.json": "enum",
  "errors.v5/AgentErrorEnvelope__rejects_a_code.json": "additionalProperties",
+ "errors.v5/AgentErrorEnvelope__rejects_a_non_class_value.json": "enum",
  "errors/ErrorCode__reason_code_not_error.json": "enum",
  "errors/NonRetryableErrorCode__rate_limited.json": "enum",
  "errors/RetryableErrorCode__validation_error.json": "enum",
