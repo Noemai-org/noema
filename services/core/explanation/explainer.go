@@ -39,6 +39,11 @@ type FactsSource interface {
 	Facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV3, error)
 }
 
+// RejectFacts is the optional second face of a FactsSource: whether a recorded decision is a REJECT the pack declares explainable (A1650, A1655). A source without it explains no REJECT.
+type RejectFacts interface {
+	ExplainsReject(ctx context.Context, s Subject, decisionID string) (bool, error)
+}
+
 // Event is what the Recorder appends. Rendered is EXPLANATION_RENDERED, otherwise EXPLANATION_BLOCKED. A blocked event carries Rules and never Text.
 type Event struct {
 	Rendered        bool
@@ -140,6 +145,29 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 		return Explanation{}, fmt.Errorf("%w: %v", ErrRecord, err)
 	}
 	return Explanation{Text: r.Text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion}, nil
+}
+
+// ExplainsReject reports whether the decision is a REJECT whose reason the pack declares explainable. A facts source that cannot say gives false and no error: the REJECT is then not explained.
+func (e *Explainer) ExplainsReject(ctx context.Context, s Subject, decisionID string) (bool, error) {
+	switch {
+	case e == nil:
+		return false, fmt.Errorf("%w: no explainer", ErrNotWired)
+	case s.TenantID == "" || s.PrincipalID == "":
+		return false, ErrNoSubject
+	case !decisionRe.MatchString(decisionID):
+		return false, ErrBadDecision
+	}
+	src, ok := e.c.Facts.(RejectFacts)
+	if !ok {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, e.c.Timeout)
+	defer cancel()
+	ok, err := src.ExplainsReject(ctx, s, decisionID)
+	if err != nil {
+		return false, fmt.Errorf("explanation: reject facts: %w", err)
+	}
+	return ok, nil
 }
 
 // block records EXPLANATION_BLOCKED with the rule codes and returns a block. No text of the explanation is in the event or the answer.

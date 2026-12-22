@@ -33,6 +33,15 @@ func (s confirmationStores) Lookup(ctx context.Context, tenant, requestID string
 	return r.Lookup(ctx, tenant, requestID)
 }
 
+// IntentOf reads the correlation and intent reference of a request in the tenant's own store; a tenant with no store finds nothing.
+func (s confirmationStores) IntentOf(ctx context.Context, tenant, requestID string) (string, string, bool, error) {
+	r, ok := s[tenant]
+	if !ok {
+		return "", "", false, nil
+	}
+	return r.IntentOf(ctx, tenant, requestID)
+}
+
 // Answer records the answer in the tenant's own store; the identity, roles and kind are the session's (INV-12). The store's conflicts are mapped to the route's errors.
 func (s confirmationStores) Answer(ctx context.Context, a ConfirmationAnswerInput) (string, error) {
 	r, ok := s[a.TenantID]

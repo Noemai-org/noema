@@ -122,3 +122,19 @@ func TestTheCaseListSourcesTakeTheirDescriptorsFromThePackAndTheirKindsFromTheRo
 		}
 	}
 }
+
+// A1396 (GW1; REQ-EVD-001; INV-14): a pack whose subject is one record of a connector names its sources by the evidence descriptors, not by deployment roles.
+func TestOneSourceIsTakenFromThePacksDescriptorByItsIdAndGivenTheKind(t *testing.T) {
+	got, err := SourceOf([]byte(sourcesPack), "acme.src.switch", "acme.thing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != "acme.src.switch" || got.Authority != layer.AuthCorroborating || got.Fact != "switch_result" || got.Limit != 60*time.Second || got.ResourceKind != "acme.thing" {
+		t.Errorf("got %+v", got)
+	}
+	for _, id := range []string{"acme.src.absent", "acme.src.two", "acme.src.zero", ""} {
+		if _, err := SourceOf([]byte(sourcesPack), id, "acme.thing"); err == nil {
+			t.Errorf("source %q: no error", id)
+		}
+	}
+}

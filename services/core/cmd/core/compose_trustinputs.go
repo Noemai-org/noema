@@ -58,6 +58,9 @@ type trustInputsIn struct {
 	ReconcileTimeout time.Duration
 	// OwnershipReader is the principal-scoped enterprise read (REQ-CTX-006). It is not built on main.
 	OwnershipReader ownershipport.ScopedReader
+	// NoLists is set for the inputs of one pack of a tenant's set whose evidence descriptors derive no list entity at all (GW1, A1359): Policies and Clocks are then built with no lists, and a rule that
+	// reads a list is refused by name at evaluation (INV-19), as it is when the lists are not given. Unset, no list entity is a gap.
+	NoLists bool
 }
 
 // trustInputs is what the builder made. A nil port is a gap, named in Gaps by its TrustAdapters field name, in the order of that struct.
@@ -237,7 +240,7 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 	if len(in.Verified.Pack) == 0 || in.RuleSet == nil || in.Mapping == nil || isNilValue(in.Clock) || !in.screened() {
 		return nil, nil
 	}
-	doc, err := packdoc.Decode(in.Verified.Pack)
+	doc, _, err := packdoc.DecodeGoverned(in.Verified.Pack)
 	if err != nil {
 		return nil, inputsFail("the pack's trust profiles cannot be read", err)
 	}
@@ -271,8 +274,12 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 // buildPoliciesInput builds T11 over the pack's policy book, the tenants' publications, the admission time of the stored intent and the fact source over the sealed snapshot's lists.
 // Without a part (the list convention included) it is a gap: with no list entity a rule that reads a list could never be evaluated (INV-19).
 func buildPoliciesInput(in trustInputsIn) (intake.Policies, intakeadapters.FactSource, error) {
-	if len(in.Verified.Pack) == 0 || in.Mapping == nil || len(in.ListEntities) == 0 || !in.screened() {
+	if len(in.Verified.Pack) == 0 || in.Mapping == nil || (len(in.ListEntities) == 0 && !in.NoLists) || !in.screened() {
 		return nil, nil, nil
+	}
+	scalars, err := scalarEntitiesFromPack(in.Verified.Pack, in.ListEntities)
+	if err != nil {
+		return nil, nil, err
 	}
 	book, err := intakeadapters.LoadPolicyBook(in.Verified.Pack)
 	if err != nil {
@@ -292,10 +299,14 @@ func buildPoliciesInput(in trustInputsIn) (intake.Policies, intakeadapters.FactS
 		return nil, nil, inputsFail("the snapshot item reader cannot be built", err)
 	}
 	lists := intakesources.EvidenceLists{
-		Mapping: in.Mapping, Items: items, Payloads: in.Payloads, Entities: in.ListEntities,
+		Mapping: in.Mapping, Rows: in.Mapping, Items: items, Payloads: in.Payloads, Entities: in.ListEntities, Scalars: scalars,
 		Screen: in.Screen.Screen, Correlation: in.Screen.Correlation, Alert: in.Screen.Alert,
 	}
-	facts, err := intakesources.NewFacts(logins, in.Timeout, intakesources.WithLists(lists))
+	var listOpt []intakesources.FactsOption
+	if len(in.ListEntities)+len(scalars) > 0 {
+		listOpt = append(listOpt, intakesources.WithLists(lists)) // with no list entity the source serves none: every list read is refused by name
+	}
+	facts, err := intakesources.NewFacts(logins, in.Timeout, listOpt...)
 	if err != nil {
 		return nil, nil, inputsFail("the fact source cannot be built", err)
 	}

@@ -134,7 +134,7 @@ func TestThePlanSourceRecomputesTheStepTheGrantNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := controller.PlanStep{PlanHash: w.grant.PlanHash, Step: 0, CapabilityID: w.capID, Registered: true, AdapterExists: true, Conditional: true, TimeoutMS: 2000,
-		Params: plsStepParams(), KeyFields: controller.KeyFields{TransactionID: "tx_998822", LogicalAction: w.capID, ReasonCode: packReasons[0], PolicyScope: plsPolicyID, LogicalResolutionEpoch: "0"}}
+		Params: plsStepParams(), KeyFields: controller.KeyFields{SubjectRef: "tx_998822", LogicalAction: w.capID, ReasonCode: packReasons[0], PolicyScope: plsPolicyID, LogicalResolutionEpoch: "0"}}
 	if !reflect.DeepEqual(step, want) {
 		t.Errorf("step %+v; want %+v", step, want)
 	}
@@ -496,7 +496,7 @@ func TestTheKeyFieldsGiveTheGoldenVectorsKeysByteForByte(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: v.Input.TenantID, PrincipalID: v.Input.PrincipalID, TransactionID: kf.TransactionID,
+			key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: v.Input.TenantID, PrincipalID: v.Input.PrincipalID, SubjectRef: kf.SubjectRef,
 				LogicalAction: kf.LogicalAction, ReasonCode: kf.ReasonCode, PolicyScope: kf.PolicyScope, LogicalResolutionEpoch: kf.LogicalResolutionEpoch})
 			if key != v.Expected {
 				t.Errorf("key %s; the golden vector %s", key, v.Expected)
@@ -520,7 +520,7 @@ func TestAKeyFieldTheSourceDoesNotHoldRefusesTheStep(t *testing.T) {
 	if kf, err := func() (controller.KeyFields, error) {
 		sub, p, in, r := good()
 		return formKeyFields(firstPackID("action.x"), sub, p, in, r)
-	}(); err != nil || kf.LogicalResolutionEpoch != "0" || kf.TransactionID != "tx_998822" {
+	}(); err != nil || kf.LogicalResolutionEpoch != "0" || kf.SubjectRef != "tx_998822" {
 		t.Fatalf("a key of epoch 0 is held: %+v, %v", kf, err)
 	}
 	for name, edit := range map[string]func(sub *string, p map[string]any, in *planInputs, r *reasonCatalogue){
@@ -664,5 +664,22 @@ func TestAFollowUpStepGetsItsKeyFromTheReasonItsPlanCarries(t *testing.T) {
 	delete(step, "reason_code")
 	if kf, err = formKeyFields(firstPackID("action.x"), "tx_998822", step, in, reasons); !errors.Is(err, errPlanRefused) || kf != (controller.KeyFields{}) {
 		t.Errorf("formKeyFields = %+v, %v; want a refusal and no key fields for a step with no reason", kf, err)
+	}
+}
+
+// A1662 (record-event.v4 minor 4.6): the step is a correction exactly when the descriptor declares the COMPENSATING archetype; the spend records the flag on EFFECT_SLOT_DISPATCHED.
+// Nothing else sets it: a containment, a guarded update and a descriptor with no governed_write give a step that is not a correction. SYNTHETIC fixtures.
+func TestTheStepIsACorrectionExactlyWhenTheDescriptorIsCompensating(t *testing.T) {
+	for fixture, want := range map[string]bool{"governed_compensating.json": true, "governed_containment.json": false, "governed_guarded_update.json": false} {
+		w := plsWorldOf(t)
+		w.facts.f.Governed, w.facts.f.GovernedWrite = plsGoverned(t, fixture), true
+		step, err := w.src.Plan(plsDeadline(t), w.grant)
+		if err != nil || step.Correction != want {
+			t.Errorf("%s: Plan = %+v, %v; want correction %v", fixture, step, err, want)
+		}
+	}
+	w := plsWorldOf(t)
+	if step, err := w.src.Plan(plsDeadline(t), w.grant); err != nil || step.Correction {
+		t.Errorf("no governed_write: Plan = %+v, %v; want no correction", step, err)
 	}
 }
