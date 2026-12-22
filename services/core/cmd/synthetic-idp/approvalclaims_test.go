@@ -104,7 +104,7 @@ func TestTheDecisionFlagsComeTogetherAndOnlyOnAnApprovalToken(t *testing.T) { //
 		"a binding hash with a trailing newline":  decisionArgsWith("-binding-hash", synthBinding+"\n"),
 		"an ordinary token with a decision id":    {"-decision-id", "dec_Synth1", "-packet-hash", synthPacket, "-binding-hash", synthBinding},
 		"an ordinary token with a binding hash":   {"-binding-hash", synthBinding},
-		"the approver audience for a customer":    {"-aud", "approver", "-role", "customer", "-auth-ago", "1m", "-amr", "pwd", "-decision-id", "dec_Synth1", "-packet-hash", synthPacket, "-binding-hash", synthBinding},
+		"the approver audience for another role":  {"-aud", "approver", "-role", "audit", "-auth-ago", "1m", "-amr", "pwd", "-decision-id", "dec_Synth1", "-packet-hash", synthPacket, "-binding-hash", synthBinding},
 	} {
 		if tok, err := mintToken(t, dir, clk, extra...); err == nil || tok != "" {
 			t.Errorf("%s: minted %q, %v", name, tok, err)
