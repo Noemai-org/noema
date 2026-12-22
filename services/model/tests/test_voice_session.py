@@ -430,7 +430,7 @@ def test_a_synthesis_failure_that_is_not_transient_is_not_retried(kind: Provider
 def test_an_answer_with_an_unmasked_number_is_never_sent_and_never_retried() -> None:
     session, _ = make([Script((), final())], max_attempts=4)
     synth = ScriptedTTS([None])
-    request = SynthesisRequest(text="Account 12345678 was credited.", locale=Locale("en-NG"), model_version="pinned-1")
+    request = SynthesisRequest(text="Reference 12345678 was recorded.", locale=Locale("en-NG"), model_version="pinned-1")
     result = deliver(session, synth, request)
     assert synth.calls == 0 and result.delivery.withheld is not None and result.attempts == 0
 
