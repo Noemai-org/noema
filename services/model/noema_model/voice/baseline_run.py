@@ -33,7 +33,7 @@ from noema_model.providers.speech.intron_stt import Connect, IntronSpeechToText
 from noema_model.providers.speech.intron_wire import stt_url
 from noema_model.providers.speech.intron_tts import IntronTextToSpeech, Voice
 from noema_model.providers.speech.tts import SpeechSynthesizer, SynthesisRequest
-from noema_model.voice.baseline import AudioStore, BaselineSettings, ManifestItem, StoreError, build_report, downsample_pcm16, pause_s, plan_budget, word_error_rate
+from noema_model.voice.baseline import AudioStore, BaselineSettings, ManifestItem, StoreError, build_report, downsample_pcm16, pause_s, plan_budget, resample_pcm16, word_error_rate
 from noema_model.voice.bench import AudioBudget, AudioOrigin, BenchError, SessionResult, Utterance, measure_session
 from noema_model.voice.latency import Stage, StageTimeline
 
@@ -192,7 +192,12 @@ async def _generate(tts: SpeechSynthesizer, text: str, locale: Locale, model_ver
                 await close()  # a stream that stopped early is closed, so the vendor stops generating
     if not pcm:
         raise ProviderError(ProviderFailure.MALFORMED)
-    return downsample_pcm16(bytes(pcm), rate, _STT_RATE_HZ)
+    try:
+        if rate % _STT_RATE_HZ == 0:
+            return downsample_pcm16(bytes(pcm), rate, _STT_RATE_HZ)  # a whole-number ratio: the averaging path, unchanged
+        return resample_pcm16(bytes(pcm), rate, _STT_RATE_HZ)  # any other ratio downwards, for example 22,050 Hz (A1621)
+    except ValueError:
+        raise ProviderError(ProviderFailure.MALFORMED) from None  # a rate below 16 kHz, or one whose filter would be too large: the vendor's audio is not usable, a typed failure (Codex on #1577)
 
 
 def _lost(item: ManifestItem, failure: ProviderFailure, clock_ms: Callable[[], int]) -> SessionResult:

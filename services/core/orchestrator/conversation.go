@@ -126,6 +126,11 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 	if err != nil {
 		return u.result(""), fmt.Errorf("orchestrator: decide: %w", err)
 	}
+	if d.Outcome == contracts.EnumsV1DecisionOutcomeREJECT {
+		if res, done, err := u.explainReject(d); done {
+			return res, err
+		}
+	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
 		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
@@ -153,6 +158,38 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 		return u.result(""), err
 	}
 	return u.result(ex.Text), nil
+}
+
+// explainReject takes a Trust REJECT through EXPLAINING when the pack declares its reason explainable (A1650, A1655: the one added arrow EVALUATING to EXPLAINING on such a REJECT). It reports
+// false, having moved nothing, for a REJECT the pack does not declare explainable and for an Explainer that cannot be asked about one: those end EVALUATING to REJECTED as before. An explained
+// REJECT ends EXPLAINING to REJECTED, or EXPLAINING to EXPLAINING_BLOCKED when the validator blocks the text. Trust's decision, its grants and the verdict path are not touched.
+func (u *run) explainReject(d Decision) (Result, bool, error) {
+	x, ok := u.r.p.Explainer.(RejectExplainer)
+	if !ok {
+		return Result{}, false, nil
+	}
+	yes, err := x.ExplainsReject(u.ctx, u.s, d.ID)
+	if err != nil {
+		return u.result(""), true, fmt.Errorf("orchestrator: explain reject: %w", err)
+	}
+	if !yes {
+		return Result{}, false, nil
+	}
+	if err := u.move("EXPLAINING"); err != nil {
+		return u.result(""), true, err
+	}
+	ex, err := u.r.p.Explainer.Explain(u.ctx, u.s, d.ID)
+	if err != nil {
+		return u.result(""), true, fmt.Errorf("orchestrator: explain: %w", err)
+	}
+	if ex.Blocked {
+		res, err := u.finish("EXPLAINING_BLOCKED")
+		return res, true, err
+	}
+	if err := u.move("REJECTED"); err != nil {
+		return u.result(""), true, err
+	}
+	return u.result(ex.Text), true, nil
 }
 
 // finish takes the one arrow that ends a run in a non-completing state.

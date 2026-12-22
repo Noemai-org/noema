@@ -173,3 +173,28 @@ func TestTheProjectionMasksWithThePayloadGuardsDefinition(t *testing.T) {
 		}
 	}
 }
+
+// A1479 (A154 amended; REQ-REC-001): the ranking scores top_bp, second_bp and margin_bp may be 10000, a full match, and nothing above it. Every other integer fact stays at four digits, and the
+// served value is the Record's value, never a clamp.
+func TestARankingScoreMayBeTenThousandAndNothingElseMayHaveFiveDigits(t *testing.T) {
+	for _, key := range []string{"top_bp", "second_bp", "margin_bp"} {
+		got, err := fact(key, json.Number("10000"), nil)
+		if err != nil || got != int64(10000) {
+			t.Errorf("%s 10000: %v, %v (the served value must equal the Record's)", key, got, err)
+		}
+		if _, err := fact(key, json.Number("10001"), nil); err == nil {
+			t.Errorf("%s 10001 was served", key)
+		}
+		if _, err := fact(key, json.Number("-1"), nil); err == nil {
+			t.Errorf("%s -1 was served", key)
+		}
+	}
+	for _, key := range []string{"slot_epoch", "attempt", "candidate_count", "some_count", "top_bp_x", "top"} {
+		if _, err := fact(key, json.Number("10000"), nil); err == nil {
+			t.Errorf("%s 10000 was served", key)
+		}
+	}
+	if got, err := fact("note", "ref 12345 and 1234567890", nil); err != nil || strings.Contains(got.(string), "12345 ") || strings.Contains(got.(string), "1234567890") {
+		t.Errorf("a long digit run in a string is still masked: %v, %v", got, err)
+	}
+}

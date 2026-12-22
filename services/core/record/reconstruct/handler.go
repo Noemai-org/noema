@@ -160,6 +160,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.access(ctx, caller, corr, codeNotFound)
 		h.fail(w, r, http.StatusNotFound, codeNotFound, "Not found.")
 	case errors.Is(err, ErrUnprojectable):
+		if h.Log != nil {
+			h.Log.WarnContext(ctx, "reconstruction refused", "why", Why(err)) // the fixed text of the rule, never a value (gw1-run-10)
+		}
 		h.access(ctx, caller, corr, codeSafetyBlock)
 		h.fail(w, r, http.StatusInternalServerError, codeSafetyBlock, "The Record holds an object that cannot be served.")
 	default:

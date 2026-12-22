@@ -164,8 +164,14 @@ type TargetQuery struct {
 	// FollowUp is set when the write under verification updates a record an earlier write created (a follow-up): its key is the record's key of its latest update, never the key it was created
 	// under. A reader whose records hold two keys matches only the key of that role, so one capability's key never verifies the other's (A1317).
 	FollowUp bool
-	Cursor   string
+	// Of is the verification the read serves: the principal and the subject of the receipt, set on both reads. A reader whose target answers a question by idempotency key only for one subject needs
+	// them (GW1, A1326 gap 8); a reader that does not need them ignores them. It never narrows or widens a read.
+	Of     Verification
+	Cursor string
 }
+
+// Verification names the principal and the subject of the receipt being verified.
+type Verification struct{ PrincipalID, SubjectRef string }
 
 // TargetPage is a page with its completeness marker: an empty page with Complete means "no such record"; an incomplete page
 // means "do not conclude absence" (INV-19).

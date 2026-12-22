@@ -1,0 +1,51 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "acct",
+  "label": "SYNTHETIC",
+  "locale": "en-NG",
+  "capability": {
+    "acct.cap.update_contact_channel": "Change the contact details on a profile"
+  },
+  "reason": {
+    "acct.reason.permitted": "The pack's rules allow this action",
+    "acct.reason.contact_substitution_refused": "The new contact details are not the ones that were approved",
+    "acct.reason.contact_recently_changed": "The contact changed recently, so this needs an approval",
+    "acct.reason.ownership_not_verified": "The customer has not yet shown they own the new contact details"
+  },
+  "slot_status": {
+    "RESERVED": "Reserved, no request has been sent yet",
+    "DISPATCHED": "Sent, waiting for the result",
+    "APPLIED": "Done, the change is confirmed",
+    "UNKNOWN": "Not known, the result is not confirmed",
+    "RELEASED": "Released, nothing was changed"
+  },
+  "connector_tier": {
+    "A": "Automatic, the system may act on its own",
+    "B": "Each change needs an approver",
+    "C": "Handed off, checked independently afterwards"
+  },
+  "risk_signal": {
+    "new_beneficiary": "The recipient is new",
+    "unusual_amount": "The amount is unusual for this account",
+    "repeat_request": "The same request was made before",
+    "recent_contact_change": "The contact details changed recently"
+  },
+  "actor_kind": {
+    "HUMAN": "A person",
+    "SERVICE": "An automated service",
+    "AGENT": "An AI agent"
+  },
+  "next_step": {
+    "on_approve": "The change is sent once, and its result is checked and recorded.",
+    "on_decline": "Nothing is changed and the request is closed."
+  },
+  "governed": {
+    "acct.cap.update_contact_channel": {
+      "on_approve": "The contact details are changed once, as shown, and the result is checked and recorded.",
+      "on_decline": "Nothing is changed and the request is closed.",
+      "derivation_label": "Contact details that will be replaced",
+      "reason_code": "acct.reason.permitted",
+      "approver_requirement": "MAKER_CHECKER"
+    }
+  }
+}

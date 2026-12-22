@@ -227,3 +227,18 @@ func TestEvaluationErrorNotRunnable(t *testing.T) {
 		t.Fatalf("overflow must be unknown: %v %v", got, err)
 	}
 }
+
+// gw1-run-25: a variable named `entity.field` is a scalar the source gave; it does not need the entity's rows too. The write step of a pack whose precondition reads such a scalar of an
+// entity the pack also declares was never runnable (fact not in the snapshot: the entity).
+func TestAScalarVariableOfADeclaredEntityDoesNotNeedTheEntitysRows(t *testing.T) {
+	f := factsFake{
+		scope: predicate.Scope{Variables: map[string]predicate.Type{"profile.state": predicate.EnumOf("ACTIVE", "SUSPENDED")},
+			Entities: map[string]map[string]predicate.Type{"profile": {"state": predicate.EnumOf("ACTIVE", "SUSPENDED")}}},
+		env: predicate.Env{Variables: map[string]predicate.Value{"profile.state": predicate.Enum("ACTIVE")}, Now: 1000},
+	}
+	g := Graph{Roots: []string{"w"}, Nodes: []Node{node("w", "WRITE", "profile.state == 'ACTIVE'")}}
+	got, err := Runnable(g, f)
+	if err != nil || !reflect.DeepEqual(got, []string{"cap.w"}) {
+		t.Fatalf("got %v %v", got, err)
+	}
+}
