@@ -123,3 +123,41 @@ Building any of them means inventing a member name, an event type or an authoriz
 ## Pre-work for the next agent
 - Exact next step: the Founder's answer F5 (the route) and the Architect's answers to points 3 to 5; then EL (owner) builds the authorised route and the failed-control derivation on `dbexport`.
 - Do not touch: the allowlist's members (a decision), `record/bundle`, `record/chain`.
+
+# Session 2026-12-22 WAT · REC-15 (EL, worker wrec15): ruling A1753, continue on the default
+
+## Ruling applied
+A1753 (`DEC-2026-12-22-rulings-a1751-a1759`, Interim): no new Record event and no export route (OD-P-180's default, A1161); the allowlist stays `DECISION_MADE` and `VERDICT`; the path checks the chain only, not signatures, and the document says so. A Founder-named route or a trace requirement would change it.
+
+## Audit against `done_when` on the default (main `12d73a1a3` merged in, no rebase)
+
+`done_when`: "A tenant-scoped, redacted export of a Record range, with the failed controls taken from the Record's events and the versions in force".
+
+| `done_when` item | What main + this PR satisfy | Missing on the default |
+|---|---|---|
+| A range of the Record | `record/disclosure/disclosure.go:24` `SelectRange`; `record/disclosure/dbexport/export.go:56` `Range`; tests `TestARangeWithAnEventMissingAnywhereIsRefusedAsShort`, `TestAFullRangeHasExactlyItsEventsFirstFromLastTo`, `TestARangeThatIsEmptyInvertedOrOutsideTheRecordIsRefused`, `TestTheWholeRecordAndASingleEventAreRanges` | nothing |
+| Tenant-scoped | `dbexport/export.go:56-74` (`record_read_chain_t()` under the `record_read` login, A20; `ErrTenantMismatch`); tests `TestAnotherTenantsRecordIsRefusedAsAMismatchAndNothingLeaves`, `TestAnotherTenantsRowsNeverAppear` (PostgreSQL), `TestOnlyARecordReadLoginMayExport` (PostgreSQL) | nothing |
+| Redacted | `allowlist.go:51` `payloadMembers` (`DECISION_MADE`, `VERDICT`, unchanged per A1753), `allowlist.go:68` `Disclose`; `verify.go:55` `Verify`; tests `TestTheAllowlistIsDataAndIsTheSmallestDefault`, `TestAMemberNotOnTheAllowlistIsRemovedEntirelyWhateverItHolds`, `TestNothingButTheAllowlistLeaves` | nothing |
+| The failed controls taken from the Record's events | On the default the failed controls are what the allowlist carries: `decision_outcome` and `reason_codes` of `DECISION_MADE`, `verdict` of `VERDICT` (`allowlist.go:51`); stated in `record/disclosure/README.md`, section "The default it is built on" | nothing on the default; a derived control list or tripwire firings would need a decision (not built) |
+| The versions in force | `policy_version` of `DECISION_MADE` (`allowlist.go:51`); stated in the same README section | nothing on the default; pack, provider, model and prompt versions would need an allowlist widening (a decision, not built) |
+| Chain only, not signatures, and the document says so (A1753) | `dbexport/export.go:54-55` (Go doc), `record/disclosure/README.md` ("This path checks the chain only, not the event signatures"), `dbexport/README.md` "Not done"; `Verify` reports `Attestation: NOT_CHECKED` (`verify.go:23`; tests `TestTheResultSaysTheAttestationWasNotChecked`, `TestTheExportIsTheExactRangeOfTheSessionTenantsRecordAndVerifiesOffline`) | nothing on the reading "the document" = the package documentation (see below) |
+| No event, no route (A1753) | `dbexport` writes nothing and is no route (`dbexport/export.go:1-9`; tests `TestTheDatabaseExportIsReadOnly` (PostgreSQL), `TestImportsStayWhereTheyBelong`) | nothing |
+
+## Reading taken, and the one alternative
+"The document says so" is read as the package documentation (both READMEs and the Go doc of `Range`). The other reading, that the disclosure document itself (`noema/record-disclosure/v1`) carries a statement of the checks made, would add a member to a format that no `/contracts` file defines (AGENTS §7 APIs; point 2 of the 2026-12-08 session) and was not built. If the Architect meant the output document, that is a format and contract decision.
+
+## Session summary
+- What changed (PR noema#1551): merge of `main` (no rebase); `services/core/record/disclosure/README.md` (a section "The default it is built on (ruling A1753)" and the signature line tied to A1753); `services/core/record/disclosure/dbexport/README.md` ("Not done" restated on A1753); this section. No code, so no red commit.
+- Why: A1753. Under its default every `done_when` item is satisfied by code already on main (noema#1167); what remains is outside the default (an event, a route, a derived control list, more versions, signatures).
+- Risks, and how they are contained: documents only; no event type, route, contract or migration added; the allowlist is unchanged.
+- Tests added: none (no behaviour change). Regression cases: none. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- (a) Hand mutants: no behaviour change in this push; the package's mutants were killed in noema#1167. (b), (c) not applicable (no code).
+- Local runs at the merged head: `go test -count=1 ./record/disclosure/...` passes, including the five PostgreSQL tests of `dbexport/db_test.go` against a local PostgreSQL.
+- (d) `git diff --stat origin/main...HEAD`: `status/REC-15.md`, `services/core/record/disclosure/README.md`, `services/core/record/disclosure/dbexport/README.md` only. (e) gitleaks over `origin/main..HEAD`: see the PR. (f) CI at the head: see the PR.
+
+## Pre-work for the next agent
+- Exact next step: EL marks the PR Ready once CI is green (Tier 1 by path, `record/`; SR reads it once); the title can drop "audit".
+- Open questions (owner): an export route (Founders, F5/OD-P-159); the `DISCLOSURE_BUNDLE_EXPORTED` event (OD-P-180); a failed-control derivation beyond the allowlist, more versions in force, signatures on this path (Architect); whether "the document says so" means the output format (Architect).
+- Do not touch: the allowlist's members, `record/bundle`, `record/chain`, `testdata/rapid`.
