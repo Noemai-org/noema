@@ -74,11 +74,3 @@ func NilAuthenticator(a Authenticator) bool {
 	v, ok := a.(*Verifier)
 	return ok && v == nil
 }
-
-// RequireAuthenticator returns an error for an absent Authenticator.
-func RequireAuthenticator(a Authenticator) error {
-	if NilAuthenticator(a) {
-		return errNoAuthenticator
-	}
-	return nil
-}
