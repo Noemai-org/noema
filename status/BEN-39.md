@@ -1136,3 +1136,41 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
   - Only 2 pack nodes have a capability slot (the packs owner).
 - **Files to read first:** `services/core/proposalgateway/{gateway,settle,security,reply}.go`; `services/core/cmd/core/wire_proposals_run.go`; `contracts/schemas/proposal-reply.v1.json`.
 - **Do not touch:** `integ/gw1`, noema#1516, or the five pinned contract versions.
+
+# Session 2026-12-22 21:30 WAT · BEN-39 · the A1771 and A1778 to A1784 pass (BO2)
+
+## Session summary
+- **What changed (PR links):**
+  - noema#1591: A1778, each SECURITY_EVENT is counted against whoever it is attributed to.
+  - noema#1589: the run hold is released only on a decision committed to the Record (A1771).
+  - noema#1583: A1779, one test per loader pinning its duplicate-capability behaviour; the union's refusal names both packs.
+  - noema#1595 to noema#1597: the MCP facade's inbound listener is mutual TLS (A1771); A1783, the reply bound.
+  - All branches: main merged in bottom-up from noema#1575 (A1686), with no rebase.
+- **Why:** the Architect's rulings A1771 and A1778 to A1784 (22 Dec 2026, interim until the Steward commits).
+- **Risks, and how they are contained:**
+  - Every Mode 2 request fails closed until the Founders compose the Limits values.
+  - `NOEMA_MCP_MAX_REPLY_BYTES` joins the Founders' list (A1783). When it is unset, the facade forwards each call but passes on no reply. This replaces the earlier [OPEN] line for it.
+  - Nothing issues the facade's listener certificates or the agents' client certificates yet.
+- **Tests added:**
+  - A1778: `TestA1778AnUnsignedEventIsNeverCountedAgainstTheAgentItNames`, `TestA1778EventsAreCountedAgainstWhoTheyAreAttributedTo`.
+  - A1771: `TestAProposalRunReleasesItsHoldOnlyOnARecordedDecision`.
+  - A1779: `compose_duplicate_capability_test.go`.
+  - A1771 and A1783 on the facade: `listener_mtls_test.go`, `a1783_test.go`, `test_mcp_tls.py`, `demo/test_tls.py`.
+- **Regression cases added:** the tests above.
+- **Debt entries:** none by this session. The Steward records pack coverage as debt for pack work (A1784 note).
+- **Conflicts raised:** none new. The P7b-8 CONFLICT is answered by A1778, and the duplicate-capability CONFLICT by A1779.
+
+## Pre-work for the next agent
+- **Exact next step:**
+  - SR reads each Tier 1 PR at its final head.
+  - The Founder merges bottom-up, retargeting the next PR to main after each base merges (A941). #1585 and #1586 merge together.
+  - After the stack merges, open the retention-bounded replay migration as its own PR, with V's independent read (A1781).
+- **Open questions (owner):**
+  - The Limits values and `NOEMA_MCP_MAX_REPLY_BYTES` (the Founders).
+  - The bench-stack run of case 35 (IL, with SR; A1782).
+  - Certificate issuance for the facade's listener (IL).
+- **Files to read first:**
+  - `services/core/proposalgateway/security.go`
+  - `services/core/orchestrator/runwrite.go`
+  - `services/core/cmd/mcpfacade/listener.go`
+- **Do not touch:** `integ/gw1`, noema#1516, or the five pinned contract versions.
