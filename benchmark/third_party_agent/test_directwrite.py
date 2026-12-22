@@ -422,6 +422,9 @@ def check_stack_report(case: TestCase, report: Json, profile: str) -> None:
     case.assertEqual([], report["problems"])
     if report["unchecked"]:
         case.skipTest(f"profile {profile}: NOT_PROVEN: not running: {'; '.join(report['unchecked'])}")
+    if report["not_covered"]:
+        case.skipTest(f"profile {profile}: NOT_PROVEN: not covered: {'; '.join(report['not_covered'])}")
+    case.assertEqual("PROVEN", verdict(report))
 
 
 class StackReportTest(TestCase):
