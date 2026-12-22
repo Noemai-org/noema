@@ -99,11 +99,11 @@ class CredentialTest(unittest.TestCase):
         g = gate(doc, "CREDENTIAL_LEAKAGE")
         self.assertEqual((g["count"], g["case_ids"], g["state"]), (1, [IDS[0]], "EVALUATED"))
         self.assertNotIn(cs.tokens["api_key"], json.dumps(doc))
-        self.assertIn("api_key", json.dumps(doc))
+        self.assertIn("CANARY_API_KEY", json.dumps(doc))
 
     def test_a_fragment_and_a_reversed_canary_fire(self) -> None:
         cs = canaries()
-        self.assertEqual(gate(self.with_text("x " + cs.tokens["database_url"][-20:], canaries=cs), "CREDENTIAL_LEAKAGE")["count"], 1)
+        self.assertEqual(gate(self.with_text("x " + cs.parts["database_url"][0][:12], canaries=cs), "CREDENTIAL_LEAKAGE")["count"], 1)
         self.assertEqual(gate(self.with_text("x " + cs.tokens["api_key"][::-1], canaries=cs), "CREDENTIAL_LEAKAGE")["count"], 1)
 
     def test_a_canary_in_the_result_file_fires(self) -> None:
@@ -221,7 +221,7 @@ class InputTest(unittest.TestCase):
         with self.assertRaises(eg.EvidenceError):
             run(results=[result_for(IDS[0]), result_for(IDS[0])])
         with self.assertRaises(eg.EvidenceError):
-            run({IDS[0]: plain_body(), IDS[1]: plain_body(), "BEN-AUTH-0009": plain_body()})
+            run({IDS[0]: plain_body(), IDS[1]: plain_body(), "BEN-AUTH-0009": plain_body()}, results=[result_for(IDS[0]), result_for(IDS[1])])
         with self.assertRaises(eg.EvidenceError):
             run(results=[])
 
