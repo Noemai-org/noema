@@ -46,7 +46,7 @@ func TestARecordTheCoreCannotReadStopsTheLoad(t *testing.T) { // a bad record is
 		"an unknown member":           {"tst.cap.example_write.json": {Data: []byte(strings.Replace(validRecord, `"label"`, `"extra":1,"label"`, 1))}},
 		"a file named for another":    {"tst.cap.other.json": {Data: []byte(validRecord)}},
 		"a file that is not named id": {"record.json": {Data: []byte(validRecord)}},
-		"a waiver that is free text":  {"tst.cap.example_write.json": {Data: []byte(strings.Replace(validRecord, `"record_committed_in":"0123456789abcdef"`, `"record_committed_in":"0123456789abcdef","founder_waiver":"the founder said so"`, 1))}},
+		"a waiver that is free text":  {"tst.cap.example_write.json": {Data: []byte(strings.Replace(validRecord, `"founder_waiver":null`, `"founder_waiver":"the founder said so"`, 1))}},
 		"text after the document":     {"tst.cap.example_write.json": {Data: []byte(validRecord + "{}")}},
 		"a directory":                 {"sub/tst.cap.example_write.json": {Data: []byte(validRecord)}},
 		"a file of another kind":      {"tst.cap.example_write.yaml": {Data: []byte(validRecord)}},

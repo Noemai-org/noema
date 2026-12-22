@@ -4,18 +4,21 @@ package modesource_test
 // Founder waiver". SYNTHETIC.
 
 import (
-	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modesource"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
 
 const validRecord = `{"schema_version":"1.0","label":"VALIDATED","capability_id":"tst.cap.example_write","pack_version":"tst@1.0.0","connector_id":"synthetic-conn","connector_qualification_tier":"A",
-"evidence_to_enter_governed":{"independent_case_count":1,"selection_method":"SYNTHETIC method","bound_method":"SYNTHETIC bound","blocking_failure_classes":["SYNTHETIC class"]},"record_committed_in":"0123456789abcdef"}`
+"evidence_to_enter_governed":{"independent_case_count":1,"selection_method":"SYNTHETIC method","bound_method":"SYNTHETIC bound","blocking_failure_classes":["SYNTHETIC class"]},
+"evidence_to_raise_autonomy_or_exposure":{"independent_case_count":null,"selection_method":null,"bound_method":null,"blocking_failure_classes":[]},"founder_waiver":null,"record_committed_in":"0123456789abcdef"}`
 
 func (w *world) sources(t *testing.T, files fstest.MapFS, policy modes.Mode) *modesource.Sources {
 	t.Helper()
@@ -36,9 +39,6 @@ func TestATenantIsRealUnlessItWasProvisionedAsSynthetic(t *testing.T) { // REQ-T
 	w := newWorld(t)
 	s := w.sources(t, nil, modes.Governed)
 	w.classify(tenantA, "SYNTHETIC")
-	if err := w.admin.QueryRow(ctx(t), `SELECT 1`).Scan(new(int)); err != nil {
-		t.Fatal(err)
-	}
 	for tenant, want := range map[string]bool{tenantA: true, tenantB: false} {
 		got, err := s.SyntheticTenant(ctx(t), tenant)
 		if err != nil || got != want {
@@ -150,7 +150,7 @@ func TestGovernedOnARealTenantNeedsACommittedEvidenceRecord(t *testing.T) { // S
 		"pack":      replace(validRecord, `tst@1.0.0`, `tst@2.0.0`),
 		"connector": replace(validRecord, `synthetic-conn`, `other-conn`),
 		"tier":      replace(validRecord, `"connector_qualification_tier":"A"`, `"connector_qualification_tier":"B"`),
-		"template":  `{"schema_version":"1.0","label":"VALIDATED","capability_id":"tst.cap.example_write","pack_version":null,"connector_id":null,"connector_qualification_tier":null,"evidence_to_enter_governed":{"independent_case_count":null,"selection_method":null,"bound_method":null,"blocking_failure_classes":[]},"record_committed_in":"0123456789abcdef"}`,
+		"template":  `{"schema_version":"1.0","label":"VALIDATED","capability_id":"tst.cap.example_write","pack_version":null,"connector_id":null,"connector_qualification_tier":null,"evidence_to_enter_governed":{"independent_case_count":null,"selection_method":null,"bound_method":null,"blocking_failure_classes":[]},"evidence_to_raise_autonomy_or_exposure":{"independent_case_count":null,"selection_method":null,"bound_method":null,"blocking_failure_classes":[]},"founder_waiver":null,"record_committed_in":"0123456789abcdef"}`,
 	} {
 		files := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(rec)}}
 		if _, err := store(w.sources(t, files, modes.Governed)).Set(ctx(t), corr, op, raise); modes.CodeOf(err) != modes.CodeGovernedEvidence {
@@ -210,8 +210,6 @@ func TestASourceThatCannotAnswerIsAFaultAndTheConfigurationIsRequired(t *testing
 	if _, err := s.Governed(ctx(t), "ten_zz", capGov); err == nil {
 		t.Error("a tenant with no login was given a basis")
 	}
-	var unused error = errors.New("unused")
-	_ = unused
 }
 
 func TestTheBasisCarriesThePackTheConnectorAndTheTier(t *testing.T) { // REQ-TRU-017: the operator supplies none of it
@@ -253,4 +251,65 @@ func replace(s, old, new string) string {
 		i++
 	}
 	return out
+}
+
+// REQ-TRU-017, REQ-EXE-010: the Pack the production sources read is the loaded Trust pack's own registry and descriptor bindings, never a list written beside it.
+func TestThePackFactsAreTheLoadedPacks(t *testing.T) {
+	p, err := trustpack.LoadPack(os.DirFS(filepath.Join("..", "..", "..", "..", "..", "packs")), "fintech_v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack, err := modesource.FromTrustPack(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg, err := p.Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pack.Ref() != p.Ref() || pack.Ref() == "" {
+		t.Errorf("ref %q", pack.Ref())
+	}
+	descs, _ := p.DescriptorsV3()
+	governed := 0
+	for _, d := range descs {
+		id := string(d.CapabilityId)
+		if pack.Registered(id) != reg.Registered(id) || pack.IsProhibited(id) != reg.IsProhibited(id) {
+			t.Errorf("%s: the registry facts differ", id)
+		}
+		c, cmd, ok := pack.Governed(id)
+		if want := d.GovernedWrite != nil && d.AdapterBinding != nil; ok != want {
+			t.Errorf("%s: governed %v, want %v", id, ok, want)
+		} else if ok {
+			governed++
+			if c != d.AdapterBinding.ConnectorRef || cmd != d.AdapterBinding.Command {
+				t.Errorf("%s: binding %s %s", id, c, cmd)
+			}
+		}
+	}
+	if pack.Registered("tst.cap.not_in_the_pack") || pack.IsProhibited("tst.cap.not_in_the_pack") {
+		t.Error("a capability the pack does not hold is registered")
+	}
+	if _, err := modesource.FromTrustPack(&trustpack.Pack{}); err == nil {
+		t.Error("a zero pack was accepted")
+	}
+	t.Logf("%d governed writes read from the pack", governed)
+}
+
+// SoT §39: a Founder waiver is a reference to a committed decision record, and with one a VALIDATED record stands for the capability whatever it was gathered under.
+func TestAFounderWaiverStandsForTheCapabilityOnARealTenant(t *testing.T) {
+	w := newWorld(t)
+	rec := replace(replace(validRecord, `"founder_waiver":null`, `"founder_waiver":"DEC-2026-12-22-synthetic-waiver"`), `tst@1.0.0`, `tst@9.9.9`)
+	files := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(rec)}}
+	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, files, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
+	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	w.qualify(tenantA, "A", 24*time.Hour)
+	if _, err := st.Set(ctx(t), corr, op, modes.Request{CapabilityID: capGov, ReadEnabled: true, WriteMode: modes.WriteGoverned}); err != nil {
+		t.Fatalf("a waiver: %v", err)
+	}
+	// the same record on another capability does not stand for it
+	other := fstest.MapFS{"tst.cap.plain.json": {Data: []byte(replace(rec, "tst.cap.example_write", "tst.cap.other"))}}
+	if _, err := modesource.LoadEvidence(other); err == nil {
+		t.Error("a record for another capability was loaded under this one's name")
+	}
 }
