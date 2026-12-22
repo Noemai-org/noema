@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 )
 
@@ -169,5 +170,30 @@ func TestAProposalRunCallsItsDecidedHookOnceRightAfterTheDecision(t *testing.T) 
 	}
 	if count(w.calls, "decide") != 1 || len(w.calls) <= len(at) {
 		t.Fatalf("calls %v, hook after %v: the write path must go on after the hook", w.calls, at)
+	}
+}
+
+// A1771 on noema#1589 (A1727): the run hold is released only once Trust's decision has been committed to the Record. Trust records some outcomes with no
+// decision ID (UNKNOWN, a REJECT before T13, a CLARIFY with no facts: nothing is on the Record); for those the hook is not called, and the hold ends with the
+// run, as before A1727. A recorded decision (its ID set) calls it once.
+func TestAProposalRunReleasesItsHoldOnlyOnARecordedDecision(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		d    orchestrator.Decision
+		want int
+	}{
+		{"UNKNOWN, not recorded", orchestrator.Decision{Outcome: contracts.EnumsV1DecisionOutcomeUNKNOWN}, 0},
+		{"REJECT before T13, not recorded", orchestrator.Decision{Outcome: contracts.EnumsV1DecisionOutcomeREJECT}, 0},
+		{"REJECT, recorded", orchestrator.Decision{ID: "dec_SYNTH01", Outcome: contracts.EnumsV1DecisionOutcomeREJECT}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := proposalFakes()
+			w.decisions = []orchestrator.Decision{tc.d}
+			n := 0
+			_, _ = newWrite(t, w).ResumeProposal(context.Background(), sess, pturn, orchestrator.Investigation{ID: pturn.InvestigationID, State: "RECEIVED"}, func() { n++ })
+			if count(w.calls, "decide") != 1 || n != tc.want {
+				t.Fatalf("decided %d times, hook called %d times; want 1 and %d (the hold ends only on a recorded decision)", count(w.calls, "decide"), n, tc.want)
+			}
+		})
 	}
 }
