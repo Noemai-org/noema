@@ -160,9 +160,10 @@ services:
       NOEMA_GRANT_KEY_MAX_ACTIVE: "2"
       NOEMA_DB_SERIALIZATION_ATTEMPTS: "3"
       NOEMA_OUTBOX_INTERVAL_MS: "1000"
-      # The three paths. The grant keys are the grant_keys volume of docker-compose.yml (written by grant-keys-init, SEC-09); the pack is the repository's packs folder, read-only; the Trust logins
+      # The three paths. Trust's signing keys are the grant_keys volume of docker-compose.yml (written by grant-keys-init, SEC-09, SEC-20) and its public keys the grant_public_keys volume (Execution reads them); the pack is the repository's packs folder, read-only; the Trust logins
       # are the trust_dsns volume below (one file per tenant, written by trust-dsn-init), so the core never holds the tenant login password as a secret of its own.
-      NOEMA_GRANT_KEY_DIR: /run/grant-keys
+      NOEMA_GRANT_SIGNING_KEY_DIR: /run/grant-keys
+      NOEMA_GRANT_PUBLIC_KEY_DIR: /run/grant-public-keys
       NOEMA_PACK_DIR: /run/packs
       NOEMA_TRUST_DSN_DIR: /run/trust-dsn
       # The pack's manifest (relative to the pack directory) and the bounds of the pack loader (A445, interim, relayed): the Architect's bench values, no default in code (AGENT-16).
