@@ -1,10 +1,12 @@
 // Command mcpfacade is the stateless MCP facade of BEN-39 M2 (A1490 D11; A1499; POC-FR-16; REQ-TRU-011). It speaks JSON-RPC 2.0 over HTTP POST, offers exactly two tools,
 // propose_action (POST /v1/proposals) and the read-only get_proposal_status (GET /v1/proposals/{proposal_id}), and forwards each call to the core with the caller's own
 // Authorization and proposal-signature headers copied exactly. It never signs, holds no key, grant or session, keeps no state between requests and adds no authority: every
-// decision is the core's. Standard library only (AGENT-14). Every setting is required and has no default (AGENT-16); an error names the setting, never its value (AGENT-13).
+// decision is the core's. Its listener is mutual TLS only (listener.go). Standard library only (AGENT-14). No setting has a default (AGENT-16); every one is required
+// except the reply bound, without which the facade passes no core reply on (A1783); an error names the setting, never its value (AGENT-13).
 package main
 
 import (
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -18,7 +20,7 @@ import (
 	"time"
 )
 
-// The settings. All are required; none has a default.
+// The settings. None has a default. All are required except EnvMaxReplyBytes (A1783).
 const (
 	// EnvListenAddr is the address the facade listens on, host:port.
 	EnvListenAddr = "NOEMA_MCP_LISTEN_ADDR"
@@ -31,7 +33,9 @@ const (
 	// EnvIntakeTimeout is the public intake routes' timeout, a Go duration (cmd/core EnvInputRecordTimeout, which the agent routes take too, A1685; a test holds
 	// the two names equal). It is the deadline of one call to the core and the bound on reading one incoming request (A1742: the same timeout, no new number).
 	EnvIntakeTimeout = "NOEMA_INPUT_RECORD_TIMEOUT"
-	// EnvMaxReplyBytes bounds one reply read from the core.
+	// EnvMaxReplyBytes bounds one reply read from the core. A1783 (the Architect, 22 Dec 2026): it has no default and no number is chosen here; it is one of the
+	// Founders' values. Unset, the facade starts, forwards every tool call as when it is set (A1682), and passes no core reply on: the agent gets the facade's
+	// tool error (replyUnbounded), fail-closed as the Limits are. A present value that is not a whole positive number is refused at start.
 	EnvMaxReplyBytes = "NOEMA_MCP_MAX_REPLY_BYTES"
 	// EnvProtocolVersion is the MCP revision the facade answers (YYYY-MM-DD). It is chosen by decision, not here (the M1 [OPEN] in status/BEN-39.md).
 	EnvProtocolVersion = "NOEMA_MCP_PROTOCOL_VERSION"
@@ -44,12 +48,16 @@ var (
 )
 
 type settings struct {
-	listen          string
-	base            *url.URL
-	callTimeout     time.Duration
-	readTimeout     time.Duration
-	maxBody         int64
-	maxReply        int64
+	listen      string
+	base        *url.URL
+	callTimeout time.Duration
+	readTimeout time.Duration
+	maxBody     int64
+	maxReply    int64
+	// replyBounded is false when EnvMaxReplyBytes is unset (A1783): no core reply is passed on.
+	replyBounded bool
+	// listenTLS is the facade listener's mutual TLS config (listener.go).
+	listenTLS       *tls.Config
 	protocolVersion string
 	hop             hopTLS
 }
@@ -66,7 +74,8 @@ func whole(getenv func(string) string, name string) (int64, error) {
 // loadSettings reads every setting. The absent ones are all named; a present, invalid one is named alone.
 func loadSettings(getenv func(string) string) (settings, error) {
 	var missing []string
-	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvIntakeTimeout, EnvIntakeMaxBody, EnvMaxReplyBytes, EnvProtocolVersion, EnvTLSCertFile, EnvTLSKeyFile, EnvTLSCAFile} {
+	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvIntakeTimeout, EnvIntakeMaxBody, EnvProtocolVersion, EnvTLSCertFile, EnvTLSKeyFile, EnvTLSCAFile,
+		EnvListenCertFile, EnvListenKeyFile, EnvListenClientCAFile} {
 		if getenv(name) == "" {
 			missing = append(missing, name)
 		}
@@ -94,14 +103,20 @@ func loadSettings(getenv func(string) string) (settings, error) {
 	if s.maxBody, err = whole(getenv, EnvIntakeMaxBody); err != nil {
 		return settings{}, err
 	}
-	if s.maxReply, err = whole(getenv, EnvMaxReplyBytes); err != nil {
-		return settings{}, err
+	if getenv(EnvMaxReplyBytes) != "" {
+		if s.maxReply, err = whole(getenv, EnvMaxReplyBytes); err != nil {
+			return settings{}, err
+		}
+		s.replyBounded = true
 	}
 	if !versionRe.MatchString(getenv(EnvProtocolVersion)) {
 		return settings{}, fmt.Errorf("mcpfacade: %s must be a revision date, YYYY-MM-DD", EnvProtocolVersion)
 	}
 	s.protocolVersion = getenv(EnvProtocolVersion)
 	if s.hop, err = loadHop(getenv); err != nil {
+		return settings{}, err
+	}
+	if s.listenTLS, err = loadListenTLS(getenv); err != nil {
 		return settings{}, err
 	}
 	return s, nil
@@ -121,17 +136,21 @@ func newClient(s settings) *http.Client {
 // dialerOf is the dialer of the core's connections, bounded by the call deadline, which bounds the whole call already (no bound here is looser than before).
 func dialerOf(s settings) *net.Dialer { return &net.Dialer{Timeout: s.callTimeout} }
 
-// newServer is the facade's listener. The read bound covers the request's header and body and an idle connection; a reply is written after the body is read and one
+// newServer is the facade's listener, mutual TLS only (listener.go; serve never serves plain HTTP). The read bound covers the request's header and body and an idle connection; a reply is written after the body is read and one
 // call is made, so its write is bounded by the read bound plus the call deadline. Every bound comes from a setting (AGENT-16).
 func newServer(s settings, h http.Handler) *http.Server {
-	return &http.Server{Addr: s.listen, Handler: h, ReadHeaderTimeout: s.readTimeout, ReadTimeout: s.readTimeout, IdleTimeout: s.readTimeout,
-		WriteTimeout: s.readTimeout + s.callTimeout}
+	return &http.Server{Addr: s.listen, Handler: h, TLSConfig: s.listenTLS.Clone(), ReadHeaderTimeout: s.readTimeout, ReadTimeout: s.readTimeout,
+		IdleTimeout: s.readTimeout, WriteTimeout: s.readTimeout + s.callTimeout}
 }
 
 func run(getenv func(string) string) error {
 	s, err := loadSettings(getenv)
 	if err != nil {
 		return err
+	}
+	ln, err := net.Listen("tcp", s.listen)
+	if err != nil {
+		return fmt.Errorf("mcpfacade: cannot listen on %s", EnvListenAddr)
 	}
 	srv := newServer(s, newHandler(s, newClient(s)))
 	stop := make(chan os.Signal, 1)
@@ -140,7 +159,7 @@ func run(getenv func(string) string) error {
 		<-stop
 		_ = srv.Close()
 	}()
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := serve(srv, ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("mcpfacade: the listener stopped: %w", err)
 	}
 	return nil
