@@ -168,6 +168,13 @@ class ProviderSwitchTest(unittest.TestCase):
         with self.assertRaises(voice.VoiceError):
             voice.provider_switch(side("run_a", "p1"), c)
 
+    def test_a_provenance_of_the_same_run_but_another_scorecard_is_refused(self) -> None:
+        edited = side("run_b", "p2")
+        edited["scorecard"] = copy.deepcopy(edited["scorecard"])
+        edited["scorecard"]["tier3"]["latency"]["p50_ms"] = 7  # the run id is unchanged: only the digest can tell
+        with self.assertRaises(voice.VoiceError):
+            voice.provider_switch(side("run_a", "p1"), edited)
+
     def test_malformed_input_is_refused(self) -> None:
         swapped = side("run_b", "p2")
         swapped["scorecard"] = side("run_c", "p3")["scorecard"]  # a provenance that is not this scorecard's own

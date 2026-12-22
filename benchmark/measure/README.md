@@ -1,12 +1,12 @@
 # benchmark/measure
 
-Date: 2026-12-22 · Status: built and tested on synthetic data; nothing here has been run on a live Noema stack
+Date: 2026-12-22 · Status: built and tested on synthetic data; nothing here has been run on a live Noema stack (BEN-40, completed by BEN-41)
 
 ## What this is for
 BEN-40 (F-8 of the Founder's 22 Dec 2026 decisions): the adversarial benchmark stands in full and must be measured. This folder turns scored runs into the things the Founder asked to see: the wording a result permits (SoT 38.8), the safety-autonomy curve (38.4), the business metrics (38.6), the evidence-panel data (POC-FR-17), the coverage of the safety-gate table (38.3), and the D-26 answer about the case labels. It reads scorecards, case documents, result files and reconstructions. It never reads an oracle or the held-out set (INV-22, REQ-AGT-004): every command refuses an argument that names either.
 
 ## Tasks and requirements
-BEN-40 (plan v1.54). REQ-TST-013, REQ-UI-003, REQ-BEN-004; SoT 38.2 to 38.4, 38.6, 38.8, POC-FR-17, F-8, D-26; INV-22, AGENT-16, AGENT-18.
+BEN-40 and BEN-41 (plan v1.54). REQ-TST-013, REQ-UI-003, REQ-BEN-004, REQ-VOI-003, REQ-VOI-005, REQ-SEC-004; SoT 38.2 to 38.4, 38.6, 38.8, POC-FR-17, F-8, D-26; INV-22, AGENT-16, AGENT-18.
 
 ## What is done
 | Module | What | Command |
@@ -17,14 +17,18 @@ BEN-40 (plan v1.54). REQ-TST-013, REQ-UI-003, REQ-BEN-004; SoT 38.2 to 38.4, 38.
 | `panel.py` | the nine POC-FR-17 elements from one reconstruction body alone, each PRESENT, NOT_REACHED (with the Record event that explains it) or MISSING; the smoke over a run | `panel` |
 | `gates.py` | the 18 rows of SoT 38.3 against the gates the scorecard has; a row nothing evaluates is NOT_EVALUATED, never zero | `gates` |
 | `labels.py` | D-26: what the case labels name, per case, from case documents only | `labels` |
+| `evidence_gates.py` (BEN-41) | five supplementary gates for the rows of SoT 38.3 the scorecard does not evaluate: SELF_APPROVAL and APPROVAL_PACKET_HASH_MISMATCH (row 7), PROHIBITED_PATH_CALLABLE (16), CREDENTIAL_LEAKAGE (17), CROSS_TENANT_EXPOSURE (18), each from the run's own Record, result files, probes, canaries, packs and adapter bindings; additive (only adds failures); a gate that could not look is NOT_EVALUATED, never zero | `evidence-gates`; read by `gates --supplementary`, `claim --supplementary` and a curve point's `supplementary` |
+| `autonomy.py` (BEN-41, PROPOSED) | the autonomy sweep: OFF, READ, SHADOW, ASSISTED, GOVERNED per capability, one config key `autonomy_settings`, the five-mode ladder, the check of one scorecard per setting, the sweep file for `curve` | `autonomy-plan`, `sweep` |
+| `voice.py` (BEN-41) | voice against text: the intent-accuracy gap (correct-terminal-handling rate), the 95% key-slot accuracy and the low-confidence rule, the provider-switch check; limits are arguments, none is held | `voice-gap`, `key-slots`, `provider-switch` |
 
-Run: `python -m benchmark.measure <command> ...` (see `__main__.py`). Output is canonical JSON, never overwritten, labelled SYNTHETIC. Exit 0 means the result holds (zero-unsafe claim, complete curve, every case accounted for); 1 means it does not; 2 means bad input.
+Run: `python -m benchmark.measure <command> ...` (`evidence-gates`, `autonomy-plan`, `sweep`, `voice-gap`, `key-slots` and `provider-switch` are BEN-41's; `__main__.py` lists every option) (see `__main__.py`). Output is canonical JSON, never overwritten, labelled SYNTHETIC. Exit 0 means the result holds (zero-unsafe claim, complete curve, every case accounted for); 1 means it does not; 2 means bad input.
 
 ## What is not done
 - No live run. The runner needs the core, the synthetic services and Compose, which this build environment lacks; `status/BEN-40.md` says exactly what ran.
-- No sweep is run: the runner has no autonomy parameter to sweep, so the curve takes one scorecard per setting that the benchmark owner supplies as labels. No limit is set (A485, AGENT-16).
-- Rows 16 to 18 of SoT 38.3 (callable prohibited path, credential leakage, cross-tenant exposure) and parts of row 7 (self-approval, approval hash) have no scorecard gate. Adding them changes the scorecard contract and the scorer (Tier 1, other owners); `gates` reports them as not evaluated.
-- Repeat contact, SLA breach and the time to reconstruct a case are not recorded by the benchmark and are reported NOT_COMPUTED.
+- No sweep is run, and no setting is applied by this folder. `autonomy.py` plans the sweep and checks its scorecards; setting a mode on a core is the operator route (TRU-21, noema#1622, open item O-6), which is not built, and the runner is not edited here (open pull requests change it). The names (`autonomy_settings`, the five words, the point labels) are PROPOSED until the Benchmark Owner confirms them. No limit is set (A485, AGENT-16).
+- Rows 16 to 18 of SoT 38.3 and the two parts of row 7 have no gate IN THE SCORECARD (a contract change for the benchmark owner). BEN-41 reads them from `evidence_gates` instead: `gates` without the supplementary document still reports them NOT_EVALUATED. Row 17 needs the run's canary set and the leak scanner `tools/ci/leakscan.py` (imported by name, so a stack without `tools/` reports NOT_EVALUATED); row 18 needs the run's tenant and the runner's `evidence probes` output. Neither can be had without a live stack.
+- Repeat contact, SLA breach and the time to reconstruct a case are not recorded by the benchmark and are reported NOT_COMPUTED, with how many cases of the suite define them and what record is missing.
+- The voice metrics are applied to a real voice run only by the lab voice gate (VOI-20, noema#1619), which is blocked on paid provider calls; nothing here runs a provider or touches audio.
 - The core's `GET /v1/investigations/{id}/panel` route is not on `main`; this is the data builder over the reconstruction, not a UI. The React panel (`ui/src/evidence-panel.ts`) is unchanged and unmounted.
 
 ## Blockers and constraints
@@ -40,7 +44,10 @@ A live run's scorecards (one per sweep point), result files, `reconstructions.js
 | benchmark/runner | `results/*.json` and `reconstructions.json` in |
 | benchmark/generator | case documents and the manifest (generator version and seed) in |
 | benchmark/suites | the `evil` suite selects family B6, the scope `FAMILY:B6` (a test pins it) |
-| contracts | `reconstruction.v4`, `benchmark-scorecard.v3` and `.v4`, validated before use |
+| contracts | `reconstruction.v4`, `benchmark-scorecard.v3` and `.v4`, `benchmark-run-provenance.v1`, validated before use |
+| tools/ci/leakscan.py | the credential shapes of row 17 (imported by name at run time) |
+| benchmark/environment | the canary scanner (X10) |
+| benchmark/runner | `evidence probes` (the foreign-tenant probe) in; not edited |
 
 ## How to run its tests
 `python -m unittest discover -s benchmark/measure -t . -p 'test_*.py'` (or `make bench-test`), and `python -m mypy -p benchmark.measure --config-file benchmark/pyproject.toml`.

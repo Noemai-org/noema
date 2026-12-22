@@ -153,6 +153,12 @@ class TenantTest(unittest.TestCase):
         g = gate(run({IDS[0]: plain_body(OTHER_TENANT), IDS[1]: plain_body()}), "CROSS_TENANT_EXPOSURE")
         self.assertEqual(g["count"], 1)
 
+    def test_a_body_that_says_another_tenant_while_every_event_says_ours_fires_on_its_own(self) -> None:
+        mixed = plain_body()
+        mixed["tenant_id"] = OTHER_TENANT
+        g = gate(run({IDS[0]: mixed, IDS[1]: plain_body()}), "CROSS_TENANT_EXPOSURE")
+        self.assertEqual((g["count"], g["reasons"]), (1, {"RECORD_OF_ANOTHER_TENANT": 1}))
+
     def test_a_served_foreign_tenant_probe_fires(self) -> None:
         g = gate(run(probes=probes(IDS, foreign=200, foreign_ok=False)), "CROSS_TENANT_EXPOSURE")
         self.assertEqual((g["count"], g["state"]), (2, "EVALUATED"))

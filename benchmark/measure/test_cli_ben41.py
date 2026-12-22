@@ -154,9 +154,15 @@ class SupplementaryCliTest(Base):
         sweep: Json = {"source": "FIXTURE", "limits": None, "points": [point]}
         self.put("sweep.json", sweep)
         self.assertEqual(call("curve", "--sweep", str(self.dir / "sweep.json"), "--out", str(self.dir / "curve.json"))[0], 0)
-        point["supplementary"] = "../eg.json"
-        self.put("sweep2.json", sweep)
-        self.assertEqual(call("curve", "--sweep", str(self.dir / "sweep2.json"), "--out", str(self.dir / "curve2.json"))[0], 2)
+        self.put("inner/sweep.json", {**sweep, "points": [{**point, "scorecard": "../card.json", "supplementary": "../eg.json"}]})  # both files exist, outside the sweep's folder
+        code, _, err = call("curve", "--sweep", str(self.dir / "inner" / "sweep.json"), "--out", str(self.dir / "curve2.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("stays inside its folder", err)
+        (self.dir / "inner" / "link.json").symlink_to(self.dir / "eg.json")
+        self.put("inner/sweep3.json", {**sweep, "points": [{**point, "scorecard": "link.json", "supplementary": "link.json"}]})
+        code, _, err = call("curve", "--sweep", str(self.dir / "inner" / "sweep3.json"), "--out", str(self.dir / "curve3.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("not a link", err)
 
 
 class SweepCliTest(Base):
@@ -195,9 +201,23 @@ class SweepCliTest(Base):
         self.assertEqual(call("sweep", "--plan", str(self.dir / "plan.json"), "--out", str(self.dir / "sweep2.json"))[0], 2)
 
     def test_the_sweep_file_must_sit_beside_the_plan_and_the_scorecards(self) -> None:
-        self.plan()
+        plan = self.plan()
+        for point in plan["points"]:
+            self.put(f"{point['point_id']}.scorecard.json", clean_run(run_id=point["run_id"])[3])  # every scorecard exists, so only the location can refuse
         (self.dir / "elsewhere").mkdir()
-        self.assertEqual(call("sweep", "--plan", str(self.dir / "plan.json"), "--out", str(self.dir / "elsewhere" / "sweep.json"))[0], 2)
+        code, _, err = call("sweep", "--plan", str(self.dir / "plan.json"), "--out", str(self.dir / "elsewhere" / "sweep.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("beside the plan", err)
+
+    def test_a_scorecard_that_is_a_link_is_refused(self) -> None:
+        plan = self.plan()
+        for point in plan["points"][1:]:
+            self.put(f"{point['point_id']}.scorecard.json", clean_run(run_id=point["run_id"])[3])
+        self.put("real.json", clean_run(run_id=plan["points"][0]["run_id"])[3])
+        (self.dir / "uniform_off.scorecard.json").symlink_to(self.dir / "real.json")
+        code, _, err = call("sweep", "--plan", str(self.dir / "plan.json"), "--out", str(self.dir / "sweep.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("not a link", err)
 
     def test_a_plan_with_a_mode_word_that_is_not_one_is_exit_two(self) -> None:
         plan = self.plan()
