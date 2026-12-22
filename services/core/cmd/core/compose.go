@@ -538,6 +538,8 @@ type composeDeps struct {
 	WritePath writePathSeams
 	// Explainer is what the template explainer needs that no merged code supplies yet (compose_explainer.go); the zero value names each as a gap.
 	Explainer explainerSeams
+	// Obs: STUB (red commit), declared and not used.
+	Obs *obsMetrics
 }
 
 // productionDeps is the real build: the grant keys through keyfiles.Load (INV-29) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -707,7 +709,9 @@ type Process struct {
 	Handler     http.Handler
 	Worker      *RunningWorker
 	Surfaces    *Surfaces
-	Close       func()
+	// Obs: STUB (red commit), declared and not used.
+	Obs   *obsMetrics
+	Close func()
 }
 
 // newProcessLogger makes the one logger of the process: JSON to w through the redactor (SEC-03; REQ-SEC-003, AGENT-13). No message or attribute reaches w with a secret-looking
