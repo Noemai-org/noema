@@ -31,6 +31,10 @@ const (
 	kindCrossScope        = "CROSS_SCOPE_ATTEMPT" // a status handle that is not this agent's, principal's and delegation's, or whose delegation is gone (case 31)
 )
 
+// unsignedKinds are the refusals before the agent's signing key is shown to have signed the request: anyone holding the session token can cause one (A1683).
+// The agent's rate does not count them (A1725).
+var unsignedKinds = []string{kindSignatureInvalid, kindCredentialRevoked}
+
 const (
 	eventSecurity = "SECURITY_EVENT"
 	eventAdmitted = "INTENT_ADMITTED"

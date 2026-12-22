@@ -81,6 +81,10 @@ type Journal interface {
 	RefusedSignature(ctx context.Context, tenantID, signatureSHA256 string) (string, bool, error)
 	Progress(ctx context.Context, tenantID, correlationID string) (Progress, error)
 	Hold(ctx context.Context, tenantID, key string) (func(), error)
+	// AgentRate is the agent's rate (A1725, case 33), asked first after a valid agent session: ErrRateLimited when what the agent's requests appended in the
+	// window (its receipts and repeats, the gate's refusals of its bodies, its signed refusals) has reached the limit. actor is the represented principal in the
+	// stored kind the gate's refusal is written with (chain.StoredKind). An error is never "below the limit".
+	AgentRate(ctx context.Context, tenantID, agentID, actor string, at time.Time) error
 }
 
 // Admitter turns a received proposal into a stored, admitted intent: the deterministic builder (no model), the gate's proposal rule and the intent store.
@@ -146,6 +150,9 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
 	v, f := g.v.verify(ctx, in, true)
+	if r := g.underRate(ctx, in, f); r != nil {
+		return contracts.ProposalReplyV1{}, r
+	}
 	if r := g.settle(ctx, in, v, f, correlationID); r != nil {
 		return contracts.ProposalReplyV1{}, r
 	}
@@ -238,6 +245,9 @@ func (g *Gateway) Status(ctx context.Context, in Inbound, proposalID string) (co
 		return contracts.ProposalReplyV1{}, refusedModeOff
 	}
 	v, f := g.v.verify(ctx, in, false)
+	if r := g.underRate(ctx, in, f); r != nil {
+		return contracts.ProposalReplyV1{}, r
+	}
 	if r := g.settle(ctx, in, v, f, in.CorrelationID); r != nil {
 		return contracts.ProposalReplyV1{}, r
 	}
