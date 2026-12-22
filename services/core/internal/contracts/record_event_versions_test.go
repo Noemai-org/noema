@@ -85,6 +85,7 @@ func TestEventMinorIsTheFileAndNotACopy(t *testing.T) { // the generated lookup 
 func TestEventMinorAnswersTheRulesOfTheTable(t *testing.T) { // A1136, A1139, A1089: the defining minor, the unchanged "3.0" of a v3 type, "4.0" of a v4-only type
 	for eventType, want := range map[string]string{
 		"EFFECT_SLOT_RESERVED":     "4.1",
+		"EFFECT_SLOT_DISPATCHED":   "4.6",
 		"VERIFICATION_READ":        "4.5",
 		"CONNECTOR_QUALIFIED":      "4.3",
 		"WORK_ORDER_ISSUED":        "4.3",

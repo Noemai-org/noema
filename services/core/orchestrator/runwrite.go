@@ -136,6 +136,30 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 	return u.result(""), fmt.Errorf("%w: %s", ErrNotResumable, inv.State)
 }
 
+// ContinueAfterConfirmation takes an investigation that waits for a confirmation to its next fresh evaluation once the Record holds the ACCEPT (STM-01: AWAITING_CONFIRMATION to
+// EVALUATING on ACCEPT; INV-25; A186). The runner reads nothing about the answer: it moves, reads the evidence again (a new snapshot) and asks Trust, which finds the stored answer and
+// the packet it was given for the new nine-value binding and decides. A grant, if Trust issues one, is a new grant of this decision; the one the first decision never had is not
+// reused. Any other state is ErrNotResumable: nothing moves, so a second call for the same answer does nothing. inv is what the store holds (state and version); intentRef is the
+// intent the confirmation request recorded.
+func (w *WriteRunner) ContinueAfterConfirmation(ctx context.Context, s Session, t Turn, inv Investigation, intentRef string) (Result, error) {
+	if err := w.admit(ctx, s, t); err != nil {
+		return Result{}, err
+	}
+	if inv.ID != t.InvestigationID || intentRef == "" {
+		return Result{}, ErrBadTurn
+	}
+	if inv.State != "AWAITING_CONFIRMATION" {
+		return Result{Investigation: inv}, fmt.Errorf("%w: %s", ErrNotResumable, inv.State)
+	}
+	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
+	ctx = WithTurnID(ctx, t.RequestID)
+	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: inv}, w: w}
+	if err := u.move("EVALUATING"); err != nil {
+		return u.result(""), err
+	}
+	return u.evaluate(intentRef)
+}
+
 // wrun is a run with the write path's budget.
 type wrun struct {
 	run
@@ -160,6 +184,11 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 	}
 	if d.IntentRef == "" {
 		d.IntentRef = intentRef
+	}
+	if d.Outcome == contracts.EnumsV1DecisionOutcomeREJECT {
+		if res, done, err := u.run.explainReject(d); done {
+			return res, err
+		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
 		res, err := u.finish(to)

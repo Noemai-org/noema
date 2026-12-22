@@ -1,0 +1,8 @@
+{
+  "label": "SYNTHETIC",
+  "source": "acct.src.profile_system",
+  "facts": [
+    {"name": "contact_value", "field": "pending_value", "form": "text"},
+    {"name": "contact_value_hash", "field": "pending_value", "form": "sha256_hex"}
+  ]
+}

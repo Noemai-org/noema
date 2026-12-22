@@ -22,12 +22,15 @@ func realPack(t *testing.T) []byte {
 	return raw
 }
 
-// edited is the real pack with one change made to its decoded form.
+// edited is the real pack without its governed writes (the plain view cannot carry them; DecodeGoverned is tested below) and with one change made to its decoded form.
 func edited(t *testing.T, change func(map[string]any)) []byte {
 	t.Helper()
 	var d map[string]any
 	if err := json.Unmarshal(realPack(t), &d); err != nil {
 		t.Fatal(err)
+	}
+	for _, c := range d["capabilities"].([]any) {
+		delete(c.(map[string]any), "governed_write")
 	}
 	change(d)
 	out, err := json.Marshal(d)
@@ -53,7 +56,7 @@ func TestTheRealPackIsVersion3AndGivesTheView(t *testing.T) {
 	if err := json.Unmarshal(realPack(t), &head); err != nil || !strings.HasPrefix(head.SchemaVersion, "3.") {
 		t.Fatalf("schema_version %q, %v", head.SchemaVersion, err)
 	}
-	doc, err := packdoc.Decode(realPack(t))
+	doc, err := packdoc.Decode(edited(t, func(map[string]any) {}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +90,7 @@ func TestAMemberTheViewCannotCarryRefusesThePack(t *testing.T) {
 		})
 	}
 	t.Run("data after the end", func(t *testing.T) {
-		if _, err := packdoc.Decode(append(realPack(t), []byte(" {}")...)); !errors.Is(err, packdoc.ErrDecode) {
+		if _, err := packdoc.Decode(append(edited(t, func(map[string]any) {}), []byte(" {}")...)); !errors.Is(err, packdoc.ErrDecode) {
 			t.Fatalf("got %v, want ErrDecode", err)
 		}
 	})
@@ -122,8 +125,11 @@ func TestAGovernedWriteIsTheOneRefusalACallerCanTellApart(t *testing.T) {
 			t.Fatalf("%s: got %v, want ErrDecode and not ErrGovernedWrite", name, err)
 		}
 	}
-	if _, err := packdoc.Decode(realPack(t)); err != nil {
-		t.Fatalf("the real pack: %v", err)
+	if _, err := packdoc.Decode(edited(t, func(map[string]any) {})); err != nil {
+		t.Fatalf("the real pack without its governed writes: %v", err)
+	}
+	if _, err := packdoc.Decode(realPack(t)); !errors.Is(err, packdoc.ErrGovernedWrite) {
+		t.Fatalf("the real pack declares governed writes: got %v, want ErrGovernedWrite", err)
 	}
 }
 
@@ -158,21 +164,35 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 		// The evidence write's binding (UND-15, A1229 and A1316 on this branch): a third case binding, on the same connector.
 		"append_evidence": {"case_id": "case_id", "payload": "payload", "reason_code": "reason_code"},
 	}
-	seen, connector := 0, ""
+	// The three governed writes (GW1, A1320, A1333) are the pack's other bindings: on one other connector, each to a command named as its capability's last word, with its parameters passed
+	// through under their own names. The neutrality guard (INV-14) keeps the pack's own words out of core test files, so they are pinned by shape and by count.
+	seen, seenGoverned, connector, governedConnector := 0, 0, "", ""
 	for id, b := range got {
 		if _, ok := base[id]; !ok {
 			continue
 		}
-		want, ok := pinned[b.Command]
-		if !ok || !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) {
-			t.Errorf("binding %q = %+v is not one of the pinned case bindings on one connector", id, b)
+		if want, ok := pinned[b.Command]; ok {
+			if !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) || b.ConnectorRef == governedConnector {
+				t.Errorf("binding %q = %+v is not one of the pinned case bindings on one connector", id, b)
+				continue
+			}
+			connector = b.ConnectorRef
+			seen++
 			continue
 		}
-		connector = b.ConnectorRef
-		seen++
+		identity := len(b.ParamMap) > 0 && strings.HasSuffix(id, "."+b.Command)
+		for k, v := range b.ParamMap {
+			identity = identity && k == v
+		}
+		if !identity || b.ConnectorRef == "" || b.ConnectorRef == connector || (governedConnector != "" && b.ConnectorRef != governedConnector) {
+			t.Errorf("binding %q = %+v is not one of the governed bindings on one connector", id, b)
+			continue
+		}
+		governedConnector = b.ConnectorRef
+		seenGoverned++
 	}
-	if seen != len(pinned) {
-		t.Errorf("pinned case bindings found = %d, want %d", seen, len(pinned))
+	if seen != len(pinned) || seenGoverned != 3 {
+		t.Errorf("pinned bindings found = %d case, %d governed, want %d and 3", seen, seenGoverned, len(pinned))
 	}
 	added := 0
 	for id, b := range got {
@@ -192,5 +212,56 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	})
 	if _, err := packdoc.Decode(bad); !errors.Is(err, packdoc.ErrDecode) {
 		t.Errorf("an incomplete binding: got %v, want ErrDecode", err)
+	}
+}
+
+// GW1 (A1320; REQ-CAP-006, REQ-TRU-014; INV-31, INV-34): the caller that opted in gets the view of a governed pack and the ids of its governed capabilities; the plain Decode keeps refusing.
+func TestDecodeGovernedGivesTheViewAndTheIdsOfTheGovernedCapabilities(t *testing.T) {
+	doc, ids, err := packdoc.DecodeGoverned(realPack(t))
+	if err != nil {
+		t.Fatalf("the real pack: %v", err)
+	}
+	if len(ids) != 3 || len(doc.Capabilities) == 0 {
+		t.Fatalf("%d governed ids %v, %d capabilities; want three governed capabilities", len(ids), ids, len(doc.Capabilities))
+	}
+	if _, err := packdoc.Decode(realPack(t)); !errors.Is(err, packdoc.ErrGovernedWrite) {
+		t.Fatalf("Decode of a governed pack: got %v, want ErrGovernedWrite", err)
+	}
+	_, none, err := packdoc.DecodeGoverned(edited(t, func(map[string]any) {}))
+	if err != nil || len(none) != 0 {
+		t.Fatalf("a pack with no governed write: ids %v, err %v", none, err)
+	}
+	for name, raw := range map[string][]byte{
+		"an unknown member": edited(t, func(d map[string]any) { d["surprise"] = true }),
+		"not a pack":        []byte(`{"not":"a pack"}`),
+	} {
+		if _, _, err := packdoc.DecodeGoverned(raw); !errors.Is(err, packdoc.ErrDecode) {
+			t.Fatalf("%s: got %v, want ErrDecode", name, err)
+		}
+	}
+}
+
+// A1396 (GW1; REQ-INT-001; INV-14, AGENT-15): a slot the pack resolves from what the principal holds reads in the view like any other slot. The view carries no candidate resolution, so the
+// word is not carried; the member is read from the pack's own bytes by whoever resolves it.
+func TestASlotResolvedFromWhatThePrincipalHoldsIsInTheViewWithNoResolution(t *testing.T) {
+	raw := edited(t, func(d map[string]any) {
+		node := d["intent_nodes"].([]any)[0].(map[string]any)
+		for _, s := range node["slots"].([]any) {
+			if slot := s.(map[string]any); slot["resolution"] == "candidate_search" {
+				slot["resolution"] = "principal_held"
+			}
+		}
+	})
+	doc, err := packdoc.Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range doc.IntentNodes[0].Slots {
+		if s.Resolution != nil {
+			t.Errorf("slot %q carries resolution %q in the view, want none", s.Name, *s.Resolution)
+		}
+	}
+	if len(doc.IntentNodes[0].Slots) == 0 {
+		t.Fatal("the node lost its slots")
 	}
 }
