@@ -48,7 +48,7 @@ func (s confirmationStores) Answer(ctx context.Context, a ConfirmationAnswerInpu
 	if !ok {
 		return "", errors.New("cmd/core: no confirmation store for this tenant")
 	}
-	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind})
+	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI})
 	return id, mapConfirmationError(err)
 }
 
@@ -59,6 +59,8 @@ func mapConfirmationError(err error) error {
 		return fmt.Errorf("%w", ErrConfirmationAnswered)
 	case errors.Is(err, trustpg2.ErrRequestExpired):
 		return fmt.Errorf("%w", ErrConfirmationExpired)
+	case errors.Is(err, trustpg2.ErrApprovalReplayed):
+		return fmt.Errorf("%w", ErrApprovalReplayed)
 	}
 	return err
 }
