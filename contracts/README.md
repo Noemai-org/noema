@@ -593,6 +593,24 @@ Date: 2026-12-20. Status: [REC] until a decision record adopts it (PERD P.2). Bu
 - **Signing label of v5: not decided.** The ruling's condition says v5 needs its own signing label (A889, A942). Record events have no per-major label: every Record event, of every major, is signed under the one domain tag `noema/record-event/v1\n` (`execution/signing.RecordEventTag`, `internal/recordsig`, and migration 0019, which verifies it in the database), over the RFC 8785 body, which already carries `schema_version`. A v5 label needs a new tag in the writer and a new migration for the verifying function; neither is in this change, and nothing writes v5. It is raised as a decision for the Architect (PCK-07 report); the schema description says so.
 - **Tests.** `tools/contracts/test_pck07_neutral_versions.py`; `fixtures/{valid,invalid}/record-event.v5` (every v4 fixture carried over with the new names, two `mock-source` events, nine invalid cases each with its expected keyword) and `fixtures/{valid,invalid}/scorecard-view.v2`.
 
+## intent-object.v5: the intent of a Mode 2 proposal (BEN-39 P1c; A1490 D2, D14; A1512; REQ-TRU-011; AGENT-15)
+
+`schemas/intent-object.v5.json` sits beside `intent-object.v4.json`, which is not edited (`tools/contracts/test_ben39_p1c.py` pins its SHA-256) and stays the Mode 1 version.
+
+- **What it adds.**
+  - `source.channel` admits `proposal`: the intent the core builds deterministically, with no model, from a verified `action-proposal.v1` (P5). Its `raw_ref` names the `PROPOSAL_RECEIVED` event. A `proposal` source has mode `MODE_2`, no detected locale and a null `asr_confidence`; `MODE_2` has no other channel; any other channel is `MODE_1`.
+  - On the sealed principal, `agent_id` (common.v3 `AgentId`): the authenticated agent, from the verified signature's key and the tenant's key list.
+  - Also on the sealed principal, `agent_verification.facts`: the `AgentVerificationFact`s the edge established before any evidence was read.
+- **The rules it states.**
+  - An `AGENT` principal carries `agent_id`, `delegation_ref`, `assurance` and `agent_verification`.
+  - A `MODE_2` source requires an `AGENT` principal.
+  - No other actor kind carries an agent member.
+  - An `AGENT` principal has `assurance: SESSION` and all nine facts (A1512 item 5, A1683). An agent intent is `SESSION` at creation; `UNSPECIFIED` and `STEP_UP` are refused.
+  - A `proposal` source's `raw_ref` is a Record event id (common.v3 `RecordEventId`), never free text from the body (AGENT-09).
+- **References.** Every reference is to a current version: `common.v3`, `enums.v4` and `intent-slot.v3`. `intent-slot.v3` differs from v2 only in the Quantity unit (A905). The signature's domain label is `noema/intent-object/v5`, in the form of v4's.
+- **Migration note.** Additive. No document is changed. The gate admits v5 only from the proposal path (P5); the Mode 1 path stays on v3 and v4.
+- **Tests.** `tools/contracts/test_ben39_p1c.py`; fixtures `{valid,invalid}/intent-object.v5`.
+
 ## action-proposal.v1, agent-key-list.v1, proposal-reply.v1 and assurance-requirement.v1 (BEN-39 P1b; A1490 D1, D4, D8, D13; OD-P-228, A1508, A1515, A1556, A1557; AGENT-15)
 
 Four new schemas; no existing file is edited.

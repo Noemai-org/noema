@@ -1,0 +1,51 @@
+{
+  "schema_version": "5.0",
+  "intent_id": "int_SYNTHETIC01",
+  "version": 1,
+  "supersedes": null,
+  "tenant_id": "ten_SYNTHETIC01",
+  "correlation_id": "corr_SYNTHETIC01",
+  "created_at": "2026-01-01T00:00:00Z",
+  "principal": {
+    "principal_id": "usr_SYNTHETIC01",
+    "principal_type": "end_user",
+    "authn_ref": "ses_7a1b",
+    "asserted_by": "noema_poc_idp",
+    "actor_kind": "AGENT",
+    "delegation_ref": "dlg_SYNTHETIC01",
+    "assurance": "SESSION",
+    "agent_verification": {
+      "facts": [
+        "SIGNATURE_VALID",
+        "KEY_BOUND_TO_TOKEN",
+        "KEY_BOUND_TO_AGENT",
+        "FRESHNESS_VALID",
+        "AUDIENCE_MATCH",
+        "TENANT_MATCH",
+        "DELEGATION_PRESENT",
+        "DELEGATION_UNEXPIRED",
+        "DELEGATION_UNREVOKED"
+      ]
+    }
+  },
+  "source": {
+    "mode": "MODE_2",
+    "channel": "proposal",
+    "locale_detected": [],
+    "asr_confidence": null,
+    "raw_ref": "recev_SYNTHETIC01"
+  },
+  "pack": {
+    "pack_id": "work",
+    "pack_version": "1.0.0"
+  },
+  "intent_node": "work.item.move_to_review",
+  "slots": {},
+  "ambiguity_flags": [],
+  "desired_outcome_refs": [],
+  "status": "EXTRACTED",
+  "sig": {
+    "key_id": "und-SYNTHETIC",
+    "value": "U1lOVEhFVElD"
+  }
+}
