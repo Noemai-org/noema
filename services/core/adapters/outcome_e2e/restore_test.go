@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -343,6 +345,9 @@ func TestARestoredBackupGivesTheRecordBackWholeAndAcceptsNewSignedEvents(t *test
 	}
 	verifyTime := time.Since(verifyStart)
 
+	// The command an operator runs after a restore (cmd/record-verify, as its own process, as the restricted verification login) passes on the restored database.
+	commandOut := w.runRecordVerifyCommand(t, r)
+
 	// Alive, not only equal: the restored Record takes a new event signed by the same keys (the database verifies the signature itself), the chain continues from the restored
 	// head, and the verifier still passes. Nothing about the source changed.
 	dstBB := sameLoginOn(t, w.bbExec, r.dsn)
@@ -384,6 +389,7 @@ func TestARestoredBackupGivesTheRecordBackWholeAndAcceptsNewSignedEvents(t *test
 	if err := w.s.admin.QueryRow(bg(t), `SELECT pg_database_size(current_database())`).Scan(&size); err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("record-verify on the restored database: %s", commandOut)
 	t.Logf("DRILL_RESULT drill=restore dump_ms=%d restore_ms=%d verify_ms=%d recovery_ms=%d events=%d tenants=%d source_bytes=%d clock=wall dataset=SYNTHETIC-sandbox",
 		dumpTime.Milliseconds(), restoreTime.Milliseconds(), verifyTime.Milliseconds(), (restoreTime + verifyTime).Milliseconds(), w.events[tenant]+w.events[secondTenant], len(w.events), size)
 }
@@ -518,4 +524,27 @@ func tamper(t testing.TB, admin *pgxpool.Pool, sql string) {
 	if _, err := conn.Exec(bg(t), sql); err != nil {
 		t.Fatalf("tamper: %v", err)
 	}
+}
+
+// runRecordVerifyCommand builds cmd/record-verify and runs it as a process against the restored database, with the settings an operator gives it: the one environment variable
+// that names a verification login's connection. It must exit 0 (every tenant verified, at least one exists) and say how many tenants and events it checked.
+func (w *restoreWorld) runRecordVerifyCommand(t *testing.T, r restored) string {
+	t.Helper()
+	login, ok := w.verifier[r.dsn]
+	if !ok {
+		t.Fatal("no verification login for the restored database")
+	}
+	bin := filepath.Join(t.TempDir(), "record-verify")
+	build := exec.Command("go", "build", "-o", bin, "./cmd/record-verify")
+	build.Dir = filepath.Join(repoRoot(t), "services", "core")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build ./cmd/record-verify: %v\n%s", err, out)
+	}
+	cmd := exec.Command(bin)
+	cmd.Env = append(os.Environ(), "NOEMA_RECORD_VERIFY_DATABASE_URL="+login.Config().ConnString())
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("record-verify on the restored database: %v\n%s", err, out)
+	}
+	return strings.TrimSpace(string(out))
 }
