@@ -149,14 +149,22 @@ func sameGrants(res Result, r Request) bool {
 		capabilityID, targetRef string
 		paramsHash, planHash    contracts.CommonV1Hash
 		planStep                int64
-		governed                bool
+		v2, slot                bool
+		delegation              string // the agent's delegation a v2 grant signs (actor kind AGENT); "" for a person's grant
 	}
 	var all []stored
 	for _, g := range res.Grants {
-		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, false})
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, false, false, ""})
 	}
 	for _, g := range res.GrantsV2 {
-		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, true})
+		dlg := ""
+		if g.ActorKind != nil && *g.ActorKind == contracts.EnumsV2ActorKindAGENT {
+			dlg = "\x00an agent grant with no delegation" // matches no step: every agent step names its delegation (grants.Step validation)
+			if g.DelegationRef != nil {
+				dlg = string(*g.DelegationRef)
+			}
+		}
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, true, g.SlotKey != nil, dlg})
 	}
 	if len(all) != len(r.Steps) {
 		return false
@@ -174,8 +182,14 @@ func sameGrants(res Result, r Request) bool {
 			return false
 		}
 		s := r.Steps[i]
-		// a governed step was issued a v2 grant and an ungoverned one a v1 grant, so a retry that changes whether the step is governed is not the same input
-		if g.capabilityID != s.CapabilityID || g.targetRef != s.TargetRef || g.paramsHash != s.ParamsHash || g.planHash != s.PlanHash || g.governed != (s.Slot != nil) {
+		// issue's rule (issue.go): a governed step or an agent's step was issued a v2 grant, any other step a v1 grant. A retry that changes whether the step is
+		// governed, whose agent it is, or under which delegation (BEN-39 P5b, A1677) is not the same input.
+		stepDlg := ""
+		if s.Agent != nil {
+			stepDlg = s.Agent.DelegationRef
+		}
+		if g.capabilityID != s.CapabilityID || g.targetRef != s.TargetRef || g.paramsHash != s.ParamsHash || g.planHash != s.PlanHash ||
+			g.v2 != (s.Slot != nil || s.Agent != nil) || g.slot != (s.Slot != nil) || g.delegation != stepDlg {
 			return false
 		}
 		delete(want, g.planStep)
