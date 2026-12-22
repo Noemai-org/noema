@@ -28,6 +28,7 @@ Factory = Callable[..., SpeechProvider]
 @dataclass(frozen=True, slots=True)
 class SpeechAssembly:
     profile: str
+    max_attempts: int  # from the configuration; hand it to VoiceSession(max_attempts=...)
     providers: Mapping[str, SpeechProvider]  # by kind, read-only
 
 
@@ -37,9 +38,10 @@ def assemble_speech(
     matrix: Mapping[str, ProviderCapabilities] | None = None,
     kinds: Mapping[str, Factory] | None = None,
 ) -> SpeechAssembly | None:
-    entries = read_speech_config(environ)
-    if entries is None:
+    config = read_speech_config(environ)
+    if config is None:
         return None
+    entries = config.entries
     rows = load_matrix() if matrix is None else matrix
     factories: Mapping[str, Factory] = SPEECH_KINDS if kinds is None else kinds
     if set(rows) != set(factories):
@@ -50,4 +52,4 @@ def assemble_speech(
     profile = environ.get(ENV_PROFILE, "")
     check_modular_pipeline(profile, tuple(rows[entry.kind] for entry in entries))  # before any credential is read and before any provider is built
     built = {entry.kind: factories[entry.kind](entry.kind, entry.adapter_settings(), rows[entry.kind]) for entry in entries}
-    return SpeechAssembly(profile, MappingProxyType(built))
+    return SpeechAssembly(profile, config.max_attempts, MappingProxyType(built))

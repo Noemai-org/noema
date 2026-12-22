@@ -8,7 +8,7 @@ This module only PARSES. It opens no credential file and builds nothing: `parse_
 which the caller does after the modular-pipeline guard has passed (`voice/startup.py`). That ordering is what lets a refused profile stop the start before any credential is read or any
 provider client exists.
 
-    {"version": 1, "providers": [{"kind": "...", "endpoint": "https://...", "credential_file": "/run/secrets/...", "timeout_ms": 1000, "max_response_bytes": 65536}]}
+    {"version": 1, "max_attempts": <int>, "providers": [{"kind": "...", "endpoint": "https://...", "credential_file": "/run/secrets/...", "timeout_ms": 1000, "max_response_bytes": 65536}]}
 """
 
 import json
@@ -21,8 +21,14 @@ from noema_model.providers.llm.base import AdapterSettings
 from noema_model.providers.llm.profile import ENV_PROFILE as ENV_PROFILE
 
 ENV_SPEECH_CONFIG = "NOEMA_MODEL_SPEECH_CONFIG"
-_TOP_KEYS = frozenset({"version", "providers"})
+_TOP_KEYS = frozenset({"version", "max_attempts", "providers"})
 _ENTRY_KEYS = frozenset({"kind", "endpoint", "credential_file", "timeout_ms", "max_response_bytes"})
+
+
+@dataclass(frozen=True, slots=True)
+class SpeechConfig:
+    max_attempts: int  # the voice session's bound on attempts at one idempotent speech call (VOI-10); required, and no value is set in code or committed anywhere (AGENT-16)
+    entries: tuple["SpeechEntry", ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,21 +65,22 @@ def _entry(raw: object, index: int) -> SpeechEntry:
     )
 
 
-def parse_speech_config(document: object) -> tuple[SpeechEntry, ...]:
+def parse_speech_config(document: object) -> SpeechConfig:
     top = require_mapping(document, "speech config")
     reject_unknown(top, _TOP_KEYS, "speech config")
     if require_int(top, "version", "speech config", minimum=1) != 1:
         raise ConfigError("speech config.version: unsupported")
+    attempts = require_int(top, "max_attempts", "speech config", minimum=1)
     rows = top.get("providers")
     if not isinstance(rows, list) or not rows:
         raise ConfigError("speech config.providers: expected a non-empty list")
     entries = tuple(_entry(row, index) for index, row in enumerate(rows))
     if len({entry.kind for entry in entries}) != len(entries):
         raise ConfigError("speech config.providers: duplicate kind")
-    return entries
+    return SpeechConfig(attempts, entries)
 
 
-def read_speech_config(environ: Mapping[str, str]) -> tuple[SpeechEntry, ...] | None:
+def read_speech_config(environ: Mapping[str, str]) -> SpeechConfig | None:
     """None when no speech configuration is named (voice is off and the channel is text). A name that is set but empty, unreadable or not valid JSON refuses the start."""
     if ENV_SPEECH_CONFIG not in environ:
         return None

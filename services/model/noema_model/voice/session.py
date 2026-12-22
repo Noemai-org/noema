@@ -10,8 +10,8 @@ What this adds to the single-attempt pieces (`degrade.transcribe_or_text`, `barg
 * **Recovery is a restart, not a resume.** A dropped stream cannot be resumed: the provider keeps no session and the audio is never kept or replayed (A249, AGENT-13). The turn restarts on a FRESH live
   source from `new_source()`, after `on_restart(attempt)` has told the person to say it again. Nothing the dead attempt showed can set anything.
 * **Retry is controlled.** Only the two idempotent speech calls are retried: listening before any final exists, and synthesising the same masked text. Only on TIMEOUT or UNAVAILABLE (a
-  refusal, a malformed reply and a rate limit are never repeated; an unexpected adapter error is a bug and is not repeated). At most `max_attempts` times, a number the caller reads from existing configuration: this class has no default
-  and sets none (AGENT-16). Nothing here can reach Trust, Execution, Outcome or the Record, and nothing is retried that is not one of those two calls.
+  refusal, a malformed reply and a rate limit are never repeated; an unexpected adapter error is a bug and is not repeated). At most `max_attempts` times, a number from the speech configuration (`SpeechAssembly.max_attempts`, required, no value
+  committed anywhere: no existing configuration held a speech retry budget, so the schema is built and the value is the deployer's, AGENT-16): this class has no default and sets none. Nothing here can reach Trust, Execution, Outcome or the Record, and nothing is retried that is not one of those two calls.
 * **Degradation.** When the provider cannot give a final, the listening channel becomes TEXT: no utterance, no guessed intent, `offer_text`, and the provider is not called again and no microphone is opened.
   A text-to-speech outage alone shows the answer as text and leaves listening as it was (PERD §35.3).
 * **No failover.** One provider. A second speech provider is a Founder decision at pilot readiness (OD-P-88, F-4); none is integrated.
