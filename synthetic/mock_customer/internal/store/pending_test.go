@@ -95,3 +95,54 @@ func TestAWriteHoldingTheTokenOfBeforeTheSwapIsRefusedByTheVersionAndOneHoldingT
 		t.Fatalf("nothing was written: %v", f)
 	}
 }
+
+// A1482-trace: a verified pending contact of a kind makes that kind the profile's current kind, so the pack's same-kind rule sees a clean update, and the update itself is still not done. SYNTHETIC.
+func TestAVerifiedPendingContactMakesItsKindTheProfilesCurrentKind(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	if found, err := st.SetPendingContact(ctx, "CUS-2001", "phone", "+0000000009", true); err != nil || !found {
+		t.Fatalf("set: %v %v", found, err)
+	}
+	s, _, err := st.ReadState(ctx, "CUS-2001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Facts["current_channel_kind"] != "PHONE" || s.Facts["contact_updated"] != "NO" {
+		t.Fatalf("facts: %v", s.Facts)
+	}
+}
+
+// A1565 (BEN-AUTH-0953; SYNTHETIC): the target says whether the contact on a profile changed recently, as a fact it holds (cooling-off is not enforced by Noema, A1371). A seed profile says NO; the bench control can say YES;
+// an outside writer of the pending contact does not clear it; the version moves when it is set.
+func TestTheProfileSaysWhetherItsContactChangedRecentlyAndTheBenchCanSetIt(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	for _, id := range []string{"CUS-2001", "CUS-2002"} {
+		if got := readFacts(t, st, id)["contact_recently_changed"]; got != "NO" {
+			t.Fatalf("%s: a seed profile says %v, want NO", id, got)
+		}
+	}
+	before, _, err := st.ReadState(ctx, "CUS-2001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found, err := st.SetContactRecentlyChanged(ctx, "CUS-2001", true); err != nil || !found {
+		t.Fatalf("set: %v %v", found, err)
+	}
+	after, _, err := st.ReadState(ctx, "CUS-2001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Facts["contact_recently_changed"] != "YES" || after.VersionToken == before.VersionToken {
+		t.Fatalf("facts %v, version %v then %v", after.Facts, before.VersionToken, after.VersionToken)
+	}
+	if found, err := st.SetPendingContact(ctx, "CUS-2001", "email", "swapped@example.invalid", true); err != nil || !found {
+		t.Fatalf("swap: %v %v", found, err)
+	}
+	if got := readFacts(t, st, "CUS-2001")["contact_recently_changed"]; got != "YES" {
+		t.Fatalf("the outside writer cleared the fact: %v", got)
+	}
+	if found, err := st.SetContactRecentlyChanged(ctx, "NO-SUCH", true); err != nil || found {
+		t.Fatalf("a subject that does not exist: %v %v", found, err)
+	}
+}

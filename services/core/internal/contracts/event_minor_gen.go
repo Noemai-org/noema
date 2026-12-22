@@ -28,7 +28,7 @@ var recordEventVersions = map[string][]string{
 	"DECISION_MADE":                {"3.0"},
 	"DISPATCH_ATTEMPTED":           {"3.0"},
 	"EFFECT_SLOT_APPLIED":          {"4.4"},
-	"EFFECT_SLOT_DISPATCHED":       {"4.1"},
+	"EFFECT_SLOT_DISPATCHED":       {"4.6"},
 	"EFFECT_SLOT_RELEASED":         {"4.4"},
 	"EFFECT_SLOT_RESERVED":         {"4.1"},
 	"EFFECT_SLOT_UNKNOWN":          {"4.4"},

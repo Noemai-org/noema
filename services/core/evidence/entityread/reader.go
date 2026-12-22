@@ -10,7 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
@@ -44,6 +46,12 @@ type Connector interface {
 	ReadEntity(ctx context.Context, tenant contracts.CommonV1TenantId, entity, subjectRef string) (Reading, error)
 }
 
+// Versions is the optional port that gives the version token of one subject in the target's own account (A1425): the connector's own state read, with the read credential, for the tenant asked.
+// The token is opaque and is passed on as the target gave it.
+type Versions interface {
+	VersionToken(ctx context.Context, tenant, subjectRef string) (string, error)
+}
+
 // Entity is one evidence entity of the pack: its name at the connector, the source its descriptor gives and the scope prefix its items are recorded under (the pack's own convention, so the
 // policy and the mapping find them).
 type Entity struct {
@@ -64,6 +72,9 @@ type Reader struct {
 	ReadTimeout time.Duration // the deadline of each connector call; from configuration, zero refuses every read (AGENT-16)
 	// DataSource labels a read that failed and so has no provenance of its own; a read that answered carries the connector's.
 	DataSource string
+	// Versions, when given, adds the target's version token and the answered marker (`version_token`, `complete`) to the payload of a row that was read, the keys a mapping's target version reads.
+	// Without it the payload is the row alone.
+	Versions Versions
 }
 
 func (r *Reader) configured() error {
@@ -138,6 +149,15 @@ func (r *Reader) read(ctx context.Context, scope Scope, e Entity, o layer.Observ
 	payload := map[string]any{}
 	for k, v := range firstRow(got.Rows) {
 		payload[k] = v
+	}
+	if r.Versions != nil && len(got.Rows) == 1 {
+		// A1425: no answer, an empty token or one with a control character is no token, and the read is not complete, so no grant can be issued from it (INV-19).
+		tok, verr := r.Versions.VersionToken(cctx, scope.TenantID, r.SubjectKind+":"+id)
+		if verr != nil || tok == "" || strings.ContainsFunc(tok, unicode.IsControl) {
+			payload["complete"] = false
+		} else {
+			payload["complete"], payload["version_token"] = true, tok
+		}
 	}
 	o.RawHash, o.DataSource, o.Synthetic, o.EffectiveAt, o.Payload = got.RawHash, r.DataSource, true, at.UTC(), payload
 	// An absent row is an absence, never a fact (INV-19): it is recorded, and it is not determinate.

@@ -125,9 +125,16 @@ func TestTheContactCommandTakesEveryParamTheWriteSendsAndDropsTheCaseReason(t *t
 	if !taken["reason_code"] {
 		t.Error("the case reason the step carries as a key input is not dropped by the connector")
 	}
+	// GW1 run 34 (A916): the step also carries the key's subject (the descriptor's slot_key subject), which the pack passes on and the binding drops, as the grant itself names the subject.
+	if _, sends := p.Capabilities[0].Binding.ParamMap["subject_ref"]; !sends {
+		t.Error("the pack does not pass the key's subject parameter, so the plan's step is refused at the binding")
+	}
+	if !taken["subject_ref"] {
+		t.Error("the key's subject parameter is not dropped by the connector, so the target would refuse it")
+	}
 	for _, name := range cmd.Drop {
-		if name != "reason_code" {
-			t.Errorf("the command drops %q: only the case reason is a key-only parameter", name)
+		if name != "reason_code" && name != "subject_ref" {
+			t.Errorf("the command drops %q: only the case reason and the key's subject are key-only parameters", name)
 		}
 	}
 }
@@ -183,5 +190,51 @@ func TestTheBindingDropsTheReasonCodeAndLeavesNoParameterTheTargetWouldRefuse(t 
 	}
 	if seen != 3 {
 		t.Fatalf("expected three governed fin capabilities, saw %d", seen)
+	}
+}
+
+// run 36 (REQ-VER-001, INV-04): the verifier types the effect row by the pack's descriptor and an enum status the descriptor lists must be one of its values, or the evidence is
+// INCONSISTENT; so the row each effect of the profile entity yields carries a status the descriptor lists.
+func TestEveryEffectRowCarriesAStatusTheDescriptorOfItsEntityLists(t *testing.T) {
+	raw, err := os.ReadFile("binding.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := native.ParseBinding(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", "acct_v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Descriptors []struct {
+			Entity string `json:"entity"`
+			Fields map[string]struct {
+				Type   string   `json:"type"`
+				Values []string `json:"values"`
+			} `json:"fields"`
+		} `json:"evidence_descriptors"`
+	}
+	if err := json.Unmarshal(pack, &p); err != nil || len(p.Descriptors) == 0 {
+		t.Fatalf("pack: %v", err)
+	}
+	seen := 0
+	for _, d := range p.Descriptors {
+		status, ok := d.Fields["status"]
+		spec, bound := b.Entities[d.Entity]
+		if !ok || status.Type != "Enum" || !bound {
+			continue
+		}
+		for _, e := range spec.Effects {
+			seen++
+			if !slices.Contains(status.Values, e.Fields["status"]) {
+				t.Errorf("an effect row of entity %s carries no status the descriptor lists", d.Entity)
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no effect was checked")
 	}
 }

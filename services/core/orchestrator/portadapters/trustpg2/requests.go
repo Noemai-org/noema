@@ -203,6 +203,25 @@ func (r Requests) lookup(ctx context.Context, tenantID, requestID string, at *ti
 	return out, true, nil
 }
 
+// IntentOf is the correlation and the intent reference (`<intent_id>@<intent_version>`) a request was made for (case 8; INV-25): what the continuation of an answered request needs, read from
+// the stored request and never from the caller. It is a read for this tenant only; an unknown ID, another tenant's and one the store does not hold are the same answer, not found. A malformed
+// tenant or ID and a context with no deadline are ErrRequestForm.
+func (r Requests) IntentOf(ctx context.Context, tenantID, requestID string) (correlationID, intentRef string, found bool, err error) {
+	if !hasDeadline(ctx) || r.Pool == nil || !safeRe.MatchString(tenantID) || !requestIDRe.MatchString(requestID) {
+		return "", "", false, ErrRequestForm
+	}
+	var intentID string
+	var version int
+	err = r.Pool.QueryRow(ctx, `SELECT correlation_id, intent_id, intent_version FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, tenantID, requestID).Scan(&correlationID, &intentID, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, fmt.Errorf("trustpg2: read the request's intent: %w", err)
+	}
+	return correlationID, fmt.Sprintf("%s@%d", intentID, version), true, nil
+}
+
 // Expire records CONFIRMATION_EXPIRED for the request, once, and only when the request has expired by the clock.
 func (r Requests) Expire(ctx context.Context, tenantID, requestID string) error {
 	if err := r.ready(); err != nil {

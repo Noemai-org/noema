@@ -69,7 +69,13 @@ func (c packConfirmationPolicy) Terms(ctx context.Context, a intake.AdmittedInte
 	if !ok || a.RequestedCapability == "" {
 		return trustport.ConfirmationTerms{}, nil
 	}
-	return trustport.ConfirmationTerms{Required: true, Requirement: req, ExpiresIn: c.ttl}, nil
+	terms := trustport.ConfirmationTerms{Required: true, Requirement: req, ExpiresIn: c.ttl}
+	// A1597, A1598: a CONFIRM rule on a write that moves no money still asks for the requirement of its own rule (SELF stays SELF), and its request carries the pack's non-monetary packet, so the answer
+	// rests on a stored packet as the database requires (0071). Any other capability keeps a request with no packet, byte for byte as before.
+	if g, ok := c.governed[a.RequestedCapability]; ok && g.Packet != nil && g.Packet.NonMonetary {
+		terms.Packet = g.Packet
+	}
+	return terms, nil
 }
 
 // latestReader is the one read of a tenant's confirmation store that the adapter uses.

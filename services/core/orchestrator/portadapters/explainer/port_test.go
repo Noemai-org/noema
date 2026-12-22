@@ -84,3 +84,33 @@ func TestAnUnusableCallIsRefusedBeforeTheExplainerIsAsked(t *testing.T) {
 		t.Errorf("the explainer was asked %v for an unusable call", f.asked)
 	}
 }
+
+type askingExplainer struct {
+	fakeExplainer
+	yes   bool
+	err   error
+	asked []string
+}
+
+func (a *askingExplainer) ExplainsReject(_ context.Context, s explanation.Subject, decisionID string) (bool, error) {
+	a.asked = append(a.asked, s.TenantID+"|"+s.PrincipalID+"|"+decisionID)
+	return a.yes, a.err
+}
+
+// A1650, A1655: the REJECT question goes to an explainer that can answer it, as the session's subject; an explainer that cannot answers false; an unusable call is refused.
+func TestItAsksWhetherARejectIsExplainableAsTheSessionAndAnExplainerThatCannotAnswerSaysNo(t *testing.T) {
+	a := &askingExplainer{yes: true}
+	if yes, err := (explainerport.Port{Explainer: a}).ExplainsReject(ctx(t), sess, "dec_01ABC"); err != nil || !yes || len(a.asked) != 1 || a.asked[0] != "ten_aa|usr_01|dec_01ABC" {
+		t.Errorf("answer %v, %v, asked %v", yes, err, a.asked)
+	}
+	boom := errors.New("synthetic")
+	if _, err := (explainerport.Port{Explainer: &askingExplainer{err: boom}}).ExplainsReject(ctx(t), sess, "dec_01ABC"); !errors.Is(err, boom) {
+		t.Errorf("an error of the explainer is the answer: %v", err)
+	}
+	if yes, err := (explainerport.Port{Explainer: &fakeExplainer{}}).ExplainsReject(ctx(t), sess, "dec_01ABC"); err != nil || yes {
+		t.Errorf("an explainer that cannot be asked: %v, %v; want false", yes, err)
+	}
+	if _, err := (explainerport.Port{}).ExplainsReject(ctx(t), sess, "dec_01ABC"); !errors.Is(err, explainerport.ErrNotUsable) {
+		t.Errorf("no explainer: %v", err)
+	}
+}

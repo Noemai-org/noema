@@ -43,9 +43,11 @@ type lateState struct {
 	recorded             RecordResult       // T13 (a CONFIRM) and T15 (an ALLOW): what the Recorder wrote
 	reservation          *RecordReservation // T11: the room the governed write step takes in the exposure meter
 	reservationStep      int
-	confirmRequired      bool // the governed gate found the write step above the approval threshold (A1337)
-	governedEscalate     bool // the governed gate ended T11 in ESCALATE (A1405): the result says so, and no escalation workflow follows
-	governedWrite        bool // the governed gate answered for the plan's write step (its capability is governed): an ESCALATE later in this evaluation is Record-only too (A1436)
+	policyConfirmReason  string // T11 went on past a policy CONFIRM: the rule's reason code, which the CONFIRM T13 records carries (A1573)
+	noPolicyConfirm      bool   // T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation (A1565)
+	confirmRequired      bool   // the governed gate found the write step above the approval threshold (A1337)
+	governedEscalate     bool   // the governed gate ended T11 in ESCALATE (A1405): the result says so, and no escalation workflow follows
+	governedWrite        bool   // the governed gate answered for the plan's write step (its capability is governed): an ESCALATE later in this evaluation is Record-only too (A1436)
 }
 
 // passed is the authority of a decision built at T13 to T15. Steps run in the fixed order and stop at the first terminal result, so the technical layer (T6), the business
@@ -95,6 +97,8 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 		return e.t13Confirm(ctx, c)
 	case ConfirmationDeclined:
 		return e.t13Declined(ctx, c)
+	case ConfirmationRefused:
+		return e.t13Refused(ctx, c)
 	}
 	return decide.FailStep(errAnswer)
 }
@@ -150,7 +154,15 @@ func (e *evaluation) t13Confirm(ctx context.Context, c Confirmation) decide.Step
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	d, err := r.Confirm(passed())
+	var reasons []decide.ReasonCode
+	if e.late.policyConfirmReason != "" {
+		code, err := ruleReason(e.late.policyConfirmReason)
+		if err != nil {
+			return decide.FailStep(err)
+		}
+		reasons = append(reasons, code)
+	}
+	d, err := r.Confirm(passed(), reasons...)
 	if err != nil {
 		return decide.FailStep(err)
 	}
@@ -227,10 +239,14 @@ func (e *evaluation) newRequest(ctx context.Context, spec RequestSpec) (NewConfi
 	if spec.Packet != nil {
 		// A1337: the packet shows the amount the one step moves, which only the plan knows. A step with no magnitude has no amount to show, so there is no packet to bind and no approval to ask
 		// for: the evaluation ends in UNKNOWN (fail closed), never in a request an approver could answer without seeing what it moves.
-		if s.Magnitude == nil || s.Magnitude.Value < 1 || s.Magnitude.Unit == "" {
+		switch {
+		case spec.Packet.NonMonetary: // A1598: the pack declares a write that moves no money, so its packet has no amount, and none of the step's is carried
+			req.Packet = &PacketSpec{PacketTerms: *spec.Packet}
+		case s.Magnitude == nil || s.Magnitude.Value < 1 || s.Magnitude.Unit == "":
 			return NewConfirmationRequest{}, nil, errAnswer
+		default:
+			req.Packet = &PacketSpec{PacketTerms: *spec.Packet, Currency: s.Magnitude.Unit, AmountMinor: s.Magnitude.Value}
 		}
-		req.Packet = &PacketSpec{PacketTerms: *spec.Packet, Currency: s.Magnitude.Unit, AmountMinor: s.Magnitude.Value}
 	}
 	return req, nil, nil
 }
@@ -239,7 +255,7 @@ func (e *evaluation) newRequest(ctx context.Context, spec RequestSpec) (NewConfi
 // version is the composite of EVERY policy version that took part in T11 (decide.CompositePolicyVersion, A341, A367): "sha256:" and a hash, whether one policy took part or several. It
 // is empty when none did, or when one cannot be bound; empty values are passed on as empty and T13 refuses a Given answer for them.
 func (e *evaluation) freshBinding() FreshBinding {
-	b := FreshBinding{ConfirmationBindingEvidenceHash: e.confirmationBindingEvidenceHash, OriginalMagnitude: clonePlanMagnitude(e.original), SealedFacts: factSetOf(e.sealedFacts), ConfirmRequired: e.late.confirmRequired}
+	b := FreshBinding{ConfirmationBindingEvidenceHash: e.confirmationBindingEvidenceHash, OriginalMagnitude: clonePlanMagnitude(e.original), SealedFacts: factSetOf(e.sealedFacts), ConfirmRequired: e.late.confirmRequired, NoPolicyConfirm: e.late.noPolicyConfirm, PolicyParams: paramSetOf(e.policyParams), Capabilities: capabilitySetOf(e.planRequest().Capabilities)}
 	if composite, err := decide.CompositePolicyVersion(e.policyVersions); err == nil {
 		b.PolicyVersion = composite
 	}
@@ -640,4 +656,43 @@ func (e *evaluation) planWhy(name string) error {
 		e.failedBecause = name
 	}
 	return nil
+}
+
+// t13Refused is the Refused answer (A897, INV-25): an ACCEPT whose binding no longer matches the decision (the request or what the approver saw changed after approval) is never a grant and
+// never a new request on its own. The decision closes as REJECT NOT_AUTHORIZED, recorded first (PERD 32.4) with the refused request's ID, and the Recorder appends SECURITY_EVENT
+// CONFIRMATION_REFUSED in the same transaction. No request is opened, nothing is planned and no grant exists. If the Recorder fails, nothing else happens and the evaluation ends in UNKNOWN.
+func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.StepResult {
+	if c.NewRequest != nil || !requestIDRe.MatchString(c.RequestID) {
+		return decide.FailStep(errAnswer)
+	}
+	reason, err := decide.Core("NOT_AUTHORIZED")
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	r, err := e.resolved()
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	d, err := r.Reject(passed(), reason)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if d, err = e.withBasis(d); err != nil {
+		return decide.FailStep(err)
+	}
+	digest, err := e.bb.Digest()
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	a := e.intent
+	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, RefusedRequestID: c.RequestID})
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if !decisionIDRe.MatchString(res.DecisionID) || len(res.GrantIDs) != 0 || res.ConfirmationRequestID != "" {
+		return decide.FailStep(errAnswer)
+	}
+	e.late.recorded = RecordResult{DecisionID: res.DecisionID}
+	return decide.Stop(d)
 }

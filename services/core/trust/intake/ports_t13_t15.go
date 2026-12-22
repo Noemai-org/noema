@@ -28,10 +28,20 @@ const (
 	// ConfirmationDeclined: the profile asks for one and the approver declined it. T13 ends the evaluation in REJECT DECLINED_BY_APPROVER, recorded with the declined request's ID
 	// (A542, A557; SoT 43.2a step 4). A Declined answer with no well-formed RequestID, or one that carries a NewRequest, is not an answer: UNKNOWN, with no Record and no plan.
 	ConfirmationDeclined
+	// ConfirmationRefused: the profile asks for one and the approver ACCEPTED it, but what the ACCEPT was given for has changed since (the binding no longer matches, INV-25, A897). T13 ends the
+	// evaluation in REJECT NOT_AUTHORIZED, recorded with the refused request's ID and a SECURITY_EVENT CONFIRMATION_REFUSED, and no grant exists. A Refused answer with no well-formed RequestID, or
+	// one that carries a NewRequest, is not an answer: UNKNOWN, with no Record and no plan.
+	ConfirmationRefused
 )
 
 // FactSet is a set of plan facts by name, as one comparable value.
 type FactSet struct{ Facts map[string]string }
+
+// ParamSet is the policy params of the winning PERMIT rule of each capability (capability ID to param name to value), as one comparable value.
+type ParamSet struct{ ByCapability map[string]map[string]string }
+
+// CapabilitySet is the capability IDs T14 names to the Planner, as one comparable value.
+type CapabilitySet struct{ IDs []string }
 
 // FreshBinding is the two values of the confirmation binding (confirm.BindingInput, SoT 43.2a) that only the fresh evaluation knows: the content digest of the evidence it
 // read at T9 (the binding's evidence_set_hash, A435) and the policy it was decided under at T11. The adapter recomputes the binding of a Given answer from the other six values of the stored request and these two,
@@ -53,6 +63,15 @@ type FreshBinding struct {
 	// ConfirmRequired is set when the governed gate found the one write step above the pack's approval threshold (A1337, finality.Admit): a person confirms it although no policy rule asked for a
 	// confirmation. The adapter then asks the pack for the terms of a governed approval (ConfirmationPath, GovernedConfirmationPolicy), and a pack that gives none ends the evaluation in UNKNOWN.
 	ConfirmRequired bool
+	// NoPolicyConfirm is set when T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation of this intent (A1565). A capability that has a CONFIRM rule then needs none
+	// when that rule's condition is false. Unset (T11 did not run, or a CONFIRM won) the adapter answers from the capability's terms as before.
+	NoPolicyConfirm bool
+	// PolicyParams are T11's policy params, which T14 gives the Planner (A363): the adapter that asks the Planner for the plan hash gives it the same, so the two plans are the same plan (A1565).
+	// A pointer so a FreshBinding stays comparable; nil when T11 kept none.
+	PolicyParams *ParamSet
+	// Capabilities are the capability IDs T14 asks the Planner to plan (PlanRequest.Capabilities): a Planner with a runnable set refuses a request that names none, so the adapter names the same ones
+	// (A1565). A pointer so a FreshBinding stays comparable; nil when T14 names none.
+	Capabilities *CapabilitySet
 }
 
 // RequestSpec says how to create the confirmation request T13 asks for. Requirement is the approver requirement of the contract: SELF, MAKER_CHECKER or ROLE:<role> (the role in
@@ -78,6 +97,9 @@ type PacketTerms struct {
 	OnDecline       string
 	DerivationLabel string
 	ExecutedParam   string
+	// NonMonetary is set by the pack's terms only for a write whose pack-declared risk class is non-monetary and which declares no magnitude parameter (A1598). The packet then has no amount (version 3);
+	// a plan step's own figure is never shown for it. Without it a step with no magnitude ends the evaluation in UNKNOWN (A1337).
+	NonMonetary bool
 }
 
 // PacketSpec is PacketTerms with the figure of the one write step: the money it moves, in the unit the pack declares (a currency code) and integer minor units.
@@ -190,6 +212,9 @@ type RecordRequest struct {
 	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on (A470, A542): required and well formed for that reject (the intake and the Recorder's
 	// adapter refuse an empty or malformed one) and empty for every other decision. The Recorder's writer shape-checks it and refuses any other outcome that names one.
 	DeclinedRequestID string
+	// RefusedRequestID is the confirmation request (cfr_...) whose ACCEPT a REJECT refuses because its binding changed (A897): required and well formed for that reject, empty for every other
+	// decision, and never together with DeclinedRequestID.
+	RefusedRequestID string
 	// DispositionDecisionID is the ESCALATE disposition (a decision with no step and no grant, recorded first through the Recorder) that an escalation action decision links (A503;
 	// PERD 23.1, REQ-TRU-010); optional, and empty for every decision this intake records itself: the escalation path records the disposition and passes its ID. The Recorder's writer
 	// keeps its rule that a disposition it is given is an existing same-tenant ESCALATE decision (ErrDispositionNotValid).

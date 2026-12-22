@@ -147,7 +147,7 @@ func localesOf(pack []byte) ([]string, error) {
 func membersOf(p packload.Pack) map[string][]byte {
 	out := map[string][]byte{}
 	for name, b := range map[string][]byte{"pack": p.Pack, "evidence_mapping": p.EvidenceMapping, "recon_rules": p.ReconRules, "priority_routing": p.PriorityRouting,
-		"recipient_matcher": p.RecipientMatcher, "injection_patterns": p.InjectionPatterns} {
+		"recipient_matcher": p.RecipientMatcher, "injection_patterns": p.InjectionPatterns, packetLabelsMember: p.PacketLabels, vocabularyMember: p.ExplanationVocabulary} {
 		if b != nil {
 			out[name] = b
 		}
@@ -156,6 +156,9 @@ func membersOf(p packload.Pack) map[string][]byte {
 		if id != "" {
 			out[name] = []byte(id)
 		}
+	}
+	for name, raw := range membersOfExplanation(p.ExplanationTemplates) { // the verified template and forbidden-claim files the manifest pins (A1538)
+		out[name] = raw
 	}
 	paths := make([]string, 0, len(p.ActionGraphs)+len(p.Limits))
 	for path := range p.ActionGraphs {

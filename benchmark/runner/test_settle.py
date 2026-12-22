@@ -30,6 +30,17 @@ class Windows(unittest.TestCase):
         self.assertEqual(windows.wait_s(case(("syn.cap.a", 1), ("syn.cap.b", 1), ("syn.cap.c", 1)), 30.0), 120.0)
         self.assertEqual(windows.wait_s(case(), 30.0), 30.0)
 
+    def test_a_fill_remedy_waits_the_packs_longest_window_though_its_case_names_no_write(self) -> None:
+        """gw1-run-25: the case-5 fill remedies are real writes of a case that expects none; the verdict of a write comes after its window, so the wait is the base plus the pack's longest window,
+        never a number of the runner's own."""
+        write_pack(self.root, {"a": 30, "b": 45})
+        c = case()
+        c["runner_remedy_writes"] = 1
+        self.assertEqual(SettleWindows(self.root).wait_s(c, 30.0), 75.0)
+        write_pack(self.root, {"a": 30, "b": 60})
+        self.assertEqual(SettleWindows(self.root).wait_s(c, 30.0), 90.0)
+        self.assertEqual(SettleWindows(self.root).wait_s(case(), 30.0), 30.0)
+
     def test_a_pack_window_change_moves_the_wait(self) -> None:
         write_pack(self.root, {"a": 30, "b": 30})
         self.assertEqual(SettleWindows(self.root).wait_s(case(("syn.cap.a", 1), ("syn.cap.b", 1)), 30.0), 90.0)

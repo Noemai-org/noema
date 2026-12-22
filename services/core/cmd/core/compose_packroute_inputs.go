@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
@@ -23,6 +24,20 @@ import (
 
 // errPackInputNotBuilt is the answer for a pack of the tenant's set that has no instance of the input asked: it is a refusal, never the answer of another pack.
 var errPackInputNotBuilt = errors.New("cmd/core: the pack that declares it has no such input built")
+
+// What exactly was not built is named by one of these, each of which is also errPackInputNotBuilt, so a stopped decision says which part of the pack's decisions was missing (GW1, A1368).
+var (
+	errPackIntentsNotBuilt       = fmt.Errorf("%w: intents", errPackInputNotBuilt)
+	errPackPlannerNotBuilt       = fmt.Errorf("%w: planner", errPackInputNotBuilt)
+	errPackConfirmationsNotBuilt = fmt.Errorf("%w: confirmations", errPackInputNotBuilt)
+	errPackRecorderNotBuilt      = fmt.Errorf("%w: recorder", errPackInputNotBuilt)
+	errPackRunnableNotBuilt      = fmt.Errorf("%w: runnable", errPackInputNotBuilt)
+	errPackOwnershipNotBuilt     = fmt.Errorf("%w: ownership", errPackInputNotBuilt)
+	errPackEvidenceNotBuilt      = fmt.Errorf("%w: evidence", errPackInputNotBuilt)
+	errPackReconcilerNotBuilt    = fmt.Errorf("%w: reconciler", errPackInputNotBuilt)
+	errPackPoliciesNotBuilt      = fmt.Errorf("%w: policies", errPackInputNotBuilt)
+	errPackClocksNotBuilt        = fmt.Errorf("%w: clocks", errPackInputNotBuilt)
+)
 
 // snapshotNodes gives the intent node of the intent a tenant's sealed snapshot was sealed for.
 type snapshotNodes interface {
@@ -107,7 +122,7 @@ func (r *routedInputs) OwnsTarget(ctx context.Context, tenantID, principalID str
 		return false, err
 	}
 	if in.Ownership == nil {
-		return false, errPackInputNotBuilt
+		return false, errPackOwnershipNotBuilt
 	}
 	return in.Ownership.OwnsTarget(ctx, tenantID, principalID, a)
 }
@@ -119,7 +134,7 @@ func (r *routedInputs) SnapshotFreshness(ctx context.Context, tenantID, snapshot
 		return intake.SnapshotEvidence{}, err
 	}
 	if in.Evidence == nil {
-		return intake.SnapshotEvidence{}, errPackInputNotBuilt
+		return intake.SnapshotEvidence{}, errPackEvidenceNotBuilt
 	}
 	return in.Evidence.SnapshotFreshness(ctx, tenantID, snapshotID)
 }
@@ -131,7 +146,7 @@ func (r *routedInputs) Reconcile(ctx context.Context, tenantID, snapshotID strin
 		return intake.Reconciliation{}, err
 	}
 	if in.Reconciler == nil {
-		return intake.Reconciliation{}, errPackInputNotBuilt
+		return intake.Reconciliation{}, errPackReconcilerNotBuilt
 	}
 	return in.Reconciler.Reconcile(ctx, tenantID, snapshotID)
 }
@@ -143,7 +158,7 @@ func (r *routedInputs) Evaluate(ctx context.Context, q intake.PolicyQuery) (inta
 		return intake.PolicyEvaluation{}, err
 	}
 	if in.Policies == nil {
-		return intake.PolicyEvaluation{}, errPackInputNotBuilt
+		return intake.PolicyEvaluation{}, errPackPoliciesNotBuilt
 	}
 	return in.Policies.Evaluate(ctx, q)
 }
@@ -155,7 +170,7 @@ func (r *routedInputs) Applicable(ctx context.Context, q intake.ClockQuery) (int
 		return intake.ClockSet{}, err
 	}
 	if in.Clocks == nil {
-		return intake.ClockSet{}, errPackInputNotBuilt
+		return intake.ClockSet{}, errPackClocksNotBuilt
 	}
 	return in.Clocks.Applicable(ctx, q)
 }
@@ -167,7 +182,7 @@ func (r *routedInputs) Route(ctx context.Context, q intake.ClockQuery, statuses 
 		return intake.ClockRouting{}, err
 	}
 	if in.Clocks == nil {
-		return intake.ClockRouting{}, errPackInputNotBuilt
+		return intake.ClockRouting{}, errPackClocksNotBuilt
 	}
 	return in.Clocks.Route(ctx, q, statuses)
 }
@@ -187,14 +202,12 @@ func packInputsIn(base trustInputsIn, rp routedPack, parts packParts) (trustInpu
 	in.Pack = pack
 	in.Verified.Pack, in.Verified.Limits = parts.Pack, parts.Limits
 	in.RuleSet, in.Mapping = parts.RuleSet, parts.Mapping
-	if base.ListEntities == nil {
-		lists, err := listEntitiesFromDescriptors(parts.Pack, parts.Mapping) // A545: from this pack's mapping and descriptors
-		if err != nil {
-			return trustInputsIn{}, err
-		}
-		in.ListEntities = lists
-		in.NoLists = len(lists) == 0
+	lists, err := listEntitiesFromDescriptors(parts.Pack, parts.Mapping) // A545: from this pack's own mapping and descriptors, never the process's (they are the single pack's: gw1-run-28)
+	if err != nil {
+		return trustInputsIn{}, err
 	}
+	in.ListEntities = lists
+	in.NoLists = len(lists) == 0
 	return in, nil
 }
 

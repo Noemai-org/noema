@@ -413,3 +413,70 @@ func TestThePacketAcceptsTheCompositePolicyVersionOfARequest(t *testing.T) {
 		t.Fatalf("%v; want ErrInvalid for a hash of the wrong form", err)
 	}
 }
+
+// A1598 (REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15): the packet of a write that moves no money is a version 3 packet with no `value` member, never a made-up zero amount.
+func nonMonetary() approvalpacket.Input {
+	in := good()
+	in.BoundParams, in.ExecutedParam, in.Parts = nil, "", nil
+	return in
+}
+
+func TestBuildNonMonetaryYieldsAVersionThreePacketWithNoValue(t *testing.T) {
+	p, err := approvalpacket.BuildNonMonetary(nonMonetary())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &members); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := members["value"]; has || string(p.SchemaVersion) != "3.0" {
+		t.Fatalf("version %q, members %s; want 3.0 and no value", p.SchemaVersion, raw)
+	}
+	var back contracts.ApprovalPacketV3
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatalf("the contract refuses the built packet: %v", err)
+	}
+	h, err := approvalpacket.Hash(p)
+	if err != nil || !strings.HasPrefix(h, "sha256:") {
+		t.Fatalf("hash %q, %v", h, err)
+	}
+}
+
+func TestBuildNonMonetaryRefusesAnAmount(t *testing.T) {
+	withParts := nonMonetary()
+	withParts.Parts = good().Parts
+	withBound := nonMonetary()
+	withBound.BoundParams = good().BoundParams
+	withParam := nonMonetary()
+	withParam.ExecutedParam = "amount"
+	for name, in := range map[string]approvalpacket.Input{"parts": withParts, "bound parameters": withBound, "executed parameter": withParam} {
+		if _, err := approvalpacket.BuildNonMonetary(in); !errors.Is(err, approvalpacket.ErrInvalid) {
+			t.Errorf("%s: want ErrInvalid, got %v", name, err)
+		}
+	}
+}
+
+func TestBuildStillRefusesAMoneyWriteWithNoAmount(t *testing.T) {
+	if _, err := approvalpacket.Build(nonMonetary()); !errors.Is(err, approvalpacket.ErrDerivation) {
+		t.Fatalf("want ErrDerivation (A1337 fails closed), got %v", err)
+	}
+}
+
+func TestBuildNonMonetaryKeepsTheTextAndMaskingRulesOfBuild(t *testing.T) {
+	in := nonMonetary()
+	in.OnApprove = "Send 12345 now"
+	if _, err := approvalpacket.BuildNonMonetary(in); !errors.Is(err, approvalpacket.ErrDigitRun) {
+		t.Fatalf("want ErrDigitRun, got %v", err)
+	}
+	in = nonMonetary()
+	in.Target = "account 0123456789"
+	p, err := approvalpacket.BuildNonMonetary(in)
+	if err != nil || p.Action.Target != "account ******6789" {
+		t.Fatalf("target %q, %v", p.Action.Target, err)
+	}
+}

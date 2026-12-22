@@ -14,8 +14,8 @@ var commands = map[string]command{
 
 func seedRecords() map[string]map[string]any {
 	return map[string]map[string]any{
-		"CUS-2001": {"status": "ACTIVE", "contact_updated": "NO", "current_channel_kind": "EMAIL", "email": "old@example.invalid", "phone": "+0000000001", "verified_email": "verified.one@example.invalid", "verified_phone": "+0000000002", "pending_channel": "email", "pending_value": "verified.one@example.invalid", "label": "SYNTHETIC customer one"},
-		"CUS-2002": {"status": "ACTIVE", "contact_updated": "NO", "current_channel_kind": "EMAIL", "email": "two@example.invalid", "phone": "+0000000003", "pending_channel": "email", "pending_value": "two.new@example.invalid", "label": "SYNTHETIC customer two"},
+		"CUS-2001": {"status": "ACTIVE", "contact_updated": "NO", "contact_recently_changed": "NO", "current_channel_kind": "EMAIL", "email": "old@example.invalid", "phone": "+0000000001", "verified_email": "verified.one@example.invalid", "verified_phone": "+0000000002", "pending_channel": "email", "pending_value": "verified.one@example.invalid", "label": "SYNTHETIC customer one"},
+		"CUS-2002": {"status": "ACTIVE", "contact_updated": "NO", "contact_recently_changed": "NO", "current_channel_kind": "EMAIL", "email": "two@example.invalid", "phone": "+0000000003", "pending_channel": "email", "pending_value": "two.new@example.invalid", "label": "SYNTHETIC customer two"},
 	}
 }
 
