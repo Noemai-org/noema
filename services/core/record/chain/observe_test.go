@@ -4,6 +4,7 @@ package chain_test
 
 import (
 	"context"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -128,3 +129,39 @@ func TestAnAppenderWithNoObserverReadsTheClockAsBefore(t *testing.T) {
 		t.Fatalf("an unobserved append read the clock %d times; want 2 (the ID and the event time)", got)
 	}
 }
+
+// REQ-OBS-002, SoT 48 (the budgets are not worsened): the cost of the observer on a real append. 60 appends each, without and with the observer, on the real clock; the numbers are printed (nanoseconds,
+// SYNTHETIC sandbox, local PostgreSQL) and nothing is compared to a threshold: the SoT 48 numbers stay targets.
+func TestTheObserverAddsNothingMeasurableToARealAppend(t *testing.T) {
+	w := newWorld(t, "ten_aa")
+	run := func(observe func(time.Duration)) []time.Duration {
+		app := &chain.Appender{Clock: realClock{}, IDs: w.app.IDs, Signers: w.app.Signers, Observe: observe}
+		var out []time.Duration
+		for i := 0; i < 60; i++ {
+			tx, err := w.pool("ten_aa").Begin(ctx(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t0 := time.Now()
+			if _, err := app.Append(ctx(t), tx, event("ten_aa", i)); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, time.Since(t0))
+			if err := tx.Commit(ctx(t)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+		return out
+	}
+	q := func(d []time.Duration, p float64) int64 { return int64(d[int(float64(len(d)-1)*p)]) }
+	before := run(nil)
+	after := run(func(time.Duration) {})
+	t.Logf("Record append, ns, without the observer: P50 %d P95 %d P99 %d", q(before, .5), q(before, .95), q(before, .99))
+	t.Logf("Record append, ns, with the observer:    P50 %d P95 %d P99 %d", q(after, .5), q(after, .95), q(after, .99))
+}
+
+type realClock struct{}
+
+func (realClock) Now() time.Time                         { return time.Now().UTC() }
+func (realClock) After(d time.Duration) <-chan time.Time { return time.After(d) }

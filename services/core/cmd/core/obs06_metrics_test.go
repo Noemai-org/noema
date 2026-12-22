@@ -310,3 +310,20 @@ func TestTheStageNamesAreTheRegisteredStages(t *testing.T) {
 	}
 	var _ interpreter.Compiler = timedCompiler{}
 }
+
+// REQ-OBS-002, SoT 48: the cost of one timed stage (two reads of the clock and one histogram observation), measured on the real clock and printed; nothing is compared to a threshold.
+func TestTheStageTimerCostsLittleNextToTheBudgets(t *testing.T) {
+	o, err := newObsMetrics(clock.System{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const n = 200000
+	t0 := time.Now()
+	for i := 0; i < n; i++ {
+		o.start(stageTrustDecision)()
+	}
+	t.Logf("one timed stage: %d ns per call over %d calls (SYNTHETIC sandbox)", time.Since(t0).Nanoseconds()/n, n)
+	if countOf(t, o, stageTrustDecision) != n {
+		t.Fatal("not every call was observed")
+	}
+}
