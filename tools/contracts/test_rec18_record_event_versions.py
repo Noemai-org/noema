@@ -45,6 +45,7 @@ DEFINED = {
     "INCIDENT_OPENED": ("4.4", "IncidentOpenedPayload"),
     "REVALIDATION_FAILED": ("4.5", "RevalidationFailedPayload"),  # A1139 added it at 4.4; A1154 moved the writer to 4.5
     "GRANT_VOIDED": ("4.5", "GrantVoidedPayload"),  # A1154, A1182
+    "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",
@@ -77,7 +78,7 @@ class TheTableIsOneContractFile(unittest.TestCase):
 
     def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type
         self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES))
-        self.assertEqual(len(table()["versions"]), 73)
+        self.assertEqual(len(table()["versions"]), 74)  # 73 to 74: TRIPWIRE_FIRED at 4.9 (A1768)
 
     def test_a_type_with_a_payload_definition_carries_the_minor_that_added_it(self):  # rule 1
         for event_type, (minor, definition) in DEFINED.items():

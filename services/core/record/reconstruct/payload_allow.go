@@ -233,6 +233,20 @@ var payloadTable = map[string][]payloadForm{
 			required: []string{"reason"},
 		},
 	},
+	"TRIPWIRE_FIRED": {
+		{def: "TripwireFiredPayload",
+			members: map[string]shape{
+				"principal_ref": {kind: "string", pats: []string{`^usr_[0-9A-Za-z]{2,32}$`}},
+				"rule_id":       {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`}, maxLen: 80},
+				"rules_hash":    {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
+				"scope_kind":    {kind: "string", enum: []string{"CAPABILITY", "PRINCIPAL"}},
+				"scope_ref":     {kind: "string", pats: []string{`^([a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+|usr_[0-9A-Za-z]{2,32})$`}, maxLen: 80},
+				"signal":        {kind: "string", enum: []string{"STALE_VERSION_REJECTIONS"}},
+			},
+			required: []string{"rule_id", "rules_hash", "scope_kind", "scope_ref", "signal"},
+			cond:     &conditional{when: "scope_kind", value: "PRINCIPAL", members: []string{"principal_ref"}},
+		},
+	},
 	"VERDICT": {
 		{def: "VerdictServedPayload",
 			members: map[string]shape{

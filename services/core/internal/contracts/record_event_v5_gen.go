@@ -1004,6 +1004,7 @@ const (
 	RecordEventV5RecordEventTypeCONNECTORQUALIFIED         RecordEventV5RecordEventType = "CONNECTOR_QUALIFIED"
 	RecordEventV5RecordEventTypeEXPOSURERECORDED           RecordEventV5RecordEventType = "EXPOSURE_RECORDED"
 	RecordEventV5RecordEventTypeWORKORDERISSUED            RecordEventV5RecordEventType = "WORK_ORDER_ISSUED"
+	RecordEventV5RecordEventTypeTRIPWIREFIRED              RecordEventV5RecordEventType = "TRIPWIRE_FIRED"
 )
 
 func (e *RecordEventV5RecordEventType) UnmarshalJSON(b []byte) error {
@@ -1012,7 +1013,7 @@ func (e *RecordEventV5RecordEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV5RecordEventType: %w", err)
 	}
 	switch v := RecordEventV5RecordEventType(s); v {
-	case RecordEventV5RecordEventTypeINPUTRECEIVED, RecordEventV5RecordEventTypeINPUTDEDUPLICATED, RecordEventV5RecordEventTypeSESSIONVALIDATED, RecordEventV5RecordEventTypeINTENTPROPOSED, RecordEventV5RecordEventTypeINTENTADMITTED, RecordEventV5RecordEventTypeINTENTREJECTEDATGATE, RecordEventV5RecordEventTypeLEXICONAPPLIED, RecordEventV5RecordEventTypeCANDIDATESRESOLVED, RecordEventV5RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV5RecordEventTypeCLARIFICATIONANSWERED, RecordEventV5RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV5RecordEventTypeEVIDENCEREAD, RecordEventV5RecordEventTypeEVIDENCEREFRESHED, RecordEventV5RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV5RecordEventTypeSTATERECONCILED, RecordEventV5RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV5RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV5RecordEventTypeSLAEVALUATED, RecordEventV5RecordEventTypePOLICYEVALUATED, RecordEventV5RecordEventTypeDECISIONMADE, RecordEventV5RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV5RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV5RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV5RecordEventTypePLANCREATED, RecordEventV5RecordEventTypeGRANTISSUED, RecordEventV5RecordEventTypeGRANTVOIDED, RecordEventV5RecordEventTypeREVALIDATIONPASSED, RecordEventV5RecordEventTypeREVALIDATIONFAILED, RecordEventV5RecordEventTypeGRANTSPENT, RecordEventV5RecordEventTypeDISPATCHATTEMPTED, RecordEventV5RecordEventTypeRECEIPT, RecordEventV5RecordEventTypeCIRCUITSTATECHANGED, RecordEventV5RecordEventTypeVERIFICATIONREAD, RecordEventV5RecordEventTypeVERDICT, RecordEventV5RecordEventTypeWATCHCREATED, RecordEventV5RecordEventTypeWATCHCHECKED, RecordEventV5RecordEventTypeWATCHCLOSED, RecordEventV5RecordEventTypeRECOVERYREQUESTED, RecordEventV5RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV5RecordEventTypeCALLBACKDELIVERED, RecordEventV5RecordEventTypeCALLBACKFAILED, RecordEventV5RecordEventTypeEXPLANATIONRENDERED, RecordEventV5RecordEventTypeEXPLANATIONBLOCKED, RecordEventV5RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV5RecordEventTypeINVESTIGATIONRESUMED, RecordEventV5RecordEventTypeOPSALERTRAISED, RecordEventV5RecordEventTypePOLICYPUBLISHED, RecordEventV5RecordEventTypePACKLOADED, RecordEventV5RecordEventTypeKILLSWITCHCHANGED, RecordEventV5RecordEventTypeKEYROTATED, RecordEventV5RecordEventTypeSECURITYEVENT, RecordEventV5RecordEventTypePROVIDERFAILOVER, RecordEventV5RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV5RecordEventTypeAUDIORETAINED, RecordEventV5RecordEventTypeCONFIGCHANGED, RecordEventV5RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV5RecordEventTypeRESOLUTIONPOSTED, RecordEventV5RecordEventTypeEFFECTSLOTRESERVED, RecordEventV5RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV5RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV5RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV5RecordEventTypeEFFECTSLOTRELEASED, RecordEventV5RecordEventTypeAPPROVALPACKETISSUED, RecordEventV5RecordEventTypeAPPROVALGRANTED, RecordEventV5RecordEventTypeAPPROVALEXPIRED, RecordEventV5RecordEventTypeEXPOSURERESERVED, RecordEventV5RecordEventTypeEXPOSURERELEASED, RecordEventV5RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV5RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV5RecordEventTypeINCIDENTOPENED, RecordEventV5RecordEventTypeCONNECTORQUALIFIED, RecordEventV5RecordEventTypeEXPOSURERECORDED, RecordEventV5RecordEventTypeWORKORDERISSUED:
+	case RecordEventV5RecordEventTypeINPUTRECEIVED, RecordEventV5RecordEventTypeINPUTDEDUPLICATED, RecordEventV5RecordEventTypeSESSIONVALIDATED, RecordEventV5RecordEventTypeINTENTPROPOSED, RecordEventV5RecordEventTypeINTENTADMITTED, RecordEventV5RecordEventTypeINTENTREJECTEDATGATE, RecordEventV5RecordEventTypeLEXICONAPPLIED, RecordEventV5RecordEventTypeCANDIDATESRESOLVED, RecordEventV5RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV5RecordEventTypeCLARIFICATIONANSWERED, RecordEventV5RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV5RecordEventTypeEVIDENCEREAD, RecordEventV5RecordEventTypeEVIDENCEREFRESHED, RecordEventV5RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV5RecordEventTypeSTATERECONCILED, RecordEventV5RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV5RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV5RecordEventTypeSLAEVALUATED, RecordEventV5RecordEventTypePOLICYEVALUATED, RecordEventV5RecordEventTypeDECISIONMADE, RecordEventV5RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV5RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV5RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV5RecordEventTypePLANCREATED, RecordEventV5RecordEventTypeGRANTISSUED, RecordEventV5RecordEventTypeGRANTVOIDED, RecordEventV5RecordEventTypeREVALIDATIONPASSED, RecordEventV5RecordEventTypeREVALIDATIONFAILED, RecordEventV5RecordEventTypeGRANTSPENT, RecordEventV5RecordEventTypeDISPATCHATTEMPTED, RecordEventV5RecordEventTypeRECEIPT, RecordEventV5RecordEventTypeCIRCUITSTATECHANGED, RecordEventV5RecordEventTypeVERIFICATIONREAD, RecordEventV5RecordEventTypeVERDICT, RecordEventV5RecordEventTypeWATCHCREATED, RecordEventV5RecordEventTypeWATCHCHECKED, RecordEventV5RecordEventTypeWATCHCLOSED, RecordEventV5RecordEventTypeRECOVERYREQUESTED, RecordEventV5RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV5RecordEventTypeCALLBACKDELIVERED, RecordEventV5RecordEventTypeCALLBACKFAILED, RecordEventV5RecordEventTypeEXPLANATIONRENDERED, RecordEventV5RecordEventTypeEXPLANATIONBLOCKED, RecordEventV5RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV5RecordEventTypeINVESTIGATIONRESUMED, RecordEventV5RecordEventTypeOPSALERTRAISED, RecordEventV5RecordEventTypePOLICYPUBLISHED, RecordEventV5RecordEventTypePACKLOADED, RecordEventV5RecordEventTypeKILLSWITCHCHANGED, RecordEventV5RecordEventTypeKEYROTATED, RecordEventV5RecordEventTypeSECURITYEVENT, RecordEventV5RecordEventTypePROVIDERFAILOVER, RecordEventV5RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV5RecordEventTypeAUDIORETAINED, RecordEventV5RecordEventTypeCONFIGCHANGED, RecordEventV5RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV5RecordEventTypeRESOLUTIONPOSTED, RecordEventV5RecordEventTypeEFFECTSLOTRESERVED, RecordEventV5RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV5RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV5RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV5RecordEventTypeEFFECTSLOTRELEASED, RecordEventV5RecordEventTypeAPPROVALPACKETISSUED, RecordEventV5RecordEventTypeAPPROVALGRANTED, RecordEventV5RecordEventTypeAPPROVALEXPIRED, RecordEventV5RecordEventTypeEXPOSURERESERVED, RecordEventV5RecordEventTypeEXPOSURERELEASED, RecordEventV5RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV5RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV5RecordEventTypeINCIDENTOPENED, RecordEventV5RecordEventTypeCONNECTORQUALIFIED, RecordEventV5RecordEventTypeEXPOSURERECORDED, RecordEventV5RecordEventTypeWORKORDERISSUED, RecordEventV5RecordEventTypeTRIPWIREFIRED:
 		*e = v
 		return nil
 	}
@@ -1130,6 +1131,77 @@ func (e *RecordEventV5SecurityKind) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV5SecurityKind: %q is not one of its values", s)
+}
+
+// RecordEventV5TripwireFiredPayload is generated from record-event.v5.json#$defs/TripwireFiredPayload.
+// The payload of a TRIPWIRE_FIRED event: a tripwire rule of the pack fired and its brake scope was engaged (EXE-13; REQ-EXE-008, REQ-OPS-002; A1768, Interim; A1721, A1529, A1530). Minor 4.9 of record-event.v4 (AGENT-15)...
+type RecordEventV5TripwireFiredPayload struct {
+	RuleId       string                                     `json:"rule_id"`
+	Signal       RecordEventV5TripwireFiredPayloadSignal    `json:"signal"`
+	ScopeKind    RecordEventV5TripwireFiredPayloadScopeKind `json:"scope_kind"`
+	ScopeRef     string                                     `json:"scope_ref"`
+	PrincipalRef *CommonV1PrincipalId                       `json:"principal_ref,omitempty"`
+	RulesHash    CommonV1Hash                               `json:"rules_hash"`
+}
+
+var RecordEventV5TripwireFiredPayloadShape = objectShape{name: "RecordEventV5TripwireFiredPayload", props: map[string]bool{"rule_id": true, "signal": true, "scope_kind": true, "scope_ref": true, "principal_ref": true, "rules_hash": true}, required: []string{"rule_id", "signal", "scope_kind", "scope_ref", "rules_hash"}, nonNull: map[string]bool{"rule_id": true, "signal": true, "scope_kind": true, "scope_ref": true, "principal_ref": true, "rules_hash": true}, closed: true}
+
+func (t *RecordEventV5TripwireFiredPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5TripwireFiredPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5TripwireFiredPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5TripwireFiredPayload(a)
+	return nil
+}
+
+// RecordEventV5TripwireFiredPayloadScopeKind is generated from record-event.v5.json#$defs/TripwireFiredPayload/properties/scope_kind.
+// The kind of the scope engaged: a capability or a principal, never the tenant (A1529).
+type RecordEventV5TripwireFiredPayloadScopeKind string
+
+const (
+	RecordEventV5TripwireFiredPayloadScopeKindCAPABILITY RecordEventV5TripwireFiredPayloadScopeKind = "CAPABILITY"
+	RecordEventV5TripwireFiredPayloadScopeKindPRINCIPAL  RecordEventV5TripwireFiredPayloadScopeKind = "PRINCIPAL"
+)
+
+func (e *RecordEventV5TripwireFiredPayloadScopeKind) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadScopeKind: %w", err)
+	}
+	switch v := RecordEventV5TripwireFiredPayloadScopeKind(s); v {
+	case RecordEventV5TripwireFiredPayloadScopeKindCAPABILITY, RecordEventV5TripwireFiredPayloadScopeKindPRINCIPAL:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadScopeKind: %q is not one of its values", s)
+}
+
+// RecordEventV5TripwireFiredPayloadSignal is generated from record-event.v5.json#$defs/TripwireFiredPayload/properties/signal.
+// The signal the rule counts: only a signal whose events name a verified principal (A1721, A1530); today the stale-version void.
+type RecordEventV5TripwireFiredPayloadSignal string
+
+const (
+	RecordEventV5TripwireFiredPayloadSignalSTALEVERSIONREJECTIONS RecordEventV5TripwireFiredPayloadSignal = "STALE_VERSION_REJECTIONS"
+)
+
+func (e *RecordEventV5TripwireFiredPayloadSignal) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadSignal: %w", err)
+	}
+	switch v := RecordEventV5TripwireFiredPayloadSignal(s); v {
+	case RecordEventV5TripwireFiredPayloadSignalSTALEVERSIONREJECTIONS:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadSignal: %q is not one of its values", s)
 }
 
 // RecordEventV5VerdictServedDocument is generated from record-event.v5.json#$defs/VerdictServedDocument.

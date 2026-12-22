@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
+from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
 from .common_v2 import CommonV2SlotKey
 from .enums_v3 import EnumsV3Verdict
 from .errors_v4 import ErrorsV4ErrorCode
@@ -280,6 +280,7 @@ class RecordEventV5RecordEventType(StrEnum):
     CONNECTOR_QUALIFIED = 'CONNECTOR_QUALIFIED'
     EXPOSURE_RECORDED = 'EXPOSURE_RECORDED'
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
+    TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
 
 
 class RecordEventV5RevalidationFailedPayload(ContractModel):
@@ -307,6 +308,19 @@ class RecordEventV5SecurityKind(StrEnum):
     KILL_SWITCH_CLEARED = 'KILL_SWITCH_CLEARED'
     KILL_SWITCH_CLEAR_REFUSED = 'KILL_SWITCH_CLEAR_REFUSED'
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
+
+
+class RecordEventV5TripwireFiredPayloadScopeKind(StrEnum):
+    """The kind of the scope engaged: a capability or a principal, never the tenant (A1529). Source: record-event.v5.json#$defs/TripwireFiredPayload/properties/scope_kind"""
+
+    CAPABILITY = 'CAPABILITY'
+    PRINCIPAL = 'PRINCIPAL'
+
+
+class RecordEventV5TripwireFiredPayloadSignal(StrEnum):
+    """The signal the rule counts: only a signal whose events name a verified principal (A1721, A1530); today the stale-version void. Source: record-event.v5.json#$defs/TripwireFiredPayload/properties/signal"""
+
+    STALE_VERSION_REJECTIONS = 'STALE_VERSION_REJECTIONS'
 
 
 class RecordEventV5VerdictServedDocument(ContractModel):
@@ -540,6 +554,19 @@ class RecordEventV5RecoveryRequestedServedPayload(ContractModel):
     reason: RecordEventV5VerifierReason
 
 
+class RecordEventV5TripwireFiredPayload(ContractModel):
+    """The payload of a TRIPWIRE_FIRED event: a tripwire rule of the pack fired and its brake scope was engaged (EXE-13; REQ-EXE-008, REQ-OPS-002; A1768, Interim; A1721, A1529, A1530). Minor 4.9 of record-event.v4 (AGENT-15)... Source: record-event.v5.json#$defs/TripwireFiredPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    rule_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+\\Z', max_length=80)]
+    signal: RecordEventV5TripwireFiredPayloadSignal
+    scope_kind: RecordEventV5TripwireFiredPayloadScopeKind
+    scope_ref: Annotated[str, StringConstraints(pattern='\\A([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+|usr_[0-9A-Za-z]{2,32})\\Z', max_length=80)]
+    principal_ref: CommonV1PrincipalId | None = Field(default=None)
+    rules_hash: CommonV1Hash
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['principal_ref'])
+
+
 class RecordEventV5VerdictServedPayload(ContractModel):
     """The served members of the payload of a VERDICT event, written by Outcome in the verdict's transaction (outcome/store/store.go; A1110; INV-04, INV-38). The event's object_ref is the verdict id. Minor 4.4 of record-even... Source: record-event.v5.json#$defs/VerdictServedPayload"""
 
@@ -601,6 +628,7 @@ RecordEventV5ReceiptServedPayload.model_rebuild()
 RecordEventV5RecordEvent.model_rebuild()
 RecordEventV5RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV5RevalidationFailedPayload.model_rebuild()
+RecordEventV5TripwireFiredPayload.model_rebuild()
 RecordEventV5VerdictServedDocument.model_rebuild()
 RecordEventV5VerdictServedPayload.model_rebuild()
 RecordEventV5VerificationReadTargetServedPayload.model_rebuild()

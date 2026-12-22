@@ -22,3 +22,26 @@ One dated section per session (AGENTS §9). Other EXE-13 sessions append their o
 - Open questions (owner): the Steward's change request for the allowlist named in the PR body (A1590), if still open.
 - Files to read first: `services/core/execution/ledger/complete.go`.
 - Do not touch: `GrantVoidedPayload` (noema#1570 owns `principal_ref`, now minor 4.7).
+
+# Session 2026-12-22 18:00 WAT · EXE-13 (TRIPWIRE_FIRED contract, A1768)
+
+## Session summary
+- What changed (PR links): noema#1607 (new, Draft): record-event.v4 minor 4.9 adds the event type TRIPWIRE_FIRED and its payload `TripwireFiredPayload`, written by Execution; v5 byte for byte (A1062); the version table, the writer's v4 set (`record/chain/types.go`), the reconstruction allow-list and goldens, the regenerated Go and Python types.
+- Why: A1768 (the Architect, 22 Dec 2026, Interim, relayed by the Founder; answers CONFLICT 4 of noema#1554): a tripwire firing gets its own type, INCIDENT_OPENED is not stretched. Members as ruled: rule id, signal, scope kind and reference, the verified principal where the scope is a principal, the rules hash; the time is the event's own `at` (AGENT-20 reading, for the Architect to confirm). No threshold.
+- Risks, and how they are contained: the minor number (4.7 and 4.8 are held by noema#1570 and noema#1568/#1548; 4.9 renumbers if they have not merged first, A1226). The docs normative home of the new type (PERD §32.2 or the registry) is not written yet: `drift.py` names the type in `MINOR_EVENT_TYPES` with the ruling, and the section 11 check stays exact for the sixteen.
+- Tests added (REQ, INV, US or EC IDs): `tools/contracts/test_exe13_record_event_v49.py` (REQ-EXE-008, REQ-OPS-002, INV-12; A1768, A1529, A1721); `record/chain/tripwire_fired_test.go` (A1528: the red that shows the append refused).
+- Regression cases added: the red commit 10857d6c9 (the append of TRIPWIRE_FIRED refused on `event_type`).
+- Debt entries: none.
+- Conflicts raised: none new. Open: OPS_ALERT_RAISED as the error event of a refused rule set has no contract-defined payload (see the PR's hand-off).
+
+## Adversarial QA (this session)
+- Hand mutants, each caught: the payload's conditional removed (3 failures); a `threshold` member allowed (3); TENANT added to the scope kinds (2); the object opened (16); INJECTION_SURGE added to the signals (2); `rules_hash` made optional (3); `MINOR_EVENT_TYPES` emptied in `drift.py` (the drift test fails); TRIPWIRE_FIRED absent from the writer's v4 set (the red commit's own failure).
+- Boundary and fault cases: a principal scope without `principal_ref`, a capability scope with one, a session reference as the principal, an empty scope reference, a malformed rules hash, the tenant or the time repeated in the payload, free text and money members: all refused (fixtures and unit tests). Replay: the payload is outside the hashed body and the type is v4-only, so no stored event changes.
+- Try to break: a hostile caller cannot widen a firing to the tenant (no TENANT in the enum), cannot name an unverified signal (enum of one), and cannot smuggle a threshold or a count (closed object).
+- `git diff --stat origin/main...HEAD`: contracts, generated types, `record/chain`, `record/reconstruct`, `tools/contracts`, `tools/codegen/shape_refusals.json`, this file. gitleaks over origin/main..HEAD: no leaks. CI: read at the head (PR body).
+
+## Pre-work for the next agent
+- Exact next step: EL marks noema#1607 Ready when CI is green and asks SR once (Tier 1: `contracts/`, `record/`); one Founder approves (A111). The Steward records A1768 (and the type's docs home).
+- Open questions (owner): (Architect) the time as the event's own `at`; (Architect, SR) OPS_ALERT_RAISED has no payload to carry the refusal (CONFLICT, hand-off of noema#1607); (Steward) the docs home of TRIPWIRE_FIRED.
+- Files to read first: `contracts/README.md` (minor 4.9), `tools/contracts/test_exe13_record_event_v49.py`.
+- Do not touch: `IncidentOpenedPayload` (A1768), migration 0055.
