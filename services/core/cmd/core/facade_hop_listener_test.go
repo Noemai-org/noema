@@ -159,8 +159,8 @@ func TestFacadeHopSettingsAreAllOrNone(t *testing.T) {
 				t.Fatalf("partial %s: %q does not name %s", given, err, name)
 			}
 		}
-		if strings.Contains(err.Error(), "/synthetic/value-") {
-			t.Fatalf("partial %s: %q carries a value", given, err)
+		if !strings.HasPrefix(err.Error(), "facade hop listener: ") || strings.Contains(err.Error(), "/synthetic/value-") {
+			t.Fatalf("partial %s: %q does not name the hop listener, or carries a value", given, err)
 		}
 	}
 	caPEM, sc, sk, _, _, _ := testPKI(t)
