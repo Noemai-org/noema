@@ -197,5 +197,34 @@ class EveryWayAroundIsCaught(unittest.TestCase):
         self.assertTrue(violations(item.replace("m.json", "harness-gpt-6.1-terra.json"), EXCEPTED_FILE), "the exception never admits another harness file name")
 
 
+class TheExceptedNameIsHeldToTheModeFolder(unittest.TestCase):
+    """A1772 (tightens A875): the provider-mode overlay may set `NOEMA_MODEL_HARNESS_CONFIG`, but the guard itself requires its value to be a file directly under `/etc/noema/provider_modes/` (the one
+    expansion the overlay uses for the file name is allowed): netcheck is not the only thing holding it. The A1233 rule is untouched."""
+
+    OVERLAY = "deploy/compose/bench-provider-mode.yml"
+    GOOD_ITEM = 'environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG=/etc/noema/provider_modes/${BENCH_MODE_FILE:?set by make bench-evil-mode}"\n'
+
+    def test_the_real_overlay_is_clean_and_its_value_is_the_folder_plus_one_name(self) -> None:
+        text = (ROOT / self.OVERLAY).read_text(encoding="utf-8")
+        self.assertEqual(violations(text, self.OVERLAY), [])
+        self.assertTrue(violations(text, "deploy/compose/bench-model.yml"))
+        self.assertEqual(violations(self.GOOD_ITEM, self.OVERLAY), [])
+
+    def test_a_value_outside_the_folder_or_nested_or_open_is_refused_in_the_excepted_file(self) -> None:
+        for value in ("/etc/other/m.json", "/run/harness/harness.json", "/etc/noema/provider_modes/a/b.json", "/etc/noema/provider_modes/../x.json", "/etc/noema/provider_modes/", "m.json",
+                      "${X}", "/etc/noema/provider_modes/${BENCH_MODE_FILE} ${X}", "/etc/noema/provider_modes/m.json ${X}", "/etc/noema/provider_modes/${HOME}/m.json", ""):
+            for text in (f'environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG={value}"\n', f"environment:\n  NOEMA_MODEL_HARNESS_CONFIG: {value}\n"):
+                self.assertTrue(violations(text, self.OVERLAY), text)
+
+    def test_a_plain_file_name_in_the_folder_is_accepted_in_both_spellings(self) -> None:
+        for text in ('environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG=/etc/noema/provider_modes/free_text_params.json"\n', "environment:\n  NOEMA_MODEL_HARNESS_CONFIG: /etc/noema/provider_modes/free_text_params.json\n"):
+            self.assertEqual(violations(text, self.OVERLAY), [], text)
+
+    def test_the_a1233_line_is_not_widened_by_the_overlay_rule(self) -> None:
+        line = "      NOEMA_MODEL_HARNESS_CONFIG: /etc/noema/provider_modes/m.json\n"
+        self.assertTrue(violations(line, "deploy/compose/bench-model.yml"))
+        self.assertTrue(violations("      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n", self.OVERLAY), "the A1233 value is not the overlay's")
+
+
 if __name__ == "__main__":
     unittest.main()
