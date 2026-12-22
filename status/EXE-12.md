@@ -127,3 +127,27 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 **Red and green evidence.** Red `52fb1e388` (brake stub; the DB-backed tests and the clock lint repaired in `9e88156d3`); CI observed the failure at `execution/brake` (three tests failing on their first assertions, run 50339506283, job `tests (1)`); the DB-backed reds were still queued when the green was pushed (A770: the failing job was seen; the migration is the fix for the DB-backed ones, which fail on the missing column, a statement error that CI reports as a test failure when it runs). Green `6d2a8f422`, then `392c06951` (neutrality guard).
 
 **Not done.** (1) Cancelling queued work is read as "an unspent grant is dead"; there is no queue object. (2) The tenant switch has no epoch (EXE-06). (3) `kill_switch_scope_engage_t` of noema#1168 needs the epoch line (commented there). (4) The BEN-33 runner drivers (`brake`, `agent_action`) are IL's.
+
+# Session 2026-12-22 11:25 WAT · EXE-12
+
+## Session summary
+- What changed (PR links): noema#1541. Merged `origin/main` into `feat/EXE-12-scope-epoch2` (merge commit `454ef8fc6`, no rebase; ruling A1745). The base is now `main`. The merge was clean, no conflict: `trust/recorder/recorder.go`, which #1516 also changed, merged textually and in meaning (the scoped brake's `refuseIfScopeEngaged` still runs right after the tenant's kill switch, inside `len(r.Steps) > 0`, before the first statement that writes). `git diff --stat origin/main...HEAD` is the same 12 files as before. No code change of this PR's own.
+- Why: A1745 (merge main today, re-run CI). The `benchmark`, `checks` and `regression-link` reds were inherited from `integ/gw1`; at the merge head they are green.
+- Risks, and how they are contained: migration number. Main's highest is 0071 and holds no 0072, so this PR keeps `0072_kill_switch_scope_epoch.sql` (A1733: #1541 and #1580 share 0072, whichever merges second renumbers; #1580 is not merged).
+- Tests added: none in this session (merge only).
+- Regression cases added: none. `regression-link`: this PR is not a fix PR (no `fix` label, branch `feat/`, no "fix" in the title), so the check asks for no `Regression case:` line; it is green.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Adversarial QA (this session: a merge of main, no behaviour change)
+- (a) Hand mutants: none new; the six of the earlier section stand (the merge changed no line of this PR's own).
+- (b) Run locally on the merge head against a local Postgres: `go vet ./trust/... ./execution/... ./platform/db/...` clean; `go test -count=1 ./trust/... ./execution/...` all pass; `go test ./platform/db -run 'TestEveryTenantTable|KillSwitch|Scope|Epoch'` pass (including `TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat`, `TestTrustReadsItsOwnTenantsScopesAndNeverWritesThem`); the DB-backed recorder and ledger scope tests pass (`TestAGrantIssuedBeforeAnEngageIsStillStoppedAfterTheClear`, `TestAnEngagedScopeThatCoversAStepIssuesNoGrantAndWritesNothing` and the rest).
+- (d) `git diff --stat origin/main...HEAD`: the 12 allowlist paths listed in the earlier section, nothing else.
+- (e) gitleaks over `origin/main..HEAD`: no leaks. `tools.packcheck.test_manifest -k hard_code`: OK. No `testdata/rapid` file.
+- (f) CI: read at the final head; see the PR body.
+
+## Pre-work for the next agent
+- Exact next step: EL asks SR once for the Tier 1 read at the green head (migration: plus one independent role read, EL or C1 not the author of the SQL). If #1580 merges first with 0072, this PR renumbers to the next free number (a rename; no SQL change, no fresh independent read, A1226).
+- Open questions (owner): the tenant switch has no epoch (EXE-06; Architect), as named above.
+- Files to read first: `services/core/trust/recorder/scopebrake.go`, `services/core/execution/brake/epoch.go`, `services/core/migrations/0072_kill_switch_scope_epoch.sql`.
+- Do not touch: migration 0071 and earlier (on main).
