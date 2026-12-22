@@ -100,6 +100,12 @@ func TestTheInitialModesAreSetAsTheNamedOperatorAndAreOnTheRecord(t *testing.T) 
 	if n := w.count(`SELECT count(*) FROM capability_mode_config WHERE tenant_id = 'ten_aa'`); n != 2 {
 		t.Fatalf("%d settings", n)
 	}
+	for capability, want := range map[string]string{"tst.cap.example_write": "ASSISTED", "tst.cap.other_write": "SHADOW"} { // exactly what the file says, never GOVERNED
+		var got string
+		if err := w.admin.QueryRow(context.Background(), `SELECT write_mode FROM capability_mode_config WHERE tenant_id = 'ten_aa' AND capability_id = $1`, capability).Scan(&got); err != nil || got != want {
+			t.Errorf("%s is %q (%v), want %q", capability, got, err, want)
+		}
+	}
 	var actor, by string
 	if err := w.admin.QueryRow(context.Background(), `SELECT actor, written_by FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' ORDER BY seq LIMIT 1`).Scan(&actor, &by); err != nil {
 		t.Fatal(err)
