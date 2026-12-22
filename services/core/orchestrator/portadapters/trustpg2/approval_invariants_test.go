@@ -50,7 +50,7 @@ func TestTheRequesterCannotAnswerTheirOwnNonSelfRequestAndNothingIsRecorded(t *t
 	}
 }
 
-// (a) SELF is the customer's own confirmation and stays the requester's answer.
+// (a) SELF is a person's own confirmation and stays the requester's answer.
 func TestTheRequesterAnswersTheirOwnSelfRequest(t *testing.T) {
 	w := newReqWorld(t)
 	id := w.openFor(t, "SELF")

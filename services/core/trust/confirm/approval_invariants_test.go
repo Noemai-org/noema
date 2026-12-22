@@ -88,7 +88,7 @@ func TestEvidenceOfAPrincipalBehindTheRequesterIsASelfApproval(t *testing.T) {
 	}
 }
 
-// (a) SELF is the customer's confirmation of the customer's own action and is unaffected: the requester answers it, and an empty delegation chain changes nothing.
+// (a) SELF is a person's confirmation of their own action and is unaffected: the requester answers it, and an empty delegation chain changes nothing.
 func TestSelfConfirmationIsUnaffected(t *testing.T) {
 	req := reqFor("SELF", "prn_req")
 	if got, _ := confirm.Resolve(req, event("prn_req", nil, confirm.Accept, 10), base); got != confirm.Proceed {

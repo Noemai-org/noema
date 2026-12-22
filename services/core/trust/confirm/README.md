@@ -17,9 +17,11 @@ Some actions need a person to approve them. This package defines what the approv
 - `BindingHash(BindingInput)` computes the binding over the values of SoT §43.2a.
 - `Resolve(req, event, fresh)` decides whether a reply can proceed; `Resolution.MayLeadToGrant` is true only for `Proceed`.
 - Tests: `confirm_test.go`, `maker_checker_role_test.go` (maker-checker role rule).
+- TRU-23 (REQ-TRU-017, REQ-TRU-009; SoT §39 approval invariants): no initiator approves their own request, whatever their kind and whatever role they hold (`initiators.go`: the requester and every principal in `Request.AlsoInitiatedBy` are initiators; `eligible` and `CheckEvidence` use it for MAKER_CHECKER and ROLE:<role>; SELF is a person's own confirmation and is unaffected). `standing.go`: `CheckStanding` shows a principal's authority in force through a `StandingSource` port and fails closed (no source, an error, an unknown principal, any value but ACTIVE). `refusal.go`: the two reasons a refused confirmation can give. Tests: `approval_invariants_test.go`, `refusal_test.go`.
 
 ## What is not done
 
+- TRU-23: nothing fills `Request.AlsoInitiatedBy` yet (the store keeps no delegation chain: `delegation_ref` is an opaque id), and no production `StandingSource` exists (see `status/TRU-23.md`).
 - Expiry (`CONFIRMATION_EXPIRED`) and the approver's display and signature are not built here (`trust/recorder/doc.go`).
 - TRU-15 (approval evidence above a pack threshold) is Unassessed in tasks.csv; no code for it found here.
 

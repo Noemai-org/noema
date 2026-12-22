@@ -4,7 +4,7 @@ package confirm
 //
 // No initiator of any actor kind (a person, an agent or a system principal) approves their own action: the approver must differ from the principal that initiated it. The kind does not
 // matter here, only the identity: a principal's own ID is the requester's, and a delegation chain may put the same person behind two principals (an agent and the person it acts for). Every
-// principal in that chain counts as an initiator. SELF is the one requirement that is the requester's own answer: it confirms the customer's own intent and is not an approval.
+// principal in that chain counts as an initiator. SELF is the one requirement that is the requester's own answer: it confirms the requesting person's own intent and is not an approval.
 
 // isInitiator is true when id is the requester or any principal that stands behind the requester in the delegation chain. An empty id is never an initiator (it is never an approver either:
 // eligible refuses it before this is asked).

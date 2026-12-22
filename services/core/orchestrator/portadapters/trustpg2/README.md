@@ -16,6 +16,7 @@ A second set of Postgres readers and writers for Trust's confirmation and clarif
 
 - `clarifications.go` (`Clarifications.ByID`, type `Asked`), `requests.go` (`Requests.Open`, `Requests.LookupAt`), `record_events.go` (`RecordEvents.Received`, `Expired`).
 - Tests: the question an id names is read with what the answer route needs; another tenant's, unknown or non-CLARIFY record is not found; two records with one clarification id are an error; a request is read by id and at the database's precision; a request exactly at its expiry is expired; answers append CONFIRMATION_RECEIVED in the store's transaction and a failed append stores no answer; the store has no creator of confirmation requests (`no_creator_test.go`).
+- Used by `slotanswer/handler.go`- TRU-23: `Requests.Answer` refuses an answer by the request's own requester for any requirement but SELF (`ErrSelfApproval`, in the answer's own transaction); `approval_invariants_test.go` runs real parallel answers against the real database.
 - Used by `slotanswer/handler.go`, `cmd/core/wire_decisions.go`, `cmd/core/compose_confirmations.go`.
 
 ## What is not done
