@@ -201,6 +201,11 @@ jobs:
           python3 -I tools/ci/test_check_pr_trace.py
           python3 -I tools/ci/test_g1_record_access.py
           python3 -I tools/ci/test_reduce_compile_recordings_workflow.py
+      - name: GW1 stack-check tests the unwired-test guard found unrun (the compose entrypoints and the envelope seed columns; A1368, A1506c)
+        if: github.event.action != 'edited'
+        run: |
+          python3 -I tools/ci/test_compose_entrypoints_exist.py
+          python3 -I tools/ci/test_seed_envelope_columns.py
       - name: Vendored-copy script tests (the current PERD is resolved, not hardcoded)
         if: github.event.action != 'edited'
         run: python3 -I -m unittest discover -s tools/vendor -p 'test_*.py'

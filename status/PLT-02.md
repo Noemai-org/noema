@@ -97,3 +97,18 @@ None sent or accepted for this task.
 ## Pre-work for the next agent
 - Exact next step: SR reads; after #1516 merges, wire its three tests.
 - Do not touch: integ/gw1.
+
+
+# Session 2026-12-22 · PLT-02 (EL; the red `checks` job on `main`)
+
+## Session summary
+- What changed: `.github/workflows/safeguards.yml` runs `tools/ci/test_compose_entrypoints_exist.py` and `tools/ci/test_seed_envelope_columns.py`, the two GW1 stack-check tests (A1368) that #1516 brought to `main`. This is the step IL's 19 Dec pre-work named ("after #1516 merges, wire its three tests"); the third, `test_stack_check_services`, was already run by the regression-link step.
+- Why: #1562 (the unwired-test guard) merged after #1516, so `main` went red. Red seen in CI on `main` at `7a0ffd182` (run 51031475481, job `checks`): `test_every_ci_test_file_is_referenced_by_the_safeguards_workflow`, first failing assertion `missing == []`, listing `['test_compose_entrypoints_exist', 'test_seed_envelope_columns']`. Reproduced locally at `origin/main`.
+- Green: the guard passes locally with the step added. Both wired tests pass locally (`python3 -I`, 2 tests each, no network, no Docker).
+- Risks: Tier 1 (`.github/`). One added step, no new tool, no permission change: `check_workflow_permissions`, `check_no_admin_in_workflows`, `check_checkout_credentials` and `test_workflow_concurrency` all pass.
+- Tests added: none; the guard is the test. Regression case: the guard itself, which now fails on any future unwired `tools/ci` test.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads (`.github/`), then the Founder merges; `main`'s `checks` job goes green.
+- Do not touch: the guard; it is the regression check.
