@@ -374,13 +374,15 @@ func TestTransportRules(t *testing.T) {
 	if rec := rpc(t, h, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, nil); rec.Code != http.StatusAccepted || rec.Body.Len() != 0 {
 		t.Fatalf("a notification: want 202 with no body, got %d %q", rec.Code, rec.Body.String())
 	}
-	if rec := rpc(t, h, call(proposeTool, oddArgs), http.Header{"Origin": {"https://site.invalid"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusForbidden {
+	// A1735: these transport answers stay only for a message with no core route; a tools/call carrying them is forwarded (a1735_test.go).
+	list := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	if rec := rpc(t, h, list, http.Header{"Origin": {"https://site.invalid"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusForbidden {
 		t.Fatalf("Origin: want 403, got %d", rec.Code)
 	}
-	if rec := rpc(t, h, call(proposeTool, oddArgs), http.Header{"Mcp-Protocol-Version": {"1999-01-01"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusBadRequest {
+	if rec := rpc(t, h, list, http.Header{"Mcp-Protocol-Version": {"1999-01-01"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("another protocol version: want 400, got %d", rec.Code)
 	}
-	if rec := rpc(t, h, call(proposeTool, oddArgs), http.Header{"Content-Type": {"text/plain"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusUnsupportedMediaType {
+	if rec := rpc(t, h, list, http.Header{"Content-Type": {"text/plain"}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("text/plain: want 415, got %d", rec.Code)
 	}
 	for _, body := range []string{`[` + call(proposeTool, oddArgs) + `]`, `{"jsonrpc":"2.0","id":1,"method":"ping"} {}`, `{"jsonrpc":"1.0","id":1,"method":"ping"}`, `{"jsonrpc":"2.0","id":1,"method":"ping","extra":1}`,

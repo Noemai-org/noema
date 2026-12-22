@@ -16,9 +16,9 @@ const unknownState = "No readable reply came from Noema. The proposal's state is
 
 var errReplyTooLarge = errors.New("mcpfacade: the core's reply is over the bound")
 
-// callTool answers tools/call. params holds exactly name, arguments and, optionally, _meta (which the facade ignores); an unknown tool is a protocol error.
-// A1682: the facade refuses no tool call of its own. Whatever the arguments and the credential headers, the call is forwarded, so a refusal is the core's and the
-// core records and counts it (A1500, A1490(a)).
+// callTool answers tools/call. params holds name, optionally arguments and, optionally, _meta (which the facade ignores); an unknown tool is a protocol error.
+// A1682, A1735: the facade refuses no tool call of its own. Whatever the arguments and the credential and transport headers, the call is forwarded, so a refusal
+// is the core's and the core records and counts it (A1500, A1490(a)). A call with no arguments is a call with no argument bytes: an empty body, or an empty segment.
 func (f *facade) callTool(w http.ResponseWriter, r *http.Request, id json.RawMessage, params map[string]json.RawMessage) {
 	for k := range params {
 		if k != "name" && k != "arguments" && k != "_meta" {
@@ -27,10 +27,13 @@ func (f *facade) callTool(w http.ResponseWriter, r *http.Request, id json.RawMes
 		}
 	}
 	var name string
-	args, present := params["arguments"]
-	if json.Unmarshal(params["name"], &name) != nil || !present {
+	if json.Unmarshal(params["name"], &name) != nil {
 		writeError(w, http.StatusOK, id, codeInvalidParams, "Invalid params")
 		return
+	}
+	args := params["arguments"]
+	if args == nil {
+		args = json.RawMessage{}
 	}
 	if name != proposeTool && name != statusTool {
 		writeError(w, http.StatusOK, id, codeInvalidParams, "Unknown tool")

@@ -11,11 +11,12 @@ import (
 	"time"
 )
 
-// The transport: one MCP-Protocol-Version header at most, even when both carry the configured revision; params, when present, is an object.
+// The transport: one MCP-Protocol-Version header at most, even when both carry the configured revision, on a message with no core route (A1735: a tools/call
+// carrying two is forwarded, a1735_test.go); params, when present, is an object.
 func TestARepeatedVersionHeaderAndANonObjectParamsAreRefused(t *testing.T) {
 	core := &stubCore{status: 200, reply: replyAllow}
 	h := newFacade(t, core, nil)
-	if rec := rpc(t, h, call(proposeTool, oddArgs), http.Header{"Mcp-Protocol-Version": {testVer, testVer}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusBadRequest {
+	if rec := rpc(t, h, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, http.Header{"Mcp-Protocol-Version": {testVer, testVer}, "Authorization": {testToken}, signatureHeader: {testSig}}); rec.Code != http.StatusBadRequest {
 		t.Fatalf("two version headers: want 400, got %d", rec.Code)
 	}
 	for _, body := range []string{`{"jsonrpc":"2.0","id":1,"method":"ping","params":[]}`, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":["propose_action"]}`} {
@@ -28,11 +29,11 @@ func TestARepeatedVersionHeaderAndANonObjectParamsAreRefused(t *testing.T) {
 	}
 }
 
-// A tools/call is the tool's name and its arguments (and _meta, ignored): a params object with another member, or with no arguments, is not a tool call. It is
-// invalid params, a protocol error, and nothing is sent: there is no proposal to forward.
-func TestAToolCallWithoutArgumentsOrWithAnotherMemberIsInvalidParams(t *testing.T) {
+// A tools/call is the tool's name and its arguments (and _meta, ignored): a params object with another member is not a tool call. It is invalid params, a
+// protocol error, and nothing is sent: forwarding the arguments alone would hide the other member from the core. A call with no arguments is forwarded (A1735,
+// a1735_test.go).
+func TestAToolCallWithAnotherMemberIsInvalidParams(t *testing.T) {
 	for _, body := range []string{
-		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"propose_action"}}`,
 		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"propose_action","arguments":` + oddArgs + `,"principal_id":"usr_SYNTHETIC01"}}`,
 	} {
 		core := &stubCore{status: 200, reply: replyAllow}
