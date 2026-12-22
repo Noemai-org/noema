@@ -37,9 +37,9 @@ from noema_model.providers.speech.errors import ProviderError, ProviderFailure
 from noema_model.providers.speech.tts import SynthesisRequest
 from noema_model.voice import session as session_module
 from noema_model.voice.answer import DeliveryMode
-from noema_model.voice.bargein import BargeInMonitor, PlaybackBounds
+from noema_model.voice.bargein import BargeInMonitor, BargeInResult, PlaybackBounds
 from noema_model.voice.endpoint import VadConfig
-from noema_model.voice.session import ChannelMode, TurnRefused, VoiceSession
+from noema_model.voice.session import ChannelMode, DeliveryResult, ListenResult, TurnRefused, VoiceSession
 from tests.support import MASKING, run
 from tests.support_voice import Source, chunk
 
@@ -99,10 +99,10 @@ def make(scripts: Sequence[Script], *, max_attempts: int = 2, telemetry: InMemor
     return VoiceSession(provider, max_attempts=max_attempts, telemetry=telemetry, correlation_id="corr-1"), provider
 
 
-def listen(session: VoiceSession, mics: Mics, shown: list[str] | None = None, restarts: list[int] | None = None):  # type: ignore[no-untyped-def]
+def listen(session: VoiceSession, mics: Mics, shown: list[str] | None = None, restarts: list[int] | None = None) -> ListenResult:
     sink = shown if shown is not None else []
 
-    async def call():  # type: ignore[no-untyped-def]
+    async def call() -> ListenResult:
         return await session.listen(mics, REQUEST, deadline_s=0.5, cleanup_s=0.2, on_partial=sink.append, on_restart=(restarts.append if restarts is not None else None))
 
     return run(asyncio.wait_for(call(), timeout=GUARD_S))
@@ -123,7 +123,7 @@ def test_a_turn_that_gets_a_final_gives_the_utterance_a_turn_token_and_one_attem
 def test_a_dropped_connection_restarts_the_turn_on_fresh_audio_and_the_dead_turn_sets_nothing() -> None:
     """The provider fails mid-stream after showing a partial; the turn restarts with a NEW live source (nothing replayed), and the first attempt's token can never set a slot."""
     session, provider = make([Script((CANARY,), ProviderFailure.UNAVAILABLE), Script(("sen",), final())], max_attempts=2)
-    mics, shown, restarts = Mics(), [], []
+    mics, shown, restarts = Mics(), list[str](), list[int]()
     result = listen(session, mics, shown, restarts)
     assert result.utterance is not None and (result.attempts, provider.calls, len(mics.sources)) == (2, 2, 2)
     assert mics.sources[0] is not mics.sources[1] and all(source.closed for source in mics.sources)
@@ -286,7 +286,7 @@ def test_a_cancelled_listen_releases_the_microphone_and_leaves_the_channel_and_t
             await asyncio.Event().wait()
             yield PartialTranscript(0, "never")
 
-    session = VoiceSession(Hang(), max_attempts=2, correlation_id="c")  # type: ignore[arg-type]
+    session = VoiceSession(Hang(), max_attempts=2, correlation_id="c")
     mics = Mics()
 
     async def scenario() -> None:
@@ -307,7 +307,7 @@ def test_two_listens_at_once_on_one_session_are_refused() -> None:
         sink: list[str] = []
         a = session.listen(Mics(), REQUEST, deadline_s=0.5, cleanup_s=0.2, on_partial=sink.append)
         b = session.listen(Mics(), REQUEST, deadline_s=0.5, cleanup_s=0.2, on_partial=sink.append)
-        return await asyncio.gather(a, b, return_exceptions=True)
+        return list(await asyncio.gather(a, b, return_exceptions=True))
 
     outcomes = run(asyncio.wait_for(scenario(), timeout=GUARD_S))
     refused = [o for o in outcomes if isinstance(o, TurnRefused)]
@@ -341,7 +341,7 @@ class Frames:
         self.closed = True
 
 
-def speak(session: VoiceSession, answer_frames: int, mic_levels: Sequence[int]):  # type: ignore[no-untyped-def]
+def speak(session: VoiceSession, answer_frames: int, mic_levels: Sequence[int]) -> tuple[BargeInResult, list[int], Frames, Frames]:
     played: list[int] = []
     answer, mic = Frames([chunk(i, 1000) for i in range(answer_frames)]), Frames([chunk(i, level) for i, level in enumerate(mic_levels)])
     result = run(session.speak(answer, mic, BargeInMonitor(VAD, max_stop_ms=300), lambda c: played.append(c.sequence), bounds=BOUNDS))
@@ -400,7 +400,7 @@ class ScriptedTTS:
 ANSWER = SynthesisRequest(text="We found your transfer.", locale=Locale("en-NG"), model_version="pinned-1")
 
 
-def deliver(session: VoiceSession, synth: ScriptedTTS, request: SynthesisRequest = ANSWER):  # type: ignore[no-untyped-def]
+def deliver(session: VoiceSession, synth: ScriptedTTS, request: SynthesisRequest = ANSWER) -> DeliveryResult:
     return run(asyncio.wait_for(session.deliver(synth, request, deadline_s=0.5, masking=MASKING, cleanup_s=0.2), timeout=GUARD_S))
 
 
@@ -442,3 +442,74 @@ def test_once_the_channel_is_text_the_answer_is_text_and_the_synthesizer_is_not_
     synth = ScriptedTTS([None])
     result = deliver(session, synth)
     assert synth.calls == 0 and result.delivery.mode is DeliveryMode.TEXT_ONLY and result.delivery.text == ANSWER.text and result.attempts == 0
+
+
+# ---- faults that must not be retried or must not overlap ------------------------------------------------------------------------------------------------------------------------------
+
+
+def test_an_unexpected_adapter_error_is_a_bug_and_is_not_retried() -> None:
+    class Broken:
+        name = "fake"
+        capabilities = CAPS
+        calls = 0
+
+        async def transcribe(self, request: StreamRequest, audio: AsyncIterator[AudioChunk]) -> AsyncIterator[SpeechEvent]:
+            Broken.calls += 1
+            raise RuntimeError("synthetic-adapter-bug")
+            yield PartialTranscript(0, "never")  # pragma: no cover
+
+    session = VoiceSession(Broken(), max_attempts=4)
+    mics = Mics()
+    result = listen(session, mics)
+    assert Broken.calls == 1 and result.attempts == 1 and result.mode is ChannelMode.TEXT and all(source.closed for source in mics.sources)
+
+
+def test_speaking_while_a_listen_is_open_is_refused_and_a_listen_while_speaking_is_refused() -> None:
+    session, _ = make([Script((), final())])
+
+    async def scenario() -> list[object]:
+        gate = asyncio.Event()
+
+        class Slow:
+            name = "fake"
+            capabilities = CAPS
+
+            async def transcribe(self, request: StreamRequest, audio: AsyncIterator[AudioChunk]) -> AsyncIterator[SpeechEvent]:
+                await gate.wait()
+                yield final()
+
+        slow = VoiceSession(Slow(), max_attempts=1)
+        listening = asyncio.ensure_future(slow.listen(Mics(), REQUEST, deadline_s=2.0, cleanup_s=0.2, on_partial=lambda _: None))
+        await asyncio.sleep(0.05)
+        outcomes: list[object] = []
+        try:
+            await slow.speak(Frames([chunk(0, 1000)]), Frames([chunk(0, 5)]), BargeInMonitor(VAD, max_stop_ms=300), lambda _: None, bounds=BOUNDS)
+        except TurnRefused as refused:
+            outcomes.append(refused)
+        gate.set()
+        outcomes.append(await listening)
+        return outcomes
+
+    outcomes = run(asyncio.wait_for(scenario(), timeout=GUARD_S))
+    assert isinstance(outcomes[0], TurnRefused) and outcomes[0].code == "SESSION_BUSY"
+
+
+def test_the_degrade_event_is_logged_when_no_telemetry_is_given(caplog: pytest.LogCaptureFixture) -> None:
+    session, _ = make([Script((CANARY,), ProviderFailure.REJECTED)])
+    with caplog.at_level("WARNING"):
+        listen(session, Mics())
+    assert any(record.message == "VOICE_CHANNEL_DEGRADED" for record in caplog.records) and CANARY not in caplog.text
+
+
+def test_a_tts_outage_emits_one_text_only_event_with_the_kind_and_attempts() -> None:
+    telemetry = InMemoryTelemetry()
+    session, _ = make([Script((), final())], max_attempts=2, telemetry=telemetry)
+    deliver(session, ScriptedTTS([ProviderFailure.TIMEOUT]))
+    assert [e for e in telemetry.events if e[0] == "VOICE_ANSWER_TEXT_ONLY"] == [("VOICE_ANSWER_TEXT_ONLY", "corr-1", {"attempts": 2, "failure": "TIMEOUT"})]
+
+
+def test_barge_in_emits_one_event_with_the_stop_time_and_no_audio() -> None:
+    telemetry = InMemoryTelemetry()
+    session, _ = make([Script((), final())], telemetry=telemetry)
+    speak(session, 10, [5, 5, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000])
+    assert [e[2] for e in telemetry.events if e[0] == "VOICE_BARGE_IN"] == [{"stopped_after_ms": 40, "within_limit": True, "release_failed": False}]
