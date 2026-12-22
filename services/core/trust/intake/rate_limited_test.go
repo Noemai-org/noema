@@ -64,7 +64,7 @@ func TestAPrincipalUnderTheRateGoesOnToThePolicyAndIsAskedOnceForEachCapabilityO
 	ev, f := writeEv(t, []string{tCreateCap, tWriteCap}, rf)
 	_, trace := run(t, ev, decide.T11Policy)
 	wentOn(t, "under the rate", trace, decide.T11Policy)
-	want := []RateQuery{{tTenant, "usr_synth01", tWriteCap}, {tTenant, "usr_synth01", tCreateCap}} // sorted: adjust_record before create_case
+	want := []RateQuery{{TenantID: tTenant, PrincipalID: "usr_synth01", CapabilityID: tWriteCap}, {TenantID: tTenant, PrincipalID: "usr_synth01", CapabilityID: tCreateCap}} // sorted: adjust_record before create_case
 	if !reflect.DeepEqual(rf.asked, want) {
 		t.Errorf("asked %+v, want %+v: the tenant and the principal of the session, one question for each capability of the sorted set", rf.asked, want)
 	}
@@ -98,6 +98,22 @@ func TestTheRateCheckFailsClosedOnAnErrorAndAPanic(t *testing.T) {
 		failedClosed(t, name, d, trace, decide.T11Policy)
 		if f.called("Evaluate") {
 			t.Errorf("%s: the policy was evaluated after the rate check failed", name)
+		}
+	}
+}
+
+// A1726 (BEN-39 P7, noema#1590): the rate question says whether the stored intent was proposed by an agent (its Agent, read by the intents adapter from the stored
+// document, never from the request), so the composed port can limit Mode 2 writes only; a person's intent asks with it false.
+func TestA1726TheRateQueryNamesAnAgentsIntent(t *testing.T) {
+	for _, agent := range []bool{false, true} {
+		rf := &rateFake{}
+		ev, _ := writeEv(t, []string{tCreateCap}, rf)
+		if agent {
+			ev.intent.Agent = &AgentActor{DelegationRef: "dlg_synth01"}
+		}
+		run(t, ev, decide.T11Policy)
+		if len(rf.asked) != 1 || rf.asked[0].ProposedByAgent != agent {
+			t.Fatalf("agent %v: asked %+v; want one question with ProposedByAgent %v", agent, rf.asked, agent)
 		}
 	}
 }

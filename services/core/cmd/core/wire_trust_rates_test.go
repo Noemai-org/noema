@@ -33,10 +33,12 @@ func TestTrustIsBuiltWithTheRateCheckOverTheGivenLimits(t *testing.T) {
 	if p.Service == nil || p.Service.Rates == nil {
 		t.Fatal("Trust was built without T11's rate check (REQ-TRU-012, A1497 item 2)")
 	}
-	if _, ok := p.Service.Rates.(*trustport.Rates); !ok {
-		t.Fatalf("Rates is %T, want the production adapter", p.Service.Rates)
+	if ar, ok := p.Service.Rates.(trustport.AgentRates); !ok {
+		t.Fatalf("Rates is %T, want the production adapter for agents' writes (A1726)", p.Service.Rates)
+	} else if _, ok := ar.Rates.(*trustport.Rates); !ok {
+		t.Fatalf("the agents' Rates is %T, want the production adapter", ar.Rates)
 	}
-	got, err := p.Service.Rates.Exceeded(t.Context(), intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"})
+	got, err := p.Service.Rates.Exceeded(t.Context(), intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic", ProposedByAgent: true})
 	if err != nil || got {
 		t.Fatalf("%v, %v; want not over the rate for a capability with no limit", got, err)
 	}
@@ -108,7 +110,7 @@ func TestTheRateIsCountedAsTheTenantsOwnTrustLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closer()
-	q := intake.RateQuery{PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"}
+	q := intake.RateQuery{PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic", ProposedByAgent: true} // an agent's write: the count is read (A1726)
 	q.TenantID = "ten_zz"
 	if got, err := p.Service.Rates.Exceeded(t.Context(), q); got || !errors.Is(err, trustport.ErrNoPool) {
 		t.Fatalf("a tenant with no login: %v, %v; want ErrNoPool", got, err)

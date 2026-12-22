@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
 // rateTx is a recTx that answers the rate's lock and count, and logs the order of what the adapter does in the transaction.
@@ -58,6 +60,7 @@ func TestTheRecordLocksBeforeTheWriteAndCountsAgainAfterIt(t *testing.T) {
 		w := &recWriter{res: recGrants(1), do: func() { log = append(log, "write") }}
 		a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: rateLimitsStub{limit: 2, declared: true}}
 		r := recRequest(t, 1)
+		r.Agent = &intake.AgentActor{DelegationRef: "dlg_synthrate"} // an agent's ALLOW: the hard rate is the agent's (A1726)
 		_, err := a.Record(recCtx(t), r)
 		if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil) != (err == nil) {
 			t.Fatalf("count %d against a rate of 2: %v; want %v", tc.count, err, tc.wantErr)

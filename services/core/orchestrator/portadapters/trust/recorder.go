@@ -209,9 +209,10 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	return out, nil
 }
 
-// holdRates takes the rate locks of the request's write steps in tx (BEN-39 P7, A1675) before anything is written. A request with no step takes none.
+// holdRates takes the rate locks of the request's write steps in tx (BEN-39 P7, A1675) before anything is written. A request with no step takes none, and
+// neither does a person's (no agent on the request): the hard rate is the agent's only, so Mode 1 writes stay as they were before P7 (A1726).
 func (a *RecorderAdapter) holdRates(ctx context.Context, tx pgx.Tx, r intake.RecordRequest) ([]heldRate, error) {
-	if len(r.Steps) == 0 {
+	if len(r.Steps) == 0 || r.Agent == nil {
 		return nil, nil
 	}
 	if isNilLimits(a.rates) {

@@ -44,7 +44,7 @@ Every reply passes the core's redactor (`platform/redaction`, A1490 (c)).
 
 ## The agent-edge limits (BEN-39 P7)
 
-These sit beside T11's per-principal rate (REQ-TRU-012), which Trust applies to every write in every mode. They come from A1490 §1.3 ("No probing"), D9 and the A1512 threat table. The `RecordJournal` reads them from the Record inside `Receive`'s transaction, in this order:
+These sit beside T11's per-principal rate (REQ-TRU-012), which production applies to agents' writes only (A1726: a Mode 2 pull request does not change Mode 1). They come from A1490 §1.3 ("No probing"), D9 and the A1512 threat table. The `RecordJournal` reads them from the Record inside `Receive`'s transaction, in this order:
 
 1. **The agent's rate (case 33).** It holds a per-agent advisory lock to the commit and counts again what the gateway's first check counts (below). At the limit the request is refused with `REQUEST_RATE_LIMITED` (`TRY_LATER`, 429), and nothing is appended.
 2. **Layer 1 and the replay check, as in P6.** A repeat of an earlier proposal is answered with the original and is never throttled.

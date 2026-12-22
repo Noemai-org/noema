@@ -5,6 +5,7 @@ package trustport_test
 // every case here stops before the count. SYNTHETIC.
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -93,4 +94,38 @@ func TestOnePackLimitsAnswerTheDescriptorsLimitForEveryTenant(t *testing.T) {
 	if _, declared, err := (trustport.OnePackLimits{}).RateOf("ten_aa", rcap); declared || !errors.Is(err, trustport.ErrConfig) {
 		t.Fatalf("no pack: %v, %v; want ErrConfig", declared, err)
 	}
+}
+
+// A1726: the composed T11 port asks the rate adapter for an agent's write only. A person's write is "not over the rate" with nothing asked; an agent's is asked
+// as given, its answer and its error passed on; with no adapter an agent's write is ErrConfig, never "not over the rate".
+func TestA1726AgentRatesAsksOnlyForAnAgentsWrite(t *testing.T) {
+	inner := &askedRates{over: true}
+	a := trustport.AgentRates{Rates: inner}
+	q := intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"}
+	if over, err := a.Exceeded(context.Background(), q); over || err != nil || inner.n != 0 {
+		t.Fatalf("a person's write: %v, %v, asked %d; want not over and nothing asked", over, err, inner.n)
+	}
+	q.ProposedByAgent = true
+	if over, err := a.Exceeded(context.Background(), q); !over || err != nil || inner.n != 1 {
+		t.Fatalf("an agent's write: %v, %v, asked %d; want the adapter's answer", over, err, inner.n)
+	}
+	inner.err = errors.New("SYNTHETIC: the count failed")
+	if _, err := a.Exceeded(context.Background(), q); !errors.Is(err, inner.err) {
+		t.Fatalf("an agent's write whose count fails: %v; want the error", err)
+	}
+	if _, err := (trustport.AgentRates{}).Exceeded(context.Background(), q); !errors.Is(err, trustport.ErrConfig) {
+		t.Fatalf("no adapter for an agent's write: %v; want ErrConfig", err)
+	}
+}
+
+// askedRates is a SYNTHETIC intake.Rates that counts its questions.
+type askedRates struct {
+	n    int
+	over bool
+	err  error
+}
+
+func (r *askedRates) Exceeded(context.Context, intake.RateQuery) (bool, error) {
+	r.n++
+	return r.over, r.err
 }
