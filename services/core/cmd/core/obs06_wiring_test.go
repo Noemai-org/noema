@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/alerting"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -221,5 +222,49 @@ func TestEveryRecordAppenderOfTheCoreIsObservedOrNamed(t *testing.T) {
 	}
 	for f := range notObserved {
 		t.Errorf("%s is listed as not observed but builds no chain.Appender: remove it", f)
+	}
+}
+
+// OBS-06: the composition hands the metrics to every call site it wires. Most are proved by behaviour above; the Outcome verification wrapper and the Record appenders of the Trust, Execution and
+// Outcome writers cannot be reached from the composed process without a live write, so this inventory reads the composition's own source and fails when a hook is dropped. It is a ratchet, not a proof of
+// behaviour: the behaviour of each hook is in obs06_metrics_test.go and obs06_e2e_test.go.
+func TestTheCompositionHandsTheMetricsToEveryCallSite(t *testing.T) {
+	want := map[string][]string{
+		"compose.go": {"d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger))", "d.Obs.interpreter(und.Interpreter)", "d.Obs.compilerWrap()", "d.Obs.writeSeam(surfSeams.Write)", "Obs: d.Obs}, seams) // the Outcome verifier",
+			"Readers: readers, Obs: d.Obs}", "Log: c.AccessLog, Obs: d.Obs})", "trustWiringIn{Env: env, Clock: clk, Obs: d.Obs", "startRecordObserver(ctx, env, d.Obs, c, logger)"},
+		"compose_writepath.go":              {"Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}"},
+		"compose_trust_wiring.go":           {"Facts: in.Facts, Obs: in.Obs}"},
+		"execution_side.go":                 {"s.Obs.controller(observed)", "s.Obs.appender(&chain.Appender{"},
+		"compose_verifier.go":               {"in.Obs.appender(&chain.Appender{"},
+		"wire_decisions.go":                 {"in.Obs.appender(&chain.Appender{"},
+		"compose_governed_outcome_build.go": {"in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity", "in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{executionWriter"},
+		"wire_understanding.go":             {"wrapCompiler(boundedCompiler{inner: client, timeout: compileTimeout}, wraps), Gate: p.Gate", "Compiler: wrapCompiler(boundedCompiler{inner: client, timeout: compileTimeout}, wraps),\n"},
+		"main.go":                           {"newMetricsServer(env, p.Obs)", "metricsFatal"},
+	}
+	for file, subs := range want {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range subs {
+			if !strings.Contains(string(b), s) {
+				t.Errorf("%s no longer contains %q: a metrics hook was dropped", file, s)
+			}
+		}
+	}
+}
+
+// REQ-OBS-002: the Write seam of the surfaces is wrapped, and a nil seam stays nil.
+func TestTheWriteSeamIsWrappedAndANilSeamStaysNil(t *testing.T) {
+	o, clk := newObs(t)
+	probe := func(Components) orchestrator.WritePorts {
+		return orchestrator.WritePorts{Verifier: obsVerifier{clk: clk}}
+	}
+	got := o.writeSeam(probe)(Components{})
+	if _, ok := got.Verifier.(timedVerifier); !ok {
+		t.Fatalf("the Verifier of the seam is %T; want the timed Verifier", got.Verifier)
+	}
+	if o.writeSeam(nil) != nil {
+		t.Error("a nil seam must stay nil: the surfaces name it as a gap")
 	}
 }
