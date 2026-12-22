@@ -47,7 +47,7 @@ func main() {
 
 func run(args []string, out io.Writer, clk clock.Clock) error {
 	if len(args) == 0 {
-		return errors.New("usage: synthetic-idp keygen -dir DIR | issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D [-auth-ago D -amr M [-amr M]]")
+		return errors.New("usage: synthetic-idp keygen -dir DIR | issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D [-auth-ago D -amr M [-amr M] [-decision-id D -packet-hash H -binding-hash H]]")
 	}
 	switch args[0] {
 	case "keygen":
@@ -142,6 +142,7 @@ func issue(args []string, out io.Writer, clk clock.Clock) error {
 	authAgo := fs.Duration("auth-ago", -1, "approval token only: how long before now the approver authenticated (becomes auth_time)")
 	var methods roles
 	fs.Var(&methods, "amr", "approval token only: an authentication method (RFC 8176 style, e.g. pwd, otp, hwk), at least one")
+	decision := addDecisionFlags(fs)
 	var rs roles
 	fs.Var(&rs, "role", "the one role of the token: customer, ops, approver or audit (ruling A1: exactly one)")
 	if err := fs.Parse(args); err != nil {
@@ -176,6 +177,9 @@ func issue(args []string, out io.Writer, clk clock.Clock) error {
 	} else if *authAgo >= 0 || len(methods) > 0 {
 		return errors.New("issue: -auth-ago and -amr belong to the approver audience only")
 	}
+	if err := decision.check(*aud == approverAudience); err != nil {
+		return err
+	}
 	raw, err := os.ReadFile(*key)
 	if err != nil {
 		return fmt.Errorf("issue: cannot read the key: %w", err)
@@ -201,6 +205,9 @@ func issue(args []string, out io.Writer, clk clock.Clock) error {
 	claims["roles"], claims["iat"], claims["exp"] = []string(rs), now.Unix(), now.Add(*ttl).Unix()
 	if *aud == approverAudience {
 		claims["auth_time"], claims["amr"] = now.Add(-*authAgo).Unix(), []string(methods)
+		if err := decision.add(claims, clk); err != nil {
+			return fmt.Errorf("issue: %w", err)
+		}
 	}
 	c, err := json.Marshal(claims)
 	if err != nil {

@@ -542,3 +542,16 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 ## Pre-work for the next agent
 - A pgsodium or libsodium bump follows `deploy/spike/pgsodium/README.md`, "Pins".
+
+# Session 2026-12-22 · ENV-04 · IL (A1773, A1756)
+
+## Session summary
+- What changed: `services/core/cmd/synthetic-idp/approvalclaims.go` (new) and a four-line wiring in `main.go`. The issuer takes `-decision-id`, `-packet-hash` and `-binding-hash` (approver audience only, all or none) and mints `decision_id`, `packet_hash`, `binding_hash` and a fresh `jti_<ULID>` per token. Without the flags the token is as before. STACKED ON the TRU-15 verifier (#1556), never edited (A771).
+- Why: #1556's claim list (A1531) requires four claims the issuer did not emit; a token it issued was refused.
+- Audit (AGENTS 3a/3b): `main` had `aud approver`, `auth_time` and `amr` (f896c72bf); no open PR touches `cmd/synthetic-idp`.
+- Risks: nothing calls the verifier until the wiring merges, so no behaviour of the core changes.
+- Tests added: `approvalclaims_test.go` (REQ-TRU-009, INV-25): the verifier accepts the issuer's token and returns the same decision, packet, binding and jti; jti differs for 20 tokens of one decision; partial, malformed and non-approver sets are refused; the earlier token shape is unchanged. Five hand mutants caught.
+- Red `2eeba1d72`, green in the next commit. Red not observed in CI: queue.
+
+## Pre-work for the next agent
+- Exact next step: the wiring of `Resolve` (after #1516) reads the four claims; the bench caller passes the decision's values to `issue`.
