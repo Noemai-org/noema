@@ -1,6 +1,9 @@
 package predicate_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
 	"testing"
 
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -104,6 +107,13 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 			{"both equal but not a confirmed class", ip.Env{Variables: map[string]ip.Value{"classification_rederived": ip.Enum("SETTLEMENT_PENDING"), "classification_used": ip.Enum("SETTLEMENT_PENDING")}}, false},
 		},
 	}
+	// the outcomes of the governed-write path (GW1, A1320) are data: testdata/governed_outcomes.json holds their cases, so that this file names no pack word
+	for id, cases := range governedCases(t) {
+		if _, dup := tables[id]; dup {
+			t.Fatalf("%s has cases twice", id)
+		}
+		tables[id] = cases
+	}
 	if len(tables) != len(pack.Definitions) {
 		t.Fatalf("%d outcomes have cases, the pack defines %d: a new outcome needs evaluation cases", len(tables), len(pack.Definitions))
 	}
@@ -152,4 +162,64 @@ func TestRowOrderDoesNotChangeAnOutcomesResult(t *testing.T) {
 			t.Errorf("%s: row order changed the result: %v %v (%v, %v)", name, fwd, rev, errF, errR)
 		}
 	}
+}
+
+// governedCases reads testdata/governed_outcomes.json: per outcome, cases of entities (rows of members typed ref, enum or int) and the result wanted.
+func governedCases(t *testing.T) map[string][]evalCase {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/governed_outcomes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Variables map[string]map[string]any `json:"variables"`
+		Outcomes  map[string][]struct {
+			Name     string                                 `json:"name"`
+			Entities map[string][]map[string]map[string]any `json:"entities"`
+			Want     bool                                   `json:"want"`
+		} `json:"outcomes"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber() // an integer is read as an integer, never through a float
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	value := func(m map[string]any) ip.Value {
+		switch {
+		case m["ref"] != nil:
+			return ip.Ref(m["ref"].(string))
+		case m["enum"] != nil:
+			return ip.Enum(m["enum"].(string))
+		case m["int"] != nil:
+			n, err := m["int"].(json.Number).Int64()
+			if err != nil {
+				t.Fatalf("an int that is not an integer: %v", m)
+			}
+			return ip.Int(n)
+		}
+		t.Fatalf("a value of no known type: %v", m)
+		return ip.Value{}
+	}
+	vars := map[string]ip.Value{}
+	for name, v := range doc.Variables {
+		vars[name] = value(v)
+	}
+	out := map[string][]evalCase{}
+	for id, cases := range doc.Outcomes {
+		for _, c := range cases {
+			env := ip.Env{Entities: map[string][]ip.Row{}, Variables: vars}
+			for entity, rows := range c.Entities {
+				env.Entities[entity] = []ip.Row{}
+				for _, r := range rows {
+					row := ip.Row{}
+					for member, v := range r {
+						row[member] = value(v)
+					}
+					env.Entities[entity] = append(env.Entities[entity], row)
+				}
+			}
+			out[id] = append(out[id], evalCase{c.Name, env, c.Want})
+		}
+	}
+	return out
 }

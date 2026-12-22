@@ -139,14 +139,41 @@ func (f *Facts) PolicyFacts(ctx context.Context, q intake.PolicyQuery, need inta
 			return intakeadapters.FactSet{}, err
 		}
 	}
-	asks, err := asksOf(need.Variables)
+	var slotNames []string
+	scalarAsks := map[string][2]string{}
+	for _, name := range need.Variables {
+		if entity, field, ok := f.scalarOf(name); ok {
+			scalarAsks[name] = [2]string{entity, field}
+			continue
+		}
+		slotNames = append(slotNames, name)
+	}
+	if len(scalarAsks) > 0 {
+		if err := checkSnapshot(q.TenantID, q.SnapshotID); err != nil {
+			return intakeadapters.FactSet{}, err
+		}
+	}
+	asks, err := asksOf(slotNames)
 	if err != nil {
 		return intakeadapters.FactSet{}, err
 	}
-	out := intakeadapters.FactSet{Variables: make(map[string]predicate.Value, len(asks)), Entities: map[string][]predicate.Row{}}
-	if len(asks) > 0 {
-		if out.Variables, err = f.variables(ctx, q, asks); err != nil {
+	out := intakeadapters.FactSet{Variables: make(map[string]predicate.Value, len(asks)+len(scalarAsks)), Entities: map[string][]predicate.Row{}}
+	if len(scalarAsks) > 0 {
+		got, err := f.scalars(ctx, q, scalarAsks)
+		if err != nil {
 			return intakeadapters.FactSet{}, err
+		}
+		for k, v := range got {
+			out.Variables[k] = v
+		}
+	}
+	if len(asks) > 0 {
+		got, err := f.variables(ctx, q, asks)
+		if err != nil {
+			return intakeadapters.FactSet{}, err
+		}
+		for k, v := range got {
+			out.Variables[k] = v
 		}
 	}
 	if len(need.Entities) > 0 {

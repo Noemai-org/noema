@@ -48,6 +48,9 @@ func memChain(t *testing.T, tenantID, corr string, evs []memEvent) []chain.Row {
 			sv = minor // the version the contract table gives the type (A1136): the column and the signed body say the same
 		}
 		ce := chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: e.by, Actor: e.by, EventType: e.typ, ObjectRef: e.ref, Payload: payload, SchemaVersion: sv}
+		if e.typ == "GRANT_VOIDED" {
+			ce.Reason, _ = e.payload["reason"].(string) // record-event.v4 requires the reason on the event itself
+		}
 		id := fmt.Sprintf("recev_mem%04d", i)
 		body := chain.Body(ce, id, int64(i+1), prev, ph, at.Add(time.Duration(i)*time.Second))
 		hash, err := chain.Hash(prev, body)

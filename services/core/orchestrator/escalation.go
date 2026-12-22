@@ -52,6 +52,9 @@ func (r *Runner) WithEscalationQueues(q EscalationQueues) *Runner {
 
 // startEscalation is called after the run ended in ESCALATING.
 func (u *run) startEscalation(intentRef string, d Decision) error {
+	if d.Governed {
+		return nil // A1405: an ESCALATE of the governed gate is a Record-only handoff, whatever clock the profile has: the decision and ESCALATING on the Record are the handoff record
+	}
 	if u.r.esc == nil {
 		return nil
 	}
