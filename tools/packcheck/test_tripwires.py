@@ -38,12 +38,12 @@ GOOD = {
 def mutate(fn) -> list:
     d = copy.deepcopy(GOOD)
     fn(d)
-    return checks.check_tripwires(d)
+    return checks.check_tripwires(d, "fin")
 
 
 class TheSchema(unittest.TestCase):
     def test_a_good_document_passes(self):
-        self.assertEqual(checks.check_tripwires(GOOD), [])
+        self.assertEqual(checks.check_tripwires(GOOD, "fin"), [])
 
     def test_the_schema_file_exists_and_is_strict(self):
         self.assertTrue(SCHEMA.is_file())
