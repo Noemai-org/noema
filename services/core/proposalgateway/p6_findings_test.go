@@ -47,15 +47,24 @@ func (j *journal) Progress(context.Context, string, string) (Progress, error) {
 	return Progress{IntentRef: "int_SYNTH01@1"}, nil
 }
 
-func (j *journal) Hold(_ context.Context, _, key string) (func(), error) {
+func (j *journal) Hold(_ context.Context, _, key string) (Held, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.held[key] {
 		return nil, ErrInFlight
 	}
 	j.holds = append(j.holds, key)
-	return func() {}, nil
+	return heldFake{j}, nil
 }
+
+// heldFake is the Held of the fake journal: its writes are the journal's.
+type heldFake struct{ j *journal }
+
+func (h heldFake) Receive(ctx context.Context, r Received) (Receipt, error) {
+	return h.j.Receive(ctx, r)
+}
+func (h heldFake) Security(ctx context.Context, e SecurityEvent) error { return h.j.Security(ctx, e) }
+func (h heldFake) Release()                                            {}
 
 func (a *admitter) Reject(_ context.Context, _ understanding.AgentSession, corr string, reasons []understanding.Reason) error {
 	if a.rejErr != nil {

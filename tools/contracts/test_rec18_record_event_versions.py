@@ -23,6 +23,8 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 TABLE_FILE = ROOT / "contracts" / "record-event-versions.json"
 SCHEMA_NAME = "record-event-versions.v1"
+# A1732 (BEN-39 P1d): the table is a document of the v2 schema, which admits major 6; v1 is unchanged and keeps its fixtures (test_a1732_record_event_versions_v2.py).
+TABLE_SCHEMA = "record-event-versions.v2"
 V3_TYPES = SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
 V4_TYPES = SCHEMAS["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
 V4_DEFS = SCHEMAS["record-event.v4.json"]["$defs"]
@@ -65,8 +67,8 @@ def table():
     return load_strict(TABLE_FILE)
 
 
-def errs(doc, definition=None):
-    return list(validator_for(SCHEMA_NAME, SCHEMAS, REGISTRY, definition).iter_errors(doc))
+def errs(doc, definition=None, schema=SCHEMA_NAME):
+    return list(validator_for(schema, SCHEMAS, REGISTRY, definition).iter_errors(doc))
 
 
 def fixtures(kind):
@@ -74,8 +76,8 @@ def fixtures(kind):
 
 
 class TheTableIsOneContractFile(unittest.TestCase):
-    def test_the_file_is_valid_against_its_schema(self):  # AGENT-15: a contract file has a schema
-        self.assertEqual(errs(table()), [])
+    def test_the_file_is_valid_against_its_schema(self):  # AGENT-15: a contract file has a schema; A1732: the v2 schema
+        self.assertEqual(errs(table(), schema=TABLE_SCHEMA), [])
 
     def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type; A1680: and the three types only v6 has
         self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES + V6_ONLY))
@@ -197,11 +199,11 @@ class TheSchemaRefusesAWrongTable(unittest.TestCase):
         self.assertEqual(entry["required"], ["schema_version"])
         self.assertEqual(set(entry["properties"]), {"schema_version", "payload", "served", "also_written_as"})
 
-    def test_the_version_is_a_three_four_or_six_point_minor_and_nothing_else(self):  # A1680 adds major 6 (the types only record-event.v6 has); major 5 stays refused
+    def test_the_version_is_a_three_or_four_point_minor_and_nothing_else(self):  # v1 is unchanged (A1732); v2 admits major 6 (test_a1732_record_event_versions_v2.py)
         pattern = SCHEMAS[SCHEMA_NAME + ".json"]["$defs"]["Entry"]["properties"]["schema_version"]["pattern"]
-        for good in ("3.0", "4.0", "4.4", "4.12", "6.0"):
+        for good in ("3.0", "4.0", "4.4", "4.12"):
             self.assertTrue(re.fullmatch(pattern, good), good)
-        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n", "7.0", "6", "6.x", "56.0"):
+        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n", "6.0", "7.0", "6", "6.x", "56.0"):
             self.assertFalse(re.fullmatch(pattern, bad), bad)
 
 

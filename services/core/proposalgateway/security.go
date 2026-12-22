@@ -82,9 +82,14 @@ func (j *RecordJournal) Security(ctx context.Context, e SecurityEvent) error {
 	if err != nil {
 		return err
 	}
+	return j.securityOn(ctx, ap, ev)
+}
+
+// securityOn appends one SECURITY_EVENT in its own transaction, begun on b.
+func (j *RecordJournal) securityOn(ctx context.Context, b txBeginner, ev chain.Event) error {
 	ctx, cancel := context.WithTimeout(ctx, j.Timeout)
 	defer cancel()
-	tx, err := ap.Begin(ctx)
+	tx, err := b.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("proposalgateway: begin: %w", err)
 	}
@@ -173,33 +178,92 @@ func progressOf(eventType, payload string) (Progress, error) {
 }
 
 // Hold takes a session-scoped advisory lock on the key, on one connection of the tenant's core-edge login kept for the request, without waiting: another
-// request holding it is ErrInFlight. Release unlocks it; if the unlock cannot be confirmed the connection is closed, which ends its session and its lock.
-func (j *RecordJournal) Hold(ctx context.Context, tenantID, key string) (func(), error) {
-	ap, _, err := j.usable(tenantID)
+// request holding it is ErrInFlight. The receipt and every refusal recorded under the hold are written on that same connection (A1727): a held request never
+// asks the pool for a second one, so N holders on a pool of N connections never wait on each other. Release unlocks it; if the unlock cannot be confirmed the
+// connection is closed, which ends its session and its lock.
+func (j *RecordJournal) Hold(ctx context.Context, tenantID, key string) (Held, error) {
+	ap, rp, err := j.usable(tenantID)
 	if err != nil {
 		return nil, err
 	}
-	return holdOn(ctx, ap, holdPrefix+key, j.Timeout)
+	conn, release, err := holdOn(ctx, ap, holdPrefix+key, j.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	return &heldConn{j: j, tenant: tenantID, conn: conn, rp: rp, release: release}, nil
 }
 
-func holdOn(ctx context.Context, ap *pgxpool.Pool, key string, timeout time.Duration) (func(), error) {
+// heldConn is a hold and the connection that keeps it. Its writes are for its own tenant only (INV-12), and none is made after Release.
+type heldConn struct {
+	j       *RecordJournal
+	tenant  string
+	conn    *pgxpool.Conn
+	rp      *pgxpool.Pool
+	release func()
+	mu      sync.Mutex
+	done    bool
+}
+
+var errHoldReleased = errors.New("proposalgateway: the hold is released")
+
+// use runs f on the hold's connection, one write at a time: a pgx connection serves one caller.
+func (h *heldConn) use(tenant string, f func(b txBeginner) error) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.done {
+		return errHoldReleased
+	}
+	if tenant != h.tenant {
+		return errors.New("proposalgateway: a write for another tenant under this hold")
+	}
+	return f(h.conn)
+}
+
+func (h *heldConn) Receive(ctx context.Context, r Received) (Receipt, error) {
+	var got Receipt
+	err := h.use(r.TenantID, func(b txBeginner) error {
+		var err error
+		got, err = h.j.receiveOn(ctx, b, h.rp, r)
+		return err
+	})
+	return got, err
+}
+
+func (h *heldConn) Security(ctx context.Context, e SecurityEvent) error {
+	ev, err := securityEvent(e)
+	if err != nil {
+		return err
+	}
+	return h.use(e.TenantID, func(b txBeginner) error { return h.j.securityOn(ctx, b, ev) })
+}
+
+func (h *heldConn) Release() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.done {
+		h.done = true
+		h.release()
+	}
+}
+
+func holdOn(ctx context.Context, ap *pgxpool.Pool, key string, timeout time.Duration) (*pgxpool.Conn, func(), error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	conn, err := ap.Acquire(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("proposalgateway: hold: %w", err)
+		return nil, nil, fmt.Errorf("proposalgateway: hold: %w", err)
 	}
 	var locked bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, key).Scan(&locked); err != nil {
 		closeConn(conn, timeout)
-		return nil, fmt.Errorf("proposalgateway: hold: %w", err)
+		return nil, nil, fmt.Errorf("proposalgateway: hold: %w", err)
 	}
 	if !locked {
 		conn.Release()
-		return nil, ErrInFlight
+		return nil, nil, ErrInFlight
 	}
 	var once sync.Once
-	return func() {
+	return conn, func() {
 		once.Do(func() {
 			uctx, stop := context.WithTimeout(context.Background(), timeout)
 			defer stop()
