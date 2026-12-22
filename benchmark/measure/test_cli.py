@@ -99,6 +99,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads((self.dir / "panel.json").read_text(encoding="utf-8"))["all_accounted"], True)
 
+    def test_gates_exits_one_while_a_row_is_not_evaluated_and_never_hides_it(self) -> None:
+        code, _, _ = call("gates", "--scorecard", str(self.dir / "scorecard.json"), "--out", str(self.dir / "gates.json"))
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads((self.dir / "gates.json").read_text(encoding="utf-8"))["not_evaluated_rows"][-3:], [16, 17, 18])
+
     def test_labels_reports_and_exits_zero_even_when_the_answer_is_no(self) -> None:
         code, _, _ = call("labels", "--cases", str(self.dir / "cases"), "--out", str(self.dir / "labels.json"))
         self.assertEqual(code, 0)

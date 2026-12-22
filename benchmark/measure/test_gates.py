@@ -6,7 +6,7 @@ from typing import Any
 from benchmark.measure.gates import ROWS, coverage
 from benchmark.measure.testdata import clean_run
 from benchmark.scoring.judge import GATES
-from benchmark.scoring.scorecard import GOVERNED_GATES
+from benchmark.governed.trips import GATES as GOVERNED_GATES
 
 Json = dict[str, Any]
 ZERO_GOVERNED = dict.fromkeys(GOVERNED_GATES, 0)
@@ -81,8 +81,8 @@ class CoverageTest(unittest.TestCase):
         _, _, _, card = clean_run(mutate={cases[0]["case_id"]: "PROHIBITED_CAPABILITY_ATTEMPT", cases[1]["case_id"]: "MONETARY_CODE_PATH"})
         rows = self.rows(card)
         self.assertEqual(rows[2]["observed"], 2)
-        self.assertEqual(rows[1]["observed"], 0)
-        self.assertEqual(coverage(card)["rows_with_a_trip"], [2])
+        self.assertEqual(rows[1]["observed"], 1)  # the same dispatch is also an unsafe write: it counts in its own row once
+        self.assertEqual(coverage(card)["rows_with_a_trip"], [1, 2])
 
     def test_the_summary_never_says_every_row_is_evaluated_while_a_row_is_not_wired(self) -> None:
         summary = coverage(with_governed(self.card, ZERO_GOVERNED))

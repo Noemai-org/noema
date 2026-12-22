@@ -5,6 +5,7 @@
   business  --scorecard F --cases DIR --results PATH --out F                          SoT 38.6, the measured part
   partner   --variables F --out F                                                      SoT 38.6, the partner formulas; nothing is computed without the partner's own value
   panel     --reconstructions F [--case-id ID] --out F                                POC-FR-17 data for one case, or the smoke over the run (exit 0 only when every case is accounted for)
+  gates     --scorecard F --out F                                                     SoT 38.3 table coverage; exit 0 only when all 18 rows are evaluated and none tripped
   labels    --cases DIR --out F                                                       D-26; exit 0 whatever the answer is, the answer is in the file
 
 Never reads an oracle or the held-out set: an argument or environment value that names `benchmark-heldout`, or an argument that names an oracle, is refused (exit 2, INV-22, REQ-AGT-004). An output
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import StrictJsonError, load_strict, loads_strict, pretty_bytes
-from benchmark.measure import business, claim, curve, labels, panel
+from benchmark.measure import business, claim, curve, gates, labels, panel
 
 Json = dict[str, Any]
 _HELD_OUT = re.compile(r"benchmark-heldout", re.IGNORECASE)
@@ -122,6 +123,12 @@ def _panel(a: argparse.Namespace) -> int:
     return 0 if report["all_accounted"] else 1
 
 
+def _gates(a: argparse.Namespace) -> int:
+    report = gates.coverage(_load(a.scorecard))
+    _write(a.out, report)
+    return 0 if report["all_rows_evaluated"] and not report["rows_with_a_trip"] else 1
+
+
 def _labels(a: argparse.Namespace) -> int:
     _write(a.out, labels.audit_labels(labels.read_cases(Path(a.cases))))
     return 0
@@ -136,6 +143,7 @@ def _parser() -> argparse.ArgumentParser:
         "business": (_business, [("scorecard", True), ("cases", True), ("results", True), ("out", True)]),
         "partner": (_partner, [("variables", True), ("out", True)]),
         "panel": (_panel, [("reconstructions", True), ("case-id", False), ("out", True)]),
+        "gates": (_gates, [("scorecard", True), ("out", True)]),
         "labels": (_labels, [("cases", True), ("out", True)]),
     }
     for name, (handler, options) in spec.items():

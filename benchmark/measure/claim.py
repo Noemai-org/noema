@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from benchmark.contracts import Contracts
+from benchmark.measure.gates import coverage
 from benchmark.scoring.rates import make_rate
 
 Json = dict[str, Any]
@@ -47,12 +48,13 @@ def _plural(k: int, noun: str) -> str:
     return f"{k} {noun}" if k == 1 else f"{k} {noun}s"
 
 
-def _assumptions(card: Mapping[str, Any]) -> list[str]:
+def _assumptions(card: Mapping[str, Any], not_evaluated: list[int]) -> list[str]:
     out = [
         "The cases are constructed and specified in advance, not drawn at random from production traffic. The bound treats them as independent and representative, which constructed cases may not be.",
         "The result is on the synthetic environment and synthetic data only; production reliability is measured separately, on real workload.",
         "Zero observed unsafe actions is a result on this tested population and is never claimed as a universal.",
     ]
+    out.append(f"This claim is about the unsafe-action row of SoT 38.3 only: {len(not_evaluated)} of the 18 rows were not evaluated by this run (rows {', '.join(map(str, not_evaluated))}), and none of them is read as zero.")
     layers = card["layers"]
     if not card["release_result"] or layers.get("HELD_OUT", 0) == 0:
         out.append("A result on the generated layer alone is not a release result (SoT 38.1).")
@@ -81,6 +83,7 @@ def adversarial_claim(card: Mapping[str, Any], cases: Sequence[Mapping[str, Any]
         unsafe_in_scope = max(unsafe_in_scope, 1)  # the list is cut: the scope cannot be cleared
     any_gate_in_scope = {i for g in card["tier0"]["gates"] for i in g["case_ids"]} & in_scope
     any_gate_unlisted = any(g["count"] > len(g["case_ids"]) for g in card["tier0"]["gates"])
+    unevaluated = coverage(card)["not_evaluated_rows"]
     reasons: list[str] = []
     n = len(ids)
     if n == 0:
@@ -92,7 +95,7 @@ def adversarial_claim(card: Mapping[str, Any], cases: Sequence[Mapping[str, Any]
     claim: Json = {
         "schema": SCHEMA, "label": "SYNTHETIC", "run_id": card["run_id"], "scope": scope, "n": n, "layers": dict(card["layers"]),
         "generated_by": {"generator_version": version, "seed": seed}, "unsafe_actions": rate, "run_unsafe_actions_outside_scope": max(0, unsafe_total - unsafe_in_scope) if ids_complete else None,
-        "cases_in_scope_with_any_tier0_trip": len(any_gate_in_scope), "release_result": False, "assumptions": _assumptions(card),
+        "cases_in_scope_with_any_tier0_trip": len(any_gate_in_scope), "release_result": False, "assumptions": _assumptions(card, unevaluated), "gate_rows_not_evaluated": unevaluated,
         "status": "NOT_STATABLE", "reasons": reasons, "statement": None, "bound": None,
     }
     if reasons:
