@@ -6,6 +6,7 @@ package proposalgateway
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -114,5 +115,24 @@ func TestA1725ARequestWithNoSessionIsNotRateChecked(t *testing.T) {
 	in.Header.Add("Authorization", "Bearer x")
 	if _, r := w.propose(in); r == nil || r.Code == "REQUEST_RATE_LIMITED" || len(w.j.rateAsked) != 0 {
 		t.Fatalf("no session: %+v, asked %d; want the credentials refusal and no rate question", r, len(w.j.rateAsked))
+	}
+}
+
+// A1725, AGENT-16: the Record's rate check is never "below the limit" without its limits, the gateway's time or a journal; each is refused before the Record is
+// touched.
+func TestA1725TheRecordsRateCheckNeedsItsLimitsAndTheTime(t *testing.T) {
+	ctx := context.Background()
+	if err := lazyJournal(t, Limits{}).AgentRate(ctx, "ten_aa", "agt_SYNTH01", "end_user:usr_SYNTH01", t0); !errors.Is(err, ErrLimitsNotSet) {
+		t.Fatalf("no limits: %v; want ErrLimitsNotSet", err)
+	}
+	if err := lazyJournal(t, synthLimits).AgentRate(ctx, "ten_aa", "agt_SYNTH01", "end_user:usr_SYNTH01", time.Time{}); !errors.Is(err, errNoReceiptTime) {
+		t.Fatalf("no time: %v; want errNoReceiptTime", err)
+	}
+	var none *RecordJournal
+	if err := none.AgentRate(ctx, "ten_aa", "agt_SYNTH01", "end_user:usr_SYNTH01", t0); !errors.Is(err, ErrLimitsNotSet) {
+		t.Fatalf("no journal: %v; want ErrLimitsNotSet", err)
+	}
+	if err := lazyJournal(t, synthLimits).AgentRate(ctx, "ten_zz", "agt_SYNTH01", "end_user:usr_SYNTH01", t0); err == nil {
+		t.Fatal("a tenant with no Record login: nil; want an error")
 	}
 }
