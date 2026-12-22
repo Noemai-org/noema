@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
@@ -65,9 +66,12 @@ type Turn struct {
 	Channel         string
 	Locale          string
 	ConversationRef string
-	Text            string
-	Body            []byte
-	Input           Ref
+	// PackRef is the pack the client declared for the conversation (`<vertical>@<x.y.z>`), or "" when it declared none. It is the client's claim and nothing more: the core checks it against
+	// the packs the tenant is bound to before anything is read for it (A1361).
+	PackRef string
+	Text    string
+	Body    []byte
+	Input   Ref
 }
 
 // Result is the answer to the caller. For a retry it is the original one: the reference of the first INPUT_RECEIVED and its correlation id (the stored
@@ -118,6 +122,12 @@ type Config struct {
 	// against). At least 32 bytes, from configuration (file-mounted, PLT-05), never defaulted. Each tenant's hash key is derived from it. Rotating it makes a
 	// retry of an older input look new (the window is 24 hours), so a rotation waits for a quiet moment.
 	HashKey []byte
+	// PackAdmission, when set, says whether the session's tenant may use the pack the body declares (`declared` is "" when it declared none). It is asked before the input is recorded;
+	// an error refuses the input with ErrInvalidInput and the same fixed answer for a pack that does not exist and for one the tenant is not bound to (A1361, INV-12). The gateway
+	// reads no pack itself.
+	PackAdmission func(tenantID, declared string) error
+	// Logger, when set, gets one line for every 503 the handler answers: which branch refused and the correlation ID, never the body (A1103). Give it the process's redacted logger.
+	Logger *slog.Logger
 }
 
 // Gateway is the input gateway of the core.
@@ -129,6 +139,8 @@ type Gateway struct {
 	maxBody int64
 	key     []byte
 	locks   keyedLock
+	log     *slog.Logger
+	packs   func(tenantID, declared string) error
 }
 
 // New refuses a configuration with a missing part.
@@ -139,7 +151,7 @@ func New(c Config) (*Gateway, error) {
 	if len(c.HashKey) < minHashKey {
 		return nil, errors.New(prefix + "a hash key of at least 32 bytes is required")
 	}
-	return &Gateway{rec: c.Recorder, idx: c.Index, start: c.Start, ids: c.IDs, maxBody: c.MaxBody, key: append([]byte(nil), c.HashKey...)}, nil
+	return &Gateway{rec: c.Recorder, idx: c.Index, start: c.Start, ids: c.IDs, maxBody: c.MaxBody, key: append([]byte(nil), c.HashKey...), log: c.Logger, packs: c.PackAdmission}, nil
 }
 
 var (
@@ -170,6 +182,11 @@ func (g *Gateway) Accept(ctx context.Context, id Identity, raw []byte) (Result, 
 	}
 	if err != nil {
 		return Result{}, err
+	}
+	if g.packs != nil {
+		if err := g.packs(id.TenantID, in.packRef); err != nil {
+			return Result{}, fmt.Errorf("%w: the pack is not one this tenant may use", ErrInvalidInput) // one answer for an unknown pack and an unbound one; the error names neither (AGENT-13)
+		}
 	}
 	unlock := g.locks.lock(id.TenantID + "|" + id.PrincipalID + "|" + in.requestID)
 	locked := true
@@ -228,18 +245,21 @@ func (g *Gateway) Accept(ctx context.Context, id Identity, raw []byte) (Result, 
 // turnOf is the turn of a recorded input: the same for the first delivery and for every retry (the retry's body has the same hash, so the same content). Its Body is
 // the canonical body without voice.audio_ref: no reference to retained audio is handed on (CR-2026-11-08-VOI-canonical-input-audio-ref, A1).
 func turnOf(id Identity, corr string, in input, ref Ref) Turn {
-	return Turn{Identity: id, CorrelationID: corr, RequestID: in.requestID, Channel: in.channel, Locale: in.locale, ConversationRef: in.conversationRef, Text: in.text,
+	return Turn{Identity: id, CorrelationID: corr, RequestID: in.requestID, Channel: in.channel, Locale: in.locale, ConversationRef: in.conversationRef, PackRef: in.packRef, Text: in.text,
 		Body: append([]byte(nil), in.canon...), Input: ref}
 }
 
 // input is a body that passed the closed-shape check. canon is its canonical form (members sorted, no insignificant whitespace, numbers as written) without
 // voice.audio_ref; hash is the keyed hash of canon that the Record keeps (set by Accept, which knows the tenant).
 type input struct {
-	requestID, channel, locale, conversationRef, text, hash string
-	canon                                                   []byte
+	requestID, channel, locale, conversationRef, text, packRef, hash string
+	canon                                                            []byte
 }
 
-var allowed = map[string]bool{"request_id": true, "channel": true, "text": true, "locale_hint": true, "voice": true, "conversation_ref": true}
+var allowed = map[string]bool{"request_id": true, "channel": true, "text": true, "locale_hint": true, "voice": true, "conversation_ref": true, "pack_ref": true}
+
+// packRefRe is the form of the declared pack, `<vertical>@<x.y.z>` (conversation-start-request.v1 pack_ref; the Interpreter port's own form).
+var packRefRe = regexp.MustCompile(`^[a-z][a-z0-9]*@[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // parseBody reads exactly one JSON object with only the members a client may send (REQ-INP-001), none repeated and none null, and hashes its canonical form
 // (members sorted, whitespace dropped, numbers as written) so that a redelivery with other whitespace or member order is the same body. A voice member is read: its
@@ -280,6 +300,7 @@ func parseBody(raw []byte, max int64) (input, error) {
 		get("text", &in.text, true, nil),
 		get("locale_hint", &in.locale, false, localeRe),
 		get("conversation_ref", &in.conversationRef, false, refRe),
+		get("pack_ref", &in.packRef, false, packRefRe),
 	} {
 		if step != nil {
 			return bad(step.Error())
@@ -448,3 +469,6 @@ func (k *keyedLock) lock(key string) (unlock func()) {
 		k.mu.Unlock()
 	}
 }
+
+// SetLogger sets the logger of the 503 line (Config.Logger) after construction; the composition root calls it once, before the route is served. It is not safe to call while serving.
+func (g *Gateway) SetLogger(l *slog.Logger) { g.log = l }

@@ -59,8 +59,8 @@ func post(h http.Handler, authz, body string) *httptest.ResponseRecorder {
 // INV-12, AGENT-10: tenant, principal, kind and session reference are the verified session's, and the session reference is the session's AuthnRef, never the token.
 func TestTheGatewayIdentityIsTheVerifiedSessionsAndNothingElse(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
-	h := identityAPI(t, iss, session.RoleCustomer)
-	auth := bearer(iss, session.RoleCustomer, edgetest.Tenant)
+	h := identityAPI(t, iss, session.RoleEndUser)
+	auth := bearer(iss, session.RoleEndUser, edgetest.Tenant)
 	rec := post(h, auth, `{"request_id":"3f2a9c1e-5b7d-4e8f-9a1c-2d4b6e8f0a1b","text":"x"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
@@ -83,8 +83,8 @@ func TestTheGatewayIdentityIsTheVerifiedSessionsAndNothingElse(t *testing.T) {
 // A second tenant's token gives that tenant's identity, so a tenant is never carried over from a configuration or a default.
 func TestTheTenantOfTheIdentityIsTheTokensOwn(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
-	h := identityAPI(t, iss, session.RoleCustomer)
-	rec := post(h, bearer(iss, session.RoleCustomer, "tnt_other"), `{"request_id":"3f2a9c1e-5b7d-4e8f-9a1c-2d4b6e8f0a1b","text":"x"}`)
+	h := identityAPI(t, iss, session.RoleEndUser)
+	rec := post(h, bearer(iss, session.RoleEndUser, "tnt_other"), `{"request_id":"3f2a9c1e-5b7d-4e8f-9a1c-2d4b6e8f0a1b","text":"x"}`)
 	var got struct{ TenantID string }
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.TenantID != "tnt_other" {
 		t.Fatalf("status %d, body %s, err %v", rec.Code, rec.Body.String(), err)
@@ -102,8 +102,8 @@ func TestARequestWithNoVerifiedSessionHasNoIdentity(t *testing.T) {
 // The identity is not read from the request: a body that names one is refused by the edge's body guard before the handler, and a header that names one is ignored.
 func TestNoIdentityIsTakenFromTheBodyOrTheHeaders(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
-	h := identityAPI(t, iss, session.RoleCustomer)
-	auth := bearer(iss, session.RoleCustomer, edgetest.Tenant)
+	h := identityAPI(t, iss, session.RoleEndUser)
+	auth := bearer(iss, session.RoleEndUser, edgetest.Tenant)
 	if rec := post(h, auth, `{"request_id":"3f2a9c1e-5b7d-4e8f-9a1c-2d4b6e8f0a1b","text":"x","tenant_id":"tnt_other"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("a body naming a tenant: status %d, want 400", rec.Code)
 	}
@@ -131,13 +131,13 @@ func TestNoIdentityIsTakenFromTheBodyOrTheHeaders(t *testing.T) {
 // Only a customer holds a conversation: with the route gated to customers, an ops, audit or approver session gets 404 and the handler never runs.
 func TestOnlyACustomerSessionReachesTheConversationRoute(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
-	h := identityAPI(t, iss, rolesCustomer...)
+	h := identityAPI(t, iss, rolesEndUser...)
 	for _, role := range []session.Role{session.RoleOps, session.RoleAudit, session.RoleApprover} {
 		if rec := post(h, bearer(iss, role, edgetest.Tenant), `{"request_id":"3f2a9c1e-5b7d-4e8f-9a1c-2d4b6e8f0a1b","text":"x"}`); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status %d, want 404", role, rec.Code)
 		}
 	}
-	if rec := post(h, bearer(iss, session.RoleCustomer, edgetest.Tenant), `{"request_id":"3f2a9c1e-5b7d-4e8f-9a1c-2d4b6e8f0a1b","text":"x"}`); rec.Code != http.StatusOK {
+	if rec := post(h, bearer(iss, session.RoleEndUser, edgetest.Tenant), `{"request_id":"3f2a9c1e-5b7d-4e8f-9a1c-2d4b6e8f0a1b","text":"x"}`); rec.Code != http.StatusOK {
 		t.Errorf("customer: status %d, want 200", rec.Code)
 	}
 }

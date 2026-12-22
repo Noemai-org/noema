@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "clarification_id": "clr_01HZZZ2A",
+  "question": "Which account, ending 1234?",
+  "slot_type": "Resource",
+  "accepted_input": "TEXT"
+}

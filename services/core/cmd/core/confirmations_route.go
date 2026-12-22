@@ -63,6 +63,9 @@ type confirmationRouteConfig struct {
 	Timeout  time.Duration
 	Decode   ConfirmationAnswerDecoder
 	Logger   *slog.Logger // optional: nil logs nothing
+	// Continue is told, after the Record holds an ACCEPT, which request it was (the tenant is the session's). It starts the investigation's fresh evaluation and returns at once; it
+	// is not asked for a DECLINE, an expiry or a refused answer. Optional: nil continues nothing (the answer is still recorded).
+	Continue func(tenantID, requestID string)
 }
 
 // Refusal outcomes and their fixed log text: one line per refused answer, carrying the outcome, tenant, request ID (from the path) and the session's principal ID only. Never the body, the answer or a role.
@@ -110,7 +113,7 @@ func decodeConfirmationAnswer(body []byte) (ConfirmationAnswer, error) {
 	return ConfirmationAnswer{}, errConfirmationAnswer
 }
 
-// confirmationRoute is the route. Roles: approver and customer (a customer answers only a SELF request, below); ops and audit never reach the handler.
+// confirmationRoute is the route. Roles: approver and end user (an end user answers only a SELF request, below); ops and audit never reach the handler.
 func confirmationRoute(c confirmationRouteConfig) edge.Route {
 	decode := c.Decode
 	if decode == nil {
@@ -171,7 +174,7 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 		// The binding is compared by the fresh evaluation, not here: the request's own binding stands in so only the reply, the approver and the time are judged. Identity and roles are the session's.
 		res, err := confirm.Resolve(req, confirm.Event{RequestID: ans.RequestID, ApproverID: p.ID, ApproverRoles: []string{string(p.Role)}, Response: ans.Response, At: req.ExpiresAt}, req.Binding) // At: expiry was judged by the database above, so the event is never late here
 		if err == nil && p.Role != session.RoleApprover && req.Requirement != "SELF" {
-			res = confirm.NotEligible // a customer session answers only a request that asks for the requester themselves
+			res = confirm.NotEligible // an end-user session answers only a request that asks for the requester themselves
 		}
 		switch {
 		case err != nil:
@@ -208,6 +211,9 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 			publicError(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)
 			return
 		}
+		if ans.Response == confirm.Accept && c.Continue != nil {
+			c.Continue(p.Tenant, pathID) // the Record holds the answer: a continuation that cannot run is the continuation's to report, the answer stands
+		}
 		out, err := crypto.CanonicalJSON(map[string]any{"schema_version": "1.0", "state": "received"})
 		if err != nil {
 			publicError(w, http.StatusInternalServerError, contracts.ErrorsV3ErrorCodeINTERNALSAFETYBLOCK, "The request cannot be served.", corr)
@@ -219,4 +225,4 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 	})}
 }
 
-var rolesConfirmers = []session.Role{session.RoleApprover, session.RoleCustomer}
+var rolesConfirmers = []session.Role{session.RoleApprover, session.RoleEndUser}

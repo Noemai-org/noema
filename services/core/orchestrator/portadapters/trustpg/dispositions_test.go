@@ -37,7 +37,7 @@ func (w *world) escalate(t *testing.T, tenant string, pool *pgxpool.Pool, correl
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := w.writer.Write(ctx(t), tx, recorder.Request{TenantID: tenant, CorrelationID: correlation, IntentID: id, IntentHash: hash(h), PolicyID: "fin.pol", Decision: d, Evaluated: b})
+	res, err := w.writer.Write(ctx(t), tx, recorder.Request{TenantID: tenant, CorrelationID: correlation, IntentID: id, IntentHash: hash(h), PolicyID: "sim.pol", Decision: d, Evaluated: b})
 	if err != nil {
 		_ = tx.Rollback(ctx(t))
 		t.Fatal(err)

@@ -84,6 +84,10 @@ class Contracts:
         self._registry = registry
         self._validators: dict[str, Any] = {}
 
+    def schema(self, name: str) -> Json:
+        """The schema document of <name>.v1.json (or <name>.json when name ends in .v<major>), as loaded."""
+        return self._schemas[f"{name}.json" if re.search(r"\.v[0-9]+$", name) else f"{name}.v1.json"]
+
     def errors(self, name: str, document: Any) -> list[str]:
         """Every violation of contracts/schemas/<name>.v1.json (or <name>.json when name ends in .v<major>, e.g. "reconstruction.v2"), as 'path: message', sorted. Empty when valid."""
         if name not in self._validators:

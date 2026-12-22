@@ -41,19 +41,19 @@ func TestEachTenantsStoreGetsTheRecordEventsAndTheTenantsOwnLogin(t *testing.T) 
 	}
 }
 
-func TestWithTheStoresBuiltTheConfirmationsGapNamesOnlyTheRequestReadAndTheConfirmPolicy(t *testing.T) {
+func TestWithTheStoresBuiltButNoCeilingAndNoPlannerTheConfirmationsGapNamesThoseTwoOnly(t *testing.T) {
 	p, err := buildDecisions(decInputsWithStores(t, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	g, ok := decGap(p, "Confirmations")
-	if !ok || strings.Join(g.Missing, "|") != strings.Join([]string{needRequestRead, needConfirmPolicy}, "|") {
-		t.Errorf("gap %+v (named %v); want exactly %q", g, ok, []string{needRequestRead, needConfirmPolicy})
+	if !ok || strings.Join(g.Missing, "|") != strings.Join([]string{needConfirmCeiling, needPlannerPort}, "|") {
+		t.Errorf("gap %+v (named %v); want exactly %q", g, ok, []string{needConfirmCeiling, needPlannerPort})
 	}
 }
 
 func TestWithoutTheLoginsOrWithAnIncompleteRecorderThereIsNoStoreAndTheEventsStayNamed(t *testing.T) {
-	all := []string{needRequestRead, needRequestEvents, needConfirmPolicy}
+	all := []string{needRequestEvents, needRequestRead, needConfirmCeiling, needPlannerPort}
 	noPools := decInputs(t, nil)
 	incomplete := decInputsWithStores(t, map[string]string{EnvTrustKeyDir: "<unset>"})
 	for name, in := range map[string]decisionInputs{"no logins": noPools, "no signing keys": incomplete} {

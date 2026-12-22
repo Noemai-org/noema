@@ -13,13 +13,14 @@ from typing import Any
 import pytest
 
 from noema_model.platform.config import ConfigError
-from noema_model.understanding.compiler.packconfig import load_pipeline_config
+from noema_model.understanding.compiler.packconfig import load_candidate_attributes, load_pipeline_config
 from noema_model.understanding.pipeline import NodeCatalogue
-from noema_model.understanding.resolution import RecipientMatcher, ResolutionState
+from noema_model.understanding.resolution import PartyMatcher, ResolutionState
+from tests.support_candidates import load_pack, matcher_file
 
 ROOT = Path(__file__).resolve().parents[3]
 PACK_DIR = ROOT / "packs"
-PACK: dict[str, Any] = json.loads((PACK_DIR / "fintech_v1.json").read_text(encoding="utf-8"))
+PACK: dict[str, Any] = load_pack()
 OUT_OF_SCOPE = "fin.meta.out_of_scope"
 NODE = "fin.payments.exception.investigate"
 
@@ -29,8 +30,15 @@ def load(pack: dict[str, Any] | None = None, pack_dir: Path = PACK_DIR) -> Any:
 
 
 def variant(edit: Any) -> dict[str, Any]:
+    """The real pack with `edit` applied. The write nodes carry the investigate node's disambiguation (A1393), so an edit of that one object reaches every node that still carried the original; a copy an edit
+    made to differ on purpose is left as it is, so a test that wants a diverging node still gets one."""
     pack = copy.deepcopy(PACK)
+    original = copy.deepcopy(node(pack)["disambiguation"])
     edit(pack)
+    changed = node(pack).get("disambiguation")
+    for other in pack["intent_nodes"]:
+        if other is not node(pack) and other.get("disambiguation") == original and changed is not None:
+            other["disambiguation"] = copy.deepcopy(changed)
     return pack
 
 
@@ -69,7 +77,7 @@ def test_the_flags_the_locales_and_the_states_come_from_the_pack() -> None:
 
 def test_the_matcher_is_the_file_the_pack_names_and_the_catalogue_is_the_packs() -> None:
     config = load()
-    assert config.matcher.digest == RecipientMatcher.from_file(PACK_DIR / "fintech" / "lexicons" / "recipient_matcher.json").digest
+    assert config.matcher.digest == PartyMatcher.from_file(matcher_file()).digest
     assert set(config.catalogue.nodes) == set(NodeCatalogue.from_pack(PACK, out_of_scope_node=OUT_OF_SCOPE).nodes)
 
 
@@ -124,15 +132,6 @@ def test_a_repeated_flag_locale_or_material_flag_is_refused() -> None:
             load(variant(edit))
 
 
-def test_a_pack_with_no_node_that_searches_for_a_candidate_is_refused() -> None:
-    def edit(p: dict[str, Any]) -> None:
-        for slot in node(p)["slots"]:
-            slot.pop("resolution", None)
-
-    with pytest.raises(ConfigError):
-        load(variant(edit))
-
-
 @pytest.mark.parametrize("margin", [None, "high", True, 1.5, -0.1])
 def test_a_margin_that_is_missing_not_a_number_or_outside_zero_to_one_is_refused(margin: Any) -> None:
     def edit(p: dict[str, Any]) -> None:
@@ -160,42 +159,84 @@ def test_a_limit_that_is_missing_or_not_a_positive_integer_is_refused(limit: Any
 @pytest.mark.parametrize("ref", ["../fintech_v1.json", "/etc/passwd", "fintech/../../fintech_v1.json", "", "fintech/lexicons/missing.json"])
 def test_a_matcher_reference_that_leaves_the_pack_folder_or_names_no_file_is_refused(ref: str) -> None:
     with pytest.raises(ConfigError):
-        load(variant(lambda p: node(p)["disambiguation"].update({"matcher_ref": ref})))
+        load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": ref})))
 
 
 def test_a_candidate_node_with_no_matcher_reference_is_refused() -> None:
     with pytest.raises(ConfigError):
-        load(variant(lambda p: node(p)["disambiguation"].pop("matcher_ref")))
+        load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].pop("matcher_ref")))
 
 
 def test_a_matcher_file_that_is_a_symlink_out_of_the_pack_folder_is_refused(tmp_path: Path) -> None:
     pack_dir = tmp_path / "pack"
     (pack_dir / "lex").mkdir(parents=True)
     outside = tmp_path / "outside.json"
-    outside.write_text((PACK_DIR / "fintech" / "lexicons" / "recipient_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
+    outside.write_text((PACK_DIR / "fintech" / "lexicons" / "party_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
     (pack_dir / "lex" / "m.json").symlink_to(outside)
     with pytest.raises(ConfigError):
-        load(variant(lambda p: node(p)["disambiguation"].update({"matcher_ref": "lex/m.json"})), pack_dir)
+        load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": "lex/m.json"})), pack_dir)
 
 
 def test_a_matcher_file_inside_the_pack_folder_is_accepted(tmp_path: Path) -> None:
     pack_dir = tmp_path / "pack"
     (pack_dir / "lex").mkdir(parents=True)
-    (pack_dir / "lex" / "m.json").write_text((PACK_DIR / "fintech" / "lexicons" / "recipient_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
-    assert load(variant(lambda p: node(p)["disambiguation"].update({"matcher_ref": "lex/m.json"})), pack_dir).matcher is not None
+    (pack_dir / "lex" / "m.json").write_text((PACK_DIR / "fintech" / "lexicons" / "party_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
+    assert load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": "lex/m.json"})), pack_dir).matcher is not None
 
 
-def test_a_pack_with_two_candidate_nodes_is_refused() -> None:
+def _second_node(p: dict[str, Any]) -> dict[str, Any]:
+    second = copy.deepcopy(node(p))
+    second["node_id"] = "fin.payments.exception.second"
+    second["slots"] = [sl for sl in second["slots"] if sl["name"] == "subject_resource"]  # a gate belongs to one node, so the copy carries only the searched slot
+    p["intent_nodes"].append(second)
+    return second
+
+
+def test_a_pack_whose_candidate_nodes_share_one_disambiguation_loads_as_one_ranking() -> None:
+    """A1393: several nodes may rank candidates when their disambiguation objects are identical; the one ranking configuration is theirs."""
+    config = load(variant(_second_node))
+    assert config.ranking == load().ranking
+
+
+def test_a_pack_with_two_candidate_nodes_that_diverge_is_refused_with_a_clear_error() -> None:
+    """A1393: a diverging copy of the disambiguation object is refused, naming the node."""
     def edit(p: dict[str, Any]) -> None:
-        second = copy.deepcopy(node(p))
-        second["node_id"] = "fin.payments.exception.second"
-        p["intent_nodes"].append(second)
+        _second_node(p)["disambiguation"]["max_candidates_before_escalate"] = 5
 
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError, match=r"\.second.*disambiguation"):
         load(variant(edit))
+
+
+def test_a_pack_with_no_candidate_node_loads_with_no_ranking_and_no_matcher() -> None:
+    """A1393, A1396: a pack whose subject is resolved elsewhere declares no candidate search; nothing is ranked, so nothing is configured to rank."""
+    def edit(p: dict[str, Any]) -> None:
+        for n in p["intent_nodes"]:
+            for slot in n.get("slots", []):
+                slot.pop("resolution", None)
+            n.pop("disambiguation", None)
+
+    config = load(variant(edit))
+    assert config.ranking is None and config.matcher is None
 
 
 def test_a_margin_or_a_limit_inside_the_ranking_block_is_refused_so_there_is_one_source() -> None:
     for key, value in (("auto_resolve_margin", "0.35"), ("max_candidates_before_escalate", 4)):
         with pytest.raises(ConfigError):
             load(variant(lambda p: p["understanding"]["ranking"].update({key: value})))
+
+
+def test_the_pack_v3_declarations_reach_the_pipeline_config() -> None:
+    """PCK-07 (A1049, A1051): the candidate fields, the declared features and the party matcher come from the pack, nothing from code."""
+    config = load()
+    candidates = load_candidate_attributes(PACK, config.ranking)
+    assert {"amount_minor", "occurred_at", "counterparty"} <= set(candidates.attributes)
+    assert candidates.features == frozenset(f.id for f in config.ranking.features)
+    assert [f.kind for f in config.ranking.features] == ["tolerance", "alias", "temporal", "exact", "categorical"]
+
+
+def test_a_pack_that_still_declares_the_five_named_weights_is_refused() -> None:
+    old = copy.deepcopy(PACK)
+    old["understanding"]["ranking"] = {"weights": {"amount": "0.35", "recipient": "0.25", "temporal": "0.20", "relationship": "0.10", "type_direction": "0.10"},
+                                       "absolute_floor": "0.70", "max_raw_candidates": 20, "amount_tolerance_ratio": "0.01", "time_tolerance_seconds": 7200}
+    with pytest.raises(ConfigError):
+        load(old)

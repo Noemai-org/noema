@@ -33,7 +33,7 @@ type Firing struct {
 	Scope  brake.Scope
 }
 
-// ErrNoRules: a set with no rule is refused, so a missing pack field never reads as "no tripwire needed".
+// ErrNoRules: a set that is present but holds no rule is refused. Absent rules are not a Set at all (no auto-engage, A1721); a present, empty set is malformed and fails closed.
 var ErrNoRules = errors.New("tripwire: no rules declared")
 
 // ErrRule: a rule that is not whole (no id, no signal, a threshold below one, or an unparsed scope).

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -11,13 +10,14 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/payloadread"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
 	ownershipport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownership"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
@@ -58,6 +58,9 @@ type trustInputsIn struct {
 	ReconcileTimeout time.Duration
 	// OwnershipReader is the principal-scoped enterprise read (REQ-CTX-006). It is not built on main.
 	OwnershipReader ownershipport.ScopedReader
+	// NoLists is set for the inputs of one pack of a tenant's set whose evidence descriptors derive no list entity at all (GW1, A1359): Policies and Clocks are then built with no lists, and a rule that
+	// reads a list is refused by name at evaluation (INV-19), as it is when the lists are not given. Unset, no list entity is a gap.
+	NoLists bool
 }
 
 // trustInputs is what the builder made. A nil port is a gap, named in Gaps by its TrustAdapters field name, in the order of that struct.
@@ -68,7 +71,9 @@ type trustInputs struct {
 	Policies   intake.Policies
 	Clocks     intake.Clocks
 	Reconciler intake.Reconciler
-	Gaps       []string
+	// PolicyFacts is the fact source the Policies read, kept for the runnable question of the worker (A1047): the same source, never a second one.
+	PolicyFacts intakeadapters.FactSource
+	Gaps        []string
 }
 
 // inputsError is a failure whose text is fixed; the cause stays reachable with errors.Is and errors.As and is never in Error(), since a decoder's text can quote the pack (AGENT-13).
@@ -142,7 +147,7 @@ func buildTrustInputs(in trustInputsIn) (trustInputs, error) {
 	if out.Evidence, err = buildEvidenceInput(in); err != nil {
 		return trustInputs{}, err
 	}
-	if out.Policies, err = buildPoliciesInput(in); err != nil {
+	if out.Policies, out.PolicyFacts, err = buildPoliciesInput(in); err != nil {
 		return trustInputs{}, err
 	}
 	if out.Clocks, err = buildClocksInput(in); err != nil {
@@ -184,7 +189,7 @@ func (t trustInputs) fill(a TrustAdapters) TrustAdapters {
 }
 
 // buildOwnershipInput builds one Ownership per served tenant from the pack's ownership data and nothing else (A475: Pack.OwnershipKinds through NodesFromKinds; the guard test reads
-// this file). Without the pack, the enterprise read or a served tenant it is a gap.
+// this file). Without the pack, the enterprise read, a served tenant or a candidate field table that says which field is the time (A1108) it is a gap.
 func buildOwnershipInput(in trustInputsIn) (intake.Ownership, error) {
 	if in.Pack == nil || isNilValue(in.OwnershipReader) || len(in.Tenants) == 0 {
 		return nil, nil
@@ -193,9 +198,13 @@ func buildOwnershipInput(in trustInputsIn) (intake.Ownership, error) {
 	if err != nil {
 		return nil, inputsFail("the pack's ownership data is not usable", err)
 	}
+	fields, err := candidatefields.Parse(in.Verified.Pack)
+	if err != nil {
+		return nil, nil // the pack does not say which of its fields the core fills: nothing is built, and nothing is guessed
+	}
 	instances := make(ownershipByTenant, len(in.Tenants))
 	for _, tenant := range in.Tenants {
-		o, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: in.OwnershipReader, Nodes: ownershipport.NodesFromKinds(kinds)})
+		o, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: in.OwnershipReader, Nodes: ownershipport.NodesFromKinds(kinds), Fields: fields})
 		if err != nil {
 			return nil, inputsFail("the Ownership adapter cannot be built for a served tenant", err)
 		}
@@ -231,8 +240,8 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 	if len(in.Verified.Pack) == 0 || in.RuleSet == nil || in.Mapping == nil || isNilValue(in.Clock) || !in.screened() {
 		return nil, nil
 	}
-	var doc contracts.PackV1
-	if err := json.Unmarshal(in.Verified.Pack, &doc); err != nil {
+	doc, _, err := packdoc.DecodeGoverned(in.Verified.Pack)
+	if err != nil {
 		return nil, inputsFail("the pack's trust profiles cannot be read", err)
 	}
 	profiles, err := trustport.NewPackProfiles(doc.IntentNodes, doc.TrustProfiles)
@@ -264,38 +273,46 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 
 // buildPoliciesInput builds T11 over the pack's policy book, the tenants' publications, the admission time of the stored intent and the fact source over the sealed snapshot's lists.
 // Without a part (the list convention included) it is a gap: with no list entity a rule that reads a list could never be evaluated (INV-19).
-func buildPoliciesInput(in trustInputsIn) (intake.Policies, error) {
-	if len(in.Verified.Pack) == 0 || in.Mapping == nil || len(in.ListEntities) == 0 || !in.screened() {
-		return nil, nil
+func buildPoliciesInput(in trustInputsIn) (intake.Policies, intakeadapters.FactSource, error) {
+	if len(in.Verified.Pack) == 0 || in.Mapping == nil || (len(in.ListEntities) == 0 && !in.NoLists) || !in.screened() {
+		return nil, nil, nil
+	}
+	scalars, err := scalarEntitiesFromPack(in.Verified.Pack, in.ListEntities)
+	if err != nil {
+		return nil, nil, err
 	}
 	book, err := intakeadapters.LoadPolicyBook(in.Verified.Pack)
 	if err != nil {
-		return nil, inputsFail("the pack's policy cannot be loaded", err)
+		return nil, nil, inputsFail("the pack's policy cannot be loaded", err)
 	}
 	pools, err := in.pools()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	logins := queryLogins{pools}
 	admissions, err := intakesources.NewAdmissions(logins, in.Timeout)
 	if err != nil {
-		return nil, inputsFail("the admission reader cannot be built", err)
+		return nil, nil, inputsFail("the admission reader cannot be built", err)
 	}
 	items, err := intakesources.NewSnapshotItems(logins, in.Timeout)
 	if err != nil {
-		return nil, inputsFail("the snapshot item reader cannot be built", err)
+		return nil, nil, inputsFail("the snapshot item reader cannot be built", err)
 	}
 	lists := intakesources.EvidenceLists{
-		Mapping: in.Mapping, Items: items, Payloads: in.Payloads, Entities: in.ListEntities,
+		Mapping: in.Mapping, Rows: in.Mapping, Items: items, Payloads: in.Payloads, Entities: in.ListEntities, Scalars: scalars,
 		Screen: in.Screen.Screen, Correlation: in.Screen.Correlation, Alert: in.Screen.Alert,
 	}
-	facts, err := intakesources.NewFacts(logins, in.Timeout, intakesources.WithLists(lists))
+	var listOpt []intakesources.FactsOption
+	if len(in.ListEntities)+len(scalars) > 0 {
+		listOpt = append(listOpt, intakesources.WithLists(lists)) // with no list entity the source serves none: every list read is refused by name
+	}
+	facts, err := intakesources.NewFacts(logins, in.Timeout, listOpt...)
 	if err != nil {
-		return nil, inputsFail("the fact source cannot be built", err)
+		return nil, nil, inputsFail("the fact source cannot be built", err)
 	}
 	p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: intakeadapters.StorePublications{DBs: policyLogins{pools}}, Admissions: admissions, Facts: facts})
 	if err != nil {
-		return nil, inputsFail("the Policies adapter cannot be built", err)
+		return nil, nil, inputsFail("the Policies adapter cannot be built", err)
 	}
-	return p, nil
+	return p, facts, nil
 }

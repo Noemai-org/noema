@@ -65,8 +65,12 @@ func allowAt(at time.Duration) (decide.Decision, error) {
 		return d, err
 	}
 	evaluated := epoch.Add(at).Unix()
-	return d.WithBasis(decide.Basis{PackVersion: "fin.pack@1.0.0", PolicyRules: []decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}},
-		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: evaluated - 30, Source: "fin.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: evaluated})
+	f, err := loadFixture(fixtureJSON)
+	if err != nil {
+		return d, err
+	}
+	return d.WithBasis(decide.Basis{PackVersion: f.PackVersion, PolicyRules: []decide.PolicyRuleVersion{{RuleID: f.PolicyRuleID, PolicyID: f.PolicyID, Version: "3.1"}},
+		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: evaluated - 30, Source: f.Source, AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: evaluated})
 }
 
 func sum(c string) contracts.CommonV1Hash {
@@ -74,13 +78,17 @@ func sum(c string) contracts.CommonV1Hash {
 }
 
 func step() (grants.Step, error) {
-	permit, err := reconcile.NewFreezeGate(nil).PermitTarget(false, "fin.cap.create_escalation_case", "fin.transaction:TX88213")
+	f, err := loadFixture(fixtureJSON)
+	if err != nil {
+		return grants.Step{}, err
+	}
+	permit, err := reconcile.NewFreezeGate(nil).PermitTarget(false, f.CapabilityID, f.TargetRef)
 	if err != nil {
 		return grants.Step{}, err
 	}
 	return grants.Step{Permission: permit, TenantID: "ten_aa", CorrelationID: "corr_ABC123", DecisionID: "dec_01", PrincipalID: "usr_88213", IntentHash: sum("1"),
-		CapabilityID: "fin.cap.create_escalation_case", TargetRef: "fin.transaction:TX88213", ParamsHash: sum("2"), EvidenceSetHash: sum("3"), PlanHash: sum("4"), PlanStep: 1,
-		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: "fin.transaction:TX88213", Source: "fin.src.ledger", VersionToken: "v7"}}}, nil
+		CapabilityID: f.CapabilityID, TargetRef: f.TargetRef, ParamsHash: sum("2"), EvidenceSetHash: sum("3"), PlanHash: sum("4"), PlanStep: 1,
+		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: contracts.CommonV1ResourceRef(f.TargetRef), Source: contracts.CommonV1PackId(f.Source), VersionToken: "v7"}}}, nil
 }
 
 func issue(keys *grants.Keys, at time.Duration, seed int64) (contracts.DecisionGrantV1, error) {

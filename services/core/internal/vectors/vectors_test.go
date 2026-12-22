@@ -24,7 +24,7 @@ type vectors struct {
 		Input struct {
 			TenantID      string `json:"tenant_id"`
 			PrincipalID   string `json:"principal_id"`
-			TransactionID string `json:"transaction_id"`
+			SubjectRef    string `json:"transaction_id"`
 			LogicalAction string `json:"logical_action"`
 			ReasonCode    string `json:"reason_code"`
 			PolicyScope   string `json:"policy_scope"`
@@ -76,7 +76,7 @@ func TestJCSVectors(t *testing.T) {
 func TestIdempotencyKeyVectors(t *testing.T) {
 	for _, c := range load(t).Idem {
 		in := c.Input
-		got := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: in.TenantID, PrincipalID: in.PrincipalID, TransactionID: in.TransactionID,
+		got := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: in.TenantID, PrincipalID: in.PrincipalID, SubjectRef: in.SubjectRef,
 			LogicalAction: in.LogicalAction, ReasonCode: in.ReasonCode, PolicyScope: in.PolicyScope, LogicalResolutionEpoch: in.Epoch})
 		if got != c.Expected {
 			t.Errorf("%s: %s want %s", c.Name, got, c.Expected)

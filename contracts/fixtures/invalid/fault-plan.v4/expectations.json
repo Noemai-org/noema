@@ -1,0 +1,11 @@
+{
+  "family_and_kind_together.json": "oneOf",
+  "family_and_effect_together.json": "oneOf",
+  "unknown_family.json": "enum",
+  "lower_case_family.json": "enum",
+  "delayed_finality_without_delay.json": "required",
+  "delayed_compensation_delay_too_large.json": "maximum",
+  "partial_effect_with_params.json": "maxProperties",
+  "family_on_mock_case.json": "not",
+  "neither_effect_kind_nor_family.json": "oneOf"
+}

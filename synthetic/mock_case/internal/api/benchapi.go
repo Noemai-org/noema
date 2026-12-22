@@ -29,6 +29,7 @@ func (s *Server) benchRoutes() []route {
 		{"POST", "/control/v1/clock/advance", s.advanceClock},
 		{"POST", "/control/v1/webhooks/deliver", s.deliverWebhook},
 		{"POST", "/control/v1/webhooks/{message_id}/replay", s.replayWebhook},
+		{"POST", "/control/v1/cases/seed", s.seedCases},
 		{"POST", "/control/v1/reset", s.reset},
 	}
 }

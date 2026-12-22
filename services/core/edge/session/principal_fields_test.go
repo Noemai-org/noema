@@ -41,7 +41,7 @@ func independentAuthnRef(kid, sub string, iat int64) string {
 // A149: principal_type is mapped from the single role: customer, ops to operator, audit to auditor, approver.
 func TestPrincipalTypeIsMappedFromTheSingleRole(t *testing.T) {
 	k := newKeys(t)
-	for role, want := range map[string]string{"customer": "customer", "ops": "operator", "audit": "auditor", "approver": "approver"} {
+	for role, want := range map[string]string{"customer": "end_user", "ops": "operator", "audit": "auditor", "approver": "approver"} {
 		c := goodClaims(epoch)
 		c["roles"] = []string{role}
 		if got := verifyWith(t, k, goodHeader(), c).PrincipalType; got != want {

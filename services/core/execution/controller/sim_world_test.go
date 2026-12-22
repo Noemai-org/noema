@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -32,7 +33,12 @@ type RecordEntry struct {
 	Type    string
 	GrantID string
 	Detail  string
-	Hash    string
+	// Reason and CapabilityID are the contract-defined members of a refusal (record-event.v4 minor 4.5, A1154): the errors.v4 code and the capability of the refused step.
+	Reason       string
+	CapabilityID string
+	// ChangedFact is the name of the fact kind that changed (A1193(c), A1202): a name, never a value.
+	ChangedFact string
+	Hash        string
 }
 
 // Dispatch is one write attempt as the target saw it.
@@ -44,6 +50,9 @@ type Dispatch struct {
 	RecordedFirst bool
 	AtSeq         int
 }
+
+// QualRead is one read of a connector's qualification, as the tier gate made it (EXE-15).
+type QualRead struct{ Tenant, Connector, Command string }
 
 type idemRecord struct {
 	Key      string
@@ -84,6 +93,8 @@ type World struct {
 	KillSwitch      bool
 	TargetVersion   string
 	RevalChanged    []string
+	// PlanReads are the capability's revalidation_reads in the pack's declared order (A1207 (5)); the plan step carries them.
+	PlanReads []string
 	// FailAppend, when set, refuses an Append of an event: the Record cannot be written (EC-E16).
 	FailAppend func(controller.Event) error
 	// GovernedWrite makes the stored plan step declare a governed write (capability-descriptor.v3, A943). SlotAnswer, when set, is what the Ledger answers to the slot reservation
@@ -91,6 +102,12 @@ type World struct {
 	GovernedWrite bool
 	SlotAnswer    string
 	SpendCmds     []controller.SpendCommand
+	// Qual is what the signed qualification record gives now (nil: no qualification); QualErr makes the read fail; QualReads are the reads made (EXE-15, REQ-EXE-010). MinTier is the minimum connector
+	// tier of the governed write's descriptor; empty reads as "A".
+	Qual      *connector.Qualification
+	QualErr   error
+	QualReads []QualRead
+	MinTier   string
 
 	// Ledger state.
 	spentGrants map[string]bool
@@ -150,9 +167,32 @@ func PlanParams() map[string]any {
 
 // PlanFor is the stored plan step every grant of the simulation names.
 func (w *World) PlanFor() controller.PlanStep {
-	return controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
+	step := controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
 		Params: PlanParams(), TimeoutMS: 3000, Conditional: true, GovernedWrite: w.GovernedWrite,
-		KeyFields: controller.KeyFields{TransactionID: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
+		KeyFields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
+	step.RevalidationReads = w.PlanReads
+	if w.GovernedWrite {
+		step.ConnectorRef, step.ConnectorCommand, step.MinConnectorTier = "sim-conn", "sim.cmd.create_case", tierOrA(w.MinTier)
+	}
+	return step
+}
+
+func tierOrA(v string) string {
+	if v == "" {
+		return "A"
+	}
+	return v
+}
+
+// Qualification implements controller.Qualifier: the latest signed record's qualification, as the Postgres reader gives it, or nil.
+func (w *World) Qualification(_ context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.QualReads = append(w.QualReads, QualRead{Tenant: tenantID, Connector: connectorRef, Command: command})
+	if w.QualErr != nil {
+		return nil, w.QualErr
+	}
+	return w.Qual, nil
 }
 
 // IssueGrant stands in for Trust: it signs a fresh grant for the plan. n makes the grant ID and nonce unique.
@@ -316,12 +356,16 @@ func (w *World) ReceiptID() (string, error) {
 // ---- Ledger ----
 
 func (w *World) appendLocked(typ, grantID, detail string) {
+	w.appendReasonLocked(typ, grantID, detail, "", "", "")
+}
+
+func (w *World) appendReasonLocked(typ, grantID, detail, reason, capabilityID, changedFact string) {
 	prev := ""
 	if n := len(w.Record); n > 0 {
 		prev = w.Record[n-1].Hash
 	}
 	sum := sha256.Sum256([]byte(prev + "|" + typ + "|" + grantID + "|" + detail))
-	w.Record = append(w.Record, RecordEntry{Seq: len(w.Record) + 1, Type: typ, GrantID: grantID, Detail: detail, Hash: hex.EncodeToString(sum[:])})
+	w.Record = append(w.Record, RecordEntry{Seq: len(w.Record) + 1, Type: typ, GrantID: grantID, Detail: detail, Reason: reason, CapabilityID: capabilityID, ChangedFact: changedFact, Hash: hex.EncodeToString(sum[:])})
 }
 
 // Append implements controller.Ledger.
@@ -336,7 +380,7 @@ func (w *World) Append(_ context.Context, _ string, events ...controller.Event) 
 		}
 	}
 	for _, e := range events {
-		w.appendLocked(e.Type, e.GrantID, e.Detail)
+		w.appendReasonLocked(e.Type, e.GrantID, e.Detail, e.Reason, e.CapabilityID, e.ChangedFact)
 	}
 	return nil
 }
@@ -370,7 +414,7 @@ func (w *World) Spend(_ context.Context, cmd controller.SpendCommand) (controlle
 }
 
 // Void implements controller.Ledger: once per grant.
-func (w *World) Void(_ context.Context, g controller.Grant, reason controller.VoidReason) error {
+func (w *World) Void(_ context.Context, g controller.Grant, reason controller.VoidReason, refusal *controller.Refusal) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.voids[g.GrantID] != "" || w.statusOf(g.GrantID) != "ISSUED" {
@@ -380,7 +424,11 @@ func (w *World) Void(_ context.Context, g controller.Grant, reason controller.Vo
 		return err
 	}
 	w.voids[g.GrantID] = reason
-	w.appendLocked("GRANT_VOIDED", g.GrantID, string(reason))
+	if refusal != nil {
+		w.appendReasonLocked("GRANT_VOIDED", g.GrantID, string(reason), refusal.Reason, refusal.CapabilityID, "")
+	} else {
+		w.appendLocked("GRANT_VOIDED", g.GrantID, string(reason))
+	}
 	w.Recovery = append(w.Recovery, g.GrantID)
 	return nil
 }

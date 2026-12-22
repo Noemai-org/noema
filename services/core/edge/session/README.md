@@ -14,7 +14,7 @@ This package verifies the synthetic identity provider's session tokens and turns
 
 ## What is done
 
-- `session.go`: `Verifier.Verify(token)` checks an ES256 JWT: signature (low-S enforced) against a key chosen by `kid`, audience, tenant (one of the deployment's), expiry, issue time, maximum lifetime, known roles. The principal comes from `sub` and nothing else. Roles: `customer`, `ops`, `approver`, `audit`.
+- `session.go`: `Verifier.Verify(token)` checks an ES256 JWT: signature (low-S enforced) against a key chosen by `kid`, audience, tenant (one of the deployment's), expiry, issue time, maximum lifetime, known roles. The principal comes from `sub` and nothing else. Roles: `RoleEndUser` (wire value still `customer`, the role of ruling A1 that the pack, migration 0036 and token claims use; moves in the A1072 follow-up), `ops`, `approver`, `audit`. Principal types: `end_user`, `operator`, `auditor`, `approver`; the Record stores the end user as `customer` in v1 to v4 events (`record/chain.StoredKind`, A1072).
 - `http.go`: `Middleware` (session check, mints the correlation ID, puts the principal in context), `RequireRole`, `CheckTenant(principal, loginTenant)`, `CorrelationFromContext`, `FromContext`.
 - `bodyidentity.go`: `RefuseBodyIdentity` is deny by default for request bodies: any object at any depth with an identity member name (case-folded) is refused; the body limit must be usable.
 - `keys.go`: ECDSA P-256 PKIX key parsing only; `ParseRole`. `limits.go`: `LoadLimits` reads `session-limits.v1` (clock skew) and refuses anything else. `principaltype.go`: `PrincipalTypeOf` maps a stored role to the Intent Object principal kind, false for anything else.

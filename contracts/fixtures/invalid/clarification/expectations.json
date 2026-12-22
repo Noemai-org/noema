@@ -28,5 +28,6 @@
   "slot_mode_with_none_option_id.json": "not",
   "slot_mode_with_options.json": "maxItems",
   "unknown_field.json": "additionalProperties",
-  "unknown_mode.json": "enum"
+  "unknown_mode.json": "enum",
+  "question_text_with_five_digits.json": "pattern"
 }

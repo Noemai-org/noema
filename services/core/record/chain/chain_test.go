@@ -44,10 +44,10 @@ func newWorld(t *testing.T, tenants ...string) *world { return newWorldKeys(t, t
 // (signed_events_test.go) registers its own keys, so it passes false.
 func newWorldKeys(t *testing.T, withKeys bool, tenants ...string) *world {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx(t), admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := testpg.NewMigratedDatabase(t, "all-migrations", func(c context.Context, pool *pgxpool.Pool) error {
+		_, err := db.Migrate(c, pool, migrations.FS)
+		return err
+	})
 	for _, id := range tenants {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, id); err != nil {
 			t.Fatal(err)
