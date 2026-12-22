@@ -229,3 +229,27 @@ func TestA1743ACoreOutsideTheConfiguredCAIsNoReply(t *testing.T) {
 		t.Fatalf("a core outside the configured CA was read (calls %d): %+v", core.n(), tr)
 	}
 }
+
+// A1743, the hop's floor and its CA file (hand mutants of this pass): a core that offers only a TLS version below the floor of the core's own mTLS listener
+// (TLS 1.2, cmd/core internal_listener.go) is refused before anything is sent, and a CA file that holds no certificate is refused at start.
+func TestA1743TheHopRefusesAnOldTLSVersionAndAnEmptyCAFile(t *testing.T) {
+	p := makePKI(t.TempDir())
+	core := &stubCore{status: 200, reply: replyAllow}
+	srv := httptest.NewUnstartedServer(core)
+	srv.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11, Certificates: []tls.Certificate{p.server}, ClientCAs: p.pool,
+		ClientAuth: tls.RequireAndVerifyClientCert}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	s, err := loadSettings(getenvOf(hopEnv(p, srv.URL)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr := result(t, rpc(t, newHandler(s, hopClient(s)), call(proposeTool, oddArgs), creds())); !tr.IsError || core.n() != 0 {
+		t.Fatalf("a core below TLS 1.2 was read (calls %d): %+v", core.n(), tr)
+	}
+	env := hopEnv(p, "https://127.0.0.1:1")
+	env["NOEMA_MCP_TLS_CA_FILE"] = env["NOEMA_MCP_TLS_KEY_FILE"]
+	if _, err := loadSettings(getenvOf(env)); err == nil || !strings.Contains(err.Error(), "NOEMA_MCP_TLS_CA_FILE") {
+		t.Fatalf("a CA file with no certificate: want an error naming it, got %v", err)
+	}
+}
