@@ -6,19 +6,34 @@ This serves only the two health endpoints and holds no product logic (PLT-01). I
 import os
 from collections.abc import Callable, Mapping
 
+from typing import TYPE_CHECKING
+
 from fastapi import FastAPI, Response, status
 from fastapi.responses import JSONResponse
 
 from noema_model.harness import assemble_harness
 from noema_model.platform.clock import SystemClock
 from noema_model.platform.telemetry import NullTelemetry, OtelTelemetry, Telemetry
-from noema_model.voice.startup import assemble_speech
 from noema_model.evidence.transport import EvidenceTransport
 from noema_model.understanding.compiler import CompileService
 from noema_model.understanding.compiler.wiring import build_compile_service, compile_requested
 from noema_model.understanding.compiler.route import register as register_compile_route
 
+if TYPE_CHECKING:
+    from noema_model.voice.startup import SpeechAssembly
+
 Readiness = Callable[[], tuple[bool, str]]
+SPEECH_ENV = "NOEMA_MODEL_SPEECH_CONFIG"  # the same name the speech configuration reads (pinned by a test); named here so a service without voice never imports the speech modules
+
+
+def assemble_speech(env: Mapping[str, str]) -> "SpeechAssembly | None":
+    """Voice is assembled only when a speech configuration is named. The speech modules locate `deploy/speech` when they are imported, and the container image holds only the package, so a service with
+    no voice must not import them (the compose job failed on exactly that at 0064f331). A named configuration imports them, and a missing deployment root then refuses the start (fail closed)."""
+    if SPEECH_ENV not in env:
+        return None
+    from noema_model.voice.startup import assemble_speech as assemble
+
+    return assemble(env)
 
 
 def build_telemetry() -> Telemetry:
