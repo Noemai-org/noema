@@ -140,3 +140,16 @@ func TestALedgerWithoutARollbackBoundRefusesToStartATransaction(t *testing.T) {
 		t.Fatalf("inTx with no rollback bound: %v, want errNoRollbackBound", err)
 	}
 }
+
+// UND-GW1, A1662, A921: EFFECT_SLOT_DISPATCHED says a write rests on a recorded absence exactly when its slot epoch is after the first, because only a release on a recorded finding of
+// absence opens a later epoch.
+func TestASlotAtALaterEpochRestsOnAbsenceAndTheFirstDoesNot(t *testing.T) {
+	for _, tc := range []struct {
+		epoch int64
+		rests bool
+	}{{1, false}, {2, true}, {7, true}} {
+		if got := restsOnAbsence(tc.epoch); got != tc.rests {
+			t.Fatalf("epoch %d: rests_on_absence %v, want %v", tc.epoch, got, tc.rests)
+		}
+	}
+}

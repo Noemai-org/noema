@@ -39,8 +39,8 @@ var errNoDeadline = errors.New("verifier: the context needs a deadline")
 // through TargetReader and never uses the receipt, an HTTP status, a workflow completion or Trust's snapshot as proof
 // (INV-04, AGENT-21).
 //
-// Scope of OUT-01: the one evidence entity the target reader serves (Config.TargetEntity, named by the pack) and a capability that is
-// QUERYABLE_BY_KEY. Other entities have no reader yet; a predicate that names one does not compile here (OUT-02 and the Evidence Layer widen it).
+// Scope of OUT-01: the evidence entities the target readers serve (Config.Targets, named by the pack) and a capability that is QUERYABLE_BY_KEY. One verification reads the one
+// entity its success predicate reads; a predicate that names none, several, or one with no reader does not compile here (A1316).
 type Verifier struct {
 	cfg   Config
 	scope ip.Scope
@@ -49,20 +49,24 @@ type Verifier struct {
 // New checks the wiring. A missing port is an error here, never a silent default (fail closed).
 func New(cfg Config) (*Verifier, error) {
 	switch {
-	case cfg.Clock == nil, cfg.Waiter == nil, cfg.IDs == nil, cfg.Targets == nil, cfg.Store == nil, cfg.Signer == nil, cfg.Authenticity == nil:
+	case cfg.Clock == nil, cfg.Waiter == nil, cfg.IDs == nil, len(cfg.Targets) == 0, cfg.Store == nil, cfg.Signer == nil, cfg.Authenticity == nil:
 		return nil, errors.New("verifier: every port (clock, waiter, ids, targets, store, signer, authenticity) is required")
 	case cfg.Budget.MaxPages < 1:
 		return nil, errors.New("verifier: the read budget needs at least one page")
 	}
-	if cfg.TargetEntity == "" {
-		return nil, errors.New("verifier: the target entity (the pack's evidence entity the reader serves) is required")
+	served := make(map[string]map[string]ip.Type, len(cfg.Targets))
+	for entity, reader := range cfg.Targets {
+		if entity == "" || reader == nil {
+			return nil, errors.New("verifier: every target reader needs the entity it serves, as the pack's evidence descriptors name it")
+		}
+		fields, ok := cfg.Scope.Entities[entity]
+		if !ok {
+			return nil, fmt.Errorf("verifier: the scope has no %q entity", entity)
+		}
+		served[entity] = fields
 	}
-	fields, ok := cfg.Scope.Entities[cfg.TargetEntity]
-	if !ok {
-		return nil, fmt.Errorf("verifier: the scope has no %q entity", cfg.TargetEntity)
-	}
-	// Only the entity the verifier can read is in the scope a definition compiles against.
-	scope := ip.Scope{Entities: map[string]map[string]ip.Type{cfg.TargetEntity: fields}, Variables: cfg.Scope.Variables}
+	// Only the entities the verifier can read are in the scope a definition compiles against.
+	scope := ip.Scope{Entities: served, Variables: cfg.Scope.Variables}
 	return &Verifier{cfg: cfg, scope: scope}, nil
 }
 
@@ -71,6 +75,7 @@ type run struct {
 	v              *Verifier
 	ctx            context.Context
 	req            Request
+	entity         string // the one entity the success predicate reads: the reader and the rows of this verification
 	rc             Receipt
 	reads          []ReadRecord
 	evidence       []string
@@ -101,7 +106,7 @@ func (v *Verifier) Verify(ctx context.Context, req Request) (Result, error) {
 	if res, found, err := v.replay(ctx, req); err != nil || found {
 		return res, err
 	}
-	success, pending, unbound, pendingUnbound, err := v.compile(req)
+	success, pending, entity, unbound, pendingUnbound, err := v.compile(req)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %v", ErrDefinition, err)
 	}
@@ -121,7 +126,7 @@ func (v *Verifier) Verify(ctx context.Context, req Request) (Result, error) {
 	if ready := rc.DispatchedAt.Add(time.Duration(req.Definition.SettleWindowSeconds) * time.Second); v.cfg.Clock.Now().Before(ready) {
 		return Result{}, &ErrSettleWindowOpen{ReadyAt: ready}
 	}
-	r := &run{v: v, ctx: ctx, req: req, rc: rc, unbound: unbound, pendingUnbound: pendingUnbound}
+	r := &run{v: v, ctx: ctx, req: req, entity: entity, rc: rc, unbound: unbound, pendingUnbound: pendingUnbound}
 	d := r.decide(success, pending)
 	if r.err != nil {
 		return Result{}, r.err
@@ -157,34 +162,45 @@ func (v *Verifier) replay(ctx context.Context, req Request) (Result, bool, error
 // names a variable that the request does not bind: the same predicate fails to compile against a scope that holds only the
 // bound variables. The compiler decides this, not a scan of the source text. It is reported for the success predicate and for
 // the pending condition separately, because the pending condition is only evaluated when the success predicate does not hold.
-func (v *Verifier) compile(req Request) (success, pending *ip.Program, unbound, pendingUnbound bool, err error) {
+func (v *Verifier) compile(req Request) (success, pending *ip.Program, entity string, unbound, pendingUnbound bool, err error) {
 	if s := req.Definition.SettleWindowSeconds; s < 0 || s > opredicate.MaxSettleSeconds {
-		return nil, nil, false, false, errors.New("a settle window outside 0 to opredicate.MaxSettleSeconds seconds")
+		return nil, nil, "", false, false, errors.New("a settle window outside 0 to opredicate.MaxSettleSeconds seconds")
 	}
 	boundVars := make(map[string]ip.Type, len(req.Bindings))
 	for name := range req.Bindings {
 		t, ok := v.scope.Variables[name]
 		if !ok {
-			return nil, nil, false, false, fmt.Errorf("%q is not a predicate variable", name)
+			return nil, nil, "", false, false, fmt.Errorf("%q is not a predicate variable", name)
 		}
 		boundVars[name] = t
 	}
 	bound := ip.Scope{Entities: v.scope.Entities, Variables: boundVars}
 	if success, err = opredicate.Compile(req.Definition.SuccessPredicate, v.scope); err != nil {
-		return nil, nil, false, false, fmt.Errorf("success predicate: %w", err)
+		return nil, nil, "", false, false, fmt.Errorf("success predicate: %w", err)
 	}
 	if _, berr := opredicate.Compile(req.Definition.SuccessPredicate, bound); berr != nil {
 		unbound = true
 	}
 	if p := req.Definition.Pending; p != nil {
 		if pending, err = opredicate.Compile(p.Predicate, v.scope); err != nil {
-			return nil, nil, false, false, fmt.Errorf("pending condition: %w", err)
+			return nil, nil, "", false, false, fmt.Errorf("pending condition: %w", err)
 		}
 		if _, berr := opredicate.Compile(p.Predicate, bound); berr != nil {
 			pendingUnbound = true
 		}
 	}
-	return success, pending, unbound, pendingUnbound, nil
+	entities := success.Entities()
+	if len(entities) != 1 {
+		return nil, nil, "", false, false, fmt.Errorf("the success predicate reads %d entities, and a verification reads exactly one", len(entities))
+	}
+	if pending != nil {
+		for _, e := range pending.Entities() {
+			if e != entities[0] {
+				return nil, nil, "", false, false, errors.New("the pending condition reads an entity the success predicate does not")
+			}
+		}
+	}
+	return success, pending, entities[0], unbound, pendingUnbound, nil
 }
 
 func (r *run) newID(prefix string) string {
@@ -232,11 +248,11 @@ func (r *run) verdict(success, pending *ip.Program) decision {
 	if !r.req.QueryableByKey {
 		return unknown(ReasonNotQueryableByKey)
 	}
-	byKey, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, IdempotencyKey: r.rc.IdempotencyKey}, queryByKey)
+	byKey, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, IdempotencyKey: r.rc.IdempotencyKey, FollowUp: r.req.FollowUp, Of: Verification{PrincipalID: r.rc.PrincipalID, SubjectRef: r.req.TransactionRef}}, queryByKey)
 	if reason != "" {
 		return unknown(reason)
 	}
-	byTx, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, PrincipalID: r.rc.PrincipalID, SubjectRef: r.req.TransactionRef}, queryBySubject)
+	byTx, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, PrincipalID: r.rc.PrincipalID, SubjectRef: r.req.TransactionRef, KeyHint: r.rc.IdempotencyKey, FollowUp: r.req.FollowUp, Of: Verification{PrincipalID: r.rc.PrincipalID, SubjectRef: r.req.TransactionRef}}, queryBySubject)
 	if reason != "" {
 		return unknown(reason)
 	}
@@ -350,16 +366,16 @@ func (r *run) consistent(byKey, byTx []TargetRecord) bool {
 	return true
 }
 
-// env builds the predicate environment from the records of the subject. A status the descriptor does not list is schema
-// drift: the evidence is UNKNOWN, not a case to be compared.
+// env builds the predicate environment from the records of the subject, each typed by the descriptor of the entity of this verification. A status the descriptor does not list, or a
+// declared field the record cannot give in its declared type, is schema drift: the evidence is UNKNOWN, not a record to be compared.
 func (r *run) env(records []TargetRecord) (ip.Env, bool) {
-	status := r.v.scope.Entities[r.v.cfg.TargetEntity]["status"]
+	fields := r.v.scope.Entities[r.entity]
 	rows := make([]ip.Row, 0, len(records))
 	for _, c := range records {
-		if status.Kind == ip.KindEnum && !contains(status.Values, c.Status) {
+		row, ok := typedRow(fields, c)
+		if !ok {
 			return ip.Env{}, false
 		}
-		row := c.Row()
 		rows = append(rows, row)
 	}
 	vars := make(map[string]ip.Value, len(r.req.Bindings))
@@ -370,7 +386,7 @@ func (r *run) env(records []TargetRecord) (ip.Env, bool) {
 		}
 		vars[name] = v
 	}
-	return ip.Env{Entities: map[string][]ip.Row{r.v.cfg.TargetEntity: rows}, Variables: vars, Now: r.v.cfg.Clock.Now().Unix()}, true
+	return ip.Env{Entities: map[string][]ip.Row{r.entity: rows}, Variables: vars, Now: r.v.cfg.Clock.Now().Unix()}, true
 }
 
 // variableValue types a bound string by its declared variable type. Only the types a caller can bind as text are served.

@@ -23,6 +23,7 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.support_candidates import fin_candidate
 from noema_model.main import create_app
 from noema_model.platform.config import ConfigError
 from noema_model.understanding.compiler.compiler import PipelineCompiler
@@ -230,7 +231,7 @@ def test_a_ref_that_is_not_a_plain_id_is_refused_even_when_a_file_is_there_to_be
 
 
 def candidate_row(at: datetime) -> Candidate:
-    return Candidate("c1", "fin.transaction:TXA", 250_000, "NGN", at, "Chidi Okonkwo", "3644", "OUTGOING", True)
+    return fin_candidate("c1", "fin.transaction:TXA", 250_000, "NGN", at, "Chidi Okonkwo", "3644", "OUTGOING", True)
 
 
 def test_a_pidgin_request_compiles_with_the_merged_lexicon_and_without_the_pidgin_file_the_time_is_unresolved_and_nothing_is_read() -> None:

@@ -6,6 +6,7 @@ package main
 // instance, an expired context). SYNTHETIC.
 
 import (
+	"bytes"
 	"errors"
 	"slices"
 	"strings"
@@ -22,9 +23,22 @@ func tiOwnedNode(t *testing.T) (node, kind string) {
 	if err != nil || len(kinds) == 0 {
 		t.Fatalf("the real pack gives no ownership data: %v", err)
 	}
-	for n, k := range kinds {
-		return n, k
+	// The node must have candidates to read: the one whose write rule is a predicate, not one of the governed write nodes (chosen by name order, so the test is deterministic).
+	whens, err := tiPack(t).WriteWhens()
+	if err != nil {
+		t.Fatal(err)
 	}
+	names := make([]string, 0, len(kinds))
+	for n := range kinds {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		if strings.Contains(whens[n].Predicate, "question_type") { // GW1: the governed intents also have a write_when, over their subject alone; this node reads its slots to decide
+			return n, kinds[n]
+		}
+	}
+	t.Fatal("no node of the real pack both owns a resource and has a write_when")
 	return "", ""
 }
 
@@ -129,6 +143,19 @@ func TestOwnershipWithNoPackOrNoServedTenantIsAGap(t *testing.T) {
 	got, err = buildTrustInputs(in)
 	if err != nil || got.Ownership != nil || !tiHas(got.Gaps, "Ownership") {
 		t.Fatalf("no served tenant: %v, %v, gaps %v", got.Ownership, err, got.Gaps)
+	}
+}
+
+// A1108: a pack that does not say which of its fields the core fills gives no Ownership: a named gap, never a guessed field name.
+func TestOwnershipOverAPackWithNoSourceRolesIsAGap(t *testing.T) {
+	in := tiIn(t)
+	in.Verified.Pack = bytes.ReplaceAll(in.Verified.Pack, []byte(`"source_role"`), []byte(`"x_source_role"`))
+	got, err := buildOwnershipInput(in) // this input alone: other inputs read the same bytes by their own strict shapes
+	if err != nil || got != nil {
+		t.Fatalf("no source roles: %v, %v; want nothing built and no error", got, err)
+	}
+	if built, err := buildOwnershipInput(tiIn(t)); err != nil || built == nil {
+		t.Fatalf("the control, the real pack: %v, %v", built, err)
 	}
 }
 

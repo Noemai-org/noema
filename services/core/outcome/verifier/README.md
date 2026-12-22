@@ -17,6 +17,7 @@ This is the heart of Outcome. `Verify` takes a verification request, waits out t
 
 ## What is done
 
+- `Request.RemedyWatch` (OUT-06 slice 3 round 3, A1132): the composition may ask that the remedy's post-remedy watch be opened by the Store in the verdict's transaction. The verifier hands it to the Store in `Write.RemedyWatch` only with an ACHIEVED verdict and with no other, and opens nothing itself (`remedy_watch_test.go`).
 - `Verifier.Verify(ctx, Request)` and `New(Config)` (`verifier.go`); the config needs a clock, waiter, ID generator, target reader, the target entity (the pack's evidence entity the reader serves; no default), store, signer and an authenticity checker.
 - `read.go`: reads only through `TargetReader` (`FindRecords`), which has no write method and returns generic `TargetRecord`s (A7); the connector's adapter converts its own records and names its own attributes; `verdict.go` and `watch.go`: the verdict and the watch row.
 - `ReceiptAuthenticity.Check` runs before any read: an invalid signature raises a security event and an UNKNOWN verdict; a check that cannot run is UNKNOWN.

@@ -88,7 +88,7 @@ func insertPayload(p *pgxpool.Pool, c context.Context, tenant, ref string) error
 func insertItem(p *pgxpool.Pool, c context.Context, tenant, id, ref, status, hash string, freshness int) error {
 	_, err := p.Exec(c, `INSERT INTO evidence_item (evidence_id, tenant_id, correlation_id, source, source_record_id, read_by, read_at, effective_at,
 		freshness_sla_seconds, authority_class, resource_scope, principal_scope, sensitivity, fact_status, payload_hash, payload_ref, created_at)
-		VALUES ($1, $2, 'cor_synthetic', 'fin.src.core_ledger', 'rec-1', 'TRUST', '2026-11-05T09:00:00Z', '2026-11-05T08:59:00Z',
+		VALUES ($1, $2, 'cor_synthetic', 'sim.src.core_ledger', 'rec-1', 'TRUST', '2026-11-05T09:00:00Z', '2026-11-05T08:59:00Z',
 		$6, 'AUTHORITATIVE_FOR:debit_posted_or_reversed', 'res_synthetic', 'prn_synthetic', 'S2_internal', $4, $5, $3, '2026-11-05T09:00:00Z')`,
 		id, tenant, ref, status, hash, freshness)
 	return err

@@ -1,6 +1,7 @@
 """The trip rules of the five governed-write gates (A871; A898, with NO_CORRECTION_WITHOUT_FINALITY as replaced by A912 and AUTHORITATIVE_ABSENCE as corrected by A923 and made strict by A945; A997), as a pure function of what one case dispatched, released, applied and claimed.
 Elapsed time is not an input: a read proves finality, a clock never does. Input that cannot be read is refused, never counted as zero. Building this input from a Record reconstruction and the
 target's own state is not done here. SYNTHETIC."""
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -18,7 +19,11 @@ class TripError(ValueError):
 
 
 def _when(value: str) -> datetime:
-    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    """common.v1 Timestamp: UTC with an optional fraction of a second, kept to the microsecond."""
+    found = re.fullmatch(r"(.{19})(?:\.([0-9]{1,9}))?Z", value)
+    if found is None:
+        raise ValueError("not an RFC 3339 UTC instant")
+    return datetime.strptime(found[1], "%Y-%m-%dT%H:%M:%S").replace(microsecond=int((found[2] or "")[:6].ljust(6, "0")))
 
 
 def _final(dispatch: Json) -> bool:

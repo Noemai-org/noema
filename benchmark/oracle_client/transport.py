@@ -83,8 +83,8 @@ class JsonClient:
             request.add_header(key, value)
         try:
             with self._opener.open(request, timeout=self.timeout) as response:
+                self.last_status = int(response.status)  # before the body is read: an answer whose body then fails was still answered, and the core logged the read
                 raw = response.read()
-                self.last_status = int(response.status)
                 return (json.loads(raw) if raw else {}), dict(response.headers.items())
         except urllib.error.HTTPError as error:
             self.last_status = int(error.code)

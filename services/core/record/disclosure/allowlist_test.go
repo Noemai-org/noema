@@ -111,9 +111,9 @@ func wantFinding(t *testing.T, err error, kind chain.BreakKind, seq int64) {
 // decisionMade is a DECISION_MADE payload: the listed members plus every kind of value SR found getting through (P1 of noema#1167).
 func decisionMade() map[string]any {
 	return map[string]any{
-		"decision_id": "dec_01ARZ3NDEKTSV4RRFFQ69G5FAV", "decision_outcome": "REJECT", "policy_version": "fin.policy@3.1", "reason_codes": []any{"EVIDENCE_STALE"},
+		"decision_id": "dec_01ARZ3NDEKTSV4RRFFQ69G5FAV", "decision_outcome": "REJECT", "policy_version": "x.policy@3.1", "reason_codes": []any{"EVIDENCE_STALE"},
 		"account": "0123456789", "five_digits": "48213", "six_digits": "482137", "seven_digits": "4821379", "json_number": 4821377, "account_number_as_number": 1234567890123,
-		"split_by_spaces": "4821 3791 2345", "split_by_dashes": "4821-3791-2345", "name": "Ada Obi", "email": "ada.obi@example.test", "note": "customer said call 0803 000 0000 back",
+		"split_by_spaces": "4821 3791 2345", "split_by_dashes": "4821-3791-2345", "name": "Ada Obi", "email": "ada.obi@example.test", "note": "the end user said call 0803 000 0000 back",
 		"nested": map[string]any{"iban": "NG000000000000000001", "pin": 90210},
 	}
 }
@@ -144,7 +144,7 @@ func TestAMemberNotOnTheAllowlistIsRemovedEntirelyWhateverItHolds(t *testing.T) 
 	if err := json.Unmarshal(doc.Events[0].Payload, &p); err != nil {
 		t.Fatalf("payload %s: %v", doc.Events[0].Payload, err)
 	}
-	want := map[string]any{"decision_id": "dec_01ARZ3NDEKTSV4RRFFQ69G5FAV", "decision_outcome": "REJECT", "policy_version": "fin.policy@3.1", "reason_codes": []any{"EVIDENCE_STALE"}}
+	want := map[string]any{"decision_id": "dec_01ARZ3NDEKTSV4RRFFQ69G5FAV", "decision_outcome": "REJECT", "policy_version": "x.policy@3.1", "reason_codes": []any{"EVIDENCE_STALE"}}
 	if !reflect.DeepEqual(p, want) {
 		t.Fatalf("payload %v, want exactly the listed members %v", p, want)
 	}
@@ -484,7 +484,7 @@ func TestADocumentWithAMemberTheFormatDoesNotDefineIsRefused(t *testing.T) { // 
 	_, dj := cutAndMarshal(t, mixed, 1, 6)
 	for name, f := range map[string]func(d map[string]any){
 		"event body":      func(d map[string]any) { d["events"].([]any)[0].(map[string]any)["body"] = "{}" },
-		"event actor":     func(d map[string]any) { d["events"].([]any)[0].(map[string]any)["actor"] = "customer:usr_88213" },
+		"event actor":     func(d map[string]any) { d["events"].([]any)[0].(map[string]any)["actor"] = "enduser:usr_88213" },
 		"document member": func(d map[string]any) { d["note"] = "Ada Obi" },
 	} {
 		var d map[string]any

@@ -501,7 +501,7 @@ func TestAnAppliedSlotIsFinalAndAReservedSlotIsNeverSettled(t *testing.T) {
 	}
 }
 
-// A VERDICT or a finding of the correlation that does not decode as its contract defines it is an error, never "no verdict" and never a settlement (fail closed).
+// A VERDICT or a finding of the correlation that does not decode as its contract defines it is an error, never "no verdict" and never a reason to settle (fail closed).
 func TestAMalformedVerdictIsAnErrorAndMovesNothing(t *testing.T) {
 	w := newWorld(t)
 	a := w.tenant(t, "ten_ssa1")

@@ -73,7 +73,14 @@ type executionSide struct {
 	Executor    orchestrator.Executor
 	Verifier    orchestrator.Verifier
 	Bindings    orchestrator.Bindings
-	Gaps        []string
+	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
+	Slots map[string]slotReader
+	Gaps  []string
+}
+
+// slotReader is the read-only slot view the Execution side's binder gives (A1437). It writes nothing.
+type slotReader interface {
+	SlotUnresolved(ctx context.Context, tenantID, slotKey string) (bool, error)
 }
 
 // millis reads a required setting of whole milliseconds. Absent is (0, false, nil). Present and not a positive whole number that fits a duration is an error that names the setting
@@ -144,16 +151,27 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	sort.Strings(tenants)
 	ctls := make(map[string]*controller.Controller, len(tenants))
 	byTenant := make(map[string]orchestrator.Executor, len(tenants))
+	slots := make(map[string]slotReader, len(tenants))
 	for _, t := range tenants {
 		pool := parts.ExecutionPools[t]
 		l := &ledger.Ledger{Pool: pool, Clock: s.Clock, IDs: s.IDs, Rec: rec, RollbackTimeout: rollback, SerializationAttempts: attempts, Log: s.Log}
-		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans},
-			Reval: s.Revalidator, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
+		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
+		slots[t] = store
+		var binder controller.Binder = store
+		if s.Log != nil {
+			binder = reportingBinder{Binder: binder, log: s.Log} // A1405: log only
+		}
+		var reval controller.Revalidator = s.Revalidator
+		if s.Log != nil {
+			reval = reportingRevalidator{inner: reval, log: s.Log} // A1405: log only
+		}
+		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
+			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
 			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}}
 		ctls[t] = ctl
-		byTenant[t] = executorport.Port{Controller: ctl, Timeout: execute}
+		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}
-	side.Controllers, side.Executor = ctls, &tenantExecutor{byTenant: byTenant}
+	side.Controllers, side.Executor, side.Slots = ctls, &tenantExecutor{byTenant: byTenant}, slots
 	return side, nil
 }
 

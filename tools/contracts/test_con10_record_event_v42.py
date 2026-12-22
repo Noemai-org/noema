@@ -27,10 +27,10 @@ def valid():
 
 
 class TheDefinition(unittest.TestCase):
-    def test_it_is_a_closed_object_of_five_required_members(self):  # AGENT-15
+    def test_it_is_a_closed_object_of_five_required_members(self):  # AGENT-15; minor 4.5 adds one optional member, predicate_result (A1192)
         definition = V4["$defs"][DEF]
         self.assertEqual(definition["type"], "object")
-        self.assertEqual(set(definition["properties"]), MEMBERS)
+        self.assertEqual(set(definition["properties"]), MEMBERS | {"predicate_result"})
         self.assertEqual(set(definition["required"]), MEMBERS)
         self.assertIs(definition["additionalProperties"], False)
 

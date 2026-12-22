@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from tests.support_candidates import fin_candidate
 from noema_model.harness import Harness
 from noema_model.harness.config import load_harness_config
 from noema_model.platform.telemetry import InMemoryTelemetry
@@ -72,7 +73,7 @@ class Scenario:
     desired_outcomes: tuple[str, ...]
 
 
-TX1 = Candidate("TX1", "fin.transaction:TX1", 2_000_000, "NGN", T0, "Tunde Adeyemi", "0001", "OUTGOING", True)
+TX1 = fin_candidate("TX1", "fin.transaction:TX1", 2_000_000, "NGN", T0, "Tunde Adeyemi", "0001", "OUTGOING", True)
 DEFINITIONS: Mapping[str, Scenario] = {
     # The customer asks for the case to be escalated. PERD §20.1: desired_outcome_refs is a subset of the node's
     # outcome_definitions; the case is opened and routed (the pack's fin.outcome.exception.case_opened and case_routed).

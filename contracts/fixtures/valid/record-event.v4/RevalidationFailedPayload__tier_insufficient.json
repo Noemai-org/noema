@@ -1,4 +1,5 @@
 {
   "reason": "CONNECTOR_TIER_INSUFFICIENT",
-  "policy_version": "synth.policy@1.0"
+  "policy_version": "synth.policy@1.0",
+  "capability_id": "syn.cap.write"
 }

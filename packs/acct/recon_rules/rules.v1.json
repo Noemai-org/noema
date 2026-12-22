@@ -18,11 +18,25 @@
           "NO"
         ]
       },
+      "new_contact_verified": {
+        "type": "Enum",
+        "values": [
+          "YES",
+          "NO"
+        ]
+      },
       "current_channel_kind": {
         "type": "Enum",
         "values": [
           "EMAIL",
           "PHONE"
+        ]
+      },
+      "contact_recently_changed": {
+        "type": "Enum",
+        "values": [
+          "YES",
+          "NO"
         ]
       }
     }
@@ -36,6 +50,10 @@
     {
       "entity": "profile",
       "field": "contact_updated"
+    },
+    {
+      "entity": "profile",
+      "field": "new_contact_verified"
     },
     {
       "entity": "profile",
@@ -67,6 +85,15 @@
         "profile"
       ],
       "condition": "exists(profile where profile.status == 'KNOWN' and profile.contact_updated == 'YES') and not exists(unavailable where unavailable.required == true)"
+    },
+    {
+      "id": "A4",
+      "classification": "REJECTED_CONFIRMED",
+      "uses": [
+        "profile",
+        "unavailable"
+      ],
+      "condition": "exists(profile where profile.status == 'KNOWN' and profile.contact_updated == 'NO' and profile.new_contact_verified == 'YES') and not exists(unavailable where unavailable.required == true)"
     }
   ],
   "fallback": {

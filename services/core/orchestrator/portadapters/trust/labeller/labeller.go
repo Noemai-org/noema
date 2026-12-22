@@ -1,9 +1,9 @@
-// Package labeller is the candidate labelling port of the Trust Candidates adapter (REQ-AMB-004; AGENT-13, AGENT-16, INV-14; A676, A778 D1). It renders the pack's own templates over the
-// fields a candidate of candidates-response.v2 has: no name is among them, so the recipient is shown by its ordinal (`counterparty_ordinal`: the number of `counterparty_ref`, "cp_2" is 2)
-// inside the pack's own words. The words, the order and the currency exponents are the pack's; this package holds none, and an unknown placeholder is a refusal, never an empty string.
+// Package labeller is the candidate labelling port of the Trust Candidates adapter (REQ-AMB-004; AGENT-13, AGENT-16, INV-14; A676, A778 D1, A1108). It renders the pack's own templates
+// over a candidate of candidates-response.v3: no name is among its attributes, so the other party is shown by its ordinal inside the pack's own words. The words, the order, the field names
+// and the currency exponents are the pack's; this package holds none, and an unknown placeholder is a refusal, never an empty string.
 //
-// Attributes a template may use: amount_minor (major units with grouping, over the currency's exponent), currency, occurred_at (the contract's UTC instant), account_last4,
-// direction, counterparty_ordinal.
+// A template may use the name of every field the candidates read fills, and of the time field. What each shows follows the field's source role: a quantity is major units with grouping,
+// over its currency's exponent; the time is the contract's UTC instant; every other is its text.
 package labeller
 
 import (
@@ -14,6 +14,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // ErrConfig is returned for templates that are absent, use an unknown placeholder, or a currency with no exponent.
@@ -23,16 +25,18 @@ var ErrConfig = errors.New("labeller: the templates or the currency exponents ar
 var ErrLabel = errors.New("labeller: the candidate cannot be labelled")
 
 var (
-	placeholder = regexp.MustCompile(`\{attr:([a-z_0-9]+)\}`)
-	ordinalRef  = regexp.MustCompile(`\Acp_([1-9][0-9]{0,2})\z`)
-	known       = map[string]bool{"amount_minor": true, "currency": true, "occurred_at": true, "account_last4": true, "direction": true, "counterparty_ordinal": true}
+	placeholder  = regexp.MustCompile(`\{attr:([a-z_0-9]+)\}`)
+	ordinalShape = regexp.MustCompile(`\A[1-9][0-9]{0,2}\z`)
+	suffixShape  = regexp.MustCompile(`\A[0-9]{4}\z`)
 )
 
-// Config is the pack's data: the display template of OPTIONS mode, the label template of each askable attribute, and the exponent of each currency (minor units per major, as a power of ten).
+// Config is the pack's data: the display template of OPTIONS mode, the label template of each askable attribute, the exponent of each currency (minor units per major, as a power of ten)
+// and the candidate field table.
 type Config struct {
 	DisplayTemplate string
 	AttributeLabels map[string]string
 	Exponents       map[string]int
+	Fields          candidatefields.Table
 }
 
 // Labeller implements trustport.CandidateLabeller.
@@ -40,10 +44,16 @@ type Labeller struct{ c Config }
 
 var _ trustport.CandidateLabeller = Labeller{}
 
-// New refuses a configuration with no display template, a template that uses a placeholder this package does not know, or no exponent for any currency.
+// New refuses a configuration with no display template, no field table, a template that uses a placeholder the table does not give, or no exponent for any currency.
 func New(c Config) (Labeller, error) {
-	if strings.TrimSpace(c.DisplayTemplate) == "" || len(c.AttributeLabels) == 0 || len(c.Exponents) == 0 {
+	if strings.TrimSpace(c.DisplayTemplate) == "" || len(c.AttributeLabels) == 0 || len(c.Exponents) == 0 || len(c.Fields.Fields()) == 0 {
 		return Labeller{}, ErrConfig
+	}
+	known := map[string]bool{}
+	for _, f := range c.Fields.Fields() {
+		if candidatefields.Filled(f.Role) || f.Role == sourceread.RoleOccurredAt {
+			known[f.Key] = true
+		}
 	}
 	for _, t := range append([]string{c.DisplayTemplate}, valuesOf(c.AttributeLabels)...) {
 		for _, m := range placeholder.FindAllStringSubmatch(t, -1) {
@@ -64,7 +74,7 @@ func valuesOf(m map[string]string) []string {
 }
 
 // Label renders the display and each attribute's value for one candidate.
-func (l Labeller) Label(c contracts.CandidatesResponseV2Candidate) (trustport.CandidateLabel, error) {
+func (l Labeller) Label(c contracts.CandidatesResponseV3Candidate) (trustport.CandidateLabel, error) {
 	vals, err := l.values(c)
 	if err != nil {
 		return trustport.CandidateLabel{}, err
@@ -80,16 +90,29 @@ func render(t string, vals map[string]string) string {
 	return placeholder.ReplaceAllStringFunc(t, func(m string) string { return vals[placeholder.FindStringSubmatch(m)[1]] })
 }
 
-func (l Labeller) values(c contracts.CandidatesResponseV2Candidate) (map[string]string, error) {
-	ord := ordinalRef.FindStringSubmatch(c.CounterpartyRef)
-	exp, ok := l.c.Exponents[string(c.Currency)]
-	if ord == nil || !ok || exp < 0 || exp > 6 || c.AmountMinor < 0 {
-		return nil, ErrLabel
+// values is what each placeholder shows for one candidate. A field the candidate lacks, or a value that is not of its role's shape, is a refusal.
+func (l Labeller) values(c contracts.CandidatesResponseV3Candidate) (map[string]string, error) {
+	vals := map[string]string{}
+	for _, f := range l.c.Fields.Fields() {
+		switch {
+		case f.Role == sourceread.RoleOccurredAt:
+			vals[f.Key] = string(c.OccurredAt)
+		case f.Role == sourceread.RoleQuantityMinor:
+			minor, unit, ok := candidatefields.Number(c, f.Key)
+			exp, known := l.c.Exponents[unit]
+			if !ok || !known || exp < 0 || exp > 6 || minor < 0 {
+				return nil, ErrLabel
+			}
+			vals[f.Key] = money(minor, exp)
+		case candidatefields.Filled(f.Role):
+			v, ok := candidatefields.Text(c, f.Key)
+			if !ok || (f.Role == sourceread.RolePartyOrdinal && !ordinalShape.MatchString(v)) || (f.Role == sourceread.RoleContainerSuffix && !suffixShape.MatchString(v)) {
+				return nil, ErrLabel
+			}
+			vals[f.Key] = v
+		}
 	}
-	return map[string]string{
-		"amount_minor": money(int64(c.AmountMinor), exp), "currency": string(c.Currency), "occurred_at": string(c.OccurredAt), "account_last4": c.AccountLast4,
-		"direction": string(c.Direction), "counterparty_ordinal": ord[1],
-	}, nil
+	return vals, nil
 }
 
 // money shows minor units as major units over the exponent, with a comma every three digits of the whole part, so no run of digits is long (the label's digit-run limit, AGENT-13).

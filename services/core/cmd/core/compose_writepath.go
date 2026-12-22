@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
@@ -41,6 +42,7 @@ type writePathIn struct {
 	QualKeys   QualKeyLoader // the connector qualification key loader (A1024): the verifying ring; nil is a gap
 	Pack       PackSource    // the one source of the verified pack (A548)
 	Seams      writePathSeams
+	Log        *slog.Logger // optional; the redacted process logger: the Execution side's own and the Execute reports' lines (A1405)
 }
 
 // writePath is the composed write path: the Execution side and the gaps of what is not built.
@@ -61,7 +63,7 @@ func completeWriteSeams(s writePathSeams, parts *executionParts) writePathSeams 
 type placeholderJournal struct{ orchestrator.Journal }
 
 func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
-	s := executionSeams{Dispatcher: in.Seams.Dispatcher, Revalidator: in.Seams.Revalidator, Intents: in.Seams.Intents, Plans: in.Seams.Plans, Verifier: in.Seams.Verifier}
+	s := executionSeams{Dispatcher: in.Seams.Dispatcher, Revalidator: in.Seams.Revalidator, Intents: in.Seams.Intents, Plans: in.Seams.Plans, Verifier: in.Seams.Verifier, Log: in.Log}
 	if in.Clock != nil {
 		s.Clock = in.Clock
 	}
@@ -85,11 +87,31 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	if qv != nil {
 		s.QualKeys = qv
 	}
-	policy, err := writePathStepParams(in)
+	packs, err := servedPacks(in.Env, in.Pack, in.Components.PackSets) // the pack source's pack and every pack of the tenants' sets (A1397)
 	if err != nil {
 		return nil, err
 	}
-	s.StepParams = policy
+	if len(packs) > 0 {
+		raws := make([][]byte, len(packs))
+		for i, p := range packs {
+			raws[i] = p.PackBytes()
+		}
+		if s.StepParams, err = stepParamPolicyFromPacks(raws); err != nil {
+			return nil, err
+		}
+	}
+	if s.Plans == nil {
+		plans, err := composePlanSource(in)
+		if err != nil {
+			return nil, err
+		}
+		if plans != nil {
+			s.Plans = plans
+		}
+	}
+	if s.Dispatcher, err = writePathDispatcherOf(s.Dispatcher, packs); err != nil {
+		return nil, err
+	}
 	side, err := buildExecutionSide(in.Env, in.Parts, s)
 	if err != nil {
 		return nil, err
@@ -143,24 +165,6 @@ func writePathQualKeys(in writePathIn) (connector.SignatureVerifier, error) {
 		return nil, errors.New("cmd/core: " + qualsig.EnvKeyDir + ": the qualification keys cannot be loaded")
 	}
 	return v, nil
-}
-
-// writePathStepParams reads the step param policy from the verified pack (A774). No pack is a gap; a pack whose bindings are unreadable is the error.
-func writePathStepParams(in writePathIn) (controller.StepParamPolicy, error) {
-	if in.Pack == nil {
-		return nil, nil
-	}
-	pack, err := in.Pack(in.Env)
-	if errors.Is(err, errPackNotConfigured) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if pack == nil {
-		return nil, nil
-	}
-	return stepParamPolicyFromPack(pack.PackBytes())
 }
 
 // Ports gives the write ports of the Surfaces seam: complete, or the zero WritePorts. The Journal is the Surfaces' own over the Record reader.

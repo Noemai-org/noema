@@ -49,9 +49,12 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if seams.Explainer != nil {
 		c.Ports.Explainer = explainerport.Port{Explainer: seams.Explainer}
 	}
-	handler, gaps, err := buildEventsSurface(env, clk, c.Records)
+	handler, gaps, err := buildEventsSurface(env, clk, c.Records, c.EventLabels)
 	if err != nil {
 		return c, nil, closeAll, err
+	}
+	if handler != nil {
+		handler.SetLogger(logger) // A1612: a failed stream is named by its class in the core's log
 	}
 	c.Events = handler
 	s.Gaps = append(s.Gaps, gaps...)
@@ -72,13 +75,24 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 		turns = runner
 	}
 	rec, _ := c.Ports.Recorder.(*orchestratorRecorder)
-	svc, gaps, err := buildGatewaySurface(ctx, env, clk, ids, c.Records, rec, turns, surfaceRunFailed(logger))
+	svc, gaps, err := buildGatewaySurface(ctx, env, clk, ids, c.Records, rec, turns, surfaceRunFailed(logger), loggedPackAdmission(logger, c.Understanding.Packs, c.Understanding.PackAdmission()))
 	if err != nil {
 		return c, nil, closeAll, err
 	}
 	if svc != nil {
+		svc.Gateway.SetLogger(logger) // A1103: the 503 branch is named in the core's log
 		c.Gateway, s.Gateway = svc.Gateway, svc
 		closers = append(closers, svc.Close)
+	}
+	s.Gaps = append(s.Gaps, gaps...)
+
+	c, cont, gaps, err := buildConfirmationContinuation(ctx, env, c, rec, runner, surfaceRunFailed(logger))
+	if err != nil {
+		closeAll()
+		return c, nil, closeAll, err
+	}
+	if cont != nil {
+		closers = append(closers, cont.Shutdown)
 	}
 	s.Gaps = append(s.Gaps, gaps...)
 

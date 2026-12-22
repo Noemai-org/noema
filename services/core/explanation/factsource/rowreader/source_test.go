@@ -39,9 +39,9 @@ var (
 )
 
 func factsCfg() factsource.Config {
-	return factsource.Config{Units: map[string]factsource.Unit{"NGN": {MinorExponent: 2, Pattern: "NGN {major}.{minor}", WholePattern: "NGN {major}"}},
+	return factsource.Config{Units: map[string]factsource.Unit{"XTA": {MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"}},
 		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},
-		Kinds:   factsource.Kinds{Amount: "payment.amount", Suffix: "account", Time: "payment.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Payments Operations"}}
+		Kinds:   factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Movements Operations"}}
 }
 
 func cfg() rowreader.Config {
@@ -72,23 +72,26 @@ func (r *readerFake) Read(_ context.Context, tenantID, decisionID string) (rowre
 	return r.rows, r.err
 }
 
-type paymentsFake struct {
-	err    error
-	calls  int
-	gotTen string
-	gotRef contracts.CommonV1ResourceRef
+type movementsFake struct {
+	err        error
+	calls      int
+	gotTen     string
+	gotRef     contracts.CommonV1ResourceRef
+	gotScope   factsource.Scope
+	gotScopeOK bool
 }
 
-func (p *paymentsFake) PaymentFacts(_ context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+func (p *movementsFake) MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
 	p.calls++
 	p.gotTen, p.gotRef = tenantID, ref
+	p.gotScope, p.gotScopeOK = factsource.ScopeFrom(ctx)
 	if p.err != nil {
 		return nil, nil, p.err
 	}
 	f := func(kind, v string) contracts.ExplanationFactsV3FactsItem {
 		return contracts.ExplanationFactsV3FactsItem{FactId: "fct_" + strings.ReplaceAll(kind, ".", "_"), Kind: kind, FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: v, SourceLabel: "ledger", AsOf: "2026-11-12T09:50:00Z"}
 	}
-	return []contracts.ExplanationFactsV3FactsItem{f("payment.amount", "NGN 20,000"), f("account", "ending 4321"), f("payment.time", "10:42 on 12 Nov")}, nil, nil
+	return []contracts.ExplanationFactsV3FactsItem{f("item.amount", "XTA 20,000"), f("account", "ending 4321"), f("item.time", "10:42 on 12 Nov")}, nil, nil
 }
 
 type localesFake struct {
@@ -106,7 +109,7 @@ func (l *localesFake) Locale(_ context.Context, _ explanation.Subject, correlati
 
 type world struct {
 	r *readerFake
-	p *paymentsFake
+	p *movementsFake
 	l *localesFake
 	s *rowreader.Source
 }
@@ -117,7 +120,7 @@ func newWorld(t *testing.T, rows rowreader.Rows, edit ...func(*rowreader.Config)
 	for _, e := range edit {
 		e(&c)
 	}
-	w := &world{r: &readerFake{rows: rows}, p: &paymentsFake{}, l: &localesFake{loc: "en-NG"}}
+	w := &world{r: &readerFake{rows: rows}, p: &movementsFake{}, l: &localesFake{loc: "en-NG"}}
 	s, err := rowreader.NewSource(c, w.r, w.p, w.l, clock.NewManual(now))
 	if err != nil {
 		t.Fatalf("NewSource: %v", err)
@@ -152,7 +155,7 @@ func unknownOf(f contracts.ExplanationFactsV3, kind string) (contracts.Explanati
 	return contracts.ExplanationFactsV3UnknownsItem{}, false
 }
 
-// The whole answer of a verified case: the case reference (year dropped, masked), the payment facts of the seam, the pack's outcome from the verdict, the sealed classification, the
+// The whole answer of a verified case: the case reference (year dropped, masked), the movement facts of the seam, the pack's outcome from the verdict, the sealed classification, the
 // correlation of the decision and the locale of the conversation; the team and the clock are unknowns because nothing the rows hold names them (A206, A692).
 func TestAVerifiedCaseReceiptGivesTheCaseReferenceAndTheEnvelope(t *testing.T) {
 	w := newWorld(t, goodRows())
@@ -165,7 +168,7 @@ func TestAVerifiedCaseReceiptGivesTheCaseReferenceAndTheEnvelope(t *testing.T) {
 		string(got["case.ref"].AsOf) != "2026-11-12T09:50:00Z" {
 		t.Errorf("case.ref = %+v", got["case.ref"])
 	}
-	for _, k := range []string{"payment.amount", "account", "payment.time"} {
+	for _, k := range []string{"item.amount", "account", "item.time"} {
 		if _, ok := got[k]; !ok {
 			t.Errorf("no %s fact", k)
 		}
@@ -253,7 +256,7 @@ func TestTheOwnerQueueIsReadFromTheReceiptsStepParams(t *testing.T) {
 		return rows
 	}
 	f := newWorld(t, queue(`"SYNTH_QUEUE"`)).facts(t)
-	if got := byKind(f)["case.team"].ValueMasked; got != "Payments Operations" {
+	if got := byKind(f)["case.team"].ValueMasked; got != "Movements Operations" {
 		t.Errorf("case.team = %q", got)
 	}
 	for name, v := range map[string]string{"not in the table": `"OTHER_QUEUE"`, "a number": `7`, "null": `null`, "an object": `{"a":1}`, "an empty string": `""`} {
@@ -331,20 +334,20 @@ func TestTheOutcomeComesFromTheDecisionsOwnVerdicts(t *testing.T) {
 	}
 }
 
-// With no resolved subject the payment seam is not asked and amount, account and time are unknowns (A711: no counterparty kind); a failing seam is an error and no fact.
-func TestThePaymentSeamIsAskedOnlyForAResolvedSubject(t *testing.T) {
+// With no resolved subject the movement seam is not asked and amount, account and time are unknowns (A711: no counterparty kind); a failing seam is an error and no fact.
+func TestTheMovementSeamIsAskedOnlyForAResolvedSubject(t *testing.T) {
 	rows := goodRows()
 	rows.SubjectRef = ""
 	w := newWorld(t, rows)
 	f := w.facts(t)
 	if w.p.calls != 0 {
-		t.Errorf("the payment seam was asked %d times with no subject", w.p.calls)
+		t.Errorf("the movement seam was asked %d times with no subject", w.p.calls)
 	}
-	if got := unknownKinds(f, "payment.amount", "account", "payment.time"); len(got) != 3 {
+	if got := unknownKinds(f, "item.amount", "account", "item.time"); len(got) != 3 {
 		t.Errorf("unknowns %+v", f.Unknowns)
 	}
 	for _, u := range f.Unknowns {
-		if u.Kind == "payment.counterparty" {
+		if u.Kind == "item.counterparty" {
 			t.Errorf("a counterparty unknown (A711 removed the kind from this source)")
 		}
 	}
@@ -353,7 +356,7 @@ func TestThePaymentSeamIsAskedOnlyForAResolvedSubject(t *testing.T) {
 	bad.p.err = boom
 	got, err := bad.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 	if !errors.Is(err, rowreader.ErrRead) || !errors.Is(err, boom) || len(got.Facts) != 0 {
-		t.Errorf("failing payment seam: %+v %v", got, err)
+		t.Errorf("failing movement seam: %+v %v", got, err)
 	}
 	if strings.Contains(rowreader.ErrRead.Error(), string(txnRef)) {
 		t.Errorf("ErrRead names a reference")
@@ -409,7 +412,7 @@ func TestAReaderRefusalIsAnErrorWithNoFact(t *testing.T) {
 		w.r.err = want
 		f, err := w.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 		if !errors.Is(err, want) || len(f.Facts) != 0 || w.p.calls != 0 || w.l.calls != 0 {
-			t.Errorf("%v: facts %+v err %v, payment calls %d, locale calls %d", want, f, err, w.p.calls, w.l.calls)
+			t.Errorf("%v: facts %+v err %v, movement calls %d, locale calls %d", want, f, err, w.p.calls, w.l.calls)
 		}
 		if err != nil && err.Error() != want.Error() {
 			t.Errorf("%v: the typed refusal's text changed to %q", want, err.Error())
@@ -484,39 +487,39 @@ func TestABadRequestNeverReachesTheReader(t *testing.T) {
 
 // The source refuses to be built without what it needs; nothing is defaulted (AGENT-16).
 func TestTheSourceRefusesAnIncompleteConfiguration(t *testing.T) {
-	good := func() (rowreader.Config, rowreader.RowsReader, rowreader.Payments, rowreader.Locales, clock.Clock) {
-		return cfg(), &readerFake{}, &paymentsFake{}, &localesFake{}, clock.NewManual(now)
+	good := func() (rowreader.Config, rowreader.RowsReader, rowreader.Movements, rowreader.Locales, clock.Clock) {
+		return cfg(), &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)
 	}
-	type args = func(*rowreader.Config, *rowreader.RowsReader, *rowreader.Payments, *rowreader.Locales, *clock.Clock)
+	type args = func(*rowreader.Config, *rowreader.RowsReader, *rowreader.Movements, *rowreader.Locales, *clock.Clock)
 	for name, edit := range map[string]args{
-		"no reader": func(_ *rowreader.Config, r *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no reader": func(_ *rowreader.Config, r *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			*r = nil
 		},
-		"no payments": func(_ *rowreader.Config, _ *rowreader.RowsReader, p *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no movements": func(_ *rowreader.Config, _ *rowreader.RowsReader, p *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			*p = nil
 		},
-		"no locales": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, l *rowreader.Locales, _ *clock.Clock) {
+		"no locales": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, l *rowreader.Locales, _ *clock.Clock) {
 			*l = nil
 		},
-		"no clock": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, k *clock.Clock) {
+		"no clock": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, k *clock.Clock) {
 			*k = nil
 		},
-		"no label": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no label": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Label = ""
 		},
-		"no capability": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no capability": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.CaseCapability = ""
 		},
-		"no zone": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no zone": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Zone = nil
 		},
-		"no currencies": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no currencies": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Units = nil
 		},
-		"no formats": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no formats": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Formats = factsource.Formats{}
 		},
-		"no kinds": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no kinds": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Kinds = factsource.Kinds{}
 		},
 	} {
@@ -536,7 +539,7 @@ func TestTheSourceIsPureAndHoldsNoVocabulary(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(b)
-	for _, banned := range []string{"float32", "float64", "time.Now(", "time.Since(", "math/rand", "net/http", "database/sql", "pgx", "\"fin.", "fin.cap", "fin.outcome", "counterparty", "Counterparty"} {
+	for _, banned := range []string{"float32", "float64", "time.Now(", "time.Since(", "math/rand", "net/http", "database/sql", "pgx", "\"sim.", "sim.cap", "sim.outcome", "counterparty", "Counterparty"} {
 		if strings.Contains(src, banned) {
 			t.Errorf("source.go holds %q", banned)
 		}
@@ -562,7 +565,7 @@ func askFacts(t *testing.T, w *world) (contracts.ExplanationFactsV3, error) {
 }
 
 // US-01: an ALLOW decision with no grant of its own is explained from its record: the configured no-write outcome, the sealed classification (the reason class the templates key on), the
-// payment facts, and the case kinds as unknowns; no write is claimed and nothing the record holds beyond that is shown.
+// movement facts, and the case kinds as unknowns; no write is claimed and nothing the record holds beyond that is shown.
 func TestANoWriteDecisionIsExplainedFromItsRecord(t *testing.T) {
 	w := newWorld(t, noWriteRows(), withNoWrite)
 	f, err := askFacts(t, w)
@@ -573,7 +576,7 @@ func TestANoWriteDecisionIsExplainedFromItsRecord(t *testing.T) {
 		t.Errorf("envelope %+v", f)
 	}
 	got := byKind(f)
-	for _, k := range []string{"payment.amount", "account", "payment.time"} {
+	for _, k := range []string{"item.amount", "account", "item.time"} {
 		if _, ok := got[k]; !ok {
 			t.Errorf("no %s fact", k)
 		}
@@ -652,7 +655,7 @@ func TestTheNoWriteOutcomeMustBeAPackIdentifier(t *testing.T) {
 	for _, bad := range []string{"Bad Outcome", "outcome", "syn.Outcome", "syn..x", " syn.outcome.x"} {
 		c := cfg()
 		c.NoWriteOutcome = bad
-		if _, err := rowreader.NewSource(c, &readerFake{}, &paymentsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
@@ -710,8 +713,118 @@ func TestABadAdviceConfigurationIsRefused(t *testing.T) {
 	} {
 		c := cfg()
 		c.Advice = m
-		if _, err := rowreader.NewSource(c, &readerFake{}, &paymentsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
 			t.Errorf("%s: %v, want ErrConfig", name, err)
 		}
+	}
+}
+
+// The movement seam is asked for the caller's tenant, principal and the decision's correlation id, which a principal-scoped read needs (REQ-CTX-006; INV-11, INV-12).
+func TestTheMovementSeamSeesTheCallersScopeInItsContext(t *testing.T) {
+	rows := goodRows()
+	w := newWorld(t, rows)
+	w.facts(t)
+	want := factsource.Scope{TenantID: tenantA, PrincipalID: principal, CorrelationID: rows.CorrelationID}
+	if !w.p.gotScopeOK || w.p.gotScope != want {
+		t.Fatalf("scope %+v (set %v), want %+v", w.p.gotScope, w.p.gotScopeOK, want)
+	}
+}
+
+// A1649: after a write the explanation follows the Outcome verdict, not the original's classification. The outcomes the pack declares so (data) take the verdict as their variant; every other
+// outcome keeps the sealed classification; a verdict the pack has no variant for is still a variant name, and the explainer blocks it (no template), never a false text.
+func TestAnOutcomeThePackExplainsByVerdictCarriesTheVerdictAsItsVariant(t *testing.T) {
+	byVerdict := func(c *rowreader.Config) { c.ExplainsByVerdict = map[string]bool{caseOut: true} }
+	rows := goodRows()
+	rows.Classification = "REJECTED_CONFIRMED" // the original's state, which the write has changed
+	if f := newWorld(t, rows, byVerdict).facts(t); f.Classification != "ACHIEVED" {
+		t.Errorf("an ACHIEVED verdict: the variant is %q", f.Classification)
+	}
+	rows.Executions[0].Verdict = "NOT_ACHIEVED"
+	if f := newWorld(t, rows, byVerdict).facts(t); f.Classification != "NOT_ACHIEVED" {
+		t.Errorf("a NOT_ACHIEVED verdict: the variant is %q", f.Classification)
+	}
+	rows.Executions[0].Verdict = "ACHIEVED"
+	if f := newWorld(t, rows).facts(t); f.Classification != "REJECTED_CONFIRMED" {
+		t.Errorf("an outcome the pack does not explain by verdict keeps the classification: %q", f.Classification)
+	}
+	two := goodRows()
+	two.Executions = append(two.Executions, rowreader.Execution{GrantID: "grt_0002", CapabilityID: "syn.cap.other", ReceiptID: "rcp_0002", State: "ACKNOWLEDGED", OwnGrant: true, Verdict: "NOT_ACHIEVED", OutcomeID: caseOut})
+	if _, err := newWorld(t, two, byVerdict).s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); !errors.Is(err, rowreader.ErrAmbiguous) {
+		t.Errorf("two different verdicts of one outcome: %v", err)
+	}
+}
+
+// A1650, A1655: a Trust REJECT whose single reason code the pack lists is explained as the no-write outcome, with the variant `REJECT_<REASON>` and the sealed snapshot's facts. A REJECT with
+// an unlisted reason, with two reasons, or any other outcome is not explained; the pack's list needs the no-write outcome.
+func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *testing.T) {
+	declared := func(c *rowreader.Config) {
+		c.NoWriteOutcome = noWriteOut
+		c.ExplainsRejects = map[string]bool{"SYN_REASON": true}
+	}
+	rejectRows := func(reasons ...string) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.ReasonCodes = string(contracts.EnumsV1DecisionOutcomeREJECT), reasons
+		return r
+	}
+	w := newWorld(t, rejectRows("syn.reason.syn_reason"), declared)
+	f, err := askFacts(t, w)
+	if err != nil || string(f.OutcomeId) != noWriteOut || f.Classification != "REJECT_SYN_REASON" || len(f.Facts) != 3 {
+		t.Fatalf("outcome %q variant %q facts %d err %v; want the no-write outcome, REJECT_SYN_REASON and the three movement facts", f.OutcomeId, f.Classification, len(f.Facts), err)
+	}
+	if yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); err != nil || !yes {
+		t.Errorf("ExplainsReject: %v, %v; want true", yes, err)
+	}
+	for name, rows := range map[string]rowreader.Rows{"an unlisted reason": rejectRows("syn.reason.other"), "two reasons": rejectRows("syn.reason.syn_reason", "syn.reason.other"), "no reason": rejectRows()} {
+		w := newWorld(t, rows, declared)
+		if _, err := askFacts(t, w); !errors.Is(err, rowreader.ErrNoVerdict) {
+			t.Errorf("%s: %v; want ErrNoVerdict", name, err)
+		}
+		if yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); err != nil || yes {
+			t.Errorf("%s: ExplainsReject %v, %v; want false", name, yes, err)
+		}
+	}
+	own := rejectRows("syn.reason.syn_reason")
+	own.Executions = []rowreader.Execution{caseExec()}
+	own.Executions[0].OwnGrant = true
+	if yes, _ := newWorld(t, own, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
+		t.Error("a REJECT with a grant of its own was declared explainable")
+	}
+	clarify := rejectRows("syn.reason.syn_reason")
+	clarify.DecisionOutcome = string(contracts.EnumsV1DecisionOutcomeCLARIFY)
+	if yes, _ := newWorld(t, clarify, declared).s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes {
+		t.Error("a CLARIFY was declared explainable")
+	}
+}
+
+func TestTheRejectListNeedsTheNoWriteOutcomeAndLegalReasonCodes(t *testing.T) {
+	for name, edit := range map[string]func(*rowreader.Config){
+		"no no-write outcome": func(c *rowreader.Config) { c.ExplainsRejects = map[string]bool{"SYN_REASON": true} },
+		"a lower-case code": func(c *rowreader.Config) {
+			c.NoWriteOutcome = noWriteOut
+			c.ExplainsRejects = map[string]bool{"syn": true}
+		},
+	} {
+		c := cfg()
+		edit(&c)
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+			t.Errorf("%s: %v; want ErrConfig", name, err)
+		}
+	}
+}
+
+// A1649: a source answers only the outcomes of its own pack when it is given them; another pack's outcome is ErrOtherOutcome, so the caller asks the source of that pack. A malformed outcome id is refused.
+func TestASourceAnswersOnlyTheOutcomesOfItsOwnPack(t *testing.T) {
+	own := func(c *rowreader.Config) { c.Outcomes = map[string]bool{caseOut: true} }
+	if f := newWorld(t, goodRows(), own).facts(t); string(f.OutcomeId) != caseOut {
+		t.Errorf("an outcome of its own pack: %q", f.OutcomeId)
+	}
+	other := func(c *rowreader.Config) { c.Outcomes = map[string]bool{"syn.outcome.elsewhere": true} }
+	if _, err := askFacts(t, newWorld(t, goodRows(), other)); !errors.Is(err, rowreader.ErrOtherOutcome) {
+		t.Errorf("another pack's outcome: %v; want ErrOtherOutcome", err)
+	}
+	c := cfg()
+	c.Outcomes = map[string]bool{"NOT AN ID": true}
+	if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		t.Errorf("a malformed outcome id: %v; want ErrConfig", err)
 	}
 }

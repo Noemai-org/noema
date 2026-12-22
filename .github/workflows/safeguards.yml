@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
@@ -110,7 +110,7 @@ jobs:
       - name: Regression-link check and its workflow guard (MEM-02)
         if: github.event.action != 'edited'
         # Not -I: these tests import `tools.ci...` from the checkout root (a namespace package), which isolated mode would hide.
-        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow
+        run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow tools.ci.test_stack_check_services
       - name: The database image is built with nothing fetched from github.com (A1036)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pgsodium_dockerfile.py
@@ -153,6 +153,17 @@ jobs:
       - name: pr-base-guard reads the base live (A818)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pr_base_guard_workflow.py
+      - name: Neutrality guards' own tests (PCK-07)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_neutrality_guard.py
+      - name: Neutrality guards, blocking, as a ratchet against tools/ci/neutrality_baseline.json (PCK-07, INV-14, A1051)
+        if: github.event.action != 'edited'
+        env:
+          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # the committed baseline may not exceed the merge base's; a base with no baseline file (the PR that introduces it) has nothing to compare with
+          git show "${RANGE_BASE}:tools/ci/neutrality_baseline.json" > "${RUNNER_TEMP}/base_baseline.json" 2>/dev/null || rm -f "${RUNNER_TEMP}/base_baseline.json"
+          python3 -I tools/ci/neutrality_guard.py --base-baseline "${RUNNER_TEMP}/base_baseline.json"
       - name: core-frozen-diff's own tests (TST-07)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_core_frozen_diff.py
@@ -183,6 +194,18 @@ jobs:
       - name: PR template and its guard (AGT-01, REQ-AGT-003)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pr_template.py && python3 -I tools/ci/test_safeguards_agt01.py
+      - name: Unwired-test guard, PR trace tests and two more tools/ci tests (A1506c)
+        if: github.event.action != 'edited'
+        run: |
+          python3 -I tools/ci/test_safeguards_wires_every_ci_test.py
+          python3 -I tools/ci/test_check_pr_trace.py
+          python3 -I tools/ci/test_g1_record_access.py
+          python3 -I tools/ci/test_reduce_compile_recordings_workflow.py
+      - name: GW1 stack-check tests the unwired-test guard found unrun (the compose entrypoints and the envelope seed columns; A1368, A1506c)
+        if: github.event.action != 'edited'
+        run: |
+          python3 -I tools/ci/test_compose_entrypoints_exist.py
+          python3 -I tools/ci/test_seed_envelope_columns.py
       - name: Vendored-copy script tests (the current PERD is resolved, not hardcoded)
         if: github.event.action != 'edited'
         run: python3 -I -m unittest discover -s tools/vendor -p 'test_*.py'

@@ -43,8 +43,8 @@ func TestTheRecordFactsGiveAGovernedStepTheSlotFamilyOfItsDescriptor(t *testing.
 	if fam["acct.cap.update_contact_channel"] != got.Slot.Family {
 		t.Fatalf("slot family %q is not the descriptor's %q", got.Slot.Family, fam["acct.cap.update_contact_channel"])
 	}
-	for _, id := range []string{"fin.cap.create_escalation_case", "fin.cap.lookup_transaction", "fin.cap.transfer_funds", "fin.cap.no_such_capability"} {
-		g, err := steps.StepFacts(ctx, trustport.SealedSnapshot{}, intake.RecordStep{CapabilityID: id, TargetRef: "fin.transaction:TX1"})
+	for _, id := range []string{"zed.cap.create_escalation_case", "zed.cap.lookup_transaction", "zed.cap.transfer_funds", "zed.cap.no_such_capability"} {
+		g, err := steps.StepFacts(ctx, trustport.SealedSnapshot{}, intake.RecordStep{CapabilityID: id, TargetRef: "zed.transaction:TX1"})
 		if err != nil || g.Slot != nil {
 			t.Errorf("%s: slot %+v err %v; want none", id, g.Slot, err)
 		}

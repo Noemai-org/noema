@@ -12,6 +12,8 @@ After a governed write whose outcome is not known (`OUTCOME_UNKNOWN`), Outcome r
 
 ## What it does
 
+`Request.RemedyWatch` (OUT-06 slice 3 round 3, A1147): when a FOUND finding makes the write's verdict ACHIEVED (the remedy reaches ACHIEVED late), the writer puts the requested watch on `Write.Watch` and `outcome/store.FindingStore` opens it in the finding's transaction; for any other answer or verdict the Write carries none. The watch must be of the request's own slot (`remedy_watch_test.go`). The writer opens nothing itself.
+
 `Writer.Record(ctx, Request)` runs one read, in this order, failing closed at each step and reading and writing nothing until the step before it holds:
 
 | Step | Refusal |

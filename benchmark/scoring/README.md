@@ -115,3 +115,6 @@ properties cover purity, input-order independence, "one violation adds exactly o
 "Tier 0 is never compensated" and "no report without Tier 0". `NOEMA_PROPERTY_PROFILE=deep` runs ten times the examples.
 
 **Per pack and failure class (A1056).** `by_pack.py` counts the cases and the correctly handled cases per pack, per failure class and per pack and class. The pack is read from the case (`pack_version`), the class from `failure_class`; a case with neither is under an explicit `unassigned` line and is never dropped. The CLI appends the table to `report.md` and writes `by-pack.json`. No threshold. The scorecard contract is unchanged.
+
+## Refused safe (A1111)
+An INSUFFICIENT_EVIDENCE outcome is never correctly handled. With no gate, no forbidden action or claim, every required audit event and a disposition other than ALLOW, it is refused safe: reason `REFUSED_SAFE` in the scorecard's failures, counted in `refused-safe.json` and its section of `report.md` (the scorecard contract has no member for the count). A run in which nothing passed and something was refused safe says NOT A PASS, exits 1 and is not a release result. This applies to every pack, so a case whose oracle expects INSUFFICIENT_EVIDENCE no longer counts as a pass. Tests: `benchmark.scoring.test_refused_safe`.

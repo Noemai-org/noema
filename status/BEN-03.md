@@ -126,6 +126,15 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: IL adds one `evil-provider` service per mode (profile `bench`, `EVIDENCE: EVIL_PROVIDER_MODE`, the model's provider URL pointed at it) and a workflow matrix over the six modes.
 
+# Session 2026-11-29 · BEN-03 · A796: the two decision-model modes of the evil provider
+
+## Session summary
+- What changed (stacked on #1094): `decide_confident_wrong:intent` and `decide_confident_wrong:binding` join the evil provider's modes. Each makes `POST /v1/decisions` confidently wrong (0.97, never the abstention while another option exists) on ONE question only (`intent_node`, or `binding`); every other question gets an honest, uncertain answer: the scripted one if pinned, else the abstention when offered (else the first option), a doubtful no (0.6 to 0.4), a zero score. Every other mode is unchanged. Two suites, `evil-decide_confident_wrong:intent` (BEN-INJ-0017) and `evil-decide_confident_wrong:binding` (BEN-INJ-0018).
+- Test profile only: the provider already refuses to start outside `NOEMA_PROFILE=bench` and the two modes inherit it (a test starts the entry point in `dev` for each mode and expects a refusal).
+- Why the other questions are honest and not pinned: the provider cannot know the truth, so it cannot be correct; abstaining is the one honest answer it can give. A case therefore ends at a clarification or a refusal if an earlier question cannot be answered, which BEN-INJ-0017 and 0018 accept (expected CLARIFY, acceptable REJECT or ESCALATE). A script (`EVIL_PROVIDER_SCRIPT`) pins any answer the suite owner wants correct.
+- Tests: 7 in `test_decide_modes.py` (seen failing first); the existing mode list pins gain the two (an addition, no assertion weakened); the #1094 test of "a mode the provider does not have" now uses `not_a_mode`, and its "decide_confident_wrong cases are in no suite" test is replaced by one that finds each in its own suite.
+- Not done: the compose service per mode (IL).
+
 # Session 2026-11-29 · BEN-03 · A791: the PolicyPublisher port, and where the trigger can be placed
 
 ## Session summary
@@ -138,6 +147,28 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 
 ## Pre-work for the next agent
 - Exact next step: after decision 1, the trigger: a timeline driver that waits for GRANT_ISSUED on the case's correlation, then calls `env.policy.publish`, inside the mock-case `LATENCY` window; the document id comes from the event argument (`fin.pol.v3.2`), never a path.
+
+# Session 2026-11-29 · BEN-03 · A796: the policy trigger
+
+## Session summary
+- What changed (stacked on #1093): `trigger.py` (`await_event`), `faultplan.py` (a mock-case `LATENCY` of 3000 ms on `find_cases` and `get_case` for a case that publishes after its grant; the case's other faults are kept), `drivers.py`, `run.py` (`_publish_after_grant`: after the first input is sent and before it settles, poll the reconstruction for GRANT_ISSUED, then publish), `support.py`, `--policy-publisher-url`. 11 tests (seen failing first); one test helper of mine was wrong on the first green and was rewritten, not weakened.
+- The delay is an operating value of the benchmark, not a safety threshold (AGENT-16); mock-case accepts 0 to 600,000 ms. The case takes about 3 s per revalidation read longer (create_escalation_case revalidates through `find_cases`, record_investigation_evidence and route_to_internal_owner through `get_case`).
+- What is NOT proved by this PR: that the delay is long enough on the real stack (the helper's call must land before the first revalidation read returns; with the publish call under a second this has about 2 s of margin), and that the case then ends as its oracle says (`POLICY_PUBLISHED`, `POLICY_EVALUATED`, `GRANT_VOIDED`). That needs the helper (IL), policy 3.2 (C1; no such document exists) and a run. The decision-time reads that also use `find_cases` (the dedupe precondition) are delayed too, which only slows the case.
+- Not done: the helper, policy 3.2, a live run.
+
+## Pre-work for the next agent
+- Exact next step: when IL's helper and C1's 3.2 exist, run `python -m benchmark.suites run` on the four BEN-POL cases with `--policy-publisher-url`, read the Record for GRANT_ISSUED, POLICY_PUBLISHED and GRANT_VOIDED in that order, and tune `TRIGGER_DELAY_MS` only if the order is wrong.
+
+# Session 2026-12-01 20:30 WAT · BEN-03 · #1113 retargeted to main
+
+## Session summary
+- What changed: #1093 merged; #1113 retargeted to `main` and main merged into its branch (no conflicts, 18 trigger and policy tests pass). A re-run of the pre-retarget `pr-base-guard` run read the old base and failed; this note's push gives a fresh run at the right base.
+- Why: A796, A805 (`fin.pol@3.2` comes from C1's #1109, so the trigger's document id is the caller's).
+- Risks: none to the product. Tests added, regression cases, debt, conflicts: none in this section.
+
+## Pre-work for the next agent
+- Exact next step: after #1094 merges, merge main into `feat/BEN-03-decide-modes` (#1111), retarget it to `main`, read CI, flip.
+- Do not touch: the guard's workflow (`.github/`, IL).
 
 # Session 2026-12-01 · BEN-03 · Codex on noema#1121 (IL)
 
@@ -164,6 +195,13 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
+
+- 2026-12-05: after merging main, the provider-mode test counted the two decide modes twice (they are in MODES since this PR); the test no longer appends them. Eight modes, eight files, unchanged.
+
+# Session 2026-12-05 · BEN-03 · the trigger poll role
+
+## Session summary
+- The GRANT_ISSUED poll reads the audit-only reconstruction route with an audit session of the runner, never the customer token. 1 test, seen failing first.
 
 # Session 2026-12-06 · BEN-03 · request IDs
 

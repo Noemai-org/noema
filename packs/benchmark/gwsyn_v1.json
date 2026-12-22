@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "3.0",
   "pack_id": "gwsyn",
   "pack_version": "1.0.0",
   "name": "Governed-write pack (SYNTHETIC, benchmark-only)",

@@ -1,6 +1,6 @@
 package export
 
-// A1072, A1067, INV-14: a person's own act is exported under the neutral actor the principal's kind gives. A v1..v4 event stores the end user as `customer` and the export keeps printing
+// A1072, A1067, INV-14: a person's own act is exported under the neutral actor the principal's kind gives. A v1..v4 event stores the end user under its v1..v4 name and the export keeps printing
 // exactly that for it; a v5 event will store `end_user` and prints that. An approver reads as an operator and every other kind as the system, as before. SYNTHETIC data.
 
 import (

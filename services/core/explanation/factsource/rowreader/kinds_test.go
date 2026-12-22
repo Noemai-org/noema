@@ -24,7 +24,7 @@ func TestTheUnresolvedSubjectIsUnknownUnderTheConfiguredKinds(t *testing.T) {
 			t.Errorf("%s: unknowns %v", kind, got)
 		}
 	}
-	for _, old := range []string{"payment.amount", "account", "payment.time"} {
+	for _, old := range []string{"item.amount", "account", "item.time"} {
 		if _, has := got[old]; has {
 			t.Errorf("a built-in kind %s is still emitted", old)
 		}

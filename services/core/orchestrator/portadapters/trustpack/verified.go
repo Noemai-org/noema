@@ -93,6 +93,22 @@ func LoadVerifiedWithLimits(pack []byte, graphs, limits map[string][]byte) (*Pac
 	return p, nil
 }
 
+// WithPacketLabels keeps the verified bytes of the pack's packet labels file (A1336, the limits files' precedent): the one source of the packet's texts. It returns the Pack, and a nil Pack stays nil.
+func (p *Pack) WithPacketLabels(raw []byte) *Pack {
+	if p != nil {
+		p.packetLabels = bytes.Clone(raw)
+	}
+	return p
+}
+
+// PacketLabels is a copy of the verified packet labels file; nil when the manifest pins none and for a nil Pack.
+func (p *Pack) PacketLabels() []byte {
+	if p == nil {
+		return nil
+	}
+	return bytes.Clone(p.packetLabels)
+}
+
 // LimitsFiles is a copy of the verified limits files LoadVerifiedWithLimits kept, by pinned path; nil when none were given and for a nil Pack.
 func (p *Pack) LimitsFiles() map[string][]byte {
 	if p == nil {

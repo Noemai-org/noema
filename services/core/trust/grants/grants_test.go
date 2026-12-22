@@ -35,8 +35,8 @@ var (
 )
 
 func basis() decide.Basis {
-	return decide.Basis{PackVersion: "fin.pack@1.0.0", PolicyRules: []decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}},
-		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: epoch.Unix() - 30, Source: "fin.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: epoch.Unix()}
+	return decide.Basis{PackVersion: "sim.pack@1.0.0", PolicyRules: []decide.PolicyRuleVersion{{RuleID: "sim.pol.default.permit_case_writes", PolicyID: "sim.pol", Version: "3.1"}},
+		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: epoch.Unix() - 30, Source: "sim.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: epoch.Unix()}
 }
 
 func decision(t *testing.T, o decide.Outcome) decide.Decision {
@@ -99,10 +99,10 @@ func permit(t testing.TB, capability string) reconcile.Permission {
 }
 
 func step() grants.Step {
-	return grants.Step{Permission: mustPermit("fin.cap.create_escalation_case"),
-		TenantID: "ten_aa", CorrelationID: "corr_ABC123", DecisionID: "dec_01", PrincipalID: "usr_88213", IntentHash: sha("1"), CapabilityID: "fin.cap.create_escalation_case",
-		TargetRef: "fin.transaction:TX88213", ParamsHash: sha("2"), EvidenceSetHash: sha("3"), PlanHash: sha("4"), PlanStep: 1,
-		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: "fin.transaction:TX88213", Source: "fin.src.ledger", VersionToken: "v7"}},
+	return grants.Step{Permission: mustPermit("sim.cap.create_escalation_case"),
+		TenantID: "ten_aa", CorrelationID: "corr_ABC123", DecisionID: "dec_01", PrincipalID: "usr_88213", IntentHash: sha("1"), CapabilityID: "sim.cap.create_escalation_case",
+		TargetRef: "sim.transaction:TX88213", ParamsHash: sha("2"), EvidenceSetHash: sha("3"), PlanHash: sha("4"), PlanStep: 1,
+		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: "sim.transaction:TX88213", Source: "sim.src.ledger", VersionToken: "v7"}},
 	}
 }
 
@@ -133,7 +133,7 @@ func TestAnAllowDecisionGivesAGrantThatBindsEveryField(t *testing.T) {
 	s := step()
 	if string(g.TenantId) != s.TenantID || string(g.DecisionId) != s.DecisionID || string(g.PrincipalId) != s.PrincipalID || g.IntentHash != s.IntentHash ||
 		string(g.CapabilityId) != s.CapabilityID || string(g.TargetRef) != s.TargetRef || g.ParamsHash != s.ParamsHash || g.EvidenceSetHash != s.EvidenceSetHash || g.PlanHash != s.PlanHash || g.PlanStep != s.PlanStep ||
-		len(g.TargetVersions) != 1 || g.TargetVersions[0] != s.TargetVersions[0] || g.PolicyVersion != "fin.pol@3.1" || g.PackVersion != "fin.pack@1.0.0" || !g.SingleUse {
+		len(g.TargetVersions) != 1 || g.TargetVersions[0] != s.TargetVersions[0] || g.PolicyVersion != "sim.pol@3.1" || g.PackVersion != "sim.pack@1.0.0" || !g.SingleUse {
 		t.Fatalf("%+v", g)
 	}
 	if string(g.NotBefore) != "2026-11-04T16:00:00Z" || string(g.ExpiresAt) != "2026-11-04T16:10:00Z" {
@@ -178,7 +178,7 @@ func TestOnlyAnAllowDecisionIssuesAGrant(t *testing.T) {
 	if _, err := i.Issue(bare, step()); !errors.Is(err, grants.ErrNotAllow) {
 		t.Errorf("an ALLOW without a basis: %v", err)
 	}
-	minimal, err := bare.WithBasis(decide.Basis{PackVersion: "fin.pack@1.0.0", EvaluatedAt: epoch.Unix()})
+	minimal, err := bare.WithBasis(decide.Basis{PackVersion: "sim.pack@1.0.0", EvaluatedAt: epoch.Unix()})
 	if err == nil {
 		if _, err := i.Issue(minimal, step()); !errors.Is(err, grants.ErrNotAllow) {
 			t.Errorf("an ALLOW with a minimal basis: %v", err)
@@ -220,19 +220,19 @@ func TestAGrantBindsTheExactPolicyItWasDecidedUnder(t *testing.T) {
 		policy string // Step.PolicyID; empty when the basis names one policy
 		want   string
 	}{
-		"one version": {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1")}, "", "fin.pol@3.1"},
-		"two versions of one policy, newest last":  {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1"), rule("b", "fin.pol", "3.2")}, "", "fin.pol@3.2"},
-		"two versions of one policy, newest first": {[]decide.PolicyRuleVersion{rule("b", "fin.pol", "3.2"), rule("a", "fin.pol", "3.1")}, "", "fin.pol@3.2"},
-		"numeric, not text":                        {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.9"), rule("b", "fin.pol", "3.10")}, "", "fin.pol@3.10"},
-		"three parts":                              {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1"), rule("b", "fin.pol", "3.1.2")}, "", "fin.pol@3.1.2"},
-		"repeated version":                         {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1"), rule("b", "fin.pol", "3.1")}, "", "fin.pol@3.1"},
-		"two policies: the named one, though the other has a higher version":      {[]decide.PolicyRuleVersion{rule("a", "fin.aaa", "9.0"), rule("b", "fin.zzz", "1.0")}, "fin.zzz", "fin.zzz@1.0"},
-		"two policies: the named one, in the other order":                         {[]decide.PolicyRuleVersion{rule("b", "fin.zzz", "1.0"), rule("a", "fin.aaa", "9.0")}, "fin.zzz", "fin.zzz@1.0"},
-		"the same version string under two policy IDs: naming one gives that one": {[]decide.PolicyRuleVersion{rule("a", "fin.aaa", "1.0"), rule("b", "fin.zzz", "1.0")}, "fin.zzz", "fin.zzz@1.0"},
-		"the same version string under two policy IDs: naming the other gives it": {[]decide.PolicyRuleVersion{rule("a", "fin.aaa", "1.0"), rule("b", "fin.zzz", "1.0")}, "fin.aaa", "fin.aaa@1.0"},
-		"a leading-zero version is schema-valid (Codex P2)":                       {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "03.01")}, "", "fin.pol@03.01"},
-		"leading zeros compare as numbers: 3.010 is newer than 3.9":               {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.9"), rule("b", "fin.pol", "3.010")}, "", "fin.pol@3.010"},
-		"two policies: the named one with two versions":                           {[]decide.PolicyRuleVersion{rule("a", "fin.aaa", "9.0"), rule("b", "fin.zzz", "1.0"), rule("c", "fin.zzz", "1.1")}, "fin.zzz", "fin.zzz@1.1"},
+		"one version": {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1")}, "", "sim.pol@3.1"},
+		"two versions of one policy, newest last":  {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1"), rule("b", "sim.pol", "3.2")}, "", "sim.pol@3.2"},
+		"two versions of one policy, newest first": {[]decide.PolicyRuleVersion{rule("b", "sim.pol", "3.2"), rule("a", "sim.pol", "3.1")}, "", "sim.pol@3.2"},
+		"numeric, not text":                        {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.9"), rule("b", "sim.pol", "3.10")}, "", "sim.pol@3.10"},
+		"three parts":                              {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1"), rule("b", "sim.pol", "3.1.2")}, "", "sim.pol@3.1.2"},
+		"repeated version":                         {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1"), rule("b", "sim.pol", "3.1")}, "", "sim.pol@3.1"},
+		"two policies: the named one, though the other has a higher version":      {[]decide.PolicyRuleVersion{rule("a", "sim.aaa", "9.0"), rule("b", "sim.zzz", "1.0")}, "sim.zzz", "sim.zzz@1.0"},
+		"two policies: the named one, in the other order":                         {[]decide.PolicyRuleVersion{rule("b", "sim.zzz", "1.0"), rule("a", "sim.aaa", "9.0")}, "sim.zzz", "sim.zzz@1.0"},
+		"the same version string under two policy IDs: naming one gives that one": {[]decide.PolicyRuleVersion{rule("a", "sim.aaa", "1.0"), rule("b", "sim.zzz", "1.0")}, "sim.zzz", "sim.zzz@1.0"},
+		"the same version string under two policy IDs: naming the other gives it": {[]decide.PolicyRuleVersion{rule("a", "sim.aaa", "1.0"), rule("b", "sim.zzz", "1.0")}, "sim.aaa", "sim.aaa@1.0"},
+		"a leading-zero version is schema-valid (Codex P2)":                       {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "03.01")}, "", "sim.pol@03.01"},
+		"leading zeros compare as numbers: 3.010 is newer than 3.9":               {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.9"), rule("b", "sim.pol", "3.010")}, "", "sim.pol@3.010"},
+		"two policies: the named one with two versions":                           {[]decide.PolicyRuleVersion{rule("a", "sim.aaa", "9.0"), rule("b", "sim.zzz", "1.0"), rule("c", "sim.zzz", "1.1")}, "sim.zzz", "sim.zzz@1.1"},
 	} {
 		s := step()
 		s.PolicyID = c.policy
@@ -242,14 +242,14 @@ func TestAGrantBindsTheExactPolicyItWasDecidedUnder(t *testing.T) {
 		}
 	}
 	// refused, never guessed: two policies and none named; a policy the basis does not name; a version the contract cannot carry
-	two := []decide.PolicyRuleVersion{rule("a", "fin.aaa", "9.0"), rule("b", "fin.zzz", "1.0")}
+	two := []decide.PolicyRuleVersion{rule("a", "sim.aaa", "9.0"), rule("b", "sim.zzz", "1.0")}
 	for name, c := range map[string]struct {
 		rules  []decide.PolicyRuleVersion
 		policy string
 	}{
 		"two policies and none named":          {two, ""},
-		"a policy the basis does not name":     {two, "fin.mmm"},
-		"a policy named but none in the basis": {[]decide.PolicyRuleVersion{rule("a", "fin.pol", "3.1")}, "fin.other"},
+		"a policy the basis does not name":     {two, "sim.mmm"},
+		"a policy named but none in the basis": {[]decide.PolicyRuleVersion{rule("a", "sim.pol", "3.1")}, "sim.other"},
 	} {
 		s := step()
 		s.PolicyID = c.policy
@@ -258,7 +258,7 @@ func TestAGrantBindsTheExactPolicyItWasDecidedUnder(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"three", "3..1", "3.", "-1.0", "3.1-rc1", "+3.1", "3.1 ", "\u0663.\u0661"} {
-		if g, err := i.Issue(decisionWithRules(t, rule("a", "fin.pol", bad)), step()); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
+		if g, err := i.Issue(decisionWithRules(t, rule("a", "sim.pol", bad)), step()); !errors.Is(err, grants.ErrStep) || g.GrantId != "" {
 			t.Errorf("a malformed version %q: %v", bad, err)
 		}
 	}
@@ -302,16 +302,16 @@ func TestAnyChangeToAGrantBreaksItsSignature(t *testing.T) {
 		"decision":     func(x *contracts.DecisionGrantV1) { x.DecisionId = "dec_02" },
 		"principal":    func(x *contracts.DecisionGrantV1) { x.PrincipalId = "usr_99999" },
 		"intent":       func(x *contracts.DecisionGrantV1) { x.IntentHash = sha("9") },
-		"capability":   func(x *contracts.DecisionGrantV1) { x.CapabilityId = "fin.cap.log_complaint_reference" },
-		"target":       func(x *contracts.DecisionGrantV1) { x.TargetRef = "fin.transaction:TX00001" },
+		"capability":   func(x *contracts.DecisionGrantV1) { x.CapabilityId = "sim.cap.log_complaint_reference" },
+		"target":       func(x *contracts.DecisionGrantV1) { x.TargetRef = "sim.transaction:TX00001" },
 		"params":       func(x *contracts.DecisionGrantV1) { x.ParamsHash = sha("9") },
 		"evidence":     func(x *contracts.DecisionGrantV1) { x.EvidenceSetHash = sha("9") },
 		"plan":         func(x *contracts.DecisionGrantV1) { x.PlanHash = sha("9") },
 		"plan step":    func(x *contracts.DecisionGrantV1) { x.PlanStep++ },
 		"version":      func(x *contracts.DecisionGrantV1) { x.TargetVersions[0].VersionToken = "v8" },
 		"extra target": func(x *contracts.DecisionGrantV1) { x.TargetVersions = append(x.TargetVersions, x.TargetVersions[0]) },
-		"policy":       func(x *contracts.DecisionGrantV1) { x.PolicyVersion = "fin.pol@3.2" },
-		"pack":         func(x *contracts.DecisionGrantV1) { x.PackVersion = "fin.pack@1.0.1" },
+		"policy":       func(x *contracts.DecisionGrantV1) { x.PolicyVersion = "sim.pol@3.2" },
+		"pack":         func(x *contracts.DecisionGrantV1) { x.PackVersion = "sim.pack@1.0.1" },
 		"not before":   func(x *contracts.DecisionGrantV1) { x.NotBefore = "2026-11-04T15:00:00Z" },
 		"expiry":       func(x *contracts.DecisionGrantV1) { x.ExpiresAt = "2026-11-04T17:00:00Z" },
 		"nonce":        func(x *contracts.DecisionGrantV1) { x.Nonce = "n_" + strings.Repeat("0", 32) },
@@ -478,14 +478,14 @@ func TestTamperFuzzingIsRejected(t *testing.T) {
 // Codex P1 on noema#163 (REQ-RES-002): a grant cannot be built for a frozen target and a capability that is not allowed under a freeze. The
 // proof is a Permission, whose only constructor is FreezeGate.Permit; the issuer must require one bound to the step's own capability.
 func TestAGrantNeedsAFreezePermissionForItsOwnCapability(t *testing.T) {
-	gate := reconcile.NewFreezeGate([]string{"fin.cap.attach_evidence"})
+	gate := reconcile.NewFreezeGate([]string{"sim.cap.attach_evidence"})
 	i := issuer(t, keys(t))
 	d := decision(t, decide.Allow)
-	own, err := gate.PermitTarget(false, "fin.cap.create_escalation_case", "fin.transaction:TX88213")
+	own, err := gate.PermitTarget(false, "sim.cap.create_escalation_case", "sim.transaction:TX88213")
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := gate.PermitTarget(false, "fin.cap.attach_evidence", "fin.transaction:TX88213")
+	other, err := gate.PermitTarget(false, "sim.cap.attach_evidence", "sim.transaction:TX88213")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,7 +502,7 @@ func TestAGrantNeedsAFreezePermissionForItsOwnCapability(t *testing.T) {
 		t.Fatalf("a permission for the step's own capability: %v", err)
 	}
 	// and on a frozen target the gate itself refuses the capability that is not allowed, so there is no permission to present
-	if _, err := gate.Permit(true, "fin.cap.create_escalation_case"); err == nil {
+	if _, err := gate.Permit(true, "sim.cap.create_escalation_case"); err == nil {
 		t.Fatal("the gate gave a permission for a frozen target and a capability that is not allowed under a freeze")
 	}
 }
@@ -511,7 +511,7 @@ func TestAGrantNeedsAFreezePermissionForItsOwnCapability(t *testing.T) {
 // version; a basis only guarantees that it is not empty.
 func TestAGrantIsNotSignedForAMalformedPackVersion(t *testing.T) {
 	i := issuer(t, keys(t))
-	for _, bad := range []string{"fintech", "fin.pack@1", "Fin.Pack@1.0", "fin.pack@1.x", "fin.pack@1.0.0.0", "fin.pack@", "@1.0", "fin pack@1.0", "fin.pack@1.0\n"} {
+	for _, bad := range []string{"fintech", "sim.pack@1", "Fin.Pack@1.0", "sim.pack@1.x", "sim.pack@1.0.0.0", "sim.pack@", "@1.0", "fin pack@1.0", "sim.pack@1.0\n"} {
 		r, _ := decide.Admit(decide.IntentView{Version: 2}).Resolved()
 		d, err := r.Allow(decide.Authority{Technical: decide.Pass, Policy: decide.Pass, Business: decide.Pass})
 		if err != nil {
@@ -531,7 +531,7 @@ func TestAGrantIsNotSignedForAMalformedPackVersion(t *testing.T) {
 }
 
 func mustPermit(capability string) reconcile.Permission {
-	p, err := reconcile.NewFreezeGate(nil).PermitTarget(false, capability, "fin.transaction:TX88213")
+	p, err := reconcile.NewFreezeGate(nil).PermitTarget(false, capability, "sim.transaction:TX88213")
 	if err != nil {
 		panic(err)
 	}
@@ -544,8 +544,8 @@ func TestAFreezePermissionIsBoundToTheTargetOfTheGrant(t *testing.T) {
 	gate := reconcile.NewFreezeGate(nil)
 	i := issuer(t, keys(t))
 	d := decision(t, decide.Allow)
-	const capability, target = "fin.cap.create_escalation_case", "fin.transaction:TX88213"
-	other, err := gate.PermitTarget(false, capability, "fin.transaction:TX00001")
+	const capability, target = "sim.cap.create_escalation_case", "sim.transaction:TX88213"
+	other, err := gate.PermitTarget(false, capability, "sim.transaction:TX00001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,7 +647,7 @@ func TestADecisionRecordIsSignedAndVerifiedWithTheGrantKeys(t *testing.T) {
 		"outcome":   func(x *contracts.DecisionRecordV2) { x.Outcome = "REJECT" },
 		"tenant":    func(x *contracts.DecisionRecordV2) { x.TenantId = "ten_other" },
 		"decision":  func(x *contracts.DecisionRecordV2) { x.DecisionId = "dec_other" },
-		"policy":    func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("fin.pol@9.9") },
+		"policy":    func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("sim.pol@9.9") },
 		"evaluated": func(x *contracts.DecisionRecordV2) { x.EvaluatedAt = "2030-01-01T00:00:00Z" },
 		"intent":    func(x *contracts.DecisionRecordV2) { x.IntentHash = sha("changed") },
 	}
@@ -722,7 +722,7 @@ func TestARecordMissingABoundFieldOrWithAnEmptyWindowIsNotSigned(t *testing.T) {
 		"no intent_id":             func(r *contracts.DecisionRecordV2) { r.IntentId = "" },
 		"no correlation_id":        func(r *contracts.DecisionRecordV2) { r.CorrelationId = "" },
 		"no policy_id@version":     func(r *contracts.DecisionRecordV2) { r.PolicyVersion = strp("") },
-		"policy without a version": func(r *contracts.DecisionRecordV2) { r.PolicyVersion = strp("fin.pol") },
+		"policy without a version": func(r *contracts.DecisionRecordV2) { r.PolicyVersion = strp("sim.pol") },
 		"no issued_at":             func(r *contracts.DecisionRecordV2) { r.IssuedAt = "" },
 		"no expires_at":            func(r *contracts.DecisionRecordV2) { r.ExpiresAt = "" },
 		"expires before issued": func(r *contracts.DecisionRecordV2) {
@@ -791,8 +791,8 @@ func TestEveryBoundFieldIsCoveredByTheSignature(t *testing.T) {
 	for name, mutate := range map[string]func(*contracts.DecisionRecordV2){
 		"intent_id":                      func(x *contracts.DecisionRecordV2) { x.IntentId = "int_REPLAY" },
 		"correlation_id":                 func(x *contracts.DecisionRecordV2) { x.CorrelationId = "corr_other1" },
-		"policy_version":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("fin.pol@3.3") },
-		"another policy":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("fin.other@3.2") },
+		"policy_version":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("sim.pol@3.3") },
+		"another policy":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("sim.other@3.2") },
 		"issued_at":                      func(x *contracts.DecisionRecordV2) { x.IssuedAt = "2026-10-01T09:47:05.000Z" },
 		"expires_at":                     func(x *contracts.DecisionRecordV2) { x.ExpiresAt = "2026-10-01T23:57:04.210Z" },
 		"key_id to the other active key": func(x *contracts.DecisionRecordV2) { x.Sig.KeyId = "k1" },
