@@ -41,8 +41,10 @@ type Pack struct {
 	RecipientMatcher []byte
 	// ExplanationVocabulary is the verified bytes of the explanation vocabulary (A1151), nil when the manifest lists none. factsource.ConfigFromPack names that gap.
 	ExplanationVocabulary []byte
-	EvidenceMappingID     string
-	ReconRuleSetID        string
+	// PacketLabels is the verified bytes of the approval packet's labels file (A1336), nil when the manifest lists none.
+	PacketLabels      []byte
+	EvidenceMappingID string
+	ReconRuleSetID    string
 	// ActionGraphs holds the verified bytes of each action graph the pack names (A510), by the path the manifest pins. A graph that is not pinned is never here.
 	ActionGraphs map[string][]byte
 	// InjectionPatterns holds the verified bytes of the injection-screen pattern file the manifest pins (A645), and InjectionPatternsID the id the manifest expects of it. A file that is not pinned
@@ -73,7 +75,7 @@ var (
 	ErrManifestID = errors.New("packload: the manifest names another pack than the one expected")
 )
 
-// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing`, `recipient_matcher`, `party_matcher`, `explanation_templates` or `explanation_vocabulary`), never a path, a digest or content.
+// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing`, `recipient_matcher`, `party_matcher`, `explanation_templates`, `explanation_vocabulary` or `packet_labels`), never a path, a digest or content.
 type Error struct {
 	Err  error
 	Kind string
@@ -114,6 +116,8 @@ const (
 	kindTemplates = "explanation_templates"
 	// kindVocabulary is the explainer's vocabulary (A1151): listed at most once, and a manifest that lists none serves none.
 	kindVocabulary = "explanation_vocabulary"
+	// kindPacketLabels is the approval packet's labels and the approve, decline and derivation texts of each governed capability (A1336): listed at most once, and a manifest that lists none serves none, so no packet can be built from it.
+	kindPacketLabels = "packet_labels"
 
 	// limitsFromVersion is the first manifest version that must list the limits files (A579, interim).
 	limitsFromVersion = 3
@@ -219,7 +223,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 		}
 	}
 	manifestSum := sha256.Sum256(raw)
-	p := Pack{ManifestSHA256: "sha256:" + hex.EncodeToString(manifestSum[:]), ManifestID: *doc.ManifestID, Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher], ExplanationVocabulary: bytesOf[kindVocabulary],
+	p := Pack{ManifestSHA256: "sha256:" + hex.EncodeToString(manifestSum[:]), ManifestID: *doc.ManifestID, Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher], ExplanationVocabulary: bytesOf[kindVocabulary], PacketLabels: bytesOf[kindPacketLabels],
 		EvidenceMappingID: *doc.Expected.MappingID, ReconRuleSetID: *doc.Expected.RulesID}
 	if err := checkIDs(p); err != nil {
 		return Pack{}, err
@@ -302,7 +306,7 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		if f.Kind == nil || f.Path == nil || f.Sha256 == nil || !digestRe.MatchString(*f.Sha256) {
 			return manifestDoc{}, bad
 		}
-		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher && k != kindMatcherV3 && k != kindTemplates && k != kindVocabulary {
+		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher && k != kindMatcherV3 && k != kindTemplates && k != kindVocabulary && k != kindPacketLabels {
 			return manifestDoc{}, bad
 		}
 		perKind[canonicalKind(*f.Kind)]++
@@ -311,7 +315,7 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		}
 		paths[*f.Path] = true
 	}
-	if perKind[kindPack] != 1 || perKind[kindMapping] != 1 || perKind[kindRules] != 1 || perKind[kindPriority] > 1 || perKind[kindVocabulary] > 1 {
+	if perKind[kindPack] != 1 || perKind[kindMapping] != 1 || perKind[kindRules] != 1 || perKind[kindPriority] > 1 || perKind[kindVocabulary] > 1 || perKind[kindPacketLabels] > 1 {
 		return manifestDoc{}, bad
 	}
 	// A579 (interim; SOT-C-33): a manifest of version 3 or later lists its limits files, and a pack whose manifest does not is refused. There is no opt-in.

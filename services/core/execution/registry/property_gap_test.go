@@ -48,7 +48,7 @@ func TestINV05TheTrustProfilesProhibitedListsAgreeWithTheRegistry(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := packdoc.Decode(b) // PCK-07: the pack declares its version; this is the core's view of it
+	p, _, err := packdoc.DecodeGoverned(b) // GW1 (A1320): the pack carries governed writes; PCK-07: the pack declares its version; this is the core's view of it
 	if err != nil {
 		t.Fatal(err)
 	}

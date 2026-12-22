@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
-	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
@@ -89,8 +88,8 @@ func newPackRouter(sets map[string]packset.Set) (*packRouter, error) {
 				return nil, errPackRouteLoad
 			}
 			rp := routedPack{Ref: ref, Raw: raw}
-			if doc.Schema == packSchemaV1 || doc.Schema == packSchemaV3 && !carriesGovernedWrite(raw) {
-				p, err := trustPackOf(func(name string) ([]byte, bool) { return set.Member(ref, name) })
+			if doc.Schema == packSchemaV1 || doc.Schema == packSchemaV3 {
+				p, err := trustPackWithLimits(func(name string) ([]byte, bool) { return set.Member(ref, name) }, set.MemberNames(ref))
 				if err != nil {
 					return nil, errPackRouteLoad
 				}
@@ -111,37 +110,6 @@ func newPackRouter(sets map[string]packset.Set) (*packRouter, error) {
 		r.tenants[tenant] = tr
 	}
 	return r, nil
-}
-
-// trustPackOf builds the trustpack.Pack of a pack.v1 or pack.v3 pack from its verified members: the pack file and the action graphs it names. The limits files are not read here: routing needs the
-// pack's capabilities and nodes, not its clocks.
-func trustPackOf(member func(name string) ([]byte, bool)) (*trustpack.Pack, error) {
-	raw, ok := member("pack")
-	if !ok {
-		return nil, errPackRouteLoad
-	}
-	var head struct {
-		Graphs []string `json:"action_graph_files"`
-	}
-	if err := json.Unmarshal(raw, &head); err != nil {
-		return nil, errPackRouteLoad
-	}
-	graphs := make(map[string][]byte, len(head.Graphs))
-	for _, path := range head.Graphs {
-		b, ok := member("graph:" + path)
-		if !ok {
-			return nil, errPackRouteLoad
-		}
-		graphs[path] = b
-	}
-	return trustpack.LoadVerified(raw, graphs)
-}
-
-// carriesGovernedWrite says whether the pack.v1 view refuses the pack only because it declares a governed write, which that view cannot carry. Every other answer of the view is
-// trustPackOf's to act on.
-func carriesGovernedWrite(raw []byte) bool {
-	_, err := packdoc.Decode(raw)
-	return errors.Is(err, packdoc.ErrGovernedWrite)
 }
 
 // claim records that ref declares the name, and refuses a name another pack of the tenant already declared. An empty name is the pack's own error and is not recorded.
