@@ -309,8 +309,6 @@ func TestAVerifiedProposalIsRecordedFirstWithHashesOnly(t *testing.T) {
 		q.CorrelationID != rec.CorrelationID || q.ProposalID != string(pl.ProposalId) {
 		t.Fatalf("run request %+v", q)
 	}
-	if got.Progress != contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED || got.Decision == nil || got.Deduplicated || got.RecordRef != "evt_SYNTH01" ||
-
 	if got.Progress != contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION || got.Decision == nil || got.Deduplicated || got.RecordRef != "evt_SYNTH01" ||
 		len(got.Decision.ReasonClasses) != 1 || got.Decision.ReasonClasses[0] != contracts.ErrorsV5AgentReasonClassNOTPERMITTED {
 		t.Fatalf("reply %+v", got)
