@@ -163,6 +163,9 @@ type Request struct {
 	// approver saw were changed after approval). Only a REJECT names one, and never together with DeclinedRequestID. The writer rests the REJECT on that request, as a decline does, and appends
 	// SECURITY_EVENT CONFIRMATION_REFUSED in the same transaction, right after DECISION_MADE.
 	RefusedRequestID string
+	// RefusalReason is the refusal_reason of that SECURITY_EVENT (TRU-23): empty is CONFIRMATION_BINDING_MISMATCH (A897), the only value before TRU-23; otherwise confirm.RefusalReasonKnown. It is
+	// ErrRequest to name one without a RefusedRequestID.
+	RefusalReason string
 	// ConfirmationBindingEvidenceHash is the evidence component of the binding of the confirmation an ALLOW follows (A435): the content digest of the evidence the decision used, which the
 	// writer needs to recompute that binding (the contract's field is still named evidence_set_hash). It is NOT the grant's evidence_set_hash: a step's EvidenceSetHash stays the snapshot's
 	// set hash, and neither the grant nor the Decision Record carries this value. Required, in the Hash form, for an ALLOW that follows a confirmation; named with no confirmation it is ErrRequest.

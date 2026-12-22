@@ -66,6 +66,9 @@ type ConfirmationDeps struct {
 	// Planner is asked for the plan hash (A369); the adapter never takes one from a stored or supplied value.
 	Planner intake.Planner
 	Clock   clock.Clock
+	// Standing is the authority check of TRU-23 (REQ-TRU-017 (d), INV-17): when it is set, a given confirmation becomes a grant's ground only if the source shows the approver and the initiating
+	// principal in force now. Optional: nil asks nothing, which is the state before the source is composed (status/TRU-23.md).
+	Standing confirm.StandingSource
 }
 
 // ConfirmationPath implements intake.Confirmations over trust/confirm. Status is pure.
