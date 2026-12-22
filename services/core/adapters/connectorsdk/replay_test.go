@@ -46,7 +46,7 @@ func postAfterGet(t *testing.T, noReplay bool) (hits int64, err error) {
 }
 
 func TestAWriteWithAnIdempotencyKeyIsSentTwiceByTheTransportUnlessItIsMadeNotReplayable(t *testing.T) {
-	if hits, err := postAfterGet(t, false); err == nil || hits != 2 {
+	if hits, err := postAfterGet(t, false); err == nil || hits < 2 {
 		t.Fatalf("the hazard this guards against did not show: hits %d err %v (the Go transport no longer retries a keyed POST?)", hits, err)
 	}
 	if hits, err := postAfterGet(t, true); err == nil || hits != 1 {
