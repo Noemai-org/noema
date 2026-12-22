@@ -1459,7 +1459,7 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
 TRIPWIRES_SCHEMA = ROOT / "packs/schemas/tripwires.v1.json"
 
 
-def check_tripwires(doc: dict) -> list[Problem]:
+def check_tripwires(doc: dict, pack_id: str | None = None) -> list[Problem]:
     """EXE-13 (AGENT-16; A833, A1529): the pack's tripwire rules are valid against their schema (closed signal list, a capability scope and nothing wider, distinct_principals on a capability rule, nothing unknown)
     and no two rules share an id. The message names the member, never a value."""
     errs = sorted(validate.StrictValidator(validate.load_strict(TRIPWIRES_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
@@ -1469,6 +1469,8 @@ def check_tripwires(doc: dict) -> list[Problem]:
         ids = [r.get("id") for r in rules if isinstance(r, dict)]
         if len(ids) != len(set(ids)):
             out.append(("tripwires", "rules: two rules share an id"))
+    if pack_id is not None and isinstance(doc, dict) and doc.get("pack_id") != pack_id:
+        out.append(("tripwires", "pack_id: the document is not this pack's"))
     return out
 
 
@@ -1874,7 +1876,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
         except ValueError as exc:
             problems.append(("tripwires", str(exc)))
         else:
-            problems += check_tripwires(tripwires)
+            problems += check_tripwires(tripwires, pack.get("pack_id") if isinstance(pack, dict) else "")
     # A919: the approval-packet labels sit in the pack's labels folder; a pack with a limits folder (one that governs writes and shows packets) must carry them, and a malformed or incomplete file fails here.
     labels_path = limits_path.parent.parent / "labels" / "packet_labels.json"
     if labels_path.is_file():
