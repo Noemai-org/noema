@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from noema_model.harness import assemble_harness
 from noema_model.platform.clock import SystemClock
 from noema_model.platform.telemetry import NullTelemetry, OtelTelemetry, Telemetry
+from noema_model.voice.startup import assemble_speech
 from noema_model.evidence.transport import EvidenceTransport
 from noema_model.understanding.compiler import CompileService
 from noema_model.understanding.compiler.wiring import build_compile_service, compile_requested
@@ -38,6 +39,9 @@ def create_app(
     app.state for the request path, which does not exist yet (no endpoint is defined here)."""
     env = os.environ if environ is None else environ
     app = FastAPI(title="noema-model", docs_url=None, redoc_url=None, openapi_url=None)
+    # First, before the model transport or any provider is built: a speech-to-speech provider in `bench` or `demo`, or an unknown profile with voice configured, refuses the start
+    # (REQ-VOI-006, DEBT-15). No speech configuration named means voice is off and the channel is text.
+    app.state.speech = assemble_speech(env)
     app.state.telemetry = telemetry if telemetry is not None else build_telemetry()
     assembly = assemble_harness(env, SystemClock(), app.state.telemetry)
     app.state.harness = assembly.harness

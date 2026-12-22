@@ -32,7 +32,7 @@ def env_for(tmp_path: Path, profile: str | None) -> dict[str, str]:
 
 @pytest.fixture
 def s2s_matrix(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("noema_model.providers.speech.startup.load_matrix", lambda: {**REAL, "aethex_ai": S2S_ROW})
+    monkeypatch.setattr("noema_model.voice.startup.load_matrix", lambda: {**REAL, "aethex_ai": S2S_ROW})
 
 
 @pytest.mark.parametrize("profile", ["bench", "demo"])
