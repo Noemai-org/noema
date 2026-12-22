@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "operation": "apply",
+  "kind": "response",
+  "result": "DUPLICATE",
+  "existing": {
+    "command": "fin.cap.reverse_failed_debit",
+    "effect_ref": "rev-0001",
+    "applied_at": "2026-12-05T10:00:00Z"
+  }
+}

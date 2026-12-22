@@ -56,6 +56,9 @@ type Port struct {
 	Evaluator Evaluator
 	Intents   Intents
 	Records   Records
+	// Stopped, when set, is told of a decision the intake did not record (UNKNOWN, a REJECT before T13): the outcome, where the evaluation stopped and the reason codes. All three are
+	// a fixed vocabulary, never a value or error text, so it is safe to log. It never changes the decision.
+	Stopped func(outcome, stoppedAt string, reasons []string, cause error)
 }
 
 var (
@@ -118,6 +121,7 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 		IntentRef:           intentRef,
 		EvidenceSnapshotID:  e.SnapshotID,
 		EvidenceUnavailable: e.Unavailable,
+		TurnID:              orchestrator.TurnIDFrom(ctx),
 	})
 	if err != nil {
 		return orchestrator.Decision{}, fmt.Errorf("trustport: evaluate: %w", err)
@@ -130,7 +134,10 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 		if len(res.GrantIDs) != 0 {
 			return orchestrator.Decision{}, fmt.Errorf("%w: a grant on a %s decision", ErrBadAnswer, outcome)
 		}
-		return orchestrator.Decision{ID: res.DecisionID, Outcome: outcome}, nil
+		if res.DecisionID == "" && p.Stopped != nil {
+			p.Stopped(string(outcome), stoppedAt(res), reasonCodes(res.Decision), res.FailedError)
+		}
+		return orchestrator.Decision{ID: res.DecisionID, Outcome: outcome, Governed: res.Governed}, nil
 	}
 	if res.DecisionID == "" {
 		return orchestrator.Decision{}, fmt.Errorf("%w: an ALLOW with no recorded decision", ErrBadAnswer)
@@ -171,4 +178,27 @@ func (p Port) Bound(ctx context.Context, s orchestrator.Session, b orchestrator.
 		return orchestrator.ErrNotBound
 	}
 	return nil
+}
+
+// stoppedAt names the last gate step the evaluation reached and the intake error that failed it, both a fixed vocabulary.
+func stoppedAt(res intake.Result) string {
+	stopped := ""
+	if n := len(res.Trace); n > 0 {
+		stopped = fmt.Sprintf("%d %v", res.Trace[n-1].Step, res.Trace[n-1].Result)
+	}
+	if res.FailedBecause != "" {
+		if stopped != "" {
+			stopped += " "
+		}
+		stopped += res.FailedBecause
+	}
+	return stopped
+}
+
+func reasonCodes(d decide.Decision) []string {
+	var out []string
+	for _, r := range d.Reasons() {
+		out = append(out, r.String())
+	}
+	return out
 }

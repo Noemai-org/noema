@@ -19,14 +19,13 @@ The `noema` repository keeps copies of a few files whose originals live in the `
   - `--check`: report differences, change nothing.
   - `--check --ignore-commit`: a copy that differs only in the docs commit named in its header is not a difference (the drift guard uses this).
   - The current PERD file is resolved from the docs checkout's `docs/poc/perd/README.md`, so a version bump needs no script change.
-- `require_docs_token.py` fails with one clear line when `DOCS_READ_TOKEN` is missing.
+- `require_docs_token.py` fails with one clear line when `DOCS_READ_TOKEN` is missing. `DOCS_READ_TOKEN` is the repository secret the `docs-drift` workflow uses to check out `Noemai-org/docs` read-only; a repository administrator sets it.
 - Tests: `test_repoint_docs.py`, `test_repoint_bodies.py`, `test_drift_guard.py`, `test_require_docs_token.py`.
 - The daily `docs-drift` workflow runs the check against docs `main` with a read-only token.
 
 ## What is not done
 
 - OD-P-68: opening the re-point pull request automatically is a proposal, not built.
-- `require_docs_token.py` prints "See docs/vendors/README.md". That file does not exist in this repository (no `docs/vendors/` folder). Not recorded where it lives.
 
 ## Blockers and constraints
 

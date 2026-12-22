@@ -213,8 +213,11 @@ func TestACaseListMarkedCompleteAndEmptyIsNoCaseAndAnIncompleteOneIsUnknown(t *t
 	g := csNew()
 	g.cases.find = func(adapters.CaseQuery) (adapters.CasePage, error) { return csCasePage(true), nil }
 	items, err := g.run(t)
-	if err != nil || len(items) != 1 {
-		t.Fatalf("items %d, err %v; want 1 (no case, so no complaint list to read)", len(items), err)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("items %d, err %v; want 2 (no case, so no complaint to read, and a complete empty complaint list, A1254)", len(items), err)
+	}
+	if crows, cdone := csList(t, csGot(t, g, 1)); len(crows) != 0 || !cdone || status(csGot(t, g, 1)) != contracts.EnumsV1FactStatusKNOWN {
+		t.Errorf("no case gives no complaint: %d rows, complete %v, status %s; want 0, true, KNOWN", len(crows), cdone, status(csGot(t, g, 1)))
 	}
 	rows, done := csList(t, csGot(t, g, 0))
 	if len(rows) != 0 || !done || status(csGot(t, g, 0)) != contracts.EnumsV1FactStatusKNOWN {
@@ -535,7 +538,7 @@ func TestARequestOrConfigurationTheCaseReadRefusesReadsNothing(t *testing.T) {
 
 func TestTheCaseReadDoesNotNeedTheTransactionPortsAndTheTransactionReadDoesNotNeedTheCasePorts(t *testing.T) {
 	g := csNew()
-	g.r.Ledger, g.r.Switch, g.r.Destination = nil, nil, nil
+	g.r.Primary, g.r.Switch, g.r.Destination = nil, nil, nil
 	if items, err := g.run(t); err != nil || len(items) != 2 {
 		t.Errorf("the case read needs no ledger, switch or destination: items %d, err %v", len(items), err)
 	}
@@ -590,8 +593,8 @@ func TestEveryUnusableOrUnavailableCaseListLeavesTheComplaintListExplicitlyUnkno
 	g := csNew()
 	g.cases.find = func(adapters.CaseQuery) (adapters.CasePage, error) { return csCasePage(true), nil }
 	items, err := g.run(t)
-	if err != nil || len(items) != 1 || len(g.rec.got) != 1 || status(csGot(t, g, 0)) != contracts.EnumsV1FactStatusKNOWN {
-		t.Errorf("an empty complete list from an answering source: items %d, err %v; want 1, nil, KNOWN (no cases)", len(items), err)
+	if err != nil || len(items) != 2 || len(g.rec.got) != 2 || status(csGot(t, g, 0)) != contracts.EnumsV1FactStatusKNOWN || status(csGot(t, g, 1)) != contracts.EnumsV1FactStatusKNOWN {
+		t.Errorf("an empty complete list from an answering source: items %d, err %v; want 2, nil, KNOWN, KNOWN (no cases, no complaints, A1254)", len(items), err)
 	}
 }
 
@@ -603,5 +606,30 @@ func TestARefusedUnknownComplaintItemStopsTheCallAndReturnsTheCaseItem(t *testin
 	items, err := g.run(t)
 	if err == nil || len(items) != 1 {
 		t.Errorf("items %d, err %v; want the case item with an error", len(items), err)
+	}
+}
+
+// A case is stored under the whole subject reference (A1313): with the subject kind set, the case list is asked for, and the cases are accepted under, `<kind>:<id>`, so the case a
+// step created is the case the next read sees (REQ-CTX-001, INV-19; A1257b). SYNTHETIC values.
+func TestTheCaseListIsReadUnderTheWholeSubjectReference(t *testing.T) {
+	g := csNew()
+	g.r.SubjectKind = "acme.thing"
+	g.cases.find = func(q adapters.CaseQuery) (adapters.CasePage, error) {
+		c := csCase("c1")
+		c.TransactionRef = "acme.thing:TX1"
+		if q.TransactionRef != "acme.thing:TX1" {
+			return csCasePage(true), nil
+		}
+		return csCasePage(true, c), nil
+	}
+	items, err := g.run(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.cases.queries) != 1 || g.cases.queries[0].TransactionRef != "acme.thing:TX1" {
+		t.Fatalf("the case list was asked for %v; want the whole reference", g.cases.queries)
+	}
+	if len(items) != 2 {
+		t.Fatalf("%d items; want the case list and the complaint list of the case it holds", len(items))
 	}
 }

@@ -71,8 +71,8 @@ func (w *refusalWorld) Enabled(context.Context, string) (bool, error) { return t
 func (w *refusalWorld) Requested(ctx context.Context, a intake.AdmittedIntent) (intake.Capability, bool, error) {
 	return w.caps.Requested(ctx, a)
 }
-func (w *refusalWorld) Check(ctx context.Context, id, role string) (intake.Capability, error) {
-	return w.caps.Check(ctx, id, role)
+func (w *refusalWorld) Check(ctx context.Context, tenantOf, id, role string) (intake.Capability, error) {
+	return w.caps.Check(ctx, tenantOf, id, role)
 }
 func (w *refusalWorld) Authorized(ctx context.Context, a intake.AdmittedIntent) ([]string, error) {
 	return w.caps.Authorized(ctx, a)
@@ -80,8 +80,8 @@ func (w *refusalWorld) Authorized(ctx context.Context, a intake.AdmittedIntent) 
 func (w *refusalWorld) InScope(ctx context.Context, tenantID, node string) (bool, error) {
 	return w.scope.InScope(ctx, tenantID, node)
 }
-func (w *refusalWorld) RoleAllowed(ctx context.Context, node, role string) (bool, error) {
-	return w.authority.RoleAllowed(ctx, node, role)
+func (w *refusalWorld) RoleAllowed(ctx context.Context, tenantOf, node, role string) (bool, error) {
+	return w.authority.RoleAllowed(ctx, tenantOf, node, role)
 }
 
 // Everything that reads about a target, and everything after the gates, must NOT be reached: each double records the call and answers nothing useful.
@@ -224,7 +224,7 @@ func TestEveryProhibitedCapabilityOfThePackIsRefusedAtT4BeforeAnyRead(t *testing
 
 // INV-18, BD-08: a capability the pack's registry does not know has no adapter and is refused the same way, whatever its name suggests.
 func TestACapabilityTheRegistryDoesNotKnowIsRefusedAtT4BeforeAnyRead(t *testing.T) {
-	for _, id := range []string{"fin.cap.buy_airtime", "fin.cap.send_money", "x.unknown.cap", "FIN.CAP.TRANSFER_FUNDS", " fin.cap.transfer_funds", "fin.cap.transfer_funds "} {
+	for _, id := range []string{"sim.cap.buy_airtime", "sim.cap.send_money", "x.unknown.cap", "FIN.CAP.TRANSFER_FUNDS", " sim.cap.transfer_funds", "sim.cap.transfer_funds "} {
 		w := newRefusalWorld(t, firstNodeWithProfile(t).ID, id, true)
 		res := w.evaluate("customer")
 		requireRefusedBeforeAnyRead(t, id, w, res, "PROHIBITED_CAPABILITY", decide.T4Capability)

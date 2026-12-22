@@ -235,3 +235,38 @@ Order (relayed, 27 Nov 2026): "Wire the StepFactSource permission once C1's Free
 - **Tests:** the three DB tests of `stepfacts_freeze_db_test.go` (red in CI at `6dd5c77c1`, the error above); three non-DB tests of `freezeObjectRef` (`freeze_objectref_internal_test.go`). Hand mutants: short hash, no identity branch, constant hash killed locally; the read-filter mutant is killed only by the DB tests (CI).
 - Also merged `origin/feat/RES-02-freeze-reader` (b63bb4694, SR on #1035) into this branch (no rebase, A769): it carries the green of two tests that were red at the base.
 - **Open for the Architect:** the freeze row's target is the step's resource reference. If the Architect wants the Record's object reference to name the transaction by its own id instead, `freezeObjectRef` is the one place to change.
+
+# Session 2026-12-09 · EXP-01 (the explainer's composition; stacked on noema#1292)
+
+## Session summary
+- What changed (noema#1451): `cmd/core/compose_explainer.go` composes the template explainer (row reader over the Trust logins, payment facts, a recorder per tenant over the `core-explainer` logins) and plugs it into the surfaces seam. The recorder now writes and signs as `core-explainer` (A787), not `core-edge`: I changed its existing assertions for that.
+- Why: the order of 9 Dec 2026 to wire the explainer on a PR stacked on #1292.
+- Risks, and how they are contained: with partial settings nothing is opened and `/readyz` names the gaps; an invalid setting stops the start and names it, never its value.
+- Tests added (REQ-EXP-002, REQ-AUD-002, REQ-RES-003, INV-11): `compose_explainer_test.go`; the recorder's identity.
+- Regression cases added: none (new composition).
+- Conflicts raised: none. Unresolved inputs, stated:
+  1. **Templates:** the manifest pins no template file, so nothing reads them verified (INV-16). A manifest kind needs a pack and contract change and the Founder's approval (A155).
+  2. **Candidate reader:** nothing implements `factsource.CandidateReader` over the candidates read and the sealed snapshot.
+  3. **Locale:** `rowreader.Locales` has no ruled source (status/EXP-01.md, 2026-11-26).
+  4. **Values:** the new settings have no bench values yet; they are the Architect's and IL's (`deploy/`).
+
+## Pre-work for the next agent
+- Exact next step: the three seams above, then the bench values; then one end-to-end explanation on the bench.
+- Do not touch: noema#1292 and noema#1441 (EL).
+
+# Session 2026-12-09 (2) · EXP-01 · A1046, A1047: the candidate reader and the locale (noema#1458, stacked on noema#1292)
+
+## Session summary
+- What changed (noema#1458): `factsource.Scope` (tenant, principal, correlation) in `CandidateReader.Resolved` and `rowreader.Payments.PaymentFacts`; `rowreader.Rows.Detected` (the admitted intent's `source.locale_detected`); `candidateAdapter` over #1454's candidates read; `packLocales` (the admitted locale with templates, else the pack's first declared locale); both filled in `composeExplainer` when no seam gave them.
+- Why: the order "end to end" on #1451 (A1046, A1047, relayed). By the time I reached the manifest kind, #1451 and #1454 had merged into #1292's branch and that branch already carried the kind, the templates read from the verified pack and the bench values (commits `dce957702` to `175687ba2`). I did not repeat them; my earlier local work on them was dropped.
+- Approval: A1046 and A1047 reached me in the session's order, not as committed documents. Relayed, labelled so. AGENTS §2 item 3.
+- Not done on purpose: the merge into #1292 (AGENTS §11; #1292 is EL's, A771).
+- Risks: a subject older than the newest 20 candidates is three unknowns, never a guess; an answer for another tenant is refused.
+- Open for the Architect: "the pack default" read as `understanding.locales[0]`; the candidate window (all time up to now); #1292 carries two settings for one currency file (`NOEMA_CURRENCIES_FILE`, `NOEMA_CURRENCY_TABLE_FILE`), which can be one.
+- Tests added (REQ-EXP-002, REQ-CTX-006, REQ-RES-003; INV-11): `compose_explainer_data_test.go`, the scope and locale cases in `candidate_test.go`, `source_test.go`, `read_db_test.go`.
+
+## Pre-work for the next agent
+- Exact next step: after #1292 merges, retarget #1458 to `main`; one end-to-end explanation on the bench.
+- Do not touch: #1292 and #1441 (EL), #1454 (IL).
+
+- CI note (V): the gofmt fix at `511c77b3` registered no check run for over 20 minutes, including after a close and reopen of the PR; this commit only re-triggers CI (A770).

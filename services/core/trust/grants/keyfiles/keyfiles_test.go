@@ -39,12 +39,12 @@ func issue(t *testing.T, ring *grants.Keys) contracts.DecisionGrantV1 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err = d.WithBasis(decide.Basis{PackVersion: "fin.pack@1.0.0", PolicyRules: []decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}},
-		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: epoch.Unix() - 30, Source: "fin.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: epoch.Unix()})
+	d, err = d.WithBasis(decide.Basis{PackVersion: "sim.pack@1.0.0", PolicyRules: []decide.PolicyRuleVersion{{RuleID: "sim.pol.default.permit_case_writes", PolicyID: "sim.pol", Version: "3.1"}},
+		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: epoch.Unix() - 30, Source: "sim.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: epoch.Unix()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	permit, err := reconcile.NewFreezeGate(nil).PermitTarget(false, "fin.cap.create_escalation_case", "fin.transaction:TX88213")
+	permit, err := reconcile.NewFreezeGate(nil).PermitTarget(false, "sim.cap.create_escalation_case", "sim.transaction:TX88213")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,8 +52,8 @@ func issue(t *testing.T, ring *grants.Keys) contracts.DecisionGrantV1 {
 		return contracts.CommonV1Hash("sha256:" + strings.Repeat(c, 64))
 	}
 	step := grants.Step{Permission: permit, TenantID: "ten_aa", CorrelationID: "corr_ABC123", DecisionID: "dec_01", PrincipalID: "usr_88213", IntentHash: sum("1"),
-		CapabilityID: "fin.cap.create_escalation_case", TargetRef: "fin.transaction:TX88213", ParamsHash: sum("2"), EvidenceSetHash: sum("3"), PlanHash: sum("4"), PlanStep: 1,
-		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: "fin.transaction:TX88213", Source: "fin.src.ledger", VersionToken: "v7"}}}
+		CapabilityID: "sim.cap.create_escalation_case", TargetRef: "sim.transaction:TX88213", ParamsHash: sum("2"), EvidenceSetHash: sum("3"), PlanHash: sum("4"), PlanStep: 1,
+		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: "sim.transaction:TX88213", Source: "sim.src.ledger", VersionToken: "v7"}}}
 	i, err := grants.NewIssuer(ring, ids.New(clock.NewManual(epoch), rand.New(rand.NewSource(1))), rand.New(rand.NewSource(2)), 10*time.Minute)
 	if err != nil {
 		t.Fatal(err)

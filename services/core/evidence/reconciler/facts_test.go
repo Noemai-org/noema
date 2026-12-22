@@ -35,7 +35,7 @@ func digestOf(t *testing.T, facts []snapshot.Fact) string {
 
 // The facts are the rows the mapping gives, with the item's status: a posted debit in the ledger is the entity debit, KNOWN, state POSTED, typed as an enum.
 func TestFactsAreTheRowsTheMappingGivesWithTheItemsStatus(t *testing.T) {
-	w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("PENDING"))
+	w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("PENDING"))
 	want := map[int][]snapshot.Fact{
 		0: {{Entity: "debit", Status: "KNOWN", Fields: map[string]snapshot.FactValue{"state": {Kind: snapshot.KindEnum, Text: "POSTED"}}}},
 		1: {{Entity: "switch", Status: "KNOWN", Fields: map[string]snapshot.FactValue{"state": {Kind: snapshot.KindEnum, Text: "SUCCESSFUL"}}}},
@@ -43,8 +43,14 @@ func TestFactsAreTheRowsTheMappingGivesWithTheItemsStatus(t *testing.T) {
 	}
 	for i, exp := range want {
 		got := factsOf(t, w, i)
-		if len(got) != 1 || got[0].Entity != exp[0].Entity || got[0].Status != exp[0].Status || len(got[0].Fields) != 1 || got[0].Fields["state"] != exp[0].Fields["state"] {
+		if len(got) < 1 || got[0].Entity != exp[0].Entity || got[0].Status != exp[0].Status || len(got[0].Fields) != 1 || got[0].Fields["state"] != exp[0].Fields["state"] {
 			t.Errorf("item %d: %+v, want %+v", i, got, exp)
+		}
+		// GW1 (A1320): a source may give more rows than one; each row after the first is of an entity this payload does not show: UNKNOWN, with no field, never an invented value
+		for _, extra := range got[min(1, len(got)):] {
+			if extra.Status != "UNKNOWN" || len(extra.Fields) != 0 {
+				t.Errorf("item %d: the row of %s is %+v, want UNKNOWN with no field", i, extra.Entity, extra)
+			}
 		}
 	}
 }
@@ -82,7 +88,7 @@ func TestAChangeOfAMappedFactChangesTheFactsDigest(t *testing.T) {
 			t.Errorf("%s: the digest did not change", name)
 		}
 	}
-	posted := digestOf(t, factsOf(t, build(t, ledgerPosted()), 0))
+	posted := digestOf(t, factsOf(t, build(t, sourcePosted()), 0))
 	notPosted := digestOf(t, factsOf(t, build(t, spec{source: ledger, payload: map[string]any{"entries": []any{map[string]any{"entry_type": "DEBIT", "posting_status": "PENDING"}}}}), 0))
 	if posted == notPosted {
 		t.Error("a debit that is no longer posted gave the digest of a posted one")
@@ -101,8 +107,14 @@ func TestAnItemThatGivesNoFieldIsUnknownAndANonKnownItemIsNotRead(t *testing.T) 
 		t.Errorf("a KNOWN item with no mapped field: %+v, want one UNKNOWN fact with no field", got)
 	}
 	stale := factsOf(t, w, 1)
-	if len(stale) != 1 || stale[0].Entity != "debit" || stale[0].Status != "STALE" || len(stale[0].Fields) != 0 {
-		t.Errorf("a STALE item: %+v, want one STALE debit with no field", stale)
+	// every row of the item's source (GW1, A1320: one source may give several) is STALE with no field
+	if len(stale) < 1 || stale[0].Entity != "debit" {
+		t.Fatalf("a STALE item: %+v, want the debit first", stale)
+	}
+	for _, f := range stale {
+		if f.Status != "STALE" || len(f.Fields) != 0 {
+			t.Errorf("a STALE item: %+v, want STALE with no field", f)
+		}
 	}
 	for _, ref := range w.st.asked {
 		if ref == "pay_b" {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -216,8 +217,8 @@ func TestEachCapabilityIsAnsweredForItselfWithItsOwnRules(t *testing.T) {
 	if got = evaluate(t, p, query(routing, late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_routing", "3.1")}) {
 		t.Fatalf("routing with a case: %+v", got)
 	}
-	// a query that names no capability is judged by its intent node alone, which no rule of the pack names: default deny, never the rules of some other capability
-	if got = evaluate(t, p, query("", late)); got.Effect != policy.Reject || got.ReasonCode != policy.NoPermittingRule || len(got.Rules) != 0 {
+	// a query that names no capability is judged by its intent node alone (A1255): the one explicit PERMIT of the read-only investigation node, and never the rules of some other capability
+	if got = evaluate(t, p, query("", late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref(strings.SplitN(node, ".", 2)[0]+".pol.explicit.permit_investigation_read", "3.1")}) {
 		t.Fatalf("no capability: %+v", got)
 	}
 	// the asks of the sources are for that capability alone
@@ -497,5 +498,32 @@ func TestTheAdapterRefusesAConfigurationWithAMissingPart(t *testing.T) {
 	}
 	if _, err := (StorePublications{}).Published(ctx(t), tenantA, policyID); !errors.Is(err, ErrConfig) {
 		t.Fatalf("a store with no logins read: %v", err)
+	}
+}
+
+// A1316, A1257, REQ-TRU-010: a variable a continuation step carries as its own (the case a route acts on) is given by the step, with the kind the pack declares, and the source is never asked
+// for it; without the step's fact the source cannot give it and the policy is no answer.
+func TestAVariableTheStepCarriesIsGivenByTheStepAndNotAskedOfTheSource(t *testing.T) {
+	w := newWorld(t)
+	w.publish(t, tenantA, "3.1", t1)
+	m := resolvedMaster()
+	delete(m.Variables, "case_id")
+	f := &facts{master: m}
+	p := w.policies(t, book(t, realPack(t)), &adm{at: t1}, f)
+	q := query(routing, late)
+	q.Facts = map[string]string{"case_id": "cas_1"}
+	got := evaluate(t, p, q)
+	if got.Effect != policy.Permit || !got.PermitMatched || len(got.Rules) != 1 || !strings.HasSuffix(got.Rules[0].RuleID, ".permit_routing") {
+		t.Fatalf("a route with its case: %+v", got)
+	}
+	for _, c := range f.calls {
+		for _, v := range c.need.Variables {
+			if v == "case_id" {
+				t.Fatalf("the source was asked for the step's own fact: %+v", c.need)
+			}
+		}
+	}
+	if _, err := p.Evaluate(ctx(t), query(routing, late)); err == nil {
+		t.Fatal("a route with no case fact was answered")
 	}
 }

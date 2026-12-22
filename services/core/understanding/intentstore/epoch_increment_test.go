@@ -15,7 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/db"
 )
 
-const subjectA = "fin.transaction:TX0001"
+const subjectA = "sim.transaction:TX0001"
 
 func subjectOf(t *testing.T, w *world, intentID string, version int) (ref *string) {
 	t.Helper()
@@ -78,9 +78,9 @@ func TestSaveRefusesASubjectOffItsShapeAndAnEpochAboveOneWithNoSubject(t *testin
 		subject string
 		want    string
 	}{
-		"a space":                   {1, "fin.transaction:TX 0001", "subject"},
+		"a space":                   {1, "sim.transaction:TX 0001", "subject"},
 		"too long":                  {1, strings.Repeat("a", 65), "subject"},
-		"a quote":                   {1, "fin.transaction:'x", "subject"},
+		"a quote":                   {1, "sim.transaction:'x", "subject"},
 		"epoch two with no subject": {2, "", "subject"},
 	} {
 		a := admitted(tenantA, "int_01J9X3", 1, corr1)
@@ -115,7 +115,7 @@ func TestAFailedInsertLeavesNeitherTheEventNorTheRowOfAnIncrementedEpoch(t *test
 // Upgrade: rows stored before 0037 keep epoch 1 and get no subject.
 func TestAnUpgradeToTheIncrementPathKeepsEpochOneAndGivesNoSubject(t *testing.T) {
 	admin, _ := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx(t), admin, migrationsWithout(t, "0037")); err != nil {
+	if _, err := db.Migrate(ctx(t), admin, migrationsWithout(t, "0037", "0070")); err != nil {
 		t.Fatalf("migrate before 0037: %v", err)
 	}
 	if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, tenantA); err != nil {

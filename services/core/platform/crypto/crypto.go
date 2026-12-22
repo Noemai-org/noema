@@ -155,15 +155,15 @@ func HashOf(v any) (string, error) {
 
 // IdempotencyKeyFields are the seven inputs of PERD section 27.2. The attempt number is not one of them.
 type IdempotencyKeyFields struct {
-	TenantID, PrincipalID, TransactionID, LogicalAction, ReasonCode, PolicyScope string
-	LogicalResolutionEpoch                                                       string
+	TenantID, PrincipalID, SubjectRef, LogicalAction, ReasonCode, PolicyScope string
+	LogicalResolutionEpoch                                                    string
 }
 
 // IdempotencyKey is idk_v1_ plus the hex SHA-256 of the seven length-prefixed fields (4-byte big-endian
 // length, then the UTF-8 bytes), in the order of PERD section 27.2.
 func IdempotencyKey(f IdempotencyKeyFields) string {
 	var buf bytes.Buffer
-	for _, p := range []string{f.TenantID, f.PrincipalID, f.TransactionID, f.LogicalAction, f.ReasonCode, f.PolicyScope, f.LogicalResolutionEpoch} {
+	for _, p := range []string{f.TenantID, f.PrincipalID, f.SubjectRef, f.LogicalAction, f.ReasonCode, f.PolicyScope, f.LogicalResolutionEpoch} {
 		var n [4]byte
 		binary.BigEndian.PutUint32(n[:], uint32(len(p)))
 		buf.Write(n[:])
@@ -264,6 +264,8 @@ func refuseFloats(v reflect.Value) error {
 // the other. A signature over bare JCS is never a valid grant or confirmation signature.
 const (
 	GrantLabel               = "noema/decision-grant/v1"
+	GrantLabelV2             = "noema/decision-grant/v2"
+	IntentObjectLabelV4      = "noema/intent-object/v4"
 	ConfirmationRequestLabel = "noema/confirmation-request/v1"
 )
 
@@ -277,6 +279,14 @@ func SigningMessage(label string, canon []byte) []byte {
 
 // GrantSigningMessage is the message a Decision Grant's signature covers: the grant's JCS bytes without its sig, under GrantLabel.
 func GrantSigningMessage(canon []byte) []byte { return SigningMessage(GrantLabel, canon) }
+
+// GrantV2SigningMessage is the message a decision-grant.v2 signature covers: the same form under its own label, so a v1 signature never verifies as a v2 one (ruling A889).
+func GrantV2SigningMessage(canon []byte) []byte { return SigningMessage(GrantLabelV2, canon) }
+
+// IntentObjectV4SigningMessage is the message an intent-object.v4 signature covers: the same form under its own label, in the form of the decision record's label, so no other object's signature verifies as an intent object's (rulings A889 and A919).
+func IntentObjectV4SigningMessage(canon []byte) []byte {
+	return SigningMessage(IntentObjectLabelV4, canon)
+}
 
 // ConfirmationRequestSigningMessage is the message a confirmation request's signature covers, under ConfirmationRequestLabel.
 func ConfirmationRequestSigningMessage(canon []byte) []byte {

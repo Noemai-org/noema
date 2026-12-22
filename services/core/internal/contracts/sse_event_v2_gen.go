@@ -8,11 +8,11 @@ import (
 )
 
 // SseEventV2ClarificationView is generated from sse-event.v2.json#$defs/ClarificationView.
-// One question for the customer that asks for one slot's value: the customer-safe projection, never the slot itself (A998).
+// One question for the end user that asks for one slot's value: the end-user-safe projection, never the slot itself (A998).
 type SseEventV2ClarificationView struct {
 	Event         string                `json:"event"`
-	SchemaVersion CommonV1SchemaVersion `json:"schema_version"`
-	At            CommonV1Timestamp     `json:"at"`
+	SchemaVersion CommonV2SchemaVersion `json:"schema_version"`
+	At            CommonV2Timestamp     `json:"at"`
 	View          ClarificationViewV1   `json:"view"`
 }
 

@@ -35,3 +35,5 @@ No test command found for this folder. `make bench-test` covers the generator's 
 
 ## Sources and gaps
 Read: the old README, `ls`, `generator/faultplans.py` header, tasks.csv. Not recorded: why the folder was kept.
+
+**Fault families (A1056).** `fault-plan.v4` names a fault by a neutral family; the mapping from the v1 to v3 kinds is in [FAMILIES.md](FAMILIES.md). v1 to v3 stay frozen.

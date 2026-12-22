@@ -1,6 +1,6 @@
 """packcheck against the pack manifest (PCK-02; A333, A332, A320 EVD-06 hash-pin; SoT INV-14, INV-21; AGENT-16).
 
-`packs/fintech/manifest.v1.json` lists the pack files the core loads, each with its SHA-256, and names the evidence-mapping id and the
+`packs/fintech/manifest.v3.json` lists the pack files the core loads, each with its SHA-256, and names the evidence-mapping id and the
 reconciliation rule-set id the core expects, so the core hard-codes neither (INV-14). packcheck must fail when:
 a listed file's SHA-256 differs, a listed file is missing, a file of a listed kind is not listed, an id the manifest names is not the id the
 file carries, or a path escapes the pack directory (`..`, absolute, symlink).
@@ -26,24 +26,27 @@ import checks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PACKS = ROOT / "packs"
-REAL_MANIFEST = PACKS / "fintech/manifest.v1.json"
+REAL_MANIFEST = PACKS / "fintech/manifest.v3.json"
 MAPPING = "fintech/evidence_mapping/mapping.v1.json"
 RULES = "fintech/recon_rules/rules.v1.json"
 PACK = "fintech_v1.json"
 INJECTION = "fintech/context/injection_patterns.v1.json"  # A645, A664: the injection-screen patterns are pinned too (none or one file below manifest version 4, exactly one from it, always with its expected id)
 LISTED = {"pack": PACK, "evidence_mapping": MAPPING, "recon_rules": RULES, "injection_patterns": INJECTION}
 # A510: the action graphs the pack names (`action_graph_files`) are pinned too, one `action_graph` entry each.
-GRAPHS = ["fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json"]
+GRAPHS = ["fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json",
+          "fintech/graph/g4_reverse.json", "fintech/graph/g5_refund.json", "fintech/graph/g6_hold.json"]
 # A544 (interim): the limits files of the pack are pinned too, one `limits` entry each (an additive kind, as A510 added `action_graph`).
 LIMITS = [
     "fintech/limits/anchor_limits.json",  # A843: the REC-07 publisher defaults (A838)
+    "fintech/limits/effect_lattice.json",  # GW1: the classification table of the effect-state lattice
     "fintech/limits/execution_limits.json",
+    "fintech/limits/governed_write_limits.json",  # PCK-08, A873: the Founder values of the governed writes
     "fintech/limits/masking_limits.json",
     "fintech/limits/session_limits.json",
     "fintech/limits/trust_limits.json",
 ]
 INJECTION_ID = "fin.ctx.injection_patterns@2"  # the shipped file's own pack_id@version (A664 round 2: the patterns changed, so the version did)
-EXPECTED = {"evidence_mapping_id": "fin.map.v1@3", "recon_rule_set_id": "fin.recon.rules@2", "injection_patterns_id": INJECTION_ID}
+EXPECTED = {"evidence_mapping_id": "fin.map.v1@5", "recon_rule_set_id": "fin.recon.rules@3", "injection_patterns_id": INJECTION_ID}
 
 
 def sha256(path: Path) -> str:
@@ -68,7 +71,7 @@ def build_root(root: Path) -> Path:
     for rel in [*LISTED.values(), *GRAPHS, *LIMITS]:
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PACKS / rel, root / rel)
-    path = root / "fintech/manifest.v1.json"
+    path = root / "fintech/manifest.v3.json"
     path.write_text(json.dumps(good_manifest(root), indent=2), encoding="utf-8")
     return path
 
@@ -121,21 +124,24 @@ class RealManifest(Base):
     """The committed manifest, checked against the committed files and against an independent computation."""
 
     def load(self) -> dict:
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v1.json does not exist (A333)")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v3.json does not exist (A333)")
         return json.loads(REAL_MANIFEST.read_text(encoding="utf-8"))
 
     def test_the_real_manifest_passes(self):
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v1.json does not exist (A333)")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v3.json does not exist (A333)")
         self.assertEqual(self.check(REAL_MANIFEST, PACKS), [])
 
     def test_it_is_labelled_synthetic_and_lists_exactly_the_five_kinds(self):
         doc = self.load()
         self.assertEqual(doc["label"], "SYNTHETIC")
-        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "recipient_matcher")}, LISTED)
+        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "party_matcher", "explanation_templates", "explanation_vocabulary", "packet_labels")}, LISTED)
+        self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "explanation_templates"), ["fintech/templates/en-NG.forbidden.json", "fintech/templates/en-NG.json"])  # A1046
+        self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "explanation_vocabulary"], ["fintech/explanation/vocabulary.json"])  # A1151
+        self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "packet_labels"], ["fintech/labels/packet_labels.json"])  # A1336
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
-        self.assertEqual(len(doc["files"]), 14)  # the three single kinds, the three action graphs, the five limits files, (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
+        self.assertEqual(len(doc["files"]), 23)  # (A1336) the packet labels; (A1320) three more action graphs for the governed writes; (A1046) the two explanation templates, (A1151) the explanation vocabulary; the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
 
     def test_each_listed_hash_is_the_independent_sha256_of_the_file(self):
         for f in self.load()["files"]:
@@ -153,9 +159,9 @@ class RealManifest(Base):
 
     def test_every_json_file_of_a_listed_kind_is_listed(self):
         listed = {f["path"] for f in self.load()["files"]}
-        found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing") for p in (PACKS / d).rglob("*.json")}
+        found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing", "fintech/templates", "fintech/explanation", "fintech/labels") for p in (PACKS / d).rglob("*.json")}
         found |= {p.name for p in PACKS.glob("fintech_v*.json")}
-        found |= {str(p.relative_to(PACKS)) for p in (PACKS / "fintech/lexicons").glob("recipient_matcher*.json")}  # A710: the folder also holds other lexicons; only the matcher's own name stem is of the kind
+        found |= {str(p.relative_to(PACKS)) for p in (PACKS / "fintech/lexicons").glob("party_matcher*.json")}  # A710: the folder also holds other lexicons; only the matcher's own name stem is of the kind
         self.assertEqual(found, listed)
 
     def test_the_core_does_not_hard_code_the_ids(self):
@@ -164,7 +170,7 @@ class RealManifest(Base):
         self.assertEqual(hits, [])
 
     def test_the_makefile_runs_the_manifest_check(self):
-        self.assertIn("tools/packcheck manifest packs/fintech/manifest.v1.json", (ROOT / "Makefile").read_text(encoding="utf-8"))
+        self.assertIn("tools/packcheck manifest packs/fintech/manifest.v3.json", (ROOT / "Makefile").read_text(encoding="utf-8"))
 
 
 class GoodTree(Base):
@@ -335,7 +341,7 @@ class MappingTargetVersions(Base):
 
     def test_the_real_mapping_declares_the_ledgers_version_token(self):
         doc = json.loads((PACKS / MAPPING).read_text(encoding="utf-8"))
-        self.assertEqual(doc["version"], 3)
+        self.assertEqual(doc["version"], 5)
         self.assertEqual(doc["target_versions"], [{"source": self.LEDGER, "token": "version_token", "complete": "complete"}])
 
     def test_a_mapping_with_no_declaration_is_accepted(self):
@@ -663,11 +669,11 @@ class ShippedPatterns(Base):
         self.assertEqual(json.loads(REAL_MANIFEST.read_text(encoding="utf-8"))["expected"]["injection_patterns_id"], "fin.ctx.injection_patterns@2")
 
 
-MATCHER = "fintech/lexicons/recipient_matcher.json"
+MATCHER = "fintech/lexicons/party_matcher.json"
 
 
 class MatcherGate(Base):
-    """A710 (A695, OD-P-117; the A579 and A664 pattern): the recipient matcher's data is hash-pinned as kind `recipient_matcher`. Required from manifest version 5, optional below it, never two; a manifest
+    """A710 (A695, OD-P-117; the A579 and A664 pattern): the recipient matcher's data is hash-pinned as kind `party_matcher`. Required from manifest version 5, optional below it, never two; a manifest
     below the gate that lists none passes, one from the gate that lists none fails, even with the file left on disk."""
 
     GATE = 5
@@ -681,7 +687,7 @@ class MatcherGate(Base):
         def edit(d):
             d["version"] = version
             if listed:
-                d["files"].append({"kind": "recipient_matcher", "path": MATCHER, "sha256": sha256(PACKS / MATCHER)})
+                d["files"].append({"kind": "party_matcher", "path": MATCHER, "sha256": sha256(PACKS / MATCHER)})
 
         self.edit(root, manifest, edit)
         return root, manifest
@@ -689,7 +695,7 @@ class MatcherGate(Base):
     def test_the_shipped_manifest_is_at_or_above_the_gate_and_pins_the_matcher_data_with_its_digest(self):
         doc = json.loads(REAL_MANIFEST.read_text(encoding="utf-8"))
         self.assertGreaterEqual(doc["version"], self.GATE)
-        pinned = [f for f in doc["files"] if f["kind"] == "recipient_matcher"]
+        pinned = [f for f in doc["files"] if f["kind"] == "party_matcher"]
         self.assertEqual([f["path"] for f in pinned], [MATCHER])
         self.assertEqual(pinned[0]["sha256"], sha256(PACKS / MATCHER))
         self.assertEqual(self.check(REAL_MANIFEST, PACKS), [])
@@ -706,7 +712,7 @@ class MatcherGate(Base):
             for on_disk in (False, True):
                 with self.subTest(v=v, on_disk=on_disk):
                     root, manifest = self.tree_with(v, listed=False, on_disk=on_disk)
-                    self.fails(root, manifest, f"version {v}", "exactly one recipient_matcher file", "it lists 0")
+                    self.fails(root, manifest, f"version {v}", "exactly one party_matcher file", "it lists 0")
 
     def test_a_manifest_that_lists_the_matcher_passes_at_every_version(self):
         for v in (1, 4, self.GATE, self.GATE + 1):
@@ -718,13 +724,13 @@ class MatcherGate(Base):
         for v in (1, self.GATE):
             with self.subTest(v):
                 root, manifest = self.tree_with(v, listed=True)
-                other = root / "fintech/lexicons/recipient_matcher.other.json"
+                other = root / "fintech/lexicons/party_matcher.other.json"
                 shutil.copyfile(root / MATCHER, other)
-                self.edit(root, manifest, lambda d: d["files"].append({"kind": "recipient_matcher", "path": "fintech/lexicons/recipient_matcher.other.json", "sha256": sha256(other)}))
-                self.fails(root, manifest, "recipient_matcher file", "it lists 2")
+                self.edit(root, manifest, lambda d: d["files"].append({"kind": "party_matcher", "path": "fintech/lexicons/party_matcher.other.json", "sha256": sha256(other)}))
+                self.fails(root, manifest, "party_matcher file", "it lists 2")
         root, manifest = self.tree_with(self.GATE, listed=True)
-        shutil.copyfile(root / MATCHER, root / "fintech/lexicons/recipient_matcher.v2.json")
-        self.fails(root, manifest, "recipient_matcher.v2.json", "not listed")
+        shutil.copyfile(root / MATCHER, root / "fintech/lexicons/party_matcher.v2.json")
+        self.fails(root, manifest, "party_matcher.v2.json", "not listed")
 
     def test_another_lexicon_beside_the_matcher_is_not_a_matcher(self):
         root, manifest = self.tree_with(self.GATE, listed=True)
@@ -810,10 +816,10 @@ class InjectionGate(Base):
 class IdMatch(Base):
     def test_an_expected_id_that_is_not_the_files_id_fails(self):
         cases = (
-            ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@3"),
-            ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@3"),
-            ("recon_rule_set_id", "fin.recon.rules@3", "fin.recon.rules@2"),
-            ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@2"),
+            ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@5"),
+            ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@5"),
+            ("recon_rule_set_id", "fin.recon.rules@4", "fin.recon.rules@3"),
+            ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@3"),
         )
         for key, named, carried in cases:
             with self.subTest(named):
@@ -854,12 +860,12 @@ class IdMatch(Base):
         # fin.map.v1 says which rule set it feeds; that must be the rule set the manifest expects (one rule set in the pack).
         root, manifest = self.tree()
         doc = json.loads((root / MAPPING).read_text(encoding="utf-8"))
-        doc["ruleset"] = "fin.recon.rules@3"
+        doc["ruleset"] = "fin.recon.rules@4"
         (root / MAPPING).write_text(json.dumps(doc, indent=2), encoding="utf-8")
         self.edit(root, manifest, lambda d: entry(d, "evidence_mapping").__setitem__("sha256", sha256(root / MAPPING)))
         problems = self.check(manifest, root)
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("fin.recon.rules@3", problems[0][1])
+        self.assertIn("fin.recon.rules@4", problems[0][1])
 
     def test_a_file_without_an_id_or_with_a_bad_version_or_not_json_fails(self):
         for rel, kind, mutate in (
@@ -937,7 +943,7 @@ class PathEscape(Base):
         root, manifest = self.tree()
         link = root.parent / "mounted"
         os.symlink(root, link)
-        self.assertEqual(self.check(link / "fintech/manifest.v1.json", link), [])
+        self.assertEqual(self.check(link / "fintech/manifest.v3.json", link), [])
 
     def test_fuzzed_paths_with_dot_dot_or_a_leading_slash_are_always_rejected(self):
         root, manifest = self.tree()
@@ -1003,8 +1009,8 @@ class CommandLine(Base):
         return subprocess.run([sys.executable, "-I", str(ROOT / "tools/packcheck"), *args], capture_output=True, text=True, timeout=60, cwd=ROOT)
 
     def test_the_real_manifest_passes_from_the_command_line(self):
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v1.json does not exist (A333)")
-        r = self.run_cli("manifest", "packs/fintech/manifest.v1.json")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v3.json does not exist (A333)")
+        r = self.run_cli("manifest", "packs/fintech/manifest.v3.json")
         self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout)
         self.assertIn("packcheck OK", r.stdout)
 
@@ -1027,7 +1033,7 @@ class CommandLine(Base):
         self.assertEqual(r.returncode, 2, (r.stdout, r.stderr))
 
     def test_the_default_root_is_the_folder_above_the_manifests_folder(self):
-        # packs/fintech/manifest.v1.json is relative to packs/: copy the tree, run with no root argument.
+        # packs/fintech/manifest.v3.json is relative to packs/: copy the tree, run with no root argument.
         root, manifest = self.tree()
         r = self.run_cli("manifest", str(manifest))
         self.assertEqual(r.returncode, 0, (r.stdout, r.stderr))
@@ -1086,9 +1092,9 @@ class ConvergenceWindows(Base):
     def rules(self, root: Path) -> dict:
         return json.loads((root / RULES).read_text(encoding="utf-8"))
 
-    def test_the_shipped_rule_set_is_version_2_with_the_windows_of_the_pack(self):
+    def test_the_shipped_rule_set_is_version_3_with_the_windows_of_the_pack(self):
         r = json.loads((PACKS / RULES).read_text(encoding="utf-8"))
-        self.assertEqual(r["version"], 2)
+        self.assertEqual(r["version"], 3)
         self.assertEqual({m["label"]: m["convergence_window_seconds"] for m in r["incompatible"]},
                          {"switch_failed_credit_credited": 300, "credit_without_debit": 300, "reversal_conflict": 0, "switch_successful_credit_not_credited": 300})
         self.assertEqual({(s["entity"], s["field"]): s["convergence_window_seconds"] for s in r["single_valued"]},

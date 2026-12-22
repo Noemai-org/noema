@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -68,6 +70,15 @@ type RecordWriter interface {
 type RecordStepFacts struct {
 	TargetVersions []contracts.DecisionGrantV1TargetVersionsItem
 	Permission     reconcile.Permission
+	// Slot is set only for a governed write (A1116, A1086): the composition's own fact, from the pack's capability descriptor. nil for any other step, which is then issued a v1 grant.
+	Slot *SlotFacts
+}
+
+// SlotFacts is what the composition knows about the effect slot of a governed step: the slot family its capability's descriptor declares (`governed_write.slot_key.family`) and the epoch
+// the grant is issued for. The slot's subject is the step's own target, resolved against the sealed evidence; it is never a member of the request (INV-12, AGENT-09).
+type SlotFacts struct {
+	Family string
+	Epoch  int64
 }
 
 // RecordFacts is what the composition adds to a RecordRequest: the policy the record and the grants bind, the hash of the evidence set, the content digest a confirmation binds (one per
@@ -101,6 +112,8 @@ type RecorderConfig struct {
 	// ConfirmationTTLCeiling is the pack's `confirmation_ttl_ceiling_ms` as a duration (A561, A724). Zero: the Writer writes no CONFIRM request (fail closed).
 	ConfirmationTTLCeiling time.Duration
 	Escalation             recorder.EscalationSet
+	// Reserver is the exposure meter on Trust's own login (trust/exposure.Meter): a request that carries a reservation is refused without one (A1130). Nil for a deployment that governs no write.
+	Reserver recorder.Reserver
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
@@ -129,7 +142,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
-	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling}
+	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver}
 	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
 }
 
@@ -175,12 +188,15 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	for _, g := range res.Grants {
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
+	for _, g := range res.GrantsV2 {
+		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
+	}
 	return out, nil
 }
 
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).
 func answerShape(res recorder.Result, steps int) error {
-	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants) != steps {
+	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants)+len(res.GrantsV2) != steps {
 		return ErrBadAnswer
 	}
 	return nil
@@ -215,7 +231,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,
-			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification)}, nil
+			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
 	}
 	if (r.ConfirmationEventID == "") != (r.ConfirmationPlanHash == "") || (r.ConfirmationEventID != "" && r.ConfirmationPlanHash != r.PlanHash) {
 		return recorder.Request{}, ErrPlanHash
@@ -245,13 +261,48 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	steps := make([]grants.Step, 0, len(r.Steps))
 	for i, s := range r.Steps {
-		steps = append(steps, grants.Step{PrincipalID: r.PrincipalID, CapabilityID: s.CapabilityID, TargetRef: s.TargetRef, ParamsHash: contracts.CommonV1Hash(s.ParamsHash),
+		gs := grants.Step{PrincipalID: r.PrincipalID, CapabilityID: s.CapabilityID, TargetRef: s.TargetRef, ParamsHash: contracts.CommonV1Hash(s.ParamsHash),
 			EvidenceSetHash: contracts.CommonV1Hash(f.EvidenceSetHash), PlanHash: contracts.CommonV1Hash(r.PlanHash), PlanStep: s.PlanStep,
-			TargetVersions: f.Steps[i].TargetVersions, Permission: f.Steps[i].Permission})
+			TargetVersions: f.Steps[i].TargetVersions, Permission: f.Steps[i].Permission}
+		if sf := f.Steps[i].Slot; sf != nil { // A1086: the family is the composition's, the subject is the target the sealed facts resolved, the epoch is the facts'
+			gs.Slot = &grants.GovernedSlot{Family: sf.Family, SubjectRef: s.TargetRef, Epoch: sf.Epoch}
+		}
+		steps = append(steps, gs)
 	}
-	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID,
+	reservations, err := reservationsOf(r)
+	if err != nil {
+		return recorder.Request{}, err
+	}
+	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
-		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, Clarification: newClarification(r.Clarification)}, nil
+		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, Clarification: newClarification(r.Clarification),
+		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
+}
+
+// reservationsOf is the index-aligned reservation list of a request that carries one (A1130): the one entry sits at the step the intake names, and nothing else reserves. A reservation that names
+// no step of the request, or one with no unit or no magnitude, is not a request (ErrRecordRequest); the writer checks the rest.
+func reservationsOf(r intake.RecordRequest) ([]*recorder.Reservation, error) {
+	if r.Reservation == nil {
+		return nil, nil
+	}
+	if r.ReservationStep < 0 || r.ReservationStep >= len(r.Steps) || r.Reservation.Unit == "" || r.Reservation.Magnitude < 1 {
+		return nil, fmt.Errorf("%w: the reservation names no step of the request, or no unit or magnitude", ErrRecordRequest)
+	}
+	out := make([]*recorder.Reservation, len(r.Steps))
+	out[r.ReservationStep] = &recorder.Reservation{Unit: r.Reservation.Unit, Magnitude: r.Reservation.Magnitude}
+	return out, nil
+}
+
+// planInputsOf maps the intake's plan inputs to the writer's, copied.
+func planInputsOf(p *intake.RecordPlanInputs) *recorder.PlanInputs {
+	if p == nil {
+		return nil
+	}
+	params := make(map[string]map[string]string, len(p.PolicyParams))
+	for id, m := range p.PolicyParams {
+		params[id] = maps.Clone(m)
+	}
+	return &recorder.PlanInputs{Capabilities: slices.Clone(p.Capabilities), PolicyParams: params, Facts: maps.Clone(p.Facts), SLAPhase: p.SLAPhase}
 }
 
 // outcomeShape is A456 (interim, relayed, not yet committed): the port serves every outcome. An ALLOW names its plan hash (a read has no steps but has its plan and its hash, A205
@@ -293,14 +344,25 @@ func newRequest(c *intake.NewConfirmationRequest) *recorder.NewConfirmationReque
 	if c == nil {
 		return nil
 	}
-	return &recorder.NewConfirmationRequest{PrincipalID: c.PrincipalID, IntentHash: c.IntentHash, CapabilityID: c.CapabilityID, TargetRef: c.TargetRef, ParamsHash: c.ParamsHash,
+	out := &recorder.NewConfirmationRequest{PrincipalID: c.PrincipalID, IntentHash: c.IntentHash, CapabilityID: c.CapabilityID, TargetRef: c.TargetRef, ParamsHash: c.ParamsHash,
 		ConfirmationBindingEvidenceHash: c.ConfirmationBindingEvidenceHash, PlanHash: c.PlanHash, PolicyVersion: c.PolicyVersion, Requirement: c.Requirement, RequesterID: c.RequesterID, ExpiresAt: c.ExpiresAt}
+	if p := c.Packet; p != nil {
+		out.Packet = &recorder.PacketSpec{Summary: p.Summary, ReasonCode: p.ReasonCode, SlotStatus: p.SlotStatus, ConnectorTier: p.ConnectorTier, RiskSignals: append([]string(nil), p.RiskSignals...),
+			OnApprove: p.OnApprove, OnDecline: p.OnDecline, DerivationLabel: p.DerivationLabel, ExecutedParam: p.ExecutedParam, Currency: p.Currency, AmountMinor: p.AmountMinor, NonMonetary: p.NonMonetary}
+	}
+	return out
 }
 
 // declinedShape is A470, A507 and A542 (interim, relayed, not yet committed): a REJECT for DECLINED_BY_APPROVER MUST name its declined request, and only a REJECT for DECLINED_BY_APPROVER may name the confirmation request it rests on, and the name has the shape
 // of a confirmation request id. Any other decision that names one is refused before a transaction opens (INV-03: no other outcome rests on a confirmation); the Writer then checks that the
 // request is the tenant's and the decision's intent's.
 func declinedShape(r intake.RecordRequest) error {
+	if r.RefusedRequestID != "" { // A897: a refused ACCEPT is a REJECT that rests on the request it refuses, and a decline names its own
+		if r.Decision.Outcome() != decide.Reject || r.DeclinedRequestID != "" || !recRequestRe.MatchString(r.RefusedRequestID) {
+			return fmt.Errorf("%w: only a REJECT names the request whose ACCEPT it refuses, and no decline", ErrRecordRequest)
+		}
+		return nil
+	}
 	declined := r.Decision.Outcome() == decide.Reject && hasReason(r.Decision, "DECLINED_BY_APPROVER")
 	if !declined {
 		if r.DeclinedRequestID != "" {
@@ -332,4 +394,21 @@ func newClarification(c *intake.NewClarification) *recorder.NewClarification {
 		return nil
 	}
 	return &recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round}
+}
+
+// resolutionOf maps the ranking T7 made, when it made one, to the Recorder's request for CANDIDATES_RESOLVED (A1290).
+func resolutionOf(r intake.RecordRequest) *recorder.ResolutionRequest {
+	if r.Resolution == nil {
+		return nil
+	}
+	return &recorder.ResolutionRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, SetID: r.Resolution.SetID, Resolution: r.Resolution.Resolution}
+}
+
+// reconciliationOf maps what T10 reconciled, when it ran, to the Recorder's request for STATE_RECONCILED (A1290).
+func reconciliationOf(r intake.RecordRequest) *recorder.ReconciliationRequest {
+	if r.Reconciliation == nil {
+		return nil
+	}
+	return &recorder.ReconciliationRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, Classification: r.Reconciliation.Classification, FactStatus: r.Reconciliation.FactStatus,
+		Source: r.Reconciliation.Source}
 }
