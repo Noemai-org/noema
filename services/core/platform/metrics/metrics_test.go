@@ -283,3 +283,14 @@ func TestConcurrentIncrementsAreNotLost(t *testing.T) {
 		t.Fatalf("counter %d, histogram %d, want 10000 each", c.Value(), h.Count())
 	}
 }
+
+// A rule needs to tell "the metric exists and has no series yet" (a labelled counter nobody has counted) from "there is no such metric": the first is quiet, the second is an error.
+func TestHasTellsAFamilyFromNothing(t *testing.T) {
+	r := metrics.NewRegistry()
+	if _, err := r.NewCounterVec("noema_v_total", "h", metrics.Label{Name: "kind", Values: []string{"A"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !r.Has("noema_v_total") || r.Has("noema_w_total") || r.Has("") {
+		t.Fatal("Has does not tell a registered family from an absent one")
+	}
+}
