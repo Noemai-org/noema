@@ -29,7 +29,10 @@ def positive() -> casefile.Case:
     loader: Callable[[], list[casefile.Case]] | None = getattr(casefile, "load_positive", None)
     if loader is None:
         raise AssertionError("casefile has no loader of the positive case")
-    found = loader()
+    try:
+        found = loader()
+    except CaseError as error:  # a loader that refuses the positive case is a failed expectation, not a crash of the test
+        raise AssertionError(f"the positive case does not load: {error}") from None
     if [c.number for c in found] != [35]:
         raise AssertionError(f"the positive case set is case 35 alone, found {[c.number for c in found]}")
     return found[0]
