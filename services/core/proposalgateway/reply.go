@@ -29,7 +29,7 @@ func reply(r Receipt, v View) (contracts.ProposalReplyV1, *Refusal) {
 	if v.DecisionID == "" || !consistent(v) {
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
 	}
-	out.Decision = &contracts.ProposalReplyV1DecisionView{DecisionId: contracts.CommonV3DecisionId(v.DecisionID), Outcome: v.Outcome, ReasonClasses: classes(v.Codes)}
+	out.Decision = &contracts.ProposalReplyV1DecisionView{DecisionId: contracts.CommonV3DecisionId(v.DecisionID), Outcome: v.Outcome, ReasonClasses: classes(v.Codes, writePath(v.Progress))}
 	return out, nil
 }
 
@@ -46,13 +46,27 @@ func consistent(v View) bool {
 	return v.Outcome != "" && v.Outcome != contracts.EnumsV4DecisionOutcomeCONFIRM
 }
 
-// classes maps internal codes to the coarse classes, once each, in the contract's enum order. An unknown code is UNDETERMINED.
-func classes(codes []string) []contracts.ErrorsV5AgentReasonClass {
+// writePath is true for a progress only an ALLOW of a write reaches (consistent): the write was authorised, so it may have been dispatched.
+func writePath(p contracts.ProposalReplyV1ProposalProgress) bool {
+	switch p {
+	case contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED,
+		contracts.ProposalReplyV1ProposalProgressEFFECTCONFIRMED, contracts.ProposalReplyV1ProposalProgressEFFECTNOTESTABLISHED:
+		return true
+	}
+	return false
+}
+
+// classes maps internal codes to the coarse classes, once each, in the contract's enum order. An unknown code is UNDETERMINED. On the write path a target
+// timeout is OUTCOME_UNCONFIRMED, never TRY_LATER (INV-07, AGENT-07: a timeout is OUTCOME_UNKNOWN; the write may have happened).
+func classes(codes []string, write bool) []contracts.ErrorsV5AgentReasonClass {
 	out := []contracts.ErrorsV5AgentReasonClass{}
 	for _, c := range codes {
 		k, ok := classOf[c]
 		if !ok {
 			k = contracts.ErrorsV5AgentReasonClassUNDETERMINED
+		}
+		if write && c == "TARGET_TIMEOUT" {
+			k = contracts.ErrorsV5AgentReasonClassOUTCOMEUNCONFIRMED
 		}
 		if !slices.Contains(out, k) {
 			out = append(out, k)
