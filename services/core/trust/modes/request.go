@@ -20,6 +20,12 @@ func RequestOf(r contracts.ModeChangeRequestV1) (Request, error) {
 	if r.SchemaVersion != contracts.ModeChangeRequestV1SchemaVersion10 {
 		return Request{}, fmt.Errorf("modes: the request is not of a version this core reads")
 	}
+	if !capabilityRe.MatchString(string(r.CapabilityId)) {
+		return Request{}, fmt.Errorf("modes: the capability is not a pack capability ID")
+	}
+	if !segmentRe.MatchString(string(r.Segment)) {
+		return Request{}, fmt.Errorf("modes: the segment is not a lower-case word")
+	}
 	if r.ExpectedVersion < 0 || r.ExpectedVersion > maxExpectedVersion {
 		return Request{}, fmt.Errorf("modes: the expected version is out of range")
 	}

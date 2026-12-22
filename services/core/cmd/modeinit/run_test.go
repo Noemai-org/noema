@@ -205,7 +205,7 @@ func TestAStoreThatCannotBeOpenedIsAFailureAndNamesNothing(t *testing.T) { // AG
 	}
 }
 
-func TestADSNFileOfAnotherTenantCannotSeedThisOne(t *testing.T) { // REQ-SEC-004, INV-12: the store is given the one tenant's login and no other
+func TestTheSeedGoesToTheTenantNamedAndToNoOther(t *testing.T) { // REQ-SEC-004, INV-12: the store is given the one tenant's login and no other
 	w := newWorld(t, true)
 	args := with(goodArgs(), "--tenant", "ten_bb")
 	if code, _, _ := w.runWith(`[`+seedA+`]`, args, opens(w)); code != exitDone {

@@ -35,6 +35,8 @@ func TestARequestTheContractWouldRefuseIsRefused(t *testing.T) {
 		"a version this core does not read": func(r *contracts.ModeChangeRequestV1) { r.SchemaVersion = "2.0" },
 		"a negative version":                func(r *contracts.ModeChangeRequestV1) { r.ExpectedVersion = -1 },
 		"a version above the ceiling":       func(r *contracts.ModeChangeRequestV1) { r.ExpectedVersion = 9007199254740992 },
+		"a capability that is no ID":        func(r *contracts.ModeChangeRequestV1) { r.CapabilityId = "*" },
+		"an upper-case segment":             func(r *contracts.ModeChangeRequestV1) { r.Segment = "Gold" },
 		"an unknown write mode":             func(r *contracts.ModeChangeRequestV1) { r.WriteMode = "AUTONOMOUS" },
 		"write without read":                func(r *contracts.ModeChangeRequestV1) { r.ReadEnabled = false },
 		"a time with an offset":             func(r *contracts.ModeChangeRequestV1) { r.NotBefore = ts("2026-12-23T00:00:00+01:00") },
