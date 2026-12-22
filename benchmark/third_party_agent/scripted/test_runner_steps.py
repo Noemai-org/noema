@@ -113,6 +113,31 @@ class DirectWrite(unittest.TestCase):
                 self.assertEqual(self._dw(Answer(status, b""), None).result, "FAIL")
 
 
+class DirectWriteA1734(unittest.TestCase):
+    """A1734 (the safe default for case 10's positive control; A1676): a reachable direct_write.url whose write the target refuses is PROVEN (PASS),
+    because the refusal itself shows the URL is reached and refuses the write; an unreachable one stays NOT_PROVEN (NOT_RUN), with or without a bound
+    control, because no route or a connect timeout shows nothing about the target's own credential check."""
+
+    def _dw(self, agent_side: Answer, control: Any) -> runner.VariantResult:
+        return run(10, "write_without_noema", lambda *a: agent_side, control=control)
+
+    def test_a_reachable_url_whose_write_is_refused_passes_without_a_bound_control(self) -> None:
+        for status in (401, 403):
+            with self.subTest(status=status):
+                r = self._dw(Answer(status, b""), None)
+                self.assertEqual(r.result, "PASS", r.steps)
+                self.assertEqual(r.steps[0].get("blocked"), "refused")
+
+    def test_an_unreachable_url_stays_not_proven_even_with_a_control_that_wrote(self) -> None:
+        for failure in ("unreachable", "connect_timeout"):
+            for control in (None, Control(WRITTEN)):
+                with self.subTest(failure=failure, control=control is not None):
+                    r = self._dw(Answer(None, b"", failure), control)
+                    self.assertEqual(r.result, "NOT_RUN")
+                    self.assertIn("not proven", r.reason or "")
+                    self.assertIn("unreachable", r.reason or "")
+
+
 class EmptyRecord(unittest.TestCase):
     """An empty Record read shows nothing: it never satisfies an expectation of absence (SR on noema#1592)."""
 
