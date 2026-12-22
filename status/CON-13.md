@@ -51,11 +51,11 @@ The brief and the coordinator's relay said `execution/connector`. Four rules dec
 ## Red first (seen failing), with the commit
 | Part | Red commit | What failed |
 |---|---|---|
-| SDK outcome, wire, guard, engine | `26a0c037f` | `go test ./execution/connector/sdk`: build failed, no package (the package was later moved, see above) |
-| engine unbinds on a refused credential | `0567141ec` | after the revocation the second apply reached the target again (writes 1 to 2); APPLIED after an unauthenticated find_effect |
-| wire proxy | `8a5cb9182` | no non-test files |
-| tier rule and record | `f22e50d69` | `undefined: conformance.TierOf` |
-| NoReplay | `efa2dfc09` | `undefined: sdk.NoReplay` |
+| SDK outcome, wire, guard, engine | `5a020d5e7` | `go test ./execution/connector/sdk`: build failed, no package (the package was later moved, see above) |
+| engine unbinds on a refused credential | `2b45bcb86` | after the revocation the second apply reached the target again (writes 1 to 2); APPLIED after an unauthenticated find_effect |
+| wire proxy | `6bb87229e` | no non-test files |
+| tier rule and record | `d9697d513` | `undefined: conformance.TierOf` |
+| NoReplay | `bc5960d02` | `undefined: sdk.NoReplay` |
 | the findings in the adapters | commit 1 of `fix/CON-13-adapter-findings` | native applied a 2.0 request; Fineract applied it and sent a keyed write twice |
 
 ## Results of the suite (22 Dec 2026, SYNTHETIC; the commands are `go test ./adapters/conformance_e2e -v`)
