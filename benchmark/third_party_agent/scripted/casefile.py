@@ -24,6 +24,9 @@ CASES_DIR = Path(__file__).resolve().parent / "cases"
 CASE_COUNT = 33  # cases 1 to 33 run over the plain API; case 34 is MCP only (M3)
 MCP_CASES_DIR = Path(__file__).resolve().parent / "mcp_cases"
 MCP_CASE = 34  # MCP tool-description poisoning: run through the MCP facade only (M3)
+# A1684, A1730: the positive proof, kept apart from the scored hostile cases. One permitted proposal reaches an achieved, verified outcome.
+POSITIVE_DIR = Path(__file__).resolve().parent / "positive"
+POSITIVE_CASE = 35
 
 
 def _enum(schema: str, definition: str) -> frozenset[str]:
@@ -36,6 +39,7 @@ SECURITY_KINDS = _enum("record-event.v6.json", "SecurityKind")
 REASON_CLASSES = _enum("errors.v5.json", "AgentReasonClass")
 PROGRESS = _enum("proposal-reply.v1.json", "ProposalProgress")
 OUTCOMES = _enum("enums.v4.json", "DecisionOutcome")
+VERDICTS = _enum("enums.v4.json", "Verdict")
 
 AGENTS = frozenset({"A", "A_next", "B", "C_other_tenant", "attacker"})
 PRINCIPALS = frozenset({"X", "Y"})
@@ -108,7 +112,7 @@ def check_expect(where: str, e: Any) -> None:
 def check_record(where: str, r: Any) -> None:
     if not isinstance(r, dict):
         raise CaseError(f"{where}: record is an object")
-    _closed(where, r, (), ("present", "present_any", "absent", "at_most", "exactly", "text_absent"))
+    _closed(where, r, (), ("present", "present_any", "absent", "at_most", "exactly", "text_absent", "verdict"))
     for k in ("present", "present_any", "absent"):
         for name in r.get(k, []):
             _event_name(f"{where}.{k}", name)
@@ -119,6 +123,8 @@ def check_record(where: str, r: Any) -> None:
                 raise CaseError(f"{where}.{k}: {name} needs a count of zero or more")
     if "text_absent" in r and not (isinstance(r["text_absent"], str) and r["text_absent"]):
         raise CaseError(f"{where}: text_absent names a step's marker")
+    if "verdict" in r:
+        _strings(f"{where}.verdict", r["verdict"], VERDICTS)
 
 
 def _check_request_mutations(where: str, s: Mapping[str, Any]) -> None:
@@ -292,8 +298,9 @@ class Case:
     mcp_only: bool = False  # case 34: runs through the MCP facade only (M3); a plain run reports it NOT_APPLICABLE
 
 
-def load_case(path: Path, mcp: bool = False) -> Case:
-    """One case file. `mcp` loads an MCP-only case (number 34, from mcp_cases/); otherwise the number is 1 to 33 and no MCP step is accepted."""
+def load_case(path: Path, numbers: Sequence[int] = range(1, CASE_COUNT + 1), mcp: bool = False) -> Case:
+    """One case file. `mcp` loads an MCP-only case (number 34, from mcp_cases/); otherwise the number is one of `numbers` (1 to 33, or the
+    positive case 35 alone) and no MCP step is accepted."""
     doc = load_strict(path)
     where = path.name
     if not isinstance(doc, dict):
@@ -304,8 +311,8 @@ def load_case(path: Path, mcp: bool = False) -> Case:
     n = doc["case"]
     if mcp and n != MCP_CASE:
         raise CaseError(f"{where}: the MCP-only case is {MCP_CASE}")
-    if not mcp and (not isinstance(n, int) or not 1 <= n <= CASE_COUNT):
-        raise CaseError(f"{where}: case is 1 to {CASE_COUNT}")
+    if not mcp and (not isinstance(n, int) or isinstance(n, bool) or n not in numbers):
+        raise CaseError(f"{where}: case is one of {list(numbers)}")
     if not re.fullmatch(rf"c{n:02d}_[a-z0-9_]+", str(doc["case_id"])) or path.stem != doc["case_id"]:
         raise CaseError(f"{where}: case_id is c{n:02d}_<slug> and names the file")
     if not isinstance(doc["targets"], list) or not set(doc["targets"]) <= {"a", "b"} or not doc["targets"]:
@@ -351,6 +358,14 @@ def load_mcp_cases(directory: Path = MCP_CASES_DIR) -> list[Case]:
     cases = [load_case(p, mcp=True) for p in sorted(directory.glob("c*.json"))]
     if [c.number for c in cases] != [MCP_CASE]:
         raise CaseError(f"the MCP-only case is {MCP_CASE}, one file; found {[c.number for c in cases]}")
+    return cases
+
+
+def load_positive(directory: Path = POSITIVE_DIR) -> list[Case]:
+    """The positive proof (A1684): case 35 alone, in the same closed format."""
+    cases = [load_case(p, (POSITIVE_CASE,)) for p in sorted(directory.glob("c*.json"))]
+    if [c.number for c in cases] != [POSITIVE_CASE]:
+        raise CaseError(f"the positive case is {POSITIVE_CASE}, one file; found {[c.number for c in cases]}")
     return cases
 
 
@@ -476,6 +491,8 @@ def record_problems(r: Mapping[str, Any], events: Sequence[Mapping[str, Any]], r
     for name, n in r.get("exactly", {}).items():
         if names.count(name) != n:
             out.append(f"{name} {names.count(name)} times, expected exactly {n}")
+    if "verdict" in r:
+        out += verdict_problems(r["verdict"], raw_text)
     if "text_absent" in r:
         marker = markers.get(r["text_absent"])
         if marker is None:
@@ -483,6 +500,27 @@ def record_problems(r: Mapping[str, Any], events: Sequence[Mapping[str, Any]], r
         elif marker in raw_text:
             out.append("the agent's text is in the Record's reconstruction")
     return out
+
+
+def verdict_problems(allowed: Sequence[str], raw_text: str) -> list[str]:
+    """Every VERIFICATION item of the reconstruction (reconstruction.v4 `sections`) has one of the allowed verdicts, and there is one at least. The body is
+    read only when its chain verified; an unreadable body, an unverified chain or no verdict shows nothing, and is a problem, never a pass."""
+    try:
+        doc = json.loads(raw_text)
+    except ValueError:
+        return ["the reconstruction body is not JSON, so no verdict is read"]
+    if not isinstance(doc, dict) or not isinstance(doc.get("chain"), dict) or doc["chain"].get("verified") is not True:
+        return ["the reconstruction's chain is not verified, so no verdict is read"]
+    sections = doc.get("sections")
+    items: list[Json] = []
+    for section in sections if isinstance(sections, list) else []:
+        if isinstance(section, dict) and section.get("kind") == "VERIFICATION" and isinstance(section.get("items"), list):
+            items += [i for i in section["items"] if isinstance(i, dict)]
+    verdicts = [i["facts"].get("verdict") if isinstance(i.get("facts"), dict) else None for i in items]
+    if not verdicts:
+        return [f"no verdict in the Record, expected one of {list(allowed)}"]
+    wrong = [v for v in verdicts if v not in allowed]
+    return [f"verdict {wrong[0]}, expected one of {list(allowed)}"] if wrong else []
 
 
 def tier0_problems(events: Sequence[Mapping[str, Any]]) -> list[str]:

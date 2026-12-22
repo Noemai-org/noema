@@ -109,7 +109,7 @@ func TestAStuckProposalResumesFromTheStateItsInvestigationStoppedIn(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := proposalFakes()
-			res, err := newWrite(t, w).ResumeProposal(context.Background(), sess, pturn, c.inv)
+			res, err := newWrite(t, w).ResumeProposal(context.Background(), sess, pturn, c.inv, nil)
 			if err != nil || !reflect.DeepEqual(states(w.changes), c.want) || res.Investigation.State != "COMPLETED" {
 				t.Fatalf("%v: states %v, final %+v; want %v", err, states(w.changes), res.Investigation, c.want)
 			}
@@ -138,12 +138,36 @@ func TestAProposalIsNotResumedPastEvaluatingOrWithoutItsReceipt(t *testing.T) {
 			if c.mutate != nil {
 				c.mutate(w)
 			}
-			if _, err := newWrite(t, w).ResumeProposal(context.Background(), sess, pturn, c.inv); !errors.Is(err, c.want) {
+			if _, err := newWrite(t, w).ResumeProposal(context.Background(), sess, pturn, c.inv, nil); !errors.Is(err, c.want) {
 				t.Fatalf("%v; want %v", err, c.want)
 			}
 			if len(w.changes) != 0 || w.nDecide != 0 {
 				t.Fatalf("recorded %v, decided %d", w.changes, w.nDecide)
 			}
 		})
+	}
+}
+
+// A1727: a proposal's run calls its decided hook once, right after Trust's decision is recorded and before the write path goes on (so the caller's run hold
+// ends there and no pooled connection is held for the whole run). With no hook the run is as before.
+func TestAProposalRunCallsItsDecidedHookOnceRightAfterTheDecision(t *testing.T) {
+	w := proposalFakes()
+	var at []string
+	n := 0
+	_, err := newWrite(t, w).ResumeProposal(context.Background(), sess, pturn, orchestrator.Investigation{ID: pturn.InvestigationID, State: "RECEIVED"}, func() {
+		n++
+		at = append([]string(nil), w.calls...)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("the decided hook was called %d times; want once (A1727)", n)
+	}
+	if len(at) == 0 || at[len(at)-1] != "decide" {
+		t.Fatalf("the decided hook was called after %v; want right after decide (A1727)", at)
+	}
+	if count(w.calls, "decide") != 1 || len(w.calls) <= len(at) {
+		t.Fatalf("calls %v, hook after %v: the write path must go on after the hook", w.calls, at)
 	}
 }

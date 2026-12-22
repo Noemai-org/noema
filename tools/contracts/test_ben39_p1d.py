@@ -139,7 +139,7 @@ class Ben39P1dEventVersions(unittest.TestCase):
     def test_the_table_with_the_mode_2_types_is_valid_and_passes_the_drift_guard(self):
         import drift
 
-        self.assertEqual(list(validator_for("record-event-versions.v1", SCHEMAS, REGISTRY).iter_errors(self.table())), [])
+        self.assertEqual(list(validator_for("record-event-versions.v2", SCHEMAS, REGISTRY).iter_errors(self.table())), [])  # A1732: the table is a v2 document
         self.assertEqual(drift.check_record_event_versions(SCHEMAS, self.table()), [])
 
     def test_the_drift_guard_holds_a_mode_2_type_to_six_and_nothing_else_to_six(self):

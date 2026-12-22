@@ -24,12 +24,21 @@ const pack = `{"pack_id":"work","pack_version":"1.0.0",
             {"name":"cap","type":"Reference","required":false,"references":"capability"},
             {"name":"count","type":"Quantity","required":false}]},
   {"node_id":"work.item.close","pack":"work","pack_version":"1.0.0","outcome_definitions":["work.outcome.item.closed"],
+   "slots":[{"name":"item","type":"Resource","resource_kind":"work.item","required":true},
+            {"name":"cap","type":"Reference","required":false,"references":"capability"}]},
+  {"node_id":"work.item.archive","pack":"work","pack_version":"1.0.0","subject_slot":"item","outcome_definitions":["work.outcome.item.archived"],
    "slots":[{"name":"item","type":"Resource","resource_kind":"work.item","required":true}]},
+  {"node_id":"work.item.flag","pack":"work","pack_version":"1.0.0","subject_slot":"item","outcome_definitions":["work.outcome.item.flagged"],
+   "slots":[{"name":"item","type":"Resource","resource_kind":"work.item","required":true},
+            {"name":"cap","type":"Reference","required":false,"references":"capability","vocabulary":["work.cap.other"]}]},
   {"node_id":"work.meta.out_of_scope","pack":"work","pack_version":"1.0.0","outcome_definitions":[],"slots":[]}],
- "outcome_definitions":[{"outcome_id":"work.outcome.item.moved"},{"outcome_id":"work.outcome.item.closed"},{"outcome_id":"work.outcome.orphan"}],
+ "outcome_definitions":[{"outcome_id":"work.outcome.item.moved"},{"outcome_id":"work.outcome.item.closed"},{"outcome_id":"work.outcome.orphan"},
+  {"outcome_id":"work.outcome.item.archived"},{"outcome_id":"work.outcome.item.flagged"}],
  "capabilities":[{"capability_id":"work.cap.move_item","expected_outcome":"work.outcome.item.moved"},
                  {"capability_id":"work.cap.close_item","expected_outcome":"work.outcome.item.closed"},
-                 {"capability_id":"work.cap.orphan","expected_outcome":"work.outcome.orphan"}]}`
+                 {"capability_id":"work.cap.orphan","expected_outcome":"work.outcome.orphan"},
+                 {"capability_id":"work.cap.archive_item","expected_outcome":"work.outcome.item.archived"},
+                 {"capability_id":"work.cap.flag_item","expected_outcome":"work.outcome.item.flagged"}]}`
 
 func agent() understanding.AgentSession {
 	return understanding.AgentSession{
@@ -154,6 +163,12 @@ func TestTheBuilderRefusesWhatItCannotBuildExactly(t *testing.T) {
 		"a boolean param":                    {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"note_ref":true}`, proposal.ReasonParamType},
 		"a param of a type it cannot build":  {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"count":"3"}`, proposal.ReasonParamType},
 		"another capability in the cap slot": {`"capability_id":"work.cap.move_item","target_ref":"work.item:IT-7","params":{"cap":"work.cap.close_item"}`, proposal.ReasonCapabilityMismatch},
+		// SR condition 2 on #1585 (A1490 D2, REQ-INT-002): a node with no capability slot would have Trust ask for the node's own write, not the capability the agent named, so the builder
+		// refuses it (fail closed).
+		"a node with no capability slot": {`"capability_id":"work.cap.archive_item","target_ref":"work.item:IT-7","params":{}`, proposal.ReasonNoCapabilitySlot},
+		// EL on #1585: the capability slot the builder fills is held to that slot's vocabulary, as a parameter is.
+		"the named capability outside the cap slot's vocabulary":            {`"capability_id":"work.cap.flag_item","target_ref":"work.item:IT-7","params":{}`, proposal.ReasonParamValue},
+		"the named capability as a param outside the cap slot's vocabulary": {`"capability_id":"work.cap.flag_item","target_ref":"work.item:IT-7","params":{"cap":"work.cap.flag_item"}`, proposal.ReasonParamValue},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := builder(t).Build(proposalOf(t, `{"request_id":"0b6f1c8e-4d7a-4b52-9a3e-2f1d5c6b7a80",`+tc.body+`}`), agent(), ref)
