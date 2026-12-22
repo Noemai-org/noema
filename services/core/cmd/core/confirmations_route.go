@@ -65,6 +65,9 @@ var ErrConfirmationAnswered = errors.New("cmd/core: the confirmation request was
 // ErrConfirmationExpired: the store's own clock found the request expired when the answer arrived (A607, A368 (iv)); nothing was recorded. The store adapter maps its own error to it.
 var ErrConfirmationExpired = errors.New("cmd/core: the confirmation request has expired")
 
+// ErrConfirmationSelfApproval: the store refused an answer by the request's own requester (TRU-23, REQ-TRU-017 (a)): the second line behind the route's own eligibility check. The store adapter maps its own error to it.
+var ErrConfirmationSelfApproval = errors.New("cmd/core: the requester cannot answer their own request")
+
 // ConfirmationAnswers is the store's single method: it records the answer and appends CONFIRMATION_RECEIVED in one transaction, returns the event ID, and returns the stored event ID
 // for the identical first answer again. A second, different answer is ErrConfirmationAnswered. Answer needs a context deadline.
 type ConfirmationAnswers interface {
