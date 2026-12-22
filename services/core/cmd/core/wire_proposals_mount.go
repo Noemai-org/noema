@@ -74,13 +74,17 @@ type tenantAgentKeys struct {
 }
 
 // seedAgentKeys seeds each tenant through seed before the first check (A1674); a seed error refuses that tenant only, and is logged with the tenant (no value).
+// A seeded tenant's list is then loaded once (Current, Record first), so the first E8 spend reads it: the spend's check loads nothing itself (SR on noema#1584).
+// A list that is INVALID at that load is held INVALID, as at any later check; the tenant is not refused for it.
 func seedAgentKeys(ctx context.Context, r *agentkeys.Reloader, tenants []string, seed func(context.Context, string) error) *tenantAgentKeys {
 	k := &tenantAgentKeys{r: r, refused: map[string]bool{}}
 	for _, t := range tenants {
 		if err := seed(ctx, t); err != nil {
 			k.refused[t] = true
 			slog.Warn("agent key list not seeded from the Record; Mode 2 is refused for the tenant", "tenant_id", t)
+			continue
 		}
+		k.Settle(ctx, t)
 	}
 	return k
 }

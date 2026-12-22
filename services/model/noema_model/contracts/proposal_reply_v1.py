@@ -12,7 +12,7 @@ from .enums_v4 import EnumsV4DecisionOutcome
 from .errors_v5 import ErrorsV5AgentReasonClass
 
 class ProposalReplyV1DecisionView(ContractModel):
-    """ProposalReplyV1DecisionView Source: proposal-reply.v1.json#$defs/DecisionView"""
+    """The decision as an agent sees it: its id, its outcome and coarse reason classes, each listed once. A1728: an ALLOW carries no reason class (a class explains a refusal); every other outcome carries at least one (decisi... Source: proposal-reply.v1.json#$defs/DecisionView"""
 
     model_config = ConfigDict(extra="forbid")
     decision_id: CommonV3DecisionId

@@ -67,6 +67,22 @@ class RequiredAssurance(unittest.TestCase):
                 self.assertIn(fragment, problems[0][1])
                 self.assertIn(rule["rule_id"], problems[0][1])
 
+    def test_an_actor_kind_that_is_not_a_string_is_a_problem_not_a_crash(self):
+        """SR condition 1 on #1583 (A1557; fail closed): a list or an object as actor_kind is reported as a check failure; the check never raises."""
+        for name, kind in {"a list": ["AGENT"], "an object": {"kind": "AGENT"}, "an empty list": []}.items():
+            with self.subTest(name):
+                p = pack()
+                rule = p["policy"]["rules"][3]
+                rule["params"] = {**(rule.get("params") or {}), "required_assurance": "STEP_UP", "actor_kind": kind}
+                try:
+                    problems = checks.check_required_assurance(p)
+                except Exception as e:  # noqa: BLE001 - the test names the crash the check must not have
+                    self.fail(f"check_required_assurance raised {type(e).__name__} on {name} as actor_kind")
+                self.assertEqual(len(problems), 1, problems)
+                self.assertEqual(problems[0][0], "assurance")
+                self.assertIn("is not a string", problems[0][1])
+                self.assertIn(rule["rule_id"], problems[0][1])
+
     def test_the_actor_kinds_are_the_contracts(self):
         enums = json.loads((SCHEMAS / "enums.v4.json").read_text())
         self.assertEqual(checks.ACTOR_KINDS, frozenset(enums["$defs"]["ActorKind"]["enum"]))

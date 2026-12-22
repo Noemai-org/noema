@@ -88,26 +88,32 @@ func TestTheAdmissionOfAProposalIsReadFromItsCorrelation(t *testing.T) {
 func TestTheHoldExcludesASecondRequestUntilReleased(t *testing.T) {
 	w := newDBWorld(t)
 	ctx := context.Background()
-	release, err := w.j.Hold(ctx, "ten_aa", "ten_aa|usr_SYNTH01|agt_SYNTH01|"+rq1)
+	held, err := w.j.Hold(ctx, "ten_aa", "ten_aa|usr_SYNTH01|agt_SYNTH01|"+rq1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.j.Hold(ctx, "ten_aa", "ten_aa|usr_SYNTH01|agt_SYNTH01|"+rq1); !errors.Is(err, ErrInFlight) {
 		t.Fatalf("a second hold of the same key: %v; want ErrInFlight", err)
 	}
-	// The holder's own receipt is not blocked by its hold (a different lock from Receive's transaction lock).
-	got, err := w.j.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_FIRST1", h1, s1))
+	// The holder's own receipt, on the hold's connection (A1727), is not blocked by its hold (a different lock from Receive's transaction lock).
+	got, err := held.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_FIRST1", h1, s1))
 	if err != nil || got.DelegationRef != "dlg_SYNTH01" {
 		t.Fatalf("the holder's receipt %+v %v; want it received under its delegation", got, err)
 	}
 	if found, err := w.j.Find(ctx, "ten_aa", "usr_SYNTH01", "agt_SYNTH01", "prp_FIRST1"); err != nil || found.DelegationRef != "dlg_SYNTH01" {
 		t.Fatalf("the status read %+v %v; want the delegation it was received under", found, err)
 	}
-	release()
-	release() // idempotent
+	held.Release()
+	held.Release() // idempotent
+	if _, err := held.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq2, "prp_LATE01", h2, s2)); err == nil {
+		t.Fatal("a receipt was made under a released hold")
+	}
 	again, err := w.j.Hold(ctx, "ten_aa", "ten_aa|usr_SYNTH01|agt_SYNTH01|"+rq1)
 	if err != nil {
 		t.Fatalf("the key after release: %v", err)
 	}
-	again()
+	if _, err := again.Receive(ctx, received("ten_bb", "usr_SYNTH01", "agt_SYNTH01", rq2, "prp_OTHER2", h2, s2)); err == nil {
+		t.Fatal("a hold of ten_aa wrote for ten_bb (INV-12)")
+	}
+	again.Release()
 }

@@ -621,6 +621,8 @@ def check_required_assurance(pack: dict) -> list[Problem]:
             out.append(("assurance", f"{rid}: required_assurance {params['required_assurance']!r} is not {STEP_UP!r}"))
         elif not has_kind:
             out.append(("assurance", f"{rid}: required_assurance names no actor_kind"))
+        elif not isinstance(params["actor_kind"], str):  # SR condition 1 on #1583: a list or an object is a check failure, never a crash
+            out.append(("assurance", f"{rid}: actor_kind is not a string"))
         elif params["actor_kind"] not in ACTOR_KINDS:
             out.append(("assurance", f"{rid}: actor_kind {params['actor_kind']!r} is not one of {sorted(ACTOR_KINDS)}"))
     return out
