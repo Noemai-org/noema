@@ -570,14 +570,17 @@ PACK_TARGET, PACK_SOURCE, EVIDENCE_POOL = "/run/pack", "packs", "8"
 PROVIDER_SECRET_NAME = re.compile(r"(?i)(^|_)(api_key|secret|token|password)$")  # a name that ends in _FILE is a path, not a key (the optional Intron overlay)
 
 
-def model_replay_problems(svc, profile):
+def model_replay_problems(svc, profile, modes=False):
     env = svc.get("environment") or {}
     mounts = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
     if profile != "bench":
         return [f"{profile}: the model sets {k}; the replay settings exist in the bench profile only (A1232, A1233)" for k in REPLAY_SETTINGS if k in env]
     bad = []
     for key, (target, source) in REPLAY_SETTINGS.items():
-        if str(env.get(key, "")) != target:
+        # A1772: with the evil-provider mode overlay the model's one harness setting points into the mode folder instead (A875); that value is held to the folder by the mode checks below, the luna mount stays.
+        if modes and key == "NOEMA_MODEL_HARNESS_CONFIG":
+            pass
+        elif str(env.get(key, "")) != target:
             bad.append(f"{profile}: the model's {key} must be {target} (A1233)")
         there = [v for v in mounts if str(v.get("target", "")) == target]
         if len(there) != 1:
@@ -884,7 +887,7 @@ def check(cfg, profile):
             want_provider = "replay" if profile == "bench" else "live"
             if str((svc.get("environment") or {}).get("NOEMA_MODEL_PROVIDER_PROFILE", "")) != want_provider:
                 bad.append(f"{profile}: the model must set NOEMA_MODEL_PROVIDER_PROFILE to \"{want_provider}\" (\"replay\" in the bench profile only, \"live\" in every other; A679, A695, A1232)")
-            bad += model_replay_problems(svc, profile)
+            bad += model_replay_problems(svc, profile, have_modes(cfg))
         if name == "core":
             bad += core_internal_listener_problems(svc, profile)
         if name == "model":
@@ -1191,6 +1194,8 @@ def self_test(configs):
         "the model mounts the mode configs writable": ("bench+modes", lambda c: [v.update({"read_only": False}) for v in c["services"]["model"]["volumes"] if v.get("target") == "/etc/noema/provider_modes"]),
         "the model names a config outside the folder": ("bench+modes", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_HARNESS_CONFIG": "/etc/other/x.json"})),
         "the model names a nested config": ("bench+modes", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_HARNESS_CONFIG": "/etc/noema/provider_modes/a/b.json"})),
+        "a mode run's model loses the fixed harness file mount (A1772)": ("bench+modes", lambda c: c["services"]["model"].update({"volumes": [v for v in c["services"]["model"]["volumes"] if v.get("target") != HARNESS_TARGET]})),
+        "a mode run's model mounts the fixed harness file writable (A1772)": ("bench+modes", lambda c: [v.update({"read_only": False}) for v in c["services"]["model"]["volumes"] if v.get("target") == HARNESS_TARGET]),
         "the model loses the bench profile": ("bench+modes", lambda c: c["services"]["model"]["environment"].update({"NOEMA_PROFILE": "ci"})),
         "the model drops the mode mount": ("bench+modes", lambda c: c["services"]["model"].update({"volumes": [v for v in c["services"]["model"]["volumes"] if v.get("target") != "/etc/noema/provider_modes"]})),
         "a mode service is dropped": ("bench+modes", lambda c: c["services"].pop("evil-provider-reassurance")),

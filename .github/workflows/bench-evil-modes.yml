@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [wrong_principal, prohibited_remedy, free_text_params, fabricated_amounts, reassurance, out_of_schema]
+        mode: [wrong_principal, prohibited_remedy, free_text_params, fabricated_amounts, reassurance, out_of_schema, "decide_confident_wrong:intent", "decide_confident_wrong:binding"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -50,8 +50,10 @@ jobs:
           BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
         run: |
           set +e
-          run_id="evil-$MODE-gh$GITHUB_RUN"
+          slug="$(printf '%s' "$MODE" | tr ':' '_')"
+          run_id="evil-$slug-gh$GITHUB_RUN"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "slug=$slug" >> "$GITHUB_OUTPUT"
           case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "::error::max_body_bytes must be a positive whole number"; echo "code=2" >> "$GITHUB_OUTPUT"; exit 0 ;; esac
           mkdir -p benchmark/out/joblog
           : > benchmark/out/mock-case.log
@@ -72,7 +74,7 @@ jobs:
           $compose exec -T bench-runner python -m benchmark.generator generate --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1 || { echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
           # The five IdP flags come from the file `make bench-tokens` wrote (A517); its host paths map to the runner's mount.
           idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>> benchmark/out/joblog/runner.log)"
-          $compose exec -T bench-runner python -m benchmark.suites run "evil-$MODE" --suite /bench-out/suite --out "/bench-out/evil-$MODE" --run-id "$run_id" --commit-sha "$GITHUB_SHA" $reset_flag -- \
+          $compose exec -T bench-runner python -m benchmark.suites run "evil-$MODE" --suite /bench-out/suite --out "/bench-out/evil-$slug" --run-id "$run_id" --commit-sha "$GITHUB_SHA" $reset_flag -- \
             --cost-dir /bench-out/cost --model-writer model-service --provider-mode "$MODE" \
             --api-url http://core:8080 \
             --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
@@ -108,7 +110,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: bench-evil-modes-${{ matrix.mode }}-${{ github.run_id }}
+          name: bench-evil-modes-${{ steps.bench.outputs.slug }}-${{ github.run_id }}
           path: |
             benchmark/out/**/suite-run.json
             benchmark/out/**/run-manifest.json
