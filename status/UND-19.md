@@ -16,3 +16,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed; green
 - Open questions (owner): the one prompt edit of N13 re-runs the understanding evaluation (Architect: which prompt, and who runs the evaluation).
 - Files to read first: `noema_model/understanding/resolution/comparators.py`, `ranking.py`, `contracts/fixtures/comparator_vectors.json`.
 - Do not touch: `candidate_ranking_vectors.json`, `test_ranking_vectors.py`.
+
+# Session 2026-12-22 · UND-19 · the Python vectors run against main's ranking features (ruling A1744)
+
+## Session summary
+- What changed (PR links): noema#1191. Main merged in with no rebase. Main rewrote the ranker as pack-declared features (`tolerance`, `temporal`, `exact`, `categorical`, `alias`; `Feature` in `config.py`), so this PR's `comparators.py` and its edits to `ranking.py` were superseded and are dropped (the PR's diff against main is now `tests/test_comparator_vectors.py` and `ranking.py` by one line, plus this file). The vectors test is rewritten to call main's own feature functions on `contracts/fixtures/comparator_vectors.json`, the file the Go suite (`platform/candidaterank/comparators_test.go`) runs.
+- Why: the Go test says the Python suite reproduces the same vectors; on main nothing did.
+- Finding (red `c7f2cfff9`): the shared vector `empty_said` (enum equality, an empty wanted value) gives 0 in Go; `categorical_feature` gave 1 (10000 != 0) because it tested `wanted is not None`. Fixed in the next commit: an empty expected value scores 0.
+- Another gap, reported and not changed: the `boolean` vectors that want a boolean value have no counterpart in the Python `exact` kind (it reads no wanted value); the test runs the vectors that want nothing and records the rest by name. Whether the Python kind should take a wanted value is the Architect's.
+- Tests: `tests/test_comparator_vectors.py` (6 tests); `test_ranking*.py` pass (89 passed); `mypy --strict` clean on the two files.
+- Risks: the one-line change makes an empty expected string never match; no pack declares an empty expected value (the contract's expected values are non-empty) so no existing result changes (the ranking vector suites pass).
+- Conflicts raised: none. Debt: none.
+
+## Pre-work for the next agent
+- Exact next step: slice 2 (REQ-UND-002) stays as in the 2026-12-05 section; the question of a wanted boolean for the `exact` kind (Architect).
+- Do not touch: `candidate_ranking_vectors.json`, `test_ranking_vectors.py`, the five model-pipeline files.
