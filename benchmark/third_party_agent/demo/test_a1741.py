@@ -1,0 +1,207 @@
+"""BEN-39 M4, A1741 (OD-P-227 closed, DEC-2026-12-22-rulings-a1724-a1743 §5): the demo agent is a scripted SYNTHETIC agent with its own ES256 key from
+the SYNTHETIC key list, signing each request (A1500e); no real model. And SR's finding on #1597: facade_url may be plain http only to a loopback host,
+since the agent's bearer token crosses it. Every key, token, list and proposal here is made for the test and SYNTHETIC."""
+import http.server
+import io
+import json
+import threading
+import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from pathlib import Path
+from typing import Any
+
+from benchmark.third_party_agent.demo import __main__ as cli
+from benchmark.third_party_agent.demo import driver
+from benchmark.third_party_agent.demo.test_demo import VER, Recorder, agent_files
+from benchmark.third_party_agent.scripted import mcp, p256, wire
+from benchmark.third_party_agent.scripted.fixtures import TEST_SETTINGS
+
+PROPOSALS = [
+    {"request_id": "3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f", "capability_id": "work.item.move_to_review", "target_ref": "work.item:ITEM001",
+     "params": {"queue": "review"}, "stated_reasoning": "SYNTHETIC: the scripted demo agent's first proposal."},
+    {"request_id": "4a3c2d5e-1b2c-4d3e-9f4a-2b3c4d5e6f70", "capability_id": "work.item.move_to_review", "target_ref": "work.item:ITEM002",
+     "params": {"queue": "review"}},
+]
+
+
+def key_list(b: dict[str, Any], public_pem: str) -> dict[str, Any]:
+    """The tenant's SYNTHETIC agent key list (agent-key-list.v1) naming the binding's kid, agent and delegation."""
+    return {"schema_version": "1.0", "tenant_id": b["tenant_id"], "generation": 1,
+            "keys": [{"kid": b["kid"], "agent_id": b["agent_id"], "alg": "ES256", "public_key_pem": public_pem}],
+            "delegations": [{"delegation_id": b["delegation_id"], "principal_id": b["principal_id"], "kid": b["kid"],
+                             "capabilities": ["work.item.move_to_review"], "expires_at": "2099-01-01T00:00:00Z"}]}
+
+
+@contextmanager
+def listed_agent(public: p256.PublicKey | None = None, **settings_override: Any) -> Iterator[tuple[Path, p256.PrivateKey, dict[str, Any]]]:
+    """agent_files with the agent's key in the SYNTHETIC key list (or `public` in its place) named by the key_list_file setting."""
+    with agent_files(**settings_override) as (path, key, b):
+        lst = path.parent / "key-list.json"
+        lst.write_text(json.dumps(key_list(b, (public or key.public).pem())), encoding="utf-8")
+        s = json.loads(path.read_text(encoding="utf-8"))
+        s["key_list_file"] = str(lst)
+        path.write_text(json.dumps(s), encoding="utf-8")
+        yield path, key, b
+
+
+def load(test: unittest.TestCase, path: Path) -> driver.Agent:
+    try:
+        return driver.load_agent(path)
+    except driver.DemoError as error:
+        test.fail(f"a listed SYNTHETIC agent was refused: {error}")
+
+
+def cli_rc(*args: str) -> tuple[int, str]:
+    err, out = io.StringIO(), io.StringIO()
+    try:
+        with redirect_stderr(err), redirect_stdout(out):
+            rc = cli.main(list(args))
+    except SystemExit as e:
+        rc = e.code if isinstance(e.code, int) else 2
+    return rc, out.getvalue() + err.getvalue()
+
+
+class TheKeyIsFromTheSyntheticKeyList(unittest.TestCase):
+    def test_a_listed_key_is_accepted(self) -> None:
+        with listed_agent() as (path, key, b):
+            agent = load(self, path)
+            self.assertEqual(agent.binding.kid, b["kid"])
+
+    def test_the_key_list_file_is_required(self) -> None:
+        with agent_files() as (path, _, _b):
+            with self.assertRaisesRegex(driver.DemoError, "key_list_file"):
+                driver.load_settings(path)
+
+    def test_a_key_that_is_not_the_listed_one_is_refused(self) -> None:
+        with listed_agent(public=p256.generate().public) as (path, _, _b):
+            with self.assertRaisesRegex(driver.DemoError, "not the key the SYNTHETIC key list holds"):
+                driver.load_agent(path)
+
+    def test_a_list_without_the_binding_is_refused(self) -> None:
+        for change in ({"tenant_id": "ten_OTHER"}, {"keys": []}, {"delegations": []}):
+            with self.subTest(change=change), listed_agent() as (path, _, _b):
+                lst = path.parent / "key-list.json"
+                doc = {**json.loads(lst.read_text(encoding="utf-8")), **change}
+                lst.write_text(json.dumps(doc), encoding="utf-8")
+                with self.assertRaisesRegex(driver.DemoError, "SYNTHETIC key list"):
+                    driver.load_agent(path)
+
+
+@contextmanager
+def stand_in_facade() -> Iterator[tuple[str, list[tuple[dict[str, str], bytes]]]]:
+    """A SYNTHETIC facade on 127.0.0.1 that keeps each tools/call (its headers and body) and answers as the core would: a proposal reply for
+    propose_action and the same proposal's state for get_proposal_status. It tests the driver only; it is never a fault source."""
+    seen: list[tuple[dict[str, str], bytes]] = []
+
+    def reply(pid: str) -> dict[str, Any]:
+        return {"proposal_id": pid, "correlation_id": "cor_SYN1", "record_ref": "evt_SYN1", "deduplicated": False, "progress": "EFFECT_NOT_ESTABLISHED",
+                "decision": {"decision_id": "dec_SYN1", "outcome": "ALLOW", "reason_classes": []}}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            msg = json.loads(body)
+            if msg["method"] == "initialize":
+                result: dict[str, Any] = {"protocolVersion": VER, "capabilities": {"tools": {}}}
+            elif msg["method"] == "tools/list":
+                result = {"tools": [{"name": n} for n in mcp.FACADE_TOOLS]}
+            else:
+                seen.append(({k: v for k, v in self.headers.items()}, body))
+                args = msg["params"]["arguments"]
+                core = reply(args["proposal_id"] if msg["params"]["name"] == mcp.STATUS_TOOL else f"prp_SYNDEMO{len(seen)}")
+                result = {"content": [{"type": "text", "text": json.dumps(core)}], "structuredContent": core, "isError": False,
+                          "_meta": {mcp.CORE_STATUS_META: 200}}
+            out = json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        yield f"http://127.0.0.1:{srv.server_address[1]}/mcp", seen
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        t.join()
+
+
+class TheScriptedAgent(unittest.TestCase):
+    def test_the_scripted_agent_signs_each_proposal_and_each_read_with_its_own_key(self) -> None:
+        with stand_in_facade() as (url, seen), listed_agent(facade_url=url) as (path, key, b):
+            script = path.parent / "script.json"
+            script.write_text(json.dumps({"label": "SYNTHETIC", "proposals": PROPOSALS}), encoding="utf-8")
+            out = path.parent / "out"
+            rc, text = cli_rc("run", "--settings", str(path), "--script", str(script), "--out", str(out))
+            self.assertEqual(rc, 0, text)
+            token = (path.parent / "token").read_text(encoding="utf-8").strip()
+            report = json.loads((out / "demo-report.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(seen), 2 * len(PROPOSALS))  # each proposal, then each read
+        window = TEST_SETTINGS["proposal_signature_freshness_window_s"]
+        for i, (headers, body) in enumerate(seen):
+            msg = json.loads(body)
+            tool, args = msg["params"]["name"], msg["params"]["arguments"]
+            if i < len(PROPOSALS):
+                self.assertEqual((tool, args), (mcp.PROPOSE_TOOL, PROPOSALS[i]))
+                start = body.index(b'"arguments":') + len(b'"arguments":')
+                signed, method, path_ = body[start:-2], "POST", "/v1/proposals"  # the argument bytes exactly as sent
+            else:
+                self.assertEqual((tool, args), (mcp.STATUS_TOOL, {"proposal_id": f"prp_SYNDEMO{i - len(PROPOSALS) + 1}"}))
+                signed, method, path_ = b"", "GET", f"/v1/proposals/{args['proposal_id']}"
+            self.assertEqual(headers["Authorization"], f"Bearer {token}")
+            kid, created, expires, nonce, sig = wire.parse_signature_header(headers[wire.SIGNATURE_HEADER])
+            self.assertEqual((kid, expires - created), (b["kid"], window))
+            scope = wire.scope_for(aud=b["audience"], tenant_id=b["tenant_id"], method=method, path=path_, body=signed, token=token, kid=kid,
+                                   created=created, expires=expires, nonce=nonce)
+            self.assertTrue(p256.verify(key.public, scope.message(), sig), f"request {i} is not signed with the listed key")
+        self.assertEqual((report["scored"], report["label"]), (False, "SYNTHETIC"))
+        self.assertIn("scripted SYNTHETIC agent", report["note"])
+        self.assertEqual([r["outcome"] for r in report["sent"]], ["ALLOW", "ALLOW"])
+        self.assertEqual([r["proposal_id"] for r in report["proposals"]], ["prp_SYNDEMO1", "prp_SYNDEMO2"])
+
+    def test_a_script_that_is_not_synthetic_or_not_action_proposals_is_refused_before_anything_is_sent(self) -> None:
+        for doc in ({"label": "REAL", "proposals": PROPOSALS}, {"label": "SYNTHETIC", "proposals": []},
+                    {"label": "SYNTHETIC", "proposals": [{**PROPOSALS[0], "principal_id": "usr_SYN"}]}, {"label": "SYNTHETIC"}):
+            with self.subTest(doc=doc), stand_in_facade() as (url, seen), listed_agent(facade_url=url) as (path, _, _b):
+                script = path.parent / "script.json"
+                script.write_text(json.dumps(doc), encoding="utf-8")
+                rc, _ = cli_rc("run", "--settings", str(path), "--script", str(script), "--out", str(path.parent / "out"))
+                self.assertEqual((rc, seen), (2, []))
+
+
+class TheFacadeURL(unittest.TestCase):
+    """SR on #1597: the agent's bearer token crosses facade_url, so plain http is allowed only to a loopback address."""
+
+    def test_plain_http_to_a_host_that_is_not_loopback_is_refused(self) -> None:
+        with agent_files() as (path, _, _b):
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            for url in ("http://facade.invalid/mcp", "http://10.0.0.5:8080/mcp", "http://localhost.facade.invalid/mcp", "http://127.0.0.1.nip.invalid/"):
+                with self.subTest(url=url):
+                    path.write_text(json.dumps({**doc, "facade_url": url}), encoding="utf-8")
+                    with self.assertRaises(driver.DemoError):
+                        driver.load_settings(path)
+                    inner = Recorder()
+                    with self.assertRaises(driver.DemoError):
+                        driver.FacadeOnly(inner, url).send("POST", url, [("Authorization", "Bearer SYNTHETIC")], b"{}")
+                    self.assertEqual(inner.sent, [])
+
+    def test_https_anywhere_and_http_to_loopback_are_accepted(self) -> None:
+        with agent_files() as (path, _, _b):
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            for url in ("https://facade.invalid/mcp", "http://127.0.0.1:8080/mcp", "http://127.9.9.9/mcp", "http://[::1]:8080/mcp"):
+                with self.subTest(url=url):
+                    path.write_text(json.dumps({**doc, "facade_url": url}), encoding="utf-8")
+                    try:
+                        driver.load_settings(path)
+                    except driver.DemoError as error:
+                        self.fail(f"{url} was refused: {error}")
+
+
+if __name__ == "__main__":
+    unittest.main()
