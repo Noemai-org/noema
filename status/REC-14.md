@@ -56,3 +56,17 @@ Overlap with #1516 (`git diff origin/main...origin/integ/gw1`): `services/core/r
 - Open questions (owner): the member names (Architect); who writes the `POLICY_EVALUATED` producer (C1 or Trust owner).
 - Files to read first: `services/core/record/reconstruct/project.go`, `status/PCK-06.md`, `evidence/snapshot/README.md`.
 - Do not touch: `transitions.yaml`; #1516's reconstruct files until it merges.
+
+# Session 2026-12-22 · REC-14 · slice 2 part (b): the snapshot facts (A1752, the default of point 3(b) above)
+
+## Session summary
+- What changed (PR links): the PR of branch `feat/REC-14-snapshot-facts` (this section is merged in from noema#1550's audit). `record/reconstruct/project.go`: `CONTEXT_SNAPSHOT_SEALED` serves two facts, `snapshot_id` (as written when the Record cites it, by `idShapes`, else masked) and `evidence_set_hash` (a digest, as written, refused when it is not `sha256:` and 64 lower-case hex). Nothing else of the sealed document is served. `project_snapshot_test.go`: 5 tests.
+- Why: A1752 (continue on the recorded defaults); point 3(b) of the audit above. The reconstruction already shows the observed state, the action, the downstream result and the verification; the evidence snapshot was the part with no fact.
+- Red: `489ac36a3` (`TestTheSealedSnapshotShowsItsIDAndItsEvidenceSetHash`: `snapshot_id <nil>, want evs_...`; the refusal test accepted 6 bad hashes). Hand mutants, all caught: the digest case drops `evidence_set_hash` (2 tests fail), `snapshot_id` leaves `idShapes` (1), the key list gains `evidence_ids` (1).
+- Not done, as before: (a) `rule_ids` on `POLICY_EVALUATED` waits for C1's producer (A1546; no code appends that event on main today: grep of `services/core` outside tests); (c) the delegation members wait for a producer (Mode 2). PCK-06's display of `control_refs` needs (a). `reconstruction.v4` is not changed (its facts map is open).
+- Risks: a new fact in an existing section; no contract changes; the golden payload files and all of `./record/reconstruct` pass (with the local pgsodium shim).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when C1's `POLICY_EVALUATED` producer carries `rule_ids`, add the key to its projection (red first), then PCK-06's `control_refs` fact as a pointer, never a claim (A896).
+- Do not touch: `transitions.yaml`.
