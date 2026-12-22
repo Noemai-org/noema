@@ -262,6 +262,7 @@ class World:
             doc = self.key_list(tenant, current + 1)
             _valid(contracts or Contracts(), "agent-key-list.v1", doc)
             fd, tmp = tempfile.mkstemp(dir=self.binding.key_list_dir, prefix=".ben39-", suffix=".tmp")
+            os.fchmod(fd, 0o644)  # public keys only; the core reads the list as its own user (A1730), and only the harness writes it
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(doc, f, separators=(",", ":"))
                 f.flush()

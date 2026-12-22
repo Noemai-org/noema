@@ -213,6 +213,15 @@ class KeyList(unittest.TestCase):
             self.assertNotIn(w.delegations["dA"].delegation_id, json.dumps(doc))
             self.assertEqual(list((root / "keys").glob(".ben39-*")), [])
 
+    def test_a_published_list_is_readable_by_the_core_s_own_user(self) -> None:
+        """A1730 (the bench overlay): the core runs as its own user and reads the list read-only from the directory the harness writes, so the file is
+        world-readable (it holds public keys only) and writable by its owner only; a temp file's private mode would leave the core a list it cannot read."""
+        with bound() as (b, s, idp, root):
+            world(b, s, idp).publish(CONTRACTS)
+            for tenant in (b.tenant_id, b.other_tenant_id):
+                mode = (root / "keys" / f"{tenant}.json").stat().st_mode & 0o777
+                self.assertEqual(mode, 0o644, f"{tenant}: {oct(mode)}")
+
     def test_a_delegation_whose_key_is_removed_is_left_out(self) -> None:
         with bound() as (b, s, idp, _):
             w = world(b, s, idp)

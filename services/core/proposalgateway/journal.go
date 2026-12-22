@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -49,15 +50,26 @@ func (j *RecordJournal) usable(tenant string) (*pgxpool.Pool, *pgxpool.Pool, err
 	return a, r, nil
 }
 
-// Receive appends PROPOSAL_RECEIVED for a new proposal, or PROPOSAL_DEDUPLICATED for a repeat with the same key and body, in one transaction.
+// txBeginner is where a Record write's transaction begins: the tenant's core-edge pool, or the one connection a hold keeps (A1727).
+type txBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// Receive appends PROPOSAL_RECEIVED for a new proposal, or PROPOSAL_DEDUPLICATED for a repeat with the same key and body, in one transaction on a connection
+// of the tenant's core-edge pool. The gateway receives under a hold, on the hold's own connection (Held.Receive).
 func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error) {
 	ap, rp, err := j.usable(r.TenantID)
 	if err != nil {
 		return Receipt{}, err
 	}
+	return j.receiveOn(ctx, ap, rp, r)
+}
+
+// receiveOn is Receive with its transaction begun on b.
+func (j *RecordJournal) receiveOn(ctx context.Context, b txBeginner, rp *pgxpool.Pool, r Received) (Receipt, error) {
 	ctx, cancel := context.WithTimeout(ctx, j.Timeout)
 	defer cancel()
-	tx, err := ap.Begin(ctx)
+	tx, err := b.Begin(ctx)
 	if err != nil {
 		return Receipt{}, fmt.Errorf("proposalgateway: begin: %w", err)
 	}

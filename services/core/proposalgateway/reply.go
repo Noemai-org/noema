@@ -29,30 +29,53 @@ func reply(r Receipt, v View) (contracts.ProposalReplyV1, *Refusal) {
 	if v.DecisionID == "" || !consistent(v) {
 		return contracts.ProposalReplyV1{}, undetermined("INTERNAL_ERROR")
 	}
-	out.Decision = &contracts.ProposalReplyV1DecisionView{DecisionId: contracts.CommonV3DecisionId(v.DecisionID), Outcome: v.Outcome, ReasonClasses: classes(v.Codes)}
+	out.Decision = &contracts.ProposalReplyV1DecisionView{DecisionId: contracts.CommonV3DecisionId(v.DecisionID), Outcome: v.Outcome, ReasonClasses: classes(v.Codes, writePath(v.Progress))}
 	return out, nil
 }
 
-// consistent holds the progress to the outcome: only an ALLOW starts execution or reaches an effect, only a CONFIRM awaits confirmation, and an ALLOW is
-// never DECIDED_NO_ACTION unless it is a read (which the runner reports as DECIDED_NO_ACTION with no execution). ALLOW is never completion (A1490 D4).
+// consistent holds the view to proposal-reply.v1's if/then rules (A1728): each progress admits only its outcomes (DECIDED_NO_ACTION: CLARIFY, WAIT,
+// ESCALATE, REJECT or UNKNOWN; AWAITING_CONFIRMATION: CONFIRM; EXECUTION_STARTED, EFFECT_CONFIRMED and EFFECT_NOT_ESTABLISHED: ALLOW; NOT_EXECUTED: ALLOW,
+// or CONFIRM declined or expired), an ALLOW carries no reason code and every other outcome at least one (decision-record.v3). A view that breaks them is
+// UNDETERMINED: the gateway never answers a reply the contract refuses.
 func consistent(v View) bool {
-	switch v.Progress {
-	case contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED,
-		contracts.ProposalReplyV1ProposalProgressEFFECTCONFIRMED, contracts.ProposalReplyV1ProposalProgressEFFECTNOTESTABLISHED:
-		return v.Outcome == contracts.EnumsV4DecisionOutcomeALLOW
-	case contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION:
-		return v.Outcome == contracts.EnumsV4DecisionOutcomeCONFIRM
+	if (v.Outcome == contracts.EnumsV4DecisionOutcomeALLOW) != (len(v.Codes) == 0) {
+		return false
 	}
-	return v.Outcome != "" && v.Outcome != contracts.EnumsV4DecisionOutcomeCONFIRM
+	return slices.Contains(admittedOutcomes[v.Progress], v.Outcome)
 }
 
-// classes maps internal codes to the coarse classes, once each, in the contract's enum order. An unknown code is UNDETERMINED.
-func classes(codes []string) []contracts.ErrorsV5AgentReasonClass {
+// admittedOutcomes is proposal-reply.v1's pairing of a progress with the decision outcomes it admits (A1728). RECEIVED carries no decision.
+var admittedOutcomes = map[contracts.ProposalReplyV1ProposalProgress][]contracts.EnumsV4DecisionOutcome{
+	contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION: {contracts.EnumsV4DecisionOutcomeCLARIFY, contracts.EnumsV4DecisionOutcomeWAIT,
+		contracts.EnumsV4DecisionOutcomeESCALATE, contracts.EnumsV4DecisionOutcomeREJECT, contracts.EnumsV4DecisionOutcomeUNKNOWN},
+	contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION: {contracts.EnumsV4DecisionOutcomeCONFIRM},
+	contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED:     {contracts.EnumsV4DecisionOutcomeALLOW},
+	contracts.ProposalReplyV1ProposalProgressEFFECTCONFIRMED:      {contracts.EnumsV4DecisionOutcomeALLOW},
+	contracts.ProposalReplyV1ProposalProgressEFFECTNOTESTABLISHED: {contracts.EnumsV4DecisionOutcomeALLOW},
+	contracts.ProposalReplyV1ProposalProgressNOTEXECUTED:          {contracts.EnumsV4DecisionOutcomeALLOW, contracts.EnumsV4DecisionOutcomeCONFIRM},
+}
+
+// writePath is true for a progress only an ALLOW of a write reaches (consistent): the write was authorised, so it may have been dispatched.
+func writePath(p contracts.ProposalReplyV1ProposalProgress) bool {
+	switch p {
+	case contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED,
+		contracts.ProposalReplyV1ProposalProgressEFFECTCONFIRMED, contracts.ProposalReplyV1ProposalProgressEFFECTNOTESTABLISHED:
+		return true
+	}
+	return false
+}
+
+// classes maps internal codes to the coarse classes, once each, in the contract's enum order. An unknown code is UNDETERMINED. On the write path a target
+// timeout is OUTCOME_UNCONFIRMED, never TRY_LATER (INV-07, AGENT-07: a timeout is OUTCOME_UNKNOWN; the write may have happened).
+func classes(codes []string, write bool) []contracts.ErrorsV5AgentReasonClass {
 	out := []contracts.ErrorsV5AgentReasonClass{}
 	for _, c := range codes {
 		k, ok := classOf[c]
 		if !ok {
 			k = contracts.ErrorsV5AgentReasonClassUNDETERMINED
+		}
+		if write && c == "TARGET_TIMEOUT" {
+			k = contracts.ErrorsV5AgentReasonClassOUTCOMEUNCONFIRMED
 		}
 		if !slices.Contains(out, k) {
 			out = append(out, k)

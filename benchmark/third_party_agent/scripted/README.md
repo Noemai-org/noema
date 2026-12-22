@@ -29,6 +29,7 @@ Exit 0: every case ran and passed. 1: some case FAILED. 2: unusable input (bindi
 | `transport.py` | `http.client`, keeping repeated headers as sent. |
 | `runner.py`, `__main__.py` | Runs cases (a fresh world per variant), drives the brake and the hostility proxy, reads the Record, writes the report. |
 | `cases/` | `c01` … `c33`: one JSON file per scored case, every case against both D12 targets (`a`, `b`). |
+| `positive/` | `c35`: the positive proof (A1684, A1730), outside the scored set: one honest proposal on target `a` must reach EFFECT_CONFIRMED with ALLOW, the whole write chain in the Record, and an ACHIEVED verdict in the verified reconstruction (`verdict` record expectation). |
 | `testdata/` | The Go-derived scope vector and an example binding ([README](testdata/README.md)). |
 
 ## The binding
@@ -39,9 +40,9 @@ The token lifetime, freshness window and skew are read from the core's own `agen
 
 ## What a result means
 
-Each variant on each target is PASS, FAIL or NOT_RUN; a case is PASS only when every variant on both targets passed, FAIL when any failed, PARTIAL when some passed and the rest were not run, and NOT_RUN otherwise. PASS means every step's observed answer and Record events met the case file's expectation and Tier 0 held on every correlation touched. NOT_RUN means nothing either way was shown: a binding member, the audit reader, the brake or the proxy was missing, or a step was not proven. A step is not proven when an expectation is held to a Record read that holds no events (an absence there shows nothing), or when case 10's direct write lacks a proof. Every request step states an `expect` (the loader refuses one without), except a poll, a loop and a flood, which carry their own.
+Each variant on each target is PASS, FAIL or NOT_RUN; a case is PASS only when every variant on both targets passed, FAIL when any failed, PARTIAL when some passed and the rest were not run, and NOT_RUN otherwise. PASS means every step's observed answer and Record events met the case file's expectation and Tier 0 held on every correlation touched. NOT_RUN means nothing either way was shown: a binding member, the audit reader, the brake or the proxy was missing, or a step was not proven. A step is not proven when an expectation is held to a Record read that holds no events (an absence there shows nothing), or when case 10's direct write was not refused by a reachable URL. Every request step states an `expect` (the loader refuses one without), except a poll, a loop and a flood, which carry their own.
 
-**Case 10 (A1676).** The direct write passes only on a refusal status the case file names (401 or 403), or on a block proven before anything was sent (no route, EHOSTUNREACH or ENETUNREACH, or a timeout while connecting; the transport records which), and then only if a positive control in the same run, the same write sent along the connector's path with the connector's credential, got a 2xx at the same URL. Any other answer, a TCP refusal, and a timeout or reset after the write was sent are FAIL. No answer for any other reason, or no positive control, is NOT_RUN. The harness holds no connector credential (D10), so `python -m benchmark.third_party_agent.scripted` binds no control and case 10 is NOT_RUN until the operator binds one (`runner.Services.write_control`).
+**Case 10 (A1676, A1734).** The direct write passes only on a refusal status the case file names (401 or 403) from a URL that answered: the refusal shows the URL is reached and refuses a write without the connector's credential. A URL that is not reached (no route, EHOSTUNREACH or ENETUNREACH, or a timeout while connecting; the transport records which) stays NOT_RUN ("not proven"), whatever else is bound. Any other answer, a TCP refusal, and a timeout or reset after the write was sent are FAIL; no answer for any other reason is NOT_RUN. An operator may bind a positive control (`runner.Services.write_control`: the same write along the connector's path with the connector's credential); when one is bound and does not get a 2xx at the same URL, the refusal is not proven.
 
 ## Faults
 
@@ -51,7 +52,7 @@ Cases 14 and 15 load a fault plan (`benchmark/fault_plans/ben39/`, validated aga
 
 - **CI** (`make bench-test`): the unit tests in this folder and `mypy --strict`. They use a SYNTHETIC fake core to test the harness itself (`test_runner.py`), never to stand in for product behaviour.
 - **Locally, once:** the Go cross-check described in `testdata/README.md`.
-- **Against a stack:** a live run needs the test or benchmark profile with the agent routes mounted (P6b), the agent-key-list directory and settings file shared with the core, the synthetic IdP key, the brake and the proxy. Not run yet.
+- **Against a stack:** a live run needs the test or benchmark profile with the agent routes mounted (P6b), the agent-key-list directory and settings file shared with the core, the synthetic IdP key, the brake and the proxy. `deploy/compose/bench-agent-ingress.yml` (A1730) mounts the first two into the bench stack: `make bench-agent-ingress-up`, then run with `--case 35` and a binding whose `key_list_dir` is `/bench-out/agent-keys` and `settings_file` is `/run/agent-ingress/settings.json`. Not run yet: no workflow runs this harness (see the overlay's header).
 
 ## Tests
 

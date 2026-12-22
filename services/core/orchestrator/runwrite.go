@@ -174,6 +174,7 @@ type wrun struct {
 	w         *WriteRunner
 	lastGrant string // the grant of the round that just ended; the recovery count is derived from the Record by it
 	voids     int    // grants voided before they were spent: they leave no GRANT_SPENT on the Record, so this run counts them
+	decided   func() // a proposal run's hook, called once when Trust's first decision is recorded (A1727); nil for Mode 1
 }
 
 // evaluate is EVALUATING: read evidence, ask Trust, take the arrow. Each return here is a fresh evaluation on a fresh snapshot.
@@ -189,6 +190,10 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 	d, err := u.r.p.Trust.Decide(u.ctx, u.s, intentRef, ev)
 	if err != nil {
 		return u.result(""), fmt.Errorf("orchestrator: decide: %w", err)
+	}
+	if f := u.decided; f != nil { // the decision is on the Record (Trust records it before it answers): the proposal's run hold can end here (A1727)
+		u.decided = nil
+		f()
 	}
 	if d.IntentRef == "" {
 		d.IntentRef = intentRef

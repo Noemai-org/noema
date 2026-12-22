@@ -67,3 +67,21 @@ func TestARetryOfAnAgentsStoredGrantMatchesOnlyTheSameAgentStep(t *testing.T) {
 		t.Error("an agent's step matched a person's v1 grant")
 	}
 }
+
+// EL on #1586 (safer reading, AGENT-20; A1677: "missing means refuse, not human"): a stored v2 grant that carries a delegation but no actor kind, or a kind other than AGENT, is
+// never read as a person's grant. It matches no step: not the person's step of the same capability, and not an agent's step of that delegation.
+func TestAStoredGrantWithADelegationAndNoAgentKindMatchesNoStep(t *testing.T) {
+	human := contracts.EnumsV2ActorKindHUMAN
+	for name, kind := range map[string]*contracts.EnumsV2ActorKind{"no actor kind": nil, "a person's kind": &human} {
+		for _, slot := range []bool{false, true} {
+			g := agentGrant("dlg_synthratea", slot)
+			g.ActorKind = kind
+			res := Result{GrantsV2: []contracts.DecisionGrantV2{g}}
+			for _, stepDlg := range []string{"", "dlg_synthratea"} {
+				if sameGrants(res, Request{Steps: []grants.Step{stepOf(stepDlg, slot)}}) {
+					t.Errorf("%s, slot %v: a stored grant with a delegation matched the step of delegation %q", name, slot, stepDlg)
+				}
+			}
+		}
+	}
+}
