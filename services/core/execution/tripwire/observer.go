@@ -89,8 +89,8 @@ func (o *Observer) Observe(e Event) {
 	if _, ok := o.longest[e.Signal]; !ok {
 		return
 	}
-	if !principalID.MatchString(e.Principal) {
-		e.Principal = ""
+	if !principalID.MatchString(e.Principal) { // A1721: a rule counts only signals from verified sessions; an event with no verified principal is not counted and not held
+		return
 	}
 	o.seq++
 	o.events[e.Signal] = append(o.events[e.Signal], held{Event: e, seq: o.seq})
