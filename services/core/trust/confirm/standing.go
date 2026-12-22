@@ -3,9 +3,17 @@ package confirm
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
-// Standing is whether a principal's authority is still in force (REQ-TRU-017, SoT §39 approval invariants (b) and (d); INV-17). RED STUB: the check below is not built.
+// Standing: whether a principal's authority is still in force (REQ-TRU-017, REQ-TRU-009; SoT §39 approval invariants (b) and (d); INV-17, INV-12; AGENT-16).
+//
+// An approver's authority is shown at the time of the answer, in case it was revoked while the request waited (invariant (b)). After the approval and before the grant, Trust shows it again for
+// the approver and for the initiating principal (invariant (d): "the revocation status of the approver and of the initiating principal's key"). Both questions are the same one: is this
+// principal's authority in force now. This package asks a port and judges the answer. It holds no list, no clock and no default: a missing source, a failed read, an unknown principal and any
+// value but ACTIVE are the same refusal, because "not shown to be in force" is not "in force".
+
+// Standing is the answer of a source about one principal.
 type Standing string
 
 // The two standings a source may report. Anything else, and any error, is not a standing.
@@ -14,13 +22,36 @@ const (
 	StandingRevoked Standing = "REVOKED"
 )
 
-// StandingSource says whether a principal's authority is still in force now.
+// StandingSource says whether a principal's authority is still in force now. It reads the authority's own record (the identity provider's revocation or the tenant's), never the answer, the
+// request or the session token. An implementation returns StandingRevoked for a revoked principal, StandingActive only when it can show the principal is in force, and an error otherwise.
 type StandingSource interface {
 	Standing(ctx context.Context, tenantID, principalID string) (Standing, error)
 }
 
-// ErrStanding is the refusal of CheckStanding.
+// ErrStanding is the one refusal of CheckStanding. Its cause is never shown to a caller (A828.2): the route and the intake map it to their single refusal.
 var ErrStanding = errors.New("confirm: a principal's authority could not be shown to be in force")
 
-// CheckStanding is not built.
-func CheckStanding(_ context.Context, _ StandingSource, _ string, _ ...string) error { return nil }
+// CheckStanding is nil only when the source reports StandingActive for every one of principalIDs in the tenant. It asks about every principal in order and stops at the first that is not. It
+// refuses (ErrStanding) with no source, with no tenant, with no principal or an empty one, with a context that is over or has no deadline, with a source that fails, and with any value but
+// ACTIVE, compared exactly (no case folding).
+func CheckStanding(ctx context.Context, src StandingSource, tenantID string, principalIDs ...string) error {
+	if src == nil || tenantID == "" || len(principalIDs) == 0 {
+		return ErrStanding
+	}
+	if _, ok := ctx.Deadline(); !ok || ctx.Err() != nil {
+		return ErrStanding
+	}
+	for _, id := range principalIDs {
+		if id == "" {
+			return ErrStanding
+		}
+		s, err := src.Standing(ctx, tenantID, id)
+		if err != nil {
+			return fmt.Errorf("%w: the source failed", ErrStanding)
+		}
+		if s != StandingActive {
+			return ErrStanding
+		}
+	}
+	return nil
+}
