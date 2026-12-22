@@ -5,7 +5,6 @@ package main
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +76,7 @@ func TestTheCallDeadlineBoundsAStalledReplyBody(t *testing.T) {
 		case <-release:
 		}
 	})
-	srv := httptest.NewTLSServer(stall)
+	srv := mtlsServer(t, stall)
 	defer srv.Close()
 	defer close(release) // runs first: the stand-in lets go before it is closed
 	env := validEnv()
@@ -87,7 +86,7 @@ func TestTheCallDeadlineBoundsAStalledReplyBody(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.callTimeout = 100 * time.Millisecond
-	h := newHandler(s, newClient(s, rootsOf(srv)))
+	h := newHandler(s, newClient(s))
 	done := make(chan toolResult, 1)
 	go func() { done <- result(t, rpc(t, h, call(proposeTool, oddArgs), creds())) }()
 	select {

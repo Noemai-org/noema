@@ -2,7 +2,7 @@ package main
 
 // The real facade over a socket (BEN-39 M2; A1682: "add the Go facade tests to the CI job"). These are the Go ports of the six real-facade tests of M3
 // (benchmark/third_party_agent/scripted/test_mcp_facade.py), which need a facade binary and are skipped in the benchmark job, which has no Go toolchain. Here the
-// facade is the listener run builds (newServer, newHandler, newClient), served on a loopback socket, in front of an httptest TLS stand-in for the core that keeps what
+// facade is the listener run builds (newServer, newHandler, newClient), served on a loopback socket, in front of an httptest mTLS stand-in for the core (A1743) that keeps what
 // it receives; this package runs in the core job's shards. Each test names the Python test it ports. The stand-in is never a fault source. SYNTHETIC.
 
 import (
@@ -11,7 +11,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"sort"
 	"strings"
 	"testing"
@@ -42,8 +41,7 @@ func (c realStub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // startFacade serves the real facade on a loopback socket in front of core and returns its URL.
 func startFacade(t *testing.T, core http.Handler) string {
 	t.Helper()
-	coreSrv := httptest.NewTLSServer(core)
-	t.Cleanup(coreSrv.Close)
+	coreSrv := mtlsServer(t, core)
 	env := validEnv()
 	env[EnvCoreBaseURL] = coreSrv.URL
 	env[EnvListenAddr] = "127.0.0.1:0"
@@ -55,7 +53,7 @@ func startFacade(t *testing.T, core http.Handler) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newServer(s, newHandler(s, newClient(s, rootsOf(coreSrv))))
+	srv := newServer(s, newHandler(s, newClient(s)))
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return "http://" + ln.Addr().String() + "/"

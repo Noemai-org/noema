@@ -27,7 +27,7 @@ func boundSettings(t *testing.T) settings {
 
 func TestTheClientOfTheCoreIsBoundedByTheCallDeadline(t *testing.T) {
 	s := boundSettings(t)
-	c := newClient(s, nil)
+	c := newClient(s)
 	tr, ok := c.Transport.(*http.Transport)
 	if !ok {
 		t.Fatalf("the client's transport is %T", c.Transport)
@@ -38,6 +38,9 @@ func TestTheClientOfTheCoreIsBoundedByTheCallDeadline(t *testing.T) {
 	}
 	if d := dialerOf(s); d.Timeout != want || tr.DialContext == nil {
 		t.Fatalf("want the dial bounded by %v, got %v (dial func set: %v)", want, d.Timeout, tr.DialContext != nil)
+	}
+	if tr.DialTLSContext == nil || tr.TLSClientConfig != nil {
+		t.Fatalf("every connection to the core must be the mTLS hop's own dial (A1743)")
 	}
 	if tr.Proxy != nil || !tr.DisableCompression {
 		t.Fatalf("the client must use no proxy and ask for no compression")
@@ -87,7 +90,7 @@ func TestAnUntrustedCoreIsNoReply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := result(t, rpc(t, newHandler(s, newClient(s, nil)), call(proposeTool, oddArgs), creds()))
+	tr := result(t, rpc(t, newHandler(s, newClient(s)), call(proposeTool, oddArgs), creds()))
 	if !tr.IsError || len(tr.StructuredContent) != 0 || core.n() != 0 {
 		t.Fatalf("an untrusted core was read (calls %d): %+v", core.n(), tr)
 	}

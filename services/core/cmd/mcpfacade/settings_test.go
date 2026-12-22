@@ -15,6 +15,9 @@ func validEnv() map[string]string {
 		EnvIntakeMaxBody:   "65536",
 		EnvMaxReplyBytes:   "65536",
 		EnvProtocolVersion: "2000-01-01",
+		EnvTLSCertFile:     sharedPKI.certFile,
+		EnvTLSKeyFile:      sharedPKI.keyFile,
+		EnvTLSCAFile:       sharedPKI.ca,
 	}
 }
 

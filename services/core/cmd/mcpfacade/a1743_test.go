@@ -98,6 +98,26 @@ func makePKI(dir string) *testPKI {
 	return p
 }
 
+// sharedPKI is the SYNTHETIC PKI of every other test of the package: validEnv names its files, and mtlsServer serves the core stand-in with its server certificate.
+var sharedPKI *testPKI
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "mcpfacade-synthetic-pki-")
+	if err != nil {
+		panic(err)
+	}
+	sharedPKI = makePKI(dir)
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// mtlsServer serves h as the core's mTLS listener would: sharedPKI's server certificate, a client certificate from its CA required and verified.
+func mtlsServer(t *testing.T, h http.Handler) *httptest.Server {
+	t.Helper()
+	return coreOver(t, sharedPKI, tls.RequireAndVerifyClientCert, h)
+}
+
 // hopEnv is validEnv with the three hop settings naming p's files and the core at url.
 func hopEnv(p *testPKI, url string) map[string]string {
 	env := validEnv()
@@ -119,7 +139,7 @@ func coreOver(t *testing.T, p *testPKI, auth tls.ClientAuthType, core http.Handl
 }
 
 // hopClient is the facade's client of the core as run builds it from s.
-func hopClient(s settings) *http.Client { return newClient(s, nil) }
+func hopClient(s settings) *http.Client { return newClient(s) }
 
 func TestA1743TheHopSettingsAreRequired(t *testing.T) {
 	p := makePKI(t.TempDir())

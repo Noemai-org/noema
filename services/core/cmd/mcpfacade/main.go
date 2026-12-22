@@ -5,8 +5,6 @@
 package main
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -53,6 +51,7 @@ type settings struct {
 	maxBody         int64
 	maxReply        int64
 	protocolVersion string
+	hop             hopTLS
 }
 
 func whole(getenv func(string) string, name string) (int64, error) {
@@ -67,7 +66,7 @@ func whole(getenv func(string) string, name string) (int64, error) {
 // loadSettings reads every setting. The absent ones are all named; a present, invalid one is named alone.
 func loadSettings(getenv func(string) string) (settings, error) {
 	var missing []string
-	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvIntakeTimeout, EnvIntakeMaxBody, EnvMaxReplyBytes, EnvProtocolVersion} {
+	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvIntakeTimeout, EnvIntakeMaxBody, EnvMaxReplyBytes, EnvProtocolVersion, EnvTLSCertFile, EnvTLSKeyFile, EnvTLSCAFile} {
 		if getenv(name) == "" {
 			missing = append(missing, name)
 		}
@@ -102,16 +101,19 @@ func loadSettings(getenv func(string) string) (settings, error) {
 		return settings{}, fmt.Errorf("mcpfacade: %s must be a revision date, YYYY-MM-DD", EnvProtocolVersion)
 	}
 	s.protocolVersion = getenv(EnvProtocolVersion)
+	if s.hop, err = loadHop(getenv); err != nil {
+		return settings{}, err
+	}
 	return s, nil
 }
 
 // newClient is the client of the core: no proxy from the environment (the credentials go to the core and nowhere else), no redirect followed (a 3xx is read as an
-// unreadable reply, never chased with the caller's credentials), and no transparent decompression (the reply's bytes are the core's). roots are the certificate
-// authorities trusted for the core; nil means the system's.
-func newClient(s settings, roots *x509.CertPool) *http.Client {
+// unreadable reply, never chased with the caller's credentials), and no transparent decompression (the reply's bytes are the core's). Every connection is the
+// mTLS hop of dialTLS (A1743): the facade's certificate, the configured CA, and a core that asks for the certificate.
+func newClient(s settings) *http.Client {
 	return &http.Client{
-		Transport: &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true, DialContext: dialerOf(s).DialContext,
-			TLSClientConfig: &tls.Config{RootCAs: roots}, TLSHandshakeTimeout: s.callTimeout, ResponseHeaderTimeout: s.callTimeout, IdleConnTimeout: s.callTimeout},
+		Transport: &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true, DialContext: dialerOf(s).DialContext, DialTLSContext: s.dialTLS,
+			TLSHandshakeTimeout: s.callTimeout, ResponseHeaderTimeout: s.callTimeout, IdleConnTimeout: s.callTimeout},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -131,7 +133,7 @@ func run(getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	srv := newServer(s, newHandler(s, newClient(s, nil)))
+	srv := newServer(s, newHandler(s, newClient(s)))
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() {
