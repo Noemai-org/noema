@@ -85,6 +85,10 @@ type StoredRequest struct {
 	Request   Request
 	ExpiresAt time.Time
 	Expired   bool
+	// RequestedAt is when the database made the request (its clock, A368 (ii)); the approval evidence's login must be after it (TRU-15). DecisionID is the decision named by the request's
+	// approval packet, empty when the request has no packet. Both are read from the store with the request and never from the caller.
+	RequestedAt time.Time
+	DecisionID  string
 }
 
 // Response is the approver's reply.
