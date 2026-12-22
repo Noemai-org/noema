@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 const (

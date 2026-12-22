@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/execution/breaker"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 // scripted is a connector that answers from a list and counts what reaches it. It models the connector, never a failure mode of a target.

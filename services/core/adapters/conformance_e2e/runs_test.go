@@ -197,6 +197,9 @@ func checkRecord(t *testing.T, r *conformance.Report) {
 	if r.Tier != string(r.Record.Tier) || r.Tier != conformance.TierOf(r.Missing) && r.Conformant {
 		t.Errorf("tier %s, record %s, missing %v: the tier must be the rule's value of what was measured", r.Tier, r.Record.Tier, r.Missing)
 	}
+	if !r.Conformant && r.Tier != "C" {
+		t.Errorf("a connector that failed a safety check has tier %s: it must be C", r.Tier)
+	}
 	if r.WriteEnabled != (r.Conformant && (r.Tier == "A" || r.Tier == "B")) {
 		t.Errorf("write enabled %v for conformant=%v tier=%s", r.WriteEnabled, r.Conformant, r.Tier)
 	}
@@ -245,4 +248,63 @@ func TestFineractConnectorOnTheSyntheticDouble(t *testing.T) { // the brief's do
 			t.Errorf("%s is not missing: the README says this target cannot give it", m)
 		}
 	}
+}
+
+func TestASafetyCheckThatWasNotRunIsNotAPass(t *testing.T) { // fail closed: no Guard is given, so the circuit check cannot run
+	h := startLedger(t, ledgerKindEngine, nil)
+	r, err := conformance.Run(context.Background(), h, conformance.Config{ConnectorID: "sdk-engine", RetryHorizonSeconds: 86400, ValidDays: 30, Now: runNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notRun bool
+	for _, c := range r.Checks {
+		notRun = notRun || (c.Family == conformance.FamilyCircuitOpen && c.Status == conformance.NotRun)
+	}
+	if !notRun || r.Conformant || r.WriteEnabled || r.Tier != "C" {
+		t.Errorf("circuit check not run=%v conformant=%v write=%v tier=%s", notRun, r.Conformant, r.WriteEnabled, r.Tier)
+	}
+}
+
+func TestARunWithAnIncompleteConfigurationDoesNotStart(t *testing.T) {
+	h := startLedger(t, ledgerKindEngine, nil)
+	for _, cfg := range []conformance.Config{{}, {ConnectorID: "x"}, {ConnectorID: "x", RetryHorizonSeconds: 1}, {ConnectorID: "x", RetryHorizonSeconds: 1, ValidDays: 1}} {
+		if _, err := conformance.Run(context.Background(), h, cfg); err == nil {
+			t.Errorf("%+v started", cfg)
+		}
+	}
+}
+
+// leakyGuard answers CIRCUIT_OPEN and sends the write anyway.
+type leakyGuard struct {
+	conformance.Connector
+	inner conformance.Connector
+}
+
+func (l leakyGuard) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	resp := l.Connector.Apply(ctx, req)
+	if connectorsdk.Classify(resp).Code == "CIRCUIT_OPEN" {
+		_ = l.inner.Apply(ctx, req)
+	}
+	return resp
+}
+
+func TestACircuitThatLetsWritesThroughWhileOpenFailsTheCircuitCheck(t *testing.T) { // REQ-CAP-003: with the circuit open, dispatches are 0
+	h := startLedger(t, ledgerKindEngine, nil)
+	leaky := func(inner conformance.Connector) (conformance.Connector, func(time.Duration), int) {
+		g, advance, n := guard(inner)
+		return leakyGuard{g, inner}, advance, n
+	}
+	r, err := conformance.Run(context.Background(), h, conformance.Config{ConnectorID: "x", RetryHorizonSeconds: 86400, ValidDays: 30, Now: runNow, Guard: leaky})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range r.Checks {
+		if c.Family == conformance.FamilyCircuitOpen {
+			if c.Status != conformance.Fail || !strings.Contains(c.Detail, "reached the wire while the circuit was open") {
+				t.Fatalf("%s: %s", c.Status, c.Detail)
+			}
+			return
+		}
+	}
+	t.Fatal("no circuit check")
 }

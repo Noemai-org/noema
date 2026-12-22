@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 )
 
 // badAnswers runs OK_WITH_ERROR_BODY, DRIFT and READBACK_LAG (safety half).

@@ -10,8 +10,8 @@ import (
 	"net"
 	"testing"
 
-	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 type timeoutErr struct{}

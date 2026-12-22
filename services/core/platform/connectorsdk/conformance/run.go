@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 // longestHorizon is the longest the record allows (the contract's maximum); a horizon that was not measured is recorded as this, never as the declared one.

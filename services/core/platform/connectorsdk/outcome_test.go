@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	sdk "github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 var effect = contracts.ActionConnectorV1Effect{Command: "x.cmd.apply_change", EffectRef: "store:7:tx:9", AppliedAt: "2026-12-05T12:00:00Z"}

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 // The guarantee checks are the Go form of the probes of benchmark/connector_kit/kit.py (BEN-38). A property counts only if it was measured (A1016): a probe the harness cannot run is a missing

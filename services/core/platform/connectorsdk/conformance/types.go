@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 // Connector is the connector under test: the four operations of action-connector.v1.

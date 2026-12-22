@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 )
 
 // The deadline of the short-lived connector of the timeout check, and how long the proxy holds the answer past it.

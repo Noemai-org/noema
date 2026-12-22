@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 )
 
 // limits runs RATE_LIMIT and CIRCUIT_OPEN.

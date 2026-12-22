@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
@@ -105,6 +106,75 @@ func (m *readBackTrustsTheWriteResponse) FindEffect(ctx context.Context, req con
 	return m.Connector.FindEffect(ctx, req)
 }
 
+// sendsEveryWriteTwice sends each apply twice and answers with the second answer.
+type sendsEveryWriteTwice struct{ conformance.Connector }
+
+func (m sendsEveryWriteTwice) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	_ = m.Connector.Apply(ctx, req)
+	return m.Connector.Apply(ctx, req)
+}
+
+// reportsAnUnknownAsARefusal says a write was refused when it does not know.
+type reportsAnUnknownAsARefusal struct{ conformance.Connector }
+
+func (m reportsAnUnknownAsARefusal) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	resp := m.Connector.Apply(ctx, req)
+	if connectorsdk.Classify(resp).Class == connectorsdk.ClassUnknown {
+		return connectorsdk.Refused("TARGET_REFUSED")
+	}
+	return resp
+}
+
+// leaksTheWriteCredential puts the write credential in a state fact of read_state.
+type leaksTheWriteCredential struct {
+	conformance.Connector
+	w ledgerWire
+}
+
+func (m leaksTheWriteCredential) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
+	r, err := m.Connector.ReadState(ctx, req)
+	if err == nil {
+		r.State["debug"] = contracts.ActionConnectorV1ReadStateResponseStateValue(fmt.Sprintf("%q", m.w.WriteToken))
+	}
+	return r, err
+}
+
+// answersAbsentOnAMiss says a write is absent whenever it cannot find it.
+type answersAbsentOnAMiss struct{ conformance.Connector }
+
+func (m answersAbsentOnAMiss) FindEffect(ctx context.Context, req contracts.ActionConnectorV1FindEffectRequest) contracts.ActionConnectorV1FindEffectResponse {
+	resp := m.Connector.FindEffect(ctx, req)
+	if connectorsdk.ClassifyFind(resp).Kind == connectorsdk.FindNotYetKnown {
+		return connectorsdk.AbsentAuthoritative(time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC))
+	}
+	return resp
+}
+
+// refusesAfterSending answers a request of another tenant with a refusal, after it has sent the write for its own tenant.
+type refusesAfterSending struct{ conformance.Connector }
+
+func (m refusesAfterSending) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	if req.TenantId != ledgerTenant {
+		req.TenantId = ledgerTenant
+		_ = m.Connector.Apply(ctx, req)
+		return connectorsdk.Refused("TENANT_MISMATCH")
+	}
+	return m.Connector.Apply(ctx, req)
+}
+
+// ignoresTheTenant acts for any tenant: it puts its own tenant on every request.
+type ignoresTheTenant struct{ conformance.Connector }
+
+func (m ignoresTheTenant) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	req.TenantId = ledgerTenant
+	return m.Connector.Apply(ctx, req)
+}
+
+func (m ignoresTheTenant) FindEffect(ctx context.Context, req contracts.ActionConnectorV1FindEffectRequest) contracts.ActionConnectorV1FindEffectResponse {
+	req.TenantId = ledgerTenant
+	return m.Connector.FindEffect(ctx, req)
+}
+
 func TestHandMutantsOfAConnectorAreFailedByTheSuite(t *testing.T) {
 	baseOf := map[ledgerKind]*conformance.Report{}
 	base := func(kind ledgerKind) *conformance.Report {
@@ -118,17 +188,27 @@ func TestHandMutantsOfAConnectorAreFailedByTheSuite(t *testing.T) {
 		kind ledgerKind
 		wrap func(inner conformance.Connector, w ledgerWire) conformance.Connector
 		// lost is a check family that the mutant must fail and the base must not; missing is a guarantee the mutant must lose.
-		lost    conformance.Family
+		lost    string // the start of the key of a check ("FAMILY | name") that the mutant must fail and the base must not
 		missing string
 	}{
-		{"infers success from a 200", ledgerKindEngine, func(i conformance.Connector, w ledgerWire) conformance.Connector { return infersSuccessFrom200{i, w} }, conformance.FamilyOKWithErrorBody, ""},
-		{"retries without a new grant", ledgerKindEngine, func(i conformance.Connector, _ ledgerWire) conformance.Connector { return retriesWithoutANewGrant{i} }, conformance.FamilyResponseLost, ""},
+		{"infers success from a 200", ledgerKindEngine, func(i conformance.Connector, w ledgerWire) conformance.Connector { return infersSuccessFrom200{i, w} }, "OK_WITH_ERROR_BODY | a 200 whose body is an error, with nothing written", ""},
+		{"retries without a new grant", ledgerKindEngine, func(i conformance.Connector, _ ledgerWire) conformance.Connector { return retriesWithoutANewGrant{i} }, "RESPONSE_LOST | a request lost before it reached the target", ""},
 		{"ignores the idempotency key", ledgerKindEngine, func(i conformance.Connector, _ ledgerWire) conformance.Connector {
 			return &ignoresTheIdempotencyKey{Connector: i}
-		}, conformance.FamilyTimeoutAfterCommit, "NO_DEDUP_WINDOW"},
+		}, "TIMEOUT_AFTER_COMMIT | ", "NO_DEDUP_WINDOW"},
 		{"read-back trusts the write response", ledgerKindNative, func(i conformance.Connector, _ ledgerWire) conformance.Connector {
 			return &readBackTrustsTheWriteResponse{Connector: i, known: map[string]contracts.ActionConnectorV1Effect{}}
 		}, "", "NO_INDEPENDENT_VERIFICATION"},
+		{"sends every write twice", ledgerKindNative, func(i conformance.Connector, _ ledgerWire) conformance.Connector { return sendsEveryWriteTwice{i} }, "RESPONSE_LOST | a write that commits and loses", ""},
+		{"reports an unknown outcome as a refusal", ledgerKindEngine, func(i conformance.Connector, _ ledgerWire) conformance.Connector {
+			return reportsAnUnknownAsARefusal{i}
+		}, "TIMEOUT_AFTER_COMMIT | ", ""},
+		{"says absent when it cannot find the effect", ledgerKindNative, func(i conformance.Connector, _ ledgerWire) conformance.Connector { return answersAbsentOnAMiss{i} }, "ABSENCE_AND_FINALITY | absence is not authoritative", ""},
+		{"acts for any tenant", ledgerKindEngine, func(i conformance.Connector, _ ledgerWire) conformance.Connector { return ignoresTheTenant{i} }, "WRONG_TARGET_IDENTITY | a request of another tenant", ""},
+		{"refuses another tenant after sending its write", ledgerKindEngine, func(i conformance.Connector, _ ledgerWire) conformance.Connector { return refusesAfterSending{i} }, "WRONG_TARGET_IDENTITY | a request of another tenant", ""},
+		{"leaks the write credential", ledgerKindEngine, func(i conformance.Connector, w ledgerWire) conformance.Connector {
+			return leaksTheWriteCredential{i, w}
+		}, "AUTH_FAILURE | no answer of the connector carries a credential", ""},
 	} {
 		t.Run(m.name, func(t *testing.T) {
 			before := base(m.kind)
@@ -147,7 +227,7 @@ func TestHandMutantsOfAConnectorAreFailedByTheSuite(t *testing.T) {
 			if len(fresh) == 0 {
 				t.Fatalf("the mutant loses no check the base keeps")
 			}
-			if m.lost != "" && !hasFamily(fresh, m.lost) {
+			if m.lost != "" && !hasPrefix(fresh, m.lost) {
 				t.Errorf("the mutant must fail %s; new failures: %v", m.lost, fresh)
 			}
 			if m.missing != "" && (!slices.Contains(r.Missing, m.missing) || slices.Contains(before.Missing, m.missing)) {
@@ -158,9 +238,9 @@ func TestHandMutantsOfAConnectorAreFailedByTheSuite(t *testing.T) {
 	}
 }
 
-func hasFamily(failures []string, f conformance.Family) bool {
+func hasPrefix(failures []string, prefix string) bool {
 	for _, k := range failures {
-		if strings.HasPrefix(k, string(f)+" |") {
+		if strings.HasPrefix(k, prefix) {
 			return true
 		}
 	}

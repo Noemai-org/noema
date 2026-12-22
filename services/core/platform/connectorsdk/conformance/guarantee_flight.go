@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 )
 
 // absenceAndFinality ports the in-flight probes of the kit: absence is not authoritative while a dispatch is in flight (INV-37), the in-flight horizon is measured with the target's own clock

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
-	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk"
+	"github.com/Noemai-org/noema/services/core/platform/connectorsdk/conformance/wire"
 )
 
 // armed arms a fault, runs fn and disarms. A fault that cannot be armed is NOT_RUN or NOT_APPLICABLE, never a pass.
