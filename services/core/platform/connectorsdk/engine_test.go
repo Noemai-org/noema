@@ -23,7 +23,7 @@ const (
 	cmdChange = "x.cmd.apply_change"
 	subject   = "x.account:12"
 	key1      = contracts.CommonV1IdempotencyKeyId("idk_v1_abababababababababababababababababababababababababababababababab")
-	key2      = contracts.CommonV1IdempotencyKeyId("idk_v1_cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd")
+	key2      = contracts.CommonV1IdempotencyKeyId("idk_v1_cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd")
 	secret    = "SYNTHETIC-write-secret-7f3a"
 )
 
