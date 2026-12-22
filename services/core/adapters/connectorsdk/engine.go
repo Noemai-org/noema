@@ -87,7 +87,7 @@ const prohibitedWord = "release"
 
 // Engine is the safe order of one governed write (REQ-EXE-010). It implements Connector.
 //
-// Apply: refuse an engine that is not bound; check the request (contract version, operation, tenant, command, key, subject, parameters) before anything is read; read the subject; if the key
+// Apply: refuse an engine that is not bound (a 401 or 403 on a write, or a read refused by the credential, unbinds it until Bind succeeds again); check the request (contract version, operation, tenant, command, key, subject, parameters) before anything is read; read the subject; if the key
 // already has an effect, answer DUPLICATE (or IDEMPOTENCY_CONFLICT for another payload); compare the expected version; send the write once; read the subject again and answer APPLIED only
 // with the effect found there under this key. A success status alone, with the record showing nothing, is an unknown outcome. The engine never retries.
 type Engine struct {
@@ -121,6 +121,13 @@ func New(cfg Config, target Target) (*Engine, error) {
 	return &Engine{cfg: cfg, target: target}, nil
 }
 
+// unbindIfRefused takes the engine out of service when a read says the credential no longer works: a revoked credential must not be tried again with the next request.
+func (e *Engine) unbindIfRefused(err error) {
+	if errors.Is(err, ErrNotAuthenticated) {
+		e.bound.Store(false)
+	}
+}
+
 // Bind checks that the credential works and that the target is the one configured. Until it has succeeded every apply is refused NOT_BOUND. Call it at start-up (a composition root), and
 // again to re-bind after a refused credential.
 func (e *Engine) Bind(ctx context.Context) error {
@@ -149,6 +156,7 @@ func (e *Engine) ReadState(ctx context.Context, req contracts.ActionConnectorV1R
 	}
 	snap, err := e.target.Read(ctx, string(req.SubjectRef))
 	if err != nil || snap.Version == "" || len(snap.Version) > 256 || len(snap.State) > 64 {
+		e.unbindIfRefused(err)
 		return contracts.ActionConnectorV1ReadStateResponse{}, errRead
 	}
 	out := contracts.ActionConnectorV1ReadStateResponse{SchemaVersion: ContractVersion, Operation: "read_state", Kind: "response", AsOf: stamp(e.cfg.Clock.Now()), VersionToken: snap.Version,
@@ -171,6 +179,7 @@ func (e *Engine) FindEffect(ctx context.Context, req contracts.ActionConnectorV1
 	}
 	snap, err := e.target.Read(ctx, string(req.SubjectRef))
 	if err != nil {
+		e.unbindIfRefused(err)
 		return NotYetKnown()
 	}
 	if o, ok := observed(snap, string(req.IdempotencyKey)); ok {
@@ -249,6 +258,7 @@ func (e *Engine) Apply(ctx context.Context, req contracts.ActionConnectorV1Apply
 		Digest: digest(req.Command, string(req.SubjectRef), params)}
 	before, err := e.target.Read(ctx, w.Subject)
 	if err != nil || before.Version == "" || len(before.Version) > 256 {
+		e.unbindIfRefused(err)
 		return Refused("STATE_UNREADABLE") // nothing was sent
 	}
 	if o, ok := observed(before, w.Key); ok {
@@ -263,6 +273,9 @@ func (e *Engine) Apply(ctx context.Context, req contracts.ActionConnectorV1Apply
 	v := ClassifyWire(e.target.Write(ctx, w))
 	switch v.Class {
 	case WireNotSent, WireRejected:
+		if v.Code == "AUTH_REJECTED" {
+			e.bound.Store(false) // the credential no longer works: nothing more is sent until Bind succeeds again
+		}
 		return Refused(v.Code)
 	case WireUnknown:
 		return Unknown(v.Transport)
@@ -270,6 +283,7 @@ func (e *Engine) Apply(ctx context.Context, req contracts.ActionConnectorV1Apply
 	// A success status is a transport fact (AGENT-21). Only the target's own record shows the effect.
 	after, err := e.target.Read(ctx, w.Subject)
 	if err != nil {
+		e.unbindIfRefused(err)
 		return Unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE)
 	}
 	o, ok := observed(after, w.Key)
