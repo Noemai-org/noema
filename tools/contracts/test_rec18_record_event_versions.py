@@ -45,7 +45,7 @@ DEFINED = {
     "INCIDENT_OPENED": ("4.4", "IncidentOpenedPayload"),
     "REVALIDATION_FAILED": ("4.5", "RevalidationFailedPayload"),  # A1139 added it at 4.4; A1154 moved the writer to 4.5
     "GRANT_VOIDED": ("4.5", "GrantVoidedPayload"),  # A1154, A1182
-    "CIRCUIT_STATE_CHANGED": ("4.7", "CircuitStateChangedPayload"),  # A1548
+    "CIRCUIT_STATE_CHANGED": ("4.8", "CircuitStateChangedPayload"),  # A1548
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",

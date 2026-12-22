@@ -302,7 +302,7 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 23 { // 22 to 23: CIRCUIT_STATE_CHANGED joined at record-event 4.7 (A1548)
+	if n := len(payloadAllow); n != 23 { // 22 to 23: CIRCUIT_STATE_CHANGED joined at record-event 4.8 (A1548)
 		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 23", n)
 	}
 }

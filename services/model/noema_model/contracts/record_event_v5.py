@@ -23,7 +23,7 @@ class RecordEventV5CircuitChangeReason(StrEnum):
 
 
 class RecordEventV5CircuitState(StrEnum):
-    """The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.7 of record-even... Source: record-event.v5.json#$defs/CircuitState"""
+    """The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.8 of record-even... Source: record-event.v5.json#$defs/CircuitState"""
 
     CLOSED = 'CLOSED'
     OPEN = 'OPEN'
@@ -31,7 +31,7 @@ class RecordEventV5CircuitState(StrEnum):
 
 
 class RecordEventV5CircuitStateChangedPayload(ContractModel):
-    """The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.7 of record-event.v4 (AGENT-15; the payload is not ... Source: record-event.v5.json#$defs/CircuitStateChangedPayload"""
+    """The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.8 of record-event.v4 (AGENT-15; the payload is not ... Source: record-event.v5.json#$defs/CircuitStateChangedPayload"""
 
     model_config = ConfigDict(extra="forbid")
     capability_id: CommonV1PackId

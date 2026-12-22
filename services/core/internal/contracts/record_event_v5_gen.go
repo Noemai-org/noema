@@ -33,7 +33,7 @@ func (e *RecordEventV5CircuitChangeReason) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV5CircuitState is generated from record-event.v5.json#$defs/CircuitState.
-// The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.7 of record-even...
+// The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.8 of record-even...
 type RecordEventV5CircuitState string
 
 const (
@@ -56,7 +56,7 @@ func (e *RecordEventV5CircuitState) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV5CircuitStateChangedPayload is generated from record-event.v5.json#$defs/CircuitStateChangedPayload.
-// The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.7 of record-event.v4 (AGENT-15; the payload is not...
+// The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.8 of record-event.v4 (AGENT-15; the payload is not...
 type RecordEventV5CircuitStateChangedPayload struct {
 	CapabilityId   CommonV1PackId                   `json:"capability_id"`
 	FromState      RecordEventV5CircuitState        `json:"from_state"`

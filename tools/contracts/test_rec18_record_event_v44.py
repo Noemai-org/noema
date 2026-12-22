@@ -63,7 +63,7 @@ SERVED = {
 UNION = "VerificationReadServedPayload"  # VERIFICATION_READ: the target-read form (above) or the find_effect finding of 4.2
 HELPERS = {"ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "VerifierReason", "VerdictServedDocument"}
 ALL_NEW = set(NEW) | set(SERVED) | {UNION} | HELPERS | {"GrantVoidedPayload"}  # GrantVoidedPayload joined at 4.5 (A1154)
-ALL_NEW |= {"CircuitStateChangedPayload", "CircuitState", "CircuitChangeReason"}  # joined at 4.7 (A1548; test_cap01_record_event_v47.py); names only
+ALL_NEW |= {"CircuitStateChangedPayload", "CircuitState", "CircuitChangeReason"}  # joined at 4.8 (A1548; test_cap01_record_event_v48.py); names only
 # What the writers store and the view must never serve: a single-use secret, target data, a signature, a logical-action text, the watch's trigger list.
 NEVER_SERVED = {"nonce", "logical_action", "query", "items", "receipt_signature", "sig", "triggers"}
 REASONS = ["PREDICATE_TRUE", "VERIFIED_ABSENT", "PREDICATE_FALSE", "POSTCONDITION_UNVERIFIED", "PENDING_CONDITION", "READS_EXHAUSTED", "INCOMPLETE_READ", "MALFORMED_READ", "READ_REFUSED",

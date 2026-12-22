@@ -101,7 +101,7 @@
       "served": "ReceiptServedPayload"
     },
     "CIRCUIT_STATE_CHANGED": {
-      "schema_version": "4.7",
+      "schema_version": "4.8",
       "payload": "CircuitStateChangedPayload"
     },
     "VERIFICATION_READ": {
