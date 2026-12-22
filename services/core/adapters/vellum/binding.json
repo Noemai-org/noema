@@ -35,6 +35,7 @@
         "contact_updated": {"fact": "contact_updated", "values": {"NO": "NO", "YES": "YES"}},
         "new_contact_verified": {"fact": "new_contact_verified", "values": {"NO": "NO", "YES": "YES"}},
         "current_channel_kind": {"fact": "current_channel_kind", "values": {"EMAIL": "EMAIL", "PHONE": "PHONE"}},
+        "contact_recently_changed": {"fact": "contact_recently_changed", "values": {"NO": "NO", "YES": "YES"}},
         "pending_value": {"fact": "pending_value", "text": true}
       },
       "effects": [

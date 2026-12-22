@@ -227,3 +227,17 @@ func buildRoutedDecisions(in packDecisionsIn, router *packRouter) (*routedDecisi
 	}
 	return newRoutedDecisions(router, poolIntentNodes{pools: in.In.Pools}, byRef)
 }
+
+// ServesPolicyConfirm says a policy CONFIRM is recorded at T13 with its request (A1565). T11 does not know the pack, so it is true only when there is a pack and every pack's own Confirmations says so.
+func (r *routedDecisions) ServesPolicyConfirm() bool {
+	if len(r.byRef) == 0 {
+		return false
+	}
+	for _, d := range r.byRef {
+		s, ok := d.Confirmations.(interface{ ServesPolicyConfirm() bool })
+		if !ok || !s.ServesPolicyConfirm() {
+			return false
+		}
+	}
+	return true
+}

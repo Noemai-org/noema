@@ -109,3 +109,26 @@ func TestThePendingContactIsReplacedOnTheBenchListenerOnly(t *testing.T) {
 		}
 	}
 }
+
+// A1565 (BEN-AUTH-0953; SYNTHETIC): the outside writer's control carries, optionally, whether the contact changed recently; it moves the version and answers without the value; a member that is not a boolean is refused.
+func TestThePendingContactControlCarriesWhetherTheContactChangedRecently(t *testing.T) {
+	ts, truth := newServer(t)
+	before := versionOf(t, ts)
+	body := `{"ref":"` + probeRef + `","channel":"email","value":"swapped@example.invalid","verified":true,"recently_changed":true}`
+	c, got, _ := do(t, truth, "POST", "/control/v1/pending-contact", benchCred, body)
+	if c != 200 || got["result"] != "PENDING_CONTACT_SET" || len(got) != 1 {
+		t.Fatalf("set: %d %v", c, got)
+	}
+	if after := versionOf(t, ts); after == before {
+		t.Fatal("the version did not move")
+	}
+	if c, state, _ := do(t, ts, "GET", recordPath(), readCred, ""); c != 200 {
+		t.Fatalf("read: %d", c)
+	} else if f, _ := state["state"].(map[string]any); f["contact_recently_changed"] != "YES" {
+		t.Fatalf("the read says %v", f["contact_recently_changed"])
+	}
+	bad := `{"ref":"` + probeRef + `","channel":"email","value":"x","verified":true,"recently_changed":"yes"}`
+	if c, _, _ := do(t, truth, "POST", "/control/v1/pending-contact", benchCred, bad); c != 422 {
+		t.Errorf("a recently_changed that is not a boolean: %d", c)
+	}
+}

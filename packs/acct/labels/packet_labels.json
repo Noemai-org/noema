@@ -9,6 +9,7 @@
   "reason": {
     "acct.reason.permitted": "The pack's rules allow this action",
     "acct.reason.contact_substitution_refused": "The new contact details are not the ones that were approved",
+    "acct.reason.contact_recently_changed": "The contact changed recently, so this needs an approval",
     "acct.reason.ownership_not_verified": "The customer has not yet shown they own the new contact details"
   },
   "slot_status": {

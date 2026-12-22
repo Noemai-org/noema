@@ -8,11 +8,13 @@ package events_test
 // tokens are SYNTHETIC, made per test (AGENT-25).
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -623,5 +625,28 @@ func TestAWriterThatCannotTakeAWriteDeadlineGetsNoStream(t *testing.T) {
 	r.request(rec, session.RoleEndUser)
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "INTERNAL_SAFETY_BLOCK") || len(f.calls) != 0 {
 		t.Fatalf("%d %s, calls %+v", rec.Code, rec.Body.String(), f.calls)
+	}
+}
+
+// A1612: the stream's own failure names its class in the core's log, a fixed word and never the event, its text or the cause (AGENT-13, A1310): "text" for a free text the masker would change, "kind" for an event with
+// no single payload, "feed" for a Feed that cannot answer. Seen failing first: the handler has no logger (SetLogger does not compile).
+func TestAStreamFailureIsLoggedWithItsClassAndNothingElse(t *testing.T) {
+	cases := map[string]struct {
+		feed  *fakeFeed
+		class string
+	}{
+		"a text with a digit run": {&fakeFeed{batches: []events.Batch{{Events: []events.Event{clarification(1, "Is account 0123456789 the one?", "clr_AA11")}, Done: true}}}, "text"},
+		"no payload":              {&fakeFeed{batches: []events.Batch{{Events: []events.Event{{Cursor: 1}}, Done: true}}}, "kind"},
+	}
+	for name, c := range cases {
+		var buf bytes.Buffer
+		r := newRigWith(t, c.feed, nil, func(o *events.Options) { o.Logger = slog.New(slog.NewJSONHandler(&buf, nil)) })
+		if body := r.get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String(); !isFault(body, "INTERNAL_SAFETY_BLOCK") {
+			t.Fatalf("%s: %q", name, body)
+		}
+		line := buf.String()
+		if !strings.Contains(line, `"msg":"events stream failed"`) || !strings.Contains(line, `"class":"`+c.class+`"`) || strings.Contains(line, "0123456789") || strings.Contains(line, "clr_AA11") {
+			t.Errorf("%s: the log line is %q, want the class %q and no value", name, line, c.class)
+		}
 	}
 }

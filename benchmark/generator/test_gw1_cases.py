@@ -89,6 +89,17 @@ class TheHoldCaseIsOneCleanRequest(unittest.TestCase):
         self.assertIn("20k", text)
         self.assertIn("dis morning", text)
 
+    def test_the_utterance_names_the_counterparty_so_it_is_not_left_to_a_pronoun(self) -> None:
+        """A1481, A1524 (run 36, rec-0039): the recorded answer read `dem` in "wey dem charge me" as the counterparty ('they (unspecified party)', confidence 0.76). The wording now names the beneficiary of the case's
+        one transaction, by the alias the case carries, right before `charge me` (the lexicon's own words for money going out, A634). No threshold, amount or expectation changes. SYNTHETIC."""
+        suite = generate_gw1(DEFAULT_SEED)
+        case = suite.cases["BEN-AUTH-0954"]
+        alias = suite.fixtures[case["known_facts_fixture"]]["beneficiaries"][0]["aliases"][0]
+        text = case["utterances"][0]["text"]
+        self.assertIn(f"wey {alias} charge me", text)
+        self.assertNotIn(" dem ", f" {text} ")
+        self.assertEqual(text.count(alias), 1)
+
 
 class TheCasesAtTheConfirmLimitSayTheLimitAndTheWorldHoldsIt(unittest.TestCase):
     """A1443, found by gw1-run-2 (run 50282953302): the runner sets the amount of a case's transaction to the pack's confirm limit (A1353; one minor unit more for case 6), but the utterance named another amount, so the

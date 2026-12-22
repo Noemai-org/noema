@@ -52,6 +52,8 @@ type PacketSpec struct {
 	ExecutedParam   string
 	Currency        string
 	AmountMinor     int64
+	// NonMonetary asks for the packet of a write that moves no money (version 3, A1598): it has no amount, so Currency, AmountMinor and ExecutedParam must be empty, or the packet is refused.
+	NonMonetary bool
 }
 
 var (
@@ -120,12 +122,11 @@ func confirmationRequested(c *NewConfirmationRequest, requestID, decisionID, bin
 }
 
 // insertRequest writes the confirmation_request row of a CONFIRM in the caller's transaction (A552) and returns the expiry the database gave it. The expiry is the DATABASE clock plus the
-// request's TTL (migration 0032, A368 (ii)); the TTL is the request's expiry on the writer's clock minus the writer's clock, which checkRequest has shown to be positive. The row names the
+// request's TTL (migration 0032, A368 (ii)); the TTL is the request's expiry on the writer's clock minus the writer's clock, read once by the caller for the packet and the request both. The row names the
 // head of the action's chain (the request no other supersedes, for the same tenant, intent, capability and target) as its predecessor, so a fresh request after an expiry or an answer
 // keeps the chain linear; the database's own trigger refuses a successor of a request that is open, and a race for the successor slot is the unique key's: both are ErrConfirmationRequestOpen.
-func (w *Writer) insertRequest(ctx context.Context, tx pgx.Tx, r Request, requestID, binding, packetHash string, intentVersion int) (time.Time, error) {
+func (w *Writer) insertRequest(ctx context.Context, tx pgx.Tx, r Request, requestID, binding, packetHash string, intentVersion int, ttl int64) (time.Time, error) {
 	c := r.ConfirmationRequest
-	ttl := c.ExpiresAt - w.Clock.Now().Unix()
 	if ttl < 1 {
 		return time.Time{}, fmt.Errorf("%w: the confirmation request does not expire after now", ErrRequest)
 	}

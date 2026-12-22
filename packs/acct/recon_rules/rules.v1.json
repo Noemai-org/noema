@@ -31,6 +31,13 @@
           "EMAIL",
           "PHONE"
         ]
+      },
+      "contact_recently_changed": {
+        "type": "Enum",
+        "values": [
+          "YES",
+          "NO"
+        ]
       }
     }
   },

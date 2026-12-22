@@ -24,6 +24,7 @@ from noema_model.understanding.compiler.wiring import build_compile_service  # n
 from tests.test_compile_wiring import MTLS, FakeEvidence  # noqa: E402
 from tests.test_g1_stack_replay_serves_every_request import GW1_CONFIG, GW1_RECORDINGS, ROOT  # noqa: E402
 
+FIN4_RECORDINGS = ROOT / "services" / "model" / "tests" / "fixtures" / "replay" / "gw1-fin-4"  # A1611: the fin pack's BEN-AUTH-0951 and BEN-AUTH-0954 of the re-record gw1-fin-4, mounted by bench-gw1.yml
 ACCT_RECORDINGS = ROOT / "services" / "model" / "tests" / "fixtures" / "replay" / "compile-gh50109646721"  # the acct pack's run, mounted beside the fin pack's by bench-gw1.yml
 ROUTE = "/internal/v1/understanding:compile"
 HARNESS = ROOT / "benchmark" / "decisions" / "harness-gpt-6-luna.json"
@@ -68,7 +69,7 @@ def mapped_config(tmp_path: Path) -> Path:
 @pytest.fixture(scope="module")
 def route(tmp_path_factory: pytest.TempPathFactory) -> tuple[TestClient, Counting]:
     tmp = tmp_path_factory.mktemp("gw1-route")
-    transport = Counting(GW1_RECORDINGS, ACCT_RECORDINGS)
+    transport = Counting(GW1_RECORDINGS, ACCT_RECORDINGS, FIN4_RECORDINGS)
     environ = {"NOEMA_MODEL_HARNESS_CONFIG": str(HARNESS), "NOEMA_MODEL_MASKING_LIMITS_FILE": str(MASKING), "NOEMA_PROFILE": "bench", "NOEMA_MODEL_COMPILE_CONFIG": str(mapped_config(tmp)),
                "NOEMA_MODEL_EVIDENCE_POOL_SIZE": "4", **MTLS}
     assembly = assemble_harness(environ, SystemClock(), NullTelemetry(), transport)
