@@ -14,6 +14,7 @@ End-to-end tests of Outcome's verify-by-key. A create is dispatched through the 
 ## What is done
 
 - Tests (no production code): `us06_test.go`, `ec_e02_test.go`, `mockcase_test.go`, `crash_test.go` (SIGKILL at controller boundaries, Linux only), `runwrite_test.go`, `real_grant_test.go`, `records_test.go`, `complaint_conditional_test.go`, `policy_store_test.go`, `policy_between_e4_and_spend_test.go`, `audit_record_test.go`, `signature_test.go`, `no_probe_test.go`, `boundary_test.go`, `stack_test.go`, `bench_test.go`.
+- OBS-04 (REQ-OBS-001, REQ-OBS-002, REQ-AUD-004; DEBT-02 criterion 2's fixture only): `obs04_test.go` times Execution, Outcome and the Record append through their real entry points with the simulated clock, times the Understanding client's hop and checks it carries the correlation chain, reads back the correlation chain of a completed case and flags a broken one, and takes a forged receipt signature from the Record to `noema_signature_invalid_total` to the rule; `obs04_latency_test.go` prints P50, P95 and P99 of grant issue, grant verify, spend and Record append (ordinary tests, SYNTHETIC numbers, no threshold). See `platform/alerting`.
 - Kill-point table (built points) is in the earlier notes below.
 
 ## What is not done
