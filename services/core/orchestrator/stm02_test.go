@@ -120,8 +120,8 @@ func drawScript(t *rapid.T) script {
 }
 
 // REQ-STM-002, INV-07, AGENT-21: over random orders of decisions, receipts and verdicts, a run is closed as COMPLETED only after EXPLAINING, and a write is explained only after an
-// ACHIEVED verdict; an unknown receipt always goes to verification and never to a close; PENDING_EXTERNAL ends the run in AWAITING_EXTERNAL_OUTCOME; UNKNOWN and COMPENSATED end it in
-// RECOVERING with nothing dispatched afterwards. A pending state is never the cause of a close.
+// ACHIEVED verdict; an unknown receipt always goes to verification and never to a close; PENDING_EXTERNAL ends the run in AWAITING_EXTERNAL_OUTCOME; COMPENSATED ends it in RECOVERING and
+// UNKNOWN goes back to Trust (A1432), with nothing dispatched afterwards in either. A pending state is never the cause of a close.
 func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAClosedOne(t *testing.T) {
 	outer := t
 	reached := map[string]int{} // vacuity guard: what the random runs actually covered
@@ -174,9 +174,12 @@ func TestNoRandomOrderOfReceiptsAndVerdictsCollapsesAPendingOrUnknownStateIntoAC
 				t.Fatalf("final %s after the last verdict %s", final, last)
 			case last == contracts.EnumsV1VerdictPENDINGEXTERNAL && containsState(trail, "AWAITING_VERIFICATION") && final != "AWAITING_EXTERNAL_OUTCOME" && err == nil:
 				t.Fatalf("PENDING_EXTERNAL ended in %s, want AWAITING_EXTERNAL_OUTCOME", final)
-			case (last == contracts.EnumsV1VerdictUNKNOWN || last == contracts.EnumsV1VerdictCOMPENSATED) && final != "RECOVERING":
+			case last == contracts.EnumsV1VerdictCOMPENSATED && final != "RECOVERING":
 				t.Fatalf("the last verdict %s ended in %s, want RECOVERING", last, final)
-			case last == contracts.EnumsV1VerdictUNKNOWN && !errors.Is(err, orchestrator.ErrOutcomeUnknown):
+			case last == contracts.EnumsV1VerdictUNKNOWN && final != "EVALUATING" && final != "ESCALATING" && final != "WAITING" && final != "BLOCKED_UNKNOWN":
+				// A1432: UNKNOWN goes back to Trust; only a handoff or a hold is taken after it, and a new write, a close or a confirmation stops the run in EVALUATING.
+				t.Fatalf("the last verdict %s ended in %s, want EVALUATING or a handoff or hold", last, final)
+			case last == contracts.EnumsV1VerdictUNKNOWN && final == "EVALUATING" && !errors.Is(err, orchestrator.ErrOutcomeUnknown):
 				t.Fatalf("UNKNOWN ended with %v, want ErrOutcomeUnknown", err)
 			case last == contracts.EnumsV1VerdictCOMPENSATED && !errors.Is(err, orchestrator.ErrCompensated):
 				t.Fatalf("COMPENSATED ended with %v, want ErrCompensated", err)
