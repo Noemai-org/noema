@@ -141,7 +141,7 @@ func (r *verifierRig) issue(t testing.TB, c authtest.Case) (string, bool) {
 		c, _ := json.Marshal(cl)
 		return parts[0] + "." + b64(c) + "." + parts[2], true
 	case authtest.CaseTwoRoles:
-		cl["roles"] = []string{"customer", "audit"}
+		cl["roles"] = []string{string(session.RoleEndUser), string(session.RoleAudit)}
 		return es256(t, r.trusted, header(), cl), true
 	case authtest.CaseUnknownRole:
 		cl["roles"] = []string{"root"}
