@@ -314,10 +314,12 @@ func TestAnOlderProgramAgainstTheNewerMigratedSchemaIsRefusedAndTheDatabaseIsUnc
 	}
 	before := fingerprint(t, admin)
 	began := wallNow()
-	if applied, err := db.Migrate(bg(t), admin, older); err == nil {
+	applied, refusal := db.Migrate(bg(t), admin, older)
+	if refusal == nil {
 		t.Fatalf("the older image migrated the newer schema (applied %v): it must be refused", applied)
 	}
 	refused := wallSince(began)
+	t.Logf("the older image's migration is refused with: %v", refusal)
 	if onlySrc, onlyDst := diffLines(before, fingerprint(t, admin)); len(onlySrc)+len(onlyDst) > 0 {
 		t.Fatalf("the refused migration changed the database: %d lines gone (first %q), %d new (first %q)", len(onlySrc), first(onlySrc), len(onlyDst), first(onlyDst))
 	}
