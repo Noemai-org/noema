@@ -328,6 +328,27 @@ func (e *ErrorsV5AgentReasonClassCodesUndetermined) UnmarshalJSON(b []byte) erro
 	return fmt.Errorf("contracts: ErrorsV5AgentReasonClassCodesUndetermined: %q is not one of its values", s)
 }
 
+// ErrorsV5AgentReasonClassForUnmappedCode is generated from errors.v5.json#$defs/AgentReasonClassForUnmappedCode.
+// BEN-39 P1a (A1717; OD-P-230): the one generic class shown for a code that no AgentReasonClassCodes* list names (a code added to ErrorCode or CoreReasonCode before its class is decided). It is never the code itself and...
+type ErrorsV5AgentReasonClassForUnmappedCode string
+
+const (
+	ErrorsV5AgentReasonClassForUnmappedCodeUNDETERMINED ErrorsV5AgentReasonClassForUnmappedCode = "UNDETERMINED"
+)
+
+func (e *ErrorsV5AgentReasonClassForUnmappedCode) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ErrorsV5AgentReasonClassForUnmappedCode: %w", err)
+	}
+	switch v := ErrorsV5AgentReasonClassForUnmappedCode(s); v {
+	case ErrorsV5AgentReasonClassForUnmappedCodeUNDETERMINED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ErrorsV5AgentReasonClassForUnmappedCode: %q is not one of its values", s)
+}
+
 // ErrorsV5ErrorBody is generated from errors.v5.json#$defs/ErrorBody.
 type ErrorsV5ErrorBody struct {
 	Code          ErrorsV5ErrorCode               `json:"code"`

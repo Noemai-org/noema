@@ -133,6 +133,12 @@ class ErrorsV5AgentReasonClassCodesUndetermined(StrEnum):
     CALLBACK_DELIVERY_FAILED = 'CALLBACK_DELIVERY_FAILED'
 
 
+class ErrorsV5AgentReasonClassForUnmappedCode(StrEnum):
+    """BEN-39 P1a (A1717; OD-P-230): the one generic class shown for a code that no AgentReasonClassCodes* list names (a code added to ErrorCode or CoreReasonCode before its class is decided). It is never the code itself and... Source: errors.v5.json#$defs/AgentReasonClassForUnmappedCode"""
+
+    UNDETERMINED = 'UNDETERMINED'
+
+
 class ErrorsV5ErrorBodyDetailsItem(ContractModel):
     """ErrorsV5ErrorBodyDetailsItem Source: errors.v5.json#$defs/ErrorBody/properties/details/items"""
 

@@ -548,6 +548,7 @@ TYPES: dict[str, Any] = {
     "errors.v5#AgentReasonClassCodesStateDoesNotAllow": errors_v5.ErrorsV5AgentReasonClassCodesStateDoesNotAllow,
     "errors.v5#AgentReasonClassCodesTryLater": errors_v5.ErrorsV5AgentReasonClassCodesTryLater,
     "errors.v5#AgentReasonClassCodesUndetermined": errors_v5.ErrorsV5AgentReasonClassCodesUndetermined,
+    "errors.v5#AgentReasonClassForUnmappedCode": errors_v5.ErrorsV5AgentReasonClassForUnmappedCode,
     "errors.v5#ErrorBody": errors_v5.ErrorsV5ErrorBody,
     "errors.v5#ErrorBody/properties/details/items": errors_v5.ErrorsV5ErrorBodyDetailsItem,
     "errors.v5#ErrorCode": errors_v5.ErrorsV5ErrorCode,
