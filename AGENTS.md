@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs AGENTS.md at docs commit 827c2d48610713f9dff9f8386ff9e424a0f40929. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs AGENTS.md at docs commit 5e3672f8e619e8038201dd86692ab0035cb38565. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # Instructions for AI agents (and the humans working with them)
 
@@ -74,6 +74,11 @@ Run this at the start of every session.
      - after the code freeze (calendar.md), only the fixes plan §11 allows merge.
 
    If any check fails, stop and report.
+
+3a. **Audit before you build.** Read the task's `tasks.csv` row (done_when, REQ IDs), its `status/<ID>.md` file and every merged PR for it on `main`. Write a table in `status/<ID>.md`: each done_when item, what `main` already satisfies (PR link, test, `file:line`), and what is missing. Build only what is missing. If the task is already complete, say so with the evidence and build nothing. `tasks.csv` status is the Steward's and may be stale; an agent never edits it (section 9).
+
+3b. **Check for overlap.** For every non-test path you will edit, check the open integration branches and open pull requests that touch it (`git fetch origin main <branch> && git diff origin/main...origin/<branch> -- <path>`, or the pull request's file list). Record the overlaps in the audit table. If a path overlaps an open branch, stack on it (A769, A773; section 11) and merge that branch into yours when it moves (no rebase). If none overlaps, cut from `origin/main`. Put new behaviour in new files; make any composition or wiring change one small commit at the end. If your work and the other branch conflict in meaning, the branch that merges first wins and the later pull request changes; never edit the other agent's branch (A771).
+
 4. **Read or write the task card** (PERD §61.4; template [`docs/poc/perd/templates/task-card.md`](docs/poc/perd/templates/task-card.md)). Read the PERD REQ blocks it cites ([`requirements-index.csv`](docs/poc/perd/requirements-index.csv) lists them) and the SoT IDs those REQs cite. Use [`docs/requirements-index.md`](docs/requirements-index.md) to find the SoT section each ID points to.
 5. **Read the latest session file for this task ID** (section 9), and any open CONFLICT blocks, debt entries and decision records that touch it.
 6. **Write a short plan before editing:**
@@ -88,7 +93,7 @@ Run this at the start of every session.
 
 - One task card, one branch, one PR. Touch only the modules on the card's allowlist (REQ-AGT-002).
 - Do not leak logic across tasks or modules. Modules communicate only through contracts (AGENT-19).
-- Build the POC, not the platform. Keeping an interface clean for later is required; building the later feature is not (AGENT-03). Mode 2 is not built in the POC (POC-FR-16).
+- Build the POC, not the platform. Keeping an interface clean for later is required; building the later feature is not (AGENT-03). Mode 2 ingress is built only as BEN-39, after G1 and GW1 (A1058, POC-FR-16).
 - Every change traces to at least one SoT requirement ID (AGENT-01) and, for build work, at least one PERD REQ and the SoT IDs that REQ cites (REQ-AGT-001).
 - If the task needs something no ID covers, follow AGENT-02 exactly:
   1. identify the missing decision;
@@ -361,6 +366,8 @@ The sources are SoT §47, PERD §41 and §42, and the threat-to-test map in [`do
 
 - Every PR targets `main`, except a stacked PR (A769, which replaces A749). An agent waiting on PR #N to merge works now, in a branch cut from #N's branch, and opens its PR with that branch as the base. The first line of its PR body says "STACKED ON #N. Do not merge until #N has merged." Up to 4 PRs may stack on one #N. The Founder merges #N first; the stacked PR then retargets to `main` (GitHub does it when #N's branch is deleted, otherwise the Founder changes the base by hand); the Founder merges it only after that. If #N changes after the stacked agent started, the agent merges #N's branch into its own, with no rebase. `pr-base-guard` is red on a stacked PR until it retargets to `main`; that is expected, and a red guard is never merged past. SR, Codex and the Founder read the stacked PR's own diff against its base. Otherwise never base a PR on another PR's branch.
 - Any PR that adds a top-level owned path adds its CODEOWNERS line in the same PR.
+- A PR stays a draft until its final head is green on every check; only then it is marked Ready.
+- Agents create no timers, wake-ups or subscriptions of their own (A1046).
 - Before opening a PR, run the trace check locally against the PR body (`tools/ci/check_pr_trace.py` in the `noema` repository).
 - Until branch protection is enabled, `pr-base-guard` and `main-merge-audit` are the enforcement. A red `pr-base-guard` is never merged past, and a `governance` issue from `main-merge-audit` is resolved before the next merge.
 
@@ -368,12 +375,18 @@ The sources are SoT §47, PERD §41 and §42, and the threat-to-test map in [`do
 
 **The PR description,** in this order:
 
-1. Task ID, REQ IDs and SoT IDs (REQ-AGT-001, AGENT-01). CI checks these (plan task PLT-02).
-2. The plan written in step 6 of section 3.
-3. The SoT §52 five questions, plus "does it increase or decrease the unsafe autonomy surface?"
-4. The plan §13.1 PR checklist ([`pr-checklist.md`](docs/poc/execution/templates/pr-checklist.md)), ticked honestly.
-5. The hand-off report (plan §4.1 step 6).
-6. CONFLICT blocks, if any.
+1. A plain-English block, first in the body (after the `STACKED ON` line when stacked):
+   - In plain English: what this PR is for, in two or three sentences a non-engineer can read.
+   - Authored by: the agent role.
+   - Status: Draft, Ready for SR or Ready for Founder, with the head SHA and CI state.
+   - Blockers: none, or named with an owner.
+   - Stacked on: the pull request number, or none.
+2. Task ID, REQ IDs and SoT IDs (REQ-AGT-001, AGENT-01). CI checks these (plan task PLT-02).
+3. The plan written in step 6 of section 3.
+4. The SoT §52 five questions, plus "does it increase or decrease the unsafe autonomy surface?"
+5. The plan §13.1 PR checklist ([`pr-checklist.md`](docs/poc/execution/templates/pr-checklist.md)), ticked honestly.
+6. The hand-off report (plan §4.1 step 6).
+7. CONFLICT blocks, if any.
 
 **Reviews.** Review gates are set by tier (A143, plan §4). **Tier 1** (trust, execution, outcome, record, migrations, identity): Codex READY + SR READY + one independent role review (EL, C1 or C2, not the author) + CI + one Founder approval. **Tier 2** (contracts, packs, benchmark, voice, docs): Codex where A14 applies + one independent reviewer READY (SR counts) + CI + one Founder approval; `.github` and `deploy` still need SR. An agent's report is not acceptance (plan §4.1).
 
@@ -411,7 +424,15 @@ The PR checklist and the task definition of done are in plan §13.1. These are t
 
 - the diff is inside the allowlist;
 - the docs and the session file are updated;
-- the PR description is complete (section 11).
+- the PR description is complete (section 11);
+- the adversarial QA checklist is written into the status file (`status/<task-id>.md` in the `noema` repository; in `docs`, the session file) with evidence:
+  - hand mutants of the change, each caught by a test;
+  - boundary and fault cases: empty, huge, concurrent, replayed, a crash at each step, wrong tenant, wrong identity;
+  - a try-to-break pass: how an attacker, a retry or clock skew would defeat it;
+  - `git diff --stat` inside the allowlist, gitleaks clean and the full CI green at the head (the QA list in section 11, Review standing);
+  - `check_pr_trace.py` passes on the PR body (section 11, Pull request shape).
+
+  The agent's report is not acceptance (plan §4.1; section 11, Reviews).
 
 **Before calling a task Done:**
 

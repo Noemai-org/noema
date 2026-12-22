@@ -96,6 +96,8 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 		return e.t13Confirm(ctx, c)
 	case ConfirmationDeclined:
 		return e.t13Declined(ctx, c)
+	case ConfirmationRefused:
+		return e.t13Refused(ctx, c)
 	}
 	return decide.FailStep(errAnswer)
 }
@@ -653,4 +655,43 @@ func (e *evaluation) planWhy(name string) error {
 		e.failedBecause = name
 	}
 	return nil
+}
+
+// t13Refused is the Refused answer (A897, INV-25): an ACCEPT whose binding no longer matches the decision (the request or what the approver saw changed after approval) is never a grant and
+// never a new request on its own. The decision closes as REJECT NOT_AUTHORIZED, recorded first (PERD 32.4) with the refused request's ID, and the Recorder appends SECURITY_EVENT
+// CONFIRMATION_REFUSED in the same transaction. No request is opened, nothing is planned and no grant exists. If the Recorder fails, nothing else happens and the evaluation ends in UNKNOWN.
+func (e *evaluation) t13Refused(ctx context.Context, c Confirmation) decide.StepResult {
+	if c.NewRequest != nil || !requestIDRe.MatchString(c.RequestID) {
+		return decide.FailStep(errAnswer)
+	}
+	reason, err := decide.Core("NOT_AUTHORIZED")
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	r, err := e.resolved()
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	d, err := r.Reject(passed(), reason)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if d, err = e.withBasis(d); err != nil {
+		return decide.FailStep(err)
+	}
+	digest, err := e.bb.Digest()
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	a := e.intent
+	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, RefusedRequestID: c.RequestID})
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if !decisionIDRe.MatchString(res.DecisionID) || len(res.GrantIDs) != 0 || res.ConfirmationRequestID != "" {
+		return decide.FailStep(errAnswer)
+	}
+	e.late.recorded = RecordResult{DecisionID: res.DecisionID}
+	return decide.Stop(d)
 }

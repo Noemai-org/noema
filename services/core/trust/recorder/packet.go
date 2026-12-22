@@ -24,12 +24,11 @@ type builtPacket struct {
 }
 
 // buildPacket builds the packet of a request that is about to be written, in the request's own transaction. The request ID and the decision ID are already minted, the deadline is the
-// DATABASE's clock plus the request's TTL (taken in this transaction, so it is the same `now()` the request's own expiry uses), cut down to whole seconds so that it is never later than the
-// request's. The packet holds the request's own bound hashes, so the database's check of 0053 agrees; it is hashed here and the hash is bound before the request is inserted (A1337).
-func (w *Writer) buildPacket(ctx context.Context, tx pgx.Tx, r Request, requestID, decisionID string) (builtPacket, error) {
+// DATABASE's clock plus the request's TTL (taken in this transaction, so it is the same `now()` the request's own expiry uses, and the same ttl, read once by the caller), cut down to whole
+// seconds so that it is never later than the request's. The packet holds the request's own bound hashes, so the database's check of 0053 agrees; it is hashed here and the hash is bound before the request is inserted (A1337).
+func (w *Writer) buildPacket(ctx context.Context, tx pgx.Tx, r Request, requestID, decisionID string, ttl int64) (builtPacket, error) {
 	c := r.ConfirmationRequest
 	s := c.Packet
-	ttl := c.ExpiresAt - w.Clock.Now().Unix()
 	if ttl < 1 {
 		return builtPacket{}, fmt.Errorf("%w: the request does not expire after now", ErrPacket)
 	}

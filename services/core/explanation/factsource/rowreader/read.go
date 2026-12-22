@@ -50,6 +50,7 @@ func wrapped(kind, cause error) error { return &failure{kind: kind, cause: cause
 type Rows struct {
 	DecisionID      string
 	DecisionOutcome string   // the Decision Record's outcome (ALLOW, CLARIFY, ...), as its column holds it
+	ReasonCodes     []string // the Decision Record's reason codes, in the order it gives them (A1650: a REJECT is explained only for a reason the pack declares explainable)
 	CorrelationID   string   // the decision's: every other row below names it
 	Classification  string   // the sealed snapshot's reconciliation classification
 	Detected        []string // the locales detected in the conversation, from the same admitted intent (its source.locale_detected), in the order it gives them
@@ -117,7 +118,7 @@ func NewReader(pools map[string]Beginner, timeout time.Duration, subjectSlot str
 }
 
 const (
-	decisionSQL = `SELECT json ->> 'correlation_id', json ->> 'intent_id', intent_hash, json ->> 'evidence_snapshot_id', outcome
+	decisionSQL = `SELECT json ->> 'correlation_id', json ->> 'intent_id', intent_hash, json ->> 'evidence_snapshot_id', outcome, COALESCE(ARRAY(SELECT jsonb_array_elements_text(json -> 'reason_codes')), ARRAY[]::text[])
 		FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`
 	snapshotSQL = `SELECT correlation_id, reconciliation_classification FROM context_snapshot WHERE tenant_id = $1 AND snapshot_id = $2`
 	intentSQL   = `SELECT json FROM admitted_intent WHERE tenant_id = $1 AND intent_id = $2 AND intent_hash = $3 AND correlation_id = $4`
@@ -163,7 +164,7 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 	out := Rows{DecisionID: decisionID}
 	var intentID, intentHash string
 	var snapshotID *string
-	switch err := tx.QueryRow(ctx, decisionSQL, tenantID, decisionID).Scan(&out.CorrelationID, &intentID, &intentHash, &snapshotID, &out.DecisionOutcome); {
+	switch err := tx.QueryRow(ctx, decisionSQL, tenantID, decisionID).Scan(&out.CorrelationID, &intentID, &intentHash, &snapshotID, &out.DecisionOutcome, &out.ReasonCodes); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Rows{}, ErrNotFound
 	case err != nil:

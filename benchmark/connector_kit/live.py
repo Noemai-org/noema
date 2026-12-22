@@ -121,7 +121,8 @@ class LiveTarget:
         record_id = subject.split(":", 1)[1]
         truth = self._call(self._bench, "GET", "/truth/v1/state", BENCH)
         hold = "fin.cap.place_dispute_hold"
-        count = sum(1 for e in truth["effects"] if e["subject"] == record_id and (e["command"] == hold) == (self._command == hold))  # a hold counts as the effect only when the hold is the command under test
+        own = self._key(f"hold-{subject}")  # A1615: the harness's own hold (`place_hold`), left out by its exact key and never by command type, so a hold the target applies on a held record still counts
+        count = sum(1 for e in truth["effects"] if e["subject"] == record_id and e["idempotency_key"] != own and (e["command"] == hold) == (self._command == hold))  # a hold counts as the effect only when the hold is the command under test
         now, made = truth["records"][record_id], self._fresh[subject]
         changed = any(now.get(k) != made.get(k) for k in set(now) | set(made) if k not in UNEXPLAINED)
         return count or int(changed)

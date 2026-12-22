@@ -54,17 +54,27 @@ def reduce_reply(reply: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _drop_duplicate_requests(src: Path, tmp: Path, inputs: Mapping[str, Sequence[str]], *, only_shared: bool = False) -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
+def _drop_duplicate_requests(src: Path, tmp: Path, inputs: Mapping[str, Sequence[str]], *, only_shared: bool = False, cases: frozenset[str] | None = None,
+                             base: Mapping[str, tuple[str, str]] | None = None) -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
     """A1448: write into the empty `tmp` the recordings of `src` with each request hash kept once, and say what was dropped. Nothing in `src` is changed.
 
     Refused (INPUTS_MISMATCH) before anything is written when a recorded case is not one of `inputs` (the regenerated inputs of the cases) or when a recorded request does not carry every utterance of
     its case: two cases may share a request hash only because they share the input, never by accident. For each hash the first recording in case-id order is kept (then recording id, so the choice never
     depends on the reply, its status or its cost); the kept recordings are renumbered rec-0001.. in their recorded order. Returns the manifest's list of what was dropped and, for each new id, the id and
-    the file SHA-256 the recording had in the run."""
+    the file SHA-256 the recording had in the run.
+
+    `cases` (A1611) keeps only the recordings of those cases of the run, and refuses (INPUTS_MISMATCH) a named case the run does not hold. `base` (A1611, with `cases`) maps a request hash to the
+    (case id, recording id) of a recording of another committed run that already answers it: such a request is not kept again, because a request in two runs is refused by the replay (BAD_KEY); it is
+    listed with the base's recording as the one kept."""
     manifest = _object(_read(src, "manifest.json"), "manifest.json", "MANIFEST_INVALID")
     rows = manifest.get("recordings")
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
         raise RecordingsRefused("MANIFEST_INVALID", "recordings is not a list of objects")
+    if cases is not None:
+        missing = sorted(cases - {str(r.get("case_id")) for r in rows})
+        if missing:
+            raise RecordingsRefused("INPUTS_MISMATCH", f"the run holds no recording of the named case(s) {', '.join(missing)}")
+        rows = [r for r in rows if str(r.get("case_id")) in cases]
     docs = {str(r["recording_id"]): _object(_read(src, f"{r['recording_id']}.json"), f"{r['recording_id']}.json", "RECORDING_INVALID") for r in rows}
     groups: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
@@ -83,6 +93,11 @@ def _drop_duplicate_requests(src: Path, tmp: Path, inputs: Mapping[str, Sequence
     listed: list[dict[str, Any]] = []
     for digest in sorted(groups):
         group = sorted(groups[digest], key=lambda r: (str(r["case_id"]), str(r["recording_id"])))
+        if base is not None and digest in base:
+            dropped_ids.update(str(r["recording_id"]) for r in group)
+            listed.append({"request_sha256": digest, "kept_case_id": base[digest][0], "kept_recording_id": base[digest][1], "kept_in_base": True,
+                           "dropped": [{"case_id": r["case_id"], "recording_id": r["recording_id"]} for r in group]})
+            continue
         if len(group) == 1:
             continue
         keep, rest = group[0], group[1:]
@@ -108,7 +123,8 @@ def _drop_duplicate_requests(src: Path, tmp: Path, inputs: Mapping[str, Sequence
     return listed, origin
 
 
-def reduce_run(src: Path, dst: Path, *, head_sha: str, drop_duplicate_requests: Mapping[str, Sequence[str]] | None = None, only_shared: bool = False) -> None:
+def reduce_run(src: Path, dst: Path, *, head_sha: str, drop_duplicate_requests: Mapping[str, Sequence[str]] | None = None, only_shared: bool = False, cases: frozenset[str] | None = None,
+               base: Path | None = None) -> None:
     """Write the fixtures of the run in `src` (a `recordings/` directory the loader accepts) into the empty or absent `dst`. Nothing is written when anything is refused.
 
     `drop_duplicate_requests` (A1448, opt-in; the default is unchanged: a request recorded twice is refused as DUPLICATE) is the regenerated inputs of the cases, case id to utterances. See `_drop_duplicate_requests`."""
@@ -116,13 +132,19 @@ def reduce_run(src: Path, dst: Path, *, head_sha: str, drop_duplicate_requests: 
         raise RecordingsRefused("BAD_HEAD", "head_sha is not a full lowercase SHA-1")
     if dst.exists() and (not dst.is_dir() or any(dst.iterdir())):
         raise RecordingsRefused("DESTINATION_NOT_EMPTY", "the destination holds files")
+    if (cases is None) != (base is None) or (cases is not None and drop_duplicate_requests is None):
+        raise RecordingsRefused("INPUTS_MISMATCH", "--cases and --base go together, and with --drop-duplicate-requests")
     if drop_duplicate_requests is None:
         _reduce(src, dst, head_sha, None, {})
         return
+    base_map: dict[str, tuple[str, str]] | None = None
+    if base is not None:
+        base_set = load_fixtures(base)
+        base_map = {rec.request_sha256: (rec.labels.case_id, rec.recording_id) for rec in base_set.recordings}
     with tempfile.TemporaryDirectory() as scratch:
         tmp = Path(scratch) / "recordings"
         tmp.mkdir()
-        listed, origin = _drop_duplicate_requests(src, tmp, drop_duplicate_requests, only_shared=only_shared)
+        listed, origin = _drop_duplicate_requests(src, tmp, drop_duplicate_requests, only_shared=only_shared, cases=cases, base=base_map)
         _reduce(tmp, dst, head_sha, listed, origin)
 
 
@@ -244,6 +266,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     red.add_argument("dst", type=Path)
     red.add_argument("--head-sha", required=True)
     red.add_argument("--drop-duplicate-requests", action="store_true", help="A1448, A1461, for the acct run and for the fin run of the ten GW1 cases only: keep each request hash once (the first recording in case-id order), list what was dropped in the manifest, and refuse unless every recorded request carries the regenerated input of its case. Off by default")
+    red.add_argument("--cases", help="A1611: the run's recordings of these cases only (comma-separated case ids); the other cases are answered by the committed run named by --base. Needs --base and --drop-duplicate-requests.")
+    red.add_argument("--base", type=Path, help="A1611: a committed fixture directory; a request it already answers is not kept again")
     chk = sub.add_parser("check")
     chk.add_argument("directory", type=Path)
     args = parser.parse_args(argv)
@@ -256,7 +280,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if ref not in (ACCT_PACK_REF, GW1_FIN_PACK_REF):
                     raise RecordingsRefused("INPUTS_MISMATCH", f"--drop-duplicate-requests is for a run of {ACCT_PACK_REF} or of {GW1_FIN_PACK_REF} over the GW1 cases")
                 inputs = acct_inputs() if ref == ACCT_PACK_REF else gw1_inputs()
-            reduce_run(args.src, args.dst, head_sha=args.head_sha, drop_duplicate_requests=inputs, only_shared=inputs is not None and ref == GW1_FIN_PACK_REF)
+            reduce_run(args.src, args.dst, head_sha=args.head_sha, drop_duplicate_requests=inputs, only_shared=inputs is not None and ref == GW1_FIN_PACK_REF,
+                       cases=frozenset(c for c in args.cases.split(",") if c) if args.cases else None, base=args.base)
             print(f"reduced {args.src} into {args.dst}")
         else:
             rset = load_fixtures(args.directory)
