@@ -33,7 +33,7 @@ func (e *RecordEventV5CircuitChangeReason) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV5CircuitState is generated from record-event.v5.json#$defs/CircuitState.
-// The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.7 of record-even...
+// The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.8 of record-even...
 type RecordEventV5CircuitState string
 
 const (
@@ -56,7 +56,7 @@ func (e *RecordEventV5CircuitState) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV5CircuitStateChangedPayload is generated from record-event.v5.json#$defs/CircuitStateChangedPayload.
-// The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.7 of record-event.v4 (AGENT-15; the payload is not...
+// The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.8 of record-event.v4 (AGENT-15; the payload is not...
 type RecordEventV5CircuitStateChangedPayload struct {
 	CapabilityId   CommonV1PackId                   `json:"capability_id"`
 	FromState      RecordEventV5CircuitState        `json:"from_state"`
@@ -673,9 +673,10 @@ type RecordEventV5GrantVoidedPayload struct {
 	PolicyVersion *string                                   `json:"policy_version,omitempty"`
 	RefusalReason *ErrorsV4ErrorCode                        `json:"refusal_reason,omitempty"`
 	CapabilityId  *CommonV1PackId                           `json:"capability_id,omitempty"`
+	PrincipalRef  *CommonV1PrincipalId                      `json:"principal_ref,omitempty"`
 }
 
-var RecordEventV5GrantVoidedPayloadShape = objectShape{name: "RecordEventV5GrantVoidedPayload", props: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true}, required: []string{"grant_id", "reason", "from_status", "to_status"}, nonNull: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true}, closed: true}
+var RecordEventV5GrantVoidedPayloadShape = objectShape{name: "RecordEventV5GrantVoidedPayload", props: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true, "principal_ref": true}, required: []string{"grant_id", "reason", "from_status", "to_status"}, nonNull: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true, "principal_ref": true}, closed: true}
 
 func (t *RecordEventV5GrantVoidedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV5GrantVoidedPayloadShape.check(b)

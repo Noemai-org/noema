@@ -1,4 +1,4 @@
-"""CAP-01, record-event.v4 minor 4.7 (ruling A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8; INV-30; AGENT-15, AGENT-16): the payload of CIRCUIT_STATE_CHANGED.
+"""CAP-01, record-event.v4 minor 4.8 (ruling A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8; INV-30; AGENT-15, AGENT-16): the payload of CIRCUIT_STATE_CHANGED.
 
 The event type is in the record-event enum since v1; this minor defines what it carries, in the pattern of 4.1 to 4.5 (a `$defs` member; a fixture named `<Def>__<case>.json`
 targets it), and carries the definition into record-event.v5 byte for byte (A1062). A1548 fixes the members: the tenant, the capability, the state before and after, a closed
@@ -71,12 +71,12 @@ class TheDefinition(unittest.TestCase):
     def test_the_description_names_the_minor(self):
         for version in ("v4", "v5"):
             text = SCHEMAS[f"record-event.{version}.json"]["description"]
-            for needle in ("Minor 4.7", "A1548", "CIRCUIT_STATE_CHANGED", PAYLOAD):
+            for needle in ("Minor 4.8", "A1548", "CIRCUIT_STATE_CHANGED", PAYLOAD):
                 with self.subTest(version=version, needle=needle):
                     self.assertIn(needle, text)
 
-    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts 4.7 on it
-        self.assertEqual(TABLE["CIRCUIT_STATE_CHANGED"], {"schema_version": "4.7", "payload": PAYLOAD})
+    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts 4.8 on it
+        self.assertEqual(TABLE["CIRCUIT_STATE_CHANGED"], {"schema_version": "4.8", "payload": PAYLOAD})
 
 
 class ThePayload(unittest.TestCase):

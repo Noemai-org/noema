@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
+from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
 from .common_v2 import CommonV2SlotKey
 from .enums_v3 import EnumsV3Verdict
 from .errors_v4 import ErrorsV4ErrorCode
@@ -23,7 +23,7 @@ class RecordEventV5CircuitChangeReason(StrEnum):
 
 
 class RecordEventV5CircuitState(StrEnum):
-    """The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.7 of record-even... Source: record-event.v5.json#$defs/CircuitState"""
+    """The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.8 of record-even... Source: record-event.v5.json#$defs/CircuitState"""
 
     CLOSED = 'CLOSED'
     OPEN = 'OPEN'
@@ -31,7 +31,7 @@ class RecordEventV5CircuitState(StrEnum):
 
 
 class RecordEventV5CircuitStateChangedPayload(ContractModel):
-    """The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.7 of record-event.v4 (AGENT-15; the payload is not ... Source: record-event.v5.json#$defs/CircuitStateChangedPayload"""
+    """The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.8 of record-event.v4 (AGENT-15; the payload is not ... Source: record-event.v5.json#$defs/CircuitStateChangedPayload"""
 
     model_config = ConfigDict(extra="forbid")
     capability_id: CommonV1PackId
@@ -508,7 +508,8 @@ class RecordEventV5GrantVoidedPayload(ContractModel):
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
     refusal_reason: ErrorsV4ErrorCode | None = Field(default=None)
     capability_id: CommonV1PackId | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'receipt_id', 'refusal_reason'])
+    principal_ref: CommonV1PrincipalId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'principal_ref', 'receipt_id', 'refusal_reason'])
 
 
 class RecordEventV5IncidentOpenedPayload(ContractModel):

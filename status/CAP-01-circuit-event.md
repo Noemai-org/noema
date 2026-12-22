@@ -1,4 +1,4 @@
-# CAP-01, the CIRCUIT_STATE_CHANGED contract (record-event.v4 minor 4.7)
+# CAP-01, the CIRCUIT_STATE_CHANGED contract (record-event.v4 minor 4.8)
 
 Date: 2026-12-19 · Owner: Voice Engineer (V) · Status: in review, stacked on `integ/gw1` (noema#1516)
 
@@ -8,10 +8,10 @@ The separate AGENT-15 contract pull request that ruling A1548 orders before CAP-
 
 ## Session summary
 - What changed (PR links): this pull request, branch `feat/CAP-01-circuit-event-contract`.
-  - Red, `e770e9569`: `tools/contracts/test_cap01_record_event_v47.py` (new), and one expected row each in `test_rec18_record_event_versions.py` and `internal/contracts/record_event_versions_test.go`.
+  - Red, `e770e9569`: `tools/contracts/test_cap01_record_event_v48.py` (new), and one expected row each in `test_rec18_record_event_versions.py` and `internal/contracts/record_event_versions_test.go`.
   - Green:
     - `record-event.v4.json` and `record-event.v5.json` (the same bytes, A1062) gain `CircuitState`, `CircuitChangeReason` and `CircuitStateChangedPayload`.
-    - `record-event-versions.json` gives CIRCUIT_STATE_CHANGED 4.7.
+    - `record-event-versions.json` gives CIRCUIT_STATE_CHANGED 4.8.
     - `reconstruction.v4.json` binds the payload, and the view's allow-list (`record/reconstruct/payload_allow.go`) serves it.
     - Regenerated Go and Python types, fixtures, `drift.py`, `shape_refusals.json`, the two goldens, `contracts/README.md` and `INVENTORY.md`.
 - Why: A1548. A breaker's change of state is recorded before it takes effect, and the type had no payload (AGENT-15).
@@ -35,13 +35,13 @@ The separate AGENT-15 contract pull request that ruling A1548 orders before CAP-
 - State: the breaker's state is in memory and is protection, not a fact (INV-30). After a restart every breaker starts as the write side's does today: CLOSED, with an empty window. The event is the history, never the source.
 - Risks, and how they are contained:
   - No writer exists yet, so no stored event changes.
-  - A reader of a 4.5 event is untouched; minor 4.7 only adds definitions.
+  - A reader of a 4.5 event is untouched; minor 4.8 only adds definitions.
   - The view serves six members with no value from the target.
-- Tests added: `test_cap01_record_event_v47.py` (13 tests: every change the breaker makes is valid; each reason refuses every other change and other counts; refusals; no target data; the tenant is the event's own). Fixtures: 4 valid and 6 invalid `CircuitStateChangedPayload__*`, and `reconstruction.v4/circuit_state_changed_with_payload.json`. One reconstruction sample payload.
+- Tests added: `test_cap01_record_event_v48.py` (13 tests: every change the breaker makes is valid; each reason refuses every other change and other counts; refusals; no target data; the tenant is the event's own). Fixtures: 4 valid and 6 invalid `CircuitStateChangedPayload__*`, and `reconstruction.v4/circuit_state_changed_with_payload.json`. One reconstruction sample payload.
 - Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none. The tenant reading is above.
 
 ## Adversarial QA
-- Mutants, each applied alone to the schema and then reverted (`test_cap01_record_event_v47`); all six are caught:
+- Mutants, each applied alone to the schema and then reverted (`test_cap01_record_event_v48`); all six are caught:
 
   | # | Mutant | Failures |
   |---|---|---|
@@ -58,5 +58,5 @@ The separate AGENT-15 contract pull request that ruling A1548 orders before CAP-
 ## Pre-work for the next agent
 - Exact next step: after both Founders approve this pull request, merge its branch into noema#1548 (no rebase). Part 5's recorder writes the event with `contracts.EventMinor("CIRCUIT_STATE_CHANGED")`, maps each breaker change to its reason, and counts calls and failures as above.
 - Open questions (owner): the tenant reading (Architect).
-- Files to read first: `contracts/README.md` § minor 4.7; `execution/breaker/breaker.go` (`move`, `finish`).
+- Files to read first: `contracts/README.md` § minor 4.8; `execution/breaker/breaker.go` (`move`, `finish`).
 - Do not touch: thresholds, timeouts, limits (AGENT-16); `NOEMA_READ_TIMEOUT_MS`.

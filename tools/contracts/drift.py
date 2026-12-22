@@ -203,12 +203,12 @@ def check_governed(schemas: dict, registry_text: str) -> list[str]:
 
 
 EVENT_VERSIONS = CONTRACTS / "record-event-versions.json"
-# The payload definitions of the minors 4.1 to 4.7 and the minor a writer puts on its event: the minor that added the definition, or, for RevalidationFailedPayload, the one that last changed it (4.5, A1154), for EffectSlotDispatchedPayload 4.6 (A1662) and for CircuitStateChangedPayload 4.7 (A1548; test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py, test_rec20_record_event_v45.py; test_cap01_record_event_v47.py).
+# The payload definitions of the minors 4.1 to 4.8 and the minor a writer puts on its event: the minor that added the definition, or, for RevalidationFailedPayload, the one that last changed it (4.5, A1154), for EffectSlotDispatchedPayload 4.6 (A1662) and for CircuitStateChangedPayload 4.8 (A1548; test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py, test_rec20_record_event_v45.py; GrantVoidedPayload 4.7, A1530, test_rec21_record_event_v47.py; test_cap01_record_event_v48.py).
 PAYLOAD_MINOR = {
     "EffectSlotReservedPayload": "4.1", "EffectSlotDispatchedPayload": "4.6", "EffectFindingPayload": "4.5", "ConnectorQualifiedPayload": "4.3", "WorkOrderIssuedPayload": "4.3",
     "EffectSlotAppliedPayload": "4.4", "EffectSlotUnknownPayload": "4.4", "EffectSlotReleasedPayload": "4.4", "ExposureReservedPayload": "4.4", "ExposureReleasedPayload": "4.4",
     "ExposureRecordedPayload": "4.4", "PostRemedyWatchOpenedPayload": "4.4", "PostRemedyWatchClosedPayload": "4.4", "IncidentOpenedPayload": "4.4", "RevalidationFailedPayload": "4.5",
-    "GrantVoidedPayload": "4.5", "CircuitStateChangedPayload": "4.7",
+    "GrantVoidedPayload": "4.7", "CircuitStateChangedPayload": "4.8",  # A1530: principal_ref at 4.7 (4.6 is A1662's, EFFECT_SLOT_DISPATCHED); A1548 at 4.8
 }
 
 
@@ -234,7 +234,7 @@ def check_record_event_versions(schemas: dict, table: dict | None = None) -> lis
         if entry.get("payload") in PAYLOAD_MINOR and entry["schema_version"] != PAYLOAD_MINOR[entry["payload"]]:
             problems.append(f"{t}: schema_version {got} is not {PAYLOAD_MINOR[entry['payload']]}, the minor of {entry['payload']}")
         elif "payload" in entry and entry["payload"] not in PAYLOAD_MINOR:
-            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.7")
+            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.8")
         elif "payload" not in entry and got != ("3.0" if t in v3 else "4.0"):
             problems.append(f"{t}: with no payload definition the schema_version is the chain default {'3.0' if t in v3 else '4.0'}, not {got}")
         if got.startswith("3.") and t not in v3:
