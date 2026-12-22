@@ -28,8 +28,9 @@ func req(expected int64, read bool, w modes.WriteMode) modes.Request {
 // ctx is a real tenant with no evidence, caps all open, the kill switch off.
 func ctx() modes.Context { return modes.Context{Now: t0, Caps: open} }
 
-func must(t *testing.T, o modes.Outcome, err error) modes.Outcome {
+func decideOK(t *testing.T, op modes.Operator, r modes.Request, p *modes.Config, c modes.Context) modes.Outcome {
 	t.Helper()
+	o, err := modes.Decide(op, r, p, c)
 	if err != nil {
 		t.Fatalf("refused: %v", err)
 	}
@@ -51,14 +52,10 @@ func prior(version int64, read bool, w modes.WriteMode) *modes.Config {
 
 // REQ-TRU-017 fail closed: with no setting, the first change is version 1, and an unreviewed capability starts inactive (nothing is created by loading a pack).
 func TestTheFirstSettingIsVersionOne(t *testing.T) {
-	o := must(t, mustDecide(strong(), req(0, true, modes.WriteShadow), nil, ctx()))
+	o := decideOK(t, strong(), req(0, true, modes.WriteShadow), nil, ctx())
 	if o.Next.Version != 1 || o.Direction != modes.DirectionRaise || o.Effective != modes.Shadow || o.Next.TenantID != "ten_synthetic" || o.Next.ChangedBy != "operator:op_synthetic_1" || !o.Next.ChangedAt.Equal(t0) {
 		t.Errorf("%+v", o)
 	}
-}
-
-func mustDecide(op modes.Operator, r modes.Request, p *modes.Config, c modes.Context) (modes.Outcome, error) {
-	return modes.Decide(op, r, p, c)
 }
 
 // SoT §39 rule (d): changing a mode needs its own operator permission, separate from approver and proposer rights.
@@ -114,7 +111,7 @@ func TestAStaleOrForgedVersionIsRefused(t *testing.T) {
 	}
 	_, err = modes.Decide(strong(), req(1, true, modes.WriteAssisted), nil, ctx())
 	refused(t, err, modes.CodeStaleVersion) // the operator saw a version that does not exist
-	o := must(t, mustDecide(strong(), req(4, true, modes.WriteAssisted), p, ctx()))
+	o := decideOK(t, strong(), req(4, true, modes.WriteAssisted), p, ctx())
 	if o.Next.Version != 5 {
 		t.Errorf("next version %d, want 5", o.Next.Version)
 	}
@@ -178,8 +175,10 @@ func TestWhatCountsAsARaise(t *testing.T) {
 		{"narrowed", withWin(req(1, true, modes.WriteAssisted), win(t0.Add(time.Hour), t0.Add(2*time.Hour))), modes.DirectionSideways},
 		{"step down", withWin(req(1, true, modes.WriteShadow), base.Window), modes.DirectionLower},
 	}
+	synthetic := ctx()
+	synthetic.SyntheticTenant = true // the evidence rule has its own tests; these are about the direction
 	for _, c := range cases {
-		o, err := modes.Decide(strong(), c.r, base, ctx())
+		o, err := modes.Decide(strong(), c.r, base, synthetic)
 		if err != nil || o.Direction != c.want {
 			t.Errorf("%s: %+v %v, want %s", c.name, o.Direction, err, c.want)
 		}
@@ -249,7 +248,7 @@ func TestACappedSettingIsAcceptedAndTheCapIsNamed(t *testing.T) {
 	c := ctx()
 	c.SyntheticTenant = true
 	c.Caps = modes.Caps{Pack: modes.Governed, Tier: modes.Assisted, Policy: modes.Governed}
-	o := must(t, mustDecide(strong(), req(0, true, modes.WriteGoverned), nil, c))
+	o := decideOK(t, strong(), req(0, true, modes.WriteGoverned), nil, c)
 	if o.Effective != modes.Assisted || len(o.CappedBy) != 1 || o.CappedBy[0] != modes.CapTier || o.Next.WriteMode != modes.WriteGoverned {
 		t.Errorf("%+v", o)
 	}

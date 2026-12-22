@@ -114,7 +114,7 @@ func TestADispatchRevalidatesTheVersion(t *testing.T) {
 // A binding that is empty or malformed binds nothing: dispatch is refused (a grant issued before modes existed has none).
 func TestAnEmptyBindingRefusesDispatch(t *testing.T) {
 	refused(t, modes.RevalidateDispatch(modes.Binding{}, conf(1, true, modes.WriteGoverned), t0), modes.CodeConfigChanged)
-	refused(t, modes.RevalidateDispatch(modes.Binding{CapabilityID: "tst.cap.example_write", ConfigVersion: 1}, conf(1, true, modes.WriteGoverned), t0), modes.CodeConfigChanged) // no effective mode
+	refused(t, modes.RevalidateDispatch(modes.Binding{TenantID: "ten_synthetic", CapabilityID: "tst.cap.example_write", ConfigVersion: 1}, conf(1, true, modes.WriteGoverned), t0), modes.CodeConfigChanged) // no effective mode
 }
 
 // REQ-TRU-017 property: whatever happens to the setting after the grant, dispatch is allowed only when the version is the bound one and the setting is still active at or above the bound mode.
