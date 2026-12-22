@@ -7,13 +7,14 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
-// recordDomain is the domain label of a Decision Record v2 signature (rulings A5 and A13, 6 Nov 2026). The signed bytes are the label, one 0x00 byte
-// and the RFC 8785 form of the record without sig.value, so a record's signature can never be a grant's or a confirmation's, which are over the bare
-// JCS form. The sig.key_id stays in the signed bytes: a signature cannot be re-attributed to another key.
-const recordDomain = "noema/decision-record/v2"
+// A Decision Record v2 signature (rulings A5 and A13, 6 Nov 2026) is over crypto.DecisionRecordLabelV2, one 0x00 byte and the RFC 8785 form of the record without sig.value, so a record's
+// signature can never be a grant's or a confirmation's. The sig.key_id stays in the signed bytes: a signature cannot be re-attributed to another key. Since SEC-20 it is an Ed25519
+// signature under Trust's key (trust.ed25519.<N>); the HMAC records of earlier builds verify only in replay (SignedRecordV2 with platform/sigverify and PurposeReplay).
 
 var (
 	// ErrRecordVersion is returned when a record is not contract major 2: only v2 records are signed.
@@ -34,7 +35,8 @@ func policyVersionBound(r contracts.DecisionRecordV2) bool {
 	return shapes["policy"].MatchString(*r.PolicyVersion)
 }
 
-func recordMessage(r contracts.DecisionRecordV2, keyID string) ([]byte, error) {
+// recordCanon is the JCS form of a Decision Record v2 with sig.key_id kept and sig.value removed: the bytes a label is put in front of. keyID is the key the signature names.
+func recordCanon(r contracts.DecisionRecordV2, keyID string) ([]byte, error) {
 	if !strings.HasPrefix(string(r.SchemaVersion), "2.") {
 		return nil, ErrRecordVersion
 	}
@@ -51,47 +53,35 @@ func recordMessage(r contracts.DecisionRecordV2, keyID string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("grants: canonical decision record: %w", err)
 	}
-	msg := append([]byte(recordDomain), 0)
-	return append(msg, body...), nil
+	return body, nil
 }
 
-// SignRecord returns the signature of a Decision Record v2 under the signing key: HMAC-SHA-256 over the domain label "noema/decision-record/v2", one 0x00
-// byte and the JCS form of the record with sig.value removed and sig.key_id kept, so the key is bound by the signature (ruling A13). It does not read or
-// change r.Sig.Value, so signing a signed record gives the same value.
-func (k *Keys) SignRecord(r contracts.DecisionRecordV2) (contracts.CommonV1Sig, error) {
-	msg, err := recordMessage(r, k.signing)
+// SignRecordV2 returns the signature of a Decision Record v2 under the signer's key: Ed25519 over the label noema/decision-record/v2, one 0x00 byte and the JCS form of the record with
+// sig.value removed and sig.key_id kept, so the key is bound by the signature (ruling A13). The signer must be Trust's (Ed25519, a trust.ed25519.<N> key ID). It does not read or change
+// r.Sig.Value, so signing a signed record gives the same value.
+func SignRecordV2(s Signer, r contracts.DecisionRecordV2) (contracts.CommonV1Sig, error) {
+	if s == nil || !IsTrustKeyID(s.KeyID()) || s.Algorithm() != AlgorithmEd25519 {
+		return contracts.CommonV1Sig{}, errors.New("grants: a Decision Record is signed by Trust's Ed25519 signer")
+	}
+	body, err := recordCanon(r, s.KeyID())
 	if err != nil {
 		return contracts.CommonV1Sig{}, err
 	}
-	sig, err := k.ring.SignWith(k.signing, msg)
+	sig, err := s.Sign(crypto.SigningMessage(crypto.DecisionRecordLabelV2, body))
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("grants: sign decision record: %w", err)
 	}
-	return contracts.CommonV1Sig{KeyId: k.signing, Value: sig}, nil
+	return contracts.CommonV1Sig{KeyId: s.KeyID(), Value: sig}, nil
 }
 
-// VerifyRecord checks the signature of a Decision Record v2 under the key it names, which must be active. Any failure is ErrSignature.
-func (k *Keys) VerifyRecord(r contracts.DecisionRecordV2) error {
-	msg, err := recordMessage(r, r.Sig.KeyId)
-	if err != nil || !k.VerifyBytes(r.Sig, msg) {
-		return ErrSignature
+// SignedRecordV2 is the record as platform/sigverify is given it: the kind, the tenant, the key and signature the record names and the canonical body with that key bound. Replay and audit
+// tools verify old material with it (PurposeReplay); the live path verifies through Verifier.
+func SignedRecordV2(r contracts.DecisionRecordV2) (sigverify.Signed, error) {
+	body, err := recordCanon(r, r.Sig.KeyId)
+	if err != nil {
+		return sigverify.Signed{}, err
 	}
-	return nil
-}
-
-// VerifyRecordAt is VerifyRecord, and also refuses the record before its issued_at and from its expires_at on, on the clock the caller supplies
-// (the simulated clock; ruling A13). The signature is checked first: a tampered record is a signature failure whatever the time, so the window
-// is never read from a document that was not signed.
-func (k *Keys) VerifyRecordAt(r contracts.DecisionRecordV2, now time.Time) error {
-	if err := k.VerifyRecord(r); err != nil {
-		return err
-	}
-	issued, err1 := time.Parse(time.RFC3339, string(r.IssuedAt))
-	expires, err2 := time.Parse(time.RFC3339, string(r.ExpiresAt))
-	if err1 != nil || err2 != nil || now.Before(issued) || !now.Before(expires) {
-		return ErrRecordExpired
-	}
-	return nil
+	return sigverify.Signed{Kind: sigverify.DecisionRecordV2, Tenant: string(r.TenantId), KeyID: r.Sig.KeyId, Value: r.Sig.Value, Canon: body}, nil
 }
 
 // BoundPolicy is the policy_id@version a record or a grant binds from a decision's basis, by the same rule as Issue (ruling D1): the exact policy named, the

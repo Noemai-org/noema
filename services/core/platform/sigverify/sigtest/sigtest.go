@@ -27,6 +27,14 @@ func NewRing(t testing.TB, label string, ids ...string) *Ring {
 	if len(ids) == 0 {
 		t.Fatal("sigtest: a ring needs a key ID")
 	}
+	return Synthetic(label, ids...)
+}
+
+// Synthetic is NewRing for a caller that has no testing.TB (a simulation world built by a constructor). It panics on no key ID, which is a mistake in the test and never data.
+func Synthetic(label string, ids ...string) *Ring {
+	if len(ids) == 0 {
+		panic("sigtest: a ring needs a key ID")
+	}
 	r := &Ring{ids: append([]string(nil), ids...), priv: map[string]ed25519.PrivateKey{}}
 	for _, id := range ids {
 		seed := sha256.Sum256([]byte(fmt.Sprintf("SYNTHETIC sigtest seed %s %s (AGENT-25)", label, id)))
@@ -55,12 +63,25 @@ func (r *Ring) SignWith(keyID string, msg []byte) (string, error) {
 
 // Public is the public half of the named key.
 func (r *Ring) Public(keyID string) ed25519.PublicKey {
-	return r.priv[keyID].Public().(ed25519.PublicKey)
+	k, ok := r.priv[keyID]
+	if !ok {
+		return nil
+	}
+	return k.Public().(ed25519.PublicKey)
 }
 
 // Registry is the verifying registry of the ring: every key ACTIVE, except those named in status.
 func (r *Ring) Registry(t testing.TB, status map[string]sigverify.Status) *sigverify.Registry {
 	t.Helper()
+	reg, err := r.RegistryOf(status)
+	if err != nil {
+		t.Fatalf("sigtest: %v", err)
+	}
+	return reg
+}
+
+// RegistryOf is Registry without a testing.TB.
+func (r *Ring) RegistryOf(status map[string]sigverify.Status) (*sigverify.Registry, error) {
 	keys := make([]sigverify.Key, 0, len(r.ids))
 	for _, id := range r.ids {
 		st := sigverify.StatusActive
@@ -69,9 +90,14 @@ func (r *Ring) Registry(t testing.TB, status map[string]sigverify.Status) *sigve
 		}
 		keys = append(keys, sigverify.Key{ID: id, Algorithm: sigverify.Ed25519, Public: r.Public(id), Status: st})
 	}
-	reg, err := sigverify.NewRegistry(keys)
+	return sigverify.NewRegistry(keys)
+}
+
+// Authoriser is the registry of the ring with every key ACTIVE, for a test that builds a Controller; it panics on a key ID the registry refuses, which is a mistake in the test.
+func (r *Ring) Authoriser() *sigverify.Registry {
+	reg, err := r.RegistryOf(nil)
 	if err != nil {
-		t.Fatalf("sigtest: %v", err)
+		panic(err)
 	}
 	return reg
 }

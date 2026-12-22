@@ -131,17 +131,22 @@ type idSigner struct {
 
 func (a idSigner) KeyID() string { return a.id }
 
-// A signer that fails issues no grant and leaks nothing into the error.
-func TestAnEd25519SignerThatFailsIssuesNoGrant(t *testing.T) {
-	f := failSigner{edRing(t)}
-	if _, err := edIssuer(t, f).Issue(decision(t, decide.Allow), step()); err == nil || strings.Contains(err.Error(), "SYNTHETIC") {
-		t.Fatalf("err %v", err)
+// A signer that fails issues no grant, for the three signing paths (v1, v2 and the agent's step).
+func TestAnEd25519SignerThatFailsIssuesNoGrantOnAnyPath(t *testing.T) {
+	boom := errors.New("boom")
+	i := edIssuer(t, ringSigner{Ring: edRing(t), err: boom})
+	if g, err := i.Issue(decision(t, decide.Allow), step()); !errors.Is(err, boom) || g.Sig.Value != "" {
+		t.Errorf("v1: %+v %v", g, err)
+	}
+	if g, err := i.IssueV2(decision(t, decide.Allow), step(), slot()); !errors.Is(err, boom) || g.Sig.Value != "" {
+		t.Errorf("v2: %+v %v", g, err)
+	}
+	st := step()
+	st.Agent = &grants.AgentActor{DelegationRef: "dlg_01"}
+	if g, err := i.IssueStepV2(decision(t, decide.Allow), st); !errors.Is(err, boom) || g.Sig.Value != "" {
+		t.Errorf("agent: %+v %v", g, err)
 	}
 }
-
-type failSigner struct{ *sigtest.Ring }
-
-func (failSigner) Sign([]byte) (string, error) { return "", errors.New("boom SYNTHETIC") }
 
 // INV-03: every member of a grant is under the signature. Changing, removing or adding any member breaks it; so does naming another key, another tenant or another major.
 func TestEveryMemberOfAGrantIsCoveredByTheSignature(t *testing.T) {
@@ -301,7 +306,7 @@ func TestARecordIsSignedWithTheTrustKeyAndVerifies(t *testing.T) {
 	if err := reg.Authorise(s); err != nil {
 		t.Errorf("v2 through the registry: %v", err)
 	}
-	rec3 := recordV3(t, "allow.json")
+	rec3 := recordV3(t, "allow_without_new_members.json")
 	sig3, err := grants.SignRecordV3(r, rec3)
 	if err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 // Everything below is a port: the controller owns the order of the protocol and the rules about what may
@@ -17,15 +18,14 @@ type GrantSource interface {
 	Load(ctx context.Context, tenantID, grantID string) (SignedGrant, error)
 }
 
-// KeyVerifier verifies a signature against any active key ID (E1). platform/crypto.KeyRing satisfies it
-// through VerifyGrantSignature.
-type KeyVerifier interface {
-	VerifyWith(keyID string, msg []byte, sigHex string) bool
-}
+// KeyVerifier is what Execution holds of Trust's signing identity at E1: a verifier that can authorise and nothing else, over Trust's public keys (SEC-20; SoT §47.4, F-5). It pins the
+// algorithm and the identity per key ID, applies the domain label of the grant's own major, binds the signed body to the tenant the caller names, and refuses a retired, revoked or
+// unregistered key. It has no signing function and no path to a private key; the type does not offer one, so Execution cannot be handed a Signer by mistake.
+type KeyVerifier = sigverify.Authoriser
 
 // ReceiptSigner signs an Execution Receipt document (without sig) with Ed25519 under the newest ACTIVE key of core-execution and returns the key
 // ID, the 128-hex signature and the exact bytes signed, which the Ledger stores (DEC-2026-11-01 D6, D8). The private key is never in PostgreSQL.
-// execution/signing.Ring satisfies it through SignReceipt. Grants stay HMAC and are verified through KeyVerifier.
+// execution/signing.Ring satisfies it through SignReceipt. Grants are Ed25519, signed by Trust alone and verified here through KeyVerifier with its public keys.
 type ReceiptSigner interface {
 	SignReceipt(doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error)
 }

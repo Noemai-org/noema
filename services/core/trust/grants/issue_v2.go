@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -93,17 +92,4 @@ func (i *Issuer) issueV2(d decide.Decision, s Step, slot *GovernedSlot) (contrac
 		return contracts.DecisionGrantV2{}, fmt.Errorf("%w: %v", ErrStep, err)
 	}
 	return g, nil
-}
-
-// VerifyV2 checks the signature of a decision-grant.v2 under the key it names, which must be active. A body whose schema_version is not major 2, or whose signature is not over the v2 label,
-// is ErrSignature.
-func (k *Keys) VerifyV2(g contracts.DecisionGrantV2) error {
-	if !strings.HasPrefix(g.SchemaVersion, "2.") {
-		return ErrSignature
-	}
-	canon, err := canonicalOf(g)
-	if err != nil || !k.VerifyBytes(g.Sig, crypto.GrantV2SigningMessage(canon)) {
-		return ErrSignature
-	}
-	return nil
 }

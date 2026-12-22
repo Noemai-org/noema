@@ -97,11 +97,11 @@ type RecordFactSource interface {
 	Facts(ctx context.Context, r intake.RecordRequest) (RecordFacts, error)
 }
 
-// RecorderConfig builds a RecorderAdapter. Keys come from the key files (SEC-09, NOEMA_GRANT_KEY_DIR); this package holds no key, no lifetime and no default.
+// RecorderConfig builds a RecorderAdapter. The Signer is Trust's (Ed25519, trust.ed25519.<N>) from trust/custody; this package holds no key, no lifetime and no default (SEC-20).
 type RecorderConfig struct {
 	Begin    TxBeginner
 	Facts    RecordFactSource
-	Keys     *grants.Keys
+	Signer   grants.Signer
 	Appender *chain.Appender
 	Clock    clock.Clock
 	IDs      interface {
@@ -136,14 +136,14 @@ var _ intake.Recorder = (*RecorderAdapter)(nil)
 
 // NewRecorderAdapter builds the adapter and its recorder.Writer. A missing port, key, clock, ID source, entropy or lifetime is ErrConfig.
 func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
-	if c.Begin == nil || c.Facts == nil || c.Keys == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 {
+	if c.Begin == nil || c.Facts == nil || c.Signer == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 {
 		return nil, ErrConfig
 	}
-	issuer, err := grants.NewIssuer(c.Keys, c.IDs, c.Entropy, c.GrantLifetime)
+	issuer, err := grants.NewIssuer(c.Signer, c.IDs, c.Entropy, c.GrantLifetime)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
-	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver}
+	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver}
 	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
 }
 

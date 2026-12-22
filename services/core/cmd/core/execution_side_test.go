@@ -19,11 +19,14 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 type sideStub struct{}
 
-func (sideStub) VerifyWith(string, []byte, string) bool { return false }
+func (sideStub) Authorise(sigverify.Signed) error {
+	return errors.New("synthetic stub: nothing verifies")
+}
 func (sideStub) Dispatch(context.Context, controller.DispatchRequest) controller.TransportResult {
 	return controller.TransportResult{}
 }

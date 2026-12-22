@@ -4,7 +4,6 @@ package trustport
 // SYNTHETIC. The fake-writer tests run anywhere; the tests that use testpg run against a real PostgreSQL (CI has the pgsodium build, so they run there).
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,7 +25,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
@@ -521,12 +520,9 @@ func TestTheCommitRunsOnABoundedContextThatTheRequestDoesNotCancel(t *testing.T)
 
 // The adapter's TxTimeout has no default: with everything else valid, zero or negative is ErrConfig and a positive one builds.
 func TestAnAdapterWithoutATxTimeoutIsNotBuilt(t *testing.T) {
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: bytes.Repeat([]byte{7}, 32)}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "recorder")
 	clk := clock.NewManual(recEpoch)
-	cfg := RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Keys: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
+	cfg := RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
 		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute}
 	for _, d := range []time.Duration{0, -time.Second} {
 		cfg.TxTimeout = d
@@ -604,18 +600,11 @@ func newRecWorldWith(t *testing.T, escalation recorder.EscalationSet) *recWorld 
 	if _, err := admin.Exec(recCtx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'A')`, recTenant); err != nil {
 		t.Fatal(err)
 	}
-	secret := make([]byte, 32)
-	for i := range secret {
-		secret[i] = byte(i + 1)
-	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "recorder")
 	clk := clock.NewManual(recEpoch)
 	idg := ids.New(clk, rand.New(rand.NewSource(1)))
 	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", recTenant)
-	a, err := NewRecorderAdapter(RecorderConfig{Begin: recPool{trust}, Facts: newRecFacts(), Keys: keys, Escalation: escalation,
+	a, err := NewRecorderAdapter(RecorderConfig{Begin: recPool{trust}, Facts: newRecFacts(), Signer: keys, Escalation: escalation,
 		Appender: &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "recorder", nil, "core-trust")},
 		Clock:    clk, IDs: idg, Entropy: &recLockedReader{r: rand.New(rand.NewSource(2))}, GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: recTxTimeout})
 	if err != nil {

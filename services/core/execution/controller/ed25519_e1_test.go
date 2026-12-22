@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
-	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
@@ -22,9 +21,9 @@ const trustKey = "trust.ed25519.1"
 // edSetup is setup with Trust's real shape: grants signed by an Ed25519 ring, a Controller that holds only the registry of its public keys.
 func edSetup(t *testing.T, status map[string]sigverify.Status) (*World, *controller.Controller, *sigtest.Ring) {
 	t.Helper()
-	w := NewWorld([]byte("synthetic-simulation-key-not-a-secret"))
+	w, c, _ := setup(t)
 	ring := sigtest.NewRing(t, t.Name(), trustKey, "trust.ed25519.2")
-	c := &controller.Controller{Clock: w.Clock, Keys: ring.Registry(t, status), Receipts: signingtest.Ring(t, 1), Grants: w, Bind: w, Reval: w, Ledger: w, Out: w, IDs: w}
+	c.Keys = ring.Registry(t, status) // Execution holds the registry of Trust's public keys and nothing else
 	return w, c, ring
 }
 
@@ -175,14 +174,32 @@ func upper(s string) string {
 	return string(b)
 }
 
-// INV-12: a grant of another tenant, signed by Trust's real key, is refused at E1 by the tenant the caller named, before any other check.
-func TestAGrantOfAnotherTenantIsRefusedAtE1(t *testing.T) {
+// INV-12, REQ-SEC-004: a grant that Trust signed for another tenant is not a bad signature: it is void as a binding mismatch, before anything is read or written for it. A grant whose
+// signed body names no tenant at all is refused at E1, because the verifier binds the body to a tenant.
+func TestAGrantOfAnotherTenantOrOfNoTenantIsVoid(t *testing.T) {
 	w, c, ring := edSetup(t, nil)
 	g := edGrant(t, w, ring, trustKey, crypto.GrantSigningMessage)
 	out, err := c.Execute(ctx(t), "ten_other", g.Grant.GrantID)
-	if err != nil || out.Void != controller.VoidSignatureInvalid || out.Receipt != nil {
-		t.Fatalf("%+v %v", out, err)
+	if err != nil || out.Void != controller.VoidBindingMismatch || out.Receipt != nil {
+		t.Fatalf("another tenant's caller: %+v %v", out, err)
 	}
+	voidedWith(t, w, g.Grant.GrantID, controller.VoidBindingMismatch)
+
+	w, c, ring = edSetup(t, nil)
+	g = edGrant(t, w, ring, trustKey, crypto.GrantSigningMessage)
+	g.Grant.TenantID = ""
+	canon, err := crypto.CanonicalJSON(g.Grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, _ := ring.SignWith(trustKey, crypto.GrantSigningMessage(canon))
+	g.Sig.Value = sig
+	w.Store(g)
+	out, err = c.Execute(ctx(t), TenantID, g.Grant.GrantID)
+	if err != nil || out.Void != controller.VoidSignatureInvalid {
+		t.Fatalf("a signed grant that names no tenant: %+v %v", out, err)
+	}
+	voidedWith(t, w, g.Grant.GrantID, controller.VoidSignatureInvalid)
 }
 
 // INV-03: replay. The same grant executed twice dispatches once; the second is refused as spent, whatever its signature.

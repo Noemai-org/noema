@@ -229,6 +229,9 @@ func TestTheRingHasNoWayToHandOutAPrivateKey(t *testing.T) {
 	for i := 0; i < rt.NumMethod(); i++ {
 		m := rt.Method(i)
 		methods = append(methods, m.Name)
+		if m.Name == "MarshalText" || m.Name == "MarshalJSON" { // the marshalers return the redacted text; TestNothingPrintsAKey reads what they print
+			continue
+		}
 		for j := 0; j < m.Type.NumOut(); j++ {
 			if out := m.Type.Out(j); out == reflect.TypeOf(ed25519.PrivateKey(nil)) || out == reflect.TypeOf([]byte(nil)) || out == reflect.TypeOf(crypto.Signer(nil)) {
 				t.Errorf("method %s returns %v", m.Name, out)
