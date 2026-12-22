@@ -116,21 +116,21 @@ func TestGovernedWithoutEvidenceLeavesThePriorSettingAndWritesNothing(t *testing
 	}
 }
 
-// REQ-TRU-017 faults: concurrent changes. Eight operators read version 0 and raise at once: exactly one wins, the rest are refused as stale, and the chain is one row.
+// REQ-TRU-017 faults: concurrent changes. Eight operators read version 0 and each raise the capability over a window of their own (none is inside another, so none is a lowering of another): exactly
+// one wins, the rest are refused as stale, and the chain is one row. (A lowering is judged against the current setting and is accepted from a stale view, so it is not part of this race.)
 func TestConcurrentChangesResolveToOne(t *testing.T) {
 	w := newWorld(t)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var won, stale, other int
+	start := w.clk.Now()
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			m := modes.WriteShadow
-			if i%2 == 1 {
-				m = modes.WriteAssisted
-			}
-			_, err := w.store.Set(ctx(t), corr, strong(tenantA), req(capID, 0, true, m))
+			r := req(capID, 0, true, modes.WriteAssisted)
+			r.Window = modes.Window{NotBefore: start.Add(time.Duration(i) * 2 * time.Hour), NotAfter: start.Add(time.Duration(i)*2*time.Hour + time.Hour)}
+			_, err := w.store.Set(ctx(t), corr, strong(tenantA), r)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {

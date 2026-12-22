@@ -88,14 +88,15 @@ func TestAnAdminLoginWritesOnlyItsOwnTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx(t)) //nolint:errcheck // a rolled-back probe
 	var v int64
 	if err := tx.QueryRow(ctx(t), `SELECT capability_mode_apply_t($1, '', 0, true, 'SHADOW', NULL, NULL, 'operator:op_x', now())`, capID).Scan(&v); err != nil || v != 1 {
 		t.Fatalf("%v %d", err, v)
 	}
-	var tenant string
-	if err := tx.QueryRow(ctx(t), `SELECT tenant_id FROM capability_mode_config`).Scan(&tenant); err != nil || tenant != tenantA {
-		t.Errorf("the row is of %q (%v)", tenant, err)
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.rows(tenantA, capID)) != 1 || len(w.rows(tenantB, capID)) != 0 {
+		t.Errorf("A has %d rows and B has %d: the admin login of A wrote another tenant's setting", len(w.rows(tenantA, capID)), len(w.rows(tenantB, capID)))
 	}
 }
 
