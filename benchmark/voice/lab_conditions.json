@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "status": "PROPOSED: simulation stand-in settings for the lab voice gate (VOI-17). Not set by the Founder, not a threshold of any gate, not a measurement of any real street, market, generator or accent. Each value is an argument to the simulation.",
+  "locales": ["en-NG"],
+  "seed": 20261020,
+  "conditions": [
+    {"name": "clean"},
+    {"name": "street_20db", "noise": "STREET", "snr_db": 20},
+    {"name": "market_10db", "noise": "MARKET", "snr_db": 10},
+    {"name": "generator_5db", "noise": "GENERATOR", "snr_db": 5},
+    {"name": "slower", "rate_permille": [900, 950]},
+    {"name": "faster", "rate_permille": [1050, 1100]},
+    {"name": "faster_market_10db", "noise": "MARKET", "snr_db": 10, "rate_permille": [1050, 1100]}
+  ]
+}
