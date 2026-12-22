@@ -39,7 +39,8 @@ const composePack = `{"pack_id":"work","pack_version":"1.0.0",
  "intent_nodes":[
   {"node_id":"work.item.move","pack":"work","pack_version":"1.0.0","subject_slot":"item","outcome_definitions":["work.outcome.item.moved"],
    "slots":[{"name":"item","type":"Resource","resource_kind":"work.item","required":true},
-            {"name":"queue","type":"Reference","required":true,"vocabulary":["REVIEW","DONE"]}]},
+            {"name":"queue","type":"Reference","required":true,"vocabulary":["REVIEW","DONE"]},
+            {"name":"cap","type":"Reference","required":false,"references":"capability"}]},
   {"node_id":"work.meta.out_of_scope","pack":"work","pack_version":"1.0.0","outcome_definitions":[],"slots":[]}],
  "outcome_definitions":[{"outcome_id":"work.outcome.item.moved"}],
  "capabilities":[{"capability_id":"work.cap.move_item","expected_outcome":"work.outcome.item.moved"}]}`

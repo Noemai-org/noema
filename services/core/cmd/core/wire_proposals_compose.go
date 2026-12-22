@@ -241,7 +241,7 @@ func modeTwoHandler(in *agentIngress, c Components, surf *Surfaces, env Env, clk
 	pin := proposalPartsIn{Env: env, Clock: clk, Packs: c.Understanding.Packs, Records: c.Records}
 	pin.Rec, _ = c.Ports.Recorder.(*orchestratorRecorder)
 	if in.Journal != nil {
-		pin.Hold = in.Journal
+		pin.Hold = journalRunHold{in.Journal}
 	}
 	if surf != nil && surf.Gateway != nil {
 		pin.Starter = surf.Gateway.starter

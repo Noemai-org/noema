@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -28,13 +29,27 @@ import (
 
 // proposalTurnRunner is the run of one proposal from the state its investigation is in: orchestrator.WriteRunner.ResumeProposal.
 type proposalTurnRunner interface {
-	ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation) (orchestrator.Result, error)
+	ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation, decided func()) (orchestrator.Result, error)
 }
 
 // runHold is the per-proposal run hold (proposalgateway.RecordJournal.Hold): a session advisory lock that a run holds while it runs, so a run in this or any
 // other process is never made twice, and a run that died (its session with it) leaves the proposal free to resume. Another holder is proposalgateway.ErrInFlight.
 type runHold interface {
 	Hold(ctx context.Context, tenantID, key string) (func(), error)
+}
+
+// journalRunHold is the run hold over the proposal journal's hold (A1727 made Hold return a proposalgateway.Held): the run writes nothing through it, so only
+// its Release is used.
+type journalRunHold struct {
+	j *proposalgateway.RecordJournal
+}
+
+func (h journalRunHold) Hold(ctx context.Context, tenantID, key string) (func(), error) {
+	held, err := h.j.Hold(ctx, tenantID, key)
+	if err != nil {
+		return nil, err
+	}
+	return held.Release, nil
 }
 
 // proposalRows reads the verified rows of one correlation of one tenant's Record, in chain order.
@@ -131,7 +146,8 @@ func (p *proposalRuns) Run(ctx context.Context, a understanding.AgentSession, q 
 
 // resume is one run of the pool. It takes the proposal's run hold first: another holder is a live run, here or in another process, and nothing is done. Under
 // the hold the Record is read again, and a proposal it shows decided is not evaluated again; otherwise the run resumes from the stored state inv, whose moves are
-// made against its version. The hold is released when the run ends; a process that dies releases it with its database session.
+// made against its version. The hold is released once Trust's decision is recorded (A1727: no pooled connection is held for the whole run; a later run reads the
+// decision on the Record and does nothing, and the grant is single use), or when the run ends before that; a process that dies releases it with its session.
 func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, turn orchestrator.ProposalTurn, inv orchestrator.Investigation) error {
 	hctx, cancel := context.WithTimeout(ctx, p.bound)
 	release, err := p.hold.Hold(hctx, sess.TenantID, "run|"+turn.ProposalReceivedRef)
@@ -142,6 +158,7 @@ func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, tu
 	if err != nil {
 		return fmt.Errorf("cmd/core: the proposal's run hold: %w", err)
 	}
+	release = sync.OnceFunc(release)
 	defer release()
 	rctx, cancel := context.WithTimeout(ctx, p.bound)
 	rows, err := p.rows.Rows(rctx, sess.TenantID, turn.CorrelationID)
@@ -156,7 +173,7 @@ func (p *proposalRuns) resume(ctx context.Context, sess orchestrator.Session, tu
 	if view.Progress != contracts.ProposalReplyV1ProposalProgressRECEIVED {
 		return nil // decided: one decision per proposal
 	}
-	_, err = p.runner.ResumeProposal(ctx, sess, turn, inv)
+	_, err = p.runner.ResumeProposal(ctx, sess, turn, inv, release) // A1727: the hold ends once Trust's decision is recorded, not with the run
 	return err
 }
 

@@ -75,27 +75,33 @@ func evidenceHandler(read evidenceReader) http.Handler {
 	})
 }
 
-// internalConfig is the listener's settings: none given means off.
+// internalConfig is a mutual-TLS listener's settings: none given means off. label names the listener in its errors.
 type internalConfig struct {
-	addr, cert, key, ca string
+	addr, cert, key, ca, label string
 }
 
 func internalSettings(env Env) (internalConfig, bool, error) {
-	c := internalConfig{addr: env.Getenv(EnvInternalAddr), cert: env.Getenv(EnvInternalCertFile), key: env.Getenv(EnvInternalKeyFile), ca: env.Getenv(EnvInternalCAFile)}
+	return listenerSettings(env, "internal listener", [4]string{EnvInternalAddr, EnvInternalCertFile, EnvInternalKeyFile, EnvInternalCAFile})
+}
+
+// listenerSettings reads a mutual-TLS listener's four settings (address, certificate, key, CA, in that order): none given means off, some but not all is an error naming
+// the missing ones and never a value (A1244).
+func listenerSettings(env Env, label string, names [4]string) (internalConfig, bool, error) {
+	c := internalConfig{addr: env.Getenv(names[0]), cert: env.Getenv(names[1]), key: env.Getenv(names[2]), ca: env.Getenv(names[3]), label: label}
 	given := 0
 	var missing []string
-	for _, s := range []struct{ name, v string }{{EnvInternalAddr, c.addr}, {EnvInternalCertFile, c.cert}, {EnvInternalKeyFile, c.key}, {EnvInternalCAFile, c.ca}} {
-		if s.v != "" {
+	for i, v := range []string{c.addr, c.cert, c.key, c.ca} {
+		if v != "" {
 			given++
 		} else {
-			missing = append(missing, s.name)
+			missing = append(missing, names[i])
 		}
 	}
 	switch {
 	case given == 0:
 		return c, false, nil
 	case given < 4:
-		return c, false, fmt.Errorf("internal listener: %s", notConfigured(missing))
+		return c, false, fmt.Errorf("%s: %s", label, notConfigured(missing))
 	}
 	return c, true, nil
 }
@@ -104,23 +110,23 @@ func internalSettings(env Env) (internalConfig, bool, error) {
 func (c internalConfig) tlsConfig(env Env) (*tls.Config, error) {
 	certPEM, err := env.ReadFile(c.cert)
 	if err != nil {
-		return nil, errors.New("internal listener: the certificate file cannot be read")
+		return nil, errors.New(c.label + ": the certificate file cannot be read")
 	}
 	keyPEM, err := env.ReadFile(c.key)
 	if err != nil {
-		return nil, errors.New("internal listener: the key file cannot be read")
+		return nil, errors.New(c.label + ": the key file cannot be read")
 	}
 	pair, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err != nil {
-		return nil, errors.New("internal listener: the certificate and key are not a pair")
+		return nil, errors.New(c.label + ": the certificate and key are not a pair")
 	}
 	caPEM, err := env.ReadFile(c.ca)
 	if err != nil {
-		return nil, errors.New("internal listener: the CA file cannot be read")
+		return nil, errors.New(c.label + ": the CA file cannot be read")
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
-		return nil, errors.New("internal listener: the CA file holds no certificate")
+		return nil, errors.New(c.label + ": the CA file holds no certificate")
 	}
 	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}, ClientCAs: pool, ClientAuth: tls.RequireAndVerifyClientCert}, nil
 }

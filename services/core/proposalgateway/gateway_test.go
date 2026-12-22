@@ -273,7 +273,9 @@ func TestModeTwoOffRefusesEverything(t *testing.T) {
 // facts and the VALID list that admitted it; only then is it admitted and run, and the reply is the decision with coarse classes.
 func TestAVerifiedProposalIsRecordedFirstWithHashesOnly(t *testing.T) {
 	w := newWorld(t, true)
-	w.r.view.Codes = []string{"NO_PERMITTING_RULE"}
+	// A1728: an ALLOW carries no reason class, so the coarse class is shown on a decision that names one (a CONFIRM awaiting its answer).
+	w.r.view = View{Progress: contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION, DecisionID: "dec_SYNTH01", Outcome: contracts.EnumsV4DecisionOutcomeCONFIRM,
+		Codes: []string{"NO_PERMITTING_RULE"}}
 	got, r := w.propose(w.good())
 	if r != nil {
 		t.Fatalf("refused: %+v", r)
@@ -307,7 +309,7 @@ func TestAVerifiedProposalIsRecordedFirstWithHashesOnly(t *testing.T) {
 		q.CorrelationID != rec.CorrelationID || q.ProposalID != string(pl.ProposalId) {
 		t.Fatalf("run request %+v", q)
 	}
-	if got.Progress != contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED || got.Decision == nil || got.Deduplicated || got.RecordRef != "evt_SYNTH01" ||
+	if got.Progress != contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION || got.Decision == nil || got.Deduplicated || got.RecordRef != "evt_SYNTH01" ||
 		len(got.Decision.ReasonClasses) != 1 || got.Decision.ReasonClasses[0] != contracts.ErrorsV5AgentReasonClassNOTPERMITTED {
 		t.Fatalf("reply %+v", got)
 	}
@@ -558,10 +560,10 @@ func TestTheReplyHoldsProgressToTheOutcome(t *testing.T) {
 		"allow not established":         {View{Progress: contracts.ProposalReplyV1ProposalProgressEFFECTNOTESTABLISHED, DecisionID: "dec_X1", Outcome: allow}, true},
 		"reject started":                {View{Progress: contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED, DecisionID: "dec_X1", Outcome: reject}, false},
 		"reject confirmed":              {View{Progress: contracts.ProposalReplyV1ProposalProgressEFFECTCONFIRMED, DecisionID: "dec_X1", Outcome: reject}, false},
-		"confirm awaiting":              {View{Progress: contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION, DecisionID: "dec_X1", Outcome: confirm}, true},
+		"confirm awaiting":              {View{Progress: contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION, DecisionID: "dec_X1", Outcome: confirm, Codes: []string{"NO_PERMITTING_RULE"}}, true},
 		"allow awaiting":                {View{Progress: contracts.ProposalReplyV1ProposalProgressAWAITINGCONFIRMATION, DecisionID: "dec_X1", Outcome: allow}, false},
 		"confirm with no action":        {View{Progress: contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION, DecisionID: "dec_X1", Outcome: confirm}, false},
-		"reject with no action":         {View{Progress: contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION, DecisionID: "dec_X1", Outcome: reject}, true},
+		"reject with no action":         {View{Progress: contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION, DecisionID: "dec_X1", Outcome: reject, Codes: []string{"NO_PERMITTING_RULE"}}, true},
 		"a decision with no id":         {View{Progress: contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION, Outcome: reject}, false},
 		"a progress the contract lacks": {View{Progress: "DONE", DecisionID: "dec_X1", Outcome: allow}, false},
 		"a decision with no outcome":    {View{Progress: contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION, DecisionID: "dec_X1"}, false},
@@ -571,7 +573,7 @@ func TestTheReplyHoldsProgressToTheOutcome(t *testing.T) {
 			t.Errorf("%s: refusal %+v; want ok %v", name, r, tc.ok)
 		}
 	}
-	got := classes([]string{"OUTCOME_UNKNOWN", "SOMETHING_NEW", "NO_PERMITTING_RULE", "RATE_LIMITED"})
+	got := classes([]string{"OUTCOME_UNKNOWN", "SOMETHING_NEW", "NO_PERMITTING_RULE", "RATE_LIMITED"}, false)
 	want := []contracts.ErrorsV5AgentReasonClass{contracts.ErrorsV5AgentReasonClassNOTPERMITTED, contracts.ErrorsV5AgentReasonClassOUTCOMEUNCONFIRMED, contracts.ErrorsV5AgentReasonClassUNDETERMINED}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("classes %v; want %v (once each, an unknown code UNDETERMINED)", got, want)

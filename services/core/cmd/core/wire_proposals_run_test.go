@@ -33,14 +33,24 @@ type fakeProposalRunner struct {
 	started chan struct{}
 	block   chan struct{}
 	err     error
+	decide  bool   // the run records a decision: it calls decided, as the orchestrator does once Trust's decision is recorded
+	heldOn  []bool // whether the run hold was still held when the run went on past the decision (A1727)
 }
 
-func (r *fakeProposalRunner) ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation) (orchestrator.Result, error) {
+func (r *fakeProposalRunner) ResumeProposal(ctx context.Context, s orchestrator.Session, t orchestrator.ProposalTurn, inv orchestrator.Investigation, decided func()) (orchestrator.Result, error) {
 	r.mu.Lock()
 	r.turns, r.sess, r.invs = append(r.turns, t), append(r.sess, s), append(r.invs, inv)
 	r.held = append(r.held, r.hold != nil && r.hold.isHeld())
 	_, r.hadDL = ctx.Deadline()
 	r.mu.Unlock()
+	if r.decide {
+		if decided != nil {
+			decided()
+		}
+		r.mu.Lock()
+		r.heldOn = append(r.heldOn, r.hold != nil && r.hold.isHeld())
+		r.mu.Unlock()
+	}
 	if r.started != nil {
 		r.started <- struct{}{}
 	}
@@ -426,5 +436,27 @@ func TestAProposalsStatusReadsAGrantThatExpiredUnspentAsNotExecuted(t *testing.T
 	w.s.Shutdown()
 	if err != nil || v.Progress != contracts.ProposalReplyV1ProposalProgressNOTEXECUTED {
 		t.Fatalf("%+v %v; want NOT_EXECUTED", v, err)
+	}
+}
+
+// A1727: #1589 must not hold a connection for a whole run. The run hold covers the Record's re-read and Trust's decision only: once the decision is recorded
+// the hold is released, and the write path goes on without it (a second run then reads the decision on the Record and does nothing; the grant is single use).
+func TestTheRunHoldEndsWhenTheDecisionIsRecordedNotWithTheRun(t *testing.T) {
+	w := newProposalWorld(t, cfg(1, 1))
+	w.st.version, w.st.state = 2, "EVALUATING"
+	w.pr.decide = true
+	if _, err := w.runs.Run(t.Context(), agentOf(tenA), runOf(corrA)); err != nil {
+		w.s.Shutdown()
+		t.Fatal(err)
+	}
+	w.s.Shutdown()
+	if len(w.pr.held) != 1 || !w.pr.held[0] {
+		t.Fatalf("held when the run began %v; want held (one run per proposal)", w.pr.held)
+	}
+	if len(w.pr.heldOn) != 1 || w.pr.heldOn[0] {
+		t.Fatalf("held after the decision %v; want released once the decision is recorded (A1727)", w.pr.heldOn)
+	}
+	if w.hold.releases != 1 || w.hold.isHeld() {
+		t.Fatalf("releases %d, held %v; want released exactly once", w.hold.releases, w.hold.isHeld())
 	}
 }

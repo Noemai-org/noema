@@ -726,11 +726,11 @@ class TheCommandLine(unittest.TestCase):
             rc = cli.main(list(args))
         return rc, out.getvalue() + err.getvalue()
 
-    def test_check_only_reads_the_34_cases_and_the_overlay(self) -> None:
+    def test_check_only_reads_the_35_cases_and_the_overlay(self) -> None:
         with bound() as (_, _s, _i, root):
             rc, text = self._main("--binding", str(root / "binding.json"), "--check-only")
         self.assertEqual(rc, 0)
-        self.assertIn("34 cases, the MCP overlay", text)
+        self.assertIn("35 cases, the MCP overlay", text)  # 1 to 33, the MCP-only 34 and the positive 35
 
     def test_mcp_needs_the_facade_url_and_the_revision(self) -> None:
         with bound() as (_, _s, _i, root):
