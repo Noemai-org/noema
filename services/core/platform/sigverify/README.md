@@ -1,6 +1,6 @@
 # services/core/platform/sigverify
 
-Date: 2026-12-22 · Status: built and tested; **no production importer yet** (SEC-19 and SEC-20 wire it in)
+Date: 2026-12-22 · Status: built and tested; since SEC-20 the live path uses it (Execution's E1 through `Authorise`; Trust's verifier; the public key directory in `keydir`)
 
 ## What this is for
 
@@ -13,6 +13,8 @@ One place that decides whether a signature on a grant, a confirmation request, a
 
 ## What is done
 
+- SEC-20 additions: `Authorise` and the `Authoriser` interface (what the live path holds: it cannot replay and cannot sign); the identity pin per kind (`ErrIdentity`: only `trust` signs grants, confirmation requests and Decision Records, only `core-execution` receipts, only `core-outcome` verdicts); the kinds `DecisionRecordV2` and `DecisionRecordV3`; `keydir` (the public key directory) and `sigtest` (synthetic keys for tests).
+
 - `Registry` of verifying keys, built once and not changed. A key is HMAC (secret of at least 32 bytes) or Ed25519 (a usable public key, small-order keys refused). It has no signing function and no private-key path.
 - The algorithm is pinned per key ID. A key ID `<identity>.<alg>.<N>` must be registered under that algorithm; an older free-form ID needs `LegacyID` and is pinned by its registration. The caller supplies a key ID and a signature, never an algorithm.
 - A kind (`GrantV1`, `GrantV2`, `ConfirmationRequestV1`, `ReceiptV1`, `RecordEventV1`, `OutcomeVerdictV1`) fixes the domain-separated message (`SigningMessage`) and which algorithms may sign it. A test pins the labels and tags to the ones `crypto` and `execution/signing` use.
@@ -23,8 +25,8 @@ One place that decides whether a signature on a grant, a confirmation request, a
 
 ## What is not done
 
-- It is not called by Trust, Execution or the Record verifier. The live grant path still uses `trust/grants`. SEC-19 adds the Signer interface; SEC-20 swaps the live path to Ed25519 and removes HMAC.
-- Ed25519 grants sign `crypto.SigningMessage(label, canon)` (label, a 0x00 byte, the JCS bytes). SEC-20 confirms that form or changes it before any Ed25519 grant is issued.
+- It is not called by the Record verifier (SEC-21). Since SEC-20 Execution's E1 and Trust's `Verifier` call it, and the HMAC signing path is removed.
+- Ed25519 grants sign `crypto.SigningMessage(label, canon)` (label, a 0x00 byte, the JCS bytes). SEC-20 confirmed that form (no reason found to change it: the label separates object type and version, and the algorithm is pinned per key ID).
 - No contract changes were needed: `sig` already carries `key_id` and `value`.
 
 ## Blockers and constraints
