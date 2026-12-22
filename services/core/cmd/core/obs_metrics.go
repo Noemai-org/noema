@@ -67,8 +67,8 @@ func (o *obsMetrics) start(stage string) func() {
 	if !ok {
 		return func() {}
 	}
-	_ = h
-	return func() {} // STUB (red commit)
+	t0 := o.clk.Now()
+	return func() { _ = h.Observe(float64(o.clk.Now().Sub(t0)) / float64(time.Millisecond)) } // a negative elapsed is refused by the histogram, never clamped
 }
 
 // recordAppend is chain.Appender.Observe: the database part of one Record append.
@@ -76,7 +76,9 @@ func (o *obsMetrics) recordAppend(d time.Duration) {
 	if o == nil {
 		return
 	}
-	_ = d // STUB (red commit)
+	if h, ok := o.std.Histogram(stageRecordAppend); ok {
+		_ = h.Observe(float64(d) / float64(time.Millisecond))
+	}
 }
 
 // appender sets the observer on an appender the composition builds, and returns it. A nil obsMetrics leaves it as it was.
@@ -92,7 +94,7 @@ func (o *obsMetrics) attach(metric string) error {
 	if o == nil {
 		return nil
 	}
-	return nil // STUB (red commit)
+	return o.std.Attach(metric)
 }
 
 // timedTrust times Trust's decision, which includes the grants issued with an ALLOW (A204).
@@ -217,7 +219,9 @@ func (c obsController) Execute(ctx context.Context, tenantID, grantID string) (c
 	out, err := c.inner.Execute(ctx, tenantID, grantID)
 	stop()
 	if err == nil && out.Replayed {
-		_ = out // STUB (red commit)
+		if ctr, ok := c.o.std.Counter(gateGrantReuse); ok {
+			ctr.Inc()
+		}
 	}
 	return out, err
 }
@@ -226,6 +230,9 @@ func (c obsController) Execute(ctx context.Context, tenantID, grantID string) (c
 func (o *obsMetrics) controller(inner controllerExecutor) (controllerExecutor, error) {
 	if o == nil || inner == nil {
 		return inner, nil
+	}
+	if err := o.attach(gateGrantReuse); err != nil {
+		return nil, err
 	}
 	return obsController{inner: inner, o: o}, nil
 }
