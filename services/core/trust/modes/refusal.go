@@ -20,6 +20,8 @@ const (
 	CodeModeInsufficient   Code = "MODE_INSUFFICIENT"          // the mode in force allows no write
 	CodeApprovalRequired   Code = "APPROVAL_REQUIRED"          // ASSISTED and no named approver's approval
 	CodeConfigChanged      Code = "CONFIG_CHANGED"             // the setting is not the one the grant was bound to
+	CodeTokenReplayed      Code = "TOKEN_REPLAYED"             // the operator token's once-only id was spent by an earlier change (TRU-22)
+	CodeAlreadySet         Code = "ALREADY_SET"                // a provisioning seed found a setting: provisioning never overwrites one (TRU-22)
 )
 
 // ErrRefused is what every Refusal wraps: errors.Is(err, ErrRefused) tells a refusal from a fault.
