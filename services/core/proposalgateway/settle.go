@@ -5,7 +5,10 @@ package proposalgateway
 
 import (
 	"context"
+	"net/http"
 
+	"github.com/Noemai-org/noema/services/core/edge/proposalsig"
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
@@ -49,6 +52,29 @@ func (g *Gateway) recordedRefusal(ctx context.Context, w securityWriter, in Inbo
 	return r
 }
 
+// kindInFlight is the SecurityKind of PROPOSAL_IN_FLIGHT: a second request with the key of a proposal being admitted now.
+const kindInFlight = "IDEMPOTENCY_COLLISION"
+
+// inFlight records PROPOSAL_IN_FLIGHT, then answers it (A1679, EL on noema#1588: a refusal after a valid session is recorded). The event names no signature:
+// TRY_LATER is the class whose identical request may succeed unchanged (errors.v5), so the identical request must never be answered again from the Record.
+func (g *Gateway) inFlight(ctx context.Context, w securityWriter, in Inbound, correlationID string) *Refusal {
+	return g.recordedRefusal(ctx, w, in, Verified{}, correlationID, kindInFlight, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT"))
+}
+
+// Oversized answers a body over the agent routes' limit (A1679, EL on noema#1588). The agent session verified, so the refusal is recorded before it is answered:
+// a SECURITY_EVENT SIGNATURE_INVALID (the signature over the body as sent cannot be established on bytes the edge did not read) with INPUT_INVALID, naming the
+// signature header's hash when the header can be read. UNDETERMINED if the Record cannot take it.
+func (g *Gateway) Oversized(ctx context.Context, a session.AgentPrincipal, h http.Header, correlationID string) *Refusal {
+	if !g.c.Enabled {
+		return refusedModeOff
+	}
+	var v Verified
+	if params, err := proposalsig.ParseHeader(h.Values(proposalsig.Header)); err == nil {
+		v.SignatureSHA256 = sigHash(params.Signature)
+	}
+	return g.recordedRefusal(ctx, g.c.Journal, Inbound{Agent: a}, v, correlationID, kindSignatureInvalid, refusedRequest("INPUT_INVALID"))
+}
+
 // securityOf is the SECURITY_EVENT of one refusal: the token's tenant, principal and agent (the session the edge verified), the signature's hash and the code.
 func securityOf(in Inbound, v Verified, correlationID, kind, code string) SecurityEvent {
 	return SecurityEvent{TenantID: in.Agent.Tenant, CorrelationID: correlationID, PrincipalKind: in.Agent.PrincipalType, PrincipalID: in.Agent.ID, Kind: kind,
@@ -64,7 +90,7 @@ func answerFor(code string) *Refusal {
 		return refusedScope
 	case notAvailable.Code:
 		return notAvailable
-	case "IDEMPOTENCY_CONFLICT", "REQUEST_ID_REUSED":
+	case "IDEMPOTENCY_CONFLICT", "REQUEST_ID_REUSED", "INPUT_INVALID":
 		return refusedRequest(code)
 	}
 	return undetermined("INTERNAL_ERROR")

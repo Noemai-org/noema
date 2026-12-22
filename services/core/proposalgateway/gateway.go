@@ -164,7 +164,7 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	p := *v.Proposal
 	held, err := g.c.Journal.Hold(ctx, v.Session.TenantID, holdKey(v.Session, string(p.RequestId)))
 	if errors.Is(err, ErrInFlight) {
-		return contracts.ProposalReplyV1{}, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT")
+		return contracts.ProposalReplyV1{}, g.inFlight(ctx, g.c.Journal, in, correlationID)
 	}
 	if err != nil {
 		return contracts.ProposalReplyV1{}, undetermined("RECORD_INTEGRITY_FAILURE")
@@ -179,7 +179,7 @@ func (g *Gateway) Propose(ctx context.Context, in Inbound, correlationID string)
 	case errors.Is(err, ErrConflict):
 		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindRequestIDReused, refusedRequest("IDEMPOTENCY_CONFLICT"))
 	case errors.Is(err, ErrInFlight):
-		return contracts.ProposalReplyV1{}, refuse(http.StatusConflict, "PROPOSAL_IN_FLIGHT")
+		return contracts.ProposalReplyV1{}, g.inFlight(ctx, held, in, correlationID)
 	case errors.Is(err, ErrReplayed):
 		return contracts.ProposalReplyV1{}, g.recordedRefusal(ctx, held, in, v, correlationID, kindProposalReplayed, refusedRequest("REQUEST_ID_REUSED"))
 	case err != nil:
