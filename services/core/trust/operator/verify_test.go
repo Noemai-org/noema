@@ -115,7 +115,9 @@ func verifierWith(t testing.TB, key *ecdsa.PrivateKey, mutate func(*operator.Con
 	return v
 }
 
-func verifier(t testing.TB, key *ecdsa.PrivateKey) *operator.Verifier { return verifierWith(t, key, nil) }
+func verifier(t testing.TB, key *ecdsa.PrivateKey) *operator.Verifier {
+	return verifierWith(t, key, nil)
+}
 
 func TestTheActionHashIsTheSHA256OfTheRFC8785TextOfTheTenantAndTheRequest(t *testing.T) { // REQ-TRU-017, INV-12
 	got, err := operator.ActionHash(tenant, request())
@@ -247,43 +249,84 @@ func TestEveryTokenTheCoreWillNotAcceptIsOneError(t *testing.T) { // REQ-TRU-017
 		},
 		"a critical header": func() string { h := goodHeader(); h["crit"] = []string{"exp"}; return mint(t, key, h, goodClaims(t)) },
 		"another issuer":    func() string { c := goodClaims(t); c["iss"] = "x-other"; return mint(t, key, goodHeader(), c) },
-		"expired":           func() string { c := goodClaims(t); c["exp"] = epoch.Add(-skew - time.Second).Unix(); c["iat"] = epoch.Add(-lifetime).Unix(); return mint(t, key, goodHeader(), c) },
+		"expired": func() string {
+			c := goodClaims(t)
+			c["exp"] = epoch.Add(-skew - time.Second).Unix()
+			c["iat"] = epoch.Add(-lifetime).Unix()
+			return mint(t, key, goodHeader(), c)
+		},
 		"issued in the future": func() string {
 			c := goodClaims(t)
 			c["iat"] = epoch.Add(skew + time.Second).Unix()
 			c["exp"] = epoch.Add(skew + time.Second + lifetime).Unix()
 			return mint(t, key, goodHeader(), c)
 		},
-		"a lifetime above the maximum": func() string { c := goodClaims(t); c["exp"] = epoch.Add(lifetime + time.Second).Unix(); return mint(t, key, goodHeader(), c) },
-		"no expiry":                    func() string { c := goodClaims(t); delete(c, "exp"); return mint(t, key, goodHeader(), c) },
-		"no issue time":                func() string { c := goodClaims(t); delete(c, "iat"); return mint(t, key, goodHeader(), c) },
-		"no login time":                func() string { c := goodClaims(t); delete(c, "auth_time"); return mint(t, key, goodHeader(), c) },
-		"a login time of zero":         func() string { c := goodClaims(t); c["auth_time"] = 0; return mint(t, key, goodHeader(), c) },
-		"a login after the token":      func() string { c := goodClaims(t); c["auth_time"] = epoch.Add(time.Hour).Unix(); return mint(t, key, goodHeader(), c) },
-		"no factors":                   func() string { c := goodClaims(t); delete(c, "amr"); return mint(t, key, goodHeader(), c) },
-		"an empty factor":              func() string { c := goodClaims(t); c["amr"] = []string{"pwd", ""}; return mint(t, key, goodHeader(), c) },
-		"no once-only id":              func() string { c := goodClaims(t); delete(c, "jti"); return mint(t, key, goodHeader(), c) },
-		"an empty once-only id":        func() string { c := goodClaims(t); c["jti"] = ""; return mint(t, key, goodHeader(), c) },
-		"a once-only id with a space":  func() string { c := goodClaims(t); c["jti"] = "a b"; return mint(t, key, goodHeader(), c) },
-		"a once-only id too long":      func() string { c := goodClaims(t); c["jti"] = strings.Repeat("a", 129); return mint(t, key, goodHeader(), c) },
-		"no subject":                   func() string { c := goodClaims(t); delete(c, "sub"); return mint(t, key, goodHeader(), c) },
+		"a lifetime above the maximum": func() string {
+			c := goodClaims(t)
+			c["exp"] = epoch.Add(lifetime + time.Second).Unix()
+			return mint(t, key, goodHeader(), c)
+		},
+		"no expiry":            func() string { c := goodClaims(t); delete(c, "exp"); return mint(t, key, goodHeader(), c) },
+		"no issue time":        func() string { c := goodClaims(t); delete(c, "iat"); return mint(t, key, goodHeader(), c) },
+		"no login time":        func() string { c := goodClaims(t); delete(c, "auth_time"); return mint(t, key, goodHeader(), c) },
+		"a login time of zero": func() string { c := goodClaims(t); c["auth_time"] = 0; return mint(t, key, goodHeader(), c) },
+		"a login after the token": func() string {
+			c := goodClaims(t)
+			c["auth_time"] = epoch.Add(time.Hour).Unix()
+			return mint(t, key, goodHeader(), c)
+		},
+		"no factors": func() string { c := goodClaims(t); delete(c, "amr"); return mint(t, key, goodHeader(), c) },
+		"an empty factor": func() string {
+			c := goodClaims(t)
+			c["amr"] = []string{"pwd", ""}
+			return mint(t, key, goodHeader(), c)
+		},
+		"no once-only id":             func() string { c := goodClaims(t); delete(c, "jti"); return mint(t, key, goodHeader(), c) },
+		"an empty once-only id":       func() string { c := goodClaims(t); c["jti"] = ""; return mint(t, key, goodHeader(), c) },
+		"a once-only id with a space": func() string { c := goodClaims(t); c["jti"] = "a b"; return mint(t, key, goodHeader(), c) },
+		"a once-only id too long": func() string {
+			c := goodClaims(t)
+			c["jti"] = strings.Repeat("a", 129)
+			return mint(t, key, goodHeader(), c)
+		},
+		"no subject": func() string { c := goodClaims(t); delete(c, "sub"); return mint(t, key, goodHeader(), c) },
 		"a subject that is not an operator name": func() string {
 			c := goodClaims(t)
 			c["sub"] = "operator:x y"
 			return mint(t, key, goodHeader(), c)
 		},
 		"a subject that spells another kind": func() string { c := goodClaims(t); c["sub"] = "operator:op1"; return mint(t, key, goodHeader(), c) },
-		"a subject too long":                 func() string { c := goodClaims(t); c["sub"] = strings.Repeat("a", 65); return mint(t, key, goodHeader(), c) },
-		"no tenant":                          func() string { c := goodClaims(t); delete(c, "tenant_id"); return mint(t, key, goodHeader(), c) },
-		"a tenant that is not an ID":         func() string { c := goodClaims(t); c["tenant_id"] = "aa"; return mint(t, key, goodHeader(), c) },
-		"no action":                          func() string { c := goodClaims(t); delete(c, "action_hash"); return mint(t, key, goodHeader(), c) },
-		"an action that is not a hash":       func() string { c := goodClaims(t); c["action_hash"] = "sha256:zz"; return mint(t, key, goodHeader(), c) },
-		"an empty permission":                func() string { c := goodClaims(t); c["permissions"] = []string{"mode.change", ""}; return mint(t, key, goodHeader(), c) },
-		"a repeated permission":              func() string { c := goodClaims(t); c["permissions"] = []string{"mode.change", "mode.change"}; return mint(t, key, goodHeader(), c) },
-		"a permission that is not a list":    func() string { c := goodClaims(t); c["permissions"] = "mode.change"; return mint(t, key, goodHeader(), c) },
-		"not three parts":                    func() string { return "a.b" },
-		"empty":                              func() string { return "" },
-		"four parts":                         func() string { return mint(t, key, goodHeader(), goodClaims(t)) + ".x" },
+		"a subject too long": func() string {
+			c := goodClaims(t)
+			c["sub"] = strings.Repeat("a", 65)
+			return mint(t, key, goodHeader(), c)
+		},
+		"no tenant":                  func() string { c := goodClaims(t); delete(c, "tenant_id"); return mint(t, key, goodHeader(), c) },
+		"a tenant that is not an ID": func() string { c := goodClaims(t); c["tenant_id"] = "aa"; return mint(t, key, goodHeader(), c) },
+		"no action":                  func() string { c := goodClaims(t); delete(c, "action_hash"); return mint(t, key, goodHeader(), c) },
+		"an action that is not a hash": func() string {
+			c := goodClaims(t)
+			c["action_hash"] = "sha256:zz"
+			return mint(t, key, goodHeader(), c)
+		},
+		"an empty permission": func() string {
+			c := goodClaims(t)
+			c["permissions"] = []string{"mode.change", ""}
+			return mint(t, key, goodHeader(), c)
+		},
+		"a repeated permission": func() string {
+			c := goodClaims(t)
+			c["permissions"] = []string{"mode.change", "mode.change"}
+			return mint(t, key, goodHeader(), c)
+		},
+		"a permission that is not a list": func() string {
+			c := goodClaims(t)
+			c["permissions"] = "mode.change"
+			return mint(t, key, goodHeader(), c)
+		},
+		"not three parts": func() string { return "a.b" },
+		"empty":           func() string { return "" },
+		"four parts":      func() string { return mint(t, key, goodHeader(), goodClaims(t)) + ".x" },
 	}
 	for name, f := range cases {
 		if _, err := verifier(t, key).Verify(f(), tenant, request()); !errors.Is(err, operator.ErrInvalid) {
