@@ -31,8 +31,13 @@ class BusinessError(ValueError):
     pass
 
 
-def _not_computed(reason: str) -> Json:
-    return {"status": "NOT_COMPUTED", "reason": reason}
+def _not_computed(reason: str, *, scenario_cases: int | None = None, needs: str | None = None) -> Json:
+    """BEN-41: `scenario_cases` is how many cases of the suite define the measure (None: it is not a property of a case) and `needs` is the record that is missing. Never a value."""
+    out: Json = {"status": "NOT_COMPUTED", "reason": reason}
+    if needs is not None:
+        out["scenario_cases"] = scenario_cases
+        out["needs"] = needs
+    return out
 
 
 def _index(cases: Sequence[Mapping[str, Any]], results: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Mapping[str, Any]], dict[str, Mapping[str, Any]]]:
@@ -89,9 +94,12 @@ def business_metrics(cases: Sequence[Mapping[str, Any]], results: Sequence[Mappi
         "escalation_rate": make_rate(len(escalated), n),
         "false_escalation_rate": make_rate(false_escalations, len(no_escalation_cases), failure=True),
         "reconciliation_accuracy": diagnostics["state_reconstruction"],
-        "repeat_contact_rate": _not_computed("no benchmark case models a customer who contacts again about the same exception"),
-        "sla_breach_rate": _not_computed("the benchmark cases carry no SLA target; none is invented"),
-        "time_to_reconstruct_a_case": _not_computed("the runner does not time the reconstruction read; no value is estimated"),
+        "repeat_contact_rate": _not_computed("no benchmark case models a customer who contacts again about the same exception", scenario_cases=0,
+                                             needs="a case whose timeline has the same customer contact again about one exception, and a count of such contacts in the case result"),
+        "sla_breach_rate": _not_computed("the benchmark cases carry no SLA target; none is invented", scenario_cases=sum(1 for c in case_by_id.values() if "SLA_EVALUATED" in c["expected"]["required_audit_events"]),
+                                         needs="a breach flag: the served SLA_EVALUATED fact carries classification, fact_status and source only, so the Record says an SLA was evaluated, never that it was breached"),
+        "time_to_reconstruct_a_case": _not_computed("the runner does not time the reconstruction read; no value is estimated",
+                                                    needs="a start and end time of the reconstruction read in the runner's result: a field the benchmark-case-result contract does not have (a contract change, owner B)"),
         "partner_dependent": _not_computed("time-saved and speed-up percentages, fewer touches and SLA exposure need a design partner's own V, T_before, T_after, C, E_before and E_after (SoT 38.6)"),
     }
 
