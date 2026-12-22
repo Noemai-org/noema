@@ -2,8 +2,8 @@ package main
 
 // The facade's transport bounds and the facade-to-core hop (BEN-39 M2; SR's and the adversarial review on noema#1595; AGENT-16: every bound comes from a setting,
 // none is chosen here). The client of the core bounds the dial, the TLS handshake, the wait for the reply's header and an idle connection by the call deadline
-// (NOEMA_MCP_CALL_TIMEOUT_MS), which already bounds the whole call, so none is looser than before. The listener bounds the request's header and body and an idle
-// connection by the read bound (NOEMA_MCP_READ_TIMEOUT_MS), and writing the reply by the read bound plus the call deadline: a handler reads the body, makes one call
+// (the intake's NOEMA_INPUT_RECORD_TIMEOUT, A1742), which already bounds the whole call, so none is looser than before. The listener bounds the request's header and body and an idle
+// connection by the read bound (the same intake timeout, A1742), and writing the reply by the read bound plus the call deadline: a handler reads the body, makes one call
 // and writes. The hop to the core is https only. SYNTHETIC.
 
 import (
@@ -17,8 +17,7 @@ import (
 func boundSettings(t *testing.T) settings {
 	t.Helper()
 	env := validEnv()
-	env[EnvCallTimeoutMS] = "1700"
-	env[EnvReadTimeoutMS] = "900"
+	env[EnvIntakeTimeout] = "1700ms"
 	s, err := loadSettings(getenvOf(env))
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +50,7 @@ func TestTheClientOfTheCoreIsBoundedByTheCallDeadline(t *testing.T) {
 func TestTheListenerIsBoundedByTheReadBoundAndTheCallDeadline(t *testing.T) {
 	s := boundSettings(t)
 	srv := newServer(s, http.NotFoundHandler())
-	read, call := 900*time.Millisecond, 1700*time.Millisecond
+	read, call := 1700*time.Millisecond, 1700*time.Millisecond
 	if srv.ReadHeaderTimeout != read || srv.ReadTimeout != read || srv.IdleTimeout != read || srv.WriteTimeout != read+call {
 		t.Fatalf("want header %v, read %v, idle %v, write %v; got %v, %v, %v, %v", read, read, read, read+call, srv.ReadHeaderTimeout, srv.ReadTimeout, srv.IdleTimeout, srv.WriteTimeout)
 	}

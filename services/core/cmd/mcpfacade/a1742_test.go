@@ -6,10 +6,28 @@ package main
 
 import (
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/edge"
 )
+
+// The names are the core's own: the edge's body limit, and the timeout cmd/core reads for the intake and the agent routes (cmd/core is a main package, so its
+// source is read).
+func TestA1742TheSettingNamesAreTheCores(t *testing.T) {
+	if EnvIntakeMaxBody != edge.EnvMaxBody {
+		t.Fatalf("the body limit setting %q is not the edge's %q", EnvIntakeMaxBody, edge.EnvMaxBody)
+	}
+	src, err := os.ReadFile("../core/wire_gateway.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), `EnvInputRecordTimeout = "`+EnvIntakeTimeout+`"`) {
+		t.Fatalf("cmd/core does not name the intake timeout %q", EnvIntakeTimeout)
+	}
+}
 
 // intakeEnv is validEnv with the facade's own body and timeout settings taken out and the intake's given.
 func intakeEnv(body, timeout string) map[string]string {

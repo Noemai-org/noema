@@ -27,12 +27,13 @@ const (
 	// EnvCoreBaseURL is the core edge's origin, https only, scheme and host only (no path, query, fragment or user info): the signed path is the core's route path.
 	// The agent's bearer token and signature cross this hop, so plain http is refused and no flag allows it.
 	EnvCoreBaseURL = "NOEMA_MCP_CORE_BASE_URL"
-	// EnvCallTimeoutMS is the deadline of one call to the core.
-	EnvCallTimeoutMS = "NOEMA_MCP_CALL_TIMEOUT_MS"
-	// EnvReadTimeoutMS bounds reading one incoming request (headers and body).
-	EnvReadTimeoutMS = "NOEMA_MCP_READ_TIMEOUT_MS"
-	// EnvMaxBodyBytes bounds one incoming JSON-RPC request body; EnvMaxReplyBytes bounds one reply read from the core.
-	EnvMaxBodyBytes  = "NOEMA_MCP_MAX_BODY_BYTES"
+	// EnvIntakeMaxBody is the public intake routes' body limit (edge.EnvMaxBody, a test holds the two names equal), read here unchanged: it bounds one incoming
+	// JSON-RPC request body (A1742, A1718: the same body limit as the intake routes, no new number).
+	EnvIntakeMaxBody = "NOEMA_MAX_BODY_BYTES"
+	// EnvIntakeTimeout is the public intake routes' timeout, a Go duration (cmd/core EnvInputRecordTimeout, which the agent routes take too, A1685; a test holds
+	// the two names equal). It is the deadline of one call to the core and the bound on reading one incoming request (A1742: the same timeout, no new number).
+	EnvIntakeTimeout = "NOEMA_INPUT_RECORD_TIMEOUT"
+	// EnvMaxReplyBytes bounds one reply read from the core.
 	EnvMaxReplyBytes = "NOEMA_MCP_MAX_REPLY_BYTES"
 	// EnvProtocolVersion is the MCP revision the facade answers (YYYY-MM-DD). It is chosen by decision, not here (the M1 [OPEN] in status/BEN-39.md).
 	EnvProtocolVersion = "NOEMA_MCP_PROTOCOL_VERSION"
@@ -66,7 +67,7 @@ func whole(getenv func(string) string, name string) (int64, error) {
 // loadSettings reads every setting. The absent ones are all named; a present, invalid one is named alone.
 func loadSettings(getenv func(string) string) (settings, error) {
 	var missing []string
-	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvCallTimeoutMS, EnvReadTimeoutMS, EnvMaxBodyBytes, EnvMaxReplyBytes, EnvProtocolVersion} {
+	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvIntakeTimeout, EnvIntakeMaxBody, EnvMaxReplyBytes, EnvProtocolVersion} {
 		if getenv(name) == "" {
 			missing = append(missing, name)
 		}
@@ -85,17 +86,13 @@ func loadSettings(getenv func(string) string) (settings, error) {
 		return settings{}, fmt.Errorf("mcpfacade: %s must be an https origin with no path, query, fragment or user info", EnvCoreBaseURL)
 	}
 	s.base = u
-	for _, t := range []struct {
-		name string
-		to   *time.Duration
-	}{{EnvCallTimeoutMS, &s.callTimeout}, {EnvReadTimeoutMS, &s.readTimeout}} {
-		n, err := whole(getenv, t.name)
-		if err != nil {
-			return settings{}, err
-		}
-		*t.to = time.Duration(n) * time.Millisecond
+	// Parsed as the core parses it (cmd/core positiveDuration): a Go duration above zero.
+	d, err := time.ParseDuration(getenv(EnvIntakeTimeout))
+	if err != nil || d <= 0 {
+		return settings{}, fmt.Errorf("mcpfacade: %s must be a positive duration", EnvIntakeTimeout)
 	}
-	if s.maxBody, err = whole(getenv, EnvMaxBodyBytes); err != nil {
+	s.callTimeout, s.readTimeout = d, d
+	if s.maxBody, err = whole(getenv, EnvIntakeMaxBody); err != nil {
 		return settings{}, err
 	}
 	if s.maxReply, err = whole(getenv, EnvMaxReplyBytes); err != nil {

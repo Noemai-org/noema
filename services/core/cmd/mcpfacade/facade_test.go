@@ -86,7 +86,7 @@ func newFacade(t *testing.T, core *stubCore, mutate func(*settings)) http.Handle
 	t.Cleanup(srv.Close)
 	env := validEnv()
 	env[EnvCoreBaseURL] = srv.URL
-	env[EnvMaxBodyBytes] = "4096"
+	env[EnvIntakeMaxBody] = "4096"
 	env[EnvMaxReplyBytes] = "4096"
 	s, err := loadSettings(getenvOf(env))
 	if err != nil {
