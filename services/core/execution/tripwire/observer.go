@@ -2,7 +2,7 @@ package tripwire
 
 // The observer (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-12, INV-21; A833, A1529, A1530, A1586): it holds the events of the signals the rules watch, counts each rule's signal over the rule's own
 // window, counts the DISTINCT VERIFIED principals behind it, and hands the rules that fired to Act. A principal is a PrincipalId of the Record contract (record-event.v4 minor 4.6,
-// `principal_ref`), never a session and never a service; an event with no principal counts toward the total and toward no principal, so a rule that needs one does not fire on it (A1530).
+// `principal_ref`), never a session and never a service; an event with no verified principal counts toward nothing: a rule counts only signals from verified sessions (A1530, A1721).
 // The time is the injected clock. The observer reads no database and holds no threshold: the rules are pack data.
 
 import (
@@ -82,7 +82,7 @@ func NewObserver(set *Set, clk Clock) (*Observer, error) {
 	return o, nil
 }
 
-// Observe holds an event of a signal some rule watches. An event of any other signal is dropped, and a principal that is not a PrincipalId is dropped from the event, which still counts.
+// Observe holds an event of a signal some rule watches from a verified principal. An event of any other signal, or with no principal or one that is not a PrincipalId, is not held (A1530, A1721).
 func (o *Observer) Observe(e Event) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -90,7 +90,8 @@ func (o *Observer) Observe(e Event) {
 		return
 	}
 	if !principalID.MatchString(e.Principal) {
-		e.Principal = ""
+		// A1721: a rule counts only signals from verified sessions; an event with no verified principal is not one, so it is not held and moves no count.
+		return
 	}
 	o.seq++
 	o.events[e.Signal] = append(o.events[e.Signal], held{Event: e, seq: o.seq})
