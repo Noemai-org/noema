@@ -499,22 +499,43 @@ func TestTheRoutesAuditOnlyAfterTheSession(t *testing.T) {
 	}
 }
 
-// A1683 with P6's CROSS_SCOPE_ATTEMPT (AGENTS §3b, BO2 merge decision 3): every kind the gateway writes is counted in exactly one class, and the class
-// securityClass gives a kind counts that kind (the count's ANY($4)); only SIGNATURE_INVALID and CREDENTIAL_REVOKED are the unsigned class.
+// A1778 (A1734 and A1683 both kept): an event is counted against who it is attributed to. An event of a request the agent's key signed (the signed kinds,
+// PROPOSAL_IN_FLIGHT's IDEMPOTENCY_COLLISION included) counts against that agent, under the agent's lock. An unsigned event proves nothing about the agent it
+// names, so it counts against no agent: against the tenant's one unattributed budget, under the tenant's lock, whichever agent it names. Every kind the
+// gateway writes is in exactly one of the two.
 func TestEveryKindTheGatewayWritesIsCountedInItsOneClass(t *testing.T) {
 	for _, kind := range []string{kindSignatureInvalid, kindCredentialRevoked, kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed,
-		kindCrossScope} {
-		lock, kinds := securityClass(tTenant, "agt_SYNTH01", kind)
+		kindCrossScope, kindInFlight} {
+		lock, kinds, agent := securityBudget(tTenant, "agt_SYNTH01", kind)
 		if !slices.Contains(kinds, kind) || slices.Contains(unsignedKinds, kind) == slices.Contains(signedKinds, kind) {
 			t.Fatalf("%s: counted with %v under %s; want it in exactly one class", kind, kinds, lock)
 		}
-		unsigned := kind == kindSignatureInvalid || kind == kindCredentialRevoked
-		if want := "agent-security|" + tTenant + "|agt_SYNTH01"; unsigned {
-			if lock != "agent-security-unsigned|"+tTenant+"|agt_SYNTH01" {
-				t.Fatalf("%s: lock %s; want the unsigned class's", kind, lock)
+		if unsigned := kind == kindSignatureInvalid || kind == kindCredentialRevoked; unsigned {
+			if lock != "tenant-security-unattributed|"+tTenant || agent != "" {
+				t.Fatalf("%s: lock %s, counted against %q; want the tenant's unattributed budget, against no agent", kind, lock, agent)
 			}
-		} else if lock != want {
-			t.Fatalf("%s: lock %s; want %s", kind, lock, want)
+		} else if want := "agent-security|" + tTenant + "|agt_SYNTH01"; lock != want || agent != "agt_SYNTH01" {
+			t.Fatalf("%s: lock %s, counted against %q; want %s, against the agent", kind, lock, agent, want)
 		}
+	}
+}
+
+// A1778: an unsigned event naming one agent and one naming another share the tenant's one budget and lock; a signed event of each is its own agent's.
+// A mutant that counts an unsigned event against the named agent fails here.
+func TestA1778AnUnsignedEventIsNeverCountedAgainstTheAgentItNames(t *testing.T) {
+	for _, kind := range unsignedKinds {
+		l1, _, a1 := securityBudget(tTenant, "agt_SYNTH01", kind)
+		l2, _, a2 := securityBudget(tTenant, "agt_SYNTH02", kind)
+		if l1 != l2 || a1 != "" || a2 != "" {
+			t.Fatalf("%s: locks %s and %s, counted against %q and %q; want one tenant lock, against no agent", kind, l1, l2, a1, a2)
+		}
+		if l3, _, _ := securityBudget("ten_SYNTH02", "agt_SYNTH01", kind); l3 == l1 {
+			t.Fatalf("%s: two tenants share the unattributed budget %s", kind, l1)
+		}
+	}
+	s1, _, _ := securityBudget(tTenant, "agt_SYNTH01", kindDelegationInvalid)
+	s2, _, _ := securityBudget(tTenant, "agt_SYNTH02", kindDelegationInvalid)
+	if s1 == s2 {
+		t.Fatalf("two agents' signed events share the lock %s", s1)
 	}
 }

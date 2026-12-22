@@ -72,6 +72,13 @@ func securityClass(tenantID, agentID, kind string) (string, []string) {
 	return "agent-security|" + tenantID + "|" + agentID, signedKinds
 }
 
+// securityBudget is who an event is counted against (A1778): the lock, the kinds counted with it and the agent the count is limited to ("" for none).
+// RED STUB (A1778): today's per-agent classes.
+func securityBudget(tenantID, agentID, kind string) (string, []string, string) {
+	lock, kinds := securityClass(tenantID, agentID, kind)
+	return lock, kinds, agentID
+}
+
 // sigHash is the hash of a signature's bytes as received: the replay key (A1518).
 func sigHash(sig []byte) string { return crypto.Hash(sig) }
 

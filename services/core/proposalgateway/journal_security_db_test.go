@@ -195,7 +195,7 @@ func TestAStolenTokenCannotExhaustTheAgentsSecurityEventBudget(t *testing.T) {
 }
 
 // The two classes are counted under two locks of the agent: a holder of one class's lock holds back a count of that class only (A1683).
-func TestEachClassOfSecurityEventIsCountedUnderItsOwnAgentLock(t *testing.T) {
+func TestEachClassOfSecurityEventIsCountedUnderItsOwnLock(t *testing.T) {
 	l := roomyLimits
 	l.SecurityEvents, l.SecurityWindow = 2, 10*time.Minute
 	w := withLimits(newDBWorld(t), l)
@@ -210,7 +210,7 @@ func TestEachClassOfSecurityEventIsCountedUnderItsOwnAgentLock(t *testing.T) {
 	}
 	for _, tc := range []struct{ held, blocked, free string }{
 		{"agent-security|ten_aa|agt_SYNTH01", "DELEGATION_INVALID", "SIGNATURE_INVALID"},
-		{"agent-security-unsigned|ten_aa|agt_SYNTH01", "CREDENTIAL_REVOKED", "PRINCIPAL_OVERRIDE_ATTEMPT"},
+		{"tenant-security-unattributed|ten_aa", "CREDENTIAL_REVOKED", "PRINCIPAL_OVERRIDE_ATTEMPT"}, // A1778: the tenant's one unattributed budget
 	} {
 		holder := begin()
 		if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, tc.held); err != nil {
@@ -268,5 +268,43 @@ func TestTheSignedClassLimitIsReadFromTheRecord(t *testing.T) {
 	}
 	if over("agt_SYNTH02", w.clk.Now()) || over("agt_SYNTH01", w.at(10*time.Minute+time.Second)) {
 		t.Fatal("another agent, or a time past the window, read as over the limit")
+	}
+}
+
+// A1778 (A1734 and A1683 both kept, no new limit value): a flood of unsigned events naming two agents fills the tenant's one unattributed budget at the
+// declared limit and no more; the real agents' signed events still append, each agent's up to the same declared limit and no more; an agent's
+// PROPOSAL_IN_FLIGHT events count against that agent. No agent has more than the limit recorded against it. Runs in CI (it appends).
+func TestA1778EventsAreCountedAgainstWhoTheyAreAttributedTo(t *testing.T) {
+	l := roomyLimits
+	l.SecurityEvents, l.SecurityWindow = 2, 10*time.Minute
+	w := withLimits(newDBWorld(t), l)
+	ctx := context.Background()
+	appended := func(agent, kind string) bool {
+		t.Helper()
+		err := w.j.Security(ctx, refusal("ten_aa", agent, kind, w.clk.Now()))
+		if err != nil && !errors.Is(err, ErrSecurityEventsLimited) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	if !appended("agt_SYNTH01", kindSignatureInvalid) || !appended("agt_SYNTH02", kindCredentialRevoked) {
+		t.Fatal("the first two unsigned events of a limit of two were not appended")
+	}
+	if appended("agt_SYNTH01", kindSignatureInvalid) || appended("agt_SYNTH03", kindSignatureInvalid) {
+		t.Fatal("an unsigned event past the tenant's unattributed budget was appended")
+	}
+	for _, agent := range []string{"agt_SYNTH01", "agt_SYNTH02"} {
+		if !appended(agent, kindDelegationInvalid) || !appended(agent, kindCrossScope) {
+			t.Fatalf("%s's signed events after the forged flood were not appended", agent)
+		}
+		if appended(agent, kindPrincipalOverride) {
+			t.Fatalf("%s's third signed event of a limit of two was appended", agent)
+		}
+	}
+	if !appended("agt_SYNTH03", kindInFlight) || !appended("agt_SYNTH03", kindInFlight) || appended("agt_SYNTH03", kindDelegationInvalid) {
+		t.Fatal("PROPOSAL_IN_FLIGHT's events are not counted against their agent")
+	}
+	if n := w.events("ten_aa", "SECURITY_EVENT"); n != 4*l.SecurityEvents {
+		t.Fatalf("%d SECURITY_EVENTs; want %d (the unattributed budget and three agents', each at the limit)", n, 4*l.SecurityEvents)
 	}
 }
