@@ -144,6 +144,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		tenants = append(tenants, t)
 	}
 	sort.Strings(tenants)
+	side.Metrics = &controller.Metrics{} // A1734: one set of counters for every tenant's Controller
 	ctls := make(map[string]*controller.Controller, len(tenants))
 	byTenant := make(map[string]orchestrator.Executor, len(tenants))
 	for _, t := range tenants {
@@ -159,7 +160,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		}
 		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
 			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
-			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}}
+			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}, Metrics: side.Metrics}
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}
