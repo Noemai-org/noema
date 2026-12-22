@@ -32,11 +32,11 @@
           "const": "clarification"
         },
         "schema_version": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SchemaVersion"
         },
         "at": {
           "description": "When the event was committed.",
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
         },
         "view": {
           "$ref": "https://contracts.noema.invalid/clarification-view.v1.json"

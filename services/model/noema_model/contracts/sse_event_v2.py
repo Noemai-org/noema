@@ -7,7 +7,7 @@ from typing import Literal, TypeAlias, Union
 from pydantic import ConfigDict
 from ._base import ContractModel
 from .clarification_view_v1 import ClarificationViewV1
-from .common_v1 import CommonV1SchemaVersion, CommonV1Timestamp
+from .common_v2 import CommonV2SchemaVersion, CommonV2Timestamp
 from .sse_event_v1 import SseEventV1Answer, SseEventV1Clarification, SseEventV1Confirmation, SseEventV1Error, SseEventV1Progress
 
 class SseEventV2ClarificationView(ContractModel):
@@ -15,8 +15,8 @@ class SseEventV2ClarificationView(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     event: Literal['clarification']
-    schema_version: CommonV1SchemaVersion
-    at: CommonV1Timestamp
+    schema_version: CommonV2SchemaVersion
+    at: CommonV2Timestamp
     view: ClarificationViewV1
 
 

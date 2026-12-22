@@ -24,3 +24,22 @@ Built: `contracts/schemas/sse-event.v2.json` (new, beside `sse-event.v1.json`, w
 - Exact next step: EL wires the emitter (stacked on #1069, after G1). The core builds the `view` from verified state.
 - Files to read first: `contracts/schemas/sse-event.v2.json`, `contracts/schemas/clarification-view.v1.json`, `tools/contracts/test_sse_event_v2.py`.
 - Do not touch: `sse-event.v1.json` (pinned).
+
+## Session 2026-12-22 11:30 WAT · CON-07 · stale PR noema#1376 retargeted to main and brought up to date (EL, A1693)
+
+### Session summary
+- What changed (noema#1376): checked first whether `main` already holds the work (A1697): it does not. `main` has `sse-event.v1.json` and `clarification-view.v1.json` but no `sse-event.v2.json`, and the events route still emits `sse-event.v1` (`services/core/edge/events`, `cmd/core/wire_events.go`). Merged `origin/main` in (no rebase). Conflicts: `contracts/INVENTORY.md` and `contracts/README.md` keep both sides (the sse-event.v2 migration note sits after the clarification-view note; the sse-event.v2 README section sits before main's sections); `registry_gen.go` taken from main and regenerated (`tools/codegen/generate.py --write`, `--check` OK).
+- Semantic conflict found after the merge (main's legacy-versions rule, A1383, `tools/contracts/legacy_versions.py`): `test_legacy_versions` failed locally on the merge commit with two problems: `sse-event.v1.json` is superseded and neither marked legacy nor excused; `sse-event.v2.json` makes a new reference to legacy `common.v1.json`. Fix, no meaning change: (1) `sse-event.v2` references `SchemaVersion` and `Timestamp` from `common.v2.json`, whose two definitions are byte-for-byte the same as in `common.v1` (checked); models regenerated (`CommonV2SchemaVersion`, `CommonV2Timestamp`). (2) `sse-event.v1.json` goes into `not_legacy` with its reason: the core still emits v1 and v2 carries v1's five shapes by `$ref`, so v1 cannot be legacy while v2 references it. `sse-event.v1.json` itself is not edited (its SHA-256 pin holds).
+- Why: A1693 (a PR not shown superseded is retargeted, gets main merged in and goes to SR's queue); AGENT-15; A1383.
+- Risks, and how they are contained: the `not_legacy` entry is EL's reading, named for SR (the alternative, marking v1 legacy, would make v2's `$ref` into v1 a forbidden new reference). Contract test suite (770 tests) green locally.
+- Tests added: none (no behaviour change; the existing `test_legacy_versions` and `test_sse_event_v2` cover both edits). Regression cases: none. Debt: none. Conflicts raised: none.
+
+### Adversarial QA (AGENTS §12)
+- Hand mutants: removing the `not_legacy` entry, or pointing either `$ref` back to `common.v1`, makes `test_legacy_versions` fail (that is the observed red of the merge commit). Making `view` and `card` overlap is refused by `test_sse_event_v2`.
+- `git diff --stat origin/main...HEAD`: only `contracts/`, the generated models, `tools/contracts/test_sse_event_v2.py` and this status file.
+- gitleaks over `origin/main..HEAD`: run before the push (see the PR comment).
+- CI: read at the pushed head by EL.
+
+## Pre-work for the next agent
+- Exact next step: SR reads once (Tier 1, contracts); the A998 reading question above (one clarification kind with two shapes) is still open for the Architect.
+- Do not touch: `sse-event.v1.json` (pinned).
