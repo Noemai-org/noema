@@ -26,6 +26,7 @@ func a873() finality.Limits {
 		PrincipalRemediesPerDay:  3,
 		PrincipalMagnitudePerDay: 5_000_000 * major,
 		TenantMagnitudePerDay:    50_000_000 * major,
+		WatchWindowSeconds:       259200, // the fin pack's late_arrival_watch_ms of 259200000 (A1187), SYNTHETIC
 	}
 }
 

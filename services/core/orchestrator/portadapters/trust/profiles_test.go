@@ -250,7 +250,7 @@ func TestSprRealPackProfilesAgreeWithTheFile(t *testing.T) {
 	if err := json.Unmarshal(raw, &file); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := packdoc.Decode(raw) // PCK-07: the core's view of the pack at the version it declares
+	doc, _, err := packdoc.DecodeGoverned(raw) // GW1: the pack carries governed writes; PCK-07: the core's view of the pack at the version it declares
 	if err != nil {
 		t.Fatal(err)
 	}

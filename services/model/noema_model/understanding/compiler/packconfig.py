@@ -129,14 +129,20 @@ def _slot_gates(source: Mapping[str, Any], pack: Mapping[str, Any]) -> Mapping[s
     return out
 
 
-def _candidate_node(pack: Mapping[str, Any]) -> Mapping[str, Any]:
+def _candidate_node(pack: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The node whose disambiguation configures the one ranking (A1393): none when no node searches for candidates; otherwise the first, and every other node that searches must carry an
+    identical disambiguation object, so the pack has one ranking configuration however many nodes use it. A diverging copy is refused, naming the node."""
     nodes = [
         require_mapping(n, "intent_nodes[]") for n in (pack.get("intent_nodes") or [])
         if any(isinstance(s, Mapping) and s.get("resolution") == "candidate_search" for s in (require_mapping(n, "intent_nodes[]").get("slots") or []))
     ]
-    if len(nodes) != 1:
-        raise ConfigError("the pack must have exactly one node with a candidate search (one ranking configuration)")
-    return nodes[0]
+    if not nodes:
+        return None
+    first = nodes[0]
+    for other in nodes[1:]:
+        if other.get("disambiguation") != first.get("disambiguation"):
+            raise ConfigError(f"intent_nodes[{other.get('node_id')}].disambiguation: differs from the one of {first.get('node_id')}; nodes that search for candidates share one ranking configuration")
+    return first
 
 
 def _margin(value: Any) -> str:
@@ -185,6 +191,20 @@ def load_pipeline_config(pack: Mapping[str, Any], pack_dir: Path, *, out_of_scop
     if missing:
         raise ConfigError(f"understanding: missing {missing}")
     node = _candidate_node(src)
+    if node is None:  # nothing searches for candidates: nothing is ranked, so no ranking and no matcher are configured (A1393, A1396)
+        return PipelineConfig(
+            catalogue=NodeCatalogue.from_pack(src, out_of_scope_node=out_of_scope_node),
+            ranking=None,
+            matcher=None,
+            proposable_flags=_proposable_flags(block),
+            locales=_locales(block),
+            material_flags=_material_flags(block),
+            intent_unclear_flag=_flag(block["intent_unclear_flag"], "understanding.intent_unclear_flag"),
+            out_of_scope_flag=_flag(block["out_of_scope_flag"], "understanding.out_of_scope_flag"),
+            native_yes_threshold=None,
+            state_flags=_state_flags(block),
+            slot_gates=_slot_gates(block, src),
+        )
     disambiguation = require_mapping(node.get("disambiguation"), "disambiguation")
     ranking = dict(require_mapping(block["ranking"], "understanding.ranking"))
     if any(key in ranking for key in _MARGIN_KEYS):
