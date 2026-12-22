@@ -97,3 +97,18 @@ None sent or accepted for this task.
 ## Pre-work for the next agent
 - Exact next step: SR reads; after #1516 merges, wire its three tests.
 - Do not touch: integ/gw1.
+
+# Session 2026-12-22 11:30 WAT · PLT-02
+
+## Session summary
+- What changed (PR links): `.github/workflows/safeguards.yml` gains one step that runs `tools/ci/test_compose_entrypoints_exist.py` and `tools/ci/test_seed_envelope_columns.py`. Nothing else.
+- Why: the every-test guard (`tools/ci/test_safeguards_wires_every_ci_test.py`, A1506c) failed on `main` at `7a0ffd182` (the `checks` job of safeguards run 51031475481): "tools/ci tests that safeguards.yml never runs: ['test_compose_entrypoints_exist', 'test_seed_envelope_columns']". Both tests came in with UND-GW1 work (`fb40d84d8`, `381e1189b`) and were never referenced by the workflow.
+- Risks, and how they are contained: it adds two existing, passing tests to CI; no threshold, limit or test is changed or weakened. Both tests pass standalone (2 tests each, OK, local run, not CI evidence).
+- Tests added (REQ, INV, US or EC IDs): none new; the two tests are now run (AGENT-11, REQ-AGT-003).
+- Regression cases added: the guard itself is the red, seen failing in CI on `main` (run 51031475481); hand mutant: removing the new step makes the guard fail again.
+- Debt entries: none. Conflicts raised: none.
+- Overlap (AGENTS §3b): open noema#1151 also touches `safeguards.yml` (an older ENV-04 branch, not mine; not edited).
+
+## Pre-work for the next agent
+- Exact next step: SR reads the `.github/` change (Tier 1); the Founder approves.
+- Do not touch: the guard test; the wired tests.
