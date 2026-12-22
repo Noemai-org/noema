@@ -34,6 +34,8 @@ type Controller struct {
 	StepParams StepParamPolicy
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// Metrics are the Controller's counters (A1734). The zero value counts; a Controller is used through its pointer and never copied.
+	Metrics Metrics
 }
 
 func (c *Controller) at(p Point) error {
