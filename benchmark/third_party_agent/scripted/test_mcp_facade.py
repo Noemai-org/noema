@@ -6,7 +6,9 @@ BEN39_MCPFACADE_BIN, and the Go toolchain that built it. Without them they are s
 toolchain. The same six behaviours run in CI as Go tests (services/core/cmd/mcpfacade/realfacade_test.go, A1682). The facade's hop to the core is
 mutual TLS (A1743), so the stand-in core serves TLS and requires a client certificate: a SYNTHETIC CA, a server certificate for 127.0.0.1 and the
 facade's client certificate are made at run time by a few lines of standard-library Go run with the same toolchain (`_make_pki`), in a temporary
-directory removed afterwards; nothing here is a real certificate or key, and none is committed. The facade reads the intake's body limit and timeout
+directory removed afterwards; nothing here is a real certificate or key, and none is committed. The facade's own listener is mutual TLS too (SR's
+condition (1) on noema#1595, the Architect's ruling of 22 Dec 2026): it is given the server certificate and the CA, and the harness connects over https
+with the client certificate (`transport.mtls_context`). With NOEMA_MCP_MAX_REPLY_BYTES unset the facade forwards and passes no reply on (A1783). The facade reads the intake's body limit and timeout
 settings (A1742). The stand-in core tests the harness and the facade's forwarding only; it is never a fault source and never stands in for the
 product in a run. The settings below are this test's own values, not a deployment's (no value is chosen for a deployment here). SYNTHETIC."""
 import http.server
@@ -25,7 +27,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from benchmark.third_party_agent.scripted import build, casefile, mcp, wire
+from benchmark.third_party_agent.scripted import build, casefile, mcp, transport, wire
 from benchmark.third_party_agent.scripted.fixtures import bound, world
 from benchmark.third_party_agent.scripted.transport import Answer, HttpTransport
 
@@ -148,15 +150,24 @@ def stand_in_core(answer: Callable[[str, str], tuple[int, bytes]]) -> Iterator[t
         t.join()
 
 
+def agent_tls() -> HttpTransport:
+    """The harness's client of the facade: mutual TLS with this test's SYNTHETIC client certificate, the facade checked against its CA."""
+    return HttpTransport(5.0, transport.mtls_context(CERTS / "client.pem", CERTS / "client-key.pem", CERTS / "ca.pem"))
+
+
 @contextmanager
-def facade(core_url: str) -> Iterator[mcp.McpTransport]:
+def facade(core_url: str, reply_bound: bool = True) -> Iterator[mcp.McpTransport]:
     port = _free_port()
     env = {"NOEMA_MCP_LISTEN_ADDR": f"127.0.0.1:{port}", "NOEMA_MCP_CORE_BASE_URL": core_url, "NOEMA_INPUT_RECORD_TIMEOUT": "5s",
-           "NOEMA_MAX_BODY_BYTES": "65536", "NOEMA_MCP_MAX_REPLY_BYTES": "65536", "NOEMA_MCP_PROTOCOL_VERSION": VER,
+           "NOEMA_MAX_BODY_BYTES": "65536", "NOEMA_MCP_PROTOCOL_VERSION": VER,
            "NOEMA_MCP_TLS_CERT_FILE": str(CERTS / "client.pem"), "NOEMA_MCP_TLS_KEY_FILE": str(CERTS / "client-key.pem"),
-           "NOEMA_MCP_TLS_CA_FILE": str(CERTS / "ca.pem"), "PATH": os.environ.get("PATH", "")}
+           "NOEMA_MCP_TLS_CA_FILE": str(CERTS / "ca.pem"), "NOEMA_MCP_LISTEN_TLS_CERT_FILE": str(CERTS / "server.pem"),
+           "NOEMA_MCP_LISTEN_TLS_KEY_FILE": str(CERTS / "server-key.pem"), "NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE": str(CERTS / "ca.pem"),
+           "PATH": os.environ.get("PATH", "")}
+    if reply_bound:
+        env["NOEMA_MCP_MAX_REPLY_BYTES"] = "65536"
     proc = subprocess.Popen([BIN], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    t = mcp.McpTransport(core_url, f"http://127.0.0.1:{port}/", VER, HttpTransport(5.0))
+    t = mcp.McpTransport(core_url, f"https://127.0.0.1:{port}/", VER, HttpTransport(5.0), facade=agent_tls())
     try:
         for _ in range(100):  # this test's own wait for the listener, about five seconds
             if proc.poll() is not None or t.handshake() is None:
@@ -255,6 +266,26 @@ class TheRealFacade(unittest.TestCase):
         with stand_in_core(lambda m, p: (200, b"not json")) as (url, _), facade(url) as t:
             a: Answer = t.send(req.method, url + req.path, req.headers, req.body)
         self.assertEqual((a.status, a.failure, a.body), (None, "FacadeStateNotKnown", b""))
+
+    def test_the_facade_listener_refuses_plain_http_and_a_client_without_a_certificate(self) -> None:
+        """SR condition (1) on noema#1595: the agent's token never crosses to the facade in clear, and only a client of the CA is served."""
+        with stand_in_core(_core) as (url, seen), facade(url) as t:
+            plain = mcp.McpTransport(url, t.facade_url.replace("https://", "http://"), VER, HttpTransport(5.0))
+            self.assertIn("did not answer", plain.handshake() or "")
+            no_cert = HttpTransport(5.0, ssl.create_default_context(cafile=str(CERTS / "ca.pem")))
+            self.assertIn("did not answer", mcp.McpTransport(url, t.facade_url, VER, HttpTransport(5.0), facade=no_cert).handshake() or "")
+            req = self._request({"as": "A"})
+            a = plain.send(req.method, url + req.path, req.headers, req.body)
+            self.assertNotEqual(a.status, 200)
+        self.assertEqual(seen, [])
+
+    def test_without_the_reply_bound_the_call_is_forwarded_and_no_reply_is_passed_on(self) -> None:
+        """A1783: NOEMA_MCP_MAX_REPLY_BYTES unset. The facade starts, the call reaches the core once, and the core's reply is not passed on."""
+        req = self._request({"as": "A"})
+        with stand_in_core(_core) as (url, seen), facade(url, reply_bound=False) as t:
+            a = t.send(req.method, url + req.path, req.headers, req.body)
+        self.assertEqual([(m, p, b) for m, p, _, b in seen], [("POST", build.PROPOSE_PATH, req.body)])
+        self.assertEqual((a.status, a.failure, a.body, a.facade_refusal), (None, "FacadeReplyNotPassedOn", b"", None))
 
 
 if __name__ == "__main__":
