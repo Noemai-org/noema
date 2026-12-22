@@ -29,6 +29,7 @@ const (
 	ReasonParamType          Reason = "PARAM_TYPE"          // a parameter the builder cannot map exactly: not a string, or a slot type other than Reference
 	ReasonParamValue         Reason = "PARAM_VALUE"         // a value outside the slot's vocabulary
 	ReasonCapabilityMismatch Reason = "CAPABILITY_MISMATCH" // a capability slot names another capability
+	ReasonNoCapabilitySlot   Reason = "NO_CAPABILITY_SLOT"  // the node has no capability slot, so Trust would ask for the node's own write, not the capability named (SR on #1585)
 	ReasonSession            Reason = "SESSION"             // the agent session or the reference is incomplete: a bug of the caller
 )
 
