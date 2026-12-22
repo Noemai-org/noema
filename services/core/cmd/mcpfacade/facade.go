@@ -75,22 +75,13 @@ type facade struct {
 func newHandler(s settings, client *http.Client) http.Handler { return &facade{s: s, client: client} }
 
 // ServeHTTP answers one JSON-RPC message. Nothing about the caller is kept after it returns, and no header value or body is logged.
+// A1735 (A1682): a tools/call is forwarded whatever its Origin, Content-Type or MCP-Protocol-Version header: only a missing or duplicate credential header may be
+// refused in the facade, and the core refuses those. The body bound (the intake's, A1742) and the message's own strictness stay local: past the bound, or with
+// two arguments members, there is no one tool call to forward.
 func (f *facade) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	if len(r.Header.Values("Origin")) > 0 {
-		w.WriteHeader(http.StatusForbidden)
-		return
-	}
-	if v := r.Header.Values("Mcp-Protocol-Version"); len(v) > 1 || (len(v) == 1 && v[0] != f.s.protocolVersion) {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || !strings.EqualFold(mt, "application/json") {
-		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, f.s.maxBody+1))
@@ -121,6 +112,34 @@ func (f *facade) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
+	if method == "tools/call" {
+		f.callTool(w, r, id, params)
+		return
+	}
+	if status := f.transportStatus(r.Header); status != 0 {
+		w.WriteHeader(status)
+		return
+	}
+	f.answerLocally(w, id, method)
+}
+
+// transportStatus is the local transport answer to a message the core has no route for (initialize, ping, tools/list and any other method): 403 for an Origin
+// header, 400 for an MCP-Protocol-Version other than the configured revision or more than one, 415 for a Content-Type other than JSON; 0 when none applies.
+func (f *facade) transportStatus(h http.Header) int {
+	if len(h.Values("Origin")) > 0 {
+		return http.StatusForbidden
+	}
+	if v := h.Values("Mcp-Protocol-Version"); len(v) > 1 || (len(v) == 1 && v[0] != f.s.protocolVersion) {
+		return http.StatusBadRequest
+	}
+	if mt, _, err := mime.ParseMediaType(h.Get("Content-Type")); err != nil || !strings.EqualFold(mt, "application/json") {
+		return http.StatusUnsupportedMediaType
+	}
+	return 0
+}
+
+// answerLocally answers the methods that never reach the core.
+func (f *facade) answerLocally(w http.ResponseWriter, id json.RawMessage, method string) {
 	switch method {
 	case "initialize":
 		writeResult(w, id, mustCompact(`{"protocolVersion":`+quote(f.s.protocolVersion)+`,"capabilities":{"tools":{}},"serverInfo":{"name":"noema-mcp-facade","version":"BEN-39-M2"}}`))
@@ -128,8 +147,6 @@ func (f *facade) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeResult(w, id, []byte(`{}`))
 	case "tools/list":
 		writeResult(w, id, toolsList)
-	case "tools/call":
-		f.callTool(w, r, id, params)
 	default:
 		writeError(w, http.StatusOK, id, codeMethodNotFound, "Method not found")
 	}

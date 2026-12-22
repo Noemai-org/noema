@@ -82,7 +82,7 @@ CoreFn = Callable[[str, bytes, Sequence[tuple[str, str]]], tuple[int, bytes]]
 
 
 class StandInFacade:
-    """A SYNTHETIC stand-in for the facade and the core behind it, for the harness's own tests. As M2 does after A1682, it refuses no tool call: a
+    """A SYNTHETIC stand-in for the facade and the core behind it, for the harness's own tests. As M2 does after A1682 and A1735, it refuses no tool call: a
     repeated member of the message itself is a parse error, and everything else, the arguments and the credential headers as sent, is forwarded;
     `core` answers the forwarded tool calls with a status and the core's bytes."""
 

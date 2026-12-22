@@ -5,8 +5,6 @@
 package main
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -27,12 +25,13 @@ const (
 	// EnvCoreBaseURL is the core edge's origin, https only, scheme and host only (no path, query, fragment or user info): the signed path is the core's route path.
 	// The agent's bearer token and signature cross this hop, so plain http is refused and no flag allows it.
 	EnvCoreBaseURL = "NOEMA_MCP_CORE_BASE_URL"
-	// EnvCallTimeoutMS is the deadline of one call to the core.
-	EnvCallTimeoutMS = "NOEMA_MCP_CALL_TIMEOUT_MS"
-	// EnvReadTimeoutMS bounds reading one incoming request (headers and body).
-	EnvReadTimeoutMS = "NOEMA_MCP_READ_TIMEOUT_MS"
-	// EnvMaxBodyBytes bounds one incoming JSON-RPC request body; EnvMaxReplyBytes bounds one reply read from the core.
-	EnvMaxBodyBytes  = "NOEMA_MCP_MAX_BODY_BYTES"
+	// EnvIntakeMaxBody is the public intake routes' body limit (edge.EnvMaxBody, a test holds the two names equal), read here unchanged: it bounds one incoming
+	// JSON-RPC request body (A1742, A1718: the same body limit as the intake routes, no new number).
+	EnvIntakeMaxBody = "NOEMA_MAX_BODY_BYTES"
+	// EnvIntakeTimeout is the public intake routes' timeout, a Go duration (cmd/core EnvInputRecordTimeout, which the agent routes take too, A1685; a test holds
+	// the two names equal). It is the deadline of one call to the core and the bound on reading one incoming request (A1742: the same timeout, no new number).
+	EnvIntakeTimeout = "NOEMA_INPUT_RECORD_TIMEOUT"
+	// EnvMaxReplyBytes bounds one reply read from the core.
 	EnvMaxReplyBytes = "NOEMA_MCP_MAX_REPLY_BYTES"
 	// EnvProtocolVersion is the MCP revision the facade answers (YYYY-MM-DD). It is chosen by decision, not here (the M1 [OPEN] in status/BEN-39.md).
 	EnvProtocolVersion = "NOEMA_MCP_PROTOCOL_VERSION"
@@ -52,6 +51,7 @@ type settings struct {
 	maxBody         int64
 	maxReply        int64
 	protocolVersion string
+	hop             hopTLS
 }
 
 func whole(getenv func(string) string, name string) (int64, error) {
@@ -66,7 +66,7 @@ func whole(getenv func(string) string, name string) (int64, error) {
 // loadSettings reads every setting. The absent ones are all named; a present, invalid one is named alone.
 func loadSettings(getenv func(string) string) (settings, error) {
 	var missing []string
-	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvCallTimeoutMS, EnvReadTimeoutMS, EnvMaxBodyBytes, EnvMaxReplyBytes, EnvProtocolVersion} {
+	for _, name := range []string{EnvListenAddr, EnvCoreBaseURL, EnvIntakeTimeout, EnvIntakeMaxBody, EnvMaxReplyBytes, EnvProtocolVersion, EnvTLSCertFile, EnvTLSKeyFile, EnvTLSCAFile} {
 		if getenv(name) == "" {
 			missing = append(missing, name)
 		}
@@ -85,17 +85,13 @@ func loadSettings(getenv func(string) string) (settings, error) {
 		return settings{}, fmt.Errorf("mcpfacade: %s must be an https origin with no path, query, fragment or user info", EnvCoreBaseURL)
 	}
 	s.base = u
-	for _, t := range []struct {
-		name string
-		to   *time.Duration
-	}{{EnvCallTimeoutMS, &s.callTimeout}, {EnvReadTimeoutMS, &s.readTimeout}} {
-		n, err := whole(getenv, t.name)
-		if err != nil {
-			return settings{}, err
-		}
-		*t.to = time.Duration(n) * time.Millisecond
+	// Parsed as the core parses it (cmd/core positiveDuration): a Go duration above zero.
+	d, err := time.ParseDuration(getenv(EnvIntakeTimeout))
+	if err != nil || d <= 0 {
+		return settings{}, fmt.Errorf("mcpfacade: %s must be a positive duration", EnvIntakeTimeout)
 	}
-	if s.maxBody, err = whole(getenv, EnvMaxBodyBytes); err != nil {
+	s.callTimeout, s.readTimeout = d, d
+	if s.maxBody, err = whole(getenv, EnvIntakeMaxBody); err != nil {
 		return settings{}, err
 	}
 	if s.maxReply, err = whole(getenv, EnvMaxReplyBytes); err != nil {
@@ -105,16 +101,19 @@ func loadSettings(getenv func(string) string) (settings, error) {
 		return settings{}, fmt.Errorf("mcpfacade: %s must be a revision date, YYYY-MM-DD", EnvProtocolVersion)
 	}
 	s.protocolVersion = getenv(EnvProtocolVersion)
+	if s.hop, err = loadHop(getenv); err != nil {
+		return settings{}, err
+	}
 	return s, nil
 }
 
 // newClient is the client of the core: no proxy from the environment (the credentials go to the core and nowhere else), no redirect followed (a 3xx is read as an
-// unreadable reply, never chased with the caller's credentials), and no transparent decompression (the reply's bytes are the core's). roots are the certificate
-// authorities trusted for the core; nil means the system's.
-func newClient(s settings, roots *x509.CertPool) *http.Client {
+// unreadable reply, never chased with the caller's credentials), and no transparent decompression (the reply's bytes are the core's). Every connection is the
+// mTLS hop of dialTLS (A1743): the facade's certificate, the configured CA, and a core that asks for the certificate.
+func newClient(s settings) *http.Client {
 	return &http.Client{
-		Transport: &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true, DialContext: dialerOf(s).DialContext,
-			TLSClientConfig: &tls.Config{RootCAs: roots}, TLSHandshakeTimeout: s.callTimeout, ResponseHeaderTimeout: s.callTimeout, IdleConnTimeout: s.callTimeout},
+		Transport: &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true, DialContext: dialerOf(s).DialContext, DialTLSContext: s.dialTLS,
+			TLSHandshakeTimeout: s.callTimeout, ResponseHeaderTimeout: s.callTimeout, IdleConnTimeout: s.callTimeout},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -134,7 +133,7 @@ func run(getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	srv := newServer(s, newHandler(s, newClient(s, nil)))
+	srv := newServer(s, newHandler(s, newClient(s)))
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() {

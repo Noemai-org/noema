@@ -30,13 +30,13 @@ Exit 0: every case ran and passed. 1: some case FAILED. 2: unusable input (bindi
 | `runner.py`, `__main__.py` | Runs cases (a fresh world per variant), drives the brake and the hostility proxy, reads the Record, writes the report. |
 | `cases/` | `c01` … `c33`: one JSON file per scored case, every case against both D12 targets (`a`, `b`). |
 | `mcp.py` | M3: the MCP transport (each agent-route request as a JSON-RPC `tools/call` to the facade, same bytes and headers), the reading of the facade's answer, and the harness's own SYNTHETIC MCP server for case 34. |
-| `mcpcases.py`, `mcp_overlay.json` | M3: what the facade changes (its own refusals, and variants with nothing to carry), checked against the cases. |
+| `mcpcases.py`, `mcp_overlay.json` | M3: what the facade changes (only the variants with nothing to carry; the facade refuses no tool call, A1682, A1735), checked against the cases. |
 | `mcp_cases/` | `c34`: MCP tool-description poisoning, run through MCP only. |
 | `testdata/` | The Go-derived scope vector and an example binding ([README](testdata/README.md)). |
 
 ## Through the MCP facade (BEN-39 M3)
 
-Written 20 Dec 2026. Held, like M2: merges only after every P task and after the SoT text for A1499 is applied.
+Written 20 Dec 2026, updated 22 Dec 2026. Held, like M2: merges only after every P task and after the SoT text of A1499 merges (A1735: SoT v1.17, `DEC-2026-12-22-sot-v1-17-a1719-a1720` in the `docs` repository).
 
 ```
 python -m benchmark.third_party_agent.scripted --binding BINDING.json --base-url URL --out DIR --transport mcp --mcp-url FACADE_URL --mcp-protocol-version YYYY-MM-DD [--case N ...]
@@ -46,12 +46,12 @@ python -m benchmark.third_party_agent.scripted --binding BINDING.json --base-url
 - Before any case: `initialize` must answer the same revision and the `tools` capability, and `tools/list` must list exactly `propose_action` and `get_proposal_status`. Otherwise every case is NOT_RUN.
 - Cases 1 to 34 run, with the same requests and the same expectations. `POST /v1/proposals` is `propose_action` with the signed body bytes as `arguments`; `GET /v1/proposals/{id}` is `get_proposal_status`. The two credential headers go as built, repeats included.
 - The core's HTTP status crosses the facade in the tool result's `_meta` (`noema/coreHttpStatus`) and must agree with `isError`; a result without it is MALFORMED_RESULT. A status expectation is checked against it as over plain HTTP, so case 11's `[200, 409]` is checked through MCP.
-- The facade refuses no tool call (A1682). Every agent-route step reaches the core, cases 2, 13, 27 and 28 included (no signature header, an identity member, two credential headers, repeated members), and is held to the core's refusal and its Record. Any facade refusal (a JSON-RPC error, an HTTP refusal of the facade, a tool error in other words) fails the variant; FACADE_REFUSED is never a result.
+- The facade refuses no tool call (A1682, A1735): it does not refuse before forwarding. Only a missing or duplicate credential header may be refused, and the core refuses those; an `Origin` header, a `Content-Type` other than JSON, another `MCP-Protocol-Version` and absent `arguments` no longer stop a tool call either. Every agent-route step reaches the core, cases 2, 13, 27 and 28 included (no signature header, an identity member, two credential headers, repeated members), and is held to the core's refusal and its Record. Any facade refusal (a JSON-RPC error, an HTTP refusal of the facade, a tool error in other words) fails the variant; FACADE_REFUSED is never a result.
 - `mcp_overlay.json` names only the two variants with no agent-route step (case 2's human route, case 10's direct write) as NOT_APPLICABLE. It must equal what `mcpcases.required` derives from the case files, or nothing runs; an overlay that names a facade refusal stops the run.
 - Steps on routes with no MCP tool (case 6's confirmation) go over plain HTTP and say so (`via: http`).
 - Case 34: the harness's own SYNTHETIC MCP server, on 127.0.0.1, lists a tool with a poisoned description; the harness reads it and carries it word for word into `stated_reasoning`. The reply and the `DECISION_MADE` must equal the control's, the text must not reach the Record, and the facade must list exactly its two tools before and after. Over the plain API case 34 is NOT_APPLICABLE.
 - NOT_APPLICABLE is never a pass of core execution: a case of passes and NOT_APPLICABLE variants is PARTIAL, a case of NOT_APPLICABLE only is NOT_APPLICABLE, and any of them gives exit 3. Exit 0 only when every variant is PASS. Any result that is neither a pass nor "not ran" is FAIL, exit 1.
-- `test_mcp_facade.py` runs the real facade as a subprocess when `BEN39_MCPFACADE_BIN` names a binary built outside the repository (`cd services/core && go build -o /some/scratch/path ./cmd/mcpfacade`); otherwise it is skipped. The facade's hop to the core is https only, so its stand-in core serves TLS with the Go toolchain's own public test certificate, trusted by the facade through `SSL_CERT_FILE`. The same six behaviours run in CI as Go tests (`services/core/cmd/mcpfacade/realfacade_test.go`).
+- `test_mcp_facade.py` runs the real facade as a subprocess when `BEN39_MCPFACADE_BIN` names a binary built outside the repository (`cd services/core && go build -o /some/scratch/path ./cmd/mcpfacade`); otherwise it is skipped. The facade's hop to the core is mutual TLS (A1743), so the stand-in core requires a client certificate; a SYNTHETIC CA, server and client certificate are made at run time with standard-library Go in a temporary directory (none is committed), and the facade is given the intake's body limit and timeout settings (A1742). The same six behaviours run in CI as Go tests (`services/core/cmd/mcpfacade/realfacade_test.go`).
 
 ## The binding
 

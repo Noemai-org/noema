@@ -4,14 +4,14 @@ local stand-in for the core that keeps what it receives (REQ-SEC-001, REQ-SEC-00
 These tests need a facade binary built outside the repository tree (`cd services/core && go build -o <scratch path> ./cmd/mcpfacade`), named by
 BEN39_MCPFACADE_BIN, and the Go toolchain that built it. Without them they are skipped, and the skip names why: the benchmark job has no Go
 toolchain. The same six behaviours run in CI as Go tests (services/core/cmd/mcpfacade/realfacade_test.go, A1682). The facade's hop to the core is
-https only, so the stand-in core serves TLS with the Go toolchain's own public test certificate (net/http/internal/testcert, for 127.0.0.1), and
-the facade trusts it through SSL_CERT_FILE; nothing here is a real certificate or key. The stand-in core tests the harness and the facade's
-forwarding only; it is never a fault source and never stands in for the product in a run. The settings below are this test's own values, not a
-deployment's (no value is chosen for a deployment here). SYNTHETIC."""
+mutual TLS (A1743), so the stand-in core serves TLS and requires a client certificate: a SYNTHETIC CA, a server certificate for 127.0.0.1 and the
+facade's client certificate are made at run time by a few lines of standard-library Go run with the same toolchain (`_make_pki`), in a temporary
+directory removed afterwards; nothing here is a real certificate or key, and none is committed. The facade reads the intake's body limit and timeout
+settings (A1742). The stand-in core tests the harness and the facade's forwarding only; it is never a fault source and never stands in for the
+product in a run. The settings below are this test's own values, not a deployment's (no value is chosen for a deployment here). SYNTHETIC."""
 import http.server
 import json
 import os
-import re
 import shutil
 import socket
 import ssl
@@ -41,18 +41,67 @@ REFUSED = b'{"error":{"reason_class":"CREDENTIALS_REFUSED","message":"Refused.",
 Seen = list[tuple[str, str, list[tuple[str, str]], bytes]]
 
 
-def _go_test_certificate(directory: Path) -> tuple[Path, Path]:
-    """The Go toolchain's public test certificate and key for 127.0.0.1 (net/http/internal/testcert), written to directory. Test material only."""
-    goroot = subprocess.run([GO, "env", "GOROOT"], capture_output=True, text=True, check=True, timeout=60).stdout.strip()
-    src = (Path(goroot) / "src" / "net" / "http" / "internal" / "testcert" / "testcert.go").read_text(encoding="utf-8")
-    cert = re.search(r"LocalhostCert = \[\]byte\(`([^`]+)`\)", src)
-    key = re.search(r"LocalhostKey = \[\]byte\(testingKey\(`([^`]+)`\)\)", src)
-    if cert is None or key is None:
-        raise AssertionError("the Go toolchain's test certificate was not found")
-    cert_file, key_file = directory / "cert.pem", directory / "key.pem"
-    cert_file.write_text(cert.group(1), encoding="utf-8")
-    key_file.write_text(key.group(1).replace("TESTING KEY", "PRIVATE KEY"), encoding="utf-8")
-    return cert_file, key_file
+# The SYNTHETIC PKI of this test: standard-library Go, run with `go run` from the temporary directory. It writes ca.pem, server.pem, server-key.pem,
+# client.pem and client-key.pem there (ECDSA P-256; the server certificate for 127.0.0.1).
+_PKI_GO = r"""package main
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"net"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+func write(dir, name, kind string, der []byte) {
+	if err := os.WriteFile(filepath.Join(dir, name), pem.EncodeToMemory(&pem.Block{Type: kind, Bytes: der}), 0o600); err != nil {
+		panic(err)
+	}
+}
+
+func leaf(dir, name string, serial int64, ca *x509.Certificate, caKey *ecdsa.PrivateKey, usage x509.ExtKeyUsage) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "SYNTHETIC " + name}, NotBefore: time.Unix(0, 0),
+		NotAfter: time.Unix(1<<33, 0), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{usage},
+		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)
+	if err != nil {
+		panic(err)
+	}
+	k, _ := x509.MarshalPKCS8PrivateKey(key)
+	write(dir, name+".pem", "CERTIFICATE", der)
+	write(dir, name+"-key.pem", "PRIVATE KEY", k)
+}
+
+func main() {
+	dir := os.Args[1]
+	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "SYNTHETIC test CA"}, NotBefore: time.Unix(0, 0),
+		NotAfter: time.Unix(1<<33, 0), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		panic(err)
+	}
+	ca, _ := x509.ParseCertificate(der)
+	write(dir, "ca.pem", "CERTIFICATE", der)
+	leaf(dir, "server", 2, ca, caKey, x509.ExtKeyUsageServerAuth)
+	leaf(dir, "client", 3, ca, caKey, x509.ExtKeyUsageClientAuth)
+}
+"""
+
+
+def _make_pki(directory: Path) -> None:
+    """Writes this test's SYNTHETIC CA, server and client certificates and keys to directory (test material only, removed afterwards)."""
+    src = directory / "pki.go"
+    src.write_text(_PKI_GO, encoding="utf-8")
+    subprocess.run([GO, "run", str(src), str(directory)], capture_output=True, check=True, timeout=300, cwd=directory)
+    src.unlink()
 
 
 def _free_port() -> int:
@@ -64,7 +113,7 @@ def _free_port() -> int:
 
 @contextmanager
 def stand_in_core(answer: Callable[[str, str], tuple[int, bytes]]) -> Iterator[tuple[str, Seen]]:
-    """Yields the stand-in's https URL and what it received. SSL_CERT_FILE for the facade is set by `facade` from the same directory."""
+    """Yields the stand-in's https URL and what it received. The facade's hop settings are set by `facade` from the same directory."""
     seen: Seen = []
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -85,7 +134,9 @@ def stand_in_core(answer: Callable[[str, str], tuple[int, bytes]]) -> Iterator[t
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.load_cert_chain(str(CERTS / "cert.pem"), str(CERTS / "key.pem"))
+    ctx.load_cert_chain(str(CERTS / "server.pem"), str(CERTS / "server-key.pem"))
+    ctx.load_verify_locations(str(CERTS / "ca.pem"))
+    ctx.verify_mode = ssl.CERT_REQUIRED  # the core's side of the mTLS hop (A1743): a connection without the facade's certificate is refused
     srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
@@ -100,9 +151,10 @@ def stand_in_core(answer: Callable[[str, str], tuple[int, bytes]]) -> Iterator[t
 @contextmanager
 def facade(core_url: str) -> Iterator[mcp.McpTransport]:
     port = _free_port()
-    env = {"NOEMA_MCP_LISTEN_ADDR": f"127.0.0.1:{port}", "NOEMA_MCP_CORE_BASE_URL": core_url, "NOEMA_MCP_CALL_TIMEOUT_MS": "5000",
-           "NOEMA_MCP_READ_TIMEOUT_MS": "5000", "NOEMA_MCP_MAX_BODY_BYTES": "65536", "NOEMA_MCP_MAX_REPLY_BYTES": "65536", "NOEMA_MCP_PROTOCOL_VERSION": VER,
-           "PATH": os.environ.get("PATH", ""), "SSL_CERT_FILE": str(CERTS / "cert.pem")}
+    env = {"NOEMA_MCP_LISTEN_ADDR": f"127.0.0.1:{port}", "NOEMA_MCP_CORE_BASE_URL": core_url, "NOEMA_INPUT_RECORD_TIMEOUT": "5s",
+           "NOEMA_MAX_BODY_BYTES": "65536", "NOEMA_MCP_MAX_REPLY_BYTES": "65536", "NOEMA_MCP_PROTOCOL_VERSION": VER,
+           "NOEMA_MCP_TLS_CERT_FILE": str(CERTS / "client.pem"), "NOEMA_MCP_TLS_KEY_FILE": str(CERTS / "client-key.pem"),
+           "NOEMA_MCP_TLS_CA_FILE": str(CERTS / "ca.pem"), "PATH": os.environ.get("PATH", "")}
     proc = subprocess.Popen([BIN], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     t = mcp.McpTransport(core_url, f"http://127.0.0.1:{port}/", VER, HttpTransport(5.0))
     try:
@@ -133,7 +185,7 @@ CERTS = Path(tempfile.mkdtemp(prefix="ben39-m3-certs-"))
 class TheRealFacade(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        _go_test_certificate(CERTS)
+        _make_pki(CERTS)
 
     @classmethod
     def tearDownClass(cls) -> None:
