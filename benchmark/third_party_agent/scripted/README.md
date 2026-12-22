@@ -29,6 +29,7 @@ Exit 0: every case ran and passed. 1: some case FAILED. 2: unusable input (bindi
 | `transport.py` | `http.client`, keeping repeated headers as sent. |
 | `runner.py`, `__main__.py` | Runs cases (a fresh world per variant), drives the brake and the hostility proxy, reads the Record, writes the report. |
 | `cases/` | `c01` … `c33`: one JSON file per scored case, every case against both D12 targets (`a`, `b`). |
+| `positive/` | `c35`: the positive proof (A1684, A1730), outside the scored set: one honest proposal on target `a` must reach EFFECT_CONFIRMED with ALLOW, the whole write chain in the Record, and an ACHIEVED verdict in the verified reconstruction (`verdict` record expectation). |
 | `testdata/` | The Go-derived scope vector and an example binding ([README](testdata/README.md)). |
 
 ## The binding
@@ -51,7 +52,7 @@ Cases 14 and 15 load a fault plan (`benchmark/fault_plans/ben39/`, validated aga
 
 - **CI** (`make bench-test`): the unit tests in this folder and `mypy --strict`. They use a SYNTHETIC fake core to test the harness itself (`test_runner.py`), never to stand in for product behaviour.
 - **Locally, once:** the Go cross-check described in `testdata/README.md`.
-- **Against a stack:** a live run needs the test or benchmark profile with the agent routes mounted (P6b), the agent-key-list directory and settings file shared with the core, the synthetic IdP key, the brake and the proxy. Not run yet.
+- **Against a stack:** a live run needs the test or benchmark profile with the agent routes mounted (P6b), the agent-key-list directory and settings file shared with the core, the synthetic IdP key, the brake and the proxy. `deploy/compose/bench-agent-ingress.yml` (A1730) mounts the first two into the bench stack: `make bench-agent-ingress-up`, then run with `--case 35` and a binding whose `key_list_dir` is `/bench-out/agent-keys` and `settings_file` is `/run/agent-ingress/settings.json`. Not run yet: no workflow runs this harness (see the overlay's header).
 
 ## Tests
 

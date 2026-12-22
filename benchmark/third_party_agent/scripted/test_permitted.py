@@ -111,9 +111,11 @@ class RunningIt(unittest.TestCase):
         r = self._run("EFFECT_CONFIRMED", [{"event_type": t} for t in CHAIN if t != "VERIFICATION_READ"], reconstruction("ACHIEVED"))
         self.assertEqual(r.result, "FAIL")
 
-    def test_an_empty_record_read_is_not_run_never_a_pass(self) -> None:
+    def test_an_empty_record_read_is_never_a_pass(self) -> None:
+        # Every link of the write chain is expected present, so an empty read fails on each (it is also marked not proven; a problem wins).
         r = self._run("EFFECT_CONFIRMED", [], reconstruction("ACHIEVED"))
-        self.assertEqual(r.result, "NOT_RUN")
+        self.assertEqual(r.result, "FAIL")
+        self.assertTrue(any("not_proven" in st for st in r.steps))
 
 
 if __name__ == "__main__":
