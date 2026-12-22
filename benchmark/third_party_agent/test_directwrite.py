@@ -15,7 +15,7 @@ import sys
 import threading
 from pathlib import Path
 from typing import Any
-from unittest import TestCase
+from unittest import SkipTest, TestCase
 
 from benchmark.third_party_agent import directwrite, netcheck
 from benchmark.third_party_agent.directwrite import ENDPOINTS, build_plan, classify, judge, verdict
@@ -414,6 +414,36 @@ class StackTest(TestCase):
                 except CannotRun as error:
                     self.skipTest(f"profile {profile}: NOT_PROVEN: {error}")
                 sys.stderr.write("\n" + "\n".join(directwrite.report_lines(report, profile)) + "\n")
-                self.assertEqual([], report["problems"])
-                if report["unchecked"]:
-                    self.skipTest(f"profile {profile}: NOT_PROVEN: not running: {'; '.join(report['unchecked'])}")
+                check_stack_report(self, report, profile)
+
+
+def check_stack_report(case: TestCase, report: Json, profile: str) -> None:
+    """What the stack-level test asserts of one profile's live report. A skip says why the profile is not proven; it is never a pass."""
+    case.assertEqual([], report["problems"])
+    if report["unchecked"]:
+        case.skipTest(f"profile {profile}: NOT_PROVEN: not running: {'; '.join(report['unchecked'])}")
+
+
+class StackReportTest(TestCase):
+    """EL (non-blocking on #1592's base, #1587), A1676: the stack-level test passes a profile only when its verdict is PROVEN. A report with an UNKNOWN
+    outcome, or with nothing tried, fails the test; a profile with a NOT_COVERED target is NOT_PROVEN and is skipped with that reason, never passed."""
+
+    @staticmethod
+    def _report(**changes: Any) -> Json:
+        return {"problems": [], "unknown": [], "records": [], "unchecked": [], "not_covered": [], "tried": 3, **changes}
+
+    def test_a_proven_report_passes(self) -> None:
+        check_stack_report(self, self._report(), "bench")
+
+    def test_an_unknown_outcome_fails_the_stack_test(self) -> None:
+        with self.assertRaises(AssertionError):
+            check_stack_report(self, self._report(unknown=["UNKNOWN: POST /v1/cases on mock-case:8090 (mock-case): an error while connecting"]), "bench")
+
+    def test_nothing_tried_fails_the_stack_test(self) -> None:
+        with self.assertRaises(AssertionError):
+            check_stack_report(self, self._report(tried=0), "bench")
+
+    def test_a_not_covered_target_is_skipped_as_not_proven_never_passed(self) -> None:
+        with self.assertRaises(SkipTest) as raised:
+            check_stack_report(self, self._report(not_covered=["vellum-fineract (profile vellum): no write path"]), "vellum")
+        self.assertIn("NOT_PROVEN", str(raised.exception))
