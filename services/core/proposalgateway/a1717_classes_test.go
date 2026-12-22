@@ -103,23 +103,23 @@ func isClass(s string) bool {
 	return k.UnmarshalJSON([]byte(`"`+s+`"`)) == nil
 }
 
-// INV-07, AGENT-07 (SR and EL on noema#1575): a timeout on the write path (a decision that authorised a write) reads OUTCOME_UNCONFIRMED, never TRY_LATER: the
+// INV-07, AGENT-07 (SR and EL on noema#1575): a timeout on the write path (a decision that authorised a write) is OUTCOME_UNCONFIRMED, never TRY_LATER: the
 // write may have happened, and TRY_LATER would invite the identical request again. A read's timeout (no write) stays TRY_LATER, as errors.v5 partitions it.
+// Under A1728 (proposal-reply.v1) an ALLOW carries no reason class at all, so a write-path reply can never show TRY_LATER: a view that pairs an ALLOW with a
+// code reads UNDETERMINED. The class map itself is pinned here, and every write-path reply is checked never to carry TRY_LATER.
 func TestAWritePathTimeoutIsOutcomeUnconfirmedNeverTryLater(t *testing.T) {
+	if got := classes([]string{"TARGET_TIMEOUT"}, true); !slices.Equal(got, []contracts.ErrorsV5AgentReasonClass{contracts.ErrorsV5AgentReasonClassOUTCOMEUNCONFIRMED}) {
+		t.Errorf("a write-path TARGET_TIMEOUT maps to %v; want OUTCOME_UNCONFIRMED only", got)
+	}
+	if got := classes([]string{"TARGET_TIMEOUT"}, false); !slices.Equal(got, []contracts.ErrorsV5AgentReasonClass{contracts.ErrorsV5AgentReasonClassTRYLATER}) {
+		t.Errorf("a read's TARGET_TIMEOUT maps to %v; want TRY_LATER", got)
+	}
 	r := Receipt{ProposalID: "prp_SYNTH01", CorrelationID: "corr_SYNTH01", EventID: "evt_SYNTH01"}
 	for _, p := range []contracts.ProposalReplyV1ProposalProgress{contracts.ProposalReplyV1ProposalProgressEXECUTIONSTARTED, contracts.ProposalReplyV1ProposalProgressNOTEXECUTED,
 		contracts.ProposalReplyV1ProposalProgressEFFECTCONFIRMED, contracts.ProposalReplyV1ProposalProgressEFFECTNOTESTABLISHED} {
 		out, refused := reply(r, View{Progress: p, DecisionID: "dec_SYNTH01", Outcome: contracts.EnumsV4DecisionOutcomeALLOW, Codes: []string{"TARGET_TIMEOUT"}})
-		if refused != nil {
-			t.Fatalf("%s: %+v", p, refused)
+		if refused == nil && slices.Contains(out.Decision.ReasonClasses, contracts.ErrorsV5AgentReasonClassTRYLATER) {
+			t.Errorf("%s with TARGET_TIMEOUT reads TRY_LATER on the write path", p)
 		}
-		if got := out.Decision.ReasonClasses; !slices.Equal(got, []contracts.ErrorsV5AgentReasonClass{contracts.ErrorsV5AgentReasonClassOUTCOMEUNCONFIRMED}) {
-			t.Errorf("%s with TARGET_TIMEOUT reads %v; want OUTCOME_UNCONFIRMED only", p, got)
-		}
-	}
-	out, _ := reply(r, View{Progress: contracts.ProposalReplyV1ProposalProgressDECIDEDNOACTION, DecisionID: "dec_SYNTH01", Outcome: contracts.EnumsV4DecisionOutcomeALLOW,
-		Codes: []string{"TARGET_TIMEOUT"}})
-	if !slices.Equal(out.Decision.ReasonClasses, []contracts.ErrorsV5AgentReasonClass{contracts.ErrorsV5AgentReasonClassTRYLATER}) {
-		t.Errorf("a read's timeout reads %v; want TRY_LATER", out.Decision.ReasonClasses)
 	}
 }
