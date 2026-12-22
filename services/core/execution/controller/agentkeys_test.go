@@ -76,6 +76,7 @@ func TestARevokedKeyOrDelegationVoidsTheGrantWithASecurityEvent(t *testing.T) {
 func TestAnInvalidKeyListRefusalIsCountedAndNotRecorded(t *testing.T) {
 	w, c, g := setup(t)
 	w.AgentSpend = &controller.SpendResult{AgentKeysInvalid: true}
+	c.Metrics = &controller.Metrics{}
 	before := -1
 	c.Boundary = func(p controller.Point) error {
 		if p == controller.PointInSpendBeforeCommit {
@@ -100,6 +101,7 @@ func TestAnInvalidKeyListRefusalIsCountedAndNotRecorded(t *testing.T) {
 func TestARevokedCredentialIsNotCountedAsAnInvalidKeyList(t *testing.T) {
 	w, c, g := setup(t)
 	w.AgentSpend = &controller.SpendResult{AgentCredentialRevoked: true}
+	c.Metrics = &controller.Metrics{}
 	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
 		t.Fatal(err)
 	}

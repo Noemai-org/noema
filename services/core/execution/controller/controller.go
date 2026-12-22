@@ -34,8 +34,8 @@ type Controller struct {
 	StepParams StepParamPolicy
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
-	// Metrics are the Controller's counters (A1734). The zero value counts; a Controller is used through its pointer and never copied.
-	Metrics Metrics
+	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
+	Metrics *Metrics
 }
 
 func (c *Controller) at(p Point) error {
@@ -236,7 +236,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
 	case spend.AgentKeysInvalid:
 		// OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7). A1734, A1510: the refusal is not recorded, and the metric counts it.
-		c.Metrics.agentKeyListSpendRefusals.Add(1)
+		c.Metrics.countAgentKeyListSpendRefusal()
 		return Outcome{AgentKeysInvalid: true}, nil
 	case spend.AgentCredentialRevoked:
 		return c.voidRevoked(ctx, g)
