@@ -9,6 +9,7 @@ Every setting is required and has no default (AGENT-16): the facade's URL, the M
 binding file, the core's agent-ingress settings file (for the signature window, as the scripted caller reads it), and the request timeout. Keys
 and tokens are named only by path and never written anywhere: an error names the setting, never a value (AGENT-13). The token's claims are read,
 not verified: the core verifies them. Standard library only (AGENT-14). SYNTHETIC tenant only."""
+import ipaddress
 import json
 import re
 import time
@@ -98,8 +99,8 @@ def load_settings(path: Path) -> DemoSettings:
     doc = _load(path, "settings")
     _closed(doc, "settings", SETTINGS)
     url = doc["facade_url"]
-    if not isinstance(url, str) or not re.fullmatch(r"https?://[^/\s]+(/\S*)?", url) or origin(url) is None:
-        raise DemoError("facade_url is an http or https URL with a host, and no user info, query or fragment")
+    if not isinstance(url, str) or not re.fullmatch(r"https?://[^/\s]+(/\S*)?", url) or facade_origin(url) is None:
+        raise DemoError(FACADE_URL_RULE)
     if not isinstance(doc["mcp_protocol_version"], str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", doc["mcp_protocol_version"]):
         raise DemoError("mcp_protocol_version is the facade's configured revision, YYYY-MM-DD")
     for k in ("key_file", "token_file", "binding_file", "agent_ingress_settings_file"):
@@ -125,14 +126,30 @@ def origin(url: str) -> tuple[str, str, int] | None:
     return u.scheme, u.hostname, port if port is not None else (443 if u.scheme == "https" else 80)
 
 
+FACADE_URL_RULE = ("facade_url is an https URL, or an http URL to a loopback address, with a host, and no user info, query or fragment (the agent's "
+                   "bearer token crosses it)")
+
+
+def facade_origin(url: str) -> tuple[str, str, int] | None:
+    """origin(url) when the agent's bearer token may be sent there: https to any host, or plain http only to a loopback IP address (127.0.0.0/8
+    or ::1). A name is never taken as loopback: what it resolves to is not checked here. SR on #1597."""
+    o = origin(url)
+    if o is None or o[0] == "https":
+        return o
+    try:
+        return o if ipaddress.ip_address(o[1]).is_loopback else None
+    except ValueError:
+        return None
+
+
 class FacadeOnly:
     """A1682: the agent's bearer token goes only to the configured facade. A Transport that refuses, before anything is sent, every request whose
     scheme, host and port are not exactly facade_url's."""
 
     def __init__(self, inner: Transport, facade_url: str) -> None:
-        self.inner, self.origin = inner, origin(facade_url)
+        self.inner, self.origin = inner, facade_origin(facade_url)
         if self.origin is None:
-            raise DemoError("facade_url is an http or https URL with a host, and no user info, query or fragment")
+            raise DemoError(FACADE_URL_RULE)
 
     def send(self, method: str, url: str, headers: Sequence[tuple[str, str]], body: bytes) -> Answer:
         if origin(url) != self.origin:

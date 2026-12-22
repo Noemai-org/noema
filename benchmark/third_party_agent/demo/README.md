@@ -57,7 +57,7 @@ Closed: every member is required, none has a default, and no other member is acc
 | Member | Meaning |
 |---|---|
 | `label` | `SYNTHETIC` |
-| `facade_url` | the MCP facade's URL, http or https, with a host and no user info, query or fragment. The agent's token is sent only to this URL's scheme, host and port (A1682): a request to any other is refused before it is sent. |
+| `facade_url` | the MCP facade's URL: https, or plain http only to a loopback IP address (127.0.0.0/8 or `::1`; a name is never taken as loopback), with a host and no user info, query or fragment (SR on #1597: the agent's bearer token crosses it). The agent's token is sent only to this URL's scheme, host and port (A1682): a request to any other is refused before it is sent. |
 | `mcp_protocol_version` | the revision the facade is configured with (YYYY-MM-DD); not chosen here (the M1 [OPEN]) |
 | `key_file` | path to the agent's P-256 private key, PKCS#8 PEM |
 | `token_file` | path to the agent's token (one compact JWS) |

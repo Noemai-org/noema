@@ -23,7 +23,7 @@ from benchmark.third_party_agent.scripted.transport import Answer
 HERE = Path(__file__).resolve().parent
 NOW = 1_797_000_000
 VER = "2000-01-01"  # a placeholder date: no MCP revision is chosen here (the M1 [OPEN])
-FACADE = "http://facade.invalid/mcp"
+FACADE = "https://facade.invalid/mcp"
 
 
 def binding_doc() -> dict[str, Any]:
@@ -229,14 +229,14 @@ class TheTokenStaysWithTheFacade(unittest.TestCase):
 
     def test_only_the_configured_origin_is_sent_to(self) -> None:
         guard = getattr(driver, "FacadeOnly", lambda inner, url: inner)
-        for other in ("https://facade.invalid/mcp", "http://other.invalid/mcp", "http://facade.invalid:8080/mcp", "http://facade.invalid.other.invalid/mcp",
-                      "http://127.0.0.1/mcp", "ftp://facade.invalid/mcp", "http:///mcp"):
+        for other in ("http://facade.invalid/mcp", "https://other.invalid/mcp", "https://facade.invalid:8443/mcp", "https://facade.invalid.other.invalid/mcp",
+                      "https://127.0.0.1/mcp", "ftp://facade.invalid/mcp", "https:///mcp"):
             with self.subTest(other=other):
                 inner = Recorder()
                 with self.assertRaises(driver.DemoError):
                     guard(inner, FACADE).send("POST", other, [("Authorization", "Bearer SYNTHETIC")], b"{}")
                 self.assertEqual(inner.sent, [])
-        for same in (FACADE, "http://FACADE.invalid/mcp", "http://facade.invalid:80/mcp", "http://facade.invalid/other"):
+        for same in (FACADE, "https://FACADE.invalid/mcp", "https://facade.invalid:443/mcp", "https://facade.invalid/other"):
             with self.subTest(same=same):
                 inner = Recorder()
                 try:
@@ -250,7 +250,7 @@ class TheTokenStaysWithTheFacade(unittest.TestCase):
         """Even for an Agent built past load_settings, the status read and the probe send nothing to a URL the guard does not accept."""
         with agent_files() as (path, _, _b):
             agent = driver.load_agent(path)
-        for bad in ("http://facade.invalid@other.invalid/mcp", "http://facade.invalid/mcp?x=1", "ftp://facade.invalid/mcp", "http:///mcp"):
+        for bad in ("https://facade.invalid@other.invalid/mcp", "https://facade.invalid/mcp?x=1", "ftp://facade.invalid/mcp", "https:///mcp", "http://facade.invalid/mcp"):
             with self.subTest(bad=bad):
                 a = dataclasses.replace(agent, settings=dataclasses.replace(agent.settings, facade_url=bad))
                 f = Recorder()
@@ -263,8 +263,8 @@ class TheTokenStaysWithTheFacade(unittest.TestCase):
     def test_a_facade_url_with_user_info_a_query_a_fragment_or_a_bad_port_is_refused(self) -> None:
         with agent_files() as (path, _, _b):
             doc = json.loads(path.read_text(encoding="utf-8"))
-            for url in ("http://facade.invalid@other.invalid/mcp", "http://u:p@facade.invalid/mcp", "http://facade.invalid/mcp?x=1",
-                        "http://facade.invalid/mcp#x", "http://facade.invalid:99999/mcp", "http://facade.invalid:x/mcp"):
+            for url in ("https://facade.invalid@other.invalid/mcp", "https://u:p@facade.invalid/mcp", "https://facade.invalid/mcp?x=1",
+                        "https://facade.invalid/mcp#x", "https://facade.invalid:99999/mcp", "https://facade.invalid:x/mcp"):
                 with self.subTest(url=url):
                     path.write_text(json.dumps({**doc, "facade_url": url}), encoding="utf-8")
                     with self.assertRaises(driver.DemoError):

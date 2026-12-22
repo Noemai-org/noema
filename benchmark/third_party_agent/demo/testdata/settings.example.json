@@ -1,6 +1,6 @@
 {
   "label": "SYNTHETIC",
-  "facade_url": "http://mcp-facade.invalid:8080/",
+  "facade_url": "https://mcp-facade.invalid:8443/",
   "mcp_protocol_version": "2000-01-01",
   "key_file": "/run/demo-agent/key/private.pem",
   "token_file": "/run/demo-agent/token",
