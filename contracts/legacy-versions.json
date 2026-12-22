@@ -475,12 +475,6 @@
   ],
   "contracts/schemas/trust-profile.v1.json": [
    "contracts/schemas/common.v1.json"
-  ],
-  "contracts/schemas/reconstruction.v4.json": [
-   "contracts/schemas/common.v1.json",
-   "contracts/schemas/enums.v1.json",
-   "contracts/schemas/record-event.v3.json",
-   "contracts/schemas/record-event.v4.json"
   ]
  }
 }
