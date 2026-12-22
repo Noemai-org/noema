@@ -34,13 +34,13 @@ The red commits do not build (the package under test or a symbol has no code yet
 
 | Red | SHA | Green | SHA |
 |---|---|---|---|
-| operator token | `059088efc` | verifier | `ab65a00c1` |
-| spent token, Seed | `25cccdb23` | migration 0082, store | `d38395ff4` |
-| sources | `ca6bb1560` | migration 0083, modesource | `c554c5924` |
-| route | `f5968b388` | route | `9900acbb4` |
-| ops settings and changer | `8b8d600e5` | ops wiring | `3df361a64` |
-| modeinit | `bd904f24a` | modeinit | `ab392411a` |
-| provisioning script class (seen failing: `sh deploy/compose/postgres/test_provision_env.sh` exits 1 at "classes, dry run") | `fc4c44838` | script | `6df2f2c5e` |
+| operator token | `151d29a4b` | verifier | `3b3fecfed` |
+| spent token, Seed | `d45b5abb0` | migration 0082, store | `8f6a32a3c` |
+| sources | `adcb2e089` | migration 0083, modesource | `c77af0ccb` |
+| route | `b00760d4d` | route | `3a185b605` |
+| ops settings and changer | `cca4c343b` | ops wiring | `15c8ffd48` |
+| modeinit | `d7ad41377` | modeinit | `2623a91d2` |
+| provisioning script class (seen failing: `sh deploy/compose/postgres/test_provision_env.sh` exits 1 at "classes, dry run") | `0206fda71` | script | `eab4859b1` |
 
 Three mutants survived the first run and each got a test in the commit after the greens (a token claiming another tenant with this tenant's hash; a certificate that lives longer than the listener allows; the route handed to the listener).
 
