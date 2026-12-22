@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"strconv"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -132,7 +134,7 @@ func (w *mWorld) token(tenant string, req contracts.ModeChangeRequestV1, mutate 
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	c := map[string]any{"iss": mIssuer, "aud": "operator", "sub": "op_synthetic_1", "tenant_id": tenant, "jti": "jti_" + string(rune('a'+w.n)) + "_" + time.Now().Format("150405.000000"),
+	c := map[string]any{"iss": mIssuer, "aud": "operator", "sub": "op_synthetic_1", "tenant_id": tenant, "jti": "jti_" + strconv.Itoa(w.n),
 		"iat": mEpoch.Unix(), "exp": mEpoch.Add(5 * time.Minute).Unix(), "auth_time": mEpoch.Add(-time.Minute).Unix(), "amr": []string{"pwd", "hwk"}, "permissions": []string{"mode.change"}, "action_hash": h}
 	if mutate != nil {
 		mutate(c)
@@ -326,7 +328,7 @@ func TestATokenWithoutTheModeChangePermissionChangesNothing(t *testing.T) { // R
 func TestAnApproverTokenOrASessionTokenIsNotAnOperatorToken(t *testing.T) { // REQ-TRU-017, INV-25: no second path, no borrowed authority
 	w := newModeWorld(t, mPolicy)
 	req := mReq(0, true, "ASSISTED")
-	for _, aud := range []string{"approver", "customer", "ops"} {
+	for _, aud := range []string{"approver", string(session.RoleEndUser), string(session.RoleOps)} {
 		_, err := w.change(mTenantA, w.token(mTenantA, req, func(c map[string]any) { c["aud"] = aud }), req)
 		if !errors.Is(err, operator.ErrInvalid) {
 			t.Errorf("audience %s: %v", aud, err)

@@ -6,10 +6,11 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
 
 // maxExpectedVersion is the integer ceiling of every Noema contract (2^53-1), the maximum of mode-change-request.v1 `expected_version`.
-const maxExpectedVersion = 9007199254740991
+const maxExpectedVersion = crypto.MaxSafeInt
 
 var timestampRe = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`)
 

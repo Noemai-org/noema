@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
@@ -219,7 +220,7 @@ func TestTheStrengthOfTheLoginIsJudgedByThePolicyAndOtherwiseIsSessionStrength(t
 
 func TestATokenOfAnotherKindIsNotAnOperatorToken(t *testing.T) { // REQ-TRU-017, INV-12, INV-25: own audience
 	key := newKey(t)
-	for _, aud := range []string{"approver", "customer", "ops", "audit", "agent", "core", "Operator", "operator ", ""} {
+	for _, aud := range []string{"approver", string(session.RoleEndUser), string(session.RoleOps), string(session.RoleAudit), "agent", "core", "Operator", "operator ", ""} {
 		cl := goodClaims(t)
 		cl["aud"] = aud
 		if _, err := verifier(t, key).Verify(mint(t, key, goodHeader(), cl), tenant, request()); !errors.Is(err, operator.ErrInvalid) {

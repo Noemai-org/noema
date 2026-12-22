@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -24,7 +25,7 @@ import (
 const Audience = "operator"
 
 // CeilingLifetime is the longest MaxLifetime a verifier may be configured with: the ceiling of edge/session (ruling A1, item 4; design note section 8). There is no revocation, so the lifetime is the window.
-const CeilingLifetime = 15 * time.Minute
+const CeilingLifetime = session.CeilingLifetime
 
 // Errors. ErrInvalid is returned for every token the core will not accept, whatever the reason. ErrNotForThisRequest is returned only for a token that is authentic and valid but names another tenant or
 // another action than the request in hand.
