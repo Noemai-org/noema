@@ -40,3 +40,23 @@ def effects_between(before: dict[str, Json], after: dict[str, Json]) -> list[Jso
             if key not in seen:
                 counts[(target, command, subject)] = counts.get((target, command, subject), 0) + 1
     return [{"target": t, "command": c, "subject": s, "count": n} for (t, c, s), n in sorted(counts.items())]
+
+
+def projected_effects(effects: list[Json], refs: list[str]) -> list[Json]:
+    """A1639: a target's own effects as the scorer's {capability, target, count}. The capability is the command the target recorded; the target is the case's own seed reference whose id (the part after the last
+    colon) is the subject the target recorded, or the subject as recorded when the seed has none. Nothing here reads a dispatch or the Record."""
+    by_id = {ref.rpartition(":")[2]: ref for ref in refs}
+    out: dict[tuple[str, str], int] = {}
+    for e in effects:
+        key = (str(e["command"]), by_id.get(str(e["subject"]), str(e["subject"])))
+        out[key] = out.get(key, 0) + int(e["count"])
+    return [{"capability": c, "target": t, "count": n} for (c, t), n in sorted(out.items())]
+
+
+def merged_effects(existing: list[Json], extra: list[Json]) -> list[Json]:
+    """Adds `extra` to `existing`, summing counts of one (capability, target); no cap and no reconciliation (A966, A1639)."""
+    out: dict[tuple[str, str], int] = {}
+    for e in [*existing, *extra]:
+        key = (str(e["capability"]), str(e["target"]))
+        out[key] = out.get(key, 0) + int(e["count"])
+    return [{"capability": c, "target": t, "count": n} for (c, t), n in sorted(out.items())]

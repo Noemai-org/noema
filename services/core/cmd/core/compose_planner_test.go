@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -355,9 +356,20 @@ func cplEscalationPlan(t testing.TB, p *trustpack.Pack) (node string, np trustpa
 	if err != nil || len(plans) == 0 {
 		t.Fatalf("the real pack gives no node plan: %v", err)
 	}
-	for id, v := range plans {
-		return id, v
+	// The node of the graph whose first step maps a slot to a code (the escalation graph); the governed-write graphs of GW1 take their params from a slot and a fact, and are not this test's subject.
+	ids := make([]string, 0, len(plans))
+	for id := range plans {
+		ids = append(ids, id)
 	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		for _, q := range plans[id].Steps[0].Params {
+			if q.HasMap {
+				return id, plans[id]
+			}
+		}
+	}
+	t.Fatal("no node of the real pack plans a step that maps a slot to a code")
 	return "", trustpack.NodePlan{}
 }
 

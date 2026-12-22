@@ -80,7 +80,7 @@ func (a candidateAdapter) Resolved(ctx context.Context, tenantID string, ref con
 // explainerCandidates builds the adapter over the stand-in source the Candidates and Ownership adapters read (A935), or nothing when the source, the read bound, the pack's candidate data or
 // its party matcher is not there (a named gap). A setting that is given and invalid is an error that names it.
 func explainerCandidates(env Env, clk clock.Clock, v packload.Pack, pack []byte) (factsource.CandidateReader, error) {
-	src, missing, err := standInRead(env, clk)
+	srcs, missing, err := standInReads(env, clk)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func explainerCandidates(env Env, clk clock.Clock, v packload.Pack, pack []byte)
 	if err != nil {
 		return nil, err
 	}
-	if len(missing) > 0 || src == nil || src.Client == nil || !given || len(v.RecipientMatcher) == 0 || env.Getenv == nil || env.Getenv(EnvExplainerSourceLabel) == "" {
+	if len(missing) > 0 || len(srcs) == 0 || !given || len(v.RecipientMatcher) == 0 || env.Getenv == nil || env.Getenv(EnvExplainerSourceLabel) == "" {
 		return nil, nil
 	}
 	data, err := candidateDataFrom(pack)
@@ -103,9 +103,16 @@ func explainerCandidates(env Env, clk clock.Clock, v packload.Pack, pack []byte)
 	if err != nil {
 		return nil, inputsFail("the pack's party matcher cannot be used", err)
 	}
-	reader, err := candidates_api.New(candidates_api.Config{Source: src.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
-	if err != nil {
-		return nil, fmt.Errorf("cmd/core: the explainer's candidates read cannot be built")
+	reads := readsByTenant{} // one read per served tenant (A1402): a request of a tenant goes to that tenant's read and to no other (INV-11)
+	for _, src := range srcs {
+		if src == nil || src.Client == nil {
+			return nil, nil
+		}
+		reader, err := candidates_api.New(candidates_api.Config{Source: src.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
+		if err != nil {
+			return nil, fmt.Errorf("cmd/core: the explainer's candidates read cannot be built")
+		}
+		reads[src.TenantID] = scopedRead{tenant: src.TenantID, reader: reader}
 	}
-	return candidateAdapter{read: scopedRead{tenant: src.TenantID, reader: reader}, fields: fields, kind: data.resourceKind, label: env.Getenv(EnvExplainerSourceLabel), now: clk.Now}, nil
+	return candidateAdapter{read: reads, fields: fields, kind: data.resourceKind, label: env.Getenv(EnvExplainerSourceLabel), now: clk.Now}, nil
 }
