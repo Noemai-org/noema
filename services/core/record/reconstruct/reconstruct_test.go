@@ -737,7 +737,7 @@ func TestAnIdFactIsServedAsWrittenOnlyWhenItHasTheShapeOfItsKey(t *testing.T) {
 	events[1].payload["request_id"] = "see req_ab 0123456789"   // no prefix: a number, not a request ID
 	events[8].payload["decision_id"] = "acct_0123456789"        // a prefix of another kind
 	events[3].payload["intent_id"] = "int_AB123456CD"           // a shaped ID that is not a minted ID: masked
-	events[7].payload["policy_id"] = "fin.pol.limit_0123456789" // a pack ID is masked like text
+	events[7].payload["policy_id"] = "sim.pol.limit_0123456789" // a pack ID is masked like text
 	// The Record never holds such values (A184, A154): this test writes them on purpose, to prove that the reader would still mask them.
 	testpg.AllowUnguardedRecord(t, w.dsn)
 	for _, i := range []int{1, 3, 7, 8} {
@@ -753,7 +753,7 @@ func TestAnIdFactIsServedAsWrittenOnlyWhenItHasTheShapeOfItsKey(t *testing.T) {
 		{"REQUEST", "request_id", "see req_ab ******6789"},
 		{"DECISION", "decision_id", "acct_******6789"},
 		{"REQUEST", "intent_id", "int_AB**3456CD"},
-		{"POLICY", "policy_id", "fin.pol.limit_******6789"},
+		{"POLICY", "policy_id", "sim.pol.limit_******6789"},
 	} {
 		found := false
 		for _, it := range b.section(c.section) {
@@ -1017,5 +1017,27 @@ func TestTheDecisionFactsNameTheDispositionTheDecisionLinks(t *testing.T) {
 	}
 	if items[1].Facts["disposition_decision_id"] != "dec_synth0601" || items[1].Facts["decision_outcome"] != "ALLOW" {
 		t.Errorf("the action decision's facts %v, want ALLOW linking dec_synth0601", items[1].Facts)
+	}
+}
+
+// A1405 (GW1 case 5): a governed ESCALATE is a Record-only handoff, so its DECISION_MADE item must carry the handoff facts the reconstruction reads back: the outcome, the reason
+// codes and the decision id. REQ-AUD-003, REQ-TRU-010; INV-25.
+func TestAGovernedEscalateDecisionShowsItsReasonCodesInTheReconstruction(t *testing.T) {
+	w := newWorld(t)
+	st := w.append(t, tenant, "corr_gesc", []ev{
+		{writtenBy: "core-trust", eventType: "DECISION_MADE", objectRef: "dec_synth0701", payload: map[string]any{"decision_outcome": "ESCALATE", "decision_id": "dec_synth0701", "reason_codes": []any{"synth_reason"}}},
+	}...)
+	raw, err := build(t, w, tenant, "corr_gesc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := parse(t, raw)
+	checkCitations(t, b, st)
+	items := b.section("DECISION")
+	if len(items) != 1 || items[0].Facts["decision_outcome"] != "ESCALATE" || items[0].Facts["decision_id"] != "dec_synth0701" {
+		t.Fatalf("DECISION items %+v, want one ESCALATE with its decision id", items)
+	}
+	if rc, ok := items[0].Facts["reason_codes"]; !ok || !strings.Contains(fmt.Sprint(rc), "synth_reason") {
+		t.Errorf("facts %v, want the reason codes", items[0].Facts)
 	}
 }

@@ -209,21 +209,25 @@ func TestStatusExpiredIsPendingWithANewRequestAndNeverGiven(t *testing.T) {
 	}
 }
 
-func TestStatusBindingChangedAndPolicyChangedAreAPendingNewRequest(t *testing.T) {
-	cases := map[string]func(*intake.FreshBinding){
-		"evidence changed": func(f *intake.FreshBinding) { f.ConfirmationBindingEvidenceHash = "sha256:ff" },
-		"policy changed":   func(f *intake.FreshBinding) { f.PolicyVersion = "pol_2" },
+func TestStatusPolicyChangedIsAPendingNewRequest(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{req: cpAnswered("SELF", cpAccept("prn_1")), found: true})
+	f := cpFresh()
+	f.PolicyVersion = "pol_2"
+	got, err := w.path.Status(cpCtx(t), cpAdmitted(), f)
+	if err != nil || got.Status != intake.ConfirmationPending || got.RequestID != "" || got.EventID != "" || got.NewRequest == nil || *got.NewRequest != *cpNewRequest("SELF") {
+		t.Fatalf("got %+v %v", got, err)
 	}
-	for name, mutate := range cases {
-		t.Run(name, func(t *testing.T) {
-			w := cpBuild(t, "SELF", &cpStore{req: cpAnswered("SELF", cpAccept("prn_1")), found: true})
-			f := cpFresh()
-			mutate(&f)
-			got, err := w.path.Status(cpCtx(t), cpAdmitted(), f)
-			if err != nil || got.Status != intake.ConfirmationPending || got.RequestID != "" || got.EventID != "" || got.NewRequest == nil || *got.NewRequest != *cpNewRequest("SELF") {
-				t.Fatalf("got %+v %v", got, err)
-			}
-		})
+}
+
+// INV-25, A897 (SUBST_AUTH-01): an ACCEPT given for one binding, found against another (the evidence the approver saw changed after approval), is refused with the request it was
+// given for; it is neither a grant nor a new request.
+func TestStatusBindingChangedIsRefusedWithTheRequestAndNeverANewRequestOrAGrant(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{req: cpAnswered("SELF", cpAccept("prn_1")), found: true})
+	f := cpFresh()
+	f.ConfirmationBindingEvidenceHash = "sha256:ff"
+	got, err := w.path.Status(cpCtx(t), cpAdmitted(), f)
+	if err != nil || got != (intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: "cfr_1"}) {
+		t.Fatalf("got %+v %v", got, err)
 	}
 }
 
@@ -401,7 +405,7 @@ func TestNewRequestForCarriesThePrincipalOfTheAdmittedIntentTheSpecAndThePlanner
 
 // A369: the adapter ASKS the Planner for the plan hash, with the request derived from the admitted intent exactly as T14 builds it (a confirmation is for one write).
 func TestStatusAsksThePlannerWithTheRequestOfTheAdmittedIntent(t *testing.T) {
-	want := intake.PlanRequest{TenantID: "ten_1", CorrelationID: "cor_1", IntentID: "int_1", IntentVersion: 1, IntentHash: "sha256:aa", IntentNode: "node_1", WriteRequired: true}
+	want := intake.PlanRequest{TenantID: "ten_1", CorrelationID: "cor_1", IntentID: "int_1", IntentVersion: 1, IntentHash: "sha256:aa", IntentNode: "node_1", WriteRequired: true, Facts: map[string]string{intake.IntentIDFact: "int_1"}}
 	for name, st := range map[string]*cpStore{"no request": {}, "open": {req: cpOpen("SELF"), found: true}, "answered": {req: cpAnswered("SELF", cpAccept("prn_1")), found: true}} {
 		t.Run(name, func(t *testing.T) {
 			w := cpBuild(t, "SELF", st)
@@ -421,12 +425,18 @@ func TestStatusAsksThePlannerWithTheRequestOfTheAdmittedIntent(t *testing.T) {
 }
 
 // A369: the plan the Planner gives NOW is the one compared with the stored request's, so a plan that drifted supersedes the request and a Given answer is never spent on it.
-func TestStatusAPlanThatDriftedIsAPendingNewRequestNeverGiven(t *testing.T) {
+func TestStatusAPlanThatDriftedSupersedesAnOpenRequestAndRefusesAnAnsweredOne(t *testing.T) {
 	for name, st := range map[string]*cpStore{"open": {req: cpOpen("SELF"), found: true}, "answered": {req: cpAnswered("SELF", cpAccept("prn_1")), found: true}} {
 		t.Run(name, func(t *testing.T) {
 			w := cpBuild(t, "SELF", st)
 			w.pl.hash = "sha256:ee"
 			got, err := w.path.Status(cpCtx(t), cpAdmitted(), cpFresh())
+			if name == "answered" { // A897: an ACCEPT found against another plan is refused, not turned into a new request
+				if err != nil || got != (intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: "cfr_1"}) {
+					t.Fatalf("got %+v %v", got, err)
+				}
+				return
+			}
 			if err != nil || got.Status != intake.ConfirmationPending || got.RequestID != "" || got.EventID != "" || got.NewRequest == nil || *got.NewRequest != *cpNewRequest("SELF") {
 				t.Fatalf("got %+v %v", got, err)
 			}
@@ -485,7 +495,7 @@ func TestStatusChangedEvidenceContentSupersedesTheRequest(t *testing.T) {
 		t.Fatalf("same content: %+v %v", got, err)
 	}
 	got, err = w.path.Status(cpCtx(t), cpAdmitted(), intake.FreshBinding{ConfirmationBindingEvidenceHash: changed, PolicyVersion: "pol_1"})
-	if err != nil || got.Status != intake.ConfirmationPending || got.NewRequest == nil || got.EventID != "" {
+	if err != nil || got != (intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: "cfr_1"}) { // A897: an ACCEPT found against changed content is refused
 		t.Fatalf("changed content: %+v %v", got, err)
 	}
 	open := cpOpen("SELF")
@@ -494,5 +504,113 @@ func TestStatusChangedEvidenceContentSupersedesTheRequest(t *testing.T) {
 	got, err = w.path.Status(cpCtx(t), cpAdmitted(), intake.FreshBinding{ConfirmationBindingEvidenceHash: changed, PolicyVersion: "pol_1"})
 	if err != nil || got.Status != intake.ConfirmationPending || got.RequestID != "" || got.NewRequest == nil {
 		t.Fatalf("open request, changed content: %+v %v", got, err)
+	}
+}
+
+// A1337 (REQ-TRU-015; INV-34): when the governed gate found the write above the approval threshold, the policy's governed terms decide, and they carry the packet terms into the request spec; a
+// policy that gives none (or cannot be asked) ends the evaluation in an error, never in NotRequired.
+type cpGovPolicy struct {
+	cpPolicy
+	gov trustport.ConfirmationTerms
+}
+
+func (p *cpGovPolicy) GovernedTerms(context.Context, intake.AdmittedIntent) (trustport.ConfirmationTerms, error) {
+	return p.gov, nil
+}
+
+func TestStatusForAGovernedApprovalUsesTheGovernedTermsAndCarriesThePacketTerms(t *testing.T) {
+	pol := &cpGovPolicy{gov: trustport.ConfirmationTerms{Required: true, Requirement: "MAKER_CHECKER", ExpiresIn: cpTTL, Packet: &intake.PacketTerms{Summary: "Post one entry"}}}
+	pol.terms = trustport.ConfirmationTerms{} // no policy rule asks for a confirmation
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: pol, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := cpFresh()
+	f.ConfirmRequired = true
+	got, err := p.Status(cpCtx(t), cpAdmitted(), f)
+	if err != nil || got.Status != intake.ConfirmationPending || got.NewRequest == nil || got.NewRequest.Requirement != "MAKER_CHECKER" || got.NewRequest.Packet == nil || got.NewRequest.Packet.Summary != "Post one entry" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	pol.gov = trustport.ConfirmationTerms{}
+	if _, err := p.Status(cpCtx(t), cpAdmitted(), f); err == nil {
+		t.Fatal("a governed approval with no terms from the pack was answered; want an error")
+	}
+	plain, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: &cpPolicy{}, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plain.Status(cpCtx(t), cpAdmitted(), f); err == nil {
+		t.Fatal("a policy that cannot give governed terms answered; want an error")
+	}
+}
+
+// A1377, N3 (REQ-CAP-006, INV-25; SYNTHETIC): the plan hash a confirmation is bound to is asked for with the sealed facts T10 kept, as T14 asks for the plan, so the two are the same plan.
+func TestStatusAsksThePlannerForTheHashWithTheSealedFactsT10Kept(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{})
+	f := cpFresh()
+	f.SealedFacts = &intake.FactSet{Facts: map[string]string{"pending_text": "sealed@example.test"}}
+	if _, err := w.path.Status(cpCtx(t), cpAdmitted(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pl.calls) != 1 || w.pl.calls[0].Facts["pending_text"] != "sealed@example.test" {
+		t.Fatalf("planner asked %+v: the sealed fact is missing", w.pl.calls)
+	}
+}
+
+// A1565 (REQ-TRU-015; INV-17): when T11 found no policy rule asking for a confirmation (NoPolicyConfirm), a capability that has a CONFIRM rule is not asked to confirm; a governed approval still is.
+func TestTheConfirmationPathServesAPolicyConfirm(t *testing.T) {
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: &cpPolicy{}, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := any(p).(interface{ ServesPolicyConfirm() bool }); !ok || !s.ServesPolicyConfirm() {
+		t.Fatal("the confirmation path does not say it records a policy CONFIRM (A1565)")
+	}
+}
+
+func TestStatusNoPolicyConfirmIsNotRequiredAndAGovernedApprovalStillIs(t *testing.T) {
+	pol := &cpGovPolicy{gov: trustport.ConfirmationTerms{Required: true, Requirement: "MAKER_CHECKER", ExpiresIn: cpTTL, Packet: &intake.PacketTerms{Summary: "Post one entry"}}}
+	pol.terms = trustport.ConfirmationTerms{Required: true, Requirement: "SELF", ExpiresIn: cpTTL}
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: pol, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := cpFresh()
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationPending {
+		t.Fatalf("a CONFIRM rule with no T11 answer: %+v %v, want Pending", got, err)
+	}
+	f.NoPolicyConfirm = true
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationNotRequired {
+		t.Fatalf("no policy rule asked: %+v %v, want NotRequired", got, err)
+	}
+	f.ConfirmRequired = true
+	if got, err := p.Status(cpCtx(t), cpAdmitted(), f); err != nil || got.Status != intake.ConfirmationPending || got.NewRequest.Requirement != "MAKER_CHECKER" {
+		t.Fatalf("a governed approval: %+v %v, want Pending MAKER_CHECKER", got, err)
+	}
+}
+
+// A1565 (REQ-CAP-006, INV-25): the plan hash is asked for with T11's policy params, as T14 asks for the plan, so a graph with a policy param plans and the two plans are the same plan.
+func TestStatusAsksThePlannerForTheHashWithThePolicyParamsT11Kept(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{})
+	f := cpFresh()
+	f.PolicyParams = &intake.ParamSet{ByCapability: map[string]map[string]string{"cap_1": {"subject": "declared"}}}
+	if _, err := w.path.Status(cpCtx(t), cpAdmitted(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pl.calls) != 1 || w.pl.calls[0].PolicyParams["cap_1"]["subject"] != "declared" {
+		t.Fatalf("planner calls %+v, want the policy params of T11", w.pl.calls)
+	}
+}
+
+// A1565 (REQ-CAP-006, INV-25): the plan hash is asked for with the capabilities T14 names, so a Planner with a runnable set does not refuse the request.
+func TestStatusAsksThePlannerForTheHashWithTheCapabilitiesT14Names(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{})
+	f := cpFresh()
+	f.Capabilities = &intake.CapabilitySet{IDs: []string{"cap_1"}}
+	if _, err := w.path.Status(cpCtx(t), cpAdmitted(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pl.calls) != 1 || len(w.pl.calls[0].Capabilities) != 1 || w.pl.calls[0].Capabilities[0] != "cap_1" {
+		t.Fatalf("planner calls %+v, want the capabilities T14 names", w.pl.calls)
 	}
 }

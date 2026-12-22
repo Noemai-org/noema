@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
@@ -184,6 +185,9 @@ type Outcome struct {
 	// SlotHeld: the effect slot of a governed write is not free for this grant (A888): REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED or SLOT_EPOCH_STALE (A1005). Nothing was written, the grant is not spent
 	// and nothing was dispatched (INV-37). It is an internal typed result, not a contract error code.
 	SlotHeld string
+	// Connector is the tier gate's verdict when it refused the write (REQ-EXE-010): a CONFIRM (the connector is tier B and the write has no recorded approval) or a hand-off (tier C, or no current
+	// qualification, or a tier below the capability's minimum). It is set together with Void, which sends the grant back to Trust as a RecoveryRequest; nothing was written. Zero when the gate did not refuse.
+	Connector connector.Verdict
 }
 
 // Point is a step boundary of the protocol. A crash can be injected at every one (D7).

@@ -11,6 +11,12 @@
       "maxLength": 128,
       "description": "The case the evidence is appended to (descriptor attachment.case)."
     },
+    "reason_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Why the case was opened (a code, not free text). It builds the write's idempotency key only and is never sent to the target."
+    },
     "payload": {
       "type": "string",
       "minLength": 1,

@@ -62,7 +62,7 @@ func TestTheLoadedListBlocksTheClaimsPERDNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := facts("fin.outcome.exception.status_explained", "SUCCESS_CONFIRMED")
+	f := facts("sim.outcome.exception.status_explained", "SUCCESS_CONFIRMED")
 	for _, text := range []string{
 		"Your money is safe.",
 		"It will be reversed in 24 hours.",

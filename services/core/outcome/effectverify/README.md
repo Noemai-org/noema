@@ -17,7 +17,9 @@ What a connector's `find_effect` answer means for a verdict (OUT-06, slice 1). I
 
 With no settle time there is no verdict (`ErrNoSettleTime`, fail closed), and an ABSENT_AUTHORITATIVE answer with no in-flight horizon is no verdict either (`ErrNoInFlightHorizon`). Nothing is decided inside the settle window. The input has no receipt, acknowledgement or write response, and the package imports no execution, trust, adapter or database package. It adds no verdict, reason or enum value.
 
-Not built (OUT-06 slices 2 and 3): the read port and the verifier calling `Decide`, the `VERIFICATION_READ` and `VERDICT` events, the post-remedy watch, incidents and exposure release.
+`Decision.Answer` (slice 2, A1091) is the find_effect answer Outcome believes, the one a finding on the Record states: ABSENT_AUTHORITATIVE only when `AbsenceProven`; FOUND when a usable read after the settle window found the effect, whatever the predicate said; NOT_YET_KNOWN when the read was not yet knowledge; empty for a failed, undated, future or stale read and for an answer of another kind. `outcome/effectfinding` writes it.
+
+Not built (OUT-06 slice 3): the post-remedy watch, incidents and exposure release. The read port and the `VERIFICATION_READ` finding are built in [effectfinding](../effectfinding/README.md); no `VERDICT` event is written by it.
 
 Tests: `go test ./outcome/effectverify`.
 

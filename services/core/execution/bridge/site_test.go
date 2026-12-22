@@ -53,7 +53,7 @@ func TestWithNoRecordsTheAppendOnlyCapabilitiesHaveNoMapping(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_1", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_abc", Attempt: 1,
-		CapabilityID: bridge.CapRecordInvestigationEvidence, TargetRef: "case_1", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_1", "payload": "p"}}
+		CapabilityID: bridge.CapRecordInvestigationEvidence, TargetRef: "sim.transaction:TX1", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_1", "payload": "p"}}
 	if got := d.Dispatch(context.Background(), req); got.Class != controller.TransportDefect || got.RawCode != "NO_ADAPTER_FOR_CAPABILITY" {
 		t.Errorf("result %+v; want a defect NO_ADAPTER_FOR_CAPABILITY and no call", got)
 	}

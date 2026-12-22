@@ -56,38 +56,38 @@ func buildExecution(ctx context.Context, env Env) (*executionParts, func(), erro
 	}
 	for _, s := range settings {
 		if env.Getenv(s) == "" {
-			return nil, nil, fmt.Errorf("cmd/core: the Execution side needs %s as well: all four settings or none", s)
+			return nil, noop, fmt.Errorf("cmd/core: the Execution side needs %s as well: all four settings or none", s)
 		}
 	}
 	maxActive, err := parseKeyOverlap(EnvExecutionKeyMaxActive, env.Getenv(EnvExecutionKeyMaxActive))
 	if err != nil {
-		return nil, nil, err
+		return nil, noop, err
 	}
 	ring, err := signing.LoadRing(executionIdentity, env.Getenv(EnvExecutionKeyDir), signing.Options{MaxActive: maxActive}) // its errors never repeat a key's contents
 	if err != nil {
-		return nil, nil, fmt.Errorf("cmd/core: %s: the signing keys cannot be loaded: %w", EnvExecutionKeyDir, err)
+		return nil, noop, fmt.Errorf("cmd/core: %s: the signing keys cannot be loaded: %w", EnvExecutionKeyDir, err)
 	}
 	execPools, closeExec, err := loginPools(ctx, env, EnvExecutionDSNDir)
 	if err != nil {
-		return nil, nil, err
+		return nil, noop, err
 	}
 	outPools, closeOut, err := loginPools(ctx, env, EnvOutcomeDSNDir)
 	if err != nil {
 		closeExec()
-		return nil, nil, err
+		return nil, noop, err
 	}
 	var once sync.Once
 	closeAll := func() { once.Do(func() { closeExec(); closeOut() }) }
 	for tenant := range execPools {
 		if _, ok := outPools[tenant]; !ok {
 			closeAll()
-			return nil, nil, fmt.Errorf("cmd/core: %s: tenant %s has an execution login but no outcome login", EnvOutcomeDSNDir, tenant)
+			return nil, noop, fmt.Errorf("cmd/core: %s: tenant %s has an execution login but no outcome login", EnvOutcomeDSNDir, tenant)
 		}
 	}
 	for tenant := range outPools {
 		if _, ok := execPools[tenant]; !ok {
 			closeAll()
-			return nil, nil, fmt.Errorf("cmd/core: %s: tenant %s has an outcome login but no execution login", EnvExecutionDSNDir, tenant)
+			return nil, noop, fmt.Errorf("cmd/core: %s: tenant %s has an outcome login but no execution login", EnvExecutionDSNDir, tenant)
 		}
 	}
 	for _, c := range []struct {
@@ -99,7 +99,7 @@ func buildExecution(ctx context.Context, env Env) (*executionParts, func(), erro
 			// the login of this power, for this tenant: a login of another power would give this side another power's grants of the database; the message names the setting and the tenant
 			if pool.Config().ConnConfig.User != c.prefix+tenant {
 				closeAll()
-				return nil, nil, fmt.Errorf("cmd/core: %s: the login of tenant %s is not the login of this power for that tenant", c.setting, tenant)
+				return nil, noop, fmt.Errorf("cmd/core: %s: the login of tenant %s is not the login of this power for that tenant", c.setting, tenant)
 			}
 		}
 	}

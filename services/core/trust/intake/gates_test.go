@@ -113,7 +113,7 @@ func (s *spy) NeedsWrite(context.Context, intake.AdmittedIntent) (bool, error) {
 func (s *spy) Enabled(context.Context, string) (bool, error) {
 	return s.enabled, s.hit("Writes.Enabled")
 }
-func (s *spy) Check(_ context.Context, id, _ string) (intake.Capability, error) {
+func (s *spy) Check(_ context.Context, _, id, _ string) (intake.Capability, error) {
 	return intake.Capability{ID: id, Registered: true}, s.hit("Capabilities.Check")
 }
 func (s *spy) Authorized(context.Context, intake.AdmittedIntent) ([]string, error) {
@@ -125,7 +125,7 @@ func (s *spy) Requested(context.Context, intake.AdmittedIntent) (intake.Capabili
 func (s *spy) InScope(context.Context, string, string) (bool, error) {
 	return s.inScope, s.hit("Scope.InScope")
 }
-func (s *spy) RoleAllowed(context.Context, string, string) (bool, error) {
+func (s *spy) RoleAllowed(context.Context, string, string, string) (bool, error) {
 	return s.roleAllowed, s.hit("Authority.RoleAllowed")
 }
 

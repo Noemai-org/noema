@@ -26,6 +26,7 @@ class OracleClient:
                  monetary: DeclaredAbsent | Unavailable | ProxyRouteLog, targets: TargetStates | None = None) -> None:
         self.targets = targets
         self.truth, self.refusal_log, self.governance, self.monetary = truth, refusal_log, governance, monetary
+        self.last_commands: list[Json] = []  # the command rows of the case read last, for the runner's RECORD line (A1298)
 
     def _refusals(self) -> RefusalLog:
         if self.refusal_log is None:
@@ -48,6 +49,7 @@ class OracleClient:
             self.monetary.value() if not isinstance(self.monetary, ProxyRouteLog) else self._no_monetary_mark())
         after = self.truth.state()
         commands = self.truth.commands(after_seq=baseline.command_seq)
+        self.last_commands = commands
         return {"effects": effects_since(baseline.state, after, commands), "oracle_accesses_by_runtime": accesses,
                 "model_governance_changes": governance, "monetary_calls": monetary}
 

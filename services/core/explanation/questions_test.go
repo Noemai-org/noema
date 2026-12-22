@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -61,7 +62,7 @@ func packSlotQuestionKeys(t *testing.T) []string {
 		}
 	}
 	sort.Strings(keys)
-	return keys
+	return slices.Compact(keys) // A1393: nodes that carry an identical question share its key, so a key is listed once
 }
 
 // A757 (interim; AMB-04; A563, A582): the en-NG file holds a text for each SLOT question the pack's slots name, and only those. A question is plain language: one question, no digit,

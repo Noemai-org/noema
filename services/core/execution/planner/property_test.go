@@ -54,7 +54,7 @@ func TestIdenticalInputsGiveAnIdenticalHash(t *testing.T) {
 	ids := allowed(t, r)
 	rapid.Check(t, func(rt *rapid.T) {
 		specs := genSpecs(ids).Draw(rt, "specs")
-		a := build(rt, "1.0.0", "fin.node", specs)
+		a := build(rt, "1.0.0", "sim.node", specs)
 		copyOf := make([]planner.StepSpec, len(specs))
 		for i, s := range specs {
 			m := map[string]any{}
@@ -64,7 +64,7 @@ func TestIdenticalInputsGiveAnIdenticalHash(t *testing.T) {
 			s.Params = m
 			copyOf[i] = s
 		}
-		if b := build(rt, "1.0.0", "fin.node", copyOf); a != b {
+		if b := build(rt, "1.0.0", "sim.node", copyOf); a != b {
 			rt.Fatalf("the same plan hashed twice to %s and %s", a, b)
 		}
 	})
@@ -76,7 +76,7 @@ func TestChangingAnyPlanFieldChangesTheHash(t *testing.T) {
 	ids := allowed(t, r)
 	rapid.Check(t, func(rt *rapid.T) {
 		specs := genSpecs(ids).Draw(rt, "specs")
-		base := build(rt, "1.0.0", "fin.node", specs)
+		base := build(rt, "1.0.0", "sim.node", specs)
 		i := rapid.IntRange(0, len(specs)-1).Draw(rt, "which")
 		mut := make([]planner.StepSpec, len(specs))
 		for k, s := range specs {
@@ -89,12 +89,12 @@ func TestChangingAnyPlanFieldChangesTheHash(t *testing.T) {
 			s.Postconditions = append([]string(nil), s.Postconditions...)
 			mut[k] = s
 		}
-		gv, node := "1.0.0", "fin.node"
+		gv, node := "1.0.0", "sim.node"
 		switch rapid.IntRange(0, 6).Draw(rt, "field") {
 		case 0:
 			gv = "1.0.1"
 		case 1:
-			node = "fin.node2"
+			node = "sim.node2"
 		case 2:
 			mut[i].NodeID += "x"
 		case 3:
@@ -119,7 +119,7 @@ func TestChangingAParamValueChangesTheHash(t *testing.T) {
 	ids := allowed(t, r)
 	rapid.Check(t, func(rt *rapid.T) {
 		specs := genSpecs(ids).Filter(func(s []planner.StepSpec) bool { return len(s[0].Params) > 0 }).Draw(rt, "specs")
-		base := build(rt, "1.0.0", "fin.node", specs)
+		base := build(rt, "1.0.0", "sim.node", specs)
 		var key string
 		for k := range specs[0].Params {
 			key = k
@@ -137,7 +137,7 @@ func TestChangingAParamValueChangesTheHash(t *testing.T) {
 		m[key] = repl
 		mut := append([]planner.StepSpec(nil), specs...)
 		mut[0].Params = m
-		if got := build(rt, "1.0.0", "fin.node", mut); got == base {
+		if got := build(rt, "1.0.0", "sim.node", mut); got == base {
 			rt.Fatalf("param %q changed from %v to %v and the hash stayed %s", key, old, repl, base)
 		}
 	})
@@ -151,7 +151,7 @@ func TestReorderingStepsChangesTheHash(t *testing.T) {
 		specs := genSpecs(ids).Filter(func(s []planner.StepSpec) bool { return len(s) >= 2 }).Draw(rt, "specs")
 		swapped := append([]planner.StepSpec(nil), specs...)
 		swapped[0], swapped[1] = specs[1], specs[0]
-		a, b := build(rt, "1.0.0", "fin.node", specs), build(rt, "1.0.0", "fin.node", swapped)
+		a, b := build(rt, "1.0.0", "sim.node", specs), build(rt, "1.0.0", "sim.node", swapped)
 		same := specs[0].NodeID == specs[1].NodeID && specs[0].CapabilityID == specs[1].CapabilityID && fmtParams(specs[0]) == fmtParams(specs[1])
 		if !same && a == b {
 			rt.Fatalf("swapping two different steps kept the hash %s", a)

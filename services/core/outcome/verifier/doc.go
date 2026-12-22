@@ -4,7 +4,7 @@
 // Implements: REQ-VER-001, REQ-VER-003, REQ-RCV-002.
 //
 // May import: platform/{clock,crypto,config,telemetry,redaction}, internal/contracts, internal/predicate. It reads the
-// target only through its own CaseReader port, which has no write method; an adapter implements it, so the verifier does
+// target only through its own TargetReader port, which has no write method; an adapter implements it, so the verifier does
 // not import adapters (the lint rule import-adapters allows only execution, evidence and adapters; the earlier text of this
 // file listed adapters, which the lint contradicts).
 //

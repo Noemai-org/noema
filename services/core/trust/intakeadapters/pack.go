@@ -55,7 +55,7 @@ func topLevel(raw []byte, keys ...string) (map[string]json.RawMessage, error) {
 }
 
 // vocabulary is the scope a pack's policy is checked against and the capability IDs its rules may name (policy.Vocabulary): the typed variables, the evidence entities with their
-// fields, and the capabilities. An intent node is not a target here: see the README, question 3.
+// fields, the capabilities and the intent nodes (A1255: one explicit PERMIT applies to the read-only investigation node; before it an intent node was not a target, README question 3).
 func vocabulary(top map[string]json.RawMessage) (policy.Vocabulary, error) {
 	var caps []struct {
 		ID string `json:"capability_id"`
@@ -65,7 +65,10 @@ func vocabulary(top map[string]json.RawMessage) (policy.Vocabulary, error) {
 		Fields map[string]fieldSpec `json:"fields"`
 	}
 	var variables map[string]fieldSpec
-	for key, into := range map[string]any{"capabilities": &caps, "evidence_descriptors": &descriptors, "predicate_variables": &variables} {
+	var nodes []struct {
+		ID string `json:"node_id"`
+	}
+	for key, into := range map[string]any{"capabilities": &caps, "intent_nodes": &nodes, "evidence_descriptors": &descriptors, "predicate_variables": &variables} {
 		if err := json.Unmarshal(top[key], into); err != nil {
 			return policy.Vocabulary{}, fail(ErrPack, "a section of the pack does not decode", fmt.Errorf("%s: %w", key, err))
 		}
@@ -94,6 +97,9 @@ func vocabulary(top map[string]json.RawMessage) (policy.Vocabulary, error) {
 	v := policy.Vocabulary{Scope: sc}
 	for _, c := range caps {
 		v.Targets = append(v.Targets, c.ID)
+	}
+	for _, n := range nodes {
+		v.Targets = append(v.Targets, n.ID)
 	}
 	return v, nil
 }

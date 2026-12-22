@@ -173,7 +173,7 @@ func runProposalOnce(t *testing.T, scenario, proposer string, l *leak) observed 
 		}
 		params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": ref, "epoch": int64(1)}
 		createGrant, err := st.trust.issue(bg(t), bridge.CapCreateEscalationCase, txRef, params,
-			controller.KeyFields{TransactionID: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+			controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -254,7 +254,9 @@ func resultAndCases(t *testing.T, st *stack, res *workflows.EscalateResult) (str
 //   - the hashes and signatures that cover those ids (prev_hash and payload_hash in a Record event, the receipt's Ed25519 signature, which covers the random receipt id),
 //     which cannot be compared without them: the chain is verified in each run instead (chain.Verify) and the content the
 //     hashes cover is compared;
-//   - mock-case's case id and case reference, and the time it stamps on a case.
+//   - mock-case's case id and case reference, and the time it stamps on a case;
+//   - the params hash of the route's dispatch, which covers that case id (A1315: the route acts on the case the plan names, and mock-case mints the id); the case id itself is replaced above and
+//     the route's other parameters stay compared through the idempotency key and the queue.
 //
 // Nothing a proposer or the core decides is replaced: event types, order, object refs, clock readings, grant ids, nonces,
 // idempotency keys, params hashes, receipt states, queues, version tokens, statuses and counts all stay and are compared.
@@ -266,7 +268,13 @@ func scrub(res *workflows.EscalateResult, s string) string {
 	s = caseCreatedAt.ReplaceAllString(s, `"CreatedAt":"<mock-case time>"`)
 	s = mintedID.ReplaceAllString(s, "${1}_<random>")
 	s = chainHash.ReplaceAllString(s, `"${1}": "<hash>"`)
+	s = routeParamsHash().ReplaceAllString(s, `${1}"params_hash": "<hash>"`)
 	return receiptSig.ReplaceAllString(s, `"sig": {"value": "<ed25519>"`)
+}
+
+// routeParamsHash matches the params hash that follows the route capability in a dispatch payload.
+func routeParamsHash() *regexp.Regexp {
+	return regexp.MustCompile(`("capability":\s*"` + regexp.QuoteMeta(bridge.CapRouteToInternalOwner) + `",\s*"target_ref":\s*"[^"]*",\s*)"params_hash":\s*"sha256:[0-9a-f]{64}"`)
 }
 
 var (
