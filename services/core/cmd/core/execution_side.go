@@ -72,10 +72,12 @@ type executionSeams struct {
 // executionSide is what was built: a Controller for each tenant, the Executor over them, the two pass-through ports, and the gap lines of what is missing.
 type executionSide struct {
 	Controllers map[string]*controller.Controller
-	Executor    orchestrator.Executor
-	Verifier    orchestrator.Verifier
-	Bindings    orchestrator.Bindings
-	Gaps        []string
+	// Metrics are the counters every Controller of the side shares (A1734: noema_agent_key_list_spend_refusals_total); a registry reads them here when one exists (A722).
+	Metrics  *controller.Metrics
+	Executor orchestrator.Executor
+	Verifier orchestrator.Verifier
+	Bindings orchestrator.Bindings
+	Gaps     []string
 }
 
 // millis reads a required setting of whole milliseconds. Absent is (0, false, nil). Present and not a positive whole number that fits a duration is an error that names the setting
@@ -144,6 +146,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		tenants = append(tenants, t)
 	}
 	sort.Strings(tenants)
+	side.Metrics = &controller.Metrics{} // A1734: one set of counters for every tenant's Controller
 	ctls := make(map[string]*controller.Controller, len(tenants))
 	byTenant := make(map[string]orchestrator.Executor, len(tenants))
 	for _, t := range tenants {
@@ -159,7 +162,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		}
 		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
 			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
-			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}}
+			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}, Metrics: side.Metrics}
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}

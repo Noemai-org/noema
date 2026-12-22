@@ -70,3 +70,42 @@ func TestARevokedKeyOrDelegationVoidsTheGrantWithASecurityEvent(t *testing.T) {
 		}
 	}
 }
+
+// A1734 (last item), A1510: a spend refused for an INVALID agent key list is not recorded in the Record, and the metric noema_agent_key_list_spend_refusals_total counts it, once per refusal.
+// A refusal for any other reason (a revoked credential) is not counted by it.
+func TestAnInvalidKeyListRefusalIsCountedAndNotRecorded(t *testing.T) {
+	w, c, g := setup(t)
+	w.AgentSpend = &controller.SpendResult{AgentKeysInvalid: true}
+	c.Metrics = &controller.Metrics{}
+	before := -1
+	c.Boundary = func(p controller.Point) error {
+		if p == controller.PointInSpendBeforeCommit {
+			before = len(w.Snapshot().Record)
+		}
+		return nil
+	}
+	for i := 1; i <= 2; i++ {
+		out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
+		if err != nil || !out.AgentKeysInvalid {
+			t.Fatalf("presentation %d: outcome %+v err %v", i, out, err)
+		}
+		if after := len(w.Snapshot().Record); before < 0 || after != before {
+			t.Fatalf("presentation %d: the Record held %d events before the spend and %d after: the refusal was recorded (A1510)", i, before, after)
+		}
+		if got := c.Metrics.AgentKeyListSpendRefusals(); got != uint64(i) {
+			t.Fatalf("presentation %d: %s = %d, want %d (A1734)", i, controller.MetricAgentKeyListSpendRefusals, got, i)
+		}
+	}
+}
+
+func TestARevokedCredentialIsNotCountedAsAnInvalidKeyList(t *testing.T) {
+	w, c, g := setup(t)
+	w.AgentSpend = &controller.SpendResult{AgentCredentialRevoked: true}
+	c.Metrics = &controller.Metrics{}
+	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Metrics.AgentKeyListSpendRefusals(); got != 0 {
+		t.Fatalf("%s = %d after a revoked credential, want 0 (A1734 counts the INVALID list only)", controller.MetricAgentKeyListSpendRefusals, got)
+	}
+}
