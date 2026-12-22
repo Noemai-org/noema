@@ -76,7 +76,10 @@ type Request struct {
 	Binding     BindingInput
 	Requirement string // SELF, MAKER_CHECKER or ROLE:<role>
 	RequesterID string
-	ExpiresAt   int64
+	// AlsoInitiatedBy is every other principal that stands behind RequesterID in the delegation chain of the action (REQ-TRU-017, SoT §39 approval invariant (a)): the person an agent acts
+	// for, and anyone between them. None of them may approve the action either. Empty when the chain is not known or the requester acts alone.
+	AlsoInitiatedBy []string
+	ExpiresAt       int64
 }
 
 // StoredRequest is a request as the store holds it (A607, A612): with its expiry to the precision the database keeps, and whether the DATABASE's own clock says it has expired, that is,

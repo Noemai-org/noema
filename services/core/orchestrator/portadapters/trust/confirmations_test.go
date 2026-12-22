@@ -266,7 +266,8 @@ func TestStatusEligibilityBySelfMakerCheckerAndRole(t *testing.T) {
 	}{
 		{"SELF", "prn_1", nil, true}, {"SELF", "prn_2", nil, false},
 		{"MAKER_CHECKER", "prn_2", []string{"approver"}, true}, {"MAKER_CHECKER", "prn_2", nil, false}, {"MAKER_CHECKER", "prn_2", []string{"customer"}, false}, {"MAKER_CHECKER", "prn_1", []string{"approver"}, false},
-		{"ROLE:checker", "prn_2", []string{"checker"}, true}, {"ROLE:checker", "prn_2", []string{"other"}, false}, {"ROLE:checker", "prn_1", []string{"checker"}, true},
+		{"ROLE:checker", "prn_2", []string{"checker"}, true}, {"ROLE:checker", "prn_2", []string{"other"}, false}, {"ROLE:checker", "prn_1", []string{"checker"}, false}, // TRU-23 (REQ-TRU-017 (a)): the requester prn_1 holds the role and still cannot approve their own request
+
 	}
 	for _, c := range cases {
 		w := cpBuild(t, c.requirement, &cpStore{req: cpAnswered(c.requirement, cpAccept(c.approver, c.roles...)), found: true})
