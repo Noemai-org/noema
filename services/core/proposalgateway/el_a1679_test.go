@@ -6,6 +6,7 @@ package proposalgateway
 // answered again from the Record. SYNTHETIC data throughout (AGENT-25).
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -71,5 +72,20 @@ func TestAProposalInFlightIsRecordedBeforeItIsRefused(t *testing.T) {
 	w.j.secErr = errors.New("SYNTHETIC: the Record is down")
 	if _, r := w.propose(w.good()); r == nil || r.Class != contracts.ErrorsV5AgentReasonClassUNDETERMINED {
 		t.Fatalf("%+v; want UNDETERMINED when the Record cannot take the refusal", r)
+	}
+}
+
+// A1518, A1679: a signature the Record holds an oversized-body refusal for is answered with that refusal again (REQUEST_REFUSED), never re-evaluated and never
+// UNDETERMINED; and with Mode 2 off an oversized body is MODE_NOT_ENABLED with nothing written (A1499: off refuses before anything is read or written).
+func TestAnOversizedBodysRefusalIsAnsweredAgainAndModeOffWritesNothing(t *testing.T) {
+	w := newWorld(t, true)
+	in := w.good()
+	w.j.security = []SecurityEvent{{TenantID: tTenant, SignatureSHA256: sigHashOf(t, in), Code: "INPUT_INVALID", Kind: kindSignatureInvalid}}
+	if _, r := w.propose(in); r == nil || r.Code != "INPUT_INVALID" || r.Class != contracts.ErrorsV5AgentReasonClassREQUESTREFUSED || len(w.j.got) != 0 {
+		t.Fatalf("%+v; want the recorded INPUT_INVALID answered again and nothing received", r)
+	}
+	off := newWorld(t, false)
+	if r := off.g.Oversized(context.Background(), off.agent, off.good().Header, "corr_SYNTH01"); r != refusedModeOff || len(off.j.security) != 0 {
+		t.Fatalf("%+v, events %+v; want MODE_NOT_ENABLED and nothing recorded", r, off.j.security)
 	}
 }
