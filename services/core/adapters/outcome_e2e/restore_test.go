@@ -202,7 +202,9 @@ func (w *restoreWorld) restoreRaw(t *testing.T, tools pgTools, drop ...string) (
 // revoke, so it is safe to run twice. It runs as the migration role's owner (the superuser here, the database owner in operation).
 func postRestore(t testing.TB, admin *pgxpool.Pool) {
 	t.Helper()
-	_ = admin // RED: the step is not written yet; a restore into a bootstrapped database leaves record_append able to CREATE in the schema
+	if _, err := admin.Exec(bg(t), `REVOKE CREATE ON SCHEMA public FROM record_append`); err != nil {
+		t.Fatalf("post-restore step: %v", err)
+	}
 }
 
 // restore is restoreRaw and the documented step after it.
