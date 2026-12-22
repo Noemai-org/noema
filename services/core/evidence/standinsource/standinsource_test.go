@@ -71,3 +71,60 @@ func TestASettingThatCannotBeAppliedIsAnErrorThatNamesItAndLeaksNoSecret(t *test
 		t.Fatal("an absent token file was accepted")
 	}
 }
+
+// A1402 (GW1; INV-11, INV-12, AGENT-16; SYNTHETIC): a list of (tenant, URL) pairs builds one source per tenant over the same two credential files. Without the list the four settings build the one source
+// exactly as before. A pair that repeats a tenant, names no URL, or names something that is not a tenant is an error; the credentials stay required.
+
+func TestWithoutTheListBuildAllIsTheOneSourceBuildGives(t *testing.T) {
+	e := standinSettings(t)
+	one, gaps, err := BuildAll(getter(e), now)
+	if err != nil || len(gaps) != 0 || len(one) != 1 || one[0].TenantID != "ten_aa" || one[0].Client == nil {
+		t.Fatalf("%+v %v %v", one, gaps, err)
+	}
+	none, gaps, err := BuildAll(getter(map[string]string{}), now)
+	if err != nil || gaps != nil || len(none) != 0 {
+		t.Fatalf("%+v %v %v", none, gaps, err)
+	}
+}
+
+func TestTheListBuildsOneSourcePerTenantAndTheSinglePairIsIgnored(t *testing.T) {
+	e := standinSettings(t)
+	e[EnvTenantURLs] = "ten_a=http://standin-a:8080,ten_b=http://standin-b:8080, ten_c=http://standin-c:8080"
+	got, gaps, err := BuildAll(getter(e), now)
+	if err != nil || len(gaps) != 0 || len(got) != 3 {
+		t.Fatalf("%+v %v %v", got, gaps, err)
+	}
+	for i, want := range []string{"ten_a", "ten_b", "ten_c"} {
+		if got[i].TenantID != want || got[i].Client == nil {
+			t.Errorf("source %d: %+v", i, got[i])
+		}
+	}
+	if got[0].Client == got[1].Client {
+		t.Error("two tenants share one client")
+	}
+}
+
+func TestAListThatIsNotExactlyRightIsAnErrorAndABadCredentialIsAGap(t *testing.T) {
+	for name, list := range map[string]string{
+		"a tenant twice":    "ten_a=http://x:1,ten_a=http://y:1",
+		"no url":            "ten_a=",
+		"no equals sign":    "ten_a",
+		"not a tenant":      "te/n=http://x:1",
+		"an empty entry":    "ten_a=http://x:1,,ten_b=http://y:1",
+		"nothing but space": " ",
+	} {
+		e := standinSettings(t)
+		e[EnvTenantURLs] = list
+		got, gaps, err := BuildAll(getter(e), now)
+		if err == nil || got != nil || gaps != nil {
+			t.Errorf("%s: %+v %v %v", name, got, gaps, err)
+		}
+	}
+	e := standinSettings(t)
+	e[EnvTenantURLs] = "ten_a=http://x:1"
+	delete(e, EnvRuntimeTokenFile)
+	got, gaps, err := BuildAll(getter(e), now)
+	if err != nil || got != nil || !reflect.DeepEqual(gaps, []string{EnvRuntimeTokenFile}) {
+		t.Fatalf("%+v %v %v", got, gaps, err)
+	}
+}

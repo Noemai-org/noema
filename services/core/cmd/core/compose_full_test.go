@@ -167,11 +167,7 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 		if err != nil {
 			return w, err
 		}
-		set, err := packset.Resolve([]packset.Binding{{Ref: "fin@1", ManifestSHA256: "sha256:" + strings.Repeat("a", 64), Locale: "en-NG"}},
-			[]packset.Verified{{Ref: "fin@1", ManifestSHA256: "sha256:" + strings.Repeat("a", 64)}})
-		if err != nil {
-			return w, err
-		}
+		set := realSetBoundTo(t, "en-NG") // the real packs, each with the members the write path reads (A1397)
 		w.PackSets = map[string]packset.Set{fullTenant: set}
 		return w, nil
 	}

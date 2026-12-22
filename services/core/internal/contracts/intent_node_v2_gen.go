@@ -158,6 +158,7 @@ type IntentNodeV2SlotsItemResolution string
 
 const (
 	IntentNodeV2SlotsItemResolutionCandidateSearch IntentNodeV2SlotsItemResolution = "candidate_search"
+	IntentNodeV2SlotsItemResolutionPrincipalHeld   IntentNodeV2SlotsItemResolution = "principal_held"
 )
 
 func (e *IntentNodeV2SlotsItemResolution) UnmarshalJSON(b []byte) error {
@@ -166,7 +167,7 @@ func (e *IntentNodeV2SlotsItemResolution) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: IntentNodeV2SlotsItemResolution: %w", err)
 	}
 	switch v := IntentNodeV2SlotsItemResolution(s); v {
-	case IntentNodeV2SlotsItemResolutionCandidateSearch:
+	case IntentNodeV2SlotsItemResolutionCandidateSearch, IntentNodeV2SlotsItemResolutionPrincipalHeld:
 		*e = v
 		return nil
 	}

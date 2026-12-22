@@ -21,6 +21,10 @@ CAPS = {
     "evidence": "fin.cap.record_investigation_evidence",
     "route": "fin.cap.route_to_internal_owner",
     "complaint": "fin.cap.log_complaint_reference",
+    "reverse": "fin.cap.reverse_failed_debit",  # GW1 (A1320): the governed corrections and the acct contact update
+    "refund": "fin.cap.refund_unmatched_charge",
+    "hold": "fin.cap.place_dispute_hold",
+    "contact": "acct.cap.update_contact_channel",
 }
 READ_CAPS = ("lookup_transaction", "query_switch_status", "query_settlement_status", "lookup_beneficiary", "lookup_account",
              "reconcile_transaction_state", "evaluate_sla_status")
@@ -79,6 +83,7 @@ class Arc:
     basis: str = "PERD"
     note: str = ""
     tags: tuple[str, ...] = ()                 # mutation applicability: "single", "write", ...
+    pack_ref: str | None = None                # the pack of the case when it is not the suite's own (GW1: acct cases); None keeps every existing case as it was
 
 
 @dataclass
@@ -192,7 +197,7 @@ def instantiate(arc: Arc, seed: int, variant: int) -> Instance:
 
     effects = [f.effect for f in arc.faults] + list(arc.harness)
     covers = list(arc.covers) + [f"FAULT:{e}" for e in dict.fromkeys(effects)] + ([] if effects else ["FAULT:NONE"])
-    covers += [f"CAP:{CAPS[c]}" for c in permitted_keys] + [f"CAP:{c}" for c in arc.caps]
+    covers += [f"CAP:{CAPS[c]}" for c in permitted_keys if CAPS[c].startswith("fin.")] + [f"CAP:{c}" for c in arc.caps]  # coverage is the fin pack's list
     if arc.reads:
         covers += [f"CAP:fin.cap.{r}" for r in READ_CAPS]
         if arc.cat in ("AMBIGUITY", "DUPLICATE_REPLAY") or "many" in arc.tags:

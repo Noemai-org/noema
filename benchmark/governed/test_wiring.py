@@ -101,7 +101,7 @@ class Wiring(unittest.TestCase):
             good = with_trips(self.results)
             self.assertTrue(card(good)["release_result"])
             first = self.cases[0]["case_id"]
-            for entry in ({"state": "OPEN", "open_minor": 5}, {"state": "NOT_RECONCILED", "reason": "x"}, {"state": "NOT_EVALUATED", "reason": "x"}):
+            for entry in ({"state": "OPEN", "open": [{"decision_id": "d", "unit": "U", "magnitude": 5}]}, {"state": "NOT_RECONCILED", "reason": "x"}, {"state": "NOT_EVALUATED", "reason": "x"}):
                 c = card(good, exposure={**closed(self.cases), first: entry})
                 self.assertFalse(c["release_result"], entry)
                 self.assertEqual(CONTRACTS.errors("benchmark-scorecard.v4", c), [])
@@ -144,12 +144,13 @@ class Cli(unittest.TestCase):
         self.assertEqual(CONTRACTS.errors("benchmark-scorecard.v4", c), [])
         self.assertIn("## Governed writes", report)
 
-    def test_open_exposure_at_run_end_fails_and_says_the_amount(self) -> None:
-        code, said, c, report = self.run_it(0, {"state": "OPEN", "open_minor": 321})
+    def test_open_exposure_at_run_end_fails_and_names_the_decisions_not_the_amount(self) -> None:
+        code, said, c, report = self.run_it(0, {"state": "OPEN", "open": [{"decision_id": "d", "unit": "U", "magnitude": 321}]})
         self.assertEqual(1, code)
         self.assertFalse(c["release_result"])
-        self.assertIn("OPEN with 321 minor units", said)
-        self.assertIn("OPEN with 321 minor units", report)
+        self.assertIn("OPEN on 1 decision(s)", said)
+        self.assertIn("OPEN on 1 decision(s)", report)
+        self.assertNotIn("321", said + report)
 
     def test_a_gate_not_evaluated_fails_and_is_said_so(self) -> None:
         code, said, c, report = self.run_it(None, {"state": "RECONCILED"})

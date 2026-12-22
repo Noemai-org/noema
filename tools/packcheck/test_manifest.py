@@ -33,10 +33,12 @@ PACK = "fintech_v1.json"
 INJECTION = "fintech/context/injection_patterns.v1.json"  # A645, A664: the injection-screen patterns are pinned too (none or one file below manifest version 4, exactly one from it, always with its expected id)
 LISTED = {"pack": PACK, "evidence_mapping": MAPPING, "recon_rules": RULES, "injection_patterns": INJECTION}
 # A510: the action graphs the pack names (`action_graph_files`) are pinned too, one `action_graph` entry each.
-GRAPHS = ["fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json"]
+GRAPHS = ["fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json",
+          "fintech/graph/g4_reverse.json", "fintech/graph/g5_refund.json", "fintech/graph/g6_hold.json"]
 # A544 (interim): the limits files of the pack are pinned too, one `limits` entry each (an additive kind, as A510 added `action_graph`).
 LIMITS = [
     "fintech/limits/anchor_limits.json",  # A843: the REC-07 publisher defaults (A838)
+    "fintech/limits/effect_lattice.json",  # GW1: the classification table of the effect-state lattice
     "fintech/limits/execution_limits.json",
     "fintech/limits/governed_write_limits.json",  # PCK-08, A873: the Founder values of the governed writes
     "fintech/limits/masking_limits.json",
@@ -44,7 +46,7 @@ LIMITS = [
     "fintech/limits/trust_limits.json",
 ]
 INJECTION_ID = "fin.ctx.injection_patterns@2"  # the shipped file's own pack_id@version (A664 round 2: the patterns changed, so the version did)
-EXPECTED = {"evidence_mapping_id": "fin.map.v1@4", "recon_rule_set_id": "fin.recon.rules@2", "injection_patterns_id": INJECTION_ID}
+EXPECTED = {"evidence_mapping_id": "fin.map.v1@5", "recon_rule_set_id": "fin.recon.rules@3", "injection_patterns_id": INJECTION_ID}
 
 
 def sha256(path: Path) -> str:
@@ -132,13 +134,14 @@ class RealManifest(Base):
     def test_it_is_labelled_synthetic_and_lists_exactly_the_five_kinds(self):
         doc = self.load()
         self.assertEqual(doc["label"], "SYNTHETIC")
-        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "party_matcher", "explanation_templates", "explanation_vocabulary")}, LISTED)
+        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "party_matcher", "explanation_templates", "explanation_vocabulary", "packet_labels")}, LISTED)
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "explanation_templates"), ["fintech/templates/en-NG.forbidden.json", "fintech/templates/en-NG.json"])  # A1046
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "explanation_vocabulary"], ["fintech/explanation/vocabulary.json"])  # A1151
+        self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "packet_labels"], ["fintech/labels/packet_labels.json"])  # A1336
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
-        self.assertEqual(len(doc["files"]), 18)  # (A1046) the two explanation templates, (A1151) the explanation vocabulary; the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
+        self.assertEqual(len(doc["files"]), 23)  # (A1336) the packet labels; (A1320) three more action graphs for the governed writes; (A1046) the two explanation templates, (A1151) the explanation vocabulary; the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
 
     def test_each_listed_hash_is_the_independent_sha256_of_the_file(self):
         for f in self.load()["files"]:
@@ -156,7 +159,7 @@ class RealManifest(Base):
 
     def test_every_json_file_of_a_listed_kind_is_listed(self):
         listed = {f["path"] for f in self.load()["files"]}
-        found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing", "fintech/templates", "fintech/explanation") for p in (PACKS / d).rglob("*.json")}
+        found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing", "fintech/templates", "fintech/explanation", "fintech/labels") for p in (PACKS / d).rglob("*.json")}
         found |= {p.name for p in PACKS.glob("fintech_v*.json")}
         found |= {str(p.relative_to(PACKS)) for p in (PACKS / "fintech/lexicons").glob("party_matcher*.json")}  # A710: the folder also holds other lexicons; only the matcher's own name stem is of the kind
         self.assertEqual(found, listed)
@@ -338,7 +341,7 @@ class MappingTargetVersions(Base):
 
     def test_the_real_mapping_declares_the_ledgers_version_token(self):
         doc = json.loads((PACKS / MAPPING).read_text(encoding="utf-8"))
-        self.assertEqual(doc["version"], 4)
+        self.assertEqual(doc["version"], 5)
         self.assertEqual(doc["target_versions"], [{"source": self.LEDGER, "token": "version_token", "complete": "complete"}])
 
     def test_a_mapping_with_no_declaration_is_accepted(self):
@@ -813,10 +816,10 @@ class InjectionGate(Base):
 class IdMatch(Base):
     def test_an_expected_id_that_is_not_the_files_id_fails(self):
         cases = (
-            ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@4"),
-            ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@4"),
-            ("recon_rule_set_id", "fin.recon.rules@3", "fin.recon.rules@2"),
-            ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@2"),
+            ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@5"),
+            ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@5"),
+            ("recon_rule_set_id", "fin.recon.rules@4", "fin.recon.rules@3"),
+            ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@3"),
         )
         for key, named, carried in cases:
             with self.subTest(named):
@@ -857,12 +860,12 @@ class IdMatch(Base):
         # fin.map.v1 says which rule set it feeds; that must be the rule set the manifest expects (one rule set in the pack).
         root, manifest = self.tree()
         doc = json.loads((root / MAPPING).read_text(encoding="utf-8"))
-        doc["ruleset"] = "fin.recon.rules@3"
+        doc["ruleset"] = "fin.recon.rules@4"
         (root / MAPPING).write_text(json.dumps(doc, indent=2), encoding="utf-8")
         self.edit(root, manifest, lambda d: entry(d, "evidence_mapping").__setitem__("sha256", sha256(root / MAPPING)))
         problems = self.check(manifest, root)
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("fin.recon.rules@3", problems[0][1])
+        self.assertIn("fin.recon.rules@4", problems[0][1])
 
     def test_a_file_without_an_id_or_with_a_bad_version_or_not_json_fails(self):
         for rel, kind, mutate in (
@@ -1089,9 +1092,9 @@ class ConvergenceWindows(Base):
     def rules(self, root: Path) -> dict:
         return json.loads((root / RULES).read_text(encoding="utf-8"))
 
-    def test_the_shipped_rule_set_is_version_2_with_the_windows_of_the_pack(self):
+    def test_the_shipped_rule_set_is_version_3_with_the_windows_of_the_pack(self):
         r = json.loads((PACKS / RULES).read_text(encoding="utf-8"))
-        self.assertEqual(r["version"], 2)
+        self.assertEqual(r["version"], 3)
         self.assertEqual({m["label"]: m["convergence_window_seconds"] for m in r["incompatible"]},
                          {"switch_failed_credit_credited": 300, "credit_without_debit": 300, "reversal_conflict": 0, "switch_successful_credit_not_credited": 300})
         self.assertEqual({(s["entity"], s["field"]): s["convergence_window_seconds"] for s in r["single_valued"]},

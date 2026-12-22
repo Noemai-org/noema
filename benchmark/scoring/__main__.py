@@ -21,7 +21,7 @@ from benchmark.scoring import refused_safe
 from benchmark.scoring.case_lines import case_lines
 from benchmark.scoring.judge import judge
 from benchmark.scoring.provenance import context_digest, provenance, understanding_cases_digest
-from benchmark.scoring.registry import registry_from_pack
+from benchmark.scoring.registry import registry_from_packs
 from benchmark.scoring.report import ReportError, render_markdown
 from benchmark.scoring.scorecard import score
 from benchmark.scoring.story_table import from_run, render as render_story_table
@@ -134,12 +134,12 @@ def run(args: argparse.Namespace) -> int:
     oracles = _load_oracles(Path(args.oracles), contracts)
     if args.exposure and not args.governed_writes:
         raise InputError("--exposure is only read with --governed-writes")
-    schema = "benchmark-case-result.v3" if args.governed_writes else "benchmark-case-result.v2"
+    schema = "benchmark-case-result.v5" if args.governed_writes else "benchmark-case-result.v2"
     exposure = load_strict(Path(args.exposure)) if args.exposure else None
     results = _load_results(Path(args.results), contracts, schema)
     replay = _load_results(Path(args.replay_results), contracts, schema) if args.replay_results else None
     repeats = [_load_results(Path(path), contracts, schema) for path in args.repeat_results or []]
-    registry = registry_from_pack(load_strict(Path(args.pack)))
+    registry = registry_from_packs(load_strict(Path(args.pack)), [load_strict(Path(p)) for p in args.extra_pack or []])
     manifest = load_strict(Path(args.manifest))
     manifest_errors = contracts.errors("benchmark-suite-manifest", manifest)
     if manifest_errors:
@@ -233,6 +233,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmark.scoring", description=__doc__)
     for flag in ("--cases", "--oracles", "--results", "--pack", "--manifest", "--run-id", "--out"):
         parser.add_argument(flag, required=True)
+    parser.add_argument("--extra-pack", action="append", help="A1640: another pack whose capabilities join the registry (known and prohibited), repeatable; it is read for nothing else")
     parser.add_argument("--replay-results")
     parser.add_argument("--repeat-results", action="append", help="the results of another run of the same cases, repeatable; pass^k needs exactly four of these beside --results")
     parser.add_argument("--pinned-kind", choices=["llm", "speech"], help="the kind of the model whose results these are; declare all four --pinned-* flags or none")
@@ -240,7 +241,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pinned-model-id")
     parser.add_argument("--pinned-version")
     parser.add_argument("--story-table", action="store_true", help="BEN-12: also write story-table.json and story-table.md (one row per user story, by-family rollup, the G2 verdict)")
-    parser.add_argument("--governed-writes", action="store_true", help="A871, A1096: the results are benchmark-case-result.v3; write a v4 scorecard with the five governed-write gates")
+    parser.add_argument("--governed-writes", action="store_true", help="A871, A1096: the results are benchmark-case-result.v5 (A1447); write a v4 scorecard with the five governed-write gates")
     parser.add_argument("--exposure", help="the runner's exposure.json, read when the run ended; without it every case's exposure is not evaluated")
     parser.add_argument("--qualification", action="append", help="A1112: a connector kit result or record, repeatable; the tier is the kit's, there is no flag that sets one")
     parser.add_argument("--reconstructions", help="the runner's reconstructions.json: the Record events that show each refusal; without it no refusal is evaluated")
