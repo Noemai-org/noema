@@ -118,3 +118,30 @@ func TestTheRateIsCountedAsTheTenantsOwnTrustLogin(t *testing.T) {
 		t.Fatalf("the tenant's own login: %v, %v; want the login asked (an error that is not ErrNoPool)", got, err)
 	}
 }
+
+// A1726 (noema#1590; "a Mode 2 PR does not change Mode 1"): before BEN-39 P7 production composed no Rates port, so T11's rate never ran. The composed port limits
+// an agent's write only: for a person's write (a query that names no agent) the limits are not asked, nothing is counted and the answer is "not over the rate",
+// whatever the pack declares. Turning T11 on for Mode 1 is its own pull request with a GW1 replay (A1726), not this one.
+func TestA1726APersonsWriteIsNotRateCheckedByTheComposedPort(t *testing.T) {
+	limits := &rateLimitsStub{}
+	a := fullAdapters()
+	a.RateLimits = limits
+	p, closer, err := buildT(t, trustEnv(t), emptyRecord{}, a, &loaded{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer()
+	person := intake.RateQuery{TenantID: "ten_aa", PrincipalID: "usr_SYNTH01", CapabilityID: "work.cap.synthetic"}
+	if got, err := p.Service.Rates.Exceeded(t.Context(), person); got || err != nil || len(limits.asked) != 0 {
+		t.Fatalf("a person's write: %v, %v, limits asked %v; want not over the rate and nothing asked (A1726)", got, err, limits.asked)
+	}
+	a.RateLimits = declaredLimits{}
+	p2, closer2, err := buildT(t, trustEnv(t), emptyRecord{}, a, &loaded{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer2()
+	if got, err := p2.Service.Rates.Exceeded(t.Context(), person); got || err != nil {
+		t.Fatalf("a person's write with a declared limit: %v, %v; want not over the rate and no count read (A1726)", got, err)
+	}
+}
