@@ -15,15 +15,15 @@ import (
 )
 
 func viewEvent(cursor int64, question, id string) events.Event {
-	return events.Event{Cursor: cursor, ClarificationView: &contracts.SseEventV2ClarificationView{At: stamp(cursor), View: contracts.ClarificationViewV1{
+	return events.Event{Cursor: cursor, ClarificationView: &contracts.SseEventV2ClarificationView{At: contracts.CommonV2Timestamp(stamp(cursor)), View: contracts.ClarificationViewV1{
 		SchemaVersion: "1.0", ClarificationId: contracts.CommonV1ClarificationId(id), Question: question, SlotType: contracts.IntentSlotV2SlotTypeResource, AcceptedInput: contracts.ClarificationViewV1AcceptedInputTEXT}}}
 }
 
 func TestAClarificationViewIsFramedAsAClarificationEventWithItsViewAndNoCard(t *testing.T) { // A998
-	f := &fakeFeed{batches: []events.Batch{{Events: []events.Event{viewEvent(1, "Which payment do you mean?", "clr_0123456789ABCDEF")}, Done: true}}}
-	body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+	f := &fakeFeed{batches: []events.Batch{{Events: []events.Event{viewEvent(1, "Which one do you mean?", "clr_0123456789ABCDEF")}, Done: true}}}
+	body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 	want := "id: 1\nevent: clarification\ndata: {\"event\":\"clarification\",\"schema_version\":\"1.0\",\"at\":\"2026-11-12T09:00:01Z\",\"view\":" +
-		`{"schema_version":"1.0","clarification_id":"clr_0123456789ABCDEF","question":"Which payment do you mean?","slot_type":"Resource","accepted_input":"TEXT"}}` + "\n\n"
+		`{"schema_version":"1.0","clarification_id":"clr_0123456789ABCDEF","question":"Which one do you mean?","slot_type":"Resource","accepted_input":"TEXT"}}` + "\n\n"
 	if body != want {
 		t.Fatalf("body:\n%q\nwant:\n%q", body, want)
 	}
@@ -35,7 +35,7 @@ func TestAClarificationViewIsFramedAsAClarificationEventWithItsViewAndNoCard(t *
 func TestTheEventAndSchemaVersionOfAViewEventAreTheHandlersOwn(t *testing.T) { // A998
 	e := viewEvent(1, "Which one?", "clr_AA11")
 	e.ClarificationView.Event, e.ClarificationView.SchemaVersion = "answer", "9.9"
-	body := newRig(t, &fakeFeed{batches: []events.Batch{{Events: []events.Event{e}, Done: true}}}, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+	body := newRig(t, &fakeFeed{batches: []events.Batch{{Events: []events.Event{e}, Done: true}}}, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 	if !strings.HasPrefix(body, "id: 1\nevent: clarification\ndata: {\"event\":\"clarification\",\"schema_version\":\"1.0\",") {
 		t.Fatalf("%q", body)
 	}
@@ -59,7 +59,7 @@ func TestABadViewEventIsAnErrorEventAndNothingOfItIsWritten(t *testing.T) { // A
 	both.ClarificationView = viewEvent(1, "Which one?", "clr_AA11").ClarificationView
 	bad["both a card and a view"] = both
 	for name, b := range bad {
-		body := newRig(t, &fakeFeed{batches: []events.Batch{{Events: []events.Event{b}, Done: true}}}, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+		body := newRig(t, &fakeFeed{batches: []events.Batch{{Events: []events.Event{b}, Done: true}}}, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 		if !isFault(body, "INTERNAL_SAFETY_BLOCK") {
 			t.Errorf("%s: %q", name, body)
 		}
@@ -67,8 +67,8 @@ func TestABadViewEventIsAnErrorEventAndNothingOfItIsWritten(t *testing.T) { // A
 }
 
 func TestAViewsClarificationIDWithALongDigitRunIsNotMasked(t *testing.T) { // A998, as for a card (A154)
-	f := &fakeFeed{batches: []events.Batch{{Events: []events.Event{viewEvent(1, "Which payment do you mean?", "clr_0123456789ABCDEF")}, Done: true}}}
-	body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+	f := &fakeFeed{batches: []events.Batch{{Events: []events.Event{viewEvent(1, "Which one do you mean?", "clr_0123456789ABCDEF")}, Done: true}}}
+	body := newRig(t, f, nil).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 	if !strings.Contains(body, `"clarification_id":"clr_0123456789ABCDEF"`) {
 		t.Fatalf("%q", body)
 	}
