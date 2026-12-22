@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnable"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -23,7 +24,32 @@ var (
 	ErrNoGraph = errors.New("runnableport: there is no action graph for the intent node")
 	// ErrNotEvaluable is returned when nothing is runnable and the start of the graph could not be evaluated on the facts: that is not the answer "none", it is no answer.
 	ErrNotEvaluable = errors.New("runnableport: the start of the graph could not be evaluated on the facts")
+	// The cause of an unevaluable start, by the kind of the first step's refusal (diagnostic: a fixed word each, no value, no predicate text). Each is wrapped beside ErrNotEvaluable.
+	ErrFactNotInSnapshot   = errors.New("runnableport: a fact the step reads is not in the snapshot")
+	ErrPredicateRefused    = errors.New("runnableport: a predicate of the step was refused")
+	ErrPredicateNotBoolean = errors.New("runnableport: a predicate of the step is not Boolean")
+	ErrPredicateUnknown    = errors.New("runnableport: a predicate of the step is unknown on the facts")
+	ErrStepOther           = errors.New("runnableport: a step could not be evaluated for another reason")
 )
+
+// causeOf is the sentinel of the first refusal of the unevaluable steps, by the prefix of the runnable package's own reason.
+func causeOf(ne *runnable.Errors) error {
+	if len(ne.Nodes) == 0 {
+		return ErrStepOther
+	}
+	r := ne.Nodes[0].Reason
+	switch {
+	case strings.HasPrefix(r, "fact not in the snapshot"):
+		return ErrFactNotInSnapshot
+	case strings.HasPrefix(r, "predicate refused"):
+		return ErrPredicateRefused
+	case strings.HasPrefix(r, "predicate is not Boolean"):
+		return ErrPredicateNotBoolean
+	case strings.HasPrefix(r, "predicate unknown"):
+		return ErrPredicateUnknown
+	}
+	return ErrStepOther
+}
 
 // Graphs gives the action graph of an intent node, as data. An intent node with no graph is ErrNoGraph.
 type Graphs interface {
@@ -85,7 +111,7 @@ func (a Adapter) Runnable(ctx context.Context, q intake.RunnableQuery) ([]string
 	if len(ids) > 0 || !startUnevaluable(g, ne) {
 		return append([]string{}, ids...), nil
 	}
-	return nil, fmt.Errorf("%w: %d steps could not be evaluated", ErrNotEvaluable, len(ne.Nodes))
+	return nil, fmt.Errorf("%w: %d steps could not be evaluated: %w", ErrNotEvaluable, len(ne.Nodes), causeOf(ne))
 }
 
 // startUnevaluable reports whether the unevaluable steps include a root, an error that names no node or a node the graph does not have, or a defect of the graph that makes every

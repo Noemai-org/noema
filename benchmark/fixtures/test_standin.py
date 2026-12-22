@@ -37,13 +37,33 @@ class Derive(unittest.TestCase):
         entries = derive(fixture())["ledger_entries"]["TX1"]["entries"]
         self.assertEqual([("DEBIT", "POSTED", 250000, "NGN")], [(e["entry_type"], e["posting_status"], e["amount_minor"], e["currency"]) for e in entries])
 
+    def test_only_the_entry_of_a_failed_attempt_carries_the_original_write(self) -> None:
+        """A1342: the four optional members of the entry (key, correlation, capability, target) ride on the not-posted debit and on no other entry; the same fixture gives the same values."""
+        members = ("original_key", "original_correlation", "original_capability", "original_target")
+        failed = derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0]
+        self.assertTrue(failed["original_key"].startswith("idk_v1_") and len(failed["original_key"]) == 7 + 64)
+        self.assertEqual("fin.transaction:TX1", failed["original_target"])
+        self.assertEqual(failed, derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0])
+        for status in ("POSTED", "REVERSED"):
+            for entry in derive(fixture(ledger=status))["ledger_entries"]["TX1"]["entries"]:
+                self.assertEqual([], [m for m in members if m in entry], status)
+
+    def test_the_finality_of_a_failed_debit_is_stated_only_where_the_fixture_states_it(self) -> None:
+        """A1353: no `ledger_finality` leaves the member out (the core reads that as UNDECLARED); a stated one rides on the not-posted debit only."""
+        self.assertNotIn("finality", derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0])
+        for kind in ("IRREVOCABLE", "REVOCABLE", "UNDECLARED"):
+            self.assertEqual(kind, derive(fixture(ledger="NOT_POSTED", ledger_finality=kind))["ledger_entries"]["TX1"]["entries"][0]["finality"])
+        for entry in derive(fixture(ledger="POSTED", ledger_finality="REVOCABLE"))["ledger_entries"]["TX1"]["entries"]:
+            self.assertNotIn("finality", entry)
+
     def test_an_incoming_transaction_is_a_credit(self) -> None:
         entries = derive(fixture(direction="INCOMING"))["ledger_entries"]["TX1"]["entries"]
         self.assertEqual("CREDIT", entries[0]["entry_type"])
 
-    def test_not_posted_is_an_answer_with_no_entry_and_unavailable_is_an_unavailable_answer(self) -> None:
+    def test_not_posted_is_an_answer_with_one_not_posted_debit_carrying_its_amount_and_unavailable_is_an_unavailable_answer(self) -> None:
         none = derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]
-        self.assertEqual(([], False), (none["entries"], none["unavailable"]))
+        self.assertEqual((False, [("DEBIT", "NOT_POSTED", 250000, "NGN")]), (none["unavailable"], [(e["entry_type"], e["posting_status"], e["amount_minor"], e["currency"]) for e in none["entries"]]))
+        self.assertEqual([], derive(fixture(ledger="NOT_POSTED", direction="INCOMING"))["ledger_entries"]["TX1"]["entries"])
         down = derive(fixture(ledger="UNAVAILABLE"))["ledger_entries"]["TX1"]
         self.assertEqual(([], True), (down["entries"], down["unavailable"]))
 
@@ -152,6 +172,15 @@ class Loader(unittest.TestCase):
             self.loader.load(fx)
         self.assertIn("seed", ctx.exception.reason)
         self.assertEqual([], _Stand.seen)
+
+    def test_a_tenant_with_its_own_stand_in_is_loaded_there_and_one_without_keeps_the_default(self) -> None:
+        """A1402 (REQ-ENV-001; INV-11): a variant tenant's fixture goes to that tenant's stand-in, never the default one."""
+        cred = Path(self._tmp.name) / "cred"
+        loader = StandInFixtureLoader("http://127.0.0.1:9", cred, timeout=0.5, start=lambda: CLOCK_START, tenant_urls={"ten_beta": self.url})
+        loader.for_tenant("ten_beta").load(fixture())
+        self.assertEqual("/control/v1/standin", _Stand.seen[0][1])
+        with self.assertRaises(EnvironmentUnavailable):
+            loader.for_tenant("ten_other").load(fixture())
 
     def test_the_loader_has_no_unavailable_reason_when_it_is_configured(self) -> None:
         self.assertIsNone(getattr(self.loader, "unavailable_reason", None))

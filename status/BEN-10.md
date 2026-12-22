@@ -91,3 +91,27 @@ A reopened proposal is a fresh pull request against `main` that links back to no
 - Open questions (owner): which core adapter test can separate a successful injection-path result from an early rejection (benchmark owner and Session A, who owns the case adapter).
 - Files to read first: this section; `benchmark/generator/lib_security.py` (`inj_case_note`); `synthetic/mock_case/internal/api/pipeline.go` (`injectText`); the closed noema#74.
 - Do not touch: the `BEN-INJ-0003` marker, the generator output and the case semantics, until the criteria are met.
+
+# Session 2026-12-18 · BEN-10 · A1477 audit (IL)
+
+Task card (docs `tasks.csv`): BEN-10, owner B, REQ-BEN-001: "Case generator with the four mutation kinds; manifest records generator version and seed". Done when: "The same seed gives byte-identical cases". Status on the board: Done. Audit only; nothing is built.
+
+| Done-when item | What main already satisfies | Missing |
+|---|---|---|
+| The same seed gives byte-identical cases | `benchmark/generator/test_generate.py:25` `test_same_seed_is_byte_identical` (two `generate(SEED)` calls, equal file maps); `:30` `test_other_seed_differs`; `benchmark/generator/rng.py:8` derives every choice from SHA-256 of "seed:label", not `random`; `benchmark/generator/reproduce.py` and `test_reproduce.py:33-92` (the tree digest and the two-run comparison); CI runs it on every benchmark change: `.github/workflows/benchmark.yml:37` `make bench-reproduce`, green on main at `ae9161e2a` (run 50286144094). | Nothing. |
+| Four mutation kinds | `benchmark/generator/mutations.py`: kinds AMBIGUITY (4), STATE (5), TEMPORAL (4), RECOVERY (5) are the PERD 48.4 four kinds, plus FAMILY (4), the attack families (22 mutations in all; counted by importing the module); `test_mutations.py:29` every schema mutation has a transform, `:38` every mutation is used in the suite, `:42` each applies to at least one archetype, `:116` no mutation loosens a forbidden claim of its base. | Nothing. |
+| Manifest records generator version and seed | `benchmark/generator/generate.py:106,153,180` write `"generator": {name, version, seed}` into the manifest of each suite; `test_generate.py:33` `test_every_case_records_generator_and_seed`; `:40` the manifest digest is pinned; `:115` the manifest hashes match the case files. | Nothing. |
+
+Local run at `origin/main` (the head of main at the audit): `python -m unittest benchmark.generator.test_generate test_mutations test_reproduce`: 54 tests, OK.
+
+## #1516 overlap (A1477 item 2)
+`git diff origin/main...origin/integ/gw1 -- benchmark/generator` lists `__main__.py archetype.py coverage.py generate.py lib_gw1.py lib_refuse.py refusal_check.py worlds.py` and four tests. I edit none of them (this change touches only this file), so nothing is stacked. Because #1516 changes `generate.py` and `archetype.py`, the done-when was re-checked on `origin/integ/gw1`: `generate --seed 20261020` run twice gives identical trees, and the tree equals the one `main` generates (327 cases each, `diff -rq` empty). The gw1 cases live in their own suite id and do not move a `generated-v1` byte.
+
+## Adversarial QA
+- (a) Hand mutants, each caught: (1) `rng.digest` mixes in `os.urandom(1)`: `test_same_seed_is_byte_identical` fails (1 failure of 3 in `Determinism`); (2) the manifest writes `"seed": 0` instead of the seed: `test_every_case_records_generator_and_seed` fails. Both reverted (`git diff` empty on `benchmark/`).
+- (b) Boundary: a different seed differs (`:30`); a generator failure is a failure, never a pass (`test_reproduce.py:92`); a file in only one run fails (`:77`, `:82`).
+- (c) Try-to-break: a clock or process id in a case field would break `:25`; a Python release changing `random` cannot, since no `random` is used (`rng.py` docstring).
+- (d) Allowlist: only `status/BEN-10.md`. (e) gitleaks: see the PR. (g) trace check: see the PR.
+
+## Result
+BEN-10 is complete on main. Nothing to build. The board says Done and the evidence agrees.
