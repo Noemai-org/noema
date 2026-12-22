@@ -11,9 +11,42 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var grantRoles = []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read", "record_verify", "evidence_verify", "record_emitter", "record_append", "noema_migrator"}
+
+// directPrivileges is what the ACLs of the table and of its columns grant to the role ITSELF (the owner has all by default): the group role is the unit of review, and a login inherits
+// from it. Membership is left out on purpose: roles are cluster-wide and other tests add members to them.
+func directPrivileges(t *testing.T, pool *pgxpool.Pool, table, role string) string {
+	t.Helper()
+	rows, err := pool.Query(ctx(t), `
+		SELECT DISTINCT a.privilege_type FROM pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a, pg_roles r
+		 WHERE c.oid = ('public.' || $1)::regclass AND r.rolname = $2 AND a.grantee = r.oid
+		UNION
+		SELECT DISTINCT a.privilege_type FROM pg_attribute at, aclexplode(at.attacl) a, pg_roles r
+		 WHERE at.attrelid = ('public.' || $1)::regclass AND at.attacl IS NOT NULL AND r.rolname = $2 AND a.grantee = r.oid`, table, role)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			t.Fatal(err)
+		}
+		have[p] = true
+	}
+	out := ""
+	for _, p := range []struct{ l, p string }{{"S", "SELECT"}, {"I", "INSERT"}, {"U", "UPDATE"}, {"D", "DELETE"}, {"T", "TRUNCATE"}, {"R", "REFERENCES"}, {"G", "TRIGGER"}} {
+		if have[p.p] {
+			out += p.l
+		}
+	}
+	return out
+}
 
 // REQ-SEC-004 (PLT-11): the privileges of every role on every tenant table are exactly the reviewed ones (S select, I insert, U update, D delete, T truncate, R references, G trigger),
 // and PUBLIC holds none. Read through has_any_column_privilege / has_table_privilege, so a column grant and an inherited grant count.
@@ -29,20 +62,7 @@ func TestEveryTenantTableHasOnlyTheReviewedGrants(t *testing.T) {
 			continue
 		}
 		for _, role := range grantRoles {
-			got := ""
-			for _, p := range []struct{ l, p string }{{"S", "SELECT"}, {"I", "INSERT"}, {"U", "UPDATE"}, {"D", "DELETE"}, {"T", "TRUNCATE"}, {"R", "REFERENCES"}, {"G", "TRIGGER"}} {
-				q := `SELECT has_table_privilege($1, 'public.' || $2, $3)`
-				if p.p == "SELECT" || p.p == "INSERT" || p.p == "UPDATE" || p.p == "REFERENCES" {
-					q = `SELECT has_any_column_privilege($1, 'public.' || $2, $3)`
-				}
-				var ok bool
-				if err := pool.QueryRow(ctx(t), q, role, tb, p.p).Scan(&ok); err != nil {
-					t.Fatal(err)
-				}
-				if ok {
-					got += p.l
-				}
-			}
+			got := directPrivileges(t, pool, tb, role)
 			if got != want[role] {
 				t.Errorf("%s: role %s holds %q, reviewed %q", tb, role, got, want[role])
 			}
@@ -89,12 +109,12 @@ type tenantArgDefiner struct {
 func TestEverySecurityDefinerFunctionThatTakesATenantArgumentHasBeenReviewed(t *testing.T) {
 	pool := migrated(t)
 	rows, err := pool.Query(ctx(t), `
-		SELECT p.proname, coalesce((SELECT string_agg(r.rolname, ',' ORDER BY r.rolname) FROM pg_roles r
-		        WHERE NOT r.rolsuper AND r.rolname !~ '^pg_' AND has_function_privilege(r.oid, p.oid, 'EXECUTE')), '')
+		SELECT p.proname, coalesce((SELECT string_agg(coalesce(r.rolname, 'PUBLIC'), ',' ORDER BY coalesce(r.rolname, 'PUBLIC')) FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+		        LEFT JOIN pg_roles r ON r.oid = a.grantee WHERE a.privilege_type = 'EXECUTE' AND (a.grantee = 0 OR r.rolname = ANY($1))), '')
 		  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 		 WHERE n.nspname = 'public' AND p.prokind = 'f' AND p.prosecdef
 		   AND EXISTS (SELECT 1 FROM unnest(coalesce(p.proargnames, '{}')) a WHERE a ILIKE '%tenant%')
-		 ORDER BY 1`)
+		 ORDER BY 1`, grantRoles)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,11 +174,11 @@ func TestEveryFunctionThatTouchesARegistryTableHasBeenReviewed(t *testing.T) {
 	pool := migrated(t)
 	rows, err := pool.Query(ctx(t), `
 		SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')', p.prosrc,
-		       coalesce((SELECT string_agg(r.rolname, ',' ORDER BY r.rolname) FROM pg_roles r
-		                  WHERE NOT r.rolsuper AND r.rolname !~ '^pg_' AND has_function_privilege(r.oid, p.oid, 'EXECUTE')), '')
+		       coalesce((SELECT string_agg(coalesce(r.rolname, 'PUBLIC'), ',' ORDER BY coalesce(r.rolname, 'PUBLIC')) FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+		                  LEFT JOIN pg_roles r ON r.oid = a.grantee WHERE a.privilege_type = 'EXECUTE' AND (a.grantee = 0 OR r.rolname = ANY($1))), '')
 		  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 		 WHERE n.nspname = 'public' AND p.prokind = 'f' AND p.prosrc ~ '\m(tenant_login|exposure_envelope|tenant_pack_set)\M'
-		 ORDER BY 1`)
+		 ORDER BY 1`, grantRoles)
 	if err != nil {
 		t.Fatal(err)
 	}

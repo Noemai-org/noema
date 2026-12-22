@@ -151,7 +151,7 @@ func scanForbiddenSessionStatements(t *testing.T) []string {
 			if path == "platform/db/db.go" && strings.TrimSpace(lit) == "SET ROLE" {
 				continue
 			}
-			if reviewedSessionStatements[path] != "" && strings.Contains(reviewedSessionStatements[path], lit) {
+			if reviewed(reviewedSessionStatements[path], strings.TrimSpace(lit)) {
 				continue
 			}
 			hits = append(hits, fmt.Sprintf("%s: %q", path, strings.TrimSpace(lit)))
@@ -159,6 +159,15 @@ func scanForbiddenSessionStatements(t *testing.T) []string {
 	})
 	sort.Strings(hits)
 	return hits
+}
+
+func reviewed(list []string, lit string) bool {
+	for _, l := range list {
+		if l == lit {
+			return true
+		}
+	}
+	return false
 }
 
 // The scanner is itself tested: it must see what it claims to see.
