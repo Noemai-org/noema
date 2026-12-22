@@ -395,6 +395,9 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
             inputs = set(validate.load_strict(pack_dir / cap["input_schema"]).get("properties", {}))
         except (OSError, ValueError, KeyError):
             inputs = None
+        # A1522: the one other allowance. The PLAN_PARAM a declared subject variable is sourced from may be VERBATIM whatever its name: it is the subject slot's resolved Noema resource
+        # reference, never text a person typed (test_governed_subject pins that chain). Any other param with an identifier word stays refused.
+        subject_param = b["variables"][subject].split(":", 1)[1] if subject_declared and b["variables"][subject].startswith("PLAN_PARAM:") else None
         epochs = sorted(n for n, source in b["variables"].items() if source == "EPOCH")
         if len(epochs) > 1:
             out.append(("outcome_bindings", f"{where}: EPOCH binds more than one variable ({', '.join(epochs)}), once at most"))
@@ -415,7 +418,7 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
         for param, how in sorted((b.get("disclosure") or {}).items()):
             if param not in params:
                 out.append(("outcome_bindings", f"{where}: disclosure names {param}, which is not a PLAN_PARAM of the binding"))
-            elif how == "VERBATIM" and not (verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")) or (param in INTERNAL_PARAMS and subject_declared)):
+            elif how == "VERBATIM" and not (verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")) or (param in INTERNAL_PARAMS and subject_declared) or param == subject_param):
                 out.append(("outcome_bindings", f"{where}: disclosure of {param} cannot be VERBATIM: it is an identifier, an account or a name"))
     return out
 
@@ -971,7 +974,9 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
             continue
         for key in sorted((required | asked) - doc.keys()):
             out.append(("templates", f"{loc}: no template for {key}"))
-        allowed = required | asked | {f"{k}/{p}" for k in required for p in TEMPLATE_PARTS}
+        verdicts = {f"{o['outcome_id']}/{v}" for o in pack["outcome_definitions"] for v in o["terminal_states"]}  # A1649: an outcome the pack explains by verdict keys a template by a verdict of its own
+        rejects = {k for k in doc if re.fullmatch(r"[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+/REJECT_[A-Z][A-Z0-9_]*", k) and k.split("/")[0] in {o["outcome_id"] for o in pack["outcome_definitions"]}}  # A1650: an explainable REJECT reason of an outcome of this pack
+        allowed = required | asked | verdicts | rejects | {f"{k}/{p}" for k in required | verdicts | rejects for p in TEMPLATE_PARTS}
         for key in sorted(doc.keys() - allowed):
             out.append(("templates", f"{loc}: template key {key} is not an outcome/classification (or one of its parts) of this pack"))
         for key in sorted(k for k in doc.keys() & allowed if not isinstance(doc[k], str) or not doc[k].strip()):

@@ -108,6 +108,14 @@ func buildHeldEvidence(in heldEvidenceIn) (map[string]map[string]orchestrator.Ev
 	return out, nil
 }
 
+// heldVersions is the connector's own version port when it has one (A1425): the held read then carries the target's version token and the answered marker. A connector with none gives the row alone.
+func heldVersions(src entityread.Connector) entityread.Versions {
+	if v, ok := src.(entityread.Versions); ok && !isNilValue(src) {
+		return v
+	}
+	return nil
+}
+
 func (in heldEvidenceIn) adapter(tenant, ref string, pack []byte, n heldNode) (orchestrator.Evidence, error) {
 	classifier, trust := in.Classifiers[ref], in.Trust[tenant]
 	login, _ := in.Evidence.Login(tenant)
@@ -122,7 +130,7 @@ func (in heldEvidenceIn) adapter(tenant, ref string, pack []byte, n heldNode) (o
 	}
 	clk := in.Clock
 	rec := &layer.Builder{Pool: login, Clock: clk, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout}
-	reader := &entityread.Reader{Connector: in.Src, SubjectKind: n.Kind, Entities: entities, Rec: rec, Clock: clk, ReadBy: "TRUST", ReadTimeout: in.ReadTimeout, DataSource: heldDataSource}
+	reader := &entityread.Reader{Connector: in.Src, SubjectKind: n.Kind, Entities: entities, Rec: rec, Clock: clk, ReadBy: "TRUST", ReadTimeout: in.ReadTimeout, DataSource: heldDataSource, Versions: heldVersions(in.Src)}
 	trustRec := &chain.Appender{Clock: clk, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
 	return &readseal.Adapter{TenantID: tenant, TransactionSlot: n.Slot, ResourceKind: n.Kind, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Transactions: readseal.EntityReads{Reader: reader},
 		Reconciler: classifier, Sealer: &snapshot.Sealer{Rec: trustRec, Clock: clk, IDs: in.IDs}, Tx: trust, Timeout: in.SealTimeout}, nil

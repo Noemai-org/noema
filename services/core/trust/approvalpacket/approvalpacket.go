@@ -136,9 +136,17 @@ func limit(text string) int64 {
 	return n
 }
 
-// Build assembles the packet. It fails closed: any member outside its bound refuses the whole packet.
-func Build(in Input) (contracts.ApprovalPacketV2, error) {
-	var zero contracts.ApprovalPacketV2
+// checked is what the two builders share: the members of the packet that do not depend on whether it has an amount, each checked against its bound.
+type checked struct {
+	target  string
+	risks   []string
+	deleg   *contracts.ApprovalPacketV2SafetyDelegation
+	expires contracts.CommonV2Timestamp
+}
+
+// check refuses any member outside its bound. It is the whole of the checks of Build that do not read the amount.
+func check(in Input) (checked, error) {
+	var zero checked
 	checks := []struct {
 		name string
 		re   *regexp.Regexp
@@ -172,13 +180,25 @@ func Build(in Input) (contracts.ApprovalPacketV2, error) {
 	if err := packText("next_step.on_decline", in.OnDecline); err != nil {
 		return zero, err
 	}
-	target := payloadguard.Mask(in.Target)
-
 	risks, err := riskSignals(in.RiskSignals)
 	if err != nil {
 		return zero, err
 	}
 	deleg, err := delegation(in.Delegation)
+	if err != nil {
+		return zero, err
+	}
+	expires, err := instant(in.ExpiresAt)
+	if err != nil {
+		return zero, err
+	}
+	return checked{target: payloadguard.Mask(in.Target), risks: risks, deleg: deleg, expires: expires}, nil
+}
+
+// Build assembles the packet of a write that has an amount (version 2). It fails closed: any member outside its bound refuses the whole packet, and so does an input with no amount (A1337).
+func Build(in Input) (contracts.ApprovalPacketV2, error) {
+	var zero contracts.ApprovalPacketV2
+	c, err := check(in)
 	if err != nil {
 		return zero, err
 	}
@@ -189,30 +209,66 @@ func Build(in Input) (contracts.ApprovalPacketV2, error) {
 	if err := bound(in.BoundParams, in.ExecutedParam, value.Total); err != nil {
 		return zero, err
 	}
-	expires, err := instant(in.ExpiresAt)
-	if err != nil {
-		return zero, err
-	}
 	return contracts.ApprovalPacketV2{
 		SchemaVersion:         "2.0",
 		TenantId:              contracts.CommonV2TenantId(in.TenantID),
 		CorrelationId:         contracts.CommonV2CorrelationId(in.CorrelationID),
 		ConfirmationRequestId: contracts.CommonV2ConfirmationRequestId(in.ConfirmationRequestID),
 		DecisionId:            contracts.CommonV2DecisionId(in.DecisionID),
-		Action:                contracts.ApprovalPacketV2Action{CapabilityId: contracts.CommonV2PackId(in.CapabilityID), Summary: in.Summary, Target: target},
+		Action:                contracts.ApprovalPacketV2Action{CapabilityId: contracts.CommonV2PackId(in.CapabilityID), Summary: in.Summary, Target: c.target},
 		Value:                 value,
 		Eligibility:           contracts.ApprovalPacketV2Eligibility{ReasonCode: in.ReasonCode, EvidenceSetHash: contracts.CommonV2Hash(in.EvidenceSetHash)},
 		Policy:                contracts.ApprovalPacketV2Policy{PolicyVersion: in.PolicyVersion},
 		Safety: contracts.ApprovalPacketV2Safety{
-			SlotStatus: in.SlotStatus, ConnectorTier: contracts.ApprovalPacketV2SafetyConnectorTier(in.ConnectorTier), RiskSignals: risks, Delegation: deleg,
+			SlotStatus: in.SlotStatus, ConnectorTier: contracts.ApprovalPacketV2SafetyConnectorTier(in.ConnectorTier), RiskSignals: c.risks, Delegation: c.deleg,
 		},
 		NextStep: contracts.ApprovalPacketV2NextStep{OnApprove: in.OnApprove, OnDecline: in.OnDecline},
 		Hashes: contracts.ApprovalPacketV2Hashes{
 			IntentHash: contracts.CommonV2Hash(in.IntentHash), ParamsHash: contracts.CommonV2Hash(in.ParamsHash),
 			PlanHash: contracts.CommonV2Hash(in.PlanHash), EvidenceSetHash: contracts.CommonV2Hash(in.EvidenceSetHash),
 		},
-		ExpiresAt: expires,
+		ExpiresAt: c.expires,
 	}, nil
+}
+
+// BuildNonMonetary assembles the packet of a write that moves no money (version 3, A1598): the same members as Build's, with no `value`. The caller decides that the write is non-monetary from the pack's
+// declared risk class and its lack of a magnitude parameter, never from the request; an input that carries an amount in any form (parts, bound parameters or an executed parameter) is refused, so a
+// packet with no value can never hide an amount.
+func BuildNonMonetary(in Input) (contracts.ApprovalPacketV3, error) {
+	var zero contracts.ApprovalPacketV3
+	if len(in.Parts) != 0 || len(in.BoundParams) != 0 || in.ExecutedParam != "" {
+		return zero, fmt.Errorf("%w: a packet with no value carries no amount", ErrInvalid)
+	}
+	c, err := check(in)
+	if err != nil {
+		return zero, err
+	}
+	return contracts.ApprovalPacketV3{
+		SchemaVersion:         "3.0",
+		TenantId:              contracts.CommonV2TenantId(in.TenantID),
+		CorrelationId:         contracts.CommonV2CorrelationId(in.CorrelationID),
+		ConfirmationRequestId: contracts.CommonV2ConfirmationRequestId(in.ConfirmationRequestID),
+		DecisionId:            contracts.CommonV2DecisionId(in.DecisionID),
+		Action:                contracts.ApprovalPacketV3Action{CapabilityId: contracts.CommonV2PackId(in.CapabilityID), Summary: in.Summary, Target: c.target},
+		Eligibility:           contracts.ApprovalPacketV3Eligibility{ReasonCode: in.ReasonCode, EvidenceSetHash: contracts.CommonV2Hash(in.EvidenceSetHash)},
+		Policy:                contracts.ApprovalPacketV3Policy{PolicyVersion: in.PolicyVersion},
+		Safety: contracts.ApprovalPacketV3Safety{
+			SlotStatus: in.SlotStatus, ConnectorTier: contracts.ApprovalPacketV3SafetyConnectorTier(in.ConnectorTier), RiskSignals: c.risks, Delegation: v3Delegation(c.deleg),
+		},
+		NextStep: contracts.ApprovalPacketV3NextStep{OnApprove: in.OnApprove, OnDecline: in.OnDecline},
+		Hashes: contracts.ApprovalPacketV3Hashes{
+			IntentHash: contracts.CommonV2Hash(in.IntentHash), ParamsHash: contracts.CommonV2Hash(in.ParamsHash),
+			PlanHash: contracts.CommonV2Hash(in.PlanHash), EvidenceSetHash: contracts.CommonV2Hash(in.EvidenceSetHash),
+		},
+		ExpiresAt: c.expires,
+	}, nil
+}
+
+func v3Delegation(d *contracts.ApprovalPacketV2SafetyDelegation) *contracts.ApprovalPacketV3SafetyDelegation {
+	if d == nil {
+		return nil
+	}
+	return &contracts.ApprovalPacketV3SafetyDelegation{ActorKind: d.ActorKind, DelegationId: d.DelegationId}
 }
 
 // packText refuses text from the pack that holds a run of digits the masker would change.
@@ -338,7 +394,7 @@ func instant(t time.Time) (contracts.CommonV2Timestamp, error) {
 }
 
 // Hash is "sha256:" and the hex SHA-256 of the RFC 8785 form of the packet.
-func Hash(p contracts.ApprovalPacketV2) (string, error) {
+func Hash[P contracts.ApprovalPacketV2 | contracts.ApprovalPacketV3](p P) (string, error) {
 	canon, err := crypto.CanonicalJSON(p)
 	if err != nil {
 		return "", fmt.Errorf("approvalpacket: canonical form: %w", err)

@@ -105,7 +105,7 @@ func (r *routedDecisions) Get(ctx context.Context, tenantID, intentID string, ve
 		return intake.AdmittedIntent{}, err
 	}
 	if d.Intents == nil {
-		return intake.AdmittedIntent{}, errPackInputNotBuilt
+		return intake.AdmittedIntent{}, errPackIntentsNotBuilt
 	}
 	return d.Intents.Get(ctx, tenantID, intentID, version)
 }
@@ -124,7 +124,7 @@ func (r *routedDecisions) LatestVersion(ctx context.Context, tenantID, intentID 
 	}
 	slices.Sort(refs)
 	if len(refs) == 0 {
-		return 0, errPackInputNotBuilt
+		return 0, errPackIntentsNotBuilt
 	}
 	return r.byRef[refs[0]].Intents.LatestVersion(ctx, tenantID, intentID)
 }
@@ -136,7 +136,7 @@ func (r *routedDecisions) Verify(ctx context.Context, a intake.AdmittedIntent) e
 		return err
 	}
 	if d.Intents == nil {
-		return errPackInputNotBuilt
+		return errPackIntentsNotBuilt
 	}
 	return d.Intents.Verify(ctx, a)
 }
@@ -148,7 +148,7 @@ func (r *routedDecisions) Plan(ctx context.Context, req intake.PlanRequest) (int
 		return intake.Plan{}, err
 	}
 	if d.Planner == nil {
-		return intake.Plan{}, errPackInputNotBuilt
+		return intake.Plan{}, errPackPlannerNotBuilt
 	}
 	return d.Planner.Plan(ctx, req)
 }
@@ -160,7 +160,7 @@ func (r *routedDecisions) Status(ctx context.Context, a intake.AdmittedIntent, f
 		return intake.Confirmation{}, err
 	}
 	if d.Confirmations == nil {
-		return intake.Confirmation{}, errPackInputNotBuilt
+		return intake.Confirmation{}, errPackConfirmationsNotBuilt
 	}
 	return d.Confirmations.Status(ctx, a, f)
 }
@@ -172,7 +172,7 @@ func (r *routedDecisions) Record(ctx context.Context, req intake.RecordRequest) 
 		return intake.RecordResult{}, err
 	}
 	if d.Recorder == nil {
-		return intake.RecordResult{}, errPackInputNotBuilt
+		return intake.RecordResult{}, errPackRecorderNotBuilt
 	}
 	return d.Recorder.Record(ctx, req)
 }
@@ -226,4 +226,18 @@ func buildRoutedDecisions(in packDecisionsIn, router *packRouter) (*routedDecisi
 		}
 	}
 	return newRoutedDecisions(router, poolIntentNodes{pools: in.In.Pools}, byRef)
+}
+
+// ServesPolicyConfirm says a policy CONFIRM is recorded at T13 with its request (A1565). T11 does not know the pack, so it is true only when there is a pack and every pack's own Confirmations says so.
+func (r *routedDecisions) ServesPolicyConfirm() bool {
+	if len(r.byRef) == 0 {
+		return false
+	}
+	for _, d := range r.byRef {
+		s, ok := d.Confirmations.(interface{ ServesPolicyConfirm() bool })
+		if !ok || !s.ServesPolicyConfirm() {
+			return false
+		}
+	}
+	return true
 }

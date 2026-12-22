@@ -244,6 +244,10 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		e.policyParams = params
 	}
 	if goOn {
+		e.late.noPolicyConfirm = res.Effect == policy.Permit
+		if res.Effect == policy.Confirm {
+			e.late.policyConfirmReason = res.ReasonCode // the CONFIRM T13 records says why (A1573)
+		}
 		if gd, stop, err := e.governedGate(ctx, r); err != nil {
 			return decide.FailStep(err)
 		} else if stop {
@@ -278,6 +282,12 @@ func (e *evaluation) policyCapabilities(ctx context.Context) ([]string, error) {
 		return []string{own}, nil
 	}
 	return set, nil
+}
+
+// recordsPolicyConfirm is whether the Confirmations port says it records a policy CONFIRM and creates its request at T13 (A1565); a port that does not say so keeps the CONFIRM terminal at T11.
+func (e *evaluation) recordsPolicyConfirm() bool {
+	s, ok := e.svc.Ports.Confirmations.(interface{ ServesPolicyConfirm() bool })
+	return ok && s.ServesPolicyConfirm()
 }
 
 // policyOutcome turns the winning effect into a decision, or reports that the evaluation goes on (a PERMIT that names the rule that permits).
@@ -316,6 +326,10 @@ func (e *evaluation) policyOutcome(r decide.ResolvedIntent, res PolicyEvaluation
 	case policy.Confirm:
 		if !res.PermitMatched {
 			return denied()
+		}
+		if e.recordsPolicyConfirm() {
+			// A1565: the evaluation goes on and T13 records the CONFIRM and creates its request; a CONFIRM stopped here is returned with nothing recorded (EC-E16).
+			return decide.Decision{}, true, nil
 		}
 		d, err := r.Confirm(layers(decide.Pass), reasons...)
 		return d, false, err

@@ -212,13 +212,37 @@ class ContactFacts(unittest.TestCase):
         self.assertEqual((body["ref"], body["channel"], body["verified"]), (target, "phone", True))
         self.assertTrue(body["value"].startswith("+0") and len(body["value"]) < 32, "a SYNTHETIC value the driver holds, never the case's text")
 
+    def test_a_contact_the_case_does_not_put_outside_the_cooling_off_is_said_to_be_recently_changed(self) -> None:  # A1565 (BEN-AUTH-0953): the case's own fact, carried to the target; Noema keeps no clock
+        recent, fixture = case("gw1 contact substituted after approval")
+        self.assertNotIn("governed_state:contact.OUTSIDE_COOLING_OFF", [e["event"] for e in recent["events_timeline"]])
+        customer = Customer()
+        contact_world(customer).prepare(recent, fixture)
+        first = next(call[2] for call in customer.calls if call[1] == "/control/v1/pending-contact")
+        self.assertIs(first.get("recently_changed"), True)
+        for name in ("gw1 contact update clean", "gw1 two packs one tenant"):
+            outside, fixture = case(name)
+            self.assertIn("governed_state:contact.OUTSIDE_COOLING_OFF", [e["event"] for e in outside["events_timeline"]], name)
+            customer = Customer()
+            contact_world(customer).prepare(outside, fixture)
+            body = next(call[2] for call in customer.calls if call[1] == "/control/v1/pending-contact")
+            self.assertIs(body.get("recently_changed"), False, name)
+
+    def test_the_swap_does_not_say_whether_the_contact_changed_recently(self) -> None:  # A1565: the outside writer leaves the fact as the target holds it
+        c, fixture = case("gw1 contact substituted after approval")
+        customer = Customer()
+        w = contact_world(customer)
+        w.prepare(c, fixture)
+        w.swap(c)
+        last = [call[2] for call in customer.calls if call[1] == "/control/v1/pending-contact"][-1]
+        self.assertNotIn("recently_changed", last)
+
     def test_a_case_that_needs_the_customer_target_without_one_is_an_error(self) -> None:
         c, fixture = case("gw1 contact update clean")
         with self.assertRaises(GovernedError) as raised:
             world(Ledger()).prepare(c, fixture)
         self.assertEqual(raised.exception.code, "GOVERNED_STATE_UNSUPPORTED")
 
-    def test_the_swap_holds_the_apply_replaces_the_pending_contact_and_releases(self) -> None:
+    def test_the_swap_replaces_the_pending_contact_and_holds_nothing(self) -> None:  # A1657
         c, fixture = case("gw1 contact substituted after approval")
         customer = Customer()
         w = contact_world(customer)
@@ -226,30 +250,11 @@ class ContactFacts(unittest.TestCase):
         subject = next(e["event"].rpartition(":")[2] for e in c["events_timeline"] if e["event"].startswith("governed_state:contact.SUBJECT:"))
         ref = "acct.customer:" + subject
         customer.calls.clear()
-        w.hold_apply(c)
         w.swap(c)
-        w.release_apply(c)
-        self.assertEqual(customer.calls[0][:2], ("POST", "/control/v1/hold"))
-        self.assertEqual(customer.calls[0][2]["ref"], ref)
-        self.assertTrue(1 <= customer.calls[0][2]["duration_ms"] <= 8000)
-        asks = [i for i, call in enumerate(customer.calls) if call[:2] == ("GET", "/truth/v1/hold?ref=" + ref)]  # A1403: the target's own signal, polled; no fixed wait
-        self.assertEqual(3, len(asks))
-        pending = next(call for call in customer.calls if call[1] == "/control/v1/pending-contact")
-        self.assertGreater(customer.calls.index(pending), asks[-1], "the swap was made before the apply was held at the target")
-        self.assertEqual((pending[2]["ref"], pending[2]["channel"], pending[2]["verified"]), (ref, "phone", True))
-        self.assertEqual(customer.calls[-1], ("POST", "/control/v1/release", {"ref": ref}))
-
-    def test_a_hold_no_apply_ever_runs_into_is_an_error_and_nothing_is_swapped(self) -> None:
-        c, fixture = case("gw1 contact substituted after approval")
-        customer = Customer(engaged_after=None)
-        w = contact_world(customer)
-        w.prepare(c, fixture)
-        w.hold_wait_s = 0.2
-        customer.calls.clear()
-        with self.assertRaises(GovernedError) as raised:
-            w.swap(c)
-        self.assertEqual("GOVERNED_HOLD_NOT_ENGAGED", raised.exception.code)
-        self.assertNotIn("/control/v1/pending-contact", [call[1] for call in customer.calls])
+        self.assertEqual(1, len(customer.calls), customer.calls)
+        call = customer.calls[0]
+        self.assertEqual(call[1], "/control/v1/pending-contact")
+        self.assertEqual((call[2]["ref"], call[2]["channel"], call[2]["verified"]), (ref, "phone", True))
 
     def test_the_swapped_value_is_not_the_one_the_driver_first_made_pending(self) -> None:
         c, fixture = case("gw1 contact substituted after approval")

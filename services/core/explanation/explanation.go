@@ -42,6 +42,33 @@ func (t Templates) WithMaskingLimits(l masking.Limits) Templates {
 	return t
 }
 
+// ErrTemplateCollision is returned by Merge when two packs hold a template under the same locale and key: the merge never picks one (A1538).
+var ErrTemplateCollision = errors.New("explanation: two packs hold a template under one locale and key")
+
+// Merge returns the templates of both packs, merged by locale. Each entry keeps the version of the bytes it came from. A key both hold is ErrTemplateCollision, never an override. The masking
+// limit is the receiver's; the caller compares the packs' limits and refuses a difference. Neither argument is changed.
+func (t Templates) Merge(o Templates) (Templates, error) {
+	out := Templates{byLocale: make(map[string]map[string]entry, len(t.byLocale)+len(o.byLocale)), masking: t.masking}
+	for loc, m := range t.byLocale {
+		out.byLocale[loc] = make(map[string]entry, len(m))
+		for k, e := range m {
+			out.byLocale[loc][k] = e
+		}
+	}
+	for loc, m := range o.byLocale {
+		if out.byLocale[loc] == nil {
+			out.byLocale[loc] = make(map[string]entry, len(m))
+		}
+		for k, e := range m {
+			if _, dup := out.byLocale[loc][k]; dup {
+				return Templates{}, ErrTemplateCollision
+			}
+			out.byLocale[loc][k] = e
+		}
+	}
+	return out, nil
+}
+
 // LoadTemplates reads <dir>/<locale>.json for each locale. A missing file, a file that is not a JSON object of strings, or an empty text is an error.
 func LoadTemplates(dir string, locales []string) (Templates, error) {
 	raws := make(map[string][]byte, len(locales))
@@ -483,4 +510,39 @@ func (t Templates) Question(locale, key string) (string, error) {
 		return "", ErrNoQuestion
 	}
 	return e.text, nil
+}
+
+// ExplainedByVerdict is the set of outcome ids whose templates the pack keys by an Outcome verdict, `<outcome>/<VERDICT>` with the verdict one of the contract's (A1649). It is read from the
+// pack's own keys: core names no outcome. An outcome whose keys are all classifications is not in the set.
+func (t Templates) ExplainedByVerdict() map[string]bool {
+	verdicts := map[string]bool{}
+	for _, v := range []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictACHIEVED, contracts.EnumsV1VerdictNOTACHIEVED, contracts.EnumsV1VerdictPARTIALLYACHIEVED, contracts.EnumsV1VerdictPENDINGEXTERNAL,
+		contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictCOMPENSATED} {
+		verdicts[string(v)] = true
+	}
+	out := map[string]bool{}
+	for _, keys := range t.byLocale {
+		for key := range keys {
+			outcome, variant, ok := strings.Cut(key, "/")
+			if ok && verdicts[variant] {
+				out[outcome] = true
+			}
+		}
+	}
+	return out
+}
+
+// ExplainableRejects is the set of reason codes of a Trust REJECT the pack declares explainable for the outcome (A1650, A1655): the pack keys a template `<outcome>/REJECT_<REASON>` for each. It
+// is read from the pack's own keys: core names no reason and no outcome.
+func (t Templates) ExplainableRejects(outcome string) map[string]bool {
+	out := map[string]bool{}
+	for _, keys := range t.byLocale {
+		for key := range keys {
+			o, variant, ok := strings.Cut(key, "/")
+			if reason, found := strings.CutPrefix(variant, "REJECT_"); ok && found && o == outcome && reason != "" {
+				out[reason] = true
+			}
+		}
+	}
+	return out
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // SubjectKind is the <vertical>.<kind> of this target's subject refs.
@@ -39,8 +40,24 @@ func (s *Store) SetPendingContact(ctx context.Context, subject, channel, value s
 	patch := map[string]any{"pending_channel": channel, "pending_value": value}
 	if verified {
 		patch["verified_"+channel] = value
+		patch["current_channel_kind"] = strings.ToUpper(channel)
 	}
 	raw, err := json.Marshal(patch)
+	if err != nil {
+		return false, err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || $2::jsonb, version = version + 1 WHERE record_id = $1`, subject, raw)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
+// SetContactRecentlyChanged is the bench's own control of whether the target says the contact on a profile changed recently (A1565): a fact the target holds, never a clock Noema keeps (A1371). The version
+// moves, as any change of the record does. found is false for a subject that does not exist.
+func (s *Store) SetContactRecentlyChanged(ctx context.Context, subject string, recent bool) (found bool, err error) {
+	value := "NO"
+	if recent {
+		value = "YES"
+	}
+	raw, err := json.Marshal(map[string]any{"contact_recently_changed": value})
 	if err != nil {
 		return false, err
 	}

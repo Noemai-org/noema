@@ -85,6 +85,14 @@ class IdpSession(unittest.TestCase):
         self.assertNotEqual(p.token_for("cust_1", ["customer"]), first)
         self.assertEqual(self.count(binary), 2)
 
+    def test_a_token_s_life_is_measured_on_the_wall_clock_the_core_checks_its_expiry_on(self) -> None:
+        """gw1-run-97: the issuer dates a token by the wall clock and the core checks its expiry against the wall clock, which a GW1 run moves forward (A1248, A1663, A1668). A cache
+        timed on the monotonic clock kept a token whose expiry had passed on the wall clock, and case 5's fifth fill was refused (HTTP 401 SESSION_INVALID). The TTL and margin are unchanged."""
+        import time
+        p = IdpSessionProvider(stub(self.dir, COUNTING), self.key, kid="idp-k1", audience="noema-core", tenant_id="tnt_a")
+        self.assertIs(time.time, p._now)
+        self.assertIs(time.time, p.for_tenant("tnt_b")._now, "a variant's tenant times its tokens the same way")
+
     def test_a_token_is_not_shared_between_principals_or_role_sets(self) -> None:
         binary = stub(self.dir, COUNTING)
         p = self.provider(binary)

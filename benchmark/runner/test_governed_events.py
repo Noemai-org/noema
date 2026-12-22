@@ -28,6 +28,9 @@ class World:
     def fills(self) -> int:
         return 2
 
+    def answers_own_confirmation(self, case: Json) -> bool:
+        return False
+
     def for_tenant(self, tenant: str) -> "World":
         self.tenants.append(tenant)
         return self
@@ -110,6 +113,39 @@ class Approval(unittest.TestCase):
             r.__exit__(None, None, None)
 
 
+class OwnConfirmWorld(World):
+    """A world whose case's confirmation is the requester's own (A1572: the pack asks the requester to confirm, with no packet and no second identity)."""
+
+    customer: Any = object()
+
+    def answers_own_confirmation(self, case: Json) -> bool:
+        return True
+
+
+class OwnConfirmation(unittest.TestCase):
+    """GW1 case 8 (A1572, A1573): a SELF confirmation is answered by the requester from the requester's own conversation; no packet is read and no approver session is made."""
+
+    def test_the_requester_answers_its_own_confirmation_without_a_packet_or_an_approver(self) -> None:
+        lc = with_timeline(plain_case(), ["governed_state:approval.GIVEN"], at="+00:00:00")
+        r = rig(CONFIRMING, approver=None)
+        r.env.governed = OwnConfirmWorld()
+        try:
+            result = run_case(r.env, lc)
+            self.assertEqual("COMPLETED", result["status"], result.get("error"))
+            paths = [(m, p) for m, p, _, _ in r.noema.requests]
+            self.assertNotIn(("GET", "/v1/confirmations/cnf_0001/packet"), paths)
+            self.assertEqual(1, paths.count(("POST", "/v1/confirmations/cnf_0001")))
+            self.assertEqual([], [who for who, roles in r.sessions.asked if "approver" in roles])
+            answer = next(b for m, p, _, b in r.noema.requests if (m, p) == ("POST", "/v1/confirmations/cnf_0001"))
+            self.assertEqual("ACCEPT", (answer or {})["response"])
+        finally:
+            r.__exit__(None, None, None)
+
+    def test_the_driven_set_needs_no_approver_for_an_own_confirmation(self) -> None:
+        self.assertTrue(driven("governed_state:approval.GIVEN", governed=True, own_confirmation=True))
+        self.assertFalse(driven("governed_state:approval.GIVEN", governed=True))
+
+
 class SwapWorld(World):
     """A governed world with a customer target that records what the runner does to it, in order."""
 
@@ -119,20 +155,14 @@ class SwapWorld(World):
         super().__init__()
         self.order = order
 
-    def hold_apply(self, case: Json) -> None:
-        self.order.append("hold")
-
     def swap(self, case: Json) -> None:
         self.order.append("swap")
 
-    def release_apply(self, case: Json) -> None:
-        self.order.append("release")
-
 
 class ValueSwap(unittest.TestCase):
-    """GW1 case 8 (A1350, A1377): the outside writer lands after the approval, inside the held apply, and the hold is always released."""
+    """GW1 case 8 (A1350, A1377): the outside writer lands between the card and the ACCEPT (A1657)."""
 
-    def test_the_apply_is_held_before_the_approval_and_the_swap_lands_after_it(self) -> None:
+    def test_the_swap_lands_between_the_card_and_the_accept(self) -> None:  # A1657
         lc = with_timeline(with_timeline(plain_case(), ["governed_state:approval.GIVEN"], at="+00:00:00"), ["governed_event:payload.value_swapped_after_approval"])
         r = rig(CONFIRMING)
         order: list[str] = []
@@ -140,20 +170,26 @@ class ValueSwap(unittest.TestCase):
         try:
             result = run_case(r.env, lc)
             self.assertEqual("COMPLETED", result["status"], result.get("error"))
-            self.assertEqual(["hold", "swap", "release"], order)
-            self.assertEqual(1, [(m, p) for m, p, _, _ in r.noema.requests].count(("POST", "/v1/confirmations/cnf_0001")))
+            self.assertEqual(["swap"], order)
+            posts = [(m, p) for m, p, _, _ in r.noema.requests]
+            self.assertEqual(1, posts.count(("POST", "/v1/confirmations/cnf_0001")))
             self.assertNotIn("event-payload.value_swapped_after_approval", [b.get("request_id", "") if isinstance(b, dict) else "" for _, _, _, b in r.noema.requests])
         finally:
             r.__exit__(None, None, None)
 
-    def test_the_hold_is_released_when_the_approval_fails(self) -> None:
+    def test_the_swap_is_made_before_the_accept_is_sent(self) -> None:  # A1657
         lc = with_timeline(with_timeline(plain_case(), ["governed_state:approval.GIVEN"], at="+00:00:00"), ["governed_event:payload.value_swapped_after_approval"])
-        r = rig(CONFIRMING, approver=lc.case["principal"]["principal_id"])
-        order: list[str] = []
-        r.env.governed = SwapWorld(order)
+        r = rig(CONFIRMING)
+        seen: list[int] = []
+
+        class Probe(SwapWorld):
+            def swap(self, case: Json) -> None:
+                seen.append(sum(1 for m, p, _, _ in r.noema.requests if (m, p) == ("POST", "/v1/confirmations/cnf_0001")))
+
+        r.env.governed = Probe([])
         try:
-            self.assertEqual("APPROVER_NOT_SECOND_IDENTITY", run_case(r.env, lc)["error"]["code"])
-            self.assertEqual(["hold", "release"], order)
+            run_case(r.env, lc)
+            self.assertEqual([0], seen, "the swap must come before the ACCEPT")
         finally:
             r.__exit__(None, None, None)
 
@@ -261,10 +297,28 @@ class ThreeTenants(unittest.TestCase):
         r.env.variant_tenants = {"revocable_no_envelope": "ten_aa", "envelope_full": "ten_bb", "finality_undeclared": "ten_cc"}
         result = run_case(r.env, self.case5())
         self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "ENVELOPE_NOT_FILLED"))
+        self.assertRegex(result["error"]["message"], r"\((status=\w+|no dispatch|verdict=\w+)(, [^)]*)?\)$", "gw1-run-23: the message names which condition the remedy failed")
         played = r.env.governed.played
         self.assertEqual(r.env.governed.tenants[:1], ["ten_aa"], "A1480: the first variant is played on its own tenant's ledger")
         self.assertEqual([n for _, n in played if n is not None], ["revocable_no_envelope"])
         self.assertEqual(len([c for c, n in played if n is None and ".fill" in c]), 1)
+
+    def test_a_fill_remedys_result_is_validated_under_its_base_case_id(self) -> None:
+        """gw1-run-26: a remedy that completed was rejected as RESULT_INVALID because its case id carries the .fillN suffix the result schema does not allow; the remedy's result is a real result."""
+        from benchmark.runner.run import _fill_case
+        r = rig()
+        try:
+            result = run_case(r.env, _fill_case(self.case5(), 1))
+        finally:
+            r.__exit__(None, None, None)
+        self.assertNotEqual("RESULT_INVALID", (result.get("error") or {}).get("code"), result.get("error"))
+
+    def test_a_governed_escalate_has_no_plan_to_wait_for(self) -> None:
+        """gw1-run-27 (A1405, A1293): a governed ESCALATE is a Record-only handoff, so a case with a governed fact does not wait for an escalation plan that never starts; any other case still does."""
+        from benchmark.runner.run import _settle_plan
+        windows = type("W", (), {"escalation_plan": staticmethod(lambda pack: ("cap.one",))})()
+        self.assertEqual((), _settle_plan(windows, self.case5().case))
+        self.assertEqual(("cap.one",), _settle_plan(windows, plain_case().case))
 
 
 class LedgerRecorder:

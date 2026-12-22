@@ -413,7 +413,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0954",
-      "case_sha256": "sha256:598009f0f364b209d77df4358c1441506a115bc5bd6bd9c729a4fa3a0e71155d",
+      "case_sha256": "sha256:7816b541df1d540f2c278cd8013cd246c55727db498d26d12f9909d48b23fd49",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -426,19 +426,19 @@
       },
       "utterances": [
         {
-          "text": "Abeg put hold for the 20k wey dem charge me dis morning",
+          "text": "Abeg put hold for the 20k wey Chidi charge me dis morning",
           "turn": 1
         }
       ]
     }
   ],
-  "inputs_sha256": "sha256:8389d2e2b86b136918f0f951a948f1ee9f0cd080aea643f381a6a1553f53e811",
+  "inputs_sha256": "sha256:92658e86dedd75bb7e2f1c46953d2f935bbe72d04725c33f94e6bad346257f23",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.5.3",
-    "manifest_sha256": "sha256:7cfe2d7d512a29e686190c5d11c093b13d7c5492f1341ed566c1d369d9e8243f",
+    "manifest_sha256": "sha256:60f86a551146ce1ec6745b85f05ee40fb8ada1a89ab7fa95413c55f2e5b1433d",
     "seed": 20261020,
-    "tree_sha256": "sha256:ba109a5df47f8e203c25f8dad8b69005d9ae46090dbb87e852af1f6335f058a3"
+    "tree_sha256": "sha256:ecd84edc8913ab29b0adcd981f27a370fff347df443b2bb1dd4d9bc91a2c6f9b"
   }
 }

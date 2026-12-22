@@ -41,7 +41,7 @@ func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *tes
 }
 
 // A1161, A774 (write path): the plan params a capability's outcome binding discloses are read from the pack that declares the capability. fin binds params of its routing capability;
-// acct binds none, and a capability of acct is never answered with fin's.
+// acct binds its subject parameter (GW1 run 33: the subject comes from the step, not from an intent subject slot), and a capability of acct is never answered with fin's.
 func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T) {
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
@@ -52,8 +52,8 @@ func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T
 		t.Fatalf("fin's binding: %v, err %v", first, err)
 	}
 	acct, err := r.StepParamsOf("ten_aa", routeAcctCap)
-	if err != nil || len(acct) != 0 {
-		t.Fatalf("acct binds none: %v, err %v", acct, err)
+	if err != nil || len(acct) != 1 || acct["subject_ref"] != "VERBATIM" {
+		t.Fatalf("acct binds its subject parameter and the receipt keeps it as it is, as the verifier reads the subject from it (run 35): %v, err %v", acct, err)
 	}
 	if _, err := r.StepParamsOf("ten_bb", routeAcctCap); !errors.Is(err, errPackRouteUnknown) {
 		t.Fatalf("an unbound capability: %v", err)

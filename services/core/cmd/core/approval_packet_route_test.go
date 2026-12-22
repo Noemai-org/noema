@@ -378,3 +378,12 @@ func TestTheViewShowsEachPartsSignAndAPacketWithoutOneIsNeverShown(t *testing.T)
 		})
 	}
 }
+
+// A1598: the read route serves the view of approval-packet.v1 in which `value` is required, so a version 3 packet that has none is never shown (fail closed) until a view without a value is a contract.
+func TestAPacketWithNoValueIsNeverShownByTheViewThatRequiresOne(t *testing.T) {
+	h, iss := apvSetup(t, &apvPackets{found: true, row: apvStored(t, func(d map[string]any) { d["schema_version"] = "3.0"; delete(d, "value") })}, apvLabelSet())
+	rec := apvGet(h, confToken(iss, session.RoleApprover, "prn_apr"), apvPath)
+	if code, _ := errBody(t, rec); rec.Code != http.StatusInternalServerError || code != "INTERNAL_SAFETY_BLOCK" {
+		t.Errorf("%d %s", rec.Code, rec.Body.String())
+	}
+}
