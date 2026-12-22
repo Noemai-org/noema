@@ -88,6 +88,9 @@ type journal struct {
 	signedOver bool
 	overErr    error
 	overAsked  []string
+	// The agent's rate check of A1725 (p7_rate_test.go): what it answers (nil: below the limit) and what it was asked.
+	rate      func() error
+	rateAsked []rateAsk
 }
 
 func (j *journal) Receive(_ context.Context, r Received) (Receipt, error) {

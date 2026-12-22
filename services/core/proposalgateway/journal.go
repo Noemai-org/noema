@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,6 +21,7 @@ const (
 	eventDeduplicated = "PROPOSAL_DEDUPLICATED"
 	eventDecision     = "DECISION_MADE"           // Trust's decision; a REJECT on the proposal's correlation is a refusal (BEN-39 P7)
 	eventGateRefusal  = "INTENT_REJECTED_AT_GATE" // the builder's or the gate's refusal of the proposal (admit.go)
+	eventInput        = "INPUT_RECEIVED"          // a Mode 1 request's first event: a gate refusal on its correlation is not the agent's (A1725)
 )
 
 // RecordJournal is the Journal on the Record, the only store (INV-30): there is no table of proposals. Append is the tenant's core-edge login; Read is
@@ -139,17 +141,57 @@ func (j *RecordJournal) Receive(ctx context.Context, r Received) (Receipt, error
 	return Receipt{ProposalID: string(r.Payload.ProposalId), CorrelationID: r.CorrelationID, EventID: st.EventID, DelegationRef: string(r.Payload.DelegationRef)}, nil
 }
 
-// underAgentRate holds the agent's lock to the commit and refuses the receipt when the agent's proposals recorded in its window (received and repeated) have reached
-// its rate. The lock waits, within the journal's timeout: the agent's requests are counted one after another, so two cannot both read the count below the rate.
+// underAgentRate holds the agent's lock to the commit and refuses the receipt when the agent's requests recorded in its window (agentCount) have reached its rate.
+// The lock waits, within the journal's timeout: the agent's receipts are counted one after another, so two cannot both read the count below the rate.
 func (j *RecordJournal) underAgentRate(ctx context.Context, tx pgx.Tx, rp *pgxpool.Pool, r Received) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "agent-rate|"+r.TenantID+"|"+string(r.Payload.AgentId)); err != nil {
 		return fmt.Errorf("proposalgateway: the agent's lock: %w", err)
 	}
+	kind, id, _ := strings.Cut(r.Actor, ":")
+	return j.agentRate(ctx, rp, string(r.Payload.AgentId), chain.StoredKind(kind)+":"+id, r.At)
+}
+
+// AgentRate is the agent's rate asked first, after a valid agent session and before anything of the request is read or appended (A1725): ErrRateLimited when
+// the agent's requests recorded in its window have reached the limit. It takes no lock: the receipt counts again under the agent's lock (underAgentRate). Without
+// valid Limits or a time it is an error, never "below the limit".
+func (j *RecordJournal) AgentRate(ctx context.Context, tenantID, agentID, actor string, at time.Time) error {
+	if j == nil {
+		return ErrLimitsNotSet
+	}
+	if err := j.Limits.Valid(); err != nil {
+		return err
+	}
+	if at.IsZero() {
+		return errNoReceiptTime
+	}
+	_, rp, err := j.usable(tenantID)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, j.Timeout)
+	defer cancel()
+	return j.agentRate(ctx, rp, agentID, actor, at)
+}
+
+// agentCountSQL counts what one agent's requests appended in the window (A1725, case 33): each PROPOSAL_RECEIVED and PROPOSAL_DEDUPLICATED of the agent (a repeat
+// counts), and each other request of it that reached settle: a correlation that holds a SECURITY_EVENT the edge wrote for the agent in the signed class, or a
+// gate refusal of the represented principal on a correlation that holds no receipt and no Mode 1 input (a body that failed the contract on the agent route; the
+// gate's refusal names no agent, so it is the principal's, across its agents: the stricter reading). A refusal of the unsigned class is not counted, so a stolen
+// token alone cannot use up the agent's rate (A1683). $1 and $2 are the receipt types, $3 the agent, $4 the window's start, $5 SECURITY_EVENT, $6 the edge,
+// $7 the unsigned kinds, $8 the gate refusal, $9 the principal as the gate's refusal stores it, $10 the Mode 1 input.
+const agentCountSQL = `WITH c AS (SELECT correlation_id, event_type, actor, object_ref, written_by, (body::jsonb)->>'kind' AS kind, payload::jsonb AS p,
+		((body::jsonb)->>'at')::timestamptz AS at FROM record_read_chain_t())
+	SELECT (SELECT count(*) FROM c WHERE c.event_type IN ($1, $2) AND c.p->>'agent_id' = $3 AND c.at > $4)
+		+ (SELECT count(DISTINCT r.correlation_id) FROM c r WHERE r.at > $4 AND (
+			(r.event_type = $5 AND r.written_by = $6 AND r.object_ref = $3 AND NOT (r.kind = ANY($7)))
+			OR (r.event_type = $8 AND r.actor = $9 AND NOT EXISTS (SELECT 1 FROM c d WHERE d.correlation_id = r.correlation_id AND d.event_type IN ($1, $10)))))`
+
+// agentRate counts the agent's requests in the window counted back from at (agentCountSQL) and refuses at the limit.
+func (j *RecordJournal) agentRate(ctx context.Context, rp *pgxpool.Pool, agentID, actor string, at time.Time) error {
 	var n int
-	if err := rp.QueryRow(ctx, `SELECT count(*) FROM record_read_chain_t()
-		WHERE event_type IN ($1, $2) AND (payload::jsonb)->>'agent_id' = $3 AND ((body::jsonb)->>'at')::timestamptz > $4`,
-		eventReceived, eventDeduplicated, string(r.Payload.AgentId), j.Limits.agentSince(r.At)).Scan(&n); err != nil {
-		return fmt.Errorf("proposalgateway: count the agent's proposals: %w", err)
+	if err := rp.QueryRow(ctx, agentCountSQL, eventReceived, eventDeduplicated, agentID, j.Limits.agentSince(at), eventSecurity, emitter, unsignedKinds,
+		eventGateRefusal, actor, eventInput).Scan(&n); err != nil {
+		return fmt.Errorf("proposalgateway: count the agent's requests: %w", err)
 	}
 	if j.Limits.agentOver(n) {
 		return ErrRateLimited

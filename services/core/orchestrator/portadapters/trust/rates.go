@@ -130,6 +130,24 @@ func NewTenantRates(pools TenantPools, limits TenantRateLimits, timeout time.Dur
 	return &Rates{pools: pools, limits: limits, timeout: timeout}, nil
 }
 
+// AgentRates is the T11 port as production composes it (BEN-39 P7, A1726: a Mode 2 pull request does not change Mode 1): it asks Rates for a write an agent
+// proposed and answers "not over the rate" for every other, with nothing read. Before P7 production composed no Rates port, so T11's rate never ran for a person's
+// write; turning it on for Mode 1 is its own pull request with a GW1 replay (A1726). A missing Rates is ErrConfig for an agent's write.
+type AgentRates struct{ Rates intake.Rates }
+
+var _ intake.Rates = AgentRates{}
+
+// Exceeded asks Rates only for an agent's write (q.ProposedByAgent).
+func (a AgentRates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) {
+	if !q.ProposedByAgent {
+		return false, nil
+	}
+	if a.Rates == nil {
+		return false, ErrConfig
+	}
+	return a.Rates.Exceeded(ctx, q)
+}
+
 // Exceeded is true when the principal's grants for the capability in the last hour have reached the descriptor's limit.
 //
 // A capability that declares no limit is not limited and nothing is read for it. The count is of every grant whatever its status, so a voided grant does not give the hour back. A

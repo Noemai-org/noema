@@ -57,7 +57,7 @@ var (
 // The two classes of an agent's SECURITY_EVENTs, each counted against the configured limit apart, under its own lock (A1683: a stolen token cannot exhaust an
 // agent's event budget). The unsigned class is a refusal before the agent's signing key is shown to have signed the request: anyone holding the session
 // token can cause one. The signed class is a refusal of a request the agent's key signed (verify checks the signature before the delegation, the body, the
-// scope and the receipt), which a stolen token alone cannot cause.
+// scope and the receipt), which a stolen token alone cannot cause. The agent's rate does not count the unsigned class either (A1725).
 var (
 	unsignedKinds = []string{kindSignatureInvalid, kindCredentialRevoked}
 	signedKinds   = []string{kindDelegationInvalid, kindPrincipalOverride, kindRequestIDReused, kindProposalReplayed, kindCrossScope}

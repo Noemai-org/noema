@@ -287,3 +287,91 @@ func TestTheDenialThrottleIsCountedUnderTheLockOfThePrincipalAndTheTarget(t *tes
 		t.Fatal("the denial throttle was counted beside a holder of the principal's lock on the target")
 	}
 }
+
+// A1725 on a real PostgreSQL (case 33; A1510; A1683; INV-30): the agent's rate counts what its requests appended in the window, read from the Record alone: its
+// receipts and repeats, each request of it refused after its signature verified (a correlation holding a signed SECURITY_EVENT, once however many it holds), and
+// the gate's refusal of a body that failed the contract on the agent route (a gate refusal of the principal on a correlation with no receipt and no Mode 1
+// input). It does not count a refusal of the unsigned class (a stolen token alone cannot use up the rate), another agent's signed refusal, the gate's refusal of
+// a received proposal (the receipt already counts), a Mode 1 refusal, another principal's or another agent's. At the limit AgentRate and Receive both refuse,
+// and nothing is appended; past the window nothing counts. CI only: the setup appends.
+func TestA1725TheAgentsRateCountsEveryRequestThatReachedSettle(t *testing.T) {
+	w := withLimits(newDBWorld(t), Limits{AgentRequests: 5, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour})
+	ctx := context.Background()
+	stored := chain.StoredKind("end_user") + ":usr_SYNTH01" // the principal as the gate's refusal stores it
+	rate := func() error { return w.j.AgentRate(ctx, "ten_aa", "agt_SYNTH01", stored, w.clk.Now()) }
+	sec := func(agent, kind, corr string) {
+		if err := w.j.Security(ctx, SecurityEvent{TenantID: "ten_aa", CorrelationID: corr, PrincipalKind: "end_user", PrincipalID: "usr_SYNTH01", AgentID: agent,
+			Kind: kind, Code: "SESSION_INVALID", At: w.clk.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Not counted: unsigned refusals, another agent's signed refusal, another principal's body refusal, another agent's receipt, a Mode 1 refusal.
+	sec("agt_SYNTH01", "SIGNATURE_INVALID", "corr_UNSIG1")
+	sec("agt_SYNTH01", "CREDENTIAL_REVOKED", "corr_UNSIG2")
+	sec("agt_SYNTH02", "DELEGATION_INVALID", "corr_AGENT2")
+	w.decide("ten_aa", received("ten_aa", "usr_SYNTH02", "agt_SYNTH01", rq1, "prp_OTHERP", h1, s1), "INTENT_REJECTED_AT_GATE", "")
+	if _, err := w.j.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH02", rq1, "prp_AGENT2", h1, s2)); err != nil {
+		t.Fatal(err)
+	}
+	mode1 := received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_MODE11", h1, s1)
+	w.mode1Input("ten_aa", mode1.CorrelationID)
+	w.decide("ten_aa", mode1, "INTENT_REJECTED_AT_GATE", "")
+	if err := rate(); err != nil {
+		t.Fatalf("nothing of the agent's counted yet: %v", err)
+	}
+	// Counted: a receipt (its gate refusal adds nothing), its repeat, a body that failed the contract, one correlation with two signed refusals.
+	mine := received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_MINE01", h1, s3)
+	if _, err := w.j.Receive(ctx, mine); err != nil {
+		t.Fatal(err)
+	}
+	w.decide("ten_aa", mine, "INTENT_REJECTED_AT_GATE", "")
+	if got, err := w.j.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_MINE02", h1, "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")); err != nil || !got.Deduplicated {
+		t.Fatalf("the repeat: %+v %v", got, err)
+	}
+	w.decide("ten_aa", received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_SHAPE1", h1, s1), "INTENT_REJECTED_AT_GATE", "")
+	sec("agt_SYNTH01", "DELEGATION_INVALID", "corr_SIGND1")
+	sec("agt_SYNTH01", "PROPOSAL_REPLAYED", "corr_SIGND1")
+	if err := rate(); err != nil {
+		t.Fatalf("four of five (a receipt, its repeat, a bad body, one signed correlation): %v", err)
+	}
+	w.decide("ten_aa", received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq1, "prp_SHAPE2", h1, s1), "INTENT_REJECTED_AT_GATE", "")
+	if err := rate(); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("five of five: %v; want ErrRateLimited (A1725)", err)
+	}
+	received0 := w.events("ten_aa", "PROPOSAL_RECEIVED")
+	if _, err := w.j.Receive(ctx, received("ten_aa", "usr_SYNTH01", "agt_SYNTH01", rq2, "prp_OVER01", h2, "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd")); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("a receipt at the limit: %v; want ErrRateLimited", err)
+	}
+	if w.events("ten_aa", "PROPOSAL_RECEIVED") != received0 {
+		t.Fatal("a receipt at the limit was appended")
+	}
+	// Past the window nothing counts, the refusals included, even at a rate of one.
+	one := withLimits(w, Limits{AgentRequests: 1, AgentWindow: time.Hour, TargetDenials: 1000, DenialWindow: time.Hour, SecurityEvents: 1000, SecurityWindow: time.Hour})
+	if err := one.j.AgentRate(ctx, "ten_aa", "agt_SYNTH01", stored, w.at(time.Hour+time.Second)); err != nil {
+		t.Fatalf("after the window: %v", err)
+	}
+}
+
+// mode1Input appends a Mode 1 request's INPUT_RECEIVED on the correlation, as the orchestrator's login writes it (SYNTHETIC, no payload).
+func (w dbWorld) mode1Input(tenant, correlationID string) {
+	w.t.Helper()
+	pool, ok := w.logins[tenant+"/core-workflows"]
+	if !ok {
+		pool = testpg.EmitterLogin(w.t, w.admin, w.dsn, tenant, "core-workflows")
+		w.logins[tenant+"/core-workflows"] = pool
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := w.j.Appender.Append(ctx, tx, chain.Event{TenantID: tenant, CorrelationID: correlationID, WrittenBy: "core-workflows", Actor: "core-workflows",
+		EventType: "INPUT_RECEIVED", ObjectRef: "obj_INPUT_RECEIVED"}); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		w.t.Fatal(err)
+	}
+}

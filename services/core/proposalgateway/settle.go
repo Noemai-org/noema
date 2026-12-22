@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"slices"
 
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
@@ -44,6 +46,25 @@ func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure
 		return f.r
 	}
 	return g.recordedRefusal(ctx, in, v, correlationID, f.kind, f.r, f.recorded())
+}
+
+// underRate is the agent's rate (A1725, case 33), checked first: before settle reads or appends anything, so every request of the agent that reaches settle
+// after a valid agent session is under it, a body that fails the contract included. At the limit the answer is REQUEST_RATE_LIMITED (TRY_LATER, 429) and
+// nothing is appended (A1510); below it the request goes on and its recorded refusal, if any, stands. A request whose Authorization header fails has no
+// session: it is refused unrecorded by settle, as before, and the rate is not asked. A Record that cannot answer is UNDETERMINED.
+func (g *Gateway) underRate(ctx context.Context, in Inbound, f *failure) *Refusal {
+	if f != nil && f.kind == "" && !f.shape {
+		return nil
+	}
+	actor := chain.StoredKind(in.Agent.PrincipalType) + ":" + in.Agent.ID
+	err := g.c.Journal.AgentRate(ctx, in.Agent.Tenant, in.Agent.AgentID, actor, g.c.Now().UTC())
+	switch {
+	case errors.Is(err, ErrRateLimited):
+		return refuse(http.StatusTooManyRequests, "REQUEST_RATE_LIMITED")
+	case err != nil:
+		return undetermined("RECORD_INTEGRITY_FAILURE")
+	}
+	return nil
 }
 
 // recordedRefusal records r as a SECURITY_EVENT of kind on the request's signature, under the internal code (r's own when code is empty), then answers it;

@@ -12,6 +12,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
 // rateTx is a recTx that answers the rate's lock and count, and logs the order of what the adapter does in the transaction.
@@ -58,6 +60,7 @@ func TestTheRecordLocksBeforeTheWriteAndCountsAgainAfterIt(t *testing.T) {
 		w := &recWriter{res: recGrants(1), do: func() { log = append(log, "write") }}
 		a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: rateLimitsStub{limit: 2, declared: true}}
 		r := recRequest(t, 1)
+		r.Agent = &intake.AgentActor{DelegationRef: "dlg_synthrate"} // an agent's ALLOW: the hard rate is the agent's (A1726)
 		_, err := a.Record(recCtx(t), r)
 		if !errors.Is(err, tc.wantErr) || (tc.wantErr == nil) != (err == nil) {
 			t.Fatalf("count %d against a rate of 2: %v; want %v", tc.count, err, tc.wantErr)
@@ -69,5 +72,24 @@ func TestTheRecordLocksBeforeTheWriteAndCountsAgainAfterIt(t *testing.T) {
 		if tx.commits != tc.commits || tx.commits+tx.rollbacks != 1 {
 			t.Fatalf("count %d: %d commits, %d rollbacks; want %d commit(s) and the rest rolled back", tc.count, tx.commits, tx.rollbacks, tc.commits)
 		}
+	}
+}
+
+// A1726 (noema#1590; "a Mode 2 PR does not change Mode 1"; A1675): the grant-issue transaction's rate is the agent's only. A person's ALLOW (no agent on the request)
+// takes no rate lock and is not counted again, so a count over the declared rate does not refuse it: Mode 1 writes stay as they were before BEN-39 P7.
+func TestA1726APersonsRecordTakesNoRateLockAndIsNotRefused(t *testing.T) {
+	var log []string
+	tx := &rateTx{recTx: &recTx{}, log: &log, count: 3}
+	w := &recWriter{res: recGrants(1), do: func() { log = append(log, "write") }}
+	a := &RecorderAdapter{begin: rateBegin{tx}, facts: newRecFacts(), writer: w, txTimeout: recTxTimeout, rates: rateLimitsStub{limit: 2, declared: true}}
+	r := recRequest(t, 1)
+	if r.Agent != nil {
+		t.Fatal("recRequest is a person's request: the test needs one")
+	}
+	if _, err := a.Record(recCtx(t), r); err != nil {
+		t.Fatalf("a person's ALLOW with a count over the rate: %v; want it recorded as before P7 (A1726)", err)
+	}
+	if !slices.Equal(log, []string{"write"}) || tx.commits != 1 {
+		t.Fatalf("the transaction did %q with %d commits; want the write alone, committed", log, tx.commits)
 	}
 }
