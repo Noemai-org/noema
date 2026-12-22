@@ -74,3 +74,31 @@ State: In progress (first commit: the route and request list for IL and BO, A837
 - Open questions (owner): none.
 - Files to read first: `services/core/execution/controlplane/switch.go`, `services/core/cmd/ops/SCOPED_BRAKE.md`.
 - Do not touch: migration 0055.
+
+# Session 2026-12-05 21:00 WAT · EXE-12 (SR finding: a repeat overwrote who changed the brake)
+
+(Restored from this branch by the session of 22 Dec: the merge of main resolved the file to main's text, and this section was this branch's own.)
+
+## Session summary
+- What changed (PR noema#1177): red `29a1f43c` (`TestARepeatThatChangesNothingLeavesTheAttributionAlone`: a repeat engage or clear moved `changed_by` and `changed_at`); the green `d6df8b00` made `kill_switch_scope_apply_t` update only when the state changes (`v_prev IS DISTINCT FROM p_on`), and the 0055 header, the migrations README line and the test comment cited the committed records.
+- Why: A866; SR's correction of 5 Dec.
+- Risks: the edit was made in 0055 itself while 0055 was unmerged. noema#1157 then merged 0055 at `9a04e51c` on 9 Dec, so the edit became an edit of a merged migration (SR's NOT READY of 11 Dec). Superseded by the session below.
+
+## Pre-work for the next agent
+- Do not touch: the tenant switch (0017, 0042).
+
+# Session 2026-12-22 11:30 WAT · EXE-12 (A1707: the repeat fix moves to forward migration 0073)
+
+## Session summary
+- What changed (PR noema#1177): main merged (merge commit `f082c58c`, no rebase); the conflicts in `migrations/README.md` and this file were resolved to main's text, and `0055_kill_switch_scope.sql` was restored to main's bytes (`git diff origin/main -- services/core/migrations/0055_kill_switch_scope.sql` is empty). At `f082c58c` the test `TestARepeatThatChangesNothingLeavesTheAttributionAlone` fails (the red for A770: main's function still updates on a repeat). The green adds `0073_kill_switch_scope_repeat_keeps_attribution.sql`: `CREATE OR REPLACE FUNCTION kill_switch_scope_apply_t` with the `IF v_prev IS DISTINCT FROM p_on` guard, everything else 0055's word for word, and the owner, REVOKE from PUBLIC and EXECUTE for `record_emitter` stated again. New structural test `TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants`. The README cites the committed records for 0055 and adds the 0073 line.
+- Why: A1707 (DEC-2026-12-22-rulings-a1689-a1716 §6: a new forward migration, never edit 0055); SR's NOT READY of 11 Dec; A866. Number 0073: 0071 is the highest on main and 0072 is claimed by noema#1541 and noema#1580 (A1733).
+- Risks, and how they are contained: Tier 1 migration path (Record-owned function). CREATE OR REPLACE keeps the owner and privileges; the new test pins owner, SECURITY DEFINER, search_path and the EXECUTE grants, so a replacement that dropped any of them fails. No table, policy, index or role changes. The function still writes no Record event; noema#1157's Engage records the change in the same transaction (SR's condition 1).
+- Tests added: `TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants` (REQ-EXE-008, INV-12); `TestARepeatThatChangesNothingLeavesTheAttributionAlone` (REQ-EXE-008, INV-03) now proves 0073.
+- Adversarial QA (local, Postgres 16 with pgsodium through testpg): hand mutants of 0073, each caught: (1) guard replaced by `IF true` → the repeat test fails; (2) SECURITY DEFINER dropped → four apply tests fail (permission denied); (3) EXECUTE also to PUBLIC → the structural test fails; (4) search_path setting dropped → the structural test fails; (5) owner changed to `execution_rw` → four apply tests fail. Boundary and fault cases already covered by 0055's tests and still green: a never-seen scope (row created, previous false), a null state, a non-admin emitter login (42501), the other tenant, a held-open concurrent change. `git diff origin/main --stat`: the migration, its README, the test and this file only. gitleaks over `origin/main..HEAD`: no leaks. `TestEveryTenantTable` and `tools.packcheck.test_manifest -k hard_code` pass; `execution/controlplane` and `cmd/ops` tests pass.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step (EL): ask SR once for the Tier 1 read at the final head, and an independent role read of 0073 (A685; C2 read 0055).
+- Open questions (owner): none.
+- Files to read first: `migrations/0073_kill_switch_scope_repeat_keeps_attribution.sql`, `migrations/0055_kill_switch_scope.sql`.
+- Do not touch: migration 0055; the tenant switch (0017, 0042).

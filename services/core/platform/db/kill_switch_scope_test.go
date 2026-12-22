@@ -1,6 +1,6 @@
 package db_test
 
-// EXE-12 slice 1, migration 0055: the scoped emergency brake, database half (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A829, A835, A837, committed in DEC-2026-12-02-architect-rulings-a826-a831 and DEC-2026-12-03-architect-rulings-a835-a842). The tenant switch of migration 0042
+// EXE-12 slice 1, migrations 0055 and 0073 (0073 replaces the apply function so a repeat changes nothing, A1707): the scoped emergency brake, database half (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A829, A835, A837, committed in DEC-2026-12-02-architect-rulings-a826-a831 and DEC-2026-12-03-architect-rulings-a835-a842). The tenant switch of migration 0042
 // stays; the brake adds scopes narrower than the tenant: one capability or one principal (A866). The tenant's admin emitter login engages and clears a scope through
 // kill_switch_scope_apply_t, which takes the tenant from the login and returns the previous state; Execution reads the scopes of its own tenant. Synthetic tenants.
 
@@ -264,5 +264,29 @@ func TestARepeatThatChangesNothingLeavesTheAttributionAlone(t *testing.T) {
 		if by != mark || !at.Equal(markedAt) || engaged != state {
 			t.Fatalf("repeat of engaged=%v moved the row: changed_by %q (want %q), changed_at %v (want %v), engaged %v", state, by, mark, at, markedAt, engaged)
 		}
+	}
+}
+
+// REQ-EXE-008, INV-12 (A1707): migration 0073 replaces kill_switch_scope_apply_t and keeps what 0055 gave it. The function is still SECURITY DEFINER with the fixed search_path, owned by
+// record_append, and executable by record_emitter alone (no PUBLIC); a replacement that dropped SECURITY DEFINER would run as the caller, who holds no privilege on the table.
+func TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants(t *testing.T) {
+	admin, _ := scopeDB(t)
+	var owner, config string
+	var definer, emitter, exec bool
+	if err := admin.QueryRow(ctx(t), `SELECT pg_get_userbyid(p.proowner), p.prosecdef, coalesce(array_to_string(p.proconfig, ','), ''),
+		has_function_privilege('record_emitter', p.oid, 'EXECUTE'), has_function_privilege('execution_rw', p.oid, 'EXECUTE')
+		FROM pg_proc p WHERE p.oid = 'public.kill_switch_scope_apply_t(text, text, boolean)'::regprocedure`).Scan(&owner, &definer, &config, &emitter, &exec); err != nil {
+		t.Fatal(err)
+	}
+	if owner != "record_append" || !definer || config != "search_path=pg_catalog, pg_temp" || !emitter || exec {
+		t.Fatalf("apply function: owner %q definer %v config %q record_emitter %v execution_rw %v; want record_append, true, search_path=pg_catalog, pg_temp, true, false", owner, definer, config, emitter, exec)
+	}
+	var publicGrant bool
+	if err := admin.QueryRow(ctx(t), `SELECT EXISTS (SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+		WHERE p.oid = 'public.kill_switch_scope_apply_t(text, text, boolean)'::regprocedure AND a.grantee = 0 AND a.privilege_type = 'EXECUTE')`).Scan(&publicGrant); err != nil {
+		t.Fatal(err)
+	}
+	if publicGrant {
+		t.Fatal("apply function: PUBLIC holds EXECUTE")
 	}
 }
