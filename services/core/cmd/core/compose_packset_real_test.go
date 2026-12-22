@@ -106,6 +106,53 @@ func TestTheRealFinAndAcctPacksLoadThroughTheirOwnManifestsIntoOneRoutableSet(t 
 	}
 }
 
+// A1401 (GW1; REQ-CAP-006, REQ-TRU-014): the pack the router keeps for a ref carries the limits files its set holds. The decisions built per pack read the magnitude parameter and the unit,
+// and the confirmation ceiling, from the pack's limits; a routed pack that kept none gave its plan steps no magnitude and the governed gate escalated. SYNTHETIC packs.
+func TestTheRoutedPackKeepsTheLimitsFilesItsSetHolds(t *testing.T) {
+	root, manifests, hashes := realPackRoot(t)
+	l, err := newDirPackLoader(mapEnv(root, manifests))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bindings []packset.Binding
+	var verified []packset.Verified
+	for _, rp := range realPacks {
+		v, err := l.Load(rp.ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bindings = append(bindings, packset.Binding{Ref: rp.ref, ManifestSHA256: hashes[rp.ref]})
+		verified = append(verified, v)
+	}
+	set, err := packset.Resolve(bindings, verified)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := newPackRouter(map[string]packset.Set{"ten_aa": set})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := 0
+	for ref, rp := range r.tenants["ten_aa"].packs {
+		if rp.Pack == nil {
+			continue
+		}
+		want := 0
+		for _, name := range set.MemberNames(ref) {
+			if strings.HasPrefix(name, "limits:") {
+				want++
+			}
+		}
+		if want == 0 || len(rp.Pack.LimitsFiles()) != want {
+			t.Errorf("%s: the routed pack keeps %d limits files, its set holds %d", ref, len(rp.Pack.LimitsFiles()), want)
+		}
+		kept++
+	}
+	if kept == 0 {
+		t.Fatal("no routed pack was checked")
+	}
+}
+
 // REQ-TRU-016, REQ-AUD-001, REQ-SEC-004: the same world with the database. Each pack is bound to the hash of its OWN manifest; PACK_LOADED names each ref with its own hash; each ref's `pack` member
 // is its own file's bytes, not another's; a manifest whose hash is not the binding gives no set.
 func TestOneCoreServesTheRealFinAndAcctForOneTenantAndRecordsPackLoadedForEach(t *testing.T) {
