@@ -136,12 +136,13 @@ func TestAGateFaultIsNeverAnIssue(t *testing.T) {
 	}
 }
 
-// PERD 32.4: a binding that cannot be written fails the whole write: no grant stands without its binding.
+// PERD 32.4: a binding that cannot be written fails the whole write: no grant stands without its binding. The Writer never commits or rolls back, so this is the contract with its caller (RecorderAdapter rolls
+// back on any error): the write returns the error, and the caller's rollback leaves no grant.
 func TestAGrantWithNoBindingDoesNotStand(t *testing.T) {
 	w := newWorld(t)
 	w.w.Modes = &fakeModes{bindErr: errors.New("synthetic: the binding could not be stored")}
 	b := evaluated(t)
-	res, err := w.commitAlways(t, request(t, decision(t, decide.Allow, b), b, step(t)))
+	res, err := w.write(t, request(t, decision(t, decide.Allow, b), b, step(t)), true)
 	if err == nil || len(res.Grants) != 0 {
 		t.Fatalf("%v %d", err, len(res.Grants))
 	}

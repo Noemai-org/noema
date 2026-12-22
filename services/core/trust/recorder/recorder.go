@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/modes"
 )
 
 const (
@@ -121,6 +122,9 @@ type Writer struct {
 	RecordLifetime         time.Duration // how long a record is usable after issued_at (ruling A13); from configuration, never a literal here
 	// Reserver is the exposure meter (trust/exposure.Meter on Trust's own login). A request that carries a reservation is refused with ErrReservationNotWired when it is nil.
 	Reserver Reserver
+	// Modes is the mode gate of grant issuance (TRU-21): asked for each write step before the first statement that writes, and told to bind each grant it issues. The composition always sets it; a
+	// Writer built without one issues grants with no mode check, which only a test of another rule does (cmd/core refuses to build one).
+	Modes ModeGate
 }
 
 // Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
@@ -292,6 +296,13 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 		if killed {
 			return Result{}, ErrWritesDisabled
+		}
+	}
+	// TRU-21: the capability's mode setting. Every step is asked before the first statement that writes, and the grant of each is bound to the setting it was issued under, below.
+	var bindings []modes.Binding
+	if len(r.Steps) > 0 && w.Modes != nil {
+		if bindings, err = w.authorizeSteps(ctx, tx, r); err != nil {
+			return Result{}, err
 		}
 	}
 	state, err := resolveState(ctx, tx, r)
@@ -539,6 +550,11 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)`,
 			g.id, r.TenantID, decisionID, g.nonce, string(g.doc), g.policyID, g.policyVersion, g.expires, g.sigKeyID, g.sigValue); err != nil {
 			return Result{}, fmt.Errorf("%sinsert grant %d: %w", errPrefix, i, err)
+		}
+		if bindings != nil {
+			if err := w.Modes.Bind(ctx, tx, r.TenantID, g.id, bindings[i]); err != nil {
+				return Result{}, fmt.Errorf("%sbind grant %d to its mode setting: %w", errPrefix, i, err)
+			}
 		}
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "GRANT_ISSUED", ObjectRef: g.id,
 			Payload: grantIssued(g, decisionID, r.ConfirmationEventID)}); err != nil {
