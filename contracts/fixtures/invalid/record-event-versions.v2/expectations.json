@@ -1,0 +1,7 @@
+{
+  "wrong_table_version.json": "const",
+  "version_major_five.json": "pattern",
+  "version_major_seven.json": "pattern",
+  "also_written_as_six.json": "pattern",
+  "entry_unknown_member.json": "additionalProperties"
+}

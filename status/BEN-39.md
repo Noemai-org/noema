@@ -302,3 +302,56 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
   - the T13 STEP_UP rule by actor kind (P8's `CheckRequirementFor` at `trust/intake/gates_t13_t15.go`), which goes into P6 with P8 merged in;
   - `agentOf`'s zero-step guard (`gates_t13_t15.go`, `agentOf`) is defensive and has no test of its own;
   - the composition in `cmd/core` (P6).
+## P2: the key verifier, the per-tenant key list, the proposal signature and the settings contract (Tier 1; stacked on P1d; branch `claude/ben-39-p2-keyverifier`)
+
+- **Built.**
+  - `contracts/schemas/agent-ingress-settings.v1.json`: the document of A1518's eight Founder-owned values.
+    - It has no const, default, enum or maximum on any value. Fixtures, INVENTORY and README come with it, plus regenerated models.
+    - **The configuration file with the Founders' values is not added.** A1518 says P2 adds it after the GW1 pass is committed, and the Founders approve that PR.
+  - `services/core/edge/agentkeys` holds three things.
+    - `LoadSettings` checks A1518's invariants (a) to (d), with no default, against the human ceiling `session.CeilingLifetime`.
+    - `Parse` and `ReadFile` read one tenant's `agent-key-list.v1` whole or not at all:
+      - a read limit of the cap plus one byte, never `stat`;
+      - a member repeated at any depth is refused;
+      - the contract's patterns are mirrored, and a test holds them equal;
+      - unique kids and delegation ids, no dangling kid, P-256 only, the counts, the tenant;
+      - the digest is the SHA-256 of the exact bytes;
+      - each refusal is an `*InvalidError` with one reason of the contract's `AgentKeyListInvalidReason`, and a test holds the two lists equal;
+      - no detail of the document is kept.
+    - `KeySource` is the key-verifier seam. `Static` reads each served tenant's file once. An INVALID tenant is refused, and is never served from an earlier list.
+  - `services/core/edge/proposalsig` holds four things.
+    - The header `Noema-Agent-Signature`, parsed strictly: one header, a fixed parameter order, each parameter once, no quoting, no unknown parameter, a strict base64url signature of 64 bytes.
+    - The message: the label `noema/agent-proposal/v1`, a 0x00 byte, then the RFC 8785 form of `{aud, body_sha256, created, expires, kid, method, nonce, path, tenant_id, token_sha256}`.
+    - ES256 verification, low-S only.
+    - A1518's four freshness rules, on the injected clock. `AcceptanceSpan` is the window plus 2 skews.
+- **Red, then green.** The red is `0cbf4a16`: the Go tests for both packages and `tools/contracts/test_ben39_p2.py`.
+- **Tests.**
+  - `agentkeys`: 9 tests, including a 29-case refusal table.
+  - `proposalsig`: 8 tests, including a test that checks the acceptance span second by second (A1518: "proves with a test that it covers the full acceptance span").
+  - `tools/contracts/test_ben39_p2.py`: 5 tests.
+- **Hand mutants: 18 of 19 killed.**
+  - Killed:
+    - a stale signature accepted;
+    - a future `created` accepted;
+    - the window not enforced;
+    - high-S accepted;
+    - the token not in the scope;
+    - the audience not in the scope;
+    - no domain label;
+    - two headers accepted;
+    - an INVALID tenant served;
+    - a dangling delegation accepted;
+    - a duplicate kid accepted;
+    - a repeated member accepted;
+    - the count bounds off;
+    - the tenant not checked;
+    - a retention equal to the span accepted;
+    - depth 2 accepted;
+    - an agent lifetime equal to the human cap accepted;
+    - a delegation's scope widened.
+  - **Equivalent (survived):** removing `readLimited`'s own size check. `Parse` checks the same bound on the bytes read, so the behaviour is unchanged. The read limit itself (`io.LimitReader(f, cap+1)`) bounds memory, which a unit test does not observe.
+- **Not done in P2.**
+  - The composition of the token (P3), the key list and the signature into one edge check, and the route, are P6.
+  - The replay lookup from the Record (A1518 "replay and idempotency") is P6, keyed by `signature_sha256` on `PROPOSAL_RECEIVED` (added to record-event.v6 in P1d).
+  - The A1518 measurement of the replay lookup against PERD §47 is P6.
+  - "The first build task measures real entry size and reports" (A1518, `max_keys` and `max_delegations`): measured with compact JSON and ids of the longest contract length (30 characters): one P-256 key entry is 300 bytes, and one delegation with one capability of 24 characters is 217 bytes. Each further capability adds its length plus 3. Only the Founders change the bounds.
