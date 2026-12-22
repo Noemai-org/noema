@@ -22,7 +22,7 @@ func sfClock() clock.Clock { return clock.NewManual(time.Date(2026, 11, 23, 9, 0
 
 // With no Record reader there is nothing to read from: no route, no gap of its own (the reader is named by "record reader"), no error.
 func TestNoRecordReaderMeansNoEventsRouteAndNoExtraGap(t *testing.T) {
-	h, gaps, err := buildEventsSurface(osEnv(sfEventsEnv()), sfClock(), nil)
+	h, gaps, err := buildEventsSurface(osEnv(sfEventsEnv()), sfClock(), nil, nil)
 	if h != nil || len(gaps) != 0 || err != nil {
 		t.Fatalf("handler %v, gaps %v, error %v; want none", h, gaps, err)
 	}
@@ -30,7 +30,7 @@ func TestNoRecordReaderMeansNoEventsRouteAndNoExtraGap(t *testing.T) {
 
 // None of the settings: the route is a gap named by its plain name (Components.Events nil), no extra line, no error.
 func TestNoEventsSettingIsAPlainGapNotAnError(t *testing.T) {
-	h, gaps, err := buildEventsSurface(osEnv(envMap{}), sfClock(), &failingDBs{})
+	h, gaps, err := buildEventsSurface(osEnv(envMap{}), sfClock(), &failingDBs{}, nil)
 	if h != nil || len(gaps) != 0 || err != nil {
 		t.Fatalf("handler %v, gaps %v, error %v; want none", h, gaps, err)
 	}
@@ -38,7 +38,7 @@ func TestNoEventsSettingIsAPlainGapNotAnError(t *testing.T) {
 
 // All eight settings and the Record reader build the route.
 func TestAllTheEventsSettingsBuildTheRoute(t *testing.T) {
-	h, gaps, err := buildEventsSurface(osEnv(sfEventsEnv()), sfClock(), &failingDBs{})
+	h, gaps, err := buildEventsSurface(osEnv(sfEventsEnv()), sfClock(), &failingDBs{}, nil)
 	if h == nil || len(gaps) != 0 || err != nil {
 		t.Fatalf("handler %v, gaps %v, error %v; want a handler", h, gaps, err)
 	}
@@ -49,7 +49,7 @@ func TestAnAbsentEventsSettingIsANamedGap(t *testing.T) {
 	for _, drop := range sfEventsOrder {
 		e := sfEventsEnv()
 		delete(e, drop)
-		h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{})
+		h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}, nil)
 		if want := "events route: " + drop + " missing"; h != nil || err != nil || len(gaps) != 1 || gaps[0] != want {
 			t.Errorf("%s absent: handler %v, gaps %v, error %v; want no handler, [%q] and no error", drop, h, gaps, err, want)
 		}
@@ -58,7 +58,7 @@ func TestAnAbsentEventsSettingIsANamedGap(t *testing.T) {
 
 // Every absent setting is named, in the one order, not only the first.
 func TestEveryAbsentEventsSettingIsNamedInOrder(t *testing.T) {
-	h, gaps, err := buildEventsSurface(osEnv(envMap{EnvEventsPollMS: "2000"}), sfClock(), &failingDBs{})
+	h, gaps, err := buildEventsSurface(osEnv(envMap{EnvEventsPollMS: "2000"}), sfClock(), &failingDBs{}, nil)
 	var want []string
 	for _, n := range sfEventsOrder[1:] {
 		want = append(want, "events route: "+n+" missing")
@@ -78,7 +78,7 @@ func TestAnInvalidEventsSettingIsFatalAndNamesItNotItsValue(t *testing.T) {
 					e = sfEventsEnv()
 					e[name] = bad
 				}
-				h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{})
+				h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}, nil)
 				if h != nil || len(gaps) != 0 || err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), bad) {
 					t.Errorf("%s=%q (others given %v): handler %v, gaps %v, error %v; want a fatal error naming the setting only", name, bad, others, h, gaps, err)
 				}
@@ -92,7 +92,7 @@ func TestAPerPrincipalCapAboveTheGlobalCapIsFatal(t *testing.T) {
 	e := sfEventsEnv()
 	e[EnvEventsMaxStreams] = "2"
 	e[EnvEventsMaxStreamsPerPrincipal] = "3"
-	if h, _, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}); h != nil || err == nil || !strings.Contains(err.Error(), EnvEventsMaxStreamsPerPrincipal) {
+	if h, _, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}, nil); h != nil || err == nil || !strings.Contains(err.Error(), EnvEventsMaxStreamsPerPrincipal) {
 		t.Fatalf("handler %v, error %v; want a fatal error naming %s", h, err, EnvEventsMaxStreamsPerPrincipal)
 	}
 }

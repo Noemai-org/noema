@@ -67,11 +67,22 @@ def reread(run: Path, phase: str, api: PublicApi, sessions: SessionProvider) -> 
             raise ValueError(f"{case}: no correlation id")
     recorder, read = RequestRecorder(), {}
     api.recorder = recorder
+    by_tenant: dict[str, Any] = {}
+
+    def session_of(case: str) -> Any:
+        """A1448 (EL), run 77: a case played in another tenant (case 5's variants) is read with that tenant's session, as its first read was; the default tenant's session gets NOT_FOUND_OR_NOT_AUTHORIZED for it. A provider that cannot make one for another tenant is used as it is."""
+        tenant = doc[case][previous].get("tenant_id") if isinstance(doc[case][previous], dict) else None
+        if not isinstance(tenant, str) or tenant == getattr(sessions, "tenant_id", tenant) or not hasattr(sessions, "for_tenant"):
+            return sessions
+        if tenant not in by_tenant:
+            by_tenant[tenant] = sessions.for_tenant(tenant)
+        return by_tenant[tenant]
+
     try:
         for case in doc:
             recorder.begin(case)
             try:
-                read[case] = api.reconstruction(sessions.token_for(probe_principal(), [ALLOWED_ROLE]), correlations[case])
+                read[case] = api.reconstruction(session_of(case).token_for(probe_principal(), [ALLOWED_ROLE]), correlations[case])
             finally:
                 recorder.end(case, correlations[case])
     finally:

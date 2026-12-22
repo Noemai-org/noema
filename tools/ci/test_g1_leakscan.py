@@ -1,6 +1,7 @@
 """The G1 leak scan with a planted canary (tools/ci/g1_leakscan.py; SR criterion 8 on noema#436): a clean set passes only after the scanner proved it can see; a leak, a digit run of
 5 or more and the canary itself in an artifact each fail; a blind scanner, or a scan that looked at nothing, is NOT RUN and never a pass."""
 import io
+import re
 import subprocess
 import sys
 import tempfile
@@ -102,6 +103,35 @@ class G1Leakscan(unittest.TestCase):
         code, text = run(["--allow", str(allow), "--workdir", str(self.root / "w3"), str(self.art)])
         self.assertEqual(code, 1, text)
         self.assertIn("account_number", text)  # a run of exactly 10 digits is reported as an account number
+
+    def test_the_reconstructions_integer_money_members_are_allowed_and_a_look_alike_is_not(self) -> None:  # A1405 (Architect, relayed), A1463: the Record's own exposure members, by key name and shape only
+        allow = HERE / "g1_leakscan.allow"
+        ok = ['{', '  "used_magnitude": 1234567,', '  "limit_magnitude": 100000000,', '  "magnitude": 654321', '}', '']
+        (self.art / "reconstructions.json").write_text("\n".join(ok), encoding="utf-8")
+        self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.work), str(self.art)])[0], 0)
+        self.assertEqual(run(["--workdir", str(self.root / "w2"), str(self.art)])[0], 1, "without the allow file the same members are findings")
+        for bad in ('  "note": 1234567,', '  "magnitude": "1234567",', '  "magnitude": 1234567890,', '  "magnitude": 1234567, "x": 1', '  "magnitude": 123456.5,'):
+            (self.art / "reconstructions.json").write_text("{\n" + bad + "\n}\n", encoding="utf-8")
+            self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.root / "w3"), str(self.art)])[0], 1, bad)
+
+    def test_only_the_members_a_committed_emitter_needs_are_allowed_at_most_eight(self) -> None:  # A1463 (A1426 ruled eight): the three exposure members of the served Record events
+        allow = HERE / "g1_leakscan.allow"
+        members = {m for line in allow.read_text(encoding="utf-8").splitlines() if "magnitude" in line for m in re.findall(r"\(([a-z_|]+)\)", line)[0].split("|")}
+        self.assertEqual(members, {"used_magnitude", "limit_magnitude", "magnitude"})
+        self.assertLessEqual(len(members), 8)
+        for name in ("amount_minor", "amount", "wanted_minor", "candidate_minor", "min_minor", "max_minor", "minor", "magnitude_bound"):
+            (self.art / "reconstructions.json").write_text("{\n" + f'  "{name}": 654321' + "\n}\n", encoding="utf-8")
+            self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.root / "w4"), str(self.art)])[0], 1, name)
+
+    def test_a_full_match_ranking_score_is_allowed_for_its_three_keys_and_nothing_wider(self) -> None:  # A1479 (A154 amended): top_bp, second_bp and margin_bp may be 10000 in the served Record
+        allow = HERE / "g1_leakscan.allow"
+        ok = ['{', '  "top_bp": 10000,', '  "second_bp": 10000,', '  "margin_bp": 10000', '}', '']
+        (self.art / "reconstructions.json").write_text("\n".join(ok), encoding="utf-8")
+        self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.work), str(self.art)])[0], 0)
+        self.assertEqual(run(["--workdir", str(self.root / "w2"), str(self.art)])[0], 1, "without the allow file the same scores are findings")
+        for bad in ('  "top_bp": 10001,', '  "top_bp": 100000,', '  "attempt": 10000,', '  "slot_epoch": 10000,', '  "top_bp_x": 10000,', '  "top_bp": "10000",', '  "top_bp": 10000, "x": 1', '  "top_bp": 10000.5,', '  x "top_bp": 10000,'):
+            (self.art / "reconstructions.json").write_text("{\n" + bad + "\n}\n", encoding="utf-8")
+            self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.root / "w3"), str(self.art)])[0], 1, bad)
 
     def test_the_case_generators_own_summary_line_is_allowed_and_a_look_alike_is_not(self) -> None:  # Codex P1 on noema#727: the seed it prints is a digit run in the job log
         allow = HERE / "g1_leakscan.allow"
