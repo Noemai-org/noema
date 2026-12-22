@@ -72,6 +72,7 @@ type world struct {
 	clk    *clock.Manual
 	admins logins
 	appnd  *chain.Appender
+	dsn    string
 }
 
 func newWorld(t *testing.T) *world {
@@ -81,7 +82,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatalf("migrate: %v", err)
 	}
 	clk := clock.NewManual(time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC))
-	w := &world{t: t, admin: admin, clk: clk, admins: logins{}}
+	w := &world{t: t, admin: admin, clk: clk, admins: logins{}, dsn: dsn}
 	w.appnd = &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "modesource", nil)}
 	for _, id := range []string{tenantA, tenantB} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
