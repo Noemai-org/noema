@@ -30,7 +30,9 @@ func (poolAdmitter) Admit(context.Context, contracts.ActionProposalV1, understan
 	return "int_SYNTH01@1", nil
 }
 
-func (poolAdmitter) Reject(context.Context, understanding.AgentSession, string, []understanding.Reason) error { return nil }
+func (poolAdmitter) Reject(context.Context, understanding.AgentSession, string, []understanding.Reason) error {
+	return nil
+}
 
 type poolRunner struct{}
 

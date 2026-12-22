@@ -40,9 +40,10 @@ func (g *Gateway) settle(ctx context.Context, in Inbound, v Verified, f *failure
 	return f.r
 }
 
-// recordedRefusal records r as a SECURITY_EVENT of kind on the request's signature, then answers it; UNDETERMINED if the Record cannot take it.
-func (g *Gateway) recordedRefusal(ctx context.Context, in Inbound, v Verified, correlationID, kind string, r *Refusal) *Refusal {
-	if err := g.c.Journal.Security(ctx, securityOf(in, v, correlationID, kind, r.Code)); err != nil {
+// recordedRefusal records r through w as a SECURITY_EVENT of kind on the request's signature, then answers it; UNDETERMINED if the Record cannot take it.
+// Under a hold, w is the Held, so the event is written on the hold's connection (A1727).
+func (g *Gateway) recordedRefusal(ctx context.Context, w securityWriter, in Inbound, v Verified, correlationID, kind string, r *Refusal) *Refusal {
+	if err := w.Security(ctx, securityOf(in, v, correlationID, kind, r.Code)); err != nil {
 		return undetermined("RECORD_INTEGRITY_FAILURE")
 	}
 	return r
