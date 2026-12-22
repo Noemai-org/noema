@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/evidence/entityread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -241,3 +242,14 @@ func (a *Adapter) seal(ctx context.Context, in snapshot.Input) (sealed snapshot.
 }
 
 var _ orchestrator.Evidence = (*Adapter)(nil)
+
+// EntityReads is Transactions over an entity reader, for a pack whose subject is one record of a connector (A1396; REQ-CTX-004): the port's scope is the reader's own, and the subject is the
+// id the adapter took from the intent's resolved slot.
+type EntityReads struct{ Reader *entityread.Reader }
+
+var _ Transactions = EntityReads{}
+
+// ReadTransaction reads every entity of the subject as the session and records one item for each.
+func (e EntityReads) ReadTransaction(ctx context.Context, s adapters.Scope, correlationID, subjectID string) ([]layer.Item, error) {
+	return e.Reader.ReadTransaction(ctx, entityread.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, correlationID, subjectID)
+}
