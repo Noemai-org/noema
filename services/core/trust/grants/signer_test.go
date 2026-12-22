@@ -20,10 +20,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/grants/keyfiles"
 )
 
-var (
-	_ grants.Signer   = (*grants.Keys)(nil)
-	_ grants.Verifier = (*grants.Keys)(nil)
-)
+var _ grants.Signer = (*grants.Keys)(nil)
 
 // The ring is a Signer: the newest key's ID and an HMAC over the message that is byte-for-byte what the ring signed before the interface existed.
 func TestTheKeyRingIsASignerWithTheNewestKeysID(t *testing.T) {

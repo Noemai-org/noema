@@ -267,6 +267,10 @@ const (
 	GrantLabelV2             = "noema/decision-grant/v2"
 	IntentObjectLabelV4      = "noema/intent-object/v4"
 	ConfirmationRequestLabel = "noema/confirmation-request/v1"
+	// DecisionRecordLabelV2 and DecisionRecordLabelV3 are the labels of a Decision Record's signature (rulings A5, A13, A942, A889). The signed bytes are the label, a 0x00 byte and the JCS
+	// form of the record with sig.value removed and sig.key_id kept.
+	DecisionRecordLabelV2 = "noema/decision-record/v2"
+	DecisionRecordLabelV3 = "noema/decision-record/v3"
 )
 
 // SigningMessage returns label, a 0x00 byte, then canon: the bytes an HMAC covers for that object type.

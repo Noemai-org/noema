@@ -3,8 +3,6 @@ package grants
 import (
 	"errors"
 	"regexp"
-
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // AlgorithmHMACSHA256 names the only signing algorithm of slice 1 (SEC-19; SoT §47.4). Per-power Ed25519 signers follow in SEC-20.
@@ -17,11 +15,6 @@ type Signer interface {
 	Algorithm() string
 	// Sign returns the signature of msg as lower-case hex.
 	Sign(msg []byte) (string, error)
-}
-
-// Verifier verifies a signature under the key it names. It fails closed: an unknown key ID or a bad signature is false.
-type Verifier interface {
-	VerifyBytes(sig contracts.CommonV1Sig, msg []byte) bool
 }
 
 // ErrNoSigner is returned when a nil ring is asked to sign.
