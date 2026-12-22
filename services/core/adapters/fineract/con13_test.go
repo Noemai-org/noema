@@ -31,7 +31,10 @@ func TestAWriteWhoseConnectionIsLostIsSentOnceNotResentByTheTransport(t *testing
 		return true
 	}
 	got := apply(t, c, request(cmdDeposit, key1, v, money()))
-	if got.Result != "TRANSPORT_UNKNOWN" || len(f.writes) != 1 {
-		t.Fatalf("%+v: %d write requests for one apply (the Go transport resends a request that carries an Idempotency-Key header)", got, len(f.writes))
+	f.mu.Lock() // the double's handler goroutine may still be recording the request
+	sent := len(f.writes)
+	f.mu.Unlock()
+	if got.Result != "TRANSPORT_UNKNOWN" || sent != 1 {
+		t.Fatalf("%+v: %d write requests for one apply (the Go transport resends a request that carries an Idempotency-Key header)", got, sent)
 	}
 }
