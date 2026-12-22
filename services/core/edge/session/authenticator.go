@@ -1,12 +1,14 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"regexp"
 )
 
-// Authenticator is the seam through which the session identity reaches the core (SEC-22, P6; REQ-SEC-001, REQ-API-004; INV-12, AGENT-10). It takes the bearer credential
-// of a request and nothing else: no header, no query, no body and no peer address ever reach it, so no other part of a request can name the caller. It returns the
+// Authenticator is the seam through which the session identity reaches the core (SEC-22, P6; REQ-SEC-001, REQ-API-004; INV-12, AGENT-10). It takes the request's context
+// (a deadline and cancellation, never a value of the request) and the bearer credential and nothing else: no header, no query, no body and no peer address ever reach it, so
+// no other part of a request can name the caller. It returns the
 // principal of the authenticated session or an error that satisfies errors.Is(err, ErrInvalid), and never both.
 //
 // The first implementation is *Verifier, the synthetic IdP's ES256 verifier (ruling A1). An adapter to the enterprise's own IdP (OIDC first, SAML later) is a second
@@ -17,13 +19,17 @@ import (
 // it was built with (INV-21); never puts the credential in an error (a log line would then hold it); and fails closed on anything it cannot check (INV-16): there is no
 // partial acceptance. Service identities are a separate thing (mTLS between the services, REQ-API-005) and never come through this interface.
 type Authenticator interface {
-	Authenticate(credential string) (Principal, error)
+	Authenticate(ctx context.Context, credential string) (Principal, error)
 }
 
-// Authenticate is Verify under the interface's name. A nil *Verifier refuses everything: a configuration that lost its verifier must not accept anyone.
-func (v *Verifier) Authenticate(credential string) (Principal, error) {
+// Authenticate is Verify under the interface's name. It does no I/O, so the context only ends it early: a request that is already cancelled is refused. A nil *Verifier
+// refuses everything: a configuration that lost its verifier must not accept anyone.
+func (v *Verifier) Authenticate(ctx context.Context, credential string) (Principal, error) {
 	if v == nil {
 		return Principal{}, invalid("no verifier")
+	}
+	if ctx == nil || ctx.Err() != nil {
+		return Principal{}, invalid("request ended")
 	}
 	return v.Verify(credential)
 }

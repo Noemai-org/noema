@@ -16,6 +16,7 @@
 package authtest
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -121,7 +122,7 @@ func call(a session.Authenticator, token string) (o outcome) {
 			o.panicked = r
 		}
 	}()
-	o.p, o.err = a.Authenticate(token)
+	o.p, o.err = a.Authenticate(context.Background(), token)
 	return o
 }
 

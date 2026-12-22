@@ -4,6 +4,7 @@ package edge_test
 // handler; an Authenticator that returns an unusable principal is refused on every request. Keys, tokens and principals are SYNTHETIC.
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,7 +18,7 @@ import (
 
 type stubAuth struct{ p session.Principal }
 
-func (s stubAuth) Authenticate(string) (session.Principal, error) { return s.p, nil }
+func (s stubAuth) Authenticate(context.Context, string) (session.Principal, error) { return s.p, nil }
 
 func okHandler(calls *int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { *calls++; w.WriteHeader(http.StatusNoContent) })

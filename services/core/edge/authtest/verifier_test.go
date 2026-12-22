@@ -5,6 +5,7 @@ package authtest_test
 // the authenticated session), AGENT-10, INV-16 (fail closed). Keys and tokens are SYNTHETIC, made per test.
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/hmac"
@@ -184,7 +185,7 @@ type brokenAuth struct {
 	mut   func(inner session.Authenticator, token string) (session.Principal, error)
 }
 
-func (b brokenAuth) Authenticate(token string) (session.Principal, error) {
+func (b brokenAuth) Authenticate(_ context.Context, token string) (session.Principal, error) {
 	return b.mut(b.inner, token)
 }
 
@@ -219,7 +220,7 @@ func TestMutantAcceptingAlgNoneIsCaught(t *testing.T) {
 			return session.Principal{ID: c.Sub, Tenant: c.Tenant, Role: session.Role(c.Roles[0]), PrincipalType: "operator", AssertedBy: session.Issuer,
 				AuthnRef: "ses_00000000000000000000000000000000", IssuedAt: epoch, ExpiresAt: epoch.Add(time.Minute)}, nil
 		}
-		return inner.Authenticate(token)
+		return inner.Authenticate(context.Background(), token)
 	}}
 	if fs := authtest.Check(h); !failed(fs, authtest.CaseAlgNone) {
 		t.Fatalf("the alg-none mutant was not caught: %+v", fs)
@@ -231,7 +232,7 @@ func TestMutantIgnoringExpiryIsCaught(t *testing.T) {
 	r := newRig(t)
 	h := r.harness(t)
 	h.Auth = brokenAuth{inner: r.v, mut: func(inner session.Authenticator, token string) (session.Principal, error) {
-		p, err := inner.Authenticate(token)
+		p, err := inner.Authenticate(context.Background(), token)
 		if err == nil {
 			return p, nil
 		}
@@ -249,7 +250,7 @@ func TestMutantIgnoringExpiryIsCaught(t *testing.T) {
 			return p, err
 		}
 		shifted := verifierAt(t, r, time.Unix(c.Iat, 0).Add(time.Second))
-		return shifted.Authenticate(token)
+		return shifted.Authenticate(context.Background(), token)
 	}}
 	fs := authtest.Check(h)
 	if !failed(fs, authtest.CaseExpired) {
@@ -272,7 +273,7 @@ func TestMutantTrustingAnUnsignedPayloadIsCaught(t *testing.T) {
 	r := newRig(t)
 	h := r.harness(t)
 	h.Auth = brokenAuth{inner: r.v, mut: func(inner session.Authenticator, token string) (session.Principal, error) {
-		p, err := inner.Authenticate(token)
+		p, err := inner.Authenticate(context.Background(), token)
 		if err == nil {
 			return p, nil
 		}
@@ -301,7 +302,7 @@ func TestMutantTrustingAnUnsignedPayloadIsCaught(t *testing.T) {
 
 func validFor(t testing.TB, r *verifierRig) session.Principal {
 	t.Helper()
-	p, err := r.v.Authenticate(es256(t, r.trusted, header(), r.claims("ops")))
+	p, err := r.v.Authenticate(context.Background(), es256(t, r.trusted, header(), r.claims("ops")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +314,7 @@ func TestMutantReturningAPartialPrincipalIsCaught(t *testing.T) {
 	r := newRig(t)
 	h := r.harness(t)
 	h.Auth = brokenAuth{inner: r.v, mut: func(inner session.Authenticator, token string) (session.Principal, error) {
-		p, err := inner.Authenticate(token)
+		p, err := inner.Authenticate(context.Background(), token)
 		if err != nil && token != "" {
 			return validFor(t, r), err // an error and a full principal at once
 		}
@@ -333,7 +334,7 @@ func TestMutantThatPanicsOnJunkIsCaught(t *testing.T) {
 			var m map[string]int
 			m["x"] = 1 // the panic of an implementation that never expected an empty credential
 		}
-		return inner.Authenticate(token)
+		return inner.Authenticate(context.Background(), token)
 	}}
 	if fs := authtest.Check(h); len(fs) == 0 {
 		t.Fatal("a panic on an empty credential was not caught")
@@ -345,7 +346,7 @@ func TestMutantThatEchoesTheTokenInItsErrorIsCaught(t *testing.T) {
 	r := newRig(t)
 	h := r.harness(t)
 	h.Auth = brokenAuth{inner: r.v, mut: func(inner session.Authenticator, token string) (session.Principal, error) {
-		p, err := inner.Authenticate(token)
+		p, err := inner.Authenticate(context.Background(), token)
 		if err != nil {
 			return p, errors.Join(session.ErrInvalid, errors.New("bad token "+token))
 		}
@@ -375,7 +376,7 @@ func TestTheVerifierIsSafeForConcurrentUse(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := r.v.Authenticate(tok); err != nil {
+			if _, err := r.v.Authenticate(context.Background(), tok); err != nil {
 				t.Error(err)
 			}
 		}()

@@ -5,6 +5,7 @@ package session_test
 // Authenticator can only fail closed: whatever it returns is checked again before a request carries a principal. Keys and tokens are SYNTHETIC, made per test.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +24,7 @@ func TestTheVerifierIsTheFirstAuthenticator(t *testing.T) {
 	v, _ := verifier(t, k, epoch)
 	var a session.Authenticator = v
 	tok := mint(t, k.priv, goodHeader(), goodClaims(epoch))
-	got, err := a.Authenticate(tok)
+	got, err := a.Authenticate(context.Background(), tok)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,7 @@ func TestTheVerifierIsTheFirstAuthenticator(t *testing.T) {
 	if err != nil || got != want {
 		t.Fatalf("Authenticate %+v, Verify %+v (%v)", got, want, err)
 	}
-	if _, err := a.Authenticate(mint(t, k.other, goodHeader(), goodClaims(epoch))); !errors.Is(err, session.ErrInvalid) {
+	if _, err := a.Authenticate(context.Background(), mint(t, k.other, goodHeader(), goodClaims(epoch))); !errors.Is(err, session.ErrInvalid) {
 		t.Fatalf("a forged token must be ErrInvalid, got %v", err)
 	}
 }
@@ -40,7 +41,7 @@ func TestTheVerifierIsTheFirstAuthenticator(t *testing.T) {
 func TestANilVerifierFailsClosed(t *testing.T) {
 	var v *session.Verifier
 	var a session.Authenticator = v
-	p, err := a.Authenticate("a.b.c")
+	p, err := a.Authenticate(context.Background(), "a.b.c")
 	if !errors.Is(err, session.ErrInvalid) || p != (session.Principal{}) {
 		t.Fatalf("%+v %v", p, err)
 	}
@@ -86,7 +87,9 @@ type fixedAuth struct {
 	err error
 }
 
-func (f fixedAuth) Authenticate(string) (session.Principal, error) { return f.p, f.err }
+func (f fixedAuth) Authenticate(context.Context, string) (session.Principal, error) {
+	return f.p, f.err
+}
 
 func through(t *testing.T, a session.Authenticator) (code int, calls int) {
 	t.Helper()
@@ -119,3 +122,30 @@ func TestTheMiddlewareDoesNotTrustAnAuthenticator(t *testing.T) {
 		}
 	}
 }
+
+// INV-16: a request that has ended is not authenticated, and an Authenticator is handed the request's own context (so an adapter with I/O can honour its deadline).
+func TestAnEndedRequestIsNotAuthenticatedAndTheContextIsTheRequests(t *testing.T) {
+	k := newKeys(t)
+	v, _ := verifier(t, k, epoch)
+	tok := mint(t, k.priv, goodHeader(), goodClaims(epoch))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := v.Authenticate(ctx, tok); !errors.Is(err, session.ErrInvalid) {
+		t.Fatalf("a cancelled request was authenticated: %v", err)
+	}
+	var seen context.Context
+	probe := ctxAuth(func(c context.Context, _ string) (session.Principal, error) { seen = c; return validPrincipal(), nil })
+	type ctxKey struct{}
+	clk := clock.NewManual(epoch)
+	h := session.Middleware(probe, ids.New(clk, nil))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	req := httptest.NewRequest(http.MethodGet, "/v1/investigations/x", nil).WithContext(context.WithValue(context.Background(), ctxKey{}, "request"))
+	req.Header.Set("Authorization", "Bearer opaque")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if seen == nil || seen.Value(ctxKey{}) != "request" {
+		t.Fatal("the Authenticator was not given the request's context")
+	}
+}
+
+type ctxAuth func(context.Context, string) (session.Principal, error)
+
+func (f ctxAuth) Authenticate(c context.Context, s string) (session.Principal, error) { return f(c, s) }

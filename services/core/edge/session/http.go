@@ -71,7 +71,7 @@ func Middleware(v Authenticator, ids IDs) func(http.Handler) http.Handler {
 				writeError(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
 				return
 			}
-			p, err := authenticate(v, token)
+			p, err := authenticate(r.Context(), v, token)
 			if err != nil {
 				slog.Warn("session rejected", "correlation_id", corr)
 				writeError(w, contracts.ErrorsV2ErrorCodeSESSIONINVALID, "The session is not valid.", corr)
@@ -84,11 +84,11 @@ func Middleware(v Authenticator, ids IDs) func(http.Handler) http.Handler {
 
 // authenticate asks the Authenticator and checks what it returns again: an absent Authenticator, an error, or a principal the rest of the core cannot use is a refusal, and a
 // principal that comes with an error is dropped. A half-filled identity never reaches a handler (INV-12, INV-16).
-func authenticate(a Authenticator, token string) (Principal, error) {
+func authenticate(ctx context.Context, a Authenticator, token string) (Principal, error) {
 	if NilAuthenticator(a) {
 		return Principal{}, errNoAuthenticator
 	}
-	p, err := a.Authenticate(token)
+	p, err := a.Authenticate(ctx, token)
 	if err != nil {
 		return Principal{}, err
 	}
