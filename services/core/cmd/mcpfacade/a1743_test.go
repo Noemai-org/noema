@@ -26,11 +26,13 @@ import (
 
 // testPKI is one SYNTHETIC CA with a server certificate for 127.0.0.1 and a client certificate, the client's files written under dir.
 type testPKI struct {
-	pool                     *x509.CertPool
-	server, client           tls.Certificate
-	certFile, keyFile, ca    string
-	otherCA                  *x509.CertPool
-	otherServer, otherClient tls.Certificate
+	pool                  *x509.CertPool
+	server, client        tls.Certificate
+	certFile, keyFile, ca string
+	// serverCertFile and serverKeyFile are the facade's own listener's certificate and key (SR condition 1 on noema#1595, A1743): the server certificate above.
+	serverCertFile, serverKeyFile string
+	otherCA                       *x509.CertPool
+	otherServer, otherClient      tls.Certificate
 }
 
 func newKey() *ecdsa.PrivateKey {
@@ -85,7 +87,8 @@ func makePKI(dir string) *testPKI {
 	otherServer, _ := issue(5, other, otherKey, false, x509.ExtKeyUsageServerAuth)
 	otherClient, _ := issue(6, other, otherKey, false, x509.ExtKeyUsageClientAuth)
 	p := &testPKI{pool: x509.NewCertPool(), server: server, client: client, otherCA: x509.NewCertPool(), otherServer: otherServer, otherClient: otherClient,
-		certFile: filepath.Join(dir, "client.pem"), keyFile: filepath.Join(dir, "client-key.pem"), ca: filepath.Join(dir, "ca.pem")}
+		certFile: filepath.Join(dir, "client.pem"), keyFile: filepath.Join(dir, "client-key.pem"), ca: filepath.Join(dir, "ca.pem"),
+		serverCertFile: filepath.Join(dir, "server.pem"), serverKeyFile: filepath.Join(dir, "server-key.pem")}
 	p.pool.AddCert(ca)
 	p.otherCA.AddCert(other)
 	keyDER, err := x509.MarshalPKCS8PrivateKey(client.PrivateKey)
@@ -95,6 +98,12 @@ func makePKI(dir string) *testPKI {
 	writePEM(p.certFile, "CERTIFICATE", client.Certificate[0])
 	writePEM(p.keyFile, "PRIVATE KEY", keyDER)
 	writePEM(p.ca, "CERTIFICATE", ca.Raw)
+	serverKeyDER, err := x509.MarshalPKCS8PrivateKey(server.PrivateKey)
+	if err != nil {
+		panic(err)
+	}
+	writePEM(p.serverCertFile, "CERTIFICATE", server.Certificate[0])
+	writePEM(p.serverKeyFile, "PRIVATE KEY", serverKeyDER)
 	return p
 }
 
