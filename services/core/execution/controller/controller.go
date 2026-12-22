@@ -235,7 +235,9 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	case spend.PolicySuperseded:
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
 	case spend.AgentKeysInvalid:
-		return Outcome{AgentKeysInvalid: true}, nil // OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7)
+		// OD-P-228 point 4: nothing was written; the grant stays ISSUED; no retry (Q7). A1734, A1510: the refusal is not recorded, and the metric counts it.
+		c.Metrics.agentKeyListSpendRefusals.Add(1)
+		return Outcome{AgentKeysInvalid: true}, nil
 	case spend.AgentCredentialRevoked:
 		return c.voidRevoked(ctx, g)
 	case spend.BudgetSpent:
