@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "capability_id": "tst.cap.example_write",
+  "segment": "",
+  "read_enabled": true,
+  "write_mode": "ASSISTED"
+}

@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "capability_id": "tst.cap.example_write",
+  "segment": "",
+  "expected_version": 0,
+  "read_enabled": false,
+  "write_mode": "GOVERNED"
+}
