@@ -85,3 +85,101 @@ All 24 killed: M1 no permission check; M2 effective is max; M3 evidence nil pass
 - Open questions (owner): findings 2 to 4, O-1 to O-8 (Architect and Founder).
 - Files to read first: `services/core/trust/modes/doc.go`, `orchestrator/portadapters/modegate/doc.go`, migrations 0080 and 0081.
 - Do not touch: the generated models; the merged migrations.
+
+## IO QA re-run (A1794), 2026-12-23
+Independent re-run by an IO QA subagent at head `32147ac1535167b29eaac2c54a2f3f117155aa25`. Toolchain: `GOTOOLCHAIN=go1.24.13 go version` prints `go version go1.24.13 linux/amd64`; the Go 1.24.13 `gofmt` was first on PATH. Every mutant was one textual edit (a python exact-string replacement that asserts the old text occurs once), run against the named tests with `go test -race -count=1`, then reverted with `git checkout -- <file>`. The sandbox pgsodium shim was applied for the DB tests and never committed (so tests that expect a forged signature are judged by logic). Baseline on the unmutated head with the shim, `-race`: `trust/modes`, `trust/modes/modestore`, `orchestrator/portadapters/modegate`, `execution/controller`, `trust/recorder`, `understanding/...` all `ok`.
+
+The status file lists mutants only by a phrase; the edit column is the edit I made to match it. 25 mutants listed (the text says 24; M1 to M25 are 25 names): 25 KILLED, 0 SURVIVED. M21 first failed to compile (`modeGate` declared and not used), as the author also found; redone as `Modes: func() controller.ModeGate { _ = modeGate; return nil }()` and then killed.
+
+| # | Mutant | Exact edit (file) | Killing test, first failing line observed | Result |
+|---|---|---|---|---|
+| M1 | no permission check | `trust/modes/decide.go`: `\|\| !slices.Contains(op.Permissions, PermissionModeChange)` becomes `\|\| (false && !slices.Contains(...))` | `TestAModeChangeNeedsItsOwnPermission` decide_test.go:74 `case: <nil>`; `TestWithoutThePermissionNothingChanges` store_test.go:181 | KILLED |
+| M2 | effective is max of caps | `trust/modes/caps.go`: `got = min(got, m)` to `got = max(got, m)` | `TestTheFirstSettingIsVersionOne` decide_test.go:57; `TestLoweringIsImmediate` decide_test.go:131 (and 3 more) | KILLED |
+| M3 | evidence nil passes | `trust/modes/evidence.go`: the `case r == nil:` refusal returns `nil` | `TestGovernedWithoutEvidenceIsRefusedAndTheOldModeStays` decide_test.go:217 `got <nil>, want refusal GOVERNED_EVIDENCE_REQUIRED`; the rapid property and the modestore test fail too | KILLED |
+| M4 | no step-up | `decide.go`: `if op.Assurance != AssuranceStepUp {` to `if false && ...` | `TestARaiseNeedsStepUp` decide_test.go:153 `want refusal STEP_UP_REQUIRED` | KILLED |
+| M5 | a wider window is not a raise | `decide.go`: `case nm > Off && !next.Window.within(prior.Window):` to `case false && ...` | `TestWhatCountsAsARaise` decide_test.go:183 `widened end: SIDEWAYS, want RAISE` | KILLED |
+| M6 | dispatch ignores the version | `trust/modes/gate.go`: `\|\| cfg.Version != b.ConfigVersion {` to ` {` | `TestADispatchRevalidatesTheVersion` gate_test.go:96 `want refusal CONFIG_CHANGED`; `TestDispatchIsAllowedOnlyForTheBoundVersion` (rapid), `TestAChangeAfterTheGrantRefusesTheDispatch` | KILLED |
+| M7 | ASSISTED needs no approver | `gate.go`: `RequiresApproval && !(p.Confirmed && p.NamedApprover)` prefixed `false &&` | `TestAssistedNeedsTheNamedApprover` gate_test.go:44 `want refusal APPROVAL_REQUIRED`; modegate `TestAssistedIssuesOnlyAfterTheNamedApprover` | KILLED |
+| M8 | no stale check | `decide.go`: `if req.ExpectedVersion != current {` to `if false && ...` | `TestAStaleOrForgedVersionIsRefused` decide_test.go:106; `TestConcurrentChangesResolveToOne` store_test.go:149 `won 8, stale 0` | KILLED |
+| M9 | Record append error swallowed | `modestore/store.go`: the `Append(...)` `err != nil {` becomes `err != nil && false {` | `TestARecordThatCannotTakeTheEventFailsTheChange` store_test.go:80 `expected a fault, got <nil>` | KILLED |
+| M10 | the Writer skips Authorize | `trust/recorder/recorder.go`: `if len(r.Steps) > 0 && w.Modes != nil {` prefixed `false &&` (this also skips the bind, because no binding is built) | `TestEachIssuedGrantIsBoundToTheSettingTheGateAnswered` mode_gate_test.go:90 `asked []`; `TestARefusedStepLeavesNothingBehind` :109 | KILLED |
+| M11 | the Writer skips Bind | `recorder.go`: `if bindings != nil {` to `if false && bindings != nil {` | `TestEachIssuedGrantIsBoundToTheSettingTheGateAnswered`: fails by `panic: index out of range [0] with length 0` (a panic, not an assertion line: the test indexes the recorded bindings without a length check; weak but real) | KILLED |
+| M12 | the controller skips E6b | `execution/controller/controller.go`: `if c.Modes != nil {` to `if false && ...` | `TestAGrantWhoseSettingStandsIsExecuted` mode_gate_test.go:51 `asked []`; `TestAChangeBetweenGrantAndDispatchRefusesIt` :77 `void "" err <nil>, want "BINDING_MISMATCH"` | KILLED |
+| M13 | tier B is GOVERNED | `caps.go`: `case "B": return Assisted` to `return Governed` | `TestTheTierCapFollowsTheTierGate` effective_test.go:106 `tier "B" current=true: GOVERNED, want ASSISTED`; modegate `TestAGovernedWriteIsCappedByItsConnectorsTier` packcaps_test.go:102 | KILLED |
+| M14 | a grant with no binding is in force | `modegate/executiongate.go`: the no-binding `return controller.ModeChanged` to `ModeInForce` | `TestAGrantWithNoBindingOrAnotherCapabilityIsRefused` gate_test.go:126 `unbound: IN_FORCE`; `TestWrongTenant` :149 | KILLED |
+| M15 | every confirmation is the named approver's | `modegate/trustgate.go`: `NamedApprover: requirement != "SELF"` to `NamedApprover: true` | `TestTheSQLReadsHowAStepWasConfirmed` assisted_test.go:119 `want {Confirmed:true NamedApprover:false}` | KILLED |
+| M16 | a raise passes with the kill switch on | `decide.go`: `if ctx.KillSwitchOn {` to `if false && ...` | `TestARaiseIsRefusedWhileTheKillSwitchIsOn` decide_test.go:142 `want refusal KILL_SWITCH_ON`; `TestTheKillSwitchIsReadInTheTransaction` store_test.go:247 | KILLED |
+| M17 | a lowering needs step-up | `decide.go`: `if dir == DirectionRaise {` (before `checkRaise`) to `if dir != DirectionSideways {` | `TestLoweringIsImmediate` decide_test.go:131; `TestARaiseIsRefusedWhileTheKillSwitchIsOn` :144 `lowering with the switch on: STEP_UP_REQUIRED`; `TestALoweringIsImmediate` | KILLED |
+| M18 | the kill switch is not read | `store.go`: `killed = false` inserted before `now := s.Clock.Now()` | `TestTheKillSwitchIsReadInTheTransaction` store_test.go:247 `a raise with the switch on: <nil>` | KILLED |
+| M19 | a changed setting answers in force | `executiongate.go`: the final `return controller.ModeChanged, nil` to `ModeInForce` | `TestAChangeAfterTheGrantRefusesTheDispatch` gate_test.go:89 `after the downgrade: IN_FORCE`; `TestADowngradeRefusesPendingGrantsAndNewOnes` :112 | KILLED |
+| M20 | the binding's tenant is not checked | `trustgate.go`: `if b.TenantID != tenantID {` to `if false && ...` | `TestWrongTenant` gate_test.go:160 `a binding naming tenant B's setting was stored under tenant A's login` | KILLED |
+| M21 | execution composition drops the gate | `cmd/core/execution_side.go`: `Modes: modeGate,` to `Modes: func() controller.ModeGate { _ = modeGate; return nil }(),` (first try `Modes: nil` did not compile) | `TestEveryControllerOfTheWritePathCarriesTheModeGate` compose_modes_test.go:35 `the controller of ten_aa has no mode gate` | KILLED |
+| M22 | Trust composition drops the gate | `cmd/core/wire_decisions.go`: `if cfg.Modes, err = modeGateOf(...)` to `if _, err = modeGateOf(...)` | `TestTheRecordersConfigurationCarriesTheModeGate` compose_modes_test.go:17 | KILLED |
+| M23 | no foreign key on the binding | `migrations/0081`: the `grant_mode_binding_config_fkey` constraint replaced by `CHECK (true)` | `TestAForgedVersionCannotBeBound` gate_test.go:176 `version 0 was bound`, `version 2 was bound` | KILLED |
+| M24 | no version-chain trigger | `migrations/0080`: the `CREATE TRIGGER capability_mode_config_chain ...` line deleted | `TestTheDatabaseRefusesAForgedVersion` db_test.go:26 `version 3 was inserted directly` | KILLED |
+| M25 | no immutability trigger | `migrations/0080`: the `CREATE TRIGGER capability_mode_config_immutable ...` line deleted | `TestAVersionIsNeverEditedOrDeleted` db_test.go:54 `UPDATE ... was accepted` | KILLED |
+
+### Red commits (A1737)
+Each commit checked out detached; `go test -race -count=1 <pkg>`.
+
+| Red | Package | Observed |
+|---|---|---|
+| `cf6ea8f57` | `trust/modes` | `no non-test Go files ... [build failed]` FAIL |
+| `b245befca` | `trust/modes/modestore` | `no non-test Go files ... [build failed]` FAIL |
+| `432a7ba25` | `execution/controller` | `mode_gate_test.go:19:20: undefined: controller.ModeAnswer` (and `ModeInForce`) FAIL |
+| `e16d9ab48` | `trust/recorder` | `mode_gate_test.go:25:22: undefined: recorder.ModeStep`; `w.w.Modes undefined` FAIL |
+| `3cccc3685` | `orchestrator/portadapters/modegate` | `no non-test Go files ... [build failed]` FAIL |
+
+All five fail to build because the code under test is absent, as the author describes; none passes. The contracts commit `6b4599b5b` is not claimed red.
+
+### Toolchain checks at the head (Go 1.24.13)
+- `gofmt -l services/core`: prints nothing.
+- `go vet ./...` (services/core): no output.
+- `python3 -I tools/codegen/generate.py --check`: `codegen OK: the committed types are exactly what contracts/schemas generate`.
+- `go test -race -count=1` with the shim, all `ok`: `trust/modes` 1.2 s, `trust/modes/modestore` 26.7 s, `orchestrator/portadapters/modegate` 28.2 s, `execution/controller` 143.5 s, `trust/recorder` 107.6 s, `understanding`, `understanding/intentstore`, `understanding/interpreter`, `understanding/resume`, `orchestrator/portadapters/trust` 164.1 s, `internal/contracts` 17.3 s, `cmd/core` (whole package) 380.9 s. No failure, so no comparison against the base was needed.
+
+### Findings
+1. No survivor. 2. M11 is killed by an index-out-of-range panic, not an assertion (`trust/recorder/mode_gate_test.go`, `TestEachIssuedGrantIsBoundToTheSettingTheGateAnswered`); non-blocking, a length check would make the failure message readable. 3. The text says 24 mutants and lists 25 (M1 to M25).
+
+### Not run
+- Without the pgsodium shim (not available in the sandbox): tests that append signed Record events were run with the shim only. CI has the extension. No Docker; `make bench-up` not run.
+- The tests of the 5 red commits were not run past the build failure (there is nothing to run).
+
+## TRU-25 (A1836), 23 Dec
+
+Session: TRU-25 slice agent (Claude), 23 Dec 2026, on the order of the IO. Migration `0081` is a PLACEHOLDER number (A1811); its SQL is edited here, so it needs one more independent read.
+
+### Audit
+| Item | `main`/branch already has | Missing |
+|---|---|---|
+| A1836: composite `(tenant_id, grant_id)` key for `grant_mode_binding` | The primary key was already `(tenant_id, grant_id)` (`0081`). The foreign key to `decision_grant` was `grant_id` alone (`REFERENCES decision_grant (grant_id)`) and `decision_grant` has only `grant_id` as its key (`0001:43`). | The foreign key on the pair, and the unique key on `decision_grant (tenant_id, grant_id)` it needs. |
+
+Overlap check (AGENTS §3b): open PRs touching `0081` or `decision_grant`: none other than the stack (#1628, #1637 contain this branch).
+
+### What changed
+- `migrations/0081_grant_mode_binding.sql`: `ALTER TABLE decision_grant ADD CONSTRAINT decision_grant_tenant_grant_key UNIQUE (tenant_id, grant_id)` (no row changes, no write path; `grant_id` stays the primary key); `grant_mode_binding.grant_fkey` is `FOREIGN KEY (tenant_id, grant_id) REFERENCES decision_grant (tenant_id, grant_id)`; the separate single-column `tenant` and `grant_id` foreign keys are gone (the pair covers both, and `decision_grant.tenant_id` references `tenant`). The primary key, the `config_fkey` and the lookup index were already on `tenant_id` first.
+- A bug the old shape had: tenant A's trust login could store a binding row of tenant A that named tenant B's grant (a foreign-key check reads the referenced table outside row security). Now refused.
+- `orchestrator/portadapters/modegate/binding_key_test.go` (new): `TestABindingCannotNameAnotherTenantsGrant`, `TestTheBindingKeyAndForeignKeyAreTenantAndGrant` (catalogue: exact key, foreign keys, lookup index columns, the unique key on `decision_grant`), `TestEachTenantsLookupSeesOnlyItsOwnBinding`, `TestATenantLoginCannotInsertAnotherTenantsBinding`. Single use (same tenant binds the same grant twice refused) is the existing `TestABindingIsImmutableAndSingle`.
+
+### Reading of the order
+The order asks for a test where "two tenants with the same grant_id both bind". `decision_grant.grant_id` is globally unique (`0001`, primary key, ids are minted ULIDs), so two tenants cannot hold the same grant id and that case cannot exist; I did not weaken `decision_grant`'s key to make it. The test I wrote instead is the cross-tenant naming case above, which is the real hole.
+
+### Red
+Commit `22f93c040`: `go test ./orchestrator/portadapters/modegate/` (shim) FAIL: `binding_key_test.go:24: tenant A's login stored a binding that names tenant B's grant`; `grant_mode_binding_grant_fkey: got "" want "f|tenant_id,grant_id|decision_grant|tenant_id,grant_id"`; `decision_grant unique (tenant_id, grant_id): 0`.
+
+### Hand mutants (each edit applied to `0081`, tests run, file restored)
+| # | Edit | Killed by | Observed |
+|---|---|---|---|
+| 1 | `PRIMARY KEY (tenant_id, grant_id)` to `(grant_id)` | `TestTheBindingKeyAndForeignKeyAreTenantAndGrant` | `grant_mode_binding_pkey: got "p\|grant_id\|\|"` |
+| 2 | grant FK back to `(grant_id) REFERENCES decision_grant (grant_id)` | `TestABindingCannotNameAnotherTenantsGrant` and the catalogue test | `tenant A's login stored a binding that names tenant B's grant` |
+| 3 | lookup index without `tenant_id` | catalogue test | `config_idx columns: "capability_id,segment,config_version"` |
+| 4 | `config_fkey` without `tenant_id` | the migration itself | `apply 0081: ... no unique constraint matching given keys for referenced table "capability_mode_config"` (every test in the package) |
+| 5 | read policy `USING (true)` | `TestEachTenantsLookupSeesOnlyItsOwnBinding`, `TestWrongTenant` | `ten_aa reading grt_GC: 1 rows, visible want false` |
+| 6 | insert policy `WITH CHECK (true)` | `TestATenantLoginCannotInsertAnotherTenantsBinding` (new; the first run of the suite did NOT kill it, so the test was added) | `tenant A's login stored a binding row of tenant B` |
+| 7 | unique key as `(grant_id, tenant_id)` | catalogue test | `decision_grant unique (tenant_id, grant_id): 0` |
+
+### Commands and results (Go 1.24.13, shim applied for the DB tests, reverted before staging)
+- `go test -race -count=1 ./orchestrator/portadapters/modegate/`: ok.
+- `go test -count=1 -run 'TestEveryTenantTable|TestEveryMigration' ./platform/db`: ok.
+- `go test -count=1 ./platform/db` (full, shim): 6 failures: `TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`: the known six environment failures (shim accepts forged signatures; no extension event trigger). Not compared to a separate base run; the six are the known set named in the order.
+- gofmt (CI toolchain) clean, `go vet`, golint `[]`, `tools/lint/run.py` OK, neutrality guard exit 0.
