@@ -203,7 +203,9 @@ def control(docker: str, proxy: str, internal: bool) -> None:
 
 
 def check(docker: str) -> list[str]:
+    from benchmark.third_party_agent import directwrite  # P9 builds on this module, so it is imported here, not at the top
     compose = ("compose", "-f", "deploy/compose/docker-compose.yml", "-f", "deploy/compose/bench-agent.yml", "--profile", "bench")
+    targets = directwrite.services("bench")
     _docker(docker, "version")
     with write_table(CONFIG) as table:
         # an upstream that cannot answer, so that a 404 can only be the proxy's own refusal
@@ -211,16 +213,21 @@ def check(docker: str) -> list[str]:
         before = {key: os.environ.get(key) for key in settings}
         os.environ.update(settings)
         try:
-            _docker(docker, *compose, "up", "--detach", "--build", "--force-recreate", "--wait", SERVICE, timeout=600)
+            _docker(docker, *compose, "up", "--detach", "--build", "--force-recreate", "--wait", SERVICE, *targets, timeout=600)
             proxy = _docker(docker, "inspect", "--format", "{{.Name}}", _docker(docker, *compose, "ps", "--quiet", SERVICE).strip()).strip().lstrip("/")
             reason = network_problem((docker,), NETWORK, proxy)
             problems = ([reason] if reason else []) + probe(docker, NETWORK, proxy)
+            written = directwrite.probe(docker, NETWORK, "bench")  # P9 (OD-P-224): each bench target write endpoint is unreachable or refused from here
+            sys.stdout.write("\n".join(directwrite.report_lines(written, "bench")) + "\n")
+            if directwrite.verdict(written) == "NOT_PROVEN":
+                raise CannotRun("the direct write check did not prove every target write endpoint of the bench profile unreachable or refused")
+            problems += written["problems"]
             control(docker, proxy, True)
             control(docker, proxy, False)
             return problems
         finally:
             try:
-                _docker(docker, *compose, "rm", "--stop", "--force", *SERVICES)
+                _docker(docker, *compose, "rm", "--stop", "--force", *SERVICES, *targets)
             except CannotRun as error:
                 sys.stdout.write(f"cleanup: {error}\n")
             for key, value in before.items():
