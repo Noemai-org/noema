@@ -12,7 +12,7 @@ import (
 )
 
 // receipt_refusal.go: the alarm of a stored receipt that failed re-verification (OBS-06; A1790(a), interim, relayed; REQ-SEC-005, REQ-AUD-001, REQ-AUD-006, REQ-OBS-001; INV-04, INV-11, INV-12;
-// AGENT-13, AGENT-21; migration 0100). The request source refuses a receipt that is not found VALID before the verifier sees it, so the verifier's SECURITY_EVENT never exists for it; this writes
+// AGENT-13, AGENT-21; migration 0102). The request source refuses a receipt that is not found VALID before the verifier sees it, so the verifier's SECURITY_EVENT never exists for it; this writes
 // the event instead.
 
 var _ request.StoredReceiptAlarm = (*Store)(nil)

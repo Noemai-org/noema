@@ -1,4 +1,4 @@
--- 0100_outcome_receipt_refusal.sql (OBS-06; Architect ruling A1790(a), interim, relayed; REQ-SEC-005, REQ-AUD-006, REQ-OBS-001, REQ-DATA-001; INV-04, INV-11, INV-12; AGENT-21; Tier 1: migration).
+-- 0102_outcome_receipt_refusal.sql (OBS-06; Architect ruling A1790(a), interim, relayed; REQ-SEC-005, REQ-AUD-006, REQ-OBS-001, REQ-DATA-001; INV-04, INV-11, INV-12; AGENT-21; Tier 1: migration).
 --
 -- The memory of a refused stored receipt: one row per (tenant, receipt) for which Outcome has already raised SECURITY_EVENT SIGNATURE_INVALID because the stored receipt failed re-verification.
 --
