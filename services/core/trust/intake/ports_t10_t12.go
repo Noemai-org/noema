@@ -37,6 +37,8 @@ type Reconciliation struct {
 	// SealedFacts are the facts the pack declares from the sealed evidence (GW1, A1377, N3), by name: the text a write applies and its digest. They are never the requester's, a model's or an enterprise
 	// field read outside the sealed snapshot, and they are neither logged nor recorded as events: they travel in the plan inputs only. Nil when the pack declares none or the items hold them not.
 	SealedFacts map[string]string
+	// FreezeBasis is what the freeze row is built from (RES-02, A794): the rule set and the result, when the classification freezes the target. Nil for any other.
+	FreezeBasis *reconcile.FreezeBasis
 }
 
 // Reconciler reconciles the sealed evidence snapshot of a tenant. The snapshot is the one T9 sealed; the adapter reads it and applies the pack's rule set.

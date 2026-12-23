@@ -281,6 +281,9 @@ func TestAContradictionIsFrozenWithThePacksReasonAndAllowList(t *testing.T) {
 	if got.Classification != reconcile.ContradictoryState || !got.Frozen || got.EscalateReason != "fin.reason.contradictory_state" || !reflect.DeepEqual(got.AllowedUnderFreeze, allowed) {
 		t.Fatalf("got %+v", got)
 	}
+	if b := got.FreezeBasis; b == nil || b.RulesetID != w.rs.ID() || b.Result.Classification != reconcile.ContradictoryState || b.Result.RuleID == "" || len(b.Result.Contributing) == 0 {
+		t.Fatalf("freeze basis %+v, want the rule set and the result of the fresh classification (RES-02)", b)
+	}
 }
 
 // REQ-RES-001, EC-S01: an outcome that is unknown is escalated with the pack's reason and is not a freeze.
