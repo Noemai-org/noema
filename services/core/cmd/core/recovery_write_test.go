@@ -125,7 +125,7 @@ func newRWWorld(t *testing.T) *rwWorld {
 
 func (w *rwWorld) seams() recoveryWriteSeams {
 	st := rwSeams{}
-	return recoveryWriteSeams{Verifier: w.verifier, Requests: outcomeRequestSeams{Signatures: st, Outcomes: st, IDs: st}, Bindings: rwBindings{}}
+	return recoveryWriteSeams{Verifier: w.verifier, Requests: outcomeRequestSeams{Signatures: st, Outcomes: st, IDs: st, Alarms: alarmsFor(rwTenantA, rwTenantB)}, Bindings: rwBindings{}}
 }
 
 func (w *rwWorld) ports(t *testing.T) orchestrator.WritePorts {

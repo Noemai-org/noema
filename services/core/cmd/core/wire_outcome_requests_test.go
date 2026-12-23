@@ -26,7 +26,7 @@ func (reqSeamsStub) ID(string) (string, error) { return "vrf_0001", nil }
 
 func reqSeams() outcomeRequestSeams {
 	st := reqSeamsStub{}
-	return outcomeRequestSeams{Signatures: st, Outcomes: st, IDs: st}
+	return outcomeRequestSeams{Signatures: st, Outcomes: st, IDs: st, Alarms: alarmsFor("ten_aa", "ten_bb")}
 }
 
 type readsTo struct {
