@@ -17,9 +17,9 @@ import (
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
-// knownUnserved are the write capabilities whose outcome reads an entity no reader serves yet. The complaint graph (g3) is not part of the G1 path (A1316 names the case and the evidence readers
-// only); the gap is DEBT-UND-15-1 in debt.md, and this list is exact: when a reader for it lands the entry must be removed, and a new gap is a failure.
-var knownUnserved = map[string]string{firstPackID("cap.log_complaint_reference"): "DEBT-UND-15-1"}
+// knownUnserved are the write capabilities whose outcome reads an entity no reader serves yet. This list is exact: when a reader lands the entry must be removed, and a new gap is a failure. It
+// is empty since EXE-05 gave the complaint reference its reader (it held DEBT-UND-15-1).
+var knownUnserved = map[string]string{}
 
 type graphWrite struct{ graph, node, capability string }
 
@@ -96,6 +96,9 @@ func TestEveryWriteOfEveryPackGraphHasAVerifiableOutcomeAndAReader(t *testing.T)
 	readers, rerr := outcomes.readers(caseCap, stubTarget{}, recordCap, stubTarget{}, governed)
 	if rerr != nil {
 		t.Fatalf("the readers of the pack's outcomes: %v", rerr)
+	}
+	if readers, rerr = outcomes.withComplaints(readers, firstPackID("cap.log_complaint_reference"), nil); rerr != nil {
+		t.Fatalf("the complaint reader: %v", rerr)
 	}
 	unserved := map[string]bool{}
 	for _, w := range writesOfEveryGraph(t) {
