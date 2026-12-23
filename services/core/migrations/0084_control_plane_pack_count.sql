@@ -7,6 +7,8 @@
 
 GRANT SELECT ON tenant_pack_set TO record_append;
 
+GRANT CREATE ON SCHEMA public TO record_append;   -- ALTER FUNCTION ... OWNER TO needs it, as in 0082 and 0083; revoked again at the end
+
 CREATE FUNCTION public.capability_mode_pack_count_t() RETURNS integer
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v_tenant text := public.admin_login_tenant(); v_n integer;
@@ -20,3 +22,5 @@ END $$;
 ALTER FUNCTION public.capability_mode_pack_count_t() OWNER TO record_append;
 REVOKE ALL ON FUNCTION public.capability_mode_pack_count_t() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.capability_mode_pack_count_t() TO record_emitter;
+
+REVOKE CREATE ON SCHEMA public FROM record_append;
