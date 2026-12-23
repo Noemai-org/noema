@@ -29,6 +29,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 `common.v3`, `enums.v4` and `errors.v5` are their predecessors plus only the Mode 2 agent's additions (ids, verification facts, the Assurance note, two retryable codes, the coarse reason classes and the agent error envelope; A1490, A1512). Every current schema and every line of core and model code that uses the predecessors stays correct, and only the BEN-39 tasks consume the new versions. Marking the predecessors legacy would forbid new references to them in every other task's lane for an addition those tasks do not need. Each becomes legacy when a ruling moves the non-agent contracts to the new version.
 
+## Excused: `intent-object.v4.json` (BEN-39 P1c)
+
+`intent-object.v5` is v4 plus only the Mode 2 proposal source and the agent members on the principal (A1490, A1512). Version 4 stays the Mode 1 intent: the gate, the intent store and Trust read it for every Mode 1 turn. It becomes legacy when a ruling moves Mode 1 to v5.
+
 ## Excused: `contracts/schemas/candidates-request.v2.json`
 
 `candidates-request.v2.json` is not marked legacy. `candidates-request.v3.json` is version 2 with `filters` allowed empty, for the resource kinds a pack marks `time_bounded: false` (A1184, A1187 (3)); a time-bounded kind is still asked with version 2. Core reads version 2 at `services/core/evidence/candidates_api/reader.go` and the model client builds it with `build_request_v2`. Marking it legacy would say something the code does not do. It becomes legacy when version 3 can carry a bounded search, which is a contract change (NEU-01 `status/NEU-01.md`, Q1).
