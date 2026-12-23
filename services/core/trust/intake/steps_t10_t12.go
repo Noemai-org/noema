@@ -520,7 +520,7 @@ func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, i
 	}
 	for _, id := range ids {
 		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id,
-			ProposedByAgent: e.intent != nil && e.intent.Agent != nil})
+			IntentID: e.intent.IntentID, IntentHash: e.intent.IntentHash, SnapshotID: e.snapshotID})
 		if err != nil {
 			return decide.Decision{}, false, err
 		}

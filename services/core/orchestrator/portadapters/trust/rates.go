@@ -61,6 +61,11 @@ type heldRate struct {
 const grantCountSQL = `SELECT count(*) FROM decision_grant
 		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'`
 
+// notThisInputSQL leaves out of the count the grants of the decision stored for the asking evaluation's own input: the intent, its hash and the snapshot (A186). T11's check uses
+// it, so a retry of a stored ALLOW is not refused by its own grant (A662, DEBT-59). The grant issue counts without it, so another grant of the same input never passes the rate.
+const notThisInputSQL = ` AND NOT EXISTS (SELECT 1 FROM decision_record d WHERE d.tenant_id = decision_grant.tenant_id AND d.decision_id = decision_grant.decision_id
+		AND d.json ->> 'intent_id' = $4 AND d.intent_hash = $5 AND d.json ->> 'evidence_snapshot_id' = $6)`
+
 // holdRates takes, in the grant-issue transaction tx, the advisory lock of the tenant, the principal and each capability of the request that declares a rate (A1675), once per
 // capability and in a fixed order, and returns them with their limits. The lock is held to the commit, so the principal's grants for the capability are issued one transaction
 // after another. A capability that declares no limit is not locked. A limit that cannot be read is an error, and so is a declared limit with no tenant or principal (ErrSession).
@@ -130,27 +135,10 @@ func NewTenantRates(pools TenantPools, limits TenantRateLimits, timeout time.Dur
 	return &Rates{pools: pools, limits: limits, timeout: timeout}, nil
 }
 
-// AgentRates is the T11 port as production composes it (BEN-39 P7, A1726: a Mode 2 pull request does not change Mode 1): it asks Rates for a write an agent
-// proposed and answers "not over the rate" for every other, with nothing read. Before P7 production composed no Rates port, so T11's rate never ran for a person's
-// write; turning it on for Mode 1 is its own pull request with a GW1 replay (A1726). A missing Rates is ErrConfig for an agent's write.
-type AgentRates struct{ Rates intake.Rates }
-
-var _ intake.Rates = AgentRates{}
-
-// Exceeded asks Rates only for an agent's write (q.ProposedByAgent).
-func (a AgentRates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) {
-	if !q.ProposedByAgent {
-		return false, nil
-	}
-	if a.Rates == nil {
-		return false, ErrConfig
-	}
-	return a.Rates.Exceeded(ctx, q)
-}
-
 // Exceeded is true when the principal's grants for the capability in the last hour have reached the descriptor's limit.
 //
-// A capability that declares no limit is not limited and nothing is read for it. The count is of every grant whatever its status, so a voided grant does not give the hour back. A
+// It answers for a person's write and for an agent's alike (TRU-11, A1726). A capability that declares no limit is not limited and nothing is read for it. The count is of every
+// grant whatever its status, so a voided grant does not give the hour back; only the grants of the asking evaluation's own stored input are left out (A662, notThisInputSQL). A
 // missing tenant, principal or capability is ErrSession, a tenant with no login is ErrNoPool, and a read that fails is an error: T11 ends UNKNOWN on each of them and never reads
 // "not over the rate" from an error. The statement is bound to the tenant of the query, and the tenant's own login sees only that tenant's rows (row security, migration 0012).
 func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) {
@@ -173,9 +161,12 @@ func (r *Rates) Exceeded(ctx context.Context, q intake.RateQuery) (bool, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
+	query, args := grantCountSQL, []any{q.TenantID, q.PrincipalID, q.CapabilityID}
+	if q.IntentID != "" && q.IntentHash != "" && q.SnapshotID != "" {
+		query, args = grantCountSQL+notThisInputSQL, append(args, q.IntentID, q.IntentHash, q.SnapshotID)
+	}
 	var n int
-	err = pool.QueryRow(ctx, grantCountSQL, q.TenantID, q.PrincipalID, q.CapabilityID).Scan(&n)
-	if err != nil {
+	if err := pool.QueryRow(ctx, query, args...).Scan(&n); err != nil {
 		return false, storeErr(ctx)
 	}
 	return n >= limit, nil

@@ -148,7 +148,7 @@ func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeo
 			Candidates: adapters.Candidates, Ownership: adapters.Ownership, Evidence: adapters.Evidence, Reconciler: adapters.Reconciler, Policies: adapters.Policies,
 			Clocks: adapters.Clocks, Confirmations: adapters.Confirmations, Planner: adapters.Planner, Recorder: adapters.Recorder, Dispatches: dispatches,
 		},
-		Rates:       trustport.AgentRates{Rates: rates}, // Mode 2 writes only (A1726): a person's write is not rate checked, as before P7
+		Rates:       rates, // every write, a person's and an agent's (TRU-11, A1726)
 		Clock:       adapters.Clock,
 		PackVersion: adapters.PackVersion,
 	}
