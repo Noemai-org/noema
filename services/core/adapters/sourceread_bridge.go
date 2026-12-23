@@ -1,6 +1,8 @@
 package adapters
 
 import (
+	"strings"
+
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
@@ -9,7 +11,30 @@ import (
 // unavailable read whose code starts TIMEOUT is a timeout; one whose code starts 429, or that carries a Retry-After, is rate-limited; any other is unavailable. Every other failure keeps
 // its name, and a failure this package does not define is MALFORMED. RawCode, RetryAfter and RawHash pass through. A nil error answers nil: it carries no failure to read.
 func (e *ReadError) PortError() *sourceread.ReadError {
-	return nil // RED STUB (EVD-07 slice 1): replaced by the green commit
+	if e == nil {
+		return nil
+	}
+	out := &sourceread.ReadError{RawCode: e.RawCode, RetryAfter: e.RetryAfter, RawHash: e.RawHash}
+	switch e.Failure {
+	case ReadUnavailable:
+		switch {
+		case strings.HasPrefix(e.RawCode, "TIMEOUT"):
+			out.Failure = sourceread.FailureTimeout
+		case strings.HasPrefix(e.RawCode, "429"), e.RetryAfter > 0:
+			out.Failure = sourceread.FailureRateLimited
+		default:
+			out.Failure = sourceread.FailureUnavailable
+		}
+	case ReadNotFound:
+		out.Failure = sourceread.FailureNotFound
+	case ReadInvalid:
+		out.Failure = sourceread.FailureInvalid
+	case ReadUnauthorized:
+		out.Failure = sourceread.FailureUnauthorized
+	default: // MALFORMED and any failure nobody defined
+		out.Failure = sourceread.FailureMalformed
+	}
+	return out
 }
 
 var _ sourceread.Carrier = (*ReadError)(nil)
