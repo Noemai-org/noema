@@ -8,7 +8,7 @@ from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v2 import CommonV2SlotKey
-from .common_v3 import CommonV3AgentId, CommonV3AgentKeyId, CommonV3ClientRequestId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3DelegationId, CommonV3EvidenceId, CommonV3GrantId, CommonV3Hash, CommonV3Id, CommonV3IdempotencyKeyId, CommonV3PackId, CommonV3PositiveInt, CommonV3ProposalId, CommonV3ReceiptId, CommonV3RecordEventId, CommonV3RecoveryRequestId, CommonV3ResourceRef, CommonV3TenantId, CommonV3Timestamp, CommonV3VerdictId, CommonV3WatchId
+from .common_v3 import CommonV3AgentId, CommonV3AgentKeyId, CommonV3ClientRequestId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3DelegationId, CommonV3EvidenceId, CommonV3GrantId, CommonV3Hash, CommonV3Id, CommonV3IdempotencyKeyId, CommonV3PackId, CommonV3PositiveInt, CommonV3PrincipalId, CommonV3ProposalId, CommonV3ReceiptId, CommonV3RecordEventId, CommonV3RecoveryRequestId, CommonV3ResourceRef, CommonV3TenantId, CommonV3Timestamp, CommonV3VerdictId, CommonV3WatchId
 from .enums_v3 import EnumsV3Verdict
 from .enums_v4 import EnumsV4AgentVerificationFact
 from .errors_v4 import ErrorsV4ErrorCode
@@ -46,6 +46,36 @@ class RecordEventV6AgentKeyListStateChangedPayload(ContractModel):
     generation: CommonV3PositiveInt | None = Field(default=None)
     reason: RecordEventV6AgentKeyListInvalidReason | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['digest', 'from_state', 'generation', 'reason'])
+
+
+class RecordEventV6CircuitChangeReason(StrEnum):
+    """Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reac... Source: record-event.v6.json#$defs/CircuitChangeReason"""
+
+    ERROR_RATE_REACHED = 'ERROR_RATE_REACHED'
+    COOLDOWN_ELAPSED = 'COOLDOWN_ELAPSED'
+    PROBE_SUCCEEDED = 'PROBE_SUCCEEDED'
+    PROBE_FAILED = 'PROBE_FAILED'
+    CHANGE_NOT_RECORDED = 'CHANGE_NOT_RECORDED'
+
+
+class RecordEventV6CircuitState(StrEnum):
+    """The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.8 of record-even... Source: record-event.v6.json#$defs/CircuitState"""
+
+    CLOSED = 'CLOSED'
+    OPEN = 'OPEN'
+    HALF_OPEN = 'HALF_OPEN'
+
+
+class RecordEventV6CircuitStateChangedPayload(ContractModel):
+    """The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.8 of record-event.v4 (AGENT-15; the payload is not ... Source: record-event.v6.json#$defs/CircuitStateChangedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    capability_id: CommonV3PackId
+    from_state: RecordEventV6CircuitState
+    to_state: RecordEventV6CircuitState
+    reason: RecordEventV6CircuitChangeReason
+    window_calls: Annotated[int, Field(ge=0, le=9007199254740991)]
+    window_failures: Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
 class RecordEventV6ConnectorQualifiedPayloadTier(StrEnum):
@@ -538,7 +568,8 @@ class RecordEventV6GrantVoidedPayload(ContractModel):
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
     refusal_reason: ErrorsV4ErrorCode | None = Field(default=None)
     capability_id: CommonV3PackId | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'receipt_id', 'refusal_reason'])
+    principal_ref: CommonV3PrincipalId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'principal_ref', 'receipt_id', 'refusal_reason'])
 
 
 class RecordEventV6IncidentOpenedPayload(ContractModel):
@@ -664,6 +695,7 @@ RecordEventV6VerificationReadServedPayload: TypeAlias = Union[RecordEventV6Verif
 
 
 RecordEventV6AgentKeyListStateChangedPayload.model_rebuild()
+RecordEventV6CircuitStateChangedPayload.model_rebuild()
 RecordEventV6ConnectorQualifiedPayload.model_rebuild()
 RecordEventV6DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV6EffectFindingPayload.model_rebuild()

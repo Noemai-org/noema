@@ -50,7 +50,7 @@ def change(reason, frm, to):
 
 class TheDefinition(unittest.TestCase):
     def test_it_is_a_closed_object_with_every_member_required(self):  # AGENT-15, A1548
-        for version in ("v4", "v5"):
+        for version in ("v4", "v5", "v6"):
             with self.subTest(version):
                 d = SCHEMAS[f"record-event.{version}.json"]["$defs"][PAYLOAD]
                 self.assertEqual(d["type"], "object")
@@ -63,13 +63,19 @@ class TheDefinition(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(SCHEMAS["record-event.v5.json"]["$defs"][name], SCHEMAS["record-event.v4.json"]["$defs"][name])
 
+    def test_v6_carries_the_definitions_byte_for_byte(self):  # A1828: a minor of v4 is carried into v5 and v6 in the same PR (v6 reads the same definitions from common.v3)
+        for name in (PAYLOAD, "CircuitState", "CircuitChangeReason"):
+            with self.subTest(name):
+                v4 = json.loads(json.dumps(SCHEMAS["record-event.v4.json"]["$defs"][name]).replace("common.v1.json#", "common.v3.json#").replace("record-event.v4.json#", "record-event.v6.json#"))
+                self.assertEqual(SCHEMAS["record-event.v6.json"]["$defs"][name], v4)
+
     def test_the_states_and_the_reasons_are_closed_enums(self):  # A1548: a closed reason enum
         v4 = SCHEMAS["record-event.v4.json"]["$defs"]
         self.assertEqual(v4["CircuitState"]["enum"], STATES)
         self.assertEqual(v4["CircuitChangeReason"]["enum"], list(CHANGES))
 
     def test_the_description_names_the_minor(self):
-        for version in ("v4", "v5"):
+        for version in ("v4", "v5", "v6"):
             text = SCHEMAS[f"record-event.{version}.json"]["description"]
             for needle in ("Minor 4.8", "A1548", "CIRCUIT_STATE_CHANGED", PAYLOAD):
                 with self.subTest(version=version, needle=needle):
@@ -81,7 +87,7 @@ class TheDefinition(unittest.TestCase):
 
 class ThePayload(unittest.TestCase):
     def test_every_change_the_breaker_makes_is_valid(self):
-        for version in ("v4", "v5"):
+        for version in ("v4", "v5", "v6"):
             for reason, changes in CHANGES.items():
                 for frm, to in changes:
                     with self.subTest(version=version, reason=reason, change=(frm, to)):

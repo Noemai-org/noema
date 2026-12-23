@@ -14,6 +14,16 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 SCHEMA_DIR = ROOT / "contracts" / "schemas"
 V5_SHA256 = "c010e4dffc529b0412cee7ec3b862dce3488d095b1b55d1263fed3352d473827"
+# The reviewed list of additive minors of record-event.v4 that v5 carries beside its pinned bytes (A1828, option a). A minor is copied byte for byte into v5 and v6 in the PR that adds it, and that PR
+# adds its entry here, so v5's hash stays the one pinned above: the test removes exactly what is listed and compares the rest with V5_SHA256. Nothing else may differ.
+ADDITIVE_MINORS = {
+    "4.7": {"defs": [], "props": [("GrantVoidedPayload", "principal_ref")],
+            "text": {("$defs", "GrantVoidedPayload", "description"): [", minor 4.7 for principal_ref",
+                                                                       "Minor 4.7 (A1530, A1586; AGENT-15): principal_ref is the verified principal the grant was issued for, a PrincipalId as the enterprise's IdP session asserted it (INV-12); it is never a session, never a service and never the event's writer, which is why the event's own actor, a service, cannot stand in for it. It is optional: a 4.5 event has none and stays valid, and a tripwire rule that reads a GRANT_VOIDED event with none does not fire (A1530). "],
+                     ("description",): [" Minor 4.7 (A1530, A1586; AGENT-15, in place; [REC] until a decision record adopts it): GrantVoidedPayload gains the optional principal_ref, a PrincipalId, the verified principal a void belongs to, so that a rule that counts distinct principals never counts a service or a session; the writer of GRANT_VOIDED now writes 4.7. A GRANT_VOIDED event of 4.5 has no principal_ref and stays valid. The 4.0 to 4.6 content is unchanged."]}},
+    "4.8": {"defs": ["CircuitState", "CircuitChangeReason", "CircuitStateChangedPayload"], "props": [],
+            "text": {("description",): [" Minor 4.8 (A1548; AGENT-15, in place): the payload of CIRCUIT_STATE_CHANGED (the tenant is the event's own tenant_id), as the definition CircuitStateChangedPayload, with the definitions CircuitState and CircuitChangeReason (a closed enum of the five changes a circuit breaker makes); a writer of the type puts 4.8 on its event. The 4.0 to 4.7 content is unchanged. record-event.v5 carries the same three definitions byte for byte (A1062)."]}},
+}
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}
 NEW_DEFS = {"ProposalReceivedPayload", "ProposalDeduplicatedPayload", "AgentKeyListState", "AgentKeyListInvalidReason", "AgentKeyListStateChangedPayload"}
@@ -37,7 +47,21 @@ def errs(defname, value):
 class Ben39P1d(unittest.TestCase):
     def test_v5_is_not_edited(self):
         """AGENT-15: a new major beside v5; v5's bytes are unchanged."""
-        self.assertEqual(hashlib.sha256((SCHEMA_DIR / "record-event.v5.json").read_bytes()).hexdigest(), V5_SHA256)
+        doc = raw("record-event.v5.json")
+        for minor in ADDITIVE_MINORS.values():
+            for d in minor["defs"]:
+                del doc["$defs"][d]
+            for d, prop in minor["props"]:
+                del doc["$defs"][d]["properties"][prop]
+            for path, pieces in minor["text"].items():
+                node = doc
+                for key in path[:-1]:
+                    node = node[key]
+                for piece in pieces:
+                    self.assertEqual(node[path[-1]].count(piece), 1, (path, piece[:40]))  # every listed piece is there exactly once: a list that does not match fails here, not by hash
+                    node[path[-1]] = node[path[-1]].replace(piece, "")
+        stripped = (json.dumps(doc, indent=2, ensure_ascii=False) + "\n").encode()
+        self.assertEqual(hashlib.sha256(stripped).hexdigest(), V5_SHA256)
 
     def test_v6_carries_every_v5_definition_unchanged(self):
         """AGENT-15, A1062: v6 is v5 plus the Mode 2 additions; nothing else changes (common.v1 read from common.v3, which carries the same definitions)."""
