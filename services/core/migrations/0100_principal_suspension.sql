@@ -5,7 +5,7 @@
 -- principal_suspension: one row for each principal an operator has suspended, keyed by (tenant, principal). The real standing source asks the enterprise's identity provider whether a principal is in
 -- force, and Noema adds one action of its own: an operator suspends a principal immediately, with no second approver. A suspended principal is never shown in force, whatever the identity provider says.
 -- Insert-only, like the Record: no row is edited, deleted or truncated by any role, so a suspension is not undone by an UPDATE; a restore is a separate decision that is not built (status/TRU-24.md).
--- Written by principal_suspend_t(), a SECURITY DEFINER function owned by record_append that only a tenant's admin emitter login may call (migration 0042); the tenant is the login's, never an argument.
+-- Written by principal_suspend_t(), a SECURITY DEFINER function owned by record_append that only a tenant's admin emitter login may call (migration 0042); the tenant, the suspending login and the time are the database's, never arguments (TRU-25, A1836).
 -- Read by Trust through principal_suspended_of_login(), whose tenant is the Trust login's (decision_login_tenant()), never an argument.
 --
 -- tenant_class_of_login(): the class (REAL or SYNTHETIC, migration 0083) of the Trust login's own tenant, REAL when there is no row. The core reads it to choose which standing source answers for a tenant
@@ -15,7 +15,7 @@
 CREATE TABLE principal_suspension (
   tenant_id    text NOT NULL REFERENCES tenant (tenant_id),
   principal_id text NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$'),
-  suspended_by text NOT NULL CHECK (suspended_by ~ '^operator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),
+  suspended_by text NOT NULL CHECK (suspended_by <> ''),   -- the login that suspended (session_user), never a caller's word; the operator is in the Record event
   suspended_at timestamptz NOT NULL,
   -- the primary key is the one index of the one query path (is this principal suspended?) and enforces one suspension for each principal
   CONSTRAINT principal_suspension_pkey PRIMARY KEY (tenant_id, principal_id)
@@ -39,25 +39,28 @@ CREATE POLICY capability_mode_config_trust_count ON capability_mode_config FOR S
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
--- The one way in: true when the principal is suspended by this call, false when it already was (the row is kept as the first operator made it). A login that is not a tenant's admin emitter login is
--- refused inside (42501).
-CREATE FUNCTION public.principal_suspend_t(p_principal text, p_by text, p_at timestamptz) RETURNS boolean
+-- The one way in: it takes the principal and nothing else. WHO suspended and WHEN are the database's: suspended_by is the login (session_user) and suspended_at is now(), as the kill switch's control-plane
+-- function takes its tenant from the login and nothing from the caller (0042), so a caller cannot forge either (TRU-25, A1836). The operator the verified token names is in the Record event the caller appends
+-- in the same transaction, not in this row. It returns whether this call suspended the principal (false when it already was; the row is kept as the first operator made it) and the time on the row.
+-- A login that is not a tenant's admin emitter login is refused inside (42501).
+CREATE FUNCTION public.principal_suspend_t(p_principal text) RETURNS TABLE (o_newly boolean, o_at timestamptz)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE v_tenant text := public.admin_login_tenant(); v_rows bigint;
+DECLARE v_tenant text := public.admin_login_tenant(); v_rows bigint; v_at timestamptz;
 BEGIN
   IF v_tenant IS NULL THEN
     RAISE EXCEPTION 'suspension: this login is not a tenant''s control-plane admin login' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  IF p_principal IS NULL OR p_by IS NULL OR p_at IS NULL THEN
-    RAISE EXCEPTION 'suspension: the principal, the operator and the time are needed' USING ERRCODE = 'null_value_not_allowed';
+  IF p_principal IS NULL THEN
+    RAISE EXCEPTION 'suspension: the principal is needed' USING ERRCODE = 'null_value_not_allowed';
   END IF;
-  INSERT INTO public.principal_suspension (tenant_id, principal_id, suspended_by, suspended_at) VALUES (v_tenant, p_principal, p_by, p_at) ON CONFLICT (tenant_id, principal_id) DO NOTHING;
+  INSERT INTO public.principal_suspension (tenant_id, principal_id, suspended_by, suspended_at) VALUES (v_tenant, p_principal, session_user::text, now()) ON CONFLICT (tenant_id, principal_id) DO NOTHING;
   GET DIAGNOSTICS v_rows = ROW_COUNT;
-  RETURN v_rows = 1;
+  SELECT s.suspended_at INTO v_at FROM public.principal_suspension s WHERE s.tenant_id = v_tenant AND s.principal_id = p_principal;
+  RETURN QUERY SELECT v_rows = 1, v_at;
 END $$;
-ALTER FUNCTION public.principal_suspend_t(text, text, timestamptz) OWNER TO record_append;
-REVOKE ALL ON FUNCTION public.principal_suspend_t(text, text, timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.principal_suspend_t(text, text, timestamptz) TO record_emitter;
+ALTER FUNCTION public.principal_suspend_t(text) OWNER TO record_append;
+REVOKE ALL ON FUNCTION public.principal_suspend_t(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.principal_suspend_t(text) TO record_emitter;
 
 -- Trust's read: is this principal suspended in the Trust login's own tenant. A login that is not a tenant's Trust login reads nothing and is refused (42501).
 CREATE FUNCTION public.principal_suspended_of_login(p_principal text) RETURNS boolean

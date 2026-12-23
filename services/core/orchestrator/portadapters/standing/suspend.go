@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
@@ -27,9 +26,9 @@ var (
 type SuspendedEvent struct {
 	TenantID      string
 	CorrelationID string
-	PrincipalID   string // the suspended principal
-	By            string // "operator:<id>", from the verified operator identity
-	At            time.Time
+	PrincipalID   string    // the suspended principal
+	By            string    // "operator:<id>", from the verified operator identity
+	At            time.Time // the database's time on the row (A1836)
 }
 
 // Recorder appends the Record event of a suspension in the transaction the Suspender passes it, so the row and the event commit together or not at all (PERD 32.4, EC-E16). A Recorder is required:
@@ -42,16 +41,15 @@ type Recorder interface {
 type Suspender struct {
 	logins   modestore.Logins
 	recorder Recorder
-	clock    clock.Clock
 	timeout  time.Duration
 }
 
-// NewSuspender builds the Suspender. Every part is required.
-func NewSuspender(logins modestore.Logins, r Recorder, clk clock.Clock, timeout time.Duration) (*Suspender, error) {
-	if absent(logins) || absent(r) || absent(clk) || timeout <= 0 {
+// NewSuspender builds the Suspender. Every part is required. It takes no clock: the time of a suspension is the database's, written by principal_suspend_t (migration 0100, A1836).
+func NewSuspender(logins modestore.Logins, r Recorder, timeout time.Duration) (*Suspender, error) {
+	if absent(logins) || absent(r) || timeout <= 0 {
 		return nil, ErrConfig
 	}
-	return &Suspender{logins: logins, recorder: r, clock: clk, timeout: timeout}, nil
+	return &Suspender{logins: logins, recorder: r, timeout: timeout}, nil
 }
 
 // Suspension is the result of Suspend. Newly is false when the principal was suspended already: nothing was written then, and no second event.
@@ -95,13 +93,14 @@ func (s *Suspender) Suspend(ctx context.Context, correlationID string, op modes.
 			_ = tx.Rollback(rb)
 		}
 	}()
-	at := s.clock.Now().UTC().Truncate(time.Microsecond) // the database keeps microseconds
+	// The function takes the principal only: who suspended is the login and when is the database's now(), so the caller can forge neither (A1836). The verified operator is named in the Record event.
 	var newly bool
-	if err := tx.QueryRow(ctx, `SELECT principal_suspend_t($1, $2, $3)`, principalID, op.PrincipalID, at).Scan(&newly); err != nil {
+	var at time.Time
+	if err := tx.QueryRow(ctx, `SELECT o_newly, o_at FROM principal_suspend_t($1)`, principalID).Scan(&newly, &at); err != nil {
 		return Suspension{}, fmt.Errorf("standing: the suspension could not be written: %w", err)
 	}
 	if newly {
-		if err := s.recorder.PrincipalSuspended(ctx, tx, SuspendedEvent{TenantID: op.TenantID, CorrelationID: correlationID, PrincipalID: principalID, By: op.PrincipalID, At: at}); err != nil {
+		if err := s.recorder.PrincipalSuspended(ctx, tx, SuspendedEvent{TenantID: op.TenantID, CorrelationID: correlationID, PrincipalID: principalID, By: op.PrincipalID, At: at.UTC()}); err != nil {
 			return Suspension{}, fmt.Errorf("standing: the Record event could not be appended: %w", err)
 		}
 	}
@@ -109,5 +108,5 @@ func (s *Suspender) Suspend(ctx context.Context, correlationID string, op modes.
 		return Suspension{}, fmt.Errorf("standing: commit: %w", err)
 	}
 	committed = true
-	return Suspension{TenantID: op.TenantID, PrincipalID: principalID, Newly: newly, At: at}, nil
+	return Suspension{TenantID: op.TenantID, PrincipalID: principalID, Newly: newly, At: at.UTC()}, nil
 }

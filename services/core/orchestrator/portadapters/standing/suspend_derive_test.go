@@ -12,16 +12,13 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
-	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
-// The row says which login suspended (the admin emitter login, a fact of the connection) and the database's time; the operator named by the verified token is in the Record event (By). The Go clock, set to
-// a date long past here, is not consulted.
+// The row says which login suspended (the admin emitter login, a fact of the connection) and the database's time; the operator named by the verified token is in the Record event (By). There is no Go clock in the Suspender.
 func TestTheRowTakesTheLoginAndTheDatabaseTimeNotTheCallers(t *testing.T) {
 	w := newWorld(t)
 	rec := &recorder{}
-	past := clock.NewManual(time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC))
-	s, err := standing.NewSuspender(w.admins, rec, past, 5*time.Second)
+	s, err := standing.NewSuspender(w.admins, rec, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,9 +87,10 @@ func TestTheSuspendFunctionTakesOnlyThePrincipal(t *testing.T) {
 // Only a tenant's admin emitter login may call it (42501); another emitter, Trust and Execution may not; and the exact privileges.
 func TestOnlyTheTenantsAdminLoginMaySuspend(t *testing.T) {
 	w := newWorld(t)
+	edge := testpg.EmitterLogin(t, w.admin, w.dsn, tenantA, "core-edge")
 	for name, p := range map[string]*pgxpool.Pool{
 		"trust":     w.trust[tenantA],
-		"edge":      testpg.EmitterLogin(t, w.admin, w.dsn, tenantA, "core-edge"),
+		"edge":      edge,
 		"execution": testpg.TenantLogin(t, w.admin, w.dsn, "execution_rw", tenantA),
 	} {
 		if _, err := p.Exec(ctx(t), `SELECT principal_suspend_t('prn_x')`); err == nil || !strings.Contains(err.Error(), "SQLSTATE 42501") {
@@ -104,6 +102,10 @@ func TestOnlyTheTenantsAdminLoginMaySuspend(t *testing.T) {
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege($1, 'public.principal_suspend_t(text)'::regprocedure, 'EXECUTE')`, role).Scan(&got); err != nil || got != want {
 			t.Errorf("EXECUTE for %s is %v (%v), want %v", role, got, err, want)
 		}
+	}
+	// the other emitter holds EXECUTE (it is a record_emitter), so the function's own refusal, not a row-security failure further on, is what stops it
+	if _, err := edge.Exec(ctx(t), `SELECT principal_suspend_t('prn_x')`); err == nil || !strings.Contains(err.Error(), "not a tenant's control-plane admin login") {
+		t.Errorf("another emitter: %v, want the function's own refusal", err)
 	}
 	var n int
 	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM principal_suspension`).Scan(&n); err != nil || n != 0 {
@@ -123,5 +125,13 @@ func TestOnlyTheTenantsAdminLoginMaySuspend(t *testing.T) {
 	var at2 time.Time
 	if err := w.admins[tenantA].QueryRow(ctx(t), `SELECT o_newly, o_at FROM principal_suspend_t('prn_x')`).Scan(&again, &at2); err != nil || again || !at2.Equal(at) {
 		t.Errorf("a replay: new %v at %v (first %v) %v", again, at2, at, err)
+	}
+}
+
+// The row carries a suspending login: an empty one is refused by the table itself, whoever inserts.
+func TestARowWithNoSuspendingLoginIsRefused(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO principal_suspension (tenant_id, principal_id, suspended_by, suspended_at) VALUES ('ten_aa', 'prn_x', '', now())`); err == nil {
+		t.Error("a row with no suspending login was stored")
 	}
 }

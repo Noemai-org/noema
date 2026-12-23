@@ -97,7 +97,7 @@ func operatorOf(tenant string, perms ...string) modes.Operator {
 }
 
 func (w *world) suspender(r standing.Recorder) *standing.Suspender {
-	s, err := standing.NewSuspender(w.admins, r, w.clk, 5*time.Second)
+	s, err := standing.NewSuspender(w.admins, r, 5*time.Second)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -190,13 +190,10 @@ func TestTheSuspenderNeedsItsPartsAndNoDefaults(t *testing.T) { // AGENT-16
 	w := newWorld(t)
 	for name, f := range map[string]func() (*standing.Suspender, error){
 		"no logins": func() (*standing.Suspender, error) {
-			return standing.NewSuspender(nil, &recorder{}, w.clk, time.Second)
+			return standing.NewSuspender(nil, &recorder{}, time.Second)
 		},
-		"no recorder": func() (*standing.Suspender, error) { return standing.NewSuspender(w.admins, nil, w.clk, time.Second) },
-		"no clock": func() (*standing.Suspender, error) {
-			return standing.NewSuspender(w.admins, &recorder{}, nil, time.Second)
-		},
-		"no timeout": func() (*standing.Suspender, error) { return standing.NewSuspender(w.admins, &recorder{}, w.clk, 0) },
+		"no recorder": func() (*standing.Suspender, error) { return standing.NewSuspender(w.admins, nil, time.Second) },
+		"no timeout":  func() (*standing.Suspender, error) { return standing.NewSuspender(w.admins, &recorder{}, 0) },
 	} {
 		if _, err := f(); !errors.Is(err, standing.ErrConfig) {
 			t.Errorf("%s: %v", name, err)
@@ -212,7 +209,7 @@ func TestTheSuspenderNeedsItsPartsAndNoDefaults(t *testing.T) { // AGENT-16
 
 func TestNoLoginExceptTheTenantsOwnAdminLoginCanSuspend(t *testing.T) { // REQ-SEC-004
 	w := newWorld(t)
-	if _, err := w.trust[tenantA].Exec(ctx(t), `SELECT principal_suspend_t('prn_apr', 'operator:op_x', now())`); err == nil {
+	if _, err := w.trust[tenantA].Exec(ctx(t), `SELECT principal_suspend_t('prn_apr')`); err == nil {
 		t.Error("a Trust login suspended a principal")
 	}
 	if _, err := w.trust[tenantA].Exec(ctx(t), `INSERT INTO principal_suspension (tenant_id, principal_id, suspended_by, suspended_at) VALUES ('ten_aa', 'prn_apr', 'operator:op_x', now())`); err == nil {
@@ -221,10 +218,10 @@ func TestNoLoginExceptTheTenantsOwnAdminLoginCanSuspend(t *testing.T) { // REQ-S
 	if _, err := w.admins[tenantA].Exec(ctx(t), `SELECT principal_suspended_of_login('prn_apr')`); err == nil {
 		t.Error("an admin login read through the Trust function")
 	}
-	if _, err := w.admin.Exec(ctx(t), `SELECT principal_suspend_t('prn_apr', 'operator:op_x', now())`); err == nil {
+	if _, err := w.admin.Exec(ctx(t), `SELECT principal_suspend_t('prn_apr')`); err == nil {
 		t.Error("the migrating login suspended a principal")
 	}
-	if _, err := w.admins[tenantA].Exec(ctx(t), `SELECT principal_suspend_t('prn_apr', 'operator:op_x', now())`); err != nil {
+	if _, err := w.admins[tenantA].Exec(ctx(t), `SELECT principal_suspend_t('prn_apr')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.admin.Exec(ctx(t), `UPDATE principal_suspension SET principal_id = 'prn_x'`); err == nil {
@@ -233,7 +230,7 @@ func TestNoLoginExceptTheTenantsOwnAdminLoginCanSuspend(t *testing.T) { // REQ-S
 	if _, err := w.admin.Exec(ctx(t), `DELETE FROM principal_suspension`); err == nil {
 		t.Error("a suspension was deleted")
 	}
-	if _, err := w.admins[tenantB].Exec(ctx(t), `SELECT principal_suspend_t('prn_apr', 'operator:op_x', now())`); err != nil {
+	if _, err := w.admins[tenantB].Exec(ctx(t), `SELECT principal_suspend_t('prn_apr')`); err != nil {
 		t.Fatalf("the same principal id in another tenant is another principal: %v", err)
 	}
 	if got, _ := w.pg().Suspended(ctx(t), tenantA, "prn_apr"); !got {

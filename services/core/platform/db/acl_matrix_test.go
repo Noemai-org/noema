@@ -84,7 +84,7 @@ func TestOperatorTokenSpentHasTheExactPrivilegesAndIsInsertOnly(t *testing.T) {
 func TestPrincipalSuspensionHasTheExactPrivilegesAndItsFunctionsTheExactExecutors(t *testing.T) {
 	w := newCfWorld(t)
 	assertTableACL(t, w, "principal_suspension", map[string][]string{"record_append": {"SELECT", "INSERT"}})
-	assertFunctionACL(t, w, "public.principal_suspend_t(text, text, timestamptz)", "record_emitter", "record_append")
+	assertFunctionACL(t, w, "public.principal_suspend_t(text)", "record_emitter", "record_append")
 	assertFunctionACL(t, w, "public.principal_suspended_of_login(text)", "trust_rw", "record_append")
 	assertFunctionACL(t, w, "public.tenant_class_of_login()", "trust_rw", "record_append")
 	assertFunctionACL(t, w, "public.capability_mode_write_modes_of_login()", "trust_rw", "record_append")
