@@ -46,6 +46,7 @@ type world struct {
 	clk    *clock.Manual
 	trust  map[string]*pgxpool.Pool
 	admins admins
+	dsn    string
 }
 
 func newWorld(t *testing.T) *world {
@@ -56,7 +57,7 @@ func newWorld(t *testing.T) *world {
 	if _, err := db.Migrate(c, admin, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, admin: admin, clk: clock.NewManual(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)), trust: map[string]*pgxpool.Pool{}, admins: admins{}}
+	w := &world{t: t, admin: admin, clk: clock.NewManual(time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)), trust: map[string]*pgxpool.Pool{}, admins: admins{}, dsn: dsn}
 	for _, id := range []string{tenantA, tenantB} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
 			t.Fatal(err)
