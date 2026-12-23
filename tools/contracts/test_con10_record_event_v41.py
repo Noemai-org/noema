@@ -20,7 +20,7 @@ LATER_OPTIONAL = {"EffectSlotDispatchedPayload": {"decision_id", "mode", "qualif
 LATER_DEFS = ["EffectFindingPayload", "ConnectorQualifiedPayload", "WorkOrderIssuedPayload"]  # minor 4.2 (A1047; test_con10_record_event_v42.py), minor 4.3 (A1090; test_rec16_record_event_v43.py): a later minor adds its own definitions; the 4.0 pin below leaves them out and nothing else
 LATER_DEFS += ["EffectSlotAppliedPayload", "EffectSlotUnknownPayload", "EffectSlotReleasedPayload", "ExposureReservedPayload", "ExposureReleasedPayload", "ExposureRecordedPayload",
                "PostRemedyWatchOpenedPayload", "PostRemedyWatchClosedPayload", "IncidentOpenedPayload", "DispatchAttemptedServedPayload", "GrantSpentServedPayload", "ReceiptServedPayload",
-               "VerificationReadTargetServedPayload", "VerificationReadServedPayload", "VerdictServedPayload", "WatchCreatedServedPayload", "RecoveryRequestedServedPayload", "RevalidationFailedPayload", "GrantVoidedPayload"]  # minor 4.4 (A1114; test_rec18_record_event_v44.py): the payload definitions
+               "VerificationReadTargetServedPayload", "VerificationReadServedPayload", "VerdictServedPayload", "WatchCreatedServedPayload", "RecoveryRequestedServedPayload", "RevalidationFailedPayload", "GrantVoidedPayload", "TripwireFiredPayload", "PolicyEvaluatedPayload"]  # minor 4.4 (A1114; test_rec18_record_event_v44.py): the payload definitions
 HELPER_DEFS = ["ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "VerifierReason", "VerdictServedDocument"]  # minor 4.4: the definitions the new payloads use (none ends in "Payload"); names only, no assertion changed
 # The JSON of record-event.v4 (4.0) without its description: sorted keys, no spaces, ASCII escapes (json.dumps defaults). Computed from the file of main before 4.1 (noema#1203).
 V4_0_DIGEST = "08c76378f168e46b6d65247a335bdb435deca373f7b4554151eaef9b095f3bcd"
@@ -44,6 +44,9 @@ class TheFourPointZeroContentIsUntouched(unittest.TestCase):
     def test_everything_but_the_description_and_the_two_payload_definitions(self):  # AGENT-15
         rest = {key: value for key, value in V4.items() if key != "description"}
         rest["$defs"] = {name: definition for name, definition in V4["$defs"].items() if name not in NEW_DEFS + LATER_DEFS + HELPER_DEFS}
+        types = rest["$defs"]["RecordEventType"]["enum"]
+        self.assertEqual(types[-1:], ["TRIPWIRE_FIRED"])  # minor 4.9 (A1768) appends one type and changes no other (test_exe13_record_event_v49.py)
+        rest["$defs"]["RecordEventType"] = dict(rest["$defs"]["RecordEventType"], enum=types[:-1])
         self.assertEqual(hashlib.sha256(json.dumps(rest, sort_keys=True, separators=(",", ":")).encode()).hexdigest(), V4_0_DIGEST)
 
     def test_the_description_names_the_minor_and_the_two_events(self):

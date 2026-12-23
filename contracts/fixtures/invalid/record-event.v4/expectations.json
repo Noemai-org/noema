@@ -160,5 +160,19 @@
   "RevalidationFailedPayload__changed_fact_value.json": "pattern",
   "RevalidationFailedPayload__changed_fact_amount.json": "pattern",
   "RevalidationFailedPayload__changed_fact_account_fragment.json": "pattern",
-  "RevalidationFailedPayload__changed_fact_acct_4521.json": "pattern"
+  "RevalidationFailedPayload__changed_fact_acct_4521.json": "pattern",
+  "TripwireFiredPayload__carries_a_threshold.json": "additionalProperties",
+  "TripwireFiredPayload__tenant_scope.json": "enum",
+  "TripwireFiredPayload__unverified_signal.json": "enum",
+  "TripwireFiredPayload__no_rules_hash.json": "required",
+  "TripwireFiredPayload__principal_scope_without_principal_ref.json": "required",
+  "TripwireFiredPayload__capability_scope_with_principal_ref.json": "not",
+  "PolicyEvaluatedPayload__no_rule_ids.json": "required",
+  "PolicyEvaluatedPayload__empty_rule_ids.json": "minItems",
+  "PolicyEvaluatedPayload__a_rule_twice.json": "uniqueItems",
+  "PolicyEvaluatedPayload__a_rule_id_that_is_text.json": "pattern",
+  "PolicyEvaluatedPayload__a_version_without_its_policy.json": "pattern",
+  "PolicyEvaluatedPayload__empty_reason_codes.json": "minItems",
+  "PolicyEvaluatedPayload__a_reason_that_is_text.json": "oneOf",
+  "PolicyEvaluatedPayload__carries_the_outcome.json": "additionalProperties"
 }

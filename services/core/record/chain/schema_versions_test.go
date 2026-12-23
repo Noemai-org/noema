@@ -32,8 +32,8 @@ func TestWriterSetsEqualTheV4SchemaEnums(t *testing.T) {
 	if got, want := chain.EventTypesV4(), sortedCopy(s.Defs["RecordEventType"].Enum); !reflect.DeepEqual(got, want) {
 		t.Fatalf("v4 event types: writer %v, schema %v", got, want)
 	}
-	if len(chain.EventTypesV4()) != 73 {
-		t.Fatalf("the v4 set has %d types, the contract lists 73", len(chain.EventTypesV4()))
+	if len(chain.EventTypesV4()) != 74 { // 73 to 74: TRIPWIRE_FIRED at minor 4.9 (A1768)
+		t.Fatalf("the v4 set has %d types, the contract lists 74", len(chain.EventTypesV4()))
 	}
 }
 
