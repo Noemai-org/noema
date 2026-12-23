@@ -31,3 +31,59 @@ Updated 2026-11-28. All data is SYNTHETIC. Owner: C2 (plan row RES-04; order A77
 - Exact next step: EL composes `Precedence` and the reader (a fresh reconciliation) in `cmd/core`; the Architect rules items 2 and 3 above; then US-13 end to end.
 - Files to read first: `services/core/execution/controller/precedence.go`, `trust/intake/steps_t10_t12.go` (`goesOnUnmapped`).
 - Do not touch: the controller's E-steps.
+
+# Session 2026-12-23 · RES-04 · G2
+
+## Audit (what `main` already had)
+
+| Done-when item | What `main` satisfied | What this adds | What is still missing |
+|---|---|---|---|
+| "US-13 passes": a reversal between the grant and the dispatch makes no write | `controller.Precedence` and its port (`execution/controller/precedence.go`), which nothing composed | the reader (`evidence/readseal/fresh.go`), the judgement (`cmd/core/compose_compensation.go`) and three lines of wiring in `cmd/core/compose_writepath.go`; proved on a real stack (`cmd/core/res04_compensation_test.go`) | the US-13 benchmark run |
+| No new writes after a reversal | the derived freeze at T10 (`trust/intake/steps_t10_t12.go`, `freezesTarget`; `status/RES-04-reversal-freeze-t10.md`) | nothing | the freeze row in the decision transaction (RES-02) |
+| Escalation and evidence writes allowed by policy | the pack's `allowed_under_freeze` (A789, A794) | the same list at E7, read from the pack the grant names | nothing |
+| The reversal is recognised from evidence | rule R3 in the rule set | nothing: the pack is not this task's | **a mapping row that reads a reversal (open decision 1)** |
+
+## Session summary
+
+- What changed: at E7 a write the pack does not allow after a compensation has its target read again, reconciled and judged before the grant is spent. The read is the tenant's own Evidence adapter, as the grant's principal. It never uses the sealed snapshot or a model.
+- What each read gives:
+  - compensation confirmed: `REVALIDATION_FAILED` naming `reversal_observed`, then `GRANT_VOIDED` `STATE_CHANGED`;
+  - a source that failed, is stale or ambiguous, an unsettled classification, an open convergence window, no known version of the target, no reader for the tenant or an unserved pack: `GRANT_VOIDED` `REVALIDATION_UNAVAILABLE`;
+  - the target's version moved and no compensation is shown: `STATE_CHANGED` naming `target_version`; a governed write is left to its own revalidator, which already compares that version;
+  - settled and unmoved: the inner revalidator decides, as before.
+- Why: REQ-RES-004; before this, the reversal in the test did not stop the write.
+- Risks, and how they are contained:
+  - Each write that is not allow-listed now makes one more read of the target (four evidence items with the stand-in). Every read keeps its configured timeout; no limit changed. A fault plan that counts calls (`nth_call`) sees the extra calls.
+  - A reversal that posts after the E7 read and before the target commits is not seen. This narrows the gap; it cannot close it. A target's own conditional write is what closes it.
+- Tests added (REQ-RES-004, US-13, INV-03, INV-12, INV-16, INV-17, INV-19): `cmd/core/res04_compensation_test.go`, `cmd/core/compose_compensation_test.go`, `evidence/readseal/fresh_test.go`.
+- Regression cases added: none beyond the tests.
+- Debt entries: none. Conflicts raised: none; two open decisions below.
+
+## Open decisions
+
+1. **The shipped mapping reads no reversal** (owner: Architect). `packs/fintech/evidence_mapping/mapping.v1.json` has no `reversal` row, and its note says the Architect approves each row. So with the shipped pack no read can be classified as a confirmed reversal, here or at T10. A reversal still stops the write, because the ledger's version moved, but the Record names `target_version` and not the reversal. The tests that see `reversal_observed` add a SYNTHETIC row (`cmd/core/testdata/res04_compensation.json`) to an in-memory copy. Smallest default: a row over the ledger's `REVERSAL` entries.
+2. **Safer readings to confirm** (owner: Architect; AGENT-20): a pending compensation, and a moved target version with no compensation shown, both stop the write. T10 lets a pending compensation go on; no shipped rule set returns it.
+
+## Overlaps with open branches
+
+- `cmd/core/execution_side.go` (#1637, #1630, #1628, #1625, #1622, #1548): not touched. The wrap is in `buildWritePath`, beside `writePathDispatcherOf`, which hands the revalidator to `execution_side.go`.
+- `cmd/core/compose_writepath.go`: also edited by the BEN-39 branches, CAP-01, EXE-05, OBS-06, SEC-20, STM-01 (plan source) and UI-01. Three lines here.
+- `execution/controller/precedence.go`: edited by TRU-02 (intake clarification); not touched here.
+- RES-02 (freeze row): also edits `evidence/readseal/readseal.go`. Here that file only gains the helper `scopeOf`, used by its two existing reads.
+
+## Adversarial QA
+
+- Red: seen failing locally at `b151f8fdb`, on assertions: "the target received 1 complaint commands; want none: the write was dispatched". Not seen in CI yet: the branch is not pushed. After the red, the tests' names and comments were reworded for the neutrality guard and their raw words moved to a data file; no assertion changed.
+- Hand mutants: 26 run, 26 killed. Three survived a first run and were then killed by cases added for them: the reader's kind not checked (`TestTheAllowListTheGovernedWriteAndASecondReader`), the adapter's own reader changed (`TestAFreshReadDoesNotChangeTheAdaptersPortReader`), and the token of an incomplete read kept (`TestAFreshReadIsRecordedForTheRevalidationAndSealsNothing`).
+- Cases run: a failed read, an unavailable ledger, a pending and a posted reversal, stale, ambiguous, contradictory and unauthorised sources, no items, no version, another tenant, another principal's scope, another kind, a malformed or over-long reference, an unserved pack, two readers of one kind, a void grant presented again.
+- Try to break: a grant cannot choose a looser list, because an unserved pack reference is refused and the reference is under the grant's signature; a failed record of the read stops the write (EC-E16); an Evidence port of an unknown type gives no reader, so the write is refused.
+- Not applicable: a crash inside the read (nothing is spent before E8, and the controller's crash tests cover the boundaries); huge payloads (the readers' own bounds are unchanged).
+- Concurrency: the readers are copied for each read; the tests pass under `-race`.
+- Not run: the benchmark, and any full-stack Compose run.
+
+## Pre-work for the next agent
+
+- Exact next step: a ruling on the mapping row, then US-13 end to end with the ledger's delayed reversal.
+- Open questions (owner): the two decisions above (Architect).
+- Files to read first: `cmd/core/compose_compensation.go`, `evidence/readseal/fresh.go`.
+- Do not touch: the controller's E-steps; the pack's allow-list.
