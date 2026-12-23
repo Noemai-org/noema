@@ -36,6 +36,10 @@ import (
 // ErrKeyDir marks a directory that cannot be used. An error that wraps it never holds a key.
 var ErrKeyDir = errors.New("keydir: the public key directory is not usable")
 
+// ErrDuplicatePublicKey marks a directory in which one public key stands under two key IDs, mounted or archived, in any state. It wraps ErrKeyDir, names the key IDs and never a key.
+// Otherwise the holder of a retired or revoked key could keep a valid ACTIVE ID (SEC-20e; REQ-SEC-005, INV-03).
+var ErrDuplicatePublicKey = fmt.Errorf("%w: one public key stands under two key IDs", ErrKeyDir)
+
 // The limits are fixed: a public file is one key and a newline; the archive is a few thousand short lines at most.
 const (
 	archiveName     = "archive.jsonl"

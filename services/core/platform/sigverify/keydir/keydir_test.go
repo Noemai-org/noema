@@ -320,3 +320,71 @@ func TestTheRegistryVerifiesTheSignersMessage(t *testing.T) {
 		t.Fatal("the test's message is not crypto.GrantSigningMessage")
 	}
 }
+
+// SEC-20e (REQ-SEC-005, INV-03; SYNTHETIC keys): one Ed25519 public key under two key IDs is refused, whatever the states, so the holder of a retired or revoked key never keeps a valid ACTIVE ID.
+func TestOnePublicKeyUnderTwoKeyIDsIsRefused(t *testing.T) {
+	two := func() string { // two mounted files with equal content
+		d := active(t, 1)
+		put(t, d, "trust.ed25519.2.pub", pubHex(1)+"\n", 0o444)
+		return d
+	}
+	withArchive := func(mounted []int, arch string) string {
+		d := active(t, mounted...)
+		put(t, d, "archive.jsonl", arch, 0o444)
+		return d
+	}
+	cases := map[string]struct {
+		dir  string
+		max  int
+		ids  []string
+		hold string
+	}{
+		"two mounted files, equal content":                        {two(), 2, []string{"trust.ed25519.1", "trust.ed25519.2"}, ""},
+		"retired under 1, active under 2":                         {withArchive([]int{2}, line("trust.ed25519.1", 2, "RETIRED", "")), 1, []string{"trust.ed25519.1", "trust.ed25519.2"}, ""},
+		"revoked under 1, active under 2":                         {withArchive([]int{2}, line("trust.ed25519.1", 2, "REVOKED", compromised)), 1, []string{"trust.ed25519.1", "trust.ed25519.2"}, ""},
+		"retired then revoked under 1, active under 3":            {withArchive([]int{3}, line("trust.ed25519.1", 3, "RETIRED", "")+line("trust.ed25519.1", 3, "REVOKED", compromised)), 1, []string{"trust.ed25519.1", "trust.ed25519.3"}, ""},
+		"revoked under 1, active 2 and mounted 1 with other keys": {withArchive([]int{1, 2}, line("trust.ed25519.1", 1, "REVOKED", compromised)+line("trust.ed25519.3", 2, "RETIRED", "")), 2, []string{"trust.ed25519.2", "trust.ed25519.3"}, ""},
+		"two archived IDs, one key":                               {withArchive([]int{2}, line("trust.ed25519.1", 1, "RETIRED", "")+line("trust.ed25519.3", 1, "REVOKED", compromised)), 1, []string{"trust.ed25519.1", "trust.ed25519.3"}, ""},
+	}
+	for name, c := range cases {
+		_, err := keydir.Load("trust", c.dir, keydir.Options{MaxActive: c.max})
+		if !errors.Is(err, keydir.ErrDuplicatePublicKey) || !errors.Is(err, keydir.ErrKeyDir) {
+			t.Errorf("%s: err %v: a public key under two key IDs must fail closed with ErrDuplicatePublicKey", name, err)
+			continue
+		}
+		for _, id := range c.ids {
+			if !strings.Contains(err.Error(), id) {
+				t.Errorf("%s: the error does not name %s: %v", name, id, err)
+			}
+		}
+		for v := 1; v <= 3; v++ {
+			if strings.Contains(err.Error(), pubHex(v)) {
+				t.Errorf("%s: the error holds key bytes", name)
+			}
+		}
+	}
+}
+
+// SEC-20e: the cases that must still load: distinct keys, a retired key archived and mounted under the SAME ID, a rotation overlap, a revoked key beside a different active key.
+func TestDistinctKeysAndASameIDArchiveStillLoad(t *testing.T) {
+	if _, err := keydir.Load("trust", active(t, 1, 2), keydir.Options{MaxActive: 2}); err != nil {
+		t.Errorf("rotation overlap with two different keys: %v", err)
+	}
+	d := active(t, 1, 2)
+	put(t, d, "archive.jsonl", line("trust.ed25519.1", 1, "RETIRED", ""), 0o444)
+	r, err := keydir.Load("trust", d, keydir.Options{MaxActive: 2})
+	if err != nil {
+		t.Fatalf("a retired key archived and mounted under the same ID: %v", err)
+	}
+	if err := r.Authorise(signed(sigverify.GrantV1, 1, time.Time{})); !errors.Is(err, sigverify.ErrKeyStatus) {
+		t.Errorf("the retired key authorised: %v", err)
+	}
+	if err := r.Authorise(signed(sigverify.GrantV1, 2, time.Time{})); err != nil {
+		t.Errorf("the active key: %v", err)
+	}
+	d = active(t, 2)
+	put(t, d, "archive.jsonl", line("trust.ed25519.1", 1, "RETIRED", "")+line("trust.ed25519.1", 1, "REVOKED", compromised)+line("trust.ed25519.3", 3, "RETIRED", ""), 0o444)
+	if _, err := keydir.Load("trust", d, keydir.Options{MaxActive: 1}); err != nil {
+		t.Errorf("distinct archived keys and a different active key: %v", err)
+	}
+}
