@@ -189,3 +189,15 @@ The reds of the merged TRU-15, TRU-23 and SEC-22 commits belong to their own pul
 
 ## Could not run
 No Docker: no live `make bench-up` (A1792 (g) stays open). The Go and shell tests above ran; CI was not read by me before this push.
+
+## Survivor kills (A1794), 23 Dec
+Tests only; no non-test file changed. Each mutant applied as the QA table says (one `sed` edit of the migration in the worktree, which the harness applies), the new test run under `GOTOOLCHAIN=go1.24.13 go test -race -count=1` with the sandbox shim (never staged), reverted with `git checkout -- <file>`, `git status --short` clean of the migration. The helpers `assertTableACL` and `assertFunctionACL` are in `platform/db/acl_matrix_test.go` (from the TRU-22 branch, merged in here): every role (the group roles, `evidence_verify`, PUBLIC) is asked each of SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, plus column-level UPDATE and REFERENCES, and EXECUTE on each function.
+
+| Mutant | New test | Observed failing line on the mutant | Passes unmutated |
+|---|---|---|---|
+| G1 0100: `principal_suspend_t` EXECUTE `TO record_emitter` -> `TO record_emitter, trust_rw` | `TestPrincipalSuspensionHasTheExactPrivilegesAndItsFunctionsTheExactExecutors` | `acl_matrix_test.go:87: trust_rw: EXECUTE on public.principal_suspend_t(text, text, timestamptz) is true, want false` | yes |
+| G3 0100: `GRANT SELECT, INSERT ON principal_suspension TO record_append` -> `SELECT, INSERT, UPDATE, DELETE` | same | `acl_matrix_test.go:86: record_append: UPDATE on principal_suspension is true, want false` (and DELETE, and a column-level UPDATE) | yes |
+| G4 0101: `GRANT SELECT, INSERT ON confirmation_refusal_noted TO trust_rw` -> `SELECT, INSERT, UPDATE, DELETE` | `TestConfirmationRefusalNotedHasTheExactPrivilegesAndIsInsertOnly` | `acl_matrix_test.go:104: trust_rw: UPDATE on confirmation_refusal_noted is true, want false` (and DELETE, and a column-level UPDATE) | yes |
+
+The new tests also pin EXECUTE of `principal_suspended_of_login(text)`, `tenant_class_of_login()` and `capability_mode_write_modes_of_login()` (Trust's group and the owner record_append only; PUBLIC none) and that an owner's UPDATE, DELETE and TRUNCATE on both tables are refused once a row exists. Not pinned: the SELECT grants 0100 gives `record_append` on `tenant_class` and `capability_mode_config` (tables of earlier migrations, whose full matrices are not in scope here).
+Run: `gofmt -l`, `go vet ./platform/db ./cmd/ops/...` clean; `go test -race ./platform/db ./cmd/ops/...` with the shim: `cmd/ops` ok, `platform/db` fails only the same six names as the base (`TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`).
