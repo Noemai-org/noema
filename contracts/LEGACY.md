@@ -25,6 +25,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 - **Authors of a new version of a name:** mark the version below it in `legacy-versions.json` in the same pull request (or excuse it in `not_legacy` with a reason). The check fails otherwise.
 - **To retire a legacy version later:** that is a contract change with its own pull request, decision record and migration note. This file does not retire anything.
 
+## Excused: `common.v2.json`, `enums.v3.json` and `errors.v4.json` (BEN-39 P1a)
+
+`common.v3`, `enums.v4` and `errors.v5` are their predecessors plus only the Mode 2 agent's additions (ids, verification facts, the Assurance note, two retryable codes, the coarse reason classes and the agent error envelope; A1490, A1512). Every current schema and every line of core and model code that uses the predecessors stays correct, and only the BEN-39 tasks consume the new versions. Marking the predecessors legacy would forbid new references to them in every other task's lane for an addition those tasks do not need. Each becomes legacy when a ruling moves the non-agent contracts to the new version.
+
 ## Excused: `contracts/schemas/candidates-request.v2.json`
 
 `candidates-request.v2.json` is not marked legacy. `candidates-request.v3.json` is version 2 with `filters` allowed empty, for the resource kinds a pack marks `time_bounded: false` (A1184, A1187 (3)); a time-bounded kind is still asked with version 2. Core reads version 2 at `services/core/evidence/candidates_api/reader.go` and the model client builds it with `build_request_v2`. Marking it legacy would say something the code does not do. It becomes legacy when version 3 can carry a bounded search, which is a contract change (NEU-01 `status/NEU-01.md`, Q1).
