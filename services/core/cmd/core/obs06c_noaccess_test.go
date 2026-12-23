@@ -150,8 +150,7 @@ func TestOBS06cTheRecordObserverWritesNoRecordAccessedLineAndNoEvent(t *testing.
 		t.Fatal(err)
 	}
 	c, _ := o.std.Counter(gateSignatureInvalid)
-	deadline := time.Now().Add(30 * time.Second)
-	for c.Value() != 2 && time.Now().Before(deadline) {
+	for i := 0; i < 1500 && c.Value() != 2; i++ { // bounded: about 30 s
 		time.Sleep(20 * time.Millisecond)
 	}
 	stop()
