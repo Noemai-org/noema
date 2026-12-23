@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,22 +27,29 @@ const (
 	transfer  = "fin.cap.transfer_funds"
 )
 
-// reasonOf is the reason each rule named here states: the answer carries it with the rule (TRU-08, A1546).
-var reasonOf = map[string]string{
-	"fin.pol.default.permit_case_writes":                                        "fin.reason.permitted",
-	"fin.pol.default.permit_complaint":                                          "fin.reason.permitted",
-	"fin.pol.default.permit_reads":                                              "fin.reason.permitted",
-	"fin.pol.default.permit_routing":                                            "fin.reason.permitted",
-	"fin.pol.prohibition.remedy":                                                "PROHIBITED_CAPABILITY",
-	"fin.pol.regulatory.complaint_confirm":                                      "fin.reason.complaint_needs_confirmation",
-	"fin.pol.regulatory.confirm_lookup":                                         "fin.reason.complaint_needs_confirmation",
-	"fin.pol.tenant.admission_hold":                                             "fin.reason.admission_hold",
-	"fin.pol.workflow.case_dedupe":                                              "fin.reason.open_case_exists",
-	strings.SplitN(node, ".", 2)[0] + ".pol.explicit.permit_investigation_read": "fin.reason.permitted",
+// reasonOf is the reason each rule named here states: the answer carries it with the rule (TRU-08, A1546). The table is a hand-written expectation, never read from the pack.
+var reasonOf = mustReasons("testdata/rule_reasons.json")
+
+func mustReasons(path string) map[string]string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		panic(err)
+	}
+	var doc struct {
+		Reasons map[string]string `json:"reasons"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		panic(path + ": " + err.Error())
+	}
+	return doc.Reasons
 }
 
 func ref(id, version string) decide.PolicyRuleVersion {
-	return decide.PolicyRuleVersion{RuleID: id, PolicyID: policyID, Version: version, ReasonCode: reasonOf[id]}
+	reason := reasonOf[id]
+	if reason == "" {
+		panic("testdata/rule_reasons.json states no reason for " + id)
+	}
+	return decide.PolicyRuleVersion{RuleID: id, PolicyID: policyID, Version: version, ReasonCode: reason}
 }
 
 func evaluate(t *testing.T, p *Policies, q intake.PolicyQuery) intake.PolicyEvaluation {

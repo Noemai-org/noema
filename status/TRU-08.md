@@ -92,6 +92,7 @@ State: built, not pushed. Branch `feat/TRU-08-policy-evaluated`, cut from `main`
 - Whichever merges second changes its event counts: a decision that applied a rule has one more event for each policy version.
 
 ## QA
+- After publication the neutrality guard failed on two test files (INV-14, A1051). Now `policy_evaluated_test.go` uses a neutral synthetic policy, and the expected reason of each rule is in `trust/intakeadapters/testdata/rule_reasons.json`, written by hand and never read from the pack. No assertion changed meaning; no baseline or exemption changed. The mutants were run again: all killed.
 - Red: `da61fa806`, seen failing locally (not in CI: nothing was pushed): `policy_evaluated_test.go:80: events [CANDIDATES_RESOLVED:... STATE_RECONCILED:... DECISION_MADE:...], want the step events, POLICY_EVALUATED twice, then DECISION_MADE`.
 - Hand mutants, 15 of 15 killed, each restored: one event for all versions; version ignored; policy ID ignored; rules not sorted; rules repeated; reasons repeated; append error swallowed; rules read from the decision's copy; free-text reason accepted; an empty reason list; a bare version; another object; the call not wired; early decisions skipped (`TestAnEarlyDecisionWhosePolicyWasEvaluatedStillRecordsIt`); the reason not carried from the rule (`trust/intakeadapters`).
 - Empty: no rule, no event. Repeated rule: once. Concurrent: four writers of one input, one set. Replayed: no second event. Crash at the first event, the second and `DECISION_MADE`: nothing remains. Rolled back: nothing remains.
