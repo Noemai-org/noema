@@ -49,6 +49,7 @@ type Found struct {
 	CorrelationID string
 	RequestID     string // the payload's request_id; empty when the event carries none
 	ObjectRef     string // the event's object_ref (for INPUT_RECEIVED, the req_ ID the core minted for the input, A184)
+	Spoken        bool   // an INPUT_RECEIVED whose recorded channel is anything but text: a missing or unreadable channel is not taken for typed input (REQ-AMB-007)
 }
 
 // Reader reads through one pool per tenant, each logged in as that tenant's record_read.

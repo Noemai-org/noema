@@ -133,6 +133,9 @@ type Config struct {
 	// Held lists what the session's principal holds of a kind. For such a slot the model's value is never kept: exactly one held subject resolves it and anything else leaves it unresolved.
 	Pack understanding.PackView
 	Held HeldSubjects
+	// KeySlotThresholdBP is the pack's threshold for the speech confidence of a key slot, in basis points (REQ-AMB-007). The core holds no value of its own (AGENT-16). Zero means none is
+	// configured: every spoken turn then reads as low confidence.
+	KeySlotThresholdBP int
 }
 
 // Interpreter compiles, admits, records and saves.
@@ -166,6 +169,8 @@ type Input struct {
 	// first turn. The turn is compiled alone (A404, A712); with a Prior the core, never the model, names the identity of the new version: the prior's intent id, its version plus one,
 	// and a `supersedes` link to it.
 	Prior *intentstore.Admitted
+	// Spoken says the turn came in as speech (REQ-AMB-007, REQ-VOI-003). It is the core's own fact, read from the recorded INPUT_RECEIVED, never from the model's answer (INV-02).
+	Spoken bool
 }
 
 // Result is an admitted and saved intent: the admitted intent and the reference of its INTENT_ADMITTED event.
