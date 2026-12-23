@@ -37,8 +37,8 @@ func TestAForgedStoredReceiptWritesOneSignatureInvalidEvent(t *testing.T) {
 		t.Fatalf("events = %v", got)
 	}
 	var writer, objectRef, cause, receiptID, corrID, kind string
-	var attempt float64
-	if err := f.admin.QueryRow(ctx(t), `SELECT written_by, object_ref, correlation_id, body->>'kind', payload->>'cause', payload->>'receipt_id', (payload->>'attempt')::float8
+	var attempt int
+	if err := f.admin.QueryRow(ctx(t), `SELECT written_by, object_ref, correlation_id, body->>'kind', payload->>'cause', payload->>'receipt_id', (payload->>'attempt')::int
 		FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT'`, tenant).Scan(&writer, &objectRef, &corrID, &kind, &cause, &receiptID, &attempt); err != nil {
 		t.Fatal(err)
 	}
