@@ -64,7 +64,7 @@ func TestAPrincipalUnderTheRateGoesOnToThePolicyAndIsAskedOnceForEachCapabilityO
 	ev, f := writeEv(t, []string{tCreateCap, tWriteCap}, rf)
 	_, trace := run(t, ev, decide.T11Policy)
 	wentOn(t, "under the rate", trace, decide.T11Policy)
-	want := []RateQuery{{TenantID: tTenant, PrincipalID: "usr_synth01", CapabilityID: tWriteCap}, {TenantID: tTenant, PrincipalID: "usr_synth01", CapabilityID: tCreateCap}} // sorted: adjust_record before create_case
+	want := []RateQuery{{TenantID: tTenant, PrincipalID: "usr_synth01", CapabilityID: tWriteCap, IntentID: ev.intent.IntentID, IntentHash: ev.intent.IntentHash, SnapshotID: ev.snapshotID}, {TenantID: tTenant, PrincipalID: "usr_synth01", CapabilityID: tCreateCap, IntentID: ev.intent.IntentID, IntentHash: ev.intent.IntentHash, SnapshotID: ev.snapshotID}} // sorted: adjust_record before create_case
 	if !reflect.DeepEqual(rf.asked, want) {
 		t.Errorf("asked %+v, want %+v: the tenant and the principal of the session, one question for each capability of the sorted set", rf.asked, want)
 	}
@@ -102,18 +102,24 @@ func TestTheRateCheckFailsClosedOnAnErrorAndAPanic(t *testing.T) {
 	}
 }
 
-// A1726 (BEN-39 P7, noema#1590): the rate question says whether the stored intent was proposed by an agent (its Agent, read by the intents adapter from the stored
-// document, never from the request), so the composed port can limit Mode 2 writes only; a person's intent asks with it false.
-func TestA1726TheRateQueryNamesAnAgentsIntent(t *testing.T) {
+// TRU-11, A1726, A662 (this replaces noema#1590's TestA1726TheRateQueryNamesAnAgentsIntent, whose rule limited an agent's write only): a person's intent and an agent's
+// are asked the same question, and it names the stored intent, its hash and the snapshot, so the adapter can leave a retry of the very same evaluation out of its count.
+func TestTheRateQueryIsTheSameForAPersonAndAnAgentAndNamesTheEvaluation(t *testing.T) {
 	for _, agent := range []bool{false, true} {
 		rf := &rateFake{}
 		ev, _ := writeEv(t, []string{tCreateCap}, rf)
 		if agent {
 			ev.intent.Agent = &AgentActor{DelegationRef: "dlg_synth01"}
 		}
+		ev.intent.IntentHash = "sha256:synthetic"
+		want := RateQuery{TenantID: ev.req.Session.TenantID, PrincipalID: ev.req.Session.PrincipalID, CapabilityID: tCreateCap,
+			IntentID: ev.intent.IntentID, IntentHash: ev.intent.IntentHash, SnapshotID: ev.snapshotID}
+		if want.IntentID == "" || want.IntentHash == "" || want.SnapshotID == "" {
+			t.Fatalf("the evaluation names %+v: the test needs all three", want)
+		}
 		run(t, ev, decide.T11Policy)
-		if len(rf.asked) != 1 || rf.asked[0].ProposedByAgent != agent {
-			t.Fatalf("agent %v: asked %+v; want one question with ProposedByAgent %v", agent, rf.asked, agent)
+		if len(rf.asked) != 1 || rf.asked[0] != want {
+			t.Fatalf("agent %v: asked %+v; want one question %+v", agent, rf.asked, want)
 		}
 	}
 }
