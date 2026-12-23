@@ -112,7 +112,7 @@ func loadEventsSettings(env Env) (eventsSettings, error) {
 
 // buildEvents returns the events handler over the Record reader. With no Record reader it returns no handler and no error: the route stays unmounted. With one, a missing or bad
 // setting is an error that names it. Nothing is dialled here.
-func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels packLabels) (*events.Handler, error) {
+func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels packLabels, questions *eventQuestions) (*events.Handler, error) {
 	if records == nil {
 		return nil, nil
 	}
@@ -124,7 +124,7 @@ func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the events route needs the transition table: %w", err)
 	}
-	feed := &recordFeed{read: readVerifiedChain(records), table: table, maxBatch: s.maxBatch, readTimeout: s.readTimeout, labels: labels}
+	feed := &recordFeed{read: readVerifiedChain(records), table: table, maxBatch: s.maxBatch, readTimeout: s.readTimeout, labels: labels, questions: questions}
 	return events.New(events.Options{Feed: feed, Mask: redaction.New().MaskIdentifiers, Wait: waitFor, Clock: clk, Poll: s.poll, MaxStream: s.maxStream,
 		MaxEventBytes: s.maxEventBytes, WriteTimeout: s.writeTimeout, MaxStreams: s.maxStreams, MaxStreamsPerPrincipal: s.perPrincipal, MaxBatch: s.maxBatch})
 }
@@ -196,7 +196,8 @@ type recordFeed struct {
 	table       *orchestrator.Table
 	maxBatch    int
 	readTimeout time.Duration
-	labels      packLabels // the pack's own labels, the only source of a confirmation card's text (A1573); with none the feed emits no card
+	labels      packLabels      // the pack's own labels, the only source of a confirmation card's text (A1573); with none the feed emits no card
+	questions   *eventQuestions // EDG-02: not read yet
 }
 
 var _ events.Feed = (*recordFeed)(nil)

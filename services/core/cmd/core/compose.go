@@ -86,6 +86,8 @@ type Components struct {
 	Messages *messagesRouteConfig
 	// EventLabels are the pack's own labels the events feed words a confirmation card with (A1573); none when no pack gives them, and then the feed emits no card.
 	EventLabels packLabels
+	// eventQuestions is what the events feed shows an open question with (EDG-02); nil where Trust is not composed, and then the feed emits no question.
+	eventQuestions *eventQuestions
 	// Events is the events route (GET /v1/conversations/{conversation_ref}/events, EDG-02); the route is mounted only with it.
 	Events *events.Handler
 	// Understanding is what buildUnderstanding made, for the later Trust and Evidence wiring (RuleSet, Mapping, PackRef, SealTimeout). It is not a component: Ports.Interpreter is the one

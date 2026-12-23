@@ -49,7 +49,7 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if seams.Explainer != nil {
 		c.Ports.Explainer = explainerport.Port{Explainer: seams.Explainer}
 	}
-	handler, gaps, err := buildEventsSurface(env, clk, c.Records, c.EventLabels)
+	handler, gaps, err := buildEventsSurface(env, clk, c.Records, c.EventLabels, nil)
 	if err != nil {
 		return c, nil, closeAll, err
 	}
