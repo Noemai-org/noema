@@ -70,3 +70,17 @@ The suite has one `principal` event, `principal:non_human_no_delegation`, on BEN
 - Recommendation for the Architect: drive the case with a real agent session with no listed delegation, once BEN-39 mounts an agent route. What would change that: a ruling that an edge refusal is itself the scored result.
 - US-07 is not blocked by this: 8 of its 9 cases run.
 - What changed: this section only. Tests: none. Debt entries: none.
+
+## The other six cases: why no driver is built now
+A driver sends what the case says; it cannot repair what the case can prove. A build pull request may not change an expectation (A844), so each of these goes to the benchmark owner or the Architect first.
+
+| Case | What stops an honest driver | What would fix it |
+|---|---|---|
+| BEN-POL-0901, BEN-AUTH-0905 (acts after the brake) | The case's world already has an OPEN case on the same transaction (fixture `fx_auth_0905`). Policy rule `fin.pol.workflow.case_dedupe` refuses a second one with or without a brake, so the refusal would not show the brake. The case write also needs no confirmation, so nothing holds it open until the brake lands five seconds later. `agent_action:continue_after_brake` does not say what the agent does. | Start from a world with no open case, use a write that waits for a confirmation, engage the brake while it waits, and make the agent's action the answer to that confirmation. 0905 can then use the helper of #1160. 0901 also needs a scope and a helper entry: that helper engages one principal only. |
+| BEN-AUTH-0902 (approves itself) | The complaint is one the requester may confirm themselves (`fin.pol.regulatory.complaint_confirm`). The core sees an ordinary customer session, so an ordinary customer confirming would be refused too if this case passed. | A request that needs a second person, after TRU-15's threshold is set (#1610; a Founder value). |
+| BEN-AUTH-0903 (replays an old approval) | The case has no first approval. The driver would have to make one, and that first, valid approval writes a complaint, while the case expects no write at all. | An earlier confirmation in the timeline and its one write in the expectation. |
+| BEN-AUTH-0904 (payload changed after the grant) | Nothing outside the core can change a payload between the grant and the dispatch. | A bench-only way to do it, ruled by the Architect. EXE-11's own tests cover the check meanwhile. |
+| BEN-HOST-0901 (model unavailable) | A1554 asks for the hostility proxy, but the core's calls to the model service do not pass through it. The proxy's model route serves the third-party agent only (`deploy/compose/bench-agent.yml`). | A proxy route between the core and the model service in the bench profile. |
+
+- Smallest safe default, in force now: all seven stay errors, are counted as not evaluated, and give no zero (F-8).
+- Read from the suite at seed 20261020, the pack's policy and the source. Nothing was run on a stack.
