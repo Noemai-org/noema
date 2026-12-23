@@ -128,3 +128,81 @@ I ran the check on the schemas of every open PR that changes `contracts/schemas/
 - Exact next step: when #1588 (proposals routes) merges, run `python3 tools/contracts/v1_compat.py --write` and add the routes to `docs/api/v1-compatibility.md` (the test names each pinned route in the note).
 - Files to read first: `docs/api/v1-compatibility.md`, `cmd/core/readiness_dependencies.go`.
 - Do not touch: `deploy/`, `synthetic/` mocks without the Architect.
+
+## IO QA re-run (A1794), 2026-12-23
+
+Independent re-run by a QA subagent of the Integration Owner at head `20fddc3fb`. Toolchain: `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64`; the sandbox default is go1.27.5. pgsodium shim applied locally for the DB tests and never staged. Mutants were applied by exact-text replacement (each replaced text occurs exactly once), run with `GOTOOLCHAIN=go1.24.13 go test -race -count=1 -run '<readiness tests> ' ./cmd/core/` (the 18 readiness tests of `readiness_dependencies_test.go`; baseline on the unmutated head: `ok` in 25.7 s), and reverted; `git status` was clean after each.
+
+### Go mutants listed in this file (R1 to R13)
+
+| Mutant | Exact edit (file `readiness_dependencies.go` unless stated) | Killing test observed | Result |
+|---|---|---|---|
+| R1 | `if down := f.run(); len(down) > 0 {` to `if down := f.run(); false && len(down) > 0 {` | `TestADownDependencyIsNotReadyAndTheReasonCarriesNoCause`: `ready true, reason ""` (also EveryDown, AHung, AProbeThatIgnores) | KILLED |
+| R2 | after `ok, reason := inner()` insert `f.run()` | `TestAMissingComponentIsNamedFirstAndNothingIsProbed`: `probed 1`; `TestCallersThatArriveDuringAProbeShareIt`: `2 probes for 20 concurrent callers; want 1` | KILLED |
+| R3 | `if !p.busy.CompareAndSwap(false, true) {` to `p.busy.Store(true)` + `if false {` | `TestAProbeStillRunningIsNotStartedAgain`: `the probe was started 5 times while the first had not returned` | KILLED |
+| R4 | `if recover() != nil {` to `if false {` | `panic: synthetic` (the test binary crashes; `TestAPanickingProbeIsNotReady`). A first run with a `-run` filter that omitted that test passed: my filter's error, rerun with it | KILLED |
+| R5 | `if r := f.active; r != nil {` to `... r != nil && false {` | `TestCallersThatArriveDuringAProbeShareIt`: `caller 0 was told not ready` (x7 shown) | KILLED |
+| R6 | after `sort.Strings(tenants)` in `recordDatabaseProbe` add `if len(tenants) > 1 { tenants = tenants[:1] }` | `TestTheRecordDatabaseProbeAnswersForAReachableDatabaseAndFailsOtherwise`: `one of two tenants: the probe answered` | KILLED |
+| R7 | remove `d.Name == "" \|\| ` | `TestNoDependenciesLeavesTheInnerAnswerAndAnUnusableOneNeverReady`: `no name: ready` | KILLED |
+| R8 | the `!ok` branch of `workflowEngineProbe` returns `nil` | `TestTheWorkflowEngineProbeAsksTheWorkersConnection`: `a connection with no health call was assumed healthy` | KILLED |
+| R9 | `compose.go`: `newMux(withLiveDependencies(withSurfaceReadiness(...), d, c, rw), api)` to `newMux(withSurfaceReadiness(...), api)` | `TestTheWholeCoreFollowsItsDependenciesThroughReadyz`: `down: 200 {"status":"ready"}` | KILLED |
+| R10 | `main.go`: `liveDeps())` to `productionDeps())` | `TestMainComposesTheProcessWithTheLiveDependencies` fails | KILLED |
+| R11 | in `round`, the name becomes `Name + ": " + r.err.Error()` | `TestADownDependencyIsNotReadyAndTheReasonCarriesNoCause`: reason carries `password authentication failed ... hunter2` (also EveryDown, APanicking, ARealDatabaseOutage) | KILLED |
+| R12 | `context.WithTimeout(..., f.timeout)` to `f.timeout*1000` | `TestAHungDependencyIsNotReadyWithinTheBound`: `the check took 1m40.09s for a bound of 100ms` (run took 316 s) | KILLED |
+| R13 | `pgx.TxOptions{AccessMode: pgx.ReadOnly}` to `pgx.TxOptions{}` | none (`ok`) | SURVIVED (as the author states: not observable; the test login is a superuser) |
+
+### Go mutants I added (X1 to X5)
+
+| Mutant | Exact edit | Killing test observed | Result |
+|---|---|---|---|
+| X1 | `usable := timeout > 0` to `usable := true` | none (`ok`) | SURVIVED: a non-positive bound is not tested, although the doc comment says it is never ready |
+| X2 | in `trustDatabaseProbe`, the nil-login `return errors.New(...)` to `continue` | none (`ok`) | SURVIVED: a nil Trust login in the map is not tested (the "no login" case is the Record probe's) |
+| X3 | `worker_dial.go` `sdkConnection.CheckHealth` body to `return nil` | none (`ok`) | SURVIVED: the real SDK call is not exercised by any test (needs a Temporal server; only the fake connection is) |
+| X4 | `if !seen[name]` to `if false` | not applicable: the text is `; !seen[name] {` in a combined `if`; the edit did not apply (0 occurrences) | NOT APPLIED |
+| X5 | `const dependencyProbeTimeout = probeTimeout` to `probeTimeout * 100` | `TestTheProductionProcessCarriesTheDependencyProbes`: `the readiness probe bound is the container probe's, no new number` | KILLED |
+
+### Python mutants (P15 pin; `v1_compat.py`, killed by `python3 -m unittest discover -s tools/contracts -p test_v1_compat.py`; baseline 27 tests OK)
+
+P1 and P2 of the author were not re-run (P1 edits the real tree, P2 is the 17 seeded tests). Mutants of my own, each an exact edit of `tools/contracts/v1_compat.py`:
+
+| Mutant | Exact edit | Killing test observed | Result |
+|---|---|---|---|
+| PM1 | `_diff_node`: a removed keyword is `ADDITIVE` instead of `BREAKING` | `test_a_changed_type_pattern_or_bound_is_breaking`: `'BREAKING' not found in ['ADDITIVE'] : minLength removed` | KILLED |
+| PM2 | an enumeration value removed is `ADDITIVE` | `test_a_removed_enumeration_value_is_breaking...`: `['ADDITIVE'] != ['BREAKING']` | KILLED |
+| PM3 | `compare_contract`: a removed path is `ADDITIVE` | `test_a_removed_member_is_breaking`, `test_a_renamed_member_is_breaking`, `test_a_changed_type_pattern_or_bound...` (`a union branch removed`) | KILLED |
+| PM4 | drop `"pattern"` from `SCALAR_KEYWORDS` | `test_every_additive_change_is_recorded`, `test_the_committed_schemas_and_routes_break_no_pin`, `test_a_change_in_a_referenced_definition...` | KILLED (also by the committed-tree tests) |
+| PM5 | `_walk`: `target = None` (never follow `$ref`) | `test_every_additive_change_is_recorded`, `test_the_committed_schemas_and_routes_break_no_pin`, `test_a_change_in_a_referenced_definition...` | KILLED |
+| PM6 | a removed route is `ADDITIVE` | `test_a_removed_route_is_breaking_and_an_added_one_is_additive`: `['ADDITIVE'] != ['BREAKING']` | KILLED |
+| PM7 | `rewrite`: `if bad:` to `if False:` | `test_write_refuses_to_record_a_breaking_change...`: `Refused not raised` | KILLED |
+| PM8 | a new constraint is `ADDITIVE` | `test_a_changed_type_pattern_or_bound_is_breaking`: `'BREAKING' not found in ['ADDITIVE'] : new bound` | KILLED |
+| PM9 | `_keywords` ignores `additionalProperties` | committed-tree tests (`test_every_additive_change_is_recorded`, `test_the_committed_schemas_and_routes_break_no_pin`) only | KILLED, but no seeded in-memory test names it |
+| PM10 | a removed contract is `ADDITIVE` | `test_a_removed_contract_is_breaking`: `['ADDITIVE'] != ['BREAKING']` | KILLED |
+| PM11 | `routes_in_code` no longer skips `_test.go` | `test_the_code_serves_the_routes_the_pin_lists_and_no_other`, `test_every_additive_change_is_recorded` | KILLED |
+| PM12 | `_walk` drops `required` from every node | committed-tree tests | KILLED |
+| PM13 | a route naming an unpinned contract is not reported | `test_a_route_that_names_an_unpinned_contract_is_refused`: `False is not true` | KILLED |
+| PM14 | `$ref` merge of `required`: union becomes intersection (`\|` to `&`) | none (EXIT 0, 27 tests OK) | SURVIVED: no test has a `required` in both a `$ref` target and its referrer |
+| PM15 | cycle guard `if key in stack or key in seen_here:` to `if False:` | `test_a_reference_cycle_does_not_loop`: `RecursionError` | KILLED |
+
+### Red commits (A1737)
+
+| Commit | What I ran | Observed | Result |
+|---|---|---|---|
+| `0bed4f06f` | `go test -race -count=1 -run TestReady ./cmd/core/` in a detached worktree | build failure: `readiness_dependencies_test.go:31:58: undefined: dependency`, `undefined: withDependencies` (the code under test is absent; the author's description) | RED |
+| `4ea41cd4b` | `python3 -m unittest test_v1_compat` | `ModuleNotFoundError: No module named 'v1_compat'` (import error, 1 error) | RED |
+
+### Toolchain checks at the head
+
+| Command | Result |
+|---|---|
+| `gofmt -l .` (go1.24.13 gofmt first on PATH), `services/core` | empty |
+| `go vet ./...` (go1.24.13) | no output, exit 0 |
+| `python3 -I tools/codegen/generate.py --check` | `codegen OK` |
+| `python3 tools/contracts/validate.py` | pass, 142 schemas |
+| `python3 -m unittest discover -s tools/contracts` | 797 tests OK |
+| `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./cmd/core/` (the only Go package the PR changes; shim applied) | `ok ... 387.5s` |
+
+### Findings
+
+1. Survivors X1, X2, X3, PM14 (above) and the author's R13. None changes a listed claim, but X3 means the real Temporal health call is never exercised by a test, and X1 and X2 are documented fail-closed behaviours with no test.
+2. The first R4 run passed only because my `-run` filter missed `TestAPanickingProbeIsNotReady`; rerun killed it (recorded above).
+3. Not run: CI, the Docker-backed tests, `tools/ci/neutrality_guard.py`, golint, gitleaks (QA scope is the A1794 items). P1 and P2 were not re-run.
