@@ -45,3 +45,24 @@ One dated section per session (AGENTS §9). Other EXE-13 sessions append their o
 - Open questions (owner): (Architect) the time as the event's own `at`; (Architect, SR) OPS_ALERT_RAISED has no payload to carry the refusal (CONFLICT, hand-off of noema#1607); (Steward) the docs home of TRIPWIRE_FIRED.
 - Files to read first: `contracts/README.md` (minor 4.9), `tools/contracts/test_exe13_record_event_v49.py`.
 - Do not touch: `IncidentOpenedPayload` (A1768), migration 0055.
+
+# Session 2026-12-23 WAT · EXE-13 (EL worker w1828, noema#1607: A1828 carry of minor 4.9 into record-event.v6)
+
+## Session summary
+- What changed (PR links): noema#1607 (`feat/EXE-13-tripwire-fired-event`). `main` merged in (`a874e6698`, no rebase): `record-event-versions.json` (main's v2 document and the three 6.0 rows, beside TRIPWIRE_FIRED at 4.9), `drift.py` (main's v6-aware checks, "4.1 to 4.9"), `record/chain/types.go` (TRIPWIRE_FIRED in `eventTypesV4`, main's `eventTypesV6`/`securityKindsV6`), `test_rec18` (main's v4 + v6-only check at `74 + 3`), `INVENTORY.md` (both sides' rows). A1828 (Architect, 23 Dec 2026, interim until the Steward commits): v6 gains TRIPWIRE_FIRED after the v5 types and `TripwireFiredPayload` (v5's definition, references read from `common.v3`), six v6 fixtures, regenerated models and shape-refusal list (`ca8896086`). Test-shape changes (`f01a95e6a`): `test_v5_is_not_edited` strips the reviewed list `V5_ADDITIVE_MINORS` and compares with the SAME `V5_SHA256`; PCK-07's pinned count becomes v4's own count. The strip helper is the same code as noema#1570's.
+- Why: on the merge both `test_v5_is_not_edited` and `test_v6_carries_every_v5_definition_unchanged` fail, and so does `TestWriterSetsEqualTheV6SchemaEnums` (Go, `record/chain`), seen on `a874e6698`. A1828 rules how they are kept.
+- The reviewed list (all minor 4.9, A1768, A1828): the item `TRIPWIRE_FIRED` in `/$defs/RecordEventType/enum`; the member `/$defs/TripwireFiredPayload` with its exact value; the text 4.9 appended to `/description`.
+- Risks, and how they are contained: each entry pins the exact addition and a different, absent or repeated one fails (`test_the_strip_refuses_an_addition_that_is_not_as_reviewed`); `test_v5_is_written_in_the_format_the_strip_re_serialises` proves the compare is a compare of bytes. The writer of TRIPWIRE_FIRED still writes 4.9 (A1768), not 6.0: the type is not one only v6 has, so the drift guard's v6-only rule does not apply to it.
+- Tests added: the two strip tests (A1828, AGENT-15). Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+### Adversarial QA (AGENTS §12)
+- Red: on `a874e6698` the two Python tests and the Go v6 enum test fail; after `f01a95e6a` all pass.
+- Hand mutants (each caught, then reverted): the enum item entry dropped from the list; one value of the pinned member changed (`maxLength` 80 to 81); TRIPWIRE_FIRED removed from v6's enum.
+- Local runs: `python3 -m unittest discover -s tools/contracts` (876 OK); `validate.py` (153 schemas); `tools/codegen/generate.py --check` OK; `tools/codegen/shape_refusals.py --check` OK; `go vet ./...`; `go test ./internal/... ./record/... ./execution/...` ok; neutrality guard exit 0; packcheck `hard_code` OK; gitleaks over `origin/main..HEAD`.
+- `git diff --stat a874e6698..HEAD`: `contracts/` (v6 schema, fixtures, expectations, README, INVENTORY), generated v6 models and registries, `tools/codegen/shape_refusals.json`, two tests in `tools/contracts/`, and this file.
+
+## Pre-work for the next agent
+- Exact next step: SR re-reads (a code push: merge + contract change in v6 + two test-shape changes, A1828). When noema#1570 (4.7) merges first, merging `main` here joins the two `V5_ADDITIVE_MINORS` lists (the helper is the same code).
+- Open questions (owner): EL files the [OPEN] on closing v4 and v5 to new types once v6 is the writer's version (A1828).
+- Files to read first: `tools/contracts/test_ben39_p1d.py`.
+- Do not touch: `V5_SHA256`.
