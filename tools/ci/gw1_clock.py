@@ -15,6 +15,9 @@ nanoseconds, keeps the error to the time between two system calls.
   sudo python3 -I gw1_clock.py forward-to T     A1668 (a): set the wall clock to the instant T (ISO 8601, whole seconds, with an offset) and print "@<what was set>"; an
                                                 instant already passed is refused with exit 3 and "PASSED": the clock never goes back
   python3 -I gw1_clock.py until T               print the whole seconds from now to the instant T (negative once it has passed)
+  python3 -I gw1_clock.py case-instant S N      print case N's instant in a suite that starts at S: S + 330 s + N x 180 s, the runner's own
+                                                formula (benchmark/runner/caseclock.py), so the keeper moves the clock only to the instant
+                                                the ordinal gives (SR's follow-up on noema#1516, A1673)
 
 GW1_CLOCK_DRY=1 computes and prints without setting (the tests; the run never sets it).
 """
@@ -23,9 +26,12 @@ import os
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 NS = 1_000_000_000
+CASE_LEAD_S = 330  # benchmark/runner/caseclock.py CASE_LEAD_S; a test holds the two equal
+CASE_SLOT_S = 180  # benchmark/runner/caseclock.py CASE_SLOT_S; a test holds the two equal
+CASE_MAX = 9999  # far above any suite's worlds (17 in GW1); a larger ordinal is a malformed request
 
 
 def parse_ns(text: str) -> int:
@@ -92,7 +98,20 @@ def main(argv: list[str]) -> int:
             time.clock_settime_ns(time.CLOCK_REALTIME, at)
         sys.stdout.write(f"@{show_ns(at)}\n")
         return 0
-    sys.stderr.write("usage: gw1_clock.py now | mono | set-from WALL MONO | forward-to INSTANT | until INSTANT\n")
+    if cmd == "case-instant" and len(argv) == 4:
+        start, ordinal = argv[2], argv[3]
+        try:
+            instant_ns(start)
+        except ValueError as e:
+            sys.stderr.write(f"gw1_clock: {e}\n")
+            return 2
+        if not re.fullmatch(r"\d{1,4}", ordinal) or int(ordinal) > CASE_MAX:
+            sys.stderr.write("gw1_clock: a case's ordinal is a whole number from 0\n")
+            return 2
+        case_at = datetime.fromisoformat(start) + timedelta(seconds=CASE_LEAD_S + int(ordinal) * CASE_SLOT_S)
+        sys.stdout.write(case_at.isoformat() + "\n")
+        return 0
+    sys.stderr.write("usage: gw1_clock.py now | mono | set-from WALL MONO | forward-to INSTANT | until INSTANT | case-instant START N\n")
     return 2
 
 
