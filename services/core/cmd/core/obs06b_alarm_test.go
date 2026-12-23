@@ -105,3 +105,17 @@ func TestTheVerifierSeamWiresTheAlarmForEveryTenant(t *testing.T) {
 		}
 	}
 }
+
+// A router is never built over a reader whose tenant has no alarm: the request source of that tenant would refuse forged receipts in silence.
+func TestARouterIsNotBuiltOverATenantWithNoAlarm(t *testing.T) {
+	var calls []string
+	s := reqSeams()
+	s.Alarms = alarmsFor("ten_bb")
+	if o := newOutcomeRequests(map[string]request.Reader{"ten_aa": readsTo{"a", &calls}}, s); o != nil {
+		t.Fatal("a router was built over a tenant with no alarm")
+	}
+	s.Alarms = map[string]request.StoredReceiptAlarm{"ten_aa": nil}
+	if o := newOutcomeRequests(map[string]request.Reader{"ten_aa": readsTo{"a", &calls}}, s); o != nil {
+		t.Fatal("a router was built over a tenant with a nil alarm")
+	}
+}
