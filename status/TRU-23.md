@@ -70,3 +70,50 @@ Overlap (AGENTS §3b): open PRs touching my non-test paths: #1589 (`cmd/core/con
 - Exact next step: the composition (a `StandingSource`, `AlsoInitiatedBy` from the delegation store), after the [OPEN] entry is decided.
 - Files to read first: `trust/confirm/standing.go`, `cmd/core/confirmations_route.go`, `orchestrator/portadapters/trust/confirmations_standing.go`.
 - Do not touch: the branches of #1610, #1556, #1583, #1589.
+
+## IO QA re-run (A1794), 2026-12-23
+Independent re-run by an IO QA subagent at head `4a335df07c167f54eb00be60d3436a4b46aa2ca1`. `GOTOOLCHAIN=go1.24.13 go version` prints `go version go1.24.13 linux/amd64`; the Go 1.24.13 `gofmt` was first on PATH. The status file names the mutants by phrase only, so the edit column is the edit I made to match each phrase. Each mutant was one exact-string replacement (asserted to occur the stated number of times), run with `go test -race -count=1` over the named tests, then reverted with `git checkout -- <file>`. The sandbox pgsodium shim was applied for the DB tests and never committed. The 18 groups in the author's list (M1a to M1e, M2a to M2h, M3, M4, M4b, M5, M6) are all run: 18 KILLED, 0 SURVIVED.
+
+| # | Mutant | Exact edit | Killing test, first failing line observed | Result |
+|---|---|---|---|---|
+| M1a | self-approval check removed from MAKER_CHECKER and ROLE | `trust/confirm/confirm.go`: both `mayApprove(req, ev.ApproverID) && holds(` become `true && holds(` | `TestARequesterWhoHoldsTheRolesCannotApproveTheirOwnRoleRequest` approval_invariants_test.go:26 `the requester answered their own ROLE request: PROCEED_TO_FRESH_EVALUATION, want APPROVER_NOT_ELIGIBLE` | KILLED |
+| M1b | the old ROLE behaviour | `confirm.go`: the ROLE branch `return mayApprove(...) && holds(...TrimPrefix(` becomes `return holds(...TrimPrefix(` | same test, same line 26 (and `TestTheInitiatorCannotDeclineTheirOwnRoleOrMakerCheckerRequestEither` :39) | KILLED |
+| M1c | delegation chain ignored | `trust/confirm/initiators.go`: `range req.AlsoInitiatedBy` becomes `range []string(nil)` | `TestAPersonBehindAnAgentCannotApproveWhatTheAgentProposed` approval_invariants_test.go:72; `TestEvidenceOfAPrincipalBehindTheRequesterIsASelfApproval` :86 | KILLED |
+| M1d | `CheckEvidence` requester-only | `trust/confirm/evidence.go`: `} else if !mayApprove(req, exp.ApproverID) {` becomes the old `req.RequesterID == "" \|\| exp.ApproverID == req.RequesterID` | `TestEvidenceOfAPrincipalBehindTheRequesterIsASelfApproval` approval_invariants_test.go:86 `MAKER_CHECKER: err = <nil>, want ErrEvidenceSelf` | KILLED |
+| M1e | store self-approval removed | `orchestrator/portadapters/trustpg2/requests.go`: the `if requirement != "SELF" && (...) {` guard prefixed `false &&` | `TestTheRequesterCannotAnswerTheirOwnNonSelfRequestAndNothingIsRecorded` approval_invariants_test.go:40 `err = <nil>, want ErrSelfApproval`; `TestManyApproversAtOnceStoreOneAnswerAndTheRequesterNeverWins` :100 `self 0` | KILLED |
+| M2a | route standing removed | `cmd/core/confirmations_route.go`: `if serr := c.checkStanding(ctx, p.Tenant, p.ID); serr != nil {` becomes `if serr := error(nil); serr != nil {` | `TestAnApproverRevokedWhileTheRequestWaitedIsRefused` confirmations_standing_test.go:116 `ACCEPT by a revoked approver: 202`; `TestARevokedApproverIsRefusedOverTheRealStore...` confirmations_concurrency_test.go:209 | KILLED |
+| M2b | route standing never consulted | `confirmations_route.go`: in `checkStanding`, `if c.Standing == nil {` becomes `if true {` | same two tests, same lines | KILLED |
+| M2c | grant-stage standing removed | `orchestrator/portadapters/trust/confirmations.go`: the `c.standing(...)` condition becomes `false, error(nil)` | `TestAGivenConfirmationNeedsTheApproverAndTheInitiatorInForce` confirmations_standing_test.go:63 `asked [], want the approver and the initiating principal`; `TestAnApproverOrInitiatorRevokedBetweenApprovalAndGrantMeansNoGrant` :80 | KILLED |
+| M2d | grant stage asks the approver only | `confirmations_standing.go`: `if req.RequesterID != approverID {` becomes `if false {` | `TestAGivenConfirmationNeedsTheApproverAndTheInitiatorInForce` :63 `asked [ten_1/prn_2]`; `...RevokedBetweenApprovalAndGrant...` :80 `the initiator is not known` | KILLED |
+| M2e | anything but REVOKED passes | `trust/confirm/standing.go`: `if s != StandingActive {` becomes `if s == StandingRevoked {` | `TestStandingIsInForceOnlyWhenEveryPrincipalIsActive` approval_invariants_test.go:153 `unknown principal: err = <nil>, want ErrStanding` | KILLED |
+| M2f | source failure passes | `standing.go`: the `return fmt.Errorf("%w: %w", ErrStanding, ErrStandingUnavailable)` becomes `_ = fmt.Sprint(); continue` | `TestStandingIsInForceOnlyWhenEveryPrincipalIsActive` :153 `the source failed: err = <nil>`; `TestAFailedSourceIsUnavailableAndARevokedPrincipalIsNot` :176 | KILLED |
+| M2g | reason dropped before the Record | `trust/intake/gates_t13_t15.go`: `, RefusalReason: c.RefusalReason})` removed from the recorded request | `TestARefusedAnswerCarriesItsReasonToTheRecord` refusal_reason_test.go:23 `reason "CONFIRMATION_BINDING_MISMATCH": recorded {...}` | KILLED |
+| M2h | writer always writes the mismatch | `trust/recorder/recorder.go`: `"refusal_reason": refusalReason(r.RefusalReason)` becomes `confirm.RefusalBindingMismatch` | `TestTheRefusalEventNamesTheReasonItWasRefusedFor` refusal_reason_test.go:52 `reason "APPROVER_NOT_ELIGIBLE": SECURITY_EVENT events ...` | KILLED |
+| M3 | second approval accepted | `trustpg2/requests.go`: `if approver != a.ApproverID \|\| response != string(a.Response) {` becomes `if false {` | `TestManyApproversAtOnceStoreOneAnswerAndTheRequesterNeverWins` :100 `won 7, conflicts 0`; `TestAnAcceptAndADeclineAtOnceStoreExactlyOne` :153 `want exactly one winner` | KILLED |
+| M4 | evidence hash not bound | `confirm.go`: `{"evidence_set_hash", in.EvidenceSetHash}` becomes `{"evidence_set_hash", "x"}` | `TestBindingHashGolden` confirm_test.go:21; `TestOnlyAFullMatchProceeds` :123 `proceeded without a full match` | KILLED |
+| M4b | plan not bound | `confirm.go`: `{"plan_hash", in.PlanHash}` becomes `{"plan_hash", "x"}` | `TestBindingHashGolden` confirm_test.go:21; `TestResolveTable/binding_changed` :87 `want BINDING_CHANGED, got PROCEED_TO_FRESH_EVALUATION` | KILLED |
+| M5 | kill switch T3 neutered | `trust/intake/gates.go`: `if !enabled {` (before `T3WritesEnabled`) becomes `if false && !enabled {` | `TestAnApprovedRequestStillMeetsTheKillSwitchBeforeAnyGrant` approval_not_permission_test.go:39 `an approval after the kill switch was set: ALLOW` | KILLED |
+| M6 | `confirmation_spend_event_key` unique removed | `migrations/0028_confirmation_spend.sql`: the `CONSTRAINT confirmation_spend_event_key UNIQUE (...)` line deleted (existing tests) | `TestASecondDecisionThatNamesTheSameConfirmationIsRefusedAndLeavesNothing` confirmation_spend_test.go:265 `err <nil>, want ErrConfirmationSpent`; `TestTwoDecisionsRacingForOneConfirmationLeaveExactlyOneAllow` :323 | KILLED |
+
+### Red commits (A1737)
+Each commit checked out detached (the shim applied for the DB ones); `go test -race -count=1 -run <test> <pkg>`.
+
+| Red | Package and test | First failing line observed |
+|---|---|---|
+| `9d0fc92be` | `trust/confirm` `TestARequesterWhoHoldsTheRolesCannotApproveTheirOwnRoleRequest` (8 tests fail) | approval_invariants_test.go:26 `the requester answered their own ROLE request: PROCEED_TO_FRESH_EVALUATION, want APPROVER_NOT_ELIGIBLE` |
+| `ad2a17596` | `trustpg2` `TestTheRequesterCannotAnswerTheirOwnNonSelfRequestAndNothingIsRecorded` | approval_invariants_test.go:40 `MAKER_CHECKER ACCEPT by the requester: err = <nil>, want ErrSelfApproval` |
+| `4179fd009` | `cmd/core` `TestAnApproverRevokedWhileTheRequestWaitedIsRefused` (3 tests fail) | confirmations_standing_test.go:116 `ACCEPT by a revoked approver: 202` |
+| `88ef9bfa2` | `orchestrator/portadapters/trust` `TestAGivenConfirmationNeedsTheApproverAndTheInitiatorInForce` (2 fail) | confirmations_standing_test.go:63 `asked [], want the approver and the initiating principal` |
+| `96d8341bb` | `cmd/core` `TestTheStoresSelfApprovalRefusalIsMappedToTheRoutesError` (2 fail) | confirmations_selfapproval_test.go:17 `mapped to trustpg2: the requester cannot answer their own request` |
+
+All five are assertion failures on code that compiles (stubs), not build errors. None passes.
+
+### Toolchain checks at the head (Go 1.24.13)
+- `gofmt -l services/core`: prints nothing. `go vet ./trust/... ./orchestrator/... ./cmd/...`: no output. `python3 -I tools/codegen/generate.py --check`: `codegen OK` (no contract file changed in this PR).
+- `go test -race -count=1`, with the shim, all `ok`: `trust/confirm` 1.4 s, `trust/intake` 1.1 s, `trust/recorder` 68.9 s, `orchestrator/portadapters/trustpg2` 43.5 s, `orchestrator/portadapters/trust` 129.4 s, `cmd/core` (whole package) 340.5 s. Nothing failed, so no comparison with the base was needed.
+
+### Findings
+1. No survivor. 2. The standing check is optional (`Standing == nil` means "not asked", i.e. fail open) in the route and in `ConfirmationPath`, as the file's "Not done" section says. This contradicts the Architect's ruling A1787 (interim): a nil source is a refusal, never a skip, and the core refuses to start with a non-bench tenant at ASSISTED or GOVERNED unless a real source is composed. No test of this PR pins the nil case as a refusal; `TestWithNoSourceComposedTheConfirmationIsJudgedAsBefore` pins the opposite. Not changed here (QA does not fix code); IO and the author to decide under A1787. 3. M1e and M3 are both killed by the same two store tests; each mutation is independently caught.
+
+### Not run
+- Without the pgsodium shim (not in the sandbox); tests that append signed Record events ran with the shim only. No Docker.
