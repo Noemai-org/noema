@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -249,5 +250,31 @@ func TestTheRingHasNoWayToHandOutAPrivateKey(t *testing.T) {
 		if rt.Elem().Field(i).IsExported() {
 			t.Errorf("exported field %s", rt.Elem().Field(i).Name)
 		}
+	}
+}
+
+// REQ-SEC-005, INV-03, INV-29 (Codex P2 on noema#1625): the same seed under two key IDs would publish one public key under both IDs, so a retired ID's holder could still sign as the
+// active key. The loader refuses it with a typed error that holds no seed.
+func TestTheSameSeedUnderTwoKeyIDsIsRefused(t *testing.T) {
+	dir := mount(t, 1)
+	put(t, dir, "trust.ed25519.2.key", hex.EncodeToString(seedOf(1))+"\n", 0o400)
+	r, err := trustkey.Load(dir, trustkey.Options{MaxActive: 2})
+	if !errors.Is(err, trustkey.ErrDuplicateKey) || !errors.Is(err, trustkey.ErrKeys) || r != nil {
+		t.Fatalf("ring %v err %v: a duplicate seed must fail closed with ErrDuplicateKey", r, err)
+	}
+	if strings.Contains(err.Error(), hex.EncodeToString(seedOf(1))) {
+		t.Fatal("the error holds the seed")
+	}
+}
+
+// REQ-SEC-005: a rotation overlap of two different seeds still loads, each ID with its own public key.
+func TestTwoDifferentSeedsStillLoadWithTwoDifferentPublicKeys(t *testing.T) {
+	r, err := trustkey.Load(mount(t, 1, 2), trustkey.Options{MaxActive: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := r.Public()
+	if len(pub) != 2 || pub["trust.ed25519.1"].Equal(pub["trust.ed25519.2"]) || !pub["trust.ed25519.2"].Equal(pubOf(2)) {
+		t.Fatalf("public keys %v", pub)
 	}
 }

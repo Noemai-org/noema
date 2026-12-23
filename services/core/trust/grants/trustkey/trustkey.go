@@ -46,6 +46,9 @@ var (
 
 	// ErrKeys marks a key directory that cannot be used. An error that wraps it never holds a seed.
 	ErrKeys = errors.New("trustkey: the signing key directory is not usable")
+
+	// ErrDuplicateKey marks two key files that hold one seed (so one public key under two key IDs). It wraps ErrKeys.
+	ErrDuplicateKey = fmt.Errorf("%w: one key under two key IDs", ErrKeys)
 )
 
 // Options says how many keys may be mounted at once: the rotation overlap (REQ-SEC-005). There is no default (AGENT-16).
