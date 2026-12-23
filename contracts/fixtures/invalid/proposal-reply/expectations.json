@@ -1,0 +1,13 @@
+{
+  "allow_with_try_later.json": "maxItems",
+  "awaiting_confirmation_with_allow.json": "enum",
+  "decided_no_action_with_allow.json": "enum",
+  "decided_no_action_with_confirm.json": "enum",
+  "duplicate_reason_class.json": "uniqueItems",
+  "effect_confirmed_with_reject.json": "enum",
+  "effect_not_established_with_reject.json": "enum",
+  "execution_started_with_unknown.json": "enum",
+  "not_executed_with_reject.json": "enum",
+  "reason_code_member.json": "additionalProperties",
+  "reject_with_no_reason_class.json": "minItems"
+}
