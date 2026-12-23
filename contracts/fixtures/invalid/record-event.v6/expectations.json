@@ -58,5 +58,11 @@
   "source_id_on_another_emitter.json": "not",
   "source_id_starts_with_digit.json": "pattern",
   "source_id_upper_case.json": "pattern",
-  "unknown_new_type.json": "enum"
+  "unknown_new_type.json": "enum",
+  "TripwireFiredPayload__carries_a_threshold.json": "additionalProperties",
+  "TripwireFiredPayload__tenant_scope.json": "enum",
+  "TripwireFiredPayload__unverified_signal.json": "enum",
+  "TripwireFiredPayload__no_rules_hash.json": "required",
+  "TripwireFiredPayload__principal_scope_without_principal_ref.json": "required",
+  "TripwireFiredPayload__capability_scope_with_principal_ref.json": "not"
 }
