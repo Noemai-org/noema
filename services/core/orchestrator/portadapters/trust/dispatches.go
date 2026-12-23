@@ -11,6 +11,8 @@ import (
 // migration 0023 counts them (A153, REQ-RCV-003). It counts and decides nothing.
 type KeyDispatches interface {
 	Used(ctx context.Context, k intake.DispatchKey) (int, error)
+	// PostconditionUnverified is whether a dispatch of the key was acknowledged by the target and then found without its effect (PERD 30.2, A1549 D-2).
+	PostconditionUnverified(ctx context.Context, k intake.DispatchKey) (bool, error)
 }
 
 // Dispatches implements intake.Dispatches. The limit is the one number the composition holds (orchestrator.PERDMaxDispatchesPerKey) and is the same for every capability,

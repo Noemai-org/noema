@@ -15,10 +15,16 @@ import (
 // budgetSpentAfterGate runs T11 as the governed gate with the given answer and T12 as the real dispatch budget, with the key's budget spent.
 func budgetSpentAfterGate(t *testing.T, ans GovernedAnswer) (Result, *f13) {
 	t.Helper()
+	return t12AfterGate(t, ans, DispatchCount{Used: 2, Limit: 2})
+}
+
+// t12AfterGate is the same with the count the port answers for the key.
+func t12AfterGate(t *testing.T, ans GovernedAnswer, count DispatchCount) (Result, *f13) {
+	t.Helper()
 	f := newFake13()
 	f.rec = RecordResult{DecisionID: "dec_synth0008"}
 	f.authorized = []string{capCase}
-	f.dispatch = DispatchCount{Used: 2, Limit: 2}
+	f.dispatch = count
 	ev := newEval13(t, f)
 	ev.svc.Governed = &governedFake{ans: ans}
 	ev.classification = "REJECTED_CONFIRMED"
