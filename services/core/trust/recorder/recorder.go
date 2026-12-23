@@ -231,7 +231,7 @@ var (
 	unitRe          = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`) // money.v2 CurrencyCode or PackUnit
 )
 
-// Write checks the request, then in tx: appends DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
+// Write checks the request, then in tx: appends POLICY_EVALUATED for each policy version applied (TRU-08) and DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
 // commits or rolls back; on any error the caller must roll back.
 func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
@@ -411,6 +411,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		decisionMade["confirmation_request_id"] = state // the request this decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined
 	}
 	if err := w.appendStateEvents(ctx, tx, r); err != nil { // A1290: the steps' own events come first and commit with the decision, or not at all (EC-E16)
+		return Result{}, err
+	}
+	if err := w.appendPolicyEvaluated(ctx, tx, r, decisionID); err != nil { // TRU-08
 		return Result{}, err
 	}
 	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "DECISION_MADE", ObjectRef: decisionID,
