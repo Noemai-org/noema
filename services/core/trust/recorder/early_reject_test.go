@@ -56,8 +56,8 @@ func TestAnEarlyRejectIsRecordedWithTheBasisNullAndNoGrant(t *testing.T) {
 	if n := w.rejectRows(t); n != 1 {
 		t.Errorf("%d stored null-basis REJECT rows, want 1", n)
 	}
-	if got := w.events(t); len(got) != 1 {
-		t.Errorf("events %v, want one DECISION_MADE", got)
+	if got, dec := w.events(t), string(rec.DecisionId); len(got) != 2 || got[0] != "DECISION_MADE:"+dec || got[1] != "TRUST_REFUSED:"+dec { // TRU-14: the refusal's own event joins the decision's
+		t.Errorf("events %v, want one DECISION_MADE and its TRUST_REFUSED", got)
 	}
 }
 

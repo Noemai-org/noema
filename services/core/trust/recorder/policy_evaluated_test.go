@@ -85,8 +85,8 @@ func TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules(t *test
 	}
 	dec := string(res.Record.DecisionId)
 	got := w.events(t)
-	if len(got) != 5 || got[2] != "POLICY_EVALUATED:"+dec || got[3] != "POLICY_EVALUATED:"+dec || got[4] != "DECISION_MADE:"+dec {
-		t.Fatalf("events %v, want the step events, POLICY_EVALUATED twice, then DECISION_MADE", got)
+	if len(got) != 6 || got[2] != "POLICY_EVALUATED:"+dec || got[3] != "POLICY_EVALUATED:"+dec || got[4] != "DECISION_MADE:"+dec || got[5] != "TRUST_REFUSED:"+dec {
+		t.Fatalf("events %v, want the step events, POLICY_EVALUATED twice, DECISION_MADE, then TRUST_REFUSED (TRU-14)", got)
 	}
 	sameJSON(t, w.policyPayloads(t),
 		`{"policy_id":"test.policy","policy_version":"test.policy@3.1","reason_codes":["test.reason.admission_hold"],"rule_ids":["test.policy.tenant.admission_hold"]}`,
@@ -96,7 +96,7 @@ func TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules(t *test
 			t.Errorf("the event is %+v", r)
 		}
 	}
-	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 5 {
+	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 6 {
 		t.Errorf("chain verify: %d %v", n, err)
 	}
 }
@@ -200,8 +200,8 @@ func TestARetryWritesNoSecondPolicyEvaluated(t *testing.T) { // A186
 			t.Fatal(err)
 		}
 	}
-	if got := w.events(t); len(got) != 3 {
-		t.Fatalf("events %v after a retry, want the three of the first write", got)
+	if got := w.events(t); len(got) != 4 { // two POLICY_EVALUATED, DECISION_MADE and TRUST_REFUSED (TRU-14)
+		t.Fatalf("events %v after a retry, want the four of the first write", got)
 	}
 }
 
@@ -232,8 +232,8 @@ func TestConcurrentWritersOfOneInputRecordItsPolicyOnce(t *testing.T) { // A186
 	if err := errors.Join(errs...); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.events(t); len(got) != 3 {
-		t.Fatalf("events %v, want two POLICY_EVALUATED and one DECISION_MADE", got)
+	if got := w.events(t); len(got) != 4 {
+		t.Fatalf("events %v, want two POLICY_EVALUATED, one DECISION_MADE and one TRUST_REFUSED", got)
 	}
 }
 

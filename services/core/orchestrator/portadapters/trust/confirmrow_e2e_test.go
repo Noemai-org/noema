@@ -216,7 +216,7 @@ func TestREQTRU009DeclineNamingTheRequestTheConfirmMintedIsAcceptedAndReferences
 	if outcome != "REJECT" || state != conf.ConfirmationRequestID {
 		t.Fatalf("the stored decline is %s resting on %q, want REJECT resting on %s", outcome, state, conf.ConfirmationRequestID)
 	}
-	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 5 {
+	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 6 { // the decline is POLICY_EVALUATED, DECISION_MADE and TRUST_REFUSED (TRU-14)
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }

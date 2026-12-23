@@ -145,12 +145,13 @@ func TestPUS06ADecisionWithNoStepStillRecordsWhileTheSwitchIsOn(t *testing.T) {
 		t.Errorf("%d grants, want 0", n)
 	}
 	got := w.events(t)
-	if len(got) != 6 {
-		t.Fatalf("events %v, want a POLICY_EVALUATED (TRU-08) and a DECISION_MADE for each of the three", got)
+	want := []string{"POLICY_EVALUATED:", "DECISION_MADE:", "POLICY_EVALUATED:", "DECISION_MADE:", "TRUST_REFUSED:", "POLICY_EVALUATED:", "DECISION_MADE:"}
+	if len(got) != len(want) {
+		t.Fatalf("events %v, want a POLICY_EVALUATED (TRU-08) and a DECISION_MADE for each of the three, and a TRUST_REFUSED (TRU-14) for the REJECT", got)
 	}
 	for i, e := range got {
-		if want := []string{"POLICY_EVALUATED:", "DECISION_MADE:"}[i%2]; !strings.HasPrefix(e, want) {
-			t.Errorf("event %d is %s, want %s", i, e, want)
+		if !strings.HasPrefix(e, want[i]) {
+			t.Errorf("event %d is %s, want %s", i, e, want[i])
 		}
 	}
 	if n := w.grantIssuedEvents(t, tenant); n != 0 {
