@@ -9,6 +9,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
@@ -34,7 +35,13 @@ func TestARefusalIsRecordedOncePerPrincipalAndRequest(t *testing.T) { // A1789
 	if rec, err := w.a.NoteRefusal(reqCtx(t), refusalOf(id, "prn_3")); err != nil || !rec {
 		t.Fatalf("another principal: %v %v", rec, err)
 	}
-	id2 := w.openFor(t, "MAKER_CHECKER")
+	n2 := w.newReq("sha256:l2", time.Hour, "")
+	n2.IntentID = "int_2" // another action
+	id2, err := w.a.Open(reqCtx(t), n2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.packet(t, id2)
 	if rec, err := w.a.NoteRefusal(reqCtx(t), refusalOf(id2, "prn_2")); err != nil || !rec {
 		t.Fatalf("another request: %v %v", rec, err)
 	}
@@ -137,7 +144,7 @@ func TestTheRefusalIsASecurityEventOfTheExistingKind(t *testing.T) { // A1789: n
 		t.Fatalf("%v %v", rec, err)
 	}
 	var et, kind, actor, obj, by, payload string
-	if err := w.admin.QueryRow(reqCtx(t), `SELECT event_type, coalesce(kind, ''), actor, coalesce(object_ref, ''), written_by, payload::text FROM record_event WHERE event_type = 'SECURITY_EVENT'`).
+	if err := w.admin.QueryRow(reqCtx(t), `SELECT event_type, coalesce(body->>'kind', ''), actor, coalesce(object_ref, ''), written_by, payload::text FROM record_event WHERE event_type = 'SECURITY_EVENT'`).
 		Scan(&et, &kind, &actor, &obj, &by, &payload); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +167,9 @@ func TestAnAnswerOnASyntheticStandingSourceCarriesTheLabel(t *testing.T) {
 	if len(w.sink.received) != 1 || w.sink.received[0].StandingLabel != in.StandingLabel {
 		t.Fatalf("%+v", w.sink.received)
 	}
-	id2, err := w.a.Open(reqCtx(t), w.recReq("sha256:r2", 3600e9, ""))
+	n3 := w.recReq("sha256:r2", 3600e9, "")
+	n3.IntentID = "int_3"
+	id2, err := w.a.Open(reqCtx(t), n3)
 	if err != nil {
 		t.Fatal(err)
 	}
