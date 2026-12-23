@@ -115,3 +115,60 @@ The sandbox has no `pgsodium`; the shim makes the database accept every Record s
 - Exact next step: read the check runs at the PR head; SR reads; the IO edits #1630's PARTIAL note once this merges (see Index rows).
 - Files to read first: `outcome/request/reader.go`, `outcome/store/receipt_refusal.go`, `migrations/0102_outcome_receipt_refusal.sql`, `cmd/core/wire_outcome_alarms.go`.
 - Do not touch: the unique key of `outcome_receipt_refusal`; the order in `For` (the alarm before the pack is read).
+
+## IO QA re-run (A1794), 2026-12-23
+Tested head `329ef997927f4cc7cec11df4e3bf1be07be4fdd1` in a detached worktree. Toolchain: `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64`. Every mutant: one textual edit (python `str.replace`, first occurrence), `go test -race -count=1` on the package named, edit reverted with `git checkout -- <file>`, `git status` clean after. The sandbox pgsodium shim was applied for the database tests and never staged. Unmutated baseline first: the store tests (`-run 'Refus|Forged|Dedup|Incomplete|TwoDifferent|RealPath|Concurrent|FailedAppend|CannotAppend'`) and `./outcome/request/` pass.
+
+### Mutants (the author's S/R/C numbering; edit text is the exact replacement made)
+| # | exact edit | killing test observed (first failing assertion) | result |
+|---|---|---|---|
+| S1 | `if err := s.record(...); err != nil {` -> `_ = payload; _ = v; if err := error(nil); err != nil {` | TestAForgedStoredReceiptWritesOneSignatureInvalidEvent `events = []` | KILLED |
+| S2 | event appended twice (extra `_ = s.record(...)` before the check) | `events = [SECURITY_EVENT SECURITY_EVENT]` | KILLED |
+| S3 | `"cause": request.Cause...` -> `"cause": "other"` | `...WritesOne...: cause "other"` | KILLED |
+| S4 | kind `securityKind` -> `"CROSS_SCOPE_ATTEMPT"` | `kind "CROSS_SCOPE_ATTEMPT"` | KILLED |
+| S5 | dedup key receipt id -> `"rcp_const"` | TestTheSameReceiptRefusedAgainAppendsNothingMore `refusal rows = 0; want 1` | KILLED |
+| S7 | `VerdictDoc{TenantID: r.TenantID, ...}` -> tenant omitted | `record: tenant_id "" does not match the contract` | KILLED |
+| S8 | record error branch `return false, err` -> `return true, nil` | TestAFailedAppendKeepsNothing...: `a failed append was reported as success` | KILLED |
+| S9 | `tx.Exec(ctx, INSERT` -> `s.Pool.Exec(ctx, INSERT` | TestConcurrentRefusals...: `remember the refusal ...: context deadline exceeded` (60 s) | KILLED |
+| S10 | `tx.Commit(ctx)` -> `tx.Rollback(ctx)` | `events = []` | KILLED |
+| S11 | event appended BEFORE the dedup insert, and a conflicting insert returns `true, nil` (committed) | TestATamperedStoredReceipt...RealPath `events = 3 after three refusals; want 1`; TestTheSameReceiptRefusedAgain... `events = 4 after four refusals` | KILLED |
+| S11a | the same reorder only (the conflict still returns `false, nil`, so the transaction with the event rolls back) | none: all pass | SURVIVED, equivalent: the event is in the transaction that is rolled back; not observable. Not a finding; the author's S11 text ("appended before the dedup insert") only kills if the conflict also commits, as S11 above |
+| S12 | correlation id -> `"corr_zzzz99"` | `corr "corr_zzzz99"` | KILLED |
+| S14 | `"sig_value": r.SigValue` added to payload | `payloadguard: a payload string holds a run of more than four digits: /sig_value` | KILLED |
+| S15 | object_ref `r.ReceiptID` -> `r.GrantID` | `object "grt_0001"` | KILLED |
+| S16 | `if s.RollbackTimeout <= 0 {` -> `if false {` | TestAStoreThatCannotAppendOrRollBackRefusesAndWritesNothing `a store with no rollback bound wrote` | KILLED |
+| S17 | policy -> `USING (true) WITH CHECK (true)` | TestTheDedupKeyIsTheTenantAndTheReceipt `a receipt of another tenant than the login's was accepted` | KILLED |
+| S18 | update trigger line removed | TestTheRefusalTableIsInsertOnlyAndTenantBound `the superuser could update a refusal row: the immutability trigger is missing` | KILLED |
+| S19 | `GRANT SELECT, INSERT ... TO outcome_rw, execution_rw` | same test `execution_rw INSERT on the refusal table = true; want false` | KILLED |
+| S20 | `PRIMARY KEY (receipt_id)` | `there is no unique or exclusion constraint matching the ON CONFLICT specification` | KILLED |
+| S21 | `ALTER TABLE ... FORCE ROW LEVEL SECURITY;` removed; `go test -run TestEveryTenantTable ./platform/db` | TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant `enabled=true forced=false` | KILLED |
+| R1 | alarm call -> `error(nil)` | TestAForgedStoredReceiptRaisesTheAlarmOnceAndIsStillRefused `the alarm was raised 0 times; want once` | KILLED |
+| R2 | alarm called twice | same: `raised 2 times; want once` | KILLED |
+| R3 | `if auth != verifier.AuthInvalid {` -> `if false {` | TestOnlyAnInvalidCheckRaisesTheAlarm and existing tests (`refused: request: the receipt signature was not verified`) | KILLED |
+| R4 | -> `if auth == verifier.AuthValid {` | TestOnlyAnInvalidCheckRaisesTheAlarm `a check that was not run: ... alarms 1` | KILLED |
+| R5 | alarm error dropped (`_ = aerr`) | TestAFailedAlarmKeepsTheRefusalAndIsReturned | KILLED |
+| R6 | alarm error replaces the refusal | same test | KILLED |
+| R7 | tenant/grant mismatch check -> `if false {` | TestARefusalBeforeTheSignatureCheckRaisesNothing `want ErrMismatch and none`; TestFactsOfAnotherTenantGrantOrCapabilityAreRefused | KILLED |
+| R8 | alarm only when `errors.Is(err, ErrReceiptNotVerified)` | TestAForgedReceiptRaisesTheAlarmEvenWhenTheRestOfTheBuildFails `alarms 0`; ...SignatureBlanked... | KILLED |
+| R9 | `s.Alarm == nil` check removed | TestASourceWithNoAlarmIsUnusable `err <nil>, reads 1` | KILLED |
+| R11 | alarm given a receipt without `Document`/sig fields | TestAForgedStoredReceiptRaisesTheAlarmOnceAndIsStillRefused `the alarm was given {...}` | KILLED |
+| C1 | `Alarms: outcomeAlarms(...)` not passed in compose_verifier.go | TestTheVerifierSeamWiresTheAlarmForEveryTenant `outcome requests: stored receipt alarm missing` | KILLED |
+| C2 | `Store{Pool: pool` -> `Pool: parts.ExecutionPools[tenant]` (plus `_ = pool`; a first attempt without it did not compile and is not counted) | TestTheCompositionsAlarmsAreOutcomeStoresOnEachTenantsOwnLogin `is not a store on its own outcome pool` | KILLED |
+| C3 | `Alarm: s.Alarms[tenant]` -> `alarmStub{}` | TestEachTenantsRequestSourceCarriesThatTenantsOwnAlarm | KILLED |
+| C4 | `Alarm: s.Alarms["ten_aa"]` | same test `tenant ten_bb carries the alarm ... ten_aa` | KILLED |
+| C5 | `|| s.Alarms[tenant] == nil` removed from newOutcomeRequests | TestARouterIsNotBuiltOverATenantWithNoAlarm | KILLED |
+| C6 | missing-alarm gap `&& false` | TestAnOutcomeRequestSourceWithoutAnAlarmForEveryTenantIsANamedGap | KILLED |
+| C7 | appender `Signers: map[string]chain.Signer{}` | TestTheVerifierSeamWiresTheAlarmForEveryTenant `the request source's alarm is &store.Store{...}` | KILLED |
+Totals: 37 of 38 author mutants killed by a test failure; 1 (S11 as the pure reorder, S11a) survives and is equivalent; the author's wording kills with the commit variant (S11). R10 and the first C6 were not re-run (the author says they did not build). Not listed by the author and so not run: S6, S13 (numbers absent from the list).
+
+### Red commits (A1737)
+| commit | what ran | observed |
+|---|---|---|
+| `8434bb068` red 1 (tests + compile-only stubs) | `go test -race ./outcome/request/`; store tests with shim | request: FAIL TestAForgedStoredReceiptRaisesTheAlarmOnceAndIsStillRefused `the alarm was raised 0 times; want once` (+4 more); store: FAIL TestAForgedStoredReceiptWritesOneSignatureInvalidEvent `events = []`, TestTheDedupKeyIsTheTenantAndTheReceipt `relation "outcome_receipt_refusal" does not exist`, 5 more. Red is red. |
+| `a97bc7fed` red 2 (cmd/core) | `go test -race -run 'Alarm\|OutcomeRequest\|TheRouter' ./cmd/core/` | build failure by design: `s.Alarms undefined (type outcomeRequestSeams has no field or method Alarms)`, `undefined: outcomeAlarms`. Red because the code under test is absent. |
+
+### Toolchain checks at the head (go1.24.13 gofmt first on PATH)
+- `gofmt -l .` (services/core): empty. `go vet ./outcome/... ./cmd/core/ ./migrations/ ./platform/db/`: no output. `generate.py --check`: not run (no contract changed).
+- `go test -race -count=1 ./outcome/... ./cmd/core/ ./platform/db/` (shim): every outcome package ok (outcome/store 47 s, outcome/request, verifier, postremedy, ...), cmd/core ok (227 s). platform/db FAIL on exactly six tests (TestAForgedReceiptIsRefusedByEveryPath, TestAReplayedReceiptIsRefused, TestWhenVerificationIsUnavailableTheInsertFailsClosed, TestNoRuntimeRoleCanTouchTheControl, TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard, TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled): identical six on the base `ef305b191` with the shim (known environment set). `-run 'TestEveryTenantTable|TestEveryMigration' ./platform/db`: both PASS.
+### Findings
+None blocking. Note: S11 as the pure reorder is an equivalent mutant (see S11a). Not run: CI itself, Compose/Playwright, gitleaks.
