@@ -1174,3 +1174,29 @@ Not pushed, no PR (the body is drafted). **Held**, like M2 and M3: it merges onl
   - `services/core/orchestrator/runwrite.go`
   - `services/core/cmd/mcpfacade/listener.go`
 - **Do not touch:** `integ/gw1`, noema#1516, or the five pinned contract versions.
+
+# Session 2026-12-23 07:00 WAT · BEN-39
+
+## Session summary
+- What changed (PR links): noema#1584 (A1831): the E8 spend passes the grant's principal to `DelegationStatus`, and the key list authorises only when the delegation is that principal's; a grant with no principal never is. Red `1aa7cecf1`, green `727d31d93`. Carried up the stack by merge (no rebase): P6 `46304dcae` (the composition's wrapper and two cmd/core tests pass the principal), then P6b, P7, P7b, P10, P11, M2, M3, M4.
+- Why: Codex P1 on noema#1584, ruled A1831 (interim).
+- Risks, and how they are contained: the change is a narrowing (a grant can only lose authority). `Authorizes` keeps its rule at the other check points; only the spend compares the principal.
+- Tests added: `TestA1831TheSpendCheckRefusesADelegationOfAnotherPrincipal` (edge/agentkeys), `TestA1831TheSpendPassesTheGrantsPrincipal` (execution/ledger). INV-12, INV-03.
+- Regression cases added: the two tests above. Mutant: dropping the principal comparison is killed.
+- Debt entries: none.
+- Conflicts raised: none. A1835 gap reported to the Architect (below).
+
+## A1835 (the agent ID's shape)
+- `AgentId` (common.v3) is `^agt_[0-9A-Za-z]{2,32}$`: not a `<prefix>_<ULID>` typed ID, so A154's digit-run limit applies to it.
+- The Record guard (`record/payloadguard/guard.go`) has no `agt` prefix among its typed IDs, so it refuses `agt_A12345` (a run of 5).
+- Gap: the guard's pattern for every ID the core mints (`[a-z]{2,10}_` and a 26-character ULID) also matches a key-list value of that shape. `agt_0123456789ABCDEFGHJKMNPQRS` passes the guard with a run of 10, and so do the same bodies under `agk_` and `dlg_`. Those values come from the tenant's key list, not from the core. Not fixed: the decision is the Architect's.
+
+## A1841 (#1354)
+- #1354 adds no workflow. `compose.yml` (on pull request and push) runs `test_bench_agent.py` through `make net-matrix` and the container netcheck through `make bench-smoke`. `hostility-proxy.yml` runs `modelroute_test.go`. All three use a `.invalid` upstream and placeholder paths. None reads a key or calls a provider.
+- The route exists only when `NOEMA_AGENT_MODEL_UPSTREAM`, `_PATH`, `_KEY_PATH` and `_KEY_HEADER` are set by whoever runs it. The key path defaults to `/dev/null`.
+
+## Pre-work for the next agent
+- Exact next step: IO takes `claude/ben-39-p4-reload` into #1625 (A1831). SR re-reads #1584 (non-test logic in execution).
+- Open questions (owner): the A1835 gap above (the Architect).
+- Files to read first: `services/core/edge/agentkeys/reload.go` (`authorizesFor`), `services/core/execution/ledger/spend.go` (`agentRefusal`).
+- Do not touch: integ/gw1, noema#1516.
