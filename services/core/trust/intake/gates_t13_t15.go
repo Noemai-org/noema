@@ -47,6 +47,7 @@ type lateState struct {
 	noPolicyConfirm      bool   // T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation (A1565)
 	confirmRequired      bool   // the governed gate found the write step above the approval threshold (A1337)
 	governedEscalate     bool   // the governed gate ended T11 in ESCALATE (A1405): the result says so, and no escalation workflow follows
+	governedWrite        bool   // the governed gate answered for the plan's write step (its capability is governed): an ESCALATE later in this evaluation is Record-only too (A1436)
 }
 
 // passed is the authority of a decision built at T13 to T15. Steps run in the fixed order and stop at the first terminal result, so the technical layer (T6), the business

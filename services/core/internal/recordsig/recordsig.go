@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,18 +25,29 @@ import (
 // Identities are the identities that hold a signing key (migration 0013, D2).
 var Identities = []string{"core-execution", "core-outcome", "core-trust", "core-evidence", "core-explainer", "core-workflows", "core-edge", "core-record", "admin"}
 
-const tag = "noema/record-event/v1\n"
-
 type signer struct {
 	keyID string
 	priv  ed25519.PrivateKey
 }
 
-// SignRecordEvent signs the RFC 8785 bytes of the body under the record-event domain tag (D6).
+// The record-event domain tags (D6). A1680: a body of major 6 is signed under tagV6, every other version under tagV1, the rule of execution/signing.RecordEventTagFor
+// and of migration 0072. This package does not import execution/signing: the import boundary lint counts a test helper's imports against every package whose tests use
+// it. record/chain's signing_label_db_test.go checks that what this signer stores verifies under its own label only.
+const (
+	tagV1 = "noema/record-event/v1\n"
+	tagV6 = "noema/record-event/v6\n"
+)
+
+// SignRecordEvent signs the RFC 8785 bytes of the body under the record-event domain tag of its schema_version (D6; A1680).
 func (s signer) SignRecordEvent(body map[string]any) (string, string, []byte, error) {
 	jcs, err := crypto.CanonicalJSON(body)
 	if err != nil {
 		return "", "", nil, err
+	}
+	version, _ := body["schema_version"].(string)
+	tag := tagV1
+	if strings.HasPrefix(version, "6.") {
+		tag = tagV6
 	}
 	return s.keyID, hex.EncodeToString(ed25519.Sign(s.priv, append([]byte(tag), jcs...))), jcs, nil
 }
