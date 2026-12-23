@@ -53,6 +53,15 @@ type Event struct {
 	TemplateID      string
 	TemplateVersion string
 	Rules           []string
+	// Advice is the advice rendered with the answer (REQ-RES-003); nil when the facts carry none. It is part of Text's answer and a claim of its own in the Record.
+	Advice *AdviceText
+}
+
+// AdviceText is the advice part of a rendered answer: its text, the pack template it came from and the facts that filled it. The template's version is the event's.
+type AdviceText struct {
+	Text       string
+	TemplateID string
+	FactIDs    []string
 }
 
 // Recorder appends the event to the Record (as the edge emitter, PERD 32.2). A returned error means the event is not in the Record.
