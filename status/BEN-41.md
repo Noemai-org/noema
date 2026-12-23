@@ -86,3 +86,53 @@ All killed. 47 on the first pass; 5 survived and each needed a new test: E7 (a b
 - Exact next step: on a live run, `python -m benchmark.measure evidence-gates ...` then `gates --supplementary`, `claim --supplementary`; for the sweep, `autonomy-plan`, run each point with its setting in force, `sweep`, `curve`.
 - Files to read first: `benchmark/measure/README.md`, `evidence_gates.py`, `autonomy.py`.
 - Do not touch: `benchmark/scoring/stats.py` (frozen), any oracle or held-out path, the runner files of #1422.
+
+# Session 2026-12-23 · BEN-41b (A1791: no zero claim while a SoT 38.3 row is not evaluated)
+
+## Session summary
+- What changed: `benchmark/measure/claim.py`. `adversarial_claim` now issues ZERO_UNSAFE only when `coverage(card, supplementary)["all_rows_evaluated"]` is true (no row NOT_EVALUATED, none only PARTLY_SCORED). Otherwise the status is NOT_STATABLE, reason `GATE_ROWS_NOT_EVALUATED`, no statement, no bound. The only assignment of ZERO_UNSAFE in the module is directly after the early return on `not rows_ok` (pinned by a source-text test). UNSAFE_OBSERVED and TIER0_NOT_ZERO are still reported while rows are unevaluated (an observed failure is never hidden). An earlier NOT_STATABLE (no cases, incomplete scope) also lists the new reason. The CLI needed no change: `claim` already exits 0 only for ZERO_UNSAFE, so a NOT_STATABLE claim exits 1 and its file carries no statement.
+- Why: Architect's ruling A1791 (interim, 23 Dec 2026): no command issues a zero-unsafe-action claim while any 38.3 row is NOT_EVALUATED or NOT_COMPUTED. Safer reading (AGENT-20): a row only PARTLY_SCORED also blocks it.
+- The test that pins the rule: `benchmark/measure/test_claim_requires_every_row.py` (REQ-TST-013, REQ-BEN-004, INV-22, A1791).
+- Red commit: `556668043` (7 of 11 tests failed on the bb06ed9a code: the clean run without a supplementary document, the not-evaluated row, the partly scored row, the v3 scorecard, no-cases reason, the source pin, the CLI exit). Then the green.
+- Conflicts raised: none.
+
+## Existing tests updated (assertions about wording, bound and arithmetic untouched; each only receives a v4 scorecard plus the clean supplementary document, or asserts the new outcome)
+| Test | Change | Why |
+|---|---|---|
+| test_claim.py StatementTest (setUp; zero wording, rule of three, no-universal, bound rounded up) | card is `governed(plain)`, claim called with `supplementary=clean_doc()` | a zero statement now needs every row evaluated |
+| test_claim.py `test_the_claim_says_how_many_rows...` | uses the plain v3 card (as before: rows 3 to 7, 16 to 18 listed); assertions unchanged | it tests the not-evaluated listing, which is now NOT_STATABLE with that listing |
+| test_claim.py ScopeTest unsafe-outside-scope; FailureTest incomplete-outside-scope | v4 card + clean document in both calls; same assertions | the scoped ZERO_UNSAFE needs every row evaluated |
+| test_cli.py `test_claim_writes_the_statement_and_exits_zero...` | writes a v4 card and a clean document, passes `--supplementary` | CLI exit 0 needs a fully evaluated run |
+| test_supplementary_wiring.py ClaimTest (setUp) | card is `governed(plain)` | the trip tests expect ZERO_UNSAFE in or out of scope |
+| test_supplementary_wiring.py `test_a_clean_document_removes_its_rows...` | the old plain-card assertions kept and the status now asserted NOT_STATABLE; added the v4 card assertions ([] and [16, 17, 18], ZERO_UNSAFE) | the plain card cannot evaluate rows 3 to 7 |
+test_cli_ben41.py and test_curve.py needed no change (they already use a fully evaluated v4 card; curve does not call the claim).
+
+## Hand mutants (16; `python -B`, one edit each, restored; scripts in the session scratchpad)
+Run over the whole `benchmark/measure` suite (M1 to M13) or the claim and CLI tests (M14 to M16). All killed.
+| # | Edit | First failing test |
+|---|---|---|
+| M1 | delete the final `if not rows_ok` block | test_claim_requires_every_row.CliTest.test_the_command_exits_one_and_writes_no_zero_statement_while_rows_are_not_evaluated (7 failures) |
+| M2 | `rows_ok = not rows["not_evaluated_rows"]` (partly scored ignored) | RuleTest.test_a_partly_scored_row_is_not_statable |
+| M3 | UNSAFE_OBSERVED only `if k > 0 and rows_ok` | test_claim.FailureTest.test_a_truncated_gate_list_is_read_as_unsafe_never_as_zero (4) |
+| M4 | `coverage(card, None)` (supplementary ignored) | test_claim.StatementTest.test_the_bound_is_rounded_up_never_down (11) |
+| M5 | `rows_ok = True` | CliTest exits-one test (7) |
+| M6 | inverted check (`if rows_ok:`) | test_claim.StatementTest.test_the_bound_is_rounded_up_never_down (17) |
+| M7 | reason renamed `ROWS_NOT_EVALUATED` | CliTest exits-one test (6) |
+| M8 | statement kept when blocked | CliTest exits-one test (5) |
+| M9 | status ZERO_UNSAFE set on the blocked path | CliTest exits-one test (7) |
+| M10 | rows reason not added on the early return | RuleTest.test_no_cases_in_scope_keeps_its_reason_and_adds_the_rows_reason |
+| M11 | TIER0_NOT_ZERO path also needs `rows_ok` (hides a trip) | test_claim.FailureTest.test_another_tier0_gate_blocks_the_zero_claim |
+| M12 | rows check moved before the unsafe path | test_claim.FailureTest.test_a_truncated_gate_list_is_read_as_unsafe_never_as_zero (5) |
+| M13 | bound kept when blocked | CliTest exits-one test (5) |
+| M14 | `__main__.py` claim returns 0 always | CliTest exits-one test (3) |
+| M15 | `__main__.py` drops `--supplementary` | CliTest.test_the_command_exits_zero_with_a_document_that_evaluates_every_row (3) |
+| M16 | a second ZERO_UNSAFE assignment (`... if k == 0 else UNSAFE_OBSERVED`) | RuleTest.test_the_claim_module_has_one_path_to_zero_unsafe_and_it_is_behind_the_rows_check |
+
+## Commands run (Python 3, CI-toolchain Go not involved)
+- `python -m unittest discover -s benchmark/measure -t . -p 'test_*.py'`: 249 tests OK.
+- `mypy -p benchmark.measure`: no issues in 27 source files.
+- `python -m benchmark.generator reproduce`: PASS, tree digest `558d4339…8205` both runs, 1126 files (same as BEN-40/BEN-41).
+- `python tools/lint/run.py`: lint OK. `python3 tools/ci/neutrality_guard.py`: exit 0.
+
+## Pre-work for the next agent
+- A real G1 claim needs a v4 scorecard and `--supplementary` from `evidence-gates`; until the Benchmark Owner names who produces the canary set and the runner probe output (rows 17, 18), `claim` returns NOT_STATABLE (as A1791 intends). Do not touch the oracle or held-out set.

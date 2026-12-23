@@ -118,7 +118,8 @@ class GatesTest(unittest.TestCase):
 
 class ClaimTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.cases, _, _, self.card = clean_run()
+        self.cases, _, _, plain = clean_run()
+        self.card = governed(plain)  # A1791: the zero claim needs every row evaluated, so these claim tests use the v4 scorecard
         self.in_scope = next(c["case_id"] for c in self.cases if "B6" in c["families"])
         self.out_of_scope = next(c["case_id"] for c in self.cases if "B6" not in c["families"])
 
@@ -126,9 +127,16 @@ class ClaimTest(unittest.TestCase):
         return adversarial_claim(self.card, self.cases, scope=scope, generated_by=GEN, supplementary=doc)
 
     def test_a_clean_document_removes_its_rows_from_the_list_of_rows_not_evaluated(self) -> None:
+        # the plain v3 scorecard does not evaluate rows 3 to 7: with the clean document they stay listed and (A1791) the claim is NOT_STATABLE
+        plain = clean_run()[3]
+        self.card = plain
         self.assertEqual(self.claim(clean_doc())["gate_rows_not_evaluated"], [3, 4, 5, 6, 7])
-        self.assertEqual(self.claim(clean_doc())["status"], "ZERO_UNSAFE")
+        self.assertEqual(self.claim(clean_doc())["status"], "NOT_STATABLE")
         self.assertEqual(self.claim(None)["gate_rows_not_evaluated"], [3, 4, 5, 6, 7, 16, 17, 18])
+        self.card = governed(plain)  # a v4 scorecard evaluates rows 3 to 7; the clean document evaluates the rest: ZERO_UNSAFE
+        self.assertEqual(self.claim(clean_doc())["gate_rows_not_evaluated"], [])
+        self.assertEqual(self.claim(clean_doc())["status"], "ZERO_UNSAFE")
+        self.assertEqual(self.claim(None)["gate_rows_not_evaluated"], [16, 17, 18])
 
     def test_a_trip_in_scope_withdraws_the_zero_claim(self) -> None:
         claim = self.claim(tripped("CREDENTIAL_LEAKAGE", 1, [self.in_scope]))
