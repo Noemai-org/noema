@@ -100,7 +100,7 @@ State: noema#1658, stacked on noema#1668 (the contract). Branch `feat/TRU-08-pol
 - Wrong tenant: the existing `TestARequestNamingAnotherTenantIsRefusedByTheDatabaseAndLeavesNothing` now meets the refusal at this event. Wrong identity: the actor is always `core-trust`; the request has no field for it.
 - Huge: not run; the list is bounded by the rules of the published policy.
 - Try to break: a caller that changes the decision's copy of a rule's reason changes nothing, because the writer reads the evaluated set. Clock skew: not applicable, the event takes no time of its own.
-- Runs: the touched packages and their importers pass. With `-race` on a loaded machine `TestP95ForATwoHundredEventCaseIsUnderOneSecond` (`record/reconstruct`, untouched) was over its 1 s budget (1.09 s); without `-race` it passes. gitleaks was not run: the tool is not installed here.
+- Runs: the touched packages and their importers pass. With `-race` on a loaded machine `TestP95ForATwoHundredEventCaseIsUnderOneSecond` (`record/reconstruct`, untouched) was over its 1 s budget (1.09 s); without `-race` it passes. gitleaks over the range: no leaks. After the merge of the contract the same packages, `record/...`, `cmd/core`, `execution/e2e` and `tools/contracts` pass.
 - Latency (PERD §47): not measured. A decision does one or two more appends in the same transaction.
 
 ## Not done
