@@ -37,6 +37,8 @@ const (
 type obsMetrics struct {
 	std *alerting.Standard
 	clk clock.Clock
+	// attempts is noema_prohibited_attempt_total (obs_attempts.go, UND-07): a count of refusals, not a gate.
+	attempts *alerting.Attempts
 }
 
 // newObsMetrics makes the process's registry with every gate marked NO SOURCE and every stage registered. It needs the clock the process runs on.
@@ -48,7 +50,11 @@ func newObsMetrics(clk clock.Clock) (*obsMetrics, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &obsMetrics{std: std, clk: clk}, nil
+	attempts, err := alerting.NewAttempts(std.Reg)
+	if err != nil {
+		return nil, err
+	}
+	return &obsMetrics{std: std, clk: clk, attempts: attempts}, nil
 }
 
 type obsError string
