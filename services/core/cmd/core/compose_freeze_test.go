@@ -325,6 +325,22 @@ func TestAConfirmedCompensationWritesAFreezeRowOfItsOwnCauseThroughTheComposedCo
 	}
 }
 
+// A794: the row does not wait for an escalation. A read whose target was compensated goes past T10 to a refusal by policy, and that decision carries the row as well.
+func TestARefusalAfterAConfirmedCompensationCarriesTheFreezeRowThroughTheComposedCore(t *testing.T) {
+	rs, _ := tiParts(t, tiVerified(t))
+	w := newFzWorld(t, fzCompensated{rs})
+	if r := w.evaluate(t, fzTurn); r.Decision.Outcome() != decide.Reject || r.DecisionID == "" {
+		t.Fatalf("outcome %s, decision %q; want a recorded REJECT", r.Decision.Outcome(), r.DecisionID)
+	}
+	rows := w.chain(t, fzTenant)
+	if got := fzTypes(rows); got != fzFrozenChain {
+		t.Fatalf("events %s, want %s", got, fzFrozenChain)
+	}
+	if p := fzPayload(t, rows); p["cause"] != "REVERSAL" {
+		t.Errorf("payload %v, want the cause REVERSAL", p)
+	}
+}
+
 // REQ-RES-001: sources that agree, and sources that leave the outcome unknown, freeze nothing.
 func TestAReconciliationThatDoesNotFreezeWritesNoFreezeRowThroughTheComposedCore(t *testing.T) {
 	for name, c := range map[string]struct{ sw, dest, want string }{
