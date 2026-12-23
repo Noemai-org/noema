@@ -11,6 +11,10 @@
 -- `changed_at` always name the last real change. Everything else is 0055's, word for word: the same signature and return type, SECURITY DEFINER, `search_path = pg_catalog, pg_temp`, the
 -- refusal of a login with no admin mapping (42501) and of a null state, the row created on first sight, the row lock before the read. CREATE OR REPLACE keeps the owner (record_append) and
 -- the privileges; they are stated again below so the file reads alone (ALTER FUNCTION ... OWNER TO the owner it already has is a no-op). No table, policy, index or role changes; no CREATE ROLE.
+--
+-- After 0073 (noema#1541, on main; A1769, A1826): 0073 replaced this same function to stamp `last_engaged_at` at an engage that finds the scope clear, and its body already carries the
+-- same guard. This file runs after 0073, so its body is 0073's body word for word (the stamping and the guard); a body without the stamping would undo 0073 and leave every engage at the
+-- epoch, so a clear would bring back the grants the engage voided. The column and its grant are 0073's; this file adds none.
 
 CREATE OR REPLACE FUNCTION public.kill_switch_scope_apply_t(p_kind text, p_key text, p_on boolean) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -27,7 +31,10 @@ BEGIN
   SELECT s.engaged INTO v_prev FROM public.kill_switch_scope s WHERE s.tenant_id = v_tenant AND s.scope_kind = p_kind AND s.scope_key = p_key FOR UPDATE;
   -- a repeat that changes no state touches nothing (A866: an idempotent repeat writes no Record row, so the row must not name an operator who changed nothing)
   IF v_prev IS DISTINCT FROM p_on THEN
-    UPDATE public.kill_switch_scope SET engaged = p_on, changed_by = session_user, changed_at = now() WHERE tenant_id = v_tenant AND scope_kind = p_kind AND scope_key = p_key;
+    -- a change of state: an engage stamps the epoch with the clock at this statement (never earlier than the start of a transaction that issued a grant before it); a clear keeps it (0073)
+    UPDATE public.kill_switch_scope SET engaged = p_on, changed_by = session_user, changed_at = now(),
+      last_engaged_at = CASE WHEN p_on THEN clock_timestamp() ELSE last_engaged_at END
+      WHERE tenant_id = v_tenant AND scope_kind = p_kind AND scope_key = p_key;
   END IF;
   RETURN v_prev;
 END $$;
