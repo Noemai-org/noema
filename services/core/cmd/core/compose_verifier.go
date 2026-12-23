@@ -178,7 +178,10 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 		return nil, fmt.Errorf("cmd/core: the Outcome request source is not built (%s)", strings.Join(gaps, ", "))
 	}
 	rec := in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}})
-	caseCap, recordCap := env.Getenv(EnvExplainerCaseCapability), env.Getenv(EnvVerifierRecordCapability)
+	caseCap, recordCap, complaintCap := env.Getenv(EnvExplainerCaseCapability), env.Getenv(EnvVerifierRecordCapability), env.Getenv(EnvVerifierComplaintCapability)
+	if err := served.complaintSetting(complaintCap, in.Log); err != nil {
+		return nil, err
+	}
 	var perPack []packVerifier
 	caseServed, recordServed := false, false
 	for _, outcomes := range served.packs {
@@ -194,6 +197,9 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 			if targets, err = outcomes.readers(caseCap, caseReader, recordCap, caseread.AttachmentReader{Records: records}, governed); err != nil {
 				return nil, err
 			}
+		}
+		if targets, err = outcomes.withComplaints(targets, complaintCap, records); err != nil { // EXE-05
+			return nil, err
 		}
 		if len(targets) == 0 { // a served pack none of whose outcomes has a reader (no connector for its governed writes): it has no verifier, and a verification of its outcomes is refused
 			continue
