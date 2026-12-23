@@ -56,7 +56,7 @@ func (w *WriteRunner) RunWrite(ctx context.Context, s Session, t Turn) (Result, 
 	case GateFailed:
 		return u.finish("REJECTED_AT_GATE")
 	case NeedsClarification:
-		return u.finish("AWAITING_CLARIFICATION")
+		return u.askUnresolved(in.IntentRef)
 	case Admitted:
 	default:
 		return u.result(""), fmt.Errorf("%w: interpretation kind %q", ErrBadPortAnswer, in.Kind)

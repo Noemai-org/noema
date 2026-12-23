@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/platform/telemetry"
@@ -37,5 +38,9 @@ func (w *WriteRunner) ContinueAfterAnswer(ctx context.Context, s Session, t Turn
 	default:
 		return u.result(""), fmt.Errorf("%w: %s", ErrNotResumable, inv.State)
 	}
-	return u.evaluate(intentRef)
+	res, err := u.evaluate(intentRef)
+	if errors.Is(err, ErrNoTarget) && u.lastGrant == "" {
+		return u.askUnresolved(intentRef) // the answer left the target open: nothing was read or written in this run, and Trust asks again or hands off (US-11, PUS-01)
+	}
+	return res, err
 }

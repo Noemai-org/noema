@@ -124,6 +124,16 @@ func TestAnAnswerAnUnresolvedIntentCannotHaveMovesNothing(t *testing.T) {
 	}
 }
 
+// A1650, A1655: a refusal of an unresolved intent is explained when the pack says so, as every other refusal.
+func TestAnExplainableRefusalOfAnUnresolvedIntentIsExplained(t *testing.T) {
+	f := rejected()
+	f.interp = orchestrator.Interpretation{Kind: orchestrator.NeedsClarification, IntentRef: "int_AA11@1"}
+	res, err := rejectRunner(t, f, &askingFakes{fakes: f, yes: true}).RunRead(context.Background(), sess, turn)
+	if want := []orchestrator.State{"INTERPRETING", "EVALUATING", "EXPLAINING", "REJECTED"}; err != nil || !reflect.DeepEqual(states(f.changes), want) || res.Answer != "Here is what we can see." {
+		t.Fatalf("states %v, answer %q, %v; want %v and the text", states(f.changes), res.Answer, err, want)
+	}
+}
+
 // Trust could not answer: the run stops where it stood, as for every port that fails, and says no question was asked.
 func TestATrustThatFailsOnAnUnresolvedIntentLeavesTheInvestigationWhereItStood(t *testing.T) {
 	boom := errors.New("synthetic: Trust is not reachable")

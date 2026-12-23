@@ -55,3 +55,68 @@ Pack wording that does not exist yet, and is not written here: the `en-NG` templ
 - Open questions (owner): the missing pack wording above (pack owner).
 - Files to read first: `cmd/core/compose_clarifications.go`, `trust/intake/clarify_record.go`.
 - Do not touch: the strict `SetVersion` and its tests (A1290).
+
+# Session 2026-12-23 · AMB-02 · G2 (ask through Trust)
+
+Stacked on noema#1679 (AMB-05).
+
+## Session summary
+
+- What changed: an intent that is not resolved is now put to Trust. Before, both runners moved it to AWAITING_CLARIFICATION on the interpreter's word: no decision and no question were on the Record, so nobody was asked and there was nothing to answer. `orchestrator/unresolved.go` asks Trust, as the turn's own session and with no evidence, and takes the arrow of the decision. An answer that leaves the subject open does the same; before, that run stopped on the evidence adapter's refusal.
+- Why: PERD 28.2 names the arrow INTERPRETING to AWAITING_CLARIFICATION "an intent-level clarify via Trust" (REQ-AMB-004, REQ-AMB-006, REQ-TRU-001, US-02, US-11, PUS-01).
+- Risks, and how they are contained: an open intent must never write or read evidence for a guessed subject. Any grant, a read, ALLOW, CONFIRM, WAIT, and a question or handoff with no recorded decision are an error with no move. The adapter's refusal is untouched: `cmd/core/compose_unresolved.go` only names it for the runner. The runner asks this way only when no grant was used in the run.
+- Tests added: `orchestrator/unresolved_test.go` (both runners and the answer), `cmd/core/compose_unresolved_test.go` with its world (from the message to the recorded question and the answer through the route) (REQ-AMB-002, REQ-AMB-004, REQ-AMB-006, REQ-TRU-001, US-02, US-11, PUS-01, INV-03, INV-06, INV-12, INV-19, EC-E16).
+- Regression cases added: `TestAMB02AMessageWithAnOpenSubjectIsAskedAboutOnTheRecordAndItsAnswerIsTaken`, `TestAMB02AnAnswerThatLeavesTheSubjectOpenIsAskedAgainAndHandedOffAfterTheRoundLimit`.
+- One existing assertion changed: the case "a clarification is needed" of `TestInterpretationOutcomesTakeTheTableArrows` asserted the move without Trust. `unresolved_test.go` replaces it with the arrow after the decision. No ruling asked for the direct move.
+- Debt entries: none. Conflicts raised: none.
+
+What Trust answers for an open intent, observed in the composed core:
+
+| The intent | Trust | The investigation | On the Record |
+|---|---|---|---|
+| subject ambiguous or missing, 2 candidates | CLARIFY | AWAITING_CLARIFICATION | candidates, decision, question |
+| no candidates, one candidate, too many | ESCALATE | ESCALATING | candidates, decision |
+| "none of these", first round | CLARIFY | AWAITING_CLARIFICATION | the answer, decision, question of round 2 |
+| "none of these", second round | ESCALATE | ESCALATING | the answer, decision |
+| options lapsed | CLARIFY; the answer gets 409 | AWAITING_CLARIFICATION | decision, new question |
+| every slot resolved, but an ambiguity flag | UNKNOWN | BLOCKED_UNKNOWN | no decision, no question |
+| another required slot missing | UNKNOWN | BLOCKED_UNKNOWN | no decision, no question |
+| no time to search candidates in | UNKNOWN | BLOCKED_UNKNOWN | no decision, no question |
+
+## Audit
+
+| Item | What the base already satisfies | What this adds | What is missing |
+|---|---|---|---|
+| US-02: an ambiguous message is asked about | Trust records a question when it is asked (AMB-02) | a run asks Trust, from the message on | wording of the question (pack owner) |
+| REQ-AMB-006: rounds and lapses | the answer route and the timer (AMB-03, AMB-05) | an answer that leaves the subject open is asked again, then handed off | nothing in this part |
+| REQ-AMB-004: a question about a slot answered in words | not built | nothing | Trust asks only about candidates; the last three rows above are blocked until it can ask for a slot |
+
+## Overlap
+
+- `orchestrator/runwrite.go` (1 line): noema#1589 and its stack (#1592, #1594, #1595, #1596, #1597), and #1593.
+- `evidence/readseal/readseal.go` is not changed; #1635, #1657 and #1665 change it. This part needs only that `ErrNoTransaction` keeps its meaning.
+- `orchestrator/runanswer.go` (4 lines) and `cmd/core/compose_surfaces_runner.go` (2 lines): #1679, the base, changes the first.
+
+## Checks
+
+- Red seen locally: `compose_unresolved_test.go:30: events INVESTIGATION_STATE_CHANGED INTENT_ADMITTED INVESTIGATION_STATE_CHANGED; want the question recorded and then the wait`.
+- Hand mutants: 21 run, 21 killed (each arrow, each refused answer, the evidence claimed, the missing move, the escalation, asking after a write, asking on any failure, the wiring, the wrapper).
+- Empty: no candidates, a missing slot, no outcome. Huge: more candidates than the ceiling.
+- Replayed: the message run again is refused at its first move; Trust asked again under the same turn returns the recorded question and adds nothing.
+- Crash: a refused move after the decision leaves the question on the Record and the state INTERPRETING; the answer finishes it once the run can no longer be alive. A move the Record does not take stops the run at each step.
+- Wrong tenant, wrong identity: neither runs anything of the message, and Trust reads no candidate for either.
+- Concurrent: not run here as two processes. The first move compares the row's version, as before, so one of two runs of a message goes on.
+- Clock skew: not applicable; this part reads no clock.
+
+## Known limits
+
+- When Trust cannot decide, the investigation is BLOCKED_UNKNOWN, the state every undecided evaluation takes. The person sees "unavailable", where before they saw "needs input" with no question to answer.
+- A crash before the question is recorded leaves INTERPRETING with nothing to answer, as a crash in any evaluation does.
+- The messages route without the continuation of AMB-05 (a part missing, named by `/readyz`) still fails on an open subject, as before.
+
+## Pre-work for the next agent
+
+- Exact next step: a question about a slot answered in words (REQ-AMB-004), so the last three rows of the table can be asked about.
+- Open questions (owner): should an open intent that Trust cannot ask about be blocked, as here, or handed to a person (Architect)?
+- Files to read first: `orchestrator/unresolved.go`, `trust/intake/gates_t7_t9.go`, `orchestrator/portadapters/trust/candidates.go`.
+- Do not touch: the refusal in `evidence/readseal`.

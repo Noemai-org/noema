@@ -4,6 +4,7 @@ package main
 // question on the Record and on to the answer through the mounted route. compose_unresolved_world_test.go says what is real and what is a double. All data is SYNTHETIC.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 )
@@ -212,4 +214,32 @@ func TestAMB02AStopBetweenTheQuestionAndTheMoveIsFinishedByTheAnswer(t *testing.
 		t.Errorf("status %d body %s, state %s, round %d; want the second question", rec.Code, rec.Body.String(), w.state(), w.lastQuestion().Round)
 	}
 	w.ungranted()
+}
+
+type unrAnswer struct {
+	ref orchestrator.EvidenceRef
+	err error
+}
+
+func (a unrAnswer) Read(context.Context, orchestrator.Session, string) (orchestrator.EvidenceRef, error) {
+	return a.ref, a.err
+}
+
+// INV-06, INV-19: only the adapter's own refusal of an intent with no target is said to be one. It stays in the error, any other failure and any answer pass unchanged, and a missing port stays missing.
+func TestAMB02OnlyTheAdaptersRefusalSaysThereIsNoTarget(t *testing.T) {
+	down := errors.New("synthetic: a source is down")
+	refused := fmt.Errorf("synthetic: %w", readseal.ErrNoTransaction)
+	if _, err := namesNoTarget(unrAnswer{err: refused}).Read(clzCtx(t), unrSession, "int_x@1"); !errors.Is(err, orchestrator.ErrNoTarget) || !errors.Is(err, readseal.ErrNoTransaction) || runSentinelName(err) != "ErrNoTarget" {
+		t.Errorf("a refusal: %v, named %s", err, runSentinelName(err))
+	}
+	if _, err := namesNoTarget(unrAnswer{err: down}).Read(clzCtx(t), unrSession, "int_x@1"); !errors.Is(err, down) || errors.Is(err, orchestrator.ErrNoTarget) {
+		t.Errorf("another failure: %v", err)
+	}
+	sealed := orchestrator.EvidenceRef{SnapshotID: "evs_synth01"}
+	if ref, err := namesNoTarget(unrAnswer{ref: sealed}).Read(clzCtx(t), unrSession, "int_x@1"); err != nil || ref != sealed {
+		t.Errorf("an answer: %+v, %v", ref, err)
+	}
+	if namesNoTarget(nil) != nil {
+		t.Error("a missing port must stay missing, so that no runner is built over it")
+	}
 }
