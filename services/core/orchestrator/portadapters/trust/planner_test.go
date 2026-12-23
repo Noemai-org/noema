@@ -260,7 +260,7 @@ func TestPlannerConvertsMagnitudeTextOnlyFromPlainDecimalDigits(t *testing.T) {
 // keeps its own target.
 func TestPlannerHoldsTheStepsToTheGraph(t *testing.T) {
 	s := plannerSteps()
-	s[1].TargetRef = "fin.transaction:TX2"
+	s[1].TargetRef += "2"
 	edge := []planner.Edge{{NodeID: s[1].NodeID, DependsOn: s[0].NodeID}}
 	g := trustport.PlanGraph{GraphVersion: "1.0.0", Roots: []string{s[0].NodeID}, Edges: edge, Steps: s}
 	want, err := plannerWith(t, &plannerGraphs{g: g}).Plan(context.Background(), plannerReq(true))

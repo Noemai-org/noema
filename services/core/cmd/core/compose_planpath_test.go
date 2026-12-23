@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -84,23 +85,24 @@ func ppPlanners(t *testing.T, file string) []ppPlanner {
 	return out
 }
 
-// ppGolden is node, then the steps asked for, to the plan hash main gave.
-var ppGolden = map[string]string{
-	"fin.payments.disputed_transaction.hold fin.cap.place_dispute_hold":                                                                       "sha256:3ca5bab18ac6dbf7d5b7bd64cb44eb91b394fb20db02ac69ec15b734ae53e2b1",
-	"fin.payments.exception.investigate fin.cap.create_escalation_case":                                                                       "sha256:fb640149e31a21215f6582186176139b04a019eb83bdf0334bce209cc9493653",
-	"fin.payments.exception.investigate fin.cap.create_escalation_case,fin.cap.record_investigation_evidence":                                 "sha256:a0e1943624497072b7ad327065657f768bcd1a95c59aa78d94c3589dd50145cb",
-	"fin.payments.exception.investigate fin.cap.record_investigation_evidence":                                                                "sha256:254ee7e96b45b10f64576d6bf91b2b30a784a58e9cb599dea2ef7ccb01e1232d",
-	"fin.payments.exception.investigate fin.cap.create_escalation_case,fin.cap.record_investigation_evidence,fin.cap.route_to_internal_owner": "sha256:9e27d6417714c34cb46d8a7052da54f6fcf6525ed4af35456dc7f6e3709793d1",
-	"fin.payments.exception.investigate fin.cap.route_to_internal_owner":                                                                      "sha256:cd8c2a2fdd3a17df8c06c7964f4a1ae739e767683793ae28453f5de7cdf979ee",
-	"fin.payments.failed_debit.reverse fin.cap.reverse_failed_debit":                                                                          "sha256:0409291c8b1cc413440f611b37bd4410605c97bcbcbafe1e235f23ef9f03fdc4",
-	"fin.payments.unmatched_charge.refund fin.cap.refund_unmatched_charge":                                                                    "sha256:e74bf2fd8e1cefd86a6b8074cd6e2212fe08c0295101a59686fb5b9879809a5d",
-	"acct.contact_channel.update acct.cap.update_contact_channel":                                                                             "sha256:dd66ce4f251bb64ac00b928ed1cd2857c549a5d5f001bf9bb4d4b2745122a3ec",
+// ppGolden is testdata/planpath_hashes.json: node, then the steps asked for, to the plan hash main gave.
+func ppGolden(t *testing.T) map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "planpath_hashes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]string
+	if err := json.Unmarshal(raw, &out); err != nil || len(out) == 0 {
+		t.Fatalf("%d hashes on record, %v", len(out), err)
+	}
+	return out
 }
 
 // Every graph an intent node of a shipped pack names: every start of the chain as a first evaluation asks for it, and each later step alone as a continuation (A1258)
 // does. The steps come in the same order and the plan has the same hash.
 func TestThePlansOfTheShippedPacksAreUnchanged(t *testing.T) {
-	seen := map[string]bool{}
+	golden, seen := ppGolden(t), map[string]bool{}
 	for _, file := range []string{"fintech_v1.json", "acct_v1.json"} {
 		for _, w := range ppPlanners(t, file) {
 			var all []string
@@ -127,15 +129,15 @@ func TestThePlansOfTheShippedPacksAreUnchanged(t *testing.T) {
 				for _, s := range plan.Steps {
 					got = append(got, s.CapabilityID)
 				}
-				if !reflect.DeepEqual(got, ask) || plan.Hash != ppGolden[key] {
-					t.Errorf("%s: steps %v, hash %q; want the same steps and the hash %q", key, got, plan.Hash, ppGolden[key])
+				if !reflect.DeepEqual(got, ask) || plan.Hash != golden[key] {
+					t.Errorf("%s: steps %v, hash %q; want the same steps and the hash %q", key, got, plan.Hash, golden[key])
 				}
 				seen[key] = true
 			}
 		}
 	}
-	if len(seen) != len(ppGolden) {
-		t.Errorf("%d plans compared, %d on record", len(seen), len(ppGolden))
+	if len(seen) != len(golden) {
+		t.Errorf("%d plans compared, %d on record", len(seen), len(golden))
 	}
 }
 

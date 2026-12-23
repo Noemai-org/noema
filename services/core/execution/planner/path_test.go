@@ -21,7 +21,7 @@ import (
 func spec(ids ...string) []planner.StepSpec {
 	out := make([]planner.StepSpec, len(ids))
 	for i, id := range ids {
-		out[i] = planner.StepSpec{NodeID: id, CapabilityID: "fin.cap.lookup_transaction", Params: map[string]any{"node": id}}
+		out[i] = planner.StepSpec{NodeID: id, CapabilityID: twoSteps()[0].CapabilityID, Params: map[string]any{"node": id}}
 	}
 	return out
 }
