@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 )
@@ -89,5 +90,38 @@ func TestAnAnswerWithNoApprovalIDNeverCollides(t *testing.T) {
 	in.RequestID = second
 	if _, err := w.a.Answer(reqCtx(t), in); err != nil {
 		t.Fatalf("two answers with no once-only id: %v", err)
+	}
+}
+
+// A832: the once-only id is unique PER TENANT (UNIQUE (tenant_id, approval_jti)): another tenant's approval that carries the same id is a different token and is not a replay. A key without the
+// tenant would let one tenant's token refuse another's, which is a cross-tenant effect (INV-11).
+func TestTheSameOnceOnlyIDInAnotherTenantIsNotAReplay(t *testing.T) {
+	w := newReqWorld(t)
+	a, err := w.a.Open(reqCtx(t), w.newReq("sha256:e1", time.Hour, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.packet(t, a)
+	nb := w.newReq("sha256:e1", time.Hour, "")
+	nb.TenantID = "ten_bb"
+	b, err := w.b.Open(reqCtx(t), nb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := testpg.StorePacket(reqCtx(t), w.admin, w.b.Pool, "ten_bb", b); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		s      trustpg2.Requests
+		tenant string
+		id     string
+	}{{w.a, "ten_aa", a}, {w.b, "ten_bb", b}} {
+		in := trustpg2.AnswerInput{TenantID: c.tenant, ApproverKind: "approver", RequestID: c.id, ApproverID: "prn_2", Roles: []string{"approver"}, Response: confirm.Accept, ApprovalJTI: "jti_synth01"}
+		if _, err := c.s.Answer(reqCtx(t), in); err != nil {
+			t.Fatalf("tenant %s with the same once-only id as another tenant's: %v", c.tenant, err)
+		}
+	}
+	if n := w.rows(t, "confirmation_answer"); n != 2 {
+		t.Fatalf("%d answers, want one in each tenant", n)
 	}
 }
