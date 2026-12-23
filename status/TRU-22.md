@@ -89,3 +89,89 @@ IO authorised the TRU-24 slice owner to push to this branch for exactly two rule
 - Red: `e07c24231` (fails by assertion: waiver accepted, two-pack tenant raised, basis count 0). Green: the commit after it.
 - Index row to add (IO): `services/core/migrations/README.md` ledger: `0084 control_plane_pack_count` (TRU-24 for A1792 (e): `capability_mode_pack_count_t()`, the number of packs the admin login's own tenant is bound to; SELECT on `tenant_pack_set` for `record_append`).
 - Not changed: finding 5 above (waivers) is now closed for real tenants by refusal; finding 4 (multi-pack) is closed for GOVERNED by refusal. The design note remains TRU-20's.
+
+# IO QA re-run (A1794), 2026-12-23 (head tested `9ada9c369`)
+
+Independent re-run by an IO QA subagent that did not write the code (A1794). Toolchain: `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64`; gofmt of that toolchain first on PATH. The sandbox pgsodium shim was applied in the test worktree only and never staged. The author's M1 to M18 are described loosely in this file ("applied to one line"), so each edit below is the most natural edit that matches the description and is written out exactly; the author's M3, M1, M5 and M18 first attempts of mine did not compile or did not touch the right line and were redone (the redo is the one counted). Base for comparisons: `origin/feat/TRU-21-mode-config`.
+
+## Hand mutants (each: one textual edit, the package tests under `-race`, reverted, `git status` clean after)
+
+| Mutant | Exact edit | Killing test, first failing assertion | Result |
+|---|---|---|---|
+| M1 no permission check | `trust/modes/decide.go`: ` \|\| !slices.Contains(op.Permissions, PermissionModeChange)` -> ` \|\| (false && !slices.Contains(...))` | `TestAModeChangeNeedsItsOwnPermission`, `decide_test.go:75: none: <nil>` | KILLED |
+| M2 token tenant not compared | `trust/operator/verify.go`: `c.Tenant != tenantID \|\| c.ActionHash != want` -> `c.ActionHash != want` | `TestATokenThatClaimsAnotherTenantWithTheHashOfThisOneIsNotForThisRequest`, `verify_test.go:344: <nil>` | KILLED |
+| M3 action hash not compared | same line -> `c.Tenant != tenantID \|\| (false && c.ActionHash != want)` | `TestAValidTokenForAnotherTenantOrAnotherActionIsNotForThisRequest`, `verify_test.go:393: another action: <nil>` | KILLED |
+| M4 audience not checked | `verify.go`: delete `c.Aud != Audience \|\| ` | `TestATokenOfAnotherKindIsNotAnOperatorToken`, `verify_test.go:227: audience "approver": err <nil>` | KILLED |
+| M5 every login STEP_UP | `verify.go` `assurance()`: insert `if true { return modes.AssuranceStepUp }` first | `TestTheStrengthOfTheLoginIsJudgedByThePolicyAndOtherwiseIsSessionStrength`, `verify_test.go:216: one second too old: assurance STEP_UP, want SESSION` | KILLED |
+| M6 Decide skips step-up | `decide.go`: `if op.Assurance != AssuranceStepUp {` -> `if false {` | `TestARaiseNeedsStepUp`, `decide_test.go:154: got <nil> ... want refusal STEP_UP_REQUIRED` | KILLED |
+| M7 Decide skips kill switch | `decide.go`: `if ctx.KillSwitchOn {` -> `if false {` | `TestARaiseIsRefusedWhileTheKillSwitchIsOn`, `decide_test.go:143` | KILLED |
+| M8 replayed jti accepted | `modestore/store.go`: `if op.TokenID != "" && op.PrincipalID != "" {` -> `if false {` | `TestAnAcceptedChangeSpendsTheTokenAndAReplayIsRefused`, `token_test.go:40: spent []` | KILLED |
+| M9 second Authorization header | `opslistener/modes.go`: `len(vs) != 1` -> `len(vs) < 1` | `TestNothingIsCalledWithoutOneWellFormedBearerToken`, `modes_test.go:177: two headers: status 200` | KILLED |
+| M10 provisioning defaults to GOVERNED | `cmd/modeinit/main.go`: insert `r.WriteMode = modes.WriteGoverned` before `store.Seed(...)` | `TestTheInitialModesAreSetAsTheNamedOperatorAndAreOnTheRecord`, `run_test.go:106: ... is "GOVERNED", want "SHADOW"` | KILLED |
+| M11 empty file seeds a default | `cmd/modeinit/seeds.go`: after the closing `]` check, `if len(out) == 0 { out = append(out, <GOVERNED request>) }` | `TestNothingIsSetForACapabilityTheFileDoesNotName`, `run_test.go:151`; also `TestTheSeedFileIsAnArrayOfModeChangeRequests` | KILLED |
+| M12 seed overrides a setting | `store.go`: `if seed && prior != nil {` -> `if false && seed && prior != nil {` | `TestSeedSetsAnInitialSettingAndNeverOverwritesOne`, `token_test.go:179 ... UNCHANGED`; `TestARunAgainChangesNothingAndNeverOverridesAnOperator` | KILLED |
+| M13 registered capability with no setting is active | NOT APPLICABLE as described: the status gives no line, and the "no setting is inactive" rule lives in TRU-21's `trust/modes/gate.go` (not changed by this PR); pack loading (`LoadPackFacts`) has no store handle to mutate. `TestThePackIsLoadedThroughItsManifestAndNothingIsActivatedByLoadingIt` passes and asserts zero versions written. | not mutated | N/A |
+| M14 tenant always synthetic | `modesource/sources.go`: `return class == "SYNTHETIC", nil` -> `return true, nil` | `TestATenantIsRealUnlessItWasProvisionedAsSynthetic`, `sources_test.go:46: ten_bb: true <nil>, want false` | KILLED |
+| M15 bad evidence record skipped | `modesource/evidence.go`: the `ParseEvidenceRecord` error branch returns -> `continue` | `TestARecordTheCoreCannotReadStopsTheLoad`, `evidence_test.go:56: an unknown member: loaded` | KILLED |
+| M16 route skips certificate check | `opslistener/modes.go`: `if _, ok := l.callerOf(r); !ok {` -> `... !ok && false {` | `TestACertificateThatLivesLongerThanTheListenerAllowsIsNotAnIdentityHere`, `modes_test.go:150: status 200` | KILLED |
+| M17 unknown refusal code passed through | `opslistener/modes.go`: drop `&& known`, map an unknown status to 422 | `TestTheListenerRefusesACodeItDoesNotKnow`, `modes_test.go:273: 422 ... SOMETHING_NEW` | KILLED |
+| M18a `modeRouteOf` returns no route when settings are given | `cmd/ops/modes.go`: `return mc, nil` -> `_ = mc; return nil, nil` | none: `go test -race ./cmd/ops/...` passes | **SURVIVED** |
+| M18b `build` holds the route in a `var modeRoute` that is never assigned | `cmd/ops/main.go`: `modeRoute, err := modeRouteOf(...)` -> `_, err = modeRouteOf(...)` + `var modeRoute opslistener.ModeChanger` | none (the AST test sees the identifier `modeRoute` in `Modes: modeRoute`) | **SURVIVED** |
+| M18c `build` drops the route | `main.go`: `Modes: modeRoute,` -> `Modes: nil,` and `_ = modeRoute` before `opslistener.New` | `TestTheMainBuildsTheListenerWithTheModeRouteAndNoSettingsMeansNoRoute`, `modes_settings_test.go:198: build does not give the mode route to the listener` | KILLED |
+
+A1792 (d), (e) and the migrations (extra mutants I added; the status lists none of them):
+
+| Mutant | Exact edit | Killing test | Result |
+|---|---|---|---|
+| D1 waiver accepted on a real tenant | `trust/modes/evidence.go`: the waiver refusal -> `return nil` | `TestGovernedNeedsEvidenceOnlyOnARealTenant`, `TestARealTenantHasNoWaiverPathToGoverned` (`decide_test.go:243: with a waiver: ... <nil>`) | KILLED |
+| D2a several packs, bound `> 1` -> `> 2` | `trust/modes/decide.go` | `TestATenantBoundToSeveralPacksIsRefusedGoverned`, `decide_test.go:355` | KILLED |
+| D2b `> 1` -> `> 0` (one pack refused) | same | same test, `decide_test.go:366: real with evidence with 1 packs` | KILLED |
+| D3 pack count not read | `modesource/sources.go`: `b.PacksBound = packs` -> `0 * packs` | `sources_test.go:353: ... PacksBound:0` | KILLED |
+| D4a migration 0084 grants `record_append` SELECT on `tenant_pack_set` (the widening the fixes `149da08fc` and `9ada9c369` removed) | `0084_...sql`: add `GRANT SELECT ON tenant_pack_set TO record_append;` | new failures against the unmutated head: `TestNoRoleButTheOwnerBindsAPackAndOnlyTrustReadsTheSet`, `TestBindingsAreInsertOnlyAndTenantScoped` (the `tenant_pack_set` matrix) | KILLED |
+| D4b migration 0083 makes `tenant_class_set` executable by PUBLIC | `0083_...sql`: the REVOKE -> `GRANT EXECUTE ... TO PUBLIC` | `TestNoNonTriggerFunctionInPublicIsExecutableByPublic`, `function_privileges_test.go:24: tenant_class_set(text,text) is executable by PUBLIC` | KILLED |
+| D4c migration 0082 grants `record_append` UPDATE, DELETE on `operator_token_spent` | `0082_...sql` | `go test -race ./platform/db ./trust/modes/modestore`: no failure beyond the six known; the table's `reject_mutation` triggers still refuse every write, so behaviour is unchanged, but no test asserts the ACL | **SURVIVED** (ACL only) |
+| P1..P3 `provision-tenants.sh` accepts any class / a class twice / a tenant not in `NOEMA_TENANTS` | edits of the three `case`/`die` lines | `sh deploy/compose/postgres/test_provision_env.sh` fails ("classes accepted: ...") for each | KILLED |
+| P4 the "class already set to another value" `die` removed | `provision-tenants.sh` | `TestTheProvisioningScriptSetsEachTenantsClassOnceAndNeverChangesIt` still passes: the next `tenant_class_set` call fails on the table's primary key, so the script still stops | SURVIVED, equivalent in effect (the database stops it) |
+
+## Red commits (A1737; each checked out detached, its tests run with `-race`)
+
+| Red | Result of the red commit's own run |
+|---|---|
+| `151d29a4b` operator token verifier | does not build (`[build failed]`: `trust/operator` has no code yet) |
+| `d45b5abb0` store spends the token, Seed | does not build: `undefined: modes.CodeTokenReplayed`, `w.store.Seed undefined`, `modes.CodeAlreadySet` |
+| `adcb2e089` production sources | does not build (`modesource` has no code) |
+| `b00760d4d` route on the ops listener | does not build: `undefined: opslistener.ModeChange`, `Config.Modes` |
+| `cca4c343b` ops settings and changer | does not build: `undefined: modeChanger`, `EnvOperatorKeyDir` |
+| `d7ad41377` modeinit | does not build: `undefined: openFunc`, `settings`, `runWith`, `exitDone` |
+| `0206fda71` provisioning script class | runs and fails: `sh deploy/compose/postgres/test_provision_env.sh` prints `classes, dry run: got 'provision: tenants: ten_aa ten_bb; emitters: core-edge'` |
+| `e07c24231` A1792 (d), (e) | fails by assertion: `TestGovernedNeedsEvidenceOnlyOnARealTenant`, `TestATenantBoundToSeveralPacksIsRefusedGoverned`, `TestARealTenantHasNoWaiverPathToGoverned` (`trust/modes` and `modesource`) |
+
+Six of the eight reds fail to build, which is the red the author describes (the code under test is absent); the script red and the A1792 red fail by assertion. None passed.
+
+## Toolchain checks at `9ada9c369`
+- `gofmt -l .` (Go 1.24.13) in `services/core`: empty. `go vet ./...`: clean. `python3 -I tools/codegen/generate.py --check`: ok.
+- `GOTOOLCHAIN=go1.24.13 go test -race -count=1` over `cmd/core`, `cmd/modeinit`, `cmd/ops/...`, `modegate`, `modesource`, `platform/crypto`, `trust/modes/...`, `trust/operator`: all ok (with the shim).
+- `go test -race ./platform/db` in full, with the shim: failing set `TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`; the same run on `origin/feat/TRU-21-mode-config` (`1b9435b63`) with the shim fails exactly the same six: IDENTICAL.
+- `go test -race -run 'TestEveryTenantTable|TestEveryMigration' ./platform/db`: ok. The `tenant_pack_set` matrix (`TestNoRoleButTheOwnerBindsAPackAndOnlyTrustReadsTheSet`, `TestBindingsAreInsertOnlyAndTenantScoped`) and `TestNoNonTriggerFunctionInPublicIsExecutableByPublic` pass: `record_append` holds no privilege on `tenant_pack_set` (D4a shows the matrix catches the widening).
+- `sh deploy/compose/postgres/test_provision_env.sh`: ok. `python3 -I deploy/compose/netcheck/test_modes_overlay.py`: ok (4 tests). `python3 -I deploy/compose/netcheck/profiles.py` and `--self-test`: ok (485 mutations caught).
+
+## Findings
+1. M18a and M18b survive: `modeRouteOf` returning no route although the settings are present, and `build` passing a never-assigned variable named `modeRoute`, are not caught. Only the AST check of the identifier (M18c) is. A test that builds the route from complete settings over a real pool would close it. Non-blocking for the verdict of the route's logic; it is a gap in the wiring test.
+2. D4c survives and P4 is equivalent: extra privileges on `operator_token_spent` are not asserted by any test (the triggers are the only barrier). Suggest an ACL assertion for the table in the privilege matrix. Non-blocking.
+3. M13 could not be mapped to code in this PR (see the table).
+
+## Could not run
+No Docker: `make bench-up`, the compose overlay's live start, the Dockerfile change and `make bench-modes-seed` were not run (the overlay was checked only as resolved configuration by `test_modes_overlay.py`); A1792 (g) is therefore still open. Python/netcheck and shell tests above ran. CI was not read by me before this push; see the PR for check-runs.
+
+## Survivor kills (A1794), 23 Dec
+Tests only; no non-test file changed. Each mutant was applied exactly as the IO QA table above says, the new test run under `GOTOOLCHAIN=go1.24.13 go test -race -count=1` (CI gofmt first on PATH), the edit reverted with `git checkout -- <file>`, and the test run again unmutated. The sandbox pgsodium shim was applied for the run and never staged.
+
+| Mutant | New test | Observed failing line on the mutant | Passes unmutated |
+|---|---|---|---|
+| D4c `0082`: `GRANT SELECT, INSERT ON operator_token_spent TO record_append` -> `GRANT SELECT, INSERT, UPDATE, DELETE ...` | `TestOperatorTokenSpentHasTheExactPrivilegesAndIsInsertOnly` (`platform/db/acl_matrix_test.go`; every role and PUBLIC asked SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, and a column-level UPDATE and REFERENCES; EXECUTE of `operator_token_spend_t` is record_emitter and its owner record_append only) | `acl_matrix_test.go:69: record_append: UPDATE on operator_token_spent is true, want false`; same for DELETE; `a column-level UPDATE on operator_token_spent is held` | yes |
+| M18a `cmd/ops/modes.go`: `return mc, nil` -> `_ = mc; return nil, nil` | `TestBuildServesTheModeRouteWithTheSettingsAndNoRouteWithout` and `TestTheModeRouteOfTheSettingsIsAChanger` (`cmd/ops/modes_build_test.go`: `build` is composed with real settings, real key, TLS, DSN, pack and evidence files made in the test; the returned listener's handler answers 401 on the mode route, and 404 when no mode settings are given) | `modes_build_test.go:101: ... the mode route answered 404, want 401`; `modes_build_test.go:118: modeRouteOf with the mode settings gave <nil>, <nil>; want a route` | yes |
+| M18b `cmd/ops/main.go`: `modeRoute, err := modeRouteOf(...)` -> `var modeRoute opslistener.ModeChanger` + `_, err = modeRouteOf(...)` | same `TestBuildServes...` | `modes_build_test.go:101: ... the mode route answered 404, want 401` | yes |
+| P4 `provision-tenants.sh` "class already set" `die` removed | none | equivalent in effect: the next `tenant_class_set` call fails on the table's primary key, so the script still stops; not chased (IO's instruction) | n/a |
+
+Also run: `go vet ./cmd/ops/... ./platform/db/`, `gofmt -l cmd platform` (empty), `go test -race ./cmd/ops/...` ok, `go test -race ./platform/db -run 'TestEveryTenantTable|TestEveryMigration'` ok. Full `./platform/db` with the shim: the same six failing names as the base (`TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`).
+The route test sends no client certificate, so it proves the route exists and is guarded (401 vs 404), not a full token round trip; that round trip is `modes_test.go`.
