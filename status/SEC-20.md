@@ -103,3 +103,68 @@ Two Go benchmarks (`BenchmarkIssueGrant`: `Issuer.Issue` over a prepared decisio
 - Open questions (owner: Founder via IO): the four above.
 - Files to read first: `docs/security/key-management.md`, `services/core/trust/custody/custody.go`, `services/core/platform/sigverify/keydir/keydir.go`.
 - Do not touch: `migrations/0013*`; the HMAC replay half of `platform/sigverify` (deleted only when no HMAC material remains outside synthetic fixtures).
+
+# IO QA re-run (A1794), 2026-12-23
+
+Head tested: `37523b572` (base `feat/SEC-19-signer-interface-on-1586`). `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64`; CI gofmt first on PATH. The pgsodium shim was applied temporarily (never committed) because several packages append signed Record events. Baseline before any mutant, `go test -race -count=1` on each mutated package with the shim: custody ok, execution/controller ok (166 s), platform/sigverify (+keydir, sigtest) ok, trust/grants (+keyfiles, trustkey) ok, record/payloadguard ok, cmd/core ok (234 s).
+
+The mutant edits are the ones in the author's scratch script (`mutant.py`, one exact text replacement each, count checked); I re-ran them myself with `-race` under go1.24.13, one at a time, reverting after each. For the three slow packages the author's named test was run alone with `-run` (`execution/controller` takes 166 s a run, `cmd/core` 234 s).
+
+| # | Mutant | File and edit | Killing test observed | Result |
+|---|---|---|---|---|
+| 1 | custody skips the probe | `trust/custody/custody.go`: the probe's `return fmt.Errorf("what Trust signs does not verify...` -> `return nil // ...` | `TestTheArchiveStopsAStart` | KILLED |
+| 2 | E1 reads every major as v1 | `execution/controller/controller.go`: `case "2": return sigverify.GrantV2, true` -> `GrantV1` | `TestAV2GrantCarryingEveryOtherV2MemberRunsToAReceipt` | KILLED |
+| 3 | no identity pin | `platform/sigverify/sigverify.go`: the `k.Algorithm == Ed25519 && rl.edIdentity != "" && identityOf(...)` condition -> `false` | `TestAGrantKindSignedByAnotherIdentityIsRefused`, `TestTheTrustKeySignsNoReceiptVerdictOrRecordEvent` | KILLED |
+| 4 | Authorise replays | `platform/sigverify/authorise.go`: `PurposeAuthorise` -> `PurposeReplay` | `TestAuthoriseRefusesHMACAndARetiredOrRevokedKey`, `TestARetiredKeyReplaysButNeverAuthorises`, `TestARevokedKeyIsUntrustedFromTheCompromise` | KILLED |
+| 5 | nil verifier passes E1 | `controller.go`: `if !ok \|\| c.Keys == nil { return false` -> `if !ok { return true` | `TestANilAuthoriserVoidsEverything` | KILLED |
+| 6 | archive does not override a mounted key | `keydir/keydir.go`: `delete(active, id) // the archive wins` -> comment | `TestTheArchiveOverridesAMountedActiveKey` | KILLED |
+| 7 | a key retired twice | `keydir/keydir.go`: the `if seen { return errors.New("a key is retired once...") }` -> `_ = seen` | `TestTheArchiveIsAppendOnlyInEffect` | KILLED |
+| 8 | no write-bit check | `keydir/read_unix.go`: `info.Mode().Perm()&0o022 != 0` -> `false` | `TestAWritableOrLinkedFileIsRefused` | KILLED |
+| 9 | the oldest key signs | `trustkey/trustkey.go`: `r.keys[0].priv` -> `r.keys[len(r.keys)-1].priv` | `TestTheNewestKeySignsAndBothVerify` | KILLED |
+| 10 | any identity loads | `trustkey/trustkey.go`: file regexp `^trust\.ed25519...` -> `^[a-z-]+\.ed25519...` | `TestOnlyAWellNamedKeyOfTheIdentityTrustLoads` | KILLED |
+| 11 | issuer takes any signer | `trust/grants/grants.go`: `!IsTrustKeyID(signer.KeyID()) \|\|` -> `false \|\|` | `TestTheIssuerRefusesAnySignerButATrustEd25519One`, `TestASignerWithNoKeyIDDoesNotStartAnIssuer` | KILLED |
+| 12 | record v3 under the v2 label | `trust/grants/record_v3.go`: `DecisionRecordLabelV3` -> `DecisionRecordLabelV2` | `TestARecordIsSignedWithTheTrustKeyAndVerifies`, `TestASignatureUnderOneVersionsLabelNeverVerifiesAsAnotherVersions` | KILLED |
+| 13 | guard exempts any member ending in sig_key_id | `record/payloadguard/guard.go`: `HasSuffix(path, "/sig_key_id")` -> `HasSuffix(path, "sig_key_id")` | `TestTheDecisionKeyMemberIsExemptInTheKeyIDShapeOnly` | KILLED |
+| 14 | retired HMAC setting not refused in Trust | `cmd/core/wire_trust.go`: delete the `refuseRetiredGrantSetting(env)` check | `TestTheRetiredHMACGrantKeySettingIsRefusedOnEveryPath` | KILLED |
+| 15 | publish overwrites | `trust/custody/custody.go`: add `_ = os.Remove(path)` before `os.Link(tmpName, path)` | `TestTwoStartsWithDifferentKeysOverOnePublicDirectoryNeverOverwriteEachOther` | KILLED ONLY SOMETIMES: see finding 1 |
+| 16 | verifier accepts a retired key | `sigverify.go` `allows`: retired branch `if p == PurposeAuthorise {` -> `if false {` | `TestAuthoriseRefusesHMACAndARetiredOrRevokedKey`, `TestARetiredKeyVerifiesOldMaterialButNeverAuthorises` | KILLED |
+| 17 | tenant not bound | `sigverify.go`: the `boundTenant` call -> `error(nil)` | `TestAuthoriseFailsClosed`, `TestTheTenantIsBound` | KILLED |
+| 18 | E1 ignores the signature | `controller.go`: `return c.Keys.Authorise(...` -> `return error(nil) == nil \|\| c.Keys.Authorise(...` | `TestE1FailsClosedForEveryWrongSignature` | KILLED |
+
+17 killed on every run, 1 (#15) killed only some of the time, 0 never killed.
+
+## Findings
+
+1. **Mutant #15 is detected by a race, not by an assertion.** The named test runs two `custody.Open` calls at once and passes only if the file-exists check and the link do not interleave with the mutant's `os.Remove`. Run alone: in the full-package run of the mutant it PASSED (survived) once; in six more full-package runs it failed in 2 of 6; with `-count=15` of that one test it failed in 3 of 3 batches (for example `custody_test.go:244: round 3: 2 starts won (<nil>, <nil>)`). The unmutated head passed every time. So the guarantee "the public file is linked, never replaced" is only probabilistically pinned. A deterministic test is missing: pre-create a public file with a different key between the existence check and the link is not reachable without a hook, but a test that makes the existing-file branch and `os.Remove` observable (for example a directory whose `Remove` would succeed while the file is read-only and held) would pin it. Not fixed here; for SR to weigh.
+2. The status file says the deploy python tests are those in the `deploy/compose` commit; it does not list their commands. I ran all of them (below).
+3. `execution/e2e` `TestAReceiptTheDatabaseRefusesIsNeverWrittenAndTheSweeperTakesTheAttemptOver` fails with the shim here and on the base `e215a5df6` with the shim (same test, run alone on the base). It is the known shim environment failure (the shim accepts every signature). Not a finding on this PR; it needs the real extension in CI.
+
+## Red commit (A1737)
+
+`dd13378a8` checked out detached with the shim, `go test -race -count=1` on each package:
+- `platform/sigverify`: FAIL, 7 tests (`TestAuthoriseAcceptsATrustGrantOfBothMajors`, `TestAuthoriseRefusesHMACAndARetiredOrRevokedKey`, `TestAGrantKindSignedByAnotherIdentityIsRefused`, `TestTheTrustKeySignsNoReceiptVerdictOrRecordEvent`, `TestDecisionRecordKindsAreDomainSeparated`, `TestAuthoriseFailsClosed`, `TestTheTagsAreThoseTheSignersUse`); first line `authorise_test.go:111: bad signature: got sigverify: this material may not be used for this purpose, want sigverify: the signature does not verify`.
+- `platform/sigverify/keydir`: FAIL, 5 tests (the status says 7; I counted the first five lines of output and cut the list at 14 lines, so the count of 7 is not contradicted) including `TestAnActivePublicKeyAuthorises`, `TestTheArchiveOverridesAMountedActiveKey`.
+- `trust/custody`: FAIL, 4 tests; first line `custody_test.go:138: custody: not built`.
+- `trust/grants`: FAIL, 7 tests shown (`TestAnEd25519SignerIssuesGrantsThatAreAuthorised`, `TestEveryMemberOfAGrantIsCoveredByTheSignature`, ...); `trust/grants/trustkey`: FAIL, 4 tests.
+- `execution/signing`: FAIL, `TestARecordEventThisRingSignsVerifiesThroughTheRegistry`.
+- `execution/controller`: `[build failed]` (the by-design red: `Controller.Keys` changes type).
+- Lint canaries: `python3 -I tools/lint/run.py --canaries` printed `[FAIL] canary 'signer-test-import': rules fired none` and `[FAIL] canary 'signing-key-import': rules fired none`. At the head both print `[PASS] ... rules fired ['...']`.
+All reds are real failures (assertion or the stated build failure), none passes.
+
+## Toolchain checks at `37523b572`
+
+- `gofmt -l .` (services/core, CI gofmt): empty.
+- `go vet ./...` (services/core, go1.24.13): no output, exit 0.
+- `python3 -I tools/codegen/generate.py --check`: `codegen OK: the committed types are exactly what contracts/schemas generate`.
+- `GOTOOLCHAIN=go1.24.13 go test -race -count=1` with the shim on the 19 packages with changed Go files (`adapters/outcome_e2e`, `cmd/core`, `cmd/grantdrill`, `execution/controller`, `execution/e2e`, `execution/ledger`, `execution/signing`, `orchestrator/portadapters/trust`, `orchestrator/portadapters/trustpg`, `platform/crypto`, `platform/sigverify/...`, `record/payloadguard`, `trust/custody`, `trust/grants/...`, `trust/recorder`): all `ok` except `execution/e2e`, whose one failure is the known shim set (finding 3).
+- `tools/lint`: `python3 -I tools/lint/run.py` prints `lint OK`; `--canaries` all PASS; `golint -root ../../..` prints `[]`; `go test` in `tools/lint/golint` ok. `python3 tools/ci/neutrality_guard.py` exit 0.
+
+## Deploy / compose python and shell tests (the Tier 1 deploy commit `ecde6abea`)
+
+- `deploy/compose/grant-keys/test_init.py`: run as `nobody` (`setpriv --reuid=nobody --regid=nogroup --clear-groups python3 -m unittest test_init`): `Ran 6 tests ... OK`.
+- `deploy/compose/netcheck`: `python3 -m unittest discover -s . -p 'test_*.py'` (includes `test_ten01.py`): `Ran 34 tests ... OK`.
+- `deploy/compose/test_secrets_local.sh`: `secrets_local.sh: ok`.
+
+## Not run
+
+CI and the GW1 replay (no Docker; the author did not claim it either; A1786 keeps the PR Draft until the EL's run). No `make bench-up`. The compose files were not started.
