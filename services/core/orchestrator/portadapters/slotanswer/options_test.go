@@ -209,6 +209,18 @@ func TestAMB03TheRecordedSetGivesTheOptionsTheirCandidates(t *testing.T) {
 	}
 }
 
+// The order ties option 1 to a candidate, so it is Trust's own (intake.offerable): the score first, the id only between equal scores. Here the best candidate has the last id of those offered, and the
+// one below the floor has the first id of all: an order by id alone would offer it.
+func TestAMB03TheScoreComesBeforeTheIDInTheOrderOfTheOptions(t *testing.T) {
+	rows := setRows()
+	payload := `{"above_floor":3,"candidates":[{"candidate_id":"a_low","score_bp":10},{"candidate_id":"b","score_bp":700},{"candidate_id":"d","score_bp":900},{"candidate_id":"c","score_bp":700}]}`
+	rows[2].Payload = &payload
+	got, err := slotanswer.RecordedSets{Chain: &siChain{rows: rows}}.Of(ctx(t), "ten_demo", newOptRig(t).ask)
+	if err != nil || !slices.Equal(got.Offered, []string{"d", "b", "c"}) {
+		t.Fatalf("%v, %v; want d, b, c: by score, then by id, and none below the floor", got.Offered, err)
+	}
+}
+
 func TestAMB03ARecordThatDoesNotProveTheSetIsAnError(t *testing.T) {
 	bad := func(i int, payload string) []chain.Row { r := setRows(); r[i].Payload = &payload; return r }
 	noTime := setRows()
