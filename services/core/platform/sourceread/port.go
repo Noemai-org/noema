@@ -152,10 +152,10 @@ type Carrier interface {
 	PortError() *ReadError
 }
 
-// ErrorOf finds the port's ReadError in err's chain, or nil when there is none (also for a typed nil, which carries no failure to read).
+// ErrorOf finds the port's ReadError in err's chain, or nil when there is none. A typed nil carrier answers nil (each PortError guards its nil receiver): it carries no failure to read.
 func ErrorOf(err error) *ReadError {
 	var c Carrier
-	if !errors.As(err, &c) || c == nil {
+	if !errors.As(err, &c) {
 		return nil
 	}
 	return c.PortError()
