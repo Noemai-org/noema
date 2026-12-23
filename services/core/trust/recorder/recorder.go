@@ -183,6 +183,8 @@ type Request struct {
 	Resolution *ResolutionRequest
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
+	// SLAEvaluations are the clocks this evaluation evaluated (T12); empty when it evaluated none (TRU-06). The Writer appends one SLA_EVALUATED for each, with the decision.
+	SLAEvaluations []SLARequest
 }
 
 // PlanInputs is the row of decision_plan_inputs of an ALLOW decision, as plain values.

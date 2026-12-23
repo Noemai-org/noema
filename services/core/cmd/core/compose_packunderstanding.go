@@ -46,6 +46,8 @@ type packParts struct {
 	RuleSet  *reconcile.RuleSet
 	Mapping  *mapping.Mapping
 	Limits   map[string][]byte // the pack's limits files, by the path the manifest pinned, as the set holds them
+	// PriorityRouting is the pack's priority routing member as the set holds it; nil when the manifest pins none (TRU-06).
+	PriorityRouting []byte
 }
 
 var errPackParts = errors.New("cmd/core: a pack of the tenant's set cannot be built for Understanding")

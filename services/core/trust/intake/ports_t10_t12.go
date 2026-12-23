@@ -101,6 +101,8 @@ type ClockInstance struct {
 type ClockSet struct {
 	Clocks []ClockInstance
 	AtRisk clocks.Ratio
+	// Priorities is the pack's priority routing (A640, A660): what each phase routes to. T12 needs it for every clock that applies; with a clock and no routing the evaluation ends in UNKNOWN.
+	Priorities clocks.PriorityLookup
 }
 
 // ClockRouting is what the pack's routing rules make of the clock statuses. Priority and routing parameters belong to the escalation case, not to the

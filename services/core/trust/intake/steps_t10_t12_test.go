@@ -53,10 +53,12 @@ type fake struct {
 	pol      PolicyEvaluation
 	gotQuery PolicyQuery
 
-	set         ClockSet
-	routing     ClockRouting
-	gotClockQ   ClockQuery
-	gotStatuses []clocks.Status
+	set ClockSet
+	// noPriorities leaves the clock set without the pack's priority routing; otherwise the fake answers syntheticPriorities (TRU-06)
+	noPriorities bool
+	routing      ClockRouting
+	gotClockQ    ClockQuery
+	gotStatuses  []clocks.Status
 
 	dispatch    DispatchCount // what the ledger answers for any key (A224)
 	gotDispatch []DispatchKey
@@ -118,7 +120,11 @@ func (f *fake) Evaluate(_ context.Context, q PolicyQuery) (PolicyEvaluation, err
 
 func (f *fake) Applicable(_ context.Context, q ClockQuery) (ClockSet, error) {
 	f.gotClockQ = q
-	return f.set, f.hit("Applicable")
+	set := f.set
+	if set.Priorities == nil && !f.noPriorities {
+		set.Priorities = syntheticPriorities
+	}
+	return set, f.hit("Applicable")
 }
 
 func (f *fake) Route(_ context.Context, _ ClockQuery, statuses []clocks.Status) (ClockRouting, error) {
