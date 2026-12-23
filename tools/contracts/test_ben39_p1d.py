@@ -99,6 +99,60 @@ V5_ADDITIVE_MINORS = (
          },
          "additionalProperties": false
      }''')),
+    ("4.10", "A1593, A1828", "/description", "text",
+     " Minor 4.10 (A1593, A1546, A1752, A1754, Interim; AGENT-15, additive; TRU-08): the payload of POLICY_EVALUATED, as the definition"
+     " PolicyEvaluatedPayload. The type is in record-event since v1 and no minor defined what it carries. One event stands for one policy version the"
+     " decision applied: the policy, its version, the IDs of the rules of that version that applied and the reasons those rules state (REQ-TRU-005,"
+     " REQ-AUD-001; INV-09). No event type is added. The payload is not part of the hashed event body, only its hash is, so an event of the type recorded as"
+     " 3.0 stays valid. record-event.v5 carries the same definition byte for byte (A1062)."),
+    ("4.10", "A1593, A1828", "/$defs/PolicyEvaluatedPayload", "member", json.loads(r'''{
+         "description": "The payload of a POLICY_EVALUATED event: the rules of one policy version that the decision applied (TRU-08; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09; A1593, A1546, A1752, A1754, Interim). Minor 4.10 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. Written by Trust (core-trust) in the decision's own transaction, before DECISION_MADE; the decision is the event's own object_ref. One event stands for one policy version, so a decision that applied rules of two versions has two events and no reader guesses which rule came from which version; a decision that applied no rule has none. policy_id is the policy; policy_version is that policy's version, written \"<policy_id>@<version>\" as the Decision Record and the grant write it; rule_ids are the rules of that version that applied, at least one; reason_codes are the reasons those rules state, never the decision's own reasons, and the member is absent when no rule states one. The writer sorts both lists and names its own policy_id in policy_version; JSON Schema cannot say either, so the writer's tests do. No outcome (DECISION_MADE carries it), no time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+         "type": "object",
+         "properties": {
+             "policy_id": {
+                 "description": "The policy (policy-version.v1 policy_id).",
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+             },
+             "policy_version": {
+                 "description": "The policy version the rules are of, \"<policy_id>@<version>\" (decision-record.v3 policy_version).",
+                 "type": "string",
+                 "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+             },
+             "rule_ids": {
+                 "description": "The IDs of the rules of this version that applied (policy-rule.v2 rule_id), at least one, each once.",
+                 "type": "array",
+                 "items": {
+                     "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                 },
+                 "minItems": 1,
+                 "uniqueItems": true
+             },
+             "reason_codes": {
+                 "description": "The reasons those rules state (policy-rule.v2 reason_code), each once; absent when none states one.",
+                 "type": "array",
+                 "items": {
+                     "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
+                     "oneOf": [
+                         {
+                             "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+                         },
+                         {
+                             "type": "string",
+                             "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+                         }
+                     ]
+                 },
+                 "minItems": 1,
+                 "uniqueItems": true
+             }
+         },
+         "required": [
+             "policy_id",
+             "policy_version",
+             "rule_ids"
+         ],
+         "additionalProperties": false
+     }''')),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}

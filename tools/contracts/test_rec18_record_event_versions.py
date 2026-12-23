@@ -50,6 +50,7 @@ DEFINED = {
     "REVALIDATION_FAILED": ("4.5", "RevalidationFailedPayload"),  # A1139 added it at 4.4; A1154 moved the writer to 4.5
     "GRANT_VOIDED": ("4.5", "GrantVoidedPayload"),  # A1154, A1182
     "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
+    "POLICY_EVALUATED": ("4.10", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",

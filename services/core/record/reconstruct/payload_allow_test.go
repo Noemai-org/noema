@@ -302,8 +302,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 23 { // 22 to 23: TRIPWIRE_FIRED joined at record-event 4.9 (A1768)
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 23", n)
+	if n := len(payloadAllow); n != 24 { // 22 to 23: TRIPWIRE_FIRED joined at record-event 4.9 (A1768); 23 to 24: POLICY_EVALUATED at 4.10 (A1593)
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 24", n)
 	}
 }
 
@@ -367,6 +367,8 @@ func validPayloads() map[string]map[string]any {
 			"finding_id": "fnd_synth0001"},
 		"CONNECTOR_QUALIFIED": {"connector_id": "synth-core", "command": "synth.cap.apply_effect", "tier": "A", "qualified_at": tsA, "valid_until": tsB, "qualification_hash": digestA},
 		"TRIPWIRE_FIRED":      {"rule_id": "synth.stale_burst", "signal": "STALE_VERSION_REJECTIONS", "scope_kind": "CAPABILITY", "scope_ref": capA, "rules_hash": digestA},
+		"POLICY_EVALUATED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1", "rule_ids": []any{"synth.pol.default.permit_reads", "synth.pol.tenant.hold"},
+			"reason_codes": []any{"NOT_AUTHORIZED", "synth.reason.hold"}},
 		"WORK_ORDER_ISSUED": {"grant_id": "grt_synth0002", "capability_id": capA, "connector_id": "synth-core", "tier": "C", "slot_key": slotKeyA,
 			"slot_epoch": jn("1")},
 		"EXPOSURE_RESERVED": meter,
