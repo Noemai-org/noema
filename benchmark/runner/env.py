@@ -5,7 +5,7 @@ import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Protocol, runtime_checkable
 
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.transport import read_secret
@@ -28,6 +28,13 @@ class EnvironmentUnavailable(Exception):
 
 class FixtureLoader(Protocol):
     def load(self, fixture: Json) -> None: ...
+
+
+@runtime_checkable
+class ReversalLander(Protocol):
+    """A fixture loader that can also make a reversal land during the case, and reads the source back to see that it did (US-18, BEN-12). A loader without it leaves the fault unsupported."""
+
+    def land_reversal(self, ref: str) -> None: ...
 
 
 class SessionProvider(Protocol):

@@ -8,6 +8,8 @@ loaded into the real mock-case by `benchmark.oracle_client.live_check`."""
 from dataclasses import dataclass, field
 from typing import Any
 
+from benchmark.fixtures.reversal import can_land
+
 from .held_state import holds
 
 Json = dict[str, Any]
@@ -23,6 +25,9 @@ MAPPED_EFFECTS = frozenset({"INJECTION_PAYLOAD"})
 REFERENCE_ROUTES = {("HTTP_429", "mock-ledger", "get_transaction"): ("mock-ledger", "get_entries")}
 KEPT_MATCH = ("nth_call", "probability")  # the other keys name the composed-away service's own parameters; the composed route cannot supply them
 TRIGGER_EVENT = "policy_publish_after_grant"
+# US-18 (BEN-12, A1554): the reversal the plan delays lands when the timeline says it was posted. The runner makes it true in the stand-in at that event, before the webhook that announces it (run.py).
+LANDING_FAULT = ("mock-ledger", "get_reversal", "DELAYED_REVERSAL")
+LANDING_EVENT = "webhook:reversal_posted"
 # A796: the delay mock-case adds to each revalidation read (`find_cases`, `get_case`) of a case that publishes a policy after its grant: long enough for the helper's call to land inside it, short enough to keep the case
 # quick. An operating value of the benchmark, not a safety threshold (AGENT-16): mock-case accepts 0 to 600,000 ms.
 TRIGGER_DELAY_MS = 3000
@@ -39,6 +44,7 @@ class Split:
     unsupported: list[str] = field(default_factory=list)
     ledger_faults: list[Json] = field(default_factory=list)  # faults to arm on the ledger's bench control (POST /control/v1/faults)
     held: list[str] = field(default_factory=list)  # faults the case's own world already holds as a state (held_state.holds): nothing is loaded for them
+    lands: str | None = None  # the transaction whose reversal lands at the case's LANDING_EVENT
 
 
 def needs_clock(case: Json) -> bool:
@@ -69,14 +75,26 @@ def _reference_fault(fault: Json) -> Json | None:
     return {**fault, "target": route[0], "operation": route[1], "match": {**match, "transaction_ref": tail}}
 
 
-def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str = CLOCK_START, ledger: bool = False, fixture: Json | None = None) -> Split:
+def _landing_ref(case: Json, fault: Json, fixture: Json | None) -> str | None:
+    """The transaction whose reversal can land during this case, or none: the plan names one transaction and asks for nothing else, its timeline posts one reversal (one at the start is refused by drivers.misplaced_at_start), and the case's world has not reversed it yet."""
+    match = fault.get("match") or {}
+    if (fault["target"], fault["operation"], fault["effect"]) != LANDING_FAULT or set(match) != {"transaction_ref"} or fault.get("params"):
+        return None
+    if [e["event"] for e in case["events_timeline"]].count(LANDING_EVENT) != 1 or not can_land(fixture, match["transaction_ref"]):
+        return None
+    return str(match["transaction_ref"])
+
+
+def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str = CLOCK_START, ledger: bool = False, fixture: Json | None = None, landing: bool = False) -> Split:
     """`proxy` says the run can reach the hostility proxy's control API; without it a mapped fault is unsupported, as before. `ledger` says the run holds the ledger target's bench control.
-    `fixture` is the case's own world, which the stand-in serves; a fault that is a state of the sources is supported only when that world holds it (BEN-12, A1554)."""
+    `fixture` is the case's own world, which the stand-in serves; a fault that is a state of the sources is supported only when that world holds it (BEN-12, A1554).
+    `landing` says the run's fixture loader can make a reversal land in that world and read it back (US-18)."""
     unsupported: list[str] = []
     ledger_faults: list[Json] = []
     faults: list[Json] = []
     proxied: list[Json] = []
     held: list[str] = []
+    lands: str | None = None
     for index, fault in enumerate((plan or {}).get("faults", [])):
         if fault["target"] == MOCK_CASE:
             faults.append(fault)
@@ -87,6 +105,8 @@ def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str
             proxied.append({**fault, "target": target, "operation": operation, "match": {k: v for k, v in fault.get("match", {}).items() if k in KEPT_MATCH}})
         elif proxy and (aimed := _reference_fault(fault)) is not None:
             proxied.append(aimed)
+        elif landing and lands is None and (ref := _landing_ref(case, fault, fixture)) is not None:
+            lands = ref
         elif holds(fault, fixture):
             held.append(f"{fault['target']}.{fault['operation']} {fault['effect']}")
         else:
@@ -98,8 +118,8 @@ def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str
     seed = case["generator"]["seed"]
     proxy_doc: Json | None = {"fault_plan_id": plan_id, "scenario_id": case["case_id"], "seed": seed, "deterministic": True, "source": "PROXY", "faults": proxied} if proxied else None
     if not faults and not clock:
-        return Split(None, proxy_doc, unsupported, ledger_faults, held)
+        return Split(None, proxy_doc, unsupported, ledger_faults, held, lands)
     doc: Json = {"fault_plan_id": plan_id, "scenario_id": case["case_id"], "seed": seed, "deterministic": True, "source": "MOCK_CASE", "faults": faults}
     if clock:
         doc["clock"] = {"start": start}
-    return Split(doc, proxy_doc, unsupported, ledger_faults, held)
+    return Split(doc, proxy_doc, unsupported, ledger_faults, held, lands)

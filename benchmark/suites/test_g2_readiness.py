@@ -49,7 +49,7 @@ class Readiness(unittest.TestCase):
         self.assertEqual(runnable(policy=True)["US-21"], 0)
         self.assertGreater(runnable(proxy=True)["US-21"], 0)
         doc = readiness(self.suite, policy=True, proxy=True)
-        self.assertEqual(doc["drivers"], {"webhooks": False, "policy": True, "proxy": True})
+        self.assertEqual(doc["drivers"], {"webhooks": False, "policy": True, "proxy": True, "standin": False})
         self.assertIn("Drivers assumed: policy, proxy", render(doc))
         self.assertIn("Drivers assumed: none", render(self.doc))
         out = io.StringIO()
