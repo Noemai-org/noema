@@ -46,7 +46,7 @@ func writeBuildEnv(t *testing.T, withModes bool) envMap {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "synthetic ops"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "synthetic ops"}, NotBefore: mEpoch.Add(-time.Hour), NotAfter: mEpoch.Add(time.Hour),
 		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &ca.PublicKey, ca)
 	if err != nil {
@@ -84,7 +84,7 @@ func modeRouteStatus(t *testing.T, e envMap) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	l, closePools, err := build(ctx, env, clock.System{}, s)
+	l, closePools, err := build(ctx, env, clock.NewManual(mEpoch), s)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestTheModeRouteOfTheSettingsIsAChanger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mr, err := modeRouteOf(env, clock.System{}, s, pools{}, nil)
+	mr, err := modeRouteOf(env, clock.NewManual(mEpoch), s, pools{}, nil)
 	if err != nil || mr == nil {
 		t.Fatalf("modeRouteOf with the mode settings gave %v, %v; want a route", mr, err)
 	}
