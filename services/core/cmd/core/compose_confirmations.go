@@ -48,8 +48,17 @@ func (s confirmationStores) Answer(ctx context.Context, a ConfirmationAnswerInpu
 	if !ok {
 		return "", errors.New("cmd/core: no confirmation store for this tenant")
 	}
-	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI})
+	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI, StandingLabel: a.StandingLabel})
 	return id, mapConfirmationError(err)
+}
+
+// NoteRefusal records a refusal in the tenant's own store, once for each principal and request (A1789). A tenant with no store records nothing.
+func (s confirmationStores) NoteRefusal(ctx context.Context, f ConfirmationRefusal) (bool, error) {
+	r, ok := s[f.TenantID]
+	if !ok {
+		return false, errors.New("cmd/core: no confirmation store for this tenant")
+	}
+	return r.NoteRefusal(ctx, trustpg2.RefusalInput{TenantID: f.TenantID, RequestID: f.RequestID, PrincipalID: f.PrincipalID, PrincipalKind: f.PrincipalKind, Reason: confirm.RefusalApproverNotEligible})
 }
 
 // mapConfirmationError maps the store's already-answered, expired, replayed-token and self-approval errors to the route's; any other error is passed on unchanged.

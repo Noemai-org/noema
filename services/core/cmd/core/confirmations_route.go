@@ -44,6 +44,30 @@ type ConfirmationAnswerInput struct {
 	// ApprovalJTI and Assurance are set only for an ACCEPT that passed the approval-evidence gate (TRU-15): the token's once-only id, which the store keeps unique (A832), and the assurance
 	// the evidence earned. Both are empty when no gate is composed and for a DECLINE.
 	ApprovalJTI, Assurance string
+	// StandingLabel is the label of the synthetic standing source when it showed the approver in force (A1787); empty for a real source. The store records it in CONFIRMATION_RECEIVED.
+	StandingLabel string
+}
+
+// ConfirmationRefusal is a refused answer attributable to a verified principal (A1789): every member is the session's or the path's, never the body's (INV-12).
+type ConfirmationRefusal struct {
+	TenantID, RequestID, PrincipalID, PrincipalKind string
+	Outcome                                         string // not_eligible or standing
+}
+
+// ConfirmationRefusals records a refusal at most once for each principal and request (the store's rule), as an existing SECURITY_EVENT kind. It returns true only when it recorded.
+type ConfirmationRefusals interface {
+	NoteRefusal(ctx context.Context, r ConfirmationRefusal) (bool, error)
+}
+
+// RefusalMetrics counts refusals (a counter hook: the metrics package of the core is not on this base, so the name and the registration are for the composition that has one). Every refusal is counted,
+// recorded or not; the outcome is an enum word of this file, never an identifier.
+type RefusalMetrics interface {
+	ConfirmationRefused(outcome string, recorded bool)
+}
+
+// StandingLabels says which label the answer carries for a tenant: the synthetic source's when it answers for the tenant, and "" otherwise.
+type StandingLabels interface {
+	LabelFor(ctx context.Context, tenantID string) (string, error)
 }
 
 // ApprovalTokenHeader is the request header that carries the approver's separate approval token on the human approval channel (A1774). No other route reads it, and the agent API never does.
@@ -90,6 +114,10 @@ type confirmationRouteConfig struct {
 	// Standing is the approver's authority check (TRU-23, REQ-TRU-017 (b); TRU-24, A1787): an answer is recorded only if the source shows the approver's authority in force at the time of the
 	// answer. Required: nil is a refusal of every answer, never a skip.
 	Standing confirm.StandingSource
+	// Refusals, Metrics and Labels are optional (TRU-24): nil records no refusal, counts none and labels no answer. An answer is never accepted or refused differently because they are absent.
+	Refusals ConfirmationRefusals
+	Metrics  RefusalMetrics
+	Labels   StandingLabels
 }
 
 // Refusal outcomes and their fixed log text: one line per refused answer, carrying the outcome, tenant, request ID (from the path) and the session's principal ID only. Never the body, the answer or a role.
@@ -113,6 +141,22 @@ func (c confirmationRouteConfig) logRefusal(ctx context.Context, msg, outcome, t
 		return
 	}
 	c.Logger.LogAttrs(ctx, slog.LevelWarn, msg, slog.String("outcome", outcome), slog.String("tenant", tenant), slog.String("request_id", requestID), slog.String("principal_id", principal))
+}
+
+// noted counts a refusal and, for one that is attributable to the session's principal, notes it with the session's own tenant, role and ID and the request of the path. A failed note changes nothing: the
+// refusal stands and is logged without the cause.
+func (c confirmationRouteConfig) noted(ctx context.Context, p session.Principal, requestID, outcome string, note bool) {
+	recorded := false
+	if note && c.Refusals != nil {
+		ok, err := c.Refusals.NoteRefusal(ctx, ConfirmationRefusal{TenantID: p.Tenant, RequestID: requestID, PrincipalID: p.ID, PrincipalKind: string(p.Role), Outcome: outcome})
+		recorded = err == nil && ok
+		if err != nil {
+			c.logRefusal(ctx, "confirmation refusal could not be recorded", outcome, p.Tenant, requestID, p.ID)
+		}
+	}
+	if c.Metrics != nil {
+		c.Metrics.ConfirmationRefused(outcome, recorded)
+	}
 }
 
 // checkStanding is nil only when the source shows the approver's authority in force. With no source composed it refuses (A1787: fail closed, never a skip), so a route built without one answers no one.
@@ -215,6 +259,7 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 			return
 		case res == confirm.NotEligible:
 			c.logRefusal(ctx, msgRefusedNotEligible, outcomeNotEligible, p.Tenant, pathID, p.ID)
+			c.noted(ctx, p, pathID, outcomeNotEligible, true)
 			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
 			return
 		case res == confirm.WrongRequest:
@@ -252,14 +297,24 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 				return
 			}
 			c.logRefusal(ctx, msgRefusedStanding, outcomeStanding, p.Tenant, pathID, p.ID)
+			c.noted(ctx, p, pathID, outcomeStanding, true)
 			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
 			return
+		}
+		if c.Labels != nil { // A1787: an answer shown in force by the synthetic source says so in the Record; a label that cannot be read is an unavailable service, never an unlabelled answer
+			label, lerr := c.Labels.LabelFor(ctx, p.Tenant)
+			if lerr != nil {
+				publicError(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)
+				return
+			}
+			in.StandingLabel = label
 		}
 		// The store records the answer and appends CONFIRMATION_RECEIVED in one transaction (PERD 32.4: the Record first); the route appends nothing itself. First answer wins.
 		_, err = c.Answers.Answer(ctx, in)
 		switch {
 		case errors.Is(err, ErrConfirmationSelfApproval): // the store's second line (TRU-23): the requester answers nothing but a SELF request
 			c.logRefusal(ctx, msgRefusedNotEligible, outcomeNotEligible, p.Tenant, pathID, p.ID)
+			c.noted(ctx, p, pathID, outcomeNotEligible, true)
 			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
 			return
 		case errors.Is(err, ErrApprovalReplayed):

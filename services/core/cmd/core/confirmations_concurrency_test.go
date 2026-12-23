@@ -40,6 +40,7 @@ func (c *countingEvents) Received(_ context.Context, _ pgx.Tx, e trustpg2.Receiv
 	return nil
 }
 func (c *countingEvents) Expired(context.Context, pgx.Tx, trustpg2.ExpiredEvent) error { return nil }
+func (c *countingEvents) Refused(context.Context, pgx.Tx, trustpg2.RefusedEvent) error { return nil }
 func (c *countingEvents) count() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
