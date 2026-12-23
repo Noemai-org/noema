@@ -162,3 +162,16 @@ Six of the eight reds fail to build, which is the red the author describes (the 
 
 ## Could not run
 No Docker: `make bench-up`, the compose overlay's live start, the Dockerfile change and `make bench-modes-seed` were not run (the overlay was checked only as resolved configuration by `test_modes_overlay.py`); A1792 (g) is therefore still open. Python/netcheck and shell tests above ran. CI was not read by me before this push; see the PR for check-runs.
+
+## Survivor kills (A1794), 23 Dec
+Tests only; no non-test file changed. Each mutant was applied exactly as the IO QA table above says, the new test run under `GOTOOLCHAIN=go1.24.13 go test -race -count=1` (CI gofmt first on PATH), the edit reverted with `git checkout -- <file>`, and the test run again unmutated. The sandbox pgsodium shim was applied for the run and never staged.
+
+| Mutant | New test | Observed failing line on the mutant | Passes unmutated |
+|---|---|---|---|
+| D4c `0082`: `GRANT SELECT, INSERT ON operator_token_spent TO record_append` -> `GRANT SELECT, INSERT, UPDATE, DELETE ...` | `TestOperatorTokenSpentHasTheExactPrivilegesAndIsInsertOnly` (`platform/db/acl_matrix_test.go`; every role and PUBLIC asked SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, and a column-level UPDATE and REFERENCES; EXECUTE of `operator_token_spend_t` is record_emitter and its owner record_append only) | `acl_matrix_test.go:69: record_append: UPDATE on operator_token_spent is true, want false`; same for DELETE; `a column-level UPDATE on operator_token_spent is held` | yes |
+| M18a `cmd/ops/modes.go`: `return mc, nil` -> `_ = mc; return nil, nil` | `TestBuildServesTheModeRouteWithTheSettingsAndNoRouteWithout` and `TestTheModeRouteOfTheSettingsIsAChanger` (`cmd/ops/modes_build_test.go`: `build` is composed with real settings, real key, TLS, DSN, pack and evidence files made in the test; the returned listener's handler answers 401 on the mode route, and 404 when no mode settings are given) | `modes_build_test.go:101: ... the mode route answered 404, want 401`; `modes_build_test.go:118: modeRouteOf with the mode settings gave <nil>, <nil>; want a route` | yes |
+| M18b `cmd/ops/main.go`: `modeRoute, err := modeRouteOf(...)` -> `var modeRoute opslistener.ModeChanger` + `_, err = modeRouteOf(...)` | same `TestBuildServes...` | `modes_build_test.go:101: ... the mode route answered 404, want 401` | yes |
+| P4 `provision-tenants.sh` "class already set" `die` removed | none | equivalent in effect: the next `tenant_class_set` call fails on the table's primary key, so the script still stops; not chased (IO's instruction) | n/a |
+
+Also run: `go vet ./cmd/ops/... ./platform/db/`, `gofmt -l cmd platform` (empty), `go test -race ./cmd/ops/...` ok, `go test -race ./platform/db -run 'TestEveryTenantTable|TestEveryMigration'` ok. Full `./platform/db` with the shim: the same six failing names as the base (`TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`).
+The route test sends no client certificate, so it proves the route exists and is guarded (401 vs 404), not a full token round trip; that round trip is `modes_test.go`.
