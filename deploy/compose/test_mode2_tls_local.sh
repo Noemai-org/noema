@@ -68,6 +68,9 @@ printf '#!/bin/sh\nfor a in "$@"; do shift; [ "$prev" = -days ] && a=30; prev="$
 chmod +x "$work/bin/openssl"
 if PATH="$work/bin:$PATH" sh "$here/mode2_tls_local.sh" "$work/long" >/dev/null 2>&1; then fail "a certificate longer than 24 hours was accepted"; fi
 for f in facade.crt facade.key agent-client.crt agent-client.key facade-ca.crt; do [ ! -e "$work/long/$f" ] || fail "a refused set left $f behind"; done
+# a refused run into a folder that holds an earlier set leaves none of that set behind (an old certificate is never kept as if it were new)
+if PATH="$work/bin:$PATH" sh "$here/mode2_tls_local.sh" "$work/tls" >/dev/null 2>&1; then fail "a certificate longer than 24 hours was accepted into an existing folder"; fi
+for f in facade.crt facade.key agent-client.crt agent-client.key facade-ca.crt; do [ ! -e "$work/tls/$f" ] || fail "a refused run kept the earlier $f"; done
 # nothing of this is committed: the default folder is git-ignored
 git -C "$here" check-ignore -q "$here/secrets/mode2-tls/facade.key" || fail "the default output folder is not git-ignored"
 echo "test_mode2_tls_local.sh: ok"
