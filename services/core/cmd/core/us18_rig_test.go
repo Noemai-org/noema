@@ -54,12 +54,38 @@ const (
 	us18Input  = "recev_US18AA"
 	us18Inv    = "inv_US18AA"
 	us18Intent = "int_US18AA"
-	us18Cap    = "fin.cap.log_complaint_reference"
-	us18Target = "fin.transaction:tx_us18"
-	us18Node   = "fin.payments.exception.investigate"
-	us18Policy = "fin.pol"
 	us18TTL    = 5 * time.Minute
 )
+
+// us18Item is one evidence item of the scenario: the source that gives it and what it says.
+type us18Item struct {
+	Source  string         `json:"source"`
+	Payload map[string]any `json:"payload"`
+}
+
+// us18Pack is the pack-bound half of the story, read from testdata so that no pack name is written in Go (INV-14, A1051): the names, the evidence before the change and the evidence after it, which
+// marks the original entry as undone and adds the entry that undoes it.
+var us18Pack = func() (s struct {
+	PackVersion    string     `json:"pack_version"`
+	Capability     string     `json:"capability"`
+	Target         string     `json:"target"`
+	IntentNode     string     `json:"intent_node"`
+	Policy         string     `json:"policy"`
+	NoWriteOutcome string     `json:"no_write_outcome"`
+	VersionSource  string     `json:"version_source"`
+	AuthorityClass string     `json:"authority_class"`
+	Before         []us18Item `json:"before"`
+	After          []us18Item `json:"after"`
+}) {
+	raw, err := os.ReadFile("testdata/us18_scenario.json")
+	if err != nil {
+		panic(err)
+	}
+	if err := json.Unmarshal(raw, &s); err != nil || len(s.Before) == 0 || len(s.After) == 0 {
+		panic("testdata/us18_scenario.json does not hold the scenario")
+	}
+	return s
+}()
 
 var (
 	us18Session = orchestrator.Session{TenantID: confTenant, PrincipalID: us18User, Role: string(session.RoleEndUser), AuthnRef: "ses_" + strings.Repeat("a", 32), PrincipalType: "end_user", AssertedBy: "verifier"}
@@ -103,9 +129,9 @@ func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
 	}
 	w := &us18World{t: t, admin: admin, clk: clock.NewManual(apiEpoch), iss: edgetest.NewIssuer(t), terms: terms,
 		trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", confTenant), evidence: testpg.TenantLogin(t, admin, dsn, "evidence_rw", confTenant)}
-	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Node + `"}`
+	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode + `"}`
 	if _, err := admin.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
-		confTenant, us18Intent, us18Node, us18Hash("intent"), us18Corr, doc, apiEpoch.Add(-5*time.Minute)); err != nil {
+		confTenant, us18Intent, us18Pack.IntentNode, us18Hash("intent"), us18Corr, doc, apiEpoch.Add(-5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	gen := ids.New(w.clk, rand.New(rand.NewSource(18)))
@@ -131,8 +157,8 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil || ev == nil {
 		t.Fatalf("evidence %v, %v", ev, err)
 	}
-	d := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: us18Intent, Version: 1, IntentNode: us18Node, IntentHash: us18Hash("intent"), CorrelationID: us18Corr, PrincipalID: us18User,
-		TargetRef: us18Target, RequestedCapability: us18Cap, View: decide.IntentView{Version: 1}}}
+	d := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: us18Intent, Version: 1, IntentNode: us18Pack.IntentNode, IntentHash: us18Hash("intent"), CorrelationID: us18Corr, PrincipalID: us18User,
+		TargetRef: us18Pack.Target, RequestedCapability: us18Pack.Capability, View: decide.IntentView{Version: 1}}}
 	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk})
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +175,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts, err := trustport.NewSealedFacts(trustport.SealedFactsConfig{Snapshots: snaps, PolicyID: us18Policy, Steps: us18Steps{}, Facts: us18ItemFacts(t, in)})
+	facts, err := trustport.NewSealedFacts(trustport.SealedFactsConfig{Snapshots: snaps, PolicyID: us18Pack.Policy, Steps: us18Steps{}, Facts: us18ItemFacts(t, in)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +184,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &intake.Service{PackVersion: "fin.pack@1.0.0", Clock: w.clk, Runnable: d, Ports: intake.Ports{Intents: d, Writes: d, Capabilities: d, Scope: d, Authority: d, Candidates: d, Ownership: d, Evidence: ev,
+	return &intake.Service{PackVersion: us18Pack.PackVersion, Clock: w.clk, Runnable: d, Ports: intake.Ports{Intents: d, Writes: d, Capabilities: d, Scope: d, Authority: d, Candidates: d, Ownership: d, Evidence: ev,
 		Reconciler: d, Policies: d, Clocks: d, Confirmations: path, Planner: d, Recorder: rec, Dispatches: d}}
 }
 
@@ -211,7 +237,7 @@ func (w *us18World) wire(rec *orchestratorRecorder, svc *intake.Service) {
 // explainer is the composed explainer over the pack's own templates and the tenant's real Trust rows.
 func (w *us18World) explainer() orchestrator.Explainer {
 	e := explainerSettingsFor(w.t)
-	e[EnvExplainerNoWriteOutcome] = "fin.outcome.exception.status_explained"
+	e[EnvExplainerNoWriteOutcome] = us18Pack.NoWriteOutcome
 	in := explainerInput(w.t, e)
 	in.TrustLogins = map[string]*pgxpool.Pool{confTenant: w.trust}
 	ex, gaps, closer, err := buildExplainer(context.Background(), in)
@@ -222,42 +248,30 @@ func (w *us18World) explainer() orchestrator.Explainer {
 	return explainerport.Port{Explainer: ex}
 }
 
-// seal stores one snapshot of the four sources the pack's trust profile requires, as the tenant's own logins, and makes it the one the next evidence read answers with. ledger is the ledger's entries.
-func (w *us18World) seal(id string, ledger ...map[string]any) {
+// seal stores one snapshot of the four sources the pack's trust profile requires, as the tenant's own logins, and makes it the one the next evidence read answers with.
+func (w *us18World) seal(id string, items []us18Item) {
 	t := w.t
 	t.Helper()
 	ctx := deadline(t)
-	entries := make([]any, len(ledger))
-	for i, e := range ledger {
-		entries[i] = e
-	}
 	at := w.clk.Now().Add(-10 * time.Second)
 	var evIDs []string
 	var pairs []snapshot.Pair
-	for i, s := range []struct {
-		source  string
-		payload map[string]any
-	}{
-		{"fin.src.core_ledger", map[string]any{"entries": entries, "complete": true}},
-		{"fin.src.switch", map[string]any{"semantic_status": "SUCCESS"}},
-		{"fin.src.settlement", map[string]any{"settlement_state": "PENDING"}},
-		{"fin.src.case_system", map[string]any{"items": []any{}, "complete": true}},
-	} {
-		canon, err := crypto.CanonicalJSON(s.payload)
+	for i, s := range items {
+		canon, err := crypto.CanonicalJSON(s.Payload)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256(canon)
 		hash := "sha256:" + hex.EncodeToString(sum[:])
-		raw, _ := json.Marshal(s.payload)
+		raw, _ := json.Marshal(s.Payload)
 		ev := "evr_" + id + string(rune('a'+i))
 		if _, err := w.evidence.Exec(ctx, `INSERT INTO evidence_payload (payload_ref, tenant_id, json, raw_hash, sensitivity, created_at) VALUES ($1, $2, $3::jsonb, $4, 'S2_internal', $5)`, "pay_"+ev, confTenant, string(raw), hash, at); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := w.evidence.Exec(ctx, `INSERT INTO evidence_item (evidence_id, tenant_id, correlation_id, source, source_record_id, read_by, read_at, effective_at, freshness_sla_seconds, authority_class,
 			resource_scope, principal_scope, sensitivity, fact_status, payload_hash, payload_ref, created_at)
-			VALUES ($1, $2, $3, $4, 'rec-' || $4, 'TRUST', $5, $5, 600, 'AUTHORITATIVE_FOR:debit_posted_or_reversed', 'res_synthetic', 'prn_synthetic', 'S2_internal', 'KNOWN', $6, $7, $5)`,
-			ev, confTenant, us18Corr, s.source, at, hash, "pay_"+ev); err != nil {
+			VALUES ($1, $2, $3, $4, 'rec-' || $4, 'TRUST', $5, $5, 600, $8, 'res_synthetic', 'prn_synthetic', 'S2_internal', 'KNOWN', $6, $7, $5)`,
+			ev, confTenant, us18Corr, s.Source, at, hash, "pay_"+ev, us18Pack.AuthorityClass); err != nil {
 			t.Fatal(err)
 		}
 		evIDs, pairs = append(evIDs, ev), append(pairs, snapshot.Pair{EvidenceID: ev, PayloadHash: hash})

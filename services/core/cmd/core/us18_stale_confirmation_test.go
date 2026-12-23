@@ -10,16 +10,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// The ledger of the transaction, before and after the reversal posts: the original debit is marked REVERSED and a REVERSAL entry is added, the two entries the ledger ports give. SYNTHETIC.
-var (
-	us18Debit    = map[string]any{"entry_type": "DEBIT", "posting_status": "POSTED"}
-	us18Reversed = []map[string]any{{"entry_type": "DEBIT", "posting_status": "REVERSED"}, {"entry_type": "REVERSAL", "posting_status": "POSTED"}}
-)
-
-// ask runs the customer's turn to its CONFIRM and returns the request the customer is asked to answer.
+// ask runs the user's turn to its CONFIRM and returns the request the user is asked to answer.
 func (w *us18World) ask() string {
 	w.t.Helper()
-	w.seal("AA1", us18Debit)
+	w.seal("AA1", us18Pack.Before)
 	res, err := w.run.RunWrite(deadline(w.t), us18Session, us18Turn)
 	if err != nil || res.Investigation.State != "AWAITING_CONFIRMATION" {
 		w.t.Fatalf("the first evaluation: %+v, %v; want AWAITING_CONFIRMATION", res, err)
@@ -34,7 +28,7 @@ func (w *us18World) ask() string {
 	return id
 }
 
-// accept posts the customer's ACCEPT of the request to the route and returns when the continuation it started has ended.
+// accept posts the user's ACCEPT of the request to the route and returns when the continuation it started has ended.
 func (w *us18World) accept(id string) {
 	w.t.Helper()
 	w.clk.Advance(20 * time.Second)
@@ -52,12 +46,12 @@ func (w *us18World) chainVerifies() {
 	}
 }
 
-// US-18 (REQ-TRU-009, INV-03, INV-17, INV-25, EC-E16; A897): the customer's ACCEPT was given for a state that a reversal has since changed. The answer is recorded; the fresh decision is a REJECT that
+// US-18 (REQ-TRU-009, INV-03, INV-17, INV-25, EC-E16; A897): the user's ACCEPT was given for a state that a reversing entry has since changed. The answer is recorded; the fresh decision is a REJECT that
 // names the old request, with one SECURITY_EVENT; there is no grant and no dispatch, and the same ACCEPT again changes nothing.
 func TestUS18AnAcceptGivenBeforeAReversalGivesNoGrantNoDispatchAndARecordedRefusal(t *testing.T) {
 	w := newUS18World(t, us18Terms{})
 	id := w.ask()
-	w.seal("BB2", us18Reversed...)
+	w.seal("BB2", us18Pack.After)
 	w.accept(id)
 
 	if len(w.failures) != 0 || len(w.results) != 1 || w.results[0].Investigation.State != "REJECTED" {
@@ -110,7 +104,7 @@ func (w *us18World) nothingWritten() {
 func TestUS18TheSameAcceptOverUnchangedEvidenceIsGrantedOnce(t *testing.T) {
 	w := newUS18World(t, us18Terms{})
 	id := w.ask()
-	w.seal("BB2", us18Debit)
+	w.seal("BB2", us18Pack.Before)
 	w.accept(id)
 	if len(w.failures) != 1 || !errors.Is(w.failures[0], errUS18Executed) || w.executed != 1 {
 		t.Fatalf("failures %v, executions %d; want the run to reach the Executor once", w.failures, w.executed)

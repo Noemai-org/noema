@@ -42,5 +42,5 @@ Overlap: test and status files only, all new. The open branches of #1610, #1629 
 ## Pre-work for the next agent
 - Exact next step: get the two rulings, then make the red tests green without editing them.
 - Open questions (owner): does the complaint confirmation get a packet, and in whose words (Architect); which explanation a refused stale ACCEPT gives (Architect); what BEN-POL-0007 should expect (benchmark owner).
-- Files to read first: `services/core/cmd/core/us18_rig_test.go`, `wire_decisions_governed_terms.go`, `packs/fintech_v1.json`.
+- Files to read first: `services/core/cmd/core/us18_rig_test.go`, `services/core/cmd/core/testdata/us18_scenario.json` (the pack names and evidence), `wire_decisions_governed_terms.go`, `packs/fintech_v1.json`.
 - Do not touch: the benchmark's expectations.
