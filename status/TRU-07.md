@@ -13,7 +13,7 @@ State: the composed US-18 test is written and green for "no grant, no dispatch, 
   - `TestUS18TheSameAcceptOverUnchangedEvidenceIsGrantedOnce` (green, the control): without the reversal the same ACCEPT is granted and reaches the Executor once.
 - Regression cases written, on the stacked branch (red until the fix):
   - `TestUS18TheAcceptOfThePacksOwnConfirmationIsRecorded` (defect 1).
-  - `TestUS18TheCustomerWhoseAcceptIsRefusedIsToldTheReversal` (defect 2).
+  - `TestUS18TheUserWhoseAcceptIsRefusedIsToldTheNewState` (defect 2).
 - Debt entries: none written; the two defects are for the Steward to register.
 - Conflicts raised: none settled; one mismatch reported (below).
 
