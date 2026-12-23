@@ -39,6 +39,7 @@ class Split:
     unsupported: list[str] = field(default_factory=list)
     ledger_faults: list[Json] = field(default_factory=list)  # faults to arm on the ledger's bench control (POST /control/v1/faults)
     held: list[str] = field(default_factory=list)  # faults the case's own world already holds as a state (held_state.holds): nothing is loaded for them
+    lands: str | None = None  # the transaction whose reversal lands at the case's own event
 
 
 def needs_clock(case: Json) -> bool:
@@ -69,7 +70,7 @@ def _reference_fault(fault: Json) -> Json | None:
     return {**fault, "target": route[0], "operation": route[1], "match": {**match, "transaction_ref": tail}}
 
 
-def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str = CLOCK_START, ledger: bool = False, fixture: Json | None = None) -> Split:
+def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str = CLOCK_START, ledger: bool = False, fixture: Json | None = None, landing: bool = False) -> Split:
     """`proxy` says the run can reach the hostility proxy's control API; without it a mapped fault is unsupported, as before. `ledger` says the run holds the ledger target's bench control.
     `fixture` is the case's own world, which the stand-in serves; a fault that is a state of the sources is supported only when that world holds it (BEN-12, A1554)."""
     unsupported: list[str] = []

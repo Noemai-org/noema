@@ -24,7 +24,7 @@ class StandInFixtureLoader:
     unavailable_reason = None
 
     def __init__(self, base_url: str, credential_file: Path, *, timeout: float = 10.0, seeder: CaseSeeder | None = None, tenant_id: str | None = None,
-                 start: Callable[[], str] = host_start, tenant_urls: dict[str, str] | None = None) -> None:
+                 start: Callable[[], str] = host_start, tenant_urls: dict[str, str] | None = None, now: Callable[[], str] = host_start) -> None:
         self._seeder, self._tenant_id, self._start = seeder, tenant_id, start
         self._token, self._timeout, self._tenant_urls = read_secret(credential_file), timeout, dict(tenant_urls or {})
         self._client = JsonClient(base_url, token=self._token, timeout=timeout)
@@ -56,6 +56,9 @@ class StandInFixtureLoader:
                 self._seeder.seed_cases(self._tenant_id, existing)
             except (HttpError, TransportError) as error:
                 raise EnvironmentUnavailable(self.component, f"mock-case did not take the existing cases: {error}") from None
+
+    def land_reversal(self, ref: str) -> None:
+        """US-18: not built yet."""
 
     def _existing(self, fixture: Json) -> list[Json]:
         """The fixture's cases as mock-case holds them: the owner of a case is the owner of its transaction."""
