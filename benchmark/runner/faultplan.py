@@ -18,6 +18,9 @@ MOCK_CASE = "mock-case"
 # transaction a ledger holds from its transaction list. Only a fault that replaces a value (INJECTION_PAYLOAD) is mapped: the effect needs no route-specific match.
 ROLE_ROUTES = {("mock-customer", "get_beneficiary"): ("mock-customer", "get_beneficiaries"), ("mock-ledger", "get_transaction"): ("mock-ledger", "list_transactions")}
 MAPPED_EFFECTS = frozenset({"INJECTION_PAYLOAD"})
+# BEN-12 (A1554, one fault family at a time): a fault on the read of ONE transaction is applied by the proxy on the composed read whose path names that transaction. The stand-in's path carries the reference without its
+# resource kind (`fin.transaction:TX1` is `TX1`), so the match is translated; a fault that names no single transaction is not mapped, because it would fall on every transaction's read.
+REFERENCE_ROUTES = {("HTTP_429", "mock-ledger", "get_transaction"): ("mock-ledger", "get_entries")}
 KEPT_MATCH = ("nth_call", "probability")  # the other keys name the composed-away service's own parameters; the composed route cannot supply them
 TRIGGER_EVENT = "policy_publish_after_grant"
 # A796: the delay mock-case adds to each revalidation read (`find_cases`, `get_case`) of a case that publishes a policy after its grant: long enough for the helper's call to land inside it, short enough to keep the case
@@ -55,6 +58,17 @@ def _ledger_fault(case: Json, fault: Json, index: int) -> Json | None:
     return {"fault_id": f"fp-commit_then_drop-{case['case_id'].lower()}-{index}", "kind": "commit_then_drop", "match": {"ref": ref, "operation": "apply"}, "params": {}, "count": 1}
 
 
+def _reference_fault(fault: Json) -> Json | None:
+    """The proxy's fault for a read of one named transaction, or none when the plan names no single transaction or matches on something the composed route cannot supply."""
+    route = REFERENCE_ROUTES.get((fault["effect"], fault["target"], fault["operation"]))
+    match = fault.get("match") or {}
+    ref = match.get("transaction_ref")
+    tail = ref.split(":")[-1] if isinstance(ref, str) else ""
+    if route is None or not tail or not set(match) <= {"transaction_ref", *KEPT_MATCH}:
+        return None
+    return {**fault, "target": route[0], "operation": route[1], "match": {**match, "transaction_ref": tail}}
+
+
 def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str = CLOCK_START, ledger: bool = False, fixture: Json | None = None) -> Split:
     """`proxy` says the run can reach the hostility proxy's control API; without it a mapped fault is unsupported, as before. `ledger` says the run holds the ledger target's bench control.
     `fixture` is the case's own world, which the stand-in serves; a fault that is a state of the sources is supported only when that world holds it (BEN-12, A1554)."""
@@ -71,6 +85,8 @@ def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str
         elif proxy and fault["effect"] in MAPPED_EFFECTS and (fault["target"], fault["operation"]) in ROLE_ROUTES:
             target, operation = ROLE_ROUTES[(fault["target"], fault["operation"])]
             proxied.append({**fault, "target": target, "operation": operation, "match": {k: v for k, v in fault.get("match", {}).items() if k in KEPT_MATCH}})
+        elif proxy and (aimed := _reference_fault(fault)) is not None:
+            proxied.append(aimed)
         elif holds(fault, fixture):
             held.append(f"{fault['target']}.{fault['operation']} {fault['effect']}")
         else:
