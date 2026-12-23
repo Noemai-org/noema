@@ -87,8 +87,8 @@ type confirmationRouteConfig struct {
 	Continue func(tenantID, requestID string)
 	// Evidence is the approval-evidence gate (TRU-15). Optional: nil asks for no token, which is the state before the gate is composed.
 	Evidence *ApprovalEvidence
-	// Standing is the approver's authority check (TRU-23, REQ-TRU-017 (b)): when it is set, an answer is recorded only if the source shows the approver's authority in force at the time of the
-	// answer. Optional: nil asks nothing, which is the state before the source is composed (named in status/TRU-23.md).
+	// Standing is the approver's authority check (TRU-23, REQ-TRU-017 (b); TRU-24, A1787): an answer is recorded only if the source shows the approver's authority in force at the time of the
+	// answer. Required: nil is a refusal of every answer, never a skip.
 	Standing confirm.StandingSource
 }
 
@@ -115,11 +115,8 @@ func (c confirmationRouteConfig) logRefusal(ctx context.Context, msg, outcome, t
 	c.Logger.LogAttrs(ctx, slog.LevelWarn, msg, slog.String("outcome", outcome), slog.String("tenant", tenant), slog.String("request_id", requestID), slog.String("principal_id", principal))
 }
 
-// checkStanding is nil when no source is composed (the state before composition) or when the source shows the approver's authority in force.
+// checkStanding is nil only when the source shows the approver's authority in force. With no source composed it refuses (A1787: fail closed, never a skip), so a route built without one answers no one.
 func (c confirmationRouteConfig) checkStanding(ctx context.Context, tenant, approver string) error {
-	if c.Standing == nil {
-		return nil
-	}
 	return confirm.CheckStanding(ctx, c.Standing, tenant, approver)
 }
 

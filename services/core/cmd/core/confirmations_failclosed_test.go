@@ -14,6 +14,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 )
 
+// inForce is a SYNTHETIC test source that shows every principal in force: the tests that are not about standing compose it, because a route with no source answers no one (A1787).
+type inForce struct{}
+
+func (inForce) Standing(context.Context, string, string) (confirm.Standing, error) {
+	return confirm.StandingActive, nil
+}
+
 // With no source composed (the old default) nothing is answered: an ACCEPT and a DECLINE, for every kind of request.
 func TestWithNoStandingSourceNoAnswerIsRecorded(t *testing.T) { // A1787: a nil source is a refusal, never a skip
 	for _, requirement := range []string{"MAKER_CHECKER", "ROLE:approver"} {

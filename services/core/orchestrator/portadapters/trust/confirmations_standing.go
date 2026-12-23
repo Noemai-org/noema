@@ -13,10 +13,10 @@ import (
 // approver and the initiator are asked once each (SELF is one person).
 //
 // refused is true when the source shows either not in force (revoked, unknown, or any value but ACTIVE): the approval is refused, never turned into a request. A source that cannot answer is an
-// error (the intake ends in UNKNOWN), never a refusal that blames the person and never a Given. With no source composed nothing is asked: the state before TRU-23's composition.
+// error (the intake ends in UNKNOWN), never a refusal that blames the person and never a Given. With no source composed the approval is refused (A1787): nothing is asked and nothing is Given.
 func (c ConfirmationPath) standing(ctx context.Context, tenantID string, req confirm.Request, approverID string) (refused bool, err error) {
 	if c.d.Standing == nil {
-		return false, nil
+		return true, nil // A1787: no source composed is a refusal, never a skip
 	}
 	who := []string{approverID}
 	if req.RequesterID != approverID {

@@ -27,6 +27,13 @@ func TestWithNoStandingSourceAnApprovedConfirmationIsRefusedNeverGiven(t *testin
 	}
 }
 
+// cpAllInForce is a SYNTHETIC test source that shows every principal in force: the tests that are not about standing compose it, because a path with no source gives no grant ground (A1787).
+type cpAllInForce struct{}
+
+func (cpAllInForce) Standing(context.Context, string, string) (confirm.Standing, error) {
+	return confirm.StandingActive, nil
+}
+
 type slowSource struct{}
 
 func (slowSource) Standing(ctx context.Context, _, _ string) (confirm.Standing, error) {

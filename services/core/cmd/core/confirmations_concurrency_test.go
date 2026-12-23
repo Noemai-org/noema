@@ -102,7 +102,7 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	stores := confirmationStores{confTenant: trustpg2.Requests{Pool: trust, IDs: ids.New(clk, nil), Events: r.events}}
 	e := sessionEnv(t, r.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: 10 * time.Second, Logger: slog.New(slog.DiscardHandler),
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: stores, Answers: stores, Clock: clk, Timeout: 10 * time.Second, Logger: slog.New(slog.DiscardHandler),
 		Continue: func(_, _ string) {
 			r.mu.Lock()
 			r.continued++
