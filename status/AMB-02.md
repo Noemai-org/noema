@@ -33,6 +33,7 @@ Pack wording that does not exist yet, and is not written here: the `en-NG` templ
 
 - Red seen locally: `compose_clarifications_test.go:225: round 1: CLARIFY, decision "", stopped by  (<nil>); want a recorded CLARIFY`.
 - Second red: `intents_test.go:94: slot order [], want the pack's: zeta_slot, first_resource`.
+- Neutrality guard: no new finding.
 - Hand mutants: 17 run, 17 killed. Four of them first survived (the set id of a resolved reference, a set id the read gave, and the pack set's router twice); `compose_clarifications_sets_test.go` was added for them.
 - Empty: no pack, no limits, no Record login, an empty pack set. All answer UNKNOWN and record nothing.
 - Replayed: the same turn sent again returns the stored decision; three events stay three.
