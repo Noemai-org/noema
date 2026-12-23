@@ -1,6 +1,6 @@
 package db_test
 
-// EXE-12 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-12; A835, A866; SYNTHETIC), migration 0072: a scope remembers when it was last engaged, so that a clear does not bring back a grant that
+// EXE-12 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-12; A835, A866; SYNTHETIC), migration 0073: a scope remembers when it was last engaged, so that a clear does not bring back a grant that
 // the engage voided, and Trust reads the scopes of its own tenant (read only) so that no new grant is issued into an engaged scope.
 
 import (

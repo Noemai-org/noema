@@ -95,7 +95,7 @@ func TestSpendsRacingAnEngageNeverLeaveAHalfSpendAndTheNextSpendIsStopped(t *tes
 	}
 }
 
-// EXE-12, migration 0072: an engage voids the grants that were open when it happened, so a clear does not bring them back. A grant issued at or before the last engage of a scope that covers it is
+// EXE-12, migration 0073: an engage voids the grants that were open when it happened, so a clear does not bring them back. A grant issued at or before the last engage of a scope that covers it is
 // not spent, even after the scope is cleared; a grant issued after it is. The time is the database's own (decision_grant.created_at against kill_switch_scope.last_engaged_at).
 
 // markScope sets a scope as the control plane leaves it after an engage and a clear: not engaged now, last engaged `offset` seconds after the grant of that id was issued.

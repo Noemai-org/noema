@@ -1,5 +1,5 @@
--- 0072: the scoped brake remembers its last engage (EXE-12 residuals; REQ-EXE-008, REQ-OPS-002, REQ-AUD-001; INV-03, INV-11, INV-12; A835, A866; Tier 1, SR reads it and one independent read of
--- the migration is needed, A685). Forward-only: never edited after merge. No CREATE ROLE here. The number 0072 is a claim (integ/gw1 holds 0071); the later PR to merge takes the next free number (A34);
+-- 0073: the scoped brake remembers its last engage (EXE-12 residuals; REQ-EXE-008, REQ-OPS-002, REQ-AUD-001; INV-03, INV-11, INV-12; A835, A866; Tier 1, SR reads it and one independent read of
+-- the migration is needed, A685). Forward-only: never edited after merge. No CREATE ROLE here. The number 0073 is a claim (integ/gw1 holds 0071); the later PR to merge takes the next free number (A34);
 -- `Migrate` accepts a gap.
 --
 -- Two gaps of 0055 (the design of OD-P-152: an engage voids open grants, and refuses new ones):
