@@ -144,6 +144,12 @@ func publish(dir, id string, pub ed25519.PublicKey) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("the public file of %s cannot be written", id)
 	}
+	return putInPlace(tmpName, path, id, want)
+}
+
+// putInPlace links the finished temporary file to its public name. The link fails when the name is taken, so an existing public file is never replaced; a file that appeared since the
+// check (another start won) is accepted only if it holds the same key. It is its own function so a test can drive the race window without depending on goroutine timing.
+func putInPlace(tmpName, path, id, want string) error {
 	if err := os.Link(tmpName, path); err != nil {
 		if errors.Is(err, os.ErrExist) { // another start won the race: its file must hold the same key
 			if existing, rerr := readExisting(path); rerr == nil && strings.TrimSuffix(existing, "\n") == strings.TrimSuffix(want, "\n") {

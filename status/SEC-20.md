@@ -168,3 +168,12 @@ All reds are real failures (assertion or the stated build failure), none passes.
 ## Not run
 
 CI and the GW1 replay (no Docker; the author did not claim it either; A1786 keeps the PR Draft until the EL's run). No `make bench-up`. The compose files were not started.
+
+# Session 2026-12-23 · SEC-20c
+
+## Session summary
+- Why: IO's independent QA found hand mutant 15 (`_ = os.Remove(path)` immediately before `os.Link(tmpName, path)` in `trust/custody/custody.go`) was killed only through a goroutine race (about 2 of 6 full runs) in `TestTwoStartsWithDifferentKeysOverOnePublicDirectoryNeverOverwriteEachOther`. The property "a public key file is linked, never replaced" had no deterministic pin.
+- Seam (AGENT-19, no behaviour change): the last step of `publish` (`os.Link` and its error handling, moved verbatim) is now the unexported function `putInPlace(tmpName, path, id, want)`. No hook, no global state. `publish` calls it with `return putInPlace(...)`.
+- Tests added (REQ-SEC-005, INV-03, INV-29), file `trust/custody/link_internal_test.go`, SYNTHETIC content, no goroutines: `TestPutInPlaceNeverReplacesAFileHoldingAnotherKey` (the destination already holds key A; linking key B fails closed, the file is byte-identical and the same inode), `TestPutInPlaceAcceptsTheSameKeyWithoutReplacingTheFile` (same key accepted, same inode), `TestPutInPlaceLinksIntoAFreeName`. The race test is kept.
+- Red seen (the new tests against mutant 15): 30 separate runs of `go test -count=1 -run PutInPlace ./trust/custody/` with the mutant: 30/30 FAIL. Failure lines: `link_internal_test.go:32: a public file holding another key was accepted` and `link_internal_test.go:59: the public file was replaced by a new file`. Unmutated: `go test -race -count=30 -run PutInPlace`: ok. Note: the test and the seam are one commit; the red is the mutant run, not a separate red commit (the seam is a pure move).
+- Unmutated full package: `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./trust/custody/...` ok, four runs in a row. `gofmt -l trust/custody` empty, `go vet` clean, golint `[]`.
