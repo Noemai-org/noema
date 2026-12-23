@@ -217,19 +217,21 @@ PAYLOAD_MINOR = {
 
 
 def check_record_event_versions(schemas: dict, table: dict | None = None) -> list[str]:
-    """record-event-versions.json (A1136): one entry for each type of record-event.v4 and no other; a type with a payload definition carries the minor that added the definition (PAYLOAD_MINOR);
-    a type with none carries the version the chain gives it by default, 3.0 for a type of record-event.v3 and 4.0 for a type only v4 has; every definition named exists; an earlier form never repeats the version."""
+    """record-event-versions.json (A1136): one entry for each type of record-event.v4 and for each type only record-event.v6 has (A1680), and no other; a type with a payload definition
+    carries the minor that added the definition (PAYLOAD_MINOR); a type with none carries the version the chain gives it by default, 3.0 for a type of record-event.v3, 4.0 for a type only
+    v4 has and 6.0 for a type only v6 has; every definition named exists; an earlier form never repeats the version."""
     if table is None:
         table = json.loads(EVENT_VERSIONS.read_text(encoding="utf-8"))
     v3 = schemas["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
     v4 = schemas["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
+    v6_only = set(schemas["record-event.v6.json"]["$defs"]["RecordEventType"]["enum"]) - set(v4)
     defs = schemas["record-event.v4.json"]["$defs"]
     versions = table["versions"] if "versions" in table else table
     problems = []
-    for t in sorted(set(v4) - set(versions)):
+    for t in sorted((set(v4) | v6_only) - set(versions)):
         problems.append(f"record-event-versions.json has no entry for {t}")
-    for t in sorted(set(versions) - set(v4)):
-        problems.append(f"record-event-versions.json lists {t}, which record-event.v4 does not have")
+    for t in sorted(set(versions) - set(v4) - v6_only):
+        problems.append(f"record-event-versions.json lists {t}, which neither record-event.v4 nor record-event.v6 has")
     for t, entry in versions.items():
         got = entry["schema_version"]
         for key in ("payload", "served"):
@@ -239,8 +241,10 @@ def check_record_event_versions(schemas: dict, table: dict | None = None) -> lis
             problems.append(f"{t}: schema_version {got} is not {PAYLOAD_MINOR[entry['payload']]}, the minor of {entry['payload']}")
         elif "payload" in entry and entry["payload"] not in PAYLOAD_MINOR:
             problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.9")
-        elif "payload" not in entry and got != ("3.0" if t in v3 else "4.0"):
-            problems.append(f"{t}: with no payload definition the schema_version is the chain default {'3.0' if t in v3 else '4.0'}, not {got}")
+        elif "payload" not in entry and got != default_version(t, v3, v6_only):
+            problems.append(f"{t}: with no payload definition the schema_version is the chain default {default_version(t, v3, v6_only)}, not {got}")
+        if any((t in v6_only) != v.startswith("6.") for v in [got, *entry.get("also_written_as", [])]):
+            problems.append(f"{t}: schema_version {got}: a type only record-event.v6 has is written at major 6 only, and no other type is (A1680)")
         if got.startswith("3.") and t not in v3:
             problems.append(f"{t}: schema_version {got} names record-event.v3, which does not have the type")
         if got in entry.get("also_written_as", []):
@@ -248,7 +252,14 @@ def check_record_event_versions(schemas: dict, table: dict | None = None) -> lis
     return problems
 
 
-TABLE_CHECKS = [("record-event-versions.json against record-event.v4", check_record_event_versions)]  # (label, callable(schemas) -> list[str]); validate.py runs each
+def default_version(event_type: str, v3: list, v6_only: set) -> str:
+    """The version the chain writer gives a type when the caller names none (services/core/record/chain/version.go versionOf)."""
+    if event_type in v3:
+        return "3.0"
+    return "6.0" if event_type in v6_only else "4.0"
+
+
+TABLE_CHECKS = [("record-event-versions.json against record-event.v4 and v6", check_record_event_versions)]  # (label, callable(schemas) -> list[str]); validate.py runs each
 
 
 def check(schemas: dict, _registry) -> list[str]:

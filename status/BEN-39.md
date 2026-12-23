@@ -132,3 +132,159 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Not done here.**
   - The gate's admission of v5, the deterministic builder and the v5 signer are P5.
   - `make codegen` writes the Go type. No code reads it yet.
+
+## P1d: record-event.v6 and the chain (Tier 1; stacked on P1c; branch `claude/ben-39-p1d-record`)
+
+- **Built.**
+  - `contracts/schemas/record-event.v6.json`: record-event.v5 plus the following, with common.v1 references read from common.v3.
+    - Three types: `PROPOSAL_RECEIVED`, `PROPOSAL_DEDUPLICATED` and `AGENT_KEY_LIST_STATE_CHANGED`.
+    - Three SecurityKinds: `DELEGATION_INVALID`, `CREDENTIAL_REVOKED` and `PROPOSAL_REPLAYED`.
+    - Their payloads:
+      - `ProposalReceivedPayload` carries `agent_verification` with all nine facts, `key_list_digest` and `key_list_generation`, the hashes of the body, the params and the reasoning, and `signature_sha256` (the replay key of A1518, the hash of the signature bytes); never the reasoning itself, a token or key material.
+      - `ProposalDeduplicatedPayload`.
+      - `AgentKeyListStateChangedPayload`: VALID names its digest and generation, INVALID names its reason.
+  - Also built: fixtures, the INVENTORY row, the README note, a `not_legacy` excuse for v5 and its `LEGACY.md` text, and regenerated models and shape refusals.
+- **The chain** (`services/core/record/chain`), in these files:
+  - `version.go`: `SchemaVersionV6`. `typesOf` admits `^6\.[0-9]+$`. `versionOf` writes "6.0" for the three new types only. `checkVersion` now checks the kind and the actor per version (`kindsOf`, `validActorFor`).
+  - `types.go`: `eventTypesV6`, `securityKindsV6`, `EventTypesV6()`, `SecurityKindsV6()` and `principalKindsV6()`.
+  - `chain.go`: `validate` admits the v6 sets and `personRe` admits `_` in a kind.
+  - `verify.go`: the actor is checked with the rules of the signed version (A1089).
+  - Actor rule:
+    - v6 actors use `end_user`; the v1 to v4 name is refused in v6, and `end_user` is refused in v4.
+    - The agent is never the actor.
+    - The key-list event is written by `core-edge` as itself.
+  - No migration: the table has no CHECK on these columns.
+- **Red, then green.** The red is `0655c94e`: the v6 chain tests, which did not compile because the symbols did not exist. The green commit also does two things to the red's tests:
+  1. It removes a helper the red declared twice (`sortedCopy`; `types_test.go` already declares it).
+  2. It replaces a literal stored kind name with `StoredKind(KindEndUser)`, for the neutrality guard. It also isolates the "Mode 2 type labelled v3/v4/v5" cases with a `core-edge` actor, so that they test the type set and not the actor (a mutant survived before this change).
+- **Tests.**
+  - `services/core/record/chain/v6_test.go` and `v6_internal_test.go`: 5 tests; VerifyRows and the writer's pure checks.
+  - `tools/contracts/test_ben39_p1d.py`: 10 tests; the v5 SHA-256 pin, every v5 definition carried, the payload rules and the actor kinds.
+- **Hand mutants, each killed.**
+  - In the chain (9):
+    - the v6 pattern admits major 5;
+    - v6 kinds are allowed in every version;
+    - the v6 actor is read with the v1 to v4 kinds;
+    - the new types are written as 4.0;
+    - the verifier ignores the signed version for the actor;
+    - `AGENT_KEY_LIST_STATE_CHANGED` is dropped from the v6 set;
+    - `personRe` has no underscore;
+    - `checkVersion` skips the kind check;
+    - v3 admits the Mode 2 types.
+  - In the contract (8):
+    - fewer than nine facts;
+    - the reasoning text admitted;
+    - the digest made optional;
+    - a new type dropped;
+    - a carried v5 definition changed;
+    - `agent` added as a principal kind;
+    - INVALID allowed to carry a digest;
+    - the replay key (`signature_sha256`) made optional.
+- **Not run here.** The 28 DB-backed chain tests (`newWorld` or a pool) need pgsodium, which this container lacks ("schema pgsodium does not exist"). CI runs them. The pure tests pass.
+- **For SR.**
+  - v6 is signed under the chain's one tag, with the version in the signed bytes (A1089). `record/chain/principal_kind.go:10` says that a version which stores `end_user` gets "its own signing label, SR condition 3". This task keeps the one tag and raises the point; it does not decide it.
+  - PERD §32.2's list needs the three types and three kinds in its next version. The PERD is not edited here.
+  - The reasoning is stored as a hash only: there is no masked copy, which is stricter than "hashed or masked".
+- **Not done here.**
+  - No writer emits the new types yet: P2 and P4 write `AGENT_KEY_LIST_STATE_CHANGED`, and P6 writes the proposal events.
+  - `contracts/record-event-versions.json` maps v4 types only (drift.py), so no entry is added.
+
+## P3: the agent role and strict agent claims (Tier 1: identity; stacked on P1d; branch `claude/ben-39-p3-agentrole`; PR https://github.com/Noemai-org/noema/pull/1582)
+
+- **What.** `services/core/edge/session/agent.go`:
+  - `RoleAgent` is not one of ruling A1's four roles: `knownRole` refuses it, so `Verify`, `Middleware` and `RequireRole` never admit an agent token on a human route.
+  - `AgentVerifier.VerifyAgent` shares the header and ES256 checks with `Verify`. `session.go`'s `checkSigned` holds them, moved unchanged out of `Verify`.
+  - It decodes a closed claim set strictly, with no unknown member and no repeated member at any depth: `sub` (`usr_`), `aud`, `iss`, `tenant_id`, `roles` = `["agent"]`, `iat`, `exp`, `actor_kind` = `AGENT`, `agent_id` (`agt_`), `delegation_ref` (one `dlg_` string: one link) and `cnf` = `{"kid": agk_}`.
+  - There is no assurance claim: the edge sets SESSION later (sixth amendment).
+  - The lifetime ceiling is Founder configuration (A1518, `agent_token_lifetime_max_s`), checked to be below the human ceiling. The skew is the session skew (A21). Neither has a default.
+  - `AgentPrincipal` keeps the represented principal, the agent, the delegation and the key binding apart. Its `AuthnRef` is derived apart from a human session's (labelled, and it includes the agent).
+  - `AgentMiddleware` requires exactly one Authorization header. It puts the principal in its own context key (`AgentFromContext`); `FromContext` never finds it.
+- **Red, then green.** The red is `85751192`: `agent_test.go` alone, which does not compile without the verifier. It was pushed alone before the green.
+- **Tests (`agent_test.go`):**
+  - three identities;
+  - 31 wrong tokens;
+  - no default;
+  - an agent token on a human route and a human token on an agent route, with neither principal in the other's context;
+  - two Authorization headers;
+  - the patterns compared with `common.v3`;
+  - session references.
+- **Hand mutants (`scratchpad/gen/mut_p3.py`): 20 run, 19 killed.**
+  - Killed:
+    - the agent role admitted on a human route;
+    - an unknown or assurance claim accepted;
+    - a repeated claim accepted;
+    - a repeated nested member accepted;
+    - two roles accepted;
+    - a human actor kind accepted;
+    - an `agt_` sub accepted;
+    - each of the agent id, delegation and binding shapes accepted;
+    - no binding;
+    - an unserved tenant;
+    - another issuer;
+    - a longer token;
+    - an expired token;
+    - the agent lifetime reaching the human ceiling;
+    - two Authorization headers accepted;
+    - the agent principal put in the human context;
+    - a session reference that ignores the agent.
+  - The survivor is equivalent: "trailing claims accepted" is the decoder's EOF check, which `noRepeatedMembers` already enforces. It is kept as defence in depth.
+- **[OPEN] (for the Steward).** The represented principal is an end user only.
+  - The token's `sub` must be `usr_` (A1490 D2), so `PrincipalType` is `end_user` (`agent.go`, `VerifyAgent`). A delegation from an operator, approver or auditor is refused.
+  - This is the safer reading (AGENT-20). A decision may widen it.
+- **Not done here.**
+  - No route mounts `AgentMiddleware` (P6).
+  - The binding of `cnf.kid` to the proposal signature's kid, and of the key's agent to `agent_id`, is checked in P6 against P2's key list.
+
+## P2: the key verifier, the per-tenant key list, the proposal signature and the settings contract (Tier 1; stacked on P1d; branch `claude/ben-39-p2-keyverifier`)
+
+- **Built.**
+  - `contracts/schemas/agent-ingress-settings.v1.json`: the document of A1518's eight Founder-owned values.
+    - It has no const, default, enum or maximum on any value. Fixtures, INVENTORY and README come with it, plus regenerated models.
+    - **The configuration file with the Founders' values is not added.** A1518 says P2 adds it after the GW1 pass is committed, and the Founders approve that PR.
+  - `services/core/edge/agentkeys` holds three things.
+    - `LoadSettings` checks A1518's invariants (a) to (d), with no default, against the human ceiling `session.CeilingLifetime`.
+    - `Parse` and `ReadFile` read one tenant's `agent-key-list.v1` whole or not at all:
+      - a read limit of the cap plus one byte, never `stat`;
+      - a member repeated at any depth is refused;
+      - the contract's patterns are mirrored, and a test holds them equal;
+      - unique kids and delegation ids, no dangling kid, P-256 only, the counts, the tenant;
+      - the digest is the SHA-256 of the exact bytes;
+      - each refusal is an `*InvalidError` with one reason of the contract's `AgentKeyListInvalidReason`, and a test holds the two lists equal;
+      - no detail of the document is kept.
+    - `KeySource` is the key-verifier seam. `Static` reads each served tenant's file once. An INVALID tenant is refused, and is never served from an earlier list.
+  - `services/core/edge/proposalsig` holds four things.
+    - The header `Noema-Agent-Signature`, parsed strictly: one header, a fixed parameter order, each parameter once, no quoting, no unknown parameter, a strict base64url signature of 64 bytes.
+    - The message: the label `noema/agent-proposal/v1`, a 0x00 byte, then the RFC 8785 form of `{aud, body_sha256, created, expires, kid, method, nonce, path, tenant_id, token_sha256}`.
+    - ES256 verification, low-S only.
+    - A1518's four freshness rules, on the injected clock. `AcceptanceSpan` is the window plus 2 skews.
+- **Red, then green.** The red is `0cbf4a16`: the Go tests for both packages and `tools/contracts/test_ben39_p2.py`.
+- **Tests.**
+  - `agentkeys`: 9 tests, including a 29-case refusal table.
+  - `proposalsig`: 8 tests, including a test that checks the acceptance span second by second (A1518: "proves with a test that it covers the full acceptance span").
+  - `tools/contracts/test_ben39_p2.py`: 5 tests.
+- **Hand mutants: 18 of 19 killed.**
+  - Killed:
+    - a stale signature accepted;
+    - a future `created` accepted;
+    - the window not enforced;
+    - high-S accepted;
+    - the token not in the scope;
+    - the audience not in the scope;
+    - no domain label;
+    - two headers accepted;
+    - an INVALID tenant served;
+    - a dangling delegation accepted;
+    - a duplicate kid accepted;
+    - a repeated member accepted;
+    - the count bounds off;
+    - the tenant not checked;
+    - a retention equal to the span accepted;
+    - depth 2 accepted;
+    - an agent lifetime equal to the human cap accepted;
+    - a delegation's scope widened.
+  - **Equivalent (survived):** removing `readLimited`'s own size check. `Parse` checks the same bound on the bytes read, so the behaviour is unchanged. The read limit itself (`io.LimitReader(f, cap+1)`) bounds memory, which a unit test does not observe.
+- **Not done in P2.**
+  - The composition of the token (P3), the key list and the signature into one edge check, and the route, are P6.
+  - The replay lookup from the Record (A1518 "replay and idempotency") is P6, keyed by `signature_sha256` on `PROPOSAL_RECEIVED` (added to record-event.v6 in P1d).
+  - The A1518 measurement of the replay lookup against PERD §47 is P6.
+  - "The first build task measures real entry size and reports" (A1518, `max_keys` and `max_delegations`): measured with compact JSON and ids of the longest contract length (30 characters): one P-256 key entry is 300 bytes, and one delegation with one capability of 24 characters is 217 bytes. Each further capability adds its length plus 3. Only the Founders change the bounds.
