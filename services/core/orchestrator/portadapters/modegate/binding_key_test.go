@@ -76,6 +76,13 @@ func TestTheBindingKeyAndForeignKeyAreTenantAndGrant(t *testing.T) {
 			t.Errorf("unexpected constraint %s = %q", k, v)
 		}
 	}
+	// the lookup index leads with the tenant
+	var idx string
+	if err := w.admin.QueryRow(ctx(t), `SELECT string_agg(a.attname, ',' ORDER BY k.ord) FROM pg_index i JOIN pg_class ic ON ic.oid = i.indexrelid
+		JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY k(attnum, ord) ON true JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+		WHERE ic.relname = 'grant_mode_binding_config_idx'`).Scan(&idx); err != nil || idx != "tenant_id,capability_id,segment,config_version" {
+		t.Errorf("grant_mode_binding_config_idx columns: %q %v", idx, err)
+	}
 	// the matching unique key on the table the foreign key points at
 	var n int
 	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM pg_constraint c WHERE c.conrelid = 'decision_grant'::regclass AND c.contype = 'u'
@@ -108,5 +115,16 @@ func TestEachTenantsLookupSeesOnlyItsOwnBinding(t *testing.T) {
 		if (n == 1) != c.visible || n > 1 {
 			t.Errorf("%s reading %s: %d rows, visible want %v", c.reader, c.id, n, c.visible)
 		}
+	}
+}
+
+// REQ-SEC-004, INV-12: tenant A's trust login cannot insert a row for tenant B, even one whose grant and setting are B's own and valid (the insert policy names the login's tenant).
+func TestATenantLoginCannotInsertAnotherTenantsBinding(t *testing.T) {
+	w := newWorld(t)
+	w.set(tenantA, 0, true, modes.WriteGoverned)
+	w.set(tenantB, 0, true, modes.WriteGoverned)
+	gB := w.grant(tenantB)
+	if _, err := w.trust[tenantA].Exec(ctx(t), `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, tenantB, gB, capID); err == nil {
+		t.Fatal("tenant A's login stored a binding row of tenant B")
 	}
 }
