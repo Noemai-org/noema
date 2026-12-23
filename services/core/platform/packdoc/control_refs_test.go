@@ -57,6 +57,8 @@ func TestPCK06OnlyControlRefsIsLeftOutOfARule(t *testing.T) {
 		"a compliance claim":          func(d map[string]any) { firstRule(d)["complies_with"] = []any{"one"} },
 		"control_refs not a list":     tag("one"),
 		"a reference not a string":    tag([]any{1}),
+		"two references the same":     tag([]any{"one", "one"}),
+		"no reference":                tag([]any{}),
 		"control_refs on the policy":  func(d map[string]any) { d["policy"].(map[string]any)["control_refs"] = []any{"one"} },
 		"control_refs at the top":     func(d map[string]any) { d["control_refs"] = []any{"one"} },
 		"a rule that is not a rule":   func(d map[string]any) { d["policy"].(map[string]any)["rules"].([]any)[0] = "one" },

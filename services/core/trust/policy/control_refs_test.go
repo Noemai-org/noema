@@ -31,7 +31,7 @@ func refList(n, length int) string {
 
 func TestPCK06ARuleMayCarryControlRefsAndTheyChangeNoDecision(t *testing.T) {
 	rules := []string{
-		rule("deny", "HARD_PROHIBITION", "REJECT", "a", "x == 1", "DENIED", "AT_DECISION"),
+		rule("deny", "PROHIBITION", "REJECT", "a", "x == 1", "DENIED", "AT_DECISION"),
 		rule("allow", "DEFAULT", "PERMIT", "a", "true", "ALLOWED", "AT_DECISION"),
 	}
 	tagged := []string{withRefs(rules[0], `["SYNTHETIC internal control 1","SYNTHETIC policy, section 2"]`), withRefs(rules[1], refList(16, 120))}
