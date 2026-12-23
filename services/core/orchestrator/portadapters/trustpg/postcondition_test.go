@@ -108,6 +108,11 @@ func TestA1549AnAcknowledgedDispatchWithNoEffectIsFoundForItsOwnKeyOnly(t *testi
 	if !l.ask(t, corr, capability, target) {
 		t.Fatal("a later attempt hid the unverified postcondition")
 	}
+	l.sent(t, corr, "grt_third", "rcp_third", keyOf("sim.cap.other", target))
+	l.judged(t, corr, verdictOn("rcp_third", "NOT_ACHIEVED", unverified))
+	if !l.ask(t, corr, capability, target) {
+		t.Fatal("a later unverified postcondition of another key hid this key's")
+	}
 }
 
 // Fail closed (AGENT-20), as the dispatch count does: a verdict whose reason, receipt or dispatch cannot be read counts against every key of its correlation, and of no other.
@@ -119,6 +124,7 @@ func TestA1549AVerdictThatCannotBeTracedCountsAgainstTheWholeCorrelation(t *test
 		verdict     any
 	}{
 		"no reason":                       {"corr_NOREASON", keyOf(capability, target), map[string]any{"verdict": map[string]any{"receipt_id": "rcp_doubtful"}}},
+		"a reason that is not text":       {"corr_BADREASON", keyOf(capability, target), map[string]any{"reason": 7, "verdict": map[string]any{"receipt_id": "rcp_doubtful"}}},
 		"no receipt named":                {"corr_NORECEIPT", keyOf(capability, target), map[string]any{"reason": unverified}},
 		"a receipt not on the Record":     {"corr_LOSTRECEIPT", keyOf(capability, target), verdictOn("rcp_nowhere", "NOT_ACHIEVED", unverified)},
 		"a dispatch with no readable key": {"corr_NOKEY", map[string]any{"note": "no key"}, verdictOn("rcp_doubtful", "NOT_ACHIEVED", unverified)},
