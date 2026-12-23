@@ -48,7 +48,7 @@ class TheWorldAfter(unittest.TestCase):
     def test_only_a_posted_transaction_that_is_not_reversed_yet_can_be_reversed(self) -> None:
         fixture, ref = world()
         self.assertTrue(can_land(fixture, ref))
-        for change in ({"ledger": "REVERSED"}, {"ledger": "NOT_POSTED"}, {"ledger": "UNAVAILABLE"}, {"settlement": "REVERSED"}):
+        for change in ({"ledger": "REVERSED"}, {"ledger": "NOT_POSTED"}, {"ledger": "UNAVAILABLE"}, {"settlement": "REVERSED"}, {"settlement": "UNAVAILABLE"}):
             other = copy.deepcopy(fixture)
             other["transactions"][0].update(change)
             self.assertFalse(can_land(other, ref), change)
