@@ -113,7 +113,7 @@ Each keeps its alert rule and is exposed `# HELP <metric> NO SOURCE: ...` with n
 3. A pass reads each tenant's whole chain (`ReadChain` has no start position) in a read-only REPEATABLE READ transaction bounded by the interval. For a long chain that is a cost the interval must cover; a bounded read function would be a migration.
 4. The observer is a background Record read by the core. It writes no `RECORD_ACCESSED` line (REQ-AUD-003 is about reads served to a principal; this one has none). SR to confirm that reading.
 5. `noema_grant_reuse_total` counts `Outcome.Replayed` as PERD 44.1 defines it ("a second spend attempt on a spent grant that reached Execution"). A legitimate crash-retry of the same Execute by a workflow activity would count too; the PERD's definition was followed. Founders to confirm.
-6. The model-service hop histogram times the whole call including the model's own time, which the core cannot separate; the SoT 48 row excludes it. Compare only after that subtraction (the budgets stay targets: nothing here compares a latency to a budget).
+6. The model-service call histogram (`noema_understanding_model_call_ms`, renamed from `noema_understanding_hop_ms` by A1790(c); its HELP says so) times the whole call including the model's own time, which the core cannot separate; the SoT 48 row excludes it. Compare only after that subtraction (the budgets stay targets: nothing here compares a latency to a budget).
 7. Scrape interval and a real Prometheus over `rules/noema-must-be-zero.rules.yml`: not run (as in OBS-04).
 
 ## NOT TIMED / NOT COVERED (stated)
@@ -191,3 +191,43 @@ Two mistakes of mine the e2e tests exposed first: I assumed a second Execute of 
 - Exact next step: the deploy owner chooses the observer interval and sets the five settings in the Compose file and the secret mounts (`deploy/` was not touched); EL points a Prometheus at the metrics listener with a certificate of its CA and at `rules/noema-must-be-zero.rules.yml`; the Architect decides FINDING 1.
 - Files to read first: `cmd/core/obs_metrics.go`, `cmd/core/obs_observe.go`, `platform/alerting/sources.json`.
 - Do not touch: `platform/alerting/sources.json` without a test that its entry still names a fact that exists; a gate may not move from `no_source` to `wired` unless an existing signal is counted.
+
+---
+
+# Session 2026-12-23 · OBS-06 (Architect rulings A1790(a) and A1790(c), pushed to #1630 by the IO's authorisation)
+
+## Session summary
+- What changed (PR #1630): (c) the Understanding histogram is renamed `noema_understanding_model_call_ms` (it was `noema_understanding_hop_ms`). It times the whole model-service call, the model's own time included, so it is not the SoT 48 "model-service call, excluding model time" row; its HELP line says so (`times the whole model-service call and includes the model's own time ... NOT the SoT 48 budget ...`). References changed: `platform/alerting/stages.go` (power name, metric, budget text), `platform/alerting/README.md`, `cmd/core/obs_metrics.go` (`stageUnderstanding`), the two tests that name it (`platform/alerting/alerting_test.go`, `adapters/obs04_e2e/obs04_test.go`), open item 6 above. `status/OBS-04.md` (OBS-04's file, on the base branch) still has the old name in its history text and was not edited. (a) the gate-source model gains a PARTIAL state: `sources.json` takes an optional `partial` note on a wired gate; `metrics.Registry.MarkPartial` makes the HELP line begin `PARTIAL: <note> `; the sample stays (a count is a count). `noema_signature_invalid_total` carries the note `counts only receipts refused at write time or handed to the verifier; a forged stored receipt refused earlier is not counted until the OBS-06 forged-stored-receipt event (A1790(a), branch fix/OBS-06-forged-stored-receipt-event) merges.` until that PR merges; the note then names its PR number (the number was not known when this was pushed: see Open). NO SOURCE outranks PARTIAL while a gate has no count (a detached gate reads NO SOURCE).
+- Why: A1790(a): until the forged-stored-receipt event merges, the signature gate is PARTIAL and never zero. A1790(c): the hop name could be read as the SoT 48 budget.
+- Risks, and how they are contained: a PARTIAL note is text only; no gate, rule, threshold or count changed. The rename changes a metric name that nothing outside the repository scrapes yet (the metrics listener has no deployment; `deploy/` untouched).
+- Tests added (REQ-OBS-001, REQ-OBS-002, SoT 38.3, 48, 49; AGENT-21): `platform/metrics/nosource_test.go::TestAPartialCounterKeepsItsSampleAndSaysPartialInItsHelp`; `platform/alerting/sources_test.go::TestTheSignatureGateIsPartialAndNeverReadsAsACleanZero`, `::TestAPartialNoteIsReadStrictly`, `::TestTheModelCallHistogramSaysItIncludesTheModelsOwnTime`; the two existing tests that name the histogram now name the new one.
+- Red first: commit `5b76dcf6` (tests only; the build failed on `MarkPartial`, `Wired.Partial`; `TestStagesAreRegisteredAndTheBucketsCarryTheBudgets` named the new metric). Not observed in CI (the queue), observed locally: `go test ./platform/alerting/ ./platform/metrics/` printed `[build failed]` for both.
+- Conflicts raised: none.
+- Debt entries: none.
+
+## Hand mutants of this session (each applied alone, tests run, edit reverted; IO re-runs)
+| # | edit | killed by (first failing line) |
+|---|---|---|
+| M30 | `stages.go`: metric back to `noema_understanding_hop_ms` | `TestStagesAreRegisteredAndTheBucketsCarryTheBudgets`: `has metric "noema_understanding_hop_ms", want "noema_understanding_model_call_ms"`; `TestTheModelCallHistogramSaysItIncludesTheModelsOwnTime`: `the old metric name is still exposed` |
+| M31 | `stages.go`: budget text says `excludes model time` | `TestTheModelCallHistogramSaysItIncludesTheModelsOwnTime`: `the HELP line lacks "includes the model's own time"` |
+| M32 | `sources.go` `NewProduction`: `if w.Partial == "" {` to `if true {` (no gate marked) | `TestTheSignatureGateIsPartialAndNeverReadsAsACleanZero`: `the HELP line of the signature gate does not say PARTIAL with the cause` |
+| M33 | `sources.go`: `MarkPartial(w.Metric, "p")` (note lost) | same test, same line |
+| M34 | `partial.go`: the PARTIAL HELP is not written (`text = strings.Replace(text, own, own+note[:0], 1)`) | `TestAPartialCounterKeepsItsSampleAndSaysPartialInItsHelp`: `the HELP line must begin with PARTIAL and its note` |
+| M35 | `metrics.go WriteText`: a partial counter is never written as NO SOURCE | `TestAProductionRegistryShowsNoGateAsAZeroBeforeASourceAttaches`: `noema_signature_invalid_total is exposed as a clean zero with no source` (and `TestDetachReturnsAWiredGateToNoSourceAndKeepsItsCount`) |
+| M36 | `partial.go`: an empty note accepted | `TestAPartialCounterKeepsItsSampleAndSaysPartialInItsHelp`: `a partial mark with no note was accepted` |
+| M37 | `sources.go`: an empty or multi-line partial note accepted | `TestAPartialNoteIsReadStrictly`: `empty note: accepted` |
+| M38 | `sources.json`: member renamed `partial_off` | `TestEveryGateIsWiredOrHasNoSourceExactlyOnce` (the strict parse refuses the whole document: no gate is listed) |
+| M39 | `cmd/core/obs_metrics.go`: `stageUnderstanding` back to the old name | `TestEachStageIsTimedOnTheInjectedClockAndOnNoOtherStage`: nil pointer panic (the histogram is not registered) |
+Two earlier attempts at M34 did not build (`text = text` is a vet error; an unused variable): they are build failures, not kills, and are not counted.
+
+## Verification run (this session)
+- Go 1.24.13 gofmt (CI toolchain first on PATH): `gofmt -l .` empty over `services/core`.
+- `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./platform/alerting/ ./platform/metrics/`: ok. With the sandbox shim: `./adapters/obs04_e2e/`: ok; `./cmd/core/` restricted to the OBS-06 test names (`-run` list of every `obs06_*_test.go` function): ok, 40.9 s; `./platform/...`: ok except `platform/db`, whose six failures (`TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`, `TestNoRuntimeRoleCanTouchTheControl`, `TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`) are the shim's (forged signatures accepted; no event-trigger extension). The same six fail in the OBS-06b run, which has a different tree; `platform/db` is not touched by this push. The whole `./cmd/core` package was not re-run on this head (its earlier whole-package run is above, before this push).
+- Not run here: CI itself.
+
+## Open
+- The PARTIAL note names the branch of the forged-stored-receipt PR, not its number. When that PR merges, the note is edited to name it and the PARTIAL mark is removed together with that PR's merge (the sources.json `partial` member is deleted and `TestTheSignatureGateIsPartialAndNeverReadsAsACleanZero` changes with it, by the IO or the owner after it).
+
+## Pre-work for the next agent
+- Exact next step: after the forged-stored-receipt PR (branch `fix/OBS-06-forged-stored-receipt-event`) merges, delete the `partial` member of `noema_signature_invalid_total` in `platform/alerting/sources.json` and the test that pins it, in one change; until then the gate is PARTIAL, never zero.
+- Do not touch: the HELP text of `noema_understanding_model_call_ms`: it is the guard against reading it as the SoT 48 budget.
