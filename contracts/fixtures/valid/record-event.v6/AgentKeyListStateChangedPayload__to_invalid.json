@@ -1,0 +1,5 @@
+{
+  "from_state": "VALID",
+  "to_state": "INVALID",
+  "reason": "GENERATION_NOT_HIGHER"
+}
