@@ -11,6 +11,6 @@ The production `modestore.Sources` (REQ-TRU-017, REQ-SEC-004, REQ-EXE-010; INV-1
 
 An error from any source is a fault: the store writes nothing.
 
-Not done: the evidence records are not hash-pinned (the repository's commit is their integrity; a deployment mounts the directory read-only); a Founder waiver is checked by its form, not looked up (the waiver is a decision record in the `docs` repository, which this process cannot read).
+Not done: the evidence records are not hash-pinned (the repository's commit is their integrity; a deployment mounts the directory read-only); a Founder waiver is accepted for no real tenant (A1792 (d): it would be checked by form only, and this process cannot read the decision record in the `docs` repository), so a real tenant's only way to GOVERNED is the committed evidence record. `Governed` also carries `PacksBound` (migration 0084, `capability_mode_pack_count_t`), and a tenant bound to several packs is refused GOVERNED (A1792 (e)).
 
 Tests: `cd services/core && go test ./orchestrator/portadapters/modesource` (real PostgreSQL; `psql` for the script test).

@@ -4,7 +4,7 @@
 //	modeinit --tenant ID --operator NAME --dsn-file FILE --key-dir DIR --key-max-active N --pack-dir DIR --pack-manifest FILE --pack-max-bytes N --evidence-dir DIR --modes-file FILE
 //
 // It reads a JSON array of mode-change-request.v1 and gives each capability it names its first setting through the SAME store an operator uses (modestore.Seed, which is modestore.Set for a capability that
-// has no setting), under the SAME rules (modes.Decide: the caps, no GOVERNED on a real tenant without a committed evidence record or a Founder waiver, no raise while the kill switch is on), and writes the
+// has no setting), under the SAME rules (modes.Decide: the caps, no GOVERNED on a real tenant without a committed evidence record, no raise while the kill switch is on), and writes the
 // SAME Record event (CONFIG_CHANGED, written by `admin`) as the named operator. Nothing here sets a mode a file does not name: there is no default mode, never GOVERNED by default, and loading a pack
 // activates nothing. A capability that already has a setting is left exactly as it is, so provisioning never overrides an operator.
 //

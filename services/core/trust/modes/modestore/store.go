@@ -36,7 +36,7 @@ type Logins interface {
 type Sources interface {
 	// Caps are the highest mode the pack, the connector qualification tier and Trust policy each allow for the capability.
 	Caps(ctx context.Context, tenantID, capabilityID string) (modes.Caps, error)
-	// Governed is the committed capability evidence record or waiver of the capability, with the pack version, connector and tier it runs under now.
+	// Governed is the committed capability evidence record of the capability and the count of packs the tenant is bound to, with the pack version, connector and tier it runs under now.
 	Governed(ctx context.Context, tenantID, capabilityID string) (modes.GovernedBasis, error)
 	// SyntheticTenant is true only for a tenant provisioned as synthetic. Every other tenant is real.
 	SyntheticTenant(ctx context.Context, tenantID string) (bool, error)

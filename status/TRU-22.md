@@ -79,3 +79,13 @@ All killed: M1 no permission check; M2 token tenant not compared with the route'
 - Open questions (owner): findings 1 to 5 (Architect and Founder).
 - Files to read first: `trust/operator/doc.go`, `cmd/modeinit/README.md`, `cmd/ops/opslistener/README.md`, migrations 0082 and 0083.
 - Do not touch: the merged migrations; the generated models.
+
+# Session 2026-12-23 · TRU-22 (rulings A1792 (d) and (e), done by the TRU-24 owner on IO's authority)
+
+IO authorised the TRU-24 slice owner to push to this branch for exactly two rules of the Architect's ruling A1792 (interim, 23 Dec 2026), red test first, as normal commits (no rebase, no force-push).
+
+- (d) A waiver "checked by form only" is accepted for no non-bench class. `modes.CheckGoverned` refuses any record that carries a `founder_waiver`, whatever else it holds (reason: no waiver path; it names no value); the only way to GOVERNED on a real tenant is the committed D-25 evidence record, whose loader and checks are unchanged and still exercised (`TestARealTenantHasNoWaiverPathToGoverned` in `trust/modes` and in `modesource`, end to end through the real store). A bench (SYNTHETIC-class) tenant keeps its seeding. The old tests that asserted a waiver is accepted (`TestAFounderWaiverIsACommittedDecisionRecordReference`, the waiver arm of `TestGovernedNeedsEvidenceOnlyOnARealTenant`, `TestAFounderWaiverStandsForTheCapabilityOnARealTenant`) were rewritten to assert the refusal, because the ruling reverses that behaviour; no other assertion changed.
+- (e) A tenant bound to several packs is refused GOVERNED (every class) until a design note, with the prior mode kept: `GovernedBasis.PacksBound`, read by `modesource` through migration `0084_control_plane_pack_count.sql` (`capability_mode_pack_count_t()`, the admin login's own tenant, no argument), and `modes.Decide` refuses a raise to GOVERNED when it is above 1. The refusal uses the existing code `GOVERNED_EVIDENCE_REQUIRED` with its own reason ("several packs"); no new code, so the route's closed set is unchanged.
+- Red: `e07c24231` (fails by assertion: waiver accepted, two-pack tenant raised, basis count 0). Green: the commit after it.
+- Index row to add (IO): `services/core/migrations/README.md` ledger: `0084 control_plane_pack_count` (TRU-24 for A1792 (e): `capability_mode_pack_count_t()`, the number of packs the admin login's own tenant is bound to; SELECT on `tenant_pack_set` for `record_append`).
+- Not changed: finding 5 above (waivers) is now closed for real tenants by refusal; finding 4 (multi-pack) is closed for GOVERNED by refusal. The design note remains TRU-20's.

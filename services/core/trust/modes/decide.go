@@ -105,6 +105,10 @@ func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, erro
 			return Outcome{}, err
 		}
 		if next.WriteMode == WriteGoverned {
+			if ctx.Governed.PacksBound > 1 {
+				// A1792 (e): which pack's evidence counts is not decided (docs/design/operator-role.md, OPEN); until a design note says, GOVERNED is refused for every class and the prior mode stays.
+				return Outcome{}, refuse(CodeGovernedEvidence, "GOVERNED is refused for a tenant bound to several packs until a design note says whose evidence counts")
+			}
 			if err := CheckGoverned(ctx.SyntheticTenant, req.CapabilityID, ctx.Governed); err != nil {
 				return Outcome{}, err
 			}

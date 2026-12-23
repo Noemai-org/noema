@@ -108,6 +108,11 @@ func (s *Sources) Caps(ctx context.Context, tenantID, capabilityID string) (mode
 // capability is not a governed write, or has no unexpired qualification: a record gathered under a tier cannot match no tier.
 func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (modes.GovernedBasis, error) {
 	b := modes.GovernedBasis{Evidence: s.evidence.For(capabilityID), PackVersion: s.pack.Ref()}
+	packs, err := s.packsBound(ctx, tenantID)
+	if err != nil {
+		return modes.GovernedBasis{}, err
+	}
+	b.PacksBound = packs
 	connector, command, ok := s.pack.Governed(capabilityID)
 	if !ok {
 		return b, nil
@@ -121,6 +126,20 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 		b.Tier = tier
 	}
 	return b, nil
+}
+
+// packsBound is how many packs the tenant is bound to, through the control plane's one function (migration 0084). A tenant with no binding has none.
+func (s *Sources) packsBound(ctx context.Context, tenantID string) (int, error) {
+	var n int
+	if err := s.read(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT capability_mode_pack_count_t()`).Scan(&n)
+	}); err != nil {
+		return 0, fmt.Errorf("modesource: the tenant's pack bindings could not be read: %w", err)
+	}
+	if n < 0 {
+		return 0, fmt.Errorf("modesource: the tenant's pack count is negative")
+	}
+	return n, nil
 }
 
 // SyntheticTenant implements modestore.Sources: true only for a tenant provisioned as synthetic. A tenant with no row is real.
