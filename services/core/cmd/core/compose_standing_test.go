@@ -113,7 +113,9 @@ func TestAStartUpRefusalOrADoubtStopsTheCore(t *testing.T) {
 	e := mcEnv(t)
 	e[EnvTrustKeyDir], e[EnvTrustKeyMaxActive], e[EnvConfirmationTimeout] = keys, "2", "1000"
 	refuse := mcDeps(&loaded{}, &mcCalls{})
-	refuse.StandingStart = func(context.Context, *standing.Router, *standing.Pg, map[string]*pgxpool.Pool, time.Duration) error { return standing.ErrRealSourceRequired }
+	refuse.StandingStart = func(context.Context, *standing.Router, *standing.Pg, map[string]*pgxpool.Pool, time.Duration) error {
+		return standing.ErrRealSourceRequired
+	}
 	if _, _, _, err := mcBuild(t, e, refuse); !errors.Is(err, standing.ErrRealSourceRequired) {
 		t.Fatalf("a refusal to start: %v", err)
 	}

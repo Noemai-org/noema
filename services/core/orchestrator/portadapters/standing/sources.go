@@ -40,7 +40,7 @@ type Classes interface {
 	ClassOf(ctx context.Context, tenantID string) (Class, error)
 }
 
-// Authority is an adapter to the customer's identity provider (P6): an Authenticator of the session seam that also answers whether a principal is in force now. It must honour the context's
+// Authority is an adapter to the enterprise's identity provider (P6): an Authenticator of the session seam that also answers whether a principal is in force now. It must honour the context's
 // deadline and fail closed (an error for anything it cannot show).
 type Authority interface {
 	session.Authenticator

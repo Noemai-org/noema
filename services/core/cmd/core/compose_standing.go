@@ -16,7 +16,7 @@ import (
 // synthetic source and a real tenant with the real source, which is NOT composed in production because no adapter to an enterprise identity provider exists (docs/security/authenticator-contract.md). With no
 // real source a real tenant is never shown in force, and a real tenant that has ASSISTED or GOVERNED set stops the core from starting (checkStandingAtStart).
 
-// realStandingSource is the one place a real source would be composed: from an Authority, an adapter to the customer's identity provider that is an Authenticator of the session seam (P6). None exists, so it
+// realStandingSource is the one place a real source would be composed: from an Authority, an adapter to the enterprise's identity provider that is an Authenticator of the session seam (P6). None exists, so it
 // returns nil: a named gap, not a default (status/TRU-24.md). Adding an adapter changes this function and nothing else.
 func realStandingSource(Env, standing.Suspensions) (confirm.StandingSource, error) { return nil, nil }
 

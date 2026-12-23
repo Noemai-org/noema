@@ -2,7 +2,7 @@
 -- Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0100 is in the "everything else" block the Integration Owner gave (0100 and up); the later
 -- pull request to merge renumbers (A34), and `Migrate` accepts a gap.
 --
--- principal_suspension: one row for each principal an operator has suspended, keyed by (tenant, principal). The real standing source asks the customer's identity provider whether a principal is in
+-- principal_suspension: one row for each principal an operator has suspended, keyed by (tenant, principal). The real standing source asks the enterprise's identity provider whether a principal is in
 -- force, and Noema adds one action of its own: an operator suspends a principal immediately, with no second approver. A suspended principal is never shown in force, whatever the identity provider says.
 -- Insert-only, like the Record: no row is edited, deleted or truncated by any role, so a suspension is not undone by an UPDATE; a restore is a separate decision that is not built (status/TRU-24.md).
 -- Written by principal_suspend_t(), a SECURITY DEFINER function owned by record_append that only a tenant's admin emitter login may call (migration 0042); the tenant is the login's, never an argument.

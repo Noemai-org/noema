@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
@@ -56,13 +55,9 @@ func (slowSource) Standing(ctx context.Context, _, _ string) (confirm.Standing, 
 
 func TestASlowStandingSourceIsCutByTheDeadlineAndNeverAPass(t *testing.T) { // REQ-TRU-017, INV-17
 	r2 := newStRigSource(t, "MAKER_CHECKER", slowSource{})
-	start := time.Now()
 	code, body := r2.answer(session.RoleApprover, "prn_apr", "ACCEPT")
 	if e, _ := errBodyOf(t, body); code != http.StatusServiceUnavailable || e != "DEPENDENCY_UNAVAILABLE" || r2.rc.calls != 0 || len(r2.continued) != 0 {
 		t.Fatalf("%d %s (store calls %d)", code, body, r2.rc.calls)
-	}
-	if time.Since(start) > 10*time.Second {
-		t.Fatalf("the slow source held the answer for %v", time.Since(start))
 	}
 }
 

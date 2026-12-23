@@ -3,7 +3,7 @@
 // trust/confirm asks a StandingSource whether a principal's authority is in force now, and fails closed: no source, a failed read, a slow read and any value but ACTIVE are a refusal. This package is
 // that source, in three parts:
 //
-//   - Real: the customer's identity provider says whether the principal is in force (an Authority: an Authenticator of the session seam, P6, that also answers this one question), and Noema's own
+//   - Real: the enterprise's identity provider says whether the principal is in force (an Authority: an Authenticator of the session seam, P6, that also answers this one question), and Noema's own
 //     suspensions are asked first, so a principal an operator suspended is never shown in force, whatever the provider says. No adapter to an enterprise provider is built (docs/security/authenticator-contract.md),
 //     so no Authority exists in production yet and Real is not composed there: a real tenant in ASSISTED or GOVERNED then stops the core from starting (CheckStart).
 //   - Synthetic: for a tenant of the SYNTHETIC class only (the bench and synthetic tenants), the bench identity provider vouches for the principals it issued and Noema's suspensions apply. It labels itself:

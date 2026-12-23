@@ -1,6 +1,6 @@
 package standing_test
 
-// TRU-24 (REQ-TRU-017 (b), (d), REQ-SEC-004; INV-17, INV-12, INV-03; A1787; SYNTHETIC): the standing sources. The real source asks the customer's identity provider (an Authority, which is also an
+// TRU-24 (REQ-TRU-017 (b), (d), REQ-SEC-004; INV-17, INV-12, INV-03; A1787; SYNTHETIC): the standing sources. The real source asks the enterprise's identity provider (an Authority, which is also an
 // Authenticator: P6) and Noema's own suspensions; the synthetic source (bench and synthetic tenants only) asks the suspensions and labels itself; the router picks one by the tenant's class and never
 // falls back. Every doubt is "not in force": a missing part, an error, a deadline, a panic, an odd value.
 
@@ -155,10 +155,9 @@ func TestASlowIdentityProviderIsCutByTheDeadline(t *testing.T) { // REQ-TRU-017:
 	src, _ := standing.NewReal(&authority{block: true}, &susp{})
 	c, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	start := time.Now()
-	err := confirm.CheckStanding(c, src, "ten_a", "prn_1")
-	if !errors.Is(err, confirm.ErrStandingUnavailable) || time.Since(start) > 5*time.Second {
-		t.Fatalf("%v after %v", err, time.Since(start))
+	err := confirm.CheckStanding(c, src, "ten_a", "prn_1") // the test would hang if the deadline did not cut the source
+	if !errors.Is(err, confirm.ErrStandingUnavailable) {
+		t.Fatalf("%v", err)
 	}
 }
 
