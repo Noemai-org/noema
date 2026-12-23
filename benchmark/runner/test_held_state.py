@@ -5,9 +5,11 @@ from typing import Any
 
 from benchmark.fixtures.standin import derive
 from benchmark.runner.held_state import holds
-from benchmark.runner.suite import load_suite
+from benchmark.runner.run import run_case
+from benchmark.runner.suite import LoadedCase, load_suite
 from benchmark.runner.support import reasons_for
 from benchmark.runner.test_faultplan import case, fault, plan
+from benchmark.runner.test_run import Rig
 from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.faultplan import split_plan
 
@@ -91,6 +93,19 @@ class InTheSuite(unittest.TestCase):
                     tx.update(ledger="POSTED", switch="APPROVED")
                 self.assertEqual(len(split_plan(lc.case, {"faults": [f]}, fixture=healed).unsupported), 1, "a world that lost the split is refused, not run as a clean case")
         self.assertGreater(seen, 0)
+
+    def test_a_run_reads_the_cases_own_world_and_refuses_one_that_lost_the_split_before_any_input(self) -> None:
+        lc = next(c for c in load_suite(suite_dir()).cases if c.case["case_id"] == "BEN-STATE-0002")
+        with Rig() as rig:
+            self.assertNotEqual((run_case(rig.env, lc).get("error") or {}).get("code"), "FAULT_UNSUPPORTED")
+            self.assertEqual([fixture for fixture, _ in rig.loader.seen], [lc.fixture["fixture_id"]], "the world that holds the split is the one loaded")
+        healed = copy.deepcopy(lc.fixture)
+        for tx in healed["transactions"]:
+            tx["switch"] = "APPROVED"
+        with Rig() as rig:
+            result = run_case(rig.env, LoadedCase(lc.case, healed, lc.plan, lc.entry))
+            self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "FAULT_UNSUPPORTED"))
+            self.assertEqual((rig.loader.seen, rig.sessions.asked), ([], []))
 
 
 if __name__ == "__main__":
