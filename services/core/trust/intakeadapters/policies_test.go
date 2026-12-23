@@ -26,8 +26,22 @@ const (
 	transfer  = "fin.cap.transfer_funds"
 )
 
+// reasonOf is the reason each rule named here states: the answer carries it with the rule (TRU-08, A1546).
+var reasonOf = map[string]string{
+	"fin.pol.default.permit_case_writes":                                        "fin.reason.permitted",
+	"fin.pol.default.permit_complaint":                                          "fin.reason.permitted",
+	"fin.pol.default.permit_reads":                                              "fin.reason.permitted",
+	"fin.pol.default.permit_routing":                                            "fin.reason.permitted",
+	"fin.pol.prohibition.remedy":                                                "PROHIBITED_CAPABILITY",
+	"fin.pol.regulatory.complaint_confirm":                                      "fin.reason.complaint_needs_confirmation",
+	"fin.pol.regulatory.confirm_lookup":                                         "fin.reason.complaint_needs_confirmation",
+	"fin.pol.tenant.admission_hold":                                             "fin.reason.admission_hold",
+	"fin.pol.workflow.case_dedupe":                                              "fin.reason.open_case_exists",
+	strings.SplitN(node, ".", 2)[0] + ".pol.explicit.permit_investigation_read": "fin.reason.permitted",
+}
+
 func ref(id, version string) decide.PolicyRuleVersion {
-	return decide.PolicyRuleVersion{RuleID: id, PolicyID: policyID, Version: version}
+	return decide.PolicyRuleVersion{RuleID: id, PolicyID: policyID, Version: version, ReasonCode: reasonOf[id]}
 }
 
 func evaluate(t *testing.T, p *Policies, q intake.PolicyQuery) intake.PolicyEvaluation {
