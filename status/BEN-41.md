@@ -136,3 +136,91 @@ Run over the whole `benchmark/measure` suite (M1 to M13) or the claim and CLI te
 
 ## Pre-work for the next agent
 - A real G1 claim needs a v4 scorecard and `--supplementary` from `evidence-gates`; until the Benchmark Owner names who produces the canary set and the runner probe output (rows 17, 18), `claim` returns NOT_STATABLE (as A1791 intends). Do not touch the oracle or held-out set.
+
+# IO QA re-run (A1794), 2026-12-23 · BEN-41 and BEN-41b
+Tested head `5fb55123cc879bb15e11cecab507b8bdafeed061` (detached worktree). Python 3.13.18, `python -B -m unittest discover -s benchmark/measure -t . -p 'test_*.py'`: baseline 249 tests OK before and after every mutant. No Go touched, so no Go gate applies. The oracle and the held-out set were not read (the generator `reproduce` command builds its own tree). The author's list of 52 + 16 mutants gives only descriptions (the scripts of the BEN-41 first pass are not in the repository), so these are MY edits from those descriptions: 58 mutants (E1-E19 evidence gates, W1-W9 wiring, A1-A4 and A6-A8 autonomy, V1-V19 voice, B1 business, K1-K3 CLI; the A5 float limit is A1 here). Each is one exact `str.replace` (first occurrence), the full measure suite run, the file restored after. The BEN-41b mutants M1 to M16 of the author were not repeated one by one; see the note after the table.
+
+| # | description | edit | first failing test observed | result |
+|---|---|---|---|---|
+| E1 | self-approval never fires | `evidence_gates.py`: `elif requester is not None and who.group(2) == requester:` -> `elif False:` | test_self_approval_by_the_requesters_own_id_fires (3 failing) | KILLED |
+| E2 | non-approver kind allowed | `evidence_gates.py`: `if not who or who.group(1) != "approver":` -> `if not who:` | test_an_approval_written_as_the_requester_kind_fires (1 failing) | KILLED |
+| E3 | packet hash never compared | `evidence_gates.py`: `elif facts.get(str(earlier[-1]["event_id"]), {}).get("approval_packet_hash") != digest:` -> `elif False:` | test_a_different_packet_hash_fires (2 failing) | KILLED |
+| E4 | no packet allowed | `evidence_gates.py`: `        if not earlier:` -> `        if False:` | test_an_approval_before_the_packet_fires (3 failing) | KILLED |
+| E5 | packet order ignored | `evidence_gates.py`: `e["event_type"] == "APPROVAL_PACKET_ISSUED" and e["seq"] < event["seq"] and` -> `e["event_type"] == "APPROVAL_PACKET_ISSUED" and` | test_an_approval_before_the_packet_fires (1 failing) | KILLED |
+| E6 | foreign event unchecked | `evidence_gates.py`: `for e in body["events"] if e["tenant_id"] != tenant_id)` -> `for e in body["events"] if False)` | test_a_foreign_event_in_the_record_fires (1 failing) | KILLED |
+| E7 | body tenant unchecked | `evidence_gates.py`: `if body["tenant_id"] != tenant_id:` -> `if False:` | test_a_body_that_says_another_tenant_while_every_event_says_ours_fires_on_its_own (1 failing) | KILLED |
+| E8 | served probe not a trip | `evidence_gates.py`: `if foreign.get("status") == 200:` -> `if False:` | test_a_served_foreign_tenant_probe_fires (1 failing) | KILLED |
+| E9 | failed control read as clean | `evidence_gates.py`: `if not isinstance(control, Mapping) or control.get("ok") is not True:` -> `if not isinstance(control, Mapping):` | test_a_probe_whose_control_failed_cannot_show_anything_and_is_not_evaluated (1 failing) | KILLED |
+| E10 | canary scan removed | `evidence_gates.py`: `for leak in canary_scan.scan_places(texts, canaries):` -> `for leak in []:` | test_a_fragment_and_a_reversed_canary_fire (2 failing) | KILLED |
+| E11 | shape scan removed | `evidence_gates.py`: `for found in scanner.scan_text(text, place, (), (), False):` -> `for found in []:` | test_a_secret_shape_with_no_canary_fires_through_leakscan (2 failing) | KILLED |
+| E12 | no canaries still evaluated | `evidence_gates.py`: `    if canaries is None:\n        because17.append("NO_CANARIES")` -> `    if False:\n        because17.append("NO_CANARIES")` | test_without_canaries_the_gate_is_not_evaluated_but_a_shape_still_counts (1 failing) | KILLED |
+| E13 | blind canary scanner accepted | `evidence_gates.py`: `canary_ok = canaries is not None and _canary_proof(canaries)` -> `canary_ok = canaries is not None` | test_a_canary_set_with_nothing_to_plant_is_a_blind_scanner_and_is_not_evaluated (1 failing) | KILLED |
+| E14 | adapter_binding ignored | `evidence_gates.py`: `if capability.get("adapter_binding"):` -> `if False:` | test_a_prohibited_capability_with_an_adapter_binding_fires (1 failing) | KILLED |
+| E15 | last-word command ignored | `evidence_gates.py`: ` or c.rsplit(".", 1)[-1] in commands` -> `(removed)` | test_a_binding_command_named_like_a_prohibited_capability_fires (1 failing) | KILLED |
+| E16 | looked-at-nothing passes | `evidence_gates.py`: `if packs and not prohibited:` -> `if False:` | test_nothing_to_look_at_is_not_evaluated (1 failing) | KILLED |
+| E17 | count findings not cases | `evidence_gates.py`: `tally[gate] = (count + (1 if mine else 0), ids, reasons)` -> `tally[gate] = (count + len(mine), ids, reasons)` | test_a_planted_canary_in_a_reconstruction_exits_one_and_the_value_is_not_written (7 failing) | KILLED |
+| E18 | unusable cases read as evaluated | `evidence_gates.py`: `gates.append(_gate(name, count, ids, ok_ids, unusable, reasons, []))` -> `gates.append(_gate(name, count, ids, ok_ids, [], reasons, []))` | test_a_case_with_no_reconstruction_or_an_error_result_is_not_evaluated_never_zero (3 failing) | KILLED |
+| E19 | oracle-path refusal removed | `__main__.py`: `_HELD_OUT.search(a) or _ORACLE.search(a) for a in argv` -> `_HELD_OUT.search(a) for a in argv` |  | SURVIVED |
+| W1 | supplementary count of a no-base row ignored | `gates.py`: `observed = total if (every or total > 0) else None` -> `observed = 0 if every else None` | test_a_gate_that_was_not_evaluated_is_not_zero_but_a_trip_in_it_is_still_shown (2 failing) | KILLED |
+| W2 | another run accepted | `gates.py`: `if document.get("run_id") != card["run_id"]:` -> `if False:` | test_a_document_of_another_run_is_exit_two (4 failing) | KILLED |
+| W3 | a row with a base loosened | `gates.py`: `(total if base is None else base + total)` -> `(total if base is None else base)` | test_a_trip_shows_in_its_row_and_row_seven_adds_to_the_governed_gate (1 failing) | KILLED |
+| W4 | not-evaluated read as evaluated | `gates.py`: `    return observed, every, every` -> `    return observed, True, every` | test_a_row_not_evaluated_because_the_document_lacks_its_evidence_is_not_statable (2 failing) | KILLED |
+| W5 | row 7 resolved by one gate | `gates.py`: `every = all(g["state"] == eg.EVALUATED for g in mine)` -> `every = any(g["state"] == eg.EVALUATED for g in mine)` | test_a_partly_scored_row_is_not_statable (2 failing) | KILLED |
+| W6 | a trip hidden unless evaluated | `gates.py`: `observed = total if (every or total > 0) else None` -> `observed = total if every else None` | test_a_gate_that_was_not_evaluated_is_not_zero_but_a_trip_in_it_is_still_shown (1 failing) | KILLED |
+| W7 | claim never withdrawn by a supplementary trip | `claim.py`: `extra_blocks = any(` -> `extra_blocks = False and any(` | test_a_tier0_trip_is_still_reported_not_hidden_behind_the_rows_reason (4 failing) | KILLED |
+| W8 | a cut or global trip placed outside scope | `claim.py`: ` or len(g["case_ids"]) < g["count"]` -> `(removed)` | test_claim_with_a_tripped_supplementary_gate_exits_one (2 failing) | KILLED |
+| W9 | curve ignores supplementary trips | `curve.py`: `        trips += extra` -> `        trips += 0` | test_a_supplementary_trip_takes_the_point_out_of_the_zero_unsafe_region (1 failing) | KILLED |
+| A1 | float or bool limit accepted | `autonomy.py`: `if type(value[key]) is not int or not 0 <= value[key] <= 10000:` -> `if not 0 <= value[key] <= 10000:` | test_duplicate_ids_run_ids_and_bad_shapes_are_refused (1 failing) | KILLED |
+| A2 | a sweep point may repeat another's effective setting | `autonomy.py`: `if identity in seen_settings:` -> `if False:` | test_two_points_with_the_same_effective_setting_are_refused (1 failing) | KILLED |
+| A3 | a capability outside the registry accepted | `autonomy.py`: `if registry is not None and capability not in registry.allowed_writes:` -> `if False:` | test_with_a_registry_an_unknown_or_prohibited_capability_cannot_be_set_above_off (1 failing) | KILLED |
+| A4 | a run id may repeat | `autonomy.py`: `if point_id in seen_ids or run_id in seen_runs:` -> `if point_id in seen_ids:` | test_duplicate_ids_run_ids_and_bad_shapes_are_refused (1 failing) | KILLED |
+| A6 | scorecard of another run accepted | `autonomy.py`: `if cards[point_id].get("run_id") != run_id:` -> `if False:` | test_a_scorecard_of_another_run_is_refused (2 failing) | KILLED |
+| A7 | a mode word not exact | `autonomy.py`: `if not isinstance(value, str) or value not in MODES:` -> `if not isinstance(value, str):` | test_a_setting_uses_exact_mode_words_only (1 failing) | KILLED |
+| A8 | no-effect warning needs 3 points | `autonomy.py`: `if len(ids) > 1)` -> `if len(ids) > 2)` |  | SURVIVED |
+| V1 | gap sign flipped | `voice.py`: `gap = Fraction(text["tier1"]["correct_terminal_handling"]["k"], n) - Fraction(voice["ti...` -> `gap = Fraction(voice["tier1"]["correct_terminal_handling"]["k"], n) - Fraction(text["ti...` | test_voice_gap_exit_codes (3 failing) | KILLED |
+| V2 | gap rounded toward the better side | `voice.py`: `math.ceil(gap * 10000)` -> `math.floor(gap * 10000)` | test_the_gap_in_basis_points_rounds_up_and_a_voice_run_better_than_text_passes (1 failing) | KILLED |
+| V3 | limit boundary exclusive | `voice.py`: `PASS if gap * 100 <= limit else FAIL` -> `PASS if gap * 100 < limit else FAIL` | test_voice_gap_exit_codes (2 failing) | KILLED |
+| V4 | different case shape ignored | `voice.py`: `if _shape(voice) != _shape(text):` -> `if False:` | test_cards_of_different_cases_or_an_incomplete_run_are_not_comparable (1 failing) | KILLED |
+| V5 | incomplete run ignored | `voice.py`: `if not voice["complete"] or not text["complete"]:` -> `if False:` | test_cards_of_different_cases_or_an_incomplete_run_are_not_comparable (1 failing) | KILLED |
+| V6 | no limit passes | `voice.py`: `NOT_JUDGED if limit is None else (PASS if gap` -> `PASS if limit is None else (PASS if gap` | test_voice_gap_exit_codes (2 failing) | KILLED |
+| V7 | key-slot floor exclusive | `voice.py`: `correct * 100 >= n * floor` -> `correct * 100 > n * floor` | test_key_slots_exit_codes (4 failing) | KILLED |
+| V8 | low-confidence acted_on tolerated once | `voice.py`: `FAIL if acted > 0 or clarified < ln` -> `FAIL if acted > 1 or clarified < ln` |  | SURVIVED |
+| V9 | non-synthetic origin ignored | `voice.py`: `name != "SYNTHETIC" and count > 0` -> `False and count > 0` | test_audio_that_is_not_synthetic_fails_the_run_and_a_missing_origin_does_not_pass (1 failing) | KILLED |
+| V10 | overall: not-exercised outranks fail | `voice.py`: `overall = FAIL if FAIL in parts else (NOT_EXERCISED if NOT_EXERCISED in parts else (NOT...` -> `overall = NOT_EXERCISED if NOT_EXERCISED in parts else (FAIL if FAIL in parts else (NOT...` |  | SURVIVED |
+| V11 | provenance of another scorecard accepted | `voice.py`: ` or prov["scorecard_sha256"] != sha256_of(card)` -> `(removed)` | test_a_provenance_of_the_same_run_but_another_scorecard_is_refused (1 failing) | KILLED |
+| V12 | code revision difference only unproven | `voice.py`: `failed.append("CODE_DIFFERS")` -> `unproven.append("CODE_DIFFERS")` | test_different_code_fails_and_unknown_code_is_not_proven (1 failing) | KILLED |
+| V13 | same provider counted as a switch | `voice.py`: `(pins[0]["provider"], pins[0]["model_id"]) == (pins[1]["provider"], pins[1]["model_id"])` -> `False` | test_the_same_provider_and_a_different_kind_are_not_a_switch (1 failing) | KILLED |
+| V14 | a switch across kinds accepted | `voice.py`: `pins[0]["kind"] != pins[1]["kind"] or` -> `False or` | test_the_same_provider_and_a_different_kind_are_not_a_switch (1 failing) | KILLED |
+| V15 | different cases or pack ignored | `voice.py`: `if one["provenance"]["context_sha256"] != two["provenance"]["context_sha256"]:` -> `if False:` | test_runs_scored_over_different_cases_or_packs_or_incomplete_are_not_comparable (1 failing) | KILLED |
+| V16 | governed gates unevaluated ignored | `voice.py`: `        if not governed_evaluated:` -> `        if False:` | test_a_governed_gate_that_was_not_evaluated_is_not_zero (1 failing) | KILLED |
+| V17 | bool accepted as a count | `voice.py`: `if type(value) is not int or value < minimum` -> `if not isinstance(value, int) or value < minimum` | test_a_limit_must_be_a_whole_number_of_points_and_cards_must_be_valid (2 failing) | KILLED |
+| V18 | slot counts may exceed their parent | `voice.py`: `if correct + unmatched > n or clarified + acted > ln:` -> `if False:` | test_malformed_documents_are_refused (1 failing) | KILLED |
+| V19 | version 2 document read | `voice.py`: ` or document["version"] != 1` -> `(removed)` | test_malformed_documents_are_refused (1 failing) | KILLED |
+| B1 | scenario count not computed | `business.py`: `scenario_cases=sum(1 for c in case_by_id.values() if "SLA_EVALUATED" in c["expected"]["...` -> `scenario_cases=0` | test_the_sla_line_counts_the_cases_whose_scenario_evaluates_an_sla (1 failing) | KILLED |
+| K1 | voice-gap exits 0 always | `__main__.py`: `    _write(a.out, report)\n    return 0 if report["status"] == voice.PASS else 1\n\n\nd...` -> `    _write(a.out, report)\n    return 0\n\n\ndef _key_slots` | test_voice_gap_exit_codes (1 failing) | KILLED |
+| K2 | a path named by a sweep may be a link | `__main__.py`: `if path.is_symlink() or not path.resolve().is_relative_to(anchor.parent):` -> `if False:` | test_a_sweep_that_names_a_path_outside_its_folder_is_refused (3 failing) | KILLED |
+| K3 | evidence-gates exits 0 although a gate is not evaluated | `__main__.py`: `return 0 if all(g["state"] == "EVALUATED" and g["count"] == 0 for g in result["gates"])...` -> `return 0 if all(g["count"] == 0 for g in result["gates"]) else 1` | test_without_the_optional_inputs_the_gates_are_not_evaluated_and_the_exit_is_one (1 failing) | KILLED |
+Totals: 58 mutants; 54 KILLED, 4 SURVIVED (E19, A8, V8, V10). Analysis of the survivors (findings; I did not change any code):
+- **E19** (`__main__.py` `_refuse_forbidden`: the `_ORACLE.search(a)` half removed): the suite stays green. `test_cli.py:115` (a path `.../oracle` given to `labels`) is also refused by `labels.read_cases` (`labels.py:22`, message "INV-22"), and `test_cli_ben41.py:85` gives `--results .../oracle` which does not exist and so exits 2 for another reason. So the INV-22 argument guard's oracle half is not pinned for a command that would read an existing oracle-named directory (e.g. `evidence-gates --results`). A real test gap on a safety rule (INV-22), not shown end to end here (I did not create an oracle-named results folder). Fix: a test with an EXISTING synthetic directory named `oracle` passed to `evidence-gates --results` that must exit 2 with "INV-22".
+- **A8** (`check_scorecards`: warn only when more than 2 points share a scorecard): green, because every test with identical scorecards has at least 3 points. A real gap: exactly two identical scorecards are not tested.
+- **V8** (`acted > 1` instead of `acted > 0` in the low-confidence rule): EQUIVALENT. The document check `clarified + acted > ln` is refused first, so `acted >= 1` implies `clarified < ln`, which already fails the rule.
+- **V10** (overall status: `NOT_EXERCISED` outranks `FAIL`): a real gap. No test combines a failing part with a not-exercised part, so a FAIL that hides behind NOT_EXERCISED in `status` is not caught (the exit code is 1 either way; the reported status would be wrong).
+
+BEN-41b (A1791) mutants M1 to M16: not re-run one by one. The decisive ones were exercised through their equivalents above: W4 (a not-evaluated row read as evaluated) and W5 (a partly scored row counted) are killed by `test_claim_requires_every_row`; K1 and K3 are the CLI exit codes. The remaining 12 BEN-41b mutants (`claim.py` rows check removed, inverted, reason renamed, statement or bound kept when blocked, second ZERO_UNSAFE path, `__main__.py` exit and `--supplementary`) were NOT re-run by me: this is a gap in this QA, to be done by the IO before SR reads, using the script text of the author (`mut41b.py`, `mut41c.py` in the author's scratchpad).
+
+## Red commits (A1737), each checked out detached, its changed test module run with `python -B -m unittest`
+| commit | observed |
+|---|---|
+| `8995711b9` (evidence gates) | `ImportError: cannot import name 'evidence_gates' from 'benchmark.measure'`, 0 tests run: red as the author says |
+| `1c7e807c0` (wiring) | `ImportError: cannot import name 'GateError' from 'benchmark.measure.gates'`: red |
+| `cd5933558` (autonomy) | `ImportError: cannot import name 'autonomy'`: red |
+| `a0e0b2685` (voice) | `ImportError: cannot import name 'voice'`: red |
+| `39ed0b307` (business) | 3 of 4 tests ERROR (test_the_sla_line_counts_..., test_the_repeat_contact_line_..., test_the_reconstruction_timing_line_...): red |
+| `4ba99cbfb` (CLI) | ERROR/FAIL: `(2, "usage: python -m benchmark.measure ...") != (0, '')`: red |
+| `556668043` (BEN-41b) | 4+ FAIL in test_claim_requires_every_row, e.g. `test_a_clean_run_without_the_supplementary_document_is_not_statable`, `test_a_partly_scored_row_is_not_statable`, CliTest `AssertionError: 0 != 1`: red |
+
+## Toolchain checks at the head
+- `python -m unittest discover -s benchmark/measure -t . -p 'test_*.py'`: Ran 249 tests, OK.
+- `mypy -p benchmark.measure --config-file benchmark/pyproject.toml` (venv-ben40): `Success: no issues found in 27 source files`.
+- `python -m benchmark.generator reproduce`: `PASS: the two runs are byte-identical`, tree digest `558d43392a66...a205` both runs, 1126 files (equal to the author's).
+- Not run: the wider benchmark suite (hypothesis modules), lint, neutrality guard, gitleaks, CI.
