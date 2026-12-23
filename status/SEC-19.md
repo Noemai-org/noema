@@ -42,3 +42,40 @@ Commit `9013b997` is the red: a stub with a `Signer` type and methods that retur
 - Open questions: none new. The Ed25519 grant message form is recorded in `platform/sigverify/README.md`.
 - Files to read first: `trust/grants/signer.go`, `platform/sigverify/README.md`.
 - Do not touch: the BEN-39 stack.
+
+# IO QA re-run (A1794), 2026-12-23
+
+Head tested: `e215a5df6` (base `claude/ben-39-p5b-trustactor`). `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64`; CI gofmt first on PATH. Package `trust/grants` ran without the pgsodium shim: baseline `go test -race -count=1 ./trust/grants/` printed `ok` (37 s). Each mutant is one exact text replacement, run as `go test -race -count=1 ./trust/grants/` (whole package), then reverted (`git status --short` clean).
+
+| # | Mutant | Exact edit (old -> new) | Killing test observed | Result |
+|---|---|---|---|---|
+| 1 | issuer accepts another algorithm | `grants.go` `signer.Algorithm() != AlgorithmHMACSHA256 \|\|` -> `` | `TestASignerWithNoKeyIDOrAnotherAlgorithmDoesNotStartAnIssuer` | KILLED |
+| 2a | issuer accepts no key ID | `signer == nil \|\| signer.KeyID() == "" \|\|` -> `signer == nil \|\|` | `TestANilRingSignsNothing`, `TestASignerWithNoKeyIDOrAnotherAlgorithmDoesNotStartAnIssuer` | KILLED |
+| 2b | issuer accepts a nil signer | same -> `signer.KeyID() == "" \|\|` | `TestKeysRefuseWhatCannotBeUsedSafely` (an older test; nil interface panics) | KILLED |
+| 3 | `NewKeys` accepts an Ed25519-form ID | `strings.Contains(k.ID, ".ed25519.")` -> `false` | `TestAnHMACKeyNeverCarriesAnEd25519KeyID` | KILLED |
+| 4 | grant carries a fixed key ID | v1 `KeyId: i.signer.KeyID()` -> `KeyId: "grant.hmac.1"` | `TestAnAllowDecisionGivesAGrantThatBindsEveryField`, `TestAnyChangeToAGrantBreaksItsSignature`, `TestRotationAcceptsBothKeysThenRejectsTheRetiredOne`, `TestTheSignatureIsOverTheCanonicalJSON` | KILLED |
+| 5 | the signer is not used (v1) | `i.signer.Sign(crypto.GrantSigningMessage(canon))` -> `crypto.Sign([]byte("0123456789abcdef0123456789abcdef"), crypto.GrantSigningMessage(canon))` | same four tests as #4 | KILLED |
+| 5v2 | the signer is not used (v2) | same edit in `issue_v2.go` | `TestAnAgentGrantSignsTheActorKindTheDelegationAndTheSessionAssurance`, `TestAGovernedAgentGrantCarriesItsSlotAndItsActor`, `TestAGovernedGrantCarriesTheSlotKeyTheDerivationGivesAndTheEpoch` | KILLED |
+| 6 | nil ring `Sign` not guarded | `signer.go` delete the `k == nil \|\| k.ring == nil` guard | `TestANilRingSignsNothing` | KILLED |
+| 7 | `IsHMACKeyID` accepts a leading zero | `[1-9][0-9]{0,5}$` -> `[0-9]{1,6}$` | `TestIsHMACKeyID` | KILLED |
+| 8 | `IsHMACKeyID` without the start anchor (the one that survived at first) | `` `^grant\.hmac`` -> `` `grant\.hmac`` | `TestIsHMACKeyID` | KILLED |
+| 9 | extra: `IsHMACKeyID` without the end anchor | `{0,5}$` -> `{0,5}` | `TestIsHMACKeyID` | KILLED |
+
+All listed mutants killed (11 edits run, 0 survived). A first attempt at #5 (replace the call with a constant) did not compile (`declared and not used: canon`) and was discarded; the edit above is the one counted.
+
+## Red commit (A1737)
+
+The status file names `9013b997` (full `9013b997a`). It exists but is not an ancestor of this head (the branch was later merged with #1586's history; the head carries the same red as `e803244e7`). Both were checked out detached and run with `go test -race -count=1 -run 'Signer|KeyRing|NilRing|HMACKey|IsHMAC|Loader' ./trust/grants/`:
+- `9013b997a`: FAIL, 5 tests, first lines `TestTheKeyRingIsASignerWithTheNewestKeysID signer_test.go:32: signer "", algorithm ""`; `TestTheIssuerSignsThroughASigner signer_test.go:84: grants: an issuer needs keys, ...`; `TestAnHMACKeyNeverCarriesAnEd25519KeyID signer_test.go:134: "trust.ed25519.1": got <nil>, want ErrKeys`; `TestIsHMACKeyID signer_test.go:150: "grant.hmac.01": got true, want false`; `TestASignerThatFailsIssuesNoGrant`.
+- `e803244e7` (the red on this head's history): FAIL, the same 5 tests.
+Both are real rereds on assertions. Note for SR: the SHA in the status file is the pre-merge one.
+
+## Toolchain checks at `e215a5df6`
+
+- `gofmt -l .` (services/core, CI gofmt): empty.
+- `go vet ./...` and `go build ./...` (go1.24.13): no output.
+- `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./trust/grants/`: ok.
+- `generate.py --check`: not run; no contract file changed (`git diff --name-only <base>...HEAD | grep -c contracts` = 0).
+- Packages that call `NewIssuer` (the dependents) were not re-run here; `go build ./...` and `go vet ./...` pass, so they compile. Their tests are compared with `main` in the PR body, not re-run by this QA.
+
+Findings: one note only, the red SHA above. Not run: CI itself.
