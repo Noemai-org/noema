@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -198,7 +199,7 @@ func (w *clzWorld) version(n int) {
 func (w *clzWorld) ask(turn string) intake.Result {
 	w.t.Helper()
 	a := w.gates.intent
-	res, err := w.svc.Evaluate(clzCtx(w.t), intake.Request{Session: intake.Session{TenantID: a.TenantID, PrincipalID: a.PrincipalID, Role: "customer"}, CorrelationID: a.CorrelationID,
+	res, err := w.svc.Evaluate(clzCtx(w.t), intake.Request{Session: intake.Session{TenantID: a.TenantID, PrincipalID: a.PrincipalID, Role: string(session.RoleEndUser)}, CorrelationID: a.CorrelationID,
 		IntentRef: a.IntentID + "@" + string(rune('0'+a.Version)), TurnID: turn})
 	if err != nil {
 		w.t.Fatal(err)
@@ -237,7 +238,7 @@ func (w *clzWorld) stored(decisionID string) contracts.ClarificationV1 {
 	return c
 }
 
-// US-02, REQ-AMB-004, A803, A814: two candidates of the customer are asked about, the question is on the Record with its clr_ ID, its set and the pack's lifetime; the second question is round 2
+// US-02, REQ-AMB-004, A803, A814: two candidates of the person are asked about, the question is on the Record with its clr_ ID, its set and the pack's lifetime; the second question is round 2
 // over version 2 of the set; the third is not asked: ESCALATE ROUNDS_EXHAUSTED, recorded. No label carries a name or more than four digits in a row (EC-A01 to EC-A04).
 func TestAMB02AComposedClarifyIsRecordedItsRoundsAreCountedAndTheThirdEscalates(t *testing.T) {
 	w := newClzWorld(t)
@@ -265,7 +266,7 @@ func TestAMB02AComposedClarifyIsRecordedItsRoundsAreCountedAndTheThirdEscalates(
 			sets[string(*c.CandidateSetId)] = true
 		}
 		if c.Options == nil || len(*c.Options) != 2 {
-			t.Fatalf("round %d: options %v, want the customer's two", round, c.Options)
+			t.Fatalf("round %d: options %v, want the person's two", round, c.Options)
 		}
 		for _, o := range *c.Options {
 			if regexp.MustCompile(`[0-9]{5,}`).MatchString(o.Label) || strings.Contains(o.Label, "Synthetic Person") {
