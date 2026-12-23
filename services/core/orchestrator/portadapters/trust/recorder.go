@@ -231,7 +231,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,
-			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
+			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r), SLAEvaluations: slaEvaluationsOf(r)}, nil
 	}
 	if (r.ConfirmationEventID == "") != (r.ConfirmationPlanHash == "") || (r.ConfirmationEventID != "" && r.ConfirmationPlanHash != r.PlanHash) {
 		return recorder.Request{}, ErrPlanHash
@@ -276,7 +276,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
 		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, Clarification: newClarification(r.Clarification),
-		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
+		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r), SLAEvaluations: slaEvaluationsOf(r)}, nil
 }
 
 // reservationsOf is the index-aligned reservation list of a request that carries one (A1130): the one entry sits at the step the intake names, and nothing else reserves. A reservation that names

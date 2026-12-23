@@ -155,6 +155,7 @@ func TestARetryAndConcurrentWritersRecordTheClocksOnce(t *testing.T) { // A186
 
 func TestAClockEvaluationThatIsNotTheDecisionsIsRefusedBeforeAnythingIsWritten(t *testing.T) { // INV-12, INV-16
 	w := newWorld(t)
+	clk := clock.NewManual(epoch)
 	b := evaluated(t)
 	for name, mutate := range map[string]func(*recorder.Request){
 		"another tenant's evaluation":      func(r *recorder.Request) { r.SLAEvaluations[1].TenantID = "ten_bb" },
@@ -165,6 +166,8 @@ func TestAClockEvaluationThatIsNotTheDecisionsIsRefusedBeforeAnythingIsWritten(t
 	} {
 		r := withClocks(request(t, decision(t, decide.Escalate, b), b))
 		mutate(&r)
+		// the first append fails, so a refusal that came after an append is not ErrRequest
+		w.w.Appender = newAppender(t, w.admin, clk, &failingIDs{inner: ids.New(clk, rand.New(rand.NewSource(3))), prefix: "recev", nth: 1})
 		if _, err := w.write(t, r, true); !errors.Is(err, recorder.ErrRequest) {
 			t.Errorf("%s: got %v, want ErrRequest", name, err)
 		}

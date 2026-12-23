@@ -21,7 +21,7 @@ Many decisions depend on a deadline, for example how long a request has been ope
 
 ## What is not done
 
-- `doc.go` says the call site in the decision path is not built. That is stale: `trust/intake/steps_t10_t12.go` calls `clocks.Evaluate` (T12). The SLA event writer is `trust/recorder/sla_event.go`.
+- `trust/intake` calls `clocks.Evaluate` and `clocks.Prioritise` at T12 (`steps_t10_t12.go`, `sla_evaluations.go`). `trust/recorder` writes one `SLA_EVALUATED` for each evaluated clock, with the decision (`sla_decision.go`, `sla_event.go`).
 - Pack data for the at-risk fraction and the routes: the `trust/intakeadapters` source says the pack had none when it was written; whether that is still true is not recorded here.
 
 ## Blockers and constraints
@@ -54,4 +54,4 @@ From `services/core/`: `go test -race ./trust/clocks/` (the command in the earli
 ## Sources and gaps
 
 - Read: `doc.go`, `clocks.go`, `routing.go`, test names, importers.
-- Contradiction: `doc.go` says the T12 call site is not built; `intake` calls it.
+- The priority a case already has is not read by T12: no port and no evidence mapping gives it. Within one decision the priority is never lowered from clock to clock.

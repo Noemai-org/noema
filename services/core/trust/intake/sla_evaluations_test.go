@@ -86,6 +86,7 @@ func TestT12WithNoClockNeedsNoPriorityRoutingAndKeepsNothing(t *testing.T) {
 func TestTheDecisionCarriesTheClocksOfItsEvaluationAndNoOthers(t *testing.T) { // REQ-AUD-001
 	f := newFake13()
 	ev := newEval13(t, f)
+	ev.now = tNow // the fixture starts at T13 and has read no clock
 	ev.svc.Ports.Clocks = &fake{set: ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("syn.clock.run", 600)}}}
 	run(t, ev, decide.T12Clocks)
 	run13(t, ev)
