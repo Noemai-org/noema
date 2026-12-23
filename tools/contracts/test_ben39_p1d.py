@@ -14,6 +14,146 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 SCHEMA_DIR = ROOT / "contracts" / "schemas"
 V5_SHA256 = "c010e4dffc529b0412cee7ec3b862dce3488d095b1b55d1263fed3352d473827"
+# A1828: a new record-event.v4 minor is copied byte for byte into v5 and v6 as an additive minor in the same pull request. v5's pin stays the
+# same hash: the test strips this reviewed list from v5 and compares what is left to V5_SHA256. Each entry names its minor, its ruling, the JSON
+# Pointer it touches and exactly what the minor added there (see strip_additive_minors). Nothing else may differ from the pinned bytes.
+V5_ADDITIVE_MINORS = (
+    ("4.9", "A1768, A1828", "/description", "text",
+     " Minor 4.9 (A1768, Interim; AGENT-15, additive; EXE-13): a new event type, TRIPWIRE_FIRED, the last of RecordEventType, with its payload"
+     " TripwireFiredPayload. A tripwire rule of the pack fired and Execution engaged its brake scope (REQ-EXE-008, REQ-OPS-002); INCIDENT_OPENED"
+     " is not stretched to carry it (A1768). The event carries the rule id, the signal, the scope kind and reference, the verified principal"
+     " where the scope is a principal, and the hash of the rules document; the time is the event's own at and the tenant its own tenant_id. No"
+     " threshold, count or window is carried (AGENT-16). The type is not in record-event.v3, so no v3 event changes; no event of the type existed"
+     " before, so no stored event is invalidated. record-event.v5 carries the same type and definition byte for byte (A1062)."),
+    ("4.9", "A1768, A1828", "/$defs/RecordEventType/enum", "item", "TRIPWIRE_FIRED"),
+    ("4.9", "A1768, A1828", "/$defs/TripwireFiredPayload", "member", json.loads(r'''{
+         "description": "The payload of a TRIPWIRE_FIRED event: a tripwire rule of the pack fired and its brake scope was engaged (EXE-13; REQ-EXE-008, REQ-OPS-002; A1768, Interim; A1721, A1529, A1530). Minor 4.9 of record-event.v4 (AGENT-15). Written by Execution (core-execution, A1002), after the engage: a brake that could not be recorded stays engaged, and the tripwire never clears one (A799). rule_id is the id of the rule in the pack's tripwire document; signal is the signal the rule counts, one a verified session carries (A1721); scope_kind and scope_ref name the scope engaged, a capability (scope_ref is its id) or a principal (scope_ref is its brake key), never the tenant (A1529); principal_ref is the verified principal, a PrincipalId as the enterprise's IdP session asserted it (INV-12), present exactly when the scope is a principal (a principal-scoped rule is still refused at load, A1768, so no writer reaches that form today); rules_hash is the sha256 of the tripwire document the rule was loaded from, as the pack manifest pinned it. The time is the event's own at and the tenant the event's own tenant_id, both in its signed body, so the payload repeats neither. No threshold, count, window or number of principals (AGENT-16, A1768). No free text.",
+         "type": "object",
+         "properties": {
+             "rule_id": {
+                 "description": "The rule's id in the pack's tripwire document (packs/schemas/tripwires.v1.json).",
+                 "type": "string",
+                 "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
+                 "maxLength": 80
+             },
+             "signal": {
+                 "description": "The signal the rule counts: only a signal whose events name a verified principal (A1721, A1530); today the stale-version void.",
+                 "type": "string",
+                 "enum": [
+                     "STALE_VERSION_REJECTIONS"
+                 ]
+             },
+             "scope_kind": {
+                 "description": "The kind of the scope engaged: a capability or a principal, never the tenant (A1529).",
+                 "type": "string",
+                 "enum": [
+                     "CAPABILITY",
+                     "PRINCIPAL"
+                 ]
+             },
+             "scope_ref": {
+                 "description": "The scope's reference: a capability id for CAPABILITY, a PrincipalId for PRINCIPAL.",
+                 "type": "string",
+                 "pattern": "^([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+|usr_[0-9A-Za-z]{2,32})$",
+                 "maxLength": 80
+             },
+             "principal_ref": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+             },
+             "rules_hash": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+             }
+         },
+         "required": [
+             "rule_id",
+             "signal",
+             "scope_kind",
+             "scope_ref",
+             "rules_hash"
+         ],
+         "if": {
+             "properties": {
+                 "scope_kind": {
+                     "const": "PRINCIPAL"
+                 }
+             },
+             "required": [
+                 "scope_kind"
+             ]
+         },
+         "then": {
+             "required": [
+                 "principal_ref"
+             ]
+         },
+         "else": {
+             "not": {
+                 "anyOf": [
+                     {
+                         "required": [
+                             "principal_ref"
+                         ]
+                     }
+                 ]
+             }
+         },
+         "additionalProperties": false
+     }''')),
+    ("4.10", "A1593, A1828", "/description", "text",
+     " Minor 4.10 (A1593, A1546, A1752, A1754, Interim; AGENT-15, additive; TRU-08): the payload of POLICY_EVALUATED, as the definition"
+     " PolicyEvaluatedPayload. The type is in record-event since v1 and no minor defined what it carries. One event stands for one policy version the"
+     " decision applied: the policy, its version, the IDs of the rules of that version that applied and the reasons those rules state (REQ-TRU-005,"
+     " REQ-AUD-001; INV-09). No event type is added. The payload is not part of the hashed event body, only its hash is, so an event of the type recorded as"
+     " 3.0 stays valid. record-event.v5 carries the same definition byte for byte (A1062)."),
+    ("4.10", "A1593, A1828", "/$defs/PolicyEvaluatedPayload", "member", json.loads(r'''{
+         "description": "The payload of a POLICY_EVALUATED event: the rules of one policy version that the decision applied (TRU-08; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09; A1593, A1546, A1752, A1754, Interim). Minor 4.10 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. Written by Trust (core-trust) in the decision's own transaction, before DECISION_MADE; the decision is the event's own object_ref. One event stands for one policy version, so a decision that applied rules of two versions has two events and no reader guesses which rule came from which version; a decision that applied no rule has none. policy_id is the policy; policy_version is that policy's version, written \"<policy_id>@<version>\" as the Decision Record and the grant write it; rule_ids are the rules of that version that applied, at least one; reason_codes are the reasons those rules state, never the decision's own reasons, and the member is absent when no rule states one. The writer sorts both lists and names its own policy_id in policy_version; JSON Schema cannot say either, so the writer's tests do. No outcome (DECISION_MADE carries it), no time and no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+         "type": "object",
+         "properties": {
+             "policy_id": {
+                 "description": "The policy (policy-version.v1 policy_id).",
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+             },
+             "policy_version": {
+                 "description": "The policy version the rules are of, \"<policy_id>@<version>\" (decision-record.v3 policy_version).",
+                 "type": "string",
+                 "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+             },
+             "rule_ids": {
+                 "description": "The IDs of the rules of this version that applied (policy-rule.v2 rule_id), at least one, each once.",
+                 "type": "array",
+                 "items": {
+                     "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                 },
+                 "minItems": 1,
+                 "uniqueItems": true
+             },
+             "reason_codes": {
+                 "description": "The reasons those rules state (policy-rule.v2 reason_code), each once; absent when none states one.",
+                 "type": "array",
+                 "items": {
+                     "description": "Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the catalogue and in the pack's namespace is checked by core and packcheck.",
+                     "oneOf": [
+                         {
+                             "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/CoreReasonCode"
+                         },
+                         {
+                             "type": "string",
+                             "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+                         }
+                     ]
+                 },
+                 "minItems": 1,
+                 "uniqueItems": true
+             }
+         },
+         "required": [
+             "policy_id",
+             "policy_version",
+             "rule_ids"
+         ],
+         "additionalProperties": false
+     }''')),
+)
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}
 NEW_DEFS = {"ProposalReceivedPayload", "ProposalDeduplicatedPayload", "AgentKeyListState", "AgentKeyListInvalidReason", "AgentKeyListStateChangedPayload"}
@@ -28,6 +168,44 @@ def raw(name):
     return json.loads((SCHEMA_DIR / name).read_text())
 
 
+def serialise(doc):
+    """The format every record-event schema file is written in: two-space indent, UTF-8 kept as is, one final newline."""
+    return (json.dumps(doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def strip_additive_minors(doc, minors):
+    """A1828: undo each reviewed additive minor on a copy of doc; refuse an entry whose addition is not there exactly as reviewed.
+    ("member", value): a member the minor added to the object at the pointer's parent, with exactly this value. ("item", value): a value the
+    minor added to the array at the pointer, present exactly once. ("text", s): a run of text the minor inserted into the string at the pointer,
+    present exactly once."""
+    doc = copy.deepcopy(doc)
+    for minor, ruling, pointer, kind, added in minors:
+        parts = [part.replace("~1", "/").replace("~0", "~") for part in pointer.split("/")[1:]]
+        if kind == "item":
+            node = doc
+            for part in parts:
+                node = node[part]
+            if not isinstance(node, list) or node.count(added) != 1:
+                raise AssertionError(f"{minor} ({ruling}): the reviewed item is not in {pointer} exactly once")
+            node.remove(added)
+            continue
+        *parents, leaf = parts
+        node = doc
+        for part in parents:
+            node = node[part]
+        if kind == "member":
+            if node.get(leaf) != added:
+                raise AssertionError(f"{minor} ({ruling}): {pointer} is not the reviewed member")
+            del node[leaf]
+        elif kind == "text":
+            if not isinstance(node.get(leaf), str) or node[leaf].count(added) != 1:
+                raise AssertionError(f"{minor} ({ruling}): the reviewed text is not in {pointer} exactly once")
+            node[leaf] = node[leaf].replace(added, "", 1)
+        else:
+            raise AssertionError(f"{minor} ({ruling}): unknown kind {kind}")
+    return doc
+
+
 def errs(defname, value):
     v = validator_for("record-event.v6", SCHEMAS, REGISTRY)
     schema = {"$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/" + defname}
@@ -36,8 +214,26 @@ def errs(defname, value):
 
 class Ben39P1d(unittest.TestCase):
     def test_v5_is_not_edited(self):
-        """AGENT-15: a new major beside v5; v5's bytes are unchanged."""
-        self.assertEqual(hashlib.sha256((SCHEMA_DIR / "record-event.v5.json").read_bytes()).hexdigest(), V5_SHA256)
+        """AGENT-15: a new major beside v5; v5's bytes are unchanged except the reviewed additive minors of record-event.v4 (A1828)."""
+        v5 = json.loads((SCHEMA_DIR / "record-event.v5.json").read_bytes())
+        self.assertEqual(hashlib.sha256(serialise(strip_additive_minors(v5, V5_ADDITIVE_MINORS))).hexdigest(), V5_SHA256)
+
+    def test_v5_is_written_in_the_format_the_strip_re_serialises(self):
+        """A1828: with no minor stripped, the re-serialisation is v5's own bytes, so the stripped compare is a compare of bytes."""
+        data = (SCHEMA_DIR / "record-event.v5.json").read_bytes()
+        self.assertEqual(serialise(strip_additive_minors(json.loads(data), ())), data)
+
+    def test_the_strip_refuses_an_addition_that_is_not_as_reviewed(self):
+        """A1828: an entry whose member, item or text is absent or different fails; the list cannot hide an edit it does not name."""
+        v5 = json.loads((SCHEMA_DIR / "record-event.v5.json").read_bytes())
+        for entry in V5_ADDITIVE_MINORS:
+            minor, ruling, pointer, kind, added = entry
+            wrong = (minor, ruling, pointer, kind, added + "x" if kind == "text" else {"$ref": "x"} if kind == "member" else "X_NOT_A_MEMBER")
+            with self.subTest(pointer=pointer, kind=kind), self.assertRaises(AssertionError):
+                strip_additive_minors(v5, [wrong])
+        for kind, value in (("item", "TRIPWIRE_FIRED"), ("member", {"x": 1}), ("text", "never in the file")):
+            with self.subTest(kind=kind), self.assertRaises(AssertionError):
+                strip_additive_minors({"a": ["TRIPWIRE_FIRED", "TRIPWIRE_FIRED"], "b": {}, "c": "text"}, [("0.0", "test", {"item": "/a", "member": "/b/m", "text": "/c"}[kind], kind, value)])
 
     def test_v6_carries_every_v5_definition_unchanged(self):
         """AGENT-15, A1062: v6 is v5 plus the Mode 2 additions; nothing else changes (common.v1 read from common.v3, which carries the same definitions)."""

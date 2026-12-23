@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
@@ -23,10 +24,18 @@ func polRule(id, policy, version, reason string) decide.PolicyRuleVersion {
 	return decide.PolicyRuleVersion{RuleID: id, PolicyID: policy, Version: version, ReasonCode: reason}
 }
 
+// policyRequest is request(t) bound to the policy these tests evaluate.
+func policyRequest(t *testing.T, d decide.Decision, b *decide.BasisBuilder, steps ...grants.Step) recorder.Request {
+	t.Helper()
+	r := request(t, d, b, steps...)
+	r.PolicyID = "test.policy"
+	return r
+}
+
 // evaluatedRules is evaluated(t) with the given rules as the policy the evaluation applied.
 func evaluatedRules(t *testing.T, rules ...decide.PolicyRuleVersion) *decide.BasisBuilder {
 	t.Helper()
-	b, err := decide.NewBasisBuilder("fin.pack@1.0.0", epoch.Unix())
+	b, err := decide.NewBasisBuilder("test.pack@1.0.0", epoch.Unix())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,9 +49,9 @@ func evaluatedRules(t *testing.T, rules ...decide.PolicyRuleVersion) *decide.Bas
 }
 
 var twoVersions = []decide.PolicyRuleVersion{
-	polRule("fin.pol.default.permit_reads", "fin.pol", "3.2", "fin.reason.permitted"),
-	polRule("fin.pol.tenant.admission_hold", "fin.pol", "3.1", "fin.reason.admission_hold"),
-	polRule("fin.pol.default.permit_case_writes", "fin.pol", "3.2", "fin.reason.permitted"),
+	polRule("test.policy.default.permit_reads", "test.policy", "3.2", "test.reason.permitted"),
+	polRule("test.policy.tenant.admission_hold", "test.policy", "3.1", "test.reason.admission_hold"),
+	polRule("test.policy.default.permit_case_writes", "test.policy", "3.2", "test.reason.permitted"),
 }
 
 func (w *world) policyPayloads(t *testing.T) []string {
@@ -70,7 +79,7 @@ func sameJSON(t *testing.T, got []string, want ...string) {
 func TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules(t *testing.T) { // A297, INV-09, US-08, US-20
 	w := newWorld(t)
 	b := evaluatedRules(t, twoVersions...)
-	res, err := w.write(t, withStepEvents(request(t, decision(t, decide.Reject, b), b)), true)
+	res, err := w.write(t, withStepEvents(policyRequest(t, decision(t, decide.Reject, b), b)), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,10 +89,10 @@ func TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules(t *test
 		t.Fatalf("events %v, want the step events, POLICY_EVALUATED twice, then DECISION_MADE", got)
 	}
 	sameJSON(t, w.policyPayloads(t),
-		`{"policy_id":"fin.pol","policy_version":"fin.pol@3.1","reason_codes":["fin.reason.admission_hold"],"rule_ids":["fin.pol.tenant.admission_hold"]}`,
-		`{"policy_id":"fin.pol","policy_version":"fin.pol@3.2","reason_codes":["fin.reason.permitted"],"rule_ids":["fin.pol.default.permit_case_writes","fin.pol.default.permit_reads"]}`)
+		`{"policy_id":"test.policy","policy_version":"test.policy@3.1","reason_codes":["test.reason.admission_hold"],"rule_ids":["test.policy.tenant.admission_hold"]}`,
+		`{"policy_id":"test.policy","policy_version":"test.policy@3.2","reason_codes":["test.reason.permitted"],"rule_ids":["test.policy.default.permit_case_writes","test.policy.default.permit_reads"]}`)
 	for _, r := range w.eventsOf(t, "POLICY_EVALUATED") {
-		if r.WrittenBy != "core-trust" || r.Actor != "core-trust" || r.SchemaVersion != "3.0" || r.CorrelationID != "corr_ABC123" {
+		if r.WrittenBy != "core-trust" || r.Actor != "core-trust" || r.SchemaVersion != "4.10" || r.CorrelationID != "corr_ABC123" {
 			t.Errorf("the event is %+v", r)
 		}
 	}
@@ -94,13 +103,13 @@ func TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules(t *test
 
 func TestTwoPoliciesWithOneVersionStringAreTwoEvents(t *testing.T) { // INV-09
 	w := newWorld(t)
-	b := evaluatedRules(t, polRule("fin.other.rule", "fin.other", "3.1", "NOT_AUTHORIZED"), polRule("fin.pol.rule", "fin.pol", "3.1", "NOT_AUTHORIZED"))
-	if _, err := w.write(t, request(t, decision(t, decide.Reject, b), b), true); err != nil {
+	b := evaluatedRules(t, polRule("test.other.rule", "test.other", "3.1", "NOT_AUTHORIZED"), polRule("test.policy.rule", "test.policy", "3.1", "NOT_AUTHORIZED"))
+	if _, err := w.write(t, policyRequest(t, decision(t, decide.Reject, b), b), true); err != nil {
 		t.Fatal(err)
 	}
 	sameJSON(t, w.policyPayloads(t),
-		`{"policy_id":"fin.other","policy_version":"fin.other@3.1","reason_codes":["NOT_AUTHORIZED"],"rule_ids":["fin.other.rule"]}`,
-		`{"policy_id":"fin.pol","policy_version":"fin.pol@3.1","reason_codes":["NOT_AUTHORIZED"],"rule_ids":["fin.pol.rule"]}`)
+		`{"policy_id":"test.other","policy_version":"test.other@3.1","reason_codes":["NOT_AUTHORIZED"],"rule_ids":["test.other.rule"]}`,
+		`{"policy_id":"test.policy","policy_version":"test.policy@3.1","reason_codes":["NOT_AUTHORIZED"],"rule_ids":["test.policy.rule"]}`)
 }
 
 func TestTheOrderInWhichTheRulesWereEvaluatedNeverChangesTheEvents(t *testing.T) { // INV-21
@@ -112,7 +121,7 @@ func TestTheOrderInWhichTheRulesWereEvaluatedNeverChangesTheEvents(t *testing.T)
 			rules = append(rules, twoVersions[n])
 		}
 		b := evaluatedRules(t, rules...)
-		if _, err := w.write(t, request(t, decision(t, decide.Reject, b), b), true); err != nil {
+		if _, err := w.write(t, policyRequest(t, decision(t, decide.Reject, b), b), true); err != nil {
 			t.Fatal(err)
 		}
 		got := w.policyPayloads(t)
@@ -137,38 +146,38 @@ func TestADecisionThatAppliedNoRuleRecordsNoPolicyEvaluated(t *testing.T) { // A
 
 func TestAnEarlyDecisionWhosePolicyWasEvaluatedStillRecordsIt(t *testing.T) { // REQ-AUD-001: the rules are in the evaluated set, though the record binds no policy
 	w := newWorld(t)
-	b, err := decide.NewBasisBuilder("fin.pack@1.0.0", epoch.Unix())
+	b, err := decide.NewBasisBuilder("test.pack@1.0.0", epoch.Unix())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := b.RecordPolicy(twoVersions[:1]); err != nil {
 		t.Fatal(err)
 	}
-	r := request(t, decision(t, decide.Escalate, b), b)
+	r := policyRequest(t, decision(t, decide.Escalate, b), b)
 	r.PolicyID, r.TurnID, r.TurnPrincipalID = "", turnA, principalA
 	if _, err := w.write(t, r, true); err != nil {
 		t.Fatal(err)
 	}
-	sameJSON(t, w.policyPayloads(t), `{"policy_id":"fin.pol","policy_version":"fin.pol@3.2","reason_codes":["fin.reason.permitted"],"rule_ids":["fin.pol.default.permit_reads"]}`)
+	sameJSON(t, w.policyPayloads(t), `{"policy_id":"test.policy","policy_version":"test.policy@3.2","reason_codes":["test.reason.permitted"],"rule_ids":["test.policy.default.permit_reads"]}`)
 }
 
 func TestARuleWithNoReasonLeavesTheReasonsOutAndNeverTakesTheDecisions(t *testing.T) { // A1752: absent stays absent
 	w := newWorld(t)
-	b := evaluated(t)
-	if _, err := w.write(t, request(t, decision(t, decide.Reject, b), b), true); err != nil { // the decision's own reason is NOT_AUTHORIZED
+	b := evaluatedRules(t, polRule("test.policy.default.permit_case_writes", "test.policy", "3.1", ""))
+	if _, err := w.write(t, policyRequest(t, decision(t, decide.Reject, b), b), true); err != nil { // the decision's own reason is NOT_AUTHORIZED
 		t.Fatal(err)
 	}
-	sameJSON(t, w.policyPayloads(t), `{"policy_id":"fin.pol","policy_version":"fin.pol@3.1","rule_ids":["fin.pol.default.permit_case_writes"]}`)
+	sameJSON(t, w.policyPayloads(t), `{"policy_id":"test.policy","policy_version":"test.policy@3.1","rule_ids":["test.policy.default.permit_case_writes"]}`)
 }
 
 func TestTheReasonsComeFromTheEvaluatedSetAndNeverFromTheDecisionsCopy(t *testing.T) { // TRU-13
 	w := newWorld(t)
-	b := evaluatedRules(t, polRule("fin.pol.rule", "fin.pol", "3.1", "NOT_AUTHORIZED"))
+	b := evaluatedRules(t, polRule("test.policy.rule", "test.policy", "3.1", "NOT_AUTHORIZED"))
 	claimed, err := b.Basis()
 	if err != nil {
 		t.Fatal(err)
 	}
-	claimed.PolicyRules[0].ReasonCode = "fin.reason.permitted"
+	claimed.PolicyRules[0].ReasonCode = "test.reason.permitted"
 	d, err := resolved(t).Allow(pass)
 	if err != nil {
 		t.Fatal(err)
@@ -176,16 +185,16 @@ func TestTheReasonsComeFromTheEvaluatedSetAndNeverFromTheDecisionsCopy(t *testin
 	if d, err = d.WithBasis(claimed); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.write(t, request(t, d, b, step(t)), true); err != nil {
+	if _, err := w.write(t, policyRequest(t, d, b, step(t)), true); err != nil {
 		t.Fatal(err)
 	}
-	sameJSON(t, w.policyPayloads(t), `{"policy_id":"fin.pol","policy_version":"fin.pol@3.1","reason_codes":["NOT_AUTHORIZED"],"rule_ids":["fin.pol.rule"]}`)
+	sameJSON(t, w.policyPayloads(t), `{"policy_id":"test.policy","policy_version":"test.policy@3.1","reason_codes":["NOT_AUTHORIZED"],"rule_ids":["test.policy.rule"]}`)
 }
 
 func TestARetryWritesNoSecondPolicyEvaluated(t *testing.T) { // A186
 	w := newWorld(t)
 	b := evaluatedRules(t, twoVersions...)
-	r := request(t, decision(t, decide.Reject, b), b)
+	r := policyRequest(t, decision(t, decide.Reject, b), b)
 	for range 2 {
 		if _, err := w.write(t, r, true); err != nil {
 			t.Fatal(err)
@@ -199,7 +208,7 @@ func TestARetryWritesNoSecondPolicyEvaluated(t *testing.T) { // A186
 func TestConcurrentWritersOfOneInputRecordItsPolicyOnce(t *testing.T) { // A186
 	w := newWorld(t)
 	b := evaluatedRules(t, twoVersions...)
-	r := request(t, decision(t, decide.Reject, b), b)
+	r := policyRequest(t, decision(t, decide.Reject, b), b)
 	c := ctx(t)
 	errs := make([]error, 4)
 	var wg sync.WaitGroup
@@ -231,7 +240,7 @@ func TestConcurrentWritersOfOneInputRecordItsPolicyOnce(t *testing.T) { // A186
 func TestARolledBackDecisionLeavesNoPolicyEvaluated(t *testing.T) { // EC-E16
 	w := newWorld(t)
 	b := evaluatedRules(t, twoVersions...)
-	if _, err := w.write(t, request(t, decision(t, decide.Reject, b), b), false); err != nil {
+	if _, err := w.write(t, policyRequest(t, decision(t, decide.Reject, b), b), false); err != nil {
 		t.Fatal(err)
 	}
 	w.nothingRemains(t, "a rolled-back decision")
@@ -243,7 +252,7 @@ func TestAFailedPolicyEvaluatedAppendFailsTheWriteAndLeavesNothing(t *testing.T)
 		clk := clock.NewManual(epoch)
 		w.w.Appender = newAppender(t, w.admin, clk, &failingIDs{inner: ids.New(clk, rand.New(rand.NewSource(3))), prefix: "recev", nth: nth + 1})
 		b := evaluatedRules(t, twoVersions...)
-		res, err := w.write(t, request(t, decision(t, decide.Allow, b), b, step(t)), true)
+		res, err := w.write(t, policyRequest(t, decision(t, decide.Allow, b), b, step(t)), true)
 		if !errors.Is(err, errBoom) || !strings.Contains(err.Error(), want) {
 			t.Fatalf("append %d: got %v, want the failure of %q", nth+1, err, want)
 		}
@@ -259,12 +268,12 @@ func TestARuleTheRecordMayNotHoldFailsTheWriteAndLeavesNothing(t *testing.T) { /
 		rule decide.PolicyRuleVersion
 		want error
 	}{
-		"a rule ID with a long digit run": {polRule("fin.pol.rule_41111111", "fin.pol", "3.1", "NOT_AUTHORIZED"), nil},
-		"a reason that is free text":      {polRule("fin.pol.rule", "fin.pol", "3.1", "the customer said so"), recorder.ErrRequest},
+		"a rule ID with a long digit run": {polRule("test.policy.rule_41111111", "test.policy", "3.1", "NOT_AUTHORIZED"), nil},
+		"a reason that is free text":      {polRule("test.policy.rule", "test.policy", "3.1", "because it was asked for"), recorder.ErrRequest},
 	} {
 		w := newWorld(t)
 		b := evaluatedRules(t, c.rule)
-		_, err := w.write(t, request(t, decision(t, decide.Reject, b), b), true)
+		_, err := w.write(t, policyRequest(t, decision(t, decide.Reject, b), b), true)
 		if err == nil || (c.want != nil && !errors.Is(err, c.want)) {
 			t.Errorf("%s: got %v, want a refusal", name, err)
 		}

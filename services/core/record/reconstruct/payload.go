@@ -25,6 +25,7 @@ type shape struct {
 	nullable bool
 	items    *shape
 	unique   bool
+	minItems int // the contract's minItems of a list, 0 for none
 	members  map[string]shape
 	required []string
 	res      []*regexp.Regexp // the compiled pats, filled once when the table is built
@@ -235,7 +236,7 @@ func guardPasses(s string) bool {
 
 func (sh shape) serveList(v any) (any, bool) {
 	list, ok := v.([]any)
-	if !ok || sh.items == nil {
+	if !ok || sh.items == nil || len(list) < sh.minItems {
 		return nil, false
 	}
 	out := make([]any, 0, len(list))

@@ -233,6 +233,36 @@ var payloadTable = map[string][]payloadForm{
 			required: []string{"reason"},
 		},
 	},
+	"POLICY_EVALUATED": {
+		{def: "PolicyEvaluatedPayload",
+			members: map[string]shape{
+				"policy_id":      {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
+				"reason_codes": {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*$`}, enum: []string{
+					"PROHIBITED_CAPABILITY", "AMBIGUOUS_COUNTERPARTY", "DECLINED_BY_APPROVER", "POLICY_VERSION_MISMATCH", "INSUFFICIENT_EVIDENCE", "STALE_EVIDENCE", "INTENT_INVALID",
+					"UNAUTHENTICATED", "WRITES_DISABLED", "OUT_OF_SCOPE", "NOT_AUTHORIZED", "NOT_FOUND_OR_NOT_AUTHORIZED", "PLAN_INVALID", "NO_PERMITTING_RULE", "RATE_LIMITED",
+					"INTERNAL_ERROR", "MODE_NOT_ENABLED", "TARGET_FROZEN", "CLOCK_BREACHED_UNROUTED", "DISPATCH_BUDGET_EXHAUSTED", "NO_RUNNABLE_CAPABILITY", "MISSING_SLOT",
+					"ROUNDS_EXHAUSTED",
+				}}},
+				"rule_ids": {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
+			},
+			required: []string{"policy_id", "policy_version", "rule_ids"},
+		},
+	},
+	"TRIPWIRE_FIRED": {
+		{def: "TripwireFiredPayload",
+			members: map[string]shape{
+				"principal_ref": {kind: "string", pats: []string{`^usr_[0-9A-Za-z]{2,32}$`}},
+				"rule_id":       {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`}, maxLen: 80},
+				"rules_hash":    {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
+				"scope_kind":    {kind: "string", enum: []string{"CAPABILITY", "PRINCIPAL"}},
+				"scope_ref":     {kind: "string", pats: []string{`^([a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+|usr_[0-9A-Za-z]{2,32})$`}, maxLen: 80},
+				"signal":        {kind: "string", enum: []string{"STALE_VERSION_REJECTIONS"}},
+			},
+			required: []string{"rule_id", "rules_hash", "scope_kind", "scope_ref", "signal"},
+			cond:     &conditional{when: "scope_kind", value: "PRINCIPAL", members: []string{"principal_ref"}},
+		},
+	},
 	"VERDICT": {
 		{def: "VerdictServedPayload",
 			members: map[string]shape{
