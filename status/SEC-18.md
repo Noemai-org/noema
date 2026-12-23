@@ -39,3 +39,39 @@ Commit `1924417c` is the red: a stub that returns nil and 16 tests failing on th
 - Open question (Founder, via Architect): the Ed25519 grant message form (label + 0x00 + JCS, as here) is mine; SEC-20 confirms it.
 - Files to read first: `services/core/platform/sigverify/README.md`, `trust/grants/grants.go`.
 - Do not touch: the BEN-39 stack's grant-signing code (noema#1556, #1584, #1586) until it merges.
+
+# IO QA re-run (A1794), 2026-12-23
+
+Head tested: `5085c3984` (base `main`). Toolchain: `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64`; CI gofmt first on PATH. Package `platform/sigverify` needs no DB and no pgsodium shim. Baseline (unmutated head): `go test -race -count=1 ./platform/sigverify/` printed `ok`. Each mutant was one exact text replacement in `sigverify.go`, run with `go test -race -count=1 ./platform/sigverify/`, then reverted (`git status --short` clean).
+
+| # | Mutant | Exact edit (old -> new) | Killing test observed | Result |
+|---|---|---|---|---|
+| 1 | HMAC authorises | `p == PurposeAuthorise && k.Algorithm == HMACSHA256` -> `false && ...` | `TestHMACMaterialNeverAuthorises` | KILLED |
+| 2 | no kind/algorithm matrix | `!rl.algs[k.Algorithm]` -> `false` | `TestKindsAndAlgorithmsAreMatched` | KILLED |
+| 3 | no tenant check | delete the `boundTenant` call in `Verify` | `TestTheTenantIsBound`, `TestARecordEventSignedByTheSignerVerifies` | KILLED |
+| 4 | retired key authorises | `if p == PurposeAuthorise {` (retired branch) -> `if false {` | `TestARetiredKeyVerifiesOldMaterialButNeverAuthorises` | KILLED |
+| 5 | revoked key, no time (`At` zero) passes | remove `|| at.IsZero()` in `allows` | `TestARevokedKeyIsUntrustedFromTheCompromise` | KILLED |
+| 5x | extra: remove `k.CompromisedSince.IsZero() ||` | same function | none fails | SURVIVED, EQUIVALENT: with `CompromisedSince` zero, `!at.Before(zero)` is true for every real `At`, so the refusal is unchanged; not a finding |
+| 6 | revoked at the compromise instant passes | `!at.Before(k.CompromisedSince)` -> `at.After(k.CompromisedSince)` | `TestARevokedKeyIsUntrustedFromTheCompromise` | KILLED |
+| 7 | no repeated-member check | delete the `noRepeatedMembers` call in `VerifyDocument` | `TestARepeatedMemberIsRefused` | KILLED |
+| 8 | small-order key accepted | `!crypto.UsableEd25519PublicKey(k.Public)` -> `len(k.Public) != ed25519.PublicKeySize` | `TestASmallOrderPublicKeyIsRefused` | KILLED |
+| 9 | wrong record-event tag | `"noema/record-event/v1\n"` -> `"noema/record-event/v0\n"` | `TestTheTagsAreThoseTheSignersUse`, `TestARecordEventSignedByTheSignerVerifies` | KILLED |
+| 10 | no hex-shape check | `!edSigRe.MatchString(s.Value)` -> `false` | `TestUnknownThingsAreRefused` | KILLED |
+| 11 | key-ID algorithm token not pinned | `string(k.Algorithm) != algorithmOfToken(m[2])` -> `false` | `TestTheAlgorithmIsPinnedPerKeyID` | KILLED |
+| 12 | short HMAC secret accepted | `len(k.Secret) < hmacMinSecret ||` -> `false ||` | `TestAShortHMACSecretIsRefused` | KILLED |
+
+12 of 12 listed mutants killed (one extra equivalent mutant survived, 5x).
+
+## Red commit (A1737)
+
+`1924417c2` checked out detached: its tests with the stub. `go test -race -count=1 ./platform/sigverify/` FAILED with 16 failing tests, for example `TestHMACMaterialNeverAuthorises` `sigverify_test.go:78: got <nil>, want ErrPurpose` and `TestTheTenantIsBound` `sigverify_test.go:94: got <nil>, want ErrTenant`. It is a real red on assertions, not a build failure. (It compiles; the stub returns nil.)
+
+## Toolchain checks at `5085c3984`
+
+- `gofmt -l .` (services/core, CI gofmt): empty.
+- `go vet ./...` (services/core, go1.24.13): no output.
+- `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./platform/sigverify/`: ok.
+- `generate.py --check`: not run; the PR changes no contract file.
+- Only package changed with Go code is `platform/sigverify`; no other package to test.
+
+Findings: none. Not run: CI itself (read separately after the push).
