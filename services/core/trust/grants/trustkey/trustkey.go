@@ -132,6 +132,17 @@ func Load(dir string, opt Options) (*Ring, error) {
 	case len(found) > opt.MaxActive:
 		return nil, fmt.Errorf("%w: %d keys; at most %d may be active", ErrKeys, len(found), opt.MaxActive)
 	}
+	// One seed, or one public key, under two key IDs would let the holder of a retired ID sign as the active one: refused before the ring is built (the seed is never named).
+	seeds, pubs := make(map[[ed25519.SeedSize]byte]bool, len(found)), make(map[string]bool, len(found))
+	for _, f := range found {
+		var sd [ed25519.SeedSize]byte
+		copy(sd[:], f.k.priv.Seed())
+		pub, _ := f.k.priv.Public().(ed25519.PublicKey)
+		if seeds[sd] || pubs[string(pub)] {
+			return nil, fmt.Errorf("%w: %q holds a key another file already holds", ErrDuplicateKey, f.k.id)
+		}
+		seeds[sd], pubs[string(pub)] = true, true
+	}
 	sort.Slice(found, func(i, j int) bool { return found[i].version > found[j].version })
 	r := &Ring{keys: make([]key, len(found))}
 	for i, f := range found {
