@@ -92,7 +92,7 @@ func TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules(t *test
 		`{"policy_id":"test.policy","policy_version":"test.policy@3.1","reason_codes":["test.reason.admission_hold"],"rule_ids":["test.policy.tenant.admission_hold"]}`,
 		`{"policy_id":"test.policy","policy_version":"test.policy@3.2","reason_codes":["test.reason.permitted"],"rule_ids":["test.policy.default.permit_case_writes","test.policy.default.permit_reads"]}`)
 	for _, r := range w.eventsOf(t, "POLICY_EVALUATED") {
-		if r.WrittenBy != "core-trust" || r.Actor != "core-trust" || r.SchemaVersion != "3.0" || r.CorrelationID != "corr_ABC123" {
+		if r.WrittenBy != "core-trust" || r.Actor != "core-trust" || r.SchemaVersion != "4.10" || r.CorrelationID != "corr_ABC123" {
 			t.Errorf("the event is %+v", r)
 		}
 	}
