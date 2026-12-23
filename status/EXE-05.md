@@ -115,3 +115,8 @@ Branch `feat/EXE-05-complaint-reader`, stacked on noema#1630 (base head `d774dad
 - Open questions: the ruling for grants of a complaint write (Architect); whether DEBT-78 closes with the reader or with the deploy setting (Repo Steward, owner EL).
 - Files to read first: `evidence/caseread/complaints.go`, `cmd/core/compose_verifier_complaint.go`.
 - Do not touch: the migrations.
+
+### Split in two (23 Dec 2026)
+- CI job `core-frozen-diff` failed: one pull request may not change the core and `adapters/outcome_e2e/` together (A1053, A1169; that folder holds a `doc.go`, so the check counts it as a connector).
+- The pull request on `feat/EXE-05-complaint-reader` keeps the reader, the verifier and the composition with their own tests. The test of all four writes' verdicts (`four_writes_verdict_test.go`) is on `test/EXE-05-four-writes-verdict`, stacked on it.
+- Until both merge, `main` does not hold the proof that all four writes are decided.
