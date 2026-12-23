@@ -84,3 +84,7 @@ From `services/core/`: `go test ./adapters/outcome_e2e/...`. Also `make test` (M
 | after verify, before the note | no hook yet (Outcome and the explanation have no boundary) | S9.3 after verify, before the note | needs a hook from Core Engineer 2 |
 
 The other nine controller boundaries are not in this list yet; the simulated matrix in `execution/controller` covers all fourteen against a simulated target.
+
+## EXE-05: the verdicts of the four case writes (23 Dec 2026)
+
+`four_writes_verdict_test.go` drives each of the four writes of the case system (create, evidence, route, complaint reference) through the real Controller and ledger to the real `mock-case`, and asks Outcome's verifier with the production readers of `evidence/caseread`. Each reaches ACHIEVED in a clean case and NOT_ACHIEVED when the target's own FaultPlan answers 503 before it commits. The complaint also has a lost reply (ACHIEVED by key), a 200 PENDING (NOT_ACHIEVED), a complaint of another epoch, a second complaint, and a split list (UNKNOWN). A stand-in plays Trust and the planner. Run: `go test -run 'EachWriteCapability|AnotherEpoch|SecondComplaint' ./adapters/outcome_e2e`.
