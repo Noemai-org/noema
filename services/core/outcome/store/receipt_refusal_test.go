@@ -115,7 +115,7 @@ func TestAFailedAppendKeepsNothingAndTheRetryWritesTheEvent(t *testing.T) {
 // INV-12: the key is the tenant and the receipt. A row of another tenant for the same receipt id does not stop this tenant's event, and a receipt of another tenant than the login's writes nothing.
 func TestTheDedupKeyIsTheTenantAndTheReceipt(t *testing.T) {
 	f := newFlow(t, verifier.AuthValid, 0)
-	if _, err := f.admin.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id, event_id) VALUES ($1, $2, 'recev_other')`, other, receipt1); err != nil {
+	if _, err := f.admin.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id) VALUES ($1, $2)`, other, receipt1); err != nil {
 		t.Fatal(err)
 	}
 	r := storedReceipt(t, f)
@@ -165,17 +165,17 @@ func TestTheRefusalTableIsInsertOnlyAndTenantBound(t *testing.T) {
 	}
 	out := f.outcome(t)
 	for name, q := range map[string]string{
-		"update": `UPDATE outcome_receipt_refusal SET event_id = 'recev_x'`,
+		"update": `UPDATE outcome_receipt_refusal SET receipt_id = 'rcp_x'`,
 		"delete": `DELETE FROM outcome_receipt_refusal`,
 	} {
 		if _, err := out.Exec(ctx(t), q); err == nil {
 			t.Errorf("outcome_rw could %s a refusal row", name)
 		}
 	}
-	if _, err := out.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id, event_id) VALUES ($1, 'rcp_9999', 'recev_x')`, other); err == nil {
+	if _, err := out.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id) VALUES ($1, 'rcp_9999')`, other); err == nil {
 		t.Error("outcome_rw wrote a row of another tenant")
 	}
-	if _, err := f.admin.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id, event_id) VALUES ($1, 'rcp_9999', 'recev_o')`, other); err != nil {
+	if _, err := f.admin.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id) VALUES ($1, 'rcp_9999')`, other); err != nil {
 		t.Fatal(err)
 	}
 	var n int
@@ -184,7 +184,7 @@ func TestTheRefusalTableIsInsertOnlyAndTenantBound(t *testing.T) {
 	}
 	for _, role := range []string{"trust_rw", "execution_rw", "evidence_rw", "orchestrator_rw"} {
 		p := f.as(t, role)
-		if _, err := p.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id, event_id) VALUES ($1, 'rcp_8888', 'recev_x')`, tenant); err == nil {
+		if _, err := p.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id) VALUES ($1, 'rcp_8888')`, tenant); err == nil {
 			t.Errorf("%s wrote a refusal row", role)
 		}
 	}
