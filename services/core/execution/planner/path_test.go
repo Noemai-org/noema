@@ -104,6 +104,8 @@ func TestWhatIsNotAPathIsRefused(t *testing.T) {
 		"a cycle off the path":            with("a", func(q *planner.PathRequest) { q.Edges = append(q.Edges, edge("d", "e"), edge("e", "d")) }),
 		"a node that depends on itself":   with("a b", func(q *planner.PathRequest) { q.Edges = append(q.Edges, edge("b", "b")) }),
 		"a root with an edge into it":     with("a b", func(q *planner.PathRequest) { q.Edges = append(q.Edges, edge("a", "b")) }),
+		"a root that depends on another":  with("a b", func(q *planner.PathRequest) { q.Roots = append(q.Roots, "b") }),
+		"a gap in the graph off the path": with("a", func(q *planner.PathRequest) { q.Edges = append(q.Edges, edge("d", "ghost")) }),
 		"an edge from an undeclared node": with("a b", func(q *planner.PathRequest) { q.Edges = append(q.Edges, edge("b", "ghost")) }),
 		"a node with no name":             with("a", func(q *planner.PathRequest) { q.Roots = append(q.Roots, "") }),
 		"a continuation of two steps":     with("b c", func(q *planner.PathRequest) { q.Continuation = true }),

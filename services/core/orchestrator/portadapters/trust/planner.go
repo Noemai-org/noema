@@ -82,19 +82,20 @@ func (p PlannerAdapter) Plan(ctx context.Context, r intake.PlanRequest) (intake.
 	if err := noRepeatedNode(g.Steps); err != nil {
 		return intake.Plan{}, refusal("repeated_node", err)
 	}
-	specs := make([]planner.StepSpec, 0, len(g.Steps))
+	specs, targets := make([]planner.StepSpec, 0, len(g.Steps)), make(map[string]string, len(g.Steps))
 	for _, s := range g.Steps {
 		params, err := p.magnitudeAsInteger(s)
 		if err != nil {
 			return intake.Plan{}, refusal("magnitude_text", err)
 		}
 		specs = append(specs, planner.StepSpec{NodeID: s.NodeID, CapabilityID: s.CapabilityID, Params: params, Preconditions: s.Preconditions, Postconditions: s.Postconditions})
+		targets[s.NodeID] = s.TargetRef
 	}
 	build := p.Build
 	if build == nil {
 		build = planner.NewPath
 	}
-	built, err := build(p.Registry, planner.PathRequest{GraphVersion: g.GraphVersion, IntentNode: r.IntentNode, Steps: specs})
+	built, err := build(p.Registry, planner.PathRequest{GraphVersion: g.GraphVersion, IntentNode: r.IntentNode, Roots: g.Roots, Edges: g.Edges, Steps: specs, Continuation: r.Continuation})
 	if err != nil {
 		return intake.Plan{}, planError(err)
 	}
@@ -112,7 +113,7 @@ func (p PlannerAdapter) Plan(ctx context.Context, r intake.PlanRequest) (intake.
 		if err != nil {
 			return intake.Plan{}, refusal("params_hash", fmt.Errorf("%w: hash the params of step %d: %v", intake.ErrPlanInvalid, i, err))
 		}
-		out.Steps = append(out.Steps, intake.PlanStep{CapabilityID: string(s.CapabilityId), TargetRef: g.Steps[i].TargetRef, ParamsHash: ph, Magnitude: p.magnitudeOf(string(s.CapabilityId), s.Params)})
+		out.Steps = append(out.Steps, intake.PlanStep{CapabilityID: string(s.CapabilityId), TargetRef: targets[string(s.NodeId)], ParamsHash: ph, Magnitude: p.magnitudeOf(string(s.CapabilityId), s.Params)})
 	}
 	return out, nil
 }
@@ -212,6 +213,9 @@ func noRepeatedNode(steps []PlanGraphStep) error {
 
 // planError maps the planner's own refusals (a *registry.Error with one of the three codes it raises) to ErrPlanInvalid; any other error is a dependency failure.
 func planError(err error) error {
+	if errors.Is(err, planner.ErrNotAPath) {
+		return refusal("not_a_path", fmt.Errorf("%w: %w", intake.ErrPlanInvalid, err))
+	}
 	var re *registry.Error
 	if errors.As(err, &re) {
 		switch re.Code {
