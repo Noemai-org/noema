@@ -78,11 +78,13 @@ type Registry struct {
 	families map[string]family
 	// noSource names the counters that no component counts (nosource.go); guarded by mu.
 	noSource map[string]bool
+	// partial holds, for each counter that counts only part of what its gate means, the note its HELP line leads with (partial.go); guarded by mu.
+	partial map[string]string
 }
 
 // NewRegistry returns an empty registry.
 func NewRegistry() *Registry {
-	return &Registry{families: map[string]family{}, noSource: map[string]bool{}}
+	return &Registry{families: map[string]family{}, noSource: map[string]bool{}, partial: map[string]string{}}
 }
 
 func checkName(name, help string, suffixes ...string) error {
@@ -412,7 +414,7 @@ func (r *Registry) WriteText(w io.Writer) error {
 		if r.writeNoSource(&sb, f) {
 			continue
 		}
-		f.write(&sb)
+		r.writeFamily(&sb, f)
 	}
 	_, err := w.Write([]byte(sb.String()))
 	return err

@@ -3,7 +3,8 @@
   {
    "metric": "noema_signature_invalid_total",
    "signal": "a SECURITY_EVENT of kind SIGNATURE_INVALID in the tenant's Record chain (Outcome appends it when a receipt's signature does not verify: outcome/store), read from the chain by Standard.ObserveRecord",
-   "attaches_when": "the Record observer runs (cmd/core, NOEMA_METRICS_OBSERVE_INTERVAL_MS given and the Record reader built)"
+   "attaches_when": "the Record observer runs (cmd/core, NOEMA_METRICS_OBSERVE_INTERVAL_MS given and the Record reader built)",
+   "partial": "counts only receipts refused at write time or handed to the verifier; a forged stored receipt refused earlier is not counted until the OBS-06 forged-stored-receipt event (A1790(a), branch fix/OBS-06-forged-stored-receipt-event) merges."
   },
   {
    "metric": "noema_grant_reuse_total",

@@ -24,7 +24,7 @@ import (
 // The stage metrics of alerting.Stages, by the power they time (a test pins each to that list).
 const (
 	stageIntentCompile   = "noema_intent_compile_ms"
-	stageUnderstanding   = "noema_understanding_hop_ms"
+	stageUnderstanding   = "noema_understanding_model_call_ms"
 	stageTrustDecision   = "noema_trust_decision_ms"
 	stageExecution       = "noema_execution_ms"
 	stageOutcomeVerify   = "noema_outcome_verify_ms"

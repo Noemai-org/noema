@@ -25,6 +25,8 @@ type Wired struct {
 	Signal string
 	// AttachesWhen is the condition under which the count is live; before it, the gate is NO SOURCE.
 	AttachesWhen string
+	// Partial, when set, says what the count leaves out: the gate's HELP line leads with it (PARTIAL), so its zero is never a clean claim. Empty for a gate that counts all of it.
+	Partial string
 }
 
 // NoSource is a gate that nothing counts today.
@@ -39,9 +41,10 @@ var ErrNotWired = errors.New("alerting: the gate has no source")
 
 type sourcesDoc struct {
 	Wired []struct {
-		Metric       string `json:"metric"`
-		Signal       string `json:"signal"`
-		AttachesWhen string `json:"attaches_when"`
+		Metric       string  `json:"metric"`
+		Signal       string  `json:"signal"`
+		AttachesWhen string  `json:"attaches_when"`
+		Partial      *string `json:"partial"`
 	} `json:"wired"`
 	NoSource []struct {
 		Metric string `json:"metric"`
@@ -80,7 +83,14 @@ func ParseSources(data []byte) ([]Wired, []NoSource, error) {
 		if strings.TrimSpace(w.Signal) == "" || strings.TrimSpace(w.AttachesWhen) == "" {
 			return nil, nil, fmt.Errorf("alerting: wired gate %s names no signal or no condition", w.Metric)
 		}
-		wired = append(wired, Wired{Metric: w.Metric, Signal: w.Signal, AttachesWhen: w.AttachesWhen})
+		var partial string
+		if w.Partial != nil {
+			if strings.TrimSpace(*w.Partial) == "" || strings.ContainsAny(*w.Partial, "\n\r") {
+				return nil, nil, fmt.Errorf("alerting: wired gate %s has an empty or multi-line partial note", w.Metric)
+			}
+			partial = *w.Partial
+		}
+		wired = append(wired, Wired{Metric: w.Metric, Signal: w.Signal, AttachesWhen: w.AttachesWhen, Partial: partial})
 	}
 	var none []NoSource
 	for _, n := range d.NoSource {
@@ -132,6 +142,14 @@ func NewProduction() (*Standard, error) {
 	}
 	for m := range listed {
 		return nil, fmt.Errorf("alerting: the sources name %s, which is not a gate", m)
+	}
+	for _, w := range wiredGates {
+		if w.Partial == "" {
+			continue
+		}
+		if err := s.Reg.MarkPartial(w.Metric, w.Partial); err != nil {
+			return nil, fmt.Errorf("alerting: %s: %w", w.Metric, err)
+		}
 	}
 	return s, nil
 }
