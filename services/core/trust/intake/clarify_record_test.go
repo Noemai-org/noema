@@ -44,6 +44,9 @@ type clarFacts struct {
 	askedArgs  []string
 	setArgs    []string
 	setCalls   int
+	next       int64 // the version of a set this decision records (AMB-02)
+	nextErr    error
+	nextArgs   []string
 }
 
 func (c *clarFacts) Asked(_ context.Context, tenantID, correlationID, slot string) (int, error) {

@@ -76,6 +76,11 @@ func (h *ClarifyHistory) SetVersion(ctx context.Context, tenantID, correlationID
 	return setVersion(rows, correlationID, setID)
 }
 
+// NextSetVersion is not built yet (AMB-02 red).
+func (h *ClarifyHistory) NextSetVersion(context.Context, string, string, string) (int64, error) {
+	return 0, ErrClarifyHistory
+}
+
 // Expiry is the pack's question lifetime for the tenant; a value that is not positive is refused.
 func (h *ClarifyHistory) Expiry(ctx context.Context, tenantID string) (time.Duration, error) {
 	if h == nil || h.c.Expiry == nil {
