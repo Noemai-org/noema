@@ -9,15 +9,35 @@ type FreezeBasis struct {
 
 // NewFreezeBasis returns the basis of a result that freezes its target, and nil for every other result.
 func NewFreezeBasis(rulesetID string, res Result) *FreezeBasis {
-	return nil // stub: written by the next commit
+	if res.Waiting() || !res.Classification.Freezes() {
+		return nil
+	}
+	return &FreezeBasis{RulesetID: rulesetID, Result: res}
 }
 
 // Freezes reports that the classification freezes its target: a contradiction (INV-20) or a confirmed compensation (A789, A794).
 func (c Classification) Freezes() bool {
-	return false // stub: written by the next commit
+	return c == ContradictoryState || c == CompensationConfirmed
 }
 
 // Freeze builds the freeze row of the target in the investigation, with the cause the classification gives (A794). Any other classification is ErrNotContradictory.
 func (b *FreezeBasis) Freeze(tenantID, correlationID, target string) (FreezeSet, error) {
-	return FreezeSet{}, ErrFreezeFacts // stub: written by the next commit
+	if b == nil {
+		return FreezeSet{}, ErrFreezeFacts
+	}
+	set, err := FreezeSet{}, ErrNotContradictory
+	switch b.Result.Classification {
+	case ContradictoryState:
+		set, err = NewFreezeSet(tenantID, target, b.RulesetID, b.Result)
+	case CompensationConfirmed:
+		set, err = NewCompensationFreeze(tenantID, target, b.RulesetID, b.Result.RuleID, b.Result.Contributing)
+	}
+	if err != nil {
+		return FreezeSet{}, err
+	}
+	if correlationID == "" {
+		return FreezeSet{}, ErrFreezeFacts
+	}
+	set.CorrelationID, set.Cause = correlationID, set.Cause.OrDefault()
+	return set, nil
 }

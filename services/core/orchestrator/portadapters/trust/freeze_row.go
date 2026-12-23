@@ -2,7 +2,7 @@ package trustport
 
 // RES-02 (REQ-RES-002, INV-20; A642, A677, interim, relayed): the Record side of the freeze row. CONTRADICTION_FREEZE_SET and CONTRADICTION_FREEZE_CLEARED are appended as Trust's own
 // events (core-trust), and a target's freeze state is the latest of the two for it, read back through the Record's one read path (record_read_chain_t, as the tenant's own login). Each
-// append runs in a transaction of its own: the derived freeze (the classification) still freezes if the SET is lost, and a lost CLEARED leaves the target frozen, so both losses fail closed.
+// append here runs in a transaction of its own. The SET of a decision does not: the Writer appends it with the decision (freeze_pending.go). A lost CLEARED leaves the target frozen.
 // This file decides nothing; the pure rules are trust/reconcile's.
 
 import (
@@ -90,15 +90,7 @@ func (f *FreezeRow) RecordedFreeze(ctx context.Context, tenantID, target string)
 	if err := f.ready(); err != nil {
 		return reconcile.FreezeUnknown, err
 	}
-	q := f.c.Reads(tenantID)
-	if q == nil {
-		return reconcile.FreezeUnknown, fmt.Errorf("trustport: no Record reader for the tenant")
-	}
-	rows, err := chain.ReadChain(ctx, q)
-	if err != nil {
-		return reconcile.FreezeUnknown, fmt.Errorf("trustport: read the freeze row: %w", err)
-	}
-	v, err := freezeViewOf(rows, target)
+	v, _, err := f.view(ctx, tenantID, target)
 	if err != nil {
 		return reconcile.FreezeUnknown, err
 	}
@@ -148,20 +140,16 @@ func payloadNamesTarget(r chain.Row, target string) bool {
 	return p.TargetRef == target
 }
 
-// RecordFreezeSet appends CONTRADICTION_FREEZE_SET for the target.
+// RecordFreezeSet appends CONTRADICTION_FREEZE_SET for the target in a transaction of its own. A decision does not use it: its row commits with it (PendingFreeze).
 func (f *FreezeRow) RecordFreezeSet(ctx context.Context, s reconcile.FreezeSet) error {
 	if err := f.ready(); err != nil {
 		return err
 	}
-	if s.CorrelationID == "" {
-		return ErrFreezeCorrelation // the SET names the investigation it belongs to: a SET that names none is not written
+	ev, err := freezeSetEvent(s)
+	if err != nil {
+		return err
 	}
-	cause := s.Cause.OrDefault()
-	if !cause.Valid() {
-		return ErrFreezeCause
-	}
-	return f.append(ctx, s.TenantID, chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventSet, ObjectRef: freezeObjectRef(s.Target),
-		Payload: map[string]any{"target_ref": s.Target, "cause": string(cause), "ruleset_id": s.RulesetID, "rule_id": s.RuleID, "evidence": s.Evidence, "labels": s.Labels}})
+	return f.append(ctx, s.TenantID, ev)
 }
 
 // RecordFreezeCleared appends CONTRADICTION_FREEZE_CLEARED for the target when a freeze is recorded for it and the named decision lifts it: an ESCALATE for an escalation, an ALLOW for
@@ -180,18 +168,10 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 		return fmt.Errorf("trustport: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, c.TenantID+"/freeze/"+c.Target); err != nil {
-		return fmt.Errorf("trustport: lock the freeze row: %w", err)
+	if err := lockFreeze(ctx, tx, c.TenantID, c.Target); err != nil {
+		return err
 	}
-	q := f.c.Reads(c.TenantID)
-	if q == nil {
-		return fmt.Errorf("trustport: no Record reader for the tenant")
-	}
-	rows, err := chain.ReadChain(ctx, q)
-	if err != nil {
-		return fmt.Errorf("trustport: read the freeze row: %w", err)
-	}
-	v, err := freezeViewOf(rows, c.Target)
+	v, rows, err := f.view(ctx, c.TenantID, c.Target)
 	if err != nil {
 		return err
 	}

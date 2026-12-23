@@ -262,10 +262,10 @@ func failureName(err error) string {
 	return "OTHER"
 }
 
-// record hands a decision to the Recorder with the events of the steps this evaluation ran (A1290): the ranking T7 made and the reconciliation T10 made, each only when its step ran, so a
+// record hands a decision to the Recorder with the events of the steps this evaluation ran (A1290): the ranking T7 made, and the reconciliation T10 made with its freeze row, each only when its step ran, so a
 // decision reached before a step carries no event for it.
 func (e *evaluation) record(ctx context.Context, r RecordRequest) (RecordResult, error) {
-	r.Resolution, r.Reconciliation = e.resolution, e.reconciliation
+	r.Resolution, r.Reconciliation, r.Freeze = e.resolution, e.reconciliation, e.freeze
 	res, err := e.svc.Ports.Recorder.Record(ctx, r)
 	if err != nil && e.failedErr == nil {
 		if e.failedBecause == "" {
