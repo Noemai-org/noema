@@ -13,3 +13,11 @@ Outcome's read-only view of the case system (A1047): `Reader` implements `verifi
 - Principal scope (INV-12): the case is read before its evidence is returned; a case of another tenant, or one that names no principal, is refused, and a case of another principal gives no records on a read by subject.
 - A case holds two keys, the one it was created under and the one of its latest route. A read by key returns the record under the asked key; a read by subject carries the receipt's key as `KeyHint` (never a filter), and the record holds the hint when it is one of the two. A case created and routed is found once under each key.
 - Tests: `cd services/core && go test ./evidence/caseread`; the real-target fault tests are in `adapters/outcome_e2e/follow_up_verification_test.go`.
+
+## EXE-05: the complaint reader
+
+- `ComplaintReader` is Outcome's read-only view of complaint references, over the adapter's `FindComplaints`, `FindCases` and `GetCase`. The target's complaint row names its case only, so the record's principal, subject and epoch are the case's (a case is the subject and epoch, A185). The record has no status and no creating intent, because the target gives none for a complaint; the pack's `effective_at` (a Timestamp the logged predicate does not read) is not served.
+- A read by key asks for the key. A read by subject reads the principal's cases of the subject, then the complaints of each; it needs both the principal and the subject (INV-12).
+- An incomplete list is never absence (INV-19). When one case's complaint list is incomplete, the page is incomplete and has no cursor, so the verdict is UNKNOWN. The reader does not page through one case's complaints: the outcome allows exactly one.
+- A complaint or a case of another tenant, a complaint of another case, a case of another principal or subject, and a case that names no principal or no subject are refused.
+- Tests: `complaints_test.go`; against the real target, `adapters/outcome_e2e/four_writes_verdict_test.go`.

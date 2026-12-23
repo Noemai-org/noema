@@ -119,6 +119,11 @@ func TestAnIncompleteListIsNeverAbsence(t *testing.T) {
 	if page, err := find(c, keyQuery); err != nil || page.Complete || page.NextCursor != "cur_k" {
 		t.Errorf("by key: %v %+v", err, page)
 	}
+	nextKey := keyQuery
+	nextKey.Cursor = "cur_k"
+	if _, err := find(c, nextKey); err != nil || c.gotFinds[len(c.gotFinds)-1].Cursor != "cur_k" {
+		t.Errorf("the next page by key asks for the cursor: %v %+v", err, c.gotFinds)
+	}
 	c.cases.Complete, c.cases.NextCursor = false, "cur_c"
 	if page, err := find(c, subjectQuery); err != nil || page.Complete || page.NextCursor != "cur_c" {
 		t.Errorf("the case list's marker and cursor: %v %+v", err, page)
@@ -182,6 +187,7 @@ func TestARecordOutsideTheScopeIsRefused(t *testing.T) {
 		"by key, a case of another tenant":      func(c *complaints) { c.cases.Items[0].TenantID = "ten_zz" },
 		"by key, a complaint of another tenant": func(c *complaints) { c.byKey.Items[0].TenantID = "ten_zz" },
 		"by key, a case that names nobody":      func(c *complaints) { c.cases.Items[0].PrincipalID = "" },
+		"by key, a case that names no thing":    func(c *complaints) { c.cases.Items[0].TransactionRef = "" },
 	} {
 		c := twoEpochs()
 		set(c)
