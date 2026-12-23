@@ -52,9 +52,9 @@ const (
 	memSession   = "ses_7a1b"
 )
 
-// memStart is where the SYNTHETIC clock of every world of a run starts: one minute after the process began, because the database stamps the admitted intent with its own now() and Trust
-// refuses evidence read before the intent was admitted. Both worlds share it, so the two runs differ in no input but the observation.
-var memStart = clock.System{}.Now().UTC().Truncate(time.Second).Add(time.Minute)
+// memStart is where the SYNTHETIC clock of every world of a run starts: one hour after the process began, because the database stamps the admitted intent with its own now() and Trust
+// refuses evidence read before the intent was admitted. The lead must outlast the whole package's run, not this test's: at one minute it failed in CI, where the package takes over six. Both worlds share it, so the two runs differ in no input but the observation.
+var memStart = clock.System{}.Now().UTC().Truncate(time.Second).Add(time.Hour)
 
 func memTime(d time.Duration) string { return memStart.Add(d).Format(time.RFC3339) }
 

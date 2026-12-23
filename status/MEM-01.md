@@ -70,6 +70,7 @@ The disposition (ESCALATE), then the escalation case (ALLOW, one grant, dispatch
 - Try to break: an attacker who holds the only write path can store typed values such as `effect: PERMIT`; that is the case tested. A future migration could add a function that reads the table for Trust; the lint rule would not see it, only review would.
 - Neutrality guard (INV-14): the first push failed it in CI (`checks`, six counts). The sources' answers moved to `cmd/core/testdata/mem01_evidence.json`, the pack id and the stored principal kind are read, not spelled; no assertion changed and `TestECX15` passes again.
 - Runs: `go test -count=1 ./cmd/core ./platform/db ./record/...` ok; `TestECX15` repeated 6 times ok; `gofmt`, `go vet ./cmd/core`, lint and the pack-id guard clean; gitleaks over the range clean. CI: not run.
+- Test clock: `TestECX15` failed in CI at `de47fb57` (tests (2), job 158759476962: "no sealed snapshot to decide the route on") and passed alone. The synthetic clock started one minute after the process, the database stamps the intent with its real time, and in CI the package runs over six minutes, so the snapshot read as older than the intent and Trust refused it. Reproduced by starting the clock six minutes back; the clock now starts one hour ahead. No assertion and no product code changed.
 - Size: `newMemWorld` is 73 lines, one straight run of wiring.
 
 ## Pre-work for the next agent
