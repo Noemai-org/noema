@@ -6,17 +6,24 @@
 -- of the same tenant, capability and segment. Execution reads it at dispatch and compares it with the setting now (execution/modegate); a grant with no binding is refused there, so a grant issued
 -- before this table existed does not dispatch and goes back to Trust.
 --
+-- TRU-25 (A1836, 23 Dec): the key and every reference are on the pair (tenant_id, grant_id), never on grant_id alone. decision_grant gains the unique key the pair needs (grant_id stays its primary key; the
+-- constraint adds no write path and changes no row), and the binding's foreign key to it is the pair. With grant_id alone a tenant's login could store a binding row of its own tenant that names another
+-- tenant's grant, because a foreign-key check reads the referenced table outside row security.
+--
 -- The row is never updated, deleted or truncated. Only Trust inserts (trust_rw, its own tenant); Trust and Execution read their own tenant's rows.
 
+ALTER TABLE decision_grant ADD CONSTRAINT decision_grant_tenant_grant_key UNIQUE (tenant_id, grant_id);
+
 CREATE TABLE grant_mode_binding (
-  tenant_id       text NOT NULL REFERENCES tenant (tenant_id),
-  grant_id        text NOT NULL REFERENCES decision_grant (grant_id),
+  tenant_id       text NOT NULL,
+  grant_id        text NOT NULL,
   capability_id   text NOT NULL,
   segment         text NOT NULL,
   config_version  bigint NOT NULL,
   effective_mode  text NOT NULL CHECK (effective_mode IN ('ASSISTED', 'GOVERNED')),
   bound_at        timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT grant_mode_binding_pkey PRIMARY KEY (tenant_id, grant_id),
+  CONSTRAINT grant_mode_binding_grant_fkey FOREIGN KEY (tenant_id, grant_id) REFERENCES decision_grant (tenant_id, grant_id),
   CONSTRAINT grant_mode_binding_config_fkey FOREIGN KEY (tenant_id, capability_id, segment, config_version)
     REFERENCES capability_mode_config (tenant_id, capability_id, segment, config_version)
 );

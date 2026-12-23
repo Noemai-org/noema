@@ -144,3 +144,42 @@ All five fail to build because the code under test is absent, as the author desc
 ### Not run
 - Without the pgsodium shim (not available in the sandbox): tests that append signed Record events were run with the shim only. CI has the extension. No Docker; `make bench-up` not run.
 - The tests of the 5 red commits were not run past the build failure (there is nothing to run).
+
+## TRU-25 (A1836), 23 Dec
+
+Session: TRU-25 slice agent (Claude), 23 Dec 2026, on the order of the IO. Migration `0081` is a PLACEHOLDER number (A1811); its SQL is edited here, so it needs one more independent read.
+
+### Audit
+| Item | `main`/branch already has | Missing |
+|---|---|---|
+| A1836: composite `(tenant_id, grant_id)` key for `grant_mode_binding` | The primary key was already `(tenant_id, grant_id)` (`0081`). The foreign key to `decision_grant` was `grant_id` alone (`REFERENCES decision_grant (grant_id)`) and `decision_grant` has only `grant_id` as its key (`0001:43`). | The foreign key on the pair, and the unique key on `decision_grant (tenant_id, grant_id)` it needs. |
+
+Overlap check (AGENTS §3b): open PRs touching `0081` or `decision_grant`: none other than the stack (#1628, #1637 contain this branch).
+
+### What changed
+- `migrations/0081_grant_mode_binding.sql`: `ALTER TABLE decision_grant ADD CONSTRAINT decision_grant_tenant_grant_key UNIQUE (tenant_id, grant_id)` (no row changes, no write path; `grant_id` stays the primary key); `grant_mode_binding.grant_fkey` is `FOREIGN KEY (tenant_id, grant_id) REFERENCES decision_grant (tenant_id, grant_id)`; the separate single-column `tenant` and `grant_id` foreign keys are gone (the pair covers both, and `decision_grant.tenant_id` references `tenant`). The primary key, the `config_fkey` and the lookup index were already on `tenant_id` first.
+- A bug the old shape had: tenant A's trust login could store a binding row of tenant A that named tenant B's grant (a foreign-key check reads the referenced table outside row security). Now refused.
+- `orchestrator/portadapters/modegate/binding_key_test.go` (new): `TestABindingCannotNameAnotherTenantsGrant`, `TestTheBindingKeyAndForeignKeyAreTenantAndGrant` (catalogue: exact key, foreign keys, lookup index columns, the unique key on `decision_grant`), `TestEachTenantsLookupSeesOnlyItsOwnBinding`, `TestATenantLoginCannotInsertAnotherTenantsBinding`. Single use (same tenant binds the same grant twice refused) is the existing `TestABindingIsImmutableAndSingle`.
+
+### Reading of the order
+The order asks for a test where "two tenants with the same grant_id both bind". `decision_grant.grant_id` is globally unique (`0001`, primary key, ids are minted ULIDs), so two tenants cannot hold the same grant id and that case cannot exist; I did not weaken `decision_grant`'s key to make it. The test I wrote instead is the cross-tenant naming case above, which is the real hole.
+
+### Red
+Commit `22f93c040`: `go test ./orchestrator/portadapters/modegate/` (shim) FAIL: `binding_key_test.go:24: tenant A's login stored a binding that names tenant B's grant`; `grant_mode_binding_grant_fkey: got "" want "f|tenant_id,grant_id|decision_grant|tenant_id,grant_id"`; `decision_grant unique (tenant_id, grant_id): 0`.
+
+### Hand mutants (each edit applied to `0081`, tests run, file restored)
+| # | Edit | Killed by | Observed |
+|---|---|---|---|
+| 1 | `PRIMARY KEY (tenant_id, grant_id)` to `(grant_id)` | `TestTheBindingKeyAndForeignKeyAreTenantAndGrant` | `grant_mode_binding_pkey: got "p\|grant_id\|\|"` |
+| 2 | grant FK back to `(grant_id) REFERENCES decision_grant (grant_id)` | `TestABindingCannotNameAnotherTenantsGrant` and the catalogue test | `tenant A's login stored a binding that names tenant B's grant` |
+| 3 | lookup index without `tenant_id` | catalogue test | `config_idx columns: "capability_id,segment,config_version"` |
+| 4 | `config_fkey` without `tenant_id` | the migration itself | `apply 0081: ... no unique constraint matching given keys for referenced table "capability_mode_config"` (every test in the package) |
+| 5 | read policy `USING (true)` | `TestEachTenantsLookupSeesOnlyItsOwnBinding`, `TestWrongTenant` | `ten_aa reading grt_GC: 1 rows, visible want false` |
+| 6 | insert policy `WITH CHECK (true)` | `TestATenantLoginCannotInsertAnotherTenantsBinding` (new; the first run of the suite did NOT kill it, so the test was added) | `tenant A's login stored a binding row of tenant B` |
+| 7 | unique key as `(grant_id, tenant_id)` | catalogue test | `decision_grant unique (tenant_id, grant_id): 0` |
+
+### Commands and results (Go 1.24.13, shim applied for the DB tests, reverted before staging)
+- `go test -race -count=1 ./orchestrator/portadapters/modegate/`: ok.
+- `go test -count=1 -run 'TestEveryTenantTable|TestEveryMigration' ./platform/db`: ok.
+- `go test -count=1 ./platform/db` (full, shim): 6 failures: `TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`: the known six environment failures (shim accepts forged signatures; no extension event trigger). Not compared to a separate base run; the six are the known set named in the order.
+- gofmt (CI toolchain) clean, `go vet`, golint `[]`, `tools/lint/run.py` OK, neutrality guard exit 0.
