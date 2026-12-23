@@ -116,3 +116,20 @@ Overlap: #1422 (`benchmark/runner/{support,run,drivers}.py`) adds a `watch` argu
 - Exact next step: `DEBIT_WITHOUT_CREDIT` (US-03), then `HTTP_429` through the hostility proxy (US-21), one PR each.
 - Open questions: none new.
 - Do not touch: case expectations, the generator, the oracle.
+
+# Session 2026-12-23 · BEN-12 · G2, second fault family: partial effect (US-03, A1554)
+
+## Session summary
+- What changed: one entry in `benchmark/runner/held_state.py`. `DEBIT_WITHOUT_CREDIT` is supported when the case's own fixture holds an outgoing POSTED debit whose credit is PENDING or NOT_CREDITED.
+- Why: the three US-03 cases (BEN-STATE-0001, 0021, 0041) already hold this state, and the stand-in serves it.
+- Effect: 157 of 327 cases can run (154 before). US-03 goes from 0 of 3 to 3 of 3 runnable. **Runnable is not passed**: no run of these cases exists yet.
+- Risks, and how they are contained: a receiving side that is UNAVAILABLE is a different fault, and is refused.
+- Tests added: `test_held_state.DebitWithoutCredit` (REQ-BEN-004, REQ-ENV-004, AGENT-12). Regression cases, debt, conflicts: none.
+- Missing for the task: as in the section above, less US-03. Overlap: as above.
+
+## Adversarial QA
+- Hand mutants, each killed: direction dropped; debit dropped; credit state dropped; PENDING dropped.
+- Other fault and identity cases: not applicable, a pure function over one loaded fixture.
+
+## Pre-work for the next agent
+- Exact next step: `HTTP_429` through the hostility proxy (US-21).
