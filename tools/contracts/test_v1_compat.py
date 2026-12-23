@@ -173,6 +173,36 @@ class Mutants(unittest.TestCase):
         self.assertEqual(vc.dumps(vc.rewrite(g, BASE, CODE_ROUTES)), text)
 
 
+class PinnedKeywords(unittest.TestCase):
+    """What the golden records for `required` and `additionalProperties`, read from the golden itself: a change that drops or alters one is seen by the comparison only when the
+    golden was built correctly, so these pin the recorded values (A1794, IO QA re-run: mutants PM9 and PM14). SYNTHETIC schemas."""
+
+    def golden_node(self, body, path):
+        s = copy.deepcopy(BASE)
+        s["req.v1.json"]["properties"]["thing"] = body
+        s["req.v1.json"]["$defs"]["Base"] = {"type": "object", "required": ["a", "c"], "additionalProperties": False}
+        return vc.build_golden(s, ["req.v1.json"], ROUTES)["contracts"]["req.v1.json"][path]
+
+    def test_required_in_a_ref_target_and_its_referrer_is_the_union(self):
+        node = self.golden_node({"$ref": "#/$defs/Base", "required": ["b", "c"]}, "$.thing")
+        self.assertEqual(node["required"], ["a", "b", "c"])
+
+    def test_required_in_only_one_of_the_two_is_kept(self):
+        self.assertEqual(self.golden_node({"$ref": "#/$defs/Base"}, "$.thing")["required"], ["a", "c"])
+        self.assertEqual(self.golden_node({"$ref": "#/$defs/Base", "required": ["b"]}, "$.thing")["required"], ["a", "b", "c"])
+
+    def test_additional_properties_is_recorded_as_a_boolean_or_a_schema(self):
+        base = {"type": "object", "properties": {"p": {"type": "string"}}}
+        for ap, recorded in ((False, False), (True, True), ({"type": "string"}, "schema")):
+            node = self.golden_node({**base, "additionalProperties": ap}, "$.thing")
+            self.assertIn("additionalProperties", node, ap)
+            self.assertEqual(node["additionalProperties"], recorded, ap)
+        self.assertNotIn("additionalProperties", self.golden_node(base, "$.thing"))
+
+    def test_additional_properties_reached_through_a_ref_is_recorded(self):
+        self.assertIs(self.golden_node({"$ref": "#/$defs/Base"}, "$.thing")["additionalProperties"], False)
+
+
 class CommittedTree(unittest.TestCase):
     """The committed pin, the committed schemas, the routes in the code and the written promise agree."""
 
