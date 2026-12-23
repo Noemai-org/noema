@@ -492,6 +492,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
+			c.eventQuestions = newEventQuestions(eventQuestionsIn{Clock: clk, Logins: logins, Sets: wired.PackSets, Texts: d.Explainer.TemplatesOfSets, Clar: clar, Logger: c.AccessLog}) // EDG-02
 			c.Ports.Trust = reportUnrecordedDecisions(parts.Trust, logger)
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()
