@@ -65,7 +65,7 @@ The disposition (ESCALATE), then the escalation case (ALLOW, one grant, dispatch
   - the typed-scalar check of migration 0021 made always true: the free-text test fails;
   - no observation recorded: "0 poisoned observations are stored";
   - a comparison that keeps no content: "the compared state holds no "plan_hash"".
-- Mutants of the lint rule: `trust` removed from the list, and the table rule not called: each fails its canary. **Survivor:** `execution`, `outcome` and `understanding` removed from the import list; the canary covers `trust` only. The database privilege test still covers the first two.
+- Mutants of the lint rule: `trust` removed from the list, and the table rule not called: each fails its canary. `execution`, `outcome` and `understanding` removed one at a time survived at first; each now has its own canary tree, and each mutant is caught.
 - Wrong tenant and wrong identity: the tenant comes from the login, and other powers cannot record (`platform/db/memory_observation_test.go`, run again). Replay: the same id is refused there. Empty observation, huge observation, concurrency and crash at each step: not run; this change adds no write path.
 - Try to break: an attacker who holds the only write path can store typed values such as `effect: PERMIT`; that is the case tested. A future migration could add a function that reads the table for Trust; the lint rule would not see it, only review would.
 - Runs: `go test -count=1 ./cmd/core ./platform/db ./record/...` ok; `TestECX15` repeated 6 times ok; `gofmt`, `go vet ./cmd/core`, lint and the pack-id guard clean; gitleaks over the range clean. CI: not run.

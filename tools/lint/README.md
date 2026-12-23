@@ -22,7 +22,7 @@ Run: `make arch-lint` (or `python3 -I tools/lint/run.py`). Prove the rules can f
 - `run.py` is the harness. It runs the Go rules (`golint/`, see [golint/README.md](golint/README.md)) and the Python rules (`pyrules.py`, with `ast` and `tomllib`), and with `--canaries` checks every canary tree.
 - `test_money_rules.py` covers the edges of the money rules.
 - Go rules use `go/parser` and `go/ast` (standard library, no module download).
-- 29 rule ids are listed below; 33 canary trees exist in `canaries/` (one per rule, three variants, one clean control).
+- 29 rule ids are listed below; 36 canary trees exist in `canaries/` (one per rule, six variants, one clean control).
 
 | Rule id | Fails when |
 |---|---|
