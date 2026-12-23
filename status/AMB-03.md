@@ -64,3 +64,13 @@ A1297 says Trust ranks every reference itself and lets one stand only when its o
 - Open questions (owner): the decision above (Architect); a contract for the value of one slot (model service owner); wording for the option questions (pack owner).
 - Files to read first: `slotanswer/options.go`, `cmd/core/compose_messages.go`.
 - Do not touch: the A1297 check in Trust's candidate step.
+
+# Session 2026-12-23 (after SR2's review) · AMB-03 · G2
+
+## Session summary
+
+- What changed: one test, `TestAMB03TheScoreComesBeforeTheIDInTheOrderOfTheOptions`. No product code.
+- Why: SR2 removed the score rule from the order of the options and every test still passed. The test data gave the offered candidates equal scores.
+- Tests added: REQ-AMB-005, US-02. The best candidate has the last id of those offered, and the one below the floor has the first id of all.
+- No red commit: the behaviour was already right. Two hand mutants of the order (the score rule removed, and reversed) are both caught by the new test.
+- Debt entries: none. Conflicts raised: none.
