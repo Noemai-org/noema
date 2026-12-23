@@ -11,5 +11,27 @@ import (
 // SupersedeWithSlot it replaces the slot: the question was asked because the slot was not settled. The customer's own words (`surface_form`) stay; the model's confidence does not, because the value
 // is no longer the model's. setID is the candidate set the question was about. A slot of another type is ErrSlotAnswer.
 func SupersedeWithReference(prev AdmittedIntent, slot, setID, ref string, now time.Time) ([]byte, error) {
-	return nil, ErrSlotAnswer
+	doc, err := objectOf(prev.JSON())
+	if err != nil {
+		return nil, err
+	}
+	slots, ok := doc["slots"].(map[string]any)
+	if !ok || slot == "" || setID == "" {
+		return nil, ErrSlotAnswer
+	}
+	next := map[string]any{"type": "Resource", "candidates_ref": setID, "status": "AMBIGUOUS"}
+	if raw, held := slots[slot]; held {
+		old, ok := raw.(map[string]any)
+		if !ok || old["type"] != "Resource" {
+			return nil, ErrSlotAnswer
+		}
+		if words, ok := old["surface_form"]; ok {
+			next["surface_form"] = words
+		}
+	}
+	if ref != "" {
+		next["status"], next["resolved_ref"] = "RESOLVED", ref
+	}
+	slots[slot] = next
+	return nextVersion(prev, doc, now)
 }

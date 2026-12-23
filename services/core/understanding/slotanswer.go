@@ -39,6 +39,11 @@ func SupersedeWithSlot(prev AdmittedIntent, slot string, value json.RawMessage, 
 		return nil, ErrSlotAlreadySet
 	}
 	slots[slot] = val
+	return nextVersion(prev, doc, now)
+}
+
+// nextVersion makes doc, the edited document of prev, the next version of the same intent, for Gate.Admit.
+func nextVersion(prev AdmittedIntent, doc map[string]any, now time.Time) ([]byte, error) {
 	o := prev.Object()
 	next := int64(o.Version) + 1
 	doc["version"] = json.Number(fmt.Sprint(next))

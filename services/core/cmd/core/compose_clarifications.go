@@ -38,7 +38,6 @@ func composeClarifications(in clarificationsIn, svc *intake.Service) error {
 	if in.Records == nil || in.IDs == nil || svc == nil || isNilValue(svc.Ports.Candidates) {
 		return errClarificationsConfig
 	}
-	lifetimes := questionLifetimes(in)
 	svc.Clarifications = trustport.NewClarifyHistory(trustport.ClarifyHistoryConfig{
 		Reads: func(tenantID string) chain.Queryer {
 			db, err := in.Records.For(tenantID)
@@ -48,23 +47,28 @@ func composeClarifications(in clarificationsIn, svc *intake.Service) error {
 			q, _ := db.(chain.Queryer)
 			return q
 		},
-		Expiry: lifetimes,
+		Expiry: questionLifetimes(in),
 	})
 	svc.Ports.Candidates = namedSets{base: svc.Ports.Candidates, ids: in.IDs}
 	return nil
 }
 
-// questionLifetimes reads, once at the start, how long a question of each tenant stays open. Without pack sets it is the one verified pack's. With them it is what every pack of the tenant's set
-// that Trust can decode states: two packs that differ, or one that states none, leave the tenant with none, and the start says so. A tenant with no set is never served another's (A1161).
+// questionLifetimes is how long a question of each tenant stays open.
 func questionLifetimes(in clarificationsIn) func(context.Context, string) (time.Duration, error) {
+	return lifetimes(in, lifetimeOf)
+}
+
+// lifetimes reads, once at the start, one lifetime of each tenant (the question's or its options'). Without pack sets it is the one verified pack's. With them it is what every pack of the tenant's set
+// that Trust can decode states: two packs that differ, or one that states none, leave the tenant with none, and the start says so. A tenant with no set is never served another's (A1161).
+func lifetimes(in clarificationsIn, of func(packload.Pack) (time.Duration, error)) func(context.Context, string) (time.Duration, error) {
 	if in.Router == nil {
-		life, err := lifetimeOf(in.Verified)
+		life, err := of(in.Verified)
 		warnNoLifetime(in.Logger, err)
 		return func(context.Context, string) (time.Duration, error) { return life, err }
 	}
 	byTenant := map[string]time.Duration{}
 	for tenant, routes := range in.Router.tenants {
-		life, err := agreedLifetime(routes)
+		life, err := agreedLifetime(routes, of)
 		if warnNoLifetime(in.Logger, err); err == nil {
 			byTenant[tenant] = life
 		}
@@ -78,13 +82,13 @@ func questionLifetimes(in clarificationsIn) func(context.Context, string) (time.
 }
 
 // agreedLifetime is the one lifetime that every pack of a tenant's set states. A pack trustpack cannot decode has no Trust port that answers for it, so it asks no question and is not read here.
-func agreedLifetime(routes tenantRoutes) (time.Duration, error) {
+func agreedLifetime(routes tenantRoutes, of func(packload.Pack) (time.Duration, error)) (time.Duration, error) {
 	var agreed time.Duration
 	for _, rp := range routes.packs {
 		if rp.Pack == nil {
 			continue
 		}
-		life, err := lifetimeOf(packload.Pack{Pack: rp.Pack.PackBytes(), Limits: rp.Pack.LimitsFiles()})
+		life, err := of(packload.Pack{Pack: rp.Pack.PackBytes(), Limits: rp.Pack.LimitsFiles()})
 		if err != nil {
 			return 0, err
 		}

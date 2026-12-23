@@ -109,5 +109,19 @@ func (a *Asked) fill(raw []byte) error {
 	if c.Mode != nil {
 		a.Mode = string(*c.Mode)
 	}
+	if c.CandidateSetId != nil && c.CandidateSetVersion != nil {
+		a.CandidateSetID, a.CandidateSetVersion = string(*c.CandidateSetId), int64(*c.CandidateSetVersion)
+	}
+	if c.Attribute != nil {
+		a.Attribute = string(*c.Attribute)
+	}
+	if c.NoneOptionId != nil {
+		a.NoneOptionID = *c.NoneOptionId
+	}
+	if c.Options != nil {
+		for _, o := range *c.Options {
+			a.Options = append(a.Options, AskedOption{ID: o.OptionId, Label: o.Label})
+		}
+	}
 	return nil
 }
