@@ -63,7 +63,7 @@ func refusalRig(t *testing.T, requirement string, src confirm.StandingSource, si
 	clk := clock.NewManual(apiEpoch)
 	e := sessionEnv(t, r.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: r.rq, Answers: r.rc, Clock: clk, Timeout: time.Second, Standing: src, Refusals: sink, Metrics: m, Labels: l,
+	cfg := confirmationRouteConfig{Requests: r.rq, Answers: r.rc, Clock: clk, Timeout: time.Second, Evidence: confGate(r.rq), Standing: src, Refusals: sink, Metrics: m, Labels: l,
 		Continue: func(_, requestID string) { r.continued = append(r.continued, requestID) }}
 	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})
 	if err != nil || h == nil {

@@ -90,7 +90,7 @@ func newStRigSource(t *testing.T, requirement string, src confirm.StandingSource
 	clk := clock.NewManual(apiEpoch)
 	e := sessionEnv(t, r.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: r.rq, Answers: r.rc, Clock: clk, Timeout: time.Second, Logger: slog.New(slog.NewJSONHandler(r.log, nil)),
+	cfg := confirmationRouteConfig{Requests: r.rq, Answers: r.rc, Clock: clk, Timeout: time.Second, Evidence: confGate(r.rq), Logger: slog.New(slog.NewJSONHandler(r.log, nil)),
 		Continue: func(_, requestID string) { r.continued = append(r.continued, requestID) }}
 	cfg.Standing = src
 	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})

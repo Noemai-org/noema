@@ -74,7 +74,7 @@ type StandingLabels interface {
 const ApprovalTokenHeader = "X-Noema-Approval-Token"
 
 // ApprovalEvidence is the gate of TRU-15 (REQ-TRU-009, INV-12, INV-25, AGENT-16). Verify is the approval-token verifier of trust/approval; Policy is the pack's approval_evidence policy, which has no
-// default in code: a policy with any part missing refuses every approval (confirm.CheckEvidence). A route with no gate composed asks for no token.
+// default in code: a policy with any part missing refuses every approval (confirm.CheckEvidence). A route with no gate composed accepts no approver approval (A1810).
 type ApprovalEvidence struct {
 	Verify func(token string) (confirm.VerifiedApproval, error)
 	Policy confirm.EvidencePolicy
@@ -109,7 +109,7 @@ type confirmationRouteConfig struct {
 	// Continue is told, after the Record holds an ACCEPT, which request it was (the tenant is the session's). It starts the investigation's fresh evaluation and returns at once; it
 	// is not asked for a DECLINE, an expiry or a refused answer. Optional: nil continues nothing (the answer is still recorded).
 	Continue func(tenantID, requestID string)
-	// Evidence is the approval-evidence gate (TRU-15). Optional: nil asks for no token, which is the state before the gate is composed.
+	// Evidence is the approval-evidence gate (TRU-15). nil is the state with the settings unset: no approver approval is accepted (A1810); the end user's own confirmation is unaffected.
 	Evidence *ApprovalEvidence
 	// Standing is the approver's authority check (TRU-23, REQ-TRU-017 (b); TRU-24, A1787): an answer is recorded only if the source shows the approver's authority in force at the time of the
 	// answer. Required: nil is a refusal of every answer, never a skip.
@@ -275,8 +275,10 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 			return
 		}
 		in := ConfirmationAnswerInput{TenantID: p.Tenant, RequestID: pathID, ApproverID: p.ID, ApproverKind: string(p.Role), Roles: []string{string(p.Role)}, Response: ans.Response, At: at}
-		if ans.Response == confirm.Accept && c.Evidence != nil {
-			// TRU-15: only a token that Trust itself verified, judged against the pack's policy, earns an ACCEPT. The cause is never sent or logged: one refusal for every failure (A828.2).
+		if ans.Response == confirm.Accept && req.Requirement != "SELF" {
+			// TRU-15, A1810: an ACCEPT of a request that needs an approver is judged by the approver's separate token, whether or not a gate was composed. With no gate composed no approver approval is
+			// accepted (the check is never skipped). The end user's own confirmation (requirement SELF) keeps its own path with no approver token. Only a token that Trust itself verified, judged
+			// against the pack's policy, earns the ACCEPT. The cause is never sent or logged: one refusal for every failure (A828.2).
 			ap, verr := c.Evidence.verified(r.Header.Get(ApprovalTokenHeader))
 			if verr == nil {
 				_, verr = confirm.CheckEvidence(c.Evidence.Policy, req, stored.RequestedAt, confirm.Expected{TenantID: p.Tenant, ApproverID: p.ID, DecisionID: stored.DecisionID, PacketHash: req.Binding.PacketHash}, ap, c.Clock.Now())
@@ -349,9 +351,9 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 
 var rolesConfirmers = []session.Role{session.RoleApprover, session.RoleEndUser}
 
-// verified reads a token the gate's verifier accepts. A missing token, a missing verifier and a refusal are all the same failure.
+// verified reads a token the gate's verifier accepts. No gate (nil), a missing token, a missing verifier and a refusal are all the same failure.
 func (e *ApprovalEvidence) verified(token string) (confirm.VerifiedApproval, error) {
-	if token == "" || e.Verify == nil {
+	if e == nil || token == "" || e.Verify == nil {
 		return confirm.VerifiedApproval{}, errors.New("cmd/core: no approval token")
 	}
 	return e.Verify(token)
