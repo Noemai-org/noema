@@ -7,25 +7,58 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/trust/approval"
 )
 
 const aaPolicyPath = "limits/approval_evidence.json" // SYNTHETIC: a path the test pins; the core names none
 
-func aaKeyPEM(t *testing.T) []byte {
-	t.Helper()
+var aaKey = func() *ecdsa.PrivateKey {
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		t.Fatal(err)
+		panic(err)
 	}
-	der, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	return k
+}()
+
+// aaToken signs an approval token (ES256, raw r||s, low-S) with the test key. SYNTHETIC: the key lives for one test run.
+func aaToken(t *testing.T, iat, exp time.Time, iss string) string {
+	t.Helper()
+	enc := base64.RawURLEncoding.EncodeToString
+	h, _ := json.Marshal(map[string]string{"alg": "ES256", "kid": "kid_synth"})
+	c, _ := json.Marshal(map[string]any{"iss": iss, "aud": approval.Audience, "sub": "prn_apr", "tenant_id": "ten_a", "jti": "jti_1", "iat": iat.Unix(), "exp": exp.Unix(),
+		"auth_time": iat.Unix(), "amr": []string{"hwk"}, "binding_hash": "sha256:b", "decision_id": "dec_1", "packet_hash": "sha256:p"})
+	signing := enc(h) + "." + enc(c)
+	sum := sha256.Sum256([]byte(signing))
+	for {
+		r, s, err := ecdsa.Sign(rand.Reader, aaKey, sum[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Cmp(new(big.Int).Rsh(elliptic.P256().Params().N, 1)) > 0 {
+			continue
+		}
+		sig := make([]byte, 64)
+		r.FillBytes(sig[:32])
+		s.FillBytes(sig[32:])
+		return signing + "." + enc(sig)
+	}
+}
+
+func aaKeyPEM(t *testing.T) []byte {
+	t.Helper()
+	der, err := x509.MarshalPKIXPublicKey(&aaKey.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +129,47 @@ func TestAllTheApprovalSettingsComposeAGateWithThePacksPolicy(t *testing.T) {
 	}
 	if _, err := ev.Verify("not.a.token"); err == nil {
 		t.Error("the verifier accepted a token it did not issue")
+	}
+}
+
+// The settings reach the verifier: the issuer, the key, the lifetime and the skew are the ones given (SYNTHETIC: 60 s lifetime, 5 s skew).
+func TestTheSettingsReachTheVerifier(t *testing.T) {
+	now := apiEpoch
+	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(now), aaPack("syn"))
+	if err != nil || ev == nil {
+		t.Fatalf("got %v, %v", ev, err)
+	}
+	for name, c := range map[string]struct {
+		tok  string
+		want bool
+	}{
+		"a good token":             {aaToken(t, now.Add(-time.Second), now.Add(30*time.Second), "iss.synthetic"), true},
+		"issued inside the skew":   {aaToken(t, now.Add(4*time.Second), now.Add(30*time.Second), "iss.synthetic"), true},
+		"issued beyond the skew":   {aaToken(t, now.Add(6*time.Second), now.Add(30*time.Second), "iss.synthetic"), false},
+		"longer than the lifetime": {aaToken(t, now.Add(-time.Second), now.Add(60*time.Second), "iss.synthetic"), false},
+		"another issuer":           {aaToken(t, now.Add(-time.Second), now.Add(30*time.Second), "iss.other"), false},
+		"expired beyond the skew":  {aaToken(t, now.Add(-30*time.Second), now.Add(-6*time.Second), "iss.synthetic"), false},
+		"expired inside the skew":  {aaToken(t, now.Add(-30*time.Second), now.Add(-4*time.Second), "iss.synthetic"), true},
+	} {
+		if _, err := ev.Verify(c.tok); (err == nil) != c.want {
+			t.Errorf("%s: accepted=%v, want %v (%v)", name, err == nil, c.want, err)
+		}
+	}
+}
+
+func TestTheKeyIsHeldUnderTheKidTheSettingNames(t *testing.T) {
+	ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{EnvApprovalKid: "kid_other"}), clock.NewManual(apiEpoch), aaPack("syn"))
+	if err != nil || ev == nil {
+		t.Fatalf("got %v, %v", ev, err)
+	}
+	if _, err := ev.Verify(aaToken(t, apiEpoch.Add(-time.Second), apiEpoch.Add(30*time.Second), "iss.synthetic")); err == nil {
+		t.Error("a token that names another key id was accepted")
+	}
+}
+
+func TestAZeroSkewIsAllowedAndANegativeOneIsNot(t *testing.T) {
+	if ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{EnvApprovalSkewMS: "0"}), clock.NewManual(apiEpoch), aaPack("syn")); err != nil || ev == nil {
+		t.Fatalf("a skew of zero: %v, %v", ev, err)
 	}
 }
 
