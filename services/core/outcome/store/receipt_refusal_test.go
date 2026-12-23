@@ -5,10 +5,13 @@ package store_test
 // transaction with the row that remembers it. All data is SYNTHETIC. Run against a real database; the Record's own signing is the test fixture's.
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/outcome/request"
+	"github.com/Noemai-org/noema/services/core/outcome/store"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
@@ -198,6 +201,24 @@ func TestTheRefusalTableIsInsertOnlyAndTenantBound(t *testing.T) {
 	if err := out.QueryRow(ctx(t), `SELECT count(*) FROM outcome_receipt_refusal WHERE tenant_id = $1`, other).Scan(&n); err != nil || n != 0 {
 		t.Errorf("outcome_rw read %d rows of another tenant (%v)", n, err)
 	}
+	// the privileges themselves, not only the row policy that would refuse as well: Outcome holds SELECT and INSERT and nothing else; no other power holds anything
+	for _, c := range []struct {
+		role, priv string
+		want       bool
+	}{{"outcome_rw", "SELECT", true}, {"outcome_rw", "INSERT", true}, {"outcome_rw", "UPDATE", false}, {"outcome_rw", "DELETE", false}, {"outcome_rw", "TRUNCATE", false},
+		{"trust_rw", "INSERT", false}, {"trust_rw", "SELECT", false}, {"execution_rw", "INSERT", false}, {"execution_rw", "SELECT", false}, {"evidence_rw", "INSERT", false},
+		{"orchestrator_rw", "INSERT", false}} {
+		var has bool
+		if err := f.admin.QueryRow(ctx(t), `SELECT has_table_privilege($1, 'outcome_receipt_refusal', $2)`, c.role, c.priv).Scan(&has); err != nil || has != c.want {
+			t.Errorf("%s %s on the refusal table = %v (%v); want %v", c.role, c.priv, has, err, c.want)
+		}
+	}
+	// the immutability triggers hold for any role, a superuser included
+	for name, q := range map[string]string{"update": `UPDATE outcome_receipt_refusal SET receipt_id = 'rcp_y'`, "delete": `DELETE FROM outcome_receipt_refusal`, "truncate": `TRUNCATE outcome_receipt_refusal`} {
+		if _, err := f.admin.Exec(ctx(t), q); err == nil {
+			t.Errorf("the superuser could %s a refusal row: the immutability trigger is missing", name)
+		}
+	}
 	for _, role := range []string{"trust_rw", "execution_rw", "evidence_rw", "orchestrator_rw"} {
 		p := f.as(t, role)
 		if _, err := p.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id) VALUES ($1, 'rcp_8888')`, tenant); err == nil {
@@ -227,5 +248,27 @@ func TestTwoDifferentReceiptsEachRaiseTheirOwnEvent(t *testing.T) {
 		if n := f.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT' AND object_ref = $2`, tenant, id); n != 1 {
 			t.Errorf("events naming %s = %d; want 1", id, n)
 		}
+	}
+}
+
+// EC-E16: a store with no rollback bound, no Record appender or a context with no deadline writes nothing and says why (never a default, never a skip).
+func TestAStoreThatCannotAppendOrRollBackRefusesAndWritesNothing(t *testing.T) {
+	f := newFlow(t, verifier.AuthValid, 0)
+	r := storedReceipt(t, f)
+	noBound := *f.st
+	noBound.RollbackTimeout = 0
+	if err := noBound.RaiseStoredReceiptInvalid(ctx(t), r); err == nil {
+		t.Error("a store with no rollback bound wrote")
+	}
+	noRec := *f.st
+	noRec.Rec = nil
+	if err := noRec.RaiseStoredReceiptInvalid(ctx(t), r); !errors.Is(err, store.ErrNoRecorder) {
+		t.Errorf("a store with no appender: %v; want ErrNoRecorder", err)
+	}
+	if err := f.st.RaiseStoredReceiptInvalid(context.Background(), r); err == nil {
+		t.Error("a call with no deadline wrote")
+	}
+	if n := f.count(t, securityCount, tenant) + f.count(t, `SELECT count(*) FROM outcome_receipt_refusal`); n != 0 {
+		t.Fatalf("%d rows or events were written by refused calls", n)
 	}
 }
