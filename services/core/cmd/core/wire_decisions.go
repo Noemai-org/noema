@@ -302,6 +302,9 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
 	cfg.Appender = &chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
 	cfg.Reserver = &exposure.Meter{Rec: cfg.Appender} // the exposure meter inside the Recorder's own transaction (A1130): ReserveIn needs the appender and the caller's deadline only
+	if !isNilValue(in.RecordReads) {
+		cfg.Freezes = trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: in.Begin, Reads: recordReadsOf(in.RecordReads), Appender: cfg.Appender})
+	}
 	return cfg, nil, nil
 }
 
