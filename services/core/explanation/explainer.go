@@ -53,7 +53,7 @@ type Event struct {
 	TemplateID      string
 	TemplateVersion string
 	Rules           []string
-	// Advice is the advice rendered with the answer (REQ-RES-003); nil when the facts carry none. It is part of Text's answer and a claim of its own in the Record.
+	// Advice is the advice shown after Text (REQ-RES-003), a claim of its own in the Record; nil when the facts carry none.
 	Advice *AdviceText
 }
 
@@ -149,11 +149,19 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	if problems := Validate(e.c.Templates, r, f, forbidden); len(problems) > 0 {
 		return e.block(ctx, s, corr, ruleCodes(problems)...)
 	}
-	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion}
+	advice, rules := e.advice(f, r, forbidden)
+	if len(rules) > 0 {
+		return e.block(ctx, s, corr, rules...)
+	}
+	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, Advice: advice}
 	if err := e.c.Recorder.AppendExplanation(ctx, s, ev); err != nil {
 		return Explanation{}, fmt.Errorf("%w: %v", ErrRecord, err)
 	}
-	return Explanation{Text: r.Text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion}, nil
+	text := r.Text
+	if advice != nil {
+		text += " " + advice.Text
+	}
+	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion}, nil
 }
 
 // ExplainsReject reports whether the decision is a REJECT whose reason the pack declares explainable. A facts source that cannot say gives false and no error: the REJECT is then not explained.

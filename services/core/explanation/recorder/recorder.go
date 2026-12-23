@@ -36,6 +36,7 @@ var (
 	factIDRe      = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
 	ruleRe        = regexp.MustCompile(`\A[A-Z][A-Z0-9_]{0,63}\z`)
 	templateIDRe  = regexp.MustCompile(`\A[A-Za-z][A-Za-z0-9-]*/[a-z][a-z0-9._]*/[A-Z][A-Z0-9_]*\z`)
+	advicePartRe  = regexp.MustCompile(`\A/[a-z][a-z_]*\z`)
 	versionRe     = regexp.MustCompile(`\Asha256:[0-9a-f]{64}\z`)
 	digitRun      = regexp.MustCompile(`\p{Nd}+`)
 )
@@ -103,35 +104,59 @@ func build(s explanation.Subject, e explanation.Event) (chain.Event, error) {
 
 func renderedPayload(e explanation.Event) (map[string]any, error) {
 	switch {
-	case e.Text == "" || utf8.RuneCountInString(e.Text) > maxClaimText:
-		return nil, fmt.Errorf("%sthe text is not 1 to %d characters, the most the reconstruction serves", prefix, maxClaimText)
-	case longestDigitRun(e.Text) > maxDigitRun:
-		return nil, errors.New(prefix + "the text holds an unmasked digit run longer than the limit (A154)")
 	case !templateIDRe.MatchString(e.TemplateID) || !versionRe.MatchString(e.TemplateVersion):
 		return nil, errors.New(prefix + "a rendered explanation needs the template id and version it came from")
 	case len(e.Rules) != 0:
 		return nil, errors.New(prefix + "a rendered explanation carries no rule")
 	}
+	first, err := claim(e.Text, e.FactIDs)
+	if err != nil {
+		return nil, err
+	}
+	claims := []any{first}
+	if a := e.Advice; a != nil { // REQ-RES-003: the claim map includes the advice, under the template it came from: a part of the answer's own template
+		part, ok := strings.CutPrefix(a.TemplateID, e.TemplateID)
+		if !ok || !advicePartRe.MatchString(part) {
+			return nil, errors.New(prefix + "the advice is not a part of the answer's template")
+		}
+		second, err := claim(a.Text, a.FactIDs)
+		if err != nil {
+			return nil, err
+		}
+		second["template_id"] = a.TemplateID
+		claims = append(claims, second)
+	}
+	return map[string]any{"claims": claims, "validator_result": "PASSED", "template_id": e.TemplateID, "template_version": e.TemplateVersion}, nil
+}
+
+// claim is one text of the answer as the reconstruction serves it, bound to the facts that filled it.
+func claim(text string, factIDs []string) (map[string]any, error) {
+	switch {
+	case text == "" || utf8.RuneCountInString(text) > maxClaimText:
+		return nil, fmt.Errorf("%sthe text is not 1 to %d characters, the most the reconstruction serves", prefix, maxClaimText)
+	case longestDigitRun(text) > maxDigitRun:
+		return nil, errors.New(prefix + "the text holds an unmasked digit run longer than the limit (A154)")
+	}
 	seen := map[string]bool{}
-	for _, id := range e.FactIDs {
+	for _, id := range factIDs {
 		if !factIDRe.MatchString(id) || seen[id] {
 			return nil, errors.New(prefix + "a fact id is malformed or repeated")
 		}
 		seen[id] = true
 	}
-	claim := map[string]any{"text": e.Text, "disclosed_refs": []string{}, "bound_fact_status": nil}
-	if len(e.FactIDs) > 0 {
-		claim["bound_fact_status"] = "KNOWN" // the validator admits only KNOWN facts into a claim (INV-13)
-		claim["fact_ids"] = e.FactIDs
+	out := map[string]any{"text": text, "disclosed_refs": []string{}, "bound_fact_status": nil}
+	if len(factIDs) > 0 {
+		out["bound_fact_status"] = "KNOWN" // the validator admits only KNOWN facts into a claim (INV-13)
+		out["fact_ids"] = factIDs
 	}
-	if len(e.FactIDs) == 1 {
-		claim["fact_id"] = e.FactIDs[0]
+	if len(factIDs) == 1 {
+		out["fact_id"] = factIDs[0]
 	}
-	return map[string]any{"claims": []any{claim}, "validator_result": "PASSED", "template_id": e.TemplateID, "template_version": e.TemplateVersion}, nil
+	return out, nil
 }
 
 func blockedPayload(e explanation.Event) (map[string]any, error) {
-	if e.Text != "" || len(e.FactIDs) != 0 || e.TemplateID != "" || e.TemplateVersion != "" {
+	if e.Text != "" || len(e.FactIDs) != 0 || e.TemplateID != "" || e.TemplateVersion != "" || e.Advice != nil {
 		return nil, errors.New(prefix + "a blocked explanation carries rule codes only, never text")
 	}
 	if len(e.Rules) == 0 {
