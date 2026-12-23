@@ -63,6 +63,12 @@ var effectSeq atomic.Int64
 
 func next(prefix string) string { return fmt.Sprintf("%s%d", prefix, effectSeq.Add(1)) }
 
+// subjectRef is the evidence-resolved subject_ref of one property run: the prefix, the run's sequence number and the drawn text. The sequence number is not delimited from the drawn text, so a draw of digits
+// can make two runs one subject ("SUBJ4"+"5" and "SUBJ45"+""), and the shared database then holds the slot already (TST-01, A1054).
+func subjectRef(prefix string, seq int64, drawn string) string {
+	return fmt.Sprintf("%s%d%s", prefix, seq, drawn)
+}
+
 var correctionWords = []string{"please", "correct", "the", "failed", "charge", "on", "this", "item", "again", "now"}
 
 // wording draws a paraphrase of one correction: a random subset of the words, in a random order, in random casing, with extra words.
@@ -116,7 +122,7 @@ func TestA1054ThreeAgentsOnThreeChannelsResolveOneCorrectionToOneEffectSlot(t *t
 	w := newSlotWorld(t)
 	rapid.Check(t, func(rt *rapid.T) {
 		family := rapid.SampledFrom([]string{"orig", "fam.alpha", "fam-b"}).Draw(rt, "family")
-		subject := next("SUBJ") + rapid.StringMatching(`[A-Za-z0-9_-]{0,12}`).Draw(rt, "subject") // the evidence-resolved subject_ref, unique per run so the shared database never collides
+		subject := subjectRef("SUBJ", effectSeq.Add(1), rapid.StringMatching(`[A-Za-z0-9_-]{0,12}`).Draw(rt, "subject")) // the evidence-resolved subject_ref, unique per run so the shared database never collides
 		rs := threeRequests(rt)
 		order := rapid.SampledFrom([][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}).Draw(rt, "arrival order")
 
