@@ -159,7 +159,7 @@ Tested head `329ef997927f4cc7cec11df4e3bf1be07be4fdd1` in a detached worktree. T
 | C5 | `|| s.Alarms[tenant] == nil` removed from newOutcomeRequests | TestARouterIsNotBuiltOverATenantWithNoAlarm | KILLED |
 | C6 | missing-alarm gap `&& false` | TestAnOutcomeRequestSourceWithoutAnAlarmForEveryTenantIsANamedGap | KILLED |
 | C7 | appender `Signers: map[string]chain.Signer{}` | TestTheVerifierSeamWiresTheAlarmForEveryTenant `the request source's alarm is &store.Store{...}` | KILLED |
-Totals: 37 of 38 author mutants killed by a test failure; 1 (S11 as the pure reorder, S11a) survives and is equivalent; the author's wording kills with the commit variant (S11). R10 and the first C6 were not re-run (the author says they did not build). Not listed by the author and so not run: S6, S13 (numbers absent from the list).
+Totals: the author's table lists 36 distinct mutants (14 store, 5 migration S17-S21, 10 request, 7 composition; the stated count of 38 does not match its own rows). All 36 are KILLED by a test failure (S11 only in the commit-variant above). One extra variant, S11a (the pure reorder), survives and is equivalent. R10 and the first C6 were not re-run (the author says they did not build); S6 and S13 are not in the list.
 
 ### Red commits (A1737)
 | commit | what ran | observed |
