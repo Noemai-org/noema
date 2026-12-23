@@ -37,3 +37,16 @@
 - Open questions (Architect): is the loader change held for G1 (A915 says yes)? The risk-signal wording stays interim.
 - Files to read first: `packs/schemas/packet_labels.v1.json`, `tools/packcheck/test_packet_labels.py`.
 - Do not touch: `packs/fintech/limits/*`.
+
+# Session 2026-12-22 · PCK-08 · the six tests of noema#1370 on main (A1775)
+
+## Session summary
+- What changed (PR links): this PR carries `services/core/platform/packload/packload_labels_test.go` from noema#1370's head (`4ac02031`) unchanged, so main keeps that coverage. No production file changes: main already holds the behaviour (`packload.go` kind `packet_labels`, `packs/fintech/manifest.v3.json`, `packs/schemas/packet_labels.v2.json`).
+- Why: ruling A1775 (the Steward closes #1370 under A1697; C2 opens a test-only PR with its tests and confirms they pass against main).
+- Result against main (no code change): `go test -count=1 -v -run Label ./platform/packload` passes, seven test functions in the file (the earlier count of six was wrong; the file has seven): `TestAListedPacketLabelsMemberLoads`, `TestAPacketLabelsMemberChangedAfterTheManifestIsRefused`, `TestASecondFileBesideThePacketLabelsMemberIsRefused`, `TestTwoPacketLabelsEntriesInTheManifestAreRefused`, `TestAListedPacketLabelsLoadsWithItsVerifiedBytes`, `TestAManifestWithNoPacketLabelsLoadsAndServesNone`, `TestAChangedOrSecondPacketLabelsIsRefused`.
+- Red-first: not applicable, these tests pass on main because main already has the behaviour; they are coverage kept, not a new behaviour. Stated, not hidden.
+- Risks: none (tests only; no neutrality finding added: guard exit 0).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the Steward closes noema#1370 (A1697) once this merges. Do not touch the production files of #1370; main's are newer.
