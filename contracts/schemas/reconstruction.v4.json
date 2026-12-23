@@ -738,6 +738,7 @@
             "RECOVERY_REQUESTED",
             "REVALIDATION_FAILED",
             "TRIPWIRE_FIRED",
+            "TRUST_REFUSED",
             "VERDICT",
             "VERIFICATION_READ",
             "WATCH_CREATED",
@@ -1206,6 +1207,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PolicyEvaluatedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "TRUST_REFUSED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedPayload"
               }
             }
           }

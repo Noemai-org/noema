@@ -32,6 +32,7 @@ BOUND = {
     "REVALIDATION_FAILED": "RevalidationFailedPayload", "GRANT_VOIDED": "GrantVoidedPayload",
     "TRIPWIRE_FIRED": "TripwireFiredPayload",  # minor 4.9 (A1768)
     "POLICY_EVALUATED": "PolicyEvaluatedPayload",  # minor 4.10 (A1593)
+    "TRUST_REFUSED": "TrustRefusedPayload",  # minor 4.11 (A205)
 }
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 

@@ -291,6 +291,7 @@ class RecordEventV4RecordEventType(StrEnum):
     EXPOSURE_RECORDED = 'EXPOSURE_RECORDED'
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
     TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
+    TRUST_REFUSED = 'TRUST_REFUSED'
 
 
 class RecordEventV4RevalidationFailedPayload(ContractModel):
@@ -331,6 +332,10 @@ class RecordEventV4TripwireFiredPayloadSignal(StrEnum):
     """The signal the rule counts: only a signal whose events name a verified principal (A1721, A1530); today the stale-version void. Source: record-event.v4.json#$defs/TripwireFiredPayload/properties/signal"""
 
     STALE_VERSION_REJECTIONS = 'STALE_VERSION_REJECTIONS'
+
+
+# RecordEventV4TrustRefusedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v4.json#$defs/TrustRefusedPayload/properties/reason_codes/items
+RecordEventV4TrustRefusedPayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV4VerdictServedDocument(ContractModel):
@@ -587,6 +592,14 @@ class RecordEventV4TripwireFiredPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['principal_ref'])
 
 
+class RecordEventV4TrustRefusedPayload(ContractModel):
+    """The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio... Source: record-event.v4.json#$defs/TrustRefusedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV1DecisionId
+    reason_codes: Annotated[list[RecordEventV4TrustRefusedPayloadReasonCodesItem], Field(min_length=1)]
+
+
 class RecordEventV4VerdictServedPayload(ContractModel):
     """The served members of the payload of a VERDICT event, written by Outcome in the verdict's transaction (outcome/store/store.go; A1110; INV-04, INV-38). The event's object_ref is the verdict id. Minor 4.4 of record-even... Source: record-event.v4.json#$defs/VerdictServedPayload"""
 
@@ -650,6 +663,7 @@ RecordEventV4RecordEvent.model_rebuild()
 RecordEventV4RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV4RevalidationFailedPayload.model_rebuild()
 RecordEventV4TripwireFiredPayload.model_rebuild()
+RecordEventV4TrustRefusedPayload.model_rebuild()
 RecordEventV4VerdictServedDocument.model_rebuild()
 RecordEventV4VerdictServedPayload.model_rebuild()
 RecordEventV4VerificationReadTargetServedPayload.model_rebuild()

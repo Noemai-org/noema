@@ -285,6 +285,7 @@ class RecordEventV5RecordEventType(StrEnum):
     EXPOSURE_RECORDED = 'EXPOSURE_RECORDED'
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
     TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
+    TRUST_REFUSED = 'TRUST_REFUSED'
 
 
 class RecordEventV5RevalidationFailedPayload(ContractModel):
@@ -325,6 +326,10 @@ class RecordEventV5TripwireFiredPayloadSignal(StrEnum):
     """The signal the rule counts: only a signal whose events name a verified principal (A1721, A1530); today the stale-version void. Source: record-event.v5.json#$defs/TripwireFiredPayload/properties/signal"""
 
     STALE_VERSION_REJECTIONS = 'STALE_VERSION_REJECTIONS'
+
+
+# RecordEventV5TrustRefusedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v5.json#$defs/TrustRefusedPayload/properties/reason_codes/items
+RecordEventV5TrustRefusedPayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV5VerdictServedDocument(ContractModel):
@@ -582,6 +587,14 @@ class RecordEventV5TripwireFiredPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['principal_ref'])
 
 
+class RecordEventV5TrustRefusedPayload(ContractModel):
+    """The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio... Source: record-event.v5.json#$defs/TrustRefusedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV1DecisionId
+    reason_codes: Annotated[list[RecordEventV5TrustRefusedPayloadReasonCodesItem], Field(min_length=1)]
+
+
 class RecordEventV5VerdictServedPayload(ContractModel):
     """The served members of the payload of a VERDICT event, written by Outcome in the verdict's transaction (outcome/store/store.go; A1110; INV-04, INV-38). The event's object_ref is the verdict id. Minor 4.4 of record-even... Source: record-event.v5.json#$defs/VerdictServedPayload"""
 
@@ -645,6 +658,7 @@ RecordEventV5RecordEvent.model_rebuild()
 RecordEventV5RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV5RevalidationFailedPayload.model_rebuild()
 RecordEventV5TripwireFiredPayload.model_rebuild()
+RecordEventV5TrustRefusedPayload.model_rebuild()
 RecordEventV5VerdictServedDocument.model_rebuild()
 RecordEventV5VerdictServedPayload.model_rebuild()
 RecordEventV5VerificationReadTargetServedPayload.model_rebuild()

@@ -72,5 +72,12 @@
   "PolicyEvaluatedPayload__a_version_without_its_policy.json": "pattern",
   "PolicyEvaluatedPayload__empty_reason_codes.json": "minItems",
   "PolicyEvaluatedPayload__a_reason_that_is_text.json": "oneOf",
-  "PolicyEvaluatedPayload__carries_the_outcome.json": "additionalProperties"
+  "PolicyEvaluatedPayload__carries_the_outcome.json": "additionalProperties",
+  "TrustRefusedPayload__no_reason_codes.json": "required",
+  "TrustRefusedPayload__no_decision_id.json": "required",
+  "TrustRefusedPayload__empty_reason_codes.json": "minItems",
+  "TrustRefusedPayload__a_reason_twice.json": "uniqueItems",
+  "TrustRefusedPayload__a_reason_that_is_text.json": "oneOf",
+  "TrustRefusedPayload__a_decision_id_of_another_kind.json": "pattern",
+  "TrustRefusedPayload__carries_a_message.json": "additionalProperties"
 }
