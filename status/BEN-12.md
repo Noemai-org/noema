@@ -229,6 +229,8 @@ Stacked on #1675. SYNTHETIC generated suite, seed 20261020.
 - Hand mutants, each caught: the check removed; the role compared with `ops`; the check made to block customers; the reason without the role name.
 - Not shown here: a live run of the four cases. The 404 is read from the code and from the core's own test `TestOnlyACustomerSessionReachesTheConversationRoute`.
 
+- Missed at first: the runner's README states the runnable count, and `test_event_drivers` holds it to the report. CI on `d691b1d4` failed on it (157 stated, 153 counted; job 158891065450). The README is corrected, and all 43 runner and suites test files were run.
+
 ## Pre-work for the next agent
 - Exact next step: the benchmark owner decides how these four cases reach the core. They were written for an operator or auditor who asks by conversation, and the core has no such route. Either the cases drive the surface that role has, or an edge refusal becomes a scored result. Both change cases or scoring, so neither is done here.
 - Do not touch: the expectations of the four cases.
