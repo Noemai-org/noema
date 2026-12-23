@@ -7,7 +7,6 @@ import (
 	"time"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
-	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -29,7 +28,7 @@ type clarificationsIn struct {
 	Records  reconstruct.TenantDBs
 	Verified packload.Pack
 	Router   *packRouter
-	IDs      *ids.Generator
+	IDs      chain.IDSource
 	Logger   *slog.Logger
 }
 
@@ -118,7 +117,7 @@ func warnNoLifetime(l *slog.Logger, err error) {
 // adds no ranking to a port that cannot rank a resolved reference.
 type namedSets struct {
 	base intake.Candidates
-	ids  *ids.Generator
+	ids  chain.IDSource
 }
 
 var (
@@ -150,4 +149,12 @@ func (n namedSets) name(tc intake.TargetCandidates, err error) (intake.TargetCan
 	}
 	tc.SetID = id
 	return tc, nil
+}
+
+// packRoutes is the router of the tenants' pack sets, nil without one. It is the Trust ports' own, so a tenant whose set answers T4 to T6 is never given the single pack's lifetime.
+func (w trustWired) packRoutes() *packRouter {
+	if w.Routed == nil {
+		return nil
+	}
+	return w.Routed.router
 }

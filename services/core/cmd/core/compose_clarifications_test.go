@@ -72,12 +72,15 @@ func (g *clzGates) RoleAllowed(context.Context, string, string, string) (bool, e
 	return true, nil
 }
 
-// clzIntents is the stored document of whichever version is asked for: its words are the same in each.
-type clzIntents struct{ doc intentstore.Admitted }
+// clzIntents is the stored document of whichever intent and version the gates hold: its words are the same in each.
+type clzIntents struct {
+	doc   intentstore.Admitted
+	gates *clzGates
+}
 
-func (i clzIntents) Get(_ context.Context, _ string, version int) (intentstore.Admitted, error) {
+func (i clzIntents) Get(_ context.Context, intentID string, version int) (intentstore.Admitted, error) {
 	d := i.doc
-	d.Version = version
+	d.IntentID, d.Version, d.CorrelationID = intentID, version, i.gates.intent.CorrelationID
 	return d, nil
 }
 
@@ -115,7 +118,8 @@ func newClzWorld(t *testing.T) *clzWorld {
 	}
 	node, _ := tiOwnedNode(t)
 	in := ccIn(t, ccWorld(), nil)
-	in.CandidateIntents = clzIntents{intentstore.Admitted{TenantID: clzTenant, IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: []byte(
+	g := &clzGates{}
+	in.CandidateIntents = clzIntents{gates: g, doc: intentstore.Admitted{TenantID: clzTenant, IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: []byte(
 		`{"principal":{"principal_id":"` + clzUser + `"},"slots":{"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
 			`"when":{"type":"TimeRef","surface_form":"this morning","window":["2026-11-18T06:00:00Z","2026-11-18T11:00:00Z"]},` +
 			`"amount":{"type":"Quantity","value":2000000,"unit":"` + packUnit + `","surface_form":"20k"},"counterparty":{"type":"Party","surface_form":"Synthetic Person"}}}`)}}
@@ -134,7 +138,7 @@ func newClzWorld(t *testing.T) *clzWorld {
 	intent := tiIntent(clzTenant, clzUser, node, "")
 	intent.IntentHash, intent.SlotOrder = "sha256:"+strings.Repeat("1", 64), []string{"subject_resource", "question_type"}
 	intent.View = decide.IntentView{Version: 1, RequiredSlots: map[string]decide.SlotStatus{"subject_resource": decide.SlotAmbiguous, "question_type": decide.SlotResolved}}
-	g := &clzGates{intent: intent}
+	g.intent = intent
 	return &clzWorld{t: t, admin: admin, records: records, gates: g, clk: clk, pack: in.Verified, log: &bytes.Buffer{},
 		svc: &intake.Service{Clock: clk, PackVersion: "synthetic.pack@1.0.0", Ports: intake.Ports{Intents: g, Writes: g, Capabilities: g, Scope: g, Authority: g, Candidates: a.Candidates, Ownership: fakeOwnership{},
 			Evidence: fakeEvidence{}, Reconciler: fakeReconciler{}, Policies: fakePolicies{}, Clocks: fakeClocks{}, Confirmations: fakeConfirmations{}, Planner: fakePlanner{}, Recorder: rec, Dispatches: clzDispatches{}}}}
