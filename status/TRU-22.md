@@ -175,3 +175,64 @@ Tests only; no non-test file changed. Each mutant was applied exactly as the IO 
 
 Revised after the first push (arch-lint `[clock]`: `time.Now` outside platform/clock): the test certificate and the clock use the fixed instant `mEpoch` and `clock.NewManual`; `python3 tools/lint/run.py` prints `lint OK`, and M18a and M18b are killed again with the same lines. Also run: `go vet ./cmd/ops/... ./platform/db/`, `gofmt -l cmd platform` (empty), `go test -race ./cmd/ops/...` ok, `go test -race ./platform/db -run 'TestEveryTenantTable|TestEveryMigration'` ok. Full `./platform/db` with the shim: the same six failing names as the base (`TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`).
 The route test sends no client certificate, so it proves the route exists and is guarded (401 vs 404), not a full token round trip; that round trip is `modes_test.go`.
+
+## TRU-25 (A1836), 23 Dec
+
+Session: TRU-25 slice agent (Claude), 23 Dec 2026, on the order of the IO. This branch had #1622 merged in first (`feat/TRU-21-mode-config` at `b60495f55`: `grant_mode_binding` keyed by `(tenant_id, grant_id)`; migration `0081` SQL edited there). No SQL of 0082 to 0084 is edited here, so no further independent read is needed on this branch for migration SQL.
+
+### Audit
+| Item | Already there | Missing |
+|---|---|---|
+| A1836: a direct test of migration 0084 (`capability_mode_pack_count_t`) | The function is exercised only through `modesource` (`sources.go:135`); the ACL matrix (`acl_matrix_test.go`) has no row for it. No test calls it directly. | Count for 0, 1, 2 packs; tenant isolation; refusal of every other login; exact owner, shape and privileges; no privilege on `tenant_pack_set`. |
+| A1836: a runbook line on a mistaken `tenant_class` | No runbook in this repository (`docs/runbooks/` did not exist; the runbook scaffolds live in the `docs` repository). | `docs/runbooks/tenant-class.md` and an index. |
+
+### What changed
+- `platform/db/control_plane_pack_count_test.go` (new): `TestThePackCountIsZeroOneAndTwo`, `TestThePackCountIsTheLoginsOwnTenants`, `TestThePackCountRefusesEveryOtherLogin`, `TestThePackCountsPrivilegesAreExact`. They run in the deployment's shape (`nonSuperMigrated`, A920): the owner is the non-superuser migration login, and the function reads `tenant_pack_set` as that owner. They use `assertFunctionACL` and `assertTableACL` from `acl_matrix_test.go`.
+- `platform/db/tenant_class_test.go` (new): `TestATenantClassIsSetOnceByTheMigratingRole`, `TestNoRuntimeLoginCanSetOrChangeATenantClass`. They test every sentence of the runbook line (no row is REAL; set once, with `set_by` the migration login; a second set refused; UPDATE, DELETE and TRUNCATE refused for the migration login and the superuser; no runtime login can call `tenant_class_set` or touch the table).
+- `docs/runbooks/tenant-class.md` and `docs/runbooks/README.md` (new; the index row is in the README).
+- No migration, contract or non-test Go file changed.
+
+### Red-first: not possible here, said plainly
+Migration 0084 and 0083 already behave as the tests say, so the new tests pass on the first run; there is no red commit for this item. Their value is shown by the mutants below, each of which fails them.
+
+### A finding the runbook states (CONFLICT DETECTED, minor, for the Founder and the Architect)
+The ruling says a mistaken class "needs a SUPERUSER". Observed in a probe on the non-superuser migration login (the owner of `tenant_class`): `ALTER TABLE tenant_class DISABLE TRIGGER tenant_class_immutable` succeeds. The class is immutable against every `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE` and against `tenant_class_set`, but not against the owner's DDL. I wrote the runbook with the ruling as the rule of the page and the database fact beside it, and did not add a test that pins the owner's ability (that would pin a weakness). Safer reading applied: the page says correction is an operator act of a superuser, recorded in the Record, with no command written because none exists. Decision needed: should the database also stop the owner (for example by moving the table to a role that is not the migration login, or an event trigger)? This is the same question as `tenant_pack_set` (0054).
+
+### Hand mutants (edit applied, test run, file restored)
+0084 (`go test -run TestThePackCount ./platform/db`): 
+| # | Edit | Observed |
+|---|---|---|
+| M1 | `GRANT EXECUTE ... TO PUBLIC` instead of `record_emitter` | `trust_rw: EXECUTE on public.capability_mode_pack_count_t() is true, want false` |
+| M2 | extra `GRANT SELECT ON tenant_pack_set TO record_append` | `record_append: SELECT on tenant_pack_set is true, want false`; `1 other grantees hold a privilege on tenant_pack_set` |
+| M3 | `s.tenant_id <> v_tenant` (counts other tenants) | `after 1 packs the count is 0` |
+| M4 | tenant filter removed | `tenant B's login reads 2 while tenant A holds two packs, want 0` |
+| M5 | admin-login refusal disabled (`IF false`) | `edge login: <nil>, want 42501` |
+| M6 | also executable by `trust_rw` | `trust_rw: EXECUTE ... is true, want false` |
+| M7 | `SECURITY DEFINER` removed | `permission denied for function admin_login_tenant (SQLSTATE 42501)` on every count |
+| M8 | `search_path = public` | `function shape: ... config [search_path=public]` |
+| M9 | `RETURN v_n + 1` (counts an unbound pack) | `after 0 packs the count is 1` |
+| M10 | `VOLATILE` | `function shape: ... volatility v` |
+
+0083 (`TestATenantClass|TestNoRuntimeLoginCan`):
+| # | Edit | Observed |
+|---|---|---|
+| C1 | `tenant_class_set` executable by PUBLIC | `trust login called tenant_class_set: <nil>, want 42501` |
+| C2 | immutability trigger deleted | `UPDATE tenant_class SET class = 'REAL' was accepted for the migrating login` |
+| C3 | no row reads SYNTHETIC | `no row: "SYNTHETIC" <nil>, want REAL` |
+| C4 | `SELECT` on `tenant_class` also to `trust_rw` | `trust login ran SELECT 1 FROM tenant_class` |
+| C5 | `set_by` a constant | `set_by "operator" ... want the migrating login` |
+| C6 | no-truncate trigger deleted | `TRUNCATE tenant_class was accepted for the migrating login` |
+| C7 | primary key removed | `a second tenant_class_set(REAL) for the same tenant was accepted` |
+| C8 | class `CHECK (true)` | `a class that is neither REAL nor SYNTHETIC was accepted` |
+
+All 18 killed.
+
+### Commands and results (Go 1.24.13, CI gofmt first on PATH, shim for the DB tests, reverted before staging)
+- `go test -race -count=1 ./platform/db` (full, shim): the six known environment failures only (`TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`); every new test passes. Same set on #1622's head.
+- `go test -count=1 -run 'TestEveryTenantTable|TestEveryMigration' ./platform/db`: ok.
+- `go test -race -count=1 ./orchestrator/portadapters/modegate/ ./orchestrator/portadapters/modesource/`: ok, ok.
+- gofmt clean, `go vet ./platform/db`, golint `[]`, `python3 tools/lint/run.py` `lint OK`, neutrality guard exit 0.
+
+### Index rows to add
+- `docs/runbooks/README.md` lists `tenant-class` (a new directory in this repository; the `docs` repository's own `docs/runbooks/README.md` needs the same row, which I cannot edit).
+- `services/core/migrations/README.md` ledger: no new migration here.
