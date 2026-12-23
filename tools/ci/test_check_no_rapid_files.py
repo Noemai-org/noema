@@ -12,7 +12,7 @@ class NoRapidFiles(unittest.TestCase):
         for path in ("services/core/trust/testdata/rapid/TestX/TestX-20261129000000-1.fail", "testdata/rapid/TestY/a.fail", "services/model/testdata/rapid/b", "services/rapid/x/testdata/rapid/T/a.fail", "testdata/x/testdata/rapid/T/a.fail"):
             self.assertEqual(len(check.violations([path])), 1, path)
 
-    def test_the_three_kept_files_and_ordinary_testdata_pass(self) -> None:
+    def test_the_kept_files_and_ordinary_testdata_pass(self) -> None:
         self.assertEqual(check.violations(sorted(check.BASELINE)), [])
         self.assertEqual(check.violations(["services/core/trust/testdata/golden.json", "services/core/testdata/rapidity/x.fail", "docs/testdata-rapid/x", "services/core/testdata/other/rapid/x.fail"]), [])
 

@@ -149,22 +149,22 @@ func TestRouteWithExpectedVersion(t *testing.T) {
 	s, _ := open(t)
 	ctx := context.Background()
 	c, _, _ := s.CreateCase(ctx, cmd("create_case"), newCase("idk_1"))
-	stale, oc, err := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 7, false)
+	stale, oc, err := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 7, false, "")
 	if err != nil || oc != store.VersionMismatch || stale.OwnerQueue != "PAYMENTS_OPERATIONS" || stale.VersionToken != "v1" {
 		t.Fatalf("mismatch must report the current case and apply nothing: %v %v %+v", oc, err, stale)
 	}
-	routed, oc, err := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 1, false)
+	routed, oc, err := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 1, false, "")
 	if err != nil || oc != store.Routed || routed.OwnerQueue != "DISPUTES" || routed.VersionToken != "v2" {
 		t.Fatalf("%v %v %+v", oc, err, routed)
 	}
-	if _, oc, _ := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "FRAUD_REVIEW", 1, false); oc != store.VersionMismatch {
+	if _, oc, _ := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "FRAUD_REVIEW", 1, false, ""); oc != store.VersionMismatch {
 		t.Fatalf("a retry with the old token must be refused, got %v", oc)
 	}
 	read, _, _ := s.GetCase(ctx, cmd("get_case"), "ten_a", c.CaseID)
 	if read.OwnerQueue != "DISPUTES" || read.VersionToken != "v2" {
 		t.Fatalf("read back: %+v", read)
 	}
-	if _, oc, _ := s.RouteCase(ctx, cmd("route_case"), "ten_b", c.CaseID, "DISPUTES", 2, false); oc != store.NotFound {
+	if _, oc, _ := s.RouteCase(ctx, cmd("route_case"), "ten_b", c.CaseID, "DISPUTES", 2, false, ""); oc != store.NotFound {
 		t.Fatalf("another tenant must not see the case, got %v", oc)
 	}
 }
@@ -173,7 +173,7 @@ func TestConcurrentModificationBumpsVersionAndRefuses(t *testing.T) {
 	s, _ := open(t)
 	ctx := context.Background()
 	c, _, _ := s.CreateCase(ctx, cmd("create_case"), newCase("idk_1"))
-	got, oc, err := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 1, true)
+	got, oc, err := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 1, true, "")
 	if err != nil || oc != store.VersionMismatch || got.VersionToken != "v2" || got.OwnerQueue != "PAYMENTS_OPERATIONS" {
 		t.Fatalf("%v %v %+v", oc, err, got)
 	}
@@ -195,7 +195,7 @@ func TestConcurrentRoutesOnlyOneWins(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, oc, err := s.RouteCase(ctx, store.Cmd{At: t0, ScenarioID: "S", FaultPlanID: "fp_none", Operation: "route_case", CallNo: 1}, "ten_a", c.CaseID, fmt.Sprintf("Q%d", i), 1, false)
+			_, oc, err := s.RouteCase(ctx, store.Cmd{At: t0, ScenarioID: "S", FaultPlanID: "fp_none", Operation: "route_case", CallNo: 1}, "ten_a", c.CaseID, fmt.Sprintf("Q%d", i), 1, false, "")
 			if err != nil {
 				t.Error(err)
 			}
@@ -543,5 +543,39 @@ func mustEvidence(t *testing.T, s *store.Store, caseID, key string) {
 	t.Helper()
 	if _, _, err := s.AppendEvidence(context.Background(), cmd("append_evidence"), "ten_a", caseID, key, "x"); err != nil {
 		t.Fatalf("setup: append evidence: %v", err)
+	}
+}
+
+// A1316, REQ-EXE-006: a route is keyed like a create. The same key and request again is a replay and routes nothing twice; the same key for another request is a collision; a key is never both a
+// create key and a route key; the case shows the key of its latest route, and a find by key matches the create key or the route key.
+func TestAKeyedRouteIsReplayedOrCollides(t *testing.T) {
+	s, _ := open(t)
+	ctx := context.Background()
+	c, _, _ := s.CreateCase(ctx, cmd("create_case"), newCase("idk_create"))
+	routed, oc, err := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 1, false, "idk_route")
+	if err != nil || oc != store.Routed || routed.RouteIdempotencyKey != "idk_route" || routed.VersionToken != "v2" {
+		t.Fatalf("%v %v %+v", oc, err, routed)
+	}
+	again, oc, err := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 1, false, "idk_route")
+	if err != nil || oc != store.Replayed || again.VersionToken != "v2" || again.RouteIdempotencyKey != "idk_route" {
+		t.Fatalf("the same route again is a replay and routes nothing twice: %v %v %+v", oc, err, again)
+	}
+	if _, oc, _ := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "FRAUD_REVIEW", 1, false, "idk_route"); oc != store.IdempotencyConflict {
+		t.Fatalf("the same key for another request is a collision, got %v", oc)
+	}
+	if _, oc, _ := s.RouteCase(ctx, cmd("route_case"), "ten_a", c.CaseID, "DISPUTES", 2, false, "idk_create"); oc != store.IdempotencyConflict {
+		t.Fatalf("a create key is never a route key, got %v", oc)
+	}
+	if _, oc, _ := s.CreateCase(ctx, cmd("create_case"), newCaseFor("idk_route", "TX99")); oc != store.IdempotencyConflict {
+		t.Fatalf("a route key is never a create key, got %v", oc)
+	}
+	for _, key := range []string{"idk_create", "idk_route"} {
+		items, _, err := s.ListCases(ctx, cmd("find_cases"), store.CaseFilter{TenantID: "ten_a", IdempotencyKey: key}, 0, 10)
+		if err != nil || len(items) != 1 || items[0].CaseID != c.CaseID {
+			t.Fatalf("a find by %s matches the case: %v %+v", key, err, items)
+		}
+	}
+	if items, _, _ := s.ListCases(ctx, cmd("find_cases"), store.CaseFilter{TenantID: "ten_b", IdempotencyKey: "idk_route"}, 0, 10); len(items) != 0 {
+		t.Fatalf("another tenant finds nothing: %+v", items)
 	}
 }

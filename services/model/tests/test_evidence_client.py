@@ -1,12 +1,13 @@
-"""The candidate-read client against contracts/schemas/candidates-{request,response}.v1.json (REQ-CTX-006, REQ-AMB-002,
-REQ-SEC-002, INV-12). Every fixture Session A published runs through this code, and the constants the client holds are
-compared with the schemas, so a contract change that the client does not follow fails here."""
+"""The candidate-read client over a real socket, with mutual TLS and through the pipeline, against contracts/schemas/candidates-request.v2.json and candidates-response.v3.json
+(REQ-CTX-006, REQ-AMB-002, REQ-SEC-002, INV-12; NEU-03). The client has one path, the pack-driven one: the test pack's candidate fields and ranking decide what is asked and what may come back
+(the unit of every amount is a SYNTHETIC code of that pack). The pack-table cases and every published fixture are in test_evidence_client_pack.py."""
 
 import json
+import re
 import ssl
 import subprocess
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,9 +22,10 @@ from noema_model.evidence import (
     EvidenceClient,
     EvidenceClientConfig,
     UrllibEvidenceTransport,
-    build_request,
-    parse_response,
+    build_request_v2,
+    parse_response_v3,
 )
+from noema_model.evidence.client import attribute_query
 from noema_model.evidence import client as client_module
 from noema_model.platform.config import ConfigError
 from noema_model.platform.mtls import client_ssl_context
@@ -35,9 +37,13 @@ from noema_model.understanding.pipeline import (
     Outcome,
     run_pipeline,
 )
+from noema_model.understanding.compiler.packconfig import load_candidate_attributes
 from noema_model.understanding.resolution import ResolutionState
 from tests.support import run
+from tests.support_candidates import CANDIDATE_FEATURES
+from noema_model.understanding.pipeline import PartyReading
 from tests.support_pipeline import (
+    fin_query,
     G_A,
     GOOD_MENTIONS,
     FakeSource,
@@ -48,13 +54,18 @@ from tests.support_pipeline import (
     no_errors,
     normaliser,
     pipeline_config,
+    RANKING,
 )
 
 CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
 SCHEMAS = CONTRACTS / "schemas"
 FIX = CONTRACTS / "fixtures"
-REQ_SCHEMA = json.loads((SCHEMAS / "candidates-request.v1.json").read_text())
-RESP_SCHEMA = json.loads((SCHEMAS / "candidates-response.v1.json").read_text())
+REQ_SCHEMA = json.loads((SCHEMAS / "candidates-request.v2.json").read_text())
+RESP_SCHEMA = json.loads((SCHEMAS / "candidates-response.v3.json").read_text())
+MONEY = json.loads((SCHEMAS / "money.v2.json").read_text())["$defs"]
+ATTRIBUTES = load_candidate_attributes({"candidate_features": CANDIDATE_FEATURES}, RANKING)
+UNIT = "UAA"  # SYNTHETIC: a unit the test pack's amounts are written in
+T, C = "ten_demo", "corr_4c21f9"
 
 
 def load(*parts: str) -> Any:
@@ -70,76 +81,46 @@ def utc(text: str) -> datetime:
 def test_the_constants_the_client_holds_equal_the_contract() -> None:
     cand = RESP_SCHEMA["$defs"]["Candidate"]
     assert client_module.MAX_CANDIDATES == RESP_SCHEMA["properties"]["candidates"]["maxItems"]
-    assert client_module.SURFACE_MAX == REQ_SCHEMA["properties"]["filters"]["properties"]["counterparty_surface"]["maxLength"]
-    assert client_module.DIRECTIONS == set(cand["properties"]["direction"]["enum"])
-    assert client_module._CANDIDATE_KEYS == set(cand["properties"])
-    assert client_module._REQUIRED_CANDIDATE_KEYS == set(cand["required"])
-    assert cand["additionalProperties"] is False and RESP_SCHEMA["additionalProperties"] is False
+    assert client_module.MAX_INTEGER == MONEY["MinorAmount"]["maximum"]
     assert set(RESP_SCHEMA["required"]) == set(RESP_SCHEMA["properties"]) == {"schema_version", "tenant_id", "correlation_id", "candidates"}
     assert set(REQ_SCHEMA["properties"]) == {"schema_version", "tenant_id", "correlation_id", "principal_ref", "resource_kind", "filters"}
-    for name, pattern in (("candidate_id", client_module._CANDIDATE_ID), ("account_last4", client_module._LAST4)):
-        assert cand["properties"][name]["pattern"] == pattern.pattern
+    assert cand["additionalProperties"] is False and RESP_SCHEMA["additionalProperties"] is False
     common = json.loads((SCHEMAS / "common.v1.json").read_text())["$defs"]
-    for name, pattern in (("TenantId", client_module._TENANT), ("CorrelationId", client_module._CORRELATION),
-                          ("PrincipalId", client_module._PRINCIPAL), ("ResourceRef", client_module._RESOURCE_REF),
-                          ("Timestamp", client_module._TIMESTAMP)):
+    for name, pattern in (("TenantId", client_module._TENANT), ("CorrelationId", client_module._CORRELATION), ("PrincipalId", client_module._PRINCIPAL),
+                          ("ResourceRef", client_module._RESOURCE_REF), ("Timestamp", client_module._TIMESTAMP)):
         assert common[name]["pattern"] == pattern.pattern, name
-    money = json.loads((SCHEMAS / "money.v1.json").read_text())["$defs"]["MinorAmount"]
-    assert money["maximum"] == client_module.MAX_MINOR
-    assert client_module.SCHEMA_VERSION == load("valid", "candidates-request", "time_window_only.json")["schema_version"]
 
 
-# --- every published fixture ---------------------------------------------------------------------------------------------
-
-@pytest.mark.parametrize("name", sorted(p.name for p in (FIX / "valid" / "candidates-response").glob("*.json")))
-def test_every_valid_response_fixture_is_accepted(name: str) -> None:
-    body = (FIX / "valid" / "candidates-response" / name).read_bytes()
-    doc = json.loads(body)
-    got = parse_response(body, tenant_id=doc["tenant_id"], correlation_id=doc["correlation_id"])
-    assert [c.candidate_id for c in got] == [c["candidate_id"] for c in doc["candidates"]]
-
-
-@pytest.mark.parametrize("name", sorted(json.loads((FIX / "invalid" / "candidates-response" / "expectations.json").read_text())))
-def test_every_invalid_response_fixture_is_refused_whole(name: str) -> None:
-    body = (FIX / "invalid" / "candidates-response" / name).read_bytes()
-    doc = json.loads(body)
-    with pytest.raises(CandidateResponseInvalid):
-        parse_response(body, tenant_id=doc.get("tenant_id", "ten_demo"), correlation_id=doc.get("correlation_id", "corr_4c21f9"))
-
-
-def test_the_client_reads_the_fixture_values_exactly() -> None:
-    body = (FIX / "valid" / "candidates-response" / "two_newest_first.json").read_bytes()
-    first, second = parse_response(body, tenant_id="ten_demo", correlation_id="corr_4c21f9")
-    assert (first.amount_minor, first.currency, first.account_last4, first.direction, first.beneficiary_alias_match) == (2_000_000, "NGN", "4821", "OUTGOING", True)
-    assert first.occurred_at == utc("2026-10-01T09:30:00+00:00") and first.resource_ref == "fin.transaction:TX88001"
-    assert second.beneficiary_alias_match is None and second.direction == "INCOMING"
-
-
-def test_the_empty_answer_is_no_candidates_not_an_error() -> None:
-    body = (FIX / "valid" / "candidates-response" / "empty_no_match.json").read_bytes()
-    doc = json.loads(body)
-    assert parse_response(body, tenant_id=doc["tenant_id"], correlation_id=doc["correlation_id"]) == ()
-
+# --- the pack's table decides what is asked and what may come back ---------------------------------------------------------------
 
 def query(**over: Any) -> CandidateQuery:
     base: dict[str, Any] = dict(
-        correlation_id="corr_4c21f9", principal_ref="usr_88213", tenant_id="ten_demo", resource_kind="fin.transaction",
-        amount_range=(1_980_000, 2_020_000), currency="NGN",
+        correlation_id=C, principal_ref="usr_88213", tenant_id=T, resource_kind="fin.transaction",
+        amount_range=(1_980_000, 2_020_000), currency=UNIT,
         time_window=(utc("2026-10-01T07:00:00+00:00"), utc("2026-10-01T11:00:00+00:00")), counterparty_surface="Ada",
     )
-    return CandidateQuery(**{**base, **over})
+    return fin_query(**{**base, **over})
 
 
-def test_the_request_equals_the_published_fixtures() -> None:
-    assert build_request(query()) == load("valid", "candidates-request", "amount_and_counterparty.json")
-    bare = query(amount_range=None, currency=None, counterparty_surface=None)
-    assert build_request(bare) == load("valid", "candidates-request", "time_window_only.json")
+def request_of(**over: Any) -> dict[str, Any]:
+    return build_request_v2(attribute_query(query(**over), RANKING), ATTRIBUTES)
+
+
+def test_the_pipelines_query_becomes_a_v2_request_keyed_by_the_packs_fields() -> None:
+    sent = request_of()
+    assert set(sent) == set(REQ_SCHEMA["properties"]) and sent["schema_version"] == client_module.SCHEMA_VERSION_V2
+    assert sent["filters"] == {
+        "amount_minor": {"kind": "RANGE", "min": 1_980_000, "max": 2_020_000, "unit": UNIT},
+        "occurred_at": {"kind": "WINDOW", "from": "2026-10-01T07:00:00Z", "to": "2026-10-01T11:00:00Z"},
+        "counterparty": {"kind": "TEXT", "text": "Ada"},
+    }
+    bare = request_of(amount_range=None, currency=None, counterparty_surface=None)
+    assert set(bare["filters"]) == {"occurred_at"}
 
 
 @pytest.mark.parametrize(
     "over",
     [
-        {"time_window": None},                                  # missing_time_window
         {"principal_ref": "prn_88213"},                         # principal_wrong_prefix
         {"principal_ref": "usr_8"},
         {"tenant_id": "tenant_demo"},
@@ -152,71 +133,101 @@ def test_the_request_equals_the_published_fixtures() -> None:
         {"amount_range": (1.5, 3)},                             # amount_range_float
         {"amount_range": (True, 3)},
         {"currency": "naira"},
+        {"currency": UNIT + "\n"},
         {"time_window": (utc("2026-10-01T11:00:00+00:00"), utc("2026-10-01T07:00:00+00:00"))},
         {"time_window": (datetime(2026, 10, 1), datetime(2026, 10, 2))},
     ],
 )
 def test_a_query_the_contract_cannot_carry_is_refused_before_anything_is_sent(over: dict[str, Any]) -> None:
     with pytest.raises(CandidateRequestInvalid):
-        build_request(query(**over))
+        request_of(**over)
 
 
 def test_an_empty_counterparty_filter_is_refused_not_dropped() -> None:
     for empty in ("", "   ", "\u200b\x00", "\n\t"):  # empty, blank, or nothing left after control characters are removed
         with pytest.raises(CandidateRequestInvalid):
-            build_request(query(counterparty_surface=empty))
+            request_of(counterparty_surface=empty)
 
 
 def test_an_over_long_counterparty_filter_is_refused_not_dropped() -> None:
     for long in ("x" * 65, "x" * 500, "y" * 64 + "z"):
         with pytest.raises(CandidateRequestInvalid):
-            build_request(query(counterparty_surface=long))
+            request_of(counterparty_surface=long)
     with pytest.raises(CandidateRequestInvalid):
-        build_request(query(counterparty_surface="x" * 60 + "\u200b" * 10 + "abcde"))  # 65 real characters after cleaning
+        request_of(counterparty_surface="x" * 60 + "\u200b" * 10 + "abcde")  # 65 real characters after cleaning
 
 
 def test_a_counterparty_filter_that_fits_is_sent_and_no_filter_means_none_was_named() -> None:
-    assert build_request(query(counterparty_surface="x" * 64))["filters"]["counterparty_surface"] == "x" * 64
-    assert build_request(query(counterparty_surface="Ad\u200ba\n"))["filters"]["counterparty_surface"] == "Ada"
-    assert "counterparty_surface" not in build_request(query(counterparty_surface=None))["filters"]
+    assert request_of(counterparty_surface="x" * 64)["filters"]["counterparty"]["text"] == "x" * 64
+    assert request_of(counterparty_surface="Ad\u200ba\n")["filters"]["counterparty"]["text"] == "Ada"
+    assert "counterparty" not in request_of(counterparty_surface=None)["filters"]
 
 
-def test_an_amount_range_without_a_currency_is_left_out() -> None:
-    assert "amount_range" not in build_request(query(currency=None))["filters"]
-
-
-def test_the_request_holds_only_the_contract_fields_and_never_a_free_text_field() -> None:
-    request = build_request(query())
-    assert set(request) == set(REQ_SCHEMA["properties"]) and set(request["filters"]) <= set(REQ_SCHEMA["properties"]["filters"]["properties"])
+def test_an_amount_range_without_a_unit_is_left_out() -> None:
+    assert "amount_minor" not in request_of(currency=None)["filters"]
 
 
 # --- answers that are not for this request, or not newest first ----------------------------------------------------------------
 
+def candidate_doc(cid: str, at: str, *, amount: int = 2_000_000, unit: str = UNIT, party: str = "A. O.", direction: str = "OUTGOING", known: bool | None = True) -> dict[str, Any]:
+    attributes: list[dict[str, Any]] = [
+        {"key": "amount_minor", "value_type": "INTEGER", "value": amount, "unit": unit},
+        {"key": "currency", "value_type": "STRING", "value": unit},
+        {"key": "counterparty", "value_type": "STRING", "value": party},
+        {"key": "account_last4", "value_type": "STRING", "value": "0001"},
+        {"key": "direction", "value_type": "STRING", "value": direction},
+    ]
+    if known is not None:
+        attributes.append({"key": "known_party", "value_type": "BOOLEAN", "value": known})
+    return {"candidate_id": cid, "resource_ref": f"fin.transaction:{cid}", "occurred_at": at, "attributes": attributes}
+
+
+def answer_doc(*rows: dict[str, Any], tenant: str = T, correlation: str = C) -> dict[str, Any]:
+    return {"schema_version": "3.0", "tenant_id": tenant, "correlation_id": correlation, "candidates": list(rows)}
+
+
+TWO = (candidate_doc("cand_001", "2026-10-01T09:30:00Z"), candidate_doc("cand_002", "2026-10-01T08:00:00Z", direction="INCOMING", known=None))
+
+
 def body_with(**over: Any) -> bytes:
-    doc = load("valid", "candidates-response", "two_newest_first.json")
-    return json.dumps({**doc, **over}).encode()
+    return json.dumps({**answer_doc(*TWO), **over}).encode()
+
+
+def parse(body: bytes) -> Any:
+    return parse_response_v3(body, tenant_id=T, correlation_id=C, attributes=ATTRIBUTES)
+
+
+def test_the_client_reads_the_values_exactly() -> None:
+    first, second = parse(body_with())
+    amount = first.attributes["amount_minor"]
+    assert (amount.value, amount.unit, first.attributes["direction"].value, first.attributes["known_party"].value) == (2_000_000, UNIT, "OUTGOING", True)
+    assert first.occurred_at == utc("2026-10-01T09:30:00+00:00") and second.attributes["direction"].value == "INCOMING" and "known_party" not in second.attributes
+
+
+def test_the_empty_answer_is_no_candidates_not_an_error() -> None:
+    assert parse(json.dumps(answer_doc()).encode()) == ()
 
 
 def test_an_answer_for_another_tenant_or_correlation_is_refused() -> None:
     for over in ({"tenant_id": "ten_other"}, {"correlation_id": "corr_other"}):
         with pytest.raises(CandidateResponseInvalid):
-            parse_response(body_with(**over), tenant_id="ten_demo", correlation_id="corr_4c21f9")
+            parse(body_with(**over))
 
 
 def test_order_duplicates_and_extra_top_level_fields_are_refused() -> None:
-    doc = load("valid", "candidates-response", "two_newest_first.json")
+    doc = answer_doc(*TWO)
     flipped = {**doc, "candidates": list(reversed(doc["candidates"]))}
     dup = {**doc, "candidates": [doc["candidates"][0], doc["candidates"][0]]}
     tie_wrong = {**doc, "candidates": [{**doc["candidates"][1], "candidate_id": "cand_009", "occurred_at": doc["candidates"][0]["occurred_at"]}, doc["candidates"][0]]}
     for bad in (flipped, dup, tie_wrong, {**doc, "extra": 1}, {k: v for k, v in doc.items() if k != "candidates"}):
         with pytest.raises(CandidateResponseInvalid):
-            parse_response(json.dumps(bad).encode(), tenant_id="ten_demo", correlation_id="corr_4c21f9")
+            parse(json.dumps(bad).encode())
 
 
 @pytest.mark.parametrize("body", [b"", b"not json", b"[]", b"null", b'{"candidates": NaN}', b"\xff"])
 def test_garbage_is_refused(body: bytes) -> None:
     with pytest.raises(CandidateResponseInvalid):
-        parse_response(body, tenant_id="ten_demo", correlation_id="corr_4c21f9")
+        parse(body)
 
 
 JSON_VALUES = st.recursive(
@@ -230,7 +241,7 @@ JSON_VALUES = st.recursive(
 @given(JSON_VALUES)
 def test_property_nothing_but_the_contract_shape_is_ever_returned(value: Any) -> None:
     try:
-        got = parse_response(json.dumps(value).encode(), tenant_id="ten_demo", correlation_id="corr_4c21f9")
+        got = parse(json.dumps(value).encode())
     except CandidateResponseInvalid:
         return
     assert isinstance(value, dict) and len(got) <= client_module.MAX_CANDIDATES
@@ -239,18 +250,20 @@ def test_property_nothing_but_the_contract_shape_is_ever_returned(value: Any) ->
 @settings(max_examples=200, deadline=None)
 @given(st.integers(0, 40), st.integers(0, 40))
 def test_property_a_valid_answer_of_any_allowed_size_round_trips(n: int, extra: int) -> None:
-    rows = [
-        {"candidate_id": f"cand_{i:03d}", "resource_ref": f"fin.transaction:TX{i}", "amount_minor": i, "currency": "NGN",
-         "occurred_at": f"2026-10-01T{23 - i // 60:02d}:{59 - i % 60:02d}:00Z", "counterparty_display": "A. O.", "account_last4": "0001",
-         "direction": "OUTGOING"}
-        for i in range(min(n, 20) + (extra if n > 20 else 0))
-    ]
-    body = json.dumps({"schema_version": "1.0", "tenant_id": "ten_demo", "correlation_id": "corr_4c21f9", "candidates": rows}).encode()
+    rows = [candidate_doc(f"cand_{i:03d}", f"2026-10-01T{23 - i // 60:02d}:{59 - i % 60:02d}:00Z", amount=i) for i in range(min(n, 20) + (extra if n > 20 else 0))]
+    body = json.dumps(answer_doc(*rows)).encode()
     if len(rows) > 20:
         with pytest.raises(CandidateResponseInvalid):
-            parse_response(body, tenant_id="ten_demo", correlation_id="corr_4c21f9")
+            parse(body)
     else:
-        assert len(parse_response(body, tenant_id="ten_demo", correlation_id="corr_4c21f9")) == len(rows)
+        assert len(parse(body)) == len(rows)
+
+
+@pytest.mark.parametrize("unit", [UNIT + "\n", "\n" + UNIT, "uaa", "UA"])
+def test_a_unit_the_contract_cannot_carry_is_refused_in_the_answer(unit: str) -> None:
+    """A pattern means the whole string: Python's `$` also matches before a final line break (A138; Codex P2 on noema#1215)."""
+    with pytest.raises(CandidateResponseInvalid):
+        parse(json.dumps(answer_doc(candidate_doc("cand_001", "2026-10-01T09:30:00Z", unit=unit))).encode())
 
 
 def test_config_is_strict_and_https_only() -> None:
@@ -268,6 +281,7 @@ class Core:
 
     def __init__(self, tls: ssl.SSLContext | None = None) -> None:
         self.status, self.body, self.delay = 200, b"", 0.0
+        self.respond: Callable[[dict[str, Any]], bytes] | None = None  # builds the answer from the request, when the case needs the request's own values
         self.seen: list[tuple[str, dict[str, Any]]] = []
         self.peer_cert: list[Any] = []
         outer = self
@@ -280,10 +294,11 @@ class Core:
                     outer.peer_cert.append(self.connection.getpeercert())
                 import time
                 time.sleep(outer.delay)
+                body = outer.respond(outer.seen[-1][1]) if outer.respond is not None and outer.status == 200 else outer.body
                 self.send_response(outer.status)
-                self.send_header("content-length", str(len(outer.body)))
+                self.send_header("content-length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(outer.body)
+                self.wfile.write(body)
 
             def log_message(self, *a: Any) -> None:
                 return None
@@ -307,21 +322,21 @@ class Core:
 @pytest.fixture
 def core() -> Iterator[Core]:
     c = Core()
-    c.body = (FIX / "valid" / "candidates-response" / "two_newest_first.json").read_bytes()
+    c.body = body_with()
     yield c
     c.close()
 
 
 def client_for(url: str, transport: Any = None, timeout_ms: int = 500, max_bytes: int = 65536) -> EvidenceClient:
     config = EvidenceClientConfig(url, timeout_ms, max_bytes)
-    return EvidenceClient(config, transport or UrllibEvidenceTransport(None, pool_size=2, allow_loopback_http=True))
+    return EvidenceClient(config, transport or UrllibEvidenceTransport(None, pool_size=2, allow_loopback_http=True), ranking=RANKING, candidates=ATTRIBUTES)
 
 
 def test_a_real_round_trip_sends_the_contract_request_and_returns_candidates(core: Core) -> None:
     got = run(client_for(core.url).fetch(query()))
     assert [c.candidate_id for c in got] == ["cand_001", "cand_002"]
     path, sent = core.seen[0]
-    assert path == "/internal/v1/evidence/candidates" and sent == load("valid", "candidates-request", "amount_and_counterparty.json")
+    assert path == "/internal/v1/evidence/candidates" and sent == request_of()
 
 
 @pytest.mark.parametrize(("status", "error"), [(403, CandidateScopeError), (400, CandidateRequestInvalid), (422, CandidateRequestInvalid),
@@ -396,7 +411,7 @@ def server_context(pki: Path) -> ssl.SSLContext:
 
 def test_mutual_tls_presents_the_client_certificate_and_verifies_the_server(pki: Path) -> None:
     core = Core(server_context(pki))
-    core.body = (FIX / "valid" / "candidates-response" / "two_newest_first.json").read_bytes()
+    core.body = body_with()
     try:
         context = client_ssl_context(str(pki / "client.pem"), str(pki / "client.key"), str(pki / "ca.pem"))
         assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname and context.minimum_version >= ssl.TLSVersion.TLSv1_2
@@ -409,7 +424,7 @@ def test_mutual_tls_presents_the_client_certificate_and_verifies_the_server(pki:
 
 def test_without_a_client_certificate_or_with_the_wrong_ca_nothing_is_read(pki: Path) -> None:
     core = Core(server_context(pki))
-    core.body = (FIX / "valid" / "candidates-response" / "two_newest_first.json").read_bytes()
+    core.body = body_with()
     try:
         no_cert = ssl.create_default_context(cafile=str(pki / "ca.pem"))
         with pytest.raises(CandidateSourceError):
@@ -441,17 +456,17 @@ def pipeline(source: Any) -> Any:
 
 
 def test_the_client_drives_the_pipeline_to_an_auto_resolve_on_a_contract_answer(core: Core) -> None:
-    core.body = json.dumps({
-        "schema_version": "1.0", "tenant_id": "ten_test", "correlation_id": "corr_test",
-        "candidates": [{"candidate_id": "cand_001", "resource_ref": "fin.transaction:TX1", "amount_minor": 2_000_000, "currency": "NGN",
-                        "occurred_at": "2026-10-21T08:00:00Z", "counterparty_display": "Tunde Adeyemi", "account_last4": "0001",
-                        "direction": "OUTGOING", "beneficiary_alias_match": True}],
-    }).encode()
+    def respond(sent: dict[str, Any]) -> bytes:
+        unit = sent["filters"]["amount_minor"]["unit"]  # the answer is in the unit the request was asked in
+        return json.dumps(answer_doc(candidate_doc("cand_001", "2026-10-21T08:00:00Z", unit=unit, party="Tunde Adeyemi"), tenant=sent["tenant_id"], correlation=sent["correlation_id"])).encode()
+
+    core.respond = respond
     result = pipeline(client_for(core.url))
     assert result.outcome is Outcome.PROPOSED and result.resolution is not None
     assert result.resolution.state is ResolutionState.AUTO_RESOLVED and result.resolution.resolved_candidate_id == "cand_001"
     _, sent = core.seen[0]
-    assert (sent["principal_ref"], sent["tenant_id"], sent["correlation_id"], sent["resource_kind"]) == ("usr_session", "ten_test", "corr_test", "fin.transaction")
+    assert (sent["principal_ref"], sent["tenant_id"], sent["correlation_id"]) == ("usr_session", "ten_test", "corr_test") and sent["schema_version"] == client_module.SCHEMA_VERSION_V2
+    assert re.fullmatch(r"[a-z][a-z0-9]*\.[a-z][a-z0-9_]*", sent["resource_kind"])
 
 
 def test_a_403_from_core_stops_the_turn_with_the_scope_code() -> None:
@@ -473,7 +488,8 @@ def test_with_no_time_window_nothing_is_read_and_the_turn_is_proposed_unresolved
     source = FakeSource((candidate("a"),))
 
     def no_window(inp: Any, proposal: Any) -> Any:
-        return replace(normaliser(inp, proposal), window=None)
+        got = normaliser(inp, proposal)
+        return replace(got, slots={k: v for k, v in got.slots.items() if k != "when"})
 
     harness, _ = harness_for(good_model())
     result = run(run_pipeline(make_input(), pipeline_config(), harness, source, no_window, no_errors))
@@ -494,7 +510,8 @@ def _surface_normaliser(surface: str) -> Any:
     from dataclasses import replace
 
     def normalise(inp: Any, proposal: Any) -> Any:
-        return replace(normaliser(inp, proposal), counterparty_surface=surface)
+        got = normaliser(inp, proposal)
+        return replace(got, slots={**got.slots, "counterparty": PartyReading(surface)})
 
     return normalise
 
@@ -558,11 +575,13 @@ def test_the_drop_the_filter_bug_fails_the_suite(tmp_path: Path) -> None:
     assert run_suite().returncode == 0, "the refusal tests must pass on the real code"
     client = model / "noema_model" / "evidence" / "client.py"
     source = client.read_text()
-    refusal = '        raise CandidateRequestInvalid("the counterparty filter is empty or longer than the contract allows")\n    return cleaned\n'
+    refusal = '        raise CandidateRequestInvalid("a text filter is empty or longer than the contract allows")\n    return cleaned\n'
     bug = '        return ""\n    return cleaned\n'  # the old behaviour: hand back nothing, and the caller drops the filter
     assert refusal in source
     client.write_text(source.replace(refusal, bug, 1).replace(
-        'filters["counterparty_surface"] = _surface(query.counterparty_surface)',
-        'filters["counterparty_surface"] = _surface(query.counterparty_surface)\n        if not filters["counterparty_surface"]:\n            del filters["counterparty_surface"]', 1))
+        'return {"kind": "TEXT", "text": _clean_text(value.text)}',
+        'if not _clean_text(value.text):\n            return {}\n        return {"kind": "TEXT", "text": _clean_text(value.text)}', 1).replace(
+        '        filters[key] = _filter_body(key, spec, value)',
+        '        filters[key] = _filter_body(key, spec, value)\n        if not filters[key]:\n            del filters[key]', 1))
     mutant = run_suite()
     assert mutant.returncode != 0, "the drop-the-filter bug passed the suite:\n" + mutant.stdout[-800:]

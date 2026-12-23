@@ -12,37 +12,37 @@ import (
 // The only writes that pass are the capabilities the pack allows under the freeze (escalation case and evidence record, pack data), and the allow-list's default is empty. T10 sets
 // the freeze for the check of the plan (T14) too. All data is SYNTHETIC.
 
-func reversal(allowed ...string) *fake {
-	return &fake{rec: Reconciliation{Classification: reconcile.ReversedConfirmed, AllowedUnderFreeze: allowed}}
+func compensation(allowed ...string) *fake {
+	return &fake{rec: Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: allowed}}
 }
 
-func TestAConfirmedReversalSetsFrozenInT10(t *testing.T) {
-	f := reversal(tCreateCap)
+func TestAConfirmedCompensationSetsFrozenInT10(t *testing.T) {
+	f := compensation(tCreateCap)
 	ev := newEv(t, f).withCapability(tWriteCap)
 	d, trace := run(t, ev, decide.T10Reconciliation)
-	stopped(t, "a confirmed reversal, a write the pack does not allow under the freeze", d, trace, decide.T10Reconciliation, decide.Escalate, []string{"TARGET_FROZEN"}, escalateAtT10)
+	stopped(t, "a confirmed compensation, a write the pack does not allow under the freeze", d, trace, decide.T10Reconciliation, decide.Escalate, []string{"TARGET_FROZEN"}, escalateAtT10)
 	if !ev.frozen || !reflect.DeepEqual(ev.allowedUnderFreeze, []string{tCreateCap}) {
 		t.Errorf("frozen %v, allowed %v; want the freeze for the check of the plan (T14)", ev.frozen, ev.allowedUnderFreeze)
 	}
 }
 
-func TestAConfirmedReversalLetsThroughAWriteThePackAllowsUnderTheFreezeAndAnyRead(t *testing.T) {
-	_, trace := run(t, newEv(t, reversal(tCreateCap)).withCapability(tCreateCap), decide.T10Reconciliation)
-	wentOn(t, "a confirmed reversal, a capability allowed under the freeze", trace, decide.T10Reconciliation)
-	_, trace = run(t, newEv(t, reversal(tCreateCap)), decide.T10Reconciliation)
-	wentOn(t, "a confirmed reversal, no capability named (a read)", trace, decide.T10Reconciliation)
+func TestAConfirmedCompensationLetsThroughAWriteThePackAllowsUnderTheFreezeAndAnyRead(t *testing.T) {
+	_, trace := run(t, newEv(t, compensation(tCreateCap)).withCapability(tCreateCap), decide.T10Reconciliation)
+	wentOn(t, "a confirmed compensation, a capability allowed under the freeze", trace, decide.T10Reconciliation)
+	_, trace = run(t, newEv(t, compensation(tCreateCap)), decide.T10Reconciliation)
+	wentOn(t, "a confirmed compensation, no capability named (a read)", trace, decide.T10Reconciliation)
 }
 
 func TestTheAllowListDefaultIsEmptyAndRefusesEveryOtherWrite(t *testing.T) {
-	for _, id := range []string{tCreateCap, tWriteCap, "fin.cap.anything_else"} {
-		ev := newEv(t, reversal()).withCapability(id)
+	for _, id := range []string{tCreateCap, tWriteCap, "sim.cap.anything_else"} {
+		ev := newEv(t, compensation()).withCapability(id)
 		d, trace := run(t, ev, decide.T10Reconciliation)
-		stopped(t, "a confirmed reversal and no allow-list: "+id, d, trace, decide.T10Reconciliation, decide.Escalate, []string{"TARGET_FROZEN"}, escalateAtT10)
+		stopped(t, "a confirmed compensation and no allow-list: "+id, d, trace, decide.T10Reconciliation, decide.Escalate, []string{"TARGET_FROZEN"}, escalateAtT10)
 	}
 }
 
 func TestOtherSettledClassificationsAreNotFrozenByThisRule(t *testing.T) {
-	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.ReversalPending} {
+	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.CompensationPending} {
 		f := &fake{rec: Reconciliation{Classification: c}}
 		ev := newEv(t, f).withCapability(tWriteCap)
 		_, trace := run(t, ev, decide.T10Reconciliation)

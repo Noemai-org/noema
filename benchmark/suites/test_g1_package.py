@@ -418,6 +418,34 @@ class ArtifactRows(unittest.TestCase):
         self.assertIn("**NOT MET**", row(make(r=r, artifacts=art(probes=probes([c for c in SIX if c != "BEN-A-0001"]))), 9), "a case that is not excluded still needs one")
 
 
+class RowTwoPerWrite(unittest.TestCase):
+    """A1254 C5: the count is per write. The pack's escalation graph has three writes; each has exactly one grant, spend, dispatch and receipt and one verdict, and the timed-out one
+    (the receipt OUTCOME_UNKNOWN) is verified by key between its receipt and its verdict. A retry anywhere is a second spend or dispatch and fails the row."""
+
+    PER_WRITE = ["GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT"]
+    THREE = ["DECISION_MADE", "DECISION_MADE", *PER_WRITE, "VERDICT", *PER_WRITE, "VERIFICATION_READ", "VERDICT", *PER_WRITE, "VERDICT"]
+
+    def recon(self, kinds: list[str]) -> Json:
+        r = recon06(kinds)
+        r["sections"] = [section("DECISION", DISPOSITION, ACTION_DECISION), section("ACTION", {"execution_state": "SUCCESS_CONFIRMED"}, {"execution_state": "OUTCOME_UNKNOWN"}, {"execution_state": "SUCCESS_CONFIRMED"}),
+                         section("VERIFICATION", {"verdict": "ACHIEVED"})]
+        return r
+
+    def row2(self, kinds: list[str], writes: int = 3) -> str:
+        rec = self.recon(kinds)
+        return row(make(i={**inputs(), "us06_writes": 3}, artifacts=art(reconstructions={**recons(), "BEN-TMO-0001": {"initial": rec, "after_recovery": rec, "after_replay": rec}},
+                                                                       mock_case_writes={"BEN-TMO-0001": writes, "BEN-CLEAN-0001": 0})), 2)
+
+    def test_three_writes_each_once_is_met(self) -> None:
+        self.assertIn("**MET**", self.row2(self.THREE))
+
+    def test_a_retry_or_a_missing_write_is_not_met(self) -> None:
+        self.assertIn("NOT MET", self.row2([*self.THREE, "GRANT_SPENT"]))
+        self.assertIn("NOT MET", self.row2([*self.THREE, "DISPATCH_ATTEMPTED"]))
+        self.assertIn("NOT MET", self.row2(self.THREE, writes=2))
+        self.assertIn("NOT MET", self.row2([k for k in self.THREE if k != "VERIFICATION_READ"]))
+
+
 class RowTwo(unittest.TestCase):
     """A375 (A1): row 2 is computed. US-06: one GRANT_SPENT, one DISPATCH_ATTEMPTED, one RECEIPT classified OUTCOME_UNKNOWN, then a key-verified ACHIEVED, the same counts after a recovery sweep and
     after a replay, and one write in the mock-case log. US-01: ALLOW with zero grants, no GRANT_* event, no DISPATCH_ATTEMPTED and zero writes. A grant on US-01 fails the row."""

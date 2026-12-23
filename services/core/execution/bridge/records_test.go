@@ -48,13 +48,13 @@ func (r *recordsRecorder) FindComplaints(_ context.Context, q adapters.RecordQue
 
 func evidenceReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_3", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_ev", Attempt: 1,
-		CapabilityID: bridge.CapRecordInvestigationEvidence, TargetRef: "case_01", TimeoutMS: 1500,
+		CapabilityID: bridge.CapRecordInvestigationEvidence, TargetRef: liveTarget, TimeoutMS: 1500,
 		Params: map[string]any{"case_id": "case_01", "payload": `{"note":"card used at 14:02"}`}}
 }
 
 func complaintReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_4", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_cm", Attempt: 1,
-		CapabilityID: bridge.CapLogComplaintReference, TargetRef: "case_01", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01"}}
+		CapabilityID: bridge.CapLogComplaintReference, TargetRef: liveTarget, TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01"}}
 }
 
 var ack = adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "att_1", RawCode: "201"}
@@ -133,10 +133,8 @@ func TestRecordDefectsMakeNoAdapterCall(t *testing.T) {
 		{"evidence, an empty payload", evidenceReq, func(r *controller.DispatchRequest) { r.Params["payload"] = "" }, "MISSING_PARAMETER"},
 		{"evidence, a payload that is not a string", evidenceReq, func(r *controller.DispatchRequest) { r.Params["payload"] = 7 }, "MISSING_PARAMETER"},
 		{"evidence, no case", evidenceReq, func(r *controller.DispatchRequest) { delete(r.Params, "case_id") }, "MISSING_PARAMETER"},
-		{"evidence, another case than the grant's target", evidenceReq, func(r *controller.DispatchRequest) { r.Params["case_id"] = "case_02" }, "TARGET_MISMATCH"},
 		{"complaint, an unknown parameter", complaintReq, func(r *controller.DispatchRequest) { r.Params["note"] = "x" }, "UNKNOWN_PARAMETER"},
 		{"complaint, no case", complaintReq, func(r *controller.DispatchRequest) { delete(r.Params, "case_id") }, "MISSING_PARAMETER"},
-		{"complaint, another case than the grant's target", complaintReq, func(r *controller.DispatchRequest) { r.Params["case_id"] = "case_02" }, "TARGET_MISMATCH"},
 	} {
 		rec := &recordsRecorder{write: ack}
 		req := c.req()
@@ -153,12 +151,10 @@ func TestRecordDefectsMakeNoAdapterCall(t *testing.T) {
 	}
 }
 
-func openCase() adapters.CaseRecord {
-	return adapters.CaseRecord{CaseID: "case_01", Status: "OPEN", VersionToken: "v1", TenantID: "ten_aa"}
-}
+func openCase() adapters.CaseRecord { return ownCase("OPEN", "v1") }
 
 func recordGrant() controller.Grant {
-	return controller.Grant{TenantID: "ten_aa", GrantID: "grt_3", PrincipalID: "usr_100", TargetRef: "case_01"}
+	return controller.Grant{TenantID: "ten_aa", GrantID: "grt_3", PrincipalID: "usr_100", TargetRef: liveTarget}
 }
 
 // REQ-EXE-003: evidence revalidates the case status (the descriptor's one read): the case must exist and be open or routed. A read that cannot be made is an error.
@@ -172,8 +168,8 @@ func TestEvidenceRevalidation(t *testing.T) {
 		wantErr bool
 	}{
 		"open":         {get: openCase(), passed: true},
-		"routed":       {get: adapters.CaseRecord{CaseID: "case_01", Status: "ROUTED", VersionToken: "v2"}, passed: true},
-		"closed":       {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, facts: []string{bridge.FactCaseStatus}},
+		"routed":       {get: ownCase("ROUTED", "v2"), passed: true},
+		"closed":       {get: ownCase("CLOSED", "v3"), facts: []string{bridge.FactCaseStatus}},
 		"unreadable":   {getErr: &adapters.ReadError{Failure: adapters.ReadUnavailable}, wantErr: true},
 		"unknown case": {getErr: &adapters.ReadError{Failure: adapters.ReadNotFound}, wantErr: true},
 	} {
@@ -202,10 +198,10 @@ func TestComplaintRevalidation(t *testing.T) {
 		wantErr bool
 	}{
 		"open, no complaint":            {get: openCase(), page: adapters.ComplaintPage{Complete: true}, passed: true},
-		"routed, no complaint":          {get: adapters.CaseRecord{CaseID: "case_01", Status: "ROUTED", VersionToken: "v2"}, page: adapters.ComplaintPage{Complete: true}, passed: true},
+		"routed, no complaint":          {get: ownCase("ROUTED", "v2"), page: adapters.ComplaintPage{Complete: true}, passed: true},
 		"a complaint exists":            {get: openCase(), page: held, facts: []string{bridge.FactExistingComplaint}},
-		"closed":                        {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, page: adapters.ComplaintPage{Complete: true}, facts: []string{bridge.FactCaseStatus}},
-		"closed and a complaint exists": {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, page: held, facts: []string{bridge.FactCaseStatus, bridge.FactExistingComplaint}},
+		"closed":                        {get: ownCase("CLOSED", "v3"), page: adapters.ComplaintPage{Complete: true}, facts: []string{bridge.FactCaseStatus}},
+		"closed and a complaint exists": {get: ownCase("CLOSED", "v3"), page: held, facts: []string{bridge.FactCaseStatus, bridge.FactExistingComplaint}},
 		"an incomplete page":            {get: openCase(), page: adapters.ComplaintPage{Complete: false}, wantErr: true},
 		"the complaints cannot be read": {get: openCase(), findErr: &adapters.ReadError{Failure: adapters.ReadUnavailable}, wantErr: true},
 		"the case cannot be read":       {getErr: &adapters.ReadError{Failure: adapters.ReadUnavailable}, page: adapters.ComplaintPage{Complete: true}, wantErr: true},

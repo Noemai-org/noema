@@ -1,0 +1,14 @@
+{
+  "ActorKind__rejects_lower_case.json": "enum",
+  "ActorKind__rejects_robot.json": "enum",
+  "Assurance__rejects_mfa.json": "enum",
+  "EffectState__rejects_finality_value.json": "enum",
+  "EffectState__rejects_lower_case.json": "enum",
+  "EffectState__rejects_slot_state_unknown.json": "enum",
+  "Finality__rejects_effect_state.json": "enum",
+  "Finality__rejects_guessed_default.json": "enum",
+  "GovernedWriteGate__rejects_safety_gate.json": "enum",
+  "GovernedWriteGate__rejects_typo.json": "enum",
+  "SlotState__rejects_effect_state.json": "enum",
+  "SlotState__rejects_lower_case.json": "enum"
+}

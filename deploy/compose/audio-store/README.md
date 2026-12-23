@@ -1,5 +1,56 @@
 # deploy/compose/audio-store
 
+Date: 2026-12-06 · Status: built and CI-tested host scripts for the private raw-audio store; not a Compose service
+
+## What this is for
+
+This is where raw voice recordings of the bench host live: one private directory (mode 0700, one owning account) with a daily retention purge and a per-speaker removal. Raw audio lives only here: never uploaded, never in the repository, never in a CI artifact, never mounted into any container this repository starts. The voice runner and the Founders are the only readers.
+
+## Tasks and requirements
+
+- VOI-05 – Voice subset recording plan (A379): speaker mix ... raw audio storage, access and deletion rules – In progress (tasks.csv; `status/VOI-05-audio-store.md`)
+- DATA-01 – Retention and minimisation for synthetic data; deletion job; raw audio timer – Backlog (tasks.csv)
+- PERD REQs: REQ-VOI-004, REQ-DATA-003; SoT: AGENT-13, INV-29; rulings A451, A377, A378, A379, A452
+
+## What is done
+
+- `store.sh` with `init`, `check`, `purge`, `remove`, `scan`; systemd units `noema-audio-purge.service` and `.timer`; tests `test_store.sh` and `test_never_leaves_the_host.py` (7 test functions), run in `compose-scripts`.
+
+## What is not done
+
+- Does not record, transcribe, move or upload audio, does not install the units, and does not set the Intron account's retention (A379: the Founders).
+- Encryption at rest is the host's, not this script's.
+- Whether recordings of bystanders are allowed awaits the Founder (A452).
+
+## Blockers and constraints
+
+- Both settings (`NOEMA_AUDIO_STORE_DIR`, `NOEMA_AUDIO_RETENTION_DAYS`) are required with no default (AGENT-16); the plan's value is 90 days from analysis, set on the host, not here.
+- No workflow or Compose file may name either setting (a test fails if one does).
+- `deploy/` is a Tier 1 path (AGENTS.md section 11) and `/deploy/compose/` has a line in `.github/CODEOWNERS` (both founders), so a change needs SR, a founder approval and green CI.
+
+## What it needs
+
+- A host with GNU coreutils; a Founder to choose paths, install the units and provision encryption.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| deploy/compose | parent | [deploy/compose](..) |
+| compose-scripts workflow | runs both tests | [.github/workflows/compose-scripts.yml](../../../.github/workflows/compose-scripts.yml) |
+| services/model | never receives raw audio from here | [services/model](../../../services/model) |
+
+## How to run its tests
+
+`sh deploy/compose/audio-store/test_store.sh` and `python3 -I deploy/compose/audio-store/test_never_leaves_the_host.py` (both run in `compose-scripts`).
+
+## Sources and gaps
+
+- Read: old README (kept below), file list, `compose-scripts.yml`.
+- Not recorded: whether the units are installed on any host.
+
+## Reference detail (kept from earlier sessions)
+
 Date: 2026-11-20 · Owner: Integration Lead (IL) · Reviewers: Voice and the Security Reviewer (A451)
 
 **What it is.** The private store for raw audio on the **bench host** (A451, A377 to A379; REQ-VOI-004, AGENT-13): a directory, mode **0700**, owned by one account, with a daily retention purge. Raw audio lives **only** here: **never uploaded**, never in the repository, never in a CI artifact and never mounted into a container this repository starts. Synthetic audio stays labelled as such and is not covered by this folder.

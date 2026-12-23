@@ -127,7 +127,7 @@ func TestSetsEqualTheContractEnums(t *testing.T) {
 
 // Every projected event type is a Record event type of PERD 32.2, and every section is one of the twelve.
 func TestTheProjectionTableUsesOnlyContractNames(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "schemas", "record-event.v3.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "schemas", "record-event.v4.json")) // v4 holds every v3 type and the governed-write types the projection shows (REC-16); the check is the same
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestTheProjectionTableUsesOnlyContractNames(t *testing.T) {
 	}
 	for et, p := range projections {
 		if !types[et] {
-			t.Errorf("%s is not a record-event.v3 event type", et)
+			t.Errorf("%s is not a record-event.v4 event type", et)
 		}
 		if !sections[p.section] {
 			t.Errorf("%s goes to %s, which is not a section", et, p.section)

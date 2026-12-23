@@ -32,6 +32,36 @@ func NewCapabilities(p *Pack, graphID string) (Capabilities, error) {
 	return Capabilities{pack: p, graphID: graphID, writes: writes}, nil
 }
 
+// NewCapabilitiesWithoutGraph builds the adapter for a pack that names no action graph at all, such as a pack whose only write is a governed one (GW1, A1320): no intent rooting a graph
+// exists in it, so none is authorized the write capabilities of a graph. A pack that names a graph is refused (ErrEscalationGraph): it is built with NewCapabilities and the graph it must
+// have, never without one. A nil pack is ErrConfig.
+func NewCapabilitiesWithoutGraph(p *Pack) (Capabilities, error) {
+	if !p.usable() {
+		return Capabilities{}, ErrConfig
+	}
+	if len(p.graphRoots) != 0 {
+		return Capabilities{}, fmt.Errorf("%w: the pack names a graph", ErrEscalationGraph)
+	}
+	return Capabilities{pack: p}, nil
+}
+
+// NewCapabilitiesWithoutEscalation builds the adapter for a pack that names action graphs of its own and does not have the escalation graph `escalationID` (GW1, A1320: the contact pack has the graph of its
+// one governed write and no escalation). No intent of such a pack roots the escalation graph, so no intent is authorized its writes: every capability is authorized by the narrower rule alone (the
+// capabilities that depend on a root of its own graph, and the intent's own). A pack that HAS the escalation graph is refused (ErrEscalationGraph): it is built with NewCapabilities and that graph,
+// whatever its WRITE nodes. An empty graph ID and a nil pack are refused too.
+func NewCapabilitiesWithoutEscalation(p *Pack, escalationID string) (Capabilities, error) {
+	if !p.usable() {
+		return Capabilities{}, ErrConfig
+	}
+	if escalationID == "" {
+		return Capabilities{}, fmt.Errorf("%w: no escalation graph is named", ErrEscalationGraph)
+	}
+	if _, has := p.graphRoots[escalationID]; has {
+		return Capabilities{}, fmt.Errorf("%w: the pack has the escalation graph", ErrEscalationGraph)
+	}
+	return Capabilities{pack: p}, nil
+}
+
 func (c Capabilities) usable(ctx context.Context) error {
 	if !c.pack.usable() {
 		return ErrConfig
@@ -76,7 +106,7 @@ func (c Capabilities) Requested(ctx context.Context, a intake.AdmittedIntent) (i
 // Check is the registry's answer for one capability ID and the session's role (A255). RoleAllowed is true only for a registered capability that is not prohibited and whose
 // descriptor lists the role, exactly (no case folding, no trimming; an empty role is never listed). A prohibited capability is never allowed, whatever its descriptor lists
 // (BD-08: no adapter, no callable path); an unknown capability is not registered.
-func (c Capabilities) Check(ctx context.Context, capabilityID, role string) (intake.Capability, error) {
+func (c Capabilities) Check(ctx context.Context, _, capabilityID, role string) (intake.Capability, error) {
 	if err := c.usable(ctx); err != nil {
 		return intake.Capability{}, err
 	}

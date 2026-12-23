@@ -1,0 +1,393 @@
+{
+ "label": "SYNTHETIC",
+ "version": 1,
+ "note": "Shared comparator vectors (PLT-10 and UND-19; REQ-UND-001, INV-14, INV-21). The Go ranker (services/core/platform/candidaterank) and the Python ranker (services/model) each run every case and must give the same basis points. A comparator is generic: it knows a kind of value (a quantity with a currency, an instant against a window, a boolean, an enum), never a vertical's field. Which attribute of a candidate feeds which comparator, with what weight and tolerance, is the pack's data. Integer basis points, no float; a score is floored once. The quantity, time-window, boolean and enum cases include the five features the ranker computed before (amount, temporal, relationship, type and direction) so that existing results are unchanged. Name match is the matcher's (recipient_match_vectors.json) and is not repeated here.",
+ "quantity_tolerance": [
+  {
+   "name": "exact",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 10000
+  },
+  {
+   "name": "one_minor_off",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 100001,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 9990
+  },
+  {
+   "name": "half_tolerance",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 100500,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 5000
+  },
+  {
+   "name": "last_inside",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 100999,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 10
+  },
+  {
+   "name": "at_tolerance",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 101000,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 0
+  },
+  {
+   "name": "past_tolerance",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 101001,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 0
+  },
+  {
+   "name": "below_one_off",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 99999,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 9990
+  },
+  {
+   "name": "zero_wanted_zero_cand",
+   "wanted": {
+    "minor": 0,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 0,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 10000
+  },
+  {
+   "name": "zero_wanted_nonzero_cand",
+   "wanted": {
+    "minor": 0,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 5,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 0
+  },
+  {
+   "name": "currency_differs",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 100000,
+    "currency": "USD"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 0
+  },
+  {
+   "name": "no_amount_said",
+   "wanted": null,
+   "candidate": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 100,
+   "want_bp": 0
+  },
+  {
+   "name": "a_wider_tolerance_of_five_percent",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 102500,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 500,
+   "want_bp": 5000
+  },
+  {
+   "name": "no_tolerance_exact_only",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 100001,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 0,
+   "want_bp": 0
+  },
+  {
+   "name": "no_tolerance_exact_match",
+   "wanted": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "candidate": {
+    "minor": 100000,
+    "currency": "NGN"
+   },
+   "tolerance_bp": 0,
+   "want_bp": 10000
+  }
+ ],
+ "time_window": [
+  {
+   "name": "inside",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T09:30:00Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 10000
+  },
+  {
+   "name": "at_start",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T09:00:00Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 10000
+  },
+  {
+   "name": "at_end",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T10:00:00Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 10000
+  },
+  {
+   "name": "gap_1801s_after",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T10:30:01Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 7498
+  },
+  {
+   "name": "gap_1h_before",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T08:00:00Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 5000
+  },
+  {
+   "name": "gap_1us_before",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T08:59:59.999999Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 9999
+  },
+  {
+   "name": "gap_just_under_tolerance",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T11:59:59.999999Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 0
+  },
+  {
+   "name": "gap_at_tolerance",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T12:00:00Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 0
+  },
+  {
+   "name": "gap_past_tolerance",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T12:00:01Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 0
+  },
+  {
+   "name": "no_window_said",
+   "window": null,
+   "at": "2026-11-20T09:00:00Z",
+   "tolerance_seconds": 7200,
+   "want_bp": 0
+  },
+  {
+   "name": "a_one_hour_tolerance_half_way",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T10:30:00Z",
+   "tolerance_seconds": 3600,
+   "want_bp": 5000
+  },
+  {
+   "name": "no_tolerance_outside",
+   "window": {
+    "from": "2026-11-20T09:00:00Z",
+    "to": "2026-11-20T10:00:00Z"
+   },
+   "at": "2026-11-20T10:00:01Z",
+   "tolerance_seconds": 0,
+   "want_bp": 0
+  }
+ ],
+ "boolean": [
+  {
+   "name": "no_wanted_candidate_true",
+   "wanted": null,
+   "candidate": true,
+   "want_bp": 10000
+  },
+  {
+   "name": "no_wanted_candidate_false",
+   "wanted": null,
+   "candidate": false,
+   "want_bp": 0
+  },
+  {
+   "name": "no_wanted_candidate_unknown",
+   "wanted": null,
+   "candidate": null,
+   "want_bp": 0
+  },
+  {
+   "name": "wanted_true_candidate_true",
+   "wanted": true,
+   "candidate": true,
+   "want_bp": 10000
+  },
+  {
+   "name": "wanted_true_candidate_false",
+   "wanted": true,
+   "candidate": false,
+   "want_bp": 0
+  },
+  {
+   "name": "wanted_false_candidate_false",
+   "wanted": false,
+   "candidate": false,
+   "want_bp": 10000
+  },
+  {
+   "name": "wanted_false_candidate_true",
+   "wanted": false,
+   "candidate": true,
+   "want_bp": 0
+  },
+  {
+   "name": "wanted_true_candidate_unknown",
+   "wanted": true,
+   "candidate": null,
+   "want_bp": 0
+  }
+ ],
+ "enum_equality": [
+  {
+   "name": "equal",
+   "wanted": "OUT",
+   "candidate": "OUT",
+   "want_bp": 10000
+  },
+  {
+   "name": "different",
+   "wanted": "OUT",
+   "candidate": "IN",
+   "want_bp": 0
+  },
+  {
+   "name": "nothing_said",
+   "wanted": null,
+   "candidate": "OUT",
+   "want_bp": 0
+  },
+  {
+   "name": "empty_said",
+   "wanted": "",
+   "candidate": "",
+   "want_bp": 0
+  },
+  {
+   "name": "candidate_unknown",
+   "wanted": "OUT",
+   "candidate": null,
+   "want_bp": 0
+  },
+  {
+   "name": "case_matters",
+   "wanted": "OUT",
+   "candidate": "out",
+   "want_bp": 0
+  }
+ ]
+}

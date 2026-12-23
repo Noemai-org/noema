@@ -178,10 +178,10 @@ func TestTheSimulatedLedgerRefusesADuplicateReceiptVoidAndRecoveryRequest(t *tes
 		t.Fatalf("a second attempt's receipt: written %v, %v; want a refusal", written, err)
 	}
 	// a duplicate void, before and after the stale void
-	if err := w.Void(bgctx, controller.Grant{GrantID: "grt_1"}, controller.VoidTargetVersionStale); err != nil {
+	if err := w.Void(bgctx, controller.Grant{GrantID: "grt_1"}, controller.VoidTargetVersionStale, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Void(bgctx, controller.Grant{GrantID: "grt_1"}, controller.VoidStateChanged); err != nil {
+	if err := w.Void(bgctx, controller.Grant{GrantID: "grt_1"}, controller.VoidStateChanged, nil); err != nil {
 		t.Fatal(err)
 	}
 	if v, rq, _ := w.counts("grt_1"); v != 1 || rq != 1 {
@@ -193,7 +193,7 @@ func TestTheSimulatedLedgerRefusesADuplicateReceiptVoidAndRecoveryRequest(t *tes
 func TestTheSimulatedLedgerDoesNotVoidASpentGrantThroughTheOrdinaryVoid(t *testing.T) {
 	w := spentWorld(t, "grt_1")
 	for _, reason := range []controller.VoidReason{controller.VoidStateChanged, controller.VoidTargetVersionStale, controller.VoidWritesDisabled} {
-		if err := w.Void(bgctx, controller.Grant{GrantID: "grt_1"}, reason); err != nil {
+		if err := w.Void(bgctx, controller.Grant{GrantID: "grt_1"}, reason, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -207,7 +207,7 @@ func TestTheSimulatedLedgerVoidsAnIssuedGrantOnceAndRefusesItsSpend(t *testing.T
 	w := NewWorld([]byte("sim-secret-not-a-secret"))
 	g := controller.Grant{GrantID: "grt_9", Nonce: "n9"}
 	for i := 0; i < 3; i++ {
-		if err := w.Void(bgctx, g, controller.VoidExpired); err != nil {
+		if err := w.Void(bgctx, g, controller.VoidExpired, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

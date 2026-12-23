@@ -103,7 +103,7 @@ func TestAValidTokenGivesThePrincipalFromSubAndNothingElse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.ID != "cust_1" || p.Tenant != tenantA || p.Role != session.RoleCustomer ||
+	if p.ID != "cust_1" || p.Tenant != tenantA || p.Role != session.RoleEndUser ||
 		!p.IssuedAt.Equal(epoch) || !p.ExpiresAt.Equal(epoch.Add(5*time.Minute)) {
 		t.Fatalf("%+v", p)
 	}
@@ -371,7 +371,7 @@ func TestParsePublicKeyPEMAcceptsOnlyAP256PublicKey(t *testing.T) {
 func TestEachOfTheFourRolesIsAcceptedAlone(t *testing.T) {
 	k := newKeys(t)
 	v, _ := verifier(t, k, epoch)
-	for _, r := range []session.Role{session.RoleCustomer, session.RoleOps, session.RoleApprover, session.RoleAudit} {
+	for _, r := range []session.Role{session.RoleEndUser, session.RoleOps, session.RoleApprover, session.RoleAudit} {
 		c := goodClaims(epoch)
 		c["roles"] = []string{string(r)}
 		p, err := v.Verify(mint(t, k.priv, goodHeader(), c))

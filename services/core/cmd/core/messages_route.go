@@ -32,10 +32,10 @@ type messagesRouteConfig struct {
 const maxMessageBody = 16 << 10
 
 // messagesRoute is POST /v1/conversations/{conversation_ref}/messages (A786; REQ-API-001, REQ-AMB-001; INV-02, INV-12; AGENT-09). This route handles the answer to a SLOT question: a message with
-// a clarification_id and the customer's text. The tenant and the principal are the session's; the body names none (the edge refuses a body that does). Any other form of the message is
+// a clarification_id and the end user's text. The tenant and the principal are the session's; the body names none (the edge refuses a body that does). Any other form of the message is
 // refused here, and nothing is called for it. The text is untrusted data that only the handler's Interpreter port turns into a value.
 func messagesRoute(c messagesRouteConfig) edge.Route {
-	return edge.Route{Pattern: "POST /v1/conversations/{conversation_ref}/messages", Roles: rolesCustomer, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return edge.Route{Pattern: "POST /v1/conversations/{conversation_ref}/messages", Roles: rolesEndUser, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		corr := session.CorrelationFromContext(r.Context())
 		p, ok := session.FromContext(r.Context())

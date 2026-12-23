@@ -1,35 +1,55 @@
-# record/bundle
+# services/core/record/bundle
 
-Date: 2026-12-05 · Task: REC-12 (N8, A830) · Owner: C1 · Status: draft, PR noema#1178. Values and fixtures are SYNTHETIC.
+Date: 2026-12-06 · Status: built and tested library; offline verifier works, anchor check not yet added
 
-## What it does
+## What this is for
 
-An auditor verifies one tenant's Record **offline**, from two files and nothing else: the **bundle** (the chain) and the **key set** (the published public keys). No database, no network, no key of ours.
+An auditor can verify one tenant's Record offline from two files only: the bundle (the chain) and the key set (the published public keys). `Export` writes the bundle from the database; `Verify` checks a bundle against a key set with no database, no network and no key of ours. Same Record gives the same bytes (INV-21).
 
-- `Export(ctx, db, tenantID)` reads the tenant's chain, the head and the keys the events name in one read-only REPEATABLE READ snapshot, under the verification login (the grants `record/verify` has). It runs `Verify` over its own output and returns `ErrIntegrity`, with nothing, for a chain that does not verify (INV-11). It needs no migration (`record_read_chain_t` does not return signatures, so it is not used). The bundle has no export time: two exports of one Record are the same bytes (INV-21).
-- `Verify(bundleJSON, keysJSON)` checks, in order, and stops at the first finding: the key set (format, key id shape, 64-hex public key, status, `compromised_since` exactly when REVOKED, no duplicate); the bundle (format, tenant id shape, no member the format does not define); the chain, by `chain.VerifyRows` (sequence, prev hash, hash, columns, schema, stored payload); every signature (the signed bytes are the RFC 8785 form of the stored body, recomputed; the key is in the key set and belongs to the emitter; Ed25519 over `noema/record-event/v1\n` + those bytes); a revoked key's events at or after `compromised_since` are `UNTRUSTED_KEY`; then the head must be the newest event.
-- A finding is a `*Error` with a kind, a sequence number and a fixed description. It never carries a signature, a payload or a key.
+## Tasks and requirements
 
-Implements: REQ-AUD-007 (offline half), REQ-AUD-001, REQ-AUD-006. SoT: INV-11, INV-10, INV-21.
+- REC-12 – Offline verifiable Record (N8, A830) – Unassessed (tasks.csv); `status/REC-12.md` records PR noema#1178 and the package is on main
+- REC-07 – anchoring (the anchor check waits for it) – Backlog, blocked=true
+- PERD REQs: REQ-AUD-007 (offline half), REQ-AUD-001, REQ-AUD-006. SoT: INV-10, INV-11, INV-21. SEC-16 and OD-P-155 are cited.
 
-## The formats
+## What is done
 
-`noema/record-bundle/v1`: `{format, tenant_id, head{seq,hash}, events[]}`, each event the stored row (`seq`, `event_id`, `prev_hash`, `hash`, `written_by`, `actor`, `event_type`, `object_ref`, `payload_hash`, `correlation_id`, `schema_version`, `body`, `payload`, `sig_key_id`, `sig_value`). `noema/record-keys/v1`: `{format, keys[{key_id, identity, public_key, status, compromised_since?}]}`. The bundle holds no key and cannot carry one (an unknown member is refused).
+- `Export(ctx, db, tenantID)` reads the chain, head and the keys the events name in one read-only REPEATABLE READ snapshot, runs `Verify` over its own output and returns `ErrIntegrity` with nothing for a chain that does not verify. No migration needed.
+- `Verify(bundleJSON, keysJSON)` checks, stopping at the first finding: the key set; the bundle format; the chain by `chain.VerifyRows`; every Ed25519 signature over `noema/record-event/v1\n` plus the RFC 8785 body; revoked keys (`UNTRUSTED_KEY`); and that the head is the newest event. A finding never carries a signature, payload or key.
+- Formats: `noema/record-bundle/v1` and `noema/record-keys/v1` (see `format.go`).
+- Tests: 42 in-memory cases in `bundle_test.go`, six real-database tests in `export_test.go` (per `status/REC-12.md`).
 
-## What it does not prove
+## What is not done
 
-- **The anchor.** A chain cut at the tail with its head rewritten to match is a shorter chain that verifies (a test says so). Only an anchor outside Postgres closes it (REQ-AUD-007, REC-07). The result says `Anchors: NOT_CHECKED`. REC-12 adds the check when REC-07 merges and before the freeze (A830); the format gains an `anchors` member then. The wording stays "tamper-evident".
-- **The key set's own trust.** An auditor must get the key set from the published copy, apart from the bundle and never from our servers (OD-P-155). A key set taken from the same place as the bundle proves less.
-- **The exporter refuses a chain with an `UNTRUSTED_KEY` finding too** (it exports only what verifies clean). Whether a bundle should be exportable for review in that case is a question for the Founders; the nightly job already stops that tenant.
+- The anchor check: the result says `Anchors: NOT_CHECKED` (`format.go`). A chain cut at the tail with its head rewritten still verifies (a test says so). The format will gain an `anchors` member when REC-07 is run.
+- A command-line wrapper for auditors (a new deployable path needs the Founder's word, AGENT-14).
+- Whether a chain with an `UNTRUSTED_KEY` finding may be exported for review is a Founder question.
 
-## Open
+## Blockers and constraints
 
-- A command-line wrapper for auditors: the library is the verifier. A `main` is a new deployable path and needs the Founder's word (AGENT-14).
-- Restoring the six `ANCHOR_*` values (SEC-16) is a Founder action.
+- Protected path `/services/core/record/` (CODEOWNERS), Tier 1.
+- The key set must come from the published copy, apart from the bundle, never from our servers (OD-P-155). The verifier's own files import no database, network or file API (a test enforces it).
 
-## Tests
+## What it needs
 
-```bash
-cd services/core && go test ./record/bundle/                       # the offline tests need no database
-cd services/core && go test -run 'TestAnExported|TestTwoExports|TestAChain|TestTheKeySet|TestAnExportAltered|TestExportRefuses' ./record/bundle/   # need PostgreSQL with pgsodium (CI)
+REC-07's anchor documents; a decision on the auditor command; the six `ANCHOR_*` values (Founder).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `record/chain` | `VerifyRows`, event rows | [../chain](../chain/README.md) |
+| `record/anchor` | future anchor check | [../anchor](../anchor/README.md) |
+| `record/verify` | the same signature rule, online | [../verify](../verify/README.md) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
 ```
+cd services/core && go test ./record/bundle/
+```
+The export tests need PostgreSQL with pgsodium (CI).
+
+## Sources and gaps
+
+Read: old README, `format.go`, `verify.go`, `status/REC-12.md`, tasks.csv. The old "draft, PR noema#1178" status is replaced by "on main" per `git log`. Not recorded: CI result for the merge.

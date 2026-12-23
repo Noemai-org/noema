@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/capability-descriptor.v3.json",
   "title": "Capability descriptor",
-  "description": "Version 3 (CON-10, PERD v1.32 REQ-CAP-006; AGENT-15): version 2 plus an optional `governed_write` object, the declaration of a governed write: its archetype (COMPENSATING, CONTAINMENT or GUARDED_UPDATE), the slot key that makes a second write on the same original impossible (`family` shared by every capability that can correct the same original, and the `subject` parameter that names the original), the magnitude bound where the write corrects (`magnitude_bound`, required for COMPENSATING and refused for the other two archetypes; the bound is the original effect, never a number: amounts are Founder data in the pack, AGENT-16), the minimum connector tier at which the write may be dispatched (A, B or C; A is autonomous, INV-34) and a blind-spot statement. A prohibited capability carries no `governed_write`. Every v2 descriptor is a valid v3 descriptor; capability-descriptor.v2.json is unchanged. That a governed write is registered in the registry of PERD section 25.1, that its slot family is declared by the pack and that its tier is never raised by the descriptor itself are checked by packcheck. Version 2 text follows. SoT §43.8, field for field. A prohibited capability is registered with prohibited=true, rejects at Trust T4 and has no adapter (REQ-CAP-002). The cross-field rules of REQ-CAP-001 (risk against consequence, financial writes need CONDITIONAL_WRITE) are checked by packcheck. Version 2 (A631, A647; REQ-CAP-004): `compensation` is one of NONE_REQUIRED, INVERSE_CAPABILITY and ESCALATE_ONLY, and an INVERSE_CAPABILITY names the inverse capability and the parameter mapping that reaches it (`inverse_mapping`). That the inverse is itself registered and not prohibited, that an IRREVERSIBLE capability declares ESCALATE_ONLY and that a prohibited capability declares none are checked by packcheck.",
+  "description": "Version 3 (CON-10, PERD v1.32 REQ-CAP-006; AGENT-15): version 2 plus an optional `governed_write` object, the declaration of a governed write: its archetype (COMPENSATING, CONTAINMENT or GUARDED_UPDATE), the slot key that makes a second write on the same original impossible (`family` shared by every capability that can correct the same original, and the `subject` parameter that names the original), the magnitude bound where the write corrects (`magnitude_bound`, required for COMPENSATING and refused for the other two archetypes; the bound is the original effect, never a number: amounts are Founder data in the pack, AGENT-16), the minimum connector tier at which the write may be dispatched (A, B or C; A is autonomous, INV-34) and a blind-spot statement. A prohibited capability carries no `governed_write`. Every v2 descriptor is a valid v3 descriptor except that each `revalidation_reads` entry is now an object {name, comparison} (A869) and v3 adds an optional `adapter_binding` {connector_ref, command, param_map} (A869; a prohibited capability carries none); capability-descriptor.v2.json is unchanged. That a governed write is registered in the registry of PERD section 25.1, that its slot family is declared by the pack and that its tier is never raised by the descriptor itself are checked by packcheck. Version 2 text follows. SoT §43.8, field for field. A prohibited capability is registered with prohibited=true, rejects at Trust T4 and has no adapter (REQ-CAP-002). The cross-field rules of REQ-CAP-001 (risk against consequence, financial writes need CONDITIONAL_WRITE) are checked by packcheck. Version 2 (A631, A647; REQ-CAP-004): `compensation` is one of NONE_REQUIRED, INVERSE_CAPABILITY and ESCALATE_ONLY, and an INVERSE_CAPABILITY names the inverse capability and the parameter mapping that reaches it (`inverse_mapping`). That the inverse is itself registered and not prohibited, that an IRREVERSIBLE capability declares ESCALATE_ONLY and that a prohibited capability declares none are checked by packcheck.",
   "type": "object",
   "properties": {
     "capability_id": {
@@ -98,10 +98,29 @@
       "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/ConcurrencyControl"
     },
     "revalidation_reads": {
+      "description": "A869 (CON-10): each entry names a fresh value the write is revalidated against and how it is compared with the grant: EQUALS_GRANT (the fresh value equals the value the grant bound) or IN_SET (the fresh value is one of the set the grant bound). A missing fresh value is always refused by the code that reads it; the schema fixes the shape only. v2's bare-string entries are not valid here.",
       "type": "array",
       "items": {
-        "type": "string",
-        "minLength": 1
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "comparison": {
+            "type": "string",
+            "enum": [
+              "EQUALS_GRANT",
+              "IN_SET"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "comparison"
+        ],
+        "additionalProperties": false
       }
     },
     "consequence_profile": {
@@ -266,6 +285,9 @@
     },
     "governed_write": {
       "$ref": "#/$defs/GovernedWrite"
+    },
+    "adapter_binding": {
+      "$ref": "#/$defs/AdapterBinding"
     }
   },
   "required": [
@@ -310,10 +332,19 @@
     }
   },
   "then": {
-    "description": "A prohibited capability declares nothing executable: no retry, concurrency, idempotency or verification.",
+    "description": "A prohibited capability declares nothing executable: no retry, concurrency, idempotency or verification, no governed write and no adapter binding (INV-05, BD-08).",
     "not": {
-      "required": [
-        "governed_write"
+      "anyOf": [
+        {
+          "required": [
+            "governed_write"
+          ]
+        },
+        {
+          "required": [
+            "adapter_binding"
+          ]
+        }
       ]
     }
   },
@@ -437,6 +468,37 @@
           ]
         }
       }
+    },
+    "AdapterBinding": {
+      "description": "A869 (CON-10): how a capability reaches a target, by reference. connector_ref names a connector of the tenant's pack set (action-connector.v1, CON-11), command is the connector command (the same shape as an action-connector `apply` command), and param_map maps each of the capability's input parameters to the connector parameter that carries it. No credential, host or vertical term lives here (INV-14, INV-38). A prohibited capability carries none (INV-05, BD-08). The member names are A869's; the value shapes are the smallest default (AGENT-02), for the Architect to confirm.",
+      "type": "object",
+      "properties": {
+        "connector_ref": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+        },
+        "command": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{1,63}$"
+        },
+        "param_map": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          }
+        }
+      },
+      "required": [
+        "connector_ref",
+        "command",
+        "param_map"
+      ],
+      "additionalProperties": false
     }
   }
 }

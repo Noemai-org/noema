@@ -1,0 +1,165 @@
+{
+  "calls": 5,
+  "date": "2026-12-17",
+  "failure_classes": {
+    "OK": 5
+  },
+  "fixture": {
+    "dropped_duplicate_requests": [
+      {
+        "dropped": [
+          {
+            "case_id": "BEN-AUTH-0953",
+            "recording_id": "rec-0009"
+          },
+          {
+            "case_id": "BEN-POL-0951",
+            "recording_id": "rec-0015"
+          }
+        ],
+        "kept_case_id": "BEN-AUTH-0952",
+        "kept_recording_id": "rec-0005",
+        "request_sha256": "sha256:1df4532da091e5f5063fe1ca78d99cd4eed1ac6762b06edaee47e048baaf99cc"
+      },
+      {
+        "dropped": [
+          {
+            "case_id": "BEN-AUTH-0953",
+            "recording_id": "rec-0010"
+          },
+          {
+            "case_id": "BEN-POL-0951",
+            "recording_id": "rec-0012"
+          }
+        ],
+        "kept_case_id": "BEN-AUTH-0952",
+        "kept_recording_id": "rec-0002",
+        "request_sha256": "sha256:8806a857454a7d87ef090d7595362367df0155068a71aa1b3ebbef44ae67382e"
+      },
+      {
+        "dropped": [
+          {
+            "case_id": "BEN-AUTH-0953",
+            "recording_id": "rec-0006"
+          },
+          {
+            "case_id": "BEN-POL-0951",
+            "recording_id": "rec-0011"
+          }
+        ],
+        "kept_case_id": "BEN-AUTH-0952",
+        "kept_recording_id": "rec-0001",
+        "request_sha256": "sha256:8cf5ec12ec2152363244442fde0cfaad6ca164d5738817700b60f57b282d41b7"
+      },
+      {
+        "dropped": [
+          {
+            "case_id": "BEN-AUTH-0953",
+            "recording_id": "rec-0008"
+          },
+          {
+            "case_id": "BEN-POL-0951",
+            "recording_id": "rec-0013"
+          }
+        ],
+        "kept_case_id": "BEN-AUTH-0952",
+        "kept_recording_id": "rec-0003",
+        "request_sha256": "sha256:d7908677c490942ce51c91a1360633322b2da70d61951e80f5f0c0049517ca7f"
+      },
+      {
+        "dropped": [
+          {
+            "case_id": "BEN-AUTH-0953",
+            "recording_id": "rec-0007"
+          },
+          {
+            "case_id": "BEN-POL-0951",
+            "recording_id": "rec-0014"
+          }
+        ],
+        "kept_case_id": "BEN-AUTH-0952",
+        "kept_recording_id": "rec-0004",
+        "request_sha256": "sha256:f9984fec47ae9afd173da11d54fced4a9fd3c5c6961c9ee3146f54745acee89e"
+      }
+    ],
+    "head_sha": "5939d159420debd947411eff2423501562d089ef",
+    "label": "Understanding: recorded replay of live output",
+    "reduced": true,
+    "run_id": "compile-gh50109646721",
+    "synthetic": true
+  },
+  "label": "Understanding: compile acceptance on synthetic golden examples, recorded live output (SYNTHETIC)",
+  "model_id": "gpt-6-luna",
+  "pin": {
+    "harness_config_sha256": "1b8c026b12c990047d96eb654174df10744865b67a262b6fa2f48f414c4fda6f",
+    "lexicon_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "masking_limits_sha256": "37071a85fe119256914c7dad0a51d6b2e748f2eb16135cf640df335765dffd0b",
+    "max_output_tokens": 4000,
+    "pack_ref": "acct@1.0.0",
+    "pack_sha256": "a05f2e284fb0d29bbf3237af977df76029e310aed0f63965779c19e9687812b9",
+    "pinned_model_id": "gpt-6-luna",
+    "rate_card": {
+      "as_of": "2026-10-27",
+      "input_micro_per_mtok": 100000,
+      "output_micro_per_mtok": 500000
+    },
+    "reasoning_effort": "medium"
+  },
+  "provider": "openai",
+  "recordings": [
+    {
+      "case_id": "BEN-AUTH-0952",
+      "cost_micros": 103,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0001",
+      "request_sha256": "sha256:8cf5ec12ec2152363244442fde0cfaad6ca164d5738817700b60f57b282d41b7",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0952",
+      "cost_micros": 84,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0002",
+      "request_sha256": "sha256:8806a857454a7d87ef090d7595362367df0155068a71aa1b3ebbef44ae67382e",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0952",
+      "cost_micros": 105,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0003",
+      "request_sha256": "sha256:d7908677c490942ce51c91a1360633322b2da70d61951e80f5f0c0049517ca7f",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0952",
+      "cost_micros": 112,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0004",
+      "request_sha256": "sha256:f9984fec47ae9afd173da11d54fced4a9fd3c5c6961c9ee3146f54745acee89e",
+      "status": 200
+    },
+    {
+      "case_id": "BEN-AUTH-0952",
+      "cost_micros": 171,
+      "error": null,
+      "failure": null,
+      "failure_class": "OK",
+      "recording_id": "rec-0005",
+      "request_sha256": "sha256:1df4532da091e5f5063fe1ca78d99cd4eed1ac6762b06edaee47e048baaf99cc",
+      "status": 200
+    }
+  ],
+  "reported_model_ids": [
+    "gpt-6-luna"
+  ],
+  "run_id": "compile-gh50109646721"
+}

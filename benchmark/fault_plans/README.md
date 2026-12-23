@@ -1,10 +1,39 @@
 # benchmark/fault_plans
 
-**Implements:** REQ-ENV-004, REQ-ENV-005.
-**Owning track:** T4, in the format agreed with T3 (mock-case) and kept in `contracts/`.
+Date: 2026-12-06 · Status: empty placeholder; fault plans are built elsewhere
 
-Deterministic fault plans, reproducible from scenario plus seed.
+## What this is for
+A fault plan is a deterministic script of what goes wrong in a run (a dropped response, a timeout, a duplicate event), reproducible from scenario plus seed. This folder was reserved for them. In practice the plans are generated and translated by `benchmark/generator/faultplans.py` and carried inside each case, so nothing is stored here.
 
-Generated layer only. It never mounts, reads or infers anything from `benchmark-heldout` (INV-22, REQ-AGT-004).
+## Tasks and requirements
+- REQ-ENV-004, REQ-ENV-005 (the old README). BEN-02 – fixtures, oracles and fault plans for US-01 and US-06 – Done per tasks.csv. BEN-09 – integration-hostility and duplicate cases – Done per tasks.csv.
 
-Created by T1 of DEC-2026-10-20. Empty: nothing is built here yet.
+## What is done
+Nothing in this folder (only a README). The generator's fault-plan code and its tests are in [../generator](../generator/README.md).
+
+## What is not done
+No file of its own. Whether this folder will ever hold anything is not recorded.
+
+## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
+Nothing held out is read (INV-22). Fault effects come from mock-case plans or the hostility proxy, never mocked in tests (AGENT-12, REQ-TST-004).
+
+## What it needs
+A decision to keep or retire the folder; not recorded.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| benchmark/generator | Builds and translates fault plans | [README](../generator/README.md) |
+| benchmark/hostility_proxy | Applies transport faults | [README](../hostility_proxy/README.md) |
+| synthetic/mock_case | Fault hooks | [mock_case](../../synthetic/mock_case) |
+| CI | Benchmark tests | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+
+## How to run its tests
+No test command found for this folder. `make bench-test` covers the generator's fault-plan tests.
+
+## Sources and gaps
+Read: the old README, `ls`, `generator/faultplans.py` header, tasks.csv. Not recorded: why the folder was kept.
+
+**Fault families (A1056).** `fault-plan.v4` names a fault by a neutral family; the mapping from the v1 to v3 kinds is in [FAMILIES.md](FAMILIES.md). v1 to v3 stay frozen.

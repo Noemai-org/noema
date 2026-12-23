@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -84,6 +85,31 @@ func (s *Switch) Clear(ctx context.Context, tenantID, correlationID string, c Ca
 		return errors.Join(ErrForbidden, werr)
 	}
 	return s.apply(ctx, tenantID, correlationID, c, false)
+}
+
+// Engage engages one scope narrower than the tenant (A866) and records KILL_SWITCH_CHANGED naming the caller, the scope's kind and its key. Engaging an engaged scope is allowed and is
+// idempotent: it changes no state, so it appends no event and the Record is unchanged (A866). A first engage and its event are one transaction (EC-E16).
+func (s *Switch) Engage(ctx context.Context, tenantID, correlationID string, sc brake.Scope, c Caller) error {
+	if err := s.check(c); err != nil {
+		return err
+	}
+	if sc.Kind != brake.Capability && sc.Kind != brake.Principal {
+		return fmt.Errorf("%w: only a capability or a principal scope engages here", brake.ErrScope)
+	}
+	if _, err := brake.Parse(string(sc.Kind), sc.Key); err != nil {
+		return err
+	}
+	return s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
+		var previous bool
+		if err := tx.QueryRow(ctx, `SELECT kill_switch_scope_apply_t($1, $2, true)`, string(sc.Kind), sc.Key).Scan(&previous); err != nil {
+			return fmt.Errorf("controlplane: the scope could not be engaged: %w", err)
+		}
+		if previous {
+			return nil // A866: a repeat changes nothing, so it writes no second Record row
+		}
+		return s.record(ctx, tx, tenantID, correlationID, c, eventChanged, "",
+			map[string]any{"kill_switch": true, "previous": previous, "role": roleName(c.Role), "scope_kind": string(sc.Kind), "scope_key": sc.Key})
+	})
 }
 
 func (s *Switch) check(c Caller) error {

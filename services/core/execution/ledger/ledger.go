@@ -1,12 +1,11 @@
 package ledger
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,9 +13,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
+
+// changedFactRe is the pattern of changed_fact in record-event.v4, exactly the contract's (A1207 (3), over A1202): lower-case letters, underscore and dot only, no digit, at most 64 characters.
+var changedFactRe = regexp.MustCompile(`^[a-z][a-z_.]{0,63}$`)
 
 const (
 	errPrefix = "ledger: "
@@ -56,6 +59,14 @@ type Ledger struct {
 	// Log receives the one line of fixed text that Spend writes when the spend lock could not be released cleanly (noema#748, Architect ruling A348 as refined, relayed,
 	// interim). Optional: nil logs nothing. The composition root passes a logger that runs through the mandatory redactor (platform/redaction, PERD 44.2).
 	Log *slog.Logger
+	// Observe is told of a stale-version void once its receipt has committed (EXE-13, A1590), never inside a transaction. Optional: nil observes nothing. Its failure or panic never changes the
+	// result of Complete: it is logged as fixed text and counted through OnObserveFailure.
+	Observe VoidObserver
+	// ObserveTimeout bounds the one read of the grant's principal that goes with the call. It comes from configuration and has no default (AGENT-16): with none, no read is made and the observer is told
+	// with no principal.
+	ObserveTimeout time.Duration
+	// OnObserveFailure is called once for each failure of the call to Observe. Optional.
+	OnObserveFailure func()
 	// Boundary is called at each boundary inside a transaction (see Point). Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
 }
@@ -155,13 +166,11 @@ func (l *Ledger) Load(ctx context.Context, tenantID, grantID string) (controller
 	if err != nil {
 		return controller.SignedGrant{}, fmt.Errorf("%sload grant: %w", errPrefix, err)
 	}
-	var g controller.Grant
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&g); err != nil {
-		return controller.SignedGrant{}, fmt.Errorf("%sdecode grant %s: %w", errPrefix, grantID, err)
+	sg, err := controller.DecodeGrant(raw, keyID, sig)
+	if err != nil {
+		return controller.SignedGrant{}, fmt.Errorf("%sgrant %s: %w", errPrefix, grantID, err)
 	}
-	return controller.SignedGrant{Grant: g, Sig: controller.Sig{KeyID: keyID, Value: sig}}, nil
+	return sg, nil
 }
 
 // WritesEnabled reads the tenant kill switch (E6). An unknown tenant is an error, which the controller treats as
@@ -190,9 +199,15 @@ func correlation(ctx context.Context, tx pgx.Tx, tenantID, grantID string) (stri
 	return *corr, nil
 }
 
+// record writes one event of Execution's at the schema version the contract's table gives its type (A1136, A1154): the type is looked up when the event is written and no version stands in the code. A type
+// the table does not list is refused before anything is appended.
 func (l *Ledger) record(ctx context.Context, tx pgx.Tx, tenantID, corr, grantID, eventType, kind, reason string, payload any) error {
+	version, listed := contracts.EventMinor(eventType)
+	if !listed {
+		return fmt.Errorf("%sthe contract's table lists no version for %s", errPrefix, eventType)
+	}
 	_, err := l.Rec.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: writer, Actor: writer, EventType: eventType,
-		Kind: kind, Reason: reason, ObjectRef: grantID, Payload: payload})
+		Kind: kind, Reason: reason, ObjectRef: grantID, SchemaVersion: version, Payload: payload})
 	return err
 }
 
@@ -208,6 +223,18 @@ func (l *Ledger) Append(ctx context.Context, tenantID string, events ...controll
 			switch {
 			case e.Payload != nil:
 				payload = e.Payload
+			case e.Type == "REVALIDATION_FAILED": // record-event.v4 minor 4.5 (A1154, A1182, A1193): reason (errors.v4), capability_id, the policy version and, for a changed fact, its kind's name; no free text
+				if e.Reason == "" || e.CapabilityID == "" {
+					return fmt.Errorf("%sREVALIDATION_FAILED needs a reason and the capability of the refused step (A1193(a))", errPrefix)
+				}
+				p := map[string]any{"reason": e.Reason, "capability_id": e.CapabilityID}
+				if e.PolicyVersion != "" {
+					p["policy_version"] = e.PolicyVersion
+				}
+				if changedFactRe.MatchString(e.ChangedFact) {
+					p["changed_fact"] = e.ChangedFact // a name never a value (AGENT-13): anything the contract's pattern does not admit is left out and the refusal is still recorded
+				}
+				payload = p
 			case e.Detail != "" || e.PolicyVersion != "":
 				p := map[string]any{}
 				if e.Detail != "" {
