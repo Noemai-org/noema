@@ -153,6 +153,7 @@ type keysAnswer struct {
 	listValid, authorized bool
 	calls                 int
 	got                   string
+	principal             string // the principal the spend passed (A1831)
 	settles               int
 }
 
@@ -161,9 +162,9 @@ func (k *keysAnswer) Settle(_ context.Context, tenant string) {
 	k.settles++
 }
 
-func (k *keysAnswer) DelegationStatus(_ context.Context, tenant, dlg, capability string, _ time.Time) (bool, bool) {
+func (k *keysAnswer) DelegationStatus(_ context.Context, tenant, dlg, principal, capability string, _ time.Time) (bool, bool) {
 	k.calls++
-	k.got = tenant + "|" + dlg + "|" + capability
+	k.got, k.principal = tenant+"|"+dlg+"|"+capability, principal
 	return k.listValid, k.authorized
 }
 
@@ -380,5 +381,17 @@ func TestASlotAtALaterEpochRestsOnAbsenceAndTheFirstDoesNot(t *testing.T) {
 		if got := restsOnAbsence(tc.epoch); got != tc.rests {
 			t.Fatalf("epoch %d: rests_on_absence %v, want %v", tc.epoch, got, tc.rests)
 		}
+	}
+}
+
+// A1831: the spend asks the key list with the grant's own principal (from the authenticated session, INV-12), never another.
+func TestA1831TheSpendPassesTheGrantsPrincipal(t *testing.T) {
+	agent := contracts.EnumsV2ActorKindAGENT
+	dlg := contracts.CommonV2DelegationId("dlg_SYNTH01")
+	k := &keysAnswer{listValid: true, authorized: true}
+	g := controller.Grant{TenantID: "ten_SYNTH01", PrincipalID: "usr_SYNTH01", CapabilityID: "work.item.update", ActorKind: &agent, DelegationRef: &dlg}
+	agentRefusal(context.Background(), k, g, time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC))
+	if k.calls != 1 || k.principal != "usr_SYNTH01" {
+		t.Fatalf("%d calls with principal %q; want one, with the grant's usr_SYNTH01", k.calls, k.principal)
 	}
 }
