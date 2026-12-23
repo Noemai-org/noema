@@ -4,6 +4,7 @@ package main
 // declares a clock and pins no routing leaves Clocks a named gap; a routing that is present and unusable stops the start. A pack of a tenant's set never takes another pack's. Every value is SYNTHETIC.
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -50,6 +51,34 @@ func TestClocksWithoutAPriorityRoutingIsAGapAndAnUnusableOneIsAnError(t *testing
 	var ie *inputsError
 	if _, err := buildTrustInputs(in); !errors.As(err, &ie) {
 		t.Errorf("an unusable routing: %v; want an *inputsError", err)
+	}
+}
+
+func TestAPackThatDeclaresNoClockNeedsNoPriorityRouting(t *testing.T) { // A1359: with nothing to route, its Clocks input is not a gap
+	in := tiInWithLists(t)
+	var pack map[string]json.RawMessage
+	if err := json.Unmarshal(in.Verified.Pack, &pack); err != nil {
+		t.Fatal(err)
+	}
+	var profiles []map[string]json.RawMessage
+	if err := json.Unmarshal(pack["trust_profiles"], &profiles); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range profiles {
+		p["clocks"] = json.RawMessage(`[]`)
+	}
+	raw, err := json.Marshal(profiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack["trust_profiles"], pack["clocks"] = raw, json.RawMessage(`[]`)
+	if in.Verified.Pack, err = json.Marshal(pack); err != nil {
+		t.Fatal(err)
+	}
+	in.Verified.PriorityRouting = nil
+	got, err := buildTrustInputs(in)
+	if err != nil || got.Clocks == nil {
+		t.Fatalf("Clocks %v, gaps %v, %v; want the input", got.Clocks, got.Gaps, err)
 	}
 }
 

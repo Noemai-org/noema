@@ -68,6 +68,8 @@ type clocksParts struct {
 	Limit trustlimits.Limits
 	Doc   contracts.TrustLimitsV3
 	Lists intakesources.EvidenceLists
+	// Priorities is the pack's priority routing (TRU-06).
+	Priorities clocks.PriorityLookup
 }
 
 // newClocksAdapter makes the Clocks adapter: the pack's clock book, the at-risk fraction of the limits, the anchors over the lists with the limits' mapping, and the limits' phase routes
@@ -97,7 +99,7 @@ func newClocksAdapter(p clocksParts) (intake.Clocks, error) {
 			routes[clocks.Phase(r.Phase)] = r.ReasonCode
 		}
 	}
-	c, err := intakeadapters.NewClocks(intakeadapters.ClocksConfig{Book: book, Anchors: anchors, AtRisk: atRisk, Routes: routes})
+	c, err := intakeadapters.NewClocks(intakeadapters.ClocksConfig{Book: book, Anchors: anchors, AtRisk: atRisk, Routes: routes, Priorities: p.Priorities})
 	if err != nil {
 		return nil, inputsFail("the Clocks adapter cannot be built", err)
 	}
@@ -125,6 +127,13 @@ func buildClocksInput(in trustInputsIn) (intake.Clocks, error) {
 		}
 		return noClocksAdapter{atRisk: atRisk}, nil
 	}
+	priorities, err := prioritiesOf(in.Verified.PriorityRouting)
+	if err != nil {
+		return nil, err
+	}
+	if priorities == nil && !packDeclaresNoClocks(in.Verified.Pack) {
+		return nil, nil // a clock with no priority routing could not be recorded (TRU-06, A660): Clocks is a named gap
+	}
 	pools, err := in.pools()
 	if err != nil {
 		return nil, err
@@ -133,7 +142,7 @@ func buildClocksInput(in trustInputsIn) (intake.Clocks, error) {
 	if err != nil {
 		return nil, inputsFail("the snapshot item reader cannot be built", err)
 	}
-	return newClocksAdapter(clocksParts{Pack: in.Verified.Pack, Limit: limits, Doc: doc, Lists: intakesources.EvidenceLists{
+	return newClocksAdapter(clocksParts{Pack: in.Verified.Pack, Limit: limits, Doc: doc, Priorities: priorities, Lists: intakesources.EvidenceLists{
 		Mapping: in.Mapping, Items: items, Payloads: in.Payloads, Entities: in.ListEntities,
 		Screen: in.Screen.Screen, Correlation: in.Screen.Correlation, Alert: in.Screen.Alert,
 	}})

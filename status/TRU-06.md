@@ -51,3 +51,40 @@
 
 ## Pre-work for the next agent
 - Exact next step: after #984 merges, the T12 call site reads the generated payload type; EL's table adapter must list every phase (packcheck guarantees it).
+
+# Session 2026-12-23 · TRU-06 · G2
+
+## Audit (what `main` satisfied, what this adds)
+
+| Item | On `main` before | Added here | Missing |
+|---|---|---|---|
+| Every clock is labelled SYNTHETIC | the clock contract's label; `trust/clocks` refuses any other | every recorded event is checked to carry the label | nothing |
+| T12 evaluates the pack's clocks | `trust/intake/steps_t10_t12.go` | the routing of each clock, from the pack's priority routing | nothing |
+| `SLA_EVALUATED` in the Record (REQ-TRU-006, REQ-AUD-001) | the payload contract and `Writer.AppendSLAEvaluated`, with no production caller | the caller: the clocks travel on the record request and are appended with the decision | nothing |
+| The priority is raised, never lowered | `clocks.Prioritise` | the priority is threaded from clock to clock in one decision | the priority a case already has: no port and no evidence mapping gives it |
+| The evaluated priority reaches the case | nothing | nothing | the pack's plan graph has no priority parameter; it needs a decision |
+| EC-T05 benchmark case passes | no run | the behaviour, tested on a real database | the benchmark runner's driver, a separate pull request |
+
+## Overlaps
+- Stacked on noema#1658 (TRU-08), which wrote the place in `recorder.go` where the new call sits.
+- `orchestrator/portadapters/trust/recorder.go`, `trust/intake/ports_t13_t15.go` and `trust/recorder/recorder.go` are also changed by noema#1583, #1586, #1588 to #1597, #1609, #1622, #1625, #1628, #1629 and #1637 (each touches one or more of them). `trust/intake/steps_t10_t12.go`: #1590, #1591.  noema#1657 (RES-02) touches the recorder, the adapter and four intake files. The edits here are one field or one call in each; the behaviour is in new files.
+
+## Session summary
+- What changed: T12 derives the priority and owner queue of each clock from the pack's own priority routing (`trust/intake/sla_evaluations.go`); the decision carries them to the Recorder; the Recorder appends one `SLA_EVALUATED` for each clock, after `POLICY_EVALUATED` and before `DECISION_MADE`, in the decision's transaction (`trust/recorder/sla_decision.go`). `cmd/core/compose_slapriorities.go` reads the routing from the pinned bytes.
+- Why: REQ-TRU-006, REQ-AUD-001, PERD 23.5; A640, A660, A694, A1290, A1300. The payload is v1, unchanged.
+- Risks, and how they are contained: a pack that declares a clock and pins no priority routing no longer gets a Clocks input (a named gap), and a routing that cannot route a phase ends the evaluation in UNKNOWN. Both fail closed (INV-16). The one pack that declares a clock pins a routing with all four phases.
+- Tests added (REQ-TRU-006, REQ-AUD-001, EC-T05, EC-E16, INV-12, INV-16, INV-21): `trust/recorder/sla_decision_test.go`, `orchestrator/portadapters/trust/sla_evaluations_test.go` (both on a real database), `trust/intake/sla_evaluations_test.go`, `cmd/core/compose_slapriorities_test.go`.
+- Regression cases added: none (no bug fixed). Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants: 19, each caught by a named test and restored. Recorder: the check removed, the append's error swallowed, the tenant, correlation, form and repeated-clock checks removed one at a time, only the first clock appended. Intake: the priority not threaded, a failed routing ignored, the evaluations not carried. Adapter: the evaluations dropped on each of its two paths. Composition: the routing not given to the adapter or to the clock set, the gap removed, the gap made to cover a pack with no clock, an unusable routing ignored, a pack left with the process's routing, the member not read from the set. Two of them survived at first; the refusal test now fails any append, and a test for a pack with no clock was added.
+- Empty: no clock writes no event and needs no routing. Huge: not run; the number of clocks is the pack's, and the pack loader bounds the pack. Concurrent: four writers of one decision leave one event for each clock. Replayed: a retry writes none. A crash at each append (policy, each clock, the decision) leaves nothing.
+- Wrong tenant or correlation: refused before any append. Wrong identity: the event is written by the Trust identity only; the principal is not in the payload.
+- Try to break it: a clock crossing its boundary between a decision and its retry writes no second event, because the stored decision answers; a routing that lists fewer phases, another priority or a malformed queue ends in UNKNOWN and no routing is asked; a pack of a tenant's set never takes another pack's routing.
+- Not run: CI at the head (no push from here), the EC-T05 benchmark case.
+
+## Pre-work for the next agent
+- Exact next step: the benchmark driver that moves a clock across its boundary, then the EC-T05 run.
+- Open questions: (Architect) how the priority reaches the case, and where the priority a case already has is read; (Architect) confirm that within one decision a later clock's event carries the higher priority reached before it; (Steward) OD-P-116 can be closed, its contract file has merged; (Founder) OD-P-218 is undecided, so v1 is kept.
+- Files to read first: `trust/intake/sla_evaluations.go`, `trust/recorder/sla_decision.go`.
+- Do not touch: the payload contract, the pack's clocks and its routing table.
