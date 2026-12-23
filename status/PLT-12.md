@@ -246,4 +246,4 @@ The other tests have no red commit, as the file states (their red is the mutants
 
 1. No survivor among M1 to M15, S1, S2.
 2. The mutants depend on my reading of one-line descriptions; the author's `run.py` is not in the repo. A reader who wants the exact text of the author's edits cannot reproduce them from the file.
-3. Not run: CI; the core.yml step; the 17-vs-16 client check; the "20 runs" repeat behind the measured recovery times (`DRILL_RESULT` lines were logged but I did not collect them); gitleaks, golint, neutrality guard, core-frozen-diff (outside the A1794 items).
+3. Not run: CI; the core.yml step; the 17-vs-16 client check; the repeated runs behind the measured recovery times (the file says "three or more per drill"; I ran each drill once and did not collect the `DRILL_RESULT` ranges); gitleaks, golint, neutrality guard, core-frozen-diff (outside the A1794 items).
