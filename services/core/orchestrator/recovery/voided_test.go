@@ -33,7 +33,7 @@ func (v voids) Execute(_ context.Context, s orchestrator.Session, g string) (orc
 func TestRecoverAVoidedNeverSpentGrantAtPlannedNeedsAPerson(t *testing.T) {
 	w := newWorld()
 	turn := orchestrator.Turn{InvestigationID: invID, CorrelationID: corrID, Text: "escalate my complaint", InputReceivedRef: recevID, RequestID: reqID}
-	first := orchestrator.Session{TenantID: tenantA, PrincipalID: principal, Role: "customer"}
+	first := orchestrator.Session{TenantID: tenantA, PrincipalID: principal, Role: w.rows[invID].role}
 	if _, err := w.runner(t, voids{world: w, lostRecord: true}).RunWrite(tctx(), first, turn); !errors.Is(err, errCrash) {
 		t.Fatalf("the first process should die after the void, got %v", err)
 	}
