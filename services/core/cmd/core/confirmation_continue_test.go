@@ -192,7 +192,8 @@ func confContinued(t *testing.T, requirement string) (http.Handler, func(role se
 	iss := edgetest.NewIssuer(t)
 	clk := clock.NewManual(apiEpoch)
 	var told []string
-	cfg := confirmationRouteConfig{Requests: confRequest(requirement), Answers: &confAnswers{}, Clock: clk, Timeout: time.Second, Continue: func(tenant, id string) { told = append(told, tenant+"/"+id) }}
+	rq := confRequest(requirement)
+	cfg := confirmationRouteConfig{Requests: rq, Answers: &confAnswers{}, Clock: clk, Timeout: time.Second, Evidence: confGate(rq), Continue: func(tenant, id string) { told = append(told, tenant+"/"+id) }}
 	e := sessionEnv(t, iss)
 	e[edge.EnvTenants] = confTenant
 	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})

@@ -41,3 +41,20 @@ Updated 2026-12-22. Task TRU-15; REQ-TRU-009; ruling A1774 (the two defaults acc
 - Open questions (owner): the setting names (Architect, docs#314); the record event's members (Architect, contract pass).
 - Files to read first: `cmd/core/confirmations_route.go`, `trust/confirm/evidence.go`, `trust/confirm/policyfile.go`, `migrations/0075_*`.
 - Do not touch: noema#1556's branch (IL stacks on this one).
+
+# Session 2026-12-23 · TRU-15 (A1810)
+
+## Session summary
+- What changed (PR noema#1610): (1) the route now requires the approver's token for any ACCEPT whose request is not `SELF`, whether or not a gate is composed; with no gate composed an approver ACCEPT is refused 403 and the store is never called. The end user's own confirmation (`SELF`) keeps its own path with no approver token and records no approver assurance. A DECLINE grants nothing and needs no gate. (2) The composition `cmd/core/compose_approval.go` builds the gate from six settings, all or none, no default in code (`NOEMA_APPROVAL_ISSUER`, `_KID`, `_KEY_FILE`, `_MAX_LIFETIME_MS`, `_SKEW_MS`, `_EVIDENCE_PATH`); unset means no gate and then no approver approval is accepted. Lifetime and skew are Founder values (AGENT-16) and no agent sets them. The policy is the pack's own document read from the manifest-pinned bytes; none pinned means an empty policy and every approval refused. (3) A two-tenant store test: the same `approval_jti` in two tenants must both succeed.
+- Why: A1810 (the Architect found that a route with no gate composed asked for no token, which is fail-open for an approver approval).
+- Risks, and how they are contained: approver ACCEPTs in the bench and G1 flows now refuse until IL's issuer exists and the six settings are set. The route can tell the two kinds apart by `req.Requirement` (SELF or not), so no stop was needed. The `_KID` and `_EVIDENCE_PATH` settings are two more than the four named in the [OPEN] on docs#314 (the verifier looks keys up by kid, and the core names no pack file); flagged to the Architect.
+- Tests added: `TestAnApproverApprovalWithNoGateComposedIsRefused`, `TestAnApproverDeclineWithNoGateComposedIsRecorded`, `TestTheRequestersOwnConfirmationNeedsNoApproverToken` (replaces `TestWithNoGateConfiguredNothingIsRequiredOrRecorded`, which asserted the fail-open behaviour), `TestTheSameOnceOnlyIDInAnotherTenantIsNotAReplay`, and eight composition tests in `compose_approval_test.go` (REQ-TRU-009; INV-11, INV-12, INV-25; AGENT-16).
+- Red then green: route red `61cf36994` (green `b7ef485f3`), store test `32183b675`, composition red `db4f23551` (green in the next commit). Red not observed in CI: queue.
+- Mutants killed: gate keyed on `Evidence != nil` again; gate asked of every ACCEPT including SELF; nil gate skipping `verified`; `UNIQUE (approval_jti)` without the tenant; composition: partial settings accepted, lifetime and skew not passed, issuer ignored, kid ignored, policy dropped, pack id unchecked, zero skew refused, zero lifetime accepted.
+- Existing route tests that ACCEPT an approver now run under a SYNTHETIC gate (`confGate`); no assertion was edited.
+- Debt entries: none. Conflicts raised: none.
+- Not done: the binding-hash signature and the assurance members (EL's additive contract pass); IL's issuer; C2's independent read of migration 0075.
+
+## Pre-work for the next agent
+- Exact next step: C2 reads migration 0075; IL mints tokens (A1773) and sets the six settings; SR reads once.
+- Do not touch: the route's SELF path.
