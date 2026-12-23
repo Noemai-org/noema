@@ -21,9 +21,15 @@ type SlotAnswerer interface {
 	Answer(ctx context.Context, s understanding.Session, clarificationID, text string) (slotanswer.Result, error)
 }
 
+// OptionAnswerer handles the answer to a question about candidates.
+type OptionAnswerer interface {
+	Answer(ctx context.Context, s understanding.Session, clarificationID, optionID string) (slotanswer.Result, error)
+}
+
 // messagesRouteConfig is everything the route needs; nothing has a default. Timeout bounds the handler's calls.
 type messagesRouteConfig struct {
 	Answers SlotAnswerer
+	Options OptionAnswerer
 	Clock   clock.Clock
 	Timeout time.Duration
 }

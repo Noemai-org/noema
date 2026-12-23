@@ -1,0 +1,15 @@
+package understanding
+
+import (
+	"time"
+)
+
+// AMB-03 (REQ-AMB-005, PUS-01; INV-02, INV-06, INV-12): the answer to a question about a set of candidates joins the intent as Intent Object v(N+1), as a SLOT answer does. The reference is the one
+// Trust's candidate read gave for the option the customer chose, never a value from the request or a model.
+
+// SupersedeWithReference builds the raw document of the next version of an admitted intent in which one Resource slot names ref, or, with an empty ref ("none of these"), names no target. Unlike
+// SupersedeWithSlot it replaces the slot: the question was asked because the slot was not settled. The customer's own words (`surface_form`) stay; the model's confidence does not, because the value
+// is no longer the model's. setID is the candidate set the question was about. A slot of another type is ErrSlotAnswer.
+func SupersedeWithReference(prev AdmittedIntent, slot, setID, ref string, now time.Time) ([]byte, error) {
+	return nil, ErrSlotAnswer
+}
