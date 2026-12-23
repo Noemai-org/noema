@@ -192,7 +192,7 @@ func (w *clzWorld) seed(node string, gate *understanding.Gate, store *investigat
 		w.t.Fatal(err)
 	}
 	s := &intentstore.Store{Pool: store.Pool.(*pgxpool.Pool), Appender: store.Appender, Timeout: 5 * time.Second}
-	if _, err := s.Save(clzCtx(w.t), "customer:"+clzUser, intentstore.Admitted{TenantID: clzTenant, IntentID: ansIntent, Version: 1, IntentNode: node, IntentHash: adm.Intent.Hash(), CorrelationID: ansCorr, JSON: adm.Intent.JSON()}); err != nil {
+	if _, err := s.Save(clzCtx(w.t), chain.StoredKind("end_user")+":"+clzUser, intentstore.Admitted{TenantID: clzTenant, IntentID: ansIntent, Version: 1, IntentNode: node, IntentHash: adm.Intent.Hash(), CorrelationID: ansCorr, JSON: adm.Intent.JSON()}); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -202,7 +202,7 @@ func (a *ansWorld) nextTurn() string { a.turn++; return fmt.Sprintf("%s%d", clzT
 // question has Trust ask about the latest version, and gives the stored question.
 func (a *ansWorld) question(version int) contracts.ClarificationV1 {
 	a.t.Helper()
-	d, err := a.c.Ports.Trust.Decide(orchestrator.WithTurnID(clzCtx(a.t), a.nextTurn()), orchestrator.Session{TenantID: clzTenant, PrincipalID: clzUser, Role: "customer"}, fmt.Sprintf("%s@%d", ansIntent, version), orchestrator.EvidenceRef{SnapshotID: "evs_synth01"})
+	d, err := a.c.Ports.Trust.Decide(orchestrator.WithTurnID(clzCtx(a.t), a.nextTurn()), orchestrator.Session{TenantID: clzTenant, PrincipalID: clzUser, Role: string(session.RoleEndUser)}, fmt.Sprintf("%s@%d", ansIntent, version), orchestrator.EvidenceRef{SnapshotID: "evs_synth01"})
 	if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeCLARIFY || d.ID == "" {
 		a.t.Fatalf("the question: %+v, %v; events %v", d, err, a.events())
 	}
@@ -395,7 +395,7 @@ func TestAMB03AnAnswerToAnOlderSetIsStaleAndRunsNothing(t *testing.T) {
 	}
 }
 
-// INV-06, INV-12: what the option described is read again. When the transaction is gone, or another now carries what the customer saw, the answer selects nothing.
+// INV-06, INV-12: what the option described is read again. When the transaction is gone, or another now carries what the person saw, the answer selects nothing.
 func TestAMB03AnOptionWhoseTransactionChangedIsStale(t *testing.T) {
 	for name, change := range map[string]func(rows []map[string]any){
 		"moved to another time": func(rows []map[string]any) {

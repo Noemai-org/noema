@@ -1,6 +1,6 @@
 package trustport_test
 
-// AMB-03 (REQ-AMB-005, REQ-CTX-006; INV-06, INV-12): the reference of the option the customer chose, from a fresh read as the session. All data is SYNTHETIC.
+// AMB-03 (REQ-AMB-005, REQ-CTX-006; INV-06, INV-12): the reference of the option the person chose, from a fresh read as the session. All data is SYNTHETIC.
 
 import (
 	"context"
@@ -48,8 +48,8 @@ func TestAMB03TheChosenCandidateIsReadAgainAndMustStillReadAsTheOptionDid(t *tes
 		err    bool
 		call   string
 	}{
-		"as it was":          {func(*optTargets) {}, true, "fin.transaction:B", true, false, "scoped"},
-		"on the floor":       {func(o *optTargets) { o.tc.Ranked[1].Score = 50 }, true, "fin.transaction:B", true, false, "scoped"},
+		"as it was":          {func(*optTargets) {}, true, "sim.payment:B", true, false, "scoped"},
+		"on the floor":       {func(o *optTargets) { o.tc.Ranked[1].Score = 50 }, true, "sim.payment:B", true, false, "scoped"},
 		"below the floor":    {func(o *optTargets) { o.tc.Ranked[1].Score = 49 }, true, "", false, false, "scoped"},
 		"another label":      {func(o *optTargets) { o.tc.Ranked[1].Display = "10 on Monday" }, true, "", false, false, "scoped"},
 		"gone":               {func(o *optTargets) { o.tc.Ranked = o.tc.Ranked[:1] }, true, "", false, false, "scoped"},
@@ -57,11 +57,11 @@ func TestAMB03TheChosenCandidateIsReadAgainAndMustStillReadAsTheOptionDid(t *tes
 		"a failed read":      {func(o *optTargets) { o.err = errors.New("synthetic") }, true, "", false, true, "scoped"},
 		"another principal":  {func(o *optTargets) { o.a.PrincipalID = "usr_other" }, true, "", false, true, ""},
 		"another version":    {func(o *optTargets) { o.a.Version = 2 }, true, "", false, true, ""},
-		"a resolved slot":    {func(o *optTargets) { o.a.View.RequiredSlots["subject_resource"] = decide.SlotResolved }, true, "fin.transaction:B", true, false, "resolved"},
+		"a resolved slot":    {func(o *optTargets) { o.a.View.RequiredSlots["subject_resource"] = decide.SlotResolved }, true, "sim.payment:B", true, false, "resolved"},
 		"no ranker for that": {func(o *optTargets) { o.a.View.RequiredSlots["subject_resource"] = decide.SlotResolved }, false, "", false, true, ""},
 	} {
 		o := &optTargets{a: intake.AdmittedIntent{TenantID: tenantA, IntentID: intentID, Version: 1, PrincipalID: user, View: decide.IntentView{Version: 1, RequiredSlots: map[string]decide.SlotStatus{"subject_resource": decide.SlotAmbiguous}}},
-			tc: intake.TargetCandidates{Disambiguation: intake.Disambiguation{Floor: 50}, Refs: map[string]string{"cand_a": "fin.transaction:A", "cand_b": "fin.transaction:B"},
+			tc: intake.TargetCandidates{Disambiguation: intake.Disambiguation{Floor: 50}, Refs: map[string]string{"cand_a": "sim.payment:A", "cand_b": "sim.payment:B"},
 				Ranked: []intake.RankedCandidate{{Candidate: decide.Candidate{ID: "cand_a", Display: "10 on Monday"}, Score: 90}, {Candidate: decide.Candidate{ID: "cand_b", Display: "10 on Friday"}, Score: 80}}}}
 		c.mut(o)
 		targets := trustport.OptionTargets{Intents: o, Candidates: o}

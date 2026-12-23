@@ -38,7 +38,7 @@ type Asked struct {
 	NoneOptionID        string
 }
 
-// AskedOption is one stored option: the id the customer answers with and the masked label the customer saw. It names no candidate.
+// AskedOption is one stored option: the id the person answers with and the masked label the person saw. It names no candidate.
 type AskedOption struct{ ID, Label string }
 
 // Clarifications reads the questions the Decision Record holds, as the Trust login of one tenant.

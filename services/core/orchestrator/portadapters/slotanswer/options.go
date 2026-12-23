@@ -13,7 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
-// This file is the handler of an option answer (AMB-03; REQ-AMB-005, REQ-AMB-006, US-02, PUS-01, PUS-02, EC-A14, EC-A15; INV-02, INV-06, INV-12): the customer was asked which candidate was meant (a CLARIFY of
+// This file is the handler of an option answer (AMB-03; REQ-AMB-005, REQ-AMB-006, US-02, PUS-01, PUS-02, EC-A14, EC-A15; INV-02, INV-06, INV-12): the person was asked which candidate was meant (a CLARIFY of
 // OPTIONS or ATTRIBUTE mode) and answers with an option_id. What the option means comes only from the stored question and the Record; decide.Bind says what the answer is.
 
 // Typed refusals of an option answer. Each is a fixed text that names no identifier (AGENT-13).
@@ -33,7 +33,7 @@ type CandidateSets interface {
 	Decided(ctx context.Context, tenantID, correlationID, intentID string, version int) (bool, error)
 }
 
-// Choice is the option the customer chose, as the core knows it: the candidate and the label that was shown.
+// Choice is the option the person chose, as the core knows it: the candidate and the label that was shown.
 type Choice struct {
 	Slot, Attribute, CandidateID, Label string
 }
@@ -175,7 +175,7 @@ func (h OptionHandler) save(ctx context.Context, s understanding.Session, prior 
 	return h.reevaluate(ctx, s, adm.Intent)
 }
 
-// stale refuses the answer and has resolution run again over the same version, so the customer is asked again (PUS-02). When that fails, its error is the answer: the retry of the same request runs it again.
+// stale refuses the answer and has resolution run again over the same version, so the person is asked again (PUS-02). When that fails, its error is the answer: the retry of the same request runs it again.
 func (h OptionHandler) stale(ctx context.Context, s understanding.Session, in understanding.AdmittedIntent) (Result, error) {
 	res, err := h.reevaluate(ctx, s, in)
 	if err != nil {
