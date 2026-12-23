@@ -1,6 +1,6 @@
--- 0073_kill_switch_scope_repeat_keeps_attribution.sql
+-- 0074_kill_switch_scope_repeat_keeps_attribution.sql
 -- EXE-12 follow-up to 0055 (SR's finding on noema#1177; A866, A1707; PERD REQ-EXE-008, REQ-OPS-002; SoT INV-03, INV-11, INV-12). Forward-only: 0055 is on main (noema#1157) and is not edited.
--- The number: 0071 is the highest on main and 0072 is claimed by noema#1541 and noema#1580 (A1733), so this file takes 0073; the later pull request to merge renumbers (A34), and `Migrate`
+-- The number: 0072 is on main (noema#1580) and 0073 is claimed by noema#1541 (A1733), so this file takes 0074; the later pull request to merge renumbers (A34), and `Migrate`
 -- accepts a gap.
 --
 -- The defect: 0055's kill_switch_scope_apply_t runs its UPDATE on every call, so a repeat engage or a repeat clear moves `changed_by` and `changed_at` although the state does not change. A866
