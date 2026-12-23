@@ -46,8 +46,10 @@ type Context struct {
 	Now             time.Time
 	Caps            Caps
 	SyntheticTenant bool // true only for a tenant provisioned as synthetic; the zero value is a real tenant
-	KillSwitchOn    bool
-	Governed        GovernedBasis
+	// RealStanding is true only when a real standing source is composed (A1787). The zero value is false: a tenant that is not synthetic cannot be raised to ASSISTED or GOVERNED without one.
+	RealStanding bool
+	KillSwitchOn bool
+	Governed     GovernedBasis
 }
 
 // Direction is what a change does to the authority the capability has.

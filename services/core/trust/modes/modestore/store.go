@@ -49,6 +49,8 @@ type Store struct {
 	Sources  Sources
 	Clock    clock.Clock
 	Timeout  time.Duration
+	// RealStanding is true only when a real standing source is composed (A1787). The zero value is false, which refuses ASSISTED and GOVERNED for any tenant that is not synthetic.
+	RealStanding bool
 }
 
 // Result is an accepted change.

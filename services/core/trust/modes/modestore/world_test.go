@@ -128,7 +128,7 @@ func newWorld(t *testing.T) *world {
 		w.trust[id] = testpg.TenantLogin(t, admin, dsn, "trust_rw", id)
 		w.exec[id] = testpg.TenantLogin(t, admin, dsn, "execution_rw", id)
 	}
-	w.store = &modestore.Store{Logins: w.admins, Appender: &chain.Appender{Clock: clk, IDs: w.fail, Signers: sign}, Sources: w.src, Clock: clk, Timeout: 5 * time.Second}
+	w.store = &modestore.Store{RealStanding: true, Logins: w.admins, Appender: &chain.Appender{Clock: clk, IDs: w.fail, Signers: sign}, Sources: w.src, Clock: clk, Timeout: 5 * time.Second}
 	return w
 }
 
