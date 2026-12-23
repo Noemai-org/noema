@@ -42,6 +42,22 @@ func TestAForgedStoredReceiptWritesOneSignatureInvalidEvent(t *testing.T) {
 	if writer != "core-outcome" || objectRef != receipt1 || kind != "SIGNATURE_INVALID" || cause != request.CauseStoredReceiptFailedReverification || receiptID != receipt1 || attempt != 1 || corrID != r.CorrelationID {
 		t.Errorf("event: writer %q object %q kind %q cause %q receipt %q attempt %v corr %q", writer, objectRef, kind, cause, receiptID, attempt, corrID)
 	}
+	var keys []string
+	rows, err := f.admin.Query(ctx(t), `SELECT jsonb_object_keys(payload) FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT' ORDER BY 1`, tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, k)
+	}
+	rows.Close()
+	if !eq(keys, []string{"attempt", "cause", "receipt_id"}) {
+		t.Errorf("payload members = %v; want attempt, cause and receipt_id only (never the signature, the key id or the document: AGENT-13)", keys)
+	}
 	f.verifyChain(t)
 }
 
@@ -186,6 +202,30 @@ func TestTheRefusalTableIsInsertOnlyAndTenantBound(t *testing.T) {
 		p := f.as(t, role)
 		if _, err := p.Exec(ctx(t), `INSERT INTO outcome_receipt_refusal (tenant_id, receipt_id) VALUES ($1, 'rcp_8888')`, tenant); err == nil {
 			t.Errorf("%s wrote a refusal row", role)
+		}
+	}
+}
+
+// REQ-OBS-001, INV-12: the key is the receipt: two different forged receipts each raise their own event, once.
+func TestTwoDifferentReceiptsEachRaiseTheirOwnEvent(t *testing.T) {
+	f := newFlow(t, verifier.AuthValid, 0)
+	f.seedFacts(t, tenant, rdGrant, rdReceipt, nil)
+	first := storedReceipt(t, f)
+	second, err := f.st.LoadReceipt(ctx(t), tenant, rdReceipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []verifier.Receipt{first, second, first, second} {
+		if err := f.st.RaiseStoredReceiptInvalid(ctx(t), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := f.count(t, securityCount, tenant); n != 2 {
+		t.Fatalf("events = %d for two receipts refused twice each; want 2", n)
+	}
+	for _, id := range []string{receipt1, rdReceipt} {
+		if n := f.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'SECURITY_EVENT' AND object_ref = $2`, tenant, id); n != 1 {
+			t.Errorf("events naming %s = %d; want 1", id, n)
 		}
 	}
 }
