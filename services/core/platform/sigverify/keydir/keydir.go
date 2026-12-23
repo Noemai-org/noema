@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -129,11 +130,28 @@ func Load(identity, dir string, opt Options) (*sigverify.Registry, error) {
 	for id, pub := range active {
 		keys = append(keys, sigverify.Key{ID: id, Algorithm: sigverify.Ed25519, Public: pub, Status: sigverify.StatusActive})
 	}
+	if err := refuseSharedPublicKey(keys); err != nil {
+		return nil, err
+	}
 	reg, err := sigverify.NewRegistry(keys)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrKeyDir, err)
 	}
 	return reg, nil
+}
+
+// refuseSharedPublicKey fails closed when two key IDs hold equal public key bytes, in any state: mounted or archived, active, retired or revoked. The error names the IDs in order, never a key.
+func refuseSharedPublicKey(keys []sigverify.Key) error {
+	byKey := map[string]string{}
+	sorted := append([]sigverify.Key(nil), keys...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
+	for _, k := range sorted {
+		if first, dup := byKey[string(k.Public)]; dup {
+			return fmt.Errorf("%w: %s and %s", ErrDuplicatePublicKey, first, k.ID)
+		}
+		byKey[string(k.Public)] = k.ID
+	}
+	return nil
 }
 
 // parsePublic reads 64 lower-case hex characters that are a usable public key (not of small order, canonically encoded).
