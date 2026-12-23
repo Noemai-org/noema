@@ -7,9 +7,10 @@ All data in the tests is SYNTHETIC.
 - What changed: the composed Trust now records the CLARIFY it returns. `cmd/core/compose_clarifications.go` (new) builds the clarification history per tenant over the Record logins and sets it on the Trust service. No pull request yet: branch `feat/AMB-02-record-question`.
 - Why: the history, the Writer's part and the intake's part were on `main`, but nothing set `intake.Service.Clarifications` in the process. A question was returned with no decision ID, no `clr_` ID and no event, so its rounds could not be counted.
 - A defect found on the way: setting the field alone would have turned every candidate-set question into UNKNOWN. Since A1290 the ranking is recorded in the decision's own transaction, so at the time the question is built the Record does not hold the set, and no read gave the set an id. Now the composition names the set, and the intake takes the next version for a set the decision itself records (`ClarificationFacts.NextSetVersion`). A set recorded earlier is still looked up as before.
+- A second defect: no production adapter gave the intent its required slots in the pack's order (`AdmittedIntent.SlotOrder`, A803 item 4), so Trust could not name the slot a question is about and the answer was UNKNOWN. The stored-intent adapter now gives it. My own composed test had hidden this, because its stored intent is a double that sets the order.
 - A fact that cannot be got is now named in the process log as `CLARIFY_FACTS` (a fixed word and the error's class, never a value). Before, it ended in UNKNOWN with no cause.
 - Risks, and how they are contained: a mistake here can only make more answers UNKNOWN, never a question or a write nobody recorded. The lifetime of a question is read from the verified pack limits; no number is in the code.
-- Tests added: `cmd/core/compose_clarifications_test.go`, `compose_clarifications_sets_test.go`, `trust/intake/clarify_nextset_test.go`, `orchestrator/portadapters/trust/clarify_nextset_test.go` (REQ-AMB-004, REQ-AMB-006, US-02, INV-12, INV-16, INV-21, EC-E16).
+- Tests added: `cmd/core/compose_clarifications_test.go`, `compose_clarifications_sets_test.go`, `trust/intake/clarify_nextset_test.go`, `orchestrator/portadapters/trust/clarify_nextset_test.go`, `TestAMB02TheRequiredSlotsComeInThePacksDeclarationOrder` in `intents_test.go` (REQ-AMB-004, REQ-AMB-006, US-02, INV-12, INV-16, INV-21, EC-E16).
 - Regression cases added: the candidate-set question over the real Writer (`TestAMB02AComposedClarifyIsRecordedItsRoundsAreCountedAndTheThirdEscalates`).
 - Debt entries: none. Conflicts raised: none.
 
@@ -31,6 +32,7 @@ Pack wording that does not exist yet, and is not written here: the `en-NG` templ
 ## Checks
 
 - Red seen locally: `compose_clarifications_test.go:225: round 1: CLARIFY, decision "", stopped by  (<nil>); want a recorded CLARIFY`.
+- Second red: `intents_test.go:94: slot order [], want the pack's: zeta_slot, first_resource`.
 - Hand mutants: 17 run, 17 killed. Four of them first survived (the set id of a resolved reference, a set id the read gave, and the pack set's router twice); `compose_clarifications_sets_test.go` was added for them.
 - Empty: no pack, no limits, no Record login, an empty pack set. All answer UNKNOWN and record nothing.
 - Replayed: the same turn sent again returns the stored decision; three events stay three.
@@ -43,6 +45,7 @@ Pack wording that does not exist yet, and is not written here: the `en-NG` templ
 ## Known limits
 
 - A turn sent again after its own second question counts that question, reaches `ROUNDS_EXHAUSTED` and conflicts with the stored CLARIFY, so the answer is UNKNOWN. Nothing wrong is recorded.
+- An intent whose required slots are all resolved and that still carries an ambiguity flag has no slot to ask about, so it is UNKNOWN. That rule was there before.
 - With pack sets, all packs of a tenant must state the same lifetime, and each must state one. If they do not, the start logs a warning and that tenant's questions are UNKNOWN. No ruling says which pack's lifetime wins, so none is chosen.
 
 ## Pre-work for the next agent
