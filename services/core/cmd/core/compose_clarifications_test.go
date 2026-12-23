@@ -72,6 +72,15 @@ func (g *clzGates) RoleAllowed(context.Context, string, string, string) (bool, e
 	return true, nil
 }
 
+// clzIntents is the stored document of whichever version is asked for: its words are the same in each.
+type clzIntents struct{ doc intentstore.Admitted }
+
+func (i clzIntents) Get(_ context.Context, _ string, version int) (intentstore.Admitted, error) {
+	d := i.doc
+	d.Version = version
+	return d, nil
+}
+
 type clzWorld struct {
 	t       *testing.T
 	admin   *pgxpool.Pool
@@ -106,7 +115,7 @@ func newClzWorld(t *testing.T) *clzWorld {
 	}
 	node, _ := tiOwnedNode(t)
 	in := ccIn(t, ccWorld(), nil)
-	in.CandidateIntents = ccIntents{intentstore.Admitted{TenantID: clzTenant, IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: []byte(
+	in.CandidateIntents = clzIntents{intentstore.Admitted{TenantID: clzTenant, IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: []byte(
 		`{"principal":{"principal_id":"` + clzUser + `"},"slots":{"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
 			`"when":{"type":"TimeRef","surface_form":"this morning","window":["2026-11-18T06:00:00Z","2026-11-18T11:00:00Z"]},` +
 			`"amount":{"type":"Quantity","value":2000000,"unit":"` + packUnit + `","surface_form":"20k"},"counterparty":{"type":"Party","surface_form":"Synthetic Person"}}}`)}}
@@ -127,7 +136,7 @@ func newClzWorld(t *testing.T) *clzWorld {
 	intent.View = decide.IntentView{Version: 1, RequiredSlots: map[string]decide.SlotStatus{"subject_resource": decide.SlotAmbiguous, "question_type": decide.SlotResolved}}
 	g := &clzGates{intent: intent}
 	return &clzWorld{t: t, admin: admin, records: records, gates: g, clk: clk, pack: in.Verified, log: &bytes.Buffer{},
-		svc: &intake.Service{Clock: clk, PackVersion: "1.0.0", Ports: intake.Ports{Intents: g, Writes: g, Capabilities: g, Scope: g, Authority: g, Candidates: a.Candidates, Ownership: fakeOwnership{},
+		svc: &intake.Service{Clock: clk, PackVersion: "synthetic.pack@1.0.0", Ports: intake.Ports{Intents: g, Writes: g, Capabilities: g, Scope: g, Authority: g, Candidates: a.Candidates, Ownership: fakeOwnership{},
 			Evidence: fakeEvidence{}, Reconciler: fakeReconciler{}, Policies: fakePolicies{}, Clocks: fakeClocks{}, Confirmations: fakeConfirmations{}, Planner: fakePlanner{}, Recorder: rec, Dispatches: clzDispatches{}}}}
 }
 
@@ -157,7 +166,7 @@ func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
 func (w *clzWorld) compose(router *packRouter) {
 	w.t.Helper()
-	err := composeClarifications(clarificationsIn{Records: w.records, Verified: w.pack, Router: router, Clock: w.clk, IDs: ids.New(w.clk, nil), Logger: slog.New(slog.NewTextHandler(w.log, nil))}, w.svc)
+	err := composeClarifications(clarificationsIn{Records: w.records, Verified: w.pack, Router: router, IDs: ids.New(w.clk, nil), Logger: slog.New(slog.NewTextHandler(w.log, nil))}, w.svc)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -329,7 +338,7 @@ func TestAMB02TheLifetimeOfAQuestionIsTheOneAllPacksOfTheTenantStateOrNone(t *te
 	var log bytes.Buffer
 	svc := &intake.Service{Ports: intake.Ports{Candidates: fakeCandidates{}}}
 	clk := clock.NewManual(clzNow)
-	if err := composeClarifications(clarificationsIn{Records: clzRecords{}, Verified: v, Router: router, Clock: clk, IDs: ids.New(clk, nil), Logger: slog.New(slog.NewTextHandler(&log, nil))}, svc); err != nil {
+	if err := composeClarifications(clarificationsIn{Records: clzRecords{}, Verified: v, Router: router, IDs: ids.New(clk, nil), Logger: slog.New(slog.NewTextHandler(&log, nil))}, svc); err != nil {
 		t.Fatal(err)
 	}
 	if svc.Clarifications == nil {
@@ -349,7 +358,7 @@ func TestAMB02TheLifetimeOfAQuestionIsTheOneAllPacksOfTheTenantStateOrNone(t *te
 // The composition's own guard: a missing part is a start-up error and never a service that silently records no CLARIFY.
 func TestAMB02AMissingPartStopsTheComposition(t *testing.T) {
 	clk := clock.NewManual(clzNow)
-	full := clarificationsIn{Records: clzRecords{}, Verified: tiVerified(t), Clock: clk, IDs: ids.New(clk, nil)}
+	full := clarificationsIn{Records: clzRecords{}, Verified: tiVerified(t), IDs: ids.New(clk, nil)}
 	for name, tweak := range map[string]func(*clarificationsIn){"records": func(i *clarificationsIn) { i.Records = nil }, "ids": func(i *clarificationsIn) { i.IDs = nil }} {
 		in := full
 		tweak(&in)
