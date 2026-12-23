@@ -95,11 +95,32 @@ Each chain merges from the left. After each merge, the next pull request retarge
 
 Held: #1656 (must not merge) and #1672 (after the wording). The other pull requests target `main` and depend on none of these.
 
+## The pull requests merged together
+
+On 23 Dec 2026 all the code pull requests above were merged in a local scratch copy at `main` 78a91b24, with the bases they need. #1656 and #1671 were left out. The copy was never pushed. It builds, and `go vet`, the lint and the neutrality guard pass. This was a local run, not CI.
+
+**Conflicts, for whichever pull request merges second:**
+
+| Pull request | With | Resolution |
+|---|---|---|
+| #1657 | #1674, #1630 | Keep both sides: each adds a field at the same place. In `decisionInputsFrom`, put `RecordReads` before `Facts`, because a test of #1630 looks for `Facts: in.Facts, Obs: in.Obs}` |
+| #1666, #1676, #1679 | #1630 | In `cmd/core/compose.go`, keep #1630's `c.Ports.Trust = d.Obs.trust(...)` line and the new lines beside it |
+| #1679 | #1630 | The process close must stop #1630's observer **and** the timers: `closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeBoth(stopObserver, closeSurfaces), closeComponents))`. Leaving one out still compiles |
+| #1671 | its base #1590 and others | Not resolved: ten files. #1590 is behind `main`; its owner updates it first |
+
+**Tests.** The first full run failed five tests. One came from the order of my own merge edit (the `RecordReads` row above). The other four state an expectation that another pull request changes on purpose. None showed a fault in the product. After these updates in the scratch copy, `./cmd/core` and `./record/reconstruct` pass in full; every other Go package had passed in the first run. The contract, pack and packcheck tests (`make contracts-validate`) pass. The benchmark's own tests had not finished when this was written, so no result is claimed for them on the combined copy.
+
+| Test | Merges second | Update |
+|---|---|---|
+| Two tests in `compose_freeze_test.go` (#1657) | #1657, or #1658 and #1678 | The event list also holds `POLICY_EVALUATED` and, for a refusal, `TRUST_REFUSED` |
+| `TestTheAuditPayloadsDoNotGainThePolicyEvent` (#1667) | #1667 or #1668 | #1668 gives the event a contract, so one payload is served and `rule_ids` appears twice |
+| `TestTheBodyOfAGovernedRunMatchesTheGoldenFile` | #1667 or #1668 | Regenerate the golden file. Its only change is one added fact, `rule_ids` |
+
 ## Open risks for the deciders
 
 1. No G2 story has a benchmark result. Unit, database and composed tests are not a smoke run.
 2. #1630, #1607, #1601 and #1590 belong to other owners. Ten of the pull requests above wait on them.
-3. The parts were tested on their own branches, not all merged together. `orchestrator/runwrite.go`, `cmd/core` and `trust/recorder` are touched by several.
+3. The parts passed together only in a local copy (section above). #1671 was not part of it, and nor were the other owners' open pull requests that these do not stack on.
 4. "Mutual TLS" is not met on the bench (DEBT-46).
 5. Three conflicts between sources are open: #1653 (STM-05 against A1434), #1659 (PERD 30.2 against TST-09) and #1678 (TRU-14 against A680).
 6. No number of clean runs is claimed here as a "zero" safety result (F-8), and nothing here is a claim of regulatory compliance.
@@ -115,7 +136,7 @@ Held: #1656 (must not merge) and #1672 (after the wording). The other pull reque
 
 ## Adversarial QA
 - Nothing is built, so there are no mutants. The job numbers were read from the check runs of 78a91b24, and the story counts from the readiness command at `main` and at the head of #1675.
-- Limits: no benchmark case was run, and the pull requests were not merged together.
+- Limits: no benchmark case was run, and the combined run was local.
 
 ## Pre-work for the next agent
 - Exact next step: bring the table up to date as pull requests merge, then add the smoke run's ID.
