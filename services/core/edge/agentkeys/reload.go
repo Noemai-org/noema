@@ -273,7 +273,8 @@ func (r *Reloader) transition(ctx context.Context, tenant string, s *tenantSlot,
 // changed to bytes that are unreadable, invalid or not higher than the held generation. authorized is true only when the delegation is in the held list and,
 // when the file changed, in the new list too: an unrecorded list can revoke at the spend but never authorise alone (Record first). The transition itself is
 // recorded by the next check outside the transaction (Settle).
-func (r *Reloader) DelegationStatus(_ context.Context, tenant, delegationRef, capability string, now time.Time) (listValid, authorized bool) {
+func (r *Reloader) DelegationStatus(_ context.Context, tenant, delegationRef, principalID, capability string, now time.Time) (listValid, authorized bool) {
+	_ = principalID // RED STUB (A1831): not compared yet
 	s, ok := r.tenants[tenant]
 	if !ok {
 		return false, false
