@@ -68,6 +68,7 @@ The disposition (ESCALATE), then the escalation case (ALLOW, one grant, dispatch
 - Mutants of the lint rule: `trust` removed from the list, and the table rule not called: each fails its canary. `execution`, `outcome` and `understanding` removed one at a time survived at first; each now has its own canary tree, and each mutant is caught.
 - Wrong tenant and wrong identity: the tenant comes from the login, and other powers cannot record (`platform/db/memory_observation_test.go`, run again). Replay: the same id is refused there. Empty observation, huge observation, concurrency and crash at each step: not run; this change adds no write path.
 - Try to break: an attacker who holds the only write path can store typed values such as `effect: PERMIT`; that is the case tested. A future migration could add a function that reads the table for Trust; the lint rule would not see it, only review would.
+- Neutrality guard (INV-14): the first push failed it in CI (`checks`, six counts). The sources' answers moved to `cmd/core/testdata/mem01_evidence.json`, the pack id and the stored principal kind are read, not spelled; no assertion changed and `TestECX15` passes again.
 - Runs: `go test -count=1 ./cmd/core ./platform/db ./record/...` ok; `TestECX15` repeated 6 times ok; `gofmt`, `go vet ./cmd/core`, lint and the pack-id guard clean; gitleaks over the range clean. CI: not run.
 - Size: `newMemWorld` is 73 lines, one straight run of wiring.
 

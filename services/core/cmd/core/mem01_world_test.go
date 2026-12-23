@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"testing"
 	"time"
 
@@ -230,7 +231,7 @@ func (w *memWorld) seed(t *testing.T, pack []byte, signers map[string]chain.Sign
 	adm, err := gate.Admit([]byte(raw), understanding.Session{PrincipalID: memPrincipal, TenantID: memTenant, AuthnRef: memSession, PrincipalType: "end_user", AssertedBy: "enterprise_idp"}, memCorr)
 	memNoErr(t, "the gate", err)
 	st := &intentstore.Store{Pool: w.pools["orchestrator_rw"], Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: signers}, Timeout: 10 * time.Second}
-	_, err = st.Save(ctx, "customer:"+memPrincipal, intentstore.Admitted{TenantID: memTenant, IntentID: memIntent, Version: 1, IntentNode: doc.Nodes[0].ID, IntentHash: adm.Intent.Hash(), CorrelationID: memCorr, JSON: adm.Intent.JSON(), SubjectRef: packResourceKind + ":" + memSubject})
+	_, err = st.Save(ctx, chain.StoredKind(chain.KindEndUser)+":"+memPrincipal, intentstore.Admitted{TenantID: memTenant, IntentID: memIntent, Version: 1, IntentNode: doc.Nodes[0].ID, IntentHash: adm.Intent.Hash(), CorrelationID: memCorr, JSON: adm.Intent.JSON(), SubjectRef: packResourceKind + ":" + memSubject})
 	memNoErr(t, "save the intent", err)
 	_, err = w.admin.Exec(ctx, `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref)
 		VALUES ($1, 'inv_mem01x15', 'recev_MEM0001', $2, 'RECEIVED', 0, $3, $4, $5)`, memTenant, memCorr, memPrincipal, w.session.Role, memSession)
@@ -238,25 +239,45 @@ func (w *memWorld) seed(t *testing.T, pack []byte, signers map[string]chain.Sign
 	w.seal(t, memSnapshot, memStart.Add(-time.Second))
 }
 
-// seal stores the sources' SYNTHETIC answers (a posted debit, a timed-out switch, an unknown settlement, the cases given) and the snapshot over them, each by the login that owns it.
+// memSource is one source's SYNTHETIC answer in testdata/mem01_evidence.json. A scope without a prefix is the principal's own resource; `cases` marks the source that answers with the cases given.
+type memSource struct {
+	Source  string         `json:"source"`
+	Scope   string         `json:"scope"`
+	Cases   bool           `json:"cases"`
+	Payload map[string]any `json:"payload"`
+}
+
+// memSources reads the answers from testdata, which holds the words of the pack's own domain so that no Go file does (INV-14).
+func memSources(t *testing.T) []memSource {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "mem01_evidence.json"))
+	memNoErr(t, "the evidence fixture", err)
+	var doc struct {
+		Items []memSource `json:"items"`
+	}
+	memNoErr(t, "the evidence fixture", json.Unmarshal(raw, &doc))
+	if len(doc.Items) != 5 {
+		t.Fatalf("the evidence fixture holds %d items, want 5", len(doc.Items))
+	}
+	return doc.Items
+}
+
+// seal stores the sources' SYNTHETIC answers (memSources, with the cases given) and the snapshot over them, each by the login that owns it.
 func (w *memWorld) seal(t *testing.T, snapshotID string, at time.Time, cases ...any) {
 	t.Helper()
 	ctx := g2pCtx(t)
-	src := func(n string) string { return firstPackID("src." + n) }
-	list := func(rows ...any) map[string]any {
-		return map[string]any{"items": append([]any{}, rows...), "complete": true}
-	}
 	var pairs []snapshot.Pair
-	for _, it := range []struct {
-		id, source, scope string
-		payload           map[string]any
-	}{
-		{"ev_" + snapshotID + "1", src("core_ledger"), packResourceKind + ":" + memSubject, map[string]any{"entries": []any{map[string]any{"entry_type": "DEBIT", "posting_status": "POSTED"}}, "version_token": "1", "complete": true}},
-		{"ev_" + snapshotID + "2", src("switch"), packResourceKind + ":" + memSubject, map[string]any{"semantic_status": "TIMED_OUT"}},
-		{"ev_" + snapshotID + "3", src("settlement"), packResourceKind + ":" + memSubject, map[string]any{"settlement_state": "UNKNOWN"}},
-		{"ev_" + snapshotID + "4", src("case_system"), firstPackID("case:") + memSubject, list(cases...)},
-		{"ev_" + snapshotID + "5", src("case_system"), firstPackID("complaint_ref:") + memSubject, list()},
-	} {
+	for i, src := range memSources(t) {
+		it := struct {
+			id, source, scope string
+			payload           map[string]any
+		}{"ev_" + snapshotID + strconv.Itoa(i+1), firstPackID("src." + src.Source), packResourceKind + ":" + memSubject, src.Payload}
+		if src.Scope != "" {
+			it.scope = firstPackID(src.Scope) + memSubject
+		}
+		if src.Cases {
+			it.payload["items"] = append([]any{}, cases...)
+		}
 		canon, err := crypto.CanonicalJSON(it.payload)
 		memNoErr(t, "payload", err)
 		sum := sha256.Sum256(canon)
