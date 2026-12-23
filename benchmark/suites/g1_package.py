@@ -24,6 +24,7 @@ from benchmark.suites.g1 import named_exclusion_only
 
 Json = dict[str, Any]
 LABELS = ("stand-in", "tushe")
+RECORDINGS = Path("services/model/tests/fixtures/replay/g1-compile/manifest.json")  # what the bench model answers from (deploy/compose/bench-model.yml, A1233)
 SHA = re.compile(r"[0-9a-f]{40}")
 COMPUTED = (2, 5, 8, 9)
 PHASES = ("initial", "after_recovery", "after_replay")
@@ -514,6 +515,7 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("inputs", "a-score", "b-score", "replay", "check-runs", "leak-scan", "probes", "reconstructions", "mock-case-writes", "correlations", "run-stamp", "out"):
         p.add_argument(f"--{flag}", required=True)
     p.add_argument("--graph", default="packs/fintech/graph/g2_escalate.json", help="the pack's escalation graph: its WRITE nodes are the writes row 2 counts per write (A1254 C5)")
+    p.add_argument("--recordings", default=str(RECORDINGS), help="the manifest of the recordings the bench model answered from: its label is printed in the package (UND-15)")
     p.add_argument("--artifact-files", help="the stamped list of the uploaded artifact files, one relative path per line (row 12)")
     p.add_argument("--scan-inventory", help="the scanner's stamped inventory of the files it scanned, one relative path per line; it must equal the artifact file list exactly (row 12)")
     args = p.parse_args(argv)
