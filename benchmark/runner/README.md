@@ -25,7 +25,7 @@ The runner plays the part of a partner app. It takes a generated benchmark suite
 
 ## What is not done
 
-- Only a part of the suite can run: `--support` prints the count (**145 of 327 can run**; the rest are blocked by faults on sources a producer does not exist for, effects mock-case does not produce, and event kinds with no driver).
+- Only a part of the suite can run: `--support` prints the count, which is stated once, under the support report below (the rest are blocked by faults on sources a producer does not exist for, effects mock-case does not produce, and event kinds with no driver).
 - No fixture loader (`UnavailableFixtureLoader`) maps a fixture field to an enterprise call; until one exists a run is `NOT_RUN`.
 - Parallel isolated tenants (REQ-BEN-002 [REC]) are not built; one isolated environment at a time.
 - `monetary_calls` has no observable source; the operator may declare "no monetary route".
@@ -140,5 +140,5 @@ For a case whose timeline says `policy_publish_after_grant:<document id>`, and a
 ## Sources and gaps
 
 - Read: the earlier `benchmark/runner/README.md`, `benchmark/runner/test_event_drivers.py`, `Makefile` targets `bench-test` and `bench`, `.github/workflows/benchmark.yml`, `bench-suites.yml` and `bench-g1-stack.yml` (headers), tasks.csv rows BEN-03, BEN-05, BEN-12, BEN-18, BEN-29, BEN-30.
-- `test_event_drivers.py` (`test_the_readme_states_the_runnable_count_the_report_computes`) reads this README, finds the one phrase of the form "N of M can run" in bold and compares it with the count the support report computes. The phrase appears once and is unchanged (145 of 327).
+- `test_event_drivers.py` (`test_the_readme_states_the_runnable_count_the_report_computes`) reads this README, finds the one phrase of the form "N of M can run" in bold and compares it with the count the support report computes. The phrase appears once.
 - Not recorded: whether the earlier README's October 2026 gap statements are still true. The earlier "Updated: 2026-10-21" line is dropped because this README carries the new date; "Owning track: T4" is not carried over.
