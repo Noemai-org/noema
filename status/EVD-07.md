@@ -128,3 +128,27 @@ Every slice is its own PR from `main`, Tier 1 (`evidence/`), red first where beh
 - Open questions (owner): section 6 (the Architect).
 - Files to read first: `services/core/evidence/portread/reader.go`, `evidence/entityread/reader.go`, `evidence/layer/classify.go`, `platform/sourceread/roles.go`.
 - Do not touch: the adapter-typed ports on `main` (A1766), migration files, `tools/ci/neutrality_baseline.json` outside a slice PR.
+
+# Session 2026-12-23 06:40 WAT · EVD-07 (A1800: the Architect's reading of this note)
+
+The Architect read this note and approved it (A1800, 23 Dec 2026, Interim until the Steward commits it). The answers to section 6, as relayed:
+
+1. Subject record lists and the epoch stay on the adapter-typed ports until NEU-08's audit reports (A1399).
+2. The A949, A1225 and A1330 exemptions stand. A1766's "import nothing from adapters" is the end state for the new port, not a revocation of today's exemptions. `standinsource` and `effectsource` do not move now. EL files an [OPEN] to revisit them after slice 2 merges: OD-P-253, docs#424 (draft). Each exemption is deleted in the same PR as the slice that removes the import, with the neutrality baseline lowered in that PR.
+3. EVD-07 defines the role-keyed candidate-search signature only. C1 moves the reader under NEU-03.
+4. No new per-subject ownership check. Keep `main`'s behaviour (`readseal` checks the stored intent names the session's principal).
+5. The connector's own `Final` judgement.
+6. MALFORMED.
+7. `json.RawMessage` at the port: yes. AGENTS §7 bans `any` in domain code.
+
+## Session summary
+- What changed (PR links): this section only (#1606); `main` merged into the branch (no rebase). The [OPEN] entry is docs#424.
+- Why: A1800 records the Architect's answers; the note's defaults in section 6 all stand.
+- Risks, and how they are contained: none to running code; this is a status file.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: close #1466 and #1504 with a link to #1606 (EL), then open slice 1 from `main`, one PR per slice.
+- After slice 2 merges: IL rebuilds #1464 on the slice (not before); EL revisits OD-P-253.
+- Open questions (owner): none from section 6; A1800 is to be committed by the Steward.
+- Do not touch: the adapter-typed ports on `main` (A1766), the A949, A1225 and A1330 exemptions outside the slice PR that removes their import, migration files.
