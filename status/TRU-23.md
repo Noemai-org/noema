@@ -117,3 +117,21 @@ All five are assertion failures on code that compiles (stubs), not build errors.
 
 ### Not run
 - Without the pgsodium shim (not in the sandbox); tests that append signed Record events ran with the shim only. No Docker.
+
+## TRU-23b, 23 Dec (merge of the new TRU-15 base; owner: IO subagent, authorised by IO)
+
+**What changed in the base.** `feat/TRU-15-approval-wiring` moved from `0750fdbc6` to `fa484fe7d` (red `db4f23551`, green `fa484fe7d`, A1810): an ACCEPT of a request that needs an approver (requirement not SELF) is now judged by the approver's separate approval token whether or not a gate is composed; with `Evidence == nil` no approver approval is accepted. TRU-15's own route tests got `confGate(rq)` (a SYNTHETIC gate whose verifier accepts `sub:<approver>`) and `confPost` sends that token.
+
+**Merge.** `git merge origin/feat/TRU-15-approval-wiring` into this branch (no rebase, no force): clean, no conflicts. TRU-15's code is untouched.
+
+**Red (the merge itself).** `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./cmd/core` with the shim, at the merge commit: 9 failures, exactly the ones CI showed: `TestParallelAnswersAtTheRouteRecordOneAndNeverTheRequesters`, `TestAnApprovalWhoseContinuationNeverRanLeavesNoGrantAndTheRetryContinues`, `TestARevokedApproverIsRefusedOverTheRealStoreAndAnotherApproverThenAnswers`, `TestTheRequesterOfARoleRequestCannotAnswerItOverTheRealStore` (confirmations_concurrency_test.go) and `TestAnApproverRevokedWhileTheRequestWaitedIsRefused`, `TestAnActiveApproverIsAskedAboutOnceAndRecorded`, `TestAnApproverNotShownInForceIsRefusedAndASourceFailureIsUnavailable`, `TestARevokedApproverCannotReplayAnEarlierAcceptIntoAContinuation`, `TestARequesterHoldingTheRoleIsRefusedWithoutALookup` (confirmations_standing_test.go).
+
+**Root cause.** These two rigs composed `confirmationRouteConfig` with no `Evidence`, so after A1810 every approver ACCEPT was refused at the evidence step (403, outcome `evidence`) before the standing, self-approval, concurrency and continuation steps they exercise. Not a defect in the gate or in TRU-23.
+
+**Fix (tests only; no assertion changed, none skipped).**
+- `confirmations_standing_test.go`: `newStRig` passes `Evidence: confGate(r.rq)`, TRU-15's own helper.
+- `confirmations_concurrency_test.go`: `newDBRig` passes `Evidence: gate` and reads requests through `dbEvidenceGate` (new file `confirmations_dbgate_test.go`). The rigs run over the real store, which `confGate` (built for the fake store) cannot serve. The helper's verifier accepts `sub:<approver>` (what `confPost` sends) and returns the approval that is right for the request the real store holds (binding hash, decision id from the stored packet, packet hash read from the real `approval_packet` row). `confirm.CheckEvidence` runs unchanged. The helper overrides only `RequestedAt` (to a fixed time before the test login, because the database clock is real and the route clock is the manual one) and fills the binding's packet hash from `approval_packet` (these rigs insert the request with no bound packet hash).
+
+**Green.** Go 1.24.13, CI gofmt first on PATH, shim applied (reverted before staging): `gofmt -l services/core` empty; `go vet ./cmd/core ./trust/... ./orchestrator/...` clean; `go test -race -count=1 ./cmd/core ./trust/... ./orchestrator/...`: every package `ok` (cmd/core 226 s) except `trust/policystore` `TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause/append:_the_database_refuses_the_signature` ("no error, want one"). That package is unchanged against the TRU-15 base (`git diff origin/feat/TRU-15-approval-wiring -- trust/policystore` is empty) and the test expects a forged signature to be refused, which the shim accepts: a known environment failure, not a change of this merge (CI has pgsodium). I did not re-run that test on the TRU-15 base head separately.
+
+**Not done.** No separate hand-mutant run for this change (tests-only wiring of an existing gate; the mutants of the 4a335df0 section stand). No Docker.

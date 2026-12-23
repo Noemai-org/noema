@@ -79,7 +79,7 @@ func newStRig(t *testing.T, requirement string, src *stFake) *stRig {
 	clk := clock.NewManual(apiEpoch)
 	e := sessionEnv(t, r.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: r.rq, Answers: r.rc, Clock: clk, Timeout: time.Second, Logger: slog.New(slog.NewJSONHandler(r.log, nil)),
+	cfg := confirmationRouteConfig{Requests: r.rq, Answers: r.rc, Clock: clk, Timeout: time.Second, Evidence: confGate(r.rq), Logger: slog.New(slog.NewJSONHandler(r.log, nil)),
 		Continue: func(_, requestID string) { r.continued = append(r.continued, requestID) }}
 	if src != nil {
 		cfg.Standing = src

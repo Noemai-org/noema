@@ -100,9 +100,10 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	r := &dbRig{iss: edgetest.NewIssuer(t), admin: admin, events: &countingEvents{}}
 	clk := clock.NewManual(apiEpoch)
 	stores := confirmationStores{confTenant: trustpg2.Requests{Pool: trust, IDs: ids.New(clk, nil), Events: r.events}}
+	requests, gate := dbEvidenceGate(stores, admin)
 	e := sessionEnv(t, r.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: 10 * time.Second, Logger: slog.New(slog.DiscardHandler),
+	cfg := confirmationRouteConfig{Requests: requests, Answers: stores, Clock: clk, Timeout: 10 * time.Second, Evidence: gate, Logger: slog.New(slog.DiscardHandler),
 		Continue: func(_, _ string) {
 			r.mu.Lock()
 			r.continued++
