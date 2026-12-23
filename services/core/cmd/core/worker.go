@@ -106,7 +106,11 @@ type registry interface {
 
 // registerWorker registers exactly the workflows and activities `workflows` declares: the EscalateCase workflow and the one activities value whose methods the Activities table gives a
 // retry policy to. A write activity runs once and a read is bounded (D8); the options come from workflows/options.go, never from here.
-func registerWorker(r registry, a *workflows.EscalateActivities) {
+// more registers what the composition adds to the same worker (AMB-05's timer).
+func registerWorker(r registry, a *workflows.EscalateActivities, more ...func(registry)) {
 	r.RegisterWorkflowWithOptions(workflows.EscalateCase, workflow.RegisterOptions{Name: workflows.EscalateWorkflowName})
 	r.RegisterActivity(a)
+	for _, m := range more {
+		m(r)
+	}
 }

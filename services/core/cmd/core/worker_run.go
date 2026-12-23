@@ -59,7 +59,7 @@ func (r *RunningWorker) Stop() {
 
 // startWorker dials, makes the worker for the configured task queue, registers exactly what `workflows` declares and starts it. Anything it cannot run (no configuration, no activities,
 // no dialer, a context with no deadline) is refused before a dial; a worker that does not start closes the connection it opened.
-func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Context, *WorkerConfig) (Connection, error), acts *workflows.EscalateActivities) (*RunningWorker, error) {
+func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Context, *WorkerConfig) (Connection, error), acts *workflows.EscalateActivities, more ...func(registry)) (*RunningWorker, error) {
 	if cfg == nil || acts == nil || dial == nil {
 		return nil, notStarted(errors.New("a part is missing"))
 	}
@@ -71,7 +71,7 @@ func startWorker(ctx context.Context, cfg *WorkerConfig, dial func(context.Conte
 		return nil, notStarted(fmt.Errorf("dial: %w", err))
 	}
 	w := conn.NewWorker(cfg.TaskQueue)
-	registerWorker(w, acts)
+	registerWorker(w, acts, more...)
 	if err := w.Start(); err != nil {
 		conn.Close()
 		return nil, notStarted(fmt.Errorf("start: %w", err))
