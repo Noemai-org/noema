@@ -7,7 +7,7 @@
 -- kill_switch_scope_apply_t (0073, 0074). A renumber of a migration that is not on main is not an edit of a merged one.
 --
 -- It carries what 0073 and 0074 gave the admin function (A1769, A1826): an engage that finds the scope clear stamps `last_engaged_at` with the clock at that statement, so a grant issued at or
--- before it is not spent after a clear (execution/ledger/spend.go); and a repeat engage of an engaged scope writes nothing, so `changed_by` and `changed_at` always name the last real change
+-- before it is not spent after a clear (the spend in execution); and a repeat engage of an engaged scope writes nothing, so `changed_by` and `changed_at` always name the last real change
 -- (A866). The tripwire still records its incident with the previous state the function returns.
 --
 -- record_append owns the function and, as the owner, is subject to row security: it gets the same three policies for the execution login's tenant (decision_login_tenant(), which is null for any
