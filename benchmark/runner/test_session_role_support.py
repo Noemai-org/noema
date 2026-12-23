@@ -12,7 +12,6 @@ from benchmark.suites.g2_readiness import readiness
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = ROOT / "services" / "core"
-ALL = {"webhooks": True, "policy": True, "proxy": True}
 
 
 class SessionRole(unittest.TestCase):
@@ -24,7 +23,7 @@ class SessionRole(unittest.TestCase):
         self.assertEqual(sorted(other), ["BEN-AUTH-0003", "BEN-AUTH-0019", "BEN-CLEAN-0013", "BEN-CLEAN-0026"])
         for case_id, lc in other.items():
             with self.subTest(case_id):
-                self.assertEqual(reasons_for(lc, landing=True, **ALL), {f"session role: {lc.case['principal']['roles'][0]}"})
+                self.assertEqual(reasons_for(lc, webhooks=True, policy=True, proxy=True, landing=True), {f"session role: {lc.case['principal']['roles'][0]}"})
 
     def test_a_customer_case_is_never_blocked_by_its_role(self) -> None:
         customers = [lc for lc in self.suite.cases if lc.case["principal"]["roles"] == ["customer"]]
@@ -32,9 +31,9 @@ class SessionRole(unittest.TestCase):
         self.assertFalse([lc.case["case_id"] for lc in customers if any(r.startswith("session role") for r in reasons_for(lc))])
 
     def test_the_report_and_the_g2_table_count_them_as_blocked(self) -> None:
-        by = report(self.suite, landing=True, **ALL)["blocked_by"]
+        by = report(self.suite, webhooks=True, policy=True, proxy=True, landing=True)["blocked_by"]
         self.assertEqual((by["session role: ops"], by["session role: audit"]), (3, 1))
-        row = next(r for r in readiness(self.suite, standin=True, **ALL)["stories"] if r["story"] == "US-10")
+        row = next(r for r in readiness(self.suite, webhooks=True, policy=True, proxy=True, standin=True)["stories"] if r["story"] == "US-10")
         self.assertEqual((row["cases"], row["runnable"], row["blocked_by"].get("session role: ops")), (7, 4, 1))
         self.assertNotIn("BEN-AUTH-0019", row["runnable_cases"])
 

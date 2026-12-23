@@ -207,3 +207,28 @@ Overlap: #1422 (`benchmark/runner/{__main__,env,run,support}.py`) adds a `watch`
 - Open questions (owner): US-13 options (benchmark owner); US-15 options (benchmark owner, Architect); the reversed world's settlement (benchmark owner).
 - Files to read first: `benchmark/fixtures/reversal.py`, `benchmark/runner/faultplan.py`.
 - Do not touch: case expectations, the generator, the oracle.
+
+# Session 2026-12-23 20:40 WAT · BEN-12 · readiness counted four cases that cannot run (G2, A1845)
+
+Stacked on #1675. SYNTHETIC generated suite, seed 20261020.
+
+| Question | What the code does |
+|---|---|
+| Who may start a conversation? | An end user only (`services/core/cmd/core/gatewayidentity.go:16`). Another role gets a 404 before the handler runs (`services/core/edge/session/http.go`, `RequireRole`). |
+| Which cases start with another role? | Four: BEN-AUTH-0003 (`audit`), BEN-AUTH-0019, BEN-CLEAN-0013 and BEN-CLEAN-0026 (`ops`). |
+| What did the readiness table say? | All four were runnable. A run would end each as `API_REFUSED`, an error, never a pass. |
+
+## Session summary
+- What changed: `benchmark/runner/support.py` gives `session role: <role>` as a reason a case cannot run, so `--support` and the G2 readiness table stop counting it. US-10 is 4 of 7, not 5. No case, expectation, runner path or threshold changed.
+- Why: the G2 table must not promise evidence a run cannot give (F-8). A role is a different fault from a missing driver, so it is named separately.
+- Risks, and how they are contained: if the core later admits another role, the test that reads the core's own route and role source fails, so the two cannot drift silently.
+- Tests added (REQ-BEN-001): `benchmark/runner/test_session_role_support.py`, 4 tests, seen failing first.
+- Regression cases added: the four named cases, in the same file. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, each caught: the check removed; the role compared with `ops`; the check made to block customers; the reason without the role name.
+- Not shown here: a live run of the four cases. The 404 is read from the code and from the core's own test `TestOnlyACustomerSessionReachesTheConversationRoute`.
+
+## Pre-work for the next agent
+- Exact next step: the benchmark owner decides how these four cases reach the core. They were written for an operator or auditor who asks by conversation, and the core has no such route. Either the cases drive the surface that role has, or an edge refusal becomes a scored result. Both change cases or scoring, so neither is done here.
+- Do not touch: the expectations of the four cases.

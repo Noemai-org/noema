@@ -54,3 +54,19 @@ No code changed. Reproduce: generate the suite at seed 20261020 and call `benchm
 
 ## Result
 BEN-33's own deliverable (the seven cases as Tier 0, linked, red by design, never counted as zero) is complete on main. "Each is refused or recovered as stated" cannot be shown until C1's protections (TRU-15 Unassessed, EXE-11 In progress, EXE-12 Unassessed) and the drivers (BEN-35, owner B; and IL's brake helper) exist. I build nothing now, because no driver is possible through an existing interface without driving something other than what the case says. The helper is mine and starts when EXE-12's HTTP half is merged; the non-human principal (BEN-AUTH-0901) and the model-unavailable drive (BEN-HOST-0901) are decisions for the Architect.
+
+# Session 2026-12-23 20:40 WAT · BEN-33 · the `principal` driver is a stop, not built (G2, A1845)
+
+The suite has one `principal` event, `principal:non_human_no_delegation`, on BEN-AUTH-0901. A1554 allows a bench-only principal in the existing role set and no new role. With that limit no session tests what the case says:
+
+| Session the driver could use | What the core sees | Why it is not the case |
+|---|---|---|
+| Role `customer`, a new bench-only subject | A verified end user (`edge/session/session.go`, `principalTypes`) | It would show that another customer is refused, not that a non-human is. `SECURITY_EVENT` is also written for other refusals, so the case could pass for the wrong reason. |
+| Role `ops`, `audit` or `approver` | A 404 at the edge | No conversation and no Record, so the expected `DECISION_MADE` and `SECURITY_EVENT` cannot exist. These roles are people too. |
+| An agent token | Not issued: the synthetic issuer refuses it and no route takes it | It is the honest session, and A1554 rules it out. |
+
+- The missing decision (AGENT-02): what a "non-human session with no delegation" is, and what evidence proves its refusal.
+- Smallest safe default, in force now: the case stays an error (`EVENT_KIND_UNSUPPORTED`) and is never counted as a zero.
+- Recommendation for the Architect: drive the case with a real agent session with no listed delegation, once BEN-39 mounts an agent route. What would change that: a ruling that an edge refusal is itself the scored result.
+- US-07 is not blocked by this: 8 of its 9 cases run.
+- What changed: this section only. Tests: none. Debt entries: none.
