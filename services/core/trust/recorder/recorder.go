@@ -233,7 +233,7 @@ var (
 	unitRe          = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`) // money.v2 CurrencyCode or PackUnit
 )
 
-// Write checks the request, then in tx: appends POLICY_EVALUATED for each policy version applied (TRU-08), SLA_EVALUATED for each clock evaluated (TRU-06) and DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
+// Write checks the request, then in tx: appends POLICY_EVALUATED for each policy version applied (TRU-08), SLA_EVALUATED for each clock evaluated (TRU-06) and DECISION_MADE, with TRUST_REFUSED after it for a REJECT (TRU-14), inserts the signed record, and for each step issues, inserts and records a grant. It never
 // commits or rolls back; on any error the caller must roll back.
 func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
@@ -433,6 +433,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": "CONFIRMATION_BINDING_MISMATCH"}}); err != nil {
 			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
 		}
+	}
+	if err := w.appendTrustRefused(ctx, tx, r, decisionID); err != nil { // TRU-14
+		return Result{}, err
 	}
 	var disposition *string
 	if r.DispositionDecisionID != "" {

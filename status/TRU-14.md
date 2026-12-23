@@ -39,3 +39,48 @@ State: in progress. Two changes: the contract (record-event minor 4.11), then th
 - Open questions (owner): whether the payload needs the gate step or another member (Architect).
 - Files to read first: `contracts/README.md` (minor 4.11), `tools/contracts/test_tru14_record_event_v411.py`.
 - Do not touch: `V5_SHA256`; the 4.9 and 4.10 entries.
+
+# Session 2026-12-23 · TRU-14 · G2 (the writer)
+
+## Session summary
+- What changed: `trust/recorder/trust_refused.go` appends one `TRUST_REFUSED` for each decision whose outcome is REJECT, by one call in `Write`. Stacked on the clocks change (TRU-06); the contract branch is merged in.
+- Why: the plan row: "a refusal appends one TRUST_REFUSED event with its reason code"; A205 (Q4).
+- Order: the step events, `POLICY_EVALUATED`, `SLA_EVALUATED`, `DECISION_MADE`, the `SECURITY_EVENT` of a refused ACCEPT, then `TRUST_REFUSED`. It names the decision, so it follows it, as `CLARIFICATION_REQUESTED` and `GRANT_ISSUED` do; all are in one transaction (PERD 32.4, EC-E16, A1290). The `SECURITY_EVENT` keeps its place right after the decision.
+- Which refusals: every recorded REJECT. That is T1, T2, T4, T5 and T6 in the null-basis form, a policy refusal (T11), a decline and a refused ACCEPT (T13). REJECT is the one outcome PERD 23.1 defines as "not permitted".
+- Left out, with the reason:
+  - UNKNOWN (for example writes disabled at T3), ESCALATE, CLARIFY, CONFIRM, WAIT: PERD 23.1 gives each its own meaning, none "not permitted". An early UNKNOWN is not recorded at all today (`ErrNoEvaluatedBasis`).
+  - An error of the writer itself (a bad request, the kill switch at the write): the whole write fails, so there is no decision to name.
+  - A refusal before Trust (`INTENT_REJECTED_AT_GATE`, `MODE_NOT_ENABLED`): not written by this package.
+- Risks, and how they are contained: one more append for each refusal; its latency is not measured. If it fails, the refusal is not recorded and the caller gets an error: no grant exists either way.
+- Tests added (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001, REQ-SEC-004, INV-03, EC-E16): `trust_refused_test.go`, `trust_refused_contract_test.go`.
+- Tests changed openly, each an exact event list or count that includes a REJECT, each now exact with one event more: `TestAnEarlyRejectIsRecordedWithTheBasisNullAndNoGrant` (now names both events), `TestPUS06ADecisionWithNoStepStillRecordsWhileTheSwitchIsOn`, `TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules`, `TestARetryWritesNoSecondPolicyEvaluated`, `TestConcurrentWritersOfOneInputRecordItsPolicyOnce`, `TestOnlyAnAllowIssuesGrants`, `TestEachEvaluatedClockIsOneSLAEvaluatedOfTheDecisionInTheContractsForm`, `TestREQTRU009DeclineNamingTheRequestTheConfirmMintedIsAcceptedAndReferencesIt`, `TestRecordOfANonAllowWritesTheDecisionAndItsEventOnly`.
+- Regression cases added: none (no defect).
+- Debt entries: none.
+- Conflicts raised: the plan row's "and nothing else" against A680, A745 and REQ-TRU-001, which record a refusal with `DECISION_MADE`. Safer reading applied: both events, and "nothing else" means no grant, no plan and no dispatch. The block is in the pull request.
+
+### Audit
+| done_when item | What `main` satisfies | What this adds | What is missing |
+|---|---|---|---|
+| a refusal appends one `TRUST_REFUSED` with its reason code | nothing | the event for every recorded REJECT, `trust_refused_test.go` | nothing |
+| and nothing else | a REJECT has no grant, plan or dispatch | the test counts the rows of five tables and the whole event list | the Architect's reading |
+| the event type is in the contract with a migration note | no | the contract change, on which this is stacked | the PERD 32.2 table (a docs change, the Steward) |
+| regenerated models | no | the contract change | nothing |
+
+### Overlap
+- `trust/recorder/recorder.go`: noema#1622, #1625, #1629, #1637 and #1590, and the TRU-06 and TRU-08 changes below this one. This adds one call (three lines) and one phrase of a comment.
+- The changed tests are also in the TRU-06 and TRU-08 changes, which are merged in here. `confirmrow_e2e_test.go` and `recorder_test.go` are also in noema#1590 and #1625.
+
+### Adversarial QA (AGENTS §12)
+- Red: `trust_refused_test.go:97: T4, a prohibited one: 0 TRUST_REFUSED events, want one`; `append 9: got <nil>, want the failure of TRUST_REFUSED`. Seen locally; nothing was pushed.
+- Hand mutants, sixteen, each caught by a test: never called; also for UNKNOWN, ESCALATE or CLARIFY; not for a turn-keyed refusal; not for a decline; before `DECISION_MADE`; before the `SECURITY_EVENT`; the error swallowed in the caller, or in the append; version 4.10, or none; a step added to the payload; the first reason only; the intent as the object; written twice.
+- Crash at each step: a failed append at each of the nine events leaves no record, no grant and no event. A rollback leaves nothing.
+- Replayed and concurrent: four writers of one refusal and a later replay leave one `DECISION_MADE` and one `TRUST_REFUSED`, for an early refusal and for a policy one.
+- Wrong tenant: a refusal that names another tenant is refused by the database and leaves nothing. Wrong identity: the event names no person; its actor is always `core-trust`.
+- Empty: a REJECT with no reason cannot be built (`trust/decide`). Huge: no limit on the reasons, as for 4.10 (AGENT-16); not run.
+- Try to break: a reason that is free text is not a `ReasonCode`, so it cannot reach the payload; the caller of `Write` cannot ask for the event or stop it, because it follows the outcome only.
+
+## Pre-work for the next agent
+- Exact next step: the Architect rules on the conflict; the Steward adds the type to the PERD 32.2 table through a docs change.
+- Open questions (owner): whether "refusal" also means UNKNOWN `WRITES_DISABLED` (Architect); whether the payload needs the gate step, which `decide.Decision` does not carry (Architect).
+- Files to read first: `trust/recorder/trust_refused.go`, `contracts/README.md` (minor 4.11).
+- Do not touch: the order of the events in `Write`.
