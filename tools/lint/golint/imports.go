@@ -14,6 +14,13 @@ var modelFreeAreas = map[string]bool{"trust": true, "execution": true, "outcome"
 
 var modelSegments = map[string]bool{"explanation": true, "modelclient": true, "providers": true, "voice": true, "understanding": true}
 
+// memoryFreeAreas are the decision paths of REQ-MEM-001: operational memory is data, never authority, so none of them reads it (MEM-01, EC-X15).
+var memoryFreeAreas = map[string]bool{"trust": true, "execution": true, "outcome": true, "understanding": true}
+
+const memoryDir = "record/memory"
+
+func inMemory(dir string) bool { return dir == memoryDir || strings.HasPrefix(dir, memoryDir+"/") }
+
 // imp is one import statement.
 type imp struct {
 	path string
@@ -69,6 +76,13 @@ func (l *linter) importRules() {
 				l.reach(byDir, dir, func(d string) {
 					if other := areaOf(d); decisionAreas[other] && other != f.area {
 						l.add("import-boundary", f, spec.Pos(), "%s reaches %s through %q; use internal/contracts", f.area, other, ipath)
+					}
+				}, nil)
+			}
+			if memoryFreeAreas[f.area] && local {
+				l.reach(byDir, dir, func(d string) {
+					if inMemory(d) {
+						l.add("memory-authority", f, spec.Pos(), "%s reaches operational memory through %q; memory is data, never authority (REQ-MEM-001)", f.area, ipath)
 					}
 				}, nil)
 			}
