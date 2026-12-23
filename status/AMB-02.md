@@ -34,9 +34,10 @@ Pack wording that does not exist yet, and is not written here: the `en-NG` templ
 - Hand mutants: 17 run, 17 killed. Four of them first survived (the set id of a resolved reference, a set id the read gave, and the pack set's router twice); `compose_clarifications_sets_test.go` was added for them.
 - Empty: no pack, no limits, no Record login, an empty pack set. All answer UNKNOWN and record nothing.
 - Replayed: the same turn sent again returns the stored decision; three events stay three.
-- Concurrent: two turns on one intent can read the same count, because the count is read before the transaction (A803). Both questions are then recorded as the same round. The next one counts both, so the customer is asked at most twice more than none and never without a record; neither set is the current one for the answer (AMB-03 compares with the Record).
+- Concurrent: two turns on one intent can read the same count, because the count is read before the transaction (A803). Both questions are then recorded as the same round. The next one counts both and escalates, so no question goes unrecorded and none is asked beyond the ceiling later; neither set is the current one for the answer (AMB-03 compares with the Record).
 - Crash at each step: the ranking, the decision and the question are one transaction of the Writer (its own tests on `main`); before it nothing is written.
 - Wrong tenant: a tenant with no Record login or no pack set of its own is refused. Wrong identity: not applicable here, the candidates are read for the session's principal as before.
+- Every package that uses the intake was run once whole: all passed (16 packages).
 - Clock skew: the expiry is the evaluation's one clock reading plus the pack's lifetime.
 
 ## Known limits
