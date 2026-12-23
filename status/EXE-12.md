@@ -151,3 +151,19 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): the tenant switch has no epoch (EXE-06; Architect), as named above.
 - Files to read first: `services/core/trust/recorder/scopebrake.go`, `services/core/execution/brake/epoch.go`, `services/core/migrations/0072_kill_switch_scope_epoch.sql`.
 - Do not touch: migration 0071 and earlier (on main).
+
+# Session 2026-12-23 06:25 WAT · EXE-12 (noema#1541, renumber)
+
+## Session summary
+- What changed (PR links): noema#1541 merged `origin/main` at `ef305b191` (no rebase; the migrations README conflict keeps both entries, main's `0072_record_event_v6_signing_label.sql` first), then renamed `0072_kill_switch_scope_epoch.sql` to `0073_kill_switch_scope_epoch.sql`.
+- Why: noema#1580 merged first with migration 0072; ruling A1733 (whichever merges second renumbers). A renumber needs no re-read (A1226).
+- Risks, and how they are contained: the rename changes the number only, in the file's header comment, its README entry and four Go comments (`execution/ledger/spend.go`, `execution/ledger/scope_spend_test.go`, `platform/db/kill_switch_scope_epoch_test.go`, `trust/recorder/scopebrake.go`). No SQL statement changed: the file's body with `0072` replaced by `0073` in comment lines equals the new file byte for byte (`diff` empty). Earlier sections of this file that say 0072 are kept as written; they describe the head they were written at.
+- Ordering: main's migration numbers already have gaps (0002, 0009, 0022, 0051, 0057), so the runner tolerates a gap; 0073 runs after main's 0072.
+- Tests added: none (rename only). Regression cases added: none. Debt entries: none. Conflicts raised: none.
+- QA: `go vet ./...` clean; `go test -count=1 ./platform/db/...` passed against a local Postgres 16 with pgsodium (TestEveryTenantTable and both 0073 tests included); `go test ./execution/... ./trust/recorder/...` passed; the hard_code packcheck passed; gitleaks over `origin/main..HEAD` found no leaks; `git diff --stat` of the renumber commit touches only the six files above.
+
+## Pre-work for the next agent
+- Exact next step: EL asks SR once for the Tier 1 read at the green head (plus the one independent migration read).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0073_kill_switch_scope_epoch.sql`.
+- Do not touch: migration 0055 and 0072 (on main).
