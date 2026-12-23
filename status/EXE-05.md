@@ -75,3 +75,43 @@ Updated 2026-11-12. Plan task EXE-05: owner C1+AG; REQ-EXE-003, REQ-EXE-007, REQ
 ### Pre-work for the next agent
 - Exact next step: OUT-02 predicates for `complaint_logged` (C2).
 - Do not touch: the migrations.
+
+# Session 2026-12-23 · EXE-05 · G2
+
+Branch `feat/EXE-05-complaint-reader`, stacked on noema#1630 (base head `d774dadc1`).
+
+## Audit against the done_when ("each capability reaches ACHIEVED in a clean case and NOT_ACHIEVED in a planted failure")
+
+| Write | What `main` satisfied | What this adds (`services/core/adapters/outcome_e2e/four_writes_verdict_test.go`) | What is missing |
+|---|---|---|---|
+| Create case | both, `adapters/outcome_e2e/runwrite_test.go` and `us06_test.go` | both again, through one matrix | nothing |
+| Record evidence | ACHIEVED (`cmd/core/rcv04_g2_partial_test.go` on `main`); NOT_ACHIEVED only for a write that was never sent | NOT_ACHIEVED for a planted 503 before commit; ACHIEVED clean | nothing |
+| Route | NOT_ACHIEVED (the same file); ACHIEVED only after a lost reply | ACHIEVED clean; NOT_ACHIEVED for a planted 503 | nothing |
+| Log complaint reference | nothing: no reader for its entity (`knownUnserved`), and the verifier could not read the epoch its predicate compares | the reader, the epoch, the wiring; ACHIEVED clean and after a lost reply; NOT_ACHIEVED for a 503 before commit and for a 200 PENDING | the deploy setting; the full customer path (below) |
+
+**Overlaps checked.** `cmd/core/compose_verifier.go`: noema#1630 (stacked on it) and noema#1636 (other lines of `buildVerifier`). `cmd/core/README.md`: noema#1589, #1592, #1594 to #1597 (other sections). `adapters/outcome_e2e/stack_test.go`: noema#1464 and #1625 edit it, so this branch does not. noema#1625 (Ed25519 grants) changes the stand-in's key ring; `writes.issue` in the new test signs with that ring as `issueCreateAt` does and needs the same change if noema#1625 merges first.
+
+## Session summary
+- What changed: `evidence/caseread/complaints.go` (`ComplaintReader`); `outcome/verifier/verifier.go` (a binding whose variable the pack types Integer is read in its canonical decimal form); `cmd/core/compose_verifier_complaint.go` and a few lines of `compose_verifier.go` (the setting `NOEMA_VERIFIER_COMPLAINT_CAPABILITY`); `knownUnserved` is empty.
+- Why: DEBT-78 (DEBT-UND-15-1) and the done_when. The epoch gap was not in the audit: the request binds the epoch as text (A740), the pack types it Integer, and the verifier typed only references, strings and enums, so a complaint verdict would have stayed UNKNOWN even with a reader.
+- Risks, and how they are contained: a complaint row names no principal, subject or epoch, so they are read from its case (A185: a case is the subject and epoch) and a mismatch is refused. An incomplete list is never absence. The setting is optional because no deploy file sets it and this card may not change `deploy/`; unset, the start logs one warning and the verification is refused, as before.
+- Tests added: `evidence/caseread/complaints_test.go` (REQ-VER-001, REQ-EXE-003, INV-12, INV-19); `outcome/verifier/epoch_binding_test.go` (REQ-VER-002, A740, INV-19); `cmd/core/compose_verifier_complaint_test.go` and the chain test (REQ-VER-001, INV-14); `adapters/outcome_e2e/four_writes_verdict_test.go` (REQ-EXE-003, REQ-EXE-007, REQ-VER-001, REQ-RCV-002, INV-04, INV-07; the Record events after the receipt are asserted).
+- Red first (`a14f2d4c4`, seen locally): `create_complaint/clean`: "verdict UNKNOWN/READ_REFUSED; want ACHIEVED/PREDICATE_TRUE"; `epoch_binding_test.go`: "verdict = UNKNOWN/INCONSISTENT_EVIDENCE, want ACHIEVED/PREDICATE_TRUE". The create, evidence and route rows passed at the red: they were missing tests, not defects.
+- Regression cases added: the epoch binding. Debt entries: none new. Conflicts raised: none.
+
+## QA
+- Hand mutants: 28 of the change. 26 were killed at first. Two survived (a case that names no subject on a read by key; the cursor of a read by key), and the two checks added in `67e5754c9` kill them. Reader 17 (page and case markers, one case's incomplete list, its cursor, principal, subject, both tenants, the complaint's case, empty principal and subject, epoch, a subject with no principal, the echoed hint, both cursors, a failed read as an empty page); verifier 4 (canonical form, bound, sign, a parse error taken as a number); composition 7 (a reader replaced, an unbound capability accepted, no warning, the given map changed, the wrong reader, not wired, setting not checked).
+- Empty: no case, no complaint, no query. Huge: an epoch over the language's bound; a list the target splits is UNKNOWN (its own PAGINATE fault). Wrong tenant and wrong identity: refused, in the reader's tests with a double. Replayed and concurrent writes: `execution/e2e/records_test.go` and `complaint_conditional_test.go`, unchanged; the reader holds no state. A crash at each step: not applicable, the change only reads; the crash matrix covers the verdict store.
+- Try to break: a second complaint by another client gives NOT_ACHIEVED; a complaint of another epoch is not counted and does not stand in for ours; a 200 PENDING is not an outcome; epoch text such as `01`, `+1` or `1.0` is never a number.
+- Run: the 15 packages that import the verifier or `evidence/caseread`, all ok; `gofmt`, `go vet`, `tools/lint/run.py`, the hard-coded id guard, and the pinned gitleaks over the branch's commits, clean. CI has not run.
+
+## Not done
+- **The full customer path of the complaint graph.** `status/TRU-10.md` records that a write outside the escalation set needs its own ruling before grants can be recorded for it. A stand-in plays Trust here.
+- **The deploy setting.** `deploy/compose/bench-stack.yml` needs `NOEMA_VERIFIER_COMPLAINT_CAPABILITY`. Until then the bench core still refuses to verify a complaint.
+- **A verdict through `completeVerifierSeam` for a real complaint.** The rig that runs the composed verifier on the real case target (`rcv04_g2_partial_test.go`) is on `main` and not on this base. What is proven: the composition registers the reader, and the same reader and verifier decide on the real target.
+
+## Pre-work for the next agent
+- Exact next step: add the deploy setting (a card that may change `deploy/`), then decide whether the setting becomes required like the other two.
+- Open questions: the ruling for grants of a complaint write (Architect); whether DEBT-78 closes with the reader or with the deploy setting (Repo Steward, owner EL).
+- Files to read first: `evidence/caseread/complaints.go`, `cmd/core/compose_verifier_complaint.go`.
+- Do not touch: the migrations.
