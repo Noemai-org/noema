@@ -29,9 +29,12 @@ type PlanGraphStep struct {
 	Postconditions []string
 }
 
-// PlanGraph is the action graph of one intent node, in plan order, with its version.
+// PlanGraph is the action graph of one intent node with its version: the steps to plan now, in the pack's order, and the declared roots and edges of the WHOLE graph, which the planner
+// holds the steps to (REQ-AG-003).
 type PlanGraph struct {
 	GraphVersion string
+	Roots        []string
+	Edges        []planner.Edge
 	Steps        []PlanGraphStep
 }
 
@@ -40,8 +43,8 @@ type PlanGraphs interface {
 	Graph(ctx context.Context, r intake.PlanRequest) (PlanGraph, error)
 }
 
-// BuildFunc builds a plan; planner.New is the default.
-type BuildFunc func(reg *registry.Registry, graphVersion, intentNode string, specs []planner.StepSpec) (planner.Plan, error)
+// BuildFunc builds a plan; planner.NewPath is the default.
+type BuildFunc func(reg *registry.Registry, r planner.PathRequest) (planner.Plan, error)
 
 // Magnitudes names, for a governed capability, the plan parameter that holds the magnitude the write moves and the unit the pack declares for it (GW1, A1320; REQ-CAP-006, REQ-TRU-014;
 // A1069). The composition fills it from the capability descriptors and the pack's limits; the adapter holds no parameter name and no unit (INV-14).
@@ -59,7 +62,7 @@ type PlannerAdapter struct {
 
 var _ intake.Planner = PlannerAdapter{}
 
-// Plan builds the plan for the request. A write gets the steps of the intent node's action graph, in order, each with the hash of its params; a read gets no step and the
+// Plan builds the plan for the request. A write gets the steps of the intent node's action graph, as a path of it, each with the hash of its params; a read gets no step and the
 // hash of the empty plan (ruling A205 Q3, relayed, not yet committed). A refusal of the graph, the registry or the planner is intake.ErrPlanInvalid; every other error is
 // returned as a dependency failure and is never ErrPlanInvalid.
 func (p PlannerAdapter) Plan(ctx context.Context, r intake.PlanRequest) (intake.Plan, error) {
@@ -89,9 +92,9 @@ func (p PlannerAdapter) Plan(ctx context.Context, r intake.PlanRequest) (intake.
 	}
 	build := p.Build
 	if build == nil {
-		build = planner.New
+		build = planner.NewPath
 	}
-	built, err := build(p.Registry, g.GraphVersion, r.IntentNode, specs)
+	built, err := build(p.Registry, planner.PathRequest{GraphVersion: g.GraphVersion, IntentNode: r.IntentNode, Steps: specs})
 	if err != nil {
 		return intake.Plan{}, planError(err)
 	}

@@ -211,8 +211,8 @@ func holdsStoredCapabilities(in planInputs, g controller.Grant) error {
 // built. The adapter's own refusals (an unregistered or prohibited capability, a graph that gives no plan) are intake.ErrPlanInvalid, which is a refusal here.
 func (s planSource) recompute(ctx context.Context, g controller.Grant, in planInputs) (doc contracts.PlanV1, hash string, err error) {
 	var built planner.Plan
-	adapter := trustport.PlannerAdapter{Registry: s.Registry, Graphs: s.Graphs, Magnitudes: s.Magnitudes, Build: func(reg *execreg.Registry, graphVersion, intentNode string, specs []planner.StepSpec) (planner.Plan, error) {
-		p, err := planner.New(reg, graphVersion, intentNode, specs)
+	adapter := trustport.PlannerAdapter{Registry: s.Registry, Graphs: s.Graphs, Magnitudes: s.Magnitudes, Build: func(reg *execreg.Registry, r planner.PathRequest) (planner.Plan, error) {
+		p, err := planner.NewPath(reg, r)
 		if err == nil {
 			built = p
 		}

@@ -34,11 +34,20 @@ type PlanStep struct {
 	Params         []PlanParam
 }
 
+// PlanEdge is one declared edge of an action graph: NodeID depends on DependsOn. Condition is "" when the file writes null.
+type PlanEdge struct {
+	NodeID    string
+	DependsOn string
+	Condition string
+}
+
 // NodePlan is the action graph an intent node names, with the node's slot declarations: what the Planner reads (A551, A684).
 type NodePlan struct {
 	GraphID      string
 	GraphVersion string
 	Slots        []PlanSlot
+	Roots        []string
+	Edges        []PlanEdge
 	Steps        []PlanStep
 }
 
