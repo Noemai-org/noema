@@ -81,8 +81,12 @@ Composition (`services/core/cmd/core/`; run `go test -count=1 -run 'Alarm|Outcom
 | C7 | the Record appender made with no signer | `TestTheVerifierSeamWiresTheAlarmForEveryTenant`: `the request source's alarm is &store.Store{...}` |
 Count: 14 store, 7 migration, 10 request, 7 composition = 38 distinct mutants, 4 of which survived first and were killed by tests added after (S16, S18, S19, C5). Two attempts at a mutant that did not build (R10, an earlier C6) are build failures, not kills, and are not counted.
 
-## Verification run (this session)
-Commands and results are in "Verification at the head" below, written after the last push.
+## Verification run (this session; Go 1.24.13 toolchain first on PATH, `GOTOOLCHAIN=go1.24.13`, sandbox pgsodium shim applied for the database tests and never staged)
+- `gofmt -l services/core`: empty. `go vet ./outcome/... ./cmd/core/ ./migrations/`: no output.
+- `go test -race -count=1 ./outcome/... ./cmd/core/ ./migrations/...` on the head before the last test edit: every package ok (`outcome/store` 81 s, `outcome/request`, `outcome/verifier`, `outcome/postremedy`, `cmd/core` 288 s); `./migrations/` has no test files. `go test -race -count=1 -run TestEveryTenantTable ./platform/db/`: ok. The last commit (a float scan in one store test, golint `money-float-area`) was re-run with `-run ForgedStoredReceiptWritesOne ./outcome/store/`: ok; the whole `outcome/store` package was not re-run after it.
+- A wide `./platform/db/` run (with the shim, before the last commits) failed the same six tests as the same run on #1630's head, which does not contain migration 0100: `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`, `TestNoRuntimeRoleCanTouchTheControl`, `TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`. They are the shim's (forged signatures accepted; no event-trigger extension), not compared against a base run of `origin/main` itself.
+- `cd tools/lint/golint && go run . -root ../../..`: `[]` (after fixing one finding: a float scan in my test). `python3 tools/ci/neutrality_guard.py`: exit 0. `python3 -m unittest tools.packcheck.test_manifest -k hard_code`: OK. `check_pr_trace.py` on the PR body: `pr-trace OK`. `gitleaks_range.py` over `origin/main..HEAD`: no leaks found.
+- Not run: CI; `mypy` (no Python touched); the Playwright and Compose suites.
 
 ## QA: adversarial checklist
 - [x] Hand mutants: 38 above, each killed (four after a test was added).
