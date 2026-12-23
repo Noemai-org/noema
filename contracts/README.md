@@ -621,6 +621,35 @@ Date: 2026-12-22. Status: ruled by A1768 (the Architect, 22 Dec 2026, relayed by
 - **Signing label of v5: not decided.** The ruling's condition says v5 needs its own signing label (A889, A942). Record events have no per-major label: every Record event, of every major, is signed under the one domain tag `noema/record-event/v1\n` (`execution/signing.RecordEventTag`, `internal/recordsig`, and migration 0019, which verifies it in the database), over the RFC 8785 body, which already carries `schema_version`. A v5 label needs a new tag in the writer and a new migration for the verifying function; neither is in this change, and nothing writes v5. It is raised as a decision for the Architect (PCK-07 report); the schema description says so.
 - **Tests.** `tools/contracts/test_pck07_neutral_versions.py`; `fixtures/{valid,invalid}/record-event.v5` (every v4 fixture carried over with the new names, two `mock-source` events, nine invalid cases each with its expected keyword) and `fixtures/{valid,invalid}/scorecard-view.v2`.
 
+## intent-object.v5: the intent of a Mode 2 proposal (BEN-39 P1c; A1490 D2, D14; A1512; REQ-TRU-011; AGENT-15)
+
+`schemas/intent-object.v5.json` sits beside `intent-object.v4.json`, which is not edited (`tools/contracts/test_ben39_p1c.py` pins its SHA-256) and stays the Mode 1 version.
+
+- **What it adds.**
+  - `source.channel` admits `proposal`: the intent the core builds deterministically, with no model, from a verified `action-proposal.v1` (P5). Its `raw_ref` names the `PROPOSAL_RECEIVED` event. A `proposal` source has mode `MODE_2`, no detected locale and a null `asr_confidence`; `MODE_2` has no other channel; any other channel is `MODE_1`.
+  - On the sealed principal, `agent_id` (common.v3 `AgentId`): the authenticated agent, from the verified signature's key and the tenant's key list.
+  - Also on the sealed principal, `agent_verification.facts`: the `AgentVerificationFact`s the edge established before any evidence was read.
+- **The rules it states.**
+  - An `AGENT` principal carries `agent_id`, `delegation_ref`, `assurance` and `agent_verification`.
+  - A `MODE_2` source requires an `AGENT` principal.
+  - No other actor kind carries an agent member.
+  - An `AGENT` principal has `assurance: SESSION` and all nine facts (A1512 item 5, A1683). An agent intent is `SESSION` at creation; `UNSPECIFIED` and `STEP_UP` are refused.
+  - A `proposal` source's `raw_ref` is a Record event id (common.v3 `RecordEventId`), never free text from the body (AGENT-09).
+- **References.** Every reference is to a current version: `common.v3`, `enums.v4` and `intent-slot.v3`. `intent-slot.v3` differs from v2 only in the Quantity unit (A905). The signature's domain label is `noema/intent-object/v5`, in the form of v4's.
+- **Migration note.** Additive. No document is changed. The gate admits v5 only from the proposal path (P5); the Mode 1 path stays on v3 and v4.
+- **Tests.** `tools/contracts/test_ben39_p1c.py`; fixtures `{valid,invalid}/intent-object.v5`.
+
+## action-proposal.v1, agent-key-list.v1, proposal-reply.v1 and assurance-requirement.v1 (BEN-39 P1b; A1490 D1, D4, D8, D13; OD-P-228, A1508, A1515, A1556, A1557; AGENT-15)
+
+Four new schemas; no existing file is edited.
+
+- **action-proposal.v1** is the closed body of `POST /v1/proposals`. It names no identity: the principal, the delegation, the agent and the tenant come from the verified token and the verified proposal signature in headers. No member is one the body guard (`edge/session/bodyidentity.go`) refuses, so the body passes it unchanged. `params` are scalars only (a string of 1 to 200 characters, an integer or a boolean), so a repeated member can only appear at two levels. `stated_reasoning` is untrusted and bounded by `canonical-input.v2`'s text bound (2,000).
+- **agent-key-list.v1** is one tenant's file. It has ES256 keys (`kid` `agk_`, `agent_id` `agt_`, a P-256 PEM) and one-link delegations (`dlg_`, principal, the one `kid`, a non-empty capability ceiling, expiry). Its monotonic `generation` starts at 1 (A1556). It carries no count or size bound: those are Founder configuration (A1518), and the loader (P2, P4) checks them. Uniqueness of key and delegation ids, and a delegation naming a key in the same file, are checked by the loader (JSON Schema cannot say either).
+- **proposal-reply.v1** is the 2xx body of both proposal routes. It holds the `proposal_id`, the correlation id, the `PROPOSAL_RECEIVED` Record reference, `deduplicated`, a coarse `progress` and, once decided, the decision's id, outcome and coarse reason classes (`errors.v5` `AgentReasonClass`). It holds no reason code, trace, threshold, verdict or grant. `progress` has no "done": `EXECUTION_STARTED` is authorised and started, `EFFECT_CONFIRMED` is the only success, and `EFFECT_NOT_ESTABLISHED` covers an `OUTCOME_UNKNOWN` (INV-07). A reply never contradicts itself (A1728; if/then rules): `DECIDED_NO_ACTION` goes with `CLARIFY`, `WAIT`, `ESCALATE`, `REJECT` or `UNKNOWN`; `AWAITING_CONFIRMATION` with `CONFIRM`; `EXECUTION_STARTED`, `EFFECT_CONFIRMED` and `EFFECT_NOT_ESTABLISHED` with `ALLOW` only (a grant is issued only on `ALLOW`); `NOT_EXECUTED` with `ALLOW` or `CONFIRM`. An `ALLOW` carries no reason class, every other outcome at least one, and a class is listed once.
+- **assurance-requirement.v1** is the params (`required_assurance: STEP_UP`, `actor_kind`) by which a pack's CONFIRM rule requires step-up for one actor kind (A1557). No pack sets one, and no default is built (OD-P-232). The pack check and the Trust check are BEN-39 P8.
+- **Migration note.** These are new schemas: nothing is migrated and nothing produces them yet. The task named a pack field `agent_requires_step_up`; A1557 ruled "a pack rule may require STEP_UP by actor kind", so it is rule params, not a pack member, and no pack version is needed.
+- **Tests.** `tools/contracts/test_ben39_p1b.py` and `tools/contracts/test_a1728_reply_contradictions.py` (A1728: the progress and outcome matrix, one invalid fixture per contradiction); fixtures `{valid,invalid}/{action-proposal,agent-key-list,proposal-reply,assurance-requirement}`.
+
 ## enums.v4, common.v3 and errors.v5: the Mode 2 agent's lists, ids and coarse reason classes (BEN-39 P1a; rulings A1490 and its amendments, A1512, A1618; AGENT-15)
 
 `schemas/enums.v4.json`, `schemas/common.v3.json` and `schemas/errors.v5.json` sit beside the versions they extend; `enums.v3`, `common.v2` and `errors.v4` (and every earlier version) are not edited (`tools/contracts/test_ben39_p1a.py` pins their SHA-256). Four carried descriptions are reworded in the new versions because they named a pack or an industry (`ConsequenceLevel`, `Finality`, `Vertical`, `ResourceRef`; INV-14, the neutrality guard's ratchet); every value, pattern and type is carried unchanged.
