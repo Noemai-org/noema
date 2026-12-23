@@ -42,7 +42,7 @@ These two criteria are observed at one commit. The deciders need them again at t
 
 ## What was built for the gaps
 
-The audit of all 74 tasks is #1641: 28 complete, 31 with a gap, 4 in flight with an owner, 2 waiting for a decision, 9 not agent work. No task below is Done: none of these pull requests has merged.
+The audit of all 74 tasks is #1641: 27 complete, 31 with a gap, 4 in flight with an owner, 3 waiting for a decision, 9 not agent work. No task below is Done: none of these pull requests has merged.
 
 | Task | Pull request | Still missing after it merges |
 |---|---|---|
@@ -58,14 +58,14 @@ The audit of all 74 tasks is #1641: 28 complete, 31 with a gap, 4 in flight with
 | TRU-14 | #1677, #1678 | a ruling on the kill switch (OD-P-268) |
 | TRU-15 | none; owner #1610 | the Founder's values; the confirmation event, after #1625 |
 | CON-08 | #1644 | nothing known |
-| AMB-02 | #1666, #1680 | the question texts (OD-P-271); messages with no question (OD-P-277) |
+| AMB-02 | #1666, #1680 | the question texts (OD-P-271); messages with no question (OD-P-277); a clear spoken message (risk 6); two turns at once can record the same round |
 | AMB-03 | #1670 | equal candidates (OD-P-269); typed answers |
-| AMB-04 | #1669 | where the threshold is stored (OD-P-270). Until then a spoken turn is asked about, never acted on |
+| AMB-04 | #1669 | where the threshold is stored (OD-P-270). Until then a spoken turn is never acted on; with #1680 merged too it is blocked, not asked about (risk 6). **Do not merge both before the ruling** |
 | AMB-05 | #1679 | who writes the expiry event (OD-P-261); the timer has not run on a real Temporal server |
 | INP-01 | none | the design of a follow-up turn (OD-P-272) |
 | RES-02 | #1657 | whether a cleared target freezes again (OD-P-265) |
 | RES-03 | #1672 | the advice wording (OD-P-148), before the merge; the five states with no answer (OD-P-275) |
-| RES-04 | #1665 | the evidence row and the allowed list (OD-P-264) |
+| RES-04 | #1665 | the evidence row that reads a reversal; a complaint about a payment with an unknown outcome is stopped at the last check (risk 7, OD-P-264) |
 | STM-04 | #1654 | mutual TLS on the bench (DEBT-46) |
 | STM-05 | #1653 | the conflict with A1434 |
 | PLN-03 | #1651 | where the admitting edge is stored (OD-P-255) |
@@ -73,17 +73,17 @@ The audit of all 74 tasks is #1641: 28 complete, 31 with a gap, 4 in flight with
 | MEM-01 | #1664 | the runner's memory driver |
 | REC-14 | #1667 | a required contradictory fact (OD-P-274) |
 | EDG-02 | #1676 | the answer's wording and store (OD-P-256); option labels (OD-P-273); #1397 |
-| UND-07 | #1646 | nothing known |
+| UND-07 | #1646 | the prohibited-attempt metric and the decline text |
 | UND-08 | #1650 | nothing known |
-| UND-15 | #1647 | nothing known |
+| UND-15 | #1647 | the label is read from the checkout's recordings, not from the run's own files |
 | BEN-12 | #1640, #1642, #1643, #1675 | US-13, US-15 (OD-P-260); the run itself |
 | BEN-33 | none | the drivers, after #1160 and #1610 merge |
 
-ENV-16 waits for Tushe's load endpoint or a ruling. CAP-01, REC-12, REC-15 and UI-01 stay with their owners. VOI-04 to VOI-07, BEN-28, GOV-08, GOV-10 and GOV-21 are not agent work.
+ENV-16 waits for Tushe's load endpoint or a ruling. SEC-04 waits for a ruling (risk 8). CAP-01, REC-12, REC-15 and UI-01 stay with their owners. VOI-04 to VOI-07, BEN-28, GOV-08, GOV-10 and GOV-21 are not agent work.
 
 ## Merge order
 
-Each chain merges from the left. After each merge, the next pull request retargets to `main`.
+**docs#426 first:** it commits A1828, which allows the event minors of #1668, #1677 and #1678 to be copied into v5 and v6. Each chain merges from the left. After each merge, the next pull request retargets to `main`.
 
 - #1640, #1642, #1643, #1675
 - #1630, #1648, #1652
@@ -93,7 +93,7 @@ Each chain merges from the left. After each merge, the next pull request retarge
 - #1590, #1671 (after IL's replay)
 - docs#429, docs#431
 
-Held: #1656 (must not merge) and #1672 (after the wording). The other pull requests target `main` and depend on none of these.
+Held: #1656 (must not merge), #1672 (after the wording), and #1669 or #1680, whichever comes second (after the ruling in risk 6). The other pull requests target `main` and depend on none of these.
 
 ## The pull requests merged together
 
@@ -123,7 +123,10 @@ On 23 Dec 2026 all the code pull requests above were merged in a local scratch c
 3. The parts passed together only in a local copy (section above). #1671 was not part of it, and nor were the other owners' open pull requests that these do not stack on.
 4. "Mutual TLS" is not met on the bench (DEBT-46).
 5. Three conflicts between sources are open: #1653 (STM-05 against A1434), #1659 (PERD 30.2 against TST-09) and #1678 (TRU-14 against A680).
-6. No number of clean runs is claimed here as a "zero" safety result (F-8), and nothing here is a claim of regulatory compliance.
+6. **With #1669 and #1680 both merged, every clear spoken request is blocked.** SR2 found this and I repeated it on a local merge of the two heads. Typed, the message is read and Trust decides. Spoken, with every part resolved, it ends in `BLOCKED_UNKNOWN`, with no evidence read and no question. The combined run above did not show it, because no test ran a spoken turn through both. It is safe, but it stops the voice demo. OD-P-270 and OD-P-277 need one ruling together.
+7. #1665 stops the write of a complaint reference when the payment's outcome is unknown, partial, possibly duplicated, uncertain in order or lacks evidence. The pack's list `allowed_under_freeze` does not hold that capability. These are the payments people complain about (OD-P-264).
+8. The runtime Trust login can insert a policy publication (`services/core/migrations/0015_policy_publication.sql:55`), although SEC-04 says a runtime identity cannot publish one. No route does it (OD-P-262).
+9. No number of clean runs is claimed here as a "zero" safety result (F-8), and nothing here is a claim of regulatory compliance.
 
 # Session 2026-12-23 · GOV-11 (G2)
 
