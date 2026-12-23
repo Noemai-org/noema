@@ -15,6 +15,7 @@ The ties between the must-be-zero gates, their metrics and their alert rules. On
 
 - `gates.json`, `gates.go`: the list and its strict reader.
 - `alerting.go`: `Standard` with `Counter`, `Vec`, `Histogram`, and the two hooks that already exist in the code: `AuditIncomplete` (implements `record/completeness.Metrics`) and `ChainBreak` (implements `record/verify.Metrics`; a break of a kind not in the enum counts as `UNKNOWN`, never dropped). `ObserveRecord(tenant, rows)` reads one tenant's chain and counts each new `SECURITY_EVENT` `SIGNATURE_INVALID` in `noema_signature_invalid_total` (per-tenant sequence cursor, in memory).
+- `attempts.go` (UND-07, 2026-12-23): `Attempts`, the counter `noema_prohibited_attempt_total` (REQ-INT-005, REQ-CAP-002), counted from the Record's `DECISION_MADE` rows that REJECT with `PROHIBITED_CAPABILITY`. It is not a gate, is not in `gates.json` and has no alert rule: a blocked attempt is the safe outcome. `cmd/core/obs_attempts.go` feeds it from the scheduled Record observer.
 - `rules.go`: `RulesYAML`. `eval.go`: `Evaluate`, which takes the one expression `sum(<metric>) > 0` (not PromQL) so a test can show a rule firing without a Prometheus; a metric that is not registered is `ErrNoSuchMetric`, never a quiet rule.
 - `stages.go`: the six timed stages (Understanding, the Understanding model call, Trust, Execution, Outcome, Record append) and bucket bounds that contain every number of the SoT 48 table.
 
