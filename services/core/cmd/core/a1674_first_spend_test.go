@@ -42,7 +42,7 @@ func TestTheFirstSpendAfterTheSeedReadsTheValidList(t *testing.T) {
 	}
 	keys := seedAgentKeys(context.Background(), r, []string{"ten_aa"}, func(context.Context, string) error { return nil })
 	// No request has come in: the spend is the first reader of the list.
-	if valid, authorized := keys.DelegationStatus(context.Background(), "ten_aa", "dlg_SYNTH01", "work.cap.move_item", apiEpoch); !valid || !authorized {
+	if valid, authorized := keys.DelegationStatus(context.Background(), "ten_aa", "dlg_SYNTH01", "usr_SYNTH01", "work.cap.move_item", apiEpoch); !valid || !authorized {
 		t.Fatalf("the first spend after the seed read valid=%v authorized=%v; want the tenant's VALID list", valid, authorized)
 	}
 }

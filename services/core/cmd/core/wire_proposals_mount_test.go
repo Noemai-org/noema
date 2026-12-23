@@ -271,13 +271,13 @@ func TestASeedThatFailsRefusesModeTwoForThatTenantOnly(t *testing.T) {
 	if _, err := r.Current(context.Background(), "ten_bb"); err != nil { // the Reloader itself now holds ten_bb's VALID list: the refusal must not rest on it
 		t.Fatal(err)
 	}
-	if valid, authorized := keys.DelegationStatus(context.Background(), "ten_bb", "dlg_SYNTH01", "work.cap.move_item", apiEpoch); valid || authorized {
+	if valid, authorized := keys.DelegationStatus(context.Background(), "ten_bb", "dlg_SYNTH01", "usr_SYNTH01", "work.cap.move_item", apiEpoch); valid || authorized {
 		t.Fatal("the unseeded tenant's spend read a VALID list")
 	}
 	if l, err := keys.Current(context.Background(), "ten_aa"); err != nil || l == nil || l.Tenant() != "ten_aa" {
 		t.Fatalf("the seeded tenant read %v %v; want its VALID list", l, err)
 	}
-	if valid, authorized := keys.DelegationStatus(context.Background(), "ten_aa", "dlg_SYNTH01", "work.cap.move_item", apiEpoch); !valid || !authorized {
+	if valid, authorized := keys.DelegationStatus(context.Background(), "ten_aa", "dlg_SYNTH01", "usr_SYNTH01", "work.cap.move_item", apiEpoch); !valid || !authorized {
 		t.Fatal("the seeded tenant's spend did not read its VALID list")
 	}
 }

@@ -96,11 +96,11 @@ func (k *tenantAgentKeys) Current(ctx context.Context, tenant string) (*agentkey
 	return k.r.Current(ctx, tenant)
 }
 
-func (k *tenantAgentKeys) DelegationStatus(ctx context.Context, tenant, ref, capability string, now time.Time) (bool, bool) {
+func (k *tenantAgentKeys) DelegationStatus(ctx context.Context, tenant, ref, principalID, capability string, now time.Time) (bool, bool) {
 	if k.refused[tenant] {
 		return false, false
 	}
-	return k.r.DelegationStatus(ctx, tenant, ref, capability, now)
+	return k.r.DelegationStatus(ctx, tenant, ref, principalID, capability, now)
 }
 
 func (k *tenantAgentKeys) Settle(ctx context.Context, tenant string) {
