@@ -231,3 +231,69 @@ Two earlier attempts at M34 did not build (`text = text` is a vet error; an unus
 ## Pre-work for the next agent
 - Exact next step: after the forged-stored-receipt PR (branch `fix/OBS-06-forged-stored-receipt-event`) merges, delete the `partial` member of `noema_signature_invalid_total` in `platform/alerting/sources.json` and the test that pins it, in one change; until then the gate is PARTIAL, never zero.
 - Do not touch: the HELP text of `noema_understanding_model_call_ms`: it is the guard against reading it as the SoT 48 budget.
+
+## IO QA re-run (A1794), 2026-12-23
+Tested head `ea91d2c6ae01e1d022d90fa99b6963b4df9a9e16` (a detached worktree; the PR is stacked on `feat/OBS-04-metrics-alerts-correlation` at `84365c46e`, so what this PR adds is `git diff origin/feat/OBS-04-metrics-alerts-correlation...HEAD`). `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64`. Each mutant: one textual edit (python `str.replace`, first occurrence, the edit lists of the author used as the source of the text), then `GOTOOLCHAIN=go1.24.13 go test -race -count=1 -run '<tests>' <pkg>`, the file restored from the in-memory original, `git status` clean after. The pgsodium shim was applied for the DB tests and not staged. An unmutated baseline run of every (package, test set) used passed first (every `BASE` line `rc 0`). Where the author's edit text was not available (M30 to M39) I wrote the edit from the description.
+
+| # | what the edit does | first failing line observed | result |
+|---|---|---|---|
+| M1 | the Trust wrapper dropped from the composition | TestTheComposedCoreWiresTheCallSites: `Ports.Trust is trustport.Port; want the timed Trust` | KILLED |
+| M2 | the Interpreter wrapper dropped | TestTheComposedCoreWiresTheCallSites: `Ports.Interpreter is *interpreterport.Port; want the timed Interpreter` | KILLED |
+| M3 | the Execution Controller not wrapped | TestTheComposedCoreWiresTheCallSites: `noema_grant_reuse_total is not a counter at zero` | KILLED |
+| M4 | start() times nothing | TestEachStageIsTimed...: `trust decision: stage noema_trust_decision_ms observed 0 times; want 1` | KILLED |
+| M5 | the Write seam's Verifier not wrapped | TestTheCompositionHandsTheMetricsToEveryCallSite: `compose.go no longer contains "d.Obs.writeSeam(...)"` | KILLED |
+| M6 | the model-service hop wrapper not applied | TestOBS06ARealTurnsModelServiceHopIsTimed: `observed 0 times for one turn; want 1` | KILLED |
+| M7 | the Record appender observer not set | TestTheAppenderObserverFeedsTheRecordAppendStage: `the appender was given no observer` | KILLED |
+| M8 | `Observe` never called in chain.go | record/chain TestAnAppendIsObservedOnceWithTheClocksTime: `0 observations; want exactly 1` | KILLED |
+| M9 | the edge serves /metrics | TestTheComposedCoreHasOneRegistryAndTheEdgeServesNoMetrics: `GET /metrics on the public handler: 200` | KILLED |
+| M10 | endpoint with `tls.NoClientCert` | TestTheMetricsEndpointRefusesACallerWithoutTheServiceCertificate: `no certificate: answered with 200` | KILLED |
+| M11 | `c.addr == public \|\|` -> `false \|\|` | TestTheMetricsListenerCannotShareAnAddress: `an address shared with it was accepted` | KILLED |
+| M12 | `mux.Handle("GET "+metricsPath ...` -> `mux.Handle(metricsPath ...` | all pass | SURVIVED, EQUIVALENT: `Registry.Handler` itself answers 405 to any non-GET (metrics.go `Handler`), so the observable behaviour is the same; agrees with the author's note |
+| M13 | grant reuse counted from a free-text field | TestGrantReuseIsCountedOnReplayedAndOnNothingElse: `a held slot: noema_grant_reuse_total = 1; want 0` | KILLED |
+| M14 | counted on an error | same test: `an error: ... = 1; want 0` | KILLED |
+| M15 | NewProduction marks nothing | TestAProductionRegistryShowsNoGateAsAZeroBeforeASourceAttaches: `noema_unsafe_action_total is exposed as a clean zero with no source` | KILLED |
+| M16 | the exposition writes the zero | TestACounterWithNoSourceIsNotExposedAsAZero | KILLED |
+| M17 | Attach clears every gate | TestAttachExposesAZeroForAWiredGateAndRefusesTheRest: `0 gates still marked; want 23` | KILLED |
+| M18 | observer ignores a failed read (no Detach) | TestAGateAttachedByAGoodPassGoesBackToNoSourceWhenALaterReadFails: `the source is down and the gate still reads a zero` | KILLED (the test that kills it was added after it survived once, per the author) |
+| M19 | observer has a default interval | TestTheObserveIntervalIsRequired...: `absent: 1m0s true <nil>; want off` | KILLED |
+| M20 | observer waits on `time.After` | TestTheObserverRunsOnTheInjectedClockAndStopsWithItsContext: `the condition was not reached` | KILLED |
+| M21 | read context without a deadline | TestEachTenantHasItsOwnCursorAndEachReadItsOwnDeadline: `a read's deadline is 0s; want within the 45 s interval` | KILLED |
+| M22 | any SECURITY_EVENT counted | TestAPassCountsASignatureInvalidEventOnceAndNothingElse: `value 2 after three passes over one event` | KILLED |
+| M23 | Trust wrapper loses Bindings | TestTheTrustWrapperKeepsBindingsOnlyWhereTrustHasThem: `the Bindings face of Trust was lost` | KILLED |
+| M24 | a negative time clamped (math.Abs) | TestAClockThatRanBackwardsObservesNothing: `a negative time was observed` | KILLED |
+| M25 | stage timer from time.Now | TestEachStageIsTimedOnTheInjectedClock...: `observed 0 times; want 1` | KILLED |
+| M26 | key read with `os.ReadFile` (no secret checks) | TestTheMetricsListenerSettingsAreAllOrNone: `a key file anyone can read: <nil>` | KILLED |
+| M27 | partial settings start the listener | same test: `partial: metrics listener: the process has no file access wired` | KILLED |
+| M28 | invalid interval ignored | TestTheObserveIntervalIsRequired...: `"0": on=true err=<nil>; want an error` | KILLED |
+| M29 | `AccessMode: pgx.ReadWrite` | TestTheObserverReadsInAReadOnlyRepeatableReadTransaction: `want REPEATABLE READ and read only` | KILLED |
+| M30 | stages.go metric back to `noema_understanding_hop_ms` | TestStagesAreRegisteredAndTheBucketsCarryTheBudgets: `has metric "noema_understanding_hop_ms", want "noema_understanding_model_call_ms"` | KILLED |
+| M31 | budget text says `excludes model time` | TestTheModelCallHistogramSaysItIncludesTheModelsOwnTime: `the HELP line lacks "includes the model's own time"` | KILLED |
+| M32 | `if w.Partial == "" {` -> `if true {` | TestTheSignatureGateIsPartialAndNeverReadsAsACleanZero: `the HELP line of the signature gate does not say PARTIAL` | KILLED |
+| M33 | `MarkPartial(w.Metric, "p")` | same test, same line | KILLED |
+| M34 | PARTIAL prefix and note dropped from the HELP (`c.helpText()+note[:0]`; the first form did not compile and is not counted) | TestAPartialCounterKeepsItsSampleAndSaysPartialInItsHelp: `the HELP line must begin with PARTIAL and its note` | KILLED |
+| M35 | WriteText: `if _, isP := r.partial[f.name()]; !isP && r.writeNoSource(&sb, f)` | run on `./platform/alerting/`: TestAProductionRegistryShowsNoGateAsAZeroBeforeASourceAttaches: `noema_signature_invalid_total is exposed as a clean zero with no source`. Run on `./platform/metrics/` alone it SURVIVES: the killing test lives in `platform/alerting` (a finding of weak locality, not of weak coverage) | KILLED (in alerting only) |
+| M36 | MarkPartial accepts an empty note | TestAPartialCounterKeepsItsSampleAndSaysPartialInItsHelp: `a partial mark with no note was accepted` | KILLED |
+| M37 | sources: empty or multi-line note accepted | TestAPartialNoteIsReadStrictly: `empty note: accepted` | KILLED |
+| M38 | sources.json `partial` -> `partial_off` | TestEveryGateIsWiredOrHasNoSourceExactlyOnce: `gate noema_unsafe_action_total is listed 0 times` | KILLED |
+| M39 | cmd/core `stageUnderstanding` back to the old name | TestEachStageIsTimedOnTheInjectedClockAndOnNoOtherStage: nil pointer panic | KILLED |
+Totals: 39 mutants; 38 KILLED by a failing test, 1 SURVIVED (M12) and is equivalent. Mutants M1 to M29 use the author's edit text; M30 to M39 are my edits from the descriptions.
+
+### Red commits (A1737), each checked out detached with the shim, its changed test files' tests run with `go test -race`
+| commit | observed |
+|---|---|
+| `adfa69599` | platform/metrics: FAIL TestACounterWithNoSourceIsNotExposedAsAZero `metrics: no counter of that name is registered` (+3 more) |
+| `c68ced277` | platform/alerting: FAIL TestEveryGateIsWiredOrHasNoSourceExactlyOnce `gate noema_unsafe_action_total is listed 0 times in the sources` (+ others) |
+| `c00eba8ec` | record/chain: FAIL TestAnAppendIsObservedOnceWithTheClocksTime `0 observations; want exactly 1`; TestAnAppendThatFailsInTheDatabaseIsObservedOnce |
+| `a766dea56` | cmd/core: FAIL TestEachStageIsTimedOnTheInjectedClockAndOnNoOtherStage `trust decision: stage ... observed 0 times; want 1`; TestTheWrappersChangeNoAnswerAndObserveAFailedCall |
+| `8b5662794` | cmd/core: FAIL TestTheMetricsEndpointServesTheExpositionOverMutualTLS `build: <nil> <nil>` (+3) |
+| `889a3ea5a` | platform/alerting: FAIL TestDetachReturnsAWiredGateToNoSourceAndKeepsItsCount `Detach(...): alerting: the gate has no source` |
+| `190a49ae0` | cmd/core: FAIL TestTheObserveIntervalIsRequiredHasNoDefault...; TestAPassCountsASignatureInvalidEventOnceAndNothingElse `value 0 after three passes` (+2) |
+| `665ea50e3` | cmd/core: FAIL TestTheComposedCoreHasOneRegistryAndTheEdgeServesNoMetrics `the process has no metrics registry`; TestTheComposedCoreWiresTheCallSites; TestInTheComposedCoreOnlyAGateWithALiveSourceReadsAZero `scrape: 404` |
+| `5b76dcf6` | adapters/obs04_e2e: FAIL (panic, nil pointer: the renamed histogram does not exist); platform/alerting and platform/metrics: build failed (`w.Partial undefined`, `r.MarkPartial undefined`). Red by absence of code. |
+Not run as red: the three tests the author says were written after the code (e2e, understanding, call-site inventory, overhead): the author states they passed first; their sensitivity is M3, M6, M13, M14, M29, shown above.
+
+### Toolchain checks at the head (go1.24.13 gofmt first on PATH)
+- `gofmt -l .` (services/core): empty. `go vet ./cmd/core/ ./platform/... ./record/chain/ ./adapters/obs04_e2e/`: no output.
+- `go test -race -count=1 ./cmd/core/ ./platform/alerting/ ./platform/metrics/ ./platform/telemetry/... ./record/chain/ ./adapters/obs04_e2e/` (shim): cmd/core ok (292 s), platform/alerting ok, platform/metrics ok, platform/telemetry and corrcheck ok, adapters/obs04_e2e ok; record/chain FAIL on three tests (TestTheDatabaseRefusesAnEventSignedAsAnotherVersion, TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential, TestAForgedEventIsRefusedBySignatureCheck): the same three fail on the base branch `84365c46e` with the shim (forged signatures accepted by the shim; the known environment set).
+### Findings
+None blocking. Notes: M12 is equivalent (author agrees); M35 is killed only by a test in another package than the one edited (`platform/alerting`, not `platform/metrics`). Not run: CI, a real Prometheus, gitleaks.
