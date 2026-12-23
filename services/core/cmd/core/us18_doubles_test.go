@@ -71,7 +71,7 @@ type us18Steps struct{}
 
 func (us18Steps) StepFacts(_ context.Context, _ trustport.SealedSnapshot, s intake.RecordStep) (trustport.RecordStepFacts, error) {
 	p, err := reconcile.NewFreezeGate(nil).PermitTarget(false, s.CapabilityID, s.TargetRef)
-	return trustport.RecordStepFacts{Permission: p, TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: contracts.CommonV1ResourceRef(s.TargetRef), Source: "fin.src.core_ledger", VersionToken: "v1"}}}, err
+	return trustport.RecordStepFacts{Permission: p, TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: contracts.CommonV1ResourceRef(s.TargetRef), Source: contracts.CommonV1PackId(us18Pack.VersionSource), VersionToken: "v1"}}}, err
 }
 
 // us18Trust answers the intake's ports that this story does not exercise: a resolved intent of the principal that asks for one confirmable write, permitted and in scope.
@@ -90,13 +90,13 @@ func (d *us18Trust) NeedsWrite(context.Context, intake.AdmittedIntent) (bool, er
 }
 func (d *us18Trust) Enabled(context.Context, string) (bool, error) { return true, nil }
 func (d *us18Trust) Requested(context.Context, intake.AdmittedIntent) (intake.Capability, bool, error) {
-	return intake.Capability{ID: us18Cap, Registered: true}, true, nil
+	return intake.Capability{ID: us18Pack.Capability, Registered: true}, true, nil
 }
 func (d *us18Trust) Check(_ context.Context, _, id, _ string) (intake.Capability, error) {
 	return intake.Capability{ID: id, Registered: true, RoleAllowed: true}, nil
 }
 func (d *us18Trust) Authorized(context.Context, intake.AdmittedIntent) ([]string, error) {
-	return []string{us18Cap}, nil
+	return []string{us18Pack.Capability}, nil
 }
 func (d *us18Trust) InScope(context.Context, string, string) (bool, error) { return true, nil }
 func (d *us18Trust) RoleAllowed(context.Context, string, string, string) (bool, error) {
@@ -112,8 +112,8 @@ func (d *us18Trust) Reconcile(context.Context, string, string) (intake.Reconcili
 	return intake.Reconciliation{Classification: reconcile.SuccessConfirmed}, nil
 }
 func (d *us18Trust) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
-	return intake.PolicyEvaluation{Effect: policy.Confirm, PermitMatched: true, Rules: []decide.PolicyRuleVersion{{RuleID: us18Policy + ".synthetic_confirm", PolicyID: us18Policy, Version: "3.1"}},
-		Versions: []decide.PolicyVersionRef{{PolicyID: us18Policy, Version: "3.1"}}}, nil
+	return intake.PolicyEvaluation{Effect: policy.Confirm, PermitMatched: true, Rules: []decide.PolicyRuleVersion{{RuleID: us18Pack.Policy + ".synthetic_confirm", PolicyID: us18Pack.Policy, Version: "3.1"}},
+		Versions: []decide.PolicyVersionRef{{PolicyID: us18Pack.Policy, Version: "3.1"}}}, nil
 }
 func (d *us18Trust) Applicable(context.Context, intake.ClockQuery) (intake.ClockSet, error) {
 	return intake.ClockSet{}, nil
@@ -125,8 +125,8 @@ func (d *us18Trust) Count(context.Context, intake.DispatchKey) (intake.DispatchC
 	return intake.DispatchCount{Limit: orchestrator.PERDMaxDispatchesPerKey}, nil
 }
 func (d *us18Trust) Runnable(context.Context, intake.RunnableQuery) ([]string, error) {
-	return []string{us18Cap}, nil
+	return []string{us18Pack.Capability}, nil
 }
 func (d *us18Trust) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
-	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: us18Cap, TargetRef: us18Target, ParamsHash: us18Hash("params")}}}, nil
+	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: us18Pack.Capability, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params")}}}, nil
 }
