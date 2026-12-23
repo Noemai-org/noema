@@ -297,21 +297,84 @@ func TestThePackFactsAreTheLoadedPacks(t *testing.T) {
 	t.Logf("%d governed writes read from the pack", governed)
 }
 
-// SoT §39: a Founder waiver is a reference to a committed decision record, and with one a VALIDATED record stands for the capability whatever it was gathered under.
-func TestAFounderWaiverStandsForTheCapabilityOnARealTenant(t *testing.T) {
+// A1792 (d), REQ-TRU-017: a real tenant has NO waiver path to GOVERNED. A record that carries a waiver, even a well-formed one for a committed decision, is refused through the real store; the same record
+// is accepted on a SYNTHETIC tenant (which needs no evidence), and the real evidence record (null waiver) still passes on a real tenant.
+func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
 	w := newWorld(t)
+	w.classify(tenantB, "SYNTHETIC")
 	rec := replace(replace(validRecord, `"founder_waiver":null`, `"founder_waiver":"DEC-2026-12-22-synthetic-waiver"`), `tst@1.0.0`, `tst@9.9.9`)
 	files := fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(rec)}}
 	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, files, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
-	op := modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenantA, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	op := func(tenant string) modes.Operator {
+		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	}
 	w.qualify(tenantA, "A", 24*time.Hour)
-	if _, err := st.Set(ctx(t), corr, op, modes.Request{CapabilityID: capGov, ReadEnabled: true, WriteMode: modes.WriteGoverned}); err != nil {
-		t.Fatalf("a waiver: %v", err)
+	raise := modes.Request{CapabilityID: capGov, ReadEnabled: true, WriteMode: modes.WriteGoverned}
+	if _, err := st.Set(ctx(t), corr, op(tenantA), raise); modes.CodeOf(err) != modes.CodeGovernedEvidence {
+		t.Fatalf("a waiver on a real tenant: %v", err)
+	}
+	if rows := w.versions(t, tenantA); rows != 0 {
+		t.Fatalf("the refusal wrote %d versions", rows)
+	}
+	if _, err := st.Set(ctx(t), corr, op(tenantB), raise); err != nil {
+		t.Fatalf("a synthetic tenant needs no evidence: %v", err)
+	}
+	good := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: w.sources(t, fstest.MapFS{"tst.cap.example_write.json": {Data: []byte(validRecord)}}, modes.Governed), Clock: w.clk, Timeout: 5 * time.Second}
+	if _, err := good.Set(ctx(t), corr, op(tenantA), raise); err != nil {
+		t.Fatalf("the committed evidence record on a real tenant: %v", err)
 	}
 	// the same record on another capability does not stand for it
 	other := fstest.MapFS{"tst.cap.plain.json": {Data: []byte(replace(rec, "tst.cap.example_write", "tst.cap.other"))}}
 	if _, err := modesource.LoadEvidence(other); err == nil {
 		t.Error("a record for another capability was loaded under this one's name")
+	}
+}
+
+// bindPack binds a pack to a tenant the only way the database allows: the migrating role's function.
+func (w *world) bindPack(tenant, ref string) {
+	w.t.Helper()
+	if _, err := w.admin.Exec(ctx(w.t), `SELECT bind_tenant_pack($1, $2, $3, 'en-NG')`, tenant, ref, "sha256:"+strings.Repeat("a", 64)); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// A1792 (e), REQ-TRU-017, REQ-SEC-004: a tenant bound to several packs is refused GOVERNED (real or synthetic class), with its prior mode kept; a tenant of one pack, and another tenant, are unaffected;
+// the count is the tenant's own and an operator cannot change it.
+func TestATenantBoundToSeveralPacksIsRefusedGoverned(t *testing.T) {
+	w := newWorld(t)
+	w.classify(tenantA, "SYNTHETIC")
+	w.classify(tenantB, "SYNTHETIC")
+	w.bindPack(tenantA, "va@1")
+	w.bindPack(tenantA, "vb@1")
+	w.bindPack(tenantB, "va@1")
+	src := w.sources(t, nil, modes.Governed)
+	b, err := src.Governed(ctx(t), tenantA, capPlain)
+	if err != nil || b.PacksBound != 2 {
+		t.Fatalf("the basis of the tenant with two packs: %+v %v", b, err)
+	}
+	if b, err := src.Governed(ctx(t), tenantB, capPlain); err != nil || b.PacksBound != 1 {
+		t.Fatalf("the basis of the tenant with one pack: %+v %v", b, err)
+	}
+	st := &modestore.Store{Logins: w.admins, Appender: w.appnd, Sources: src, Clock: w.clk, Timeout: 5 * time.Second}
+	op := func(tenant string) modes.Operator {
+		return modes.Operator{PrincipalID: "operator:op_synthetic_1", TenantID: tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
+	}
+	if _, err := st.Set(ctx(t), corr, op(tenantA), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: modes.WriteAssisted}); err != nil {
+		t.Fatalf("ASSISTED with two packs: %v", err)
+	}
+	_, err = st.Set(ctx(t), corr, op(tenantA), modes.Request{CapabilityID: capPlain, ExpectedVersion: 1, ReadEnabled: true, WriteMode: modes.WriteGoverned})
+	if modes.CodeOf(err) != modes.CodeGovernedEvidence || !strings.Contains(err.Error(), "packs") {
+		t.Fatalf("GOVERNED with two packs: %v", err)
+	}
+	if rows := w.versions(t, tenantA); rows != 1 {
+		t.Fatalf("the prior mode was not kept: %d versions", rows)
+	}
+	if _, err := st.Set(ctx(t), corr, op(tenantB), modes.Request{CapabilityID: capPlain, ReadEnabled: true, WriteMode: modes.WriteGoverned}); err != nil {
+		t.Fatalf("GOVERNED with one pack: %v", err)
+	}
+	// no runtime login can read or write the registry by itself
+	if _, err := w.admins[tenantA].Exec(ctx(t), `SELECT bind_tenant_pack('ten_aa', 'vc@1', $1, 'en-NG')`, "sha256:"+strings.Repeat("b", 64)); err == nil {
+		t.Error("the admin login bound a pack")
 	}
 }
 

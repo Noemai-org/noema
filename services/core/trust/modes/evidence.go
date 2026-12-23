@@ -16,6 +16,8 @@ type GovernedBasis struct {
 	PackVersion string
 	ConnectorID string
 	Tier        string
+	// PacksBound is how many packs the tenant is bound to (tenant_pack_set). 0 and 1 are one pack; more than one refuses GOVERNED until a design note (A1792 (e)).
+	PacksBound int
 }
 
 var (

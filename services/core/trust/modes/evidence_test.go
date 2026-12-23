@@ -6,6 +6,7 @@ package modes_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -88,24 +89,37 @@ func TestARecordCountsOnlyForItsOwnCapability(t *testing.T) {
 	}
 }
 
-// A recorded Founder waiver is a reference to a committed decision record; it is for the capability, and it is committed too.
-func TestAFounderWaiverIsACommittedDecisionRecordReference(t *testing.T) {
-	if err := modes.CheckGoverned(false, capID, waiverBasis()); err != nil {
-		t.Errorf("a waiver was refused: %v", err)
+// A1792 (d), REQ-TRU-017: a waiver "checked by form only" is not accepted for any non-bench class. Until waivers are verified against a committed Founder decision, a real tenant has NO waiver path: a
+// record that carries a waiver is refused, whatever else it holds, and the only way to GOVERNED is the committed D-25 evidence record.
+func TestARealTenantHasNoWaiverPathToGoverned(t *testing.T) {
+	if err := modes.CheckGoverned(false, capID, waiverBasis()); modes.CodeOf(err) != modes.CodeGovernedEvidence {
+		t.Errorf("a waiver was accepted on a real tenant: %v", err)
 	}
 	for name, m := range map[string]func(*modes.GovernedBasis){
-		"not committed":      func(b *modes.GovernedBasis) { b.Evidence.RecordCommittedIn = nil },
-		"synthetic label":    func(b *modes.GovernedBasis) { b.Evidence.Label = contracts.CapabilityEvidenceRecordV1LabelSYNTHETIC },
-		"another capability": func(b *modes.GovernedBasis) { b.Evidence.CapabilityId = "tst.cap.other_write" },
-		"free text":          func(b *modes.GovernedBasis) { b.Evidence.FounderWaiver = ptr("the Founder said yes") },
-		"empty":              func(b *modes.GovernedBasis) { b.Evidence.FounderWaiver = ptr("") },
-		"no record":          func(b *modes.GovernedBasis) { b.Evidence = nil },
+		"a well-formed committed waiver": func(b *modes.GovernedBasis) {},
+		"a waiver and complete evidence": func(b *modes.GovernedBasis) {
+			*b = realBasis()
+			b.Evidence.FounderWaiver = ptr("DEC-2026-12-22-example-waiver")
+		},
+		"a waiver with free text":          func(b *modes.GovernedBasis) { b.Evidence.FounderWaiver = ptr("the Founder said yes") },
+		"an empty waiver":                  func(b *modes.GovernedBasis) { b.Evidence.FounderWaiver = ptr("") },
+		"a waiver under another pack only": func(b *modes.GovernedBasis) { b.PackVersion = "tst@9.9" },
+		"a waiver and no record at all":    func(b *modes.GovernedBasis) { b.Evidence = nil },
 	} {
 		b := waiverBasis()
 		m(&b)
 		if err := modes.CheckGoverned(false, capID, b); modes.CodeOf(err) != modes.CodeGovernedEvidence {
-			t.Errorf("waiver %s: %v", name, err)
+			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// the reason says there is no waiver path, and names no value
+	err := modes.CheckGoverned(false, capID, waiverBasis())
+	if err == nil || !strings.Contains(err.Error(), "waiver") || strings.Contains(err.Error(), "DEC-2026") {
+		t.Errorf("the reason: %v", err)
+	}
+	// the evidence path still works on a real tenant: the loader's record, null waiver
+	if err := modes.CheckGoverned(false, capID, realBasis()); err != nil {
+		t.Errorf("the committed evidence record was refused: %v", err)
 	}
 }
 
