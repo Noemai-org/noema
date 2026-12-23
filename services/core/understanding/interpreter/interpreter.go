@@ -152,6 +152,9 @@ func New(c Config) (*Interpreter, error) {
 	if c.ContradictionFlag != "" && !flagRe.MatchString(c.ContradictionFlag) {
 		return nil, errors.New(prefix + "the contradiction flag is not an ambiguity flag id")
 	}
+	if c.KeySlotThresholdBP < 0 || c.KeySlotThresholdBP > maxConfidenceBP {
+		return nil, errors.New(prefix + "the key-slot threshold is not a confidence in basis points")
+	}
 	if (c.Subject == nil) != (c.Epochs == nil) {
 		return nil, errors.New(prefix + "a subject reader and an epoch port come together")
 	}
@@ -256,6 +259,11 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 			if doc, err = withContradiction(doc, in.Prior.JSON, i.c.ContradictionFlag); err != nil {
 				return Result{}, wrap(ErrCompile, err)
 			}
+		}
+	}
+	if in.Spoken {
+		if doc, err = withSpeechConfidence(doc, i.c.KeySlotThresholdBP); err != nil {
+			return Result{}, wrap(ErrCompile, err)
 		}
 	}
 	if doc, err = i.resolveHeld(ctx, in, doc); err != nil {

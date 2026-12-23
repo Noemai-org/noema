@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built and composed in cmd/core
 
 ## What this is for
 
-The orchestrator's `Admissions` port over the Record-backed reader. For the session's tenant and a turn's reference it hands back what the Record holds about the INPUT_RECEIVED event. The runner compares every field itself; this port decides nothing. Package name is `admissionsport`.
+The orchestrator's `Admissions` port over the Record-backed reader. For the session's tenant and a turn's reference it hands back what the Record holds about the INPUT_RECEIVED event, including whether the input was spoken (AMB-04). The runner compares every field itself; this port decides nothing. Package name is `admissionsport`.
 
 ## Tasks and requirements
 
