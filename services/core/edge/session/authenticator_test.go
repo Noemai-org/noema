@@ -47,6 +47,32 @@ func TestANilVerifierFailsClosed(t *testing.T) {
 	}
 }
 
+// REQ-NFR-002, INV-12, INV-16 (A1794, mutant X4): a nil *Verifier called directly, with a token that a real verifier accepts, refuses with ErrInvalid and no principal. It must not reach
+// Verify: the refusal is the nil check's own, whatever the credential is.
+func TestANilVerifierRefusesAGoodCredentialAndNeverPanics(t *testing.T) {
+	k := newKeys(t)
+	good, _ := verifier(t, k, epoch)
+	tok := mint(t, k.priv, goodHeader(), goodClaims(epoch))
+	if _, err := good.Authenticate(context.Background(), tok); err != nil {
+		t.Fatalf("the credential must be good for a real verifier: %v", err)
+	}
+	var none *session.Verifier
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("a nil verifier panicked: %v", r)
+		}
+	}()
+	for name, ctx := range map[string]context.Context{"live context": context.Background(), "nil context": nil} {
+		p, err := none.Authenticate(ctx, tok)
+		if !errors.Is(err, session.ErrInvalid) {
+			t.Fatalf("%s: error %v, want ErrInvalid", name, err)
+		}
+		if p != (session.Principal{}) {
+			t.Fatalf("%s: a nil verifier returned a principal %+v", name, p)
+		}
+	}
+}
+
 func validPrincipal() session.Principal {
 	return session.Principal{ID: "usr_1", Tenant: "ten_a", Role: session.RoleOps, PrincipalType: "operator", AssertedBy: "idp.example.invalid",
 		AuthnRef: "ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", IssuedAt: epoch, ExpiresAt: epoch.Add(5 * time.Minute)}

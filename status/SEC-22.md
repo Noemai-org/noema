@@ -173,3 +173,13 @@ I did not re-run the seven broken-implementation tests (`authtest.TestMutant*`) 
 2. M5 is killed by a failing assertion, not the panic the author describes.
 3. The status file says the author rewrote unpublished local commits to remove a gitleaks hit; I did not re-run gitleaks, neutrality guard or golint (outside the A1794 items).
 4. Not run: CI, which I read after the push (see the report).
+
+## Survivor kills (A1794), 23 Dec
+
+Test only; no non-test code changed. New test: `TestANilVerifierRefusesAGoodCredentialAndNeverPanics` in `services/core/edge/session/authenticator_test.go`. Why X4 survived before: the existing `TestANilVerifierFailsClosed` passes the junk credential `a.b.c`, which `Verify` refuses on its own, so removing the nil check changed nothing. The new test first proves the credential is good for a real verifier, then calls the concrete nil `*Verifier` (not through the interface) with it, with a live and with a nil context, and requires `ErrInvalid`, an empty principal and no panic.
+
+| Mutant | New test | Observed failing line on the mutant | Pass unmutated |
+|---|---|---|---|
+| X4 `if v == nil {` to `if false {` in `(*Verifier).Authenticate` (exact `sed`; `git diff --stat` showed one line changed in `authenticator.go`; reverted with `git checkout -- edge/session/authenticator.go`, `git status` clean after) | `TestANilVerifierRefusesAGoodCredentialAndNeverPanics` | `authenticator_test.go:62: a nil verifier panicked: runtime error: invalid memory address or nil pointer dereference` | yes |
+
+Commands: `gofmt -l services/core/edge/session` (Go 1.24.13 gofmt) empty; `go vet ./edge/session/` clean; `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./edge/session/...` `ok` (2.6 s).
