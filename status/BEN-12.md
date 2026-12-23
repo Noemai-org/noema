@@ -133,3 +133,29 @@ Overlap: #1422 (`benchmark/runner/{support,run,drivers}.py`) adds a `watch` argu
 
 ## Pre-work for the next agent
 - Exact next step: `HTTP_429` through the hostility proxy (US-21).
+
+# Session 2026-12-23 · BEN-12 · G2, third fault family: rate limit (US-21, A1554), and readiness that counts the drivers a run has
+
+## Session summary
+- What changed: `benchmark/runner/faultplan.py` maps `HTTP_429` on the ledger's read of one named transaction to the proxy's route for that transaction (`REFERENCE_ROUTES`). `support.py`, `__main__.py` and `g2_readiness.py` take the proxy (and, for readiness, the policy publisher) into account, as a run does.
+- Why: the proxy could already apply the fault; the runner never sent it. The readiness report also left out drivers that exist (the policy publisher, the mapped injections), so it understated what can run.
+- Effect: `python -m benchmark.suites.g2_readiness --suite <generated> --webhooks --policy --proxy` now shows US-02, 03, 05, 08, 11, 14, 19, 20, 21 and 22 fully runnable, US-07 8 of 9, US-10 5 of 7. **US-13, US-15 and US-18 have no runnable case.** Runnable is not passed: no run exists.
+- Risks, and how they are contained: a fault that falls on every transaction. One that names no single transaction, or matches on anything the route cannot supply, stays unsupported.
+- Tests added: two in `test_faultplan.py`, one in `test_support.py`, one in `test_g2_readiness.py`, and `TestARateLimitOnOneTransactionsLedgerReadIsObservedOnThatTransactionAlone` in the proxy (US-21, REQ-ENV-004, AGENT-12). The proxy's test passed at once: it pins what the mapping relies on.
+- Regression cases, debt, conflicts: none.
+
+## What stops the three stories left
+- US-13 and US-18 (`DELAYED_REVERSAL`): the reversal must land during the run. US-18's fixture starts before the reversal and nothing moves it; US-13's fixture is already reversed at the start, so the delay is not there. Neither is honest to run. Smallest build: the runner loads a second world into the stand-in at `webhook:reversal_posted`. What the first world holds is a case decision, so it is the benchmark owner's or the Architect's.
+- US-15 (`STALE_READ`, 61 s): the proxy serves an old answer only when it has one. The first read of a run has none, so the proxy serves the live answer and the case would run clean. It needs a read made before the case starts, or a stand-in whose answers carry an older time.
+
+## Audit table (A1845)
+| Done when | What `main` satisfied | What the three PRs add | What is missing |
+|---|---|---|---|
+| Table produced from the run ID | The table producer | Cases for US-03, US-14, US-21; an honest readiness report | The run itself: TST-02 (held, A1775) and model recordings (Founder-only). US-13, US-15, US-18 as above |
+
+## Adversarial QA
+- Hand mutants, each killed: an empty tail accepted; extra match keys accepted; the reference sent untranslated; the mapping used without a proxy; the wrong route.
+- Replayed: the proxy test reads the limited route twice. Other transaction and other source: untouched, tested. Huge, crash, wrong tenant, wrong identity: not applicable, a pure mapping; the proxy refuses a plan it cannot apply.
+
+## Pre-work for the next agent
+- Exact next step: a decision on the two points above; then the run, once TST-02 is released.
