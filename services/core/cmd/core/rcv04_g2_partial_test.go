@@ -141,7 +141,7 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 	if err != nil {
 		return "", err
 	}
-	sig, err := s.keys.SignWith(g2pKeyID, crypto.GrantSigningMessage(canon))
+	sig, err := s.keys.SignWith(g2pKeyID, crypto.GrantV2SigningMessage(canon))
 	if err != nil {
 		return "", err
 	}
