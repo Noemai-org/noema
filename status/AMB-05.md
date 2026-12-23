@@ -76,3 +76,72 @@ Updated 2026-11-28. All data is SYNTHETIC. Plan owner: C1+AG; built by C2 on the
 
 ## Pre-work for the next agent
 - Exact next step: the composition that starts the timer (the applier and start site, a named follow-up) calls `FromLimits(trustlimits.Limits)` for the tenant's pack.
+
+# Session 2026-12-23 · AMB-05 · G2
+
+## Session summary
+
+- What changed: the clarification timer runs in the core, and a person who comes back is resumed. No pull request yet: branch `feat/AMB-05-lapse-and-resume`, stacked on `feat/AMB-03-answer-binding` (noema#1670).
+  - `orchestrator/investigations/lapse.go`: `Lapses.Apply` applies the one lapse that is due, and `Store.Resume` records a resume. Each is one transaction with its Record event.
+  - `cmd/core/compose_lapses.go`: the timer is registered on the core's worker. It starts when an investigation begins to wait, and again for every waiting investigation when the process starts.
+  - `cmd/core/answer_resume.go`: an answer first applies any lapse that is due, then resumes a DORMANT investigation, then has all evidence read again and Trust decide.
+  - `orchestrator/runanswer.go`: `ContinueAfterAnswer`, the runner's fresh evaluation after an answer.
+  - `orchestrator/lapse/pgread` and `workflows/lapse.go`: small corrections, listed under "Corrections".
+- Why: the rule, the reader and the timer were on `main` as libraries. Nothing registered, started or applied them, and nothing resumed an investigation.
+- Example: a question asked at 09:00 loses its options at 09:10 and its investigation goes DORMANT at 09:30. An answer at 11:00 gets 409 `STALE_CANDIDATE_SET`. The Record then holds `INVESTIGATION_RESUMED`, evidence read after it, candidate set version 2 and a new question. At 72 hours the investigation is EXPIRED and an answer gets 409 `IDEMPOTENCY_CONFLICT`.
+- Risks, and how they are contained: a lost timer cannot let a late answer through, because the answer applies what is due before it is taken. A failed start is a WARN and the wait stands. Temporal decides nothing: each lapse is judged again from Postgres at the core's own clock (INV-30).
+- Tests added (REQ-AMB-006, US-11, EC-T06, EC-E16; INV-07, INV-12, INV-16, INV-30, AGENT-16): `cmd/core/answer_resume_test.go`, `cmd/core/compose_lapses_test.go`, `orchestrator/investigations/lapse_test.go`, `orchestrator/runanswer_test.go`, and cases in `lapse/pgread` and `workflows`.
+- Regression cases added: the red commit `88851f5b3`. Debt entries: none. Conflicts raised: none; the open questions below need an answer.
+
+## Audit
+
+| done_when | What `main` already satisfied | What this adds | What is missing |
+|---|---|---|---|
+| US-11: every evidence item used has `read_at` after the resume | nothing | `TestAMB05US11AResumeReadsAllEvidenceAgainAndCountsANewCandidateSet`: each decision after the resume has its own evidence item, and each was read after `INVESTIGATION_RESUMED` | a run on the bench stack (see "Known limits", first item) |
+| DORMANT after 30 minutes, expiry after 72 hours | the rule, the reader, the workflow (`orchestrator/lapse`, `lapse/pgread`, `workflows/lapse.go`) | the write, the registration, the start, the start after a restart | nothing known |
+| A resume within 72 hours increments the candidate set version | the option handler resolves expired options again (AMB-03) | the resume before it, also when the options are still open at dormancy | nothing known |
+| A resume after EXPIRED starts a new investigation linked to the old one (REQ-AMB-006) | nothing | the answer is refused | the new, linked investigation |
+
+## Corrections to what was there
+
+- The options' ten minutes ran for a question that asks for a value. Such a question offers none, so they no longer do (A814).
+- An answer now closes the options, and a resume counts as activity. An answer that came too late for its options also counts: the person was there.
+- When Temporal's clock was ahead of the core's, the timer spent all its rounds in one instant. It now waits one activity timeout between attempts.
+- An apply that failed ended the timer. It is still one attempt (D8), but the next round now reads from Postgres whether it took effect.
+
+## Open questions
+
+1. Who records `CLARIFICATION_EXPIRED` (Architect)? No ruling names an emitter. The orchestrator does here, because the timer is its own and Trust decides nothing at that moment.
+2. Does a question asked again after a dormancy count toward the two clarification rounds (Architect)? It does today. So with two equal candidates, a person who comes back and answers correctly is handed to a person. This belongs with the open question of A1297 in `status/AMB-03.md`.
+3. Should a plain message, and not only the choice of an option, resume an investigation (Founder; the other half of DEBT-102)?
+
+## Overlap
+
+`cmd/core/compose.go`: the branches of TRU-15, TRU-23, TRU-24, CAP-01, OBS-05, OBS-06, SEC-20 and the BEN-39 stack. `compose_surfaces.go`, `recorder.go` and `investigations/store.go`: the BEN-39 stack. `compose_surfaces.go`: `feat/GW1-fin-template-slots`. `workflows/README.md`: `feat/PCK-07-neutrality-a1-a3-a4-d7`. No overlap in meaning was found. The events feed (EDG-02) files were not touched.
+
+## Checks
+
+- Red seen locally: `answer_resume_test.go:42: timer {Status:NOT_WAITING Applied:[]} at 0s; want the options and then dormancy at thirty minutes`.
+- Hand mutants: 29 run, 29 killed. Two survived at first (the row lock, and options still open at dormancy) and one test did not isolate its case (a missing runner); a test was added or corrected for each.
+- Empty: no action, no intent, no times, no Record, a missing part. Huge: not applicable, no new input is read from a request.
+- Replayed: a lapse or an answer applied again changes nothing. Concurrent: four resumes at once give one; two answers at once give one resume and one new question; an answer recorded during a lapse waits for it. The two-answer and timer-start tests also ran 12 times with the race detector.
+- Crash at each step: before the commit nothing stands; after the resume or the saved answer, the same answer finishes the evaluation once the first run cannot still be running. An investigation that spent a grant is never evaluated again by an answer.
+- Wrong tenant, wrong principal and an unknown question give the same 404, and not even a due lapse is applied for them.
+- Clock skew: a timer that wakes early is refused by the core's own clock and asks again.
+- Try to break it: a second session of the same person may resume (EC-T06). The session's tenant, principal and authentication are used, never the request's.
+
+## Known limits
+
+- On a live stack the evidence adapter (`evidence/readseal`) returns an error for an intent whose target is still ambiguous, and nothing handles it. Such an evaluation then stops before Trust can ask. This was so before this change and is not this card's; the tests use real evidence rows through a stand-in read.
+- An investigation whose evaluation died waits in INTERPRETING or EVALUATING until its person answers again, or recovery takes it.
+- A timer that uses up its rounds, or whose start failed, starts again when the process restarts. Until then an answer still applies what is due, but the row can say AWAITING_CLARIFICATION for longer than 30 minutes.
+- An answer after which Trust allows the action now continues to the write, under its grant, as a first turn does.
+- The person does not see the new question yet; that is the event stream's.
+- The timer has not run against the Temporal server of the Compose stack.
+
+## Pre-work for the next agent
+
+- Exact next step: the answers to questions 1 and 2, then the run of US-11 on the bench stack once the evidence adapter handles an ambiguous target.
+- Open questions (owner): above.
+- Files to read first: `cmd/core/answer_resume.go`, `cmd/core/compose_lapses.go`, `orchestrator/investigations/lapse.go`.
+- Do not touch: `orchestrator/transitions.yaml`.

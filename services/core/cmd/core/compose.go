@@ -682,7 +682,7 @@ func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*RunningW
 }
 
 // buildComposedWorkerWith is buildComposedWorker with the activities the composition built itself (A1047), used when no seam of d gives any.
-func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built *workflows.EscalateActivities) (*RunningWorker, error) {
+func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built *workflows.EscalateActivities, more ...func(registry)) (*RunningWorker, error) {
 	if err := checkWorkerSettings(env); err != nil {
 		return nil, err
 	}
@@ -709,7 +709,7 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return startWorker(ctx, cfg, d.WorkerDial, acts)
+	return startWorker(ctx, cfg, d.WorkerDial, acts, more...)
 }
 
 // Process is the composed core: the redacting logger every component received, the trace attribute filter (the core has no tracer yet; the filter is the one a tracer must use), what
@@ -873,7 +873,8 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	rw, err := buildComposedWorkerWith(ctx, env, d, workerActs)
+	timers, more := lapsesOf(c)
+	rw, err := buildComposedWorkerWith(ctx, env, d, workerActs, more...)
 	if err != nil {
 		closeSurfaces()
 		closeComponents()
@@ -892,7 +893,11 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
 	p.Handler = newMux(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), api)
-	p.Close = processCloser(rw, surf.Recovery, closeSurfaces, closeComponents)
+	p.Close = closeBoth(timers.Stop, processCloser(rw, surf.Recovery, closeSurfaces, closeComponents))
+	if err := startLapses(ctx, env, timers, rw); err != nil {
+		p.Close()
+		return p, err
+	}
 	if surf.Recovery != nil {
 		surf.Recovery.Start(ctx)
 	}
