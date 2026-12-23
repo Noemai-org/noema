@@ -14,7 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
-// issue signs and records a grant as Trust would, bound to the pack and to the ledger version its evidence was sealed at.
+// issue signs and records a grant as Trust would, bound to the pack and to the target's version its evidence was sealed at.
 func (w *r4World) issue(t *testing.T, capability, action string, params map[string]any, conditional bool) string {
 	t.Helper()
 	ctx, s := g2pCtx(t), w.trust
@@ -26,7 +26,7 @@ func (w *r4World) issue(t *testing.T, capability, action string, params map[stri
 	now := s.clk.Now()
 	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_comp%04d", s.n), DecisionID: g2pDecision, PrincipalID: r4Principal, IntentHash: g2pHash(1), CapabilityID: capability,
 		TargetRef: g2pSubject(), ParamsHash: hash, EvidenceSetHash: g2pHash(2), PlanHash: g2pHash(3), PlanStep: int64(s.n), PolicyVersion: g2pPolicy + "@1.0", PackVersion: w.pack.Ref(),
-		TargetVersions: []controller.TargetVersion{{ResourceRef: g2pSubject(), Source: firstPackID("src.core_ledger"), VersionToken: r4TokenAtSeal}},
+		TargetVersions: []controller.TargetVersion{{ResourceRef: g2pSubject(), Source: firstPackID(r4Load(t).Primary), VersionToken: r4TokenAtSeal}},
 		NotBefore:      now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339), Nonce: fmt.Sprintf("n_comp%04d", s.n), SingleUse: true, TenantID: g2pTenant, CorrelationID: g2pCorr}
 	canon, err := crypto.CanonicalJSON(g)
 	if err != nil {
@@ -60,7 +60,7 @@ func (w *r4World) execute(t *testing.T, grantID string) controller.Outcome {
 	return out
 }
 
-// openCase creates the case the later writes act on: an allow-listed write, dispatched while the ledger is as it was at the seal.
+// openCase creates the case the later writes act on: an allow-listed write, dispatched while the target is as it was at the seal.
 func (w *r4World) openCase(t *testing.T) {
 	t.Helper()
 	out := w.execute(t, w.issue(t, firstPackID("cap.create_escalation_case"), "ESCALATE_CASE", map[string]any{"transaction_ref": g2pSubject(), "reason_code": packReasons[0], "created_by_intent": g2pIntent, "epoch": int64(1)}, false))
@@ -127,13 +127,13 @@ func (w *r4World) revalidationReads(t *testing.T) int {
 	return w.count(t, `SELECT count(*) FROM evidence_item WHERE tenant_id = $1 AND read_by = 'EXECUTION_REVALIDATION'`, g2pTenant)
 }
 
-// US-13, REQ-RES-004: the reversal posts after the grant was issued and before the write is dispatched. The write is stopped, the Record says why, and the target receives no command.
-func TestAReversalThatLandsAfterTheGrantVoidsTheWrite(t *testing.T) {
+// US-13, REQ-RES-004: the compensation posts after the grant was issued and before the write is dispatched. The write is stopped, the Record says why, and the target receives no command.
+func TestACompensationThatLandsAfterTheGrantVoidsTheWrite(t *testing.T) {
 	w := newR4World(t, true)
 	w.openCase(t)
 	grant := w.complaint(t)
 
-	w.src.post(t, "REVERSAL", "POSTED")
+	w.src.compensate(t, "POSTED")
 
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidStateChanged, controller.FactCompensation)
 	if n := w.revalidationReads(t); n != 4 {
@@ -148,8 +148,8 @@ func TestAReversalThatLandsAfterTheGrantVoidsTheWrite(t *testing.T) {
 	}
 }
 
-// REQ-RES-004: with no reversal the same write is dispatched, once.
-func TestWithNoReversalTheWriteIsDispatched(t *testing.T) {
+// REQ-RES-004: with no compensation the same write is dispatched, once.
+func TestWithNoCompensationTheWriteIsDispatched(t *testing.T) {
 	w := newR4World(t, true)
 	w.openCase(t)
 	out := w.execute(t, w.complaint(t))
@@ -161,7 +161,7 @@ func TestWithNoReversalTheWriteIsDispatched(t *testing.T) {
 	}
 }
 
-// INV-19: a source that cannot answer is never "no reversal". The grant is void and nothing is sent.
+// INV-19: a source that cannot answer is never "no compensation". The grant is void and nothing is sent.
 func TestAReadThatCannotBeMadeVoidsTheWrite(t *testing.T) {
 	w := newR4World(t, true)
 	w.openCase(t)
@@ -170,20 +170,20 @@ func TestAReadThatCannotBeMadeVoidsTheWrite(t *testing.T) {
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidRevalidationFailed, "")
 }
 
-// INV-19: a reversal that is still pending can go either way, so the state is not known and the grant is void.
-func TestAReversalStillPendingVoidsTheWrite(t *testing.T) {
+// INV-19: a compensation that is still pending can go either way, so the state is not known and the grant is void.
+func TestACompensationStillPendingVoidsTheWrite(t *testing.T) {
 	w := newR4World(t, true)
 	w.openCase(t)
 	grant := w.complaint(t)
-	w.src.post(t, "REVERSAL", "PENDING")
+	w.src.compensate(t, "PENDING")
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidRevalidationFailed, "")
 }
 
-// REQ-RES-004, A789: a write the pack allows after a compensation is dispatched, with the reversal posted.
-func TestAnAllowListedWriteIsDispatchedAfterTheReversal(t *testing.T) {
+// REQ-RES-004, A789: a write the pack allows after a compensation is dispatched, with the compensation posted.
+func TestAnAllowListedWriteIsDispatchedAfterTheCompensation(t *testing.T) {
 	w := newR4World(t, true)
 	w.openCase(t)
-	w.src.post(t, "REVERSAL", "POSTED")
+	w.src.compensate(t, "POSTED")
 	out := w.execute(t, w.issue(t, firstPackID("cap.record_investigation_evidence"), "RECORD_EVIDENCE", map[string]any{"case_id": w.caseID, "payload": g2pPayload}, false))
 	if out.Void != "" || out.Receipt == nil || w.commands(t, "append_evidence") != 1 {
 		t.Fatalf("outcome %+v; want the allow-listed write dispatched", out)
@@ -193,11 +193,11 @@ func TestAnAllowListedWriteIsDispatchedAfterTheReversal(t *testing.T) {
 	}
 }
 
-// INV-17, INV-19: the pack that ships reads no reversal, so its reconciliation cannot show one. The ledger still moved after the seal, so the write is stopped as a changed state.
-func TestWithTheShippedMappingAReversalStillStopsTheWriteAsAChangedTarget(t *testing.T) {
+// INV-17, INV-19: the pack that ships reads no compensation, so its reconciliation cannot show one. The target's version still moved after the seal, so the write is stopped as a changed state.
+func TestWithTheShippedMappingACompensationStillStopsTheWriteAsAChangedTarget(t *testing.T) {
 	w := newR4World(t, false)
 	w.openCase(t)
 	grant := w.complaint(t)
-	w.src.post(t, "REVERSAL", "POSTED")
+	w.src.compensate(t, "POSTED")
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidStateChanged, "target_version")
 }

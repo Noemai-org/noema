@@ -2,8 +2,8 @@ package main
 
 // RES-04 (REQ-RES-004; US-13; INV-03, INV-17, INV-19): the stack of the compensation tests. Real: a migrated PostgreSQL with one login per power role; the stand-in's own binary as the source
 // of evidence and the case target's own binary as the target of the writes; the Evidence adapter as buildEvidenceAdapters composes it, with the pack's rule set; the Execution side as
-// buildExecutionSide composes it. A reversal is a REVERSAL entry loaded into the stand-in through its control listener: the target's own state, never a mocked answer (AGENT-12). A stand-in plays
-// Trust (g2pTrust), which is not under test. The pack ships no mapping row that reads a reversal, so the tests add one to a copy of the mapping in memory. All data is SYNTHETIC (AGENT-25).
+// buildExecutionSide composes it. A compensation is an entry of the target's own type for one, loaded into the stand-in through its control listener: the target's own state, never a mocked answer (AGENT-12). A stand-in plays
+// Trust (g2pTrust), which is not under test. The pack ships no mapping row that reads a compensation, so the tests add one to a copy of the mapping in memory. The raw words are data, in testdata/res04_compensation.json. All data is SYNTHETIC (AGENT-25).
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ import (
 const (
 	r4Bench       = "synthetic-res04-bench-token-not-a-secret-01"
 	r4Principal   = "usr_100"
-	r4TokenAtSeal = "1" // the ledger version the grant's evidence was sealed at
+	r4TokenAtSeal = "1" // the target's version that the grant's evidence was sealed at
 )
 
 var (
@@ -144,29 +144,52 @@ func (s *r4Source) load(t *testing.T) {
 	}
 }
 
-func (s *r4Source) ledger() map[string]any {
-	return s.doc["ledger_entries"].(map[string]any)[g2pKeySubject].(map[string]any)
+// r4Words is testdata/res04_compensation.json: the target's and the pack's own words for a compensation (SYNTHETIC).
+type r4Words struct {
+	Collection string         `json:"collection"`
+	EntryType  string         `json:"compensation_entry_type"`
+	Primary    string         `json:"primary_source"`
+	Finality   string         `json:"finality_source"`
+	MappingRow map[string]any `json:"mapping_row"`
 }
 
-// post adds one entry of the given type to the subject's ledger, at version 2, and loads it: the target's state moves after the grant was issued.
-func (s *r4Source) post(t *testing.T, entryType, status string) {
+func r4Load(t *testing.T) r4Words {
 	t.Helper()
-	l := s.ledger()
+	raw, err := os.ReadFile(filepath.Join("testdata", "res04_compensation.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w r4Words
+	if err := json.Unmarshal(raw, &w); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+func (s *r4Source) entries(t *testing.T) map[string]any {
+	t.Helper()
+	return s.doc[r4Load(t).Collection].(map[string]any)[g2pKeySubject].(map[string]any)
+}
+
+// compensate adds one compensation entry of the given status to the subject's entries, at version 2, and loads it: the target's state moves after the grant was issued.
+func (s *r4Source) compensate(t *testing.T, status string) {
+	t.Helper()
+	l := s.entries(t)
 	entries := l["entries"].([]any)
 	first := entries[0].(map[string]any)
 	next := map[string]any{}
 	for k, v := range first {
 		next[k] = v
 	}
-	next["entry_id"], next["entry_type"], next["posting_status"], next["version"] = "le_res04_2", entryType, status, 2
+	next["entry_id"], next["entry_type"], next["posting_status"], next["version"] = "le_res04_2", r4Load(t).EntryType, status, 2
 	l["entries"] = append(entries, next)
 	s.load(t)
 }
 
-// unavailable makes the subject's ledger answer that it cannot say.
+// unavailable makes the subject's primary source answer that it cannot say.
 func (s *r4Source) unavailable(t *testing.T) {
 	t.Helper()
-	l := s.ledger()
+	l := s.entries(t)
 	l["entries"], l["unavailable"] = []any{}, true
 	s.load(t)
 }
@@ -182,7 +205,7 @@ type r4World struct {
 	caseID string
 }
 
-// r4Mapping is the pack's evidence mapping; with reads it also has the row the pack does not ship, which reads a posted reversal entry as the rule set's reversal entity (SYNTHETIC).
+// r4Mapping is the pack's evidence mapping; with reads it also has the row the pack does not ship, which reads a posted compensation entry as the rule set's own entity for it (SYNTHETIC).
 func r4Mapping(t *testing.T, raw []byte, reads bool) []byte {
 	t.Helper()
 	if !reads {
@@ -192,10 +215,9 @@ func r4Mapping(t *testing.T, raw []byte, reads bool) []byte {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	where := map[string]any{"entry_type": "REVERSAL", "posting_status": "POSTED"}
-	doc["rows"] = append(doc["rows"].([]any), map[string]any{"entity": "reversal", "source": firstPackID("src.core_ledger"), "fields": map[string]any{
-		"state":                 map[string]any{"any_of": "entries", "where": where, "value": "POSTED"},
-		"original_debit_linked": map[string]any{"any_of": "entries", "where": where, "bool_value": true}}})
+	words := r4Load(t)
+	words.MappingRow["source"] = firstPackID(words.Primary)
+	doc["rows"] = append(doc["rows"].([]any), words.MappingRow)
 	out, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +225,7 @@ func r4Mapping(t *testing.T, raw []byte, reads bool) []byte {
 	return out
 }
 
-func newR4World(t *testing.T, readsReversal bool) *r4World {
+func newR4World(t *testing.T, readsCompensation bool) *r4World {
 	t.Helper()
 	ctx := g2pCtx(t)
 	start := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
@@ -232,7 +254,7 @@ func newR4World(t *testing.T, readsReversal bool) *r4World {
 
 	// The Evidence adapter, over the stand-in and the pack's own rule set.
 	v := tiVerified(t)
-	v.EvidenceMapping = r4Mapping(t, v.EvidenceMapping, readsReversal)
+	v.EvidenceMapping = r4Mapping(t, v.EvidenceMapping, readsCompensation)
 	pack, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, v.Limits)
 	if err != nil {
 		t.Fatal(err)
@@ -300,10 +322,10 @@ func r4Evidence(t *testing.T, in r4EvidenceIn, parts func() (*reconcile.RuleSet,
 	if err != nil || src == nil || len(gaps) > 0 {
 		t.Fatalf("source %v, gaps %v, err %v", src, gaps, err)
 	}
-	ledger, cases := firstPackID("src.core_ledger"), firstPackID("src.case_system")
+	words, cases := r4Load(t), firstPackID("src.case_system")
 	router, gaps := buildEvidenceAdapters(evidenceAdapterIn{
-		Settings: &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: packResourceKind, PrimarySource: ledger, SwitchSource: firstPackID("src.switch"), DestinationSource: firstPackID("src.destination"),
-			FinalitySource: firstPackID("src.settlement"), CaseSource: cases, ComplaintSource: cases, CaseKind: "case.case", ComplaintKind: "case.complaint", MaxListBytes: 1 << 16},
+		Settings: &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: packResourceKind, PrimarySource: firstPackID(words.Primary), SwitchSource: firstPackID("src.switch"), DestinationSource: firstPackID("src.destination"),
+			FinalitySource: firstPackID(words.Finality), CaseSource: cases, ComplaintSource: cases, CaseKind: "case.case", ComplaintKind: "case.complaint", MaxListBytes: 1 << 16},
 		Cases: eaCases(t), Source: src, Pack: in.pack, Clock: in.clk, IDs: in.gen, Trust: map[string]*pgxpool.Pool{g2pTenant: in.pools["trust_rw"]},
 		Evidence: tenantInjectionRecorder{g2pTenant: &injection.RecordRecorder{Pool: in.pools["evidence_rw"], Appender: &chain.Appender{Clock: in.clk, IDs: in.gen, Signers: in.signers}, Timeout: 5 * time.Second}},
 		Signer:   in.signers[trustRecordIdentity], Classifier: classifier,
