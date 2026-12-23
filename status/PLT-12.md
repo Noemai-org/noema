@@ -188,3 +188,62 @@ One machine, PostgreSQL 16, a shared sandbox, a synthetic dataset of a few dozen
 - Open questions (owner): the five above.
 - Files to read first: `services/core/adapters/outcome_e2e/restore_test.go`, `docs/runbooks/failure-modes.md`.
 - Do not touch: the stack and crash files of `adapters/outcome_e2e` (another owner's open PR, #1464).
+
+## IO QA re-run (A1794), 2026-12-23
+
+Independent re-run by a QA subagent of the Integration Owner at head `68b3acb52`. Toolchain: `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64` (sandbox default go1.27.5). The pgsodium shim was applied locally and never staged. The sandbox has PostgreSQL 16 server and client programs (`pg_dump`, `pg_restore`, `pg_basebackup`); the restore and PITR tests ran (PASS, not skipped) against them. Baseline on the unmutated head: `GOTOOLCHAIN=go1.24.13 go test -race -count=1 -v ./adapters/outcome_e2e/` gave `ok ... 101.6s`, with every PLT-12 test PASS. The author's harness (`mut/run.py`) is not in the repo, so each mutant below is my exact-text reading of the one-line description; each ran as `go test -race -count=1 -run '<the 14 PLT-12 tests>' ./adapters/outcome_e2e/` and was reverted (`git status` clean after each).
+
+### Hand mutants (M1 to M15 of this file)
+
+| Mutant | Exact edit | Killing test and first failing line observed | Result |
+|---|---|---|---|
+| M1 | `failure_named_test.go`: `restore := s.cutLogin(t, s.executionLogin())` to `restore := func() {}` | `TestADatabaseFailureBeforeTheSpend...`: `failure_named_test.go:61: Execute with the database down returned {... Receipt:0xc...}, <nil>; want an error and no write` | KILLED |
+| M2 | `restore = s.cutLogin(t, s.executionLogin())` (in the boundary hook) to `restore = func() {}` | `TestADatabaseFailureAfterTheDispatch...`: `:108: Execute with the database lost after the dispatch returned {... Receipt ...}, <nil>; want an error and no receipt` | KILLED |
+| M3 | `failure_helpers_test.go`: `LOCK TABLE record_event IN ACCESS EXCLUSIVE MODE` to `... IN ACCESS SHARE MODE` | `TestARecordStoreThatStopsAnswering...`: `:164: Execute with the Record stalled returned {... Receipt ...}, <nil>; want an error and no write` | KILLED |
+| M4 | `faultAt("find_cases", "HTTP_5XX", 1, ...)` to `faultAt("find_cases", "HTTP_5XX", 100000, ...)` (the fault never fires) | `TestAConnectorThatFailsBeforeTheDispatch...`: `:203: Execute with the target down at E7 returned {... Receipt ...}; want the void REVALIDATION_UNAVAILABLE and no write` | KILLED |
+| M5 | `revoked := true` to `revoked := false` (revalidation test) | `TestARevokedConnectorCredentialVoidsTheGrantAtRevalidation...`: `:268: Execute with the credential revoked returned {... Receipt ...}; want the void REVALIDATION_UNAVAILABLE` | KILLED |
+| M6 | `revoked = true` to `revoked = false` (the hook between spend and dispatch) | `TestAConnectorCredentialRevokedBetweenTheSpendAndTheWrite...`: `:314: the receipt says ACKNOWLEDGED although the target refused the write` | KILLED |
+| M7 | `fault("create_case", "HTTP_5XX", {"status": 503})` to `faultAt("create_case", "HTTP_5XX", 100000, ...)` | `TestATargetWhoseWritePathIsDown...`: `:367: Execute with a 503 on the create returned {... Receipt ...}; want a receipt in state OUTCOME_UNKNOWN` | KILLED |
+| M8 | LATENCY `delay_ms` 4000 to 1 on the read-back | `TestAReadBackThatIsSlowerThanTheDeadline...`: `:409: a read-back slower than the delivery's deadline returned the verdict ACHIEVED/PREDICATE_TRUE and no error` | KILLED |
+| M9 | `return controller.ErrCrash // the old release is gone from here on` to `return nil // ...` | `TestARestartedReleaseFinishesWhatTheOldOneStarted...`: `:457: the old release returned <nil>, want the injected crash` | KILLED |
+| M10 | `drills_test.go`: `if err := sw.Set(within(t, 30*time.Second), tenant, "corr_killdrill", drillAdmin); err != nil {` to `if err := error(nil); err != nil {` | `TestTheKillSwitchOnAndOffUnderLoad...`: `drills_test.go:171: executed 24, disabled 0, other 0 of 24; want at least one executed before the switch (at most 6), the 6 held writes among those refused` | KILLED |
+| M11 | `if err := s.publish(t, "3.0"); err != nil {` to `if err := error(nil); err != nil {` | `TestARolledBackPolicyRelease...`: `:270: the grant of the bad release returned {... Receipt ...}, <nil>; want POLICY_SUPERSEDED and no write` | KILLED |
+| M12 | `if e.IsDir() \|\| e.Name() == newest[0] \|\| e.Name() == newest[1] {` to `if e.IsDir() {` | `TestAnOlderProgramAgainstTheNewerMigratedSchema...`: `:319: the older image migrated the newer schema (applied []): it must be refused` | KILLED |
+| M13 | remove `faultAt("create_case", "HTTP_5XX", 30, {"status": 503}),` from the soak plan | `TestAShortSoakOverTwoSimulatedHours...`: `:491: achieved 115, absent 1, disabled 4 of 120; want 114, 2 ...` | KILLED |
+| M14 | `pitr_test.go`: `\nrecovery_target_time = '%[2]s'\n` to `\n#recovery_target_time = '%[2]s'\n` | `TestPointInTimeRecoveryReturnsTheMigratedSchema...`: `:217: recovered tenants [ten_after_the_mistake ten_first], want ten_first and ten_kept only` | KILLED |
+| M15 | `restore_test.go`: `` `REVOKE CREATE ON SCHEMA public FROM record_append` `` to `` `SELECT 1` `` | `TestARestoredBackupGivesTheRecordBackWhole...`: `restore_test.go:344: the restored database is not the source: [{kind:fingerprint detail:1 lines only in the source, 1 only in the restored database; first: "schema | public | ..."` | KILLED |
+
+### Source mutants named in the file (Tier 1 code, applied and reverted, never committed)
+
+| Mutant | Exact edit | Killing test observed | Result |
+|---|---|---|---|
+| S1 | `execution/controller/recover.go`: `for _, p := range pending {` to `for _, p := range pending[:0] {` (the sweeper writes nothing) | `TestADatabaseFailureAfterTheDispatch...`: `:121: Recover wrote 0 receipts (<nil>), want 1`; `TestARestartedRelease...`: `:467: the new release's Recover wrote 0 receipts (<nil>), want 1` | KILLED |
+| S2 | `execution/ledger/spend.go`: `if killed {` to `if false && killed {` (the kill switch is not honoured inside the spend) | `TestTheKillSwitchOnAndOffUnderLoad...`: `drills_test.go:171: executed 9, disabled 15, other 0 of 24; want ... at most 6` (the author saw 10 and 14; the split is timing-dependent, the failure is not) | KILLED |
+
+I did not re-run the permanent restore-judge mutants (`TestTheRestoreJudgeCatchesADamagedRestore`): they are the test itself and it ran PASS in the baseline.
+
+### Red commit (A1737)
+
+| Commit | What I ran | Observed | Result |
+|---|---|---|---|
+| `a11ca049e` | detached worktree, shim applied, `go test -race -count=1 -run TestARestoredBackupGivesTheRecordBackWholeAndAcceptsNewSignedEvents ./adapters/outcome_e2e/` | `restore_test.go:340: the restored database is not the source: [{kind:fingerprint ... "schema \| public \| pg_database_owner \| {pg_database_owner=UC/..., record_append=U/..."` | RED (assertion failure, as described) |
+
+The other tests have no red commit, as the file states (their red is the mutants above); they are all killed.
+
+### `.github/workflows/core.yml` (Tier 1 path)
+
+`git diff --numstat origin/main...HEAD -- .github/workflows/core.yml` prints `16 0`: 16 lines added, none removed or changed, and `git diff ... | grep -c '^-[^-]'` is 0. The addition is one new step ("Client programs of the database image for the restore test (PLT-12)") between "Start the database" and "Test this shard"; the file still parses as YAML (jobs `changed`, `tests`, `static`, `core`). The step uses the image tag `noema-pg-sig:ci` that the earlier step builds (line 66). It writes only to `$RUNNER_TEMP/pgbin` and `$GITHUB_ENV`. It is exactly additive. I could not run the step itself (no Docker here); its `... --version | grep -q '(PostgreSQL) 17\.'` checks and the wrappers are unverified by me, and `NOEMA_PG_BIN` is read by `restore_tools_test.go:26`. Locally the tests ran against PostgreSQL 16 client programs and passed.
+
+### Toolchain checks at the head
+
+| Command | Result |
+|---|---|
+| `gofmt -l .` (go1.24.13 gofmt first on PATH), `services/core` | empty |
+| `go vet ./adapters/outcome_e2e/` (go1.24.13) | no output |
+| `GOTOOLCHAIN=go1.24.13 go test -race -count=1 -v ./adapters/outcome_e2e/` (the only Go package the PR changes; shim applied) | `ok ... 101.553s`, every PLT-12 test PASS, `TestCrashChild` SKIP (it is a child process helper) |
+
+### Findings
+
+1. No survivor among M1 to M15, S1, S2.
+2. The mutants depend on my reading of one-line descriptions; the author's `run.py` is not in the repo. A reader who wants the exact text of the author's edits cannot reproduce them from the file.
+3. Not run: CI; the core.yml step; the 17-vs-16 client check; the "20 runs" repeat behind the measured recovery times (`DRILL_RESULT` lines were logged but I did not collect them); gitleaks, golint, neutrality guard, core-frozen-diff (outside the A1794 items).
