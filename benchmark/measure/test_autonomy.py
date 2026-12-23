@@ -140,6 +140,17 @@ class SweepTest(unittest.TestCase):
             changed[k]["tier3"]["latency"]["p50_ms"] = i
         self.assertEqual(au.check_scorecards(p, changed), [])
 
+    def test_exactly_two_points_with_one_and_the_same_scorecard_are_warned_about(self) -> None:
+        """BEN-41, A1794 survivor A8: the no-effect warning does not need a third point."""
+        p = au.validate_plan(plan())
+        two = [x["point_id"] for x in p["points"][:2]]
+        p = {**p, "points": [x for x in p["points"] if x["point_id"] in two]}
+        cards = self.cards(p)
+        self.assertEqual(len(cards), 2)
+        self.assertEqual(au.check_scorecards(p, cards), [{"code": "SETTING_HAD_NO_EFFECT_ON_SCORECARD", "points": sorted(two)}])
+        cards[two[1]]["tier3"]["latency"]["p50_ms"] = 7
+        self.assertEqual(au.check_scorecards(p, cards), [])
+
     def test_the_inputs_are_not_changed(self) -> None:
         p = au.validate_plan(plan())
         before = json.dumps(p, sort_keys=True)

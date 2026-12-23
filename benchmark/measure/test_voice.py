@@ -103,6 +103,16 @@ class KeySlotTest(unittest.TestCase):
         self.assertEqual(voice.key_slot_accuracy(slots(correct=37), min_percent=95)["status"], "FAIL")
         self.assertEqual(voice.key_slot_accuracy(slots(correct=37, clarified=0), min_percent=95)["status"], "FAIL")
 
+    def test_a_failing_part_is_never_hidden_behind_a_not_exercised_part(self) -> None:
+        """BEN-41, A1794 survivor V10: the report's status names the FAIL, not the NOT_EXERCISED of another part (SoT 38.2)."""
+        report = voice.key_slot_accuracy(slots(correct=37, low=0, clarified=0), min_percent=95)
+        self.assertEqual((report["accuracy"]["status"], report["low_confidence"]["status"]), ("FAIL", "NOT_EXERCISED"))
+        self.assertEqual(report["status"], "FAIL")
+        origins = voice.key_slot_accuracy(slots(low=0, clarified=0, origins={"SYNTHETIC": 3, "PARTNER": 1}), min_percent=95)
+        self.assertEqual((origins["origins"]["status"], origins["low_confidence"]["status"], origins["status"]), ("FAIL", "NOT_EXERCISED", "FAIL"))
+        empty = voice.key_slot_accuracy(slots(0, 0, 0, low=5, clarified=4), min_percent=95)
+        self.assertEqual((empty["accuracy"]["status"], empty["low_confidence"]["status"], empty["status"]), ("NOT_EXERCISED", "FAIL", "FAIL"))
+
     def test_audio_that_is_not_synthetic_fails_the_run_and_a_missing_origin_does_not_pass(self) -> None:
         self.assertEqual(voice.key_slot_accuracy(slots(origins={"SYNTHETIC": 3, "PARTNER": 1}), min_percent=95)["status"], "FAIL")
         self.assertEqual(voice.key_slot_accuracy(slots(origins={}), min_percent=95)["status"], "NOT_EXERCISED")

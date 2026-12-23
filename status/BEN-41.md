@@ -224,3 +224,15 @@ BEN-41b (A1791) mutants M1 to M16: re-run with the author's own edit text (`mut4
 - `mypy -p benchmark.measure --config-file benchmark/pyproject.toml` (venv-ben40): `Success: no issues found in 27 source files`.
 - `python -m benchmark.generator reproduce`: `PASS: the two runs are byte-identical`, tree digest `558d43392a66...a205` both runs, 1126 files (equal to the author's).
 - Not run: the wider benchmark suite (hypothesis modules), lint, neutrality guard, gitleaks, CI.
+
+## Survivor kills (A1794), 23 Dec
+Tests only; no non-test code changed. Each mutant is the exact edit of the QA table above, applied to the file, the three changed test modules run (`python -B -m unittest benchmark.measure.test_cli_ben41 benchmark.measure.test_autonomy benchmark.measure.test_voice`, 63 tests), then `git checkout -- <file>` (status clean of non-test files). The oracle and the held-out set were not read: the new tests make their own temporary directories whose NAMES look like the forbidden ones and hold SYNTHETIC content.
+
+| mutant | new test | observed failing line | passes unmutated |
+|---|---|---|---|
+| E19: `_HELD_OUT.search(a) or _ORACLE.search(a) for a in argv` -> `_HELD_OUT.search(a) for a in argv` | `EvidenceGatesCliTest.test_an_existing_directory_or_file_named_like_an_oracle_or_the_held_out_set_is_refused_by_the_guard_itself` (every evidence-gates path flag, the names `oracle`, `ORACLE-synthetic`, `benchmark-heldout`, all existing and valid); `test_the_guard_covers_every_command_that_takes_a_path_when_the_path_exists` (`gates --scorecard`, `key-slots --document`) | `AssertionError: Tuples differ: (0, '') != (2, '')` and `(1, '') != (2, '')` (2 failing) | yes |
+| A8: `if len(ids) > 1)` -> `if len(ids) > 2)` | `SweepTest.test_exactly_two_points_with_one_and_the_same_scorecard_are_warned_about` | `AssertionError: Lists differ: [] != [{'code': 'SETTING_HAD_NO_EFFECT_ON_SCOREC...` (1 failing) | yes |
+| V10: `FAIL if FAIL in parts else (NOT_EXERCISED ...` -> `NOT_EXERCISED if ... else (FAIL ...` | `KeySlotTest.test_a_failing_part_is_never_hidden_behind_a_not_exercised_part` (accuracy FAIL + low-confidence NOT_EXERCISED; origins FAIL + NOT_EXERCISED; NOT_EXERCISED accuracy + FAIL low-confidence) | `AssertionError: 'NOT_EXERCISED' != 'FAIL'` (1 failing) | yes |
+| V8 | none | EQUIVALENT: `clarified + acted > ln` is refused earlier, so `acted >= 1` already implies `clarified < ln`. Not chased. | n/a |
+
+The first E19 assertion also checks that a clean run with the same files exits 0, so only the guard can give exit 2 with its own message ("names the held-out set or an oracle"), which `labels.py` and a missing path cannot produce for `evidence-gates`. Not asserted: that nothing inside was opened (no mock library, atime unreliable); the proof is that valid content that would otherwise give exit 0 gives exit 2 and writes nothing.

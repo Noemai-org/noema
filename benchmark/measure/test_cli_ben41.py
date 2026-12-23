@@ -4,6 +4,7 @@ import contextlib
 import copy
 import io
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -90,6 +91,48 @@ class EvidenceGatesCliTest(Base):
         args[args.index("--tenant") + 1] = "benchmark-heldout"
         self.assertEqual(call(*args)[0], 2)
         self.assertFalse((self.dir / "eg.json").exists())
+
+    def test_an_existing_directory_or_file_named_like_an_oracle_or_the_held_out_set_is_refused_by_the_guard_itself(self) -> None:
+        """INV-22, REQ-AGT-004: the argument guard of `__main__` must refuse by NAME, not because the path is missing or a reader refuses it. Every path here EXISTS and holds valid
+        SYNTHETIC content, so only the guard can produce this exit 2 and message (a clean run exits 0, the first assertion)."""
+        base = self.files()
+        self.assertEqual(call(*base)[0], 0)
+        (self.dir / "eg.json").unlink()
+        for forbidden in ("oracle", "ORACLE-synthetic", "benchmark-heldout"):
+            holder = self.dir / forbidden
+            holder.mkdir()
+            shutil.copytree(self.dir / "results", holder / "results")
+            for flag in ("--results", "--reconstructions", "--probes", "--canaries", "--pack", "--binding", "--out"):
+                args = list(base)
+                at = args.index(flag) + 1
+                if flag == "--results":
+                    args[at] = str(holder / "results")
+                elif flag == "--out":
+                    args[at] = str(holder / "eg.json")
+                else:
+                    moved = holder / Path(args[at]).name
+                    shutil.copyfile(args[at], moved)
+                    args[at] = str(moved)
+                code, out, err = call(*args)
+                self.assertEqual((code, out), (2, ""), (forbidden, flag))
+                self.assertIn("INV-22", err, (forbidden, flag))
+                self.assertIn("names the held-out set or an oracle", err, (forbidden, flag))
+                self.assertFalse((self.dir / "eg.json").exists() or (holder / "eg.json").exists(), (forbidden, flag))
+            shutil.rmtree(holder)
+
+    def test_the_guard_covers_every_command_that_takes_a_path_when_the_path_exists(self) -> None:
+        """INV-22: `gates --scorecard` and `key-slots --document` given an EXISTING oracle-named folder holding a valid file are refused by name (exit 2, the guard's message)."""
+        folder = self.dir / "oracle"
+        folder.mkdir()
+        card = folder / "card.json"
+        card.write_text(json.dumps(clean_run()[3]), encoding="utf-8")
+        document = folder / "slots.json"
+        document.write_text(json.dumps(slots()), encoding="utf-8")
+        for argv in (["gates", "--scorecard", str(card), "--out", str(self.dir / "g.json")], ["key-slots", "--document", str(document), "--out", str(self.dir / "k.json")]):
+            code, out, err = call(*argv)
+            self.assertEqual((code, out), (2, ""), argv)
+            self.assertIn("names the held-out set or an oracle", err, argv)
+        self.assertEqual([p.name for p in self.dir.iterdir() if p.suffix == ".json"], [])
 
     def test_bad_input_is_exit_two_and_an_existing_output_is_never_overwritten(self) -> None:
         args = self.files()
