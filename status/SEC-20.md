@@ -177,3 +177,17 @@ CI and the GW1 replay (no Docker; the author did not claim it either; A1786 keep
 - Tests added (REQ-SEC-005, INV-03, INV-29), file `trust/custody/link_internal_test.go`, SYNTHETIC content, no goroutines: `TestPutInPlaceNeverReplacesAFileHoldingAnotherKey` (the destination already holds key A; linking key B fails closed, the file is byte-identical and the same inode), `TestPutInPlaceAcceptsTheSameKeyWithoutReplacingTheFile` (same key accepted, same inode), `TestPutInPlaceLinksIntoAFreeName`. The race test is kept.
 - Red seen (the new tests against mutant 15): 30 separate runs of `go test -count=1 -run PutInPlace ./trust/custody/` with the mutant: 30/30 FAIL. Failure lines: `link_internal_test.go:32: a public file holding another key was accepted` and `link_internal_test.go:59: the public file was replaced by a new file`. Unmutated: `go test -race -count=30 -run PutInPlace`: ok. Note: the test and the seam are one commit; the red is the mutant run, not a separate red commit (the seam is a pure move).
 - Unmutated full package: `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./trust/custody/...` ok, four runs in a row. `gofmt -l trust/custody` empty, `go vet` clean, golint `[]`.
+
+# Session 2026-12-23 · SEC-20d
+
+## Session summary
+- Why: after noema#1633, #1636 and #1623 landed and main was merged into this branch (113af880e), CI job `static` failed at `go vet ./...`: `cmd/core/rcv04_g2_partial_test.go:287:97: cannot use keys (*crypto.KeyRing) as controller.KeyVerifier ... does not implement sigverify.Authoriser (missing method Authorise)`.
+- Root cause: RCV-04's test (G2 partial failure ends ESCALATED with no further write, A1550) landed on main after SEC-20 changed `executionSeams.Keys` from the HMAC `KeyRing` to the `sigverify.Authoriser` seam. Both sides were correct alone; the merge combined them.
+- Red (seen locally, CI's Go 1.24.13): `go vet ./...` on 113af880e printed the line above.
+- Fix (test only, one file `services/core/cmd/core/rcv04_g2_partial_test.go`): the stand-in Trust (`g2pTrust`) holds a `sigtest.Ring` (SYNTHETIC Ed25519, key id `trust.ed25519.1`, as `rcv06_rig_test.go` does) and signs each grant as Trust does; `executionSeams.Keys` is `keys.Authoriser()` (public keys only). Grants stay decision-grant 1.0 and use `crypto.GrantSigningMessage`. No assertion was changed, weakened or removed; no HMAC reintroduced.
+- Tests: `TestRCV04AG2PartialFailureEndsEscalatedWithNoFurtherWrite` (REQ-SEC-005, A1550) now runs real Ed25519 grants through Execution's Authoriser.
+- Regression cases added: none (the existing test is the case). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR/EL read; GW1 replay by the EL keeps the PR Draft (A1786, A1813).
+- Do not touch: the HMAC replay verifier in `platform/sigverify` (read-only by design).
