@@ -115,3 +115,61 @@ Record events: this slice adds no Record event and no consequential write; the e
 - Exact next step: the TRU-15 approval token (open PRs #1556, #1610) is where an IdP's `auth_time` and `amr` enter; an OIDC adapter must pass `authtest.Run` and `authtest.RunEdge`.
 - Files to read first: `docs/security/authenticator-contract.md`, `edge/session/authenticator.go`, `edge/authtest/authtest.go`.
 - Do not touch: `edge/session/agent.go` and `agentkeys/` (BEN-39), `bodyidentity.go` (#1591).
+
+## IO QA re-run (A1794), 2026-12-23
+
+Independent re-run by a QA subagent of the Integration Owner at head `7f50a4ed6`. Toolchain: `GOTOOLCHAIN=go1.24.13 go version` printed `go version go1.24.13 linux/amd64` (sandbox default go1.27.5). Each mutant is one exact-text replacement (the replaced text occurs exactly once), run with `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./edge/...`, then reverted (`git status` clean after each). Baseline on the unmutated head: `ok` for `edge`, `edge/authtest`, `edge/events`, `edge/session`. No DB, no shim needed.
+
+### Mutants listed in this file (M1 to M12)
+
+| Mutant | Exact edit | Killing test observed | Result |
+|---|---|---|---|
+| M1 | `Middleware`, before `next.ServeHTTP`: `if h := r.Header.Get("X-Principal-Id"); h != "" { p.ID = h }` | `authtest.TestNothingButTheSessionSetsTheIdentity`: `edge_identity_source: header X-Principal-Id changed the outcome: handler ran 1 times, principal "usr_attacker"`; also `session.TestTheHandlerSeesThePrincipalOfTheTokenAndNoOneElse` | KILLED |
+| M2a | `session.go`: `if h.Alg != "ES256" {` to `if false {` | `session.TestEveryKindOfBadTokenIsRejectedAsInvalid`: `alg HS256: got <nil>, want ErrInvalid` | KILLED |
+| M2b | `session.go`: `if !ecdsa.Verify(...)` to `if false && !ecdsa.Verify(...)` (signature unchecked; my stronger reading of "accepts alg none") | `edge.TestBadTokensAre401SessionInvalid`: `forged key: got 200`; `authtest.TestTheVerifierConformsToTheAuthenticatorContract`: `forged_signature: the token was accepted` | KILLED |
+| M3 | `ValidatePrincipal`: `return nil` as the first statement | `edge.TestProtectedServesAnyAuthenticatorAndChecksItsPrincipal`: `no tenant: status 204, handler ran 1 times`; `session.TestValidatePrincipal` | KILLED |
+| M4 | `authenticate` no longer calls `ValidatePrincipal` | `session.TestTheMiddlewareDoesNotTrustAnAuthenticator`; `edge.TestProtectedServesAnyAuthenticatorAndChecksItsPrincipal`: `no tenant: status 204, handler ran 1 times` | KILLED |
+| M5 | `NilAuthenticator`: `return ok && v == nil` to `return ok && v == nil && false`. (My first edit, `return false`, did not compile because `v` and `ok` became unused: discarded.) | `edge.TestProtectedRefusesAnAbsentAuthenticator`: `typed nil: want an error and no handler, got &{...}` | KILLED (the author's note says the test panics; I observed the failure above, not a panic) |
+| M6 | `strictdecoder.go`: `if i := strings.IndexAny(s, "\r\n"); false && i >= 0 {` | `session.TestACarriageReturnOrNewlineInATokenIsRefused`: `newline inside the signature: got <nil>, want ErrInvalid`; `authtest...Conforms...`: `junk: the token was accepted (credential of 326 bytes)` | KILLED |
+| M7 | `session.go`: remove `\|\| !v.tenants[c.Tenant]` | `edge.TestBadTokensAre401SessionInvalid`: `wrong tenant: got 200`; `edge.TestTheLoadedEdgeIsBehindTheVerifiedSession`; conformance | KILLED |
+| M8 | `session.go`: remove `c.Aud != v.audience \|\| ` | `edge.TestBadTokensAre401SessionInvalid`: `wrong audience: got 200`; conformance `wrong_audience: the token was accepted` | KILLED |
+| M9 | `authenticate`: `return Principal{}, err` to `return p, err` on the error path | none (all `ok`) | SURVIVED: equivalent, as the author says (the middleware never reads `p` when `err != nil`) |
+| M10 | `Protected`: remove `session.NilAuthenticator(o.Verifier) \|\| ` | `edge.TestProtectedRefusesAnAbsentAuthenticator` (nil and typed nil); `TestProtectedRefusesAnUnsafeConfiguration`: `no verifier: accepted (err <nil>)` | KILLED |
+| M11 | `session.go`: remove `\|\| !exp.Add(v.skew).After(now)` | `edge.TestBadTokensAre401SessionInvalid`: `expired: got 200`; `TestExpiryFollowsTheInjectedClock`; `TestTheLeewayIsTheLimitsDocumentsAndNothingElse` | KILLED |
+| M12 | `(*Verifier).Authenticate`: `if ctx == nil || ctx.Err() != nil {` to `if ctx == nil {` | `session.TestAnEndedRequestIsNotAuthenticatedAndTheContextIsTheRequests`: `a cancelled request was authenticated: <nil>` | KILLED |
+
+### Mutants I added
+
+| Mutant | Exact edit | Killing test observed | Result |
+|---|---|---|---|
+| X1 | `ValidatePrincipal`: `case !sessionRef.MatchString(p.AuthnRef):` to `case false:` | `session.TestValidatePrincipal`: `no session reference: want ErrInvalid, got <nil>` | KILLED |
+| X2 | `case p.PrincipalType != principalTypes[p.Role]:` to `case false:` | `TestValidatePrincipal`: `principal type of other: want ErrInvalid, got <nil>` | KILLED |
+| X3 | `case p.IssuedAt.IsZero() \|\| ...:` to `case false:` | `TestValidatePrincipal`: `no issue time`, `no expiry`, `expiry not after issue` | KILLED |
+| X4 | `(*Verifier).Authenticate`: the nil-receiver branch `if v == nil {` to `if false {` | none (all `ok`) | SURVIVED: no test calls `Authenticate` on a nil `*Verifier` directly (the typed nil is caught earlier by `NilAuthenticator`; a nil receiver reached by a caller that holds the concrete type would fall through to `Verify`) |
+| X5 | `session.go`: remove `exp.Sub(iat) > v.maxLife \|\| ` | `session.TestEveryKindOfBadTokenIsRejectedAsInvalid`: `lifetime longer than the maximum: got <nil>`; conformance `overlong_lifetime` | KILLED |
+| X6 | `session.go`: remove `c.Iss != Issuer \|\| ` | `edge.TestBadTokensAre401SessionInvalid`: `wrong issuer: got 200`; conformance `wrong_issuer` | KILLED |
+
+I did not re-run the seven broken-implementation tests (`authtest.TestMutant*`) as mutants; they ran green in the baseline.
+
+### Red commits (A1737)
+
+| Commit | What I ran | Observed | Result |
+|---|---|---|---|
+| `d708ff1c6` (behavioural) | detached worktree; `go test -race -count=1 -run TestACarriageReturnOrNewlineInATokenIsRefused ./edge/session/` | `session_test.go:427: newline inside the signature: got <nil>, want ErrInvalid` (also end newline, CR, CRLF) | RED (assertion failure) |
+| `9d184db3d` (build) | `go test -race -count=1 ./edge/session/ ./edge/authtest/` | `edge/session/authenticator_test.go:24:16: undefined: session.Authenticator`, `undefined: session.ValidatePrincipal`; `authtest: no non-test Go files` | RED (build failure: the code under test is absent, as described) |
+
+### Toolchain checks at the head
+
+| Command | Result |
+|---|---|
+| `gofmt -l .` (go1.24.13 gofmt first on PATH), `services/core` | empty |
+| `go vet ./edge/...` (go1.24.13) | no output |
+| `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./edge/...` (all packages the PR changes: `edge`, `edge/authtest`, `edge/session`; `edge/events` also run) | `ok` for all four |
+| `python3 -I tools/codegen/generate.py --check` | not run: the PR changes no file under `contracts/` |
+
+### Findings
+
+1. Survivors: M9 (equivalent, as stated) and X4 (the nil-receiver branch of `(*Verifier).Authenticate` is untested).
+2. M5 is killed by a failing assertion, not the panic the author describes.
+3. The status file says the author rewrote unpublished local commits to remove a gitleaks hit; I did not re-run gitleaks, neutrality guard or golint (outside the A1794 items).
+4. Not run: CI, which I read after the push (see the report).
