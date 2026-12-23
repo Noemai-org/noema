@@ -172,11 +172,18 @@ func TestADeclineNeedsNoToken(t *testing.T) {
 	}
 }
 
+// confSetupNoGate is a route with the settings unset: no gate is composed.
+func confSetupNoGate(t *testing.T, requirement string) (http.Handler, *edgetest.Issuer, *confAnswers) {
+	t.Helper()
+	iss, rc := edgetest.NewIssuer(t), &confAnswers{}
+	return confAPIWith(t, iss, clock.NewManual(apiEpoch), confRequest(requirement), rc, nil), iss, rc
+}
+
 // A1810: whether a token is required follows the REQUEST (it needs an approver), never whether a gate is composed. An approver approval with no gate composed is refused: unset settings mean no
 // approver approval is accepted, not that the check is skipped.
 func TestAnApproverApprovalWithNoGateComposedIsRefused(t *testing.T) {
 	for _, requirement := range []string{"MAKER_CHECKER", "ROLE:approver"} {
-		h, iss, _, _, rc := confSetup(t, requirement)
+		h, iss, rc := confSetupNoGate(t, requirement)
 		rec := confPost(h, confToken(iss, session.RoleApprover, aeApprover), confPath, confAnswer(confRequestID, "ACCEPT"))
 		if rec.Code != http.StatusForbidden || rc.calls != 0 {
 			t.Errorf("%s: status %d, store calls %d, want 403 and none", requirement, rec.Code, rc.calls)
@@ -186,23 +193,23 @@ func TestAnApproverApprovalWithNoGateComposedIsRefused(t *testing.T) {
 
 // A DECLINE grants nothing, so it needs no gate either.
 func TestAnApproverDeclineWithNoGateComposedIsRecorded(t *testing.T) {
-	h, iss, _, _, rc := confSetup(t, "MAKER_CHECKER")
+	h, iss, rc := confSetupNoGate(t, "MAKER_CHECKER")
 	if rec := confPost(h, confToken(iss, session.RoleApprover, aeApprover), confPath, confAnswer(confRequestID, "DECLINE")); rec.Code != http.StatusAccepted || len(rc.got) != 1 {
 		t.Fatalf("status %d, answers %d", rec.Code, len(rc.got))
 	}
 }
 
-// The end-customer confirmation of their own intent keeps its own path with no approver token (A1810): with a gate composed, or not, it is not asked for a token, the verifier is never called,
+// The end user's confirmation of their own intent keeps its own path with no approver token (A1810): with a gate composed, or not, it is not asked for a token, the verifier is never called,
 // and nothing is recorded as an approver's assurance.
-func TestTheCustomersOwnConfirmationNeedsNoApproverToken(t *testing.T) {
-	h, iss, _, _, rc := confSetup(t, "SELF")
+func TestTheRequestersOwnConfirmationNeedsNoApproverToken(t *testing.T) {
+	h, iss, rc := confSetupNoGate(t, "SELF")
 	if rec := confPost(h, confToken(iss, session.RoleEndUser, confRequester), confPath, confAnswer(confRequestID, "ACCEPT")); rec.Code != http.StatusAccepted || len(rc.got) != 1 || rc.got[0].ApprovalJTI != "" || rc.got[0].Assurance != "" {
 		t.Fatalf("no gate: status %d, answers %+v", rec.Code, rc.got)
 	}
 	r := &aeRig{iss: edgetest.NewIssuer(t), rq: confRequest("SELF"), rc: &confAnswers{}}
 	r.rq.decisionID, r.rq.requestedAt = aeDecision, apiEpoch.Add(-time.Minute)
 	r.h = confAPIWith(t, r.iss, clock.NewManual(apiEpoch), r.rq, r.rc, &ApprovalEvidence{Policy: aePolicy, Verify: func(string) (confirm.VerifiedApproval, error) {
-		t.Error("the verifier was asked about a customer's own confirmation")
+		t.Error("the verifier was asked about a requester's own confirmation")
 		return confirm.VerifiedApproval{}, errors.New("must not be called")
 	}})
 	req := httptest.NewRequest(http.MethodPost, confPath, strings.NewReader(confAnswer(confRequestID, "ACCEPT")))
