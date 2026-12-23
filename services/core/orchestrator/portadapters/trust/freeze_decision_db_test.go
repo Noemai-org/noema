@@ -36,7 +36,7 @@ func frzDecision(t *testing.T, n int, cause reconcile.FreezeCause) intake.Record
 		class = reconcile.CompensationConfirmed
 	}
 	r.Reconciliation = &intake.RecordReconciliation{Classification: string(class), FactStatus: "KNOWN"}
-	r.Freeze = &reconcile.FreezeSet{TenantID: recTenant, CorrelationID: r.CorrelationID, Target: recTarget, RulesetID: "fin.recon.rules@2", RuleID: "R4@2", Evidence: []string{"ev_A1"}, Cause: cause}
+	r.Freeze = &reconcile.FreezeSet{TenantID: recTenant, CorrelationID: r.CorrelationID, Target: recTarget, RulesetID: "syn.recon.rules@2", RuleID: "R4@2", Evidence: []string{"ev_A1"}, Cause: cause}
 	return r
 }
 

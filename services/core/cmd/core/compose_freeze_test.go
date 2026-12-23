@@ -17,11 +17,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	"github.com/Noemai-org/noema/services/core/internal/predicate"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -39,13 +39,11 @@ import (
 const (
 	fzTenant, fzOther = "ten_aa", "ten_bb"
 	fzPrincipal       = "usr_01J9X3ABCDEFGHJKMNPQRSTVWX"
-	fzTarget          = "fin.transaction:TX88213"
 	fzSnapshot        = "evs_synth01"
 	fzCorrelation     = "corr_ABC123"
 	fzHash            = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 	fzTurn            = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"
 	fzSecondTurn      = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b51"
-	fzWrite           = "fin.cap.synthetic_write"
 )
 
 var fzNow = time.Unix(1_800_000_000, 0).UTC()
@@ -99,13 +97,13 @@ func (p *fzPorts) OwnsTarget(context.Context, string, string, intake.AdmittedInt
 }
 func (p *fzPorts) SnapshotFreshness(context.Context, string, string) (intake.SnapshotEvidence, error) {
 	return intake.SnapshotEvidence{IntentID: p.intent.IntentID, IntentVersion: p.intent.Version, Items: []intake.SourceItem{{Status: contracts.EnumsV1FactStatusKNOWN,
-		Freshness: decide.Freshness{EvidenceID: "evd_a", EffectiveAt: fzNow.Unix() - 30, Source: "fin.src.core_ledger", AgeSeconds: 30, EffectiveLimitSeconds: 900, LimitSetBy: decide.LimitBySource}}}}, nil
+		Freshness: decide.Freshness{EvidenceID: "evd_a", EffectiveAt: fzNow.Unix() - 30, Source: fzPack.FreshnessSource, AgeSeconds: 30, EffectiveLimitSeconds: 900, LimitSetBy: decide.LimitBySource}}}}, nil
 }
 func (p *fzPorts) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
-	return intake.PolicyEvaluation{Effect: policy.Reject, ReasonCode: policy.NoPermittingRule, Rules: []decide.PolicyRuleVersion{{RuleID: "fin.pol.synthetic", PolicyID: "fin.pol", Version: "3.1"}}}, nil
+	return intake.PolicyEvaluation{Effect: policy.Reject, ReasonCode: policy.NoPermittingRule, Rules: []decide.PolicyRuleVersion{{RuleID: fzPack.PolicyRule, PolicyID: fzPack.Policy, Version: "3.1"}}}, nil
 }
 func (p *fzPorts) Facts(context.Context, intake.RecordRequest) (trustport.RecordFacts, error) {
-	return trustport.RecordFacts{PolicyID: "fin.pol", EvidenceSetHash: fzHash}, nil
+	return trustport.RecordFacts{PolicyID: fzPack.Policy, EvidenceSetHash: fzHash}, nil
 }
 
 // fzUnused are the ports an evaluation of this file never reaches; a call panics.
@@ -125,17 +123,22 @@ func (f fzSnapshots) Sealed(_ context.Context, tenant, id string) (reconcilerada
 	return f.s, nil
 }
 
-// fzReconciler is the real T10 adapter over one sealed snapshot of the three sources: the switch and the destination say what the case names.
-func fzReconciler(t *testing.T, switchSays, destinationSays string) intake.Reconciler {
+// fzReconciler is the real T10 adapter over one sealed snapshot of the three sources, which say what the named case of the scenario holds.
+func fzReconciler(t *testing.T, name string) intake.Reconciler {
 	t.Helper()
 	v := tiVerified(t)
 	rs, m := tiParts(t, v)
-	payloads := fixedPayloads{"evd_a": {"entries": []any{map[string]any{"entry_type": "DEBIT", "posting_status": "POSTED"}}}, "evd_b": {"semantic_status": switchSays}, "evd_c": {"credit_state": destinationSays}}
+	items := fzPack.Cases[name]
+	if len(items) != 3 {
+		t.Fatalf("the scenario has no case %q of three sources", name)
+	}
+	payloads := fixedPayloads{}
 	base := evidencereconciler.Config{RuleSet: rs, Mapping: m, Payloads: payloads}
 	s := reconcileradapter.Sealed{TenantID: fzTenant, SnapshotID: fzSnapshot, SealedAt: fzNow}
 	var pairs []snapshot.Pair
-	for i, src := range []string{"fin.src.core_ledger", "fin.src.switch", "fin.src.destination"} {
-		it := layer.Item{EvidenceID: "evd_" + string(rune('a'+i)), PayloadHash: fzHash, Status: contracts.EnumsV1FactStatusKNOWN, Source: src, ReadAt: fzNow, EffectiveAt: fzNow.Add(-10 * time.Minute), EffectiveFreshnessSeconds: 900}
+	for i, item := range items {
+		it := layer.Item{EvidenceID: "evd_" + string(rune('a'+i)), PayloadHash: fzHash, Status: contracts.EnumsV1FactStatusKNOWN, Source: item.Source, ReadAt: fzNow, EffectiveAt: fzNow.Add(-10 * time.Minute), EffectiveFreshnessSeconds: 900}
+		payloads[it.EvidenceID] = item.Payload
 		s.Items, s.EvidenceIDs, pairs = append(s.Items, it), append(s.EvidenceIDs, it.EvidenceID), append(pairs, snapshot.Pair{EvidenceID: it.EvidenceID, PayloadHash: it.PayloadHash})
 	}
 	var err error
@@ -165,19 +168,6 @@ func fzReconciler(t *testing.T, switchSays, destinationSays string) intake.Recon
 		t.Fatal(err)
 	}
 	return a
-}
-
-// fzCompensated answers with the real rule set's confirmed compensation. The fin evidence mapping feeds no `reversal` entity yet, so the evidence rows are given to the rule set directly.
-type fzCompensated struct{ rs *reconcile.RuleSet }
-
-func (f fzCompensated) Reconcile(context.Context, string, string) (intake.Reconciliation, error) {
-	at, until := fzNow.Add(-10*time.Minute).Unix(), fzNow.Add(5*time.Minute).Unix()
-	res, err := reconcile.Reconcile(f.rs, []reconcile.Evidence{
-		{ID: "evd_a/debit", Source: "fin.src.core_ledger", Entity: "debit", Status: reconcile.Known, EffectiveAt: at, ExpiresAt: until, Required: true, Fields: map[string]predicate.Value{"state": predicate.Enum("POSTED")}},
-		{ID: "evd_a/reversal", Source: "fin.src.core_ledger", Entity: "reversal", Status: reconcile.Known, EffectiveAt: at, ExpiresAt: until, Required: true,
-			Fields: map[string]predicate.Value{"state": predicate.Enum("POSTED"), "original_debit_linked": predicate.Bool(true)}},
-	}, fzNow.Unix())
-	return intake.Reconciliation{Classification: res.Classification, FactStatus: "KNOWN", FreezeBasis: reconcile.NewFreezeBasis(f.rs.ID(), res)}, err
 }
 
 type fzWorld struct {
@@ -211,8 +201,8 @@ func newFzWorld(t *testing.T, rec intake.Reconciler) *fzWorld {
 	if _, err := admin.Exec(tiDeadline(t), `SELECT key_register('core-trust', 1, $1)`, []byte(ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey))); err != nil {
 		t.Fatal(err)
 	}
-	w.ports = &fzPorts{intent: intake.AdmittedIntent{TenantID: fzTenant, IntentID: "int_01J9X3", Version: 2, IntentNode: "fin.synthetic", IntentHash: fzHash, CorrelationID: fzCorrelation,
-		PrincipalID: fzPrincipal, TargetRef: fzTarget, View: decide.IntentView{Version: 2}}}
+	w.ports = &fzPorts{intent: intake.AdmittedIntent{TenantID: fzTenant, IntentID: "int_01J9X3", Version: 2, IntentNode: fzPack.IntentNode, IntentHash: fzHash, CorrelationID: fzCorrelation,
+		PrincipalID: fzPrincipal, TargetRef: fzPack.Target, View: decide.IntentView{Version: 2}}}
 	if w.in, err = decisionInputsFrom(trustWiringIn{Env: decEnv(t, map[string]string{EnvTrustTxTimeoutMS: "20000", EnvTrustRecordLifetimeMS: "80000"}), Clock: clock.NewManual(fzNow), Pack: decPack(t), Keys: decKeys(t),
 		Begin: logins, Facts: w.ports, RecordReads: w.reads}); err != nil {
 		t.Fatal(err)
@@ -229,14 +219,14 @@ func (w *fzWorld) compose(t *testing.T, rec intake.Reconciler) {
 	}
 	u := &fzUnused{}
 	p := w.ports
-	w.service = &intake.Service{Clock: clock.NewManual(fzNow), PackVersion: "fin.pack@1.0.0", Ports: intake.Ports{Intents: p, Writes: p, Capabilities: p, Scope: p, Authority: p, Candidates: p, Ownership: p,
+	w.service = &intake.Service{Clock: clock.NewManual(fzNow), PackVersion: fzPack.PackVersion, Ports: intake.Ports{Intents: p, Writes: p, Capabilities: p, Scope: p, Authority: p, Candidates: p, Ownership: p,
 		Evidence: p, Reconciler: rec, Policies: p, Clocks: u.Clocks, Confirmations: u.Confirmations, Planner: u.Planner, Dispatches: u.Dispatches, Recorder: parts.Recorder}}
 	w.service.Ports.Clocks, w.service.Ports.Confirmations, w.service.Ports.Planner, w.service.Ports.Dispatches = u, u, u, u
 }
 
 func (w *fzWorld) evaluate(t *testing.T, turn string) intake.Result {
 	t.Helper()
-	r, err := w.service.Evaluate(tiDeadline(t), intake.Request{Session: intake.Session{TenantID: fzTenant, PrincipalID: fzPrincipal, Role: "customer"}, CorrelationID: fzCorrelation, IntentRef: "int_01J9X3@2",
+	r, err := w.service.Evaluate(tiDeadline(t), intake.Request{Session: intake.Session{TenantID: fzTenant, PrincipalID: fzPrincipal, Role: string(session.RoleEndUser)}, CorrelationID: fzCorrelation, IntentRef: "int_01J9X3@2",
 		EvidenceSnapshotID: fzSnapshot, TurnID: turn})
 	if err != nil {
 		t.Fatal(err)
@@ -281,7 +271,7 @@ const fzFrozenChain = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,DECISION_MADE"
 
 // REQ-RES-002, INV-20, A793: the sources disagree, the decision is an ESCALATE and the freeze row stands before it on the chain, with the rule, the pair and the evidence of the real rule set.
 func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t *testing.T) {
-	w := newFzWorld(t, fzReconciler(t, "REJECTED", "CREDITED"))
+	w := newFzWorld(t, fzReconciler(t, "contradiction"))
 	r := w.evaluate(t, fzTurn)
 	if r.Decision.Outcome() != decide.Escalate || r.DecisionID == "" || len(r.GrantIDs) != 0 {
 		t.Fatalf("outcome %s, decision %q, grants %v; want a recorded ESCALATE with no grant", r.Decision.Outcome(), r.DecisionID, r.GrantIDs)
@@ -291,12 +281,12 @@ func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t
 		t.Fatalf("events %s, want %s", got, fzFrozenChain)
 	}
 	p := fzPayload(t, rows)
-	if p["cause"] != "CONTRADICTION" || p["target_ref"] != fzTarget || p["rule_id"] == "" || p["ruleset_id"] == "" {
+	if p["cause"] != "CONTRADICTION" || p["target_ref"] != fzPack.Target || p["rule_id"] == "" || p["ruleset_id"] == "" {
 		t.Errorf("payload %v", p)
 	}
 	labels, _ := p["labels"].([]any)
 	evidence, _ := p["evidence"].([]any)
-	if len(labels) != 1 || labels[0] != "switch_failed_credit_credited" || !slices.Contains(evidence, any("evd_b/switch")) || !slices.Contains(evidence, any("evd_c/credit")) {
+	if len(labels) != 1 || labels[0] != fzPack.ContradictionLabel || !slices.Contains(evidence, any(fzPack.ContradictionEvidence[0])) || !slices.Contains(evidence, any(fzPack.ContradictionEvidence[1])) {
 		t.Errorf("labels %v evidence %v; want the pair that disagreed and both its ends", labels, evidence)
 	}
 	if n, err := chain.Verify(tiDeadline(t), w.admin, fzTenant); err != nil || n != 3 {
@@ -311,7 +301,7 @@ func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t
 func TestAConfirmedCompensationWritesAFreezeRowOfItsOwnCauseThroughTheComposedCore(t *testing.T) {
 	rs, _ := tiParts(t, tiVerified(t))
 	w := newFzWorld(t, fzCompensated{rs})
-	w.ports.capability = fzWrite
+	w.ports.capability = fzPack.Capability
 	r := w.evaluate(t, fzTurn)
 	if r.Decision.Outcome() != decide.Escalate || len(r.GrantIDs) != 0 || r.Decision.Reasons()[0].String() != "TARGET_FROZEN" {
 		t.Fatalf("outcome %s %v, grants %v; want ESCALATE TARGET_FROZEN", r.Decision.Outcome(), r.Decision.Reasons(), r.GrantIDs)
@@ -320,8 +310,8 @@ func TestAConfirmedCompensationWritesAFreezeRowOfItsOwnCauseThroughTheComposedCo
 	if got := fzTypes(rows); got != fzFrozenChain {
 		t.Fatalf("events %s, want %s", got, fzFrozenChain)
 	}
-	if p := fzPayload(t, rows); p["cause"] != "REVERSAL" || p["target_ref"] != fzTarget {
-		t.Errorf("payload %v, want the cause REVERSAL", p)
+	if p := fzPayload(t, rows); p["cause"] != fzPack.CompensationCause || p["target_ref"] != fzPack.Target {
+		t.Errorf("payload %v, want the cause %s", p, fzPack.CompensationCause)
 	}
 }
 
@@ -336,30 +326,28 @@ func TestARefusalAfterAConfirmedCompensationCarriesTheFreezeRowThroughTheCompose
 	if got := fzTypes(rows); got != fzFrozenChain {
 		t.Fatalf("events %s, want %s", got, fzFrozenChain)
 	}
-	if p := fzPayload(t, rows); p["cause"] != "REVERSAL" {
-		t.Errorf("payload %v, want the cause REVERSAL", p)
+	if p := fzPayload(t, rows); p["cause"] != fzPack.CompensationCause {
+		t.Errorf("payload %v, want the cause %s", p, fzPack.CompensationCause)
 	}
 }
 
 // REQ-RES-001: sources that agree, and sources that leave the outcome unknown, freeze nothing.
 func TestAReconciliationThatDoesNotFreezeWritesNoFreezeRowThroughTheComposedCore(t *testing.T) {
-	for name, c := range map[string]struct{ sw, dest, want string }{
-		"agreement":          {"SUCCESS", "CREDITED", "STATE_RECONCILED,DECISION_MADE"},
-		"an unknown outcome": {"TIMED_OUT", "PENDING", "STATE_RECONCILED,DECISION_MADE"},
-	} {
-		w := newFzWorld(t, fzReconciler(t, c.sw, c.dest))
+	const want = "STATE_RECONCILED,DECISION_MADE"
+	for _, name := range []string{"agreement", "an unknown outcome"} {
+		w := newFzWorld(t, fzReconciler(t, name))
 		if r := w.evaluate(t, fzTurn); r.DecisionID == "" {
 			t.Fatalf("%s: %s was not recorded: %v", name, r.Decision.Outcome(), r.Trace)
 		}
-		if got := fzTypes(w.chain(t, fzTenant)); got != c.want {
-			t.Errorf("%s: events %s, want %s", name, got, c.want)
+		if got := fzTypes(w.chain(t, fzTenant)); got != want {
+			t.Errorf("%s: events %s, want %s", name, got, want)
 		}
 	}
 }
 
 // A replay of the turn returns the stored decision; another turn about the same target is a new decision and finds the open row: one row in both cases.
 func TestTheOpenFreezeRowIsNotWrittenAgainThroughTheComposedCore(t *testing.T) {
-	w := newFzWorld(t, fzReconciler(t, "REJECTED", "CREDITED"))
+	w := newFzWorld(t, fzReconciler(t, "contradiction"))
 	first, again := w.evaluate(t, fzTurn), w.evaluate(t, fzTurn)
 	if again.DecisionID != first.DecisionID || fzTypes(w.chain(t, fzTenant)) != fzFrozenChain {
 		t.Fatalf("a replay gave %s after %s: %s", again.DecisionID, first.DecisionID, fzTypes(w.chain(t, fzTenant)))
@@ -374,7 +362,7 @@ func TestTheOpenFreezeRowIsNotWrittenAgainThroughTheComposedCore(t *testing.T) {
 
 // PERD 32.4, INV-16: a freeze the Record cannot answer for stops the decision: UNKNOWN, no grant, nothing written.
 func TestADecisionWhoseFreezeCannotBeReadIsNotRecordedThroughTheComposedCore(t *testing.T) {
-	rec := fzReconciler(t, "REJECTED", "CREDITED")
+	rec := fzReconciler(t, "contradiction")
 	w := newFzWorld(t, rec)
 	for name, reads := range map[string]reconstruct.TenantDBs{"no Record reads": nil, "no login for the tenant": fzReads{fzOther: w.reads[fzOther]}} {
 		w.in.RecordReads = reads

@@ -83,7 +83,7 @@ Each with its own test. Also (C1 note 1): the freeze row is appended in the deci
 - What changed: `trust/reconcile/freeze_basis.go`, `trust/intake/freeze_set.go`, `trust/recorder/freeze.go` and `portadapters/trust/freeze_pending.go` (new). The classifier hands on the rule set and result of a freezing classification, T10 keeps a `FreezeSet`, and the Writer appends `CONTRADICTION_FREEZE_SET` between `STATE_RECONCILED` and `DECISION_MADE`. Branch `feat/RES-02-freeze-row`, no pull request yet.
 - Why: `RecordFreezeSet` had no caller, so a contradiction left no freeze behind it (REQ-RES-002, INV-20, A793, A794).
 - Risks, and how they are contained: a freezing decision reads the tenant's whole chain (DEBT-60), only when it freezes. A freeze that cannot be read or is not wired stops the decision: UNKNOWN, no grant.
-- Tests added (REQ-RES-002, REQ-RES-004, INV-11, INV-16, INV-20, EC-E16, US-14 in part): `compose_freeze_test.go`, `freeze_decision_db_test.go`, `freeze_set_test.go`, `freeze_basis_test.go`, and one assertion in `reconciler_test.go`.
+- Tests added (REQ-RES-002, REQ-RES-004, INV-11, INV-16, INV-20, EC-E16, US-14 in part): `compose_freeze_test.go`, `freeze_decision_db_test.go`, `freeze_set_test.go`, `freeze_basis_test.go`, and one assertion in `reconciler_test.go`. The pack names and evidence of the composed tests are in `cmd/core/testdata/freeze_scenario.json` (read by `freeze_scenario_test.go`), so no industry word is in Go text (INV-14, A1051).
 - Regression cases added: the red commit `fdb02bdcf`, seen failing locally with "events STATE_RECONCILED,DECISION_MADE, want STATE_RECONCILED,CONTRADICTION_FREEZE_SET,DECISION_MADE". Not seen in CI (not pushed).
 - Debt entries: none new; DEBT-60 stands.
 - Conflicts raised: none.
