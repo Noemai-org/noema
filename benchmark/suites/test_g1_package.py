@@ -183,7 +183,8 @@ class UnderstandingLabel(unittest.TestCase):
         self.assertIn("**another**", make(artifacts=art(recordings=manifest("another"))))
 
     def test_a_replay_run_whose_recordings_carry_no_label_or_run_is_refused_not_rendered(self) -> None:
-        for bad in (None, {}, [], {"fixture": None}, {"label": "the outer label is not the fixture's"}, manifest(None), manifest(""), manifest(" "), manifest("two\nlines"), manifest(7), manifest(run=None), manifest(run="")):
+        bads: tuple[Any, ...] = (None, {}, [], {"fixture": None}, {"label": "the outer label is not the fixture's"}, manifest(None), manifest(""), manifest(" "), manifest("two\nlines"), manifest(7), manifest(run=None), manifest(run=""))
+        for bad in bads:
             with self.assertRaises(PackageError, msg=repr(bad)):
                 make(artifacts=art(recordings=bad))
 
