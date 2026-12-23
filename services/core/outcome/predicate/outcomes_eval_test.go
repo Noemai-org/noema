@@ -146,7 +146,7 @@ func TestRowOrderDoesNotChangeAnOutcomesResult(t *testing.T) {
 	}
 }
 
-// fileCases reads a file of evaluation cases (testdata/governed_outcomes.json, testdata/pack_outcomes): per outcome, cases of entities (rows of members typed ref, enum or int) and the result wanted.
+// fileCases reads a file of evaluation cases (testdata/governed_outcomes.json, packs/tests/outcome_cases): per outcome, cases of entities (rows of members typed ref, enum or int) and the result wanted.
 func fileCases(t *testing.T, path string) map[string][]evalCase {
 	t.Helper()
 	raw, err := os.ReadFile(path)

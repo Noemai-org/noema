@@ -25,7 +25,7 @@ Updated 2026-11-06. Plan task OUT-02 (owner C2+AG; REQ-VER-002; Needs OUT-01, me
 # Session 2026-12-23 · OUT-02 · G2
 
 ## Session summary
-- What changed (local branch `test/OUT-02-all-packs-evaluate`, no pull request yet): tests only. New `services/core/outcome/predicate/all_packs_eval_test.go` and `testdata/pack_outcomes/` (one file of SYNTHETIC cases per pack); `outcomes_eval_test.go` uses the same check; the module README.
+- What changed (local branch `test/OUT-02-all-packs-evaluate`, no pull request yet): tests only. New `services/core/outcome/predicate/all_packs_eval_test.go` and `packs/tests/outcome_cases/` (one file of SYNTHETIC cases per pack); `outcomes_eval_test.go` uses the same check; the module README.
 - Why: the done-when is "every pack outcome definition type-checks and evaluates". Every pack type-checked (`tools/packcheck`), but only the fintech outcomes were evaluated. Seven outcomes of five other packs had no case.
 - The guard: the test walks `packs/`, so a new pack or outcome fails until it has at least one true and one false case. A case fails if it uses an entity, field, variable or Enum value the pack does not declare, or leaves unbound something the predicate reads. The fintech table now goes through the same check; its old check (every outcome has cases, every case an outcome) is included in it.
 - Risks, and how they are contained: none to the product; no production file changes. Outcomes of the healthcare and telecom conformance packs read two entities, which `outcome/verifier` refuses today. These tests prove the predicate layer, not that the verifier runs those outcomes.
@@ -54,5 +54,9 @@ Overlap: no open pull request touches these files.
 ## Pre-work for the next agent
 - Exact next step: review.
 - Open questions (owner): should `gwsyn.outcome.entry.corrected_once` read `entry.status == 'APPLIED'`? (the pack's owner)
-- Files to read first: `all_packs_eval_test.go`, `testdata/pack_outcomes/`.
+- Files to read first: `all_packs_eval_test.go`, `packs/tests/outcome_cases/`.
 - Do not touch: the packs' predicates.
+
+### Correction after the first CI run (23 Dec 2026)
+- CI job `core-frozen-diff` failed at `73387406`: `packs/tests/test_gwsyn_pack.py` allows no file under `services/` to name the bench pack, except its connector and one loader test (A964, A1164). The case files named it.
+- The guard is right and is unchanged. The case files moved to `packs/tests/outcome_cases/`, a place the guard permits for test material. The cases themselves are unchanged.

@@ -14,14 +14,14 @@ import (
 )
 
 // OUT-02, REQ-VER-002: "every pack outcome definition type-checks and evaluates". The shipped fintech pack has its own table (outcomes_eval_test.go); every other pack file of the
-// repository has a file of the same name in testdata/pack_outcomes. The packs are found by walking packs/, so a new pack, or a new outcome of an old one, fails here until it has
+// repository has a file of the same name in packs/tests/outcome_cases. The packs are found by walking packs/, so a new pack, or a new outcome of an old one, fails here until it has
 // cases. This proves the predicate layer only: it does not claim that the verifier reads these entities from a target. All data is SYNTHETIC.
 
 const (
 	packsDir       = "../../../../packs"
-	packCasesDir   = "testdata/pack_outcomes"
-	fintechPack    = "fintech_v1.json"         // its cases: TestEveryFintechOutcomeEvaluatesOnTheDataItNames
-	compileOnlyDoc = "fintech_g1_compile.json" // the model service's compile view of that pack (A1453): it carries no outcome definition
+	packCasesDir   = packsDir + "/tests/outcome_cases" // beside the pack tests: the core names no bench pack (A964, A1164)
+	fintechPack    = "fintech_v1.json"                 // its cases: TestEveryFintechOutcomeEvaluatesOnTheDataItNames
+	compileOnlyDoc = "fintech_g1_compile.json"         // the model service's compile view of that pack (A1453): it carries no outcome definition
 )
 
 func TestEveryOutcomeOfEveryPackTypeChecksAndEvaluates(t *testing.T) {
