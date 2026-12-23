@@ -40,6 +40,14 @@ type Signatures interface {
 	Check(ctx context.Context, r verifier.Receipt) (verifier.Authenticity, error)
 }
 
+// StoredReceiptAlarm raises the alarm for a stored receipt that failed re-verification. STUB for the red commit: nothing calls it yet.
+type StoredReceiptAlarm interface {
+	RaiseStoredReceiptInvalid(ctx context.Context, r verifier.Receipt) error
+}
+
+// CauseStoredReceiptFailedReverification is the cause the SECURITY_EVENT SIGNATURE_INVALID of a stored receipt carries.
+const CauseStoredReceiptFailedReverification = "stored receipt failed re-verification"
+
 // Outcome is what the pack gives for one capability: the outcome definition, the predicate variable that names the subject, where each variable's value is read, and the retry safety.
 type Outcome struct {
 	Definition      Definition
@@ -64,6 +72,7 @@ type GrantRequests struct {
 	Signatures Signatures
 	Outcomes   Outcomes
 	IDs        IDs
+	Alarm      StoredReceiptAlarm
 }
 
 // For reads the facts of the grant and builds the request, or refuses. The reader is a port that may be wrong, so what it returns is checked against the call: the tenant and the grant
