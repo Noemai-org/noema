@@ -15,7 +15,7 @@ An auditor can verify one tenant's Record offline from two files only: the bundl
 ## What is done
 
 - `Export(ctx, db, tenantID)` reads the chain, head and the keys the events name in one read-only REPEATABLE READ snapshot, runs `Verify` over its own output and returns `ErrIntegrity` with nothing for a chain that does not verify. No migration needed.
-- `Verify(bundleJSON, keysJSON)` checks, stopping at the first finding: the key set; the bundle format; the chain by `chain.VerifyRows`; every Ed25519 signature over `noema/record-event/v1\n` plus the RFC 8785 body; revoked keys (`UNTRUSTED_KEY`); and that the head is the newest event. A finding never carries a signature, payload or key.
+- `Verify(bundleJSON, keysJSON)` checks, stopping at the first finding: the key set; the bundle format; the chain by `chain.VerifyRows`; every Ed25519 signature over `noema/record-event/v1\n` plus the RFC 8785 body (over `noema/record-event/v6\n` for an event of record-event.v6, A1680; `signing.RecordEventTagFor`); revoked keys (`UNTRUSTED_KEY`); and that the head is the newest event. A finding never carries a signature, payload or key.
 - Formats: `noema/record-bundle/v1` and `noema/record-keys/v1` (see `format.go`).
 - Tests: 42 in-memory cases in `bundle_test.go`, six real-database tests in `export_test.go` (per `status/REC-12.md`).
 
