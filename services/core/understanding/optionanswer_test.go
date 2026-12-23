@@ -24,7 +24,7 @@ func ambiguousPrev(t *testing.T) (*understanding.Gate, understanding.AdmittedInt
 
 func TestAMB03AChosenReferenceReplacesTheSlotAndNoneNamesNoTarget(t *testing.T) {
 	g, prev := ambiguousPrev(t)
-	for _, ref := range []string{"sim.payment:TX1", ""} {
+	for _, ref := range []string{"sim.item:TX1", ""} {
 		doc, err := understanding.SupersedeWithReference(prev, "transaction", "cns_set1", ref, answeredAt)
 		if err != nil {
 			t.Fatalf("ref %q: %v", ref, err)
@@ -58,7 +58,7 @@ func TestAMB03AChosenReferenceReplacesTheSlotAndNoneNamesNoTarget(t *testing.T) 
 func TestAMB03AnAnswerNeverTurnsAnotherSlotIntoAReference(t *testing.T) {
 	_, prev := ambiguousPrev(t)
 	for name, c := range map[string][2]string{"another type": {"amount", "cns_set1"}, "no slot": {"", "cns_set1"}, "no set": {"transaction", ""}} {
-		if doc, err := understanding.SupersedeWithReference(prev, c[0], c[1], "sim.payment:TX1", answeredAt); !errors.Is(err, understanding.ErrSlotAnswer) || doc != nil {
+		if doc, err := understanding.SupersedeWithReference(prev, c[0], c[1], "sim.item:TX1", answeredAt); !errors.Is(err, understanding.ErrSlotAnswer) || doc != nil {
 			t.Errorf("%s: %s, %v; want ErrSlotAnswer", name, doc, err)
 		}
 	}

@@ -32,7 +32,7 @@ type optRig struct {
 }
 
 func newOptRig(t *testing.T) *optRig {
-	r := &optRig{rig: newRig(t), ref: "sim.payment:TX2", ok: true, life: 10 * time.Minute}
+	r := &optRig{rig: newRig(t), ref: "sim.item:TX2", ok: true, life: 10 * time.Minute}
 	r.ask.Slot, r.ask.Mode, r.ask.Attribute = "transaction", "ATTRIBUTE", "day"
 	r.ask.CandidateSetID, r.ask.CandidateSetVersion, r.ask.NoneOptionID = "cns_set2", 2, "opt_none"
 	r.ask.Options = []trustpg2.AskedOption{{ID: "opt_1", Label: "on Monday"}, {ID: "opt_2", Label: "on Friday"}}
@@ -85,7 +85,7 @@ func TestAMB03AnOptionStandsForTheCandidateTheRecordOfferedInItsPlace(t *testing
 	if want := "question:ten_demo:clr_01ABC|latest:ten_demo:int_01J9X3|set:ten_demo:clr_01ABC|target|subject|save|reevaluate:int_01J9X3@2"; strings.Join(r.calls, "|") != want {
 		t.Errorf("calls %v", r.calls)
 	}
-	if r.savedFor != "clr_01ABC" || r.savedOver.SubjectRef != "sim.payment:TX2" || r.savedOver.Epoch != 7 {
+	if r.savedFor != "clr_01ABC" || r.savedOver.SubjectRef != "sim.item:TX2" || r.savedOver.Epoch != 7 {
 		t.Errorf("saved for %q over %+v; want the new subject and its own epoch, not the old version's", r.savedFor, r.savedOver)
 	}
 }
