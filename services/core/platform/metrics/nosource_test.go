@@ -144,3 +144,33 @@ func TestMarkingIsIdempotent(t *testing.T) {
 		t.Fatalf("clearing a counter that is not marked: %v", err)
 	}
 }
+
+// OBS-06 · A1790(a) · REQ-OBS-001, AGENT-21: a counter that counts only part of what its gate means keeps its sample (a count is a count) but says PARTIAL in its HELP line, so a zero is never read
+// as a clean claim. A counter must be registered to be marked, and a mark needs its text.
+func TestAPartialCounterKeepsItsSampleAndSaysPartialInItsHelp(t *testing.T) {
+	r := metrics.NewRegistry()
+	c := mustCounter(t, r, "noema_signature_invalid_total")
+	if err := r.MarkPartial("noema_signature_invalid_total", "counts only what reaches the verifier"); err != nil {
+		t.Fatal(err)
+	}
+	out := expo(t, r)
+	if !strings.Contains(out, "# HELP noema_signature_invalid_total PARTIAL: counts only what reaches the verifier ") {
+		t.Fatalf("the HELP line must begin with PARTIAL and its note:\n%s", out)
+	}
+	if !strings.Contains(out, "noema_signature_invalid_total 0\n") {
+		t.Fatalf("a partial counter keeps its sample:\n%s", out)
+	}
+	c.Inc()
+	if !strings.Contains(expo(t, r), "noema_signature_invalid_total 1\n") {
+		t.Fatal("a count on a partial counter was hidden")
+	}
+	if got := r.Partial(); len(got) != 1 || got[0] != "noema_signature_invalid_total" {
+		t.Fatalf("Partial() = %v", got)
+	}
+	if err := r.MarkPartial("noema_absent_total", "x"); !errors.Is(err, metrics.ErrNoFamily) {
+		t.Errorf("MarkPartial(unregistered) = %v, want ErrNoFamily", err)
+	}
+	if err := r.MarkPartial("noema_signature_invalid_total", "  "); err == nil {
+		t.Error("a partial mark with no note was accepted")
+	}
+}

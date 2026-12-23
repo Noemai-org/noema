@@ -377,7 +377,7 @@ func TestObserveRecordNeedsATenant(t *testing.T) {
 // SoT 48: the six timed stages are registered as histograms named in the SoT or the PERD, and the bucket bounds contain every number of the SoT 48 table, so a budget is read from the buckets.
 func TestStagesAreRegisteredAndTheBucketsCarryTheBudgets(t *testing.T) {
 	s := newStd(t)
-	want := map[string]string{"Understanding": "noema_intent_compile_ms", "Understanding hop": "noema_understanding_hop_ms", "Trust": "noema_trust_decision_ms", "Execution": "noema_execution_ms",
+	want := map[string]string{"Understanding": "noema_intent_compile_ms", "Understanding model call": "noema_understanding_model_call_ms", "Trust": "noema_trust_decision_ms", "Execution": "noema_execution_ms",
 		"Outcome": "noema_outcome_verify_ms", "Record": "noema_record_append_ms"}
 	if len(alerting.Stages) != len(want) {
 		t.Fatalf("%d stages, want %d", len(alerting.Stages), len(want))

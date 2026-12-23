@@ -184,3 +184,88 @@ func TestDetachReturnsAWiredGateToNoSourceAndKeepsItsCount(t *testing.T) {
 		t.Errorf("Detach of a non-gate = %v, want ErrNotWired", err)
 	}
 }
+
+const sigPartialHelp = "PARTIAL: counts only receipts refused at write time or handed to the verifier; a forged stored receipt refused earlier is not counted until "
+
+// OBS-06 · A1790(a) · REQ-OBS-001, AGENT-21, INV-04: noema_signature_invalid_total is PARTIAL while a forged stored receipt, refused by outcome/request before the verifier sees it, writes no
+// SECURITY_EVENT. Attached, it keeps its sample, and its HELP line says PARTIAL, so its zero is never a clean claim. No other gate is partial.
+func TestTheSignatureGateIsPartialAndNeverReadsAsACleanZero(t *testing.T) {
+	wired, _ := alerting.Sources()
+	var partial []string
+	for _, w := range wired {
+		if w.Partial != "" {
+			partial = append(partial, w.Metric)
+		}
+	}
+	if len(partial) != 1 || partial[0] != "noema_signature_invalid_total" {
+		t.Fatalf("partial gates = %v; want exactly noema_signature_invalid_total", partial)
+	}
+	s, err := alerting.NewProduction()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Attach("noema_signature_invalid_total"); err != nil {
+		t.Fatal(err)
+	}
+	out := expoOf(t, s)
+	if !strings.Contains(out, "# HELP noema_signature_invalid_total "+sigPartialHelp) {
+		t.Fatalf("the HELP line of the signature gate does not say PARTIAL with the cause:\n%s", out)
+	}
+	if !strings.Contains(out, "noema_signature_invalid_total 0\n") {
+		t.Fatal("a partial gate that is attached keeps its sample")
+	}
+	if strings.Contains(out, "# HELP noema_grant_reuse_total PARTIAL") {
+		t.Fatal("a gate that is complete must not say PARTIAL")
+	}
+	// Detached, it is NO SOURCE and not PARTIAL: no source outranks a partial one.
+	if err := s.Detach("noema_signature_invalid_total"); err != nil {
+		t.Fatal(err)
+	}
+	if out := expoOf(t, s); !strings.Contains(out, "# HELP noema_signature_invalid_total NO SOURCE") || strings.Contains(out, "noema_signature_invalid_total 0\n") {
+		t.Fatalf("a detached partial gate must read NO SOURCE:\n%s", out)
+	}
+}
+
+// REQ-OBS-001: the sources document reads a partial note strictly: an empty note on a gate that names the member is refused, and a no-source gate cannot be partial.
+func TestAPartialNoteIsReadStrictly(t *testing.T) {
+	good := `{"wired":[{"metric":"noema_a_total","signal":"s","attaches_when":"w","partial":"counts only part of it"}],"no_source":[{"metric":"noema_b_total","reason":"a reason that is long enough"}]}`
+	w, _, err := alerting.ParseSources([]byte(good))
+	if err != nil || len(w) != 1 || w[0].Partial != "counts only part of it" {
+		t.Fatalf("a good document: %v %+v", err, w)
+	}
+	for name, doc := range map[string]string{
+		"empty note":   `{"wired":[{"metric":"noema_a_total","signal":"s","attaches_when":"w","partial":"  "}],"no_source":[]}`,
+		"on no_source": `{"wired":[],"no_source":[{"metric":"noema_b_total","reason":"a reason that is long enough","partial":"x"}]}`,
+	} {
+		if _, _, err := alerting.ParseSources([]byte(doc)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// OBS-06 · A1790(c) · SoT 48: the Understanding model-call histogram times the whole call, including the model's own time, which the core cannot separate. Its HELP line says it is not the SoT 48
+// budget, so it is never compared to the "excluding model time" row.
+func TestTheModelCallHistogramSaysItIncludesTheModelsOwnTime(t *testing.T) {
+	s, err := alerting.NewStandard()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sb strings.Builder
+	if err := s.Reg.WriteText(&sb); err != nil {
+		t.Fatal(err)
+	}
+	out := sb.String()
+	if strings.Contains(out, "noema_understanding_hop_ms") {
+		t.Fatal("the old metric name is still exposed")
+	}
+	i := strings.Index(out, "# HELP noema_understanding_model_call_ms ")
+	if i < 0 {
+		t.Fatalf("the renamed histogram is not exposed:\n%s", out)
+	}
+	line := out[i : i+strings.Index(out[i:], "\n")]
+	for _, want := range []string{"includes the model's own time", "NOT the SoT 48"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the HELP line lacks %q: %s", want, line)
+		}
+	}
+}
