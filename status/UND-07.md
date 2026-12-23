@@ -23,7 +23,7 @@
 # Session 2026-12-23 20:43 WAT · UND-07 · G2 (the counter `noema_prohibited_attempt_total`)
 
 ## Session summary
-- What changed: branch `feat/UND-07-prohibited-attempt-metric`, stacked on noema#1630 (`feat/OBS-06-metrics-wiring`, head `d774dadc1`); no pull request yet. New `services/core/platform/alerting/attempts.go` (the counter) and `services/core/cmd/core/obs_attempts.go` (its feed). Wiring: `cmd/core/obs_metrics.go`, `cmd/core/obs_observe.go`. One paragraph in `platform/alerting/README.md`.
+- What changed: branch `feat/UND-07-prohibited-attempt-metric`, stacked on noema#1630 (`feat/OBS-06-metrics-wiring`, head `d774dadc1`). New `services/core/platform/alerting/attempts.go` (the counter) and `services/core/cmd/core/obs_attempts.go` (its feed). Wiring: `cmd/core/obs_metrics.go`, `cmd/core/obs_observe.go`. One paragraph in `platform/alerting/README.md`.
 - Why: REQ-INT-005 and REQ-CAP-002 name this counter as their audit, and nothing counted it.
 - How it counts: the scheduled Record observer of noema#1630 already reads each served tenant's Record. From the same rows the counter adds one for each `DECISION_MADE` that is a REJECT and holds `PROHIBITED_CAPABILITY`. The replay of a turn returns the stored decision and writes no second event, so it is not a second attempt.
 - What it is not: it is not `noema_prohibited_capability_invoked_total` (a prohibited ID that reached Execution). That gate is unchanged: NO SOURCE, no sample. The new counter is not a must-be-zero gate and has no alert rule, because a blocked attempt is the safe outcome.
@@ -49,7 +49,7 @@ Overlap: `obs_metrics.go`, `obs_observe.go`, `obs06_metrics_test.go` and `platfo
 4. The counter reads NO SOURCE unless the last read of every served tenant was good and every decision in it could be judged. A decision with no readable outcome keeps it NO SOURCE while it has no count, and the error is logged at each pass. A count it already holds stays visible.
 
 ## Adversarial QA
-- Red first: `ac7e62c65` (stubs and tests), seen failing locally; not observed in CI. Green: `cd89d8922` (counter), `ff8094983` (feed and wiring).
+- Red first: `ac7e62c65` (stubs and tests), its own commit, pushed first; the CI result is in the pull request. Green: `cd89d8922` (counter), `ff8094983` (feed and wiring).
 - Hand mutants: 23, all killed, none survived. Two (M1, M21) first failed to build, which is no kill; they were rewritten and then killed. Counter: any REJECT counts; outcome not checked; event type not checked; cursor never moves; one cursor for all tenants; an unreadable decision swallowed; reported once only; a REJECT with no code accepted; live at start; no lock (under `-race`); out of scope counted; cursor is the last row and not the highest; no outcome accepted; an attempt counted twice; an empty tenant accepted. Feed: live after one tenant; a failed read leaves it live; a process stop takes it down; an unreadable decision leaves it live; not reported; nil guard dropped; not wired; not registered in the core.
 - Boundary and fault cases: empty read, rows in any order, repeated reads, 16 concurrent readers, two tenants with the same sequence numbers, a failed read, a stop during a read, a damaged payload, a replayed turn. Not exercised: a very long chain (the read is noema#1630's and is unchanged). Wrong identity does not apply: the read is the tenant's own login.
 - Try to break: text in another member of the payload, or the same payload on another event type, is not counted; a retry or a replay adds nothing; the clock is not read.
@@ -65,6 +65,6 @@ Overlap: `obs_metrics.go`, `obs_observe.go`, `obs06_metrics_test.go` and `platfo
 2. The benchmark phrasings (at least 3 for each prohibited capability across locales) are BO's.
 
 ## Pre-work for the next agent
-- Exact next step: open the pull request STACKED ON noema#1630, read CI at its head, and ask SR to confirm the safer readings.
+- Exact next step: SR2 confirms the safer readings; then the decline text, once it is ruled.
 - Files to read first: `platform/alerting/attempts.go`, `cmd/core/obs_attempts.go`, `cmd/core/obs_observe.go`.
 - Do not touch: `platform/alerting/gates.json` for this counter; it is not a gate.
