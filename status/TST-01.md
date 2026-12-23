@@ -38,3 +38,17 @@ TST-01 is **not** Done until INV-05 and INV-18 are proved too. They ship with EX
 ### Pre-work for the next agent
 - Exact next step: the CI step that prints the named tests (Founder and Security Reviewer); then re-run the G1 property tests at the final head.
 - Do not touch: `execution/controller/inv_property_test.go` and `sim_world_test.go` (the original TST-01 evidence).
+
+# Session 2026-12-23 · TST-01 · the property test's subject_ref could collide (Repo Steward; main red at 9e42d8189)
+
+## Session summary
+- What changed: `services/core/platform/db/effect_identity_property_test.go` builds the property run's subject through `subjectRef`, which delimits the run's sequence number from the drawn text with a dash; new `subject_ref_test.go`.
+- Why: main's `core` workflow failed once at `9e42d8189` in `TestA1054ThreeAgentsOnThreeChannelsResolveOneCorrectionToOneEffectSlot` ("[rapid] flaky test, can not reproduce a failure"; "(b) 0 holders and 3 refused, want 1 and 2"; family fam-b, drawn subject empty). The subject was `next("SUBJ")` followed by a drawn string of `[A-Za-z0-9_-]{0,12}`, so a run that drew digits could equal a later run's whole subject (`SUBJ4`+`5` and `SUBJ45`+``): the slot was then already held in the shared database and all three reservations were refused. The product code is not implicated: a test-isolation defect.
+- Red: `6a1c3023d` (`TestTwoRunsNeverShareASubjectRef` fails locally: "runs run1/0 and run10/ share the subject \"SUBJ10\""). Green: the next commit. The red was seen failing locally, not in CI (A770: "red not observed in CI: queue").
+- Hand mutant: removing the dash from `subjectRef` makes the test fail (that is the red commit's state).
+- Not run: the DB-backed property test itself (no Docker in this environment); CI at the head is the evidence.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR and a Founder read; confirm the DB-backed test passes in CI at the head.
+- Do not touch: the product slot code.

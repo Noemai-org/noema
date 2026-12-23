@@ -63,10 +63,10 @@ var effectSeq atomic.Int64
 
 func next(prefix string) string { return fmt.Sprintf("%s%d", prefix, effectSeq.Add(1)) }
 
-// subjectRef is the evidence-resolved subject_ref of one property run: the prefix, the run's sequence number and the drawn text. The sequence number is not delimited from the drawn text, so a draw of digits
-// can make two runs one subject ("SUBJ4"+"5" and "SUBJ45"+""), and the shared database then holds the slot already (TST-01, A1054).
+// subjectRef is the evidence-resolved subject_ref of one property run: the prefix, the run's sequence number and the drawn text. The sequence number is delimited from the drawn text by a dash, so a draw of digits
+// cannot make two runs one subject ("SUBJ4-5" and "SUBJ45-"); undelimited, "SUBJ4"+"5" and "SUBJ45"+"" were one subject and the shared database held the slot already (TST-01, A1054).
 func subjectRef(prefix string, seq int64, drawn string) string {
-	return fmt.Sprintf("%s%d%s", prefix, seq, drawn)
+	return fmt.Sprintf("%s%d-%s", prefix, seq, drawn)
 }
 
 var correctionWords = []string{"please", "correct", "the", "failed", "charge", "on", "this", "item", "again", "now"}
