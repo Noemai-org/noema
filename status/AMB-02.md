@@ -120,3 +120,25 @@ What Trust answers for an open intent, observed in the composed core:
 - Open questions (owner): should an open intent that Trust cannot ask about be blocked, as here, or handed to a person (Architect)?
 - Files to read first: `orchestrator/unresolved.go`, `trust/intake/gates_t7_t9.go`, `orchestrator/portadapters/trust/candidates.go`.
 - Do not touch: the refusal in `evidence/readseal`.
+
+# Session 2026-12-23 (after SR2's review) · AMB-02 with AMB-04 · G2
+
+## Session summary
+
+- What changed: this note only. The branch also takes in the new test of #1670.
+- **Do not merge both #1669 (AMB-04) and #1680 before one ruling on OD-P-270 and OD-P-277.** SR2 found that every clear spoken request is then blocked. Repeated on a local merge of the two heads (04eabb19 and 3d90b211) with one message whose parts are all resolved:
+
+| The message | Events after the intent is admitted | Final state |
+|---|---|---|
+| typed | `EVIDENCE_READ`, `CANDIDATES_RESOLVED`, `DECISION_MADE`, `CLARIFICATION_REQUESTED` (two equal candidates) | `AWAITING_CLARIFICATION` |
+| spoken | none but state changes; no evidence read | `BLOCKED_UNKNOWN` |
+
+- Why: with no threshold stored, #1669 flags every spoken turn as heard with low confidence. #1680 then takes the intent to Trust as open, and Trust has no question for a flag.
+- Risks, and how they are contained: nothing is written and no grant is given, so it is the safe side, but REQ-AMB-007 asks for a question that confirms the value.
+
+## Pre-work for the next agent
+
+- Exact next step: after the ruling, whichever of #1669 and #1680 merges second adds a composed test with a spoken, clear message, beside its typed control.
+- Open questions (owner): OD-P-270 and OD-P-277 together (Architect).
+- Files to read first: `understanding/interpreter/keyslot.go` (#1669), `cmd/core/compose_unresolved_test.go`.
+- Do not touch: the speech threshold (AGENT-16).
