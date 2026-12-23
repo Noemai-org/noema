@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
 	"github.com/Noemai-org/noema/services/core/edge/session"
@@ -72,7 +74,8 @@ func (s *colonSink) NoteRefusal(context.Context, ConfirmationRefusal) (bool, err
 func TestAnAnswerByAPrincipalWithAColonIsRefusedNotUnavailable(t *testing.T) {
 	var buf bytes.Buffer
 	met := &countedMetric{}
-	r := formRig(t, activeFor("prn:apr"), &refusalSink{}, met, &buf)
+	sink := &refusalSink{}
+	r := formRig(t, activeFor("prn:apr"), sink, met, &buf)
 	r.rc.err = ErrConfirmationPrincipalForm
 	code, body := r.answer(session.RoleApprover, "prn:apr", "ACCEPT")
 	if e, _ := errBodyOf(t, body); code != http.StatusForbidden || e != "APPROVER_NOT_ELIGIBLE" {
@@ -84,8 +87,8 @@ func TestAnAnswerByAPrincipalWithAColonIsRefusedNotUnavailable(t *testing.T) {
 	if len(met.got) != 1 || met.got[0] != "principal_form/not_recorded" {
 		t.Errorf("metric %v, want one principal_form/not_recorded", met.got)
 	}
-	if len(r.continued) != 0 {
-		t.Error("a continuation ran after a refusal")
+	if len(r.continued) != 0 || sink.calls != 0 {
+		t.Errorf("%d continuations and %d notes after a refusal that cannot be recorded", len(r.continued), sink.calls)
 	}
 }
 
@@ -137,5 +140,17 @@ func TestTheStoreAdapterMapsThePrincipalColonError(t *testing.T) {
 	}
 	if _, err := (confirmationStores{}).NoteRefusal(context.Background(), ConfirmationRefusal{TenantID: "ten_zz"}); err == nil {
 		t.Error("a tenant with no store noted a refusal")
+	}
+	// the real store adapter: a principal with a colon is refused before any database call, and the adapter gives the route its own error
+	clk := clock.NewManual(apiEpoch)
+	stores := confirmationStores{confTenant: trustpg2.Requests{Pool: new(pgxpool.Pool), IDs: ids.New(clk, nil), Events: trustpg2.RecordEvents{}}}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	ok, err := stores.NoteRefusal(ctx, ConfirmationRefusal{TenantID: confTenant, RequestID: confRequestID, PrincipalID: "prn:apr", PrincipalKind: "approver"})
+	if ok || !errors.Is(err, ErrConfirmationPrincipalForm) {
+		t.Errorf("NoteRefusal of a principal with a colon: %v %v, want the route's principal-form error", ok, err)
+	}
+	if _, err := stores.Answer(ctx, ConfirmationAnswerInput{TenantID: confTenant, RequestID: confRequestID, ApproverID: "prn:apr", ApproverKind: "approver", Roles: []string{"approver"}, Response: confirm.Accept}); !errors.Is(err, ErrConfirmationPrincipalForm) {
+		t.Errorf("Answer by a principal with a colon: %v, want the route's principal-form error", err)
 	}
 }

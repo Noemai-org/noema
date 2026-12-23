@@ -29,7 +29,10 @@ func (r RecordEvents) Received(ctx context.Context, tx pgx.Tx, e ReceivedEvent) 
 	if r.Appender == nil {
 		return ErrNoAppender
 	}
-	if strings.Contains(e.ApproverID, ":") || strings.Contains(e.ApproverKind, ":") {
+	if strings.Contains(e.ApproverID, ":") {
+		return ErrPrincipalColon
+	}
+	if strings.Contains(e.ApproverKind, ":") {
 		return fmt.Errorf("%w: the actor is <kind>:<id>, so neither part holds a colon (A761)", ErrRequestForm)
 	}
 	_, err := r.Appender.Append(ctx, tx, chain.Event{TenantID: e.TenantID, CorrelationID: e.CorrelationID, WrittenBy: emitter, Actor: e.ApproverKind + ":" + e.ApproverID,
@@ -69,7 +72,10 @@ func (r RecordEvents) Refused(ctx context.Context, tx pgx.Tx, e RefusedEvent) er
 	if r.Appender == nil {
 		return ErrNoAppender
 	}
-	if strings.Contains(e.PrincipalID, ":") || strings.Contains(e.PrincipalKind, ":") {
+	if strings.Contains(e.PrincipalID, ":") {
+		return ErrPrincipalColon
+	}
+	if strings.Contains(e.PrincipalKind, ":") {
 		return fmt.Errorf("%w: the actor is <kind>:<id>, so neither part holds a colon (A761)", ErrRequestForm)
 	}
 	_, err := r.Appender.Append(ctx, tx, chain.Event{TenantID: e.TenantID, CorrelationID: e.CorrelationID, WrittenBy: emitter, Actor: e.PrincipalKind + ":" + e.PrincipalID,

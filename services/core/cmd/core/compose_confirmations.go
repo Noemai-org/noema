@@ -58,10 +58,11 @@ func (s confirmationStores) NoteRefusal(ctx context.Context, f ConfirmationRefus
 	if !ok {
 		return false, errors.New("cmd/core: no confirmation store for this tenant")
 	}
-	return r.NoteRefusal(ctx, trustpg2.RefusalInput{TenantID: f.TenantID, RequestID: f.RequestID, PrincipalID: f.PrincipalID, PrincipalKind: f.PrincipalKind, Reason: confirm.RefusalApproverNotEligible})
+	ok, err := r.NoteRefusal(ctx, trustpg2.RefusalInput{TenantID: f.TenantID, RequestID: f.RequestID, PrincipalID: f.PrincipalID, PrincipalKind: f.PrincipalKind, Reason: confirm.RefusalApproverNotEligible})
+	return ok, mapConfirmationError(err)
 }
 
-// mapConfirmationError maps the store's already-answered, expired, replayed-token and self-approval errors to the route's; any other error is passed on unchanged.
+// mapConfirmationError maps the store's already-answered, expired, replayed-token, self-approval and principal-with-a-colon errors to the route's; any other error is passed on unchanged.
 func mapConfirmationError(err error) error {
 	switch {
 	case errors.Is(err, trustpg2.ErrAlreadyAnswered):
@@ -72,6 +73,8 @@ func mapConfirmationError(err error) error {
 		return fmt.Errorf("%w", ErrApprovalReplayed)
 	case errors.Is(err, trustpg2.ErrSelfApproval):
 		return fmt.Errorf("%w", ErrConfirmationSelfApproval)
+	case errors.Is(err, trustpg2.ErrPrincipalColon):
+		return fmt.Errorf("%w", ErrConfirmationPrincipalForm)
 	}
 	return err
 }

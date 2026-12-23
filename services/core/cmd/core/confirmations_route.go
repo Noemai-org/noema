@@ -92,6 +92,10 @@ var ErrConfirmationExpired = errors.New("cmd/core: the confirmation request has 
 // ErrConfirmationSelfApproval: the store refused an answer by the request's own requester (TRU-23, REQ-TRU-017 (a)): the second line behind the route's own eligibility check. The store adapter maps its own error to it.
 var ErrConfirmationSelfApproval = errors.New("cmd/core: the requester cannot answer their own request")
 
+// ErrConfirmationPrincipalForm: the store refused a principal id that holds a colon, which the Record's actor <kind>:<id> cannot carry (A761; TRU-25, A1836). The store adapter maps its own error to it. The
+// route refuses such a principal explicitly (403, its own log line, its own counted outcome); it is never reported as an outage and never dropped without a trace.
+var ErrConfirmationPrincipalForm = errors.New("cmd/core: the principal id cannot be recorded as an actor")
+
 // ConfirmationAnswers is the store's single method: it records the answer and appends CONFIRMATION_RECEIVED in one transaction, returns the event ID, and returns the stored event ID
 // for the identical first answer again. A second, different answer is ErrConfirmationAnswered. Answer needs a context deadline.
 type ConfirmationAnswers interface {
@@ -128,12 +132,15 @@ const (
 	outcomeAlreadyAnswered  = "already_answered"
 	outcomeEvidence         = "evidence"
 	outcomeStanding         = "standing"
+	outcomePrincipalForm    = "principal_form"
 	msgRefusedNotEligible   = "confirmation answer refused: not eligible"
 	msgRefusedWrongRequest  = "confirmation answer refused: wrong request"
 	msgRefusedExpired       = "confirmation answer refused: expired"
 	msgRefusedAlreadyAnswer = "confirmation answer refused: already answered"
 	msgRefusedEvidence      = "confirmation answer refused: approval evidence"
 	msgRefusedStanding      = "confirmation answer refused: approver authority"
+	msgRefusedPrincipalForm = "confirmation answer refused: principal id form"
+	msgNotRecordedForm      = "confirmation refusal could not be recorded: principal id form"
 )
 
 func (c confirmationRouteConfig) logRefusal(ctx context.Context, msg, outcome, tenant, requestID, principal string) {
@@ -150,7 +157,10 @@ func (c confirmationRouteConfig) noted(ctx context.Context, p session.Principal,
 	if note && c.Refusals != nil {
 		ok, err := c.Refusals.NoteRefusal(ctx, ConfirmationRefusal{TenantID: p.Tenant, RequestID: requestID, PrincipalID: p.ID, PrincipalKind: string(p.Role), Outcome: outcome})
 		recorded = err == nil && ok
-		if err != nil {
+		switch {
+		case errors.Is(err, ErrConfirmationPrincipalForm): // the principal's id cannot be an actor: the refusal stands, is logged with its reason and counted as not recorded (TRU-25, A1836)
+			c.logRefusal(ctx, msgNotRecordedForm, outcome, p.Tenant, requestID, p.ID)
+		case err != nil:
 			c.logRefusal(ctx, "confirmation refusal could not be recorded", outcome, p.Tenant, requestID, p.ID)
 		}
 	}
@@ -317,6 +327,11 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 		case errors.Is(err, ErrConfirmationSelfApproval): // the store's second line (TRU-23): the requester answers nothing but a SELF request
 			c.logRefusal(ctx, msgRefusedNotEligible, outcomeNotEligible, p.Tenant, pathID, p.ID)
 			c.noted(ctx, p, pathID, outcomeNotEligible, true)
+			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
+			return
+		case errors.Is(err, ErrConfirmationPrincipalForm): // the principal's id holds a colon: no actor can carry it, so the route refuses it explicitly, counts it, and records nothing (TRU-25, A1836)
+			c.logRefusal(ctx, msgRefusedPrincipalForm, outcomePrincipalForm, p.Tenant, pathID, p.ID)
+			c.noted(ctx, p, pathID, outcomePrincipalForm, false)
 			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
 			return
 		case errors.Is(err, ErrApprovalReplayed):

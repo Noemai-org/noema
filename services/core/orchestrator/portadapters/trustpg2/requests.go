@@ -28,6 +28,9 @@ var (
 	ErrSelfApproval = errors.New("trustpg2: the requester cannot answer their own request")
 	// ErrRequestForm: a field is not in the contract's form, or the context has no deadline.
 	ErrRequestForm = errors.New("trustpg2: the request or answer is not in the contract's form")
+	// ErrPrincipalColon: a principal or approver id holds a colon. The Record's actor is <kind>:<id> (A761), so such an id cannot be recorded as an actor: the store refuses it, and the caller can tell
+	// this refusal from any other form error (TRU-25, A1836). It is an ErrRequestForm too.
+	ErrPrincipalColon = fmt.Errorf("%w: a principal id holds a colon, which the actor <kind>:<id> cannot carry (A761)", ErrRequestForm)
 	// ErrRequestExpired: the request had already expired on the DATABASE clock when the answer arrived (A368 (iv)). Nothing was recorded.
 	ErrRequestExpired = errors.New("trustpg2: the request has expired")
 	// ErrRequestSuperseded: a newer request replaced this one, so an answer to it is refused (A368 (iv)). Nothing was recorded.
@@ -299,7 +302,10 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if err := r.ready(); err != nil {
 		return "", err
 	}
-	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !safeRe.MatchString(a.ApproverID) || strings.Contains(a.ApproverID, ":") ||
+	if strings.Contains(a.ApproverID, ":") {
+		return "", ErrPrincipalColon
+	}
+	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !safeRe.MatchString(a.ApproverID) ||
 		(a.Response != confirm.Accept && a.Response != confirm.Decline) {
 		return "", ErrRequestForm
 	}
@@ -379,7 +385,10 @@ func (r Requests) NoteRefusal(ctx context.Context, in RefusalInput) (bool, error
 	if err := r.ready(); err != nil {
 		return false, err
 	}
-	if !hasDeadline(ctx) || !safeRe.MatchString(in.TenantID) || !requestIDRe.MatchString(in.RequestID) || !safeRe.MatchString(in.PrincipalID) || strings.Contains(in.PrincipalID, ":") ||
+	if strings.Contains(in.PrincipalID, ":") {
+		return false, ErrPrincipalColon
+	}
+	if !hasDeadline(ctx) || !safeRe.MatchString(in.TenantID) || !requestIDRe.MatchString(in.RequestID) || !safeRe.MatchString(in.PrincipalID) ||
 		!kindRe.MatchString(in.PrincipalKind) || in.Reason != confirm.RefusalApproverNotEligible {
 		return false, ErrRequestForm
 	}

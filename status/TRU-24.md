@@ -201,3 +201,74 @@ Tests only; no non-test file changed. Each mutant applied as the QA table says (
 
 The new tests also pin EXECUTE of `principal_suspended_of_login(text)`, `tenant_class_of_login()` and `capability_mode_write_modes_of_login()` (Trust's group and the owner record_append only; PUBLIC none) and that an owner's UPDATE, DELETE and TRUNCATE on both tables are refused once a row exists. Not pinned: the SELECT grants 0100 gives `record_append` on `tenant_class` and `capability_mode_config` (tables of earlier migrations, whose full matrices are not in scope here).
 Run: `gofmt -l`, `go vet ./platform/db ./cmd/ops/...` clean; `go test -race ./platform/db ./cmd/ops/...` with the shim: `cmd/ops` ok, `platform/db` fails only the same six names as the base (`TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard`, `TestAForgedReceiptIsRefusedByEveryPath`, `TestAReplayedReceiptIsRefused`, `TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled`, `TestNoRuntimeRoleCanTouchTheControl`, `TestWhenVerificationIsUnavailableTheInsertFailsClosed`).
+
+## TRU-25 (A1836), 23 Dec
+
+Session: TRU-25 slice agent (Claude), 23 Dec 2026, on the order of the IO. This branch had #1628 merged in first (`feat/TRU-22-mode-operability` at `a01d29331`, which carries #1622 at `b60495f55`). **Migration `0100` SQL is edited (the function and one CHECK), so it needs one more independent read.** `0100` and `0101` stay PLACEHOLDER numbers (A1811).
+
+### Audit
+| Item | Already there | Missing |
+|---|---|---|
+| (a) `principal_suspend_t` takes operator and time from the session user and `now()` | `0100`: `principal_suspend_t(p_principal, p_by, p_at)`, the caller passed the operator and the time (`suspend.go`: `at` from the Go clock, `op.PrincipalID`); the CHECK made `suspended_by` an `operator:` string. The kill switch's function (`0042 kill_switch_apply_t`) takes nothing from the caller but the new state. | One argument; `suspended_by` = `session_user`, `suspended_at` = `now()`; the caller reads the time back. |
+| (b) no silent refusal for a principal id with `:` | `standing`: the suspension key is two columns (`(tenant_id, principal_id)`), `principalRe` admits `:`, so nothing is skipped or mis-keyed there. `trustpg2` already refused a `:` id with `ErrRequestForm` (`Answer`, `NoteRefusal`, `Received`, `Refused`, A761), with tests. **The route did not tell the caller:** `Answer`'s `ErrRequestForm` fell to the generic branch and answered 503 "dependency unavailable" with no log line and no count; a refusal that `NoteRefusal` could not write for a `:` id was logged only with the generic line and counted as `recorded=false`, which a repeat also gives. | A typed store error, an explicit route refusal with its own log line and counted outcome, and the pin of the unchanged cases. |
+
+Overlap check (AGENTS §3b): `0100` is touched by no other open PR; `cmd/core/confirmations_route.go` and `trustpg2` are #1637's own.
+
+### What changed
+(a)
+- `migrations/0100_principal_suspension.sql`: `principal_suspend_t(p_principal text) RETURNS TABLE (o_newly boolean, o_at timestamptz)`: `suspended_by = session_user::text`, `suspended_at = now()` inside the function; a login that is not a tenant's admin emitter login is refused inside (42501, as before); `o_at` is the row's time (the first one on a replay). The CHECK on `suspended_by` is now `<> ''` (the login, not an `operator:` string). The verified operator is named in the Record event the caller appends in the same transaction (`SuspendedEvent.By`), not in the row.
+- `standing/suspend.go`: `Suspender` calls `SELECT o_newly, o_at FROM principal_suspend_t($1)`; it has **no clock any more** (`NewSuspender(logins, recorder, timeout)`): the time is the database's, as the confirmation rows' times are (A368).
+- `platform/db/acl_matrix_test.go`: the signature in the ACL row is `principal_suspend_t(text)`.
+- `standing/suspend_derive_test.go` (new) and `pg_test.go` (calls moved to the new signature; `world` keeps its `dsn`).
+(b) chosen: **an explicit typed refusal, not a new key.** The key needs no change (two columns). The Record's actor is `<kind>:<id>` (A761), so changing how an id is carried would change the Record format and a contract; refusing explicitly changes neither.
+- `trustpg2`: `ErrPrincipalColon` (it wraps `ErrRequestForm`, so every existing `errors.Is(..., ErrRequestForm)` still holds), returned by `Answer`, `NoteRefusal`, `RecordEvents.Received` and `RecordEvents.Refused` for a `:` in the principal or approver id. A `:` in a kind stays the plain form error.
+- `cmd/core`: `ErrConfirmationPrincipalForm` (the store adapter maps `ErrPrincipalColon` to it, in `mapConfirmationError` and in `confirmationStores.NoteRefusal`); the route answers 403 `APPROVER_NOT_ELIGIBLE` with the fixed line `confirmation answer refused: principal id form`, counts the outcome `principal_form` (`recorded=false`), notes nothing and continues nothing; a refusal whose note fails for a `:` id is logged `confirmation refusal could not be recorded: principal id form` and counted `<outcome>/recorded=false`. No new metric name or label set: the outcome is one more value of the existing one.
+- `standing/README.md`: one sentence for each of the two changes.
+
+### Red-first
+- (a) `8d2106e4d`: `go test ./orchestrator/portadapters/standing/` (shim) FAIL, assertions: `suspended_by "operator:op_synthetic_1", want the admin login "record_emitter__ten_aa_..."`; `suspended_at 2020-01-01 ... is not the database's time between 2026-12-23 14:52:38.795879 and ...38.804115`; `signatures [principal_suspend_t(text,text,timestamp with time zone)], want exactly principal_suspend_t(text)`; `function principal_suspend_t(unknown) does not exist`.
+- (b) `a8c3011be`: `trustpg2_test` fails to build (`undefined: trustpg2.ErrPrincipalColon`) and `cmd/core` fails to build (`undefined: ErrConfirmationPrincipalForm`). A build failure is the red here because the typed errors do not exist; the behaviour they pin was seen only as the 503 above. Said plainly: this red is not an assertion failure.
+
+### Hand mutants (edit applied, test run, file restored)
+(a) `go test ./orchestrator/portadapters/standing/`:
+| # | Edit | Observed |
+|---|---|---|
+| A1 | `suspended_by` from a constant `'operator:op_forged'` | `suspended_by "operator:op_forged", want the admin login` |
+| A2 | `now()` replaced by `'2020-01-01'` | `suspended_at 2020-01-01 ... is not the database's time` |
+| A3 | the admin-login refusal disabled (`IF false`) | `another emitter: ... new row violates row-level security policy ..., want the function's own refusal` (SURVIVED the first run: row security still refused it with 42501; the test now demands the function's own message) |
+| A4 | EXECUTE also to `trust_rw` | `EXECUTE for trust_rw is true (<nil>), want false` |
+| A5 | `o_newly` always true | `a replay: new true ...`; `... Newly:true ... with 2 events` |
+| A6 | `o_at` is `now()` not the row's | `a replay: new false at ... (first ...)` |
+| A7 | CHECK `suspended_by <> ''` removed | `a row with no suspending login was stored` |
+| A8 | the event's time left zero | `the result's time ... and the event's [{... 0001-01-01 ...}] are not the row's` |
+| A9 | the event appended on a replay too | `Newly:false ... with 2 events` |
+| A10 | the time read-back not filtered by tenant | SURVIVED, equivalent: the SELECT policy of `principal_suspension` for the admin login already limits the read to its tenant |
+(b) the `Colon|PrincipalForm|...` tests of `trustpg2` and `cmd/core`:
+| # | Edit | Observed |
+|---|---|---|
+| B1 | `Answer`'s colon check removed | `approver "prn:2": <nil>, want ErrPrincipalColon` (the answer was stored) |
+| B2 | `NoteRefusal`'s colon check removed | `principal "a:b": recorded false, ... violates check constraint "confirmation_refusal_noted_principal_id_check", want ... ErrPrincipalColon` |
+| B3 | `Received`'s check removed | `Received: append CONFIRMATION_RECEIVED: record: actor "approver:prn:2" is neither <kind>:<id> ...` |
+| B4 | `Refused`'s check removed | `Refused: ... actor "approver:prn:2" is neither ...` |
+| B5 | route case for the principal-form error disabled | `503 ... DEPENDENCY_UNAVAILABLE, want 403 APPROVER_NOT_ELIGIBLE` |
+| B6 | route notes the refusal (`note=true`) | `metric [principal_form/recorded]`; `1 notes after a refusal that cannot be recorded` |
+| B7 | `mapConfirmationError` case removed | `ErrPrincipalColon -> trustpg2: the request or answer is not in the contract's form ...` |
+| B8 | `confirmationStores.NoteRefusal` returns the raw error | `NoteRefusal of a principal with a colon: false trustpg2: ... want the route's principal-form error` |
+| B9 | route's `noted` generic line only | `log "...could not be recorded"... want the line that names the reason` |
+| B10 | route answers 503 for the principal-form error | `503 ... want 403 APPROVER_NOT_ELIGIBLE` |
+| B11 | `ErrPrincipalColon` no longer wraps `ErrRequestForm` | `want ErrPrincipalColon (an ErrRequestForm)` |
+`:` key pin (`TestAPrincipalWithAColonIsSuspendedAsItselfAndNothingElse`): S1 `split_part(p_principal, ':', 1)` in the read: `Suspended("grp:prn_apr") = false, want true`; S2 `LIKE s.principal_id || '%'`: `Suspended("grp:prn_apr:x") = true, want false`; S3 `principalRe` without `:`: `the principal is not an identifier`; S4 `split_part` on the write: `cannot scan NULL into *time.Time`; S5 primary key on `principal_id` alone: `no unique or exclusion constraint matching the ON CONFLICT specification`. All killed.
+
+### Commands and results (Go 1.24.13, CI gofmt first on PATH, shim for the DB tests, reverted before staging)
+- `go test -race -count=1 ./orchestrator/portadapters/standing/ ./orchestrator/portadapters/trustpg2/`: ok, ok.
+- `go test -race -count=1 ./cmd/core/` (whole package): ok (192 s).
+- `go test -race -count=1 ./platform/db` (full, shim): the six known environment failures only (the same six names as on #1622 and #1628).
+- `go test -count=1 -run 'TestEveryTenantTable|TestEveryMigration' ./platform/db`: ok.
+- gofmt clean, `go vet ./cmd/core ./orchestrator/... ./platform/db`, golint `[]`, `tools/lint/run.py` `lint OK`, neutrality guard exit 0.
+
+### What is not done, and what needs a decision
+- A refusal of a principal with a `:` is not a Record event: the actor cannot carry it. It is a log line and a counted outcome (`principal_form`). If the Record must show it, the Architect must say how the id is carried (a contract change); I did not invent that.
+- The suspension row now names the login, not the person. The person is in the Record event, which is not yet built (the open request for EL in this file). Until it is, a suspension names no operator anywhere durable except the Record event the `Recorder` double stands in for. If the row must name the person, the verified operator would have to be a parameter again, which the ruling forbids; the Architect should confirm this reading.
+
+### Index rows to add
+- `services/core/migrations/README.md` ledger: `0100`'s entry now reads: `principal_suspend_t(principal)` takes no operator and no time; `suspended_by` is `session_user`, `suspended_at` is `now()` (TRU-25, A1836).

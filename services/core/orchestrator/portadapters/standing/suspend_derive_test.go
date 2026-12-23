@@ -12,6 +12,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 )
 
 // The row says which login suspended (the admin emitter login, a fact of the connection) and the database's time; the operator named by the verified token is in the Record event (By). There is no Go clock in the Suspender.
@@ -133,5 +134,49 @@ func TestARowWithNoSuspendingLoginIsRefused(t *testing.T) {
 	w := newWorld(t)
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO principal_suspension (tenant_id, principal_id, suspended_by, suspended_at) VALUES ('ten_aa', 'prn_x', '', now())`); err == nil {
 		t.Error("a row with no suspending login was stored")
+	}
+}
+
+// TRU-25 (A1836), no silent refusal for a principal id with a colon: a suspension is keyed by two columns (tenant, principal), never a joined string, so a colon is part of the id and nothing in the key can
+// be read two ways. A principal "a:b" is suspended as "a:b", and not as "a" or "b"; "a" and "a:b" are two principals; the same id in another tenant is another principal; the real and the synthetic source
+// show it revoked; and the normal id is unchanged.
+func TestAPrincipalWithAColonIsSuspendedAsItselfAndNothingElse(t *testing.T) {
+	w := newWorld(t)
+	rec := &recorder{}
+	s := w.suspender(rec)
+	op := operatorOf(tenantA, standing.PermissionPrincipalSuspend)
+	res, err := s.Suspend(ctx(t), corr, op, "grp:prn_apr")
+	if err != nil || !res.Newly || res.PrincipalID != "grp:prn_apr" || len(rec.events) != 1 || rec.events[0].PrincipalID != "grp:prn_apr" {
+		t.Fatalf("%+v %v with %+v", res, err, rec.events)
+	}
+	pg := w.pg()
+	for id, want := range map[string]bool{"grp:prn_apr": true, "grp": false, "prn_apr": false, "grp:prn_apr:x": false, "grp:": false} {
+		if got, err := pg.Suspended(ctx(t), tenantA, id); err != nil || got != want {
+			t.Errorf("Suspended(%q) = %v (%v), want %v", id, got, err, want)
+		}
+	}
+	if got, err := pg.Suspended(ctx(t), tenantB, "grp:prn_apr"); err != nil || got {
+		t.Errorf("the same id in another tenant: %v %v", got, err)
+	}
+	// "grp" is its own principal: suspending it is new, and does not collide with "grp:prn_apr"
+	if res, err := s.Suspend(ctx(t), corr, op, "grp"); err != nil || !res.Newly {
+		t.Errorf("suspending grp: %+v %v", res, err)
+	}
+	var n int
+	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM principal_suspension WHERE tenant_id = $1`, tenantA).Scan(&n); err != nil || n != 2 {
+		t.Errorf("%d rows, want 2 (%v)", n, err)
+	}
+	syn, _ := standing.NewSynthetic(pg)
+	if st, err := syn.Standing(ctx(t), tenantA, "grp:prn_apr"); err != nil || st != confirm.StandingRevoked {
+		t.Errorf("synthetic source: %v %v", st, err)
+	}
+	if st, err := syn.Standing(ctx(t), tenantA, "prn_other"); err != nil || st != confirm.StandingActive {
+		t.Errorf("the normal id, not suspended: %v %v", st, err)
+	}
+	// an id that is not an identifier is refused with an error the caller sees, never accepted or dropped
+	for _, bad := range []string{"a b", "a\n", "a;b", "", "x" + strings.Repeat("y", 200)} {
+		if _, err := s.Suspend(ctx(t), corr, op, bad); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
 	}
 }
