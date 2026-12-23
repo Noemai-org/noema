@@ -154,6 +154,10 @@ class RecordEventV4IncidentOpenedPayloadKind(StrEnum):
     LATE_SUCCESS = 'LATE_SUCCESS'
 
 
+# RecordEventV4PolicyEvaluatedPayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v4.json#$defs/PolicyEvaluatedPayload/properties/reason_codes/items
+RecordEventV4PolicyEvaluatedPayloadReasonCodesItem: TypeAlias = str
+
+
 class RecordEventV4PostRemedyWatchClosedPayloadResult(StrEnum):
     """How the watch ended. Source: record-event.v4.json#$defs/PostRemedyWatchClosedPayload/properties/result"""
 
@@ -514,6 +518,17 @@ class RecordEventV4IncidentOpenedPayload(ContractModel):
     kind: RecordEventV4IncidentOpenedPayloadKind
 
 
+class RecordEventV4PolicyEvaluatedPayload(ContractModel):
+    """The payload of a POLICY_EVALUATED event: the rules of one policy version that the decision applied (TRU-08; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09; A1593, A1546, A1752, A1754, Interim). Minor 4.10 of record-eve... Source: record-event.v4.json#$defs/PolicyEvaluatedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    policy_id: CommonV1PackId
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
+    rule_ids: Annotated[list[CommonV1PackId], Field(min_length=1)]
+    reason_codes: Annotated[list[RecordEventV4PolicyEvaluatedPayloadReasonCodesItem], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reason_codes'])
+
+
 class RecordEventV4PostRemedyWatchClosedPayload(ContractModel):
     """The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the pay... Source: record-event.v4.json#$defs/PostRemedyWatchClosedPayload"""
 
@@ -627,6 +642,7 @@ RecordEventV4ExposureReservedPayload.model_rebuild()
 RecordEventV4GrantSpentServedPayload.model_rebuild()
 RecordEventV4GrantVoidedPayload.model_rebuild()
 RecordEventV4IncidentOpenedPayload.model_rebuild()
+RecordEventV4PolicyEvaluatedPayload.model_rebuild()
 RecordEventV4PostRemedyWatchClosedPayload.model_rebuild()
 RecordEventV4PostRemedyWatchOpenedPayload.model_rebuild()
 RecordEventV4ReceiptServedPayload.model_rebuild()

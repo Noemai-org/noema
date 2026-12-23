@@ -775,6 +775,45 @@ func (e *RecordEventV6IncidentOpenedPayloadKind) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("contracts: RecordEventV6IncidentOpenedPayloadKind: %q is not one of its values", s)
 }
 
+// RecordEventV6PolicyEvaluatedPayload is generated from record-event.v6.json#$defs/PolicyEvaluatedPayload.
+// The payload of a POLICY_EVALUATED event: the rules of one policy version that the decision applied (TRU-08; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09; A1593, A1546, A1752, A1754, Interim). Minor 4.10 of record-eve...
+type RecordEventV6PolicyEvaluatedPayload struct {
+	PolicyId      CommonV3PackId                                        `json:"policy_id"`
+	PolicyVersion string                                                `json:"policy_version"`
+	RuleIds       []CommonV3PackId                                      `json:"rule_ids"`
+	ReasonCodes   *[]RecordEventV6PolicyEvaluatedPayloadReasonCodesItem `json:"reason_codes,omitempty"`
+}
+
+var RecordEventV6PolicyEvaluatedPayloadShape = objectShape{name: "RecordEventV6PolicyEvaluatedPayload", props: map[string]bool{"policy_id": true, "policy_version": true, "rule_ids": true, "reason_codes": true}, required: []string{"policy_id", "policy_version", "rule_ids"}, nonNull: map[string]bool{"policy_id": true, "policy_version": true, "rule_ids": true, "reason_codes": true}, closed: true}
+
+func (t *RecordEventV6PolicyEvaluatedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV6PolicyEvaluatedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV6PolicyEvaluatedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV6PolicyEvaluatedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV6PolicyEvaluatedPayload(a)
+	return nil
+}
+
+func (t RecordEventV6PolicyEvaluatedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV6PolicyEvaluatedPayload
+	a := alias(t)
+	if a.RuleIds == nil {
+		a.RuleIds = []CommonV3PackId{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV6PolicyEvaluatedPayloadReasonCodesItem is generated from record-event.v6.json#$defs/PolicyEvaluatedPayload/properties/reason_codes/items.
+// Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
+type RecordEventV6PolicyEvaluatedPayloadReasonCodesItem string
+
 // RecordEventV6PostRemedyWatchClosedPayload is generated from record-event.v6.json#$defs/PostRemedyWatchClosedPayload.
 // The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the pay...
 type RecordEventV6PostRemedyWatchClosedPayload struct {

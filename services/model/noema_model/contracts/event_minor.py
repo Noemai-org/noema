@@ -59,7 +59,7 @@ EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
     "OPS_ALERT_RAISED": ("3.0",),
     "PACK_LOADED": ("3.0",),
     "PLAN_CREATED": ("3.0",),
-    "POLICY_EVALUATED": ("3.0",),
+    "POLICY_EVALUATED": ("4.10",),
     "POLICY_PUBLISHED": ("3.0",),
     "POST_REMEDY_WATCH_CLOSED": ("4.4",),
     "POST_REMEDY_WATCH_OPENED": ("4.4",),

@@ -731,6 +731,7 @@
             "GRANT_SPENT",
             "GRANT_VOIDED",
             "INCIDENT_OPENED",
+            "POLICY_EVALUATED",
             "POST_REMEDY_WATCH_CLOSED",
             "POST_REMEDY_WATCH_OPENED",
             "RECEIPT",
@@ -1186,6 +1187,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TripwireFiredPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "POLICY_EVALUATED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PolicyEvaluatedPayload"
               }
             }
           }

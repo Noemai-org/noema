@@ -125,6 +125,10 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 		out.items = &sh
 	}
 	out.unique, _ = node["uniqueItems"].(bool)
+	if v, ok := node["minItems"].(json.Number); ok { // rule_ids and reason_codes (minor 4.10, A1593)
+		n, _ := v.Int64()
+		out.minItems = int(n)
+	}
 	if props, ok := node["properties"].(map[string]any); ok && out.kind == "object" {
 		out.members = map[string]shape{}
 		for k, v := range props {
