@@ -297,3 +297,24 @@ Not run as red: the three tests the author says were written after the code (e2e
 - `go test -race -count=1 ./cmd/core/ ./platform/alerting/ ./platform/metrics/ ./platform/telemetry/... ./record/chain/ ./adapters/obs04_e2e/` (shim): cmd/core ok (292 s), platform/alerting ok, platform/metrics ok, platform/telemetry and corrcheck ok, adapters/obs04_e2e ok; record/chain FAIL on three tests (TestTheDatabaseRefusesAnEventSignedAsAnotherVersion, TestAForgedUnsignedRecordEventIsRefusedForEveryRuntimeCredential, TestAForgedEventIsRefusedBySignatureCheck): the same three fail on the base branch `84365c46e` with the shim (forged signatures accepted by the shim; the known environment set).
 ### Findings
 None blocking. Notes: M12 is equivalent (author agrees); M35 is killed only by a test in another package than the one edited (`platform/alerting`, not `platform/metrics`). Not run: CI, a real Prometheus, gitleaks.
+
+## OBS-06c (A1844), 23 Dec
+
+Ruling: the Record observer must be shown to write NO `RECORD_ACCESSED` line (OD-P-243; A1790 d: if it does, stop and raise). Non-blocking test, no non-test code changed.
+
+**Observed answer: NO, the observer does not write RECORD_ACCESSED.** Evidence in the code: `RECORD_ACCESSED` is written only by `record/reconstruct` (`sink.go` `LogSink.LogAccess`, called from `handler.go` `access`/`accessServed`), an HTTP handler path (REQ-AUD-003: access log, not the chain). The observer (`cmd/core/obs_observe.go` `recordsReader`) calls `chain.ReadChain` directly in a read-only REPEATABLE READ transaction and never touches `reconstruct.Handler` or an `AccessSink`. Evidence in the run: `cmd/core/obs06c_noaccess_test.go`, `TestOBS06cTheRecordObserverWritesNoRecordAccessedLineAndNoEvent`, real PostgreSQL (rcv rig), the production `startRecordObserver` + `recordsReader`: the chain holds 2 SIGNATURE_INVALID events; the pass counts 2; the access log (`Components.AccessLog`, and the observer's own logger) holds 0 `RECORD_ACCESSED` lines (with a control: the real `LogSink` writes exactly 1 to that same log); `record_event` holds 0 events of type RECORD_ACCESSED and the same total before and after; the chain rows before and after the pass are `reflect.DeepEqual` and `chain.VerifyRows` passes; a statement spy between the observer and the pool shows every transaction REPEATABLE READ + read only, every statement a plain SELECT, no COMMIT. The test passed first time (it pins existing behaviour, so there is no red commit; its sensitivity is the mutants).
+
+### Mutants (each applied to `cmd/core/obs_observe.go`, `go test -count=1 -run TestOBS06c ./cmd/core/` with the shim, GOTOOLCHAIN=go1.24.13, then reverted with `git checkout`)
+| # | edit | result |
+|---|---|---|
+| M1 | the observer's reader first calls `reconstruct.LogSink{Log: c.AccessLog}.LogAccess` (reads through the access-logging path) | KILLED `obs06c_noaccess_test.go:163: the observer wrote 1 RECORD_ACCESSED lines to the access log; want 0` |
+| M2 | reader runs `INSERT INTO record_event ...` in its transaction (observer appends) | KILLED `the observer counted 0; want 2` (the write is refused by the read-only transaction and poisons the read; the statement spy would also flag it) |
+| M3 | `AccessMode: pgx.ReadWrite` | KILLED `transaction options {IsoLevel:repeatable read AccessMode:read write ...}; want REPEATABLE READ and read only` |
+| M4 | `tx.Commit` in place of `tx.Rollback` | KILLED `the observer ended a transaction with [COMMIT]; a read-only read is rolled back` |
+| M5 | the observer's logger writes an info line `RECORD_ACCESSED` on each read | KILLED `:163: the observer wrote 1 RECORD_ACCESSED lines to the access log; want 0` |
+| M6 | `IsoLevel: pgx.ReadCommitted` | KILLED `transaction options {IsoLevel:read committed AccessMode:read only ...}; want REPEATABLE READ and read only` |
+| M7 | reader also runs `SELECT set_config(...)` (a harmless extra SELECT) | SURVIVED by design: a SELECT in a read-only transaction writes nothing and the test pins "only SELECTs", not "exactly one statement" |
+First attempt at M1 and M5 (an `slog.Default()` logger and a no-op logger expression) was not wired to the test's log and survived; they were redone as above. Not a defect of the test.
+
+### Checks (CI toolchain go1.24.13 gofmt first on PATH)
+Recorded in the PR comment at the new head.
