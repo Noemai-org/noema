@@ -102,3 +102,19 @@ State: In progress (first commit: the route and request list for IL and BO, A837
 - Open questions (owner): none.
 - Files to read first: `migrations/0073_kill_switch_scope_repeat_keeps_attribution.sql`, `migrations/0055_kill_switch_scope.sql`.
 - Do not touch: migration 0055; the tenant switch (0017, 0042).
+
+# Session 2026-12-23 06:30 WAT · EXE-12 (noema#1177, renumber)
+
+## Session summary
+- What changed (PR links): noema#1177 merged `origin/main` at `ef305b191` (no rebase; the migrations README conflict keeps both entries, main's `0072_record_event_v6_signing_label.sql` first), then renamed `0073_kill_switch_scope_repeat_keeps_attribution.sql` to `0074_kill_switch_scope_repeat_keeps_attribution.sql`.
+- Why: noema#1580 merged with 0072 and noema#1541 now claims 0073 (A1733); a renumber needs no re-read (A1226).
+- Risks, and how they are contained: the number changes only in comments: the file's first line and its "The number" comment (now: 0072 is on main from noema#1580, 0073 is noema#1541's), the two README entries (0055's "replaced by" and this file's own), and two comments in `platform/db/kill_switch_scope_test.go`. The non-comment lines of the old and new file are identical (`diff` empty). Migration 0055 is not touched. Earlier sections that say 0073 are kept as written.
+- Ordering: the runner accepts a gap (main already lacks 0002, 0009, 0022, 0051, 0057), so on main alone 0074 runs after 0072.
+- Tests added: none (rename only). Regression cases added: none. Debt entries: none. Conflicts raised: none.
+- QA: `go vet ./...` clean; `go test -count=1 ./platform/db/...` passed against a local Postgres 16 with pgsodium (TestEveryTenantTable included); the hard_code packcheck passed; gitleaks over `origin/main..HEAD` found no leaks.
+
+## Pre-work for the next agent
+- Exact next step: A1769: after noema#1541 merges, merge main here and make 0074 carry forward 0073's epoch stamping (a SQL change: one more independent read).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0074_kill_switch_scope_repeat_keeps_attribution.sql`.
+- Do not touch: migration 0055.
