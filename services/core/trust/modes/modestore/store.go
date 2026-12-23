@@ -149,7 +149,7 @@ func (s *Store) apply(ctx context.Context, tx pgx.Tx, correlationID string, op m
 	if err := tx.QueryRow(ctx, `SELECT capability_mode_kill_switch_t()`).Scan(&killed); err != nil {
 		return Result{}, fmt.Errorf("modestore: the kill switch could not be read: %w", err)
 	}
-	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, KillSwitchOn: killed, Governed: k.basis})
+	out, err := modes.Decide(op, req, prior, modes.Context{Now: now, Caps: k.caps, SyntheticTenant: k.synthetic, RealStanding: s.RealStanding, KillSwitchOn: killed, Governed: k.basis})
 	if err != nil {
 		return Result{}, err
 	}

@@ -299,7 +299,7 @@ func TestGovernedWithoutEvidenceIsAlwaysRefused(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		pm := rapid.SampledFrom([]modes.Mode{modes.Off, modes.Read, modes.Shadow, modes.Assisted}).Draw(t, "prior")
 		p := fromMode(pm, rapid.Int64Range(1, 1000).Draw(t, "version"))
-		c := modes.Context{Now: t0, Caps: modes.Caps{Pack: anyMode().Draw(t, "pack"), Tier: anyMode().Draw(t, "tier"), Policy: anyMode().Draw(t, "policy")}}
+		c := modes.Context{Now: t0, Caps: modes.Caps{Pack: anyMode().Draw(t, "pack"), Tier: anyMode().Draw(t, "tier"), Policy: anyMode().Draw(t, "policy")}, RealStanding: true}
 		o, err := modes.Decide(strong(), req(p.Version, true, modes.WriteGoverned), p, c)
 		if modes.CodeOf(err) != modes.CodeGovernedEvidence || o.Next != (modes.Config{}) {
 			t.Fatalf("from %s: %+v %v", pm, o, err)

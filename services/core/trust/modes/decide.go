@@ -106,6 +106,10 @@ func Decide(op Operator, req Request, prior *Config, ctx Context) (Outcome, erro
 		if err := checkRaise(op, req, prior, ctx); err != nil {
 			return Outcome{}, err
 		}
+		if next.Requested() >= Assisted && !ctx.SyntheticTenant && !ctx.RealStanding {
+			// A1787: ASSISTED and GOVERNED rest on an approver's standing in force. A tenant that is not synthetic has the real source or it has neither mode; the prior mode stays.
+			return Outcome{}, refuse(CodeInvalid, "ASSISTED and GOVERNED need a real standing source for a tenant that is not synthetic, and none is composed")
+		}
 		if next.WriteMode == WriteGoverned {
 			if ctx.Governed.PacksBound > 1 {
 				// A1792 (e): which pack's evidence counts is not decided (docs/design/operator-role.md, OPEN); until a design note says, GOVERNED is refused for every class and the prior mode stays.
