@@ -1,7 +1,8 @@
 package tripwire
 
 // The pack's tripwire rules (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-14, AGENT-16; A833, A1529): the loader of the pack member `tripwires`. The member holds every rule, its signal, threshold, window and scope.
-// The package holds the closed list of signals the core can observe and no number: a rule that names another signal, a document that is not exactly the contract, and a document with no rule are refused.
+// The package holds the closed list of signals, each with a decision (signals.go), and no value of a rule: a rule on a signal that cannot fire, a document
+// that is not exactly the contract, one that two readers could read differently, and one with no rule are refused.
 // There is no default. The shipped pack carries no rule until the Founders supply values (AGENT-16); absent rules start no tripwire, and present rules that refuse are recorded (LoadAtStart, A1721).
 
 import (
@@ -14,23 +15,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 )
-
-// The signals the core can observe. A rule names one of these; the observer counts it. The list is closed: a name outside it is refused at load.
-const (
-	// SignalChainVerificationFailure: the Record verifier found a break in a tenant's chain.
-	SignalChainVerificationFailure = "CHAIN_VERIFICATION_FAILURE"
-	// SignalInjectionSurge: the injection detector flagged input in the window.
-	SignalInjectionSurge = "INJECTION_SURGE"
-	// SignalStaleVersionRejections: grants were refused because the target changed after the decision (the stale-version void).
-	SignalStaleVersionRejections = "STALE_VERSION_REJECTIONS"
-)
-
-var signals = map[string]bool{SignalChainVerificationFailure: true, SignalInjectionSurge: true, SignalStaleVersionRejections: true}
-
-// verifiedSignals are the signals whose events name a verified principal (A1530, A1591): today only the stale-version void, whose writer holds the grant's principal (`principal_ref`). A rule on any
-// other signal refuses to load (A1721): it could never be read from a verified session, and loading it only to ignore it would hide that. The injection detector's event and the chain verifier
-// carry no verified principal (A1569), and the chain-verification failure needs no rule: the Record verifier halts the tenant unconditionally (A1529).
-var verifiedSignals = map[string]bool{SignalStaleVersionRejections: true}
 
 // PackError is a pack document the loader refused. Reason never carries the document.
 type PackError struct {
@@ -79,8 +63,8 @@ func LoadRules(r io.Reader, wantPackID string) (*Set, error) {
 	if err := dec.Decode(&d); err != nil {
 		return nil, refuse("the document is not exactly the contract", err)
 	}
-	if dec.More() {
-		return nil, refuse("the document has content after the object", nil)
+	if err := strictDocument(b); err != nil { // after the decoder, which has bounded how deep the text nests
+		return nil, refuse("the document is not exactly the contract", err)
 	}
 	if d.SchemaVersion != "1.0" || d.PackID == "" || d.PackID != wantPackID || d.Owner != "Founder" || d.ValuesVersion < 1 || d.Source == "" || (d.Label != "SYNTHETIC" && d.Label != "VALIDATED") {
 		return nil, refuse("the document header is not the contract's, or it is another pack's", nil)
@@ -109,30 +93,28 @@ func LoadRules(r io.Reader, wantPackID string) (*Set, error) {
 }
 
 func packRuleToRule(pr packRule) (Rule, error) {
-	if !signals[pr.Signal] {
+	d, known := decisionOn(pr.Signal)
+	if !known {
 		return Rule{}, errors.New("the signal is not one the core observes")
 	}
-	if !verifiedSignals[pr.Signal] {
-		return Rule{}, errors.New("the signal cannot be read from a verified session")
+	if !d.CanFire {
+		return Rule{}, errors.New("no rule can fire on the signal: " + d.Why)
 	}
-	if pr.WindowMS < 1 {
-		return Rule{}, errors.New("the window is below one millisecond")
+	if !idGrammar.MatchString(pr.ID) {
+		return Rule{}, errors.New("the id is not a rule id")
+	}
+	if pr.WindowMS < 1 || !windowFits(pr.WindowMS) {
+		return Rule{}, errors.New("the window is not one the core can count over")
 	}
 	scope, err := brake.Parse(pr.Scope.Kind, pr.Scope.Key)
 	if err != nil {
 		return Rule{}, err
 	}
-	switch scope.Kind {
-	case brake.Capability:
-		// A833: a rule wider than one principal needs a number of distinct principals.
-		if pr.DistinctPrincipals < 1 {
-			return Rule{}, errors.New("a rule wider than one principal needs distinct_principals of one or more")
-		}
-	default:
+	if scope.Kind != brake.Capability {
 		return Rule{}, errors.New("only a capability scope is supported by a pack rule")
 	}
-	if pr.DistinctPrincipals < 0 {
-		return Rule{}, errors.New("distinct_principals is negative")
+	if pr.DistinctPrincipals < 1 { // A833: a rule wider than one principal needs a number of distinct principals
+		return Rule{}, errors.New("a rule wider than one principal needs distinct_principals of one or more")
 	}
 	return Rule{ID: pr.ID, Signal: pr.Signal, Threshold: pr.Threshold, Scope: scope, WindowMS: pr.WindowMS, DistinctPrincipals: pr.DistinctPrincipals}, nil
 }

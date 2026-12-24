@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,28 +33,23 @@ func TestARuleFileThatHidesOrRepeatsAMemberIsRefused(t *testing.T) { // INV-16: 
 			t.Errorf("%s: accepted", name)
 		}
 	}
+	var pe *tripwire.PackError
+	if _, err := load(t, strings.Repeat("[", 1<<20)); !errors.As(err, &pe) {
+		t.Errorf("a million brackets: %v; want a refusal", err)
+	}
 }
 
-func TestARuleOutsideTheContractsOwnBoundsIsRefused(t *testing.T) { // AGENT-15: the loader refuses what the pack's schema refuses
+func TestARuleWhoseNumbersOrIdsAreNotOnesIsRefused(t *testing.T) { // REQ-EXE-008; the largest values are the pack schema's, held by packcheck
 	swap := func(from, to string) string { return doc(strings.Replace(capRule, from, to, 1)) }
-	many := make([]string, 0, 65)
-	for i := 0; i < 65; i++ {
-		many = append(many, strings.Replace(capRule, "x.trip.cap", "x.trip."+strings.Repeat("a", i+1), 1))
-	}
 	bad := map[string]string{
 		"a negative threshold":                   swap(`"threshold":5`, `"threshold":-5`),
-		"a threshold nothing reaches":            swap(`"threshold":5`, `"threshold":1000001`),
 		"a negative window":                      swap(`"window_ms":60000`, `"window_ms":-60000`),
-		"a window past the contract's":           swap(`"window_ms":60000`, `"window_ms":31536000001`),
 		"a window that overflows a duration":     swap(`"window_ms":60000`, `"window_ms":9223372036854775807`),
+		"a number past an integer":               swap(`"threshold":5`, `"threshold":99999999999999999999`),
 		"negative distinct principals":           swap(`"distinct_principals":2`, `"distinct_principals":-2`),
-		"more distinct principals than can be":   swap(`"distinct_principals":2`, `"distinct_principals":1000001`),
 		"an id that is not a rule id":            swap(`x.trip.cap`, `Trip One`),
 		"an id with no dot":                      swap(`x.trip.cap`, `cap`),
-		"an id that is too long":                 swap(`x.trip.cap`, `x.trip.`+strings.Repeat("a", 80)),
 		"a capability that is not a capability":  swap(`x.cap.alpha`, `Everything`),
-		"more rules than the contract allows":    doc(strings.Join(many, ",")),
-		"a pack id that is not one":              strings.Replace(doc(capRule), `"pack_id":"x"`, `"pack_id":"X y"`, 1),
 		"a values version that is not a version": strings.Replace(doc(capRule), `"values_version":1`, `"values_version":-1`, 1),
 	}
 	for name, s := range bad {
@@ -61,13 +57,10 @@ func TestARuleOutsideTheContractsOwnBoundsIsRefused(t *testing.T) { // AGENT-15:
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if set, err := load(t, doc(strings.Join(many[:64], ","))); err != nil || len(set.Rules()) != 64 {
-		t.Fatalf("the contract's own number of rules was refused: %v", err)
-	}
 }
 
-// The bounds the loader holds are the schema's own; this test fails when one moves without the other.
-func TestTheLoadersBoundsAreTheSchemasBounds(t *testing.T) { // AGENT-16
+// The loader's id grammar and its list of signals that can fire are the schema's own; this test fails when one moves without the other.
+func TestTheLoadersGrammarAndSignalsAreTheSchemas(t *testing.T) { // AGENT-15
 	raw, err := os.ReadFile("../../../../packs/schemas/tripwires.v1.json")
 	if err != nil {
 		t.Fatal(err)
@@ -77,39 +70,24 @@ func TestTheLoadersBoundsAreTheSchemasBounds(t *testing.T) { // AGENT-16
 			Rule struct {
 				Properties struct {
 					ID struct {
-						Pattern   string `json:"pattern"`
-						MaxLength int    `json:"maxLength"`
+						Pattern string `json:"pattern"`
 					} `json:"id"`
-					Threshold, Window, Distinct struct {
-						Maximum int `json:"maximum"`
-					}
 					Signal struct {
 						Enum []string `json:"enum"`
 					} `json:"signal"`
 				} `json:"properties"`
 			} `json:"rule"`
 		} `json:"$defs"`
-		Properties struct {
-			Rules struct {
-				MaxItems int `json:"maxItems"`
-			} `json:"rules"`
-		} `json:"properties"`
 	}
-	patched := strings.NewReplacer(`"window_ms"`, `"Window"`, `"distinct_principals": {`, `"Distinct": {`).Replace(string(raw))
-	if err := json.Unmarshal([]byte(patched), &s); err != nil {
+	if err := json.Unmarshal(raw, &s); err != nil {
 		t.Fatal(err)
 	}
-	p, b := s.Defs.Rule.Properties, tripwire.ContractBounds()
-	want := tripwire.Bounds{IDPattern: p.ID.Pattern, IDMaxLength: p.ID.MaxLength, Threshold: p.Threshold.Maximum, WindowMS: p.Window.Maximum, DistinctPrincipals: p.Distinct.Maximum, Rules: s.Properties.Rules.MaxItems}
-	if b != want || b.Threshold == 0 || b.WindowMS == 0 || b.DistinctPrincipals == 0 || b.Rules == 0 {
-		t.Fatalf("the loader's bounds %+v, the schema's %+v", b, want)
+	p := s.Defs.Rule.Properties
+	if p.ID.Pattern != tripwire.IDPattern || len(p.Signal.Enum) == 0 {
+		t.Fatalf("the loader's id grammar %q, the schema's %q; signals %v", tripwire.IDPattern, p.ID.Pattern, p.Signal.Enum)
 	}
 	for _, d := range tripwire.SignalDecisions() {
-		inSchema := false
-		for _, n := range p.Signal.Enum {
-			inSchema = inSchema || n == d.Signal
-		}
-		if d.CanFire != inSchema {
+		if inSchema := slices.Contains(p.Signal.Enum, d.Signal); d.CanFire != inSchema {
 			t.Errorf("%s: the loader says it can fire: %v; the schema says %v", d.Signal, d.CanFire, inSchema)
 		}
 	}

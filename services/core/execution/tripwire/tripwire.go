@@ -3,6 +3,7 @@ package tripwire
 import (
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 )
@@ -36,8 +37,11 @@ type Firing struct {
 // ErrNoRules: a set that is present but holds no rule is refused. Absent rules are not a Set at all (no auto-engage, A1721); a present, empty set is malformed and fails closed.
 var ErrNoRules = errors.New("tripwire: no rules declared")
 
-// ErrRule: a rule that is not whole (no id, no signal, a threshold below one, or an unparsed scope).
+// ErrRule: a rule that is not whole (no id, no signal, a threshold below one, a negative or overflowing window, a negative number of principals, or an unparsed scope).
 var ErrRule = errors.New("tripwire: rule is not well formed")
+
+// ErrObservation: an observation whose numbers cannot be a count (a negative number, or more principals than events). It moves no count.
+var ErrObservation = errors.New("tripwire: the observation is not a count")
 
 // Set is a validated list of rules.
 type Set struct{ rules []Rule }
@@ -48,7 +52,7 @@ func New(rules []Rule) (*Set, error) {
 		return nil, ErrNoRules
 	}
 	for _, r := range rules {
-		if r.ID == "" || r.Signal == "" || r.Threshold < 1 {
+		if r.ID == "" || r.Signal == "" || r.Threshold < 1 || !windowFits(r.WindowMS) || r.DistinctPrincipals < 0 {
 			return nil, fmt.Errorf("%w: %q", ErrRule, r.ID)
 		}
 		if _, err := brake.Parse(string(r.Scope.Kind), r.Scope.Key); err != nil {
@@ -61,12 +65,22 @@ func New(rules []Rule) (*Set, error) {
 // Rules returns a copy of the validated rules, in the order they were declared (the observer reads each rule's window).
 func (s *Set) Rules() []Rule { return append([]Rule(nil), s.rules...) }
 
-// Evaluate returns the rules that fired, in the order the rules were declared. It engages nothing itself.
+// Evaluate returns the rules that fired, in the order the rules were declared. It engages nothing itself. An observation that cannot be a count is refused with ErrObservation and moves no count, and
+// the rules the other observations meet are still returned: a bad one neither hides a real count nor adds to it.
 func (s *Set) Evaluate(obs []Observation) ([]Firing, error) {
 	counts := make(map[string]int, len(obs))
 	principals := make(map[string]int, len(obs))
+	var refused error
 	for _, o := range obs {
-		counts[o.Signal] += o.Count
+		if o.Count < 0 || o.Principals < 0 || o.Principals > o.Count {
+			refused = ErrObservation
+			continue
+		}
+		if o.Count > math.MaxInt-counts[o.Signal] { // the sum stays at the top; it never wraps to a small number
+			counts[o.Signal] = math.MaxInt
+		} else {
+			counts[o.Signal] += o.Count
+		}
 		if o.Principals > principals[o.Signal] {
 			principals[o.Signal] = o.Principals
 		}
@@ -77,5 +91,5 @@ func (s *Set) Evaluate(obs []Observation) ([]Firing, error) {
 			out = append(out, Firing{RuleID: r.ID, Scope: r.Scope})
 		}
 	}
-	return out, nil
+	return out, refused
 }
