@@ -181,6 +181,9 @@ func ParseRuleSet(data []byte) (*RuleSet, error) {
 	if err := rs.checkMatrix(f); err != nil {
 		return nil, err
 	}
+	if err := rs.checkPending(); err != nil {
+		return nil, err
+	}
 	if err := rs.compileRules(f); err != nil {
 		return nil, err
 	}

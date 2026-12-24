@@ -112,7 +112,7 @@ func TestRES05WhatIsNotAPendingValueWithATimeDoesNotWait(t *testing.T) {
 		"no seconds":           func(m, _ map[string]any) { delete(m, "wait_seconds") },
 		"0 seconds":            func(m, _ map[string]any) { m["wait_seconds"] = 0 },
 		"past the end of time": func(m, _ map[string]any) { m["wait_seconds"] = int64(math.MaxInt64) },
-		"another entity":       func(m, _ map[string]any) { m["entity"] = "act" },
+		"another entity":       func(m, _ map[string]any) { m["entity"] = "undo2" },
 	} {
 		pwNoWait(t, name, pwResult(t, pwLoad(t, change), pwAt, pending), reconcile.InsufficientEvidence)
 	}
@@ -174,7 +174,7 @@ func TestRES05OnlyAMarkerWithATimeAsksForWhatASourceShowed(t *testing.T) {
 func TestRES05AMalformedPendingMarkerDoesNotLoad(t *testing.T) {
 	for name, change := range map[string]func(map[string]any, map[string]any){
 		"negative seconds":     func(m, _ map[string]any) { m["wait_seconds"] = -1 },
-		"part of a second":     func(m, _ map[string]any) { m["wait_seconds"] = 1.5 },
+		"part of a second":     func(m, _ map[string]any) { m["wait_seconds"] = json.RawMessage(`1.5`) },
 		"an unknown entity":    func(m, _ map[string]any) { m["entity"] = "nothing" },
 		"an unknown field":     func(m, _ map[string]any) { m["field"] = "nothing" },
 		"an undeclared value":  func(m, _ map[string]any) { m["values"] = []any{"NOTHING"} },

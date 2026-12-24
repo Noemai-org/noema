@@ -20,6 +20,7 @@ Reconciliation answers one question: given a sealed set of evidence, what is the
 - `Reconcile(ruleSet, evidence, now)` in `reconcile.go`; `ParseRuleSet` in `ruleset.go`.
 - `FreezeGate`, `Permission` and `PermitTarget` (`freeze.go`): a grant needs a Permission, so a frozen target cannot get a grant for a capability the pack does not allow under a freeze.
 - Freeze rows and lifts (`freeze_row.go`): `NewFreezeSet`, `NewReversalFreeze`, `NewFreezeCleared`, `EffectiveFrozen`, `ReadFreeze`.
+- Pending values that may still end (`pending.go`, RES-05): a `pending_markers` entry of the pack may carry `wait_seconds`. When no rule speaks, nothing disagrees, every required item answered and an item shows the marked value, the result waits until the item's effective time plus those seconds, through the same `Wait`. Example: a value dated 09:00 with 600 seconds waits until 09:10:00, and from 09:10:00 the answer is the fallback with no wait. With no `wait_seconds`, or 0, nothing waits. The value of an UNKNOWN item is in `Evidence.Shown`, which no rule reads.
 - Tests: permutation, window, freeze row, enum and permit-caller tests.
 
 ## What is not done
