@@ -779,7 +779,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents = closeBoth(closeComponents, closeWatch)
 		p.Close = closeComponents
 	}
-	seams, caseGaps, err := completeCaseSeams(env, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037)
+	seams, caseGaps, err := completeCaseSeamsFor(env, d.Pack, c.PackSets, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037), with the served packs' finished statuses (EXE-18, A2036)
 	if err != nil {
 		closeExec()
 		closeComponents()

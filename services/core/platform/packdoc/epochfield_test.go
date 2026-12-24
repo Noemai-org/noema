@@ -11,9 +11,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
+var delivery = []packdoc.HandoffStep{{CapabilityID: "syn.act.deliver", Archetype: "DELIVER_HANDOFF"}}
+
 func handoffKey(t *testing.T, h *packdoc.Handoff, epoch int64, investigation string) string {
 	t.Helper()
-	field, err := h.EpochField(&epoch, investigation)
+	field, err := h.EpochField("syn.act.deliver", &epoch, investigation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +24,7 @@ func handoffKey(t *testing.T, h *packdoc.Handoff, epoch int64, investigation str
 }
 
 func TestWithNoStatusThereIsOneHandoffPerInvestigation(t *testing.T) { // A1883
-	h := &packdoc.Handoff{Connector: true}
+	h := &packdoc.Handoff{Connector: true, Steps: delivery}
 	first := handoffKey(t, h, 1, "inv_01SYNA")
 	if again := handoffKey(t, h, 1, "inv_01SYNA"); again != first {
 		t.Errorf("a retry has another key: %s, %s", first, again)
@@ -38,7 +40,7 @@ func TestWithNoStatusThereIsOneHandoffPerInvestigation(t *testing.T) { // A1883
 func TestWithAStatusTheFieldIsTheEpochAsToday(t *testing.T) { // the key's bytes do not change for a pack in use
 	for name, h := range map[string]*packdoc.Handoff{"a pack with no handoff": nil, "a destination with a status": {Connector: true, DestinationHasStatus: true, TerminalStatuses: []string{"Done"}}} {
 		for epoch, want := range map[int64]string{0: "0", 1: "1", 12: "12"} {
-			if got, err := h.EpochField(&epoch, "inv_01SYNA"); err != nil || got != want {
+			if got, err := h.EpochField("syn.act.deliver", &epoch, "inv_01SYNA"); err != nil || got != want {
 				t.Errorf("%s, epoch %d: %q %v, want %q", name, epoch, got, err, want)
 			}
 		}
@@ -53,18 +55,34 @@ func TestWithAStatusTheFieldIsTheEpochAsToday(t *testing.T) { // the key's bytes
 
 func TestAKeyFieldThatIsNotHeldIsRefusedAndNeverGuessed(t *testing.T) { // INV-20: a guessed field could reuse another handoff's key
 	one, below := int64(1), int64(-1)
-	silent, with := &packdoc.Handoff{Connector: true}, &packdoc.Handoff{Connector: true, DestinationHasStatus: true, TerminalStatuses: []string{"Done"}}
+	silent, with := &packdoc.Handoff{Connector: true, Steps: delivery}, &packdoc.Handoff{Connector: true, DestinationHasStatus: true, TerminalStatuses: []string{"Done"}}
 	for name, call := range map[string]func() (string, error){
-		"no epoch":              func() (string, error) { return with.EpochField(nil, "inv_01SYNA") },
-		"an epoch below zero":   func() (string, error) { return with.EpochField(&below, "inv_01SYNA") },
-		"no epoch, no handoff":  func() (string, error) { return (*packdoc.Handoff)(nil).EpochField(nil, "inv_01SYNA") },
-		"no investigation":      func() (string, error) { return silent.EpochField(&one, "") },
-		"another kind of id":    func() (string, error) { return silent.EpochField(&one, "int_01SYNA") },
-		"a number":              func() (string, error) { return silent.EpochField(&one, "1") },
-		"an id with a new line": func() (string, error) { return silent.EpochField(&one, "inv_01SYNA\n") },
+		"no epoch":            func() (string, error) { return with.EpochField("syn.act.deliver", nil, "inv_01SYNA") },
+		"an epoch below zero": func() (string, error) { return with.EpochField("syn.act.deliver", &below, "inv_01SYNA") },
+		"no epoch, no handoff": func() (string, error) {
+			return (*packdoc.Handoff)(nil).EpochField("syn.act.deliver", nil, "inv_01SYNA")
+		},
+		"no investigation":      func() (string, error) { return silent.EpochField("syn.act.deliver", &one, "") },
+		"another kind of id":    func() (string, error) { return silent.EpochField("syn.act.deliver", &one, "int_01SYNA") },
+		"a number":              func() (string, error) { return silent.EpochField("syn.act.deliver", &one, "1") },
+		"an id with a new line": func() (string, error) { return silent.EpochField("syn.act.deliver", &one, "inv_01SYNA\n") },
 	} {
 		if got, err := call(); got != "" || !errors.Is(err, packdoc.ErrEpochField) {
 			t.Errorf("%s: %q %v, want it refused", name, got, err)
+		}
+	}
+}
+
+func TestAWriteThatIsNotAHandoffStepKeepsTheEpoch(t *testing.T) { // A2035: a destination with no status changes nothing for other writes
+	epoch := int64(3)
+	for name, h := range map[string]*packdoc.Handoff{"the console alone": {Console: true}, "a delivery elsewhere": {Connector: true, Steps: delivery}} {
+		for _, other := range []string{"syn.act.create_item", "syn.act.log_reference", "", "syn.act.deliver_x"} {
+			if got, err := h.EpochField(other, &epoch, "inv_01SYNA"); err != nil || got != "3" {
+				t.Errorf("%s, %q: %q %v, want the epoch", name, other, got, err)
+			}
+			if got, err := h.EpochField(other, nil, "inv_01SYNA"); got != "" || !errors.Is(err, packdoc.ErrEpochField) {
+				t.Errorf("%s, %q with no epoch: %q %v, want it refused", name, other, got, err)
+			}
 		}
 	}
 }
