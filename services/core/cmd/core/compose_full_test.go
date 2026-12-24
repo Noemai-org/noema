@@ -175,8 +175,10 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	d := productionDeps()
 	d.StandingStart = noStandingStart // the tenants' logins are lazy here and cannot answer; the real start-up check runs against a real database in compose_standing_test.go
 	var log []string
+	var packs *packRegistry
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) { // the tenant's pack bindings are read from Postgres: a synthetic set, bound with a locale, stands for that read (A1195)
+		packs = in.Understanding.Packs
 		w, err := wire(in)
 		if err != nil {
 			return w, err
@@ -193,6 +195,9 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	}
 	if err != nil {
 		t.Fatalf("the composition stopped on a setting (the error names it, never its value): %v", err)
+	}
+	if packs.owner.own == nil {
+		t.Error("nothing can say whose a named resource is: the composed Ownership is not given to the Interpreters (AMB-01)")
 	}
 	<-p.Surfaces.Recovery.Done() // the pass has ended, whatever the machine's load: the answer below is the same on a quiet machine and a loaded one (no sleep, no retry)
 	rec := httptest.NewRecorder()

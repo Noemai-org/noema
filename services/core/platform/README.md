@@ -26,6 +26,7 @@ Date: 2026-12-06 · Status: container folder of 18 shared helper packages (all w
 | [egress](egress/) | Callback URL safety guard | built, no production importer |
 | [ids](ids/) | Prefixed ULID identifiers (`<prefix>_<ULID>`), time from the clock | built, tested |
 | [masking](masking/) | Reads `masking-limits.v1` | built, tested |
+| [namedref](namedref/) | Finds the one resource a message names by its written reference, in the form the pack declares (AMB-01) | built, tested, used by `understanding/interpreter`, the Trust intents adapter and `cmd/core` |
 | [outbox](outbox/) | Transactional outbox enqueue and dispatcher | built, no production importer |
 | [packload](packload/) | Manifest-verified pack loader | built, used by `cmd/core` |
 | [priorityrouting](priorityrouting/) | Parses the pack's priority routing member | read only by the old escalation path in `cmd/core` (A1893); Trust does not read it (A1975) |

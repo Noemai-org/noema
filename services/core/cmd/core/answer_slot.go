@@ -8,6 +8,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/slotanswer"
+	"github.com/Noemai-org/noema/services/core/platform/namedref"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
@@ -103,6 +104,13 @@ func (w slotWords) SlotValue(ctx context.Context, s understanding.Session, slot,
 	}
 	if json.Unmarshal(got.IntentObject, &doc) != nil || len(doc.Slots[slot]) == 0 {
 		return nil, slotanswer.ErrAnswerRejected
+	}
+	named, err := namedref.Parse(parts.Pack)
+	if err != nil {
+		return nil, err
+	}
+	if n, ok := named[prior.IntentNode]; ok && n.Name == slot {
+		return n.Unnamed(doc.Slots[slot]), nil // the words of a reference are the core's to write (AMB-01)
 	}
 	return doc.Slots[slot], nil
 }

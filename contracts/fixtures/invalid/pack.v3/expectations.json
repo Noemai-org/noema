@@ -31,5 +31,10 @@
   "handoff_terminal_statuses_empty.json": "minItems",
   "handoff_names_a_queue.json": "additionalProperties",
   "handoff_in_a_3_0_pack.json": "not",
-  "deliver_handoff_in_a_3_0_pack.json": "not"
+  "deliver_handoff_in_a_3_0_pack.json": "not",
+  "reference_format_prefix_ends_in_digit.json": "pattern",
+  "reference_format_no_prefix.json": "required",
+  "reference_format_no_digits.json": "minimum",
+  "reference_format_too_long.json": "maximum",
+  "reference_format_a_pattern.json": "additionalProperties"
 }

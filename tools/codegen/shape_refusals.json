@@ -564,6 +564,8 @@
  "pack.v3/node_with_the_v1_matcher_ref.json": "additionalProperties",
  "pack.v3/ranking_v2_weights_member.json": "additionalProperties",
  "pack.v3/ranking_without_floor.json": "required",
+ "pack.v3/reference_format_a_pattern.json": "additionalProperties",
+ "pack.v3/reference_format_no_prefix.json": "required",
  "pack/case_reason_extra_member.json": "additionalProperties",
  "pack/case_reason_without_code.json": "required",
  "pack/explanation_advice_class_lower_case.json": "additionalProperties",

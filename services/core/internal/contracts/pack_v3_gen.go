@@ -633,10 +633,11 @@ func (t PackV3Policy) MarshalJSON() ([]byte, error) {
 
 // PackV3ResourceKindsValue is generated from pack.v3.json#/properties/resource_kinds/additionalProperties.
 type PackV3ResourceKindsValue struct {
-	TimeBounded *bool `json:"time_bounded,omitempty"`
+	TimeBounded     *bool                                    `json:"time_bounded,omitempty"`
+	ReferenceFormat *PackV3ResourceKindsValueReferenceFormat `json:"reference_format,omitempty"`
 }
 
-var PackV3ResourceKindsValueShape = objectShape{name: "PackV3ResourceKindsValue", props: map[string]bool{"time_bounded": true}, required: []string{}, nonNull: map[string]bool{"time_bounded": true}, closed: true}
+var PackV3ResourceKindsValueShape = objectShape{name: "PackV3ResourceKindsValue", props: map[string]bool{"time_bounded": true, "reference_format": true}, required: []string{}, nonNull: map[string]bool{"time_bounded": true, "reference_format": true}, closed: true}
 
 func (t *PackV3ResourceKindsValue) UnmarshalJSON(b []byte) error {
 	raw, err := PackV3ResourceKindsValueShape.check(b)
@@ -650,6 +651,31 @@ func (t *PackV3ResourceKindsValue) UnmarshalJSON(b []byte) error {
 	}
 	_ = raw
 	*t = PackV3ResourceKindsValue(a)
+	return nil
+}
+
+// PackV3ResourceKindsValueReferenceFormat is generated from pack.v3.json#/properties/resource_kinds/additionalProperties/properties/reference_format.
+// AMB-01: how a person writes the reference of a resource of this kind, which is the id part of its resource reference: the prefix and then the digits, in one word. The core finds it in the words of a message, in either...
+type PackV3ResourceKindsValueReferenceFormat struct {
+	Prefix    string `json:"prefix"`
+	MinDigits int64  `json:"min_digits"`
+	MaxDigits int64  `json:"max_digits"`
+}
+
+var PackV3ResourceKindsValueReferenceFormatShape = objectShape{name: "PackV3ResourceKindsValueReferenceFormat", props: map[string]bool{"prefix": true, "min_digits": true, "max_digits": true}, required: []string{"prefix", "min_digits", "max_digits"}, nonNull: map[string]bool{"prefix": true, "min_digits": true, "max_digits": true}, closed: true}
+
+func (t *PackV3ResourceKindsValueReferenceFormat) UnmarshalJSON(b []byte) error {
+	raw, err := PackV3ResourceKindsValueReferenceFormatShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV3ResourceKindsValueReferenceFormat
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV3ResourceKindsValueReferenceFormat: %w", err)
+	}
+	_ = raw
+	*t = PackV3ResourceKindsValueReferenceFormat(a)
 	return nil
 }
 

@@ -33,6 +33,9 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
+	if res, done := e.named(ctx); done {
+		return res
+	}
 	if _, ok := adm.Resolved(); ok {
 		return e.t7Resolved(ctx)
 	}
@@ -202,13 +205,11 @@ func (e *evaluation) t8(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	s := e.req.Session
-	owned, err := e.svc.Ports.Ownership.OwnsTarget(ctx, s.TenantID, s.PrincipalID, *e.intent)
-	if errors.Is(err, ErrNotFound) {
-		owned, err = false, nil
-	}
-	if err != nil {
-		return decide.FailStep(err)
+	owned := false
+	if !e.notTheirs { // T7 already read that the named target is not theirs, and nothing after it may say otherwise
+		if owned, err = e.owns(ctx, *e.intent); err != nil {
+			return decide.FailStep(err)
+		}
 	}
 	if owned {
 		return decide.Continue()

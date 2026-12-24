@@ -178,7 +178,11 @@ func (w *fupWorld) understand() {
 	store := w.in.rec.stores[clzTenant]
 	pool := store.Pool.(*pgxpool.Pool)
 	rec := &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}
-	in, err := interpreter.New(interpreter.Config{Compiler: w.model, Gate: parts.Gate, Recorder: rec, Saver: &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}, ContradictionFlag: flag})
+	cfg, err := withNamed(interpreter.Config{Compiler: w.model, Gate: parts.Gate, Recorder: rec, Saver: &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}, ContradictionFlag: flag}, w.pack.Pack, w.owner())
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	in, err := interpreter.New(cfg)
 	if err != nil {
 		w.t.Fatal(err)
 	}

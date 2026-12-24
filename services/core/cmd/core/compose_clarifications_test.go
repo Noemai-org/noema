@@ -98,6 +98,7 @@ type clzWorld struct {
 	dsn     string
 	trust   map[string]*pgxpool.Pool // each tenant's Trust login
 	source  *ccStandIn               // the SYNTHETIC enterprise rows the candidates are read from
+	theirs  intake.Ownership         // the real Ownership over the same rows, for a test that puts it in place
 }
 
 func clzCtx(t *testing.T) context.Context {
@@ -162,7 +163,7 @@ func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustpo
 	intent.IntentHash, intent.SlotOrder = "sha256:"+strings.Repeat("1", 64), []string{"subject_resource", "question_type"}
 	intent.View = decide.IntentView{Version: 1, RequiredSlots: map[string]decide.SlotStatus{"subject_resource": decide.SlotAmbiguous, "question_type": decide.SlotResolved}}
 	g.intent = intent
-	return &clzWorld{t: t, admin: admin, records: records, gates: g, clk: clk, pack: in.Verified, log: &bytes.Buffer{}, dsn: dsn, trust: pools, source: source,
+	return &clzWorld{t: t, admin: admin, records: records, gates: g, clk: clk, pack: in.Verified, log: &bytes.Buffer{}, dsn: dsn, trust: pools, source: source, theirs: a.Ownership,
 		svc: &intake.Service{Clock: clk, PackVersion: "synthetic.pack@1.0.0", Ports: intake.Ports{Intents: g, Writes: g, Capabilities: g, Scope: g, Authority: g, Candidates: a.Candidates, Ownership: fakeOwnership{},
 			Evidence: fakeEvidence{}, Reconciler: fakeReconciler{}, Policies: fakePolicies{}, Clocks: fakeClocks{}, Confirmations: fakeConfirmations{}, Planner: fakePlanner{}, Recorder: rec, Dispatches: clzDispatches{}}}}
 }

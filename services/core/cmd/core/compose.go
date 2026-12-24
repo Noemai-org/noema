@@ -533,6 +533,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 		}
+		c.Understanding.Packs.judgeNamesBy(adapters.Ownership) // AMB-01: whichever way Trust was composed
 	}
 	if c.Confirmations != nil && d.Verified != nil {
 		// TRU-15, A1810: the approval-evidence gate is composed over the tenants' pack sets, or over the one verified pack when there are none. No gate (the settings unset) leaves the route refusing every approver approval.

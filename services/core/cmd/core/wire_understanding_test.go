@@ -7,6 +7,7 @@ package main
 // byte changed in a real pack file, a model service that never answers, a table that is really locked, a tenant with no login. Certificates, keys and tokens are SYNTHETIC.
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -599,6 +600,7 @@ type undWorld struct {
 type undProbe struct {
 	port   orchestrator.Interpreter
 	mutate func(orchestrator.Session) orchestrator.Session
+	text   string // what the person writes; undText when empty
 	in     orchestrator.Interpretation
 	err    error
 	ctxErr error
@@ -641,7 +643,7 @@ func newUndWorld(t *testing.T, more envMap) *undWorld {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		probe.in, probe.err = probe.port.Interpret(ctx, s, orchestrator.Turn{InvestigationID: "inv_01ARZ3NDEKTSV4RRFFQ69G5FAA", CorrelationID: undCorr, Text: undText, RequestID: undRequestID, InputReceivedRef: "recev_01ARZ3NDEKTSV4RRFFQ69G5FAV"})
+		probe.in, probe.err = probe.port.Interpret(ctx, s, orchestrator.Turn{InvestigationID: "inv_01ARZ3NDEKTSV4RRFFQ69G5FAA", CorrelationID: undCorr, Text: cmp.Or(probe.text, undText), RequestID: undRequestID, InputReceivedRef: "recev_01ARZ3NDEKTSV4RRFFQ69G5FAV"})
 		probe.ctxErr = ctx.Err()
 		rw.WriteHeader(http.StatusNoContent)
 	})}

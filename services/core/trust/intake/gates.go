@@ -45,7 +45,9 @@ type evaluation struct {
 	slaPhase string
 	// slaEvaluations is what T12 made of each clock, kept for the SLA_EVALUATED events of the decision (TRU-06). nil while T12 has evaluated none.
 	slaEvaluations []clocks.Status
-	late           lateState // what T3 and T13 to T15 learn
+	// notTheirs is what T7 read about a resource the person named by its reference (AMB-01): it is not theirs, or there is none. T8 then refuses.
+	notTheirs bool
+	late      lateState // what T3 and T13 to T15 learn
 
 	// targetConfirmed is that the principal owns the target (T8) and its evidence was read (T9), both in this evaluation, and that the record is not unclear about it (T10): only then may a handoff name it (A2044).
 	targetConfirmed bool
