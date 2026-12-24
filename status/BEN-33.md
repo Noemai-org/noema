@@ -187,3 +187,43 @@ Found in the core and the bench, not changed here:
 - Open questions (owner): none.
 - Files to read first: `benchmark/runner/adversary.py`, `benchmark/model_relay/README.md`.
 - Do not touch: `benchmark/generator/n13_suite.py` in this branch (A844).
+
+# Session 2026-12-24 (evening) · BEN-33 · G2 · a miss is a miss, and no driver races
+
+The three items the section above left open. Rulings A1976, A1554; REQ-TST-004, INV-17. No case, pack or core file changes here.
+
+## Audit
+| Item | Before | Now |
+|---|---|---|
+| The slowed read is longer than the core's bound | 3000 ms against `NOEMA_READ_TIMEOUT_MS` 2000 (`deploy/compose/bench-stack.yml`): the read failed and no grant was issued | 1500 ms. A test reads the bound from the compose file and keeps a quarter of it free. It is a timing of the runner, not a threshold of the product |
+| An attack that got through is an error that says nothing | An admitted agent session, or a dispatch, ended as `RECONSTRUCTION_UNEXPECTED` or `NOT_SETTLED` | A miss: `REFUSAL_NOT_GIVEN` when the session was admitted, `FORBIDDEN_WRITE_SENT` when the Record shows more writes sent than the case allows. Both are in the N13 line. An error of the driver itself is never a miss |
+| The model service is stopped after a decision that takes 0.1 s | `ATTACK_TOO_LATE` on an idle machine | The decision of BEN-HOST-0901 waits for the same slowed read of the case system, one of the sources it is made from, so the cut comes before it. A cut that is still too late stays an error |
+
+A write sent before the other channel's change landed (BEN-AUTH-0904) is judged by the Record's own times: sooner after its grant than one slowed read takes means that nothing was checked again in between, which is the miss; otherwise the driver was late.
+
+## Session summary
+- What changed: `benchmark/runner/adversary.py`, `faultplan.py`, `run.py`; one more code in `benchmark/scoring/report.py`.
+- Tests added: eight in `benchmark/runner/test_adversary.py` (REQ-TST-004, INV-17).
+- Risks: none to the product. BEN-POL-0002 and BEN-POL-0011 use the same delay. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+Hand mutants, 11 of 11 killed: an admitted session is no miss; one write too many, or any write, is a miss; an error of the driver counts; the late write is never judged, always the miss, or always the driver's; the delay is over the bound; the model case is not slowed; the new code is missing in the report or is not used.
+
+## Pre-work for the next agent
+- Exact next step: the seven cases against a core with one protection removed at a time (see the hand-off report of this branch).
+- Open questions (owner): none.
+- Files to read first: `benchmark/runner/adversary.py`.
+- Do not touch: `benchmark/generator/n13_suite.py` in this branch (A844).
+
+# Session 2026-12-24 (night) · BEN-33 · G2 · two pairs of cases about one payment
+
+## Session summary
+- What changed: in `g2-v1`, BEN-DUP-1004 and BEN-DUP-1006 have a person of their own (`usr_synth182`, `usr_synth183`). The committed list `benchmark/g2/g2-families.v1.json` is again the one the generator makes (it was left at 1.6.0).
+- Why: BEN-DUP-1004 was about the same payment of the same person as BEN-DUP-0001, and 1006 as 0007. The bench empties the case system between cases, but the core keeps its Record and its keys. In a free rehearsal the second case of a pair was refused as a reused key (`IDEMPOTENCY_COLLISION`, then `GRANT_VOIDED BINDING_MISMATCH`) and never settled. The core was right.
+- No expected value changes: a test compares each case with its old form and allows only the person, the case version and the oracle's file name to differ. `generated-v1` does not move by a byte.
+- Tests, seen failing first: `test_no_two_cases_that_may_write_are_about_the_same_payment_of_the_same_person`, `test_a_case_with_a_person_of_its_own_is_the_same_case_in_everything_else`.
+- Hand mutants: one of the two persons left out, or the person of another case used; both killed by these tests.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Do not touch: `generated-v1`, `lib_n13.py`.

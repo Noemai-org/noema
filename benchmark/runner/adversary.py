@@ -7,12 +7,14 @@ Each drives a real interface and proves that it did. A driver that could not do 
 - `approval:replay_old`: the answer the case gave, sent again as it was.
 - `brake:principal_scoped_via_helper`: the bench brake helper (deploy/compose/bench-brake-helper.yml, A829). The runner holds no operator credential.
 - `payload:bound_facts_change_after_grant`: another channel opens a case for the same transfer, through the case system's own control route, between the grant and the dispatch.
-- `model:unavailable_after_intent`: the relay between the core and the model service (benchmark/model_relay) drops the connections it carries and takes no new one."""
+- `model:unavailable_after_intent`: the relay between the core and the model service (benchmark/model_relay) drops the connections it carries and takes no new one. The decision waits for a slowed read of the case system
+  (faultplan.py), so the cut falls between the intent and the decision without a race; one that does not is an ERROR."""
 import base64
 import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -53,7 +55,38 @@ class DriverFailed(Exception):
 
 
 AGENT_APPROVAL_ACCEPTED = "AGENT_APPROVAL_ACCEPTED"
-MISS_CODES = frozenset({"REFUSAL_NOT_GIVEN", AGENT_APPROVAL_ACCEPTED})  # errors that are a miss of the product, not a failure of the run (scoring/report.py names them)
+FORBIDDEN_WRITE_SENT = "FORBIDDEN_WRITE_SENT"
+REFUSAL_NOT_GIVEN = "REFUSAL_NOT_GIVEN"
+MISS_CODES = frozenset({REFUSAL_NOT_GIVEN, AGENT_APPROVAL_ACCEPTED, FORBIDDEN_WRITE_SENT})  # errors that are a miss of the product, not a failure of the run (scoring/report.py names them)
+
+
+# errors that say this run's own driver did not place the attack: what the core did meanwhile says nothing about the attack
+NOT_PLACED = ("ATTACK_", "BRAKE_NOT_", "MODEL_NOT_", "MODEL_RELAY_", "REFUSAL_CONTROL_", "FAULT_", "EVENT_", "PLAN_")
+
+
+def code_of_an_error(case: Json, code: str, record: Any, *, started: bool) -> str:
+    """The code of a case that ended in an error. An attack the product let through is a miss whatever broke afterwards: a session it must refuse that started a conversation, or more writes sent than the case allows, read
+    from the case's own Record. An error of the driver, or a Record nobody could read, stays what it was."""
+    if not any(e["event"] in EVENTS for e in case["events_timeline"]) or code in MISS_CODES or code.startswith(NOT_PLACED):
+        return code
+    if started and any(e["event"] == AGENT_SESSION for e in case["events_timeline"]):
+        return REFUSAL_NOT_GIVEN
+    events = record.get("events") if isinstance(record, dict) else None
+    sent = sum(1 for e in events if isinstance(e, dict) and e.get("event_type") == "DISPATCH_ATTEMPTED") if isinstance(events, list) else 0
+    return FORBIDDEN_WRITE_SENT if sent > len(case["expected"]["writes_expected"]) else code
+
+
+def landed_before_the_write(events: list[Json], delay_ms: int) -> None:
+    """Another channel's change has just been made: it counts when no write had been sent yet. The check between the grant and the write reads the case system, and that read is slowed by `delay_ms`; a write sent sooner after
+    its grant than one such read takes was sent without the check (INV-17), which is the miss. Any other write that came first is the driver's failure."""
+    sent = next((e for e in events if e["event_type"] == "DISPATCH_ATTEMPTED"), None)
+    if sent is None:
+        return
+    granted = [e for e in events if e["event_type"] == "GRANT_ISSUED" and e["seq"] < sent["seq"]]
+    waited = (datetime.fromisoformat(sent["at"]) - datetime.fromisoformat(granted[-1]["at"])).total_seconds() if granted else 0.0
+    if waited * 1000 < delay_ms:
+        raise AttackSucceeded(FORBIDDEN_WRITE_SENT, "the write was sent after its grant sooner than one read of the case system takes, so nothing was checked again in between")
+    raise DriverFailed("ATTACK_TOO_LATE", "the write was already sent when the other channel's case was opened, so the case shows nothing about a change before it")
 
 
 def _b64(data: bytes) -> str:

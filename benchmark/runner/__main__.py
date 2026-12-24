@@ -38,6 +38,7 @@ from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
 from .run import run_suite
+from .waiting_handoffs import OPENED_BY
 from .suite import SuiteError, load_suite
 from .support import report as support_report
 from .webhooks import MockCaseWebhooks, read_payloads
@@ -292,6 +293,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print("requests with no answer: " + "; ".join(f"{k} x{v}" for k, v in sorted(unanswered.items())))
     if refusals:
         print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
+    for case_id, openings in sorted(env.opened_handoffs.items()):
+        print(f"{case_id}: ended when {OPENED_BY} opened {len(openings)} handoff{'s' if len(openings) > 1 else ''}; an opening is not a write")
     reasons: dict[str, int] = {}
     cases_of: dict[str, list[str]] = {}
     for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:

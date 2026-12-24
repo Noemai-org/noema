@@ -136,3 +136,15 @@ Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
 - Open questions (owner): recordings for the 12 cases (Founders, a paid call).
 - Files to read first: `benchmark/suites/runnable.py`.
 - Do not touch: the cases, the scorer, `g1_inputs.json`.
+
+# Session 2026-12-24 22:00 WAT · TST-02 · G2 (after the drivers)
+
+## Session summary
+- What changed: `BEN-STATE-0001` moves from the list of cases the runner cannot drive to the list of cases with no recording. Its fault is a state the case's own world already holds (BEN-12), so nothing has to be loaded for it.
+- Why: this branch holds TST-02's smoke and BEN-33's drivers together. Whichever merges second needs this change; without it three tests of `benchmark/suites/test_runnable.py` fail, which is what they are for.
+- Tests added: none; the three existing tests were seen failing on the merge commit before this change. The per-PR smoke still runs the two recorded cases.
+- Risks: none to the product. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: put this commit on the branch that merges second.
+- Do not touch: `benchmark/replay/g1_inputs.json`.

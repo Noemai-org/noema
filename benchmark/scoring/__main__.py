@@ -107,7 +107,8 @@ def _load_results(path: Path, contracts: Contracts, schema: str = "benchmark-cas
     found: list[Json] = []
     for name, text in _documents(path):
         document = _parse(name, text)
-        errors = contracts.errors(schema, document)
+        newer = schema == "benchmark-case-result.v2" and isinstance(document, dict) and "gate_trips" in document  # the member says which form it is, as in benchmark/replay
+        errors = contracts.errors("benchmark-case-result.v5" if newer else schema, document)
         if not errors:
             found.append(document)
             continue
@@ -207,10 +208,9 @@ def run(args: argparse.Namespace) -> int:
         for case_id, problems in sorted(unhanded.items()):
             print(f"  {case_id}: {', '.join(problems)}")
     if args.story_table:
-        table = from_run(cases, oracles, results, registry, manifest)
+        table = from_run(cases, oracles, results, registry, manifest, unhanded)
         if args.rehearsal:
             table["g2"]["status"] = f"NOT JUDGED ({LABEL})"  # a rehearsal has no verdict on the gate, whatever its cases did
-        table = from_run(cases, oracles, results, registry, manifest, unhanded)
         (out / "story-table.json").write_bytes(pretty_bytes(table))
         (out / "story-table.md").write_text((f"**{REHEARSAL_BANNER}**\n\n" if args.rehearsal else "") + render_story_table(table), encoding="utf-8")
     governed: list[str] = []
