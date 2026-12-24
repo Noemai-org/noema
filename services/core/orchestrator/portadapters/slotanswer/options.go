@@ -48,7 +48,7 @@ type Subjects interface {
 	SubjectOf(ctx context.Context, s understanding.Session, node string, next understanding.AdmittedIntent) (ref string, epoch int, err error)
 }
 
-// OptionHandler answers OPTIONS and ATTRIBUTE questions. OptionsLife is the pack's life of the options (REQ-AMB-006), which is shorter than the question's own expiry.
+// OptionHandler answers OPTIONS and ATTRIBUTE questions. OptionsLife is the life of the options in the pack that declares the intent (A1972) (REQ-AMB-006), which is shorter than the question's own expiry.
 type OptionHandler struct {
 	Questions   Questions
 	Sets        CandidateSets
@@ -58,7 +58,7 @@ type OptionHandler struct {
 	Gate        Gate
 	Intake      Intake
 	Clock       Clock
-	OptionsLife func(ctx context.Context, tenantID string) (time.Duration, error)
+	OptionsLife func(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
 }
 
 func (h OptionHandler) ready() bool {
@@ -98,7 +98,7 @@ func (h OptionHandler) Answer(ctx context.Context, s understanding.Session, clar
 	if moved {
 		return Result{}, ErrSuperseded
 	}
-	life, err := h.OptionsLife(ctx, s.TenantID)
+	life, err := h.OptionsLife(ctx, s.TenantID, prior.IntentNode)
 	if err != nil || life <= 0 {
 		return Result{}, fmt.Errorf("slotanswer: read the options' life: %w", errors.Join(ErrAnswerFacts, err))
 	}

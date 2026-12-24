@@ -65,7 +65,7 @@ func (r *optRig) SaveNext(c context.Context, s understanding.Session, p slotansw
 
 func (r *optRig) handler(t *testing.T) slotanswer.OptionHandler {
 	return slotanswer.OptionHandler{Questions: r, Sets: r, Targets: r, Subjects: r, Intents: r, Gate: gate(t), Intake: r, Clock: r,
-		OptionsLife: func(context.Context, string) (time.Duration, error) { return r.life, r.lifeErr }}
+		OptionsLife: func(context.Context, string, string) (time.Duration, error) { return r.life, r.lifeErr }}
 }
 
 func (r *optRig) answer(t *testing.T, option string) (slotanswer.Result, error) {
