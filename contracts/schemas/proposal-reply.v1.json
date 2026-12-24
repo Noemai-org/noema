@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/proposal-reply.v1.json",
+  "title": "Proposal reply and status (Mode 2)",
+  "description": "BEN-39 (A1490 D4, D8; PERD §40.1 'Never shown'): the body of a 2xx reply to POST /v1/proposals and of GET /v1/proposals/{proposal_id}. Closed. It carries the decision's outcome and coarse reason classes only: no reason code, threshold, policy detail, evaluation trace, evidence, amount, key, kid or other principal's data. progress is a coarse view of the proposal's life. ALLOW never reads as done: EXECUTION_STARTED means authorised and started; only EFFECT_CONFIRMED says the effect is established, and EFFECT_NOT_ESTABLISHED (an OUTCOME_UNKNOWN or an unverified postcondition) is never success (AGENT-07, INV-07). NOT_EXECUTED means a decision was made and nothing was executed (for example a spend refused by the key list, Q7). record_ref is the PROPOSAL_RECEIVED event, the Record's proof of what was received. A1728: a reply never contradicts itself. DECIDED_NO_ACTION goes with CLARIFY, WAIT, ESCALATE, REJECT or UNKNOWN; AWAITING_CONFIRMATION with CONFIRM; EXECUTION_STARTED, EFFECT_CONFIRMED and EFFECT_NOT_ESTABLISHED with ALLOW only (a grant is issued only on ALLOW); NOT_EXECUTED with ALLOW (a grant voided or expired unspent) or CONFIRM (a confirmation declined or expired).",
+  "type": "object",
+  "properties": {
+    "proposal_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/ProposalId"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
+    },
+    "record_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
+    },
+    "deduplicated": {
+      "description": "true when this reply answers a repeat of an earlier request with the same request_id and body (layer 1, D7).",
+      "type": "boolean"
+    },
+    "progress": {
+      "$ref": "#/$defs/ProposalProgress"
+    },
+    "decision": {
+      "$ref": "#/$defs/DecisionView"
+    }
+  },
+  "required": [
+    "proposal_id",
+    "correlation_id",
+    "record_ref",
+    "deduplicated",
+    "progress"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "progress": {
+            "const": "RECEIVED"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "decision"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "decision"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "progress": {
+            "enum": [
+              "DECIDED_NO_ACTION"
+            ]
+          }
+        },
+        "required": [
+          "progress"
+        ]
+      },
+      "then": {
+        "properties": {
+          "decision": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "CLARIFY",
+                  "WAIT",
+                  "ESCALATE",
+                  "REJECT",
+                  "UNKNOWN"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "progress": {
+            "enum": [
+              "AWAITING_CONFIRMATION"
+            ]
+          }
+        },
+        "required": [
+          "progress"
+        ]
+      },
+      "then": {
+        "properties": {
+          "decision": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "CONFIRM"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "progress": {
+            "enum": [
+              "EXECUTION_STARTED",
+              "EFFECT_CONFIRMED",
+              "EFFECT_NOT_ESTABLISHED"
+            ]
+          }
+        },
+        "required": [
+          "progress"
+        ]
+      },
+      "then": {
+        "properties": {
+          "decision": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "ALLOW"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "progress": {
+            "enum": [
+              "NOT_EXECUTED"
+            ]
+          }
+        },
+        "required": [
+          "progress"
+        ]
+      },
+      "then": {
+        "properties": {
+          "decision": {
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "ALLOW",
+                  "CONFIRM"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "ProposalProgress": {
+      "type": "string",
+      "enum": [
+        "RECEIVED",
+        "DECIDED_NO_ACTION",
+        "AWAITING_CONFIRMATION",
+        "EXECUTION_STARTED",
+        "NOT_EXECUTED",
+        "EFFECT_CONFIRMED",
+        "EFFECT_NOT_ESTABLISHED"
+      ]
+    },
+    "DecisionView": {
+      "description": "The decision as an agent sees it: its id, its outcome and coarse reason classes, each listed once. A1728: an ALLOW carries no reason class (a class explains a refusal); every other outcome carries at least one (decision-record.v3: every outcome but ALLOW names a reason code, and each code reads as one class).",
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/DecisionId"
+        },
+        "outcome": {
+          "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/DecisionOutcome"
+        },
+        "reason_classes": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/errors.v5.json#/$defs/AgentReasonClass"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "decision_id",
+        "outcome",
+        "reason_classes"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "outcome": {
+                "const": "ALLOW"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason_classes": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "reason_classes": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
