@@ -145,6 +145,7 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 	}{
 		{"Clock", d.Clock == nil}, {"Receipts", d.Receipts == nil}, {"Grants", d.Grants == nil}, {"Bind", d.Bind == nil}, {"Reval", d.Reval == nil},
 		{"Ledger", d.Ledger == nil}, {"Out", d.Out == nil}, {"IDs", d.IDs == nil}, {"Reader", d.Reader == nil}, {"Decider", d.Decider == nil},
+		{"Metrics", d.Metrics == nil},
 	} {
 		if c.nil_ {
 			missing = c.name
@@ -163,8 +164,8 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 		return workerPorts{}, err
 	}
 	ctl := &controller.Controller{Clock: d.Clock, Keys: grantKeyVerifier{keys: keys}, Receipts: d.Receipts, Grants: d.Grants, Bind: d.Bind, Reval: d.Reval, Ledger: d.Ledger,
-		Out: d.Out, IDs: d.IDs, Metrics: &controller.Metrics{}} // A1734: the worker's Controller counts an INVALID-list refusal
-	return workerPorts{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: d.Reader, Issuer: issuer}, nil
+		Out: d.Out, IDs: d.IDs, Metrics: d.Metrics} // A1734, A2053: the worker's Controller counts an INVALID-list refusal into the composition's counters
+	return workerPorts{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: d.Reader, Issuer: issuer, Metrics: d.Metrics}, nil
 }
 
 // fatalReporter is optionally implemented by a Connection: Fatal delivers the error of a worker that died on its own (the SDK's OnFatalError). The handle then turns not ready.
