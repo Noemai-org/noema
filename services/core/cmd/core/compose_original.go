@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	reconcileradapter "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/reconciler"
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -61,6 +62,9 @@ func (r originalReader) OriginalOf(ctx context.Context, tenantID string, items [
 	for _, it := range items {
 		if it.Source != r.where.Source {
 			continue
+		}
+		if it.Status != contracts.EnumsV1FactStatusKNOWN {
+			return nil, nil // an answer the source did not call final and whole is no fact, whatever its payload holds (INV-19)
 		}
 		payload, err := r.payloads.Payload(ctx, tenantID, it)
 		if err != nil {

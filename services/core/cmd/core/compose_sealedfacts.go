@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	reconcileradapter "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/reconciler"
 	"github.com/Noemai-org/noema/services/core/trust/sealedfacts"
 )
@@ -49,8 +50,8 @@ func (r sealedFactsReader) SealedFactsOf(ctx context.Context, tenantID string, i
 			from = append(from, it)
 		}
 	}
-	if len(from) != 1 {
-		return nil, nil // none, or two items of one source: nothing is chosen between them
+	if len(from) != 1 || from[0].Status != contracts.EnumsV1FactStatusKNOWN {
+		return nil, nil // none, two items of one source, or one the source did not call final and whole (INV-19): nothing is chosen or guessed
 	}
 	payload, err := r.payloads.Payload(ctx, tenantID, from[0])
 	if err != nil {
