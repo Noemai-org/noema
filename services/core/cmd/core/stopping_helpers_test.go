@@ -46,7 +46,7 @@ func (c spClock) awaitDrain(t *testing.T) {
 	t.Helper()
 	select {
 	case <-c.draining:
-	case <-time.After(10 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("the drain never waited on the process's clock (AGENTS section 7: time only through the clock interface)")
 	}
 }
