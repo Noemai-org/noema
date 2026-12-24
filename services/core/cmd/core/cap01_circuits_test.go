@@ -339,8 +339,8 @@ func capReader(t *testing.T, router tenantEvidence) (*portread.Reader, bool) {
 	if !ok {
 		return nil, false
 	}
-	r, ok := a.Transactions.(*portread.Reader)
-	return r, ok
+	r, ok := a.Transactions.(portread.PortScoped) // the port's Scope over the reader (EVD-07 slice 1)
+	return r.Reader, ok
 }
 
 // The three read capability settings are optional together: none leaves them empty; some names the missing ones; a wrong shape is an error that names the setting.

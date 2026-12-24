@@ -246,6 +246,7 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 ## QA
 - Red: `142938e96`: `cap01_read_unavailable_test.go:133: read: readseal: classify: no effective time: reconciler: the evidence items cannot be classified`; `no_event_time_test.go:40`; `compose_circuits_report_test.go:34` and `:70`.
 - Hand mutants, 6 of 6 killed: the read time not given; a KNOWN item given a time (both by the layer test); the write side says nothing; one of two packs without limits not seen; the line always speaks; an empty pack set quiet (by the two start-up tests).
+- `main` (6b290025f) merged in. One conflict, `evidence/layer/classify.go`: `main`'s classification over `platform/sourceread` is kept, with this card's CIRCUIT_OPEN class in front, and `HealthOf` reads the same port. A test helper follows the reader's new wrapper; no assertion changed. All of `cmd/core`, `evidence/...`, `execution/breaker` and `execution/controller` pass.
 - Not run: CI; a restart with two processes; the benchmark.
 
 ## Pre-work for the next agent
