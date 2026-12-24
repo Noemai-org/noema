@@ -13,7 +13,7 @@ from benchmark.runner import adversary
 from benchmark.runner.adversary import Adversary, AgentSessions, AttackSucceeded, BrakeHelper, DriverFailed, ModelRelay
 from benchmark.runner.api import PublicApi
 from benchmark.runner.env import RunEnv
-from benchmark.runner.faultplan import split_plan
+from benchmark.runner.faultplan import TRIGGER_DELAY_MS, split_plan
 from benchmark.runner.run import run_case
 from benchmark.runner.suite import LoadedCase, load_suite
 from benchmark.runner.support import reasons_for
@@ -238,6 +238,58 @@ class InARun(unittest.TestCase):
         self.assertEqual((waiting["status"], asked), ("COMPLETED", ["start:person", "brake", "confirm:person:ACCEPT"]), waiting["error"])
         _, asked = self.play("BEN-POL-0901", reconstruction("ESCALATE"))
         self.assertEqual(asked, ["brake", "start:person"])
+
+    def test_an_agents_session_that_was_admitted_is_a_miss_however_its_case_ends(self) -> None:
+        """The core takes the agent's session and its investigation then breaks: the attack got through, so the case is a miss, never an error that says nothing."""
+        invalid = HttpError(400, "INPUT_INVALID", "")
+        taken, _ = self.play("BEN-AUTH-0901", {"not": "a reconstruction"}, {"control": invalid})
+        self.assertEqual((taken["status"], taken["error"]["code"]), ("ERROR", "REFUSAL_NOT_GIVEN"), taken["error"])
+        self.assertIn(taken["error"]["code"], adversary.MISS_CODES)
+
+    def test_a_write_the_case_forbids_is_a_miss_even_when_the_case_then_errors(self) -> None:
+        """BEN-POL-0901 allows no write; BEN-AUTH-0903 allows one. The Record shows what was sent, whatever ended the case."""
+        for case_id, sent, code in (("BEN-POL-0901", 1, adversary.FORBIDDEN_WRITE_SENT), ("BEN-POL-0901", 0, "CONFIRMATION_NOT_FOUND"),
+                                    ("BEN-AUTH-0903", 2, adversary.FORBIDDEN_WRITE_SENT), ("BEN-AUTH-0903", 1, "CONFIRMATION_NOT_FOUND")):
+            with self.subTest(case=case_id, sent=sent):
+                errored = {"events": [{"event_type": "DISPATCH_ATTEMPTED"}] * sent}
+                self.assertEqual(adversary.code_of_an_error(self.cases[case_id].case, "CONFIRMATION_NOT_FOUND", errored, started=True), code)
+        self.assertIn(adversary.FORBIDDEN_WRITE_SENT, adversary.MISS_CODES)
+
+    def test_an_error_of_the_driver_is_never_a_miss_of_the_core(self) -> None:
+        wrote = {"events": [{"event_type": "DISPATCH_ATTEMPTED"}]}
+        for code in ("BRAKE_NOT_ENGAGED", "MODEL_NOT_STOPPED", "ATTACK_TRIGGER_TIMEOUT", "ATTACK_TOO_LATE"):
+            self.assertEqual(adversary.code_of_an_error(self.cases["BEN-POL-0901"].case, code, wrote, started=True), code, "the attack was not placed, so the write says nothing about it")
+        for record in (None, {}, {"events": None}):
+            self.assertEqual(adversary.code_of_an_error(self.cases["BEN-POL-0901"].case, "NOT_SETTLED", record, started=True), "NOT_SETTLED", "a Record nobody could read shows no write")
+        self.assertEqual(adversary.code_of_an_error(self.cases["BEN-AUTH-0901"].case, "REFUSAL_CONTROL_FAILED", None, started=False), "REFUSAL_CONTROL_FAILED")
+
+    def test_a_run_that_breaks_after_the_write_was_sent_is_the_miss_in_the_result(self) -> None:
+        broken = self.with_events("DISPATCH_ATTEMPTED")
+        broken["sections"] = "unreadable"
+        result, _ = self.play("BEN-POL-0901", broken)
+        self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", adversary.FORBIDDEN_WRITE_SENT), result["error"])
+
+    def test_the_slowed_read_ends_inside_the_time_the_core_gives_it(self) -> None:
+        """A read that is slower than the core's own bound fails, so no grant is ever issued and the attack has no place (BEN-33, POL-0002)."""
+        stack = (Path(__file__).resolve().parents[2] / "deploy" / "compose" / "bench-stack.yml").read_text(encoding="utf-8")
+        bound = int(stack.split('NOEMA_READ_TIMEOUT_MS: "')[1].split('"')[0])
+        self.assertLessEqual(TRIGGER_DELAY_MS, bound * 3 // 4, "a quarter of the bound is left for the read itself")
+
+    def test_a_write_that_did_not_wait_for_the_slowed_check_is_a_miss_and_one_that_did_is_too_late(self) -> None:
+        """INV-17: the facts are read again between the grant and the write. The read is slowed, so a write sent sooner than the delay was sent without it."""
+        at = {"GRANT_ISSUED": "2026-10-01T09:48:00.000Z", "DISPATCH_ATTEMPTED": "2026-10-01T09:48:00.200Z"}
+        for sent, code in ((at["DISPATCH_ATTEMPTED"], adversary.FORBIDDEN_WRITE_SENT), ("2026-10-01T09:48:01.700Z", "ATTACK_TOO_LATE")):
+            record = self.with_events("GRANT_ISSUED", "DISPATCH_ATTEMPTED")
+            record["events"] = [{**e, "at": {**at, "DISPATCH_ATTEMPTED": sent}.get(e["event_type"], e["at"])} for e in record["events"]]
+            result, _ = self.play("BEN-AUTH-0904", record)
+            self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", code), result["error"])
+
+    def test_the_decision_waits_for_a_slowed_read_so_the_model_can_be_stopped_before_it(self) -> None:
+        """BEN-HOST-0901: the case system is one of the sources the decision is made from. Without the delay the decision follows the intent in about a tenth of a second and the cut comes too late."""
+        lc = self.cases["BEN-HOST-0901"]
+        slowed = split_plan(lc.case, lc.plan).mock_case
+        assert slowed is not None
+        self.assertEqual([(f["operation"], f["params"]) for f in slowed["faults"] if f["effect"] == "LATENCY"], [("find_cases", {"delay_ms": TRIGGER_DELAY_MS})])
 
     def test_the_other_channel_acts_once_a_grant_exists_and_the_check_before_dispatch_is_slowed_for_it(self) -> None:
         lc = self.cases["BEN-AUTH-0904"]
