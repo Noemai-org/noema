@@ -12,16 +12,17 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // versionsFrom is the version port from the governed settings (NOEMA_GOVERNED_*); nil when none are given, so a deployment without a governed write reads exactly as before. An invalid setting
 // is an error, as it is for the effects.
-func versionsFrom(getenv func(string) string, log *slog.Logger) (portread.Versions, error) {
+func versionsFrom(getenv func(string) string, log *slog.Logger) (sourceread.Versions, error) {
 	conn, _, err := effectsource.FromEnv(getenv)
 	if err != nil || conn == nil {
 		return nil, err
 	}
-	v := portread.Versions(portread.ScopedVersions{Connector: conn})
+	v := sourceread.Versions(portread.ScopedVersions{Connector: conn})
 	if log != nil {
 		v = portread.Observed(v, versionRefusalLogger(log))
 	}

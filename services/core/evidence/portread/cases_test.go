@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
 type csCasePort struct {
@@ -86,7 +87,7 @@ func csNew() *csRig {
 	g.records = &csRecordsPort{find: func(q adapters.RecordQuery) (adapters.ComplaintPage, error) {
 		return csComplaintPage(true, csComplaint("cmp_1", q.CaseID)), nil
 	}}
-	g.r = reader(healthy(), g.rec)
+	g.r = &portread.Reader{Rec: g.rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second, DataSource: "stand-in", Synthetic: true}
 	g.r.Cases, g.r.CaseRecords = g.cases, g.records
 	g.r.MaxPayloadBytes = 1 << 20
 	mk := func(fact string) portread.Source {
@@ -536,9 +537,9 @@ func TestARequestOrConfigurationTheCaseReadRefusesReadsNothing(t *testing.T) {
 	}
 }
 
+// The two reads are two types (EVD-07 slice 2): the case read has no field for a transaction port, and the transaction read none for a case port.
 func TestTheCaseReadDoesNotNeedTheTransactionPortsAndTheTransactionReadDoesNotNeedTheCasePorts(t *testing.T) {
 	g := csNew()
-	g.r.Primary, g.r.Switch, g.r.Destination = nil, nil, nil
 	if items, err := g.run(t); err != nil || len(items) != 2 {
 		t.Errorf("the case read needs no ledger, switch or destination: items %d, err %v", len(items), err)
 	}
