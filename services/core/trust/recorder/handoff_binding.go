@@ -77,9 +77,12 @@ func checkHandoff(r Request) error {
 	return nil
 }
 
-// bindHandoff adds to the DECISION_MADE payload of an ESCALATE what makes it a handoff (REQ-TRU-010; A1855, A1867, A1879, A2044). An ESCALATE of its own says what it is about; always names the mode in force,
-// for the capability it is about or, when it names none, for the tenant, because only a matter decided in ASSISTED or GOVERNED can be opened; and names the setting in force, when there is one, so that a later change moves nothing already decided. An ESCALATE reached on
-// a step of a handoff is no handoff: it names the disposition it follows, which Write has checked is an ESCALATE of the same tenant and intent, and carries nothing else.
+// bindHandoff adds to the DECISION_MADE payload of an ESCALATE what makes it a handoff (REQ-TRU-010; A1855, A1867, A1879, A2044). An ESCALATE of its own says three things:
+//   - what it is about;
+//   - always, the mode in force, for the capability it is about or, when it names none, for the tenant: only a matter decided in ASSISTED or GOVERNED can be opened;
+//   - the setting in force, when there is one, so that a later change moves nothing already decided.
+//
+// An ESCALATE reached on a step of a handoff is no handoff: it names the disposition it follows, which Write has checked is an ESCALATE of the same tenant and intent, and carries nothing else.
 func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload map[string]any) error {
 	if r.Decision.Outcome() != decide.Escalate {
 		return nil

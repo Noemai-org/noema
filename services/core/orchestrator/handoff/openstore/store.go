@@ -59,7 +59,8 @@ type Store struct {
 }
 
 // Open records that the operator opened the handoff, in tx, which is a transaction on the tenant's admin emitter login. The first call appends HANDOFF_OPENED and stores the row, and first is true. A later call
-// writes nothing and returns the first opening unchanged, with first false, whoever makes it. An error writes nothing the caller may keep: the caller rolls tx back.
+// writes nothing and returns the first opening unchanged, with first false, whoever makes it. The decisions of one matter for one reason are one handoff (A2037; migration 0090), so any of their references opens it,
+// and Opening.HandoffRef is the one it is known by. An error writes nothing the caller may keep: the caller rolls tx back.
 //
 // tenantID and operator come from the verified operator token (INV-12). A tenant that is not the login's is refused as ErrNotFound.
 func (s *Store) Open(ctx context.Context, tx pgx.Tx, tenantID, operator, handoffRef string) (o Opening, first bool, err error) {
@@ -69,10 +70,10 @@ func (s *Store) Open(ctx context.Context, tx pgx.Tx, tenantID, operator, handoff
 	if !refRe.MatchString(handoffRef) || !operatorRe.MatchString(operator) {
 		return Opening{}, false, ErrInvalid
 	}
-	var loginTenant, correlation string
+	var loginTenant, one, correlation string
 	var mode, by, event *string
 	var at *time.Time
-	err = tx.QueryRow(ctx, `SELECT o_tenant_id, o_correlation_id, o_mode, o_opened_by, o_opened_at, o_event_id FROM handoff_open_lock_t($1)`, handoffRef).Scan(&loginTenant, &correlation, &mode, &by, &at, &event)
+	err = tx.QueryRow(ctx, `SELECT o_tenant_id, o_handoff_ref, o_correlation_id, o_mode, o_opened_by, o_opened_at, o_event_id FROM handoff_open_lock_t($1)`, handoffRef).Scan(&loginTenant, &one, &correlation, &mode, &by, &at, &event)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Opening{}, false, ErrNotFound
@@ -85,10 +86,10 @@ func (s *Store) Open(ctx context.Context, tx pgx.Tx, tenantID, operator, handoff
 	case !live(mode):
 		return Opening{}, false, ErrMode
 	case event != nil && by != nil && at != nil:
-		return Opening{HandoffRef: handoffRef, OpenedBy: *by, OpenedAt: at.UTC(), EventID: *event}, false, nil
+		return Opening{HandoffRef: one, OpenedBy: *by, OpenedAt: at.UTC(), EventID: *event}, false, nil
 	}
-	ev, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlation, WrittenBy: emitter, Actor: operator, EventType: eventType, SchemaVersion: minor, ObjectRef: handoffRef,
-		Payload: map[string]any{"handoff_ref": handoffRef}})
+	ev, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlation, WrittenBy: emitter, Actor: operator, EventType: eventType, SchemaVersion: minor, ObjectRef: one,
+		Payload: map[string]any{"handoff_ref": one}})
 	if err != nil {
 		return Opening{}, false, fmt.Errorf("openstore: the Record event could not be appended: %w", err)
 	}
@@ -96,5 +97,5 @@ func (s *Store) Open(ctx context.Context, tx pgx.Tx, tenantID, operator, handoff
 	if err := tx.QueryRow(ctx, `SELECT handoff_open_apply_t($1)`, ev.EventID).Scan(&opened); err != nil {
 		return Opening{}, false, fmt.Errorf("openstore: the opening could not be stored: %w", err)
 	}
-	return Opening{HandoffRef: handoffRef, OpenedBy: operator, OpenedAt: opened.UTC(), EventID: ev.EventID}, true, nil
+	return Opening{HandoffRef: one, OpenedBy: operator, OpenedAt: opened.UTC(), EventID: ev.EventID}, true, nil
 }

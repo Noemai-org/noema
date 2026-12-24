@@ -16,16 +16,16 @@ GRANT SELECT (tenant_id, investigation_id, correlation_id) ON public.investigati
 CREATE POLICY investigation_console_read ON public.investigation FOR SELECT TO record_append USING (tenant_id = public.admin_login_tenant());
 CREATE POLICY handoff_verified_console_read ON public.handoff_verified FOR SELECT TO record_append USING (tenant_id = public.admin_login_tenant());
 
--- Every handoff. It waits when an operator is still to open it: its decision names ASSISTED or GOVERNED (in any other mode, or in none, nothing was handed off; handoff_mode_live, 0090), nobody opened it, and no verified step handed the matter over (A2048, A2049). The tenant's
--- having no setting does not end the wait: the item is there to be seen. No login is granted this view.
+-- Every handoff, once: one for each matter and reason, as handoff_one says (0090; A2037). It waits when an operator is still to open it: its decision names ASSISTED or GOVERNED (handoff_mode_live, 0090: in any
+-- other mode, or in none, nothing was handed off), nobody opened it, and no verified step handed the matter over (A2048, A2049). The tenant's having no setting does not end the wait: the item is there to be
+-- seen. No login is granted this view.
 CREATE VIEW public.handoff_item AS
-  SELECT e.tenant_id, e.seq, e.at, e.correlation_id, e.payload, 'hof_' || substr(e.object_ref, 5) AS handoff_ref, o.opened_by, o.opened_at, v.verified_at,
-      public.handoff_mode_live(e.payload ->> 'mode') AND o.handoff_ref IS NULL AND v.handoff_ref IS NULL AS waiting
-    FROM public.record_event e
-    LEFT JOIN public.handoff_opened o ON o.tenant_id = e.tenant_id AND o.handoff_ref = 'hof_' || substr(e.object_ref, 5)
-    LEFT JOIN public.handoff_verified v ON v.tenant_id = e.tenant_id AND v.handoff_ref = 'hof_' || substr(e.object_ref, 5)
-    WHERE e.event_type = 'DECISION_MADE' AND e.payload ->> 'decision_outcome' = 'ESCALATE' AND NOT e.payload ? 'disposition_decision_id' AND e.written_by = 'core-trust'
-      AND e.object_ref ~ '^dec_[0-9A-Za-z]{2,32}$';
+  SELECT d.tenant_id, d.seq, d.at, d.correlation_id, d.payload, d.handoff_ref, o.opened_by, o.opened_at, v.verified_at,
+      public.handoff_mode_live(d.payload ->> 'mode') AND o.handoff_ref IS NULL AND v.handoff_ref IS NULL AS waiting
+    FROM public.handoff_decision d
+    LEFT JOIN public.handoff_opened o ON o.tenant_id = d.tenant_id AND o.handoff_ref = d.handoff_ref
+    LEFT JOIN public.handoff_verified v ON v.tenant_id = d.tenant_id AND v.handoff_ref = d.handoff_ref
+    WHERE public.handoff_one(d.tenant_id, d.handoff_ref) = d.handoff_ref;
 ALTER VIEW public.handoff_item OWNER TO record_append;
 REVOKE ALL ON public.handoff_item FROM PUBLIC;
 
