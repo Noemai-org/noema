@@ -176,7 +176,8 @@ class TheTextsOfAConfirmedWrite(unittest.TestCase):
     CAP = "fin.cap.log_complaint_reference"
 
     def doc(self, version="3.0", **entries):
-        return dict(real(), schema_version=version, **({"confirmed": entries["confirmed"]} if entries else {}))
+        shipped = {k: v for k, v in real().items() if k != "confirmed"}  # the shipped file may hold its own texts; each test brings its own
+        return dict(shipped, schema_version=version, **({"confirmed": entries["confirmed"]} if entries else {}))
 
     def problems(self, entry=None, cap=None, version="3.0", mutate=None):
         doc = self.doc(version, confirmed={cap or self.CAP: CONFIRMED | (entry or {})})
