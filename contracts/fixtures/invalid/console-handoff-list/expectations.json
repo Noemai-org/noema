@@ -8,7 +8,7 @@
   "shadow_delivered.json": "const",
   "shadow_opened.json": "type",
   "waiting_but_opened.json": "type",
-  "opened_status_without_opened.json": "type",
+  "opened_status_without_opened.json": "not",
   "waiting_on_connector.json": "const",
   "held_on_console_only.json": "const",
   "status_not_in_list.json": "enum",

@@ -260,6 +260,7 @@
  "console-mode-preview/no_fresh_login_member.json": "required",
  "console-session/carries_csrf.json": "additionalProperties",
  "console-session/carries_token.json": "additionalProperties",
+ "console-session/kill_switch_not_the_view.json": "type",
  "console-session/no_expiry.json": "required",
  "console-session/no_tenant_synthetic_flag.json": "required",
  "console-session/role_customer.json": "enum",

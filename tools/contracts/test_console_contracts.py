@@ -96,7 +96,7 @@ class EveryObjectIsClosed(unittest.TestCase):
     def test_every_object_type_states_additional_properties_false(self):
         for name, file in FILES.items():
             for path, node in walk(SCHEMAS[file]):
-                if isinstance(node, dict) and node.get("type") == "object" and "properties" in node:
+                if isinstance(node, dict) and node.get("type") == "object":
                     with self.subTest(f"{name}{path}"):
                         self.assertIs(node.get("additionalProperties"), False)
 

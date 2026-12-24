@@ -121,7 +121,9 @@
   "then": {
     "properties": {
       "applied": {
-        "type": "object"
+        "not": {
+          "type": "null"
+        }
       },
       "refused": {
         "type": "null"
@@ -134,7 +136,9 @@
         "type": "null"
       },
       "refused": {
-        "type": "object"
+        "not": {
+          "type": "null"
+        }
       }
     }
   }

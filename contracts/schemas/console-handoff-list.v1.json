@@ -345,7 +345,9 @@
             "then": {
               "properties": {
                 "opened": {
-                  "type": "object"
+                  "not": {
+                    "type": "null"
+                  }
                 }
               }
             }
