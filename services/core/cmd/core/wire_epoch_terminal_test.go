@@ -1,125 +1,40 @@
 package main
 
-// EXE-18 (A1858, PERD 27.2; REQ-EXE-002; INV-14, INV-19; SYNTHETIC): the composition gives each pack its own case-list reader, set to the statuses that pack declares terminal.
+// EXE-18 (A1858, PERD 27.2; REQ-EXE-002; INV-14, INV-19; SYNTHETIC): the composition gives each pack its own case-list reader, set to the statuses that pack declares terminal. The case list is read
+// by the real client from a test server; the rule for each status is evidence/epochport's own test (forpack_test.go).
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
-	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
-// oneRecord is a case list with one record of the subject asked for, at epoch 1 and in the given status.
-type oneRecord struct {
-	adapters.Case
-	status string
-}
-
-func (o oneRecord) FindCases(_ context.Context, q adapters.CaseQuery) (adapters.CasePage, error) {
-	return adapters.CasePage{Complete: true, Items: []adapters.CaseRecord{{CaseID: "c1", TenantID: q.TenantID, PrincipalID: q.PrincipalID, TransactionRef: q.TransactionRef, Status: o.status, Epoch: 1}}}, nil
-}
-
-func terminalPack(t *testing.T, change func(map[string]any)) []byte {
+// servedEpoch is the epoch setup the composition builds from its settings, over a target that serves one record of the subject asked for, at epoch 1 and in the given status.
+func servedEpoch(t *testing.T, status string) *epochport.Setup {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../contracts/fixtures/valid/pack.v3/synthetic_handoff.json")
-	if err != nil {
-		t.Fatal(err)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"complete": true, "items": []any{map[string]any{"case_id": "c1", "reference": "SYN-1", "status": status, "version_token": "v_1",
+			"created_at": "2026-12-01T09:00:00Z", "tenant_id": q.Get("tenant_id"), "principal_id": q.Get("principal_id"), "transaction_ref": q.Get("transaction_ref"), "epoch": 1}}})
+	}))
+	t.Cleanup(srv.Close)
+	e := epochSettings(t)
+	e[EnvEvidenceResourceKind], e[caseread.EnvURL] = "syn.thing", srv.URL
+	setup, gap, err := epochSetupFrom(Env{Getenv: e.get})
+	if err != nil || len(gap) != 0 {
+		t.Fatalf("gap %v, err %v", gap, err)
 	}
-	var d map[string]any
-	if err := json.Unmarshal(raw, &d); err != nil {
-		t.Fatal(err)
-	}
-	change(d)
-	out, err := json.Marshal(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func epochFor(t *testing.T, pack []byte, status string) int {
-	t.Helper()
-	shared := &epochport.Setup{Cases: &portread.Reader{Cases: oneRecord{status: status}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second}
-	mine, err := packEpoch(shared, pack)
-	if err != nil {
-		t.Fatal(err)
-	}
-	epochs, err := epochport.New(*mine)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e, err := epochs.EpochOf(context.Background(), "ten_aa", "usr_aa", "syn.thing:T1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return e
-}
-
-func TestEachPacksEpochFollowsItsOwnTerminalStatuses(t *testing.T) { // A1858
-	declares := func(words ...any) []byte {
-		return terminalPack(t, func(d map[string]any) { d["handoff"].(map[string]any)["terminal_statuses"] = words })
-	}
-	silent := terminalPack(t, func(d map[string]any) {
-		h := d["handoff"].(map[string]any)
-		h["destination_has_status"] = false
-		delete(h, "terminal_statuses")
-	})
-	for _, tc := range []struct {
-		name, status string
-		pack         []byte
-		want         int
-	}{
-		{"declared", "Done", declares("Done"), 2},
-		{"not declared", "CLOSED", declares("Done"), 1},
-		{"a destination with no status", "CLOSED", silent, 1},
-	} {
-		if got := epochFor(t, tc.pack, tc.status); got != tc.want {
-			t.Errorf("%s: epoch %d, want %d", tc.name, got, tc.want)
-		}
-	}
-}
-
-func TestThePacksInUseKeepTheEpochTheyHaveToday(t *testing.T) { // no shipped pack declares a handoff yet
-	set := realSet(t)
-	for _, ref := range set.Refs() {
-		raw, ok := set.Member(ref, "pack")
-		if !ok {
-			t.Fatalf("%s has no pack member", ref)
-		}
-		if bytes.Contains(raw, []byte(`"terminal_statuses"`)) {
-			continue // the pack declares its own statuses: the test above covers it
-		}
-		for status, want := range map[string]int{"CLOSED": 2, "OPEN": 1, "ROUTED": 1, "Done": 1} {
-			if got := epochFor(t, raw, status); got != want {
-				t.Errorf("%s, %s: epoch %d, want %d", ref, status, got, want)
-			}
-		}
-	}
-}
-
-func TestAPackEpochThatCannotBeSetStopsTheBuild(t *testing.T) { // INV-19: never the shared reader's answer for a pack that declares its own
-	pack := terminalPack(t, func(map[string]any) {})
-	other := &epochport.Setup{Cases: epochport.Cases(nil), Kind: "syn.thing", Timeout: time.Second}
-	if got, err := packEpoch(other, pack); got != nil || !errors.Is(err, epochport.ErrRefused) {
-		t.Errorf("a case list that cannot take the pack's statuses: %v %v, want it refused", got, err)
-	}
-	whole := &epochport.Setup{Cases: &portread.Reader{}, Kind: "syn.thing", Timeout: time.Second}
-	if got, err := packEpoch(whole, []byte(`{"schema_version":"3.1"}`)); got != nil || err == nil {
-		t.Errorf("a pack that does not decode: %v %v, want it refused", got, err)
-	}
-	if got, err := packEpoch(nil, pack); got != nil || err != nil {
-		t.Errorf("no setup: %v %v, want none", got, err)
-	}
+	return setup
 }
 
 // declaring adds a console handoff with one terminal status to a shipped pack's bytes, in memory: the pack files are not touched.
@@ -136,10 +51,6 @@ func declaring(t *testing.T, raw []byte, status string) []byte {
 		t.Fatal(err)
 	}
 	return out
-}
-
-func routedSetup() *epochport.Setup {
-	return &epochport.Setup{Cases: &portread.Reader{Cases: oneRecord{status: "ROUTED"}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second}
 }
 
 func epochOfParts(t *testing.T, p packParts) int {
@@ -173,7 +84,7 @@ func TestAPackOfASetReadsItsOwnTerminalStatusesAndItsNeighbourKeepsToday(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared := routedSetup()
+	shared := servedEpoch(t, "ROUTED")
 	for i, rp := range realPacks {
 		p, err := loadPackParts(set, rp.ref, testPackLimits, shared)
 		if err != nil {
@@ -207,7 +118,7 @@ func TestTheOnePackOfTheBuildReadsItsOwnTerminalStatuses(t *testing.T) { // A185
 			reseal(t, dir)
 		}
 		env := Env{Getenv: undSettings(dir, newModelStub(t)).get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
-		p, err := buildUnderstandingWith(env, clock.NewManual(apiEpoch), undFakeRecorder(t, "ten_aa"), undAdmissions{}, routedSetup())
+		p, err := buildUnderstandingWith(env, clock.NewManual(apiEpoch), undFakeRecorder(t, "ten_aa"), undAdmissions{}, servedEpoch(t, "ROUTED"))
 		if err != nil {
 			t.Fatal(err)
 		}

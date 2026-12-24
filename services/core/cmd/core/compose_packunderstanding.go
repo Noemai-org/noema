@@ -69,7 +69,7 @@ func loadPackParts(set packset.Set, setRef string, lim packBuildLimits, epoch *e
 	if id != vertical || !strings.HasPrefix(version, major+".") {
 		return fail("reference (the pack names another vertical or major version than its binding)", nil)
 	}
-	epoch, err = packEpoch(epoch, raw)
+	epoch, err = epochport.ForPack(epoch, raw)
 	if err != nil {
 		return fail("terminal statuses", err)
 	}
