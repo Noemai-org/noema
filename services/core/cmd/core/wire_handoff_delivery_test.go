@@ -7,8 +7,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -67,8 +69,24 @@ func whdTargetsOf(tenant, kind string, config json.RawMessage) []byte {
 func whdEach(t *testing.T, test func(*testing.T, *whdWorld, whdDestination)) {
 	for name, start := range whdKinds(t) {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel() // each kind has a world of its own: its database, its keys and its destination
 			d, connectors := start(t)
 			test(t, newWhdWorld(t, connectors), d)
+		})
+	}
+}
+
+// whdRotated runs each named case once, over a world of its own, and gives the kinds to the cases in turn: for what does not depend on the kind, which every kind must still meet.
+func whdRotated(t *testing.T, names []string, test func(*testing.T, string, *whdWorld, whdDestination)) {
+	kinds := whdKinds(t)
+	order := slices.Sorted(maps.Keys(kinds))
+	slices.Sort(names)
+	for i, name := range names {
+		kind := order[i%len(order)]
+		t.Run(name+" on "+kind, func(t *testing.T) {
+			t.Parallel()
+			d, connectors := kinds[kind](t)
+			test(t, name, newWhdWorld(t, connectors), d)
 		})
 	}
 }
@@ -157,6 +175,7 @@ func TestWhatStopsADeliverySendsNothing(t *testing.T) {
 		"the delivery's own mode set to SHADOW": {func(t *testing.T, w *whdWorld) { w.qualify(t, whdConnector, true, time.Hour); w.mode(t, 1, "SHADOW") }, "FAILED"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			page := &whdPage{}
 			w := newWhdWorld(t, page.loader())
 			tc.prepare(t, w)
@@ -253,7 +272,7 @@ func TestAMessageHoldsReferencesAndCodesAndNothingElse(t *testing.T) {
 		w.handOff(t, whdInv, "whd0001")
 		w.rounds(t, 5)
 		msg := whdArrived(t, d, 1)[0]
-		for _, no := range []string{"txn_synth1", "usr_01", "SYNTHETIC desk", "<!", "@channel", "@here", "@everyone", endTenant} {
+		for _, no := range []string{"txnsynth1", "usr_01", "SYNTHETIC desk", "<!", "@channel", "@here", "@everyone", endTenant} {
 			if strings.Contains(msg, no) {
 				t.Errorf("the message holds %q: %s", no, msg)
 			}

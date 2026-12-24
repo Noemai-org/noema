@@ -158,6 +158,32 @@ func TestAHandoffIsNotStoppedByAClockAndItsBudgetHolds(t *testing.T) {
 	}
 }
 
+// The start of a clock is in the evidence, and missing evidence is the usual reason of a handoff: the clock that cannot be read stops every other step and not the handoff.
+func TestAHandoffNeedsNoClockItCannotRead(t *testing.T) {
+	unread := map[string]bool{"Applicable": true}
+	f := &fake{fail: unread, authorized: []string{tHandoffCap}, dispatch: DispatchCount{Limit: 1}}
+	ev := handOff(newEv(t, f), dispositionOf(tIntentID))
+	ev.step.runnable, ev.late.needsWrite, ev.intent.TargetRef = runnableOf{tHandoffCap}, true, tTarget
+	_, trace := run(t, ev, decide.T12Clocks)
+	wentOn(t, "the handoff", trace, decide.T12Clocks)
+	if ev.slaPhase != "" || len(f.gotDispatch) != 1 {
+		t.Errorf("phase %q, budget asked %d times; want no phase and the budget asked once", ev.slaPhase, len(f.gotDispatch))
+	}
+	f = &fake{fail: unread, authorized: []string{tHandoffCap}, dispatch: DispatchCount{Used: 1, Limit: 1}}
+	ev = handOff(newEv(t, f), dispositionOf(tIntentID))
+	ev.step.runnable, ev.late.needsWrite, ev.intent.TargetRef = runnableOf{tHandoffCap}, true, tTarget
+	if d, _ := run(t, ev, decide.T12Clocks); !slices.Equal(reasonList(d), []string{"DISPATCH_BUDGET_EXHAUSTED"}) {
+		t.Errorf("with the budget spent: %s %v", d.Outcome(), reasonList(d))
+	}
+	for who, mut := range notTheHandoff(tIntentID) {
+		ev := newEv(t, &fake{fail: unread, dispatch: DispatchCount{Limit: 1}})
+		mut(ev)
+		if d, _ := run(t, ev, decide.T12Clocks); d.Outcome() != decide.Unknown {
+			t.Errorf("%s: %s, want UNKNOWN", who, d.Outcome())
+		}
+	}
+}
+
 // handoffEval13 is the handoff step at T13 to T15 on a frozen target, with facts a caller tried to give.
 func handoffEval13(t *testing.T) (*evaluation, *f13, *capPolicy) {
 	t.Helper()

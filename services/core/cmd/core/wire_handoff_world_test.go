@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +46,7 @@ const (
 )
 
 // whdTarget is what the matter is about: a resource of the pack's own kind.
-var whdTarget = packResourceKind + ":txn_synth1"
+var whdTarget = packResourceKind + ":txnsynth1"
 
 // whdPack is chsPack with what a pack needs for its delivery to be proven: the evidence entity, the outcome that reads it by the handoff's reference, and the binding. The pack file is not touched.
 func whdPack(t *testing.T) *trustpack.Pack {
@@ -74,6 +75,9 @@ func whdPack(t *testing.T) *trustpack.Pack {
 	add("outcome_definitions", def)
 	add("outcome_bindings", map[string]any{"capability_id": chsDelivery(), "outcome_id": outcome, "subject_variable": "handoff_ref", "variables": map[string]any{"handoff_ref": "PLAN_PARAM:handoff_ref"},
 		"disclosure": map[string]any{"handoff_ref": "VERBATIM"}, "retry_safety": "QUERYABLE_BY_KEY"})
+	policy := m["policy"].(map[string]any) // the tenant's policy permits the delivery: without a rule Trust refuses it as it refuses any write
+	policy["rules"] = append(policy["rules"].([]any), map[string]any{"rule_id": policy["policy_id"].(string) + ".default.permit_handoff", "class": "DEFAULT", "evaluation_time": "AT_DECISION",
+		"applies_to": []any{chsDelivery()}, "condition": "true", "effect": "PERMIT", "reason_code": firstPackID("reason.permitted")})
 	for _, c := range m["capabilities"].([]any) {
 		if c := c.(map[string]any); c["capability_id"] == chsDelivery() {
 			c["expected_outcome"], c["verification"] = outcome, map[string]any{"method": "independent_read", "source": source}
@@ -83,7 +87,8 @@ func whdPack(t *testing.T) *trustpack.Pack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := trustpack.LoadVerified(raw, tiVerified(t).ActionGraphs)
+	v := tiVerified(t)
+	p, err := trustpack.LoadVerifiedWithLimits(raw, v.ActionGraphs, v.Limits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +105,9 @@ type whdWorld struct {
 	keys  *crypto.KeyRing
 	deps  composeDeps
 	log   *memoLog
+	// service is Trust's own service (wire_handoff_trust_test.go). Nil: the stand-in answers.
+	service *intake.Service
+	asked   handoffTrust // the composed courier's Trust over it
 }
 
 type memoLog struct{ lines []string }
@@ -117,7 +125,7 @@ func newWhdWorld(t *testing.T, connectors HandoffConnectors) *whdWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &whdWorld{endWorld: newEndWorldWith(t, outRing), pack: whdPack(t)}
+	w := &whdWorld{endWorld: newEndWorldWith(t, outRing), pack: whdPack(t), log: &memoLog{}}
 	execRing := signingtest.Ring(t, 1)
 	signingtest.Register(t, w.admin, execRing)
 	pool := func(role string) map[string]*pgxpool.Pool {
@@ -173,12 +181,20 @@ func (w *whdWorld) boot(t *testing.T) {
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
 	}
-	couriers, gaps, err := composeCouriers(couriersIn{Env: w.env, Clock: clk, Deps: w.deps, Side: side, Parts: TrustParts{Service: &intake.Service{}},
-		C: Components{TrustLogins: map[string]*pgxpool.Pool{endTenant: w.trust.pool}, Ports: orchestrator.Ports{Recorder: w.ends.rec}}})
+	service := w.service
+	if service == nil {
+		service = &intake.Service{}
+	}
+	couriers, gaps, err := composeCouriers(couriersIn{Env: w.env, Clock: clk, Deps: w.deps, Side: side, Parts: TrustParts{Service: service},
+		C: Components{AccessLog: slog.New(slog.NewTextHandler(w.log, nil)), TrustLogins: map[string]*pgxpool.Pool{endTenant: w.trust.pool}, Ports: orchestrator.Ports{Recorder: w.ends.rec}}})
 	if err != nil || len(gaps) > 0 || couriers[endTenant] == nil {
 		t.Fatalf("couriers: %v %v %v", couriers, gaps, err)
 	}
-	couriers[endTenant].Trust = w.trust
+	if w.service == nil {
+		couriers[endTenant].Trust = w.trust
+	} else {
+		w.asked = couriers[endTenant].Trust.(handoffTrust)
+	}
 	late := &lateCouriers{}
 	late.set(couriers)
 	w.arrivals = handoffArrivals{Couriers: late, Ends: w.ends,
@@ -201,7 +217,8 @@ func (w *whdWorld) admit(t *testing.T, corr, intent string) {
 	doc["tenant_id"], doc["intent_id"], doc["correlation_id"], doc["ambiguity_flags"] = endTenant, intent, corr, []any{}
 	doc["pack"] = map[string]any{"pack_id": head["pack_id"], "pack_version": head["pack_version"]}
 	doc["principal"].(map[string]any)["principal_id"] = "usr_01"
-	doc["slots"] = map[string]any{"subject_resource": map[string]any{"type": "Resource", "status": "RESOLVED", "resolved_ref": whdTarget}}
+	doc["slots"] = map[string]any{"subject_resource": map[string]any{"type": "Resource", "status": "RESOLVED", "resolved_ref": whdTarget},
+		"question_type": map[string]any{"type": "Reference", "value": "STATUS"}} // a question that asks for no write; the handoff is the only one
 	whdNode := doc["intent_node"].(string)
 	canon, err := crypto.CanonicalJSON(doc)
 	if err != nil {
@@ -250,7 +267,7 @@ func (w *whdWorld) handOff(t *testing.T, inv, suffix string) string {
 	w.seed(t, inv, endCorrelation, "ESCALATING")
 	in := w.trust.intents[endCorrelation]
 	if _, err := w.trust.pool.Exec(endCtx(t), `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
-		VALUES ($1, $2, $3::jsonb || '{"outcome":"ESCALATE"}', 'ESCALATE', $4, '[]', 'k1', 'aa')`, "dec_"+suffix, endTenant,
+		VALUES ($1, $2, $3::jsonb || '{"outcome":"ESCALATE","reason_codes":["INSUFFICIENT_EVIDENCE"]}', 'ESCALATE', $4, '[]', 'k1', 'aa')`, "dec_"+suffix, endTenant,
 		testpg.DecisionDocJSON("dec_"+suffix, endTenant, in.hash, whdPolicy+"@1.0", endCorrelation), in.hash); err != nil {
 		t.Fatalf("store the disposition: %v", err)
 	}
@@ -288,6 +305,7 @@ func (w *whdWorld) tell(t *testing.T) {
 	}
 	lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	t.Log(strings.Join(lines, "\n"), err)
+	t.Log(strings.Join(w.log.lines, ""))
 }
 
 func (w *whdWorld) events(t *testing.T, kind string) (n int) {

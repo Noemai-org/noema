@@ -359,27 +359,22 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	q := ClockQuery{TenantID: e.req.Session.TenantID, IntentNode: e.intent.IntentNode, SnapshotID: e.snapshotID}
-	set, err := e.svc.Ports.Clocks.Applicable(ctx, q)
+	handoff, err := e.handoffStep(ctx)
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	statuses := make([]clocks.Status, 0, len(set.Clocks))
-	for _, c := range set.Clocks {
-		st, err := clocks.Evaluate(c.Clock, c.Anchor, e.now, set.AtRisk)
-		if err != nil {
-			return decide.FailStep(err)
-		}
-		statuses = append(statuses, st)
+	q := ClockQuery{TenantID: e.req.Session.TenantID, IntentNode: e.intent.IntentNode, SnapshotID: e.snapshotID}
+	statuses, err := e.clockStatuses(ctx, q)
+	if err == nil {
+		e.slaPhase = mostSevere(statuses)
 	}
-	if err := checkPhases(statuses); err != nil {
-		return decide.FailStep(err)
-	}
-	e.slaPhase = mostSevere(statuses)
-	if handoff, err := e.handoffStep(ctx); err != nil {
-		return decide.FailStep(err)
-	} else if handoff != nil { // a breached clock is a reason to tell the enterprise, never a reason not to (EXE-18); the dispatch budget still holds
+	switch {
+	case handoff != nil:
+		// A breached clock is a reason to tell the enterprise, never a reason not to; a clock that cannot be read is no reason either, for its start is in the evidence whose absence is the usual
+		// thing to tell. A handoff carries no clock (EXE-18). The dispatch budget still holds.
 		return e.dispatchBudget(ctx, r)
+	case err != nil:
+		return decide.FailStep(err)
 	}
 	if len(statuses) == 0 {
 		return e.afterClocks(ctx, r)
@@ -398,6 +393,23 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 		return e.afterClocks(ctx, r)
 	}
 	return escalate(r, routing.ReasonCode, decide.Authority{Technical: decide.Pass, Policy: decide.Pass, Business: decide.Pass})
+}
+
+// clockStatuses is the phase of every clock that applies at the evaluation's clock reading.
+func (e *evaluation) clockStatuses(ctx context.Context, q ClockQuery) ([]clocks.Status, error) {
+	set, err := e.svc.Ports.Clocks.Applicable(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	statuses := make([]clocks.Status, 0, len(set.Clocks))
+	for _, c := range set.Clocks {
+		st, err := clocks.Evaluate(c.Clock, c.Anchor, e.now, set.AtRisk)
+		if err != nil {
+			return nil, err
+		}
+		statuses = append(statuses, st)
+	}
+	return statuses, checkPhases(statuses)
 }
 
 // afterClocks is what T12 asks once the clocks are done, in this order: is anything runnable (A531), then the dispatch budget (A224). Both may end the evaluation in ESCALATE, which T14
