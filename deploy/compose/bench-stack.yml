@@ -192,7 +192,7 @@ services:
       NOEMA_STM_RECOVERY_BATCH_SIZE: "50"
       # A506 (interim, from the code at the heads of noema#838, main and noema#847): the DSN directories (one file per tenant named by the tenant id: `record_read__<t>`, `orchestrator_rw__<t>` and
       # `record_emitter__<t>__core-edge`), the key directories (`core-workflows.ed25519.1.key` and `core-edge.ed25519.1.key`, 64 hex, 0400, owned by uid 65532) and the input hash key file. The
-      # Temporal values: the namespace auto-setup creates, the queue the worker and the starter both read, the CA only (server-side TLS, DEBT-46: the client certificate and key stay unset).
+      # Temporal values: the namespace auto-setup creates, the queue the worker and the starter both read, the CA, and the client certificate and key of the core (mutual TLS, STM-04).
       # The Recorder's lifetimes are EL's values in noema#847's body (the PERD's 10 minutes for the grant, equal for the record, A475's 10 s for the transaction; the Founder confirms): the grant
       # lifetime must not exceed the record lifetime. NOEMA_WRITE_SWAP_DECISIONS is a test-only switch and is never a Compose setting.
       NOEMA_RECORD_READ_DSN_DIR: /run/record-read-dsn
