@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
@@ -13,7 +15,8 @@ import (
 // AMB-03 (REQ-AMB-004, REQ-AMB-005): transactions alike in amount, name, time and own account are told apart by the account each went to, as the source states it. The pack's wording here is SYNTHETIC;
 // the real wording is the pack's (A1053).
 
-// packSuffix binds the other party's last four digits, shows them, and gives the wording for a set where the source left one out.
+// packSuffix binds the other party's last four digits, shows them, asks by them where the shipped pack asks by the recipient's number (a number the answer gives means nothing to the person), and gives
+// the wording for a set where the source left one out.
 func packSuffix(t *testing.T) func(string) string {
 	return func(pack string) string {
 		t.Helper()
@@ -21,11 +24,22 @@ func packSuffix(t *testing.T) func(string) string {
 		if err := json.Unmarshal([]byte(pack), &doc); err != nil {
 			t.Fatal(err)
 		}
+		ordinal := ""
+		for _, f := range doc["candidate_features"].([]any) {
+			if row := f.(map[string]any); row["source_role"] == string(sourceread.RolePartyOrdinal) {
+				ordinal = row["key"].(string)
+			}
+		}
 		doc["candidate_features"] = append(doc["candidate_features"].([]any), map[string]any{"key": "xz", "value_type": "STRING", "source_role": "PARTY_CONTAINER_SUFFIX"})
 		for _, n := range doc["intent_nodes"].([]any) {
 			if d, ok := n.(map[string]any)["disambiguation"].(map[string]any); ok && d["display_template"] != nil {
 				d["display_template_fallback"] = d["display_template"]
 				d["display_template"] = "{attr:occurred_at}, to the one ending {attr:xz}"
+				for _, a := range d["attribute_order"].([]any) {
+					if row := a.(map[string]any); row["name"] == ordinal {
+						row["name"], row["label_template"] = "xz", "to the one ending {attr:xz}"
+					}
+				}
 			}
 		}
 		out, err := json.Marshal(doc)
@@ -36,8 +50,17 @@ func packSuffix(t *testing.T) func(string) string {
 	}
 }
 
-// alike makes the two transactions of the world the same but for the account each went to.
-func alike(t *testing.T, first, second string) (*fupWorld, contracts.ClarificationV1) {
+// Two that are alike in everything the source said are never offered as if they were not: they go to a person.
+func TestAMB03TwoTheSourceDoesNotTellApartAreNotOffered(t *testing.T) {
+	w := alikeRows(t, "3334", "")
+	res, err := w.c.Ports.Trust.Decide(orchestrator.WithTurnID(clzCtx(t), w.nextTurn()), orchestrator.Session{TenantID: clzTenant, PrincipalID: clzUser, Role: string(session.RoleEndUser)}, ansIntent+"@1", orchestrator.EvidenceRef{SnapshotID: "evs_synth01"})
+	if err != nil || res.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || strings.Contains(strings.Join(w.events(), " "), "CLARIFICATION_REQUESTED") {
+		t.Errorf("%+v, %v; want a handoff and no question", res, err)
+	}
+}
+
+// alikeRows makes the two transactions of the world the same but for the account each went to.
+func alikeRows(t *testing.T, first, second string) *fupWorld {
 	t.Helper()
 	w := newFupWorld(t, packWords(t, "the", "one", "ending"), packSuffix(t))
 	rows := w.source.rows[clzUser]
@@ -47,7 +70,7 @@ func alike(t *testing.T, first, second string) (*fupWorld, contracts.Clarificati
 			rows[i]["counterparty_account_last4"] = last4
 		}
 	}
-	return w, w.ask()
+	return w
 }
 
 func labelsOf(q contracts.ClarificationV1) string {
@@ -60,7 +83,8 @@ func labelsOf(q contracts.ClarificationV1) string {
 
 func TestAMB03ThePersonNamesTheAccountATransactionWentTo(t *testing.T) {
 	for text, id := range map[string]string{"The one ending 3334": "TX0001", "the one ending 4594": "TX0002"} {
-		w, q := alike(t, "3334", "4594")
+		w := alikeRows(t, "3334", "4594")
+		q := w.ask()
 		if got := labelsOf(q); !strings.Contains(got, "to the one ending 3334") || !strings.Contains(got, "to the one ending 4594") {
 			t.Fatalf("options %s", got)
 		}
@@ -70,9 +94,11 @@ func TestAMB03ThePersonNamesTheAccountATransactionWentTo(t *testing.T) {
 	}
 }
 
-// Where the source left one out, no option shows it, and words that name it choose nothing.
+// Where the source left one out, no option shows it, and words that name it choose nothing. The two are told apart by their times.
 func TestAMB03AnAccountTheSourceLeftOutOfOneIsShownForNone(t *testing.T) {
-	w, q := alike(t, "3334", "")
+	w := newFupWorld(t, packWords(t, "the", "one", "ending"), packSuffix(t))
+	w.source.rows[clzUser][0]["counterparty_account_last4"] = "3334"
+	q := w.ask()
 	if got := labelsOf(q); strings.Contains(got, "3334") || strings.Contains(got, "to the one ending") {
 		t.Fatalf("options %s", got)
 	}

@@ -213,7 +213,7 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's local formats cannot be used", err)
 	}
-	label, err := labeller.New(labeller.Config{DisplayTemplate: data.displayTemplate, AttributeLabels: data.attributeLabels, Exponents: exponents, Fields: fields, Local: local})
+	label, err := labeller.New(labeller.Config{DisplayTemplate: data.displayTemplate, FallbackTemplate: data.fallbackTemplate, AttributeLabels: data.attributeLabels, Exponents: exponents, Fields: fields, Local: local})
 	if err != nil {
 		return out, inputsFail("the pack's candidate templates cannot be used", err)
 	}

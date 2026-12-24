@@ -59,25 +59,41 @@ type Labeller struct{ c Config }
 
 var _ trustport.CandidateLabeller = Labeller{}
 
-// New refuses a configuration with no display template, no field table, a template that uses a placeholder the table does not give, or no exponent for any currency.
+// New refuses a configuration with no display template, no field table, a template that uses a placeholder the table does not give, a display that shows a value a source may leave out with no
+// fallback that does without it, or no exponent for any currency.
 func New(c Config) (Labeller, error) {
 	if strings.TrimSpace(c.DisplayTemplate) == "" || len(c.AttributeLabels) == 0 || len(c.Exponents) == 0 || len(c.Fields.Fields()) == 0 || !c.Local.usable() {
 		return Labeller{}, ErrConfig
 	}
-	known := map[string]bool{}
+	known, always := map[string]bool{}, map[string]bool{}
 	for _, f := range c.Fields.Fields() {
 		if candidatefields.Filled(f.Role) || f.Role == sourceread.RoleOccurredAt {
+			known[f.Key], always[f.Key] = true, true
+		}
+		if f.Role == sourceread.RolePartySuffix {
 			known[f.Key] = true
 		}
 	}
 	for _, t := range append([]string{c.DisplayTemplate}, valuesOf(c.AttributeLabels)...) {
-		for _, m := range placeholder.FindAllStringSubmatch(t, -1) {
-			if !known[m[1]] {
-				return Labeller{}, ErrConfig
-			}
+		if !within(t, known) {
+			return Labeller{}, ErrConfig
 		}
 	}
+	blank := strings.TrimSpace(c.FallbackTemplate) == ""
+	if (blank && !within(c.DisplayTemplate, always)) || !within(c.FallbackTemplate, always) {
+		return Labeller{}, ErrConfig // a set without the value would have no words, and the core has none of its own (AMB-03)
+	}
 	return Labeller{c: c}, nil
+}
+
+// within reports that a template shows only fields of the set.
+func within[V any](t string, fields map[string]V) bool {
+	for _, m := range placeholder.FindAllStringSubmatch(t, -1) {
+		if _, ok := fields[m[1]]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func (l Local) usable() bool {
@@ -105,15 +121,21 @@ func valuesOf(m map[string]string) []string {
 	return out
 }
 
-// Label renders the display and each attribute's value for one candidate.
+// Label renders the display and each attribute's value for one candidate. A value the source left out is in neither: the display is then the pack's fallback, and the attribute is not offered (AMB-03).
 func (l Labeller) Label(c contracts.CandidatesResponseV3Candidate) (trustport.CandidateLabel, error) {
 	vals, err := l.values(c)
 	if err != nil {
 		return trustport.CandidateLabel{}, err
 	}
-	out := trustport.CandidateLabel{Display: render(l.c.DisplayTemplate, vals), Attrs: map[string]string{}}
+	display := l.c.DisplayTemplate
+	if !within(display, vals) {
+		display = l.c.FallbackTemplate
+	}
+	out := trustport.CandidateLabel{Display: render(display, vals), Attrs: map[string]string{}}
 	for name, t := range l.c.AttributeLabels {
-		out.Attrs[name] = render(t, vals)
+		if within(t, vals) {
+			out.Attrs[name] = render(t, vals)
+		}
 	}
 	return out, nil
 }
@@ -122,7 +144,7 @@ func render(t string, vals map[string]string) string {
 	return placeholder.ReplaceAllStringFunc(t, func(m string) string { return vals[placeholder.FindStringSubmatch(m)[1]] })
 }
 
-// values is what each placeholder shows for one candidate. A field the candidate lacks, or a value that is not of its role's shape, is a refusal.
+// values is what each placeholder shows for one candidate. A field the candidate lacks, unless its source may leave it out (then it has no value here), or a value that is not of its role's shape, is a refusal.
 func (l Labeller) values(c contracts.CandidatesResponseV3Candidate) (map[string]string, error) {
 	vals := map[string]string{}
 	for _, f := range l.c.Fields.Fields() {
@@ -144,6 +166,15 @@ func (l Labeller) values(c contracts.CandidatesResponseV3Candidate) (map[string]
 		case candidatefields.Filled(f.Role):
 			v, ok := candidatefields.Text(c, f.Key)
 			if !ok || (f.Role == sourceread.RolePartyOrdinal && !ordinalShape.MatchString(v)) || (f.Role == sourceread.RoleContainerSuffix && !suffixShape.MatchString(v)) {
+				return nil, ErrLabel
+			}
+			vals[f.Key] = v
+		case f.Role == sourceread.RolePartySuffix:
+			if _, stated := candidatefields.Attribute(c, f.Key); !stated {
+				continue
+			}
+			v, ok := candidatefields.Text(c, f.Key)
+			if !ok || !suffixShape.MatchString(v) {
 				return nil, ErrLabel
 			}
 			vals[f.Key] = v
