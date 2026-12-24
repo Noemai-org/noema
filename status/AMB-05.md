@@ -174,3 +174,10 @@ Overlap: noema#1694 and noema#1695 are stacked on this branch; they change `wire
 - Exact next step: INP-01.
 - Files to read first: `cmd/core/compose_lapses.go`.
 - Do not touch: `orchestrator/transitions.yaml`.
+
+## Session 2026-12-24 · mutants of the clarification timer
+
+- What changed: tests only. No code changed.
+- Of 24 hand mutants, 16 were caught before and six more are now caught: `TestAnAdmissionThatNamesNoNodeIsAnError`, the case "a run again" of `TestAResumeAndAnAnswerAreActivityAndAnAnswerClosesTheOptions`, `TestAnExpiryWithNoQuestionIsRefused`, `TestAResumeOfAnOlderVersionIsRefused`, and, once the mutant was written so that it compiles, `TestAMB05AnAnswerFindsTheSameInvestigationWhenTheTimerWasLost` and `TestEachLapseIsAppliedOnceAtItsTimeWithItsEvent`.
+- Two change nothing a caller can see: a dormancy of zero is already refused by the read of the limits (`TestAMB05ADormancyOfZeroIsNoTime` holds the result), and a time whose error is ignored is zero, which `lapse.New` refuses.
+- The new tests came after the code, so the mutants are their only red.

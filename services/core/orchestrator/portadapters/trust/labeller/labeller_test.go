@@ -52,6 +52,18 @@ func TestTimesAndAmountsAreWrittenInThePacksLocalFormat(t *testing.T) {
 			t.Errorf("%s: %q, %v; want %q", name, got.Display, err, c.want)
 		}
 	}
+	// The reader's clock has already passed into the next year in the pack's zone, though not in UTC.
+	newYear := cfg()
+	newYear.Local.Now = func() time.Time { return time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC) }
+	if l, err = labeller.New(newYear); err != nil {
+		t.Fatal(err)
+	}
+	const lastYear = "1 UAA to recipient 2, 31 Dec 2026, 23:59, account ending 4321"
+	in := separate("cp_2", 100)
+	in.OccurredAt = "2026-12-31T22:59:00Z"
+	if got, err := l.Label(fieldstest.V3(in)); err != nil || got.Display != lastYear {
+		t.Errorf("read after the year turned in the zone: %q, %v; want %q", got.Display, err, lastYear)
+	}
 	unlisted := cfg()
 	unlisted.Local.MinorMark = map[string]string{"UAB": "."}
 	if l, err = labeller.New(unlisted); err != nil {
