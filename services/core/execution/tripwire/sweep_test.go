@@ -124,6 +124,24 @@ func TestAFiringThatCouldNotEngageIsStillOwedAfterItsWindow(t *testing.T) { // I
 	}
 }
 
+func TestANewFiringWhileARecordIsOwedEngagesAgain(t *testing.T) { // the owed record is not a reason to leave a new firing without its brake
+	o, clk := newObserver(t, scoped("x.a", "syn.cap.alpha"))
+	stale(o, clk, "usr_synth0001")
+	p := newPartial()
+	p.failRecord["x.a"] = true
+	if err := o.Sweep(context.Background(), p, p); err == nil {
+		t.Fatal("the failed record was not reported")
+	}
+	stale(o, clk, "usr_synth0002")
+	p.failRecord["x.a"] = false
+	if err := o.Sweep(context.Background(), p, p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.engaged) != 2 || len(p.recorded) != 2 || !p.already["x.a"] {
+		t.Fatalf("engaged %v, recorded %v (the last already engaged: %v); want both firings done, the second on an engaged scope", p.engaged, p.recorded, p.already["x.a"])
+	}
+}
+
 func TestSweepsAtTheSameTimeActOnce(t *testing.T) { // run with -race
 	o, clk := newObserver(t, scoped("x.a", "syn.cap.alpha"))
 	stale(o, clk, "usr_synth0001")

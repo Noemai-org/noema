@@ -349,3 +349,19 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Exact next step: noema#1571 follows this branch. A signal gains "can fire" only with its contract minor, the pack schema and `signals.go` together.
 - Files to read first: `execution/tripwire/signals.go`, `bounds.go`.
 - Do not touch: the pack schema in a core pull request (A1053).
+
+# Session 2026-12-24 · EXE-13 · G2 (noema#1571: a partial sweep never records a rule twice)
+
+## Session summary
+- What changed (PR noema#1571): noema#1555 merged in. New `execution/tripwire/sweep.go` (the sweep, moved out of `observer.go`) and `sweep_test.go`; `act.go`'s comments name TRIPWIRE_FIRED, not INCIDENT_OPENED (A1768).
+- Why: the review's condition 3 (A1586). A firing is now owed two acts, the engage and then the record, and each is done once. Three defects the tests found: a rule that had already fired was engaged and recorded again when another rule failed; a record that failed made the next sweep engage the scope again, over an operator's clear; a firing that could not engage was lost when its window passed.
+- Risks: the owed list lives in the process, like the counts (A1590: an Execution login has no read of the Record). A restart loses an owed record; the brake it engaged stays engaged.
+- Red: `3a4edac75`: "engaged [syn.cap.alpha syn.cap.gamma syn.cap.alpha syn.cap.beta syn.cap.gamma], recorded [x.a x.c x.a x.b x.c]; want each rule once".
+- Tests added: the six of `sweep_test.go`. Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+- QA: hand mutants, 8, each killed by a named test of `sweep_test.go` (the sweep lock, the kept act, the remembered events, the double add, both halves of the engaged mark). 16 sweeps at once under `-race` act once.
+- Condition 1 of the review (one observer, engager and recorder for each tenant, with a test) and condition 2 (no other feeder) are met in the composition's pull request, which stacks on this one.
+
+## Pre-work for the next agent
+- Exact next step: the composition in `cmd/core`.
+- Files to read first: `execution/tripwire/sweep.go`.
+- Do not touch: nothing may feed `Observe` but the core's own stale-version void (A1530).

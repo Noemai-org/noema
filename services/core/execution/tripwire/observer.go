@@ -6,7 +6,6 @@ package tripwire
 // The time is the injected clock. The observer reads no database and holds no threshold: the rules are pack data.
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -57,6 +56,9 @@ type Observer struct {
 	events  map[string][]held
 	seq     uint64
 	fired   map[string]uint64
+
+	sweeping sync.Mutex // held for a whole sweep; it guards owed
+	owed     []owed
 }
 
 // NewObserver watches the rules of the set. A rule with no window is refused.
@@ -109,34 +111,15 @@ func (o *Observer) Held() int {
 	return n
 }
 
-// Firings are the rules whose count and distinct principals are met over their own window now, in declaration order, and that have seen an event since they last fired and were acted on.
+// Firings are the rules whose count and distinct principals are met over their own window now, in declaration order, and that have seen an event since a sweep last took them.
 func (o *Observer) Firings() []Firing {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	f, _, _ := o.firingsLocked()
+	f, _ := o.firingsLocked()
 	return f
 }
 
-// Sweep acts on the firings: it engages each scope and records an incident, and remembers only a rule it acted on without error, so a failed one is tried again on the next sweep.
-func (o *Observer) Sweep(ctx context.Context, e Engager, r Recorder) error {
-	o.mu.Lock()
-	firings, newest, rules := o.firingsLocked()
-	o.mu.Unlock()
-	if len(firings) == 0 {
-		return nil
-	}
-	if err := Act(ctx, e, r, firings); err != nil {
-		return err
-	}
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	for _, id := range rules {
-		o.fired[id] = newest[id]
-	}
-	return nil
-}
-
-func (o *Observer) firingsLocked() (firings []Firing, newest map[string]uint64, ruleIDs []string) {
+func (o *Observer) firingsLocked() (firings []Firing, newest map[string]uint64) {
 	now := o.clk.Now()
 	o.pruneLocked(now)
 	newest = map[string]uint64{}
@@ -164,9 +147,8 @@ func (o *Observer) firingsLocked() (firings []Firing, newest map[string]uint64, 
 		}
 		firings = append(firings, got...)
 		newest[w.rule.ID] = top
-		ruleIDs = append(ruleIDs, w.rule.ID)
 	}
-	return firings, newest, ruleIDs
+	return firings, newest
 }
 
 func (o *Observer) pruneLocked(now time.Time) {

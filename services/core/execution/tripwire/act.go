@@ -1,7 +1,7 @@
 package tripwire
 
 // Acting on a firing (EXE-13; REQ-EXE-008, REQ-OPS-002; INV-03, INV-07; A835, A866, A1002, interim): the tripwire engages the scope of each rule that fired, as the execution power, and records an
-// incident. It engages and never clears (only an operator does), and it engages before it records: a brake that could not be written down stays engaged.
+// event. It engages and never clears (only an operator does), and it engages before it records: a brake that could not be written down stays engaged.
 
 import (
 	"context"
@@ -16,12 +16,12 @@ type Engager interface {
 	Engage(ctx context.Context, scope brake.Scope) (previous bool, err error)
 }
 
-// Recorder appends INCIDENT_OPENED, written by core-execution (A1002), naming the rule, the scope and whether the scope was already engaged.
+// Recorder appends TRIPWIRE_FIRED, written by core-execution (A1002, A1768), naming the rule and the scope. alreadyEngaged is what the scope was before; the event has no member for it.
 type Recorder interface {
 	Incident(ctx context.Context, f Firing, alreadyEngaged bool) error
 }
 
-// Act engages the scope of every firing, in order, and records one incident for each that was engaged. An engage that fails is not recorded as an incident and does not stop the others from
+// Act does both acts once for a list of firings and keeps nothing; the observer's Sweep is the one that remembers what is still owed. It engages the scope of every firing, in order, and records each that was engaged. An engage that fails is not recorded as an incident and does not stop the others from
 // being engaged; a record that fails does not undo an engage. Every failure is returned, joined.
 func Act(ctx context.Context, e Engager, r Recorder, firings []Firing) error {
 	var errs []error
