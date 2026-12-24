@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/execution/planner"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -102,6 +103,10 @@ func (g packPlanGraphs) ActionGraph(ctx context.Context, intentNode string) (pla
 			d = plangraphs.SlotDecl{} // a slot declared twice has no declaration to trust: every param that names it is refused
 		}
 		out.Slots[s.Name] = d
+	}
+	out.Roots = append([]string{}, np.Roots...)
+	for _, e := range np.Edges {
+		out.Edges = append(out.Edges, planner.Edge(e))
 	}
 	for _, s := range np.Steps {
 		step := plangraphs.PackStep{NodeID: s.NodeID, CapabilityID: s.CapabilityID, Preconditions: append([]string{}, s.Preconditions...), Postconditions: append([]string{}, s.Postconditions...)}
