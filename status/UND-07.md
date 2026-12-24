@@ -86,7 +86,7 @@ Overlap: `cmd/core/compose.go` gains one line. noema#1737 and noema#1684 touch o
 - Hand mutants: 12 of 12 killed: the scope not asked; a prohibited, then an unknown capability read for; another principal's intent judged by the gate; the composition without the gate; an early ESCALATE read too; two reasons worded; any reason of the node worded; the prohibited decline lost; a sealed REJECT taken as a decline; a bad node name accepted; the declines not given.
 - Runs: all of `cmd/core`, `explanation/...` ok
 - Wrong principal and a wrong reference go to the reads' own refusal, which tells the caller nothing. A port that fails gives an error and no read.
-- Not proved by a test: the one line of `compose.go` that hands Trust's ports to the gate. No test composes a process whose Trust and evidence are both complete.
+- The line of `compose.go` that hands Trust's ports to the gate is proved by `TestUND07TheComposedProcessGivesTheGateTheVeryPortsTrustRefusesWith` (`und07_composed_test.go`): the whole composition with every setting, the stored intent a double. The test came after the line, so its red is the mutant: with the line removed it fails, and with one port left out it fails.
 - Not run: CI, a stack run.
 
 ## Pre-work for the next agent
