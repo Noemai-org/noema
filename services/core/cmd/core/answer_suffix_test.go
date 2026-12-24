@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,6 +25,7 @@ func packSuffix(t *testing.T) func(string) string {
 		if err := json.Unmarshal([]byte(pack), &doc); err != nil {
 			t.Fatal(err)
 		}
+		unbindSuffix(doc)
 		ordinal := ""
 		for _, f := range doc["candidate_features"].([]any) {
 			if row := f.(map[string]any); row["source_role"] == string(sourceread.RolePartyOrdinal) {
@@ -42,6 +44,45 @@ func packSuffix(t *testing.T) func(string) string {
 				}
 			}
 		}
+		out, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+}
+
+// unbindSuffix takes the pack's own binding of the value away, if the shipped pack has one, so these tests say the same whatever the pack declares (A2040).
+func unbindSuffix(doc map[string]any) {
+	key := ""
+	doc["candidate_features"] = slices.DeleteFunc(doc["candidate_features"].([]any), func(f any) bool {
+		row := f.(map[string]any)
+		if row["source_role"] != "PARTY_CONTAINER_SUFFIX" {
+			return false
+		}
+		key = row["key"].(string)
+		return true
+	})
+	for _, n := range doc["intent_nodes"].([]any) {
+		d, ok := n.(map[string]any)["disambiguation"].(map[string]any)
+		if !ok || key == "" || d["display_template_fallback"] == nil {
+			continue
+		}
+		d["display_template"] = d["display_template_fallback"]
+		delete(d, "display_template_fallback")
+		d["attribute_order"] = slices.DeleteFunc(d["attribute_order"].([]any), func(a any) bool { return a.(map[string]any)["name"] == key })
+	}
+}
+
+// packUnbound is the pack with no such binding.
+func packUnbound(t *testing.T) func(string) string {
+	return func(pack string) string {
+		t.Helper()
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(pack), &doc); err != nil {
+			t.Fatal(err)
+		}
+		unbindSuffix(doc)
 		out, err := json.Marshal(doc)
 		if err != nil {
 			t.Fatal(err)
@@ -111,9 +152,9 @@ func TestAMB03AnAccountTheSourceLeftOutOfOneIsShownForNone(t *testing.T) {
 
 // AGENT-15, AGENT-16: with no binding in the pack the options read as they did, and a pack that binds the value and shows it must say how a set without it reads.
 func TestAMB03TheWordingForASetWithoutTheValueIsThePacks(t *testing.T) {
-	w := newFupWorld(t, packWords(t, "the", "one", "ending"))
+	w := newFupWorld(t, packWords(t, "the", "one", "ending"), packUnbound(t))
 	before := labelsOf(w.ask())
-	w = newFupWorld(t, packWords(t, "the", "one", "ending"))
+	w = newFupWorld(t, packWords(t, "the", "one", "ending"), packUnbound(t))
 	for i, last4 := range []string{"3334", "4594"} {
 		w.source.rows[clzUser][i]["counterparty_account_last4"] = last4
 	}
