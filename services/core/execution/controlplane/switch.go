@@ -112,6 +112,11 @@ func (s *Switch) Engage(ctx context.Context, tenantID, correlationID string, sc 
 	})
 }
 
+// Disengage clears one scope narrower than the tenant. Not built yet: it refuses every caller.
+func (s *Switch) Disengage(context.Context, string, string, brake.Scope, Caller) error {
+	return ErrConfig
+}
+
 func (s *Switch) check(c Caller) error {
 	if s == nil || s.Logins == nil || s.Appender == nil || s.Timeout <= 0 {
 		return ErrConfig

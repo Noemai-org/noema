@@ -37,9 +37,10 @@ type Switcher interface {
 	Clear(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
 }
 
-// Braker engages one scope of the scoped emergency brake (A866). *controlplane.Switch implements it. Engage only: nothing here clears a scope.
+// Braker engages and clears one scope of the scoped emergency brake (A866, A1959). *controlplane.Switch implements it.
 type Braker interface {
 	Engage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
+	Disengage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
 }
 
 // FreezeResolver clears a compensation freeze on a decision's authority (A799, A802; INV-12, INV-20). The caller is the verified certificate's identity; the resolver checks that the decision of the
