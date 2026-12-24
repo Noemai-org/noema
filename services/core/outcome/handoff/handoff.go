@@ -43,26 +43,25 @@ type Verifier struct {
 }
 
 // The two questions. Each names only what can be verified now, so that what never can does not fill a page. The mode is asked of the
-// database's one list of the modes in which a matter is handed off (migration 0090): ASSISTED and GOVERNED, and nothing else.
+// database's one list of the modes in which a matter is handed off (migration 0090): ASSISTED and GOVERNED, and nothing else. A step of any decision of a matter is a step of its one handoff (A2037).
 const (
 	openedDue = `SELECT o.handoff_ref, b.o_correlation_id, o.handoff_ref, o.event_id
 		FROM public.handoff_opened o
 		CROSS JOIN LATERAL public.handoff_binding_t(o.handoff_ref) b
 		JOIN public.handoff_setting s ON s.tenant_id = o.tenant_id AND s.capability_id = b.o_capability_id AND s.config_version = b.o_config_version AND s.destination = 'CONSOLE_ONLY'
-		WHERE o.tenant_id = $1 AND public.handoff_mode_live(b.o_mode)
+		WHERE o.tenant_id = $1 AND b.o_handoff_ref = o.handoff_ref AND public.handoff_mode_live(b.o_mode)
 		  AND NOT EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = o.tenant_id AND v.handoff_ref = o.handoff_ref)
 		ORDER BY o.opened_at, o.handoff_ref LIMIT $2`
-	stepDue = `SELECT DISTINCT ON (h.ref) h.ref, b.o_correlation_id, o.verdict_id, e.o_event_id
+	stepDue = `SELECT DISTINCT ON (b.o_handoff_ref) b.o_handoff_ref, b.o_correlation_id, o.verdict_id, e.o_event_id
 		FROM public.decision_record d
-		CROSS JOIN LATERAL (SELECT 'hof_' || substr(d.disposition_decision_id, 5) AS ref) h
 		JOIN public.decision_grant g ON g.tenant_id = d.tenant_id AND g.decision_id = d.decision_id AND g.json ->> 'capability_id' = ANY($3::text[])
 		JOIN public.execution_receipt r ON r.tenant_id = g.tenant_id AND r.grant_id = g.grant_id
 		JOIN public.outcome_verdict o ON o.tenant_id = r.tenant_id AND o.receipt_id = r.receipt_id AND o.verdict = 'ACHIEVED'
 		CROSS JOIN LATERAL public.verdict_event_t(o.verdict_id) e
-		CROSS JOIN LATERAL public.handoff_binding_t(h.ref) b
+		CROSS JOIN LATERAL public.handoff_binding_t('hof_' || substr(d.disposition_decision_id, 5)) b
 		WHERE d.tenant_id = $1 AND d.disposition_decision_id IS NOT NULL AND public.handoff_mode_live(b.o_mode)
-		  AND NOT EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = d.tenant_id AND v.handoff_ref = h.ref)
-		ORDER BY h.ref, e.o_at, e.o_event_id LIMIT $2`
+		  AND NOT EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = d.tenant_id AND v.handoff_ref = b.o_handoff_ref)
+		ORDER BY b.o_handoff_ref, e.o_at, e.o_event_id LIMIT $2`
 	// verify takes the instant from the event itself.
 	verify = `INSERT INTO public.handoff_verified (tenant_id, handoff_ref, correlation_id, basis, verdict_event_id, verified_at)
 		SELECT $1, $2, $3, $4, e.o_event_id, e.o_at FROM public.verdict_event_t($5) e WHERE e.o_event_id = $6`

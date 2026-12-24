@@ -25,7 +25,8 @@ Overlap: noema#1671 (closed on 24 Dec, not merged) changes `trust/intake/steps_t
 | Not confirmed | `68f4acf6e` | `f541dade7` |
 | The hourly limit | `540919013` | `1fbb6e7cc` |
 | The open route | `c58842730` | `ac08cb646` |
-| Only a live mode | `1edc6352c` | the commit after it |
+| Only a live mode | `1edc6352c` | `4cf08bd88` |
+| One handoff for each matter and reason; the limit of a direct ask | `620d8356c` | the commit after it |
 
 - Risks, and how they are contained: an opening nobody made would move an investigation. The route needs the client certificate and a token for that one handoff, used once in the opening's own transaction, and the database holds the row to its Record event.
 - One behaviour differs from `main` (A1869): a case whose create was not achieved leaves its investigation `ESCALATING` until an operator opens the handoff. `main` said `ESCALATED` with nothing verified. `cmd/core/stm04_create_5xx_test.go` states the new rule. A case that was created and verified still ends `ESCALATED` with nobody opening it.
@@ -37,6 +38,32 @@ Overlap: noema#1671 (closed on 24 Dec, not merged) changes `trust/intake/steps_t
 - HO's safer reading of A1891, **for the Architect to confirm**: an ESCALATE about no capability (an unclear target, an outage before a plan) names `ASSISTED` when at least one of the tenant's capabilities is in force at `ASSISTED` or `GOVERNED`, else `SHADOW`, and never `GOVERNED`. Settings that cannot be read stop the evaluation. `modegate.tenantInForce`; `TestAHandoffAboutNoCapabilityIsAssistedOnlyForATenantThatIsLive`, and through the composed recorder `TestA1891AMatterAboutNoCapabilityFollowsTheTenantsMode`.
 - Consequence to confirm: in a live tenant, an ESCALATE about a capability that is itself `OFF` or `READ`, or has no setting, names `OFF` or `READ`. The console lists it as `NOT_OPENABLE`; it never waits, nobody can open it, and its investigation stays `ESCALATING`.
 - Some tests opened a handoff that named no mode, so they pinned the defect. They now name `ASSISTED`; their other assertions are unchanged. `TestOnlyAHandoffAboutACapabilityNamesAMode` said the opposite of the new rule and is replaced by `TestOnlyAHandoffNamesAMode` and `TestAnEscalateAboutNoCapabilityNamesAMode`.
+
+## One handoff for each matter and reason (A2037, HO's read of noema#1738)
+A second ESCALATE of its own did reach the Record. The decision's unique key (migrations 0027 and 0034) holds one decision for each intent, hash, evidence snapshot and policy version, so only a replay over the same snapshot was held. Through the real intake, recorder and PostgreSQL (`cmd/core/handoff_once_test.go`):
+
+| Case | ESCALATE decisions | Handoffs before | Handoffs now |
+|---|---|---|---|
+| A crash after the decision commits, then newer evidence | 2 | 2 | 1 |
+| A WAIT evaluated again, twice | 2 | 2 | 1 |
+| The same activity replayed over the same snapshot | 1 | 1 | 1 |
+| Two evaluations at once over two snapshots | 2 | 2 | 1 |
+
+- Every decision stays on the Record. One SQL function, `handoff_one` (migration 0090), says which decision stands for the matter. The list and the count (0094), the opening (0090), the verification (0092) and the move of the investigation (0093) all ask it. No unique index was added, so no ESCALATE can fail on it.
+- The one that stands is the first that can arrive: a live mode first, then one bound to a setting, then the oldest. Without that, a matter first decided in `SHADOW`, or before the tenant had a setting, could never be opened and verified.
+- Any reference of the matter opens it. The answer names the reference it is known by, which may not be the one in the route.
+- The matter is the correlation, as HO ordered. Two different matters of one correlation that give the same first reason would show as one.
+- Hand mutants, 14: 13 caught, four of them only after tests were added for them; one is equal to the code (the correlation condition on a step's verdict only narrows the search).
+
+## A direct ask for a case (REQ-TRU-012)
+The first form of the exemption was too wide. Asked for the case write itself, `TestADirectAskForACaseIsHeldToItsHourlyLimitAndNeverGranted` gives, with the real recorder:
+
+| | On `main`, with the rate composed | After `1fbb6e7cc` | Now |
+|---|---|---|---|
+| Over the limit | REJECT `RATE_LIMITED` | UNKNOWN, no grant | REJECT `RATE_LIMITED` |
+| Under the limit | UNKNOWN: the recorder refuses the step | the same | the same |
+
+No case ends in a grant. The `main` column is read from its code, not run. Only an evaluation that asks for something else may skip the limit of the handoff's step.
 
 ## The hourly limit, end to end (A2037)
 `TestA2037AHandoffIsNeitherBlockedByAnHourlyLimitNorCountedByOne` (`cmd/core/handoff_rate_test.go`): with the pack's limit of the case write used up, the matter is decided ESCALATE, recorded, listed as waiting and opened. The opening adds its event and its row, and no row to any other table; the count of the hour stands. It proves what `1fbb6e7cc` built, so it had no red commit. Three mutants show it can fail: the exemption removed, the mode forced to SHADOW, an opening that writes one row more.

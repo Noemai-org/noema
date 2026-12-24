@@ -5,8 +5,8 @@
 -- What it changes: investigation_guard (0025) keeps its two rules (a new row is RECEIVED at version 0; a row moves by exactly one version) and gains one for a move to ESCALATED. The code asks first
 -- and leaves the investigation ESCALATING when nothing is verified; this holds every other writer to the same rule. A row that is ESCALATED already is not read again and nothing stored is rewritten.
 --
--- Which handoff is the investigation's: the latest ESCALATE disposition Trust recorded for its correlation. An earlier one that arrived proves nothing about the latest. An ESCALATE of a step of a
--- handoff is no disposition (0090) and is passed over.
+-- Which handoff is the investigation's: the one that the latest ESCALATE disposition Trust recorded for its correlation belongs to (handoff_one, 0090; A2037). An earlier one for another reason that arrived
+-- proves nothing about it. An ESCALATE of a step of a handoff is no disposition (0090) and is passed over.
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
@@ -16,10 +16,7 @@ CREATE FUNCTION public.correlation_handoff_t(p_correlation_id text) RETURNS text
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE v_tenant text := public.record_login_tenant('write');
 BEGIN
-  RETURN (SELECT 'hof_' || substr(e.object_ref, 5) FROM public.record_event e
-    WHERE e.tenant_id = v_tenant AND e.correlation_id = p_correlation_id AND e.event_type = 'DECISION_MADE' AND e.written_by = 'core-trust'
-      AND e.payload ->> 'decision_outcome' = 'ESCALATE' AND NOT e.payload ? 'disposition_decision_id'
-    ORDER BY e.seq DESC LIMIT 1);
+  RETURN public.handoff_one(v_tenant, (SELECT d.handoff_ref FROM public.handoff_decision d WHERE d.tenant_id = v_tenant AND d.correlation_id = p_correlation_id ORDER BY d.seq DESC LIMIT 1));
 END $$;
 ALTER FUNCTION public.correlation_handoff_t(text) OWNER TO record_append;
 REVOKE ALL ON FUNCTION public.correlation_handoff_t(text) FROM PUBLIC;

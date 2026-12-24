@@ -2,11 +2,11 @@
 -- No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0092 follows 0091 in this task's block; the later to merge renumbers (A34).
 --
 -- handoff_verified: one row for a handoff that Outcome verified, on one of two bases and no other:
---   OPENED     the handoff's own setting says console only, an operator opened it (0090), and Outcome read that opening back and said so in a VERDICT event about the handoff;
+--   OPENED         the handoff's own setting says console only, an operator opened it (0090), and Outcome read that opening back and said so in a VERDICT event about the handoff;
 --   STEP_VERIFIED  a receipt of a step of that handoff has an ACHIEVED verdict of Outcome, whose VERDICT event the row names (A2048). It needs no setting: the step itself was verified.
--- A trigger holds every row to that, for every writer, against the Record and Outcome's own tables. "Its own setting" is the version its decision was bound to (DECISION_MADE handoff_setting), never the current
--- one. With no setting an opening proves
--- nothing, and only a handoff whose decision names ASSISTED or GOVERNED is ever verified (handoff_mode_live, 0090). Which step hands a matter over is not the database's to know; the verifier asks for those alone (INV-14).
+-- A trigger holds every row to that, for every writer, against the Record and Outcome's own tables. "Its own setting" is the version its decision was bound to (DECISION_MADE handoff_setting), never the
+-- current one. With no setting an opening proves nothing. Only a handoff whose decision names ASSISTED or GOVERNED is ever verified (handoff_mode_live, 0090). A step of any decision of the matter is a step of
+-- its one handoff, and only that handoff's reference is stored (handoff_one, 0090; A2037). Which step hands a matter over is not the database's to know; the verifier asks for those alone (INV-14).
 --
 -- Who writes it: Outcome's own tenant login. Trust, Execution and the orchestrator read their tenant's rows. Insert-only.
 
@@ -24,15 +24,10 @@ CREATE TABLE public.handoff_verified (
 
 GRANT CREATE ON SCHEMA public TO record_append;
 
--- What the decision of a handoff says, for a login of any power of the tenant: its correlation, its mode and the setting version it is bound to (NULL when none). No row when the reference names no handoff.
-CREATE FUNCTION public.handoff_binding_t(p_handoff_ref text) RETURNS TABLE (o_correlation_id text, o_mode text, o_capability_id text, o_config_version bigint)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE v_tenant text := public.record_login_tenant('write');
-BEGIN
-  RETURN QUERY SELECT d.o_correlation_id, d.o_mode, e.payload -> 'handoff_setting' ->> 'capability_id', (e.payload -> 'handoff_setting' ->> 'config_version')::bigint
-    FROM public.handoff_disposition(p_handoff_ref) d
-    JOIN public.record_event e ON e.tenant_id = v_tenant AND e.event_type = 'DECISION_MADE' AND e.object_ref = 'dec_' || substr(p_handoff_ref, 5);
-END $$;
+-- What 0090's handoff_disposition says of a reference, for Outcome's login: the one handoff it belongs to, with its correlation, its mode and the setting version it is bound to (NULL when none).
+CREATE FUNCTION public.handoff_binding_t(p_handoff_ref text)
+RETURNS TABLE (o_handoff_ref text, o_correlation_id text, o_mode text, o_capability_id text, o_config_version bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$ SELECT * FROM public.handoff_disposition(p_handoff_ref) $$;
 ALTER FUNCTION public.handoff_binding_t(text) OWNER TO record_append;
 REVOKE ALL ON FUNCTION public.handoff_binding_t(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.handoff_binding_t(text) TO outcome_rw;
@@ -61,7 +56,7 @@ LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE b record; v_destination text; v_true boolean;
 BEGIN
   SELECT * INTO b FROM public.handoff_binding_t(NEW.handoff_ref);
-  IF NOT FOUND OR b.o_correlation_id <> NEW.correlation_id OR NOT public.handoff_mode_live(b.o_mode) THEN
+  IF NOT FOUND OR b.o_handoff_ref <> NEW.handoff_ref OR b.o_correlation_id <> NEW.correlation_id OR NOT public.handoff_mode_live(b.o_mode) THEN
     RAISE EXCEPTION 'handoff verified: the reference names no handoff that can be verified' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   SELECT s.destination INTO v_destination FROM public.handoff_setting s
@@ -73,9 +68,10 @@ BEGIN
     SELECT EXISTS (SELECT 1 FROM public.decision_record d
                     JOIN public.decision_grant g ON g.tenant_id = d.tenant_id AND g.decision_id = d.decision_id
                     JOIN public.execution_receipt r ON r.tenant_id = g.tenant_id AND r.grant_id = g.grant_id
-                    JOIN public.outcome_verdict o ON o.tenant_id = r.tenant_id AND o.receipt_id = r.receipt_id AND o.verdict = 'ACHIEVED'
+                    JOIN public.outcome_verdict o ON o.tenant_id = r.tenant_id AND o.receipt_id = r.receipt_id AND o.verdict = 'ACHIEVED' AND o.correlation_id = NEW.correlation_id
                     JOIN LATERAL public.verdict_event_t(o.verdict_id) v ON v.o_event_id = NEW.verdict_event_id
-                    WHERE d.tenant_id = NEW.tenant_id AND d.disposition_decision_id = 'dec_' || substr(NEW.handoff_ref, 5) AND v.o_verdict = 'ACHIEVED' AND v.o_at = NEW.verified_at) INTO v_true;
+                    JOIN LATERAL public.handoff_binding_t('hof_' || substr(d.disposition_decision_id, 5)) h ON h.o_handoff_ref = NEW.handoff_ref
+                    WHERE d.tenant_id = NEW.tenant_id AND d.disposition_decision_id IS NOT NULL AND v.o_verdict = 'ACHIEVED' AND v.o_at = NEW.verified_at) INTO v_true;
   END IF;
   IF v_true IS NOT TRUE THEN
     RAISE EXCEPTION 'handoff verified: nothing on the Record proves that this handoff arrived' USING ERRCODE = 'integrity_constraint_violation';
