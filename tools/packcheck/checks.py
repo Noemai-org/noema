@@ -796,6 +796,30 @@ def check_slot_questions(pack: dict) -> list[Problem]:
     return out
 
 
+def check_read_capabilities(pack: dict) -> list[Problem]:
+    """CAP-01 (A1949; REQ-CAP-003; INV-14): an evidence source may name the read capability whose circuit guards its reads. The pack declares it, it is not prohibited, it has no side effect and it carries a
+    circuit breaker, or the core would have no circuit to ask. One problem for each bad source, which it names. A source that names none is allowed, and two sources may share one capability."""
+    out: list[Problem] = []
+    capabilities = {c["capability_id"]: c for c in pack["capabilities"]}
+    for source in pack["evidence_sources"]:
+        if "read_capability" not in source:
+            continue
+        name = source["read_capability"]
+        cap = capabilities.get(name)
+        if cap is None:
+            fault = "which the pack does not declare"
+        elif cap["prohibited"]:
+            fault = "which is prohibited"
+        elif cap["side_effect_class"] != "NONE":
+            fault = "which has a side effect"
+        elif "circuit_breaker" not in cap["limits"]:
+            fault = "which has no limits.circuit_breaker"
+        else:
+            continue
+        out.append(("read_capability", f"{source['source_id']}: read_capability names {name}, {fault}"))
+    return out
+
+
 def check_archetype_bindings(pack: dict) -> list[Problem]:
     """A1087 (A1071): the pack's optional `archetype_bindings`. Each is of a declared, non-prohibited write capability (a risk class above R0); a capability is bound once and an archetype has
     one capability, or the core would not know which to run."""
@@ -1953,7 +1977,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     if problems:  # the other checks assume a well-formed pack
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
-    problems += check_archetype_bindings(pack) + check_handoff(pack) + check_units(pack) + check_candidate_fields(pack)
+    problems += check_archetype_bindings(pack) + check_handoff(pack) + check_read_capabilities(pack) + check_units(pack) + check_candidate_fields(pack)
     problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_required_assurance(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)

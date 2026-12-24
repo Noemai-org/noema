@@ -19,7 +19,8 @@ class EvidenceSourceV1(ContractModel):
     corroborating_for: list[Annotated[str, StringConstraints(min_length=1)]]
     never_authoritative_for: list[Annotated[str, StringConstraints(min_length=1)]] | None = Field(default=None)
     sensitivity: Annotated[str, StringConstraints(min_length=1)]
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['never_authoritative_for'])
+    read_capability: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*\\.cap\\.[a-z][a-z0-9_]*\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['never_authoritative_for', 'read_capability'])
 
 
 EvidenceSourceV1.model_rebuild()
