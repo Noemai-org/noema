@@ -489,3 +489,21 @@ func TestTwoConcurrentWritersOfOneShadowInputWriteOneDecision(t *testing.T) {
 		t.Errorf("%d DECISION_MADE events for one input", n)
 	}
 }
+
+// A2026, INV-03: a confirmation that a decision would spend belongs to a decision that issues a grant. If the capability is in SHADOW when the ALLOW that follows it is written, nothing is recorded and nothing is
+// spent: the refusal is the mode's, and the confirmation stays unspent.
+func TestAShadowCapabilityBehindASpentConfirmationIsRefusedAndNothingIsSpent(t *testing.T) {
+	w := newWorld(t)
+	w.w.Modes = shadowFake()
+	b := evaluated(t)
+	r := request(t, decision(t, decide.Allow, b), b, step(t))
+	r.WriteNeeded = &yes
+	r.ConfirmationEventID, r.ConfirmationPlanHash, r.ConfirmationBindingEvidenceHash = "cfe_01ABC", h(4), contracts.CommonV1Hash(letters(2))
+	if _, err := w.commitAlways(t, r); !errors.Is(err, recorder.ErrModeRefused) || !modes.IsShadow(err) {
+		t.Fatalf("got %v, want the mode's refusal", err)
+	}
+	w.nothingWritten(t, "a spent confirmation in SHADOW")
+	if n := w.count(t, `SELECT count(*) FROM confirmation_spend`); n != 0 {
+		t.Errorf("%d confirmations spent", n)
+	}
+}
