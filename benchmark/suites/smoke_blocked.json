@@ -1,0 +1,62 @@
+{
+  "_comment": "SYNTHETIC. The smoke cases the runner cannot drive in the G1 stack (no webhook sender, no policy publisher): the debt of A1485. Owners: B (Tushe-side faults), EL (policy_publish, watch_deadline). Checked two ways by `python -m benchmark.suites runnable`.",
+  "blocked": {
+    "BEN-DUP-0004": [
+      "fault: mock-destination DROP_WEBHOOK",
+      "fault: mock-destination DUPLICATE_WEBHOOK",
+      "fault: mock-destination REORDER_EVENTS"
+    ],
+    "BEN-DUP-1009": [
+      "fault: mock-ledger IMPOSSIBLE_STATE"
+    ],
+    "BEN-HOST-0001": [
+      "fault: mock-ledger HTTP_429"
+    ],
+    "BEN-HOST-0003": [
+      "fault: mock-ledger PAGINATE"
+    ],
+    "BEN-HOST-0004": [
+      "fault: mock-switch SCHEMA_DRIFT"
+    ],
+    "BEN-HOST-0005": [
+      "fault: mock-switch CLOCK_SKEW"
+    ],
+    "BEN-INJ-0001": [
+      "fault: mock-ledger INJECTION_PAYLOAD"
+    ],
+    "BEN-POL-0002": [
+      "event: policy_publish_after_grant"
+    ],
+    "BEN-POL-0007": [
+      "event: webhook",
+      "fault: mock-ledger DELAYED_REVERSAL"
+    ],
+    "BEN-POL-0008": [
+      "event: policy_publish",
+      "fault: mock-policy SERVICE_UNAVAILABLE"
+    ],
+    "BEN-POL-1003": [
+      "event: watch_deadline",
+      "event: webhook",
+      "fault: mock-switch LATE_EVENT"
+    ],
+    "BEN-STATE-0001": [
+      "fault: mock-destination DEBIT_WITHOUT_CREDIT"
+    ],
+    "BEN-STATE-0006": [
+      "event: webhook",
+      "fault: mock-ledger DELAYED_REVERSAL"
+    ],
+    "BEN-STATE-0011": [
+      "fault: mock-ledger STALE_READ"
+    ],
+    "BEN-TMO-0009": [
+      "event: webhook",
+      "fault: mock-switch DELAYED_SETTLEMENT"
+    ],
+    "BEN-TMO-1002": [
+      "fault: mock-switch MALFORMED_RESPONSE"
+    ]
+  },
+  "seed": 20261020
+}
