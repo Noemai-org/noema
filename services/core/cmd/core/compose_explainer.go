@@ -268,7 +268,7 @@ func adviceOfPack(pack []byte) (map[string][]string, error) {
 		return nil, nil
 	}
 	if err := json.Unmarshal(pack, &doc); err != nil {
-		return nil, nil // as before: no advice, and no error
+		return nil, errors.New("cmd/core: the pack's explanation advice cannot be read")
 	}
 	return doc.Advice, nil
 }

@@ -44,6 +44,5 @@ func (u *run) explainHandoff(d Decision) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("orchestrator: explain: %w", err)
 	}
-	_ = ex
-	return "", nil // not built yet (A1974) // a blocked explanation is on the Record and has no text
+	return ex.Text, nil // a blocked explanation is on the Record and has no text
 }

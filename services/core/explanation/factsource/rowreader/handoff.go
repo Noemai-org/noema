@@ -35,6 +35,5 @@ func (s *Source) ExplainsHandoff(ctx context.Context, sub explanation.Subject, d
 	if err != nil {
 		return false, passThrough(err)
 	}
-	_ = rows
-	return false, nil // not built yet (A1974)
+	return s.explainableHandoff(rows), nil
 }

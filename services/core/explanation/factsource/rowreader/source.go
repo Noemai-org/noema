@@ -205,6 +205,8 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	reject := ""
 	if reason, ok := s.explainableReject(rows); ok {
 		outcome, reject, err = s.cfg.NoWriteOutcome, rejectPrefix+reason, nil
+	} else if s.explainableHandoff(rows) {
+		outcome, err = s.cfg.NoWriteOutcome, nil
 	}
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
