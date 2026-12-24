@@ -682,7 +682,7 @@ class RecordEventV4PolicyEvaluatedPayload(ContractModel):
     model_config = ConfigDict(extra="forbid")
     policy_id: CommonV1PackId
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')]
-    rule_ids: Annotated[list[CommonV1PackId], Field(min_length=1)]
+    rule_ids: list[CommonV1PackId]
     reason_codes: Annotated[list[RecordEventV4PolicyEvaluatedPayloadReasonCodesItem], Field(min_length=1)] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['reason_codes'])
 
