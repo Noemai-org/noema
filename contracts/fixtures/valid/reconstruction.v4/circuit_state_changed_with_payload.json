@@ -9,7 +9,7 @@
   },
   "events": [
     {
-      "schema_version": "4.6",
+      "schema_version": "4.8",
       "tenant_id": "ten_demo",
       "correlation_id": "corr_4c21f9",
       "event_id": "recev_2001",
