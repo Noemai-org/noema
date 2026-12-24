@@ -179,7 +179,7 @@ func (w *us13World) packed(waits bool) trustInputsIn {
 	}
 	in.Verified.EvidenceMapping = edit(in.Verified.EvidenceMapping, func(doc map[string]any) {
 		for _, row := range w.words.MappingRows {
-			doc["rows"] = append(doc["rows"].([]any), row)
+			doc["rows"] = lacking(doc["rows"].([]any), row, "entity", "source")
 		}
 	})
 	in.Verified.ReconRules = edit(in.Verified.ReconRules, func(doc map[string]any) {
@@ -193,7 +193,7 @@ func (w *us13World) packed(waits bool) trustInputsIn {
 	for name, raw := range in.Verified.Limits {
 		in.Verified.Limits[name] = edit(raw, func(doc map[string]any) {
 			if reasons, ok := doc["escalation_reasons"].([]any); ok {
-				doc["escalation_reasons"], named = append(reasons, map[string]any{"classification": w.words.Class, "reason_code": w.words.Reason}), true
+				doc["escalation_reasons"], named = lacking(reasons, map[string]any{"classification": w.words.Class, "reason_code": w.words.Reason}, "classification"), true
 			}
 		})
 	}
@@ -208,6 +208,20 @@ func (w *us13World) packed(waits bool) trustInputsIn {
 	}
 	in.Payloads = &trustPayloads{pools: in.Pools, maxBytes: most}
 	return in
+}
+
+// lacking adds the row when no row has the same keys: once the pack holds a row of its own, that one is what is tested.
+func lacking(rows []any, row map[string]any, keys ...string) []any {
+	for _, r := range rows {
+		same := true
+		for _, k := range keys {
+			same = same && r.(map[string]any)[k] == row[k]
+		}
+		if same {
+			return rows
+		}
+	}
+	return append(rows, row)
 }
 
 func (w *us13World) evidenceAdapter(in trustInputsIn, signers map[string]chain.Signer, gen *ids.Generator) orchestrator.Evidence {
