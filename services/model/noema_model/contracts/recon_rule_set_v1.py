@@ -36,6 +36,8 @@ class ReconRuleSetV1PendingMarker(ContractModel):
     entity: ReconRuleSetV1Name
     field: ReconRuleSetV1Name
     values: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]], Field(min_length=1)]
+    wait_seconds: Annotated[int, Field(ge=0)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['wait_seconds'])
 
 
 # ReconRuleSetV1RuleId. Source: recon-rule-set.v1.json#$defs/RuleId

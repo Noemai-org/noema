@@ -1550,6 +1550,13 @@ class ReconRuleSet(unittest.TestCase):
         doc["single_valued"][0]["convergence_window_seconds"] = 0
         self.assertEqual(self.problems(doc), [])
 
+    def test_a_pending_value_may_say_how_long_to_wait_and_only_in_whole_seconds(self):
+        """REQ-RES-005 (RES-05): `wait_seconds` on a pending marker is optional and a whole number of seconds of at least 0."""
+        for good, value in ((True, 0), (True, 60), (False, -1), (False, 1.5), (False, "60"), (False, None), (False, True)):
+            doc = rules_file(2, 60)
+            doc["pending_markers"] = [{"entity": "credit", "field": "state", "values": ["PENDING"], "wait_seconds": value}]
+            self.assertEqual(self.problems(doc) == [], good, repr(value))
+
     def test_version_1_declares_no_window(self):
         doc = rules_file(1)
         doc["incompatible"][0]["convergence_window_seconds"] = 60
