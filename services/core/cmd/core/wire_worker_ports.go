@@ -132,6 +132,8 @@ type escalateDeps struct {
 	IDs      controller.IDs
 	Reader   workflows.CaseReader
 	Decider  RouteDecider
+	// Modes is the mode gate of E6b (TRU-21). The production caller sets it; a test of another rule may leave it nil.
+	Modes controller.ModeGate
 }
 
 // buildEscalatePorts builds the three activity ports: the bridge's executor over a Controller whose grant keys come from the key files, the supplied case read-back, and the route
@@ -162,7 +164,7 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 		return workerPorts{}, err
 	}
 	ctl := &controller.Controller{Clock: d.Clock, Keys: grantKeyVerifier{keys: keys}, Receipts: d.Receipts, Grants: d.Grants, Bind: d.Bind, Reval: d.Reval, Ledger: d.Ledger,
-		Out: d.Out, IDs: d.IDs}
+		Out: d.Out, IDs: d.IDs, Modes: d.Modes}
 	return workerPorts{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: d.Reader, Issuer: issuer}, nil
 }
 

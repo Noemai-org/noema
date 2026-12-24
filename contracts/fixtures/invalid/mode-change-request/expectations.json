@@ -1,0 +1,9 @@
+{
+  "names_tenant.json": "additionalProperties",
+  "names_principal.json": "additionalProperties",
+  "carries_waiver.json": "additionalProperties",
+  "no_expected_version.json": "required",
+  "negative_expected_version.json": "minimum",
+  "governed_without_read.json": "const",
+  "write_mode_read.json": "enum"
+}
