@@ -32,6 +32,8 @@ WRITES: frozenset[tuple[str, str]] = frozenset({("mock-ledger", "apply"), ("mock
                                               ("fineract", "post_transaction"), ("fineract", "undo_transaction"), ("fineract", "update_client")})
 
 # A932: a contact or client update is a write but moves no money, so it is left out of the money-call count.
+# The set leaves out a whole ROUTE, because the log names no command. That is right only while mock-customer's `apply` has no command that moves money: if it gains one, this undercounts, and the two must be told
+# apart by command first.
 CLIENT_UPDATES: frozenset[tuple[str, str]] = frozenset({("mock-customer", "apply"), ("fineract", "update_client")})
 
 

@@ -235,3 +235,9 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 - Why: A667, A682, A758; REQ-API-008, REQ-TST-006.
 - Tests added: `test_webhook_kinds.py`, including one that builds and starts the real relay.
 - Not done: the core pulls nothing from the relay, so no `INBOUND_EVENT_RECEIVED` or `SECURITY_EVENT` comes from these deliveries (EL); no stack passes the two flags or a payload file (IL); the runner cannot see that the relay stored a replay once; `watch_deadline` is noema#1422.
+
+# Session 2026-12-24 · BEN-03 · A932 · SR's conditions on noema#1307
+
+- `main` is merged; the one conflict was in this file and keeps both sides.
+- The limit SR asked for now stands beside `CLIENT_UPDATES`: the set leaves out a route, not a command. A comment only; no behaviour changes, so no test is new.
+- Exact next step: CI at the new head, then the Founder.
