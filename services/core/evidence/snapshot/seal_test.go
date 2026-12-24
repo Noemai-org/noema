@@ -32,7 +32,7 @@ func (w *world) seal(t *testing.T, s *snapshot.Sealer, tenant string, evidenceID
 	if err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := s.Seal(ctx(t), tx, snapshot.Input{TenantID: tenant, CorrelationID: "corr_synthetic", EvidenceIDs: evidenceIDs, ReconciliationID: "rec_synthetic", Classification: "CONSISTENT"})
+	sealed, err := s.Seal(ctx(t), tx, snapshot.Input{TenantID: tenant, CorrelationID: "corr_synthetic", EvidenceIDs: evidenceIDs, ReconciliationID: "rec_synthetic", Classification: "SUCCESS_CONFIRMED"})
 	if err != nil {
 		_ = tx.Rollback(ctx(t))
 		return snapshot.Sealed{}, err
@@ -54,7 +54,7 @@ func TestTheSealerStoresTheSnapshotAndTheRecordEventTogether(t *testing.T) {
 	if want := []string{a1, a2, a3}; strings.Join(sealed.EvidenceIDs, ",") != strings.Join(want, ",") {
 		t.Errorf("evidence_ids = %v, want sorted %v", sealed.EvidenceIDs, want)
 	}
-	if sealed.EvidenceSetHash != honest(t, 1, 2, 3) || sealed.SchemaVersion != "1.0" {
+	if sealed.EvidenceSetHash != honest(t, 1, 2, 3) || sealed.SchemaVersion != "2.0" {
 		t.Errorf("hash %s schema_version %q, want %s", sealed.EvidenceSetHash, sealed.SchemaVersion, honest(t, 1, 2, 3))
 	}
 	if !strings.HasPrefix(sealed.SnapshotID, "evs_") || sealed.TenantID != tenantA || sealed.Reconciliation.ReconciliationID != "rec_synthetic" {
@@ -140,7 +140,7 @@ func TestTheSnapshotIsNotInsertedBeforeTheRecordEventIsAppended(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx(t)) }()
-	if _, err := s.Seal(ctx(t), tx, snapshot.Input{TenantID: tenantA, CorrelationID: "corr_synthetic", EvidenceIDs: []string{a1}, ReconciliationID: "rec_synthetic", Classification: "CONSISTENT"}); err == nil {
+	if _, err := s.Seal(ctx(t), tx, snapshot.Input{TenantID: tenantA, CorrelationID: "corr_synthetic", EvidenceIDs: []string{a1}, ReconciliationID: "rec_synthetic", Classification: "SUCCESS_CONFIRMED"}); err == nil {
 		t.Fatal("sealed although the Record append failed")
 	}
 	var n int
@@ -149,7 +149,7 @@ func TestTheSnapshotIsNotInsertedBeforeTheRecordEventIsAppended(t *testing.T) {
 	}
 }
 
-// REQ-AUD-001: the event and the row stand or fall together. The append succeeds, the INSERT is refused by the database (a classification outside the contract's shape),
+// REQ-AUD-001: the event and the row stand or fall together. The append succeeds, the INSERT is refused by the database (a reconciliation id outside the contract's shape),
 // the error comes back, and after the caller's rollback neither the event nor the row is left. Inside the transaction the event is there, which shows the append ran first.
 func TestAnInsertRefusedAfterASuccessfulAppendLeavesNeitherTheEventNorTheRow(t *testing.T) {
 	w := newWorld(t)
@@ -159,9 +159,9 @@ func TestAnInsertRefusedAfterASuccessfulAppendLeavesNeitherTheEventNorTheRow(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Seal(ctx(t), tx, snapshot.Input{TenantID: tenantA, CorrelationID: "corr_synthetic", EvidenceIDs: []string{a1}, ReconciliationID: "rec_synthetic", Classification: "not-a-classification"}); err == nil {
+	if _, err := s.Seal(ctx(t), tx, snapshot.Input{TenantID: tenantA, CorrelationID: "corr_synthetic", EvidenceIDs: []string{a1}, ReconciliationID: "not-a-reconciliation", Classification: "SUCCESS_CONFIRMED"}); err == nil {
 		_ = tx.Rollback(ctx(t))
-		t.Fatal("sealed although the database refuses the classification")
+		t.Fatal("sealed although the database refuses the reconciliation id")
 	}
 	_ = tx.Rollback(ctx(t))
 	if n := count(t, w.admin, `SELECT count(*) FROM context_snapshot`); n != 0 {
@@ -185,7 +185,7 @@ func TestTheSealerCannotSealForAnotherTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx(t))) }()
-	if _, err := w.sealer().Seal(ctx(t), tx, snapshot.Input{TenantID: tenantA, CorrelationID: "corr_synthetic", EvidenceIDs: []string{a1}, ReconciliationID: "rec_synthetic", Classification: "CONSISTENT"}); err == nil {
+	if _, err := w.sealer().Seal(ctx(t), tx, snapshot.Input{TenantID: tenantA, CorrelationID: "corr_synthetic", EvidenceIDs: []string{a1}, ReconciliationID: "rec_synthetic", Classification: "SUCCESS_CONFIRMED"}); err == nil {
 		t.Error("tenant B's Trust login sealed a tenant A snapshot")
 	}
 }
