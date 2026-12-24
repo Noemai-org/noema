@@ -247,7 +247,7 @@ class TheTextsOfAConfirmedWrite(unittest.TestCase):
 
     def test_a_text_is_plain_language(self):  # AGENT-13; the message names the member, never the text
         for member in ("on_approve", "on_decline"):
-            for text in ("CHECK_RESULT", "send_once_then_verify", "", "   ", "Account 12345 held", "x" * 301):
+            for text in ("CHECK_RESULT", "DONE", "send_once_then_verify", "", "   ", "Account 12345 held", "x" * 301):
                 with self.subTest(member=member, text=text[:20]):
                     found = self.problems({member: text})
                     self.assertTrue(found and all(member in m for _, m in found), found)
