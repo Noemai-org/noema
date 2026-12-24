@@ -99,11 +99,15 @@ func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, ro
 // declares the step's capability, and a tenant with no set is refused (A1161); otherwise from the one pack of the process, as before.
 func stepSourceOf(inner trustport.StepFactSource, in trustWiringIn, routed *routedTrust) (trustport.StepFactSource, error) {
 	if routed != nil {
-		return routedSlotSteps{Inner: inner, Router: routed.router}, nil
+		return routedSlotSteps{Inner: deliverySteps(inner, func(tenant, capability string) ([]byte, error) {
+			rp, err := routed.router.PackOfCapability(tenant, capability)
+			return rp.Raw, err
+		}), Router: routed.router}, nil
 	}
-	families, err := slotFamilies(in.Pack.PackBytes())
+	pack := in.Pack.PackBytes()
+	families, err := slotFamilies(pack)
 	if err != nil {
 		return nil, err
 	}
-	return slotSteps{Inner: inner, Families: families}, nil
+	return slotSteps{Inner: deliverySteps(inner, func(string, string) ([]byte, error) { return pack, nil }), Families: families}, nil
 }

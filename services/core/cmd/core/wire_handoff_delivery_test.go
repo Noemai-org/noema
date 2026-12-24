@@ -253,7 +253,7 @@ func TestAMessageHoldsReferencesAndCodesAndNothingElse(t *testing.T) {
 		w.handOff(t, whdInv, "whd0001")
 		w.rounds(t, 5)
 		msg := whdArrived(t, d, 1)[0]
-		for _, no := range []string{"txn_synth1", "usr_01", "SYNTHETIC desk", "<!", "@channel", "@here", "@everyone", endTenant} {
+		for _, no := range []string{"txnsynth1", "usr_01", "SYNTHETIC desk", "<!", "@channel", "@here", "@everyone", endTenant} {
 			if strings.Contains(msg, no) {
 				t.Errorf("the message holds %q: %s", no, msg)
 			}

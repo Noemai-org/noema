@@ -1,0 +1,70 @@
+[
+  {
+    "name": "the source did not answer",
+    "label": "SYNTHETIC",
+    "classification": "INSUFFICIENT_EVIDENCE",
+    "reads": [
+      {
+        "source": "core_ledger",
+        "status": "UNAVAILABLE",
+        "payload": {},
+        "authority": "AUTHORITATIVE_FOR:debit_posted_or_reversed"
+      }
+    ]
+  },
+  {
+    "name": "the read is incomplete",
+    "label": "SYNTHETIC",
+    "classification": "INSUFFICIENT_EVIDENCE",
+    "reads": [
+      {
+        "source": "core_ledger",
+        "status": "KNOWN",
+        "payload": {
+          "entries": [],
+          "complete": false
+        },
+        "authority": "AUTHORITATIVE_FOR:debit_posted_or_reversed"
+      }
+    ]
+  },
+  {
+    "name": "the sources contradict",
+    "label": "SYNTHETIC",
+    "classification": "CONTRADICTORY_STATE",
+    "reads": [
+      {
+        "source": "core_ledger",
+        "status": "KNOWN",
+        "payload": {
+          "entries": [
+            {
+              "entry_type": "DEBIT",
+              "posting_status": "POSTED",
+              "amount": "5000"
+            }
+          ],
+          "complete": true,
+          "token": "7"
+        },
+        "authority": "AUTHORITATIVE_FOR:debit_posted_or_reversed"
+      },
+      {
+        "source": "switch",
+        "status": "KNOWN",
+        "payload": {
+          "semantic_status": "SUCCESS"
+        },
+        "authority": "AUTHORITATIVE_FOR:debit_posted_or_reversed"
+      },
+      {
+        "source": "destination",
+        "status": "KNOWN",
+        "payload": {
+          "credit_state": "NOT_CREDITED"
+        },
+        "authority": "AUTHORITATIVE_FOR:debit_posted_or_reversed"
+      }
+    ]
+  }
+]
