@@ -9,13 +9,55 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestOnlyACompositionRootOpensAnIdentitysPrivateKeys(t *testing.T) {
-	root := filepath.Join("..", "..")
+	for _, c := range loadRingCallers(t, filepath.Join("..", "..")) {
+		t.Errorf("%s calls signing.LoadRing outside a composition root", c)
+	}
+}
+
+// The check finds a seeded violation and passes a composition root: a mutation guard for the walk itself.
+func TestTheLoadRingWalkFindsASeededCallAndAllowsACompositionRoot(t *testing.T) {
+	root := t.TempDir()
+	src := "package x\n\nimport \"github.com/Noemai-org/noema/services/core/execution/signing\"\n\nfunc f() { _, _ = signing.LoadRing(\"core-outcome\", \"\", signing.Options{}) }\n"
+	for _, dir := range []string{"outcome", "trust/grants", "record/chain", "cmd/core", "execution/signing/signingtest"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, dir, "x.go"), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "outcome", "y_test.go"), []byte(src), 0o600); err != nil { // a test file is not production code
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, c := range loadRingCallers(t, root) {
+		got[filepath.ToSlash(c)] = true
+	}
+	for _, dir := range []string{"outcome", "trust/grants", "record/chain"} {
+		if !got[filepath.ToSlash(filepath.Join(root, dir, "x.go"))] {
+			t.Errorf("%s: a call to signing.LoadRing was not found", dir)
+		}
+	}
+	for _, dir := range []string{"cmd/core", "execution/signing/signingtest"} {
+		if got[filepath.ToSlash(filepath.Join(root, dir, "x.go"))] {
+			t.Errorf("%s: a composition root or test support was flagged", dir)
+		}
+	}
+	if got[filepath.ToSlash(filepath.Join(root, "outcome", "y_test.go"))] || len(got) != 3 {
+		t.Errorf("flagged %v; want the three service packages and no test file", got)
+	}
+}
+
+// loadRingCallers returns the non-test files under root, outside cmd/ and execution/signing, that call signing.LoadRing.
+func loadRingCallers(t *testing.T, root string) []string {
+	t.Helper()
 	var callers []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -51,7 +93,5 @@ func TestOnlyACompositionRootOpensAnIdentitysPrivateKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range callers {
-		t.Errorf("%s calls signing.LoadRing outside a composition root", c)
-	}
+	return callers
 }
