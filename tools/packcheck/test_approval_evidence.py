@@ -90,9 +90,12 @@ class ThePackRun(unittest.TestCase):
             problems = checks.run(dst / "fintech_v1.json")
         self.assertTrue(any(k == "approval_evidence" for k, _ in problems), problems)
 
-    def test_the_shipped_pack_passes_without_the_file(self):  # AGENT-16: no Founder value is shipped; the file is optional
-        self.assertFalse((PACKS / REL).exists())
-        problems = checks.run(PACKS / "fintech_v1.json")
+    def test_the_pack_passes_without_the_file(self):  # the file is optional: without it every approval is refused (AGENT-16)
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "packs"
+            shutil.copytree(PACKS, dst)
+            (dst / REL).unlink(missing_ok=True)
+            problems = checks.run(dst / "fintech_v1.json")
         self.assertFalse(any(k == "approval_evidence" for k, _ in problems), problems)
 
 
