@@ -188,6 +188,9 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 
 func (r *Reader) classification(ctx context.Context, tx pgx.Tx, tenantID string, snapshotID *string, out *Rows) error {
 	if snapshotID == nil || *snapshotID == "" {
+		if out.DecisionOutcome == string(contracts.EnumsV1DecisionOutcomeESCALATE) {
+			return r.earlyClass(ctx, tx, tenantID, out)
+		}
 		return ErrNoClassification
 	}
 	var corr string

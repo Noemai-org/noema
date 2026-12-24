@@ -27,7 +27,7 @@ func (w *dbWorld) early(t *testing.T, id, outcome, business string, issued time.
 		t.Fatal(err)
 	}
 	w.exec(t, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value, turn_id, principal_id)
-		VALUES ($1, $2, $3::jsonb, $4, $5, '[]'::jsonb, 'k1', 'aa', '00000000-0000-4000-8000-000000000001', $6)`, id, tenantA, string(raw), outcome, testpg.FixtureIntentHash, principal)
+		VALUES ($1, $2, $3::jsonb, $4, $5, '[]'::jsonb, 'k1', 'aa', '00000000-0000-4000-8000-00000000' || right($1, 4), $6)`, id, tenantA, string(raw), outcome, testpg.FixtureIntentHash, principal)
 }
 
 // A1974, A663 (REQ-RES-003): the handoff Trust decides at T10 names no snapshot, and its state is the one the evidence of that same turn was sealed in. The person is told what is known.
@@ -40,6 +40,11 @@ func TestDBAHandoffDecidedOnTheReconciliationIsExplainedByTheSnapshotOfItsTurn(t
 		t.Fatal(err)
 	}
 	sub := explanation.Subject{TenantID: tenantA, PrincipalID: principal}
+	// An earlier turn of the investigation sealed another state over the same evidence.
+	if _, err := w.trust[tenantA].Exec(ctx(t), `INSERT INTO context_snapshot (snapshot_id, tenant_id, correlation_id, evidence_ids, reconciliation_id, reconciliation_classification, evidence_set_hash, sealed_at)
+		SELECT 'evs_earlier01', tenant_id, correlation_id, evidence_ids, reconciliation_id, 'SUCCESS_CONFIRMED', evidence_set_hash, sealed_at - interval '1 minute' FROM context_snapshot WHERE correlation_id = $1`, corr); err != nil {
+		t.Fatal(err)
+	}
 	w.early(t, "dec_early0001", "ESCALATE", "PASS", sealedAt.Add(time.Second))
 	if yes, err := s.ExplainsHandoff(ctx(t), sub, "dec_early0001"); err != nil || !yes {
 		t.Fatalf("a handoff at T10: %v %v, want it explained", yes, err)
@@ -56,7 +61,7 @@ func TestDBAHandoffDecidedOnTheReconciliationIsExplainedByTheSnapshotOfItsTurn(t
 		t.Errorf("its facts: %v, want ErrNoClassification", err)
 	}
 	// Evidence sealed after the decision is not what the decision rested on.
-	w.early(t, "dec_early0003", "ESCALATE", "PASS", sealedAt.Add(-time.Second))
+	w.early(t, "dec_early0003", "ESCALATE", "PASS", sealedAt.Add(-time.Hour))
 	if yes, err := s.ExplainsHandoff(ctx(t), sub, "dec_early0003"); err == nil || yes {
 		t.Errorf("a decision older than every snapshot: %v %v, want ErrNoClassification", yes, err)
 	}
