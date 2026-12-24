@@ -1,0 +1,16 @@
+{
+  "claims": [
+    {
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "disclosed_refs": [],
+      "bound_fact_status": "KNOWN",
+      "fact_ids": [
+        "outcome.verdict"
+      ],
+      "fact_id": "outcome.verdict"
+    }
+  ],
+  "validator_result": "PASSED",
+  "template_id": "en/synth.done/DONE",
+  "template_version": "sha256:abababababababababababababababababababababababababababababababab"
+}

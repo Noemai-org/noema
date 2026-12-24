@@ -41,6 +41,17 @@ class Refusals(unittest.TestCase):
         with self.assertRaisesRegex(ir.GenerationError, "Missing"):
             ir.build_schemas({"t.v1.json": s})
 
+    def test_a_reference_to_a_property_that_is_itself_a_reference_is_the_type_the_property_names(self):  # record-event.v4 answer -> investigation-response.v1 last_answer
+        url = "https://contracts.noema.invalid/"
+        files = {"t.v1.json": schema(type="object", properties={"a": {"$ref": url + "u.v1.json#/properties/b"}}),
+                 "u.v1.json": dict(schema(type="object", properties={"b": {"$ref": url + "w.v1.json"}, "c": {"type": "string"}}), **{"$id": url + "u.v1.json"}),
+                 "w.v1.json": dict(schema(type="object", properties={}), **{"$id": url + "w.v1.json"})}
+        (field,) = ir.build_schemas(files)["t.v1.json"].root.type.fields
+        self.assertEqual((field.type.schema, field.type.name), ("w.v1.json", ir.root_name("w.v1.json")))
+        files["t.v1.json"]["properties"]["a"]["$ref"] = url + "u.v1.json#/properties/c"
+        with self.assertRaisesRegex(ir.GenerationError, "does not name a generated type"):
+            ir.build_schemas(files)
+
     def test_an_object_that_refines_a_reference_with_its_own_shape_is_an_error(self):
         s = schema(type="object", properties={"a": {"type": "string"}}, allOf=[{"$ref": "#/$defs/B"}], **{"$defs": {"B": {"type": "object"}}})
         with self.assertRaisesRegex(ir.GenerationError, "allOf"):

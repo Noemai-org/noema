@@ -68,6 +68,7 @@ ALL_NEW |= {"TripwireFiredPayload"}  # joined at 4.9 (A1768; test_exe13_record_e
 ALL_NEW |= {"PolicyEvaluatedPayload"}  # joined at 4.10 (A1593; test_tru08_record_event_v410.py); names only
 ALL_NEW |= {"TrustRefusedPayload"}  # joined at 4.11 (A205; test_tru14_record_event_v411.py); names only
 ALL_NEW |= {"SlaEvaluatedPayload"}  # joined at 4.12 (A1862; test_tru06_record_event_v412.py); names only
+ALL_NEW |= {"PlanCreatedPayload", "ConfirmationReceivedPayload", "ExplanationRenderedPayload", "ConfirmationApproval", "ApprovalSignature", "ShownText"}  # joined at 4.14 (test_g2_record_event_v414.py); names only
 # What the writers store and the view must never serve: a single-use secret, target data, a signature, a logical-action text, the watch's trigger list.
 NEVER_SERVED = {"nonce", "logical_action", "query", "items", "receipt_signature", "sig", "triggers"}
 REASONS = ["PREDICATE_TRUE", "VERIFIED_ABSENT", "PREDICATE_FALSE", "POSTCONDITION_UNVERIFIED", "PENDING_CONDITION", "READS_EXHAUSTED", "INCOMPLETE_READ", "MALFORMED_READ", "READ_REFUSED",
