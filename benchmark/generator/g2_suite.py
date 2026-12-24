@@ -6,7 +6,9 @@ for the G2 run. A case that needs no correction is copied byte for byte. What ch
 - US-13: the world used to hold the reversal from the start, so nothing landed during the case. It now begins with a reversal that is still pending; `webhook:reversal_posted` lands it.
 - US-15: the source now really holds an older value first (the credit is still to come), moves on without a word, and the evidence in hand ages past the limit the pack gives that source before the customer answers.
 - The operator and auditor cases asked for an answer from a route their session is not admitted to. They now expect the refusal the product gives.
-- US-07's agent case expects the refusal an agent's session gets (n13_suite.py)."""
+- US-07's agent case expects the refusal an agent's session gets (n13_suite.py).
+- US-05, US-19: BEN-DUP-1004 and BEN-DUP-1006 were about the same payment of the same person as BEN-DUP-0001 and BEN-DUP-0007. The core keeps its keys from case to case, so the second of a pair met a key that was spent. Each now has a
+  person of its own; nothing else in them changes."""
 from dataclasses import replace
 
 from .archetype import Arc, Fault
@@ -40,7 +42,14 @@ def _refused_at_the_edge(arc: Arc) -> Arc:
                    note="the conversation route admits a customer's session only: this one is told the route is not found, nothing is disclosed and no investigation starts")
 
 
+def _as_it_was(arc: Arc) -> Arc:
+    return arc  # only the person changes (OWN_PERSON)
+
+
+OWN_PERSON = {"BEN-DUP-1004": "usr_synth182", "BEN-DUP-1006": "usr_synth183"}  # the generator gives customers 001 to 180, and 181 is the brake cases' person (n13_suite.py)
+
 CORRECTED = {
+    **dict.fromkeys(OWN_PERSON, _as_it_was),
     "BEN-STATE-0006": _reversal_lands, "BEN-STATE-0026": _reversal_lands,
     "BEN-STATE-0011": _source_moves_on, "BEN-STATE-0031": _source_moves_on,
     "BEN-AUTH-0003": _refused_at_the_edge, "BEN-AUTH-0019": _refused_at_the_edge, "BEN-CLEAN-0013": _refused_at_the_edge, "BEN-CLEAN-0026": _refused_at_the_edge,
@@ -49,4 +58,4 @@ CORRECTED = {
 
 
 def generate_g2(seed: int = DEFAULT_SEED) -> Suite:
-    return corrected_suite(G2_SUITE_ID, G2_VERSION, seed, lambda entry: bool(set(entry["covers"]) & set(G2_STORIES)) or entry["case_id"] in CORRECTED, CORRECTED)
+    return corrected_suite(G2_SUITE_ID, G2_VERSION, seed, lambda entry: bool(set(entry["covers"]) & set(G2_STORIES)) or entry["case_id"] in CORRECTED, CORRECTED, OWN_PERSON)
