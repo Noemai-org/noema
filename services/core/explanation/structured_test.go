@@ -115,3 +115,15 @@ func TestRES03APartOfAnotherTemplateFileGivesNoAnswer(t *testing.T) {
 		t.Errorf("%+v, %v, %+v", got, err, rec.events)
 	}
 }
+
+// A1650, A1957: a part of a refusal's text is not a reason of its own, so a pack may give a refusal a next step and the explainer still starts.
+func TestRES03APartOfARefusalsTextIsNotAReason(t *testing.T) {
+	raw := []byte(`{"syn.outcome.one/REJECT_SYN_REASON": "Declined.", "syn.outcome.one/REJECT_SYN_REASON/next_what": "Ask again."}`)
+	tpl, err := explanation.ParseTemplates(map[string][]byte{"xx-YY": raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := tpl.ExplainableRejects("syn.outcome.one"), map[string]bool{"SYN_REASON": true}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
