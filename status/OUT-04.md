@@ -17,4 +17,27 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 
 ## Overlaps (AGENTS 3b)
 
-`cmd/core/compose_lapses.go`, `recorder.go`, `compose_surfaces.go` and `compose.go` are also changed by the open AMB-02, AMB-05, EDG-02, EXE-19 and BEN-39 branches; the first three of those are under the base. New behaviour is in new files and the composition is one small commit. No open branch holds an inbox or a migration 0103 to 0109 at the time of the scan; `0104` is a claim (A34).
+`cmd/core/compose_lapses.go`, `recorder.go`, `compose_surfaces.go` and `compose.go` are also changed by the open AMB-02, AMB-05, EDG-02, EXE-19 and BEN-39 branches; the first three of those are under the base. New behaviour is in new files and the composition is one small commit. No open branch holds an inbox or a migration 0103 to 0109 at the time of the scan; `0104` is a claim (A34). `orchestrator/conversation.go`, `ports.go` and `portadapters/trust/port.go` conflict in text with fix/TRU-07-late-confirmation: each side adds a member of its own to the same place (`WaitUntil` here, `ReasonCodes` there) and both stay. `migrations/README.md` conflicts with any branch that adds a line there.
+
+## Session summary
+- What changed: the core pulls verified deliveries from a relay (`evidence/noticerelay`, outbound only, a bearer token from a file), keeps each once (migration 0104, `orchestrator/investigations/inbox.go`), records INBOUND_EVENT_RECEIVED, and has every investigation that waits on the subject evaluated afresh (`cmd/core/wait_continuation.go`). The same for the time a WAIT names (`cmd/core/wait_timer.go`).
+- Why: REQ-API-008 and REQ-RES-005. Nothing ended a WAIT but a person's message.
+- Correction made on the way (second red `599b441d5`): the first version read the time of a wait from Trust's Decision Record. Trust keeps none for a WAIT (its basis is incomplete, `trust/recorder`), so in the composed core no time was ever found. The time now goes with the decision to the move into WAITING and is kept in the same transaction (`wait_time`, insert only).
+- Risks, and how they are contained: a delivery is a trigger; its content reaches no decision. An investigation that spent a grant is never evaluated here. The relay's settings are all given or none, and none has a default.
+- Tests added: `cmd/core/compose_notices_test.go`, `compose_waits_test.go`, `wait_continuation_test.go`; `orchestrator/waituntil_test.go`; `orchestrator/investigations/waituntil_test.go`; `platform/db/inbound_event_test.go`; `evidence/noticerelay`, `evidence/notices` (REQ-API-008, REQ-RES-005, REQ-RCV-004 in part; INV-07, INV-19, INV-20, INV-30; EC-S16, EC-S21, EC-X17, EC-E07, EC-E16, EC-T01).
+- Debt entries: none. Conflicts raised: PERD's WAITING state is entered on DECISION_MADE (WAIT), and Trust records none. The gap is on `main` too (the convergence window). It needs a ruling, a migration and a change of the recorder; it is not changed here.
+
+## QA (the author's evidence, not acceptance)
+- Try to break it: forged, stale or misfit delivery and wrong tenant (`TestOUT04ADeliveryThatDoesNotFitChangesNothing`; the signature and the age are the relay's to check, and its tests hold them); a notice that lies (`...DoesNotBearOutLeavesTheWait`); a thousand, out of order (`...AThousandNoticesAreOneEvaluation`); another body under one id (`...WithAnotherBodyIsNotTaken`); a stop after the inbox row (`...KeptBeforeACrashIsActedOnAfterIt`) and during the evaluation (`...ThatDidNotEndIsRunAfterARestart`); the relay down or answering too much (`...ARelayThatFailsLosesNothing`, `...AnAnswerOverTheBoundIsNotRead`); triggers and a message at once (`...OneOfManyMovesTheRow`); the Record failing (`...WithoutItsRecordEventNothingMoves`).
+- Hand mutants: 36. 34 are killed by a named test; one (a place never given back) makes the suite hang until its time limit; one survives and is equivalent (`waittrigger.go`, the state check: the version check and the state table refuse the same rows).
+
+## Limits
+- A failed evaluation is run again at the next start of a process, or by the person's message, not sooner.
+- If only the relay restarts, its numbering starts again and a running core asks past it until the core starts again. No notice is needed for the wait to end: its time still ends it.
+- One INBOUND_EVENT_RECEIVED is recorded for each open conversation about the subject.
+
+## Pre-work for the next agent
+- Exact next step: the settings, the token file and the sources file in `deploy/` (IL); a delivery in the rehearsal that is an `inbound-event.v1` and names the case's reference (`benchmark/runner/webhooks.py` sends one that is not, so it is counted as a misfit).
+- Open questions: recording a WAIT (Architect); where a pull client may live (`adapters/` is closed to it by the import guard, so it is in `evidence/`).
+- Files to read first: `cmd/core/wait_continuation.go`, `compose_notices.go`, `orchestrator/investigations/README.md`.
+- Do not touch: `trust/recorder/early_escalate_test.go`.
