@@ -31,3 +31,28 @@ The change record is the committed A757 (docs#252), named under State above: it 
 - Open questions (owner): who reviews the en-NG wording (Founders).
 - Files to read first: `contracts/README.md` (the A757 note), `tools/packcheck/checks.py` (`check_slot_questions`), `packs/fintech/templates/README.md`.
 - Do not touch: the pack's `fin.clarify.options` and `fin.clarify.by_*` keys (no text yet; not in this change).
+
+# Session 2026-12-24 15:10 WAT · AMB-04 (the contract member of the adopted threshold; A1970, OD-P-270)
+
+| Item | On `main` | Added here |
+|---|---|---|
+| Where the adopted threshold is stored (OD-P-270, A1970) | nowhere: `trust-limits.v3` is closed and has no member | the optional `speech_confidence_threshold_bp` |
+| The loader | none | `trustlimits.Limits.SpeechConfidenceThresholdBP()`: the value, whether it is set, `ErrNotLoaded` |
+| Its use | in noema#1669 (`understanding/interpreter/keyslot.go`), with a threshold passed in | not here |
+
+Overlap: noema#1669 (`feat/AMB-04-voice-confidence`) edits `status/AMB-04.md` and no file of the contract or of `platform/trustlimits`.
+
+## Session summary
+- What changed (PR links): none open yet. The contract, its generated types, the loader and the README sections.
+- Why: A1970 stores the adopted threshold in the pack; the contract had no place for it.
+- Risks, and how they are contained: a pack without the member says "not set", so a consumer can only read speech as unclear; a value under the adopted 0.85 is refused by the schema and by the loader (tighten-only, DEC-2026-10-17, OD-P-30).
+- Tests added (REQ-AMB-007, REQ-VOI-003, AGENT-15, AGENT-16): `platform/trustlimits/speech_test.go`; two valid and nine invalid fixtures.
+- Red: `359ce572e`: `l.SpeechConfidenceThresholdBP undefined`, and the schema refused `speech_threshold_at_the_bound.json` ("Additional properties are not allowed").
+- Hand mutants, each killed: the bound not checked, or lowered to 1 (`TestASpeechThresholdUnderTheAdoptedOneIsRefused`); an absent member read as the bound, and "set" for an absent member (`TestAnAbsentSpeechThresholdIsNotSetAndNeverDefaulted`); no minimum in the schema (`validate.py`, `speech_threshold_zero.json`).
+- Regression cases, debt, conflicts: none. The bound of 8500 in the contract follows A233's form for the ambiguity floor; the Architect may confirm it.
+
+## Pre-work for the next agent
+- Exact next step: Trust and the interpreter read the member (noema#1669's threshold argument); the pack owner stores the value in a pull request of its own (A1053).
+- Open questions (owner): the pack's value (pack owner).
+- Files to read first: `contracts/README.md`, the section on this member.
+- Do not touch: `packs/*/limits/trust_limits.json` in the same pull request as core.
