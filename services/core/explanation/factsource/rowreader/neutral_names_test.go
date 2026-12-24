@@ -89,7 +89,7 @@ func TestDBATableHoldingBothNameSetsIsExplained(t *testing.T) {
 	}
 	const again = `INSERT INTO context_snapshot (snapshot_id, tenant_id, correlation_id, evidence_ids, reconciliation_id, reconciliation_classification, evidence_set_hash, sealed_at)
 		SELECT $1, tenant_id, correlation_id, evidence_ids, reconciliation_id, $2, evidence_set_hash, sealed_at FROM context_snapshot WHERE snapshot_id = $3`
-	for snapshotID, class := range map[string]string{"evs_versionone01": "SETTLEMENT_PENDING", "evs_versiontwo01": "FINALITY_PENDING"} {
+	for snapshotID, class := range map[string]string{"evs_versionone01": string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING), "evs_versiontwo01": "FINALITY_PENDING"} {
 		if _, err := w.trust[tenantA].Exec(ctx(t), again, snapshotID, class, snapID); err != nil {
 			t.Fatal(err)
 		}
@@ -100,7 +100,7 @@ func TestDBATableHoldingBothNameSetsIsExplained(t *testing.T) {
 	docs := map[string]string{}
 	for _, id := range []string{"dec_versionone01", "dec_versiontwo01"} {
 		f, err := w.source(t).Facts(ctx(t), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, id)
-		if err != nil || f.Classification != "SETTLEMENT_PENDING" {
+		if err != nil || f.Classification != string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING) {
 			t.Fatalf("%s: classification %q, %v; want the pack's key", id, f.Classification, err)
 		}
 		docs[id] = document(t, f)

@@ -81,7 +81,7 @@ func TestTheNameTheFactsCarryComesFirst(t *testing.T) {
 
 // Nothing is borrowed: another class, another outcome, a word outside the twelve and a verdict have only their own key; a text of another class is refused by the validator.
 func TestTheSecondNameBorrowsNoOtherTemplate(t *testing.T) {
-	tpl := partTemplates(t, map[string]string{partOutcome + "/SETTLEMENT_PENDING": "The item is being checked.", partOutcome + "/REVERSED_CONFIRMED": "The item was returned.", "sim.outcome.blank/": "A blank class."})
+	tpl := partTemplates(t, map[string]string{partOutcome + "/" + string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING): "The item is being checked.", partOutcome + "/REVERSED_CONFIRMED": "The item was returned.", "sim.outcome.blank/": "A blank class."})
 	for _, class := range []string{"COMPENSATION_PENDING", "SUCCESS_CONFIRMED", "ACHIEVED", "SYN_WORD", "finality_pending", ""} {
 		if r, err := explanation.Fallback(tpl, facts(partOutcome, class)); !errors.Is(err, explanation.ErrNoTemplate) {
 			t.Errorf("%q rendered %q, %v", class, r.TemplateID, err)

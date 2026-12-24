@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -469,13 +470,14 @@ func TestAnAllowWhoseSealedSnapshotIsNotContradictoryClearsTheFreeze(t *testing.
 
 // NEU-10, DEBT-72 slice B (INV-21): the freeze row reads the stored classification of a snapshot sealed under either name of a renamed class. The version 1 row is planted as the core wrote it.
 func TestASnapshotOfEitherVersionIsReadByTheFreezeRow(t *testing.T) {
-	for name, storedAs := range map[string]string{"version 1": "SETTLEMENT_PENDING", "version 2": "FINALITY_PENDING"} {
+	const oldName = string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING)
+	for name, storedAs := range map[string]string{"version 1": oldName, "version 2": "FINALITY_PENDING"} {
 		t.Run(name, func(t *testing.T) {
 			w := newFrzWorld(t)
 			w.set(t)
 			allow := w.sealedAllow(t, "FINALITY_PENDING")
 			if name == "version 1" {
-				for _, q := range []string{`ALTER TABLE context_snapshot DISABLE TRIGGER USER`, `UPDATE context_snapshot SET reconciliation_classification = 'SETTLEMENT_PENDING'`, `ALTER TABLE context_snapshot ENABLE TRIGGER USER`} {
+				for _, q := range []string{`ALTER TABLE context_snapshot DISABLE TRIGGER USER`, `UPDATE context_snapshot SET reconciliation_classification = '` + oldName + `'`, `ALTER TABLE context_snapshot ENABLE TRIGGER USER`} {
 					if _, err := w.admin.Exec(recCtx(t), q); err != nil {
 						t.Fatal(err)
 					}

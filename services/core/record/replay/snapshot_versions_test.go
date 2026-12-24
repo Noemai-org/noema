@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 )
@@ -49,7 +50,7 @@ func TestADecisionReplaysTheSameOverAVersionOneAndAVersionTwoSnapshot(t *testing
 			class + `"},"evidence_set_hash":"` + set + `","sealed_at":"2026-11-05T09:01:00.000Z"}`
 	}
 	f := sealedFacts{read: map[string]snapshot.Sealed{}, evidence: map[string]string{"evr_aa1": hash(1), "evr_aa2": hash(2)}, docs: map[string]string{
-		"evs_one": doc("evs_one", "1.0", "SETTLEMENT_PENDING"), "evs_two": doc("evs_two", "2.0", "FINALITY_PENDING"), "evs_three": doc("evs_three", "3.0", "FINALITY_PENDING")}}
+		"evs_one": doc("evs_one", "1.0", string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING)), "evs_two": doc("evs_two", "2.0", "FINALITY_PENDING"), "evs_three": doc("evs_three", "3.0", "FINALITY_PENDING")}}
 	policies, _ := pinnedPolicies(t, f)
 	replayOf := func(snapshotID string) Result {
 		d := recorded("dec_1", "ALLOW", nil, lookup)

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -16,12 +17,15 @@ import (
 // NEU-10, DEBT-72 slice B (A1487, A1544; REQ-CTX-004, REQ-STM-002, REQ-AUD-001; INV-14, INV-21, AGENT-15): the sealer writes context-snapshot.v2 with the neutral names, and a stored
 // document of either version is read under its own contract. All data is SYNTHETIC.
 
+// oldFinalityName is the name a version 1 snapshot stores for FINALITY_PENDING.
+const oldFinalityName = string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING)
+
 // renamed is the four classifications of A1067: the old name (context-snapshot.v1) and the neutral one (context-snapshot.v2).
 var renamed = map[string]string{
-	"DEBIT_POSTED_CREDIT_UNCONFIRMED": "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED",
-	"SETTLEMENT_PENDING":              "FINALITY_PENDING",
-	"REVERSAL_PENDING":                "COMPENSATION_PENDING",
-	"REVERSED_CONFIRMED":              "COMPENSATION_CONFIRMED",
+	string(contracts.EnumsV1TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED): "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED",
+	oldFinalityName: "FINALITY_PENDING",
+	string(contracts.EnumsV1TransactionClassificationREVERSALPENDING): "COMPENSATION_PENDING",
+	"REVERSED_CONFIRMED": "COMPENSATION_CONFIRMED",
 }
 
 var unchanged = []string{"SUCCESS_CONFIRMED", "REJECTED_CONFIRMED", "POSSIBLE_DUPLICATE", "PARTIAL", "EXECUTION_OUTCOME_UNKNOWN", "CONTRADICTORY_STATE", "EVENT_ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE"}
@@ -137,7 +141,7 @@ func TestAnUnknownVersionFailsClosed(t *testing.T) {
 		return `{"schema_version":` + version + `,"tenant_id":"ten_aa","correlation_id":"corr_synthetic","snapshot_id":"evs_synthetic","evidence_ids":["evr_aa1"],"reconciliation":{"reconciliation_id":"rec_synthetic","classification":"` +
 			class + `"},"evidence_set_hash":"` + hashN(1) + `","sealed_at":"2026-11-05T09:01:00.000Z"}`
 	}
-	for _, good := range []string{doc(`"1.0"`, "SETTLEMENT_PENDING"), doc(`"2.0"`, "FINALITY_PENDING")} {
+	for _, good := range []string{doc(`"1.0"`, oldFinalityName), doc(`"2.0"`, "FINALITY_PENDING")} {
 		if _, err := snapshot.ParseSealed([]byte(good)); err != nil {
 			t.Fatalf("the test's own document is refused: %v", err)
 		}
@@ -164,7 +168,7 @@ func TestAMixedHistoryVerifiesAndTheOldSnapshotIsUntouched(t *testing.T) {
 	w := newWorld(t)
 	a1, a2 := w.item(t, tenantA, 1), w.item(t, tenantA, 2)
 	s := w.sealer()
-	old := w.sealV1(t, s, "SETTLEMENT_PENDING", a1, a2)
+	old := w.sealV1(t, s, oldFinalityName, a1, a2)
 	before, rowBefore := string(w.eventPayload(t, old)), w.row(t, old)
 	sealed, err := w.sealAs(t, s, "FINALITY_PENDING", a2, a1)
 	if err != nil {
@@ -175,7 +179,7 @@ func TestAMixedHistoryVerifiesAndTheOldSnapshotIsUntouched(t *testing.T) {
 	if err1 != nil || err2 != nil {
 		t.Fatalf("read the history: %v, %v", err1, err2)
 	}
-	if v1.SchemaVersion != "1.0" || v1.Reconciliation.Classification != "SETTLEMENT_PENDING" || v2.SchemaVersion != "2.0" || v2.Reconciliation.Classification != "FINALITY_PENDING" {
+	if v1.SchemaVersion != "1.0" || v1.Reconciliation.Classification != oldFinalityName || v2.SchemaVersion != "2.0" || v2.Reconciliation.Classification != "FINALITY_PENDING" {
 		t.Errorf("version 1 %+v, version 2 %+v", v1, v2)
 	}
 	if v1.EvidenceSetHash != v2.EvidenceSetHash || v1.EvidenceSetHash != honest(t, 1, 2) {
