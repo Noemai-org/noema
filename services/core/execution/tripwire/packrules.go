@@ -8,6 +8,7 @@ package tripwire
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,6 +70,7 @@ func LoadRules(r io.Reader, wantPackID string) (*Set, error) {
 	if d.SchemaVersion != "1.0" || d.PackID == "" || d.PackID != wantPackID || d.Owner != "Founder" || d.ValuesVersion < 1 || d.Source == "" || (d.Label != "SYNTHETIC" && d.Label != "VALIDATED") {
 		return nil, refuse("the document header is not the contract's, or it is another pack's", nil)
 	}
+	hash := fmt.Sprintf("sha256:%x", sha256.Sum256(b))
 	seen := make(map[string]bool, len(d.Rules))
 	rules := make([]Rule, 0, len(d.Rules))
 	for i, pr := range d.Rules {
@@ -80,6 +82,7 @@ func LoadRules(r io.Reader, wantPackID string) (*Set, error) {
 			return nil, refuse(fmt.Sprintf("rule %d repeats an id", i), nil)
 		}
 		seen[rule.ID] = true
+		rule.RulesHash = hash
 		rules = append(rules, rule)
 	}
 	set, err := New(rules)

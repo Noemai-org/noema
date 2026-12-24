@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualstore"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
+	"github.com/Noemai-org/noema/services/core/execution/tripwire"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	executorport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/executor"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -161,6 +162,13 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
 		slots[t] = store
 		var binder controller.Binder = store
+		if w := newTenantTripwire(t, s.Tripwires[t], pool, &tripwire.PGRecorder{TenantID: t, DB: pool, Appender: rec, Timeout: execute}, s.Clock, execute, s.Log); w != nil {
+			side.Tripwires = append(side.Tripwires, w)
+			l.Observe, l.ObserveTimeout = w, execute
+			if w.refused != "" {
+				binder = blockedWrites{store} // A1960
+			}
+		}
 		if s.Log != nil {
 			binder = reportingBinder{Binder: binder, log: s.Log} // A1405: log only
 		}

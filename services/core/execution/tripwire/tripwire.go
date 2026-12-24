@@ -67,7 +67,23 @@ func New(rules []Rule) (*Set, error) {
 }
 
 // Join is the one rule set of a tenant that is served by several packs. Two rules with one id are refused, whatever pack each is from: a firing is recorded by the rule's id.
-func Join(...*Set) (*Set, error) { return nil, errors.New("tripwire: not built") }
+func Join(sets ...*Set) (*Set, error) {
+	var all []Rule
+	seen := map[string]bool{}
+	for _, s := range sets {
+		if s == nil {
+			return nil, ErrNoRules
+		}
+		for _, r := range s.rules {
+			if seen[r.ID] {
+				return nil, fmt.Errorf("%w: %q is a rule of two packs", ErrRule, r.ID)
+			}
+			seen[r.ID] = true
+			all = append(all, r)
+		}
+	}
+	return New(all)
+}
 
 // Rules returns a copy of the validated rules, in the order they were declared (the observer reads each rule's window).
 func (s *Set) Rules() []Rule { return append([]Rule(nil), s.rules...) }

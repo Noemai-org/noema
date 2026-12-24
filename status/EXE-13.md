@@ -407,3 +407,34 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Exact next step: the composition in `cmd/core`.
 - Files to read first: `execution/tripwire/sweep.go`.
 - Do not touch: nothing may feed `Observe` but the core's own stale-version void (A1530).
+
+# Session 2026-12-24 · EXE-13 · G2 (the composition and the refused rule set; stacked on noema#1571, noema#1745 merged in)
+
+## Audit (done_when against `main`, for this card)
+| done_when | What `main` satisfied | What this adds | Missing |
+|---|---|---|---|
+| rules are pack data with no code default | nothing (noema#1555 loads them) | each tenant's rules come from its own packs' pinned `limits/tripwires.json`; none pinned: no tripwire; refused: that tenant's writes are blocked (A1960) | the shipped packs carry no document: the Founders give the values |
+| the chain-verification trigger engages the switch in a test | the Record verifier's own tests | `TestATamperedChainStopsTheTenantsWritesWithNoRule`: a tampered chain, the verifier's login, then the composed Execution side refuses the tenant's open grant and the other tenant writes on | nothing |
+| only an operator clears | 0055 and 0073 | `TestOnlyTheOperatorClearsWhatTheTripwireEngaged`: the Execution and Trust logins are denied the clear, the operator's login clears, and the grant of before stays dead | the operator's route is `feat/EXE-12-scope-clear` |
+| each firing is a Record event naming the rule | the contract (noema#1607) | `TRIPWIRE_FIRED` at 4.9, written by `core-execution`, read back from PostgreSQL with the rule, signal, scope and document hash (`TestAFiringEngagesTheTenantsOwnScopeAndIsRecordedByTheTenantsOwnRule`) | nothing |
+| no threshold is in code | noema#1555 | nothing; the lint rule `threshold-literal` covers the package | nothing |
+
+## Session summary
+- What changed (branch `feat/EXE-13-composition`): `cmd/core/compose_tripwire.go` (one rule set, observer, engager, recorder and goroutine for each tenant; the blocked binder), one field and one block in `execution_side.go`, three lines in `compose_writepath.go`, two in `compose.go`, `execution/tripwire/dbrecord.go`, `Join`, the signal and document hash on a firing, the export's list of system events, `execution/tripwire/README.md`.
+- Why: SR's conditions on noema#1571; A1960; REQ-EXE-008, REQ-OPS-002, REQ-AUD-001, REQ-SEC-004; INV-03, INV-12, INV-14.
+- Risks, and how they are contained: a tripwire that fails must not fail a write that is done, so the grant store only leaves the event and a goroutine acts; a refused document must not stop the core, so it blocks at E6 and is recorded by the same goroutine, again until the Record takes it. The bound and the retry wait are the existing `NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS`; no setting is added.
+- Regression cases added: none, no defect was found on `main`. Debt entries: none new; DEBT-101 (other signals) stays. Conflicts raised: none.
+
+## Adversarial QA
+- Wrong tenant: a stale version of another tenant's principal is not this tenant's second principal; each firing, scope and event stays in its tenant. Wrong identity: the Execution and Trust logins cannot clear; an event with no verified principal is not counted. Replay: the old voids do not fire a cleared rule again. A failing Record: engaged at once, recorded later, once. A stop: what is owed is swept before the logins close. Hostile documents: empty, malformed, no rule, another pack's, two pinned, one rule id in two packs.
+- A crash between the engage and its event leaves the scope engaged with no `TRIPWIRE_FIRED`: the safe side, and the row names `core-execution`.
+- Hand mutants, 11, run on a private copy: see the results line that follows.
+
+## Overlap
+`cmd/core/compose.go` and `execution_side.go` are edited by many open pull requests (among them noema#1548, noema#1584 to noema#1597, noema#1625, noema#1628, noema#1630 and noema#1637). The edits here are one block in each; no other open pull request edits `execution/tripwire`.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after noema#1168, noema#1555, noema#1571 and noema#1745 merge. The values of the rules are a separate pull request on `packs/` (A1053).
+- Open questions (owner): whether Trust also refuses a decision for a tenant whose rules were refused (EL). Today Trust may issue a grant, and Execution voids it at E6 with nothing sent.
+- Files to read first: `cmd/core/compose_tripwire.go`, `execution/tripwire/README.md`.
+- Do not touch: migrations 0055, 0073, 0075.

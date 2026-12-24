@@ -6,6 +6,7 @@ package tripwire
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,12 +16,14 @@ import (
 )
 
 const (
-	eventFired     = "TRIPWIRE_FIRED"
-	firedVersion   = "4.9" // the minor of record-event.v4 that has the type (A1768)
-	eventSecurity  = "SECURITY_EVENT"
-	kindRefused    = "TRIPWIRE_RULES_REFUSED"
-	refusedVersion = "4.14" // the minor of record-event.v4 that has the kind (A1960)
-	eventAlert     = "OPS_ALERT_RAISED"
+	writer          = "core-execution"
+	eventFired      = "TRIPWIRE_FIRED"
+	firedVersion    = "4.9" // the minor of record-event.v4 that has the type (A1768)
+	eventSecurity   = "SECURITY_EVENT"
+	kindRefused     = "TRIPWIRE_RULES_REFUSED"
+	refusedVersion  = "4.14" // the minor of record-event.v4 that has the kind (A1960)
+	eventAlert      = "OPS_ALERT_RAISED"
+	correlationKind = "corr"
 )
 
 // Beginner starts a transaction on one tenant's execution login.
@@ -66,6 +69,33 @@ func (r *PGRecorder) RulesRefused(ctx context.Context, reason string) error {
 		chain.Event{EventType: eventAlert, Payload: map[string]any{"alert": kindRefused}})
 }
 
-func (r *PGRecorder) append(context.Context, ...chain.Event) error {
-	return errors.New("tripwire: not built")
+func (r *PGRecorder) append(ctx context.Context, events ...chain.Event) error {
+	if r == nil || r.TenantID == "" || r.DB == nil || r.Appender == nil || r.Appender.IDs == nil || r.Timeout <= 0 {
+		return ErrRecorderConfig
+	}
+	corr, err := r.Appender.IDs.ID(correlationKind)
+	if err != nil {
+		return fmt.Errorf("tripwire: no correlation id: %w", err)
+	}
+	bounded, cancel := context.WithTimeout(ctx, r.Timeout)
+	defer cancel()
+	tx, err := r.DB.Begin(bounded)
+	if err != nil {
+		return fmt.Errorf("tripwire: the event could not be begun: %w", err)
+	}
+	defer func() {
+		undo, end := context.WithTimeout(context.WithoutCancel(ctx), r.Timeout)
+		defer end()
+		_ = tx.Rollback(undo) // after a commit it does nothing
+	}()
+	for _, ev := range events {
+		ev.TenantID, ev.CorrelationID, ev.WrittenBy, ev.Actor, ev.ObjectRef = r.TenantID, corr, writer, writer, r.TenantID
+		if _, err := r.Appender.Append(bounded, tx, ev); err != nil {
+			return fmt.Errorf("tripwire: the event could not be appended: %w", err)
+		}
+	}
+	if err := tx.Commit(bounded); err != nil {
+		return fmt.Errorf("tripwire: the event could not be committed: %w", err)
+	}
+	return nil
 }

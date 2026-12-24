@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
@@ -66,7 +68,39 @@ func composeTripwireRules(ctx context.Context, in writePathIn) (map[string]tripw
 }
 
 // tripwireRulesOf loads the document of each pack and joins them. One refused document refuses them all: a tenant never runs on part of its rules.
-func tripwireRulesOf(context.Context, []*trustpack.Pack) tripwireRules { return tripwireRules{} }
+func tripwireRulesOf(ctx context.Context, packs []*trustpack.Pack) tripwireRules {
+	var sets []*tripwire.Set
+	for _, p := range packs {
+		files := p.LimitsFiles()
+		var pinned []string
+		for name := range files {
+			if path.Base(name) == tripwireFile {
+				pinned = append(pinned, name)
+			}
+		}
+		if len(pinned) == 0 {
+			continue
+		}
+		if len(pinned) > 1 {
+			return tripwireRules{refused: "the pack pins more than one tripwire document"}
+		}
+		packID, _, _ := strings.Cut(p.Ref(), "@")
+		note := &refusalNote{}
+		set, err := tripwire.LoadAtStart(ctx, files, pinned[0], packID, note)
+		if err != nil {
+			return tripwireRules{refused: note.reason}
+		}
+		sets = append(sets, set)
+	}
+	if len(sets) == 0 {
+		return tripwireRules{}
+	}
+	set, err := tripwire.Join(sets...)
+	if err != nil {
+		return tripwireRules{refused: "two packs of the tenant declare one rule id"}
+	}
+	return tripwireRules{set: set}
+}
 
 // tripwireClock is the platform clock as the tripwire uses it.
 type tripwireClock interface {
