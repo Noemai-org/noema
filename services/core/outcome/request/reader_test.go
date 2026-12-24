@@ -92,14 +92,15 @@ type rig struct {
 	sg  *sigsFake
 	oc  *outcomesFake
 	ids *idsFake
+	al  *alarmFake
 }
 
 func newRig() *rig {
-	return &rig{rd: &readerFake{facts: facts()}, sg: &sigsFake{res: verifier.AuthValid}, oc: &outcomesFake{out: outcome()}, ids: &idsFake{id: "vrf_0001"}}
+	return &rig{rd: &readerFake{facts: facts()}, sg: &sigsFake{res: verifier.AuthValid}, oc: &outcomesFake{out: outcome()}, ids: &idsFake{id: "vrf_0001"}, al: &alarmFake{}}
 }
 
 func (r *rig) src() request.GrantRequests {
-	return request.GrantRequests{Reader: r.rd, Signatures: r.sg, Outcomes: r.oc, IDs: r.ids}
+	return request.GrantRequests{Reader: r.rd, Signatures: r.sg, Outcomes: r.oc, IDs: r.ids, Alarm: r.al}
 }
 
 func (r *rig) call() (verifier.Request, error) {
