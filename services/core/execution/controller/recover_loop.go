@@ -35,7 +35,8 @@ type RecoveryLoop struct {
 	OnWritten func(tenantID string, written int)
 }
 
-func (l *RecoveryLoop) check() error {
+// Validate says whether the loop is complete; Run refuses an incomplete one with the same error, and a composition can ask before it starts anything.
+func (l *RecoveryLoop) Validate() error {
 	if l.Clock == nil || l.Every <= 0 || l.Timeout <= 0 || l.MinAge <= 0 || len(l.Tenants) == 0 || l.OnError == nil || l.OnWritten == nil {
 		return fmt.Errorf("%w: it needs a clock, a positive interval, deadline and minimum age, tenants and both reporters", ErrRecoveryLoopConfig)
 	}
@@ -49,7 +50,7 @@ func (l *RecoveryLoop) check() error {
 
 // Run is the loop. It returns ErrRecoveryLoopConfig at once when the configuration is not complete, and nil when ctx is cancelled; it never returns for any other reason.
 func (l *RecoveryLoop) Run(ctx context.Context) error {
-	if err := l.check(); err != nil {
+	if err := l.Validate(); err != nil {
 		return err
 	}
 	for {

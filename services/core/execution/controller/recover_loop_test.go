@@ -12,21 +12,8 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
-
-// agedLedger is the world's ledger with a spent_at the test chooses.
-type agedLedger struct {
-	*World
-	spentAt time.Time
-}
-
-func (a agedLedger) Dispatching(ctx context.Context, tenant string) ([]controller.Pending, error) {
-	p, err := a.World.Dispatching(ctx, tenant)
-	for i := range p {
-		p[i].SpentAt = a.spentAt
-	}
-	return p, err
-}
 
 // strandedWorld spends a grant and dies right after the spend commits (nothing dispatched, no receipt).
 func strandedWorld(t *testing.T) *World {
@@ -53,9 +40,8 @@ func strandedWorld(t *testing.T) *World {
 }
 
 func recovererOver(w *World, spentAt time.Time) *controller.Controller {
-	c := controllerFor(w, nil)
-	c.Ledger = agedLedger{World: w, spentAt: spentAt}
-	return c
+	w.SpentAtOverride = &spentAt
+	return controllerFor(w, nil)
 }
 
 // EC-E09, INV-07 (A2030): an attempt younger than the minimum age may still be in flight in a live Execute, so the sweeper leaves it; at the minimum age it writes the one
@@ -138,7 +124,7 @@ func (r recFake) RecoverAged(ctx context.Context, tenant string, minAge time.Dur
 	d, has := ctx.Deadline()
 	left := time.Duration(0)
 	if has {
-		left = time.Until(d)
+		left = d.Sub(clock.System{}.Now())
 	}
 	r.mu.Lock()
 	*r.calls = append(*r.calls, call{tenant: tenant, minAge: minAge, deadline: left, has: has})
