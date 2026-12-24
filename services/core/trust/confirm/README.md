@@ -10,6 +10,7 @@ Some actions need a person to approve them. This package defines what the approv
 
 - TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
 - TRU-15 – N2 · Approval evidence – tasks.csv says Unassessed
+- BEN-39 P8 – SELF ineligible for an agent; the pack's STEP_UP-by-actor-kind requirement (A1490, A1557, OD-P-232 open) – Draft, unmerged until GW1 (A1618)
 - PERD REQ: REQ-TRU-009. SoT: §43.2a, INV-25.
 
 ## What is done
@@ -17,8 +18,11 @@ Some actions need a person to approve them. This package defines what the approv
 - `BindingHash(BindingInput)` computes the binding over the values of SoT §43.2a.
 - `Resolve(req, event, fresh)` decides whether a reply can proceed; `Resolution.MayLeadToGrant` is true only for `Proceed`.
 - Tests: `confirm_test.go`, `maker_checker_role_test.go` (maker-checker role rule).
+- `actor.go` (BEN-39 P8): `CheckRequirementFor` refuses, for an AGENT request, every requirement form but MAKER_CHECKER (the approver channel) at creation: SELF is `ErrSelfIneligibleForAgent`, and any `ROLE:<role>` form, or any other form, is `ErrRoleIneligibleForAgent` (A1678, A1496); `ResolveFor` gives APPROVER_NOT_ELIGIBLE for such a request at resolution, whoever answers (after Resolve's request and expiry checks); `CheckEvidenceFor` gives ErrEvidenceSelf for SELF and `ErrRoleIneligibleForAgent` for any other non-MAKER_CHECKER form. A human's, a service's and an unspecified requester's requests are unchanged. `RequiredAssurance` reads the pack's STEP_UP list by actor kind (no list, no requirement: A1557); `CheckAssurance` fails closed (STEP_UP only by STEP_UP; any other requirement is never met). An unknown actor kind is `ErrActorKind`, never HUMAN; an absent kind keeps today's behaviour. Tests: `actor_test.go`.
 
 ## What is not done
+
+- BEN-39 P8: nothing calls `actor.go` yet. The intent's actor kind reaches T13 with P5 and the confirmation route with P6. STEP_UP is not operational (A1678): until TRU-15's verifier has a production caller, a STEP_UP requirement cannot be met and refuses the confirmation it governs.
 
 - Expiry (`CONFIRMATION_EXPIRED`) and the approver's display and signature are not built here (`trust/recorder/doc.go`).
 - TRU-15 (approval evidence above a pack threshold) is Unassessed in tasks.csv; no code for it found here.

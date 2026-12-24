@@ -18,7 +18,8 @@ A Decision Grant is the signed permission that lets Execution write once. This i
 - `Keys` (`NewKeys`, `Verify`, `VerifyBytes`) and `Issuer` (`NewIssuer`, `Issue`) in `grants.go`.
 - `Issuer.IssueV2` and `Keys.VerifyV2` in `issue_v2.go` (A1086): a decision-grant.v2 that carries the slot key platform/slotkey forms from the descriptor's slot family and the evidence-resolved subject reference, and the slot epoch; signed over the v2 label. The Writer (`trust/recorder`) calls it for a step that carries a `Slot`, and the composition gives a governed capability's step its slot family from the pack (A1116).
 - `SignRecord`, `VerifyRecord`, `VerifyRecordAt` and `BoundPolicy` in `record.go`.
-- Tests: `grants_test.go`, `record_null_basis_test.go`, `rotation_drill_test.go`, `issue_v2_test.go`.
+- `Issuer.IssueStepV2` (BEN-39 P5b; A1490 D5 and D13): the v2 grant of a step that needs one, a governed step (`Slot`) or an agent's step (`Agent`), or both. An agent's grant signs the actor kind AGENT, the delegation (`dlg_...`) and the SESSION assurance, so Execution's last check before the commit reads it as an agent's. `Issue` refuses an agent's step: a v1 grant cannot carry the actor and would read as a person's.
+- Tests: `grants_test.go`, `record_null_basis_test.go`, `rotation_drill_test.go`, `issue_v2_test.go`, `issue_agent_test.go`.
 - A frozen target needs a `reconcile.Permission`; the grant refuses a non-ALLOW decision (`doc.go`).
 
 ## What is not done
