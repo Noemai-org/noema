@@ -55,6 +55,8 @@ type Event struct {
 	Rules           []string
 	// Advice is the advice shown after Text (REQ-RES-003), a claim of its own in the Record; nil when the facts carry none.
 	Advice *AdviceText
+	// Answer is the same render in the parts the overlay shows (A1957); nil when the pack does not word one.
+	Answer *Answer
 }
 
 // AdviceText is the advice part of a rendered answer: its text, the pack template it came from and the facts that filled it. The template's version is the event's.
@@ -76,6 +78,8 @@ type Explanation struct {
 	Rules           []string
 	TemplateID      string
 	TemplateVersion string
+	// NoAnswer says why a rendered explanation was recorded without a structured answer: a fixed code for the log, never for a person. Empty when it has one or none was asked for.
+	NoAnswer string
 }
 
 // Config is everything an Explainer needs. Timeout bounds each call; it comes from configuration and is not defaulted.
@@ -85,6 +89,7 @@ type Config struct {
 	Facts     FactsSource
 	Recorder  Recorder
 	Timeout   time.Duration
+	Answers   AnswerBuilder // makes the structured answer that is recorded with the explanation (A1957); nil: none is recorded
 }
 
 // Explainer renders, validates and records. It keeps no state between calls.
@@ -125,7 +130,7 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.c.Timeout)
 	defer cancel()
-	f, err := e.c.Facts.Facts(ctx, s, decisionID)
+	f, verdicts, err := e.facts(ctx, s, decisionID)
 	if err != nil {
 		return Explanation{}, fmt.Errorf("explanation: facts: %w", err)
 	}
@@ -153,7 +158,8 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	if len(rules) > 0 {
 		return e.block(ctx, s, corr, rules...)
 	}
-	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, Advice: advice}
+	structured, noAnswer := e.structured(f, r, verdicts, forbidden)
+	ev := Event{Rendered: true, CorrelationID: corr, Text: r.Text, FactIDs: r.FactIDs, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, Advice: advice, Answer: structured}
 	if err := e.c.Recorder.AppendExplanation(ctx, s, ev); err != nil {
 		return Explanation{}, fmt.Errorf("%w: %v", ErrRecord, err)
 	}
@@ -161,7 +167,7 @@ func (e *Explainer) Explain(ctx context.Context, s Subject, decisionID string) (
 	if advice != nil {
 		text += " " + advice.Text
 	}
-	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion}, nil
+	return Explanation{Text: text, TemplateID: r.TemplateID, TemplateVersion: r.TemplateVersion, NoAnswer: noAnswer}, nil
 }
 
 // ExplainsReject reports whether the decision is a REJECT whose reason the pack declares explainable. A facts source that cannot say gives false and no error: the REJECT is then not explained.

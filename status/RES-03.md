@@ -155,6 +155,15 @@ Overlap: `runwrite.go` and `steps_t10_t12.go` are changed by other open branches
 - Files to read first: `services/core/orchestrator/handoffanswer.go`.
 - Do not touch: the order in `handedOff` (the handoff, then the text).
 
+# Session 2026-12-24 (later) · RES-03 · G2 (A1957: the stored answer)
+
+- What changed (new pull request, stacked on noema#1672 and noema#1745): `explanation/structured.go`, `explanation/answer/builder.go`, `rowreader/verdicts.go`, and small edits in `explainer.go`, `recorder.go`, `compose_explainer.go`, `compose_explainer_packs.go`. The answer in parts (`customer-answer.v1`) is in the EXPLANATION_RENDERED event at version 4.14, so a reload is served from the Record.
+- Rules kept: every word is a pack template's, checked like the summary; `done.verified` needs an ACHIEVED verdict of the decision's own write, and a write with no verdict counts as UNKNOWN (INV-04, INV-07); an answer that cannot be made whole is not stored in part. The claims stand, and the log names a fixed code.
+- Missing: the pack words no `next_what` for any class, and the contract requires one. Until it does, no structured answer is stored (`NO_NEXT_STEP_TEMPLATE` in the log). `case_ref_masked` is not filled: nothing tells the core which outcome opens a case.
+- An amount with a fraction inside a sentence is refused by the Record's guard, in the claims as in the answer: no special handling.
+- Tests added (REQ-EXP-001, REQ-EXP-002, REQ-UI-001, REQ-AUD-003, INV-04, INV-13): `structured_test.go`, `recorder/answer_test.go` (PostgreSQL and the reconstruction), `verdicts_test.go`, `compose_explainer_answer_test.go`. Red: `answer_test.go:48: versions [3.0 3.0]`; `structured_test.go:66: a read: <nil>`. Hand mutants: 11 run, 11 killed.
+- Debt entries: none. Conflicts raised: none.
+- Next step: the event stream serves this answer (EDG-02).
 # Session 2026-12-24 20:00 WAT · RES-03 · G2 (the rehearsal: a handoff on an unclear state ended unavailable)
 
 ## Session summary
