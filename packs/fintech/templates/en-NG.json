@@ -166,5 +166,14 @@
   "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_CONTRADICTORY_STATE": "We did not act on your confirmation, because what we can see changed after we asked. Our records for this transaction do not agree with each other, so we cannot confirm what happened.",
   "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_EXECUTION_OUTCOME_UNKNOWN": "We did not act on your confirmation, because what we can see changed after we asked. We could not confirm whether this transaction went through.",
   "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_INSUFFICIENT_EVIDENCE": "We did not act on your confirmation, because what we can see changed after we asked. We do not have enough confirmed information to say what happened.",
-  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_POSSIBLE_DUPLICATE": "We did not act on your confirmation, because what we can see changed after we asked. This may be a duplicate of another transaction, and that is not yet confirmed."
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_POSSIBLE_DUPLICATE": "We did not act on your confirmation, because what we can see changed after we asked. This may be a duplicate of another transaction, and that is not yet confirmed.",
+  "fin.outcome.exception.status_explained/CONTRADICTORY_STATE/next_what": "A person needs to check this.",
+  "fin.outcome.exception.status_explained/EXECUTION_OUTCOME_UNKNOWN/next_what": "A person needs to check this.",
+  "fin.outcome.exception.status_explained/INSUFFICIENT_EVIDENCE/next_what": "A person needs to check this.",
+  "fin.outcome.exception.status_explained/POSSIBLE_DUPLICATE/next_what": "A person needs to check this.",
+  "fin.outcome.exception.status_explained/EVENT_ORDER_UNCERTAIN/next_what": "A person needs to check this.",
+  "fin.outcome.exception.status_explained/SETTLEMENT_PENDING/next_what": "You can ask again later to see if it is confirmed.",
+  "fin.outcome.exception.status_explained/SUCCESS_CONFIRMED/next_what": "You can ask again if something does not look right.",
+  "fin.outcome.exception.status_explained/REVERSED_CONFIRMED/next_what": "You can ask again if something does not look right.",
+  "fin.outcome.exception.status_explained/REJECTED_CONFIRMED/next_what": "You can ask again if something does not look right."
 }
