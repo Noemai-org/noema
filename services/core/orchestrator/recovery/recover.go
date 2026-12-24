@@ -79,7 +79,7 @@ type SessionReader interface {
 
 // Resumer is the write runner's ResumeWrite.
 type Resumer interface {
-	ResumeWrite(ctx context.Context, s orchestrator.Session, t orchestrator.Turn, inv orchestrator.Investigation, d orchestrator.Decision) (orchestrator.Result, error)
+	RecoverWrite(ctx context.Context, s orchestrator.Session, t orchestrator.Turn, inv orchestrator.Investigation, d orchestrator.Decision) (orchestrator.Result, error)
 }
 
 // Activity is RecoverInvestigations. Build it with New.
@@ -206,7 +206,7 @@ func (a *Activity) one(ctx context.Context, tenantID string, c Candidate) Outcom
 			return NeedsPerson
 		}
 	}
-	_, err = a.resumer.ResumeWrite(ctx, s, t, c.Investigation, c.Decision)
+	_, err = a.resumer.RecoverWrite(ctx, s, t, c.Investigation, c.Decision)
 	switch {
 	case err == nil:
 		return Resumed

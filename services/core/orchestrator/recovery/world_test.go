@@ -106,7 +106,7 @@ func (w *world) Decide(_ context.Context, s orchestrator.Session, _ string, _ or
 
 func (w *world) Explain(_ context.Context, s orchestrator.Session, _ string) (orchestrator.Explanation, error) {
 	w.note("explainer", s)
-	return orchestrator.Explanation{Text: "Your complaint has been escalated."}, nil
+	return orchestrator.Explanation{Text: "It has been handed to a person."}, nil
 }
 
 func (w *world) AppendChange(_ context.Context, s orchestrator.Session, c orchestrator.Change) error {
@@ -253,7 +253,7 @@ func (w *world) runner(t *testing.T, x orchestrator.Executor) *orchestrator.Writ
 func (w *world) firstProcess(t *testing.T) error {
 	t.Helper()
 	_, err := w.runner(t, w).RunWrite(tctx(), orchestrator.Session{TenantID: tenantA, PrincipalID: principal, Role: "customer"},
-		orchestrator.Turn{InvestigationID: invID, CorrelationID: corrID, Text: "escalate my complaint", InputReceivedRef: recevID, RequestID: reqID})
+		orchestrator.Turn{InvestigationID: invID, CorrelationID: corrID, Text: "please have someone look at this", InputReceivedRef: recevID, RequestID: reqID})
 	return err
 }
 
