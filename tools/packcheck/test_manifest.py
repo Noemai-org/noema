@@ -46,7 +46,7 @@ LIMITS = [
     "fintech/limits/trust_limits.json",
 ]
 INJECTION_ID = "fin.ctx.injection_patterns@2"  # the shipped file's own pack_id@version (A664 round 2: the patterns changed, so the version did)
-EXPECTED = {"evidence_mapping_id": "fin.map.v1@5", "recon_rule_set_id": "fin.recon.rules@3", "injection_patterns_id": INJECTION_ID}
+EXPECTED = {"evidence_mapping_id": "fin.map.v1@6", "recon_rule_set_id": "fin.recon.rules@4", "injection_patterns_id": INJECTION_ID}
 
 
 def sha256(path: Path) -> str:
@@ -818,8 +818,8 @@ class IdMatch(Base):
         cases = (
             ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@5"),
             ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@5"),
-            ("recon_rule_set_id", "fin.recon.rules@4", "fin.recon.rules@3"),
-            ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@3"),
+            ("recon_rule_set_id", "fin.recon.rules@5", "fin.recon.rules@4"),
+            ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@4"),
         )
         for key, named, carried in cases:
             with self.subTest(named):
