@@ -60,12 +60,15 @@ func TestAnUnreadableRecordIsNeverReadAsAnExemption(t *testing.T) {
 // The other capabilities of the set are asked as before.
 func TestAFirstEvaluationIsNotLimitedByTheRateOfAHandoffStep(t *testing.T) {
 	rf := &rateFake{over: map[string]bool{tCreateCap: true}}
-	ev, _ := writeEv(t, []string{tCreateCap, tWriteCap}, rf)
+	ev, f := writeEv(t, []string{tCreateCap, tWriteCap}, rf)
 	ev.svc.Escalation = planSet{tCreateCap: true}
 	_, trace := run(t, ev, decide.T11Policy)
 	wentOn(t, "the handoff step's limit is used up", trace, decide.T11Policy)
 	if len(rf.asked) != 1 || rf.asked[0].CapabilityID != tWriteCap {
 		t.Errorf("asked %+v, want the other capability alone", rf.asked)
+	}
+	if f.gotQuery.CapabilityID != tCreateCap { // the last of the sorted set
+		t.Errorf("the policy was last asked about %q: it judges every capability of the set, whatever the limit leaves out", f.gotQuery.CapabilityID)
 	}
 	rf.over = map[string]bool{tWriteCap: true}
 	ev, _ = writeEv(t, []string{tCreateCap, tWriteCap}, rf)

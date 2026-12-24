@@ -86,15 +86,13 @@ func (v *Verifier) SweepDue(ctx context.Context, tenantID string, limit int) (Re
 			rep.Opened++
 		}
 	}
-	if len(v.Delivers) > 0 {
-		steps, err := v.read(ctx, stepDue, tenantID, limit, v.Delivers)
+	steps, err := v.read(ctx, stepDue, tenantID, limit, v.Delivers) // no declared capability, no row
+	errs = append(errs, err)
+	for _, d := range steps {
+		done, err := v.one(ctx, func(tx pgx.Tx) error { return insert(ctx, tx, tenantID, d, "STEP_VERIFIED", d.proof) })
 		errs = append(errs, err)
-		for _, d := range steps {
-			done, err := v.one(ctx, func(tx pgx.Tx) error { return insert(ctx, tx, tenantID, d, "STEP_VERIFIED", d.proof) })
-			errs = append(errs, err)
-			if done {
-				rep.StepVerified++
-			}
+		if done {
+			rep.StepVerified++
 		}
 	}
 	return rep, errors.Join(errs...)

@@ -5,6 +5,7 @@ package opslistener_test
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"net/http"
 	"strings"
@@ -81,6 +82,26 @@ func TestTheOpenRouteCallsNothingForARequestItRefuses(t *testing.T) {
 	f := w.startOpener()
 	if code, _, err := w.doModes(openPath, "", bearer("Bearer "+token), http.MethodPost, false); err == nil && code/100 == 2 || len(f.calls) != 0 {
 		t.Errorf("no client certificate: %d, calls %v", code, f.calls)
+	}
+}
+
+// The route checks the certificate itself, whatever the TLS layer did (A783).
+func TestTheOpenRouteRefusesACertificateTheListenerDoesNotAccept(t *testing.T) {
+	w := newWorld(t)
+	f := w.startOpener()
+	_, _, long := w.opCA.leaf(t, leafOpts{cn: operator, usages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, notBefore: synthNow.Add(-time.Hour), notAfter: synthNow.Add(w.cfg.MaxCertValidity + time.Hour)})
+	req, err := http.NewRequest(http.MethodPost, w.srv.URL+openPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := w.client(long).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized || len(f.calls) != 0 {
+		t.Errorf("status %d, calls %v", resp.StatusCode, f.calls)
 	}
 }
 
