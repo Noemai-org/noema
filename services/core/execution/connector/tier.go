@@ -23,6 +23,11 @@ const (
 type Qualification struct {
 	Tier      Tier
 	ExpiresAt time.Time
+	// What the record says beside its tier (EXE-18, A1889). The zero value of each says nothing in the connector's favour. SafetyChecksPassed: every safety check of the conformance run passed.
+	// VerifiedIndependently: NO_INDEPENDENT_VERIFICATION is not among the missing guarantees. AbsenceProvable: nor is NO_AUTHORITATIVE_ABSENCE; ask ProvesAbsence, which also reads the clock.
+	SafetyChecksPassed    bool
+	VerifiedIndependently bool
+	AbsenceProvable       bool
 }
 
 // Action is what the runtime does with a command.
@@ -45,6 +50,8 @@ const (
 	ReasonTierC       Reason = "CONNECTOR_TIER_C"
 	ReasonUnknownTier Reason = "QUALIFICATION_TIER_UNKNOWN"
 	ReasonUnknownNeed Reason = "NEED_UNKNOWN"
+	// ReasonHandoffUnqualified: the record does not say that every safety check passed, or lacks an independent verification (A1889).
+	ReasonHandoffUnqualified Reason = "HANDOFF_NOT_QUALIFIED"
 )
 
 // Verdict is the gate's answer.

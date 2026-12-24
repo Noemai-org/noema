@@ -785,3 +785,17 @@ Four new schemas; no existing file is edited.
 - **What it is.** `schemas/conversation-start-request.v1.json`, the closed set of members the input gateway (`inputgateway.parseBody`) lets a client send: `request_id`, `channel`, `text`, `locale_hint?`, `voice?`, `conversation_ref?` and `pack_ref?`. The members other than `pack_ref` are what the gateway already read; the contract states them for the first time.
 - **`pack_ref`.** `<vertical>@<x.y.z>`, optional: the pack the client declares the conversation is about. The core checks it against the packs the session's tenant is bound to (trust/packset) and refuses any other with the same answer as an unknown one; it never takes the pack from the model or from the text (INV-02, AGENT-09). It is covered by the canonical body the Record's input hash keeps, so one `request_id` with another pack is a reuse (409).
 - **AGENT-15 note.** A new file; no contract changed and no version bumped. Migration: none. A client that sends no `pack_ref` gets what it always got, and a tenant bound to one pack needs none; a tenant bound to several packs must declare one (an undeclared pack for such a tenant is refused, never guessed). Generated Go and Pydantic models are regenerated (`tools/codegen`); the UI does not read this contract.
+
+## 2026-12-24 · connector-qualification-record.v1 minor 1.2 (EXE-18, ruling A1889; REQ-OPS-006, REQ-EXE-010; INV-34; AGENT-15)
+
+**What changed.** One optional boolean, `safety_checks_passed`: every safety check of the conformance run passed. It lets a connector that ranks tier C (for example, a target with no deduplication window) deliver a handoff, and nothing else: a `DELIVER_HANDOFF` command dispatches without the tier rule only when the signed, unexpired record of that connector and command says `true` and `NO_INDEPENDENT_VERIFICATION` is absent from `missing_guarantees`. Every other write keeps its tier.
+
+| Record | Reader before 1.2 | Reader of 1.2 |
+|---|---|---|
+| 1.0 or 1.1 | reads it as today | reads it as today; a handoff is not qualified |
+| 1.0 or 1.1 with the member | refused | refused |
+| 1.2 without the member | read as today; not signed (unknown minor) | read; a handoff is not qualified |
+| 1.2 with the member | refused (unknown member): the command has no qualification and does not dispatch | read |
+| 1.2, `false`, tier A or B | refused | refused by the schema and before signing; read as tier C |
+
+**Migration.** None for stored records: they are never rewritten or signed again. Deploy the core before the first 1.2 record is signed. A handoff connector needs a new conformance run and a new signed record. `attestations` may appear in 1.1 and 1.2. The table (migration 0050) checks named members only, so it stores a 1.2 record unchanged.

@@ -86,7 +86,9 @@ func TestAHandoffWithoutItsQualificationIsNeverSent(t *testing.T) { // INV-03, I
 			if out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil || out.Receipt != nil {
 				t.Fatalf("the voided grant ran again: %+v %v", out, err)
 			}
-			nothingWritten(t, w, name+", presented again")
+			if s := w.Snapshot(); len(s.Dispatches) != 0 || len(s.Spent) != 0 || len(s.Effects) != 0 { // the spend transaction itself refuses the void grant
+				t.Fatalf("%s, presented again: %+v", name, s)
+			}
 		})
 	}
 }

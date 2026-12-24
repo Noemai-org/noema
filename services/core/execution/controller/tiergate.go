@@ -46,6 +46,10 @@ func (c *Controller) tierVerdict(ctx context.Context, tenantID string, g Grant, 
 // own clock reading. E7 hands these to the spend, which records them on EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6): they are the gate's inputs as read, never recomputed and never a default.
 // The facts are zero when the gate could not read a qualification (an error, or none: Current is then false and Tier empty).
 func (c *Controller) tierGate(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, DispatchFacts, error) {
+	if !s.GovernedWrite {
+		v, err := c.handoffGate(ctx, tenantID, s)
+		return v, DispatchFacts{}, err
+	}
 	min := connector.Tier(s.MinConnectorTier)
 	if c.Quals == nil || s.ConnectorRef == "" || s.ConnectorCommand == "" || tierRank(min) < 0 {
 		return connector.Verdict{}, DispatchFacts{}, errTierUnbound
@@ -68,6 +72,25 @@ func (c *Controller) tierGate(ctx context.Context, tenantID string, g Grant, s P
 		return connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonTierBelow}, facts, nil
 	}
 	return v, facts, nil
+}
+
+// qualified says whether the step needs a connector qualification: a governed write, a step the core determined to be a handoff, or any step that carries the handoff command, so leaving the label
+// off escapes nothing. Every other step is not gated.
+func (s PlanStep) qualified() bool {
+	return s.GovernedWrite || s.Handoff || s.ConnectorCommand == connector.HandoffCommand
+}
+
+// handoffGate is the gate of a handoff step that is not a governed write (EXE-18, A1889, A1890). The label asks for this check and grants nothing: the send rests on the signed record of the step's
+// own connector and the handoff command. A step labelled a handoff with any other command has nothing to rest on and is refused before a read.
+func (c *Controller) handoffGate(ctx context.Context, tenantID string, s PlanStep) (connector.Verdict, error) {
+	if c.Quals == nil || s.ConnectorRef == "" || s.ConnectorCommand != connector.HandoffCommand {
+		return connector.Verdict{}, errTierUnbound
+	}
+	q, err := c.Quals.Qualification(ctx, tenantID, s.ConnectorRef, s.ConnectorCommand)
+	if err != nil {
+		return connector.Verdict{}, err
+	}
+	return connector.GateHandoff(q, c.Clock.Now()), nil
 }
 
 // voidTier voids the grant for a tier refusal and carries the verdict in the Outcome. The grant store's void is the RecoveryRequest to Trust: a refused grant is never retried (AGENT-08).
