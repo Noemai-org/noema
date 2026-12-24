@@ -89,12 +89,28 @@ CURRENCY_CODE = re.compile(r"[A-Z]{3}")
 FIVE_DIGITS = re.compile(r"[0-9]{5}")
 
 
+def has_units_contract(pack: dict) -> bool:
+    """A pack written to pack.v2 or later (major 2 or 3) must declare its units (A946). The major is read as text and compared with the known majors, never converted to an integer, so a
+    schema_version of any length is reported by the schema check and cannot raise (Codex P3 on noema#1291)."""
+    m = re.match(r"^([0-9]+)\.", str(pack.get("schema_version", "")))
+    return bool(m) and m[1] in ("2", "3")
+
+
 def check_schema(pack: dict) -> list[Problem]:
     schemas = validate.load_schemas()
     registry = validate.make_registry(schemas)
     major = str(pack.get("schema_version", "1")).split(".")[0]  # a pack declares the contract major it is written to (PCK-06, A922; PCK-07, A1127); any other major keeps the pack.v1 reading
     errs = validate.validator_for({"2": "pack.v2", "3": "pack.v3"}.get(major, "pack"), schemas, registry).iter_errors(pack)
     return [("schema", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+
+
+def check_quantity_units(pack: dict) -> list[Problem]:
+    """A946 (amends A905, A922; N18): a pack.v2 that has a Quantity slot declares `units[]`. There is no fallback for v2. A pack.v1 keeps the gate's transitional check and is not refused
+    (debt entry in status/UND-19-n18.md: it goes when the fin pack moves to pack.v2)."""
+    if not has_units_contract(pack) or pack.get("units"):
+        return []
+    slots = [f"{n['node_id']}.{s['name']}" for n in pack.get("intent_nodes", []) for s in n.get("slots", []) if s.get("type") == "Quantity"]
+    return [("units", f"a pack.v2 has a Quantity slot ({', '.join(slots)}) and declares no units[]: the pack is the only source of what a unit is (A946)")] if slots else []
 
 
 def check_references(pack: dict) -> list[Problem]:
@@ -1794,7 +1810,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             pack = validate.load_strict(pack_path)
         except ValueError as exc:
             return [("schema", str(exc))]
-    problems = check_schema(pack)
+    problems = check_schema(pack) + check_quantity_units(pack)
     graphs, graph_problems = ({}, []) if graphs_override is not None else load_graphs(pack, pack_path.parent)
     if graphs_override is not None:
         graphs = graphs_override

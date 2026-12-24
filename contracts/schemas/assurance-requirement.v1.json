@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/assurance-requirement.v1.json",
+  "title": "Assurance requirement (policy rule parameters)",
+  "description": "BEN-39 (A1557; OD-P-232 open): the parameters by which a pack's CONFIRM policy rule (policy-rule.v2 params) requires STEP_UP assurance for one actor kind. A pack rule may require STEP_UP by actor kind; the Founders choose whether any default is set, and no pack or code sets one meanwhile (A1557). A rule whose params carry required_assurance must carry actor_kind and must have the effect CONFIRM (tools/packcheck checks both). The confirmation that answers it must carry STEP_UP evidence (TRU-15); until that verifier exists the requirement cannot be met and the confirmation is refused (fail closed). Only the two members below are read; the rule's other params (for example approver_requirement) are the rule's own.",
+  "type": "object",
+  "properties": {
+    "required_assurance": {
+      "const": "STEP_UP"
+    },
+    "actor_kind": {
+      "$ref": "https://contracts.noema.invalid/enums.v4.json#/$defs/ActorKind"
+    }
+  },
+  "required": [
+    "required_assurance",
+    "actor_kind"
+  ],
+  "additionalProperties": {
+    "type": [
+      "string",
+      "integer",
+      "boolean"
+    ]
+  }
+}
