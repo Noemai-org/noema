@@ -289,3 +289,10 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Exact next step: noema#1571 follows this branch. A signal gains "can fire" only with its contract minor, the pack schema and `signals.go` together.
 - Files to read first: `execution/tripwire/signals.go`, `bounds.go`.
 - Do not touch: the pack schema in a core pull request (A1053).
+
+# Session 2026-12-24 19:10 WAT · EXE-13 (SR2's condition 5)
+
+## Session summary
+- What changed (PR noema#1168): `tripwire.New` refuses a rule on the whole tenant when the set is loaded (A1529). Before, such a rule loaded and nothing could engage it. Red `f2da0ed0a`.
+- Tests changed: the synthetic rules of `tripwire_test.go` name a capability instead of the tenant; no assertion is weaker.
+- Regression cases added: the line "the whole tenant" of `TestARuleThatIsNotWholeIsRefused`. Debt entries: none. Conflicts raised: none.
