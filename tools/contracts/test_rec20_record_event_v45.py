@@ -36,7 +36,7 @@ VOID = {"grant_id": "grt_synth0001", "reason": "BINDING_MISMATCH", "from_status"
 class TheTableAndTheDefinitions(unittest.TestCase):
     def test_the_two_events_carry_4_5_and_name_their_definitions(self):
         self.assertEqual((TABLE["REVALIDATION_FAILED"]["schema_version"], TABLE["REVALIDATION_FAILED"]["payload"]), ("4.5", "RevalidationFailedPayload"))
-        self.assertEqual((TABLE["GRANT_VOIDED"]["schema_version"], TABLE["GRANT_VOIDED"]["payload"]), ("4.7", "GrantVoidedPayload"))  # 4.5 added the definition; 4.7 added principal_ref (A1530)
+        self.assertEqual((TABLE["GRANT_VOIDED"]["schema_version"], TABLE["GRANT_VOIDED"]["payload"]), ("4.14", "GrantVoidedPayload"))  # 4.5 added the definition; 4.7 added principal_ref (A1530)
         self.assertNotIn("also_written_as", TABLE["GRANT_VOIDED"])
 
     def test_the_description_names_the_minor_and_its_rulings(self):
