@@ -25,13 +25,13 @@ func TestAnyReferenceOfAMatterOpensItsOneHandoff(t *testing.T) {
 		open      int // which decision's reference is opened
 		opens     int // and which one it is the handoff of
 	}{
-		"the later one":                                     {[]d{{"zz.reason.a", set}, {"zz.reason.a", set}}, 1, 0},
-		"the first one":                                     {[]d{{"zz.reason.a", set}, {"zz.reason.a", set}}, 0, 0},
-		"another reason":                                    {[]d{{"zz.reason.a", set}, {"zz.reason.b", set}}, 1, 1},
-		"no reason is no match":                             {[]d{{"", set}, {"", set}}, 1, 1},
-		"a first one in SHADOW":                             {[]d{{"zz.reason.a", shadow}, {"zz.reason.a", set}}, 1, 1},
-		"by the reference made in SHADOW":                   {[]d{{"zz.reason.a", shadow}, {"zz.reason.a", set}}, 0, 1},
-		"a later one in SHADOW":                             {[]d{{"zz.reason.a", set}, {"zz.reason.a", shadow}}, 1, 0},
+		"the later one":                   {[]d{{"zz.reason.a", set}, {"zz.reason.a", set}}, 1, 0},
+		"the first one":                   {[]d{{"zz.reason.a", set}, {"zz.reason.a", set}}, 0, 0},
+		"another reason":                  {[]d{{"zz.reason.a", set}, {"zz.reason.b", set}}, 1, 1},
+		"no reason is no match":           {[]d{{"", set}, {"", set}}, 1, 1},
+		"a first one in SHADOW":           {[]d{{"zz.reason.a", shadow}, {"zz.reason.a", set}}, 1, 1},
+		"by the reference made in SHADOW": {[]d{{"zz.reason.a", shadow}, {"zz.reason.a", set}}, 0, 1},
+		"a later one in SHADOW":           {[]d{{"zz.reason.a", set}, {"zz.reason.a", shadow}}, 1, 0},
 		"a first one with no setting, which proves nothing": {[]d{{"zz.reason.a", map[string]any{"mode": "GOVERNED"}}, {"zz.reason.a", set}}, 0, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
