@@ -185,16 +185,11 @@ func passThrough(err error) error {
 
 // Facts reads the rows of the decision and builds its facts. Any refusal is an error and no fact: the Explainer then records nothing.
 func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID string) (contracts.ExplanationFactsV3, error) {
-	if s == nil {
-		return contracts.ExplanationFactsV3{}, ErrConfig
-	}
-	if sub.TenantID == "" || sub.PrincipalID == "" || !decisionRe.MatchString(decisionID) {
-		return contracts.ExplanationFactsV3{}, ErrBadRequest
-	}
-	rows, err := s.reader.Read(ctx, sub.TenantID, decisionID)
-	if err != nil {
-		return contracts.ExplanationFactsV3{}, passThrough(err)
-	}
+	f, _, err := s.FactsAndVerdicts(ctx, sub, decisionID)
+	return f, err
+}
+
+func (s *Source) factsOf(ctx context.Context, sub explanation.Subject, decisionID string, rows Rows) (contracts.ExplanationFactsV3, error) {
 	if rows.DecisionID != decisionID || rows.CorrelationID == "" {
 		return contracts.ExplanationFactsV3{}, ErrMismatch
 	}

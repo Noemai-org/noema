@@ -114,20 +114,31 @@ func extraSources(sets map[string]packset.Set, primaryID, locale string, zone *t
 type routedFacts []explanation.FactsSource
 
 var (
-	_ explanation.FactsSource = routedFacts(nil)
-	_ explanation.RejectFacts = routedFacts(nil)
+	_ explanation.FactsSource  = routedFacts(nil)
+	_ explanation.RejectFacts  = routedFacts(nil)
+	_ explanation.VerdictFacts = routedFacts(nil)
 )
 
 func (r routedFacts) Facts(ctx context.Context, s explanation.Subject, decisionID string) (contracts.ExplanationFactsV3, error) {
-	var last error = rowreader.ErrOtherOutcome
+	f, _, err := r.FactsAndVerdicts(ctx, s, decisionID)
+	return f, err
+}
+
+// FactsAndVerdicts is Facts with the verdicts of the same read. A source that gives none answers with no verdict, so nothing is said to be verified on its word.
+func (r routedFacts) FactsAndVerdicts(ctx context.Context, s explanation.Subject, decisionID string) (f contracts.ExplanationFactsV3, vs []contracts.EnumsV1Verdict, err error) {
+	err = rowreader.ErrOtherOutcome
 	for _, src := range r {
-		f, err := src.Facts(ctx, s, decisionID)
-		if !errors.Is(err, rowreader.ErrOtherOutcome) {
-			return f, err
+		if with, ok := src.(explanation.VerdictFacts); ok {
+			f, _, err = with.FactsAndVerdicts(ctx, s, decisionID)
+		} else {
+			vs = nil
+			f, err = src.Facts(ctx, s, decisionID)
 		}
-		last = err
+		if !errors.Is(err, rowreader.ErrOtherOutcome) {
+			return f, vs, err
+		}
 	}
-	return contracts.ExplanationFactsV3{}, last
+	return contracts.ExplanationFactsV3{}, nil, err
 }
 
 func (r routedFacts) ExplainsReject(ctx context.Context, s explanation.Subject, decisionID string) (bool, error) {

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/explanation"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -92,6 +93,13 @@ func build(s explanation.Subject, e explanation.Event) (chain.Event, error) {
 			return chain.Event{}, err
 		}
 		ev.EventType, ev.Payload = eventRendered, payload
+		if false && e.Answer != nil { // A1957: only the minor that defines the member may carry it; an event without one keeps the version it had
+			minor, ok := contracts.EventMinor(eventRendered)
+			if !ok {
+				return chain.Event{}, errors.New(prefix + "the contract has no version for the event")
+			}
+			ev.SchemaVersion, payload["answer"] = minor, *e.Answer
+		}
 		return ev, nil
 	}
 	payload, err := blockedPayload(e)

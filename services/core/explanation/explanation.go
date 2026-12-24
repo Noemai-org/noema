@@ -201,7 +201,10 @@ func Fallback(t Templates, f contracts.ExplanationFactsV3) (Rendered, error) {
 	return fallback(t, f, string(f.OutcomeId)+"/"+f.Classification)
 }
 
-// Part is one part of the customer's answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
+// Answer is the contract's answer in parts (A1957), under this package's own name for it.
+type Answer = contracts.CustomerAnswerV1
+
+// Part is one part of the answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
 // two-segment key.
 type Part string
 

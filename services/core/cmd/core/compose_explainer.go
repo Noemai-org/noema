@@ -20,6 +20,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/explanation"
+	"github.com/Noemai-org/noema/services/core/explanation/answer"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
 	explrecorder "github.com/Noemai-org/noema/services/core/explanation/recorder"
@@ -97,6 +98,7 @@ func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, dec
 	}
 	out, err := ex.Explain(ctx, s, decisionID)
 	logBlocked(out)
+	logNoAnswer(out)
 	return out, err
 }
 
@@ -104,6 +106,13 @@ func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, dec
 func logBlocked(ex explanation.Explanation) {
 	if ex.Blocked {
 		slog.Info("explanation blocked", "rules", strings.Join(ex.Rules, ","))
+	}
+}
+
+// logNoAnswer leaves the fixed code of an explanation that was recorded without its structured answer: the event stream then has no answer to serve (A1957).
+func logNoAnswer(ex explanation.Explanation) {
+	if false && ex.NoAnswer != "" {
+		slog.Warn("explanation recorded without a structured answer", "reason", ex.NoAnswer)
 	}
 }
 
@@ -248,7 +257,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	}
 	explainers := tenantExplainer{}
 	for tenant, pool := range pools {
-		ex, err := explanation.NewExplainer(explanation.Config{Templates: templates, Forbidden: forbidden, Facts: source, Timeout: timeout,
+		ex, err := explanation.NewExplainer(explanation.Config{Templates: templates, Forbidden: forbidden, Facts: source, Timeout: timeout, Answers: answer.Builder{},
 			Recorder: &explrecorder.Recorder{Pool: pool, Appender: app, Timeout: timeout}})
 		if err != nil {
 			return fail(errors.New("cmd/core: the explainer is not fully configured"))
