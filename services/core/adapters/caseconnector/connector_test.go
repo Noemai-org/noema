@@ -263,8 +263,8 @@ func TestARequestTheConnectorWasNotMadeForIsRefused(t *testing.T) {
 	}
 }
 
-// A case of the planned epoch that is neither open nor routed does not stop a new one, on the old path and on the generic one. The client of the case system knows no such status today, so this one is
-// proved over the port.
+// A finished case of the planned epoch does not stop a new one, on the old path and on the generic one, and passes no version. Every other status: status_words_test.go. The client of the case
+// system knows no such status today, so this one is proved over the port.
 func TestParityOfACaseThatIsNoLongerActive(t *testing.T) {
 	h := wholeHeld()
 	h.cases.Items[0].Status = "CLOSED"

@@ -244,6 +244,8 @@ func readCases() map[string]readCase {
 		"open, nothing held":                  {caseBody: ok(aCase(nil)), pageBody: none},
 		"routed":                              {caseBody: ok(aCase(map[string]any{"status": "ROUTED", "version_token": "v8"})), pageBody: none},
 		"a status outside the client's words": {caseBody: ok(aCase(map[string]any{"status": "CLOSED"})), pageBody: none},
+		"a status nobody declared":            {caseBody: ok(aCase(map[string]any{"status": "In progress"})), pageBody: none},
+		"no status":                           {caseBody: ok(aCase(map[string]any{"status": ""})), pageBody: none},
 		"foreign tenant":                      {caseBody: ok(aCase(map[string]any{"tenant_id": "ten_bb"})), pageBody: none},
 		"foreign principal":                   {caseBody: ok(aCase(map[string]any{"principal_id": "usr_200"})), pageBody: none},
 		"foreign transaction":                 {caseBody: ok(aCase(map[string]any{"transaction_ref": "sim.transaction:TX2"})), pageBody: none},
@@ -256,7 +258,7 @@ func readCases() map[string]readCase {
 		out[name] = readCase{caseBody: r, pageBody: r}
 		out[name+" at the second read"] = readCase{caseBody: ok(aCase(nil)), pageBody: r}
 	}
-	for name, edits := range map[string]map[string]any{"an open case of this epoch": nil, "a routed case of this epoch": {"status": "ROUTED"}, "an open case of another epoch": {"epoch": 1}} {
+	for name, edits := range map[string]map[string]any{"an open case of this epoch": nil, "a routed case of this epoch": {"status": "ROUTED"}, "a case in a status nobody declared": {"status": "In progress"}, "a finished case of this epoch": {"status": "CLOSED"}, "an open case of another epoch": {"epoch": 1}} {
 		out[name] = readCase{caseBody: ok(aCase(nil)), pageBody: page(true, "", aCase(edits))}
 	}
 	for name, edits := range map[string]map[string]any{"tenant": {"tenant_id": "ten_bb"}, "principal": {"principal_id": "usr_200"}, "transaction": {"transaction_ref": "sim.transaction:TX2"}} {
@@ -268,8 +270,8 @@ func readCases() map[string]readCase {
 	return out
 }
 
-// Every capability with a fresh read, against everything the target can say: the same reads, the same verdict, the same changed facts and the same error or refusal. The old path is given the epoch as an
-// integer: as text it read epoch 0, a defect fixed in its own pull request (fix/EXE-16-epoch-revalidation), and the next test pins the generic path on both forms.
+// Every capability with a fresh read, against everything the target can say: the same reads, the same verdict, the same changed facts and the same error or refusal. The epoch is given to both as the
+// text a plan carries (A1303) and as an integer.
 func TestParityOfTheRevalidationAcrossEveryAnswerOfTheTarget(t *testing.T) {
 	g := newTarget(t)
 	old, generic := bothPaths(t, g)
@@ -278,11 +280,13 @@ func TestParityOfTheRevalidationAcrossEveryAnswerOfTheTarget(t *testing.T) {
 		for name, c := range readCases() {
 			s := readScript(capability, c)
 			params := paramsOf(capability)
-			asInteger := maps.Clone(params)
+			a, b := revalidate(g, old, capability, params, s), revalidate(g, generic, capability, params, s)
 			if _, ok := params["epoch"]; ok {
-				asInteger["epoch"] = int64(2)
+				params["epoch"] = int64(2)
+				if a2, b2 := revalidate(g, old, capability, params, s), revalidate(g, generic, capability, params, s); !reflect.DeepEqual(a, a2) || !reflect.DeepEqual(b, b2) {
+					t.Errorf("%s, %s: the epoch as an integer reads otherwise than as text:\n old     %+v %+v\n generic %+v %+v", capability, name, a, a2, b, b2)
+				}
 			}
-			a, b := revalidate(g, old, capability, asInteger, s), revalidate(g, generic, capability, params, s)
 			if c.strict != "" && capability == bridge.CapCreateEscalationCase {
 				if !a.passed || !b.failed || b.passed || !reflect.DeepEqual(a.wire, b.wire) {
 					t.Errorf("%s, %s: listed as stricter (%s) but old %+v, generic %+v", capability, name, c.strict, a, b)

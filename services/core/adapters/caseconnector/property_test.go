@@ -89,7 +89,7 @@ func TestPropertyTheTwoPathsRevalidateTheSame(t *testing.T) {
 		foreign := false
 		draw := func(name string) map[string]any {
 			e := map[string]any{"tenant_id": pick(name+" tenant", tenant, "ten_bb"), "principal_id": pick(name+" principal", principal, "usr_200"),
-				"transaction_ref": pick(name+" transaction", subject, "sim.transaction:TX2", "TX1"), "status": pick(name+" status", "OPEN", "ROUTED", "CLOSED")}
+				"transaction_ref": pick(name+" transaction", subject, "sim.transaction:TX2", "TX1"), "status": pick(name+" status", "OPEN", "ROUTED", "CLOSED", "In progress", "")}
 			foreign = foreign || name != "case" && (e["tenant_id"] != tenant || e["principal_id"] != principal || e["transaction_ref"] != subject)
 			e["epoch"], e["version_token"] = rapid.IntRange(0, 3).Draw(rt, name+" epoch"), rapid.SampledFrom([]string{"v1", "v2"}).Draw(rt, name+" version")
 			return aCase(e)
@@ -117,11 +117,11 @@ func TestPropertyTheTwoPathsRevalidateTheSame(t *testing.T) {
 			return reply{status: 200, body: jsonOf(held)}
 		}
 		epoch := rapid.Int64Range(0, 3).Draw(rt, "epoch")
-		params, asText := paramsOf(capability), paramsOf(capability)
+		params := paramsOf(capability)
 		if _, ok := params["epoch"]; ok {
-			params["epoch"], asText["epoch"] = epoch, jsonOf(epoch)
+			params["epoch"] = jsonOf(epoch)
 		}
-		a, b := revalidate(g, old, capability, params, s), revalidate(g, generic, capability, asText, s)
+		a, b := revalidate(g, old, capability, params, s), revalidate(g, generic, capability, params, s)
 		switch {
 		case reflect.DeepEqual(a, b) && b.failed:
 			verdicts["error"]++
