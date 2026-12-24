@@ -72,6 +72,13 @@ func (w *world) seed(t *testing.T, tenantID, grant, receipt string) {
 // seedAt plants a tenant, a spent grant and its receipt dispatched at the given instant.
 func (w *world) seedAt(t *testing.T, tenantID, grant, receipt string, dispatched time.Time) {
 	t.Helper()
+	w.seedState(t, tenantID, grant, receipt, "OUTCOME_UNKNOWN", dispatched)
+}
+
+// seedState is seedAt with the receipt's execution state chosen: ACKNOWLEDGED is what a target that said yes leaves.
+func (w *world) seedState(t *testing.T, tenantID, grant, receipt, state string, dispatched time.Time) {
+	t.Helper()
+	raw := map[string]string{"OUTCOME_UNKNOWN": "TIMEOUT", "ACKNOWLEDGED": "HTTP_201"}[state]
 	type stmt struct {
 		q    string
 		args []any
@@ -89,7 +96,7 @@ func (w *world) seedAt(t *testing.T, tenantID, grant, receipt string, dispatched
 	}
 	// The receipt is signed and stored through receipt_insert: the table accepts nothing else (EXE-08 slice B).
 	sigfixture.InsertReceipt(t, w.admin, w.key, sigfixture.Receipt{ID: receipt, Tenant: tenantID, Grant: grant, IdempotencyKey: "idk_v1_" + grant, LogicalAction: "ESCALATE_CASE",
-		State: "OUTCOME_UNKNOWN", Raw: "TIMEOUT", Attempt: 1, Dispatched: dispatched})
+		State: state, Raw: raw, Attempt: 1, Dispatched: dispatched})
 }
 
 func (w *world) as(t *testing.T, role string) *pgxpool.Pool {
