@@ -141,10 +141,10 @@ func TestEveryErrorOfThePackLoadersHasAFixedPublicText(t *testing.T) {
 			return err
 		}, []string{"Blob"}, true},
 		{"policy: the document is refused by the engine", func() error {
-			_, err := LoadPolicyBook(variantPack(t, "3.2", withRules(rule("zzmark.rule", "WORKFLOW", "AT_DECISION", "fin.cap.ghost", "true", "REJECT", "fin.reason.permitted", nil))))
+			_, err := LoadPolicyBook(variantPack(t, "3.4", withRules(rule("zzmark.rule", "WORKFLOW", "AT_DECISION", "fin.cap.ghost", "true", "REJECT", "fin.reason.permitted", nil))))
 			return err
 		}, []string{"fin.cap.ghost"}, true},
-		{"policy: a version given twice", func() error { _, err := LoadPolicyBook(realPack(t), realPack(t)); return err }, []string{"3.1"}, true},
+		{"policy: a version given twice", func() error { _, err := LoadPolicyBook(realPack(t), realPack(t)); return err }, []string{"3.3"}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -179,15 +179,15 @@ func TestEveryErrorOfEvaluateHasAFixedPublicText(t *testing.T) {
 	}
 	factsEdit := func(capability string, edit func(FactSet) FactSet) func(t *testing.T, w *world) error {
 		return func(t *testing.T, w *world) error {
-			w.publish(t, tenantA, "3.1", t1)
+			w.publish(t, tenantA, "3.3", t1)
 			_, err := w.policies(t, book(t, realPack(t)), &adm{at: t1}, &facts{master: resolvedMaster(), extra: edit}).Evaluate(ctx(t), query(capability, late))
 			return err
 		}
 	}
 	waitRule := func(params map[string]any) func(t *testing.T, w *world) error {
 		return func(t *testing.T, w *world) error {
-			w.publish(t, tenantA, "3.1", t1)
-			b := book(t, variantPack(t, "3.1", withRules(rule("zzmark.hold", "WORKFLOW", "AT_DECISION", lookup, "true", "WAIT", "fin.reason.sla_at_risk", params))))
+			w.publish(t, tenantA, "3.3", t1)
+			b := book(t, variantPack(t, "3.3", withRules(rule("zzmark.hold", "WORKFLOW", "AT_DECISION", lookup, "true", "WAIT", "fin.reason.sla_at_risk", params))))
 			_, err := w.policies(t, b, &adm{at: t1}, &facts{master: resolvedMaster()}).Evaluate(ctx(t), query(lookup, late))
 			return err
 		}
@@ -236,28 +236,28 @@ func TestEveryErrorOfEvaluateHasAFixedPublicText(t *testing.T) {
 			_, err = p.Evaluate(ctx(t), query(lookup, late))
 			return err
 		}},
-		{"a history that cannot be put in order", ErrPublications, []string{"3.1", "3.2"}, hasCause, func(t *testing.T, w *world) error {
-			w.publish(t, tenantA, "3.1", t2)
-			w.publish(t, tenantA, "3.2", t1)
-			p := w.policies(t, book(t, realPack(t), variantPack(t, "3.2", nil)), &adm{at: t2}, &facts{master: resolvedMaster()})
+		{"a history that cannot be put in order", ErrPublications, []string{"3.3", "3.4"}, hasCause, func(t *testing.T, w *world) error {
+			w.publish(t, tenantA, "3.3", t2)
+			w.publish(t, tenantA, "3.4", t1)
+			p := w.policies(t, book(t, realPack(t), variantPack(t, "3.4", nil)), &adm{at: t2}, &facts{master: resolvedMaster()})
 			_, err := p.Evaluate(ctx(t), query(lookup, late))
 			return err
 		}},
 		{"a published version with no document", ErrNoDocument, []string{policyID, "3.9"}, hasCause, func(t *testing.T, w *world) error {
-			w.publish(t, tenantA, "3.1", t1)
+			w.publish(t, tenantA, "3.3", t1)
 			w.publish(t, tenantA, "3.9", t2)
 			p := w.policies(t, book(t, realPack(t)), &adm{at: t2}, &facts{master: resolvedMaster()})
 			_, err := p.Evaluate(ctx(t), query(lookup, late))
 			return err
 		}},
-		{"a publication the engine cannot put in force", ErrPublications, []string{policyID, "3.1"}, hasCause, func(t *testing.T, w *world) error {
-			w.publish(t, tenantA, "3.1", 0)
+		{"a publication the engine cannot put in force", ErrPublications, []string{policyID, "3.3"}, hasCause, func(t *testing.T, w *world) error {
+			w.publish(t, tenantA, "3.3", 0)
 			p := w.policies(t, book(t, realPack(t)), &adm{at: 1}, &facts{master: resolvedMaster()})
 			_, err := p.Evaluate(ctx(t), query(lookup, late))
 			return err
 		}},
 		{"the facts cannot be read", nil, nil, hasCause, func(t *testing.T, w *world) error {
-			w.publish(t, tenantA, "3.1", t1)
+			w.publish(t, tenantA, "3.3", t1)
 			_, err := w.policies(t, book(t, realPack(t)), &adm{at: t1}, &facts{master: resolvedMaster(), err: errLeaky}).Evaluate(ctx(t), query(lookup, late))
 			if !errors.Is(err, errLeaky) {
 				t.Errorf("the cause is not reachable: %v", err)
@@ -288,11 +288,11 @@ func TestEveryErrorOfEvaluateHasAFixedPublicText(t *testing.T) {
 				t.Errorf("policy.ErrCondition is not reachable: %v", err)
 			}
 		}, func(t *testing.T, w *world) error {
-			w.publish(t, tenantA, "3.1", t1)
+			w.publish(t, tenantA, "3.3", t1)
 			bad := rule("fin.pol.tenant.epoch_floor", "TENANT_SECURITY", "AT_DECISION", lookup, "logical_resolution_epoch > 0", "REJECT", "fin.reason.permitted", nil)
 			m := resolvedMaster()
 			m.Variables["logical_resolution_epoch"] = predicate.Value{}
-			_, err := w.policies(t, book(t, variantPack(t, "3.1", withRules(bad))), &adm{at: t1}, &facts{master: m}).Evaluate(ctx(t), query(lookup, late))
+			_, err := w.policies(t, book(t, variantPack(t, "3.3", withRules(bad))), &adm{at: t1}, &facts{master: m}).Evaluate(ctx(t), query(lookup, late))
 			return err
 		}},
 		{"a WAIT whose rule gives no wait", ErrRule, []string{"zzmark.hold"}, hasCause, waitRule(nil)},

@@ -55,7 +55,7 @@ func TestPoliciesTheCaseDedupeRuleReadsTheSealedCaseList(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
-			publish(t, w, tenantA, "3.1", admittedAt.Add(-3600e9))
+			publish(t, w, tenantA, "3.3", admittedAt.Add(-3600e9))
 			w.intent(t, tenantA, "int_lst1", 1, node, admittedAt, resolvedSlots)
 			w.seal(t, tenantA, snapID, caseItem("evr_1", "KNOWN", c.payload))
 			got, err := policiesWithLists(t, w).Evaluate(ctx(t), createCaseQuery())
@@ -77,7 +77,7 @@ func TestPoliciesTheCaseDedupeRuleIsAnErrorWhenTheListCannotBeKnown(t *testing.T
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
-			publish(t, w, tenantA, "3.1", admittedAt.Add(-3600e9))
+			publish(t, w, tenantA, "3.3", admittedAt.Add(-3600e9))
 			w.intent(t, tenantA, "int_lst1", 1, node, admittedAt, resolvedSlots)
 			w.seal(t, tenantA, snapID, c.item)
 			got, err := policiesWithLists(t, w).Evaluate(ctx(t), createCaseQuery())

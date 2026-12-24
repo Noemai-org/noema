@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "fin.cap.deliver_handoff",
+  "description": "SYNTHETIC. References and codes only, no text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "handoff_ref",
+    "decision_ref",
+    "reason"
+  ],
+  "properties": {
+    "handoff_ref": {
+      "type": "string",
+      "pattern": "^hof_[0-9A-Za-z]{2,32}$",
+      "maxLength": 36
+    },
+    "decision_ref": {
+      "type": "string",
+      "pattern": "^dec_[0-9A-Za-z]{2,40}$",
+      "maxLength": 44
+    },
+    "reason": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,127}$",
+      "maxLength": 128
+    },
+    "unresolved": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,127}$",
+      "maxLength": 128
+    },
+    "evidence_refs": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:*-]{1,64}(,[A-Za-z0-9_.:*-]{1,64})*$",
+      "maxLength": 1048576
+    },
+    "target_ref": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*:[*]{0,8}[A-Za-z0-9]{1,4}$",
+      "maxLength": 128
+    }
+  }
+}
