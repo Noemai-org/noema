@@ -586,3 +586,30 @@ var corrRe = regexp.MustCompile(`"correlation_id":"corr_[0-9A-Za-z]+"`)
 
 // norm hides the correlation id, the one part of an error body that differs between two answers by design (errors.v3 requires it).
 func norm(body string) string { return corrRe.ReplaceAllString(body, `"correlation_id":"corr_X"`) }
+
+// A page left open polls /session with the background header; that poll is not use, so an unattended console ends at the idle length like any other session. A request without the header is use.
+func TestABackgroundPollDoesNotKeepASessionAlive(t *testing.T) {
+	r := newRig(t)
+	poll := map[string]string{"X-Noema-Background": "poll"}
+	b := r.browser()
+	b.signIn("ops-person")
+	r.clk.Add(9 * time.Minute)
+	if res := b.do("GET", "/console/v1/session", poll, ""); res.StatusCode != 200 {
+		t.Fatalf("a poll inside the idle length: %d", res.StatusCode)
+	}
+	r.clk.Add(2 * time.Minute)
+	if res := b.do("GET", "/console/v1/session", poll, ""); res.StatusCode != 401 {
+		t.Fatalf("a poll kept the session alive: %d", res.StatusCode)
+	}
+	// without the header the same request is use and slides the end
+	c := r.browser()
+	c.signIn("ops-person")
+	r.clk.Add(9 * time.Minute)
+	if res := c.sessionJSON(); res.StatusCode != 200 {
+		t.Fatal("no session")
+	}
+	r.clk.Add(9 * time.Minute)
+	if res := c.sessionJSON(); res.StatusCode != 200 {
+		t.Fatalf("a request that is use did not slide the idle end: %d", res.StatusCode)
+	}
+}

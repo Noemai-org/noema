@@ -283,3 +283,29 @@ func TestConcurrentUseIsSafeAndHoldsTheBound(t *testing.T) {
 		t.Errorf("len %d over the bound", s.Len())
 	}
 }
+
+// A page left open polls the server; the poll is liveness, not use. Peek reads a session and does not slide the idle end, so an unattended page does not keep a session alive for ever.
+func TestPeekDoesNotSlideTheIdleEnd(t *testing.T) {
+	s, clk := newStore(t, nil)
+	tok, _, _ := s.Create(who("usr_a"))
+	clk.Add(9 * time.Minute)
+	if _, ok := s.Peek(tok); !ok {
+		t.Fatal("peek: not found inside the idle length")
+	}
+	clk.Add(2 * time.Minute) // 11 minutes since the last use, the peek was not one
+	if _, ok := s.Lookup(tok); ok {
+		t.Fatal("a peek kept the session alive")
+	}
+	tok2, _, _ := s.Create(who("usr_b"))
+	clk.Add(9 * time.Minute)
+	if _, ok := s.Lookup(tok2); !ok {
+		t.Fatal("lookup: not found")
+	}
+	clk.Add(9 * time.Minute)
+	if _, ok := s.Peek(tok2); !ok {
+		t.Fatal("a lookup did not slide the idle end")
+	}
+	if _, ok := s.Peek("unknown"); ok {
+		t.Fatal("peek found an unknown session")
+	}
+}
