@@ -48,7 +48,7 @@ LIMITS = [
     "fintech/limits/trust_limits.json",
 ]
 INJECTION_ID = "fin.ctx.injection_patterns@2"  # the shipped file's own pack_id@version (A664 round 2: the patterns changed, so the version did)
-EXPECTED = {"evidence_mapping_id": "fin.map.v1@6", "recon_rule_set_id": "fin.recon.rules@3", "injection_patterns_id": INJECTION_ID}
+EXPECTED = {"evidence_mapping_id": "fin.map.v1@7", "recon_rule_set_id": "fin.recon.rules@4", "injection_patterns_id": INJECTION_ID}
 
 
 def sha256(path: Path) -> str:
@@ -343,7 +343,7 @@ class MappingTargetVersions(Base):
 
     def test_the_real_mapping_declares_the_ledgers_version_token(self):
         doc = json.loads((PACKS / MAPPING).read_text(encoding="utf-8"))
-        self.assertEqual(doc["version"], 6)
+        self.assertEqual(doc["version"], 7)
         self.assertEqual(doc["target_versions"], [{"source": self.LEDGER, "token": "version_token", "complete": "complete"}])
 
     def test_a_mapping_with_no_declaration_is_accepted(self):
@@ -818,10 +818,10 @@ class InjectionGate(Base):
 class IdMatch(Base):
     def test_an_expected_id_that_is_not_the_files_id_fails(self):
         cases = (
-            ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@6"),
-            ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@6"),
-            ("recon_rule_set_id", "fin.recon.rules@4", "fin.recon.rules@3"),
-            ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@3"),
+            ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@7"),
+            ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@7"),
+            ("recon_rule_set_id", "fin.recon.rules@5", "fin.recon.rules@4"),
+            ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@4"),
         )
         for key, named, carried in cases:
             with self.subTest(named):
@@ -862,12 +862,12 @@ class IdMatch(Base):
         # fin.map.v1 says which rule set it feeds; that must be the rule set the manifest expects (one rule set in the pack).
         root, manifest = self.tree()
         doc = json.loads((root / MAPPING).read_text(encoding="utf-8"))
-        doc["ruleset"] = "fin.recon.rules@4"
+        doc["ruleset"] = "fin.recon.rules@5"
         (root / MAPPING).write_text(json.dumps(doc, indent=2), encoding="utf-8")
         self.edit(root, manifest, lambda d: entry(d, "evidence_mapping").__setitem__("sha256", sha256(root / MAPPING)))
         problems = self.check(manifest, root)
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("fin.recon.rules@4", problems[0][1])
+        self.assertIn("fin.recon.rules@5", problems[0][1])
 
     def test_a_file_without_an_id_or_with_a_bad_version_or_not_json_fails(self):
         for rel, kind, mutate in (
@@ -1094,9 +1094,9 @@ class ConvergenceWindows(Base):
     def rules(self, root: Path) -> dict:
         return json.loads((root / RULES).read_text(encoding="utf-8"))
 
-    def test_the_shipped_rule_set_is_version_3_with_the_windows_of_the_pack(self):
+    def test_the_shipped_rule_set_is_version_4_with_the_windows_of_the_pack(self):
         r = json.loads((PACKS / RULES).read_text(encoding="utf-8"))
-        self.assertEqual(r["version"], 3)
+        self.assertEqual(r["version"], 4)
         self.assertEqual({m["label"]: m["convergence_window_seconds"] for m in r["incompatible"]},
                          {"switch_failed_credit_credited": 300, "credit_without_debit": 300, "reversal_conflict": 0, "switch_successful_credit_not_credited": 300})
         self.assertEqual({(s["entity"], s["field"]): s["convergence_window_seconds"] for s in r["single_valued"]},
