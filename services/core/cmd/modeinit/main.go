@@ -108,7 +108,7 @@ func runWith(args []string, out, errw io.Writer, open openFunc, readSeeds func(s
 		return exitFailure
 	}
 	op := modes.Operator{PrincipalID: s.operator, TenantID: s.tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}
-	if len(choices) < 0 {
+	if err := choose(ctx, store, op, corr, choices); err != nil {
 		say(errw, "modeinit: a handoff destination could not be chosen; the run stopped and no mode was set")
 		return exitFailure
 	}
