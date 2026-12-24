@@ -247,3 +247,11 @@ The other tests have no red commit, as the file states (their red is the mutants
 1. No survivor among M1 to M15, S1, S2.
 2. The mutants depend on my reading of one-line descriptions; the author's `run.py` is not in the repo. A reader who wants the exact text of the author's edits cannot reproduce them from the file.
 3. Not run: CI; the core.yml step; the 17-vs-16 client check; the repeated runs behind the measured recovery times (the file says "three or more per drill"; I ran each drill once and did not collect the `DRILL_RESULT` ranges); gitleaks, golint, neutrality guard, core-frozen-diff (outside the A1794 items).
+
+## Session 2026-12-24 · PLT-12 (IO, slice 3a of A2003)
+
+- State found: #1617 is a draft; CI 30 of 30 success at `204b22914`; no reviewer comment, review or line comment is posted (read with `gh api`: none), so no reviewer condition is open. #1464 (the overlap named above) is still open, so the `withCase` follow-up stays as written.
+- Done: merged `origin/main` (clean). `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./adapters/outcome_e2e/` with the local pgsodium shim (never committed): ok (72 s), the restore and PITR tests ran on the sandbox's PostgreSQL 16 tools (not skipped).
+- A1981 re-run of the red `a11ca049e` (24 Dec 2026, local): `go test -run TestARestoredBackupGivesTheRecordBackWholeAndAcceptsNewSignedEvents ./adapters/outcome_e2e/` FAIL at `restore_test.go:340: the restored database is not the source: [{kind:fingerprint detail:1 lines only in the source, 1 only in the restored database; first: "schema | public | pg_database_owner | {pg_database_owner=UC/pg_database_owner,=U/pg_database_owner,...`. The green is `bca307e30`. The other tests have no red commit by the CONFLICT block above (their kill evidence is the mutants M1 to M15, re-run by the IO on 23 Dec).
+- Finding 2 (`Controller.Recover` has no caller): re-checked on `origin/main` and on every open PR (titles and file lists of #1543, #1659, #1653): no caller and no G2 work builds one (RCV-02 is the budget gate). The caller is built under A2030 on its own branch and PR (`status/RCV-02-sweeper-caller.md`); this PR stays tests and runbooks. `docs/runbooks/failure-modes.md` keeps its statement that the sweeper has no caller until that PR merges.
+- Open question 5 (the one workflow step in `.github/workflows/core.yml`, Tier 1) is SR's; unchanged.
