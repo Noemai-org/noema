@@ -42,7 +42,9 @@ func (h *Handoff) Deliveries() (out []string) {
 		return nil
 	}
 	for _, s := range h.Steps {
-		_ = s
+		if s.Archetype == deliverHandoff {
+			out = append(out, s.CapabilityID)
+		}
 	}
 	return out
 }

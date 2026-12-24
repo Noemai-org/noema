@@ -153,7 +153,7 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	if (facts.Governed != nil) != facts.GovernedWrite {
 		return controller.PlanStep{}, refusePlan("the capability's governed-write flag disagrees with its descriptor")
 	}
-	handoff := false
+	handoff := s.Handoffs.delivers(g.CapabilityID)
 	var keys controller.KeyFields
 	if handoff {
 		keys, err = s.Handoffs.step(ctx, g, in, &facts)

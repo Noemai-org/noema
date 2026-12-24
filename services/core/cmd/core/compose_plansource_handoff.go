@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
@@ -28,9 +30,27 @@ type handoffPinsReader interface {
 
 var errNoHandoffStep = errors.New("cmd/core: the decision is not a step of a handoff that goes to a connector now")
 
+// handoffPinsSQL joins the setting on the exact version the handoff was bound to and asks that no later version exists. A changed choice therefore stops a send that is not made yet; it never moves
+// one to another channel.
+const handoffPinsSQL = `SELECT b.o_handoff_ref, s.connector_id, COALESCE(b.o_investigation_id, '') FROM public.handoff_step_t($2) b
+	JOIN public.handoff_setting s ON s.tenant_id = $1 AND s.capability_id = b.o_capability_id AND s.config_version = b.o_config_version AND s.destination = 'CONNECTOR'
+	WHERE b.o_mode IS DISTINCT FROM 'SHADOW'
+	AND NOT EXISTS (SELECT 1 FROM public.handoff_setting n WHERE n.tenant_id = s.tenant_id AND n.capability_id = s.capability_id AND n.config_version > s.config_version)`
+
 // HandoffStep implements handoffPinsReader.
 func (s storePlanInputs) HandoffStep(ctx context.Context, tenantID, decisionID string) (handoffPins, error) {
-	return handoffPins{}, ErrPlanInputs
+	pool := s.pools[tenantID]
+	if _, ok := ctx.Deadline(); !ok || tenantID == "" || decisionID == "" || pool == nil {
+		return handoffPins{}, ErrPlanInputs
+	}
+	var p handoffPins
+	switch err := pool.QueryRow(ctx, handoffPinsSQL, tenantID, decisionID).Scan(&p.HandoffRef, &p.ConnectorID, &p.InvestigationID); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return handoffPins{}, errNoHandoffStep
+	case err != nil:
+		return handoffPins{}, ErrPlanInputs
+	}
+	return p, nil
 }
 
 // handoffPlans is the handoff the source's pack declares and the reader of a delivery's pins.
