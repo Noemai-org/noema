@@ -193,6 +193,21 @@ func (w *world) lockAndCount(q string, args ...any) int {
 	return n
 }
 
+// The server and its session list are shared by every test database, and two worlds use the same tenant, so a session of another database is not this world's. It was counted once in CI (noema#1540).
+func TestTheOpenTransactionsOfAnotherDatabaseAreNotCounted(t *testing.T) {
+	w, other := newWorld(t), newWorld(t)
+	for i, v := range []*world{other, w} {
+		tx, err := v.execA.Begin(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.Background()) }()
+		if n := w.openTx("execution_rw"); n != i {
+			t.Fatalf("%d open transactions of this world's execution login, want %d (0: only another database has one)", n, i)
+		}
+	}
+}
+
 // The done-when. A kill after the state change and the event were written and before COMMIT leaves neither: the state change and its event are one transaction.
 func TestAKillBeforeCommitLeavesNeitherTheStateChangeNorItsEvent(t *testing.T) {
 	w := newWorld(t)
