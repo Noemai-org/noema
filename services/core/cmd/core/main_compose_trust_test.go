@@ -1,7 +1,7 @@
 package main
 
 // STM-01 final composition (the Founder's order of 20 Nov), slice 1: main builds Trust through buildTrust, once, from settings with no defaults (A330, AGENT-16), and the grant
-// keys come only from NOEMA_GRANT_KEY_DIR through keyfiles.Load (INV-29; buildTrust already does that, so main passes the real loader and never loads a key itself). A missing
+// keys come only from NOEMA_GRANT_SIGNING_KEY_DIR through custody.Open (INV-29; buildTrust already does that, so main passes the real loader and never loads a key itself). A missing
 // setting is a startup error that names the setting; a missing adapter is one that names the adapter; with no Trust setting at all /readyz names "trust". REQ-TRU-009, REQ-SEC-003,
 // INV-03, INV-12, INV-29, AGENT-16. Every value is SYNTHETIC.
 
@@ -60,10 +60,10 @@ func TestMainBuildsTrustOnceAndPlugsItsPortsAndReadinessStopsNamingIt(t *testing
 	if _, ok := c.Ports.Trust.(trustport.Port); !ok {
 		t.Fatalf("Ports.Trust is %T, want the Trust adapter", c.Ports.Trust)
 	}
-	if _, ok := parts.Bindings.(trustport.Port); !ok || parts.Keys == nil || parts.Service == nil || parts.Dispatches == nil {
-		t.Fatalf("parts %+v: want Bindings, Keys, Service and Dispatches built", parts)
+	if _, ok := parts.Bindings.(trustport.Port); !ok || parts.Signer == nil || parts.Service == nil || parts.Dispatches == nil {
+		t.Fatalf("parts %+v: want Bindings, Signer, Service and Dispatches built", parts)
 	}
-	if calls.adapters != 1 || l.calls != 1 || l.dir != "/synthetic/grant-keys" || l.maxActive != 2 {
+	if calls.adapters != 1 || l.calls != 1 || l.dir != "/synthetic/grant-signing-keys" || l.maxActive != 2 {
 		t.Fatalf("adapters asked %d times, keys loaded %d times from %q (max %d); want once, once, the setting's directory, 2", calls.adapters, l.calls, l.dir, l.maxActive)
 	}
 	if _, reason := composeReadiness(c, nil)(); strings.Contains(reason, "trust") {
@@ -74,13 +74,13 @@ func TestMainBuildsTrustOnceAndPlugsItsPortsAndReadinessStopsNamingIt(t *testing
 // A330: with no Trust setting there is no Trust, no error, and the loader and the adapters are never asked; /readyz names "trust".
 func TestWithNoTrustSettingNothingIsBuiltAndReadinessNamesTrust(t *testing.T) {
 	l, calls := &loaded{}, &mcCalls{}
-	c, parts, closer, err := mcBuild(t, mcEnv(t, EnvTrustDSNDir, EnvTrustDBTimeout, EnvGrantKeyDir, EnvGrantKeyMaxActive), mcDeps(l, calls))
+	c, parts, closer, err := mcBuild(t, mcEnv(t, EnvTrustDSNDir, EnvTrustDBTimeout, EnvGrantSigningKeyDir, EnvGrantPublicKeyDir, EnvGrantKeyMaxActive), mcDeps(l, calls))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer closer()
-	if c.Ports.Trust != nil || parts.Keys != nil || calls.adapters != 0 || l.calls != 0 {
-		t.Fatalf("trust %v, keys %v, adapters asked %d, keys loaded %d; want nothing", c.Ports.Trust != nil, parts.Keys != nil, calls.adapters, l.calls)
+	if c.Ports.Trust != nil || parts.Signer != nil || calls.adapters != 0 || l.calls != 0 {
+		t.Fatalf("trust %v, signer %v, adapters asked %d, keys loaded %d; want nothing", c.Ports.Trust != nil, parts.Signer != nil, calls.adapters, l.calls)
 	}
 	if _, reason := composeReadiness(c, nil)(); !strings.Contains(reason, "trust") {
 		t.Fatalf("/readyz says %q; want it to name trust", reason)
@@ -89,7 +89,7 @@ func TestWithNoTrustSettingNothingIsBuiltAndReadinessNamesTrust(t *testing.T) {
 
 // AGENT-16: once any Trust setting is given, each of the others is required and the error names the one that is missing, never a DSN, a directory or a key.
 func TestAnyTrustSettingMakesEveryOtherRequiredAndTheErrorNamesTheMissingOne(t *testing.T) {
-	for _, missing := range []string{EnvTrustDBTimeout, EnvGrantKeyDir, EnvGrantKeyMaxActive, EnvTrustDSNDir} {
+	for _, missing := range []string{EnvTrustDBTimeout, EnvGrantSigningKeyDir, EnvGrantPublicKeyDir, EnvGrantKeyMaxActive, EnvTrustDSNDir} {
 		l, calls := &loaded{}, &mcCalls{}
 		e := mcEnv(t, missing)
 		_, _, closer, err := mcBuild(t, e, mcDeps(l, calls))
@@ -109,7 +109,7 @@ func TestAnyTrustSettingMakesEveryOtherRequiredAndTheErrorNamesTheMissingOne(t *
 // NOEMA_TRUST_DSN_DIR alone is the payload reader's setting too: it does not by itself ask for Trust.
 func TestTheTrustDSNDirAloneDoesNotStartTrust(t *testing.T) {
 	l, calls := &loaded{}, &mcCalls{}
-	c, _, closer, err := mcBuild(t, mcEnv(t, EnvTrustDBTimeout, EnvGrantKeyDir, EnvGrantKeyMaxActive), mcDeps(l, calls))
+	c, _, closer, err := mcBuild(t, mcEnv(t, EnvTrustDBTimeout, EnvGrantSigningKeyDir, EnvGrantPublicKeyDir, EnvGrantKeyMaxActive), mcDeps(l, calls))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,15 +146,15 @@ func TestTheProductionKeyLoaderRefusesADirectoryWithNoKeys(t *testing.T) {
 	if d.LoadKeys == nil {
 		t.Fatal("no production key loader")
 	}
-	if keys, err := d.LoadKeys(t.TempDir(), 1); err == nil || keys != nil {
+	if keys, err := d.LoadKeys(t.TempDir(), t.TempDir(), 1); err == nil || keys != nil {
 		t.Fatalf("an empty key directory gave keys %v, error %v", keys != nil, err)
 	}
 }
 
 // A330: each Trust-only setting by itself asks for Trust, so a partial configuration is an error and never a silent absence of Trust.
 func TestEachTrustOnlySettingAloneAsksForTrust(t *testing.T) {
-	for _, only := range []string{EnvTrustDBTimeout, EnvGrantKeyDir, EnvGrantKeyMaxActive} {
-		e := mcEnv(t, EnvTrustDSNDir, EnvTrustDBTimeout, EnvGrantKeyDir, EnvGrantKeyMaxActive)
+	for _, only := range []string{EnvTrustDBTimeout, EnvGrantSigningKeyDir, EnvGrantPublicKeyDir, EnvGrantKeyMaxActive} {
+		e := mcEnv(t, EnvTrustDSNDir, EnvTrustDBTimeout, EnvGrantSigningKeyDir, EnvGrantPublicKeyDir, EnvGrantKeyMaxActive)
 		e[only] = trustEnv(t)[only]
 		l, calls := &loaded{}, &mcCalls{}
 		_, _, closer, err := mcBuild(t, e, mcDeps(l, calls))

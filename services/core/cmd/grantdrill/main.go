@@ -1,17 +1,19 @@
-// Command grantdrill is the SEC-09 key-rotation drill for the Decision Grant HMAC key (REQ-SEC-005, INV-03, INV-25), on simulated time.
+// Command grantdrill is the SEC-09 key-rotation drill for the Decision Grant key (REQ-SEC-005, INV-03, INV-25), on simulated time. Since SEC-20 the key is Trust's Ed25519 key: the drill
+// signs with the Signer that trust/custody opens and verifies with the registry that Execution loads from the public key directory.
 //
 //	grantdrill --work DIR
 //
-// DIR is an existing, empty directory (a tmpfs in the Compose job). The command makes three synthetic keys for the run, writes the three rings an operator goes through as key files (one key; the
-// new key and the old; the new key alone), loads each with the same loader the core uses (trust/grants/keyfiles), runs the drill and removes the files. Nothing but counts is printed: never a key,
-// a file name's content or a grant. It also runs the unsafe rule once (the old key retired the moment the new one joins) and requires the drill to see valid grants rejected: a drill that cannot fail
-// proves nothing.
+// DIR is an existing, empty directory (a tmpfs in the Compose job). The command makes two synthetic seeds for the run, writes the three states an operator goes through as key directories (one
+// key; the new key and the old; the new key alone, with the old key in the archive of retired public keys), opens each with the same code the core uses (trust/custody.Open for the
+// signer, platform/sigverify/keydir.Load for the verifier), runs the drill and removes the files. Nothing but counts is printed: never a key, a file name's content or a grant. It also runs the
+// unsafe rule once (the old key retired the moment the new one joins) and requires the drill to see valid grants rejected: a drill that cannot fail proves nothing.
 //
 // Exit codes: 0 the drill passed (0 valid grants rejected, 0 forged grants accepted, the control detected); 1 it did not; 2 it could not run (a bad argument, a system that cannot check key files).
 // All keys and grants are SYNTHETIC; the clock is simulated.
 package main
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -22,6 +24,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/keydir"
+	"github.com/Noemai-org/noema/services/core/trust/custody"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/grants/keyfiles"
 )
@@ -31,40 +36,51 @@ const (
 	exitFailed = 1
 	exitCannot = 2
 
-	secretBytes = 32
+	seedBytes = ed25519.SeedSize
 )
 
 func main() { os.Exit(runCommand(os.Args[1:], os.Stdout, os.Stderr)) }
 
-// mount writes the rings as key files and loads them with the core's loader. A ring is loaded once per directory.
+// mount writes the three states as key directories (a signing directory and a public directory each) and opens them as the core does. A state is opened once.
 type mount struct {
-	dirs  map[string]string
-	rings map[string]*grants.Keys
+	dirs   map[string]string
+	states map[string]defender
+	old    grants.Signer // the signer of the old key, from the first state: it forges with the retired key
 }
 
-func writeKey(dir string, version string, secret []byte) error {
-	return os.WriteFile(filepath.Join(dir, "grant.hmac."+version+".key"), []byte(hex.EncodeToString(secret)+"\n"), 0o400)
+func writeSeed(dir string, version string, seed []byte) error {
+	return os.WriteFile(filepath.Join(dir, "trust.ed25519."+version+".key"), []byte(hex.EncodeToString(seed)+"\n"), 0o400)
 }
 
-// newMount writes the three key directories in a fixed order. On an error it still returns the mount with every directory made so far (Codex P2 on noema#708), so the
-// caller's cleanup removes a partial write too; the error says only that it failed.
-func newMount(work string, oldSecret, newSecret []byte) (*mount, error) {
-	m := &mount{dirs: map[string]string{}, rings: map[string]*grants.Keys{}}
+// newMount writes the three states in a fixed order. On an error it still returns the mount with every directory made so far (Codex P2 on noema#708), so the caller's cleanup removes a
+// partial write too; the error says only that it failed. The third state's archive names the old key as retired, with its public key, as an operator's step does.
+func newMount(work string, oldSeed, newSeed []byte) (*mount, error) {
+	m := &mount{dirs: map[string]string{}, states: map[string]defender{}}
 	layout := []struct {
 		name string
 		keys map[string][]byte
-	}{{"one", map[string][]byte{"1": oldSecret}}, {"both", map[string][]byte{"1": oldSecret, "2": newSecret}}, {"new", map[string][]byte{"2": newSecret}}}
+	}{{"one", map[string][]byte{"1": oldSeed}}, {"both", map[string][]byte{"1": oldSeed, "2": newSeed}}, {"new", map[string][]byte{"2": newSeed}}}
 	for _, d := range layout {
 		dir := filepath.Join(work, d.name)
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			return m, err
 		}
 		m.dirs[d.name] = dir
-		for version, secret := range d.keys {
-			if err := writeKey(dir, version, secret); err != nil {
+		for _, sub := range []string{"signing", "public"} {
+			if err := os.Mkdir(filepath.Join(dir, sub), 0o700); err != nil {
 				return m, err
 			}
 		}
+		for version, seed := range d.keys {
+			if err := writeSeed(filepath.Join(dir, "signing"), version, seed); err != nil {
+				return m, err
+			}
+		}
+	}
+	pub := ed25519.NewKeyFromSeed(oldSeed).Public().(ed25519.PublicKey)
+	archive := fmt.Sprintf("{\"key_id\":%q,\"public_key\":%q,\"status\":\"RETIRED\"}\n", oldID, hex.EncodeToString(pub))
+	if err := os.WriteFile(filepath.Join(m.dirs["new"], "public", "archive.jsonl"), []byte(archive), 0o444); err != nil {
+		return m, err
 	}
 	return m, nil
 }
@@ -79,21 +95,34 @@ func (m *mount) cleanup() {
 	}
 }
 
-func (m *mount) load(name string) (*grants.Keys, error) {
-	if k, ok := m.rings[name]; ok {
-		return k, nil
+func (m *mount) load(name string) (defender, error) {
+	if d, ok := m.states[name]; ok {
+		return d, nil
 	}
-	k, err := keyfiles.Load(m.dirs[name], keyfiles.Options{MaxActive: 2})
+	signing, public := filepath.Join(m.dirs[name], "signing"), filepath.Join(m.dirs[name], "public")
+	c, err := custody.Open(custody.Options{SigningDir: signing, PublicDir: public, MaxActive: 2})
 	if err != nil {
-		return nil, err
+		return defender{}, err
 	}
-	m.rings[name] = k
-	return k, nil
+	reg, err := keydir.Load(sigverify.IdentityTrust, public, keydir.Options{MaxActive: 2})
+	if err != nil {
+		return defender{}, err
+	}
+	v, err := grants.NewVerifier(reg)
+	if err != nil {
+		return defender{}, err
+	}
+	d := defender{signer: c.Signer(), verifier: v}
+	m.states[name] = d
+	if name == "one" {
+		m.old = d.signer
+	}
+	return d, nil
 }
 
-// ring is the operator's order: the old key alone, then both, then (from retireAt) the new key alone.
+// ring is the operator's order: the old key alone, then both, then (from retireAt) the new key alone with the old one archived.
 func (m *mount) ring(retireAt time.Duration) ringAt {
-	return func(at time.Duration) (*grants.Keys, error) {
+	return func(at time.Duration) (defender, error) {
 		switch {
 		case at < overlap:
 			return m.load("one")
@@ -105,8 +134,8 @@ func (m *mount) ring(retireAt time.Duration) ringAt {
 	}
 }
 
-func secret() ([]byte, error) {
-	b := make([]byte, secretBytes)
+func seed() ([]byte, error) {
+	b := make([]byte, seedBytes)
 	_, err := rand.Read(b)
 	return b, err
 }
@@ -124,14 +153,14 @@ func runCommand(args []string, out, errw io.Writer) int {
 		_, _ = fmt.Fprintln(errw, "grantdrill: --work must be an existing, empty directory")
 		return exitCannot
 	}
-	oldSecret, e1 := secret()
-	newSecret, e2 := secret()
-	attacker, e3 := secret()
+	oldSeed, e1 := seed()
+	newSeed, e2 := seed()
+	_, attackerKey, e3 := ed25519.GenerateKey(rand.Reader)
 	if err := errors.Join(e1, e2, e3); err != nil {
 		_, _ = fmt.Fprintln(errw, "grantdrill: no random source")
 		return exitCannot
 	}
-	m, err := newMount(*work, oldSecret, newSecret)
+	m, err := newMount(*work, oldSeed, newSeed)
 	defer m.cleanup()
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, "grantdrill: cannot write the key files")
@@ -146,12 +175,13 @@ func runCommand(args []string, out, errw io.Writer) int {
 		return exitCannot
 	}
 	safeRetire := overlap + validity // the last grant signed by the old key was issued before the overlap, so it has expired by now
-	safe, err := run(plan{ring: m.ring(safeRetire), retireAt: safeRetire, oldSecret: oldSecret, attacker: attacker})
+	attacker := func(id string) grants.Signer { return edSigner{id: id, priv: attackerKey} }
+	safe, err := run(plan{ring: m.ring(safeRetire), retireAt: safeRetire, old: m.old, attacker: attacker})
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, "grantdrill: the safe run could not complete")
 		return exitCannot
 	}
-	control, err := run(plan{ring: m.ring(overlap), retireAt: overlap, oldSecret: oldSecret, attacker: attacker})
+	control, err := run(plan{ring: m.ring(overlap), retireAt: overlap, old: m.old, attacker: attacker})
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, "grantdrill: the control run could not complete")
 		return exitCannot

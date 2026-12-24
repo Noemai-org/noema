@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built drill command with tests; a Compose job runs i
 
 ## What this is for
 
-Proves that rotating the Decision Grant HMAC key does not reject a valid grant or accept a forged one. `grantdrill --work DIR` (an existing, empty directory) makes three synthetic keys, writes the three key directories an operator goes through (old key; new and old; new alone), loads each with the core's loader (`trust/grants/keyfiles`), issues a grant every 30 simulated seconds for 90 simulated minutes, and verifies each live grant at every tick plus a set of forgeries. Time is simulated (offsets from a fixed epoch).
+Proves that rotating Trust's Ed25519 grant key (HMAC until SEC-20) does not reject a valid grant or accept a forged one. `grantdrill --work DIR` (an existing, empty directory) makes two synthetic seeds, writes the three states an operator goes through (old key; new and old; new alone with the old key in the archive of retired public keys), opens each as the core does (`trust/custody` for the signer, `platform/sigverify/keydir` for the verifier), issues a grant every 30 simulated seconds for 90 simulated minutes, and verifies each live grant at every tick plus a set of forgeries. Time is simulated (offsets from a fixed epoch).
 
 ## Tasks and requirements
 
@@ -34,7 +34,7 @@ SEC-09 review; the Compose job (IL, noema#692 per the old README).
 
 | Folder or component | Relationship | Link |
 |---|---|---|
-| `trust/grants/keyfiles` | the loader under drill | [grants](../../trust/grants/) |
+| `trust/custody`, `platform/sigverify/keydir` | the loaders under drill | [custody](../../trust/custody/) |
 | `platform/crypto` | HMAC key ring | [crypto](../../platform/crypto/) |
 | Compose job | runs the binary in the stack's image | [deploy/compose](../../../../deploy/compose/) |
 | CI | `compose` workflow job `grantdrill`; `core` workflow | [compose.yml](../../../../.github/workflows/compose.yml), [core.yml](../../../../.github/workflows/core.yml) |

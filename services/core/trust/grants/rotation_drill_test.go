@@ -1,15 +1,14 @@
 package grants_test
 
-// SEC-09 (SR), REQ-SEC-005, INV-03, INV-25: the key-rotation drill for the Decision Grant HMAC key. Done when "rotation during a
+// SEC-09 (SR), REQ-SEC-005, INV-03, INV-25: the key-rotation drill for the Decision Grant key (an HMAC key until SEC-20, now Trust's Ed25519 key; the assertions are unchanged). Done when "rotation during a
 // live run gives 0 rejected valid grants and 0 accepted forged grants". This is the drill on a simulated clock: a grant is issued every
 // 30 seconds for 90 minutes while the key ring goes from one key, to two (the newest signs, either verifies), to the new key alone;
 // at every tick the defender verifies every grant that is still inside its validity window, and a corpus of forgeries is presented.
 // It is a test of the rule an operator must follow (retire the old key only after the last grant it signed has expired) and of the
-// Keys type. It is not a test of a deployment: the Compose run, with the real secrets files, follows when TRU-05 is merged.
+// registry of public keys. It is not a test of a deployment: the Compose run, with the real secrets files, follows when TRU-05 is merged.
 // All keys, IDs and values are SYNTHETIC.
 
 import (
-	"bytes"
 	"math/rand"
 	"testing"
 	"time"
@@ -17,6 +16,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
@@ -28,10 +29,9 @@ const (
 	drillOverlap  = 30 * time.Minute // the second key joins here
 )
 
-var (
-	keyOld      = bytes.Repeat([]byte{0x11}, 32)
-	keyNew      = bytes.Repeat([]byte{0x22}, 32)
-	keyAttacker = bytes.Repeat([]byte{0x33}, 32)
+const (
+	idOld = "trust.ed25519.1"
+	idNew = "trust.ed25519.2"
 )
 
 // drillGrant is one issued grant and when it lives.
@@ -41,13 +41,27 @@ type drillGrant struct {
 	expires time.Duration
 }
 
-func ring(t *testing.T, ks ...grants.Key) *grants.Keys {
+// drillRing is a signing ring (the first ID signs) and the verifier built from the registry of its public keys; a key named in retired is RETIRED there, which is how the archive
+// keeps a key that no longer authorises.
+type drillRing struct {
+	*sigtest.Ring
+	v *grants.Verifier
+}
+
+func (d drillRing) Verify(g contracts.DecisionGrantV1) error { return d.v.VerifyGrant(g) }
+
+func ring(t *testing.T, label string, retired []string, ids ...string) drillRing {
 	t.Helper()
-	k, err := grants.NewKeys(ks)
+	r := sigtest.NewRing(t, label, ids...)
+	st := map[string]sigverify.Status{}
+	for _, id := range retired {
+		st[id] = sigverify.StatusRetired
+	}
+	v, err := grants.NewVerifier(r.Registry(t, st))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return k
+	return drillRing{Ring: r, v: v}
 }
 
 // allowAt is an ALLOW decision whose basis was evaluated at the given offset, which is what the grant's validity window starts from.
@@ -70,7 +84,7 @@ func allowAt(t *testing.T, at time.Duration) decide.Decision {
 	return d
 }
 
-func drillIssuer(t *testing.T, k *grants.Keys, seed int64) *grants.Issuer {
+func drillIssuer(t *testing.T, k grants.Signer, seed int64) *grants.Issuer {
 	t.Helper()
 	i, err := grants.NewIssuer(k, ids.New(clock.NewManual(epoch), rand.New(rand.NewSource(seed))), rand.New(rand.NewSource(seed+1000)), drillValidity)
 	if err != nil {
@@ -80,15 +94,15 @@ func drillIssuer(t *testing.T, k *grants.Keys, seed int64) *grants.Issuer {
 }
 
 // ringAt is the defender's key ring at an offset: one key, then two, then the new key alone from retireAt on.
-func ringAt(t *testing.T, at, retireAt time.Duration) *grants.Keys {
+func ringAt(t *testing.T, at, retireAt time.Duration) drillRing {
 	t.Helper()
 	switch {
 	case at < drillOverlap:
-		return ring(t, grants.Key{ID: "grant.k1", Secret: keyOld})
+		return ring(t, "drill", nil, idOld)
 	case at < retireAt:
-		return ring(t, grants.Key{ID: "grant.k2", Secret: keyNew}, grants.Key{ID: "grant.k1", Secret: keyOld})
+		return ring(t, "drill", nil, idNew, idOld)
 	default:
-		return ring(t, grants.Key{ID: "grant.k2", Secret: keyNew})
+		return ring(t, "drill", []string{idOld}, idNew, idOld) // the old key is in the archive: it verifies old material in replay and authorises nothing
 	}
 }
 
@@ -129,13 +143,13 @@ func rejectedValid(t *testing.T, all []drillGrant, retireAt time.Duration) (reje
 func forgeries(t *testing.T, at time.Duration, genuine contracts.DecisionGrantV1) map[string]contracts.DecisionGrantV1 {
 	t.Helper()
 	out := map[string]contracts.DecisionGrantV1{}
-	// 1. the right key IDs with a secret the attacker made up
-	for _, id := range []string{"grant.k1", "grant.k2"} {
-		g, err := drillIssuer(t, ring(t, grants.Key{ID: id, Secret: keyAttacker}), 77).Issue(allowAt(t, at), step())
+	// 1. the right key IDs with a key the attacker made up
+	for _, id := range []string{idOld, idNew} {
+		g, err := drillIssuer(t, sigtest.NewRing(t, "attacker", id), 77).Issue(allowAt(t, at), step())
 		if err != nil {
 			t.Fatal(err)
 		}
-		out["made-up secret under "+id] = g
+		out["made-up key under "+id] = g
 	}
 	// 2. a genuine grant with a field changed
 	tampered := genuine
@@ -143,15 +157,15 @@ func forgeries(t *testing.T, at time.Duration, genuine contracts.DecisionGrantV1
 	out["tampered params_hash"] = tampered
 	// 3. a genuine grant claiming the other key
 	swapped := genuine
-	if swapped.Sig.KeyId == "grant.k2" {
-		swapped.Sig.KeyId = "grant.k1"
+	if swapped.Sig.KeyId == idNew {
+		swapped.Sig.KeyId = idOld
 	} else {
-		swapped.Sig.KeyId = "grant.k2"
+		swapped.Sig.KeyId = idNew
 	}
 	out["key id swapped"] = swapped
 	// 4. an unknown key and an empty signature
 	unknown := genuine
-	unknown.Sig.KeyId = "grant.k9"
+	unknown.Sig.KeyId = "trust.ed25519.9"
 	out["unknown key id"] = unknown
 	empty := genuine
 	empty.Sig.Value = ""
@@ -168,7 +182,7 @@ func TestRotationDrillWithTheSafeRuleRejectsNoValidGrantAndAcceptsNoForgery(t *t
 	for _, dg := range all {
 		signedBy[dg.g.Sig.KeyId]++
 	}
-	if signedBy["grant.k1"] != int(drillOverlap/drillTick) || signedBy["grant.k2"] != int((drillLength-drillOverlap)/drillTick) {
+	if signedBy[idOld] != int(drillOverlap/drillTick) || signedBy[idNew] != int((drillLength-drillOverlap)/drillTick) {
 		t.Fatalf("the run did not sign as planned: %v", signedBy)
 	}
 	rejected, checks := rejectedValid(t, all, retireAt)
@@ -211,7 +225,7 @@ func TestRotationDrillCountsRejectedValidGrantsWhenTheOldKeyIsRetiredTooEarly(t 
 func TestALeakedOldKeyForgesDuringTheOverlapAndNotAfterRetirement(t *testing.T) {
 	retireAt := drillOverlap + drillValidity
 	leaked := func(at time.Duration) contracts.DecisionGrantV1 {
-		g, err := drillIssuer(t, ring(t, grants.Key{ID: "grant.k1", Secret: keyOld}), 91).Issue(allowAt(t, at), step())
+		g, err := drillIssuer(t, sigtest.NewRing(t, "drill", idOld), 91).Issue(allowAt(t, at), step())
 		if err != nil {
 			t.Fatal(err)
 		}

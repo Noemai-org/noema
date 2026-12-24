@@ -19,12 +19,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 const (
 	tenant    = "ten_aa"
-	keyID     = "k_test"
+	keyID     = "trust.ed25519.1" // Trust's key ID: the test signs grants the way Trust does (SEC-20)
 	principal = "usr_100"
 	capab     = "fin.cap.create_escalation_case"
 	corr      = "corr_abc123"
@@ -130,9 +131,10 @@ func (r reval) Revalidate(context.Context, controller.Grant, controller.PlanStep
 
 type world struct {
 	admin  *pgxpool.Pool
+	dsn    string
 	exec   *pgxpool.Pool
 	clk    *tickClock
-	keys   *crypto.KeyRing
+	keys   *sigtest.Ring
 	led    *ledger.Ledger
 	target *fakeTarget
 	bind   *binder
@@ -153,23 +155,29 @@ func newWorld(t *testing.T) *world {
 	exec := testpg.TenantLogin(t, admin, dsn, "execution_rw", tenant) // the tenant's own login (DEBT-04)
 	clk := &tickClock{now: time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)}
 	gen := ids.New(clk, nil)
-	keys := crypto.NewKeyRing(map[string][]byte{keyID: []byte("synthetic-test-key-not-a-secret")})
+	keys := sigtest.Synthetic("exec", keyID)
 	led := &ledger.Ledger{Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
 	params := map[string]any{"transaction_ref": "TX1", "reason_code": "CUSTOMER_DISPUTE_UNRECOGNIZED", "epoch": int64(1)}
 	b := &binder{l: led, params: params, fields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "ESCALATE_CASE", ReasonCode: "CUSTOMER_DISPUTE_UNRECOGNIZED",
 		PolicyScope: "pol_escalate", LogicalResolutionEpoch: "1"}}
 	target := &fakeTarget{admin: admin, answer: controller.TransportResult{Class: controller.TransportAck2xx, ExternalAck: "CASE-1", RawCode: "201"}}
-	w := &world{admin: admin, exec: exec, clk: clk, keys: keys, led: led, target: target, bind: b, ids: gen}
+	w := &world{admin: admin, dsn: dsn, exec: exec, clk: clk, keys: keys, led: led, target: target, bind: b, ids: gen}
 	ring := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, ring)
 	w.ring = ring
 	led.Rec.Signers = recordsig.All(t, admin, "ledger", map[string]chain.Signer{"core-execution": ring})
-	w.ctl = &controller.Controller{Clock: clk, Keys: keys, Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen}
+	w.ctl = &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen}
 	return w
 }
 
 // issue plays Trust: it signs a grant for the plan in the binder and stores it, as trust_rw would.
 func (w *world) issue(t *testing.T, n int, mutate ...func(*controller.Grant)) controller.Grant {
+	t.Helper()
+	return w.issueSigned(t, n, crypto.GrantSigningMessage, mutate...)
+}
+
+// issueSigned is issue under the signing label of the grant's own major (A889): a test that runs a decision-grant.v2 grant through the Controller signs it with the v2 label.
+func (w *world) issueSigned(t *testing.T, n int, label func([]byte) []byte, mutate ...func(*controller.Grant)) controller.Grant {
 	t.Helper()
 	ph, err := crypto.HashOf(w.bind.params)
 	if err != nil {
@@ -188,7 +196,7 @@ func (w *world) issue(t *testing.T, n int, mutate ...func(*controller.Grant)) co
 	if err != nil {
 		t.Fatal(err)
 	}
-	sig, err := w.keys.SignWith(keyID, crypto.GrantSigningMessage(canon))
+	sig, err := w.keys.SignWith(keyID, label(canon))
 	if err != nil {
 		t.Fatal(err)
 	}

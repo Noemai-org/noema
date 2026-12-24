@@ -29,6 +29,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -39,7 +40,7 @@ const (
 	txRef       = "TX1"
 	reasonCode  = "CUSTOMER_DISPUTE_UNRECOGNIZED"
 	intentRef   = "int_demo01"
-	execKeyID   = "k_synthetic"
+	execKeyID   = "trust.ed25519.1" // Trust's key ID: the stand-in signs grants the way Trust does (SEC-20)
 	// receiptKeyID is core-execution's Ed25519 key (DEC-2026-11-01-receipt-and-record-signing D4). The signer behind it is a
 	// SYNTHETIC stand-in for EXE-07; the key is generated for each run and is never mounted anywhere else.
 	receiptKeyID = "core-execution.ed25519.1"
@@ -79,7 +80,7 @@ func (w waiter) Wait(_ context.Context, d time.Duration) error { w.clk.jump(d); 
 type trustStandIn struct {
 	mu    sync.Mutex
 	pool  *pgxpool.Pool // trust_rw
-	keys  *crypto.KeyRing
+	keys  *sigtest.Ring
 	clk   *tickClock
 	led   *ledger.Ledger
 	plans map[string]controller.PlanStep
@@ -244,7 +245,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	}
 	clk := &tickClock{now: time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)} // SYNTHETIC
 	gen := ids.New(clk, nil)
-	execKeys := crypto.NewKeyRing(map[string][]byte{execKeyID: []byte("synthetic-test-key-not-a-secret")})
+	execKeys := sigtest.Synthetic("outcome-e2e", execKeyID)
 	ring := signingtest.Ring(t, 1) // core-execution's SYNTHETIC key, version 1: receiptKeyID
 	signingtest.Register(t, admin, ring)
 	outKeys := crypto.NewKeyRing(map[string][]byte{outcomeKeyID: []byte("synthetic-outcome-key-not-a-secret")})
@@ -255,7 +256,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 		t.Fatal(err)
 	}
 	trust := &trustStandIn{pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
-	ctl := &controller.Controller{Clock: clk, Keys: execKeys, Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases},
+	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases},
 		Ledger: led, Out: bridge.CaseDispatcher{Case: cases}, IDs: gen}
 
 	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")

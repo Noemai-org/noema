@@ -35,8 +35,8 @@ dotenv() {
 NOEMA_TENANTS="${NOEMA_TENANTS-$(dotenv NOEMA_TENANTS)}"
 NOEMA_EMITTERS="${NOEMA_EMITTERS-$(dotenv NOEMA_EMITTERS)}"
 
-# The two Decision Grant HMAC key files (SEC-09): random, distinct, kept if present, never printed. A grant key is 32 random bytes in hex; a rotation adds the new key beside the old one.
-for name in grant_hmac_key_a grant_hmac_key_b; do
+# Trust's two Ed25519 signing seeds (SEC-09, SEC-20): random, distinct, kept if present, never printed. A seed is 32 random bytes in hex (the form trust/grants/trustkey reads as trust.ed25519.<version>.key); a rotation adds the new seed beside the old one.
+for name in grant_signing_seed_a grant_signing_seed_b; do
   if [ ! -s "$dir/$name" ]; then
     python3 -c 'import secrets; print(secrets.token_hex(32))' > "$dir/$name"
   fi

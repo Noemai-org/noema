@@ -19,11 +19,14 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
 )
 
 type sideStub struct{}
 
-func (sideStub) VerifyWith(string, []byte, string) bool { return false }
+func (sideStub) Authorise(sigverify.Signed) error {
+	return errors.New("synthetic stub: nothing verifies")
+}
 func (sideStub) Dispatch(context.Context, controller.DispatchRequest) controller.TransportResult {
 	return controller.TransportResult{}
 }
@@ -111,6 +114,23 @@ func TestACompleteExecutionSideIsOneControllerForEachTenantOnThatTenantsOwnLogin
 	}
 	if side.Controllers["ten_aa"] == side.Controllers["ten_bb"] {
 		t.Error("two tenants share one controller")
+	}
+}
+
+// A1734 (last item), A1510: every Controller of the side counts a spend refused for an INVALID agent key list into the side's one Metrics, so the count is not lost to a nil counter.
+func TestEveryControllerCountsIntoTheSidesOneMetrics(t *testing.T) {
+	d, parts := sideParts(t, "ten_aa", "ten_bb")
+	side, err := buildExecutionSide(sideEnv(d, nil), parts, sideSeams())
+	if err != nil || side == nil || len(side.Controllers) != 2 {
+		t.Fatalf("side %+v, err %v", side, err)
+	}
+	if side.Metrics == nil {
+		t.Fatal("the side has no Metrics: an INVALID-list refusal would not be counted (A1734)")
+	}
+	for tenant, ctl := range side.Controllers {
+		if ctl.Metrics != side.Metrics {
+			t.Errorf("%s: the Controller does not count into the side's Metrics (A1734)", tenant)
+		}
 	}
 }
 

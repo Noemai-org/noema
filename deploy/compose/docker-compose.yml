@@ -55,13 +55,13 @@ secrets:
     file: ./secrets/noema_core_password
   temporal_password:
     file: ./secrets/temporal_password
-  # The Decision Grant HMAC keys (SEC-09): two files, so a rotation has two active keys. Compose bind-mounts a file secret and cannot set its mode or owner, and the grant-key loader refuses
-  # a file that is not mode 0400 and owned by its process user, so only the one-shot grant-keys-init step reads these two (as grant.hmac.<version>.key); it copies them into the grant_keys
+  # Trust's Ed25519 signing seeds (SEC-09, SEC-20; SoT §47.4): two files, so a rotation has two active keys. Compose bind-mounts a file secret and cannot set its mode or owner, and the grant-key loader refuses
+  # a file that is not mode 0400 and owned by its process user, so only the one-shot grant-keys-init step reads these two (as trust.ed25519.<version>.key); it copies them into the grant_keys
   # volume with the right mode and owner. The core never holds the secrets themselves, and no other service holds either (netcheck refuses it, INV-29). SYNTHETIC local values.
-  grant_hmac_key_a:
-    file: ./secrets/grant_hmac_key_a
-  grant_hmac_key_b:
-    file: ./secrets/grant_hmac_key_b
+  grant_signing_seed_a:
+    file: ./secrets/grant_signing_seed_a
+  grant_signing_seed_b:
+    file: ./secrets/grant_signing_seed_b
   # The migration login's password (W1 D14a), mode 644. Mounted into postgres (bootstrap) only. Its private copy, migrator_password_file (same value, mode 0400, host user;
   # declared in bench-stack.yml), is held by migrate and tenants-provision (A536). The core never holds either.
   noema_migrator_password:
@@ -75,8 +75,11 @@ secrets:
 
 volumes:
   postgres_data: {}
-  # The grant key files the core loads: written once by grant-keys-init at mode 0400 owned by the core's user (SEC-09, INV-29). Only that step writes it; only the core mounts it, read-only.
+  # Trust's signing key files the core loads: written once by grant-keys-init at mode 0400 owned by the core's user (SEC-09, SEC-20, INV-29). Only that step writes it; only the core mounts it, read-only.
   grant_keys: {}
+  # The public key directory (SEC-20): the public halves of Trust's keys and the archive of retired public keys. The core writes the public halves at start (trust/custody) and Execution reads them;
+  # grant-keys-init only gives the directory the core's owner. No private key is ever in it.
+  grant_public_keys: {}
   # The core's model-client private key, copied once by core-tls-init at mode 0400 owned by the core's user (A667). Only that step writes it; only the core mounts it, read-only.
   core_client_key: {}
 
@@ -156,15 +159,17 @@ services:
       GRANT_KEYS_OUT: /out
       GRANT_KEYS_UID: "65532"
       GRANT_KEYS_GID: "65532"
+      GRANT_PUBLIC_OUT: /out-public
     command: ["python3", "-I", "/init/init.py"]
     secrets:
-      - source: grant_hmac_key_a
-        target: grant.hmac.1.key
-      - source: grant_hmac_key_b
-        target: grant.hmac.2.key
+      - source: grant_signing_seed_a
+        target: trust.ed25519.1.key
+      - source: grant_signing_seed_b
+        target: trust.ed25519.2.key
     volumes:
       - ./grant-keys/init.py:/init/init.py:ro
       - grant_keys:/out
+      - grant_public_keys:/out-public
 
   # One-shot, as root, no network (A667): the core refuses its model-client private key unless it is a regular file it owns at mode 0400, and Compose can only bind the host file (mode 0600, the host
   # user), so the 24 Nov stack-check ended with the core exiting at start. This copies the key into the core_client_key volume owned by the core's user (65532) at mode 0400 and checks it by reading
@@ -224,6 +229,7 @@ services:
     secrets: [noema_core_password]
     volumes:
       - grant_keys:/run/grant-keys:ro
+      - grant_public_keys:/run/grant-public-keys
       - ./secrets/tls/ca.crt:/run/tls/ca.crt:ro
       - ./secrets/tls/core-client.crt:/run/tls/core-client.crt:ro
       - core_client_key:/run/tls-key:ro

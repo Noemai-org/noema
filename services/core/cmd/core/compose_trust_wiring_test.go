@@ -26,9 +26,9 @@ import (
 // regexpDigitRun finds a run of five digits: a fixed reason carries none (AGENT-13).
 var regexpDigitRun = regexp.MustCompile(`[0-9]{5,}`)
 
-func twKeys(t *testing.T) *grants.Keys {
+func twKeys(t *testing.T) grants.Signer {
 	t.Helper()
-	k, err := (&loaded{}).load("", 1)
+	k, err := (&loaded{}).load("", "", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func twIn(t *testing.T) trustWiringIn {
 	e := envMap{EnvTrustDBTimeout: "750", EnvPayloadMaxBytes: "1048576"}
 	return trustWiringIn{
 		Verified: v, Env: Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, Clock: clock.NewManual(time.Unix(1_800_000_000, 0)), Pack: pack,
-		Tenants: []string{"ten_aa", "ten_bb"}, Pools: tiPools(t, "ten_aa", "ten_bb"), Keys: twKeys(t),
+		Tenants: []string{"ten_aa", "ten_bb"}, Pools: tiPools(t, "ten_aa", "ten_bb"), Signer: twKeys(t),
 		Understanding:   UnderstandingParts{RuleSet: rs, Mapping: m, PackRef: pack.Ref()},
 		OwnershipReader: &tiCandidates{}, Screen: tiScreen(), ListEntities: tiLists(),
 	}
@@ -131,7 +131,7 @@ func TestTheGrantKeysReachTheRecorder(t *testing.T) {
 		t.Fatal(err)
 	}
 	in := twIn(t)
-	in.Keys = nil
+	in.Signer = nil
 	without, err := wireTrustInputs(in)
 	if err != nil {
 		t.Fatal(err)
@@ -332,8 +332,8 @@ func TestProductionComposeBuildsIntentsOverTheVerifiedPackAndNamesTheRest(t *tes
 		t.Fatalf("the wiring ran %d times, want once", len(calls.wired))
 	}
 	in := calls.wired[0]
-	if in.Pack == nil || in.Pack.Ref() == "" || in.Keys == nil || len(in.Pools) != 1 || in.Pools["ten_aa"] == nil || !reflect.DeepEqual(in.Tenants, []string{"ten_aa"}) {
-		t.Errorf("the wiring got pack %v, keys %v, pools %d, tenants %v; want the one pack, the loaded keys, one login of the served tenant", in.Pack != nil, in.Keys != nil, len(in.Pools), in.Tenants)
+	if in.Pack == nil || in.Pack.Ref() == "" || in.Signer == nil || len(in.Pools) != 1 || in.Pools["ten_aa"] == nil || !reflect.DeepEqual(in.Tenants, []string{"ten_aa"}) {
+		t.Errorf("the wiring got pack %v, keys %v, pools %d, tenants %v; want the one pack, the loaded keys, one login of the served tenant", in.Pack != nil, in.Signer != nil, len(in.Pools), in.Tenants)
 	}
 	if _, reason := composeReadiness(c, nil)(); strings.Contains(reason, "trust.Intents") {
 		t.Errorf("/readyz still names Intents: %q", reason)

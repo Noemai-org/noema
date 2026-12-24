@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -69,6 +70,9 @@ type Ledger struct {
 	OnObserveFailure func()
 	// Boundary is called at each boundary inside a transaction (see Point). Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
+	// AgentKeys is the per-tenant agent key list (BEN-39 P4, OD-P-228 point 4, S4): spend reads it for an agent's grant (actor_kind AGENT, or any grant carrying a delegation, A1677) as the last read before the commit, after
+	// the brake and the policy reads. Optional for a deployment with no agent ingress: nil refuses every agent grant (fail closed) and never touches a human grant.
+	AgentKeys controller.AgentKeys
 }
 
 var (
@@ -206,6 +210,7 @@ func (l *Ledger) record(ctx context.Context, tx pgx.Tx, tenantID, corr, grantID,
 	if !listed {
 		return fmt.Errorf("%sthe contract's table lists no version for %s", errPrefix, eventType)
 	}
+	version = atKindVersion(version, kind)
 	_, err := l.Rec.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: writer, Actor: writer, EventType: eventType,
 		Kind: kind, Reason: reason, ObjectRef: grantID, SchemaVersion: version, Payload: payload})
 	return err
@@ -251,4 +256,21 @@ func (l *Ledger) Append(ctx context.Context, tenantID string, events ...controll
 		}
 		return nil
 	})
+}
+
+// atKindVersion is the schema version an event is written at: the contract table's minor, or major 6 for a SecurityKind that only record-event.v6 lists
+// (BEN-39 P1d), for example CREDENTIAL_REVOKED, which v4 would refuse.
+func atKindVersion(minor, kind string) string {
+	if v6OnlyKind(kind) {
+		return chain.SchemaVersionV6
+	}
+	return minor
+}
+
+// v6OnlyKind reports whether kind is a SecurityKind that record-event.v6 lists and v4 does not (BEN-39 P1d).
+func v6OnlyKind(kind string) bool {
+	if kind == "" {
+		return false
+	}
+	return slices.Contains(chain.SecurityKindsV6(), kind) && !slices.Contains(chain.SecurityKinds(), kind)
 }

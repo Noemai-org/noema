@@ -1,10 +1,12 @@
 package grants_test
 
 // TRU-05 slice 1: a Decision Grant is built only from an ALLOW decision, one per write plan step, with every SoT 43.2 field, a nonce from a
-// CSPRNG, and an HMAC-SHA-256 over the canonical JSON (JCS) with a key_id (REQ-TRU-008, INV-03, INV-25). Keys: the newest signs, either of
-// two verifies during rotation, a retired key is rejected (REQ-SEC-005). All keys, IDs and values here are SYNTHETIC.
+// CSPRNG, and a signature over the canonical JSON (JCS) with a key_id (REQ-TRU-008, INV-03, INV-25). Keys: the newest signs, either of
+// two verifies during rotation, a retired key is rejected (REQ-SEC-005). All keys, IDs and values here are SYNTHETIC. Since SEC-20 (SoT §47.4, F-5) the signature is Ed25519 under the
+// key ID trust.ed25519.<N>; these tests were HMAC tests (keys k1 and k2) and keep their assertions.
 
 import (
+	"crypto/ed25519"
 	"encoding/hex"
 	"os"
 
@@ -20,15 +22,16 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 var (
 	epoch = time.Date(2026, 11, 4, 16, 0, 0, 0, time.UTC)
-	k1    = bytes.Repeat([]byte{1}, 32)
-	k2    = bytes.Repeat([]byte{2}, 32)
 	sha   = func(c string) contracts.CommonV1Hash {
 		return contracts.CommonV1Hash("sha256:" + strings.Repeat(c, 64))
 	}
@@ -106,22 +109,28 @@ func step() grants.Step {
 	}
 }
 
-func issuer(t *testing.T, keys *grants.Keys) *grants.Issuer {
+func issuer(t *testing.T, signer grants.Signer) *grants.Issuer {
 	t.Helper()
-	i, err := grants.NewIssuer(keys, ids.New(clock.NewManual(epoch), rand.New(rand.NewSource(1))), rand.New(rand.NewSource(2)), 10*time.Minute)
+	i, err := grants.NewIssuer(signer, ids.New(clock.NewManual(epoch), rand.New(rand.NewSource(1))), rand.New(rand.NewSource(2)), 10*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return i
 }
 
-func keys(t *testing.T) *grants.Keys {
+// testKeys is granttest's ring (trust.ed25519.2 signs, trust.ed25519.1 is still active: a rotation overlap) with an independent standard-library check of a signature.
+type testKeys struct{ *granttest.Keys }
+
+func keys(t *testing.T) *testKeys {
 	t.Helper()
-	k, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: k2}, {ID: "k1", Secret: k1}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return k
+	return &testKeys{granttest.New(t, "grants")}
+}
+
+// VerifyBytes verifies msg under the public key the signature names, with the standard library: an independent check of what the registry accepts.
+func (k *testKeys) VerifyBytes(sig contracts.CommonV1Sig, msg []byte) bool {
+	pub := k.Ring.Public(sig.KeyId)
+	raw, err := hex.DecodeString(sig.Value)
+	return len(pub) == ed25519.PublicKeySize && err == nil && ed25519.Verify(pub, msg, raw)
 }
 
 func TestAnAllowDecisionGivesAGrantThatBindsEveryField(t *testing.T) {
@@ -142,7 +151,7 @@ func TestAnAllowDecisionGivesAGrantThatBindsEveryField(t *testing.T) {
 	if !strings.HasPrefix(string(g.GrantId), "grt_") || !strings.HasPrefix(g.Nonce, "n_") || len(g.Nonce) != 2+32 {
 		t.Fatalf("ids: %s %s", g.GrantId, g.Nonce)
 	}
-	if g.Sig.KeyId != "k2" { // the newest key signs
+	if g.Sig.KeyId != "trust.ed25519.2" { // the newest key signs
 		t.Fatalf("signed with %s", g.Sig.KeyId)
 	}
 	if err := k.Verify(g); err != nil {
@@ -320,8 +329,8 @@ func TestAnyChangeToAGrantBreaksItsSignature(t *testing.T) {
 			c := contracts.CommonV1ConfirmationEventId("cfe_01")
 			x.ConfirmationEventId = &c
 		},
-		"key id":       func(x *contracts.DecisionGrantV1) { x.Sig.KeyId = "k1" },
-		"signature":    func(x *contracts.DecisionGrantV1) { x.Sig.Value = strings.Repeat("0", 64) },
+		"key id":       func(x *contracts.DecisionGrantV1) { x.Sig.KeyId = "trust.ed25519.1" },
+		"signature":    func(x *contracts.DecisionGrantV1) { x.Sig.Value = strings.Repeat("0", 128) },
 		"no signature": func(x *contracts.DecisionGrantV1) { x.Sig.Value = "" },
 	}
 	for name, mod := range mods {
@@ -339,53 +348,40 @@ func TestAnyChangeToAGrantBreaksItsSignature(t *testing.T) {
 
 // REQ-SEC-005: two keys are active during a rotation: the newest signs, either verifies; after retirement the old key is rejected.
 func TestRotationAcceptsBothKeysThenRejectsTheRetiredOne(t *testing.T) {
-	old, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: k1}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	old := sigtest.NewRing(t, "grants", "trust.ed25519.1")
 	gOld, err := issuer(t, old).Issue(decision(t, decide.Allow), step())
-	if err != nil || gOld.Sig.KeyId != "k1" {
+	if err != nil || gOld.Sig.KeyId != "trust.ed25519.1" {
 		t.Fatalf("%v %s", err, gOld.Sig.KeyId)
 	}
-	overlap := keys(t) // k2 newest, k1 still active
+	overlap := keys(t) // trust.ed25519.2 newest, trust.ed25519.1 still active
 	gNew, err := issuer(t, overlap).Issue(decision(t, decide.Allow), step())
-	if err != nil || gNew.Sig.KeyId != "k2" {
+	if err != nil || gNew.Sig.KeyId != "trust.ed25519.2" {
 		t.Fatalf("%v %s", err, gNew.Sig.KeyId)
 	}
 	if overlap.Verify(gOld) != nil || overlap.Verify(gNew) != nil {
 		t.Fatal("during the overlap both keys must verify")
 	}
-	retired, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: k2}})
+	retired, err := grants.NewVerifier(overlap.Registry(t, map[string]sigverify.Status{"trust.ed25519.1": sigverify.StatusRetired}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := retired.Verify(gOld); !errors.Is(err, grants.ErrSignature) {
+	if err := retired.VerifyGrant(gOld); !errors.Is(err, grants.ErrSignature) {
 		t.Fatalf("a grant under a retired key must be rejected: %v", err)
 	}
-	if err := retired.Verify(gNew); err != nil {
+	if err := retired.VerifyGrant(gNew); err != nil {
 		t.Fatal(err)
 	}
 	// a grant that claims one key but was signed with another is rejected
 	forged := gNew
-	forged.Sig.KeyId = "k1"
+	forged.Sig.KeyId = "trust.ed25519.1"
 	if err := overlap.Verify(forged); !errors.Is(err, grants.ErrSignature) {
 		t.Fatalf("%v", err)
 	}
 }
 
-func TestKeysRefuseWhatCannotBeUsedSafely(t *testing.T) {
-	for name, ks := range map[string][]grants.Key{
-		"none":            nil,
-		"three":           {{ID: "a", Secret: k1}, {ID: "b", Secret: k2}, {ID: "c", Secret: bytes.Repeat([]byte{3}, 32)}},
-		"a short secret":  {{ID: "a", Secret: []byte("short")}},
-		"an empty ID":     {{ID: "", Secret: k1}},
-		"a repeated ID":   {{ID: "a", Secret: k1}, {ID: "a", Secret: k2}},
-		"the same secret": {{ID: "a", Secret: k1}, {ID: "b", Secret: k1}},
-	} {
-		if _, err := grants.NewKeys(ks); !errors.Is(err, grants.ErrKeys) {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
+// The Keys constructor and its refusals (a short secret, a repeated ID, two keys with one secret) are gone with the HMAC ring; the key directory's refusals are tested in trustkey, keydir
+// and custody. What stays here is what the issuer refuses.
+func TestTheIssuerRefusesWhatCannotBeUsedSafely(t *testing.T) {
 	if _, err := grants.NewIssuer(nil, nil, nil, time.Minute); err == nil {
 		t.Error("an issuer without keys, ids or entropy must not start")
 	}
@@ -578,40 +574,6 @@ func TestAFreezePermissionIsBoundToTheTargetOfTheGrant(t *testing.T) {
 	}
 }
 
-// SR on noema#163 (finding 2): a loader that zeroes its buffer after constructing the keys must not turn the signing key into zeros. NewKeys hands the
-// secret to the key ring, which copies it; this pins that, so a later change that keeps the caller's slice fails here.
-func TestKeysDoNotAliasTheCallersSecret(t *testing.T) {
-	secret := append([]byte(nil), k1...)
-	ks, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	before, err := issuer(t, ks).Issue(decision(t, decide.Allow), step())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i := range secret {
-		secret[i] = 0 // the loader wipes its buffer
-	}
-	if err := ks.Verify(before); err != nil {
-		t.Fatalf("a grant signed before the caller's buffer was wiped no longer verifies: %v", err)
-	}
-	after, err := issuer(t, ks).Issue(decision(t, decide.Allow), step())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if after.Sig.Value == "" || ks.Verify(after) != nil {
-		t.Fatal("a grant signed after the buffer was wiped must still be signed with the real key")
-	}
-	other, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: k1}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := other.Verify(after); err != nil {
-		t.Fatalf("the key in use after the wipe is not the original secret: %v", err)
-	}
-}
-
 // Ruling A5 (6 Nov 2026): a Decision Record v2 is signed with the grant keys over a domain label, a newline and the JCS form of the record without
 // its sig. The label keeps a record's signature from being a grant's, and the other way round.
 func record(t *testing.T) contracts.DecisionRecordV2 {
@@ -745,7 +707,7 @@ func TestARecordMissingABoundFieldOrWithAnEmptyWindowIsNotSigned(t *testing.T) {
 
 // The independent vector (tools/decision_record_vector.py, written from rulings A5 and A13 with the Python JCS reference): Go and Python agree byte for
 // byte on the signed bytes and on the signature.
-func TestTheSignatureMatchesTheIndependentVector(t *testing.T) {
+func TestTheOldHMACSignatureMatchesTheIndependentVectorAndOnlyReplays(t *testing.T) {
 	raw, err := os.ReadFile("../../../../contracts/fixtures/decision_record_signing_vector.json")
 	if err != nil {
 		t.Fatal(err)
@@ -759,20 +721,31 @@ func TestTheSignatureMatchesTheIndependentVector(t *testing.T) {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.TestKeyHex != hex.EncodeToString(k2) || v.KeyID != "k2" {
-		t.Fatalf("the vector's key is not the test key k2: %s %s", v.KeyID, v.TestKeyHex)
+	if v.TestKeyHex != hex.EncodeToString(bytes.Repeat([]byte{2}, 32)) || v.KeyID != "k2" {
+		t.Fatalf("the vector's key is not the old test key k2: %s %s", v.KeyID, v.TestKeyHex)
 	}
+	// The vector is old HMAC material: an independent implementation signed it. It is not a signature Trust makes any more; it must still replay, read-only, and never authorise.
 	r := record(t)
-	sig, err := keys(t).SignRecord(r)
+	r.Sig = contracts.CommonV1Sig{KeyId: "k2", Value: v.SignatureHex}
+	s, err := grants.SignedRecordV2(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sig.KeyId != "k2" || sig.Value != v.SignatureHex {
-		t.Fatalf("signature %s/%s, vector %s/%s", sig.KeyId, sig.Value, v.KeyID, v.SignatureHex)
-	}
 	signed, _ := hex.DecodeString(v.SignedHex)
-	if !keys(t).VerifyBytes(contracts.CommonV1Sig{KeyId: "k2", Value: v.SignatureHex}, signed) {
-		t.Fatal("the vector's signed bytes do not verify under k2")
+	msg, err := sigverify.SigningMessage(sigverify.DecisionRecordV2, s.Canon)
+	if err != nil || !bytes.Equal(msg, signed) {
+		t.Fatalf("the bytes this build signs under the v2 label are not the vector's signed bytes: %v", err)
+	}
+	secret, _ := hex.DecodeString(v.TestKeyHex)
+	reg, err := sigverify.NewRegistry([]sigverify.Key{{ID: "k2", LegacyID: true, Algorithm: sigverify.HMACSHA256, Secret: secret, Status: sigverify.StatusRetired}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Verify(sigverify.PurposeReplay, s); err != nil {
+		t.Fatalf("the old HMAC record does not replay: %v", err)
+	}
+	if err := reg.Authorise(s); !errors.Is(err, sigverify.ErrPurpose) {
+		t.Fatalf("old HMAC material authorised: %v", err)
 	}
 }
 
@@ -795,7 +768,7 @@ func TestEveryBoundFieldIsCoveredByTheSignature(t *testing.T) {
 		"another policy":                 func(x *contracts.DecisionRecordV2) { x.PolicyVersion = strp("sim.other@3.2") },
 		"issued_at":                      func(x *contracts.DecisionRecordV2) { x.IssuedAt = "2026-10-01T09:47:05.000Z" },
 		"expires_at":                     func(x *contracts.DecisionRecordV2) { x.ExpiresAt = "2026-10-01T23:57:04.210Z" },
-		"key_id to the other active key": func(x *contracts.DecisionRecordV2) { x.Sig.KeyId = "k1" },
+		"key_id to the other active key": func(x *contracts.DecisionRecordV2) { x.Sig.KeyId = "trust.ed25519.1" },
 	} {
 		c := r
 		mutate(&c)
@@ -821,20 +794,19 @@ func TestAReplayWithAnotherIntentAndAWrongLabelAreRefused(t *testing.T) {
 		t.Fatalf("a replayed signature verifies: %v", err)
 	}
 	// the right bytes under the wrong label
-	ring := crypto.NewKeyRing(map[string][]byte{"k2": k2})
 	raw, _ := json.Marshal(a)
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var m map[string]any
 	_ = dec.Decode(&m)
-	m["sig"] = map[string]any{"key_id": "k2"}
+	m["sig"] = map[string]any{"key_id": "trust.ed25519.2"}
 	body, err := crypto.CanonicalJSON(m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, label := range []string{"noema/decision-record/v1", "noema/grant/v1", "noema/decision-record/v2 ", ""} {
-		wrong, _ := ring.SignWith("k2", append(append([]byte(label), 0), body...))
-		a.Sig = contracts.CommonV1Sig{KeyId: "k2", Value: wrong}
+		wrong, _ := k.Ring.SignWith("trust.ed25519.2", append(append([]byte(label), 0), body...))
+		a.Sig = contracts.CommonV1Sig{KeyId: "trust.ed25519.2", Value: wrong}
 		if err := k.VerifyRecord(a); !errors.Is(err, grants.ErrSignature) {
 			t.Errorf("a signature under the label %q verifies (%v)", label, err)
 		}
@@ -877,7 +849,7 @@ func TestAV1RecordIsRefusedByNameAndNeverAccepted(t *testing.T) {
 	k := keys(t)
 	r := record(t)
 	r.SchemaVersion = "1.0"
-	r.Sig = contracts.CommonV1Sig{KeyId: "k2", Value: "00"}
+	r.Sig = contracts.CommonV1Sig{KeyId: "trust.ed25519.2", Value: "00"}
 	if err := k.VerifyRecord(r); !errors.Is(err, grants.ErrSignature) {
 		t.Fatalf("a v1 record: %v", err)
 	}
@@ -912,13 +884,12 @@ func TestAGrantSignedOverBareJCSOrUnderAnotherLabelIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ring := crypto.NewKeyRing(map[string][]byte{g.Sig.KeyId: k2})
 	for name, msg := range map[string][]byte{
 		"bare JCS":                         canon,
 		"the confirmation-request label":   crypto.ConfirmationRequestSigningMessage(canon),
 		"the grant label without the 0x00": append([]byte(crypto.GrantLabel), canon...),
 	} {
-		sig, err := ring.SignWith(g.Sig.KeyId, msg)
+		sig, err := ks.Ring.SignWith(g.Sig.KeyId, msg)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,10 +1,10 @@
 # services/core/trust/grants/keyfiles
 
-Date: 2026-12-06 · Status: built: loads the grant key ring from mounted files
+Date: 2026-12-22 · Status: built: the checked reader of secret files (the HMAC grant-key loader that was here is removed, SEC-20)
 
 ## What this is for
 
-The Decision Grant signing keys are files that the deploy step mounts. This package reads them into a key ring: the highest version signs, either of at most two verifies, and a retired key is simply absent. It refuses anything that is not a regular file owned by the process user with mode 0400. The core's start-up code and the key rotation drill use it.
+Every secret file the core reads (DSN files, the model client's private key, the input-hash key, and Trust's Ed25519 signing seeds in `trust/grants/trustkey`) is read through `ReadFile`: a regular file, not a link, owned by the process user, mode 0400, no larger than a stated limit, opened without blocking on a special file. The HMAC key ring loader (`Load`, `Parse`, `Ring`) is gone: grants are signed with Ed25519 and nothing in the live path reads an HMAC key.
 
 ## Tasks and requirements
 
@@ -13,10 +13,10 @@ The Decision Grant signing keys are files that the deploy step mounts. This pack
 
 ## What is done
 
-- `Load(dir, Options{MaxActive})` in `keyfiles.go`; unix file checks in `read_unix.go`; `ErrUnsupported` elsewhere (`read_other.go`).
-- An error names the file and never its content; a parsed key prints as redacted.
-- Tests: `keyfiles_test.go`, `read_unix_test.go`; every key is synthetic.
-- Importers: `cmd/core`, `cmd/grantdrill`, `cmd/migrate`, `cmd/ops`, `cmd/policypublish`.
+- `ReadFile(path, maxBytes)` in `keyfiles.go`; unix file checks in `read_unix.go`; `ErrUnsupported` elsewhere (`read_other.go`).
+- An error names the file and never its content.
+- Tests: `read_unix_test.go`, `readfile_unix_test.go`; every value is synthetic.
+- Importers: `cmd/core`, `cmd/migrate`, `cmd/ops`, `cmd/policypublish`, `trust/grants/trustkey`.
 
 ## What is not done
 
