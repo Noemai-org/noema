@@ -84,12 +84,6 @@ func TestAScalarEntityIsNeverAListEntityToo(t *testing.T) {
 	}
 }
 
-type pubFake struct{ hash string }
-
-func (p pubFake) Published(context.Context, string, string) ([]policystore.Publication, error) {
-	return []policystore.Publication{{Version: "1.0", PublishedAt: 1, DocumentHash: p.hash}}, nil
-}
-
 // versionedPub publishes the pack's own policy version, whatever it is.
 type versionedPub struct{ version, hash string }
 
@@ -155,7 +149,8 @@ func TestTheProhibitionRefusesNoValueAnotherValueAndAnythingButTheSameValue(t *t
 		t.Fatal(err)
 	}
 	var rules struct {
-		Rules []struct {
+		Version string `json:"version"`
+		Rules   []struct {
 			AppliesTo []string `json:"applies_to"`
 			Effect    string   `json:"effect"`
 			Condition string   `json:"condition"`
@@ -229,7 +224,7 @@ func TestTheProhibitionRefusesNoValueAnotherValueAndAnythingButTheSameValue(t *t
 		"a field the row does not give": {predicate.Value{}, "REJECT"},
 	} {
 		facts := scalarFacts{t: t, dotted: dotted, value: tc.have, slots: map[string]predicate.Value{"subject_resource": predicate.Ref("res_1"), wanted: same}, others: others}
-		p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: pubFake{hash}, Admissions: admFake{}, Facts: facts})
+		p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: versionedPub{rules.Version, hash}, Admissions: admFake{}, Facts: facts})
 		if err != nil {
 			t.Fatal(err)
 		}

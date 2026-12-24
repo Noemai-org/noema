@@ -14,6 +14,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters/native"
 )
 
+// tenantsOwn is the connector_ref of a handoff's delivery: the tenant's setting names the connector, so no enterprise binding has the command (A1867, A1900).
+const tenantsOwn = "tenant_setting"
+
+// commandsOf are the commands the pack binds to an enterprise system.
 func commandsOf(t *testing.T, pack string, only func(string) bool) []string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", pack))
@@ -24,7 +28,8 @@ func commandsOf(t *testing.T, pack string, only func(string) bool) []string {
 		Capabilities []struct {
 			ID      string `json:"capability_id"`
 			Binding *struct {
-				Command string `json:"command"`
+				Connector string `json:"connector_ref"`
+				Command   string `json:"command"`
 			} `json:"adapter_binding"`
 		} `json:"capabilities"`
 	}
@@ -33,7 +38,7 @@ func commandsOf(t *testing.T, pack string, only func(string) bool) []string {
 	}
 	var out []string
 	for _, c := range p.Capabilities {
-		if c.Binding != nil && only(c.ID) {
+		if c.Binding != nil && c.Binding.Connector != tenantsOwn && only(c.ID) {
 			out = append(out, c.Binding.Command)
 		}
 	}
@@ -98,13 +103,22 @@ func TestTheContactCommandTakesEveryParamTheWriteSendsAndDropsTheCaseReason(t *t
 	var p struct {
 		Capabilities []struct {
 			Binding struct {
-				Command  string            `json:"command"`
-				ParamMap map[string]string `json:"param_map"`
+				Connector string            `json:"connector_ref"`
+				Command   string            `json:"command"`
+				ParamMap  map[string]string `json:"param_map"`
 			} `json:"adapter_binding"`
 		} `json:"capabilities"`
 	}
-	if err := json.Unmarshal(pack, &p); err != nil || len(p.Capabilities) != 1 {
+	if err := json.Unmarshal(pack, &p); err != nil {
 		t.Fatalf("pack: %v", err)
+	}
+	for i := len(p.Capabilities) - 1; i >= 0; i-- {
+		if p.Capabilities[i].Binding.Connector == tenantsOwn {
+			p.Capabilities = slices.Delete(p.Capabilities, i, i+1)
+		}
+	}
+	if len(p.Capabilities) != 1 {
+		t.Fatalf("%d writes to an enterprise system, want one", len(p.Capabilities))
 	}
 	cmd, ok := b.Commands[p.Capabilities[0].Binding.Command]
 	if !ok {

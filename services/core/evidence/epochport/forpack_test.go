@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // oneRecord is a case list with one record of the subject asked for, at epoch 1 and in the given status.
@@ -86,7 +87,8 @@ func TestEachPacksEpochFollowsItsOwnTerminalStatuses(t *testing.T) { // A1858
 	}
 }
 
-func TestThePacksInUseKeepTheEpochTheyHaveToday(t *testing.T) { // no shipped pack declares a handoff yet
+// A pack that declares no handoff keeps the shared statuses. One whose destination has no status has nothing that ends an epoch, whatever a case list says (A1858, A1883).
+func TestThePacksInUseKeepTheirEpoch(t *testing.T) {
 	paths, err := filepath.Glob("../../../../packs/*_v1.json")
 	if err != nil || len(paths) < 2 {
 		t.Fatalf("shipped packs %v, err %v; want at least two", paths, err)
@@ -99,7 +101,13 @@ func TestThePacksInUseKeepTheEpochTheyHaveToday(t *testing.T) { // no shipped pa
 		if bytes.Contains(raw, []byte(`"terminal_statuses"`)) {
 			continue // the pack declares its own statuses: the test above covers it
 		}
-		for status, want := range map[string]int{"CLOSED": 2, "OPEN": 1, "ROUTED": 1, "Done": 1} {
+		closed := 2
+		if declared, err := packdoc.HandoffOf(raw); err != nil {
+			t.Fatal(err)
+		} else if declared != nil {
+			closed = 1
+		}
+		for status, want := range map[string]int{"CLOSED": closed, "OPEN": 1, "ROUTED": 1, "Done": 1} {
 			if got := epochFor(t, raw, status); got != want {
 				t.Errorf("%s, %s: epoch %d, want %d", filepath.Base(path), status, got, want)
 			}

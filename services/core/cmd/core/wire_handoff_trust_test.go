@@ -9,8 +9,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -205,27 +207,24 @@ func TestTrustItselfGrantsTheHandoffOfAMatterItCannotActOn(t *testing.T) {
 	if len(matters) != 3 {
 		t.Fatalf("%d matters, want 3", len(matters))
 	}
-	for name, m := range matters {
-		t.Run(name, func(t *testing.T) {
-			whdEach(t, func(t *testing.T, w *whdWorld, d whdDestination) {
-				w.qualify(t, whdConnector, true, time.Hour)
-				w.whrSeal(t, name)
-				w.realTrust(t, "usr_01")
-				ref := w.handOff(t, whdInv, "whr0001")
-				w.rounds(t, 5)
-				if got := whdArrived(t, d, 1); !strings.Contains(got[0], ref) {
-					t.Errorf("the destination holds %v, want %s", got, ref)
-				}
-				w.mustBe(t, whdInv, "ESCALATED", 1)
-				if a, n := w.alert(t, ref), w.events(t, "GRANT_ISSUED"); a != "" || n != 1 {
-					t.Errorf("alert %q and %d grants; want no alert and the delivery's one grant", a, n)
-				}
-				if c := w.whrReconciled(t); c != m.Classification {
-					t.Errorf("Trust reconciled %q, want %s", c, m.Classification)
-				}
-			})
-		})
-	}
+	whdRotated(t, slices.Collect(maps.Keys(matters)), func(t *testing.T, name string, w *whdWorld, d whdDestination) {
+		m := matters[name]
+		w.qualify(t, whdConnector, true, time.Hour)
+		w.whrSeal(t, name)
+		w.realTrust(t, "usr_01")
+		ref := w.handOff(t, whdInv, "whr0001")
+		w.rounds(t, 5)
+		if got := whdArrived(t, d, 1); !strings.Contains(got[0], ref) {
+			t.Errorf("the destination holds %v, want %s", got, ref)
+		}
+		w.mustBe(t, whdInv, "ESCALATED", 1)
+		if a, n := w.alert(t, ref), w.events(t, "GRANT_ISSUED"); a != "" || n != 1 {
+			t.Errorf("alert %q and %d grants; want no alert and the delivery's one grant", a, n)
+		}
+		if c := w.whrReconciled(t); c != m.Classification {
+			t.Errorf("Trust reconciled %q, want %s", c, m.Classification)
+		}
+	})
 }
 
 // The freeze of a contradiction lets the declared delivery pass and nothing else, whoever asks and whatever decision they name (INV-20, A1865).
@@ -256,32 +255,30 @@ func TestUnderAFreezeTrustItselfGrantsTheDeliveryAlone(t *testing.T) {
 
 // What Trust refuses is not delivered: the matter stays ESCALATING, and someone is told.
 func TestWhatTrustItselfRefusesIsNotDelivered(t *testing.T) {
-	for name, tc := range map[string]struct {
+	cases := map[string]struct {
 		owner   string
 		stopped bool
 		status  string
 	}{
 		"the principal does not own the target": {"usr_other", false, "FAILED"},
 		"the tenant's kill switch is on":        {"usr_01", true, "HELD_SENDING_STOPPED"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			whdEach(t, func(t *testing.T, w *whdWorld, d whdDestination) {
-				w.qualify(t, whdConnector, true, time.Hour)
-				w.whrSeal(t, "the source did not answer")
-				w.realTrust(t, tc.owner)
-				w.whrStop(t, tc.stopped)
-				ref := w.handOff(t, whdInv, "whr0003")
-				w.rounds(t, 3)
-				w.whrStop(t, false) // clearing it sends nothing by itself
-				w.rounds(t, 3)
-				whdArrived(t, d, 0)
-				w.mustBe(t, whdInv, "ESCALATING", 0)
-				if a, n := w.alert(t, ref), w.events(t, "GRANT_ISSUED"); a != tc.status || n != 0 {
-					t.Errorf("alert %q and %d grants; want %s and none", a, n, tc.status)
-				}
-			})
-		})
 	}
+	whdRotated(t, slices.Collect(maps.Keys(cases)), func(t *testing.T, name string, w *whdWorld, d whdDestination) {
+		tc := cases[name]
+		w.qualify(t, whdConnector, true, time.Hour)
+		w.whrSeal(t, "the source did not answer")
+		w.realTrust(t, tc.owner)
+		w.whrStop(t, tc.stopped)
+		ref := w.handOff(t, whdInv, "whr0003")
+		w.rounds(t, 3)
+		w.whrStop(t, false) // clearing it sends nothing by itself
+		w.rounds(t, 3)
+		whdArrived(t, d, 0)
+		w.mustBe(t, whdInv, "ESCALATING", 0)
+		if a, n := w.alert(t, ref), w.events(t, "GRANT_ISSUED"); a != tc.status || n != 0 {
+			t.Errorf("alert %q and %d grants; want %s and none", a, n, tc.status)
+		}
+	})
 }
 
 func (w *whdWorld) whrStop(t *testing.T, on bool) {
