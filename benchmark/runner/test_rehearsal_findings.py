@@ -29,12 +29,12 @@ def record(*verified: str) -> Json:
 class Settling(unittest.TestCase):
     """BEN-DUP-0008 expects no write and BEN-DUP-0007 two of three: the write the case does not name was still waiting for its verdict when the runner gave up, so a forbidden write read as an error."""
 
-    def settle(self, records: list[Json], plan: tuple[str, ...] = ()) -> tuple[str, list[float]]:
+    def settle(self, records: list[Json], plan: tuple[str, ...] = (), stage_moves: bool = True) -> tuple[str, list[float]]:
         self.waits = waits = []  # type: list[float]
 
         def wait(token: str, investigation: str, **kw: Any) -> str:
             waits.append(kw["timeout_s"])
-            if kw["record_settled"]():
+            if kw["record_settled"]() and stage_moves:
                 return "unavailable"
             raise NotSettled("still unavailable")
 
@@ -52,6 +52,11 @@ class Settling(unittest.TestCase):
         with self.assertRaises(NotSettled):
             self.settle([record()])
         self.assertEqual(self.waits, [5.0, 35.0], "once for each write, so the wait ends")
+
+    def test_a_write_that_has_its_verdict_is_not_in_flight(self) -> None:
+        with self.assertRaises(NotSettled):
+            self.settle([record("cap.one")], stage_moves=False)
+        self.assertEqual(self.waits, [5.0])
 
     def test_a_case_with_no_write_in_flight_waits_no_longer(self) -> None:
         idle = {"events": [], "sections": [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": "ESCALATE"}}]}]}
