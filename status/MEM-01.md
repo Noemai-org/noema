@@ -64,3 +64,5 @@ Updated 2026-11-07. Plan task MEM-01: owner C1; REQ-MEM-001; needs REC-01; done 
 - Open questions (owner): the writer's operating limits (time-outs, body size), which the overlay sets (Architect).
 - Files to read first: `benchmark/runner/memory.py`.
 - Do not touch: migration 0021.
+
+Later the same day: the SQL of the write path moved from `cmd/memoryrecorder` to `record/memory/record.go`, because the lint rule `memory-authority` of noema#1773 lets no other package name the operational memory (found by running that lint on the merged copy). The behaviour is the same; `cmd/memoryrecorder/main_test.go` covers it against a real Postgres.

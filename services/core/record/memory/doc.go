@@ -7,6 +7,5 @@
 //
 // Must never: change policy or behaviour (memory is data, never authority); learn or adapt automatically.
 //
-// Created by T1 of DEC-2026-10-20 (PERD v1.11 §64.2). An empty boundary package: its contents arrive with
-// the engine tracks, and nothing is built here yet.
+// Created by T1 of DEC-2026-10-20 (PERD v1.11 §64.2). It holds one thing: Record, the call of the database's write path (MEM-01).
 package memory

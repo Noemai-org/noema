@@ -1,10 +1,10 @@
 # services/core/record/memory
 
-Date: 2026-12-06 · Status: empty boundary package (only `doc.go`); operational memory is held in the database, not here
+Date: 2026-12-24 · Status: one function, `Record`, the call of the database's write path; operational memory is held in the database, not here
 
 ## What this is for
 
-This package is the reserved place in the Go tree for operational memory: append-only observations and regression knowledge, as data only. Memory is never authority: it must not change policy or behaviour, and no model may write it as an instruction. Today it holds no code. The only memory work found is in the database migrations and the orchestrator, not in this folder.
+This package is the reserved place in the Go tree for operational memory: append-only observations and regression knowledge, as data only. Memory is never authority: it must not change policy or behaviour, and no model may write it as an instruction. It holds the call of the one write path (`record.go`), used by the bench-only `cmd/memoryrecorder`; there is no read.
 
 ## Tasks and requirements
 
@@ -14,12 +14,12 @@ This package is the reserved place in the Go tree for operational memory: append
 
 ## What is done
 
-- `doc.go` declares the boundary and its import rules. Nothing else is in this folder.
+- `doc.go` declares the boundary and its import rules. `record.go` has `Record`; its test is `cmd/memoryrecorder/main_test.go`, against a real Postgres.
 - Outside this folder: migration `0021_memory_observation.sql` and `platform/db/memory_observation_test.go` (per `status/MEM-01.md`: the table is closed to every runtime role, the only write path is a function granted to `orchestrator_rw`).
 
 ## What is not done
 
-- No Go code, no read path and no test in this package. `status/MEM-01.md` (2026-11-07) says "step 2a in review; MEM-01 is not Done". The "done when" (lint and test prove Trust never reads memory; the EC-X15 poisoning case changes no permission) is not recorded as observed.
+- No read path. `status/MEM-01.md` (2026-11-07) says "step 2a in review; MEM-01 is not Done". The "done when" (lint and test prove Trust never reads memory; the EC-X15 poisoning case changes no permission) is not recorded as observed.
 
 ## Blockers and constraints
 
