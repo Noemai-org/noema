@@ -45,6 +45,28 @@ func TestAnEscalateOnAStepOfTheEscalationPlanNamesTheHandoffItBelongsTo(t *testi
 	}
 }
 
+// The ESCALATE says what it is about in the words the message will use, with the target masked, so that the console never needs the raw one (AGENT-13).
+func TestTheRecordOfAnEscalateSaysWhatItIsAbout(t *testing.T) {
+	for name, tc := range map[string]struct {
+		requested, node, target, snapshot string
+		want                              HandoffMatter
+	}{
+		"a requested capability": {capRoute, "syn.node.one", "syn.item:TX88213", "ctx_01", HandoffMatter{capRoute, "syn.item:****8213", "ctx_01"}},
+		"an intent alone":        {"", "syn.node.one", "syn.item:TX88213", "ctx_01", HandoffMatter{"syn.node.one", "syn.item:****8213", "ctx_01"}},
+		"nothing in its form":    {"", "two words", "TX88213", "a,b", HandoffMatter{}},
+	} {
+		f := newFake13()
+		f.rec = RecordResult{DecisionID: "dec_synth0007"}
+		ev := newEval13(t, f)
+		steps := ev.lateSteps()
+		ev.intent.RequestedCapability, ev.intent.IntentNode, ev.intent.TargetRef, ev.req.EvidenceSnapshotID = tc.requested, tc.node, tc.target, tc.snapshot
+		runEscalate(t, ev, steps)
+		if len(f.recReqs) != 1 || f.recReqs[0].HandoffMatter != tc.want {
+			t.Errorf("%s: %+v, want %+v", name, f.recReqs, tc.want)
+		}
+	}
+}
+
 func runEscalate(t *testing.T, ev *evaluation, steps decide.Steps) {
 	t.Helper()
 	steps[decide.T12Clocks-1] = func(context.Context) decide.StepResult {

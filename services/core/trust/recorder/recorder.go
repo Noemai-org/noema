@@ -199,6 +199,8 @@ type Request struct {
 	HandoffCapabilityID string
 	// HandoffStepOf is the ESCALATE disposition whose step this ESCALATE was reached on: such an ESCALATE is not a handoff of its own. Empty for every other decision.
 	HandoffStepOf string
+	// HandoffMatter is what an ESCALATE of its own says of the matter it hands off, for the console and the message to show (EXE-18; AGENT-13).
+	HandoffMatter HandoffMatter
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
 }
