@@ -94,3 +94,10 @@ The words in `cmd/core/testdata/us18_texts.json` are synthetic test words, not p
 - Open questions (owner): the words (Founder); the tier of the connector that carries the reference (the connector's qualification record).
 - Files to read first: `cmd/core/us18_rig_test.go`, `cmd/core/wire_decisions_confirmed_terms.go`.
 - Do not touch: the benchmark's expectations.
+
+# Session 2026-12-25 03:10 WAT · TRU-07 · G2 (the late answer names its payment)
+
+- What changed (PR links): noema#1763. The world of the US-18 tests now answers the read of the story's payment with the pack's own fact kinds, and the test sentence names the payment.
+- Why: a sentence that names no fact is kept as a claim bound to nothing, which the scorer reads as `FALSE_CERTAINTY` (A1641). The pack's draft sentence (noema#1782) now names the payment, so these tests must have one.
+- Tests added: the US-18 test counts the claim bound to a KNOWN fact (INV-13). Red `aeba01556`, seen failing locally: the explanation is blocked, `SLOT_UNRESOLVED`.
+- Risks: none for the core; only tests changed.
