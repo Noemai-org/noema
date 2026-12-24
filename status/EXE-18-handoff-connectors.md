@@ -50,3 +50,30 @@ Overlap: the package is new and no open pull request edits it. It was split from
 - Open questions (HO): the evidence entity name of the read-back binding (`Source.Entity` is a setting of the caller); where `ConnectorOf` reads the connector of a sent handoff.
 - Files to read first: `services/core/execution/handoffconn/README.md`.
 - Do not touch: `handofftest`. A kind that does not pass the table is changed, not the table.
+
+# Session 2026-12-24 · EXE-18 · the list of kinds (draft PR noema#1718, stacked on noema#1713)
+
+## Session summary
+- What changed: `services/core/adapters/handoffs/**`. No other file of `services/core` changes and nothing is wired.
+- Why: A1870; the core takes the list as an argument and names no kind.
+- Risks, and how they are contained: a loose configuration could reach a wrong place, so every member is required, exact, not null and without a default; no error holds a value.
+- Tests added: REQ-CAP-007, INV-07, INV-12, INV-14, INV-37, INV-38, AGENT-13, AGENT-16, US-06.
+- Regression cases added: none. Debt entries: none in the register; the code that starts the simulator now exists in three test packages. Conflicts raised: none.
+
+## Red, green and QA
+- Red: `5e0bc7eec`, the tests with a stub: `table.go:138: NOEMA_HANDOFF_TARGETS_FILE cannot be used: target 1 has a config its kind does not accept`. Seen failing in CI, job `tests (0)`. The code had been drafted before the tests were committed.
+- Hand mutants: 28, all compiled and killed at the end. Survivors of the first pass removed two redundant checks and gave new cases: a target that is not a simulator with `synthetic` missing or null, numbers that wrap to a small positive duration, and the declared window reaching the connector.
+
+| Case | Test |
+|---|---|
+| Both kinds over the core's table, unchanged; a kind without a target fails | `TestEveryKindPassesTheSameTable` |
+| Every member missing, null, of another type, in capitals, empty | `TestEachMemberIsRequiredAndOfItsOwnType` |
+| Repeated or unknown member, data after it, cut short, wrapping numbers, plain http, another host | `TestAConfigurationThatIsNotExactlyRightIsRefused` |
+| A credential file that is empty or not there | `TestACredentialIsAFileThatHoldsSomething` |
+| Absence declared in part | `TestAnAbsenceIsDeclaredWholeOrNotAtAll` |
+
+## Pre-work for the next agent
+- Exact next step: wire `handoffs.Builders()` into `handoffconn.Load` in `cmd/core`.
+- Open questions (HO): the values of `timeout_ms`, `max_answer_bytes`, `page_limit`, `max_pages` and `lookback_seconds`. The product-name guard of noema#1689 allows a product's name only in a directory named after it, so it needs to allow `adapters/handoffs/handoffs.go` as well.
+- Files to read first: `services/core/adapters/handoffs/README.md`.
+- Do not touch: the shared table.
