@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Fault is a failure the double can be switched into.
@@ -83,6 +84,7 @@ type Service struct {
 	largest    int
 	redirects  int
 	release    chan struct{}
+	latency    time.Duration
 }
 
 type principal struct {
@@ -178,6 +180,9 @@ func (s *Service) FailTimes(f Fault, n int) {
 	s.failFault, s.failTimes = f, n
 	s.mu.Unlock()
 }
+
+// SetLatency makes every answer to a Sign request take at least d. It is for the measurement of what a slow service does to a tenant's Record append (design note §4.4); a fault test uses FaultSlow.
+func (s *Service) SetLatency(d time.Duration) { s.mu.Lock(); s.latency = d; s.mu.Unlock() }
 
 // Release lets every held slow request go.
 func (s *Service) Release() {
@@ -298,6 +303,16 @@ func (s *Service) handle(w http.ResponseWriter, r *http.Request) {
 		der, _ := x509.MarshalPKIXPublicKey(pub)
 		writeJSON(w, map[string]any{"KeyId": req.KeyID, "PublicKey": base64.StdEncoding.EncodeToString(der), "KeySpec": "ECC_NIST_EDWARDS25519", "SigningAlgorithms": []string{"ED25519_SHA_512"}})
 	case "TrentService.Sign":
+		s.mu.Lock()
+		lat := s.latency
+		s.mu.Unlock()
+		if lat > 0 {
+			select {
+			case <-time.After(lat):
+			case <-r.Context().Done():
+				return
+			}
+		}
 		switch {
 		case msgErr != nil || req.MessageType != "RAW" || req.SigningAlgorithm != "ED25519_SHA_512":
 			fail(w, 400, "ValidationException")
