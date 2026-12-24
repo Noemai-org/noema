@@ -677,9 +677,10 @@ type RecordEventV6GrantVoidedPayload struct {
 	PolicyVersion *string                                   `json:"policy_version,omitempty"`
 	RefusalReason *ErrorsV4ErrorCode                        `json:"refusal_reason,omitempty"`
 	CapabilityId  *CommonV3PackId                           `json:"capability_id,omitempty"`
+	PrincipalRef  *CommonV3PrincipalId                      `json:"principal_ref,omitempty"`
 }
 
-var RecordEventV6GrantVoidedPayloadShape = objectShape{name: "RecordEventV6GrantVoidedPayload", props: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true}, required: []string{"grant_id", "reason", "from_status", "to_status"}, nonNull: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true}, closed: true}
+var RecordEventV6GrantVoidedPayloadShape = objectShape{name: "RecordEventV6GrantVoidedPayload", props: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true, "principal_ref": true}, required: []string{"grant_id", "reason", "from_status", "to_status"}, nonNull: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true, "principal_ref": true}, closed: true}
 
 func (t *RecordEventV6GrantVoidedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV6GrantVoidedPayloadShape.check(b)
