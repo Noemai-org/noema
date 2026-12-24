@@ -98,7 +98,7 @@ func cpAccept(by string, roles ...string) confirm.Event {
 func cpBuild(t *testing.T, requirement string, st *cpStore) *cpWorld {
 	t.Helper()
 	w := &cpWorld{pol: &cpPolicy{terms: trustport.ConfirmationTerms{Required: true, Requirement: requirement, ExpiresIn: cpTTL}}, st: st, pl: &cpPlanner{hash: "sha256:dd"}}
-	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.pol, Store: w.st, Planner: w.pl, Clock: clock.NewManual(cpNow)})
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.pol, Store: w.st, Planner: w.pl, Clock: clock.NewManual(cpNow), Standing: cpAllInForce{}})
 	if err != nil {
 		t.Fatal(err)
 	}

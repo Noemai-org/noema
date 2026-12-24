@@ -135,7 +135,7 @@ func confAPIWith(t *testing.T, iss *edgetest.Issuer, clk *clock.Manual, rq Confi
 	t.Helper()
 	e := sessionEnv(t, iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Decode: nil, Evidence: ev}
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Decode: nil, Evidence: ev}
 	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})
 	if err != nil || h == nil {
 		t.Fatalf("edge: %v, %v", h, err)
@@ -378,7 +378,7 @@ func TestTheStoreIsCalledWithABoundedContext(t *testing.T) {
 	rc := &confAnswers{}
 	e := sessionEnv(t, iss)
 	e[edge.EnvTenants] = confTenant
-	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(confirmationRouteConfig{Requests: confRequest("MAKER_CHECKER"), Answers: rc, Clock: clk})})
+	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(confirmationRouteConfig{Standing: inForce{}, Requests: confRequest("MAKER_CHECKER"), Answers: rc, Clock: clk})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +476,7 @@ func TestTheDecoderSeamIsHonoured(t *testing.T) {
 	rq, rc := confRequest("MAKER_CHECKER"), &confAnswers{}
 	e := sessionEnv(t, iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second,
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second,
 		Decode: func([]byte) (ConfirmationAnswer, error) { return ConfirmationAnswer{}, errors.New("contract says no") }}
 	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})
 	if err != nil {
@@ -539,7 +539,7 @@ func TestARefusedAnswerLeavesOneFixedLogLine(t *testing.T) {
 		rq.expired = c.dbExpired
 		e := sessionEnv(t, iss)
 		e[edge.EnvTenants] = confTenant
-		cfg := confirmationRouteConfig{Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Evidence: confGate(rq), Logger: slog.New(slog.NewJSONHandler(&buf, nil))}
+		cfg := confirmationRouteConfig{Standing: inForce{}, Requests: rq, Answers: rc, Clock: clk, Timeout: time.Second, Evidence: confGate(rq), Logger: slog.New(slog.NewJSONHandler(&buf, nil))}
 		h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})
 		if err != nil {
 			t.Fatal(err)
