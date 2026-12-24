@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // Limit is the longest run of digits a payload string may hold.
@@ -168,11 +170,11 @@ var typedIDPrefixes = []string{"req", "corr", "ten", "ses", "inv", "int", "cns",
 // TypedIDPrefixes returns a copy of the prefixes the guard treats as typed IDs.
 func TypedIDPrefixes() []string { return append([]string(nil), typedIDPrefixes...) }
 
-// typedIDs are the typed values of the contracts, whole-string: the typed IDs of contracts/schemas/common.v1.json (a prefix and 2 to 32 letters or digits), the intent
-// reference (`int_...@version`), the content hash (`sha256:` and 64 hex), the keyed hash of the input (`hmac-sha256:` and 64 hex), the idempotency key as PERD 27.2 writes
+// typedIDs are the typed values of the contracts, whole-string: the typed IDs of contracts/schemas/common.v1.json (a prefix and 2 to 32 letters or digits),
+// the content hash (`sha256:` and 64 hex), the keyed hash of the input (`hmac-sha256:` and 64 hex), the idempotency key as PERD 27.2 writes
 // it (`idk_v1_` and 64 hex, which common.v1's IdempotencyKeyId says since noema#564) and the grant nonce of decision-grant.v1
 // (`n_` and 4 to 64 hex), and the lower-case UUID that canonical-input.v2 types the client's request ID as (the input gateway records it in INPUT_RECEIVED; common.v1's RequestId
-// is `req_` and up to 32 characters, which that UUID does not fit: see the PR). guard_test.go reads common.v1.json and fails when the typed ID prefixes here and the contract disagree.
+// is `req_` and up to 32 characters, which that UUID does not fit: see the PR). The intent reference (`int_...@version`) has no pattern here: isIntentRef asks its one parser (CON-08, A337). guard_test.go reads common.v1.json and fails when the typed ID prefixes here and the contract disagree.
 //
 // Every exemption below is structural: the string must have the shape AND its body (the part after the prefix) must hold a letter, so a bare run of digits in a typed shape
 // (`ten_4111111111111111`, `n_4111111111111111`, a 64-digit "hash") is refused. A genuine ID or hash has no letter in its body only with a probability that is negligible
@@ -180,7 +182,6 @@ func TypedIDPrefixes() []string { return append([]string(nil), typedIDPrefixes..
 // (`ten_4111111111111111a`): that is the Architect's call, named in the PR (a bound on the digit run inside an exempt ID would be a threshold).
 var typedIDs = []*regexp.Regexp{
 	regexp.MustCompile(`\A(?:` + strings.Join(typedIDPrefixes, "|") + `)_([0-9A-Za-z]{2,32})\z`),
-	regexp.MustCompile(`\Aint_([0-9A-Za-z]{2,32})@[0-9]+\z`),
 	regexp.MustCompile(`\Asha256:([0-9a-f]{64})\z`),
 	regexp.MustCompile(`\Ahmac-sha256:([0-9a-f]{64})\z`),
 	regexp.MustCompile(`\Aidk_v1_([0-9a-f]{64})\z`),
@@ -483,7 +484,16 @@ func DerivedObjectRef(objectRef string, payload []byte) (string, bool) {
 	return path, found
 }
 
+// isIntentRef reports whether s is an intent reference by contracts.ParseIntentRef, the one parser of the form (CON-08, A337), whose ID body holds a letter like every exemption here.
+func isIntentRef(s string) bool {
+	id, _, err := contracts.ParseIntentRef(s)
+	return err == nil && hasLetter(strings.TrimPrefix(id, "int_"))
+}
+
 func isTypedID(s string) bool {
+	if isIntentRef(s) {
+		return true
+	}
 	for _, re := range typedIDs {
 		if bodyHasLetter(re, s) {
 			return true
