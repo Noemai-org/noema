@@ -27,6 +27,7 @@ import (
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/masking"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -173,8 +174,16 @@ func und07Explainer(t *testing.T, w *us18World, s declineStory) orchestrator.Exp
 		if err != nil {
 			return tpl, nil, err
 		}
-		tpl, err = tpl.Merge(own)
-		return tpl, forbidden, err
+		if tpl, err = tpl.Merge(own); err != nil {
+			return tpl, nil, err
+		}
+		f, err := os.Open(filepath.Join("..", "..", "..", "..", "packs", "fintech", "limits", "masking_limits.json"))
+		if err != nil {
+			return tpl, nil, err
+		}
+		defer f.Close()
+		limit, err := masking.Load(f)
+		return tpl.WithMaskingLimits(limit), forbidden, err // as the process's own loader does: with no limit every text is blocked
 	}
 	ex, gaps, closer, err := buildExplainer(context.Background(), in)
 	if err != nil || ex == nil || len(gaps) > 0 {
@@ -258,7 +267,40 @@ func TestUND07TheEvidenceGateReadsNothingOnlyForWhatTrustRefuses(t *testing.T) {
 			t.Errorf("%s: %+v, %v, %d reads; want %d reads, error %v and no snapshot when nothing is read", name, ref, err, reads.n, c.reads, c.wantErr)
 		}
 	}
-	if (evidenceGate{}).before(nil) != nil {
-		t.Error("a process with no Evidence got one")
+}
+
+// The composition puts the gate in front of whichever reads it built, and builds none for a process that has none or whose Trust is not built.
+func TestUND07TheCompositionPutsTheGateInFrontOfItsReads(t *testing.T) {
+	uncovered, _ := und07Nodes(t)
+	pack, err := wpPack(t)(Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps, err := trustpack.NewCapabilities(pack, syntheticEscalationGraph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := trustpack.NewScope(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := evidenceGate{Capabilities: caps, Scope: scope, Intents: &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: und07Intent, Version: 1, IntentNode: uncovered, PrincipalID: us18User}}}
+	env := Env{Getenv: func(string) string { return "" }}
+	for name, c := range map[string]struct {
+		gate  evidenceGate
+		reads int
+	}{"Trust is built": {gate, 0}, "Trust is not built": {evidenceGate{}, 1}} {
+		reads, comps := &countedReads{}, Components{}
+		comps.Ports.Evidence = reads
+		if err := composeEvidenceAdapters(env, nil, nil, nil, evidenceFromTrust{Gate: c.gate}, &comps); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := comps.Ports.Evidence.Read(deadline(t), us18Session, und07Intent+"@1"); err != nil || reads.n != c.reads {
+			t.Errorf("%s: %d reads, %v; want %d", name, reads.n, err, c.reads)
+		}
+	}
+	none := Components{}
+	if err := composeEvidenceAdapters(env, nil, nil, nil, evidenceFromTrust{Gate: gate}, &none); err != nil || none.Ports.Evidence != nil {
+		t.Errorf("no reads: %v, %v; want none, so readiness names them", none.Ports.Evidence, err)
 	}
 }

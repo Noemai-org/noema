@@ -174,11 +174,11 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 	if err := r.classification(ctx, tx, tenantID, snapshotID, &out); err != nil {
 		return Rows{}, err
 	}
-	subject, detected, err := r.subject(ctx, tx, tenantID, intentID, intentHash, out.CorrelationID)
+	intent, err := r.intent(ctx, tx, tenantID, intentID, intentHash, out.CorrelationID)
 	if err != nil {
 		return Rows{}, err
 	}
-	out.SubjectRef, out.Detected = subject, detected
+	out.IntentNode, out.SubjectRef, out.Detected = intent.node, intent.subject, intent.detected
 	execs, err := executions(ctx, tx, tenantID, decisionID, out.CorrelationID)
 	if err != nil {
 		return Rows{}, err
@@ -189,6 +189,9 @@ func (r *Reader) read(ctx context.Context, tx pgx.Tx, tenantID, decisionID strin
 
 func (r *Reader) classification(ctx context.Context, tx pgx.Tx, tenantID string, snapshotID *string, out *Rows) error {
 	if snapshotID == nil || *snapshotID == "" {
+		if out.DecisionOutcome == string(contracts.EnumsV1DecisionOutcomeREJECT) {
+			return nil // refused before anything was read (A574, A680): there is no classification, and the Source explains it only by a decline of the pack (UND-07)
+		}
 		return ErrNoClassification
 	}
 	var corr string
@@ -204,41 +207,51 @@ func (r *Reader) classification(ctx context.Context, tx pgx.Tx, tenantID string,
 	return nil
 }
 
-// subject reads the one admitted intent of the decision's hash and takes the resolved reference of the pack's subject slot. An intent with no such slot, or one not resolved, has no subject.
-func (r *Reader) subject(ctx context.Context, tx pgx.Tx, tenantID, intentID, intentHash, correlation string) (string, []string, error) {
+// intent reads the one admitted intent of the decision's hash: its node, the languages it was detected in, and the resolved reference of the pack's subject slot. An intent with no such slot, or
+// one not resolved, has no subject.
+func (r *Reader) intent(ctx context.Context, tx pgx.Tx, tenantID, intentID, intentHash, correlation string) (intentFacts, error) {
 	rows, err := tx.Query(ctx, intentSQL, tenantID, intentID, intentHash, correlation)
 	if err != nil {
-		return "", nil, wrapped(ErrStore, err)
+		return intentFacts{}, wrapped(ErrStore, err)
 	}
 	docs, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
 	if err != nil {
-		return "", nil, wrapped(ErrStore, err)
+		return intentFacts{}, wrapped(ErrStore, err)
 	}
 	switch len(docs) {
 	case 0:
-		return "", nil, ErrMismatch
+		return intentFacts{}, ErrMismatch
 	case 1:
 	default:
-		return "", nil, ErrAmbiguous
+		return intentFacts{}, ErrAmbiguous
 	}
 	var doc struct {
+		Node   string                     `json:"intent_node"`
 		Slots  map[string]json.RawMessage `json:"slots"`
 		Source struct {
 			Detected []string `json:"locale_detected"`
 		} `json:"source"`
 	}
 	if err := json.Unmarshal(docs[0], &doc); err != nil {
-		return "", nil, wrapped(ErrStore, err)
+		return intentFacts{}, wrapped(ErrStore, err)
 	}
+	out := intentFacts{node: doc.Node, detected: doc.Source.Detected}
 	raw, ok := doc.Slots[r.subjectSlot]
 	if !ok {
-		return "", doc.Source.Detected, nil
+		return out, nil
 	}
 	var slot contracts.IntentSlotV2ResourceSlot
 	if slot.UnmarshalJSON(raw) != nil || slot.Status != contracts.IntentSlotV2SlotStatusRESOLVED || slot.ResolvedRef == nil {
-		return "", doc.Source.Detected, nil
+		return out, nil
 	}
-	return string(*slot.ResolvedRef), doc.Source.Detected, nil
+	out.subject = string(*slot.ResolvedRef)
+	return out, nil
+}
+
+// intentFacts is what the reader takes from the decision's admitted intent.
+type intentFacts struct {
+	node, subject string
+	detected      []string
 }
 
 type receiptRow struct {

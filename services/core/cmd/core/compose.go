@@ -470,6 +470,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
+			ev.Gate = evidenceGate{Intents: adapters.Intents, Capabilities: adapters.Capabilities, Scope: adapters.Scope} // UND-07: a request Trust refuses at T4 or T5 reads nothing
 			if parts, err = buildTrustOver(records, adapters, timeout, keys, logins); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
