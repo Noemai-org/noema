@@ -1,0 +1,58 @@
+# Optional bench overlay (TRU-22; REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39): the one-shot that gives a bench tenant its initial capability modes through the provisioning command. SYNTHETIC.
+# A capability is inactive until a mode is set for it, and the core dispatches no write for an inactive one. A bench that needs writes must therefore set modes, through the same store and the same Record
+# event an operator uses, as a named operator: `modeinit` does exactly that. It is not a way round the gate: it follows every rule of a mode change (the caps, the kill switch, no GOVERNED on a real tenant
+# without a committed evidence record), it never overrides a setting that is there, and the class of the tenant (synthetic, which is what lets GOVERNED take no evidence record) is written by provision-tenants.sh
+# as the migrating role, which this service cannot do.
+# NOT in the default bench stack. It needs the ops overlay (`bench-ops.yml`, NOEMA_BENCH_OPS): the tenants' `admin` emitter logins and the admin signing keys live there, and only there. `make bench-up` runs it
+# when NOEMA_BENCH_MODES is set (after the stack is up, once for each bench tenant); `make bench-modes-seed` runs it alone. It is in its own profile, so `up` never starts it.
+# What it holds, and nothing else: the tenant's admin emitter login (read-only, as the ops service holds it), the admin signing keys (read-only), the packs (read-only), the bench seed file (read-only) and an
+# EMPTY evidence directory (a tmpfs: the repository's default is no capability evidence record). It holds no Compose secret, is on data_net only, runs as the core's unprivileged user, drops every capability and
+# has a read-only root. It publishes no port.
+services:
+  mode-init:
+    image: noema-core:dev
+    profiles: [modes-seed]
+    networks: [data_net]
+    user: "65532:65532"
+    entrypoint: ["/usr/local/bin/modeinit"]
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      ops-dsn-init:
+        condition: service_completed_successfully
+      ops-keys-init:
+        condition: service_completed_successfully
+    command:
+      - --tenant
+      - "${NOEMA_BENCH_MODE_TENANT:-}"
+      - --operator
+      - bench_provisioner
+      - --dsn-file
+      - "/run/ops-dsn/${NOEMA_BENCH_MODE_TENANT:-}"
+      - --key-dir
+      - /run/ops-keys
+      - --key-max-active
+      - "2"
+      - --pack-dir
+      - /run/packs
+      - --pack-manifest
+      - fintech/manifest.v3.json
+      - --pack-max-bytes
+      - "1048576"
+      - --evidence-dir
+      - /run/mode-evidence
+      - --modes-file
+      - /run/modes/bench_modes.synthetic.json
+    volumes:
+      - ops_admin_emitter_dsns:/run/ops-dsn:ro
+      - ops_admin_keys:/run/ops-keys:ro
+      - ../../packs:/run/packs:ro
+      - ../../synthetic/modes:/run/modes:ro
+    tmpfs:
+      - /run/mode-evidence:mode=0555
