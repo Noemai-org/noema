@@ -64,6 +64,11 @@ func (w *frzWorld) target(t *testing.T) reconcile.RecordedFreeze {
 	return reconcile.ReadFreeze(recCtx(t), w.row, recTenant, recTarget)
 }
 
+// frozenOnRecord: the Record was read and holds a freeze that is not cleared, whichever cause it was set for.
+func frozenOnRecord(s reconcile.RecordedFreeze) bool {
+	return s != reconcile.FreezeUnknown && reconcile.EffectiveFrozen(false, s)
+}
+
 func TestATargetAnOperatorClearedFreezesAgainOnlyWhenTheEvidenceDiffers(t *testing.T) {
 	const cause = reconcile.CauseCompensation
 	w := newFrzDecisionWorld(t)
@@ -76,7 +81,7 @@ func TestATargetAnOperatorClearedFreezesAgainOnlyWhenTheEvidenceDiffers(t *testi
 	if rows = w.freezeOn(t, 61, cause, factsSeen); len(rows) != 2 || w.target(t) != reconcile.FreezeCleared {
 		t.Fatalf("the evidence the operator cleared: %d freeze events, state %v; want the SET and its clearing, and a cleared target", len(rows), w.target(t))
 	}
-	if rows = w.freezeOn(t, 62, cause, factsOther); len(rows) != 3 || w.target(t) != reconcile.FreezeRecorded {
+	if rows = w.freezeOn(t, 62, cause, factsOther); len(rows) != 3 || !frozenOnRecord(w.target(t)) {
 		t.Fatalf("other evidence: %d freeze events, state %v; want a new SET", len(rows), w.target(t))
 	}
 	w.operatorClears(t, op, rows[2])
@@ -127,7 +132,7 @@ func TestTheFreezeOfATargetIsReadWithoutTheWholeChain(t *testing.T) {
 	reads := &chainReads{Queryer: w.reader}
 	w.row.c.Reads = func(string) chain.Queryer { return reads }
 	w.freezeOn(t, 69, reconcile.CauseCompensation, factsSeen)
-	if s := w.target(t); s != reconcile.FreezeRecorded || reads.whole != 0 {
+	if s := w.target(t); !frozenOnRecord(s) || reads.whole != 0 {
 		t.Errorf("state %v after %d reads of the whole chain, want a recorded freeze and none", s, reads.whole)
 	}
 }
