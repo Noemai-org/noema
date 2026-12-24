@@ -331,6 +331,34 @@ class TemplateCoverage(unittest.TestCase):
                 self.pack_dir(Path(tmp), extra=("en-NG", key))
                 self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1, key)
 
+    def test_the_options_and_attribute_questions_the_pack_names_may_have_a_text(self):
+        """AMB-02, AMB-03 (A1971; INV-14): the core asks a person to choose with the text of `disambiguation.options_key` and by an attribute with that of `attribute_order[].question_key`. Exactly
+        the keys the pack names are allowed, in every locale, and none is required: a question with no text is handed off."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        named = {n["disambiguation"]["options_key"] for n in pack["intent_nodes"] if "options_key" in n.get("disambiguation", {})}
+        named |= {a["question_key"] for n in pack["intent_nodes"] for a in n.get("disambiguation", {}).get("attribute_order", [])}
+        self.assertEqual(len(named), 5)
+        with tempfile.TemporaryDirectory() as tmp:  # allowed is not required
+            self.pack_dir(Path(tmp))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        silent = json.loads(json.dumps(pack))
+        for node in silent["intent_nodes"]:
+            for member in ("options_key", "attribute_order"):
+                node.get("disambiguation", {}).pop(member, None)
+        for key in sorted(named):
+            for loc in ("en-NG", "yo"):
+                with self.subTest(key=key, locale=loc), tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=(loc, key))
+                    self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+                    self.assertEqual(len(checks.check_templates(silent, Path(tmp))), 1)  # the pack names it, or it is refused
+            with self.subTest(key=key, text="empty"), tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), empty=("en-NG", key))
+                self.assertEqual(checks.check_templates(pack, Path(tmp)), [("templates", f"en-NG: the template for {key} is empty")])
+            for wrong in (f"{key}/found", f"{key}_syn", key.upper()):  # a question has no parts, and a near miss is not the key
+                with self.subTest(wrong), tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=("en-NG", wrong))
+                    self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1)
+
     def test_a_node_with_no_outcome_may_have_a_decline_text(self):
         """UND-07 (US-10, PUS-03, A1650): a request refused at a node that has no outcome has nowhere to key its decline text, so the node's own id is the key's first part. A node with an
         outcome keeps the outcome's key, so one refusal never has two texts."""
