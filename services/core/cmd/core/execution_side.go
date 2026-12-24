@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualstore"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
@@ -68,6 +70,9 @@ type executionSeams struct {
 	Bindings    orchestrator.Bindings      // the Trust adapter
 	Tripwires   map[string]tripwireRules   // what each tenant's packs say of the tripwire (EXE-13); a tenant with no entry has none
 	Log         *slog.Logger               // optional; must run through the redactor
+	// Circuits are the limits of the served packs' circuits (CAP-01, A1580): with them every Controller gates E6 with one circuit per tenant and capability, recorded as core-execution.
+	// Nil, when no served pack gives circuit limits, consults no circuit, as before.
+	Circuits *circuitLimits
 }
 
 // executionSide is what was built: a Controller for each tenant, the Executor over them, the two pass-through ports, and the gap lines of what is missing.
@@ -157,6 +162,15 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 	}
 	sort.Strings(tenants)
 	side.Metrics = &controller.Metrics{} // A1734: one set of counters for every tenant's Controller
+	var gate controller.Circuits
+	if s.Circuits != nil {
+		pools := parts.ExecutionPools
+		set, err := newCircuitSet(s.Clock, s.Circuits, circuitRecorder{login: func(t string) (*pgxpool.Pool, bool) { p, ok := pools[t]; return p, ok }, app: rec, writer: executionWriter, timeout: execute})
+		if err != nil {
+			return nil, fmt.Errorf("cmd/core: the write circuits: %w", err)
+		}
+		gate = writeCircuits{set: set}
+	}
 	ctls := make(map[string]*controller.Controller, len(tenants))
 	byTenant := make(map[string]orchestrator.Executor, len(tenants))
 	slots := make(map[string]slotReader, len(tenants))
@@ -185,7 +199,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 			return side, fmt.Errorf("cmd/core: the mode gate of tenant %s: %w", t, err)
 		}
 		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
-			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate,
+			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams, Modes: modeGate, Circuits: gate,
 			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}, Metrics: side.Metrics}
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}

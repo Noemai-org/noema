@@ -36,6 +36,8 @@ type Controller struct {
 	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
+	// Circuits is the E6 circuit gate (CAP-01). Nil: no circuit is consulted; the composition sets it for every tenant (cmd/core).
+	Circuits Circuits
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
 	Boundary func(Point) error
 	// Metrics are the Controller's counters (A1734). The composition wires one; nil counts nothing (a test's Controller, which reads no metric).
@@ -160,6 +162,11 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 			return c.void(ctx, g, r)
 		}
 	}
+	permit, refused := c.circuitAllow(tenantID, step.CapabilityID)
+	if refused != "" {
+		return c.void(ctx, g, refused)
+	}
+	defer permit.release() // a grant voided before the dispatch gives its call back unsettled; after the dispatch this does nothing
 	if err := c.at(PointAfterE6); err != nil {
 		return Outcome{}, err
 	}
@@ -271,6 +278,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
 	result := c.Out.Dispatch(dctx, req)
 	cancel()
+	permit.settle(result)
 	if err := c.at(PointAfterDispatch); err != nil {
 		return Outcome{}, err
 	}

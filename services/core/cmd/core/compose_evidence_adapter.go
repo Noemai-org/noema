@@ -49,6 +49,9 @@ type evidenceAdapterIn struct {
 	DBTimeout, ReadTimeout, SealTimeout, RecordTimeout time.Duration
 	// Versions is the target's own version token of a governed write's subject (A1425); nil when no governed settings are given.
 	Versions portread.Versions
+	// Circuits are the limits of the pack's circuits (CAP-01, A1580). With them and the three read capability settings, each role's read is guarded by its read capability's circuit for
+	// the session's tenant, and each change is recorded as core-evidence over the tenant's evidence login.
+	Circuits *circuitLimits
 }
 
 // buildEvidenceAdapters returns the router of the tenant the stand-in serves, or the names of the settings whose parts are absent. With no adapter settings it returns neither: that gap is
@@ -89,6 +92,10 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	if len(gaps) > 0 {
 		return nil, gaps
 	}
+	reads, readGaps := in.readCircuits()
+	if len(readGaps) > 0 {
+		return nil, readGaps
+	}
 	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
 	out := tenantEvidence{}
 	for _, src := range sources {
@@ -96,8 +103,10 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 		login, _ := in.Evidence.Login(src.TenantID)
 		adapter, err := src.Adapter(standinsource.Parts{
 			Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource,
-				Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind},
-			Cases: in.Cases, MaxListBytes: in.Settings.MaxListBytes,
+				Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind,
+				PrimaryRead: in.Settings.PrimaryRead, SwitchRead: in.Settings.SwitchRead, DestinationRead: in.Settings.DestinationRead},
+			Circuits: reads,
+			Cases:    in.Cases, MaxListBytes: in.Settings.MaxListBytes,
 			Pack: in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
 			Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
 			Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
@@ -111,12 +120,32 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	return out, nil
 }
 
+// readCircuits is the circuits of the three roles' reads, or nil when no read capability is named. A named capability the pack gives no limits for, or names with no circuit limits in the
+// pack, is a gap naming the three settings: a read is never guarded by a default circuit (AGENT-16).
+func (in evidenceAdapterIn) readCircuits() (portread.Circuits, []string) {
+	s := in.Settings
+	if s.PrimaryRead == "" && s.SwitchRead == "" && s.DestinationRead == "" {
+		return nil, nil
+	}
+	names := []string{EnvEvidenceReadCapabilityPrimary, EnvEvidenceReadCapabilitySwitch, EnvEvidenceReadCapabilityDestination}
+	if !in.Circuits.has(s.PrimaryRead) || !in.Circuits.has(s.SwitchRead) || !in.Circuits.has(s.DestinationRead) {
+		return nil, names
+	}
+	set, err := newCircuitSet(in.Clock, in.Circuits, circuitRecorder{login: in.Evidence.Login, app: in.Evidence.Appender(), writer: evidenceIdentity, timeout: in.RecordTimeout})
+	if err != nil {
+		return nil, names
+	}
+	return readCircuits{set: set}, nil
+}
+
 // evidenceFromTrust is what the Trust wiring leaves for the Evidence adapter: the core-trust ring, the Evidence reconciler, the one set of Trust logins and the verified pack's bytes.
 type evidenceFromTrust struct {
 	Signer     chain.Signer
 	Classifier readseal.Reconciler
 	Logins     map[string]*pgxpool.Pool
 	Pack       []byte
+	// Circuits are the limits of the verified pack's circuits (CAP-01, A1580); nil when the pack gives none.
+	Circuits *circuitLimits
 	// Held is what the read of a held node needs (A1396): the connector, the pack router and registry, and the classifier of each pack. Its Src is nil when there is no held node to read.
 	Held heldEvidenceIn
 }
@@ -145,7 +174,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	if err != nil {
 		return err
 	}
-	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
+	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout, Circuits: ev.Circuits}
 	if caseClient != nil {
 		in.Cases = caseClient
 	}
