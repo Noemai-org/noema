@@ -153,6 +153,22 @@ func TestAMB05TheTimesOfAWaitAreItsIntentsPacks(t *testing.T) {
 	}
 }
 
+// AGENT-16: a pack that states no dormancy above zero states none; the zero is not a time that passes at once.
+func TestAMB05ADormancyOfZeroIsNoTime(t *testing.T) {
+	v := newResWorld(t).in.clar.Verified
+	if d, err := dormancyOf(v); err != nil || d != 30*time.Minute {
+		t.Fatalf("the pack's own: %s, %v", d, err)
+	}
+	limits := map[string][]byte{}
+	for path, raw := range v.Limits {
+		limits[path] = []byte(strings.Replace(string(raw), `"clarification_dormancy_ms": 1800000`, `"clarification_dormancy_ms": 0`, 1))
+	}
+	v.Limits = limits
+	if d, err := dormancyOf(v); err == nil || d != 0 {
+		t.Errorf("zero: %s, %v; want an error", d, err)
+	}
+}
+
 type lapseRegistry struct {
 	names []string
 	acts  []any
