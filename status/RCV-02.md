@@ -226,7 +226,7 @@ Known and unchanged: `execution/recovery`'s `Handler`, which nothing composes in
 - Red first, seen failing locally, not in CI (nothing is pushed): `ops_alert_test.go:54: events = [VERIFICATION_READ VERIFICATION_READ VERDICT RECOVERY_REQUESTED]`, `ops_alert_test.go:80: operator alerts = 0, want 1`, `rcv02_postcondition_test.go:55: operator alerts 0, want 1`. The never-resent property passed at once: the governed write already behaved.
 - Hand mutants of the alert, 5 of 5 killed: UNKNOWN only (`TestAnAcknowledgedWriteWithNoEffectRaisesOneOperatorAlert`); the lying target only (`TestAnUnknownOutcomeRaisesOneOperatorAlert`); every verdict that is not ACHIEVED (`TestAProvedOutcomeRaisesNoOperatorAlert`); a failed append ignored (`TestAFailedAlertAppendStoresNoVerdict`); an alert that names something else than the verdict (`TestAnAcknowledgedWriteWithNoEffectRaisesOneOperatorAlert`).
 - Faults: each of the five appends fails in turn and nothing is stored; six verifications at once give one alert.
-- Run and passing: `cmd/core`, `adapters/outcome_e2e`, `record/...`, `orchestrator/...`, `outcome/...` on PostgreSQL; vet, gofmt, the lint script, the neutrality guard, the pack-id guard. Not run: the full CI, gitleaks.
+- Run and passing: `cmd/core`, `adapters/outcome_e2e`, `record/...`, `orchestrator/...`, `outcome/...` on PostgreSQL; vet, gofmt, the lint script, the neutrality guard, the pack-id guard. gitleaks: clean over the range. Not run: the full CI.
 
 ## Pre-work for the next agent
 - Exact next step: push, read the red and the green in CI, close noema#1543 as contained here.
