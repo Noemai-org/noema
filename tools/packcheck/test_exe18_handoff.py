@@ -103,5 +103,18 @@ class HandoffRules(unittest.TestCase):
         self.assertEqual(checks.run(PACK, pack=doc), [])
 
 
+class HandoffTemplates(unittest.TestCase):
+    def test_only_the_arrival_of_a_handoff_needs_no_text_for_the_person_who_asked(self) -> None:  # REQ-EXP-002
+        packs, p = PACK.parent, handoff_pack()
+        before = checks.required_template_keys(p, packs)
+        arrived = dict(p["outcome_definitions"][0], outcome_id="fin.outcome.handoff.arrived", intent_nodes=[])
+        p["outcome_definitions"].append(arrived)
+        self.assertNotEqual(before, checks.required_template_keys(p, packs), "an outcome no delivery expects needs its texts, though no intent names it")
+        cap(p, DELIVER)["expected_outcome"] = arrived["outcome_id"]
+        self.assertEqual(before, checks.required_template_keys(p, packs))
+        arrived["intent_nodes"] = [p["intent_nodes"][0]["node_id"]]
+        self.assertNotEqual(before, checks.required_template_keys(p, packs), "an outcome of a request needs its texts")
+
+
 if __name__ == "__main__":
     unittest.main()
