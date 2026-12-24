@@ -133,7 +133,7 @@ func TestAPolicyVersionServesOnlyThePackWhosePolicyItIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if b, err := policyBook(own, [][]byte{pvPack(t, own, held.Policy.Version, "")}); err == nil || b != nil {
-		t.Errorf("the pack's own version given twice: %v, %v; want an error", b, err)
+		t.Errorf("the pack's own version given twice: a book %t, %v; want an error and none", b != nil, err)
 	}
 	if err := servesAPolicy([][]byte{other}, [][]byte{own}); err == nil {
 		t.Error("a document no loaded pack can use was accepted")
@@ -174,15 +174,22 @@ func TestThePolicyVersionFilesAreReadWholeOrNotAtAll(t *testing.T) {
 // The setting reaches the composition: a document that no loaded pack can use stops the process, and one of the pack's own policy does not.
 func TestTheTrustWiringTakesThePolicyVersionFiles(t *testing.T) {
 	own := tiInWithLists(t).Verified.Pack
-	for policyID, stops := range map[string]bool{"": false, "synth.other": true} {
+	for name, tc := range map[string]struct {
+		pack  []byte
+		stops bool
+	}{
+		"another version of the pack's own policy": {pvPack(t, own, "99.2", ""), false},
+		"a policy no loaded pack has":              {pvPack(t, own, "99.2", "synth.other"), true},
+		"the version the pack itself carries":      {own, true}, // it reaches the policy book, which refuses a version given twice
+	} {
 		in := twIn(t)
-		twEnv(&in, map[string]string{EnvPolicyPackFiles: pvFile(t, pvPack(t, own, "99.2", policyID)), EnvPackMaxBytes: "4194304"})
+		twEnv(&in, map[string]string{EnvPolicyPackFiles: pvFile(t, tc.pack), EnvPackMaxBytes: "4194304"})
 		w, err := wireTrustInputs(in)
-		if (err != nil) != stops {
-			t.Errorf("policy id %q: %v; want stopped %t", policyID, err, stops)
+		if (err != nil) != tc.stops {
+			t.Errorf("%s: %v; want stopped %t", name, err, tc.stops)
 		}
-		if !stops && err == nil && w.Inputs.Policies == nil {
-			t.Error("no Policies adapter was built")
+		if !tc.stops && err == nil && w.Inputs.Policies == nil {
+			t.Errorf("%s: no Policies adapter was built", name)
 		}
 	}
 }
