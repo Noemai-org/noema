@@ -218,3 +218,37 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
   - Architect: confirm the deployment-named read capability (an AGENT-20 reading: the pack does not map a source to a read capability).
 - Files to read first: `cmd/core/compose_circuits.go`, `cmd/core/cap01_ec_e08_test.go`.
 - Do not touch: the limits file's values, the descriptors' limits, `NOEMA_READ_TIMEOUT_MS`.
+
+# Session 2026-12-24 16:40 WAT · CAP-01 (the read side end to end, the start-up line, the review conditions of noema#1548)
+
+## Session summary
+- What changed: `evidence/layer/builder.go` (an item that is no fact, with no event time, is effective at its read), `cmd/core/compose_circuits_report.go` and its two calls (a start-up warning), the README of `execution/breaker`.
+- Why: the "done when" asks that an open breaker gives UNAVAILABLE evidence and never a guess. Run end to end, it gave an error.
+- **Bug found.** A read that failed, was refused by an open circuit or timed out has no event time. The item was stored with the zero time, the Reconciler and Trust's own reader both refuse a zero time, so the whole evaluation stopped with an error: no UNAVAILABLE snapshot was sealed. The unit tests of each part passed, because each used an item with a time. The same fault is on `main`.
+- Risks, and how they are contained: a KNOWN item with no event time is not given one and is still refused. The read's own time is given only to items whose status keeps them out of every rule.
+- Tests added (REQ-CAP-003, REQ-CTX-002, INV-19, EC-E08): `TestCAP01AnOpenReadCircuitGivesUnavailableEvidenceAndNoGuessedState` (real PostgreSQL, the composed read adapters, the pack's own limits, a source that drops the connection), `TestAnItemThatIsNoFactCarriesTheTimeOfTheReadWhenNoEventTimeIsKnown`, `TestCAP01TheWritePathSaysAtStartUpThatNoCircuitGuardsItsWritesAndWhy`, `TestCAP01EachReasonForNoCircuitIsNamed`.
+- Regression cases added: the first two tests. Debt entries: none. Conflicts raised: none.
+
+## Audit
+| done_when item | Evidence | Missing |
+|---|---|---|
+| An open breaker gives UNAVAILABLE evidence, never a guess: reads | `TestCAP01AnOpenReadCircuitGives...`: after the policy's own minimum the circuits open, the source is not dialled again, the three items are UNAVAILABLE with the class CIRCUIT_OPEN, and the snapshot is INSUFFICIENT_EVIDENCE | the case reads, the read of a target's version and the reads of held nodes have no circuit |
+| The same: writes | `cap01_ec_e08_test.go`: the grant is voided and nothing is dispatched | the benchmark case |
+| Limits from descriptor data | `circuitLimitsOf` reads the served packs; none is chosen in code | nothing |
+| `CIRCUIT_STATE_CHANGED` | written once for each change by the side that guards (the read test counts three OPEN events of `core-evidence`) | nothing |
+
+## Review conditions of noema#1548
+1. A void reason of its own for an open circuit: on the stacked branch `feat/CAP-01-void-reason`, because `CIRCUIT_OPEN` needs record-event minor 4.14 (noema#1745).
+2. A visible start-up line: done.
+3. The state is per process, starts CLOSED and is lost at a restart: written in `execution/breaker/README.md`. The operator's runbook is in the `docs` repository (`docs/runbooks/`): its text is still to be written there.
+4. Order: after noema#1570 (merged) and noema#1568.
+
+## QA
+- Red: `142938e96`: `cap01_read_unavailable_test.go:133: read: readseal: classify: no effective time: reconciler: the evidence items cannot be classified`; `no_event_time_test.go:40`; `compose_circuits_report_test.go:34` and `:70`.
+- Hand mutants, 6 of 6 killed: the read time not given; a KNOWN item given a time (both by the layer test); the write side says nothing; one of two packs without limits not seen; the line always speaks; an empty pack set quiet (by the two start-up tests).
+- Not run: CI; a restart with two processes; the benchmark.
+
+## Pre-work for the next agent
+- Exact next step: merge noema#1745, then the stacked branch.
+- Files to read first: `cmd/core/cap01_read_unavailable_test.go`, `cmd/core/compose_circuits_report.go`.
+- Do not touch: the packs' limits.

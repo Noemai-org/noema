@@ -453,6 +453,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 					closeAll()
 					return Components{}, TrustParts{}, closeAll, err
 				}
+				reportCircuitLimits(logger, circuitSideReads, []*trustpack.Pack{pack}, ev.Circuits)
 			}
 			c.PolicyFacts = wired.Inputs.PolicyFacts
 			if wired.RoutedInputs != nil {
