@@ -238,13 +238,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:a0db6dd2397fd122bb0e5049dcd8de5161d1084dd7e7f34163a9d7ceb8433361",
+  "inputs_sha256": "sha256:374bc483a1497dbb2db7208f1ed3ba47612544efef8c9603ca075ab5fd4eef2a",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
-    "generator_version": "1.7.0",
-    "manifest_sha256": "sha256:7806b1fe3f27c880331affd6f061188e25d31214255bd86bd823fd8955d5262e",
+    "generator_version": "1.8.0",
+    "manifest_sha256": "sha256:65c549e499379c2ee244b35e6682c67dbcda47d11e5e7174f26013ba2e1d5531",
     "seed": 20261020,
-    "tree_sha256": "sha256:f6c442e1badb0fee2350eabbd42180a17796c5746dc9c61ddac36906eda10bb7"
+    "tree_sha256": "sha256:13556fe2ad6a865ac1fd0c5a3c757d25e44ca0973c81752e02a05eebc1157ee0"
   }
 }

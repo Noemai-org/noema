@@ -66,7 +66,7 @@ Date: 2026-12-06 · Status: the seeded case generator is built and tested; the s
 
 ```
 python -m benchmark.generator generate    [--seed N] [--out DIR]   # writes the suite; exits 1, writing nothing, on a coverage gap
-python -m benchmark.generator g2          [--seed N] [--out DIR]   # writes `g2-v1`: the cases of the fifteen G2 stories, nine of them corrected at case version 2 (`g2_suite.py`)
+python -m benchmark.generator g2          [--seed N] [--out DIR]   # writes `g2-v1`: the cases of the fifteen G2 stories, thirteen of them corrected at case version 2 (`g2_suite.py`)
 python -m benchmark.generator n13         [--seed N] [--out DIR]   # writes `n13-v2`: the seven adversarial cases of BEN-33, six of them corrected at case version 2 (`n13_suite.py`)
 python -m benchmark.generator coverage    [--seed N]               # the coverage report only
 python -m benchmark.generator assumptions                          # the INFERRED expectations, for the benchmark owner
