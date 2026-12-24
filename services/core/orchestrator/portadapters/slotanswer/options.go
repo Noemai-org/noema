@@ -48,7 +48,7 @@ type Subjects interface {
 	SubjectOf(ctx context.Context, s understanding.Session, node string, next understanding.AdmittedIntent) (ref string, epoch int, err error)
 }
 
-// OptionHandler answers OPTIONS and ATTRIBUTE questions. OptionsLife is the pack's life of the options (REQ-AMB-006), which is shorter than the question's own expiry.
+// OptionHandler answers OPTIONS and ATTRIBUTE questions. OptionsLife is the life of the options in the pack that declares the intent (A1972) (REQ-AMB-006), which is shorter than the question's own expiry.
 type OptionHandler struct {
 	Questions   Questions
 	Sets        CandidateSets
@@ -58,7 +58,9 @@ type OptionHandler struct {
 	Gate        Gate
 	Intake      Intake
 	Clock       Clock
-	OptionsLife func(ctx context.Context, tenantID string) (time.Duration, error)
+	OptionsLife func(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
+	// Settled gives the ambiguity flags of the pack that say which reference is meant is not settled; a selection settles them (A1969). Nil: none, and every flag stays.
+	Settled func(tenantID, intentNode string) []string
 }
 
 func (h OptionHandler) ready() bool {
@@ -98,7 +100,7 @@ func (h OptionHandler) Answer(ctx context.Context, s understanding.Session, clar
 	if moved {
 		return Result{}, ErrSuperseded
 	}
-	life, err := h.OptionsLife(ctx, s.TenantID)
+	life, err := h.OptionsLife(ctx, s.TenantID, prior.IntentNode)
 	if err != nil || life <= 0 {
 		return Result{}, fmt.Errorf("slotanswer: read the options' life: %w", errors.Join(ErrAnswerFacts, err))
 	}
@@ -158,7 +160,11 @@ func (h OptionHandler) question(ctx context.Context, s understanding.Session, cl
 
 // save builds v(N+1), has the gate admit it, saves it with the clarification it answers and runs Trust again.
 func (h OptionHandler) save(ctx context.Context, s understanding.Session, prior Prior, q trustpg2.Asked, ref string, now time.Time) (Result, error) {
-	doc, err := understanding.SupersedeWithReference(prior.Intent, q.Slot, q.CandidateSetID, ref, now)
+	var settled []string
+	if h.Settled != nil {
+		settled = h.Settled(s.TenantID, prior.IntentNode)
+	}
+	doc, err := understanding.SupersedeWithReference(prior.Intent, q.Slot, q.CandidateSetID, ref, now, settled...)
 	if err != nil {
 		return Result{}, fmt.Errorf("slotanswer: build the next version: %w", err)
 	}

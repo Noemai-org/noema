@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/labeller"
@@ -18,6 +19,55 @@ func cfg() labeller.Config {
 		AttributeLabels: map[string]string{"counterparty_ordinal": "recipient {attr:counterparty_ordinal}", "account_last4": "account ending {attr:account_last4}", "amount_minor": "{attr:amount_minor} {attr:currency}"},
 		Exponents:       map[string]int{"UAA": 2},
 		Fields:          fieldstest.Table(),
+		Local:           local(),
+	}
+}
+
+// local is a SYNTHETIC pack's format: one hour ahead of UTC, the year written only when it is not the year of the reader's clock.
+func local() labeller.Local {
+	return labeller.Local{Zone: time.FixedZone("synthetic", 3600), Day: "2 Jan", DayOtherYear: "2 Jan 2006", Clock: "15:04", GroupSeparator: ",", GroupSize: 3, MinorMark: map[string]string{"UAA": "."},
+		Now: func() time.Time { return time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC) }}
+}
+
+// A1972, REQ-AMB-004, AGENT-13: the time is the pack's zone and layout, never the bare UTC instant, and a whole amount is written without its minor part, so the card the person sees may show it.
+func TestTimesAndAmountsAreWrittenInThePacksLocalFormat(t *testing.T) {
+	l, err := labeller.New(cfg())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		at    string
+		minor int64
+		want  string
+	}{
+		"a whole amount":             {"2026-11-18T09:30:00Z", 2000000, "20,000 UAA to recipient 2, 18 Nov, 10:30, account ending 4321"},
+		"a part of a unit":           {"2026-11-18T09:30:00Z", 2000050, "20,000.50 UAA to recipient 2, 18 Nov, 10:30, account ending 4321"},
+		"the next day in the zone":   {"2026-11-18T23:30:00Z", 100, "1 UAA to recipient 2, 19 Nov, 00:30, account ending 4321"},
+		"another year":               {"2025-12-31T22:59:00Z", 100, "1 UAA to recipient 2, 31 Dec 2025, 23:59, account ending 4321"},
+		"this year only in the zone": {"2025-12-31T23:30:00Z", 100, "1 UAA to recipient 2, 1 Jan, 00:30, account ending 4321"},
+	} {
+		in := separate("cp_2", c.minor)
+		in.OccurredAt = contracts.CommonV1Timestamp(c.at)
+		if got, err := l.Label(fieldstest.V3(in)); err != nil || got.Display != c.want {
+			t.Errorf("%s: %q, %v; want %q", name, got.Display, err, c.want)
+		}
+	}
+	unlisted := cfg()
+	unlisted.Local.MinorMark = map[string]string{"UAB": "."}
+	if l, err = labeller.New(unlisted); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Label(cand("cp_2", 100)); !errors.Is(err, labeller.ErrLabel) {
+		t.Errorf("a unit the pack writes no pattern for: %v, want ErrLabel", err)
+	}
+	for name, tweak := range map[string]func(*labeller.Local){"no zone": func(l *labeller.Local) { l.Zone = nil }, "no day": func(l *labeller.Local) { l.Day = "" }, "no other-year day": func(l *labeller.Local) { l.DayOtherYear = "" },
+		"no clock layout": func(l *labeller.Local) { l.Clock = "" }, "no grouping": func(l *labeller.Local) { l.GroupSize = 0 }, "no separator": func(l *labeller.Local) { l.GroupSeparator = "" },
+		"no units": func(l *labeller.Local) { l.MinorMark = nil }, "no clock": func(l *labeller.Local) { l.Now = nil }} {
+		bad := cfg()
+		tweak(&bad.Local)
+		if _, err := labeller.New(bad); !errors.Is(err, labeller.ErrConfig) {
+			t.Errorf("%s: %v, want ErrConfig", name, err)
+		}
 	}
 }
 
@@ -39,7 +89,7 @@ func TestTheRecipientIsShownByItsOrdinalAndNoDigitRunIsLong(t *testing.T) { // R
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "1,234,567.89 UAA to recipient 2, 2026-11-18T09:30:00Z, account ending 4321"; got.Display != want {
+	if want := "1,234,567.89 UAA to recipient 2, 18 Nov, 10:30, account ending 4321"; got.Display != want {
 		t.Errorf("display %q, want %q", got.Display, want)
 	}
 	if got.Attrs["counterparty_ordinal"] != "recipient 2" || got.Attrs["account_last4"] != "account ending 4321" || got.Attrs["amount_minor"] != "1,234,567.89 UAA" {
@@ -99,7 +149,7 @@ func TestThePlaceholdersAreThePacksFieldNamesFilledByRole(t *testing.T) {
 		}
 	}
 	got, err := l.Label(row)
-	if want := "123.45 " + string(separate("cp_2", 12345).Currency) + " to 2, ending 4321, 2026-11-18T09:30:00Z"; err != nil || got.Display != want || got.Attrs["xg"] != "recipient 2" {
+	if want := "123.45 " + string(separate("cp_2", 12345).Currency) + " to 2, ending 4321, 18 Nov, 10:30"; err != nil || got.Display != want || got.Attrs["xg"] != "recipient 2" {
 		t.Fatalf("label %+v, err %v, want %q", got, err, want)
 	}
 	for name, bad := range map[string]labeller.Config{

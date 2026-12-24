@@ -60,7 +60,7 @@ func (c *clarFacts) SetVersion(_ context.Context, tenantID, correlationID, setID
 	return c.version, c.versionErr
 }
 
-func (c *clarFacts) Expiry(context.Context, string) (time.Duration, error) {
+func (c *clarFacts) Expiry(context.Context, string, string) (time.Duration, error) {
 	return c.expiry, c.expiryErr
 }
 

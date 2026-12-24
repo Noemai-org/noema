@@ -73,7 +73,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.reader = pgread.Reader{Investigations: w.orchA, Config: cfg, Record: func(tenant string) chain.Queryer {
+	w.reader = pgread.Reader{Investigations: w.orchA, Rules: lapse.Always(cfg), Record: func(tenant string) chain.Queryer {
 		if tenant == tenantA {
 			return w.recA
 		}
@@ -222,12 +222,17 @@ func TestTheWaitingListHoldsTheTenantsAwaitingAndDormantInvestigationsOnly(t *te
 // events with a payload, as the writers record them.
 func (w *world) eventWith(t *testing.T, typ, object string, payload map[string]any, at time.Duration) {
 	t.Helper()
+	w.eventOf(t, corrA, typ, object, payload, at)
+}
+
+func (w *world) eventOf(t *testing.T, corr, typ, object string, payload map[string]any, at time.Duration) {
+	t.Helper()
 	w.clk.Advance(epoch.Add(at).Sub(w.clk.Now()))
 	tx, err := w.orchA.BeginTx(cx(t), pgx.TxOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.app.Append(cx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: corrA, WrittenBy: "core-workflows", Actor: "core-workflows", EventType: typ, ObjectRef: object, Payload: payload}); err != nil {
+	if _, err := w.app.Append(cx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: corr, WrittenBy: "core-workflows", Actor: "core-workflows", EventType: typ, ObjectRef: object, Payload: payload}); err != nil {
 		_ = tx.Rollback(cx(t))
 		t.Fatal(err)
 	}
@@ -282,5 +287,35 @@ func TestTheWaitingRowsCarryTheirVersions(t *testing.T) {
 	got, err := w.reader.WaitingAt(cx(t), tenantA)
 	if err != nil || len(got) != 1 || got[0] != (pgread.WaitingRow{InvestigationID: invA, Version: 1}) {
 		t.Fatalf("waiting %+v, %v", got, err)
+	}
+}
+
+// A1972: the node of the latest admitted intent of the conversation selects the pack whose times apply; no other conversation's does.
+func TestTheTimesAreAskedForTheNodeOfTheLatestAdmittedIntent(t *testing.T) {
+	w := newWorld(t)
+	w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+	w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+	asked := ""
+	w.reader.Rules = func(_ context.Context, tenant, node string) (lapse.Config, error) {
+		asked = tenant + "|" + node
+		return lapse.New(10*time.Minute, 20*time.Minute, time.Hour)
+	}
+	next := func(want string) {
+		t.Helper()
+		if got, err := w.reader.NextLapse(cx(t), tenantA, invA); err != nil || asked != tenantA+"|"+want || !got.DueAt.Equal(epoch.Add(20*time.Minute)) {
+			t.Errorf("asked %q, due %+v, %v; want the times of node %q", asked, got, err, want)
+		}
+	}
+	next("")
+	w.eventWith(t, "INTENT_ADMITTED", "int_synth01", map[string]any{"intent_node": "node.a", "version": 1}, 0)
+	next("node.a")
+	w.eventWith(t, "INTENT_ADMITTED", "int_synth01", map[string]any{"intent_node": "node.b", "version": 2}, 0)
+	w.eventOf(t, "corr_OTHER", "INTENT_ADMITTED", "int_synth02", map[string]any{"intent_node": "node.c", "version": 1}, 0)
+	next("node.b")
+	w.reader.Rules = func(context.Context, string, string) (lapse.Config, error) {
+		return lapse.Config{}, errors.New("synthetic")
+	}
+	if got, err := w.reader.NextLapse(cx(t), tenantA, invA); err == nil || got.Action != "" {
+		t.Errorf("no times: %+v, %v; want an error, never nothing due", got, err)
 	}
 }

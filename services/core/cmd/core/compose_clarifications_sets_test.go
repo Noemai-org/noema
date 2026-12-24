@@ -117,10 +117,10 @@ func TestAMB02TheProcessCompositionReadsTheLifetimeFromTheTenantsOwnSet(t *testi
 		t.Fatal(err)
 	}
 	defer closer()
-	if _, err := parts.Service.Clarifications.Expiry(t.Context(), "ten_aa"); !errors.Is(err, errNoLifetime) {
+	if _, err := parts.Service.Clarifications.Expiry(t.Context(), "ten_aa", ""); !errors.Is(err, errNoLifetime) {
 		t.Errorf("a tenant with no set: %v; want errNoLifetime", err)
 	}
-	if _, err := parts.Service.Clarifications.Expiry(t.Context(), "ten_bb"); err != nil {
+	if _, err := parts.Service.Clarifications.Expiry(t.Context(), "ten_bb", ""); err != nil {
 		t.Errorf("a tenant with a set: %v", err)
 	}
 }
