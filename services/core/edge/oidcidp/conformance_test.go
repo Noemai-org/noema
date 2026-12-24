@@ -5,6 +5,7 @@ package oidcidp_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/edge/authtest"
 	"github.com/Noemai-org/noema/services/core/edge/session"
@@ -55,7 +56,7 @@ func harness(r *rig) authtest.Harness {
 			tok.Groups = []string{"grp-unmapped"}
 			return r.p.Mint(tok), true
 		case authtest.CaseOverlongLifetime:
-			tok.ExpiresAt = tok.IssuedAt.Add(maxLife + 1)
+			tok.ExpiresAt = tok.IssuedAt.Add(maxLife + time.Second)
 			return r.p.Mint(tok), true
 		}
 		return "", false

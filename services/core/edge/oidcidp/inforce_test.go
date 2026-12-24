@@ -88,7 +88,7 @@ func TestAQuestionThatIsNotOneIsNotAskedOfTheProvider(t *testing.T) {
 	r.p.SetActive(tenantB, "usr-1", true)
 	for _, c := range [][2]string{{"", "usr-1"}, {tenantA, ""}, {tenantB, "usr-1"}, {tenantA, "a/b"}, {tenantA, "a b"}, {tenantA, strings.Repeat("a", 65)}} {
 		in, err := r.inForce(c[0], c[1])
-		if in || err != nil && !strings.Contains(err.Error(), "") {
+		if in || err != nil {
 			t.Errorf("%v: %v %v", c, in, err)
 		}
 	}

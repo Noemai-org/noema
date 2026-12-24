@@ -152,7 +152,7 @@ func TestTheConfiguredAlgorithmIsTheOnlyOne(t *testing.T) {
 // Groups map to one role. None, two roles, a group that is not mapped and a groups claim of the wrong type are refused; two groups of the one role are one role.
 func TestGroupsGiveExactlyOneRole(t *testing.T) {
 	r := newRig(t, options{})
-	for name, groups := range map[string][]string{"none": nil, "unmapped only": {"grp-x"}, "two roles": {"grp-approvers", "grp-ops"}, "a mapped and an unmapped": {"grp-approvers", "grp-x"}} {
+	for name, groups := range map[string][]string{"none": nil, "unmapped only": {"grp-x"}, "two roles": {"grp-approvers", "grp-ops"}} {
 		tok := r.token("usr-1", tenantA, groups...)
 		if groups == nil {
 			tok.Extra = map[string]any{"groups": nil}
@@ -163,6 +163,11 @@ func TestGroupsGiveExactlyOneRole(t *testing.T) {
 	tok := r.token("usr-1", tenantA, "grp-approvers", "grp-approvers")
 	if p, err := r.authenticate(r.p.Mint(tok)); err != nil || p.Role != session.RoleApprover {
 		t.Errorf("one role named twice: %+v %v", p, err)
+	}
+	// A2022: a group that is not in the map gets nothing and takes nothing away: an enterprise person belongs to many groups.
+	tok = r.token("usr-1", tenantA, "grp-x", "grp-approvers", "grp-y")
+	if p, err := r.authenticate(r.p.Mint(tok)); err != nil || p.Role != session.RoleApprover {
+		t.Errorf("a mapped group among unmapped ones: %+v %v", p, err)
 	}
 	for name, extra := range map[string]any{"a string": "grp-approvers", "numbers": []int{1, 2}, "an object": map[string]any{"grp-approvers": true}} {
 		tok := r.token("usr-1", tenantA)
