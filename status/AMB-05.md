@@ -145,3 +145,32 @@ Updated 2026-11-28. All data is SYNTHETIC. Plan owner: C1+AG; built by C2 on the
 - Open questions (owner): above.
 - Files to read first: `cmd/core/answer_resume.go`, `cmd/core/compose_lapses.go`, `orchestrator/investigations/lapse.go`.
 - Do not touch: `orchestrator/transitions.yaml`.
+
+# Session 2026-12-24 · AMB-05 · G2
+
+Rulings built: A1962 (the orchestrator records `CLARIFICATION_EXPIRED`; open question 1 is answered) and A1972 (the times are those of the pack that declares the intent). A1969, built in AMB-03 below, answers question 2: a right answer after a dormancy settles the reference even in the last round.
+
+## Session summary
+- What changed: `lapse.Rules` replaces one `lapse.Config` per tenant in the reader, the writer and `cmd/core/compose_lapses.go`; `pgread` reads the node of the latest admitted intent from the Record it already reads.
+- Why: a tenant with two packs of different times had one time for both, or no timer when one pack stated none.
+- Risks, and how they are contained: an intent whose own pack states no usable times is an error for that investigation, never another pack's times. An admission that names no node is an error.
+- Tests added: `TestTheTimesAreAskedForTheNodeOfTheLatestAdmittedIntent`, `TestAMB05TheTimesOfAWaitAreItsIntentsPacks`, `TestAMB05TheTimerRunsOnARealTemporalServerAndSurvivesAWorkerThatDies` (opt-in: it needs `NOEMA_TEST_TEMPORAL_ADDRESS`, which CI does not set, so it is skipped there).
+- Run against a real server: Temporal CLI 1.5.1 (server 1.29.1), started locally on 24 Dec 2026: `ok`. The options expired once, the worker was stopped and another took over, the investigation went DORMANT and then EXPIRED, and the workflow ended with the three lapses in order. The Compose stack's Temporal was not used.
+- Tests changed: three expectations said a right answer is asked about again, or handed off in the last round; A1969 replaces that.
+- Conflicts raised: none. Debt entries: none.
+
+## Audit
+| Item | Now | Missing |
+|---|---|---|
+| US-11: every evidence item read after the resume | `TestAMB05US11AResumeReadsAllEvidenceAgainAndCountsANewCandidateSet` | nothing here |
+| who records the expiry | the orchestrator (A1962) | nothing |
+| a resume after EXPIRED | an option answer is refused with a conflict | the next message opens a linked investigation: INP-01 |
+
+Known limit: a lapse reads the tenant's whole chain while it holds the tenant's Record lock (DEBT-60 covers the read). It is one read for each lapse, and a lapse is rare.
+
+Overlap: noema#1694 and noema#1695 are stacked on this branch; they change `wire_worker.go`, which this change does not touch.
+
+## Pre-work for the next agent
+- Exact next step: INP-01.
+- Files to read first: `cmd/core/compose_lapses.go`.
+- Do not touch: `orchestrator/transitions.yaml`.

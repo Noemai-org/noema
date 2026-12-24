@@ -27,7 +27,10 @@ func (e *evaluation) recordClarify(ctx context.Context, d decide.Decision, trace
 	if e.intent == nil || ctx.Err() != nil || !turnIDRe.MatchString(e.req.TurnID) || d.HasCompleteBasis() {
 		return failed()
 	}
-	slot := e.firstMissingSlot()
+	slot := e.askedSlot // the slot a SLOT question names; a question about candidates is about the first required slot that is not resolved
+	if slot == "" {
+		slot = e.firstMissingSlot()
+	}
 	if slot == "" {
 		return failed()
 	}
@@ -91,7 +94,7 @@ func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision, 
 	if round := asked + 1; round > ceilings.MaxClarificationRounds {
 		return NewClarification{}, ErrClarifyRounds
 	}
-	expiry, err := cf.Expiry(ctx, a.TenantID)
+	expiry, err := cf.Expiry(ctx, a.TenantID, a.IntentNode)
 	if err != nil {
 		return NewClarification{}, fmt.Errorf("intake: read the question's expiry: %w", err)
 	}

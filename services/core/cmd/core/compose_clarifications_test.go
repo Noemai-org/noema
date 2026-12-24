@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -129,6 +130,7 @@ func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustpo
 	node, _ := tiOwnedNode(t)
 	source := ccWorld()
 	in := ccIn(t, source, nil)
+	in.Clock = clock.NewManual(clzNow)
 	g := &clzGates{}
 	in.CandidateIntents = clzIntents{gates: g, doc: intentstore.Admitted{TenantID: clzTenant, IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: []byte(
 		`{"principal":{"principal_id":"` + clzUser + `"},"slots":{"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
@@ -198,13 +200,17 @@ func (w *clzWorld) version(n int) {
 
 func (w *clzWorld) ask(turn string) intake.Result {
 	w.t.Helper()
-	a := w.gates.intent
-	res, err := w.svc.Evaluate(clzCtx(w.t), intake.Request{Session: intake.Session{TenantID: a.TenantID, PrincipalID: a.PrincipalID, Role: string(session.RoleEndUser)}, CorrelationID: a.CorrelationID,
-		IntentRef: a.IntentID + "@" + string(rune('0'+a.Version)), TurnID: turn})
+	res, err := w.tryAsk(turn)
 	if err != nil {
 		w.t.Fatal(err)
 	}
 	return res
+}
+
+func (w *clzWorld) tryAsk(turn string) (intake.Result, error) {
+	a := w.gates.intent
+	return w.svc.Evaluate(clzCtx(w.t), intake.Request{Session: intake.Session{TenantID: a.TenantID, PrincipalID: a.PrincipalID, Role: string(session.RoleEndUser)}, CorrelationID: a.CorrelationID,
+		IntentRef: a.IntentID + "@" + string(rune('0'+a.Version)), TurnID: turn})
 }
 
 func (w *clzWorld) events() []string {
@@ -334,42 +340,80 @@ func clzPack(t *testing.T, v packload.Pack, edit func(string) string) *trustpack
 	return p
 }
 
-// A803 item 1, AGENT-16, INV-14: with pack sets, the lifetime is the one every pack of the tenant's set states. Two packs that state different ones, or one that states none, leave the tenant without
-// a lifetime (never the longer, the shorter or the first one read), and the start says so by a fixed text.
-func TestAMB02TheLifetimeOfAQuestionIsTheOneAllPacksOfTheTenantStateOrNone(t *testing.T) {
+// A1972 (over A803 item 1; AGENT-16, INV-14, INV-16): with pack sets, a question's lifetime is the one the pack that declares its intent states. When no pack is known for the intent it is the
+// shortest any pack of the tenant states. A pack that states none gives none, a tenant is never given another's, and the start says which tenants have a pack without one, naming none.
+func TestAMB02TheLifetimeOfAQuestionIsItsIntentsPacksAndTheShortestWhenTheIntentIsUnknown(t *testing.T) {
 	v := tiVerified(t)
-	same, other := clzPack(t, v, nil), clzPack(t, v, func(s string) string {
+	long, short := clzPack(t, v, nil), clzPack(t, v, func(s string) string {
 		return strings.Replace(s, `"clarification_expiry_ms": 259200000`, `"clarification_expiry_ms": 172800000`, 1)
 	})
 	none, err := trustpack.LoadVerified(v.Pack, v.ActionGraphs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	one := func(ps ...*trustpack.Pack) tenantRoutes {
-		tr := tenantRoutes{packs: map[string]routedPack{}}
+	routes := func(ps ...*trustpack.Pack) tenantRoutes {
+		tr := tenantRoutes{packs: map[string]routedPack{}, nodes: map[string]string{}}
 		for i, p := range ps {
-			tr.packs[string(rune('a'+i))+"@1"] = routedPack{Pack: p}
+			letter := string(rune('a' + i))
+			tr.packs[letter+"@1"], tr.nodes["node."+letter] = routedPack{Pack: p}, letter+"@1"
 		}
 		return tr
 	}
-	router := &packRouter{tenants: map[string]tenantRoutes{"ten_same": one(same, same), "ten_differ": one(same, other), "ten_none": one(same, none), "ten_undecoded": one(same, nil), "ten_empty": one()}}
+	router := &packRouter{tenants: map[string]tenantRoutes{"ten_differ": routes(long, short), "ten_turned": routes(short, long), "ten_none": routes(long, none), "ten_undecoded": routes(long, nil), "ten_empty": routes()}}
 	var log bytes.Buffer
 	svc := &intake.Service{Ports: intake.Ports{Candidates: fakeCandidates{}}}
-	clk := clock.NewManual(clzNow)
-	if err := composeClarifications(clarificationsIn{Records: clzRecords{}, Verified: v, Router: router, IDs: ids.New(clk, nil), Logger: slog.New(slog.NewTextHandler(&log, nil))}, svc); err != nil {
+	if err := composeClarifications(clarificationsIn{Records: clzRecords{}, Verified: v, Router: router, IDs: ids.New(clock.NewManual(clzNow), nil), Logger: slog.New(slog.NewTextHandler(&log, nil))}, svc); err != nil {
 		t.Fatal(err)
 	}
-	if svc.Clarifications == nil {
-		t.Fatal("the composed service has no clarification facts")
-	}
-	for tenant, want := range map[string]time.Duration{"ten_same": 72 * time.Hour, "ten_undecoded": 72 * time.Hour, "ten_differ": 0, "ten_none": 0, "ten_empty": 0, "ten_other": 0} {
-		got, err := svc.Clarifications.Expiry(t.Context(), tenant)
-		if got != want || (err == nil) != (want > 0) {
-			t.Errorf("%s: %v, %v; want %v", tenant, got, err, want)
+	for _, c := range []struct {
+		tenant, node string
+		want         time.Duration
+	}{
+		{"ten_differ", "node.a", 72 * time.Hour}, {"ten_differ", "node.b", 48 * time.Hour}, {"ten_differ", "", 48 * time.Hour}, {"ten_differ", "node.other", 48 * time.Hour},
+		{"ten_turned", "node.a", 48 * time.Hour}, {"ten_turned", "node.b", 72 * time.Hour}, {"ten_turned", "", 48 * time.Hour},
+		{"ten_none", "node.a", 72 * time.Hour}, {"ten_none", "node.b", 0}, {"ten_none", "", 0},
+		{"ten_undecoded", "node.a", 72 * time.Hour}, {"ten_undecoded", "node.b", 0}, {"ten_undecoded", "", 72 * time.Hour},
+		{"ten_empty", "", 0}, {"ten_other", "node.a", 0}, {"ten_other", "", 0},
+	} {
+		got, err := svc.Clarifications.Expiry(t.Context(), c.tenant, c.node)
+		if got != c.want || (err == nil) != (c.want > 0) {
+			t.Errorf("%s, intent %q: %v, %v; want %v", c.tenant, c.node, got, err, c.want)
 		}
 	}
-	if n := strings.Count(log.String(), "no single clarification lifetime"); n != 3 || strings.Contains(log.String(), "ten_") {
-		t.Errorf("the start logged %d warnings, want one for each of the three tenants whose packs give none, naming no tenant: %s", n, log.String())
+	if n := strings.Count(log.String(), "with no clarification lifetime"); n != 2 || strings.Contains(log.String(), "ten_") {
+		t.Errorf("the start logged %d warnings, want one for each of the two tenants that lack a lifetime, naming no tenant: %s", n, log.String())
+	}
+}
+
+// REQ-AMB-006 (two rounds for a slot), INV-21: two turns evaluated at once read the same history; only one of them records the round, and the other is refused with nothing written.
+func TestAMB02TwoTurnsAtOnceRecordOneQuestionOfARound(t *testing.T) {
+	w := newClzWorld(t)
+	w.compose(nil)
+	for round := 1; round <= 2; round++ {
+		w.version(round)
+		var wg sync.WaitGroup
+		got := make([]intake.Result, 4)
+		for i := range got {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				got[i], _ = w.tryAsk(clzTurn[:len(clzTurn)-1] + string(rune('0'+round)) + string(rune('0'+i)))
+			}()
+		}
+		wg.Wait()
+		asked := 0
+		for _, r := range got {
+			if r.Decision.Outcome() == decide.Clarify && r.DecisionID != "" {
+				asked++
+			}
+		}
+		if n := strings.Count(strings.Join(w.events(), " "), "CLARIFICATION_REQUESTED"); asked < 1 || n != round {
+			t.Fatalf("round %d: %d turns were given a question and the Record holds %d; want each round once: %v", round, asked, n, w.events())
+		}
+	}
+	var twice int
+	if err := w.admin.QueryRow(clzCtx(t), `SELECT count(*) FROM (SELECT json #>> '{clarification,round}' FROM decision_record WHERE outcome = 'CLARIFY' GROUP BY 1 HAVING count(*) > 1) q`).Scan(&twice); err != nil || twice != 0 {
+		t.Errorf("%d rounds are recorded more than once (%v)", twice, err)
 	}
 }
 
@@ -409,7 +453,7 @@ func TestAMB02TheProcessCompositionGivesTrustTheClarificationFacts(t *testing.T)
 	if parts.Service.Clarifications == nil {
 		t.Fatal("the composed Trust has no clarification facts: a CLARIFY would be returned and not recorded")
 	}
-	if d, err := parts.Service.Clarifications.Expiry(t.Context(), "ten_aa"); err != nil || d != 72*time.Hour {
+	if d, err := parts.Service.Clarifications.Expiry(t.Context(), "ten_aa", ""); err != nil || d != 72*time.Hour {
 		t.Errorf("a question stays open %v (%v), want the pack's 72 hours", d, err)
 	}
 }

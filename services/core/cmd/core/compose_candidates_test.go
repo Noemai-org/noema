@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
@@ -146,6 +148,7 @@ func TestCandidatesAreReadScoredAndLabelledFromThePack(t *testing.T) {
 	node, _ := tiOwnedNode(t)
 	bank := ccWorld()
 	in := ccIn(t, bank, nil)
+	in.Clock = clock.NewManual(clzNow) // the year of the candidates, which a label then leaves out
 	doc := []byte(`{"principal":{"principal_id":"usr_alice"},"slots":{` +
 		`"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
 		`"when":{"type":"TimeRef","surface_form":"this morning","window":["2026-11-18T06:00:00Z","2026-11-18T11:00:00Z"]},` +
@@ -168,7 +171,7 @@ func TestCandidatesAreReadScoredAndLabelledFromThePack(t *testing.T) {
 	for _, r := range got.Ranked {
 		// A1309: the adapter sends the Party slot's TEXT as the read's filter (the words stay in the reader's surface and never reach the target), so the recipient's weight is earned with the
 		// amount and the time: 8000 against the pack's 7000 floor. This pin moved from 5500 under A1309.
-		if r.Score != 8000 || got.Disambiguation.Floor != 7000 || !strings.Contains(r.Display, "20,000.00 "+packUnit) || !strings.Contains(r.Display, "account ending 4321") ||
+		if r.Score != 8000 || got.Disambiguation.Floor != 7000 || !strings.HasPrefix(r.Display, "20,000 "+packUnit+" ") || !regexp.MustCompile(`, 18 Nov, (10:30|09:10), `).MatchString(r.Display) || !strings.Contains(r.Display, "account ending 4321") ||
 			strings.Contains(r.Display, "Synthetic Person") || strings.Contains(r.Display, "00004321") {
 			t.Errorf("score %d (floor %d), display %q", r.Score, got.Disambiguation.Floor, r.Display)
 		}

@@ -32,6 +32,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -68,6 +69,22 @@ func (e *ansEpochs) EpochOf(_ context.Context, tenant, principal, subject string
 	return 4, nil
 }
 
+// ansGoesOn is what an answer that settles the reference leaves on the Record in this world, where the step after T7 refuses.
+const ansGoesOn = "CLARIFICATION_ANSWERED INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE"
+
+// ansOwns is T8 of this world: it says no, so an evaluation that passes T7 ends there with a recorded refusal.
+type ansOwns struct {
+	mu    sync.Mutex
+	asked []string
+}
+
+func (o *ansOwns) OwnsTarget(_ context.Context, tenantID, principalID string, a intake.AdmittedIntent) (bool, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.asked = append(o.asked, tenantID+" "+principalID+" "+a.TargetRef)
+	return false, nil
+}
+
 type ansNoRecords struct{ trustport.Records }
 
 type ansWorld struct {
@@ -75,6 +92,7 @@ type ansWorld struct {
 	kind     string
 	evidence *ansEvidence
 	epochs   *ansEpochs
+	owns     *ansOwns
 	api      http.Handler
 	iss      *edgetest.Issuer
 	c        Components
@@ -116,7 +134,8 @@ func newAnsWorld(t *testing.T) *ansWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &ansWorld{clzWorld: w, kind: kind, evidence: &ansEvidence{}, epochs: &ansEpochs{}}
+	a := &ansWorld{clzWorld: w, kind: kind, evidence: &ansEvidence{}, epochs: &ansEpochs{}, owns: &ansOwns{}}
+	w.svc.Ports.Ownership = a.owns
 	gen := ids.New(w.clk, nil)
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.For(t, w.admin, "amb03", nil, "core-workflows")}
 	rec := &orchestratorRecorder{stores: map[string]*investigations.Store{}}
@@ -126,7 +145,7 @@ func newAnsWorld(t *testing.T) *ansWorld {
 	w.seed(node, gate, rec.stores[clzTenant])
 	a.c = Components{TrustLogins: w.trust}
 	a.c.Ports.Trust, a.c.Ports.Evidence = trustport.Port{Evaluator: w.svc, Intents: stored, Records: ansNoRecords{}}, a.evidence
-	a.c.Understanding.Packs = newPackRegistry(packParts{Ref: "synthetic", View: view, Gate: gate, Required: required, Subject: understanding.SubjectOf(view), Epochs: a.epochs})
+	a.c.Understanding.Packs = newPackRegistry(packParts{Ref: "synthetic", Pack: raw, View: view, Gate: gate, Required: required, Subject: understanding.SubjectOf(view), Epochs: a.epochs})
 	env := envMap{EnvInvestigationWorkers: "1", EnvInvestigationQueue: "1", EnvInvestigationRunTimeoutMS: "30000", EnvInvestigationStartTimeoutMS: "1000", EnvStoreTimeoutMS: "5000"}
 	clar := clarificationsIn{Records: w.records, Verified: w.pack, IDs: gen}
 	a.in = ansParts{Env{Getenv: env.get}, clar, TrustParts{Service: w.svc}, rec}
@@ -164,6 +183,9 @@ func (w *clzWorld) seed(node string, gate *understanding.Gate, store *investigat
 			ID       string   `json:"node_id"`
 			Outcomes []string `json:"outcome_definitions"`
 		} `json:"intent_nodes"`
+		Understanding struct {
+			StateFlags map[string]string `json:"state_flags"`
+		} `json:"understanding"`
 	}
 	if err := json.Unmarshal(w.pack.Pack, &head); err != nil {
 		w.t.Fatal(err)
@@ -185,7 +207,8 @@ func (w *clzWorld) seed(node string, gate *understanding.Gate, store *investigat
 			"when":             map[string]any{"type": "TimeRef", "surface_form": "this morning", "window": []any{"2026-11-18T06:00:00Z", "2026-11-18T11:00:00Z"}},
 			"amount":           map[string]any{"type": "Quantity", "value": 2000000, "unit": packUnit, "surface_form": "20k"},
 			"counterparty":     map[string]any{"type": "Party", "surface_form": "Synthetic Person"}},
-		"ambiguity_flags": []any{}, "desired_outcome_refs": []any{outcome}, "status": "VALIDATED", "sig": map[string]any{"key_id": "unsigned", "value": "unsigned"},
+		"ambiguity_flags":      []any{head.Understanding.StateFlags["AMBIGUOUS"]}, // as the model service raises it for two like transactions
+		"desired_outcome_refs": []any{outcome}, "status": "VALIDATED", "sig": map[string]any{"key_id": "unsigned", "value": "unsigned"},
 	})
 	adm, err := gate.Admit(doc, understanding.Session{PrincipalID: clzUser, TenantID: clzTenant, AuthnRef: "ses_7a1b", PrincipalType: "end_user", AssertedBy: "synthetic_idp"}, ansCorr)
 	if err != nil {
@@ -264,7 +287,7 @@ func (a *ansWorld) since(n int) string { return strings.Join(a.events()[n:], " "
 // refOf is the reference whose label the option carries, read from the SYNTHETIC rows themselves: the one that happened at the hour the label names.
 func (a *ansWorld) refOf(label string) string {
 	a.t.Helper()
-	for id, hour := range map[string]string{"TX0001": "T09:30", "TX0002": "T08:10"} {
+	for id, hour := range map[string]string{"TX0001": "18 Nov, 10:30", "TX0002": "18 Nov, 09:10"} {
 		if strings.Contains(label, hour) {
 			return a.kind + ":" + id
 		}
@@ -293,9 +316,9 @@ func TestAMB03AChosenOptionBecomesTheNextVersionThatNamesItsOwnTransaction(t *te
 		if got.Subject != want || got.Epoch != 4 || len(a.epochs.asked) != 1 || a.epochs.asked[0] != clzTenant+" "+clzUser+" "+want {
 			t.Errorf("option %d: subject %q epoch %d asked %v; want the chosen subject and its own epoch", i+1, got.Subject, got.Epoch, a.epochs.asked)
 		}
-		// T7 holds the answered reference to Trust's own ranking (A1297), so two equal candidates are asked about once more, as round 2 and over version 2 of the set.
-		if ev := a.since(n); ev != "CLARIFICATION_ANSWERED INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE CLARIFICATION_REQUESTED" || a.evidence.calls != 1 {
-			t.Errorf("option %d: events %s, evidence read %d times", i+1, ev, a.evidence.calls)
+		// A1969: the person's own choice settles the reference, though the two candidates still score the same. They are not asked again: Trust goes on to whether it is theirs, over the chosen one.
+		if ev := a.since(n); ev != ansGoesOn || a.evidence.calls != 1 || a.lastOutcome() != string(decide.Reject) || len(a.owns.asked) != 1 || a.owns.asked[0] != clzTenant+" "+clzUser+" "+want {
+			t.Errorf("option %d: events %s, outcome %s, evidence read %d times, ownership asked %v", i+1, ev, a.lastOutcome(), a.evidence.calls, a.owns.asked)
 		}
 	}
 }
@@ -471,7 +494,7 @@ func TestAMB03AfterAFailureBetweenTheSaveAndTrustTheRetryOnlyRunsTrust(t *testin
 	if rec := a.post(q.ClarificationId, "opt_1"); rec.Code != http.StatusAccepted {
 		t.Fatalf("retry: status %d body %s", rec.Code, rec.Body.String())
 	}
-	if ev := a.since(n); ev != "CLARIFICATION_ANSWERED INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE CLARIFICATION_REQUESTED" || a.latest().Version != 2 || a.latest().Slot.Ref != ref {
+	if ev := a.since(n); ev != ansGoesOn || a.latest().Version != 2 || a.latest().Slot.Ref != ref {
 		t.Errorf("events %s, stored %+v", ev, a.latest())
 	}
 }

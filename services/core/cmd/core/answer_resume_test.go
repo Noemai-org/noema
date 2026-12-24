@@ -18,6 +18,9 @@ import (
 
 const resReasked = "INVESTIGATION_STATE_CHANGED EVIDENCE_READ CANDIDATES_RESOLVED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED"
 
+// resWentOn is an evaluation of an answer that settled the reference (A1969): nothing more is asked.
+const resWentOn = "INVESTIGATION_STATE_CHANGED EVIDENCE_READ CANDIDATES_RESOLVED DECISION_MADE INVESTIGATION_STATE_CHANGED"
+
 // evidenceAfter checks the card's "done when": each decision after the resume was made on its own evidence, and every item of it was read after the resume.
 func (w *resWorld) evidenceAfter(before int) {
 	w.t.Helper()
@@ -58,8 +61,9 @@ func TestAMB05US11AResumeReadsAllEvidenceAgainAndCountsANewCandidateSet(t *testi
 	if rec := w.post(next.ClarificationId, "opt_1"); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d body %s; events %s", rec.Code, rec.Body.String(), w.since(n))
 	}
-	// The two rounds a slot has are used (the re-asked question counts as one, AMB-02), so Trust hands off: the decision is on version 2.
-	if got := w.latest(); got.Version != 2 || got.Supersedes != ansIntent+"@1" || w.state() != "ESCALATING" {
+	// A1969: the person's right answer settles the reference, though it was asked in the last round (the re-asked question counts as one, AMB-02): Trust decides on version 2 and is asked whether the target
+	// is theirs. This world's ownership says no, so the run ends there.
+	if got := w.latest(); got.Version != 2 || got.Supersedes != ansIntent+"@1" || w.state() != "REJECTED" || len(w.owns.asked) != 1 {
 		t.Errorf("stored %+v, state %s, events %s", got, w.state(), w.since(n))
 	}
 	w.evidenceAfter(before)
@@ -112,7 +116,7 @@ func TestAMB05AnAnswerInTimeContinuesItsInvestigation(t *testing.T) {
 	if rec := w.post(q.ClarificationId, "opt_1"); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}
-	if ev := w.since(n); ev != "CLARIFICATION_ANSWERED INTENT_ADMITTED INVESTIGATION_STATE_CHANGED "+resReasked || w.state() != "AWAITING_CLARIFICATION" || len(w.ev.reads) != 1 {
+	if ev := w.since(n); ev != "CLARIFICATION_ANSWERED INTENT_ADMITTED INVESTIGATION_STATE_CHANGED "+resWentOn || w.state() != "REJECTED" || len(w.ev.reads) != 1 {
 		t.Errorf("events %s, state %s, %d reads", ev, w.state(), len(w.ev.reads))
 	}
 	n = len(w.events())
@@ -172,7 +176,7 @@ func TestAMB05ASavedAnswerWhoseEvaluationDiedIsFinishedByTheSameAnswer(t *testin
 	if rec := w.post(q.ClarificationId, "opt_1"); rec.Code != http.StatusAccepted || w.latest().Version != 2 {
 		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 	}
-	if ev := w.since(n); ev != strings.TrimPrefix(resReasked, "INVESTIGATION_STATE_CHANGED ") || len(w.ev.reads) != 1 {
+	if ev := w.since(n); ev != strings.TrimPrefix(resWentOn, "INVESTIGATION_STATE_CHANGED ") || len(w.ev.reads) != 1 {
 		t.Errorf("events %s, %d reads", ev, len(w.ev.reads))
 	}
 }

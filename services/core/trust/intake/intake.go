@@ -34,6 +34,11 @@ type Service struct {
 	// Clarifications is optional (A803, interim, relayed): the facts a CLARIFY is recorded with (the round, the candidate set's version, the expiry). Nil means a CLARIFY is returned and not
 	// recorded, as before; a composed service records it, and an answer it cannot give is an UNKNOWN, never a CLARIFY nobody recorded.
 	Clarifications ClarificationFacts
+	// Choices is optional (A1969): whether the person chose the reference themselves. Nil means every reference is held to Trust's own ranking, as before.
+	Choices RecordedChoices
+	// Questions is optional (A1971): what the intent's pack can ask a person in the tenant's language. With it, a part of the message that is missing and has no candidates is asked about, and a question
+	// with no text is a handoff. Nil means only candidates are asked about and the text is not checked, as before; the composition always sets it.
+	Questions PackQuestions
 	// Governed is optional (GW1, A1320): the finality and exposure gate of a governed write, asked once at the end of T11 for the plan's one write step. Nil means no capability is governed. The
 	// composition builds it whenever the pack declares a governed capability, and /readyz names the gap when it is missing, so a governed write never goes ungated.
 	Governed Governed

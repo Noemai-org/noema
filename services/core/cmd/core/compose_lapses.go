@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -70,15 +71,15 @@ func buildLapses(clk clock.Clock, clar clarificationsIn, rec *orchestratorRecord
 	quiet := clar
 	quiet.Logger = nil // the question's and the options' own reads have said which lifetime is missing
 	options, dormancy, expiry := lifetimes(quiet, optionsLifeOf), lifetimes(quiet, dormancyOf), lifetimes(quiet, lifetimeOf)
+	rules := lapseRules(options, dormancy, expiry)
 	l := &clarificationLapses{tenants: map[string]tenantLapses{}, clock: clk, log: clar.Logger}
 	without := 0
 	for tenant, store := range rec.stores {
-		rule, err := lapseRule(tenant, options, dormancy, expiry)
-		if err != nil {
+		if !hasTimes(clar.Router, rules, tenant) {
 			without++
 			continue
 		}
-		reader := pgread.Reader{Investigations: store.Pool, Config: rule, Record: func(tenantID string) chain.Queryer {
+		reader := pgread.Reader{Investigations: store.Pool, Rules: rules, Record: func(tenantID string) chain.Queryer {
 			db, err := clar.Records.For(tenantID)
 			if err != nil {
 				return nil
@@ -86,7 +87,7 @@ func buildLapses(clk clock.Clock, clar clarificationsIn, rec *orchestratorRecord
 			q, _ := db.(chain.Queryer)
 			return q
 		}}
-		l.tenants[tenant] = tenantLapses{reader: reader, writer: investigations.Lapses{Store: store, Machine: &orchestrator.Machine{Table: table}, Facts: reader, Rule: rule, Clock: clk}}
+		l.tenants[tenant] = tenantLapses{reader: reader, writer: investigations.Lapses{Store: store, Machine: &orchestrator.Machine{Table: table}, Facts: reader, Rules: rules, Clock: clk}}
 	}
 	if without > 0 && l.log != nil {
 		l.log.Warn("clarification timer not built for a tenant: its packs state no usable times", "tenants", without)
@@ -95,16 +96,31 @@ func buildLapses(clk clock.Clock, clar clarificationsIn, rec *orchestratorRecord
 	return l, nil
 }
 
-type lifetimeFor func(context.Context, string) (time.Duration, error)
-
-func lapseRule(tenant string, options, dormancy, expiry lifetimeFor) (lapse.Config, error) {
-	o, oerr := options(context.Background(), tenant)
-	d, derr := dormancy(context.Background(), tenant)
-	e, eerr := expiry(context.Background(), tenant)
-	if err := errors.Join(oerr, derr, eerr); err != nil {
-		return lapse.Config{}, err
+// lapseRules gives the three times of the pack that declares the intent, and the shortest of the tenant's packs for an intent no pack declares (A1972).
+func lapseRules(options, dormancy, expiry lifetimeFor) lapse.Rules {
+	return func(ctx context.Context, tenantID, intentNode string) (lapse.Config, error) {
+		o, oerr := options(ctx, tenantID, intentNode)
+		d, derr := dormancy(ctx, tenantID, intentNode)
+		e, eerr := expiry(ctx, tenantID, intentNode)
+		if err := errors.Join(oerr, derr, eerr); err != nil {
+			return lapse.Config{}, err
+		}
+		return lapse.New(o, d, e)
 	}
-	return lapse.New(o, d, e)
+}
+
+// hasTimes says whether at least one pack of the tenant states usable times. A tenant with none has no timer. An intent whose own pack states none is refused when it is asked for.
+func hasTimes(router *packRouter, rules lapse.Rules, tenant string) bool {
+	nodes := []string{""}
+	if router != nil {
+		for node := range router.tenants[tenant].nodes {
+			nodes = append(nodes, node)
+		}
+	}
+	return slices.ContainsFunc(nodes, func(node string) bool {
+		_, err := rules(context.Background(), tenant, node)
+		return err == nil
+	})
 }
 
 // dormancyOf reads `clarification_dormancy_ms` of the pack's trust limits (REQ-AMB-006); no number is held here (AGENT-16).

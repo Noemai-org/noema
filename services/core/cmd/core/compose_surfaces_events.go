@@ -10,7 +10,7 @@ import (
 // Record reader there is nothing to read from and no route (the reader is named as "record reader"). A setting that is given and invalid is an error that names it and never its value.
 // With none given the route is the plain gap of Components.Events; with some absent the process starts and each absent setting is a gap line, "events route: NAME missing": fixed text,
 // never a value. The settings are the eight of wire_events.go and none has a default.
-func buildEventsSurface(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels packLabels) (*events.Handler, []string, error) {
+func buildEventsSurface(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels packLabels, questions *eventQuestions) (*events.Handler, []string, error) {
 	if records == nil {
 		return nil, nil, nil
 	}
@@ -30,7 +30,7 @@ func buildEventsSurface(env Env, clk clock.Clock, records reconstruct.TenantDBs,
 	case len(absent) > 0:
 		return nil, gapLines("events route", absent), nil
 	}
-	h, err := buildEvents(env, clk, records, labels)
+	h, err := buildEvents(env, clk, records, labels, questions)
 	if err != nil {
 		return nil, nil, err
 	}

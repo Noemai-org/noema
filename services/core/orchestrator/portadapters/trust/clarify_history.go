@@ -18,6 +18,7 @@ import (
 
 const (
 	eventClarificationRequested = "CLARIFICATION_REQUESTED"
+	eventClarificationAnswered  = "CLARIFICATION_ANSWERED"
 	eventCandidatesResolved     = "CANDIDATES_RESOLVED"
 )
 
@@ -29,10 +30,11 @@ var (
 	ErrClarifyHistory = errors.New("trustport: the clarification history cannot be answered")
 )
 
-// ClarifyHistoryConfig builds a ClarifyHistory. Reads gives the tenant's Record read login (nil: no reader, an error). Expiry is the pack's question lifetime for the tenant.
+// ClarifyHistoryConfig builds a ClarifyHistory. Reads gives the tenant's Record read login (nil: no reader, an error). Expiry is the question lifetime of the tenant's pack that
+// declares the intent node (A1972).
 type ClarifyHistoryConfig struct {
 	Reads  func(tenantID string) chain.Queryer
-	Expiry func(ctx context.Context, tenantID string) (time.Duration, error)
+	Expiry func(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
 }
 
 // ClarifyHistory implements intake.ClarificationFacts over the Record and the pack.
@@ -86,12 +88,12 @@ func (h *ClarifyHistory) NextSetVersion(ctx context.Context, tenantID, correlati
 	return nextSetVersion(rows, correlationID, setID)
 }
 
-// Expiry is the pack's question lifetime for the tenant; a value that is not positive is refused.
-func (h *ClarifyHistory) Expiry(ctx context.Context, tenantID string) (time.Duration, error) {
+// Expiry is the question lifetime for the intent node in the tenant; a value that is not positive is refused.
+func (h *ClarifyHistory) Expiry(ctx context.Context, tenantID, intentNode string) (time.Duration, error) {
 	if h == nil || h.c.Expiry == nil {
 		return 0, ErrClarifyHistoryConfig
 	}
-	d, err := h.c.Expiry(ctx, tenantID)
+	d, err := h.c.Expiry(ctx, tenantID, intentNode)
 	if err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrClarifyHistory, err)
 	}

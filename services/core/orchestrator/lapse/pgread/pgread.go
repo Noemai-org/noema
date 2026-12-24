@@ -7,7 +7,7 @@
 // CLARIFICATION_REQUESTED that offered any (a SLOT question offers none, A814), an answer closes them, and they are expired when a CLARIFICATION_EXPIRED follows it. A fact the Record does not
 // hold is an error, never a guess (INV-16).
 //
-// May import: the standard library, pgx, internal/contracts, orchestrator, orchestrator/lapse, record/chain and workflows (for the port's types). Must never: write, read a clock, or hold a duration (they are lapse.Config's).
+// May import: the standard library, pgx, internal/contracts, orchestrator, orchestrator/lapse, record/chain and workflows (for the port's types). Must never: write, read a clock, or hold a duration (they are lapse.Rules').
 package pgread
 
 import (
@@ -48,11 +48,11 @@ type Pool interface {
 type Reader struct {
 	Investigations Pool
 	Record         func(tenantID string) chain.Queryer
-	Config         lapse.Config
+	Rules          lapse.Rules
 }
 
 func (r Reader) ready(ctx context.Context) error {
-	if r.Investigations == nil || r.Record == nil {
+	if r.Investigations == nil || r.Record == nil || r.Rules == nil {
 		return ErrNotConfigured
 	}
 	if _, ok := ctx.Deadline(); !ok {
@@ -106,6 +106,10 @@ func (r Reader) FactsAt(ctx context.Context, tenantID string, state orchestrator
 			return lapse.Investigation{}, "", err
 		}
 		switch row.EventType {
+		case "INTENT_ADMITTED":
+			if in.IntentNode, err = nodeOf(row); err != nil {
+				return lapse.Investigation{}, "", err
+			}
 		case "INPUT_RECEIVED", "INVESTIGATION_RESUMED", "CLARIFICATION_ANSWERED":
 			if at.After(in.LastActivity) {
 				in.LastActivity = at
@@ -135,6 +139,17 @@ func (r Reader) FactsAt(ctx context.Context, tenantID string, state orchestrator
 		}
 	}
 	return in, question, nil
+}
+
+// nodeOf is the intent node a recorded admission names. An admission that names none is an error: whose times apply would be a guess (A1972, INV-16).
+func nodeOf(row chain.Row) (string, error) {
+	var p struct {
+		Node string `json:"intent_node"`
+	}
+	if row.Payload == nil || json.Unmarshal([]byte(*row.Payload), &p) != nil || p.Node == "" {
+		return "", fmt.Errorf("%sa recorded admission names no intent node", errPrefix)
+	}
+	return p.Node, nil
 }
 
 // answeredMove says whether a recorded move is the one only the person's answer makes, AWAITING_CLARIFICATION to INTERPRETING: an answer that came too late for its options saves nothing, and
@@ -201,7 +216,11 @@ func (r Reader) NextLapse(ctx context.Context, tenantID, investigationID string)
 	if err != nil {
 		return workflows.LapseDue{}, err
 	}
-	at, action, err := r.Config.NextDue(in)
+	rule, err := r.Rules(ctx, tenantID, in.IntentNode)
+	if err != nil {
+		return workflows.LapseDue{}, fmt.Errorf("%sthe times of the investigation: %w", errPrefix, err)
+	}
+	at, action, err := rule.NextDue(in)
 	if err != nil {
 		return workflows.LapseDue{}, err
 	}

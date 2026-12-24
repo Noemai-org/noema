@@ -25,12 +25,12 @@ type LapseFacts interface {
 	FactsAt(ctx context.Context, tenantID string, state orchestrator.State, correlationID string) (in lapse.Investigation, question string, err error)
 }
 
-// Lapses applies the lapses of one tenant's investigations. Rule holds the pack's times (AGENT-16).
+// Lapses applies the lapses of one tenant's investigations. Rules gives the times of the pack that declares the investigation's intent (A1972, AGENT-16).
 type Lapses struct {
 	Store   *Store
 	Machine *orchestrator.Machine
 	Facts   LapseFacts
-	Rule    lapse.Config
+	Rules   lapse.Rules
 	Clock   clock.Clock
 }
 
@@ -41,7 +41,7 @@ func (l Lapses) Apply(ctx context.Context, tenantID, investigationID string, act
 	if err := needDeadline(ctx); err != nil {
 		return false, err
 	}
-	if l.Store == nil || l.Store.Pool == nil || l.Store.Appender == nil || l.Machine == nil || l.Facts == nil || l.Clock == nil || l.Rule == (lapse.Config{}) {
+	if l.Store == nil || l.Store.Pool == nil || l.Store.Appender == nil || l.Machine == nil || l.Facts == nil || l.Clock == nil || l.Rules == nil {
 		return false, fmt.Errorf("%w: the lapses are not configured", ErrRequest)
 	}
 	if !tenantRe.MatchString(tenantID) || !investigationRe.MatchString(investigationID) || action == lapse.None {
@@ -63,7 +63,11 @@ func (l Lapses) Apply(ctx context.Context, tenantID, investigationID string, act
 	if err != nil {
 		return false, fmt.Errorf("%sread the facts: %w", errPrefix, err)
 	}
-	due, err := l.Rule.Next(in, l.Clock.Now())
+	rule, err := l.Rules(ctx, tenantID, in.IntentNode)
+	if err != nil {
+		return false, fmt.Errorf("%sread the times: %w", errPrefix, err)
+	}
+	due, err := rule.Next(in, l.Clock.Now())
 	if err != nil {
 		return false, fmt.Errorf("%sjudge the facts: %w", errPrefix, err)
 	}
@@ -87,7 +91,7 @@ func (l Lapses) write(ctx context.Context, tx pgx.Tx, tenantID string, row locke
 		if question == "" {
 			return errors.New(errPrefix + "the Record names no question whose options expired")
 		}
-		// The orchestrator records it: the timer is its own and Trust decided nothing here (the safer reading; the emitter is not ruled, status/AMB-05.md).
+		// The orchestrator records it when a question's time runs out: Trust decided nothing here (A1962).
 		if _, err := l.Store.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: row.corr, WrittenBy: emitter, Actor: emitter, EventType: eventExpired, ObjectRef: question,
 			Payload: map[string]any{"clarification_id": question}}); err != nil {
 			return fmt.Errorf("%sappend %s: %w", errPrefix, eventExpired, err)

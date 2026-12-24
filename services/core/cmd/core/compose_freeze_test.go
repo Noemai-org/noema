@@ -208,7 +208,7 @@ func newFzWorld(t *testing.T, rec intake.Reconciler) *fzWorld {
 	}
 	w.ports = &fzPorts{intent: intake.AdmittedIntent{TenantID: fzTenant, IntentID: "int_01J9X3", Version: 2, IntentNode: fzPack.IntentNode, IntentHash: fzHash, CorrelationID: fzCorrelation,
 		PrincipalID: fzPrincipal, TargetRef: fzPack.Target, View: decide.IntentView{Version: 2}}}
-	if w.in, err = decisionInputsFrom(trustWiringIn{Env: decEnv(t, map[string]string{EnvTrustTxTimeoutMS: "20000", EnvTrustRecordLifetimeMS: "80000"}), Clock: clock.NewManual(fzNow), Pack: decPack(t), Keys: decKeys(t),
+	if w.in, err = decisionInputsFrom(trustWiringIn{Env: decEnv(t, map[string]string{EnvTrustTxTimeoutMS: "20000", EnvTrustRecordLifetimeMS: "80000"}), Clock: clock.NewManual(fzNow), Pack: decPack(t), Signer: decKeys(t),
 		Begin: logins, Facts: w.ports, RecordReads: w.reads}); err != nil {
 		t.Fatal(err)
 	}

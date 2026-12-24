@@ -67,7 +67,7 @@ func buildMessagesRoute(env Env, clk clock.Clock, clar clarificationsIn, parts T
 		}
 		rows := tenantChain{records: clar.Records}
 		handlers[tenant] = slotanswer.OptionHandler{
-			Questions: trustpg2.Clarifications{Pool: logins}, Sets: slotanswer.RecordedSets{Chain: rows}, Subjects: packs, Gate: packs, Clock: clk, OptionsLife: life,
+			Questions: trustpg2.Clarifications{Pool: logins}, Sets: slotanswer.RecordedSets{Chain: rows}, Subjects: packs, Gate: packs, Clock: clk, OptionsLife: life, Settled: settledFlags(c.Understanding.Packs),
 			Targets: trustport.OptionTargets{Intents: parts.Service.Ports.Intents, Candidates: parts.Service.Ports.Candidates},
 			Intents: slotanswer.StoredIntents{Rows: tenantIntents{&intentstore.Reader{Pool: pool, Timeout: storeTimeout}}, Chain: rows, Restorer: &understanding.Gate{},
 				Saver: &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Actor: answerActor},

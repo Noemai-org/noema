@@ -35,6 +35,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/platform/metrics"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -190,7 +191,7 @@ func newBenchWorld(tb testing.TB) *benchWorld {
 	signingtest.Register(tb, admin, ring)
 	signers := recordsig.All(tb, admin, "obs04-bench", map[string]chain.Signer{"core-execution": ring})
 	led := &ledger.Ledger{Pool: exec, Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen, Signers: signers}, RollbackTimeout: time.Minute, SerializationAttempts: 3}
-	execKeys := crypto.NewKeyRing(map[string][]byte{execKeyID: []byte("synthetic-test-key-not-a-secret")})
+	execKeys := sigtest.Synthetic("obs04", execKeyID)
 	return &benchWorld{led: led, exec: exec, clk: clk, trust: &trustStandIn{pool: trustPool, keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}}
 }
 

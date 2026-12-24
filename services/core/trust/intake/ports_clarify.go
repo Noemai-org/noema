@@ -19,8 +19,16 @@ type ClarificationFacts interface {
 	// NextSetVersion is the version of a set that this decision itself records (the Writer appends the ranking in the decision's own transaction, A1290): one plus the CANDIDATES_RESOLVED
 	// events the Record already holds for the intent. A set the Record already holds is an error.
 	NextSetVersion(ctx context.Context, tenantID, correlationID, setID string) (int64, error)
-	// Expiry is how long a question stays open, from the pack's trust limits; a value that is not positive is refused.
-	Expiry(ctx context.Context, tenantID string) (time.Duration, error)
+	// Expiry is how long a question stays open, from the trust limits of the pack that declares the intent node, or the shortest any loaded pack of the tenant states when the node is not known
+	// (A1972); a value that is not positive is refused.
+	Expiry(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
+}
+
+// RecordedChoices says from the Record whether the reference in one slot of an intent version is the one the person chose when they were asked (A1969; REQ-AMB-005; INV-02, INV-12, INV-21): the
+// version, or a version it was made from by answers about other slots only, was made by that person's own answer to a question that offered candidates for the slot. An answer it cannot give is an
+// error, never a yes. It is a field of the Service and optional: with none, every reference is held to the ranking (A1297).
+type RecordedChoices interface {
+	Chose(ctx context.Context, tenantID, principalID, correlationID, intentID string, version int, slot string) (bool, error)
 }
 
 // Errors of recording a CLARIFY. Each ends the evaluation in UNKNOWN INTERNAL_ERROR and records nothing (INV-16).

@@ -16,6 +16,7 @@ The adapters between the orchestrator and Trust (package `trustport`). The Trust
 ## What is done
 
 - Files: `port.go` (the adapter of `intake`), `evidence.go`, `evidence_sealed.go`, `profiles.go`, `candidates.go`, `confirmations.go`, `dispatches.go`, `dispositions.go`, `intents.go`, `killswitch.go`, `rates.go`, `planner.go`, `recorder.go`, `recorder_facts.go`, `stepfacts.go`, `freeze_row.go`, `routedecider.go`, `routehandoff.go`, `routescopes.go`, `writerule.go`, `writes.go`, `clarify_history.go`, with a test file for most.
+- `recorded_choice.go` (`ClarifyHistory.Chose`, A1969): whether a person's own recorded answer chose the reference of an intent version, read from the Record.
 - Children: [`ownership`](ownership/README.md), [`reconciler`](reconciler/README.md), [`intakesources`](intakesources/README.md), [`ranker`](ranker/README.md), [`labeller`](labeller/README.md). Production wiring is in `cmd/core/compose_trust_wiring.go` and related `compose_*.go` files.
 
 ## What is not done

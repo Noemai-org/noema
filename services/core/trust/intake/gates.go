@@ -20,6 +20,8 @@ type evaluation struct {
 	intent     *AdmittedIntent
 	capability *Capability
 	snapshotID string
+	// askedSlot is the slot a SLOT question of T7 names (A1971); empty for a question about candidates.
+	askedSlot string
 	// candidateSetID is the candidate set the Candidates adapter recorded for the question T7 asked (A803 item 2); empty when T7 asked none or the adapter recorded none.
 	candidateSetID string
 	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.

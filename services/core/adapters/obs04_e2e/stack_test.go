@@ -29,6 +29,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -79,7 +80,7 @@ func (w waiter) Wait(_ context.Context, d time.Duration) error { w.clk.jump(d); 
 type trustStandIn struct {
 	mu    sync.Mutex
 	pool  *pgxpool.Pool // trust_rw
-	keys  *crypto.KeyRing
+	keys  *sigtest.Ring
 	clk   *tickClock
 	led   *ledger.Ledger
 	plans map[string]controller.PlanStep
@@ -196,7 +197,7 @@ func (r reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifi
 	return out, nil
 }
 
-type outcomeSigner struct{ keys *crypto.KeyRing }
+type outcomeSigner struct{ keys *sigtest.Ring }
 
 func (o outcomeSigner) Sign(b []byte) (verifier.Sig, error) {
 	v, err := o.keys.SignWith(outcomeKeyID, b)
@@ -244,7 +245,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	}
 	clk := &tickClock{now: time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)} // SYNTHETIC
 	gen := ids.New(clk, nil)
-	execKeys := crypto.NewKeyRing(map[string][]byte{execKeyID: []byte("synthetic-test-key-not-a-secret")})
+	execKeys := sigtest.Synthetic("obs04", execKeyID)
 	ring := signingtest.Ring(t, 1) // core-execution's SYNTHETIC key, version 1: receiptKeyID
 	signingtest.Register(t, admin, ring)
 	outKeys := crypto.NewKeyRing(map[string][]byte{outcomeKeyID: []byte("synthetic-outcome-key-not-a-secret")})
@@ -255,7 +256,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 		t.Fatal(err)
 	}
 	trust := &trustStandIn{pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
-	ctl := &controller.Controller{Clock: clk, Keys: execKeys, Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases},
+	ctl := &controller.Controller{Clock: clk, Keys: execKeys.Authoriser(), Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases},
 		Ledger: led, Out: bridge.CaseDispatcher{Case: cases}, IDs: gen}
 
 	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
