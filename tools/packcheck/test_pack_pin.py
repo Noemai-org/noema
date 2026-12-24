@@ -11,6 +11,9 @@ does not change: PACK_SHA256 stays, so every recording is still served.
 
 Both pins move in the pull request of the DRAFT wording, and only if a Founder merges it: two slots gain the key of the question that asks for them. No model request carries a question key, and the tests of the
 recorded G1 and GW1 requests find every request served as before."""
+Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and again in the one of the DRAFT wording, each only if a Founder merges it: three evidence sources gain
+`read_capability` (A1949), and two slots gain the key of the question that asks for them. No model request carries a source or a question key, and the tests of the recorded G1 and GW1 requests find every
+request served as before."""
 import hashlib
 import json
 import unittest
@@ -18,8 +21,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "1c4aab0d934c61580518adbf292a6806031f8b625798524afd1bbe663b44722e"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "3335ed00265d161b663593133b4872ec1c867d155656fc7faddc5bfe087ee90f"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "444fbe3a0ffba1b4d0ac216ee1ff2d941a366c19e598c96657dabdcb672f4552"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "80387c91e95284bd0b3a23ac32af3dcc37369115502fbf290e837e5b10dfbd6a"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:

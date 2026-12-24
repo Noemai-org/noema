@@ -2521,6 +2521,7 @@
   "evidence_sources": [
     {
       "source_id": "fin.src.core_ledger",
+      "read_capability": "fin.cap.lookup_transaction",
       "display_name": "Core banking ledger",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
@@ -2535,6 +2536,7 @@
     },
     {
       "source_id": "fin.src.switch",
+      "read_capability": "fin.cap.query_switch_status",
       "display_name": "Payment switch",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
@@ -2551,6 +2553,7 @@
     },
     {
       "source_id": "fin.src.destination",
+      "read_capability": "fin.cap.lookup_beneficiary",
       "display_name": "Receiving institution",
       "freshness_sla_seconds": 300,
       "authoritative_for": [
