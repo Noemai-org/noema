@@ -85,7 +85,7 @@ func (p EvidencePolicy) valid() bool {
 // reads the clock). exp is what the session and the stored request say (see Expected). It returns the assurance the approval earned, or the first cause it fails on, in this order: the policy,
 // the binding, the approver (the token's tenant and subject are the session's), self-approval, the decision, the packet, the token id, the login's time, its age, its factors.
 //
-// Self-approval (INV-25): unless the request's requirement is SELF, the approver must not be the requester, and a request whose requester was not recorded cannot show that they are not. A SELF
+// Self-approval (INV-25): unless the request's requirement is SELF, the approver must not be the requester or a principal behind them, and a request whose requester was not recorded cannot show that they are not. A SELF
 // requirement (a customer confirming their own act) takes the requester alone.
 func CheckEvidence(pol EvidencePolicy, req Request, requestedAt time.Time, exp Expected, ap VerifiedApproval, now time.Time) (string, error) {
 	if !pol.valid() {
@@ -102,7 +102,7 @@ func CheckEvidence(pol EvidencePolicy, req Request, requestedAt time.Time, exp E
 		if exp.ApproverID != req.RequesterID {
 			return "", ErrEvidenceSubject
 		}
-	} else if req.RequesterID == "" || exp.ApproverID == req.RequesterID {
+	} else if !mayApprove(req, exp.ApproverID) {
 		return "", ErrEvidenceSelf
 	}
 	if exp.DecisionID == "" || ap.DecisionID != exp.DecisionID {

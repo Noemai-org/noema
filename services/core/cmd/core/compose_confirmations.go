@@ -52,7 +52,7 @@ func (s confirmationStores) Answer(ctx context.Context, a ConfirmationAnswerInpu
 	return id, mapConfirmationError(err)
 }
 
-// mapConfirmationError maps the store's already-answered and expired errors to the route's; any other error is passed on unchanged.
+// mapConfirmationError maps the store's already-answered, expired, replayed-token and self-approval errors to the route's; any other error is passed on unchanged.
 func mapConfirmationError(err error) error {
 	switch {
 	case errors.Is(err, trustpg2.ErrAlreadyAnswered):
@@ -61,6 +61,8 @@ func mapConfirmationError(err error) error {
 		return fmt.Errorf("%w", ErrConfirmationExpired)
 	case errors.Is(err, trustpg2.ErrApprovalReplayed):
 		return fmt.Errorf("%w", ErrApprovalReplayed)
+	case errors.Is(err, trustpg2.ErrSelfApproval):
+		return fmt.Errorf("%w", ErrConfirmationSelfApproval)
 	}
 	return err
 }

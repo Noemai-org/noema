@@ -17,6 +17,7 @@ A second set of Postgres readers and writers for Trust's confirmation and clarif
 - `clarifications.go` (`Clarifications.ByID`, type `Asked`), `requests.go` (`Requests.Open`, `Requests.LookupAt`), `record_events.go` (`RecordEvents.Received`, `Expired`).
 - `record_approval.go` (TRU-15): an approval admitted on a token of its own is recorded with its evidence (method, login time, channel, binding hash), signed by Trust's `Signer`, at record-event minor 4.14. The evidence's binding hash must be the stored request's. With no signer, or evidence not in the contract's form, neither the answer nor the event is stored. An answer with no evidence is written as before (3.0).
 - Tests: the question an id names is read with what the answer route needs; another tenant's, unknown or non-CLARIFY record is not found; two records with one clarification id are an error; a request is read by id and at the database's precision; a request exactly at its expiry is expired; answers append CONFIRMATION_RECEIVED in the store's transaction and a failed append stores no answer; the store has no creator of confirmation requests (`no_creator_test.go`).
+- Used by `slotanswer/handler.go`- TRU-23: `Requests.Answer` refuses an answer by the request's own requester for any requirement but SELF (`ErrSelfApproval`, in the answer's own transaction); `approval_invariants_test.go` runs real parallel answers against the real database.
 - Used by `slotanswer/handler.go`, `cmd/core/wire_decisions.go`, `cmd/core/compose_confirmations.go`.
 
 ## What is not done
