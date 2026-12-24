@@ -197,7 +197,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("pack view", err)
 	}
-	packSetup, err := packEpoch(epoch, pack.Pack)
+	packSetup, err := epochport.ForPack(epoch, pack.Pack)
 	if err != nil {
 		return UnderstandingParts{}, refused("terminal statuses", err)
 	}
