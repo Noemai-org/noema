@@ -92,8 +92,8 @@ func TestAClarifyIsWrittenWithItsQuestionAndAMintedID(t *testing.T) { // REQ-AMB
 		t.Errorf("%d stored CLARIFY rows with the id, want 1", n)
 	}
 	ev := w.events(t)
-	if len(ev) != 2 || !strings.HasPrefix(ev[0], "DECISION_MADE:") || ev[1] != "CLARIFICATION_REQUESTED:"+res.ClarificationID {
-		t.Errorf("events %v, want DECISION_MADE then CLARIFICATION_REQUESTED of the id", ev)
+	if len(ev) != 3 || !strings.HasPrefix(ev[0], "POLICY_EVALUATED:") || !strings.HasPrefix(ev[1], "DECISION_MADE:") || ev[2] != "CLARIFICATION_REQUESTED:"+res.ClarificationID {
+		t.Errorf("events %v, want POLICY_EVALUATED, DECISION_MADE then CLARIFICATION_REQUESTED of the id", ev)
 	}
 }
 
@@ -157,8 +157,8 @@ func TestARetryOfAClarifyReturnsTheStoredQuestionAndWritesNoSecondEvent(t *testi
 	if again.Record.Clarification == nil || again.Record.Clarification.ClarificationId != first.Record.Clarification.ClarificationId || again.ClarificationID != "" {
 		t.Errorf("retry %+v: want the stored question with the same id and no new id", again.Record.Clarification)
 	}
-	if ev := w.events(t); len(ev) != 2 {
-		t.Errorf("events %v after a retry; want the two of the first write", ev)
+	if ev := w.events(t); len(ev) != 3 {
+		t.Errorf("events %v after a retry; want the three of the first write", ev)
 	}
 }
 

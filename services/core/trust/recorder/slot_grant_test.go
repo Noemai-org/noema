@@ -45,8 +45,8 @@ func TestAGovernedStepIsIssuedAV2GrantWhoseSlotKeyIsDerivedFromItsFamilyAndTarge
 		t.Fatalf("the stored grant document holds slot %q epoch %q schema %q", key, ep, schema)
 	}
 	// the Record: one GRANT_ISSUED for each grant, as for a v1 grant
-	if ev := w.events(t); len(ev) != 3 {
-		t.Fatalf("events %v; want DECISION_MADE and two GRANT_ISSUED", ev)
+	if ev := w.events(t); len(ev) != 4 {
+		t.Fatalf("events %v; want POLICY_EVALUATED, DECISION_MADE and two GRANT_ISSUED", ev)
 	}
 	// a retry of the same input returns the stored grants, the v2 one among them, and writes no second grant
 	again, err := w.write(t, r, true)
