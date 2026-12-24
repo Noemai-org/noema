@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	prefix  = "explanation recorder: "
-	emitter = "core-edge"
+	prefix = "explanation recorder: "
+	// emitter is the explainer's own Record identity (A787, migration 0046): it writes and signs EXPLANATION_RENDERED and EXPLANATION_BLOCKED.
+	emitter = "core-explainer"
 
 	eventRendered = "EXPLANATION_RENDERED"
 	eventBlocked  = "EXPLANATION_BLOCKED"
@@ -39,7 +40,7 @@ var (
 	digitRun      = regexp.MustCompile(`\p{Nd}+`)
 )
 
-// Recorder appends the Explainer's events. Its Pool must log in as the tenant's own core-edge emitter login: the database, not this code, binds the event to the
+// Recorder appends the Explainer's events. Its Pool must log in as the tenant's own core-explainer emitter login: the database, not this code, binds the event to the
 // tenant and to that emitter. Each event goes in its own transaction, so a failed append stores nothing.
 type Recorder struct {
 	Pool     *pgxpool.Pool

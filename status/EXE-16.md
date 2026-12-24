@@ -33,3 +33,17 @@ State: In progress (started Fri 4 Dec 2026 on the Founder's order; merge is held
 - Open questions (owner): the `governed_write` capability with no revalidation reads (EL, Architect).
 - Files to read first: `services/core/execution/binding/binding.go`.
 - Do not touch: the golden files, the controller's E7 semantics.
+
+# Session 2026-12-14 09:30 WAT · EXE-16
+
+## Session summary
+- What changed (PR links): the PR opened from `fix/EXE-16-packdoc-binding-test-1799000000`. `TestAV3AdapterBindingIsKeptNotRefused` counted the real pack's bindings as exactly the one the test adds. After #1510 the pack binds two capabilities of its own (A1229), so main's `tests (1)` failed at `packdoc_test.go:145` (run 49246302509). The test now reads the real pack's bindings first, expects those plus the one added, and checks that none of the real ones changed.
+- Why: main red since the #1510 merge `fb6c65308`; `tests (1)` and the aggregate `core` job.
+- Risks, and how they are contained: a test file only, no code change. The test is stricter, not weaker: it adds a check that the real pack's bindings are unchanged.
+- Tests added (REQ-EXE-011): none new; one test corrected. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR is not needed (test file, Tier 2); Founder approval and a green head.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/packdoc/packdoc_test.go`.
+- Do not touch: the pack's bindings (A1229).

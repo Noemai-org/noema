@@ -251,7 +251,7 @@ func TestRouteCaseRecordedOutcomes(t *testing.T) {
 		var hits int32
 		cli := newClient(t, replay(t, recs[scenario], &hits))
 		return cli.RouteCase(context.Background(), adapters.RouteCaseInput{TenantID: "ten_a", CaseID: id, OwnerQueue: queue,
-			ExpectedVersionToken: token, Timeout: 3 * time.Second})
+			ExpectedVersionToken: token, IdempotencyKey: "idk_route_1", Timeout: 3 * time.Second})
 	}
 	if got := run("route_200", "DISPUTES", "v1"); got.Class != adapters.ClassAck2xx || got.RawCode != "200" || got.Case == nil || got.Case.Status != "ROUTED" || got.Case.VersionToken != "v2" {
 		t.Fatalf("route: %+v", got)
@@ -386,6 +386,9 @@ func TestBadInputSendsNothing(t *testing.T) {
 	if r := cli.RouteCase(context.Background(), adapters.RouteCaseInput{TenantID: "t", CaseID: "c", OwnerQueue: "q", Timeout: time.Second}); r.Class != adapters.ClassDefect {
 		t.Fatalf("route with no expected version: %+v", r)
 	}
+	if r := cli.RouteCase(context.Background(), adapters.RouteCaseInput{TenantID: "t", CaseID: "c", OwnerQueue: "q", ExpectedVersionToken: "v1", Timeout: time.Second}); r.Class != adapters.ClassDefect {
+		t.Fatalf("A1316: a route with no idempotency key is refused before anything is sent: %+v", r)
+	}
 	if _, err := cli.GetCase(context.Background(), "ten_a", "c1"); err == nil {
 		t.Fatal("a read with no deadline must be refused")
 	}
@@ -491,5 +494,24 @@ func TestASuccessfulReadCarriesTheHashOfTheBytesReceived(t *testing.T) {
 		if len(wire) == 0 || got != "sha256:"+hex.EncodeToString(sum[:]) {
 			t.Errorf("%s: RawHash %q is not the hash of the %d bytes received", name, got, len(wire))
 		}
+	}
+}
+
+// A1316, REQ-EXE-006: a route is sent with its idempotency key, once, and the case it answers with shows the key it was last routed under.
+func TestRouteCaseSendsItsKeyAndParsesTheRouteKeyOfTheCase(t *testing.T) {
+	var gotKey string
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		gotKey = r.Header.Get("Idempotency-Key")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"case_id":"cas_1","reference":"R1","status":"ROUTED","owner_queue":"DISPUTES","priority":"NORMAL","idempotency_key":"idk_create","route_idempotency_key":"idk_route","version_token":"v2",` +
+			`"created_at":"2026-12-01T00:00:00Z","tenant_id":"ten_a","principal_id":"usr_1","transaction_ref":"sim.transaction:TX1","reason_code":"X","created_by_intent":"int_1","epoch":1}`))
+	}))
+	defer srv.Close()
+	cli := newClient(t, srv)
+	got := cli.RouteCase(context.Background(), adapters.RouteCaseInput{TenantID: "ten_a", CaseID: "cas_1", OwnerQueue: "DISPUTES", ExpectedVersionToken: "v1", IdempotencyKey: "idk_route", Timeout: time.Second})
+	if got.Class != adapters.ClassAck2xx || got.Case == nil || got.Case.RouteIdempotencyKey != "idk_route" || gotKey != "idk_route" || atomic.LoadInt32(&hits) != 1 {
+		t.Fatalf("%+v key %q hits %d", got, gotKey, hits)
 	}
 }

@@ -1,0 +1,48 @@
+{
+  "graph_id": "acct.graph.contact",
+  "graph_version": "1.0.0",
+  "applies_when": "subject_resource != null",
+  "roots": [
+    "update_contact_channel"
+  ],
+  "nodes": [
+    {
+      "node_id": "update_contact_channel",
+      "kind": "WRITE",
+      "capability_id": "acct.cap.update_contact_channel",
+      "preconditions": [
+        "profile.state == 'ACTIVE'"
+      ],
+      "postconditions": [
+        "profile.contact_updated == 'YES'"
+      ],
+      "on_unknown": "VERIFY_BY_IDEMPOTENCY_KEY",
+      "on_failure": "ESCALATE",
+      "recovery_ref": "VERIFY_BY_IDEMPOTENCY_KEY",
+      "escalation_ref": "CASE",
+      "params": [
+        {
+          "name": "subject_ref",
+          "slot": "subject_resource"
+        },
+        {
+          "name": "channel",
+          "slot": "new_channel_kind"
+        },
+        {
+          "name": "value",
+          "fact": "contact_value"
+        },
+        {
+          "name": "value_hash",
+          "fact": "contact_value_hash"
+        },
+        {
+          "name": "reason_code",
+          "const": "CONTACT_CHANNEL_UPDATE"
+        }
+      ]
+    }
+  ],
+  "edges": []
+}

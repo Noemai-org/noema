@@ -78,7 +78,7 @@ func TestCheckGivesTheVerdictOfEverySharedVector(t *testing.T) {
 }
 
 // A308, A331: MaskText, the mask of customer-visible text, has the same verdict as Check on every vector, the money vectors included: a stored money string is shown as it is
-// (`NGN 12,345.00`, not `NGN 12,*45.00`). Mask, which every other field is masked by, has no money exemption: it changes a string exactly when the file says refused or the
+// (`UAA 12,345.00`, not `UAA 12,*45.00`). Mask, which every other field is masked by, has no money exemption: it changes a string exactly when the file says refused or the
 // string is a money string that only the exemption accepts. Both use digitRun, so there is no second definition (A194).
 func TestMaskAgreesWithTheSharedVectors(t *testing.T) {
 	for _, v := range loadDigitRunVectors(t) {

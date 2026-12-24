@@ -35,6 +35,7 @@ It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER
 |---|---|
 | `apply_partial` | The next matching apply commits the subject's record change and stops: no new record, no effect row; the answer is 500. `read_state` shows the change, and `find_effect` for that key says `NOT_YET_KNOWN`, never absent (A991). The key is stored, so a reset does not change this. |
 | `crash_midway` | The next matching apply stops after its first write and rolls back; the answer is 500 and nothing persists (A994). |
+| `commit_then_drop` | The next matching apply is made in full, then the connection ends with no reply: the effect is there and the caller hears nothing, so its outcome is unknown to it (A1395; the target's own mechanism, so the core carries no branch for it). |
 | `lying_ack` | The next matching apply answers `APPLIED` and writes nothing. |
 | `outside_writer` | Writes at the moment it is posted (`count` times): the subject gains `outside_edit` and a new version. A held record is not written, and the fault counts as not fired. |
 | `target_db_unavailable` | Every request on the runtime listener is 503 for `params.duration_ms` of this process's clock. The bench listener stays up. |
@@ -51,3 +52,9 @@ It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER
 - `POST /control/v1/clock` with `{"advance_seconds":n}` (0 to 31536000; bench listener and bench credential only) moves the SYNTHETIC clock forward and answers `now`. Keys never expire, and the in-flight hold and `target_db_unavailable` run on real time, not on this clock.
 - **In-flight horizon (A1031):** `describe` declares it, and the target keeps it on this clock. An apply that is still in flight after the bench has advanced the clock by more than the horizon since it arrived answers `REFUSED` `DISPATCH_EXPIRED` and writes nothing. Only advanced time counts, not the clock's tick for each effect, and real time does not count. The horizon holds up to the commit: an advance waits while an apply that has passed this check is still committing. So from the moment the clock passes it, `find_effect` says `ABSENT_AUTHORITATIVE` for that key even while the apply is still held (A1117), unless a younger apply of the same key can still land.
 - **Finality (A1031):** an applied effect is irrevocable. No command undoes it, and no advance of the clock removes it or its key.
+
+## Load route (A1340; bench listener and bench credential only)
+
+`POST /control/v1/load` adds the records of one benchmark case: `{"LD-<id>" or "TX<id>": {"kind":"DEBIT","status":"FAILED"|"SETTLED","amount_minor":n,"currency":"XXX","corrected_minor":n,"label":"SYNTHETIC …"}}` or a `CHARGE` with `matched`, `delivered`, `amount_minor`, `currency` and `label`, no other member. The ids are `LD-` or `TX` and letters or digits, so no load can reach a seed record or a fresh subject. A record that exists is never replaced (409); a member that is not of the seed shape refuses the whole load (400) and nothing is inserted. The answer carries each record's `subject_ref`. Load before a case runs, not during it.
+
+- **Finality of a failed debit (A1353):** the ledger's own applied effects are irrevocable (above). The finality of a failed debit that the core reads comes from the entry the stand-in serves, which states it explicitly (`IRREVOCABLE`, `REVOCABLE`, or none for undeclared) from the case's fixture; the ledger holds no revocable state and gains no route for one.

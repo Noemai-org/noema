@@ -510,6 +510,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional (A1316). With it the route is keyed like a create: the same key and request again answers with the case as it stands and routes nothing twice; the same key with another request is IDEMPOTENCY_CONFLICT.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1430,6 +1439,10 @@
           "idempotency_key": {
             "type": "string"
           },
+          "route_idempotency_key": {
+            "type": "string",
+            "description": "The key of the case's latest route (A1316); empty when it was never routed under one. A key is a create key or a route key, never both. A find by idempotency_key matches either."
+          },
           "version_token": {
             "type": "string",
             "description": "Opaque. Compare it; do not parse it."
@@ -1469,6 +1482,7 @@
           "owner_queue",
           "priority",
           "idempotency_key",
+          "route_idempotency_key",
           "version_token",
           "created_at",
           "tenant_id",

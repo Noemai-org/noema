@@ -25,7 +25,7 @@ var _ packSetBindings = pgPackBindings{}
 // Bindings returns the bound packs of the tenant of db's login, in the order of their refs. The tenant is the login's: the argument names the tenant the caller means and the database never
 // reads it, so a login asked for another tenant's set gets its own.
 func (p pgPackBindings) Bindings(ctx context.Context, _ string) ([]packset.Binding, error) {
-	rows, err := p.db.Query(ctx, `SELECT pack_ref, manifest_sha256 FROM tenant_pack_set_of_login() ORDER BY pack_ref`)
+	rows, err := p.db.Query(ctx, `SELECT pack_ref, manifest_sha256, locale FROM tenant_pack_set_of_login() ORDER BY pack_ref`)
 	if err != nil {
 		return nil, errPackBindingsRead
 	}
@@ -33,8 +33,12 @@ func (p pgPackBindings) Bindings(ctx context.Context, _ string) ([]packset.Bindi
 	var out []packset.Binding
 	for rows.Next() {
 		var b packset.Binding
-		if err := rows.Scan(&b.Ref, &b.ManifestSHA256); err != nil {
+		var locale *string // NULL: a binding made with no locale
+		if err := rows.Scan(&b.Ref, &b.ManifestSHA256, &locale); err != nil {
 			return nil, errPackBindingsRead
+		}
+		if locale != nil {
+			b.Locale = *locale
 		}
 		out = append(out, b)
 	}

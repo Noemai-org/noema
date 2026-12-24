@@ -325,6 +325,50 @@ def test_an_item_whose_generated_audio_is_outside_the_bounds_is_skipped_and_coun
     assert report["skipped_out_of_bounds"] == 1 and stt.calls == 1 and report["sessions"] == {"total": 1, "complete": 1, "incomplete": 0}
 
 
+class Tts22050(Tts):
+    """Text-to-speech audio at 22,050 Hz, the rate whose ratio to 16 kHz is not a whole number (A1621)."""
+
+    async def synthesize(self, request: SynthesisRequest) -> AsyncIterator[AudioChunk]:
+        self.requests.append(request.text)
+        self.clock.now += 500
+        yield AudioChunk(0, AudioCodec.PCM_S16LE, 22050, bytes([0, 1]) * 22050 * 6)  # six seconds at 22,050 Hz
+
+
+@POSIX
+def test_a_synthetic_item_generated_at_22050_hz_is_resampled_and_stored_at_exactly_16_khz(tmp_path: Path) -> None:
+    root, store = make_store(tmp_path)
+    clock, pauses = Clock(), []  # type: ignore[var-annotated]
+    stt, tts = Stt(clock, []), Tts22050(clock)
+    report = run(asyncio.wait_for(run_baseline(items=[synthetic("u1")], stt=stt, tts=tts, settings=settings(), bounds_s=(5.0, 15.0), store=store, clock_ms=clock, wall=wall,
+                                               sleep=lambda s: fake_sleep(pauses, s), tts_model_version="v1", on_progress=lambda report: None, answer_text="We found your transfer.", targets_ms=1800), timeout=GUARD_S))
+    assert (root / "synthetic" / "u1.pcm").stat().st_size == 6 * 32000  # floor(132,300 * 160 / 441) = 96,000 samples of 2 bytes: six seconds at 16 kHz
+    assert report["sessions"] == {"total": 1, "complete": 1, "incomplete": 0} and stt.calls == 1
+
+
+class TtsAtRate(Tts):
+    """Text-to-speech audio declared at a rate the runner cannot reduce to 16 kHz: below it, or one whose filter would be too large (Codex on noema#1577 at 3be4a6923)."""
+
+    def __init__(self, clock: Clock, rate_hz: int) -> None:
+        super().__init__(clock)
+        self.rate_hz = rate_hz
+
+    async def synthesize(self, request: SynthesisRequest) -> AsyncIterator[AudioChunk]:
+        self.requests.append(request.text)
+        self.clock.now += 500
+        yield AudioChunk(0, AudioCodec.PCM_S16LE, self.rate_hz, bytes([0, 1]) * 4)  # four samples: the declared rate is refused before any filter is built
+
+
+@POSIX
+@pytest.mark.parametrize("rate_hz", [8000, 47999, 999_999_937])  # not 10^9: a whole multiple of 16 kHz takes the averaging path, which builds no filter
+def test_a_generated_rate_that_cannot_be_reduced_to_16_khz_ends_the_run_as_a_generation_failure_and_nothing_is_stored(tmp_path: Path, rate_hz: int) -> None:
+    root, store = make_store(tmp_path)
+    clock, pauses = Clock(), []  # type: ignore[var-annotated]
+    stt, tts = Stt(clock, []), TtsAtRate(clock, rate_hz)
+    report = run(asyncio.wait_for(run_baseline(items=[synthetic("u1"), synthetic("u2")], stt=stt, tts=tts, settings=settings(), bounds_s=(5.0, 15.0), store=store, clock_ms=clock, wall=wall,
+                                               sleep=lambda s: fake_sleep(pauses, s), tts_model_version="v1", on_progress=lambda report: None, answer_text="We found your transfer.", targets_ms=1800), timeout=GUARD_S))
+    assert report["ended"] == "generation_or_store_failed" and stt.calls == 0 and not (root / "synthetic").exists()
+
+
 # ---- --check-key (A487): one connection, no audio, prints only accepted, rejected or inconclusive ---------------------------------------------------------------------------------
 
 

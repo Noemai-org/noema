@@ -1,0 +1,77 @@
+{
+  "schema_version": "3.0",
+  "tenant_id": "ten_demo",
+  "correlation_id": "corr_4c21f9",
+  "principal_ref": "usr_ada01",
+  "resource_kind": "zed.profile",
+  "filters": {
+    "k0": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k1": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k2": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k3": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k4": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k5": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k6": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k7": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k8": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k9": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k10": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k11": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k12": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k13": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k14": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k15": {
+      "kind": "EQUALS",
+      "value": "A"
+    },
+    "k16": {
+      "kind": "EQUALS",
+      "value": "A"
+    }
+  }
+}

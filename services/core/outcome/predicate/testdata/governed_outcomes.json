@@ -1,0 +1,253 @@
+{
+  "note": "SYNTHETIC. The evaluation cases of the outcomes the governed-write path adds (GW1, A1320): each is true when the target holds the postcondition exactly once, false for none, for two (a duplicate effect), for another kind and for another subject. Values: ref, enum, int.",
+  "variables": {
+    "subject_resource": {
+      "ref": "tx_1"
+    }
+  },
+  "outcomes": {
+    "fin.outcome.debit.reversed_once": [
+      {
+        "name": "one reversal of this subject",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REVERSAL"
+              }
+            }
+          ]
+        },
+        "want": true
+      },
+      {
+        "name": "none at all",
+        "entities": {
+          "correction": []
+        },
+        "want": false
+      },
+      {
+        "name": "two of this subject are a duplicate effect",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REVERSAL"
+              }
+            },
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REVERSAL"
+              }
+            }
+          ]
+        },
+        "want": false
+      },
+      {
+        "name": "another kind does not count",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REFUND"
+              }
+            }
+          ]
+        },
+        "want": false
+      },
+      {
+        "name": "one of another subject does not count",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_2"
+              },
+              "kind": {
+                "enum": "REVERSAL"
+              }
+            }
+          ]
+        },
+        "want": false
+      }
+    ],
+    "fin.outcome.charge.refunded_once": [
+      {
+        "name": "one refund of this subject",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REFUND"
+              }
+            }
+          ]
+        },
+        "want": true
+      },
+      {
+        "name": "none at all",
+        "entities": {
+          "correction": []
+        },
+        "want": false
+      },
+      {
+        "name": "two of this subject are a duplicate effect",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REFUND"
+              }
+            },
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REFUND"
+              }
+            }
+          ]
+        },
+        "want": false
+      },
+      {
+        "name": "another kind does not count",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_1"
+              },
+              "kind": {
+                "enum": "REVERSAL"
+              }
+            }
+          ]
+        },
+        "want": false
+      },
+      {
+        "name": "one of another subject does not count",
+        "entities": {
+          "correction": [
+            {
+              "corrects": {
+                "ref": "tx_2"
+              },
+              "kind": {
+                "enum": "REFUND"
+              }
+            }
+          ]
+        },
+        "want": false
+      }
+    ],
+    "fin.outcome.hold.present_once": [
+      {
+        "name": "one active hold of this subject",
+        "entities": {
+          "hold": [
+            {
+              "subject": {
+                "ref": "tx_1"
+              },
+              "status": {
+                "enum": "ACTIVE"
+              }
+            }
+          ]
+        },
+        "want": true
+      },
+      {
+        "name": "none at all",
+        "entities": {
+          "hold": []
+        },
+        "want": false
+      },
+      {
+        "name": "two of this subject are a duplicate effect",
+        "entities": {
+          "hold": [
+            {
+              "subject": {
+                "ref": "tx_1"
+              },
+              "status": {
+                "enum": "ACTIVE"
+              }
+            },
+            {
+              "subject": {
+                "ref": "tx_1"
+              },
+              "status": {
+                "enum": "ACTIVE"
+              }
+            }
+          ]
+        },
+        "want": false
+      },
+      {
+        "name": "another kind does not count",
+        "entities": {
+          "hold": [
+            {
+              "subject": {
+                "ref": "tx_1"
+              },
+              "status": {
+                "enum": "RELEASED"
+              }
+            }
+          ]
+        },
+        "want": false
+      },
+      {
+        "name": "one of another subject does not count",
+        "entities": {
+          "hold": [
+            {
+              "subject": {
+                "ref": "tx_2"
+              },
+              "status": {
+                "enum": "ACTIVE"
+              }
+            }
+          ]
+        },
+        "want": false
+      }
+    ]
+  }
+}

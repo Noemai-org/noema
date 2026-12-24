@@ -205,9 +205,9 @@ func textMembers(t *testing.T, file, roots string, notText []string) []string {
 	return out
 }
 
-// Mask keeps no money exemption; MaskText, the mask of customer-visible text, keeps it. A stored `NGN 12,345.00` in a structured value is masked like any run of five.
+// Mask keeps no money exemption; MaskText, the mask of customer-visible text, keeps it. A stored `UAA 12,345.00` in a structured value is masked like any run of five.
 func TestMaskHasNoMoneyExemptionAndMaskTextHasIt(t *testing.T) {
-	for _, amount := range []string{"NGN 12,345.00", "NGN 123.45", "NGN 123,456,789.00"} {
+	for _, amount := range []string{"UAA 12,345.00", "UAA 123.45", "UAA 123,456,789.00"} {
 		if got := payloadguard.Mask(amount); got == amount {
 			t.Errorf("Mask(%q) = %q: a money string is no exception outside customer-visible text", amount, got)
 		}
@@ -215,7 +215,7 @@ func TestMaskHasNoMoneyExemptionAndMaskTextHasIt(t *testing.T) {
 			t.Errorf("MaskText(%q) = %q: customer-visible text keeps a whole money string", amount, got)
 		}
 	}
-	for _, s := range []string{"4111 1111 1111 1111", "NGN 12345.00", "ref 0123456789"} {
+	for _, s := range []string{"4111 1111 1111 1111", "UAA 12345.00", "ref 0123456789"} {
 		if payloadguard.Mask(s) != payloadguard.MaskText(s) || payloadguard.Mask(s) == s {
 			t.Errorf("%q: Mask %q, MaskText %q; want the same, and changed", s, payloadguard.Mask(s), payloadguard.MaskText(s))
 		}

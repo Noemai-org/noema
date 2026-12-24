@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	"errors"
 	"testing"
@@ -30,11 +31,11 @@ func migrated(t *testing.T) *pgxpool.Pool {
 
 func migratedDSN(t *testing.T) (*pgxpool.Pool, string) {
 	t.Helper()
-	pool, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx(t), pool, migrations.FS); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	return pool, dsn
+	// A copy of one database that was migrated once for this test binary (A1445). A test of the runner itself calls testpg.NewDatabase and migrates by hand.
+	return testpg.NewMigratedDatabase(t, "all-migrations", func(c context.Context, pool *pgxpool.Pool) error {
+		_, err := db.Migrate(c, pool, migrations.FS)
+		return err
+	})
 }
 
 func seed(t *testing.T, pool *pgxpool.Pool) {

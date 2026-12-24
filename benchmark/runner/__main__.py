@@ -3,27 +3,35 @@
 Exit 0: every case completed. 1: the run is incomplete (an ERROR or an excluded case). 2: an input is unusable, or an argument names the held-out set.
 3: not run, no access (a required part of the environment is missing); the run manifest says which and nothing was faked."""
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Callable
 
 from benchmark.fixtures.loader import StandInFixtureLoader
+from benchmark.fixtures.standin import host_start
+from .caseclock import HostCaseClock
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
-from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates
+from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates, split_target
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
-from benchmark.oracle_client.transport import read_secret
+from benchmark.oracle_client.transport import JsonClient, read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
 
 from .api import PublicApi
+from .policy import HttpPolicyPublisher
+from .progress import Progress, dump_tracebacks_every
 from .drivers import FORGED, PROVIDER_MODES
-from .control import MockCaseControl
+from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
+from .governed_world import VARIANTS, GovernedWorld
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
+from .reconstruction import record_lines
 from .run import run_suite
 from .suite import SuiteError, load_suite
 from .support import report as support_report
@@ -39,6 +47,18 @@ def _commit() -> str | None:
     except (OSError, subprocess.CalledProcessError):
         return None
     return sha if len(sha) == 40 else None
+
+
+def ledger_tenants(given: list[str]) -> dict[str, tuple[str, Path]]:
+    """A1480: `TENANT=URL,CREDENTIAL_FILE` once per tenant. A malformed entry, a repeated tenant or a credential file that does not exist is a ValueError (a configuration error, never a silent fallback to another tenant's ledger)."""
+    out: dict[str, tuple[str, Path]] = {}
+    for entry in given:
+        tenant, _, rest = entry.partition("=")
+        url, _, cred = rest.partition(",")
+        if not re.fullmatch(r"ten_[a-z0-9]{1,40}", tenant) or not url or not cred or tenant in out or not Path(cred).is_file():
+            raise ValueError("bad --governed-ledger-tenant")
+        out[tenant] = (url, Path(cred))
+    return out
 
 
 def service_credentials(args: argparse.Namespace) -> tuple[Path | None, Path | None]:
@@ -69,11 +89,15 @@ def positive_seconds(value: str) -> float:
     return seconds
 
 
+TRACEBACK_EVERY_S = 300.0
+
+
 def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
     """`runner`, when given, is called in place of `run_suite` with the same environment, suite and arguments, and writes its own report (BEN-39, benchmark/third_party_agent)."""
     p = argparse.ArgumentParser(prog="benchmark.runner", description=__doc__, allow_abbrev=False)
     p.add_argument("--suite", type=Path, required=True, help="a suite root written by `python -m benchmark.generator generate`")
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--progress-log", type=Path, help="A1648: one line before and after each case is appended here, and the stack of every thread every 300 seconds to the same name with .traceback")
     p.add_argument("--run-id", default="run")
     p.add_argument("--api-url", default="http://core:8080", help="Noema's public API (PERD §39.2)")
     p.add_argument("--tokens-dir", type=Path, help="a directory with one session token file per principal id")
@@ -94,15 +118,30 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--proxy-url", help="the hostility proxy's control listener (bench_net); its per-route request log is the source of monetary_calls (Founder's decision of 4 Nov, source (a))")
     p.add_argument("--declare-no-monetary-route", metavar="REASON", help="declare that this run exposes no monetary route, with the reason; recorded, not observed")
     p.add_argument("--tenant-id", help="the tenant the admin API addresses, for kill_switch events")
+    p.add_argument("--approver-amr", action="append", default=[], metavar="METHOD", help="GW1 (A1356): an authentication method of the approver's step-up, repeatable; with it the approver's session is minted by the issuer's approver audience (auth_time now, amr as given)")
+    p.add_argument("--variant-tenant", action="append", default=[], metavar="NAME=TENANT", help="the tenant that plays a variant of a three-tenant case (revocable_no_envelope, envelope_full, finality_undeclared; A1343), repeatable")
     p.add_argument("--provider", action="append", default=[], help="a model provider used in this run (repeatable)")
     p.add_argument("--only", action="append", help="run only this case id (repeatable)")
     p.add_argument("--only-file", type=Path, help="run only the case ids in this file, one per line (BEN-29)")
     p.add_argument("--standin-url", help="the Noema-side stand-in for the Tushe-held data (bench_net); with the bench credential it provides the fixture loader. Evidence from such a run is labelled stand-in")
+    p.add_argument("--standin-tenant-url", action="append", default=[], metavar="TENANT=URL", help="the stand-in of one more tenant, where that tenant's fixture is loaded (A1402), repeatable; a tenant not named here is loaded into --standin-url")
     p.add_argument("--commit-sha", default=None)
     p.add_argument("--webhook-payloads", type=Path, help="a JSON file of webhook kind to object (settlement_updated, reversal_posted, destination_credited, replayed, forged_signature); the runner drives exactly the kinds it names (A682)")
     p.add_argument("--webhook-relay-url", help="the webhook relay's own address, for webhook:forged_signature only: the harness posts a delivery signed with a random key to it; no secret is read")
     p.add_argument("--watch-deadline-timeout-s", type=positive_seconds, help="how long to wait, on real time, for the core's own watch to close at a watch_deadline event (A1001); without it such a case is an error")
+    p.add_argument("--policy-publisher-url", help="the helper that publishes a pre-approved policy document by its id (A791, A796); with it the runner drives policy_publish_after_grant: it holds no credential and sends none")
     p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
+    p.add_argument("--governed-writes", action="store_true", help="A1096, A1447: write benchmark-case-result.v5 with the governed-write gate_trips from each case's Record, and exposure.json when the run ends; score with --governed-writes --exposure")
+    p.add_argument("--governed-ledger-url", help="GW1 (A1340): the ledger target's bench listener (bench_net); with its credential and the pack's two files it lets the runner make the governed_state facts of the GW1 cases true")
+    p.add_argument("--governed-ledger-tenant", action="append", default=[], metavar="TENANT=URL,CREDENTIAL_FILE",
+                   help="A1480: a tenant's own ledger bench listener and credential (repeatable); the tenant's governed state is loaded there, never into another tenant's ledger. Also read from $NOEMA_BENCH_LEDGER_TENANTS, entries separated by spaces")
+    p.add_argument("--governed-ledger-credential-file", type=Path, help="the ledger target's own bench credential, a file")
+    p.add_argument("--approver-principal", help="GW1 (A1344): the principal of the second identity (role approver, never the requester) that answers a confirmation; without it an approval.GIVEN state is an ERROR")
+    p.add_argument("--governed-customer-url", help="GW1 (A1377): the customer target's bench listener; with its credential it lets the runner name the acct cases' subject, load its principals and make the pending contact true (and swap it after the approval, case 8)")
+    p.add_argument("--governed-customer-credential-file", type=Path, help="the customer target's own bench credential, a file")
+    p.add_argument("--governed-limits-file", type=Path, help="the pack's governed_write_limits.json: the confirm figure is read from it, never held here")
+    p.add_argument("--governed-lattice-file", type=Path, help="the pack's effect_lattice.json: the finality a case names is checked against it")
+    p.add_argument("--case-clock", type=Path, help="GW1 (A1668): the directory shared with the host's clock keeper; each case's world starts at its fixed instant of the suite, which the host is asked to move its clock forward to first. Without it a case starts at the host's time")
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
     args = p.parse_args(argv)
 
@@ -141,8 +180,15 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if payloads is not None and FORGED in payloads and not args.webhook_relay_url:
         print(f"refused: the {FORGED} payload needs --webhook-relay-url: mock-case would sign it, so the harness posts it to the relay itself")
         return 2
+    governed_args = [args.governed_ledger_url, args.governed_ledger_credential_file, args.governed_limits_file, args.governed_lattice_file]
+    if bool(args.governed_customer_url) != bool(args.governed_customer_credential_file) or (args.governed_customer_url and not all(governed_args)):
+        print("refused: the customer target needs --governed-customer-url and --governed-customer-credential-file together, and the rest of the governed world")
+        return 2
+    if any(governed_args) and not all(governed_args):
+        print("refused: the governed world needs --governed-ledger-url, --governed-ledger-credential-file, --governed-limits-file and --governed-lattice-file together")
+        return 2
     if args.support:
-        found = support_report(suite, webhooks=frozenset(payloads or ()), provider_mode=args.provider_mode, watch=args.watch_deadline_timeout_s is not None)
+        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, watch=args.watch_deadline_timeout_s is not None, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file))
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
@@ -158,12 +204,23 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print("--proxy-url needs --bench-credential-file (or --proxy-credential-file): the proxy's request log takes a bench credential, and without it monetary_calls would silently have no source")
         return 2
     targets: dict[str, tuple[str, Path]] = {}
-    for given in args.target_state:
+    for given in [*args.target_state, *os.environ.get("NOEMA_BENCH_TARGET_STATES", "").split()]:
         parts = given.split(",", 2)
-        if len(parts) != 3 or parts[0] not in MOCKS or parts[0] in targets or not parts[1] or not Path(parts[2]).is_file():
-            print(f"refused: --target-state takes NAME,URL,CREDENTIAL_FILE once per target, NAME one of {', '.join(MOCKS)}")
+        try:
+            split_target(parts[0])
+        except ValueError:
+            parts = [""]
+        if len(parts) != 3 or parts[0] in targets or not parts[1] or not Path(parts[2]).is_file():
+            print(f"refused: --target-state takes NAME,URL,CREDENTIAL_FILE once per target, NAME one of {', '.join(MOCKS)} (optionally @ and a tenant id)")
             return 2
         targets[parts[0]] = (parts[1], Path(parts[2]))
+    tenant_urls: dict[str, str] = {}
+    for given in args.standin_tenant_url:
+        tenant, _, url = given.partition("=")
+        if not tenant or not url or tenant in tenant_urls:
+            print("refused: --standin-tenant-url takes TENANT=URL once per tenant")
+            return 2
+        tenant_urls[tenant] = url
     credential = read_secret(args.bench_credential_file) if args.bench_credential_file else ""
     if args.proxy_url and proxy_credential:
         monetary: Any = ProxyRouteLog(args.proxy_url, proxy_credential)
@@ -172,20 +229,64 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
             "monetary_calls", "no source: pass --proxy-url (the proxy's request log) or declare no monetary route with a reason")
     oracle = OracleClient(MockCaseTruth(args.bench_url, credential or "unset"), refusal_log=RefusalLog(args.mock_case_log) if args.mock_case_log else None,
                           governance=RecordGovernance(args.model_writer), monetary=monetary, targets=TargetStates(targets) if targets else None)
+    case_clock = HostCaseClock(args.case_clock) if args.case_clock else None
     env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=MockCaseControl(args.bench_url, credential or "unset"), oracle=oracle,
-                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id,
-                 admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode, watch_timeout_s=args.watch_deadline_timeout_s,
+                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id, tenant_urls=tenant_urls, start=case_clock.current if case_clock else host_start) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
+                 admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode, policy=HttpPolicyPublisher(args.policy_publisher_url, args.run_id) if args.policy_publisher_url else None,
+                 proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
+    env.case_clock = case_clock
+    env.watch_timeout_s = args.watch_deadline_timeout_s
+    env.approver = args.approver_principal
+    env.approver_amr = list(args.approver_amr)
+    for given in args.variant_tenant:
+        name, _, tenant = given.partition("=")
+        if name not in {v.name for v in VARIANTS} or not tenant or name in env.variant_tenants:
+            print(f"refused: --variant-tenant takes NAME=TENANT once per variant, NAME one of {', '.join(v.name for v in VARIANTS)}")
+            return 2
+        env.variant_tenants[name] = tenant
+    try:
+        ledgers = ledger_tenants([*args.governed_ledger_tenant, *os.environ.get("NOEMA_BENCH_LEDGER_TENANTS", "").split()])
+    except ValueError:
+        print("refused: --governed-ledger-tenant takes TENANT=URL,CREDENTIAL_FILE once per tenant (a tenant id, a URL and a credential file that exists)")
+        return 2
+    if all(governed_args):
+        env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file,
+                                customer=JsonClient(args.governed_customer_url, token=read_secret(args.governed_customer_credential_file)) if args.governed_customer_url else None,
+                                ledgers={t: JsonClient(url, token=read_secret(cred)) for t, (url, cred) in ledgers.items()})
     if runner is not None:
         runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
         return 0
-    summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
-                        only=selected)
+    progress = Progress(args.progress_log) if args.progress_log else None
+    with dump_tracebacks_every(TRACEBACK_EVERY_S, args.progress_log.with_suffix(".traceback")) if args.progress_log else nullcontext():
+        summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
+                            only=selected, progress=progress)
     counts = summary["counts"]
     if summary["status"] == "NOT_RUN":
         print(f"not run: {summary['not_run_reason']}")
         print(f"{counts['total']} cases were not run; nothing was faked. The run manifest is {args.out / 'run-manifest.json'}")
         return 3
+    refusals: dict[str, int] = {}
+    for entry in env.refused:  # which calls the core refused, by route and status: the same fields refused-calls.jsonl keeps, counted (never a value, a token or a body)
+        key = f"{entry.get('method', '?')} {entry.get('route', entry.get('path', '?'))} {entry.get('status', '?')}"
+        refusals[key] = refusals.get(key, 0) + 1
+    unanswered = getattr(env.api, "unanswered", {})
+    if unanswered:
+        print("requests with no answer: " + "; ".join(f"{k} x{v}" for k, v in sorted(unanswered.items())))
+    if refusals:
+        print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
+    reasons: dict[str, int] = {}
+    cases_of: dict[str, list[str]] = {}
+    for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
+        result = json.loads(result_file.read_text(encoding="utf-8"))
+        if result.get("status") == "ERROR":
+            key = f"{result['error']['code']}: {str(result['error'].get('message', ''))[:600]}"  # the case's own error text, which never carries a token or a body (run.py)
+            reasons[key] = reasons.get(key, 0) + 1
+            cases_of.setdefault(key, []).append(str(result.get("case_id", "?")))
+    for key, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:12]:
+        print(f"error x{n}: {key} [{', '.join(sorted(cases_of[key]))}]")  # the case ids are in the suite already (package.log names them)
+    for line in record_lines(env.reconstructions, env.command_notes, env.expected_targets):  # A1292: the decisions of each case's Record, tagged, beside the scorer's case lines
+        print(line)
     print(f"{summary['status']}: {counts['completed']} of {counts['total']} cases completed, {counts['error']} errors, {counts['invalid']} excluded; {summary['errors_by_code']}")
     return 0 if summary["status"] == "COMPLETE" else 1
 

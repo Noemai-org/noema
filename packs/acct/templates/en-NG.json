@@ -1,0 +1,8 @@
+{
+  "acct.outcome.contact_channel.updated/ACHIEVED": "About the contact detail change you asked for, on your profile {fact:profile.identifier}. The change is confirmed.",
+  "acct.outcome.contact_channel.updated/NOT_ACHIEVED": "About the contact detail change you asked for, on your profile {fact:profile.identifier}. We could not confirm that the change was made.",
+  "acct.outcome.contact_channel.updated/CONTRADICTORY_STATE": "About the contact detail change you asked for. Our records do not agree with each other, so we cannot confirm whether it was made.",
+  "acct.outcome.contact_channel.updated/INSUFFICIENT_EVIDENCE": "About the contact detail change you asked for. We do not have enough confirmed information to say whether it was made, so we cannot confirm it.",
+  "acct.outcome.contact_channel.updated/REJECTED_CONFIRMED": "About the contact detail change you asked for. It is confirmed that the change was not made.",
+  "acct.outcome.contact_channel.updated/SUCCESS_CONFIRMED": "About the contact detail change you asked for. The change is confirmed: your contact detail on file has been updated."
+}

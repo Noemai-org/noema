@@ -16,6 +16,7 @@ include:
   - services/bench-runner.yml
   - services/vellum-bank.yml
   - services/mock-record.yml
+  - services/vellum-proxy.yml
 
 x-core-networks: &core_networks [edge_net, svc_net, data_net, tushe_net]
 x-model-networks: &model_networks [edge_net, svc_net, provider_egress]
@@ -106,7 +107,7 @@ services:
       # The policy publisher's login secrets (A799; empty unless the overlay is asked for). Read-only, mounted into postgres only.
       - ./secrets/policy_publisher_logins:/run/secrets/policy_publisher_logins:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d noema"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d noema"]
       interval: 3s
       timeout: 3s
       retries: 20

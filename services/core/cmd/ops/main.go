@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -185,7 +186,7 @@ func loadPools(ctx context.Context, env Env, dir string) (pools, func(), error) 
 			closeAll()
 			return nil, nil, fmt.Errorf("ops: %s: the file of tenant %s cannot be used as a secret", EnvDSNDir, tenant)
 		}
-		cfg, err := pgxpool.ParseConfig(string(raw))
+		cfg, err := pgxpool.ParseConfig(strings.TrimSpace(string(raw)))
 		if err != nil { // dropped on purpose: it can quote the DSN
 			closeAll()
 			return nil, nil, fmt.Errorf("ops: %s: the DSN of tenant %s does not parse", EnvDSNDir, tenant)

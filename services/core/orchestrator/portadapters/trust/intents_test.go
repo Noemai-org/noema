@@ -340,6 +340,10 @@ func TestTheTargetIsTheOneTargetTheOwnedSlotsResolveTo(t *testing.T) {
 	if got, err := s.Get(tctx(t), tenantA, "int_one", 1); err != nil || got.TargetRef != "fin.transaction:TX1" {
 		t.Errorf("one resolved, one not: %+v %v", got, err)
 	}
+	// A1312 (A1303): the admitted intent carries the epoch its row stores, which the create step's plan names.
+	if got, err := s.Get(tctx(t), tenantA, "int_one", 1); err != nil || got.LogicalResolutionEpoch < 1 {
+		t.Errorf("epoch = %d, err %v; want the stored epoch (1 or more)", got.LogicalResolutionEpoch, err)
+	}
 }
 
 // A node with no trust profile (the pack's out-of-scope node) owns nothing: no target, no required slot.

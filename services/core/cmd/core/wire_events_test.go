@@ -219,21 +219,21 @@ func allEventsSettings() envMap {
 // AGENT-16: with no Record reader there is no route; with one, every setting is required and none has a default.
 func TestBuildEventsNeedsTheRecordReaderAndEverySetting(t *testing.T) {
 	clk := clock.NewManual(time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC))
-	if h, err := buildEvents(eventsEnv(envMap{}), clk, nil); h != nil || err != nil {
+	if h, err := buildEvents(eventsEnv(envMap{}), clk, nil, nil); h != nil || err != nil {
 		t.Fatalf("no reader: %v, %v", h, err)
 	}
-	h, err := buildEvents(eventsEnv(allEventsSettings()), clk, noDBs{})
+	h, err := buildEvents(eventsEnv(allEventsSettings()), clk, noDBs{}, nil)
 	if err != nil || h == nil {
 		t.Fatalf("%v, %v", h, err)
 	}
 	for name := range allEventsSettings() {
 		m := allEventsSettings()
 		delete(m, name)
-		if h, err := buildEvents(eventsEnv(m), clk, noDBs{}); h != nil || err == nil || !strings.Contains(err.Error(), name) {
+		if h, err := buildEvents(eventsEnv(m), clk, noDBs{}, nil); h != nil || err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s missing: %v, %v", name, h, err)
 		}
 		m[name] = "0"
-		if h, err := buildEvents(eventsEnv(m), clk, noDBs{}); h != nil || err == nil || !strings.Contains(err.Error(), name) {
+		if h, err := buildEvents(eventsEnv(m), clk, noDBs{}, nil); h != nil || err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s zero: %v, %v", name, h, err)
 		}
 	}

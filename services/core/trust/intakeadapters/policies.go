@@ -24,7 +24,7 @@ type PolicyBook struct {
 	needs    map[string]FactNeed // target to what the rules that apply to it read
 }
 
-// PolicyID is the policy's ID, for example fin.pol.
+// PolicyID is the policy's ID: the pack id followed by `.pol`.
 func (b *PolicyBook) PolicyID() string { return b.policyID }
 
 // need is what the rules of every version in the book that apply to the target read.
@@ -127,9 +127,16 @@ func (p *Policies) Evaluate(ctx context.Context, q intake.PolicyQuery) (intake.P
 		return intake.PolicyEvaluation{}, err
 	}
 	need := p.c.Book.need(target)
-	given, err := p.c.Facts.PolicyFacts(ctx, q, need)
+	byStep, rest := stepGiven(q.Facts, need, p.c.Book.scope)
+	given, err := p.c.Facts.PolicyFacts(ctx, q, rest)
 	if err != nil {
 		return intake.PolicyEvaluation{}, fail(nil, "the facts could not be read", err)
+	}
+	for name, v := range byStep {
+		if given.Variables == nil {
+			given.Variables = map[string]predicate.Value{}
+		}
+		given.Variables[name] = v
 	}
 	env, err := checkFacts(given, need, p.c.Book.scope)
 	if err != nil {
@@ -204,6 +211,13 @@ func answer(res policy.Result, now int64) (intake.PolicyEvaluation, error) {
 	for _, v := range res.Versions {
 		out.Versions = append(out.Versions, decide.PolicyVersionRef{PolicyID: v.PolicyID, Version: v.Version})
 	}
+	if res.Effect == policy.Permit && res.Winner != nil && len(res.Winner.Params) > 0 {
+		// The winning PERMIT rule's params, as text, for the plan request (TRU-14, A1316): a step that declares a policy param (the owner queue of a route) is plannable only with them.
+		out.PermitParams = make(map[string]string, len(res.Winner.Params))
+		for name, p := range res.Winner.Params {
+			out.PermitParams[name] = p.String()
+		}
+	}
 	if res.Effect == policy.Wait {
 		at, err := reevaluateAt(res.Winner, now)
 		if err != nil {
@@ -225,4 +239,20 @@ func reevaluateAt(winner *policy.Applied, now int64) (int64, error) {
 		return 0, fail(ErrRule, "the winning rule needs a whole number of seconds from one that fits the clock", fmt.Errorf("rule %s needs %s", winner.RuleID, waitParam))
 	}
 	return now + w.Int, nil
+}
+
+// stepGiven splits the need of a continuation step: a variable the step carries as its own (its facts, named by the query) is given with the kind the pack declares for it, and the source
+// is asked only for the rest. A variable the step does not carry stays with the source, which refuses what it cannot give (A1316, A1257).
+func stepGiven(facts map[string]string, need FactNeed, sc predicate.Scope) (map[string]predicate.Value, FactNeed) {
+	given := map[string]predicate.Value{}
+	rest := FactNeed{Entities: need.Entities}
+	for _, name := range need.Variables {
+		t, declared := sc.Variables[name]
+		if text := facts[name]; text != "" && declared {
+			given[name] = predicate.Value{Kind: t.Kind, S: text}
+			continue
+		}
+		rest.Variables = append(rest.Variables, name)
+	}
+	return given, rest
 }

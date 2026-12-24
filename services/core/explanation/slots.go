@@ -14,10 +14,10 @@ import (
 var ErrSlot = errors.New("explanation: a template slot cannot be filled")
 
 // slotRe is the slot syntax approved by A155: {fact:<kind>}, where kind is a fact kind of explanation-facts.v3 (lower-case words joined by "_" and ".", as in
-// "payment.amount" or "account").
+// "item.amount" or "item").
 var slotRe = regexp.MustCompile(`\{fact:([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)\}`)
 
-// checkSlots refuses a template that has a brace outside a well-formed slot, so an unresolved placeholder can never reach a customer.
+// checkSlots refuses a template that has a brace outside a well-formed slot, so an unresolved placeholder can never reach an end user.
 func checkSlots(text string) error {
 	if strings.ContainsAny(slotRe.ReplaceAllString(text, ""), "{}") {
 		return errors.New("a brace that is not part of a well-formed {fact:<kind>} slot")

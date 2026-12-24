@@ -99,6 +99,11 @@ func refundUnmatchedCharge(facts, params map[string]any) outcome {
 
 // placeDisputeHold moves no money; nothing here can release it. While it stands, no command and no outside writer changes the record (A1017).
 func placeDisputeHold(facts, params map[string]any) outcome {
+	for k := range params {
+		if k != "subject" { // A1334: one hold on one record; a batch of subjects, or anything else, is refused here, at the target
+			return refuse("PARAMETER_INVALID")
+		}
+	}
 	if facts["hold"] == true {
 		return refuse("ALREADY_CORRECTED")
 	}

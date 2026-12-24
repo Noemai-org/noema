@@ -59,7 +59,8 @@
           "resolution": {
             "type": "string",
             "enum": [
-              "candidate_search"
+              "candidate_search",
+              "principal_held"
             ]
           },
           "vocabulary": {

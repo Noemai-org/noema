@@ -3,9 +3,11 @@ package intake
 import (
 	"context"
 	"errors"
+	"maps"
 	"sort"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
@@ -31,7 +33,7 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	if _, ok := adm.Resolved(); ok {
-		return decide.Continue()
+		return e.t7Resolved(ctx)
 	}
 	u, ok := adm.Unresolved()
 	if !ok {
@@ -43,6 +45,52 @@ func (e *evaluation) t7(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	e.candidateSetID = tc.SetID
+	if tc.Resolution != nil {
+		e.resolution = &RecordResolution{SetID: tc.SetID, Resolution: *tc.Resolution}
+	}
+	return e.t7Ask(u, tc)
+}
+
+// t7Resolved holds the reference Understanding marked RESOLVED to Trust's own ranking (A1297; a tightening). A port that cannot rank for a resolved slot, or an intent with nothing to rank, passes as
+// before. The reference stands only when Trust's ranking is AUTO_RESOLVED to the same reference; anything else is treated exactly like an unresolved slot (the clarify-or-escalate branch below), and a
+// read that fails fails closed. The ranking is kept for CANDIDATES_RESOLVED, which the decision records whatever it is.
+func (e *evaluation) t7Resolved(ctx context.Context) decide.StepResult {
+	rr, ok := e.svc.Ports.Candidates.(ResolvedRanker)
+	if !ok {
+		return decide.Continue()
+	}
+	s := e.req.Session
+	tc, err := rr.RankResolved(ctx, s.TenantID, s.PrincipalID, *e.intent)
+	if errors.Is(err, ErrCandidatesNotNeeded) {
+		return decide.Continue()
+	}
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	if tc.Resolution == nil || tc.ReferenceSlot == "" {
+		return decide.FailStep(ErrBadCandidates)
+	}
+	e.candidateSetID = tc.SetID
+	e.resolution = &RecordResolution{SetID: tc.SetID, Resolution: *tc.Resolution}
+	if tc.Resolution.State == candidaterank.AutoResolved && tc.Resolution.ResolvedRef != "" && tc.Resolution.ResolvedRef == e.intent.TargetRef {
+		return decide.Continue()
+	}
+	view := e.intent.View
+	view.RequiredSlots = maps.Clone(view.RequiredSlots)
+	view.RequiredSlots[tc.ReferenceSlot] = decide.SlotAmbiguous
+	held := *e.intent
+	held.View = view
+	e.intent = &held // the intent as Trust holds it from here: its reference is not resolved, so the question that follows names that slot
+	u, ok := decide.Admit(view).Unresolved()
+	if !ok {
+		return decide.FailStep(ErrIntentView)
+	}
+	return e.t7Ask(u, tc)
+}
+
+// t7Ask is the clarify-or-escalate branch of T7: escalated when none of the candidates reaches the pack's floor, more of them reach it than the pack allows in one question, or the question
+// cannot be built (one candidate, labels that do not tell the options apart); clarified otherwise.
+func (e *evaluation) t7Ask(u decide.UnresolvedIntent, tc TargetCandidates) decide.StepResult {
 	d := tc.Disambiguation
 	// A pack may be stricter than the ceilings and never looser (A154 as corrected, A205 Q1, PERD v1.24): a value above one is an unusable answer, not clamped and not shown.
 	if d.MaxCandidates < 1 || d.MaxCandidates > ceilings.MaxClarificationOptions || d.Floor < 0 || d.MaxDigitRun < 0 || d.MaxDigitRun > ceilings.MaxLabelDigitRun {

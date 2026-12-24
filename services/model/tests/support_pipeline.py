@@ -27,14 +27,15 @@ from noema_model.understanding.pipeline import (
     QuantityReading,
     WindowReading,
 )
-from noema_model.understanding.resolution import Candidate, RankingConfig, RecipientMatcher, ResolutionState
+from noema_model.understanding.resolution import Candidate, PartyMatcher, RankingConfig, ResolutionState
+from tests.support_candidates import fin_candidate, load_pack, matcher_file, ranking_raw
 from tests.support import ManualClock, make_config, raw_config
 from noema_model.harness.config import load_harness_config
 from tests.support import MASKING
 
 ROOT = Path(__file__).resolve().parents[3]
-PACK = json.loads((ROOT / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))
-MATCHER = RecipientMatcher.from_file(ROOT / "packs" / "fintech" / "lexicons" / "recipient_matcher.json")
+PACK = load_pack()
+MATCHER = PartyMatcher.from_file(matcher_file())
 NODE = "fin.payments.exception.investigate"
 OUT_OF_SCOPE = "fin.meta.out_of_scope"
 FIN_CATALOGUE = NodeCatalogue.from_pack(PACK, out_of_scope_node=OUT_OF_SCOPE)
@@ -42,11 +43,7 @@ T0 = datetime(2026, 10, 21, 8, 0, tzinfo=UTC)
 WINDOW = (T0 - timedelta(hours=3), T0 + timedelta(hours=4))
 VERSION = "model-alpha-2026-01-01"
 
-RANKING = RankingConfig.from_mapping({
-    "weights": {"amount": "0.35", "recipient": "0.25", "temporal": "0.20", "relationship": "0.10", "type_direction": "0.10"},
-    "auto_resolve_margin": "0.35", "absolute_floor": "0.70", "max_candidates_before_escalate": 4, "max_raw_candidates": 20,
-    "amount_tolerance_ratio": "0.01", "time_tolerance_seconds": 7200,
-})
+RANKING = RankingConfig.from_mapping(ranking_raw())
 
 
 def pipeline_config() -> PipelineConfig:
@@ -193,7 +190,7 @@ def no_errors(proposal: Proposal, normalised: NormalisedSlots) -> tuple[str, ...
 
 
 def candidate(cid: str, who: str = "Tunde Adeyemi", *, amount: int = 2_000_000, at: datetime = T0, alias: bool | None = True) -> Candidate:
-    return Candidate(cid, f"res_{cid}", amount, "NGN", at, who, "0001", "OUTGOING", alias)
+    return fin_candidate(cid, f"res_{cid}", amount, "NGN", at, who, "0001", "OUTGOING", alias)
 
 
 @dataclass

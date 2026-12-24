@@ -132,7 +132,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		case err != nil:
 			return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
 		case v.Action != connector.ActionDispatch:
-			return c.voidTier(ctx, g, VoidBindingMismatch, v)
+			return c.voidTier(ctx, g, VoidBindingMismatch, v, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
 		}
 	}
 	// A709: the receipt's step_params are settled before the spend, so a policy or a param that cannot be disclosed stops the run with nothing spent or dispatched.
@@ -158,22 +158,32 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidRevalidationFailed)
 	}
 	if !rev.Passed {
-		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Detail: joinFacts(rev.ChangedFacts), PolicyVersion: g.PolicyVersion}); err != nil {
+		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: changedFactCode, CapabilityID: step.CapabilityID, ChangedFact: firstFact(step.RevalidationReads, rev.ChangedFacts), PolicyVersion: g.PolicyVersion}); err != nil {
 			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
 		}
 		return c.void(ctx, g, VoidStateChanged)
 	}
+	// A conditional write is dispatched only with the version it is conditional on: the one the revalidation read, or else the grant's own (A1315). With neither, nothing is spent or sent.
+	expected := g.TargetVersions
+	if len(rev.ExpectedFrom) > 0 {
+		expected = rev.ExpectedFrom
+	}
+	if step.Conditional && len(expected) == 0 {
+		return c.void(ctx, g, VoidRevalidationFailed)
+	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
+	var facts *DispatchFacts
 	if step.GovernedWrite {
-		v, err := c.tierVerdict(ctx, tenantID, g, step)
+		v, read, err := c.tierGate(ctx, tenantID, g, step)
 		if err != nil {
 			return c.void(ctx, g, VoidRevalidationFailed)
 		}
+		facts = &read
 		if v.Action != connector.ActionDispatch {
-			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Detail: tierFactPrefix + string(v.Reason), PolicyVersion: g.PolicyVersion}); err != nil {
+			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
 				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
 			}
-			return c.voidTier(ctx, g, VoidStateChanged, v)
+			return c.voidTier(ctx, g, VoidStateChanged, v, nil) // the refusal is on the Record once, in REVALIDATION_FAILED above
 		}
 	}
 	if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationPassed, GrantID: g.GrantID, PolicyVersion: g.PolicyVersion}); err != nil {
@@ -201,12 +211,12 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	// E8: one transaction spends the grant, records the idempotency key and appends the Record events. If it
 	// fails, nothing is dispatched.
 	key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenantID, PrincipalID: g.PrincipalID,
-		TransactionID: step.KeyFields.TransactionID, LogicalAction: step.KeyFields.LogicalAction, ReasonCode: step.KeyFields.ReasonCode,
+		SubjectRef: step.KeyFields.SubjectRef, LogicalAction: step.KeyFields.LogicalAction, ReasonCode: step.KeyFields.ReasonCode,
 		PolicyScope: step.KeyFields.PolicyScope, LogicalResolutionEpoch: step.KeyFields.LogicalResolutionEpoch})
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
 	}
-	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite})
+	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite, Facts: facts})
 	if errors.Is(err, ErrKeyCollision) {
 		// The same key with other parameters is never dispatched (EC-E06): the grant is void and the Ledger
 		// has already raised the security event.
@@ -227,7 +237,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	case spend.SlotAnswer != "":
 		return Outcome{SlotHeld: spend.SlotAnswer}, nil // A888, INV-37: the slot is not free; nothing was written, nothing is dispatched, and the grant stays ISSUED
 	case !spend.Spent:
-		return Outcome{}, errors.New(errPrefix + "the ledger neither spent nor refused the grant")
+		return Outcome{}, errors.New(errPrefix + "the grant store neither spent nor refused the grant")
 	}
 	if err := c.at(PointAfterSpend); err != nil {
 		return Outcome{}, err
@@ -235,9 +245,9 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 
 	// E9: the one write, with the key and, for a conditional write, the expected versions.
 	req := DispatchRequest{TenantID: tenantID, GrantID: g.GrantID, PrincipalID: g.PrincipalID, IdempotencyKey: key, Attempt: spend.Attempt, CapabilityID: g.CapabilityID, TargetRef: g.TargetRef,
-		Params: step.Params, TimeoutMS: step.TimeoutMS}
+		Params: step.Params, SlotKey: g.SlotKey, TimeoutMS: step.TimeoutMS}
 	if step.Conditional {
-		req.ExpectedFrom = g.TargetVersions
+		req.ExpectedFrom = expected
 	}
 	dispatchedAt := c.Clock.Now()
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)
@@ -352,21 +362,15 @@ func cloneValue(v any) any {
 }
 
 func (c *Controller) void(ctx context.Context, g Grant, reason VoidReason) (Outcome, error) {
-	if err := c.Ledger.Void(ctx, g, reason); err != nil {
+	return c.voidWith(ctx, g, reason, nil)
+}
+
+// voidWith is void for a refusal of a capability: the refusal's reason and capability go on the GRANT_VOIDED event (A1154).
+func (c *Controller) voidWith(ctx context.Context, g Grant, reason VoidReason, refusal *Refusal) (Outcome, error) {
+	if err := c.Ledger.Void(ctx, g, reason, refusal); err != nil {
 		return Outcome{}, fmt.Errorf("%svoid: %w", errPrefix, err)
 	}
 	return Outcome{Void: reason}, nil
-}
-
-func joinFacts(f []string) string {
-	out := ""
-	for i, s := range f {
-		if i > 0 {
-			out += ","
-		}
-		out += s
-	}
-	return out
 }
 
 // receipt builds and signs the Execution Receipt. The receipt never says succeeded.

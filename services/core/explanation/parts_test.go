@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	partOutcome = "fin.outcome.exception.status_explained"
+	partOutcome = "sim.outcome.exception.status_explained"
 	partClass   = "SUCCESS_CONFIRMED"
 )
 
@@ -124,7 +124,7 @@ func TestAPartFillsItsSlotsByTheSameRule(t *testing.T) {
 func TestValidateRefusesATemplateThatIsNotThisClassOrAPartOfIt(t *testing.T) {
 	key := partOutcome + "/" + partClass
 	tpl := partTemplates(t, map[string]string{key: "This transaction is confirmed as successful.", key + "/found": "Your account was debited.",
-		partOutcome + "/REVERSED_CONFIRMED/found": "Your account was debited.", "fin.outcome.exception.case_opened/" + partClass + "/found": "Your account was debited.",
+		partOutcome + "/REVERSED_CONFIRMED/found": "Your account was debited.", "sim.outcome.exception.case_opened/" + partClass + "/found": "Your account was debited.",
 		key + "/nope": "Your account was debited.", key + "/found/found": "Your account was debited."}) // loaded on purpose: only the part rule can refuse them
 	f := facts(partOutcome, partClass)
 	r, err := explanation.FallbackPart(tpl, f, explanation.PartFound)
@@ -133,7 +133,7 @@ func TestValidateRefusesATemplateThatIsNotThisClassOrAPartOfIt(t *testing.T) {
 	}
 	for name, id := range map[string]string{
 		"another class":   "en-NG/" + partOutcome + "/REVERSED_CONFIRMED/found",
-		"another outcome": "en-NG/fin.outcome.exception.case_opened/" + partClass + "/found",
+		"another outcome": "en-NG/sim.outcome.exception.case_opened/" + partClass + "/found",
 		"an unknown part": "en-NG/" + key + "/nope",
 		"a deeper path":   "en-NG/" + key + "/found/found",
 	} {

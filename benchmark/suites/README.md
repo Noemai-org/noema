@@ -13,7 +13,7 @@ A suite is a named selection of generated cases. This tool selects the cases of 
 - INV-22, REQ-AGT-004 (refuses any argument or environment value naming the held-out set).
 
 ## What is done
-`select.py`, `subset.py`, `archive.py`, `capture.py`, `g1.py`, `g1_package.py`, `g2_readiness.py`, `suites.json` (data), `__main__.py`; tests for each. Selection is a pure function of the manifest. A selector nobody knows, an empty cell or a suite below `min_cases` is an error. Output folders from earlier runs are moved aside, never deleted. `G1-EVIDENCE-PACKAGE.md` is the template for the G1 evidence package.
+`select.py`, `subset.py`, `archive.py`, `capture.py`, `g1.py`, `g1_package.py`, `g2_readiness.py`, `suites.json` (data), `__main__.py`; tests for each. Selection is a pure function of the manifest. A selector nobody knows, an empty cell or a suite below `min_cases` is an error. Output folders from earlier runs are moved aside, never deleted. `G1-EVIDENCE-PACKAGE.md` is the template for the G1 evidence package. The rendered package prints the label and run of the recordings the bench model answered from, read from their manifest; a manifest without them is refused (UND-15).
 
 ## What is not done
 - No live result is recorded in this folder. The old README says all four suites exited 3 (not run, no access) when tried on 3 Nov 2026; no later result is recorded here. Whether `.github/workflows/bench-suites.yml` has been dispatched successfully is not recorded.
@@ -94,7 +94,7 @@ Suite name, run ID, status (`NOT_RUN`, `COMPLETE`, `INCOMPLETE_OR_GATE_NOT_ZERO`
 
 ## A reset brings the environment back, and a retry keeps the earlier evidence (Codex on noema#117)
 
-- `make reset` destroys the local Compose project (containers, networks, the data volume). A suite or G1 run that resets therefore runs `make $(BENCH_UP)` next (default `model-bench-up`: the bench stack with the model writing cost records, started with `--wait` so it is healthy before the runner starts). `BENCH_UP` can name another target. The G1 legs do the same before each leg (`g1.reset_and_up`). A failed reset stops before anything starts; a failed start is the run's exit code, never a pass.
+- `make reset` destroys the local Compose project (containers, networks, the data volume). A suite or G1 run that resets therefore runs `make $(BENCH_UP)` next (default `model-bench-up`: the bench stack with the model writing cost records, started with `--wait` so it is healthy before the runner starts). `BENCH_UP` can name another target. The G1 legs (`g1.reset_and_up`, A1254 C4) reset, set the host clock to the synthetic start (A1248), make the certificates again and run `make bench-up`. A failed reset stops before anything starts; a failed start is the run's exit code, never a pass.
 - A run writes into one output directory (`benchmark/out/<suite>`, `benchmark/out/g1`). If that directory already holds an earlier run, it is first moved whole to a sibling named by the run ID it recorded (`benchmark/out/us.us-20261107T090000Z`), and the run prints where. Nothing is deleted, a retry with a new run ID cannot destroy the run before it, and no older score or replay file can sit beside a new record. The G1 suite is generated into `benchmark/out/g1-suite`, outside the directory that is archived.
 - Still not done: the first real execution in CI (the dispatch needs the Actions permission), and the session tokens and the stand-in adapter that the environment gives the runner.
 

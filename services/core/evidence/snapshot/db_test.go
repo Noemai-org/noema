@@ -90,7 +90,7 @@ func (w *world) itemWithHash(t *testing.T, tenant string, n, hn int) string {
 	}
 	if _, err := p.Exec(ctx(t), `INSERT INTO evidence_item (evidence_id, tenant_id, correlation_id, source, source_record_id, read_by, read_at, effective_at,
 		freshness_sla_seconds, authority_class, resource_scope, principal_scope, sensitivity, fact_status, payload_hash, payload_ref, created_at)
-		VALUES ($1, $2, 'corr_synthetic', 'fin.src.core_ledger', 'rec-1', 'TRUST', '2026-11-05T09:00:00Z', '2026-11-05T08:59:00Z',
+		VALUES ($1, $2, 'corr_synthetic', 'sim.src.core_ledger', 'rec-1', 'TRUST', '2026-11-05T09:00:00Z', '2026-11-05T08:59:00Z',
 		60, 'AUTHORITATIVE_FOR:debit_posted_or_reversed', 'res_synthetic', 'prn_synthetic', 'S2_internal', 'KNOWN', $3, $4, '2026-11-05T09:00:00Z')`,
 		id, tenant, hashN(hn), ref); err != nil {
 		t.Fatalf("item: %v", err)

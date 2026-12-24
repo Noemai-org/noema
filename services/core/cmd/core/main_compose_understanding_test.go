@@ -51,7 +51,7 @@ func ucReason(c Components) string {
 
 // REQ-STM-001, REQ-INT-001, INV-12: a complete settings set builds the Interpreter through Compose, plugs it into the orchestrator's port and keeps the parts for the later wiring.
 func TestACompleteUnderstandingSettingsSetBuildsTheInterpreterAndItsPartsThroughCompose(t *testing.T) {
-	c, closer, err := ucBuild(t, ucEnv(t))
+	c, closer, err := ucBuild(t, merged(ucEnv(t), epochSettings(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestTheProcessStartsWithAnUnderstandingGapAndReadyzNamesItWithoutAValue(t *
 	if strings.Contains(body, e[EnvPackDir]) || strings.Contains(body, e[EnvModelURL]) {
 		t.Errorf("/readyz carries a value: %s", body)
 	}
-	full := ucServedEnv(t)
+	full := merged(ucServedEnv(t), epochSettings(t))
 	p, err = mcProcess(t, full, mcWorkerDeps(&log, nil, true), &sink)
 	if err != nil || p == nil {
 		t.Fatalf("process %v, error %v", p, err)

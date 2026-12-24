@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "tenant_id": "ten_SYNTHETIC01",
+  "generation": 1,
+  "keys": [
+    {
+      "kid": "agk_SYNTHETIC01",
+      "agent_id": "agt_SYNTHETIC01",
+      "alg": "none",
+      "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESYNTHETICSYNTHETICSYNTHETICSYNTHETIC\nSYNTHETICSYNTHETICSYNTHETICSYNTHETICSYNTHETICSYNTHETIC==\n-----END PUBLIC KEY-----\n"
+    }
+  ],
+  "delegations": [
+    {
+      "delegation_id": "dlg_SYNTHETIC01",
+      "principal_id": "usr_SYNTHETIC01",
+      "kid": "agk_SYNTHETIC01",
+      "capabilities": [
+        "work.item.move_to_review"
+      ],
+      "expires_at": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

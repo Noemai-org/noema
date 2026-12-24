@@ -29,6 +29,9 @@ func (d BoundDispatcher) Dispatch(ctx context.Context, req controller.DispatchRe
 		if errors.Is(err, binding.ErrUnknownParam) {
 			return defect("UNKNOWN_PARAMETER")
 		}
+		if errors.Is(err, binding.ErrValueHash) {
+			return defect("MISSING_VALUE_HASH")
+		}
 		return defect("NO_ADAPTER_FOR_CAPABILITY")
 	}
 	return d.Next.Dispatch(ctx, req)

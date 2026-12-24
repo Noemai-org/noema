@@ -32,6 +32,28 @@ type NewConfirmationRequest struct {
 	Requirement                     string
 	RequesterID                     string
 	ExpiresAt                       int64
+	// Packet, when set, is what the approval packet of this request is made of (A1337): the writer builds the packet in the request's own transaction, hashes it, binds the hash as the ninth
+	// value and stores it beside the request. Nil means a request with no packet, and its binding is the eight values, byte for byte.
+	Packet *PacketSpec
+}
+
+// PacketSpec is what the writer needs, beyond the request's own bound values, to build the approval packet (trust/approvalpacket). Every text is from the pack and every figure is the one
+// step's magnitude: the writer takes nothing from a model. AmountMinor and Currency are the money the one write step moves, ExecutedParam the grant parameter that holds it (A954) and
+// DerivationLabel the pack's label of the one line that derives it.
+type PacketSpec struct {
+	Summary         string
+	ReasonCode      string
+	SlotStatus      string
+	ConnectorTier   string
+	RiskSignals     []string
+	OnApprove       string
+	OnDecline       string
+	DerivationLabel string
+	ExecutedParam   string
+	Currency        string
+	AmountMinor     int64
+	// NonMonetary asks for the packet of a write that moves no money (version 3, A1598): it has no amount, so Currency, AmountMinor and ExecutedParam must be empty, or the packet is refused.
+	NonMonetary bool
 }
 
 var (
@@ -42,9 +64,9 @@ var (
 )
 
 // bindingOfRequest is the binding hash of the request's eight values (trust/confirm.BindingHash, SoT 43.2a). The writer computes it; a caller never supplies one.
-func bindingOfRequest(c *NewConfirmationRequest) (string, error) {
+func bindingOfRequest(c *NewConfirmationRequest, packetHash string) (string, error) {
 	return confirm.BindingHash(confirm.BindingInput{PrincipalID: c.PrincipalID, IntentHash: c.IntentHash, CapabilityID: c.CapabilityID, TargetRef: c.TargetRef, ParamsHash: c.ParamsHash,
-		EvidenceSetHash: c.ConfirmationBindingEvidenceHash, PlanHash: c.PlanHash, PolicyVersion: c.PolicyVersion})
+		EvidenceSetHash: c.ConfirmationBindingEvidenceHash, PlanHash: c.PlanHash, PolicyVersion: c.PolicyVersion, PacketHash: packetHash})
 }
 
 // checkRequest refuses, before anything is written, a request that cannot be honoured: one on a decision that is not a CONFIRM (only a CONFIRM creates a request); a hash that is
@@ -78,7 +100,7 @@ func (w *Writer) checkRequest(r Request, basis decide.Basis) error {
 	case c.ExpiresAt-w.Clock.Now().Unix() > ceilingSeconds(w.ConfirmationTTLCeiling):
 		return fmt.Errorf("%w: the confirmation request lives longer than the pack's TTL ceiling", ErrRequest)
 	}
-	if _, err := bindingOfRequest(c); err != nil {
+	if _, err := bindingOfRequest(c, ""); err != nil {
 		return fmt.Errorf("%w: the binding cannot be computed: %v", ErrRequest, err)
 	}
 	return nil
@@ -89,19 +111,22 @@ func (w *Writer) checkRequest(r Request, basis decide.Basis) error {
 //
 // The policy_version member is the policy version of the binding: the composite "sha256:<hex>" (decide.CompositePolicyVersion, A341 and A367), checked equal to the basis's by
 // checkRequest. It is a content-hash typed value, which the payload guard (A184) exempts whole although its hex holds a run of more than four digits; the guard is not changed.
-func confirmationRequested(c *NewConfirmationRequest, requestID, decisionID, binding string, expires time.Time) map[string]any {
-	return map[string]any{"confirmation_request_id": requestID, "decision_id": decisionID, "binding_hash": binding, "principal_id": c.PrincipalID, "intent_hash": c.IntentHash,
+func confirmationRequested(c *NewConfirmationRequest, requestID, decisionID, binding, packetHash string, expires time.Time) map[string]any {
+	out := map[string]any{"confirmation_request_id": requestID, "decision_id": decisionID, "binding_hash": binding, "principal_id": c.PrincipalID, "intent_hash": c.IntentHash,
 		"capability_id": c.CapabilityID, "target_ref": c.TargetRef, "params_hash": c.ParamsHash, "evidence_set_hash": c.ConfirmationBindingEvidenceHash, "plan_hash": c.PlanHash,
 		"policy_version": c.PolicyVersion, "approver_requirement": c.Requirement, "requester_id": c.RequesterID, "expires_at": string(stamp(expires))}
+	if packetHash != "" {
+		out["approval_packet_hash"] = packetHash
+	}
+	return out
 }
 
 // insertRequest writes the confirmation_request row of a CONFIRM in the caller's transaction (A552) and returns the expiry the database gave it. The expiry is the DATABASE clock plus the
-// request's TTL (migration 0032, A368 (ii)); the TTL is the request's expiry on the writer's clock minus the writer's clock, which checkRequest has shown to be positive. The row names the
+// request's TTL (migration 0032, A368 (ii)); the TTL is the request's expiry on the writer's clock minus the writer's clock, read once by the caller for the packet and the request both. The row names the
 // head of the action's chain (the request no other supersedes, for the same tenant, intent, capability and target) as its predecessor, so a fresh request after an expiry or an answer
 // keeps the chain linear; the database's own trigger refuses a successor of a request that is open, and a race for the successor slot is the unique key's: both are ErrConfirmationRequestOpen.
-func (w *Writer) insertRequest(ctx context.Context, tx pgx.Tx, r Request, requestID, binding string, intentVersion int) (time.Time, error) {
+func (w *Writer) insertRequest(ctx context.Context, tx pgx.Tx, r Request, requestID, binding, packetHash string, intentVersion int, ttl int64) (time.Time, error) {
 	c := r.ConfirmationRequest
-	ttl := c.ExpiresAt - w.Clock.Now().Unix()
 	if ttl < 1 {
 		return time.Time{}, fmt.Errorf("%w: the confirmation request does not expire after now", ErrRequest)
 	}
@@ -118,10 +143,10 @@ func (w *Writer) insertRequest(ctx context.Context, tx pgx.Tx, r Request, reques
 	}
 	var expires time.Time
 	if err := tx.QueryRow(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
-			target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at, supersedes_request_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now() + ($17::bigint * interval '1 second'), $18) RETURNING expires_at`,
+			target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at, supersedes_request_id, approval_packet_hash)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now() + ($17::bigint * interval '1 second'), $18, $19) RETURNING expires_at`,
 		r.TenantID, requestID, r.CorrelationID, r.IntentID, intentVersion, c.PrincipalID, c.IntentHash, c.CapabilityID, c.TargetRef, c.ParamsHash, c.ConfirmationBindingEvidenceHash, c.PlanHash,
-		c.PolicyVersion, binding, c.Requirement, c.RequesterID, ttl, supersedes).Scan(&expires); err != nil {
+		c.PolicyVersion, binding, c.Requirement, c.RequesterID, ttl, supersedes, nullIfEmpty(packetHash)).Scan(&expires); err != nil {
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && (pg.Code == pgUniqueViolation || pg.Code == pgIntegrityViolation) {
 			return time.Time{}, ErrConfirmationRequestOpen
@@ -139,4 +164,11 @@ func ceilingSeconds(d time.Duration) int64 {
 		return max
 	}
 	return secs
+}
+
+func nullIfEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

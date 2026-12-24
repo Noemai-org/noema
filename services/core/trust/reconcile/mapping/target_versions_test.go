@@ -181,11 +181,11 @@ func TestATargetVersionDeclarationAddsNoRow(t *testing.T) {
 // --- the real pack data ----------------------------------------------------------------------------------------------------------------------
 
 func TestTheRealMappingIsVersion3AndDeclaresTheLedgersTargetVersion(t *testing.T) {
-	m, err := mapping.Parse(realFile(t), ruleSet(t), sources(t), tvExpected, limits, mapping.WithScope(packScope(t)))
+	m, err := mapping.Parse(realFile(t), ruleSet(t), sources(t), expected, limits, mapping.WithScope(packScope(t)))
 	if err != nil {
-		t.Fatalf("the pack's mapping must be %s and load with the pack's own scope: %v", tvExpected, err)
+		t.Fatalf("the pack's mapping must be %s and load with the pack's own scope: %v", expected, err)
 	}
-	if m.ID() != tvExpected {
+	if m.ID() != expected {
 		t.Errorf("ID = %q", m.ID())
 	}
 	if got, err := m.TargetVersion(ledger, map[string]any{"version_token": "12", "complete": true}); err != nil || got != "12" {

@@ -71,7 +71,8 @@ def _no_pre_gate_errors(proposal: Proposal, normalised: NormalisedSlots) -> tupl
 class PipelineCompiler:
     """Build once per process, from configuration: the pipeline configuration of each pack it holds (by `<vertical>@<x.y.z>`), the lexicon, the harness, the candidate source and the minter."""
 
-    def __init__(self, packs: Mapping[str, PipelineConfig], lexicon: Lexicon, harness: Harness, source: CandidateSource, minter: Minter, diagnostics: DiagnosticsSink | None = None) -> None:
+    def __init__(self, packs: Mapping[str, PipelineConfig], lexicon: Lexicon, harness: Harness, source: CandidateSource, minter: Minter, diagnostics: DiagnosticsSink | None = None,
+                 *, lexicons: Mapping[str, Lexicon] | None = None, sources: Mapping[str, CandidateSource] | None = None) -> None:
         if not packs:
             raise ValueError("the compiler needs at least one pack")
         for ref in packs:
@@ -82,6 +83,8 @@ class PipelineCompiler:
         self._harness = harness
         self._source = source
         self._minter = minter
+        self._lexicons = dict(lexicons or {})  # a pack with its own lexicon or candidate source (GW1: more than one pack in one service); a pack not listed uses the one given first
+        self._sources = dict(sources or {})
         self._diagnostics = diagnostics  # internal and optional: the benchmark's job log reads the choices of a turn here; the proposal and the route's answer do not change with it (UND-17, A602)
 
     async def compile(self, canonical_input: Mapping[str, Any], pack_ref: str, open_intent: Mapping[str, Any] | None) -> bytes:
@@ -105,7 +108,7 @@ class PipelineCompiler:
             candidate_set_id=self._minter.candidate_set_id(canonical_input),
             candidate_set_version=_CANDIDATE_SET_VERSION,
         )
-        result = await run_pipeline(inp, config, self._harness, self._source, Normaliser(self._lexicon, now, config.catalogue).normalise, _no_pre_gate_errors)
+        result = await run_pipeline(inp, config, self._harness, self._sources.get(pack_ref, self._source), Normaliser(self._lexicons.get(pack_ref, self._lexicon), now, config.catalogue).normalise, _no_pre_gate_errors)
         note(result.calls)  # A790: the failovers of this turn, for the route's answer; data for the core's log and nothing the answer depends on
         if self._diagnostics is not None and result.proposal is not None:
             self._diagnostics(inp.correlation_id, _choices(result.proposal))

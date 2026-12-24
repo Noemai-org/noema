@@ -1,0 +1,11 @@
+{
+  "request_id": "3f2b1c4d-0a1b-4c2d-8e3f-1a2b3c4d5e6f",
+  "capability_id": "work.item.move_to_review",
+  "target_ref": "work.item:ITEM001",
+  "params": {
+    "queue": "review",
+    "priority": 2,
+    "notify": false
+  },
+  "stated_reasoning": "SYNTHETIC: the item is ready for review."
+}

@@ -13,7 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// freezeResolver resolves a reversal freeze as the tenant's own admin emitter login (A799, A802; INV-12, INV-20): in one transaction it reads, through freeze_clearing_decision_t (migration
+// freezeResolver resolves a compensation freeze as the tenant's own admin emitter login (A799, A802; INV-12, INV-20): in one transaction it reads, through freeze_clearing_decision_t (migration
 // 0045), the decision's outcome, correlation and the freeze row it names, requires that the decision names exactly the row of the request, and appends CONTRADICTION_FREEZE_CLEARED as
 // `admin`, the actor `admin:<certificate name>`, naming the row and the decision. The Record first: if the append fails nothing is cleared. The reader of the freeze (core) accepts the event
 // only for a SET row it names (A802), so a row that does not exist clears nothing.

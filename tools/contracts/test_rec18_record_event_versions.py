@@ -5,10 +5,10 @@ of record-event.v4 the `schema_version` a writer puts on the event, the payload 
 lookup (`contracts.EventMinor`, `contracts.EventSchemaVersions`) and its Python twin are generated from the file (`tools/codegen`), and `services/core/record/chain/writer_versions_test.go` checks every writer against it.
 
 How a version is derived (the rules this test holds):
-  1. a type whose payload is defined by a payload definition of minors 4.1 to 4.4 carries the minor that added the definition;
+  1. a type whose payload is defined by a payload definition of minors 4.1 to 4.5 carries the minor of the definition (4.5 for the two that A1154 changed or added);
   2. a type with no such definition carries the version the chain writer gives it when the caller names none: "3.0" for a type of record-event.v3 (its hashed bytes do not change, A1089), "4.0" for a type only v4 has;
   3. the seven served subsets of 4.4 (Part B) describe what the reconstruction view serves of payloads that writers already store as "3.0"; they are not a version of the writer, so those types stay "3.0" and name the subset in `served`;
-  4. VERIFICATION_READ has two payload forms: the find_effect finding (EffectFindingPayload, minor 4.2) and the target read of the verifier (a "3.0" writer), so it carries "4.2" and lists "3.0" in `also_written_as`.
+  4. VERIFICATION_READ has two payload forms: the find_effect finding (EffectFindingPayload, minor 4.5, A1192) and the target read of the verifier (a "3.0" writer), so it carries "4.5" and lists "3.0" in `also_written_as`.
 SYNTHETIC fixtures only (AGENT-25)."""
 import json
 import re
@@ -23,15 +23,19 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 TABLE_FILE = ROOT / "contracts" / "record-event-versions.json"
 SCHEMA_NAME = "record-event-versions.v1"
+# A1732 (BEN-39 P1d): the table is a document of the v2 schema, which admits major 6; v1 is unchanged and keeps its fixtures (test_a1732_record_event_versions_v2.py).
+TABLE_SCHEMA = "record-event-versions.v2"
 V3_TYPES = SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
 V4_TYPES = SCHEMAS["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
 V4_DEFS = SCHEMAS["record-event.v4.json"]["$defs"]
+# A1680 (BEN-39 P1d, SR finding 2): the table also lists the three types only record-event.v6 has, each at 6.0, the version the chain writer gives them by default.
+V6_ONLY = sorted(set(SCHEMAS["record-event.v6.json"]["$defs"]["RecordEventType"]["enum"]) - set(V4_TYPES))
 
 # The payload definitions of the minors 4.1 to 4.4, by the event they define and the minor that added them (test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py).
 DEFINED = {
     "EFFECT_SLOT_RESERVED": ("4.1", "EffectSlotReservedPayload"),
-    "EFFECT_SLOT_DISPATCHED": ("4.1", "EffectSlotDispatchedPayload"),
-    "VERIFICATION_READ": ("4.2", "EffectFindingPayload"),
+    "EFFECT_SLOT_DISPATCHED": ("4.6", "EffectSlotDispatchedPayload"),  # A1662: the writer writes 4.6
+    "VERIFICATION_READ": ("4.5", "EffectFindingPayload"),
     "CONNECTOR_QUALIFIED": ("4.3", "ConnectorQualifiedPayload"),
     "WORK_ORDER_ISSUED": ("4.3", "WorkOrderIssuedPayload"),
     "EFFECT_SLOT_APPLIED": ("4.4", "EffectSlotAppliedPayload"),
@@ -43,7 +47,8 @@ DEFINED = {
     "POST_REMEDY_WATCH_OPENED": ("4.4", "PostRemedyWatchOpenedPayload"),
     "POST_REMEDY_WATCH_CLOSED": ("4.4", "PostRemedyWatchClosedPayload"),
     "INCIDENT_OPENED": ("4.4", "IncidentOpenedPayload"),
-    "REVALIDATION_FAILED": ("4.4", "RevalidationFailedPayload"),  # A1139
+    "REVALIDATION_FAILED": ("4.5", "RevalidationFailedPayload"),  # A1139 added it at 4.4; A1154 moved the writer to 4.5
+    "GRANT_VOIDED": ("4.7", "GrantVoidedPayload"),  # A1154, A1182 at 4.5; A1530 principal_ref at 4.7
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",
@@ -62,8 +67,8 @@ def table():
     return load_strict(TABLE_FILE)
 
 
-def errs(doc, definition=None):
-    return list(validator_for(SCHEMA_NAME, SCHEMAS, REGISTRY, definition).iter_errors(doc))
+def errs(doc, definition=None, schema=SCHEMA_NAME):
+    return list(validator_for(schema, SCHEMAS, REGISTRY, definition).iter_errors(doc))
 
 
 def fixtures(kind):
@@ -71,12 +76,15 @@ def fixtures(kind):
 
 
 class TheTableIsOneContractFile(unittest.TestCase):
-    def test_the_file_is_valid_against_its_schema(self):  # AGENT-15: a contract file has a schema
-        self.assertEqual(errs(table()), [])
+    def test_the_file_is_valid_against_its_schema(self):  # AGENT-15: a contract file has a schema; A1732: the v2 schema
+        self.assertEqual(errs(table(), schema=TABLE_SCHEMA), [])
 
-    def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type
-        self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES))
-        self.assertEqual(len(table()["versions"]), 73)
+    def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type; A1680: and the three types only v6 has
+        self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES + V6_ONLY))
+        self.assertEqual(len(table()["versions"]), 73 + 3)
+        self.assertEqual(V6_ONLY, ["AGENT_KEY_LIST_STATE_CHANGED", "PROPOSAL_DEDUPLICATED", "PROPOSAL_RECEIVED"])
+        for event_type in V6_ONLY:
+            self.assertEqual(table()["versions"][event_type], {"schema_version": "6.0"}, event_type)
 
     def test_a_type_with_a_payload_definition_carries_the_minor_that_added_it(self):  # rule 1
         for event_type, (minor, definition) in DEFINED.items():
@@ -112,12 +120,15 @@ class TheTableIsOneContractFile(unittest.TestCase):
             with self.subTest(event_type):
                 self.assertEqual(table()["versions"][event_type].get("also_written_as"), ALSO.get(event_type))
 
-    def test_every_version_is_the_version_of_a_schema_that_has_the_type(self):  # a "3.x" type is in record-event.v3, and every type is in v4
+    def test_every_version_is_the_version_of_a_schema_that_has_the_type(self):  # a "3.x" type is in record-event.v3, every other type is in v4 or, at "6.x" only, a type only v6 has (A1680)
         for event_type, entry in table()["versions"].items():
             with self.subTest(event_type):
                 if entry["schema_version"].startswith("3."):
                     self.assertIn(event_type, V3_TYPES)
-                self.assertIn(event_type, V4_TYPES)
+                if entry["schema_version"].startswith("6."):
+                    self.assertIn(event_type, V6_ONLY)
+                else:
+                    self.assertIn(event_type, V4_TYPES)
 
     def test_no_event_type_or_text_of_the_table_names_an_industry_term(self):  # INV-14, A1050
         self.assertEqual(WORDS.findall(TABLE_FILE.read_text(encoding="utf-8")), [])
@@ -169,7 +180,7 @@ class TheDriftGuardHoldsTheTableToRecordEventV4(unittest.TestCase):
         self.assertTrue(any("EFFECT_SLOT_RESERVED" in p for p in self.mutated(lambda v: v["EFFECT_SLOT_RESERVED"].update(schema_version="4.4"))))
 
     def test_an_earlier_form_may_not_repeat_the_version(self):
-        self.assertTrue(any("VERIFICATION_READ" in p for p in self.mutated(lambda v: v["VERIFICATION_READ"].update(also_written_as=["4.2"]))))
+        self.assertTrue(any("VERIFICATION_READ" in p for p in self.mutated(lambda v: v["VERIFICATION_READ"].update(also_written_as=["4.5"]))))
 
     def test_a_change_of_the_defining_minor_of_a_payload_is_reported(self):  # the drift guard pins the minor of every payload definition
         self.assertTrue(any("RevalidationFailedPayload" in p for p in self.mutated(lambda v: v["REVALIDATION_FAILED"].update(schema_version="4.3"))))
@@ -188,11 +199,11 @@ class TheSchemaRefusesAWrongTable(unittest.TestCase):
         self.assertEqual(entry["required"], ["schema_version"])
         self.assertEqual(set(entry["properties"]), {"schema_version", "payload", "served", "also_written_as"})
 
-    def test_the_version_is_a_three_or_four_point_minor_and_nothing_else(self):
+    def test_the_version_is_a_three_or_four_point_minor_and_nothing_else(self):  # v1 is unchanged (A1732); v2 admits major 6 (test_a1732_record_event_versions_v2.py)
         pattern = SCHEMAS[SCHEMA_NAME + ".json"]["$defs"]["Entry"]["properties"]["schema_version"]["pattern"]
         for good in ("3.0", "4.0", "4.4", "4.12"):
             self.assertTrue(re.fullmatch(pattern, good), good)
-        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n"):
+        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n", "6.0", "7.0", "6", "6.x", "56.0"):
             self.assertFalse(re.fullmatch(pattern, bad), bad)
 
 

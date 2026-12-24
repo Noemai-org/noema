@@ -28,21 +28,21 @@ func triple(source, record string, n int) snapshot.ContentItem {
 
 // The three digests are those of the facts F1, F2 and F4 of facts_digest_test.go (independently computed there).
 const (
-	digestLedger = "sha256:8a1742b78829362cb21471c84b8f62cd297b588092533cfd1ceb427972f1c0cd"
-	digestSwitch = "sha256:05c4c1e0f4cb189c3152f7cf1cf0066c73f2c9fd64ccabdc6d93e2cf79df35fb"
-	digestSettle = "sha256:23d0bd027259d4dc68ab5601393208176d349963fe3463d6d283cd98a2f4e566"
+	digestIntake = "sha256:435cc27b6aa5c45afee72b4436dc6e2e30827a7611e8e7f984b9f2905d09b021"
+	digestSwitch = "sha256:dbde03a4caf5cea3d60a51ebb50de316075c671940dbc8e092f4c9bf8c8d237e"
+	digestSettle = "sha256:f3692205349889fc84f0d6b055f3854cdd9aed71b5a6361e4a63a27e8defbbe3"
 )
 
 func three() []snapshot.ContentItem {
-	return []snapshot.ContentItem{{Source: "ledger.synth", SourceRecordID: "rec-1", FactsDigest: digestLedger, Status: "KNOWN"},
+	return []snapshot.ContentItem{{Source: "intake.synth", SourceRecordID: "rec-1", FactsDigest: digestIntake, Status: "KNOWN"},
 		{Source: "switch.synth", SourceRecordID: "rec-2", FactsDigest: digestSwitch, Status: "KNOWN"}, {Source: "settle.synth", SourceRecordID: "rec-3", FactsDigest: digestSettle, Status: "KNOWN"}}
 }
 
 const (
-	vecOneItem    = "sha256:26c3f1f7c48cb1fa355d8af99006fdeb7bba303aaf34611faeacbec8e9bb4383"
-	vecThreeItems = "sha256:19c085913c1e060b940dd8a3b9814d7edcebd82251dbd1f93240c82c87a0b77f"
+	vecOneItem    = "sha256:0f51208bb63513fbb826c240c3b8e814be550840d9e40a5a8a813c6e296e7cdc"
+	vecThreeItems = "sha256:609d90704ac74bfd0d0d5a589f9e9a18fe96697628218b6780e93a3dc5af21e9"
 	// the same three items with the statuses STALE, KNOWN and UNKNOWN
-	vecMixedStatuses = "sha256:d5adb07baccb43dfc41f083968af88db5476251aad7663eccc553406e761b693"
+	vecMixedStatuses = "sha256:920f155831a25a587cfd06dc3257e62f0c83a1f0d07f5fb8019827020721a979"
 )
 
 func mustHash(t *testing.T, items []snapshot.ContentItem) string {

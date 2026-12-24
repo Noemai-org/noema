@@ -59,7 +59,7 @@ class WatchDeadline(unittest.TestCase):
             time = Time()
             result = run_case(watching(rig.env, 60.0, time), case())
             self.assertEqual("COMPLETED", result["status"], errors(result))
-            self.assertEqual(2, reads(rig))  # one by the driver, one at the end of the case
+            self.assertEqual(4, reads(rig))  # one by the driver; the settle waits before and after it read one each (A1293) and the end of the case one
             self.assertEqual(0.0, time.at)
 
     def test_a_watch_not_seen_to_close_in_the_time_given_is_an_error(self) -> None:
@@ -68,7 +68,7 @@ class WatchDeadline(unittest.TestCase):
             result = run_case(watching(rig.env, 12.0, time), case())
             self.assertEqual("WATCH_DEADLINE_NOT_OBSERVED", result["error"]["code"])
             self.assertEqual(12.0, time.at)  # never waits past what the operator gave
-            self.assertEqual(4, reads(rig))  # at 0, 5, 10 and 12 seconds
+            self.assertEqual(4 + 2, reads(rig))  # the driver at 0, 5, 10 and 12 seconds; the settle wait before it one (A1293), and the failed case's Record is kept once
 
 
 class CommandLine(unittest.TestCase):

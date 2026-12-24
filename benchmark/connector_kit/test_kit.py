@@ -223,15 +223,25 @@ class Kit(unittest.TestCase):
         self.assertNotEqual(first["kit_run_sha256"], other["kit_run_sha256"])
         self.assertEqual("2027-01-04T12:00:00Z", first["valid_until"])
 
+    def test_the_record_is_filed_under_the_name_the_pack_gives_and_the_measurement_does_not_change(self) -> None:
+        """GW1 (A1332): the record's identity is the descriptor's command; every probe still runs against the target's own command and nothing measured moves."""
+        plain = qualify(ReferenceTarget(set()), connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True)["record"]
+        filed = qualify(ReferenceTarget(set()), connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True, record_command="reverse")["record"]
+        assert isinstance(plain, dict) and isinstance(filed, dict)
+        self.assertEqual("reverse", filed["command"])
+        for member in ("tier", "missing_guarantees", "absence_conditions"):
+            self.assertEqual(plain[member], filed[member], member)
+        self.assertNotEqual(plain["kit_run_sha256"], filed["kit_run_sha256"], "the hash covers the identity as filed")
+
 
 TIER_A_LIMIT = getattr(kit_module, "TIER_A_LIMIT", "")
-
 
 class SyntheticOnlyTierA(unittest.TestCase):
     """A1042: finality and other writers are probed on synthetic targets only; tier A is for those, and the limit is written down."""
 
     def test_a_target_not_declared_synthetic_is_never_tier_a(self) -> None:
-        for extra in ({}, {"synthetic_target": False}):
+        extras: list[dict[str, Any]] = [{}, {"synthetic_target": False}]
+        for extra in extras:
             body = qualify(ReferenceTarget(set()), connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, **extra)["record"]
             self.assertEqual(("B", ["UNFENCED_OTHER_WRITERS"]), (body["tier"], body["missing_guarantees"]), extra)
 

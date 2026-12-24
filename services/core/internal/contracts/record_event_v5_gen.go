@@ -124,9 +124,10 @@ type RecordEventV5EffectFindingPayload struct {
 	TargetRef              CommonV1ResourceRef                            `json:"target_ref"`
 	AsOf                   CommonV1Timestamp                              `json:"as_of"`
 	InFlightHorizonSeconds int64                                          `json:"in_flight_horizon_seconds"`
+	PredicateResult        *EnumsV3Verdict                                `json:"predicate_result,omitempty"`
 }
 
-var RecordEventV5EffectFindingPayloadShape = objectShape{name: "RecordEventV5EffectFindingPayload", props: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true}, required: []string{"finding_answer", "capability", "target_ref", "as_of", "in_flight_horizon_seconds"}, nonNull: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true}, closed: true}
+var RecordEventV5EffectFindingPayloadShape = objectShape{name: "RecordEventV5EffectFindingPayload", props: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true, "predicate_result": true}, required: []string{"finding_answer", "capability", "target_ref", "as_of", "in_flight_horizon_seconds"}, nonNull: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true, "predicate_result": true}, closed: true}
 
 func (t *RecordEventV5EffectFindingPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV5EffectFindingPayloadShape.check(b)
@@ -193,15 +194,21 @@ func (t *RecordEventV5EffectSlotAppliedPayload) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV5EffectSlotDispatchedPayload is generated from record-event.v5.json#$defs/EffectSlotDispatchedPayload.
-// A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, n...
+// A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. The four slot members are required; no other member is valid (no mon...
 type RecordEventV5EffectSlotDispatchedPayload struct {
-	SlotKey      CommonV2SlotKey `json:"slot_key"`
-	SlotEpoch    int64           `json:"slot_epoch"`
-	GrantId      CommonV1GrantId `json:"grant_id"`
-	CapabilityId CommonV1PackId  `json:"capability_id"`
+	SlotKey              CommonV2SlotKey                                        `json:"slot_key"`
+	SlotEpoch            int64                                                  `json:"slot_epoch"`
+	GrantId              CommonV1GrantId                                        `json:"grant_id"`
+	CapabilityId         CommonV1PackId                                         `json:"capability_id"`
+	DecisionId           *CommonV1DecisionId                                    `json:"decision_id,omitempty"`
+	Mode                 *RecordEventV5EffectSlotDispatchedPayloadMode          `json:"mode,omitempty"`
+	QualifiedTier        *RecordEventV5EffectSlotDispatchedPayloadQualifiedTier `json:"qualified_tier,omitempty"`
+	QualificationCurrent *bool                                                  `json:"qualification_current,omitempty"`
+	Correction           *bool                                                  `json:"correction,omitempty"`
+	RestsOnAbsence       *bool                                                  `json:"rests_on_absence,omitempty"`
 }
 
-var RecordEventV5EffectSlotDispatchedPayloadShape = objectShape{name: "RecordEventV5EffectSlotDispatchedPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, required: []string{"slot_key", "slot_epoch", "grant_id", "capability_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, closed: true}
+var RecordEventV5EffectSlotDispatchedPayloadShape = objectShape{name: "RecordEventV5EffectSlotDispatchedPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true, "decision_id": true, "mode": true, "qualified_tier": true, "qualification_current": true, "correction": true, "rests_on_absence": true}, required: []string{"slot_key", "slot_epoch", "grant_id", "capability_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true, "decision_id": true, "mode": true, "qualified_tier": true, "qualification_current": true, "correction": true, "rests_on_absence": true}, closed: true}
 
 func (t *RecordEventV5EffectSlotDispatchedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV5EffectSlotDispatchedPayloadShape.check(b)
@@ -216,6 +223,51 @@ func (t *RecordEventV5EffectSlotDispatchedPayload) UnmarshalJSON(b []byte) error
 	_ = raw
 	*t = RecordEventV5EffectSlotDispatchedPayload(a)
 	return nil
+}
+
+// RecordEventV5EffectSlotDispatchedPayloadMode is generated from record-event.v5.json#$defs/EffectSlotDispatchedPayload/properties/mode.
+// A1662: the tier gate's need at E7: AUTONOMOUS when the grant carries no recorded approval, APPROVED when it follows one (decision-grant confirmation_event_id). A handoff never dispatches, so it is never written.
+type RecordEventV5EffectSlotDispatchedPayloadMode string
+
+const (
+	RecordEventV5EffectSlotDispatchedPayloadModeAUTONOMOUS RecordEventV5EffectSlotDispatchedPayloadMode = "AUTONOMOUS"
+	RecordEventV5EffectSlotDispatchedPayloadModeAPPROVED   RecordEventV5EffectSlotDispatchedPayloadMode = "APPROVED"
+)
+
+func (e *RecordEventV5EffectSlotDispatchedPayloadMode) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5EffectSlotDispatchedPayloadMode: %w", err)
+	}
+	switch v := RecordEventV5EffectSlotDispatchedPayloadMode(s); v {
+	case RecordEventV5EffectSlotDispatchedPayloadModeAUTONOMOUS, RecordEventV5EffectSlotDispatchedPayloadModeAPPROVED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5EffectSlotDispatchedPayloadMode: %q is not one of its values", s)
+}
+
+// RecordEventV5EffectSlotDispatchedPayloadQualifiedTier is generated from record-event.v5.json#$defs/EffectSlotDispatchedPayload/properties/qualified_tier.
+// A1662: the tier of the connector qualification the tier gate read at E7.
+type RecordEventV5EffectSlotDispatchedPayloadQualifiedTier string
+
+const (
+	RecordEventV5EffectSlotDispatchedPayloadQualifiedTierA RecordEventV5EffectSlotDispatchedPayloadQualifiedTier = "A"
+	RecordEventV5EffectSlotDispatchedPayloadQualifiedTierB RecordEventV5EffectSlotDispatchedPayloadQualifiedTier = "B"
+	RecordEventV5EffectSlotDispatchedPayloadQualifiedTierC RecordEventV5EffectSlotDispatchedPayloadQualifiedTier = "C"
+)
+
+func (e *RecordEventV5EffectSlotDispatchedPayloadQualifiedTier) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5EffectSlotDispatchedPayloadQualifiedTier: %w", err)
+	}
+	switch v := RecordEventV5EffectSlotDispatchedPayloadQualifiedTier(s); v {
+	case RecordEventV5EffectSlotDispatchedPayloadQualifiedTierA, RecordEventV5EffectSlotDispatchedPayloadQualifiedTierB, RecordEventV5EffectSlotDispatchedPayloadQualifiedTierC:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5EffectSlotDispatchedPayloadQualifiedTier: %q is not one of its values", s)
 }
 
 // RecordEventV5EffectSlotReleasedPayload is generated from record-event.v5.json#$defs/EffectSlotReleasedPayload.
@@ -390,13 +442,14 @@ func (t *RecordEventV5ExposureReleasedPayload) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV5ExposureReleasedPayloadReason is generated from record-event.v5.json#$defs/ExposureReleasedPayload/properties/reason.
-// The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration).
+// The closed set of exposure_release reasons: the two of migration 0063, GRANT_EXPIRED (A1130, a third release trigger that needs its own migration) and, from minor 4.5, GRANT_VOIDED (A1182: the grant the room was reser...
 type RecordEventV5ExposureReleasedPayloadReason string
 
 const (
 	RecordEventV5ExposureReleasedPayloadReasonWATCHCLOSED  RecordEventV5ExposureReleasedPayloadReason = "WATCH_CLOSED"
 	RecordEventV5ExposureReleasedPayloadReasonREMEDYUNDONE RecordEventV5ExposureReleasedPayloadReason = "REMEDY_UNDONE"
 	RecordEventV5ExposureReleasedPayloadReasonGRANTEXPIRED RecordEventV5ExposureReleasedPayloadReason = "GRANT_EXPIRED"
+	RecordEventV5ExposureReleasedPayloadReasonGRANTVOIDED  RecordEventV5ExposureReleasedPayloadReason = "GRANT_VOIDED"
 )
 
 func (e *RecordEventV5ExposureReleasedPayloadReason) UnmarshalJSON(b []byte) error {
@@ -405,7 +458,7 @@ func (e *RecordEventV5ExposureReleasedPayloadReason) UnmarshalJSON(b []byte) err
 		return fmt.Errorf("contracts: RecordEventV5ExposureReleasedPayloadReason: %w", err)
 	}
 	switch v := RecordEventV5ExposureReleasedPayloadReason(s); v {
-	case RecordEventV5ExposureReleasedPayloadReasonWATCHCLOSED, RecordEventV5ExposureReleasedPayloadReasonREMEDYUNDONE, RecordEventV5ExposureReleasedPayloadReasonGRANTEXPIRED:
+	case RecordEventV5ExposureReleasedPayloadReasonWATCHCLOSED, RecordEventV5ExposureReleasedPayloadReasonREMEDYUNDONE, RecordEventV5ExposureReleasedPayloadReasonGRANTEXPIRED, RecordEventV5ExposureReleasedPayloadReasonGRANTVOIDED:
 		*e = v
 		return nil
 	}
@@ -531,6 +584,62 @@ func (e *RecordEventV5GrantVoidReason) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV5GrantVoidReason: %q is not one of its values", s)
+}
+
+// RecordEventV5GrantVoidedPayload is generated from record-event.v5.json#$defs/GrantVoidedPayload.
+// The payload of a GRANT_VOIDED event: a grant was voided, once, by Execution, with the RecoveryRequest addressed to Trust (PERD 27.1; REQ-EXE-001, REQ-EXE-003, REQ-EXE-010; INV-03; AGENT-08). Minor 4.5 of record-event....
+type RecordEventV5GrantVoidedPayload struct {
+	GrantId       CommonV1GrantId                           `json:"grant_id"`
+	Reason        RecordEventV5GrantVoidReason              `json:"reason"`
+	FromStatus    RecordEventV5GrantVoidedPayloadFromStatus `json:"from_status"`
+	ToStatus      string                                    `json:"to_status"`
+	ReceiptId     *CommonV1ReceiptId                        `json:"receipt_id,omitempty"`
+	PolicyVersion *string                                   `json:"policy_version,omitempty"`
+	RefusalReason *ErrorsV4ErrorCode                        `json:"refusal_reason,omitempty"`
+	CapabilityId  *CommonV1PackId                           `json:"capability_id,omitempty"`
+	PrincipalRef  *CommonV1PrincipalId                      `json:"principal_ref,omitempty"`
+}
+
+var RecordEventV5GrantVoidedPayloadShape = objectShape{name: "RecordEventV5GrantVoidedPayload", props: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true, "principal_ref": true}, required: []string{"grant_id", "reason", "from_status", "to_status"}, nonNull: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true, "principal_ref": true}, closed: true}
+
+func (t *RecordEventV5GrantVoidedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5GrantVoidedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5GrantVoidedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5GrantVoidedPayload: %w", err)
+	}
+	if a.ToStatus != "VOID" {
+		return fmt.Errorf("contracts: RecordEventV5GrantVoidedPayload.to_status: must be %s", "\"VOID\"")
+	}
+	_ = raw
+	*t = RecordEventV5GrantVoidedPayload(a)
+	return nil
+}
+
+// RecordEventV5GrantVoidedPayloadFromStatus is generated from record-event.v5.json#$defs/GrantVoidedPayload/properties/from_status.
+// The status the grant had: ISSUED for a void before its write, SPENT for a void made by a receipt that confirmed a refusal.
+type RecordEventV5GrantVoidedPayloadFromStatus string
+
+const (
+	RecordEventV5GrantVoidedPayloadFromStatusISSUED RecordEventV5GrantVoidedPayloadFromStatus = "ISSUED"
+	RecordEventV5GrantVoidedPayloadFromStatusSPENT  RecordEventV5GrantVoidedPayloadFromStatus = "SPENT"
+)
+
+func (e *RecordEventV5GrantVoidedPayloadFromStatus) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5GrantVoidedPayloadFromStatus: %w", err)
+	}
+	switch v := RecordEventV5GrantVoidedPayloadFromStatus(s); v {
+	case RecordEventV5GrantVoidedPayloadFromStatusISSUED, RecordEventV5GrantVoidedPayloadFromStatusSPENT:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5GrantVoidedPayloadFromStatus: %q is not one of its values", s)
 }
 
 // RecordEventV5IncidentId is generated from record-event.v5.json#$defs/IncidentId.
@@ -973,9 +1082,11 @@ func (t RecordEventV5RecoveryRequestedServedPayload) MarshalJSON() ([]byte, erro
 type RecordEventV5RevalidationFailedPayload struct {
 	Reason        ErrorsV4ErrorCode `json:"reason"`
 	PolicyVersion *string           `json:"policy_version,omitempty"`
+	CapabilityId  *CommonV1PackId   `json:"capability_id,omitempty"`
+	ChangedFact   *string           `json:"changed_fact,omitempty"`
 }
 
-var RecordEventV5RevalidationFailedPayloadShape = objectShape{name: "RecordEventV5RevalidationFailedPayload", props: map[string]bool{"reason": true, "policy_version": true}, required: []string{"reason"}, nonNull: map[string]bool{"reason": true, "policy_version": true}, closed: true}
+var RecordEventV5RevalidationFailedPayloadShape = objectShape{name: "RecordEventV5RevalidationFailedPayload", props: map[string]bool{"reason": true, "policy_version": true, "capability_id": true, "changed_fact": true}, required: []string{"reason"}, nonNull: map[string]bool{"reason": true, "policy_version": true, "capability_id": true, "changed_fact": true}, closed: true}
 
 func (t *RecordEventV5RevalidationFailedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV5RevalidationFailedPayloadShape.check(b)

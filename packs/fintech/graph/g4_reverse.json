@@ -1,0 +1,40 @@
+{
+  "graph_id": "fin.graph.reverse",
+  "graph_version": "1.0.0",
+  "applies_when": "subject_resource.status == 'RESOLVED'",
+  "roots": [
+    "reverse_failed_debit"
+  ],
+  "nodes": [
+    {
+      "node_id": "reverse_failed_debit",
+      "kind": "WRITE",
+      "capability_id": "fin.cap.reverse_failed_debit",
+      "preconditions": [
+        "subject_resource.status == 'RESOLVED'"
+      ],
+      "postconditions": [
+        "count(correction where correction.corrects == subject_resource and correction.kind == 'REVERSAL') == 1"
+      ],
+      "on_unknown": "VERIFY_BY_IDEMPOTENCY_KEY",
+      "on_failure": "ESCALATE",
+      "recovery_ref": "VERIFY_BY_IDEMPOTENCY_KEY",
+      "escalation_ref": "CASE",
+      "params": [
+        {
+          "name": "original_ref",
+          "slot": "subject_resource"
+        },
+        {
+          "name": "amount_minor",
+          "fact": "original_magnitude"
+        },
+        {
+          "name": "reason_code",
+          "const": "FAILED_DEBIT_REVERSAL_REQUEST"
+        }
+      ]
+    }
+  ],
+  "edges": []
+}

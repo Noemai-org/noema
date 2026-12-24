@@ -8,9 +8,12 @@ package redaction_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -231,7 +234,7 @@ func TestEveryExemptionHasItsOwnTests(t *testing.T) {
 		}
 	}
 	sort.Strings(listed)
-	want := []string{"count_field", "duration_field", "minor_money_field", "rfc3339_timestamp", "size_field", "typed_id"}
+	want := []string{"count_field", "duration_field", "grouped_amount", "minor_money_field", "rfc3339_timestamp", "size_field", "typed_id"}
 	if strings.Join(listed, ",") != strings.Join(want, ",") {
 		t.Errorf("redaction.Exemptions is %v; the tests cover %v: a new exemption needs its tests and a Founder's approval (AGENT-16)", listed, want)
 	}
@@ -240,7 +243,7 @@ func TestEveryExemptionHasItsOwnTests(t *testing.T) {
 // ranInThisProcess lets the check pass when only this test is selected: the per-exemption tests below are registered by name here.
 func ranInThisProcess(name string) bool {
 	switch name {
-	case "typed_id", "rfc3339_timestamp", "minor_money_field", "count_field", "size_field", "duration_field":
+	case "typed_id", "rfc3339_timestamp", "minor_money_field", "count_field", "size_field", "duration_field", "grouped_amount":
 		return true
 	}
 	return false
@@ -567,5 +570,40 @@ func TestAWideSliceOrMapIsReplacedOnceAndNeverMaterialisedMemberByMember(t *test
 		if !strings.Contains(out, redaction.Redacted) {
 			t.Errorf("%s: the excess was not replaced by %s: %.200s", name, redaction.Redacted, out)
 		}
+	}
+}
+
+// A1564 (BEN-AUTH-0951; REQ-SEC-003; an amendment of the A154 rule, in force only when a Founder approves it): the one narrow exemption by shape, `grouped_amount`, is given the verdict of the vectors of the block
+// `carve_out` of the shared file, contracts/fixtures/digit_run_vectors.json: a token that is one to three digits, one or two comma groups of exactly three and two decimals, with no digit, comma or dot next to it
+// and no digit reached across separators, is kept; every other vector the redactor masks as before. No currency word or symbol is in the rule (INV-14). All data is SYNTHETIC.
+func TestExemptionGroupedAmount(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "fixtures", "digit_run_vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		CarveOut struct {
+			Vectors []struct {
+				Name    string `json:"name"`
+				Input   string `json:"input"`
+				Refused bool   `json:"refused"`
+			} `json:"vectors"`
+		} `json:"carve_out"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil || len(f.CarveOut.Vectors) < 20 {
+		t.Fatalf("the carve-out vectors: %v (%d)", err, len(f.CarveOut.Vectors))
+	}
+	r := redaction.New()
+	for _, v := range f.CarveOut.Vectors {
+		if changed := r.MaskIdentifiers(v.Input) != v.Input; changed != v.Refused {
+			t.Errorf("%s: MaskIdentifiers changes the string = %v, the file says refused = %v (%q)", v.Name, changed, v.Refused, v.Input)
+		}
+		if changed := r.FilterAttributes(map[string]string{"k": v.Input})["k"] != v.Input; changed != v.Refused {
+			t.Errorf("%s: the trace attribute filter changes the string = %v, the file says refused = %v", v.Name, changed, v.Refused)
+		}
+	}
+	const sentence = "Please reverse the N1,000,000.01 wey I send Obinna dis morning, account 12345678901234"
+	if got := r.MaskIdentifiers(sentence); !strings.Contains(got, "N1,000,000.01") || strings.Contains(got, "12345678901234") {
+		t.Errorf("the amount is kept and the account number is masked: %q", got)
 	}
 }

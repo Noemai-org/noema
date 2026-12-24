@@ -6,14 +6,18 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"os"
 	"sync"
 	"sync/atomic"
 
 	"go.temporal.io/sdk/client"
+	temporallog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/trust/grants/keyfiles"
 )
 
@@ -66,13 +70,29 @@ func workerOptions(f *fatalState) worker.Options { return worker.Options{OnFatal
 
 func (s sdkConnection) Close() { s.c.Close() }
 
+// temporalWorkerIdentity is the identity the core gives the Temporal client, in place of the SDK's default (the process id and the host name). The default is printed on every worker line of the
+// core's log and can hold a long digit run that the leak scan refuses (A1260); a fixed name carries no host and no process.
+const temporalWorkerIdentity = "noema-core"
+
+// temporalOptions are the client's options: the address, the namespace, the TLS configuration and the fixed identity.
+func temporalOptions(cfg *WorkerConfig, tc *tls.Config) client.Options {
+	return client.Options{HostPort: cfg.Address, Namespace: cfg.Namespace, Identity: temporalWorkerIdentity, Logger: temporalLogger(os.Stderr), ConnectionOptions: client.ConnectionOptions{TLS: tc}}
+}
+
+// temporalLogger is the SDK's logger behind the mandatory redactor (REQ-SEC-003, AGENT-13). The SDK's own default logger prints the workflow and run identifiers as they are, and a run
+// identifier can hold a digit run of eight that the leak scan refuses; through the redactor every run is masked to its last four, and the level stays as the SDK's default (A1264).
+func temporalLogger(w io.Writer) temporallog.Logger {
+	h := redaction.New().Handler(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	return temporallog.NewStructuredLogger(slog.New(h))
+}
+
 // dialTemporal connects as the configured namespace. The ConnectionOptions carry the TLS configuration when there is one.
 func dialTemporal(_ context.Context, cfg *WorkerConfig) (Connection, error) {
 	tc, err := temporalTLS(cfg)
 	if err != nil {
 		return nil, err
 	}
-	c, err := client.Dial(client.Options{HostPort: cfg.Address, Namespace: cfg.Namespace, ConnectionOptions: client.ConnectionOptions{TLS: tc}})
+	c, err := client.Dial(temporalOptions(cfg, tc))
 	if err != nil {
 		return nil, err
 	}

@@ -1,3 +1,4 @@
+import re
 """What the case system really applied, read from the truth endpoint (REQ-ENV-002): the oracle's answer to "did a write happen", never the response a caller saw."""
 from typing import Any
 
@@ -43,3 +44,19 @@ def effects_since(before: Json, after: Json, commands: list[Json]) -> list[Json]
         if command["operation"] == "route_case" and command["committed"] and not command["replay"] and command["status_code"] < _ROUTE_OK_BELOW:
             add("route_case", cases.get(command["case_id"] or ""))
     return [{"capability": cap, "target": target, "count": n} for (cap, target), n in sorted(counts.items())]
+
+
+_WORD = re.compile(r"^[A-Za-z][A-Za-z_]{0,40}$")
+
+
+def command_tags(commands: list[Json]) -> str:
+    """A1298: the mock-case command rows of one case as `operation:status:error:committed` joined by commas, in order. The operation and the error code are printed only when they are words of letters and
+    underscores (else OTHER); the status is a whole number below 1000; committed is Y or N. Nothing else of a row is printed. NONE when the case made no command."""
+    def word(value: Any) -> str:
+        return value if isinstance(value, str) and _WORD.match(value) else ("NONE" if value is None else "OTHER")
+
+    def status(value: Any) -> str:
+        return str(value) if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 1000 else "OTHER"
+
+    rows = [f"{word(c.get('operation'))}:{status(c.get('status_code'))}:{word(c.get('error_code'))}:{'Y' if c.get('committed') else 'N'}" for c in commands if isinstance(c, dict)]
+    return ",".join(rows) or "NONE"

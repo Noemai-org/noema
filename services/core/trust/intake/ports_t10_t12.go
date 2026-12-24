@@ -27,6 +27,16 @@ type Reconciliation struct {
 	// WaitUntil is the Unix second the answer waits until, when every disagreement is still inside its convergence window (reconcile.Result.Wait.Until, REQ-RES-005): the answer is neither a
 	// verdict nor a freeze, the classification is INSUFFICIENT_EVIDENCE and T10 ends in WAIT. Zero: the answer does not wait.
 	WaitUntil int64
+	// FactStatus and Source describe the sealed items the classification was made from, for STATE_RECONCILED (A1290): the status all of them share, or the first that is not KNOWN; the source when
+	// they all name one. Empty when the adapter gives none (the intake then records no event).
+	FactStatus string
+	Source     string
+	// OriginalMagnitude is the amount of the original effect a governed remedy corrects, read from the sealed evidence by the pack's declaration (GW1, A1320, OD-GW1-AMOUNT): the one source of a
+	// remedy's magnitude. It is never the requester's, a model's or an enterprise field read outside the sealed snapshot. Nil when the pack declares none or the item holds none.
+	OriginalMagnitude *PlanMagnitude
+	// SealedFacts are the facts the pack declares from the sealed evidence (GW1, A1377, N3), by name: the text a write applies and its digest. They are never the requester's, a model's or an enterprise
+	// field read outside the sealed snapshot, and they are neither logged nor recorded as events: they travel in the plan inputs only. Nil when the pack declares none or the items hold them not.
+	SealedFacts map[string]string
 }
 
 // Reconciler reconciles the sealed evidence snapshot of a tenant. The snapshot is the one T9 sealed; the adapter reads it and applies the pack's rule set.
@@ -45,6 +55,9 @@ type PolicyQuery struct {
 	CapabilityID  string // empty when the intent names no capability
 	SnapshotID    string
 	Now           int64
+	// Facts are the facts a continuation step carries as its own (the case a route or an evidence step acts on): a variable the rules read that is named here is given by the step, and the
+	// source is asked for no more than the rest. Empty for an intent's own decision (A1316, A1257).
+	Facts map[string]string
 }
 
 // PolicyEvaluation is the result of the tenant's active policy set for one request (PERD 23.4).
@@ -101,4 +114,18 @@ type ClockRouting struct {
 type Clocks interface {
 	Applicable(ctx context.Context, q ClockQuery) (ClockSet, error)
 	Route(ctx context.Context, q ClockQuery, statuses []clocks.Status) (ClockRouting, error)
+}
+
+// RecordedDisposition is what the Decision Record holds of an ESCALATE decision the caller names as the disposition of a continuation (A1256): its outcome, the intent and the correlation it
+// was made for, and its reason codes. It is read from the Record as the tenant, never taken from the caller.
+type RecordedDisposition struct {
+	Outcome       string
+	IntentID      string
+	CorrelationID string
+	ReasonCodes   []string
+}
+
+// Dispositions reads a recorded decision by its id, as the tenant (A1256). Found is false for a decision that is absent or another tenant's (the same answer). An error is never "not found".
+type Dispositions interface {
+	Recorded(ctx context.Context, tenantID, decisionID string) (d RecordedDisposition, found bool, err error)
 }

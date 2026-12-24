@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
@@ -37,6 +38,11 @@ const (
 var (
 	// ErrRequest is returned for a request with a malformed or missing field.
 	ErrRequest = errors.New(errPrefix + "the request is not valid")
+	// ErrReservation wraps the exposure meter's refusal of a reservation (over the envelope, no envelope in the unit, not READ COMMITTED, ...). The whole decision fails closed (A1130, INV-32): nothing
+	// of it is written, and the caller rolls the transaction back. The meter's own typed error is wrapped too, so errors.Is finds it.
+	ErrReservation = errors.New(errPrefix + "the exposure meter refused the reservation, so the decision is not written")
+	// ErrReservationNotWired is returned when a request carries a reservation and the Writer has no meter: a missing meter never reads as no reservation (A1130).
+	ErrReservationNotWired = errors.New(errPrefix + "the request carries a reservation and the writer has no exposure meter")
 	// ErrGrantsNeedAllow is returned when steps are given for a decision that is not an ALLOW (INV-25: a grant comes only from an ALLOW).
 	ErrGrantsNeedAllow = errors.New(errPrefix + "grants are issued only for an ALLOW decision")
 	// ErrNoEvaluatedBasis is returned for a decision that has no complete evaluated basis (no evidence snapshot or no policy). decision-record.v2 requires both.
@@ -113,6 +119,20 @@ type Writer struct {
 	// request is written (a missing ceiling never reads as no ceiling).
 	ConfirmationTTLCeiling time.Duration
 	RecordLifetime         time.Duration // how long a record is usable after issued_at (ruling A13); from configuration, never a literal here
+	// Reserver is the exposure meter (trust/exposure.Meter on Trust's own login). A request that carries a reservation is refused with ErrReservationNotWired when it is nil.
+	Reserver Reserver
+}
+
+// Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
+type Reserver interface {
+	ReserveIn(ctx context.Context, tx pgx.Tx, r exposure.ReserveRequest) (exposure.Result, error)
+}
+
+// Reservation is the room one decision takes in the exposure meter: a magnitude of at least 1 in a pack-declared unit. The caller builds it from the finality table's `Reserve` and the pack's unit;
+// the recorder holds no unit and no number of its own (INV-14, AGENT-16).
+type Reservation struct {
+	Unit      string // a pack unit id or a currency code (money.v2); the database checks no list of units
+	Magnitude int64
 }
 
 // Request is one decision to write. The identifiers come from the admitted intent and the session, the basis from the evaluation, nothing from the caller's
@@ -129,12 +149,20 @@ type Request struct {
 	ConfirmationPlanHash  contracts.CommonV1Hash // the plan hash the confirmation was given for (A230); the writer refuses an ALLOW whose steps carry another
 	ConfirmationEventID   string                 // the given confirmation an ALLOW follows (cfe_...); empty when none was required. The writer spends it once, in this transaction
 	Steps                 []grants.Step          // one grant per write plan step, ALLOW only; tenant, correlation, decision, intent hash and policy are set by the writer
+	// StepReservations is index-aligned with Steps (nil: that step reserves nothing), and has the length of Steps when it is set. A decision reserves ONCE, at the first step that carries a reservation
+	// (A1130): the room is taken in this transaction, right before that step's grant is issued, so DECISION_MADE, the grants of the steps before it, EXPOSURE_RESERVED and the later grants are one
+	// atomic write. A second non-nil entry is ErrRequest (one reservation per decision); a meter that refuses fails the whole decision (ErrReservation). A stored decision (a replay) reserves nothing again.
+	StepReservations []*Reservation
 	// ConfirmationRequest is the request a CONFIRM decision creates, written with the decision in one transaction (EC-E16); nil for a CONFIRM that names an already open request,
 	// and for every other outcome (any other outcome that carries one is ErrRequest).
 	ConfirmationRequest *NewConfirmationRequest
 	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on; empty for every other decision, and any other outcome that names one is ErrRequest
 	// (A366). With a confirmation an ALLOW follows, it is the confirmation state of the decision, which the single-decision key of the input tuple includes.
 	DeclinedRequestID string
+	// RefusedRequestID is the confirmation request (cfr_...) whose ACCEPT Trust refused because the binding it was given for no longer matches the decision (INV-25, A897: the request and what the
+	// approver saw were changed after approval). Only a REJECT names one, and never together with DeclinedRequestID. The writer rests the REJECT on that request, as a decline does, and appends
+	// SECURITY_EVENT CONFIRMATION_REFUSED in the same transaction, right after DECISION_MADE.
+	RefusedRequestID string
 	// ConfirmationBindingEvidenceHash is the evidence component of the binding of the confirmation an ALLOW follows (A435): the content digest of the evidence the decision used, which the
 	// writer needs to recompute that binding (the contract's field is still named evidence_set_hash). It is NOT the grant's evidence_set_hash: a step's EvidenceSetHash stays the snapshot's
 	// set hash, and neither the grant nor the Decision Record carries this value. Required, in the Hash form, for an ALLOW that follows a confirmation; named with no confirmation it is ErrRequest.
@@ -147,6 +175,22 @@ type Request struct {
 	// Clarification is what a CLARIFY decision needs besides its question (A563, A786): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
 	// round. Required for a CLARIFY and for no other outcome (any other outcome that carries one is ErrRequest). The writer mints the clr_ ID.
 	Clarification *NewClarification
+	// PlanInputs are the inputs the plan of an ALLOW that has write steps is recomputed from (A917, A1009; migration 0058): the capabilities the planner was asked to plan, the policy params
+	// of the winning PERMIT rule of each, the facts a continuation learned and the SLA phase of the evaluation. The writer stores them in the decision's own transaction, as Trust's
+	// login; Execution's plan source reads them and refuses a decision with none. Required for an ALLOW with steps and for no other decision (anything else that carries them is ErrRequest).
+	PlanInputs *PlanInputs
+	// Resolution is the candidate ranking of this evaluation (T7 to T9), when the evaluation ranked candidates; nil when it did not (A1290). The Writer appends CANDIDATES_RESOLVED with the decision.
+	Resolution *ResolutionRequest
+	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
+	Reconciliation *ReconciliationRequest
+}
+
+// PlanInputs is the row of decision_plan_inputs of an ALLOW decision, as plain values.
+type PlanInputs struct {
+	Capabilities []string
+	PolicyParams map[string]map[string]string
+	Facts        map[string]string
+	SLAPhase     string
 }
 
 // NewClarification is the caller's part of a clarification (clarification.v1): the question itself is the decision's (decide.Clarification).
@@ -184,6 +228,7 @@ var (
 	turnRe          = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn: a lower-case UUID
 	principalRe     = regexp.MustCompile(`\Ausr_[0-9A-Za-z]{2,32}\z`)
 	clarificationRe = regexp.MustCompile(`^clr_[0-9A-Za-z]{2,32}$`)
+	unitRe          = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`) // money.v2 CurrencyCode or PackUnit
 )
 
 // Write checks the request, then in tx: appends DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
@@ -200,12 +245,32 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
+	if err := w.checkStateEvents(r); err != nil {
+		return Result{}, err
+	}
+	if w.Reserver == nil && slices.ContainsFunc(r.StepReservations, func(x *Reservation) bool { return x != nil }) {
+		return Result{}, ErrReservationNotWired
+	}
 	// A confirmation an ALLOW follows is bound to the action of the ALLOW's own step (SoT 43.2a): the binding is computed here, from the step, never taken from the caller; the database refuses
 	// the spend unless the confirmation was given for exactly this binding.
 	var binding string
 	if d.Outcome() == decide.Allow && r.ConfirmationEventID != "" {
-		if binding, err = bindingOf(r, basis); err != nil {
+		// A1337: a request that was made with a packet is bound to its hash (the ninth value), read from the request the stored answer answers; a request with none keeps the eight values.
+		var packetHash string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(q.approval_packet_hash, '') FROM confirmation_answer a JOIN confirmation_request q ON q.tenant_id = a.tenant_id AND q.confirmation_request_id = a.confirmation_request_id
+			WHERE a.tenant_id = $1 AND a.confirmation_event_id = $2`, r.TenantID, r.ConfirmationEventID).Scan(&packetHash); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Result{}, fmt.Errorf("%sread the packet the confirmation was given for: %w", errPrefix, err)
+		}
+		if binding, err = bindingOf(r, basis, packetHash); err != nil {
 			return Result{}, fmt.Errorf("%w: the confirmation's binding cannot be computed: %v", ErrRequest, err)
+		}
+		// The resolution the spend needs is the stored answer's: an ACCEPT of a request of this tenant, bound to the request's own binding hash (so the database still compares it with the ALLOW's own
+		// step) and to the request's own expiry. No answer, a DECLINE or another tenant's answer inserts nothing, and the spend below is then refused as not valid. A replay finds its row.
+		if _, err := tx.Exec(ctx, `INSERT INTO confirmation_resolution (tenant_id, confirmation_event_id, confirmation_request_id, binding_hash, accepted_at, expires_at)
+			SELECT a.tenant_id, a.confirmation_event_id, a.confirmation_request_id, q.binding_hash, a.answered_at, q.expires_at
+			FROM confirmation_answer a JOIN confirmation_request q ON q.tenant_id = a.tenant_id AND q.confirmation_request_id = a.confirmation_request_id
+			WHERE a.tenant_id = $1 AND a.confirmation_event_id = $2 AND a.response = 'ACCEPT' ON CONFLICT DO NOTHING`, r.TenantID, r.ConfirmationEventID); err != nil {
+			return Result{}, fmt.Errorf("%srecord the confirmation: %w", errPrefix, err)
 		}
 	}
 	// A186: one decision per full input tuple. Writers of one input are serialised, the stored decision (if any) is read, and only a tuple with none is written.
@@ -227,6 +292,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 		if killed {
 			return Result{}, ErrWritesDisabled
+		}
+		if err := refuseIfScopeEngaged(ctx, tx, r.TenantID, r.Steps); err != nil { // the scoped brake (EXE-12): a capability or a principal, narrower than the tenant
+			return Result{}, err
 		}
 	}
 	state, err := resolveState(ctx, tx, r)
@@ -277,7 +345,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		if requestID, err = w.IDs.ID("cfr"); err != nil || !requestRe.MatchString(requestID) {
 			return Result{}, fmt.Errorf("%w: confirmation request id: %v", ErrRequest, err)
 		}
-		if requestBinding, err = bindingOfRequest(r.ConfirmationRequest); err != nil {
+		if requestBinding, err = bindingOfRequest(r.ConfirmationRequest, ""); err != nil {
 			return Result{}, fmt.Errorf("%w: the binding cannot be computed: %v", ErrRequest, err)
 		}
 	}
@@ -342,9 +410,18 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	} else if state != "" {
 		decisionMade["confirmation_request_id"] = state // the request this decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined
 	}
+	if err := w.appendStateEvents(ctx, tx, r); err != nil { // A1290: the steps' own events come first and commit with the decision, or not at all (EC-E16)
+		return Result{}, err
+	}
 	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "DECISION_MADE", ObjectRef: decisionID,
 		Payload: decisionMade}); err != nil {
 		return Result{}, fmt.Errorf("%sappend DECISION_MADE: %w", errPrefix, err)
+	}
+	if r.RefusedRequestID != "" {
+		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "SECURITY_EVENT", Kind: "CONFIRMATION_REFUSED",
+			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": "CONFIRMATION_BINDING_MISMATCH"}}); err != nil {
+			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
+		}
 	}
 	var disposition *string
 	if r.DispositionDecisionID != "" {
@@ -378,12 +455,31 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	// The confirmation request of a CONFIRM is a row and an event of the same transaction, right after the decision (record first, EC-E16): both commit with the decision or not at all
 	// (A552). The row is written first so that the event carries the expiry the row has, which is the database's clock plus the TTL.
 	if requestID != "" {
-		expires, err := w.insertRequest(ctx, tx, r, requestID, requestBinding, d.IntentVersion())
+		// A1337: the packet is built first, in this transaction, with the request id already minted and the deadline from the database's clock; its hash is the ninth value of the binding,
+		// so the request is bound to the one packet its approver will be shown. A request with no packet spec keeps the eight-value binding byte for byte.
+		// The TTL is read from the writer's clock once and serves the packet and the request both: two readings could straddle a second, and the request's deadline would then be a
+		// second shorter than the packet's, which 0071 refuses (gw1-run-94).
+		ttl := r.ConfirmationRequest.ExpiresAt - w.Clock.Now().Unix()
+		var packet builtPacket
+		if r.ConfirmationRequest.Packet != nil {
+			if packet, err = w.buildPacket(ctx, tx, r, requestID, decisionID, ttl); err != nil {
+				return Result{}, err
+			}
+			if requestBinding, err = bindingOfRequest(r.ConfirmationRequest, packet.Hash); err != nil {
+				return Result{}, fmt.Errorf("%w: the binding cannot be computed: %v", ErrRequest, err)
+			}
+		}
+		expires, err := w.insertRequest(ctx, tx, r, requestID, requestBinding, packet.Hash, d.IntentVersion(), ttl)
 		if err != nil {
 			return Result{}, err
 		}
+		if packet.Hash != "" {
+			if err := w.storePacket(ctx, tx, r.TenantID, requestID, packet); err != nil {
+				return Result{}, err
+			}
+		}
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "CONFIRMATION_REQUESTED",
-			ObjectRef: requestID, Payload: confirmationRequested(r.ConfirmationRequest, requestID, decisionID, requestBinding, expires)}); err != nil {
+			ObjectRef: requestID, Payload: confirmationRequested(r.ConfirmationRequest, requestID, decisionID, requestBinding, packet.Hash, expires)}); err != nil {
 			return Result{}, fmt.Errorf("%sappend CONFIRMATION_REQUESTED: %w", errPrefix, err)
 		}
 	}
@@ -402,8 +498,40 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			return Result{}, fmt.Errorf("%sspend the confirmation: %w", errPrefix, err)
 		}
 	}
+	if r.PlanInputs != nil {
+		// A917, A1009: the plan inputs are stored in the decision's own transaction, right after the decision, so that the decision, its inputs and its grants commit together or not at all.
+		caps, params, facts := r.PlanInputs.Capabilities, r.PlanInputs.PolicyParams, r.PlanInputs.Facts
+		if caps == nil {
+			caps = []string{}
+		}
+		if params == nil {
+			params = map[string]map[string]string{}
+		}
+		if facts == nil {
+			facts = map[string]string{}
+		}
+		cj, err1 := json.Marshal(caps)
+		pj, err2 := json.Marshal(params)
+		fj, err3 := json.Marshal(facts)
+		if err := errors.Join(err1, err2, err3); err != nil {
+			return Result{}, fmt.Errorf("%smarshal the plan inputs: %w", errPrefix, err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts, sla_phase) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6)`,
+			r.TenantID, decisionID, string(cj), string(pj), string(fj), r.PlanInputs.SLAPhase); err != nil {
+			return Result{}, fmt.Errorf("%sinsert the plan inputs: %w", errPrefix, err)
+		}
+	}
 	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID}
+	reserved := false
 	for i, s := range r.Steps {
+		if !reserved && i < len(r.StepReservations) && r.StepReservations[i] != nil {
+			// A1130: the room is taken in this transaction, at the first step that carries a reservation and before its grant is issued; a refusal fails the whole decision closed (INV-32).
+			if _, err := w.Reserver.ReserveIn(ctx, tx, exposure.ReserveRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, DecisionID: decisionID,
+				Unit: r.StepReservations[i].Unit, Magnitude: r.StepReservations[i].Magnitude}); err != nil {
+				return Result{}, fmt.Errorf("%w: %w", ErrReservation, err)
+			}
+			reserved = true
+		}
 		s.TenantID, s.CorrelationID, s.DecisionID, s.IntentHash, s.PolicyID = r.TenantID, r.CorrelationID, decisionID, r.IntentHash, r.PolicyID
 		s.ConfirmationEventID = r.ConfirmationEventID // the grant follows the confirmation the decision spent; the caller's own claim on the step is not used
 		g, err := w.issue(d, s)
@@ -428,6 +556,33 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	return res, nil
 }
 
+// checkReservations refuses, before anything is written, a request whose reservations do not line up with its steps: more entries than steps, an entry with no step, a unit or a magnitude that is
+// not the contract's, or a second reservation (one reservation per decision, at the first reserving step, A1130).
+func checkReservations(r Request) error {
+	if r.PlanInputs != nil && (len(r.Steps) == 0 || len(r.PlanInputs.Capabilities) == 0 || r.PlanInputs.SLAPhase == "") {
+		return fmt.Errorf("%w: plan inputs belong to a decision with write steps, and name a capability and an SLA phase", ErrRequest)
+	}
+	if len(r.StepReservations) == 0 {
+		return nil
+	}
+	if len(r.StepReservations) != len(r.Steps) {
+		return fmt.Errorf("%w: a reservation list has one entry per step", ErrRequest)
+	}
+	n := 0
+	for _, x := range r.StepReservations {
+		if x == nil {
+			continue
+		}
+		if n++; n > 1 {
+			return fmt.Errorf("%w: a decision reserves once, at its first reserving step", ErrRequest)
+		}
+		if !unitRe.MatchString(x.Unit) || x.Magnitude < 1 {
+			return fmt.Errorf("%w: a reservation names a unit and a magnitude of at least 1", ErrRequest)
+		}
+	}
+	return nil
+}
+
 // signedPart is the grant document as it is stored in decision_grant.json: the document without its sig member. That is the part the signature covers and the form Execution
 // decodes (controller.Grant, strictly, and rebuilds its canonical JSON from it). The signature itself is stored in sig_key_id and sig_value, and lookup puts it back.
 func signedPart(g any) ([]byte, error) {
@@ -450,7 +605,8 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	case !tenantRe.MatchString(r.TenantID), !correlationRe.MatchString(r.CorrelationID), !intentRe.MatchString(r.IntentID), !hashRe.MatchString(string(r.IntentHash)),
 		r.Evaluated == nil, r.DispositionDecisionID != "" && !decisionRe.MatchString(r.DispositionDecisionID),
 		r.ConfirmationEventID != "" && !confirmRe.MatchString(r.ConfirmationEventID),
-		r.DeclinedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.DeclinedRequestID)):
+		r.DeclinedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.DeclinedRequestID)),
+		r.RefusedRequestID != "" && (r.Decision.Outcome() != decide.Reject || !requestRe.MatchString(r.RefusedRequestID) || r.DeclinedRequestID != ""):
 		return decide.Basis{}, "", false, ErrRequest
 	}
 	d := r.Decision
@@ -468,6 +624,9 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	}
 	if len(r.Steps) > 0 && d.Outcome() != decide.Allow {
 		return decide.Basis{}, "", false, ErrGrantsNeedAllow
+	}
+	if err := checkReservations(r); err != nil {
+		return decide.Basis{}, "", false, err
 	}
 	if r.DispositionDecisionID == "" && slices.ContainsFunc(r.Steps, func(s grants.Step) bool { return w.Escalation.Contains(s.CapabilityID) }) {
 		// An action decision with a step of the escalation plan links its disposition (REQ-TRU-010, INV-25; ruling A317 to A328, rescoped by A534, interim): the rule applies only to a decision

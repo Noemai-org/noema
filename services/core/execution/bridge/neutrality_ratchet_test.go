@@ -16,12 +16,15 @@ import (
 // growth, never removal). EXE-16 empties pinnedCapabilityLiterals and then deletes the pin in favour of a zero assertion.
 var capabilityLiteral = regexp.MustCompile(`"[a-z]{2,8}\.cap\.[a-z_]+"`)
 
+// Each entry is the file and the literal with its pack prefix dropped (the part from "cap." on), so this test names no pack.
 var pinnedCapabilityLiterals = []string{
-	"dispatch.go: \"fin.cap.create_escalation_case\"",
-	"dispatch.go: \"fin.cap.log_complaint_reference\"",
-	"dispatch.go: \"fin.cap.record_investigation_evidence\"",
-	"dispatch.go: \"fin.cap.route_to_internal_owner\"",
+	"dispatch.go: cap.create_escalation_case",
+	"dispatch.go: cap.log_complaint_reference",
+	"dispatch.go: cap.record_investigation_evidence",
+	"dispatch.go: cap.route_to_internal_owner",
 }
+
+var packPrefix = regexp.MustCompile(`^"[a-z]{2,8}\.`)
 
 func TestNoNewCapabilityLiteralAppearsInExecutionCode(t *testing.T) { // REQ-EXE-011; INV-14
 	root := filepath.Join("..") // services/core/execution
@@ -38,7 +41,7 @@ func TestNoNewCapabilityLiteralAppearsInExecutionCode(t *testing.T) { // REQ-EXE
 			return err
 		}
 		for _, m := range capabilityLiteral.FindAllString(string(src), -1) {
-			found = append(found, filepath.Base(path)+": "+m)
+			found = append(found, filepath.Base(path)+": "+strings.TrimSuffix(packPrefix.ReplaceAllString(m, ""), `"`))
 		}
 		return nil
 	})

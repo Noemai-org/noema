@@ -1,0 +1,65 @@
+# The hostility proxy in the `vellum` profile (ENV-23, ENV-21; A894, A903, A934; REQ-ENV-005, REQ-ENV-009). Included by ../docker-compose.yml. A test-environment component, not a Noema deployable. SYNTHETIC.
+# It fronts the Vellum targets for the core: the core reaches them on tushe_net through this proxy and through nothing else. It is on tushe_net and bench_net; each target's data port is its upstream; its control API binds through `vellum-anchor`
+# (bench_net only), as the targets' truth listeners do. It holds none of a target's credentials: the runtime's own token travels in the request. It holds the bench CA directory (read-only) so that Fineract's certificate, made by a
+# synthetic CA that deploy/vellum/tls.sh writes, is trusted for that upstream alone, and the run's environment record, which resolves each `connector_ref` to a target (A894).
+# The routes are routes.vellum.json: reads and, for the write routes of class `write`, only what each route's query allows (releaseAmount is never forwarded, A878). No truth or control path of a target is a route.
+# netcheck/vellum.py holds the networks, the profile and the mounts.
+networks:
+  tushe_net:
+    internal: true
+  bench_net:
+    internal: true
+volumes:
+  vellum_proxy_credentials: {}
+services:
+  vellum-proxy-credentials:
+    image: noema-hostility-proxy:dev
+    build:
+      context: ../../../benchmark/hostility_proxy
+    profiles: [vellum]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    command:
+      - init-credentials
+      - -file=/creds/number_key
+      - -file=/creds/bench_token
+    volumes:
+      - vellum_proxy_credentials:/creds
+  vellum-proxy:
+    image: noema-hostility-proxy:dev
+    build:
+      context: ../../../benchmark/hostility_proxy
+    profiles: [vellum]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      vellum-proxy-credentials: {condition: service_completed_successfully}
+      vellum-anchor: {condition: service_healthy}
+    environment:
+      HOSTILITY_PROXY_PROFILE: bench
+      HOSTILITY_PROXY_DATA_LISTEN: ":8080"
+      HOSTILITY_PROXY_CONTROL_BIND_VIA: vellum-anchor
+      HOSTILITY_PROXY_CONTROL_PORT: "8081"
+      HOSTILITY_PROXY_ROUTES_FILE: /etc/hostility-proxy/config/routes.vellum.json
+      HOSTILITY_PROXY_ENVIRONMENT_FILE: /etc/hostility-proxy/config/environment.vellum.json
+      HOSTILITY_PROXY_FIXTURES_DIR: /etc/hostility-proxy/fixtures
+      HOSTILITY_PROXY_NUMBER_KEY_FILE: /run/hostility-proxy/number_key
+      HOSTILITY_PROXY_BENCH_TOKEN_FILE: /run/hostility-proxy/bench_token
+      HOSTILITY_PROXY_UPSTREAM_VELLUM_LEDGER: http://mock-ledger:8096
+      HOSTILITY_PROXY_UPSTREAM_VELLUM_CUSTOMER: http://mock-customer:8099
+      HOSTILITY_PROXY_UPSTREAM_VELLUM_SWITCH: http://mock-switch:8102
+      HOSTILITY_PROXY_UPSTREAM_VELLUM_DESTINATION: http://mock-destination:8105
+      HOSTILITY_PROXY_UPSTREAM_VELLUM_RECORD: http://mock-record:8108
+      # Fineract runs in its own stack (deploy/vellum); set both to use it. With no CA named the upstream is trusted through no root of its own.
+      HOSTILITY_PROXY_UPSTREAM_FINERACT: "${VELLUM_FINERACT_URL:-https://vellum-fineract:8443}"
+      HOSTILITY_PROXY_TLS_CA_FINERACT: "${VELLUM_FINERACT_CA:-}"
+    volumes:
+      - vellum_proxy_credentials:/run/hostility-proxy:ro
+      - ../../../benchmark/hostility_proxy/config:/etc/hostility-proxy/config:ro
+      - ../../../benchmark/hostility_proxy/config/fixtures:/etc/hostility-proxy/fixtures:ro
+      - ../../vellum/secrets/tls:/etc/hostility-proxy/ca:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/hostility-proxy", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20

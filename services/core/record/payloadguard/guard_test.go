@@ -205,12 +205,14 @@ func TestScanEventFindsADigitRunAndADerivedObjectRef(t *testing.T) {
 		objectRef, payload string
 		wantFindings       int
 	}{
-		"clean":                            {"grt_synth0001", `{"grant_id":"grt_synth0001","n":3}`, 0},
-		"a digit run":                      {"grt_synth0001", `{"note":"4111111111111111"}`, 1},
-		"the gateway's shape":              {"req_" + hex, `{"request_id":"` + uuid + `"}`, 1},
-		"the same, a different UUID":       {"req_0123456789abcdef0123456789abcdef", `{"request_id":"01234567-89ab-cdef-0123-456789abcdef"}`, 1},
-		"the object's own ID cited":        {"int_01234567890123456789AB2345", `{"intent_id":"int_01234567890123456789AB2345"}`, 0},
-		"a versioned citation of the ID":   {"int_01234567890123456789AB2345", `{"ref":"int_01234567890123456789AB2345@2"}`, 0},
+		"clean":                          {"grt_synth0001", `{"grant_id":"grt_synth0001","n":3}`, 0},
+		"a digit run":                    {"grt_synth0001", `{"note":"4111111111111111"}`, 1},
+		"the gateway's shape":            {"req_" + hex, `{"request_id":"` + uuid + `"}`, 1},
+		"the same, a different UUID":     {"req_0123456789abcdef0123456789abcdef", `{"request_id":"01234567-89ab-cdef-0123-456789abcdef"}`, 1},
+		"the object's own ID cited":      {"int_01234567890123456789AB2345", `{"intent_id":"int_01234567890123456789AB2345"}`, 0},
+		"a versioned citation of the ID": {"int_01234567890123456789AB2345", `{"ref":"int_01234567890123456789AB2345@2"}`, 0},
+		// CON-08 (A337): a version contracts.ParseIntentRef refuses is no citation: a digit run, and a string the object_ref could be built from
+		"a malformed versioned citation":   {"int_01234567890123456789AB2345", `{"ref":"int_01234567890123456789AB2345@007"}`, 2},
 		"another minted ID in the payload": {"gat_0123456789abcdef", `{"grant_id":"grt_0123456789abcdef"}`, 0},
 		"a short coincidence":              {"req_abc123", `{"note":"abc123"}`, 0},
 		"no payload":                       {"req_" + hex, ``, 0},

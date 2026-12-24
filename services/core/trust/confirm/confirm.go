@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-// BindingInput is the eight values a confirmation binds (SoT §43.2a). Every value is an identifier or a hash, so the
+// BindingInput is the eight values a confirmation binds (SoT §43.2a), and the packet's hash when a packet exists (GW1, A1320). Every value is an identifier or a hash, so the
 // canonical form needs no string escaping.
 type BindingInput struct {
 	PrincipalID     string
@@ -30,6 +30,9 @@ type BindingInput struct {
 	EvidenceSetHash string
 	PlanHash        string
 	PolicyVersion   string
+	// PacketHash is the hash of the approval packet of a governed write above the pack's threshold (GW1, A1320): a ninth bound value. It is empty for every confirmation that has no packet, and the binding is
+	// then the eight-value binding, byte for byte.
+	PacketHash string
 }
 
 var safe = regexp.MustCompile(`^[A-Za-z0-9_.:@-]+$`)
@@ -47,6 +50,9 @@ func BindingHash(in BindingInput) (string, error) {
 		{"capability_id", in.CapabilityID}, {"evidence_set_hash", in.EvidenceSetHash}, {"intent_hash", in.IntentHash},
 		{"params_hash", in.ParamsHash}, {"plan_hash", in.PlanHash}, {"policy_version", in.PolicyVersion},
 		{"principal_id", in.PrincipalID}, {"target_ref", in.TargetRef},
+	}
+	if in.PacketHash != "" {
+		pairs = append([]pair{{"approval_packet_hash", in.PacketHash}}, pairs...) // sorted: it sorts before every other key
 	}
 	var b strings.Builder
 	b.WriteByte('{')

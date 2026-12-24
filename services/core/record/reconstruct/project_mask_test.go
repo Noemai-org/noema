@@ -59,8 +59,8 @@ func TestAListFactIsMaskedItemByItem(t *testing.T) {
 	if !ok || strings.Join(list, "|") != strings.Join(want, "|") {
 		t.Fatalf("reason_codes served as %v, want %v", got, want)
 	}
-	refs, err := fact("disclosed_refs", []any{"fin.transaction:TX8821", "fin.transaction:TX88213"}, nil)
-	if err != nil || strings.Join(refs.([]string), "|") != "fin.transaction:TX8821|fin.transaction:TX*8213" {
+	refs, err := fact("disclosed_refs", []any{"sim.transaction:TX8821", "sim.transaction:TX88213"}, nil)
+	if err != nil || strings.Join(refs.([]string), "|") != "sim.transaction:TX8821|sim.transaction:TX*8213" {
 		t.Fatalf("disclosed_refs %v, %v: a resource reference is masked like any string", refs, err)
 	}
 }
@@ -94,8 +94,8 @@ func TestAnIdWithALongDigitRunIsServedAsWrittenOnlyWhenTheRecordCitesItAsAMinted
 		{"grant_id", "grt_01234567890123456789012345", "grt_**********************2345"},    // 26 digits, not cited
 		{"decision_id", "dec_synth0001", "dec_synth0001"},
 		{"decision_id", "acct_0123456789", "acct_******6789"},
-		{"policy_id", "fin.pol.limit_0123456789", "fin.pol.limit_******6789"},
-		{"policy_id", "fin.pol.default.permit_reads", "fin.pol.default.permit_reads"},
+		{"policy_id", "sim.pol.limit_0123456789", "sim.pol.limit_******6789"},
+		{"policy_id", "sim.pol.default.permit_reads", "sim.pol.default.permit_reads"},
 		{"intent_id", "int_AB123456CD", "int_AB**3456CD"},
 	}
 	for _, c := range cases {
@@ -171,5 +171,30 @@ func TestTheProjectionMasksWithThePayloadGuardsDefinition(t *testing.T) {
 		if got, want := mask(in), payloadguard.Mask(in); got != want {
 			t.Errorf("mask(%q) = %q, but payloadguard.Mask gives %q", in, got, want)
 		}
+	}
+}
+
+// A1479 (A154 amended; REQ-REC-001): the ranking scores top_bp, second_bp and margin_bp may be 10000, a full match, and nothing above it. Every other integer fact stays at four digits, and the
+// served value is the Record's value, never a clamp.
+func TestARankingScoreMayBeTenThousandAndNothingElseMayHaveFiveDigits(t *testing.T) {
+	for _, key := range []string{"top_bp", "second_bp", "margin_bp"} {
+		got, err := fact(key, json.Number("10000"), nil)
+		if err != nil || got != int64(10000) {
+			t.Errorf("%s 10000: %v, %v (the served value must equal the Record's)", key, got, err)
+		}
+		if _, err := fact(key, json.Number("10001"), nil); err == nil {
+			t.Errorf("%s 10001 was served", key)
+		}
+		if _, err := fact(key, json.Number("-1"), nil); err == nil {
+			t.Errorf("%s -1 was served", key)
+		}
+	}
+	for _, key := range []string{"slot_epoch", "attempt", "candidate_count", "some_count", "top_bp_x", "top"} {
+		if _, err := fact(key, json.Number("10000"), nil); err == nil {
+			t.Errorf("%s 10000 was served", key)
+		}
+	}
+	if got, err := fact("note", "ref 12345 and 1234567890", nil); err != nil || strings.Contains(got.(string), "12345 ") || strings.Contains(got.(string), "1234567890") {
+		t.Errorf("a long digit run in a string is still masked: %v, %v", got, err)
 	}
 }

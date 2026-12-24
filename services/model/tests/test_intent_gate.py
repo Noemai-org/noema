@@ -47,7 +47,7 @@ def proposal() -> dict[str, Any]:
         "pack": {"pack_id": "test", "pack_version": "1.0.0"}, "intent_node": NODE,
         "slots": {
             "subject_resource": {"type": "Resource", "status": "RESOLVED", "resolved_ref": "test.transaction:TX88213", "confidence": 9000},
-            "amount": {"type": "Quantity", "value": 2000000, "unit": "NGN", "surface_form": "20k"},
+            "amount": {"type": "Quantity", "value": 2000000, "unit": "XTA", "surface_form": "20k"},
             "when": {"type": "TimeRef", "surface_form": "yesterday", "window": ["2026-11-11T00:00:00Z", "2026-11-11T23:59:59Z"]},
             "counterparty": {"type": "Party", "surface_form": "Ada"},
             "requested_remedy": {"type": "Reference", "value": "test.capability.log_complaint"},

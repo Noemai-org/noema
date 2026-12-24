@@ -43,7 +43,7 @@ func TestAZeroScopeAndAZeroAuthorityAnswerNothing(t *testing.T) {
 		t.Fatalf("InScope = %v, %v", ok, err)
 	}
 	var a trustpack.Authority
-	if ok, err := a.RoleAllowed(ctx(t), firstNodeWithProfile(t).ID, "customer"); ok || !errors.Is(err, trustpack.ErrConfig) {
+	if ok, err := a.RoleAllowed(ctx(t), tenantOf, firstNodeWithProfile(t).ID, "customer"); ok || !errors.Is(err, trustpack.ErrConfig) {
 		t.Fatalf("RoleAllowed = %v, %v", ok, err)
 	}
 }
@@ -79,7 +79,7 @@ func TestAuthorityRoleMatrixOverEveryNodeOfThePack(t *testing.T) {
 	for _, n := range readRawPack(t).Nodes {
 		for _, role := range roles {
 			want := n.TrustProfile != nil && contains(profileRoles(t, *n.TrustProfile), role)
-			if got, err := a.RoleAllowed(ctx(t), n.ID, role); err != nil || got != want {
+			if got, err := a.RoleAllowed(ctx(t), tenantOf, n.ID, role); err != nil || got != want {
 				t.Errorf("RoleAllowed(%s, %q) = %v, %v; want %v", n.ID, role, got, err, want)
 			}
 		}
@@ -91,7 +91,7 @@ func TestAuthorityOfANodeWithNoProfileOrNoNodeIsNeverAllowed(t *testing.T) {
 	a := newAuthority(t, loadReal(t))
 	for _, id := range []string{nodeWithoutProfile(t).ID, "x.unknown.node", ""} {
 		for _, role := range append([]string{"customer", "ops"}, roles...) {
-			if got, err := a.RoleAllowed(ctx(t), id, role); err != nil || got {
+			if got, err := a.RoleAllowed(ctx(t), tenantOf, id, role); err != nil || got {
 				t.Errorf("RoleAllowed(%q, %q) = %v, %v; want false", id, role, got, err)
 			}
 		}
@@ -108,7 +108,7 @@ func TestAnEmptyRoleListAllowsNobody(t *testing.T) {
 	})
 	a := newAuthority(t, mustLoadFiles(t, m))
 	for _, role := range roles {
-		if got, err := a.RoleAllowed(ctx(t), firstNodeWithProfile(t).ID, role); err != nil || got {
+		if got, err := a.RoleAllowed(ctx(t), tenantOf, firstNodeWithProfile(t).ID, role); err != nil || got {
 			t.Errorf("RoleAllowed(%q) = %v, %v; want false", role, got, err)
 		}
 	}
@@ -124,10 +124,10 @@ func TestAuthorityFollowsThePackData(t *testing.T) {
 	})
 	a := newAuthority(t, mustLoadFiles(t, m))
 	node := firstNodeWithProfile(t).ID
-	if got, err := a.RoleAllowed(ctx(t), node, "auditor_synthetic"); err != nil || !got {
+	if got, err := a.RoleAllowed(ctx(t), tenantOf, node, "auditor_synthetic"); err != nil || !got {
 		t.Fatalf("the role the data lists is refused: %v, %v", got, err)
 	}
-	if got, err := a.RoleAllowed(ctx(t), node, "customer"); err != nil || got {
+	if got, err := a.RoleAllowed(ctx(t), tenantOf, node, "customer"); err != nil || got {
 		t.Fatalf("a role the data no longer lists is allowed: %v, %v", got, err)
 	}
 }

@@ -491,8 +491,8 @@ func TestAnExecutorThatCannotSayWhatHappenedStopsTheRunWithoutRecordingExecuting
 }
 
 // Security Reviewer, blocking 1 on noema#576 (INV-07, AGENT-07, AGENT-08): when the check by key could not tell whether the write happened, a new grant could apply
-// the same write twice. An UNKNOWN verdict is recorded as RECOVERING and the run stops there: nothing is executed again, no new decision is asked for, and the
-// caller gets ErrOutcomeUnknown. (A NOT_ACHIEVED verdict is different: the first write is known not to have happened.) A224: COMPENSATED stops the same way.
+// the same write twice. An UNKNOWN verdict is recorded as RECOVERING; A1432 then takes it on to EVALUATING, where Trust decides again, but nothing is executed again
+// and the caller gets ErrOutcomeUnknown. (A NOT_ACHIEVED verdict is different: the first write is known not to have happened.) A224: COMPENSATED stops the same way.
 func TestAnUnknownOrACompensatedVerdictStopsInRecoveringAndNeverDispatchesAgain(t *testing.T) {
 	// A224 (relayed): COMPENSATED stops the run like UNKNOWN. The write happened and was then undone, so a new grant could apply it a second time.
 	for v, want := range map[contracts.EnumsV1Verdict]error{contracts.EnumsV1VerdictUNKNOWN: orchestrator.ErrOutcomeUnknown, contracts.EnumsV1VerdictCOMPENSATED: orchestrator.ErrCompensated} {
@@ -500,8 +500,13 @@ func TestAnUnknownOrACompensatedVerdictStopsInRecoveringAndNeverDispatchesAgain(
 			w := newWfakes()
 			w.verdicts = []contracts.EnumsV1Verdict{v}
 			res, err := newWrite(t, w).RunWrite(context.Background(), sess, turn)
-			if !errors.Is(err, want) || res.Investigation.State != "RECOVERING" || w.nExec != 1 || w.nDecide != 1 || count(w.calls, "evidence") != 1 {
-				t.Fatalf("err %v, final %s, executes %d, decisions %d, evidence reads %d; want %v, RECOVERING, 1, 1, 1", err, res.Investigation.State, w.nExec, w.nDecide, count(w.calls, "evidence"), want)
+			// A1432: UNKNOWN goes on to EVALUATING and Trust decides again (a second decision on a second evidence read); the scripted new write is never executed after it.
+			state, decisions := orchestrator.State("RECOVERING"), 1
+			if v == contracts.EnumsV1VerdictUNKNOWN {
+				state, decisions = "EVALUATING", 2
+			}
+			if !errors.Is(err, want) || res.Investigation.State != state || w.nExec != 1 || w.nDecide != decisions || count(w.calls, "evidence") != decisions {
+				t.Fatalf("err %v, final %s, executes %d, decisions %d, evidence reads %d; want %v, %s, 1, %d, %d", err, res.Investigation.State, w.nExec, w.nDecide, count(w.calls, "evidence"), want, state, decisions, decisions)
 			}
 			if !containsInOrder(states(w.changes), "AWAITING_VERIFICATION", "RECOVERING") {
 				t.Errorf("states %v: want RECOVERING recorded after AWAITING_VERIFICATION", states(w.changes))
@@ -534,7 +539,7 @@ func TestResumeWriteChecksItsInputsAndTheStateItResumesFrom(t *testing.T) {
 		{"an input the Record does not confirm", planned, d, sess, turn, func(w *wfakes) { w.admission.PrincipalID = "usr_OTHER" }, orchestrator.ErrNoInputReceived},
 		{"a lookup that fails", planned, d, sess, turn, func(w *wfakes) { w.admitEr = errors.New("synthetic lookup failure") }, orchestrator.ErrNoInputReceived},
 		{"a session with no tenant", planned, d, orchestrator.Session{PrincipalID: "usr_01"}, turn, nil, orchestrator.ErrNoSession},
-		{"a state the write path cannot resume from", orchestrator.Investigation{ID: turn.InvestigationID, State: "EVALUATING", Version: 5}, d, sess, turn, nil, orchestrator.ErrNotResumable},
+		{"a state the write path cannot resume from", orchestrator.Investigation{ID: turn.InvestigationID, State: "WAITING", Version: 5}, d, sess, turn, nil, orchestrator.ErrNotResumable},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

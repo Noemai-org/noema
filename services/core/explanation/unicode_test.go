@@ -11,12 +11,12 @@ import (
 // Arabic-Indic digits, or an invented name in another script, passed PERD 31.2 checks 2 and 4 (AGENT-13). A KNOWN fact must not let them through. SYNTHETIC.
 func TestFiguresAndNamesInAnyScriptAreCheckedLikeTheirASCIIForms(t *testing.T) {
 	tpl := load(t)
-	f := facts("fin.outcome.exception.status_explained", "SUCCESS_CONFIRMED")
+	f := facts("sim.outcome.exception.status_explained", "SUCCESS_CONFIRMED")
 	cases := map[string]string{
-		"fullwidth digits":              "Your payment of NGN ０１２３４５６７８９ is confirmed.",
-		"Arabic-Indic digits":           "Your payment of NGN ٠١٢٣٤٥٦٧٨٩ is confirmed.",
-		"Devanagari digits":             "Your payment of NGN ०१२३४५६७८९ is confirmed.",
-		"a short fullwidth figure":      "Your payment of NGN １２ is confirmed.",
+		"fullwidth digits":              "Your payment of XTA ０１２３４５６７８９ is confirmed.",
+		"Arabic-Indic digits":           "Your payment of XTA ٠١٢٣٤٥٦٧٨٩ is confirmed.",
+		"Devanagari digits":             "Your payment of XTA ०१२३४५६७८९ is confirmed.",
+		"a short fullwidth figure":      "Your payment of XTA １２ is confirmed.",
 		"a Cyrillic name":               "Иван is confirmed.",
 		"a Greek name":                  "Νίκος is confirmed.",
 		"a Latin name with accents":     "José is confirmed.",

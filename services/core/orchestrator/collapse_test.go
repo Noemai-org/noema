@@ -17,7 +17,8 @@ import (
 
 var terminal = map[orchestrator.State]bool{"COMPLETED": true, "REJECTED": true, "ESCALATED": true, "EXPIRED": true}
 
-// REQ-STM-002: the only verdict that may end in COMPLETED is ACHIEVED; PENDING_EXTERNAL stays AWAITING_EXTERNAL_OUTCOME; UNKNOWN and COMPENSATED stay RECOVERING;
+// REQ-STM-002: the only verdict that may end in COMPLETED is ACHIEVED; PENDING_EXTERNAL stays AWAITING_EXTERNAL_OUTCOME; COMPENSATED stays RECOVERING; UNKNOWN goes back to
+// Trust and nothing is executed after it (A1432);
 // no run passes through a terminal state on the way to a pending or unknown one; and a verdict that is not ACHIEVED never reaches the explanation.
 func TestNoOrderOfVerdictsCollapsesAPendingOrUnknownOutcomeIntoATerminalState(tt *testing.T) {
 	retry := []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictNOTACHIEVED, contracts.EnumsV1VerdictPARTIALLYACHIEVED}
@@ -49,8 +50,13 @@ func TestNoOrderOfVerdictsCollapsesAPendingOrUnknownOutcomeIntoATerminalState(tt
 			if got != "AWAITING_EXTERNAL_OUTCOME" || err != nil {
 				t.Fatalf("PENDING_EXTERNAL ended in %s (err %v), trail %v", got, err, trail)
 			}
+		case contracts.EnumsV1VerdictUNKNOWN:
+			// A1432: UNKNOWN goes back to Trust; the scripted decision is a new write, which the runner never executes after an UNKNOWN verdict (it stays in EVALUATING).
+			if got != "EVALUATING" || !errors.Is(err, orchestrator.ErrOutcomeUnknown) || !containsInOrder(trail, "RECOVERING", "EVALUATING") {
+				t.Fatalf("UNKNOWN ended in %s (err %v), trail %v", got, err, trail)
+			}
 		default:
-			if got != "RECOVERING" || !(errors.Is(err, orchestrator.ErrOutcomeUnknown) || errors.Is(err, orchestrator.ErrCompensated)) {
+			if got != "RECOVERING" || !errors.Is(err, orchestrator.ErrCompensated) {
 				t.Fatalf("%s ended in %s (err %v), trail %v", final, got, err, trail)
 			}
 		}

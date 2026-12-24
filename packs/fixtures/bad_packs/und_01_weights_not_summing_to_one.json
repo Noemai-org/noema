@@ -6,7 +6,7 @@
   "patch": [
     {
       "op": "replace",
-      "path": "/understanding/ranking/weights/amount",
+      "path": "/understanding/ranking/features/0/weight",
       "value": "0.40"
     }
   ]

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 // REC-18, A1136 (D8; OD-P-187; REQ-AUD-001; AGENT-15): every writer of a Record event puts on the event the version the contract table gives its type. The test reads the non-test Go
@@ -23,7 +24,8 @@ import (
 // How a value is resolved (nothing is guessed):
 //   - a string literal, or an identifier or `pkg.Name` that is a string constant of this module, gives its value;
 //   - an EventType that is a parameter of the enclosing function is followed to the arguments of every call of that function (by name, in the same package), up to four calls deep;
-//   - an absent SchemaVersion, or "", is the chain default (record/chain/version.go, versionOf): "3.0" for a type of record-event.v3, "4.0" for a type only record-event.v4 has;
+//   - an absent SchemaVersion, or "", is the chain default (record/chain/version.go, versionOf): "3.0" for a type of record-event.v3, "4.0" for a type only record-event.v4 has,
+//     "6.0" for a type only record-event.v6 has (the three Mode 2 types, which the table lists at 6.0, A1680);
 //   - anything else is NOT resolved. A writer that is not resolved fails unless it is listed in declaredWriters, with the types it writes, and those are then held to the table.
 // A writer whose version disagrees with the table fails unless it is listed in knownDisagreements, which names its owner and the task that fixes it. A listed disagreement that no
 // longer exists fails too, so the list cannot rot.
@@ -35,17 +37,20 @@ const (
 
 // declaredWriters are the writers whose event type this test cannot resolve from the source. Each names the types it writes (the test checks them against the table) and the reason.
 var declaredWriters = map[string]declared{
-	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT"},
-		reason: "Ledger.Append passes e.Type of a controller.Event; the controller writes these three (execution/controller/controller.go, Event{Type: ...})"},
+	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED"}, versionFromTable: true,
+		reason: "Ledger.record takes the event type from its callers (Append's controller.Event, Void, Spend, Complete) and the version from contracts.EventMinor at run time (A1136, A1154); the package's own database tests decode the signed body of REVALIDATION_FAILED and GRANT_VOIDED and compare it with the table"},
+	"outcome/postremedy/writer.go:appendEvent": {versionFromTable: true,
+		reason: "OUT-06 (A1136, A1133): the post-remedy writer takes the SchemaVersion of each of its three events from contracts.EventMinor(type), never from a literal; the types resolve from its callers"},
+	"trust/recorder/state_events.go:AppendCandidatesResolved": {types: []string{"CANDIDATES_RESOLVED"},
+		reason: "the event type is the constant candidaterank.EventType (platform/candidaterank/share.go), which the walk does not resolve across packages; the writer names no SchemaVersion, so the chain default applies and the test holds it to the table (A1290)"},
+	"trust/exposure/meter.go:append": {types: []string{"EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"}, versionFromTable: true,
+		reason: "Meter.append takes the event type from its three callers (Reserve, Release, ReleaseExpiredGrant, RecordLate) and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the column and the signed body"},
 	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,
 		reason: "Settler.move takes the event type from payloadOf and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the signed body of both events and compare it with the table"},
 }
 
 // knownDisagreements are writers on this branch whose version is not the table's. Key: "<file>:<function>:<EVENT_TYPE>".
-var knownDisagreements = map[string]string{
-	"execution/ledger/ledger.go:record:REVALIDATION_FAILED": "owner: the Execution writer (execution/controller, execution/ledger). Today it writes {detail, policy_version} as 3.0; " +
-		"A1139 gives the event the payload RevalidationFailedPayload (reason an errors.v4 code) at 4.4, so the writer must name Event.SchemaVersion 4.4 and write the reason (REC-18 only defines it)",
-}
+var knownDisagreements = map[string]string{}
 
 type declared struct {
 	types  []string
@@ -127,10 +132,7 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 				t.Errorf("%s: %s: the SchemaVersion is not a constant", name, eventType)
 				continue
 			case v == "":
-				v = "4.0"
-				if v3[eventType] {
-					v = "3.0"
-				}
+				v = chainDefault(eventType, v3)
 			}
 			allowed, ok := contracts.EventSchemaVersions(eventType)
 			if !ok {
@@ -479,6 +481,25 @@ func callsEventMinor(fd *ast.FuncDecl) bool {
 		return !found
 	})
 	return found
+}
+
+// chainDefault is the version the chain writer gives eventType when the caller names none (record/chain/version.go, versionOf): "3.0" for a type of record-event.v3,
+// "6.0" for a type only record-event.v6 has (A1680), "4.0" for every other type.
+func chainDefault(eventType string, v3 map[string]bool) string {
+	if v3[eventType] {
+		return chain.SchemaVersion
+	}
+	for _, e := range chain.EventTypesV4() {
+		if e == eventType {
+			return chain.SchemaVersionV4
+		}
+	}
+	for _, e := range chain.EventTypesV6() {
+		if e == eventType {
+			return chain.SchemaVersionV6
+		}
+	}
+	return chain.SchemaVersionV4
 }
 
 func v3Types(t *testing.T) map[string]bool {

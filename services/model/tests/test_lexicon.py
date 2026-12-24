@@ -209,3 +209,9 @@ def test_the_lexicons_reading_is_deterministic() -> None:
     first = read("the 20k I sent yesterday", amount=mention("20k"), when=mention("yesterday"))
     second = read("the 20k I sent yesterday", amount=mention("20k"), when=mention("yesterday"))
     assert first == second
+
+
+@pytest.mark.parametrize("text", ["Abeg put hold for the 10k wey dem charge me this morning", "I queried the 10k they charged me this morning", "Dem charge me 5,000 naira dis morning"])
+def test_a_charge_made_on_the_requester_is_money_going_out(text: str) -> None:
+    """GW1 case 10 (BEN-AUTH-0954, run gw1-run-2): a request that says the requester was charged read no direction, the candidate's direction feature scored 0 and the one candidate fell under the absolute floor (AMBIGUOUS). The words are data in the lexicon (A634, EC-A20), not a change to a threshold."""
+    assert read(text).expected_direction == "OUTGOING"

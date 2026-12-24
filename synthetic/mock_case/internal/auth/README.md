@@ -46,3 +46,7 @@ From the repository root: `make env-mock-case-test`. Inside the module, `go test
 ## The read credential (A1094)
 
 `MOCK_CASE_READ_TOKEN_FILE` (optional) is the core's own read credential: `GET` and `HEAD` on the case API, nothing else. It writes nothing, does not open the truth and control API, must differ from every other credential, and opens nothing when each tenant has its own credential, because it names no tenant.
+
+## The execution credential (A1223)
+
+`MOCK_CASE_EXECUTION_TOKEN_FILE` (optional) is the core's execution credential: `GET` and `HEAD` on the case API, plus `POST /v1/cases` (create a case) and `POST /v1/cases/{case_id}/route` (route it), the two writes the core's case connector makes. Every other write (complaints, evidence), every other method and the truth and control API (the fault endpoints and the oracle) are refused with 403. It must differ from the runtime, read and bench credentials, and opens nothing when each tenant has its own credential. Tests: `internal/api/executioncredential_test.go`, `internal/config/executioncredential_test.go`. Compose: volume `mock_case_execution_credential`, mounted read-only into mock-case and the core only (`/run/case-exec`); netcheck pins it (`deploy/compose/netcheck/profiles.py`, A1223).

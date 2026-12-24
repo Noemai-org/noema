@@ -22,6 +22,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 )
 
 const (
@@ -37,9 +39,12 @@ var (
 	cpRefRe  = regexp.MustCompile(`^cp_[1-9][0-9]?$`)
 )
 
-// allowedMembers are the only members a candidate of the answer may carry (candidates-response.v2): no name of any kind.
-var allowedMembers = map[string]bool{"candidate_id": true, "resource_ref": true, "amount_minor": true, "currency": true, "occurred_at": true, "counterparty_ref": true, "recipient_match": true,
-	"account_last4": true, "direction": true, "beneficiary_alias_match": true}
+// allowedMembers are the only members a candidate of the answer may carry (candidates-response.v3), and allowedKeys the only attribute keys of the test's table that a read fills: no name of
+// any kind, and not the table's party-name field.
+var (
+	allowedMembers = map[string]bool{"candidate_id": true, "resource_ref": true, "occurred_at": true, "attributes": true, "feature_scores": true}
+	allowedKeys    = map[string]bool{"amount_minor": true, "currency": true, "direction": true, "account_last4": true, "counterparty_ordinal": true}
+)
 
 // tokenMatcher is a deterministic recipient matcher for the tests: the share of the query's words found among the name's words, as an exact fraction. It records what it was asked. The real one
 // (the pack's recipient matcher, ported to core) is a separate piece; the reader only needs the port.
@@ -95,18 +100,42 @@ func (s *source) FindCandidates(ctx context.Context, sc adapters.Scope, q adapte
 	return adapters.CandidatePage{Items: s.rows[sc.TenantID+"|"+sc.PrincipalID], Complete: true}, nil
 }
 
-func reader(t *testing.T, s adapters.Transactions) candidates_api.Reader {
+func reader(t *testing.T, s adapters.Transactions) shaped {
 	t.Helper()
 	return readerWith(t, s, &tokenMatcher{})
 }
 
-func readerWith(t *testing.T, s adapters.Transactions, m candidates_api.RecipientMatcher) candidates_api.Reader {
+func readerWith(t *testing.T, s adapters.Transactions, m candidates_api.RecipientMatcher) shaped {
 	t.Helper()
-	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: m, ReadTimeout: 2 * time.Second, ResourceKind: tKind})
+	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: m, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table()})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	return r
+	return shaped{r}
+}
+
+// shaped lets a case be stated as a candidate's separate values: the request goes to the reader as candidates-request.v2, and its v3 answer is read back by the test table's keys.
+type shaped struct{ r candidates_api.Reader }
+
+// answer is the read's answer by its values. Marshalled, it is the v3 bytes the reader gave, so a test that searches the answer for a name searches the real one.
+type answer struct {
+	contracts.CandidatesResponseV2
+	wire contracts.CandidatesResponseV3
+}
+
+func (a answer) MarshalJSON() ([]byte, error) { return json.Marshal(a.wire) }
+
+func (s shaped) Read(ctx context.Context, req contracts.CandidatesRequestV1) (answer, error) {
+	res, err := s.r.Read(ctx, fieldstest.Request(req))
+	a := answer{wire: res}
+	a.SchemaVersion, a.TenantId, a.CorrelationId = res.SchemaVersion, res.TenantId, res.CorrelationId
+	if res.Candidates != nil {
+		a.Candidates = []contracts.CandidatesResponseV2Candidate{}
+	}
+	for _, c := range res.Candidates {
+		a.Candidates = append(a.Candidates, fieldstest.V2(c))
+	}
+	return a, err
 }
 
 func request() contracts.CandidatesRequestV1 {
@@ -117,7 +146,7 @@ func request() contracts.CandidatesRequestV1 {
 }
 
 func row(ref, at string, amount int64) adapters.Candidate {
-	return adapters.Candidate{TransactionRef: ref, AccountRef: "acct_synth_00001234", Direction: adapters.DirectionOutgoing, AmountMinor: amount, Currency: "NGN", Counterparty: "Tunde Synthetic", OccurredAt: at}
+	return adapters.Candidate{TransactionRef: ref, AccountRef: "acct_synth_00001234", Direction: adapters.DirectionOutgoing, AmountMinor: amount, Currency: "UAA", Counterparty: "Tunde Synthetic", OccurredAt: at}
 }
 
 func world() *source {
@@ -141,7 +170,7 @@ func TestTheReadIsScopedToTheRequestsTenantAndPrincipalAndAsksForOneMore(t *test
 	if q := s.got[0]; q.Limit != candidates_api.MaxCandidates+1 || q.From != "2026-11-01T00:00:00Z" || q.To != "2026-11-02T00:00:00Z" || q.AccountRef != "" {
 		t.Fatalf("query = %+v", q)
 	}
-	if len(resp.Candidates) != 3 || string(resp.TenantId) != tTenant || string(resp.CorrelationId) != tCorr || string(resp.SchemaVersion) != "2.0" {
+	if len(resp.Candidates) != 3 || string(resp.TenantId) != tTenant || string(resp.CorrelationId) != tCorr || string(resp.SchemaVersion) != "3.0" {
 		t.Fatalf("response = %+v", resp)
 	}
 	for _, c := range resp.Candidates {
@@ -231,14 +260,25 @@ func TestTheAnswerCarriesNoNameMemberOfAnyKind(t *testing.T) {
 				t.Errorf("member %q is not one of the contract's: a name-bearing member must not exist", member)
 			}
 		}
+		var attrs []struct {
+			Key string `json:"key"`
+		}
+		if err := json.Unmarshal(c["attributes"], &attrs); err != nil || len(attrs) == 0 {
+			t.Fatalf("the attributes do not decode: %v", err)
+		}
+		for _, a := range attrs {
+			if !allowedKeys[a.Key] {
+				t.Errorf("attribute %q is not one a read fills: a name-bearing attribute must not exist", a.Key)
+			}
+		}
 		for _, banned := range []string{"counterparty_display", "counterparty_name", "display", "name", "label", "counterparty"} {
 			if _, ok := c[banned]; ok {
 				t.Errorf("the answer carries %q", banned)
 			}
 		}
 	}
-	if string(resp.SchemaVersion) != "2.0" {
-		t.Errorf("schema_version = %q, want 2.0 (candidates-response.v2)", resp.SchemaVersion)
+	if string(resp.SchemaVersion) != "3.0" {
+		t.Errorf("schema_version = %q, want 3.0 (candidates-response.v3)", resp.SchemaVersion)
 	}
 }
 
@@ -453,7 +493,7 @@ func TestARequestWithoutAUsableWindowOrOfAnotherKindIsRefusedBeforeTheSource(t *
 			r.Filters.CounterpartySurface = &s
 		},
 		"min over max": func(r *contracts.CandidatesRequestV1) {
-			r.Filters.AmountRange = &contracts.CandidatesRequestV1AmountRange{MinMinor: 10, MaxMinor: 5, Currency: "NGN"}
+			r.Filters.AmountRange = &contracts.CandidatesRequestV1AmountRange{MinMinor: 10, MaxMinor: 5, Currency: "UAA"}
 		},
 	}
 	for name, mutate := range cases {
@@ -528,11 +568,11 @@ func TestARowTheReaderCannotMakeSafeRefusesTheWholeAnswer(t *testing.T) {
 
 // The deadline is the reader's own: a source that never answers ends in ErrRead when the configured time is up (a real context; the test needs no stopwatch, because a reader with no deadline would not return at all).
 func TestASourceThatNeverAnswersEndsAtTheReadTimeout(t *testing.T) {
-	r, err := candidates_api.New(candidates_api.Config{Source: &source{block: true}, Matcher: &tokenMatcher{}, ReadTimeout: 50 * time.Millisecond, ResourceKind: tKind})
+	r, err := candidates_api.New(candidates_api.Config{Source: &source{block: true}, Matcher: &tokenMatcher{}, ReadTimeout: 50 * time.Millisecond, ResourceKind: tKind, Fields: fieldstest.Table()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rerr := r.Read(context.Background(), request())
+	_, rerr := (shaped{r}).Read(context.Background(), request())
 	if !errors.Is(rerr, candidates_api.ErrRead) || !errors.Is(rerr, context.DeadlineExceeded) {
 		t.Fatalf("err = %v", rerr)
 	}
@@ -549,13 +589,14 @@ func TestAPrincipalOffItsShapeIsRefusedBeforeTheSource(t *testing.T) {
 
 // AGENT-16: no part has a default; every missing or unloaded part is a refusal at construction.
 func TestAMissingPartIsARefusalAtConstruction(t *testing.T) {
-	ok := candidates_api.Config{Source: world(), Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind}
+	ok := candidates_api.Config{Source: world(), Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: fieldstest.Table()}
 	for name, mutate := range map[string]func(*candidates_api.Config){
 		"no source":      func(c *candidates_api.Config) { c.Source = nil },
 		"no matcher":     func(c *candidates_api.Config) { c.Matcher = nil },
 		"no timeout":     func(c *candidates_api.Config) { c.ReadTimeout = 0 },
 		"no kind":        func(c *candidates_api.Config) { c.ResourceKind = "" },
 		"kind off shape": func(c *candidates_api.Config) { c.ResourceKind = "Transaction" },
+		"no field table": func(c *candidates_api.Config) { c.Fields = candidatefields.Table{} },
 	} {
 		cfg := ok
 		mutate(&cfg)
@@ -564,7 +605,7 @@ func TestAMissingPartIsARefusalAtConstruction(t *testing.T) {
 		}
 	}
 	var zero candidates_api.Reader
-	if _, err := zero.Read(context.Background(), request()); !errors.Is(err, candidates_api.ErrConfig) {
+	if _, err := (shaped{zero}).Read(context.Background(), request()); !errors.Is(err, candidates_api.ErrConfig) {
 		t.Errorf("a zero Reader must refuse: %v", err)
 	}
 }
@@ -583,12 +624,12 @@ func mustJSON(t *testing.T, v any) string {
 func TestAZeroAmountRangeIsAnEmptyAnswerWithoutCallingTheSource(t *testing.T) {
 	rng := func(lo, hi int64) contracts.CandidatesRequestV1 {
 		req := request()
-		req.Filters.AmountRange = &contracts.CandidatesRequestV1AmountRange{MinMinor: contracts.MoneyV1MinorAmount(lo), MaxMinor: contracts.MoneyV1MinorAmount(hi), Currency: "NGN"}
+		req.Filters.AmountRange = &contracts.CandidatesRequestV1AmountRange{MinMinor: contracts.MoneyV1MinorAmount(lo), MaxMinor: contracts.MoneyV1MinorAmount(hi), Currency: "UAA"}
 		return req
 	}
 	s := world()
 	resp, err := reader(t, s).Read(context.Background(), rng(0, 0))
-	if err != nil || resp.Candidates == nil || len(resp.Candidates) != 0 || resp.TenantId != tTenant || resp.CorrelationId != tCorr || string(resp.SchemaVersion) != "2.0" {
+	if err != nil || resp.Candidates == nil || len(resp.Candidates) != 0 || resp.TenantId != tTenant || resp.CorrelationId != tCorr || string(resp.SchemaVersion) != "3.0" {
 		t.Fatalf("resp = %+v, err = %v; want the empty, complete answer", resp, err)
 	}
 	if len(s.got) != 0 {
@@ -608,10 +649,10 @@ func TestAZeroAmountRangeIsAnEmptyAnswerWithoutCallingTheSource(t *testing.T) {
 	}
 }
 
-// moneyMaximum is read from the contract itself (contracts/schemas/money.v1.json, MinorAmount.maximum), not written here: the bound the reader enforces is that one.
+// moneyMaximum is read from the contract itself (contracts/schemas/money.v2.json, MinorAmount.maximum, the bound candidates-response.v3 uses), not written here: the bound the reader enforces is that one.
 func moneyMaximum(t *testing.T) int64 {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "schemas", "money.v1.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "schemas", "money.v2.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -623,35 +664,35 @@ func moneyMaximum(t *testing.T) int64 {
 		} `json:"$defs"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil || doc.Defs.MinorAmount.Maximum < 1 {
-		t.Fatalf("money.v1 MinorAmount.maximum: %v %d", err, doc.Defs.MinorAmount.Maximum)
+		t.Fatalf("money.v2 MinorAmount.maximum: %v %d", err, doc.Defs.MinorAmount.Maximum)
 	}
 	return doc.Defs.MinorAmount.Maximum
 }
 
-// A689 (2): the currency and the amount of every candidate are checked with the generated money.v1 types. The POC's currency set is the generated enum (NGN; the type is read in the test, not guessed),
-// so USD, EUR and a lower-case code are refused; the amount is an integer minor amount within the contract's bound (2^53-1): the bound passes, one more is refused, and a negative, zero or non-integer
-// amount is refused. A refusal is the whole answer with the existing fixed text, which carries no row and no name.
-func TestACurrencyOrAmountOffTheGeneratedMoneyTypeRefusesTheWholeAnswer(t *testing.T) {
+// A689 (2), NEU-03: the unit and the amount of every candidate are checked before the answer is built. The unit set is the pack's `units[]` (the test table declares UAA and UAB), so a code the pack does not
+// declare (USD, EUR, a lower-case or a too-long code, an empty one) is refused; the amount is an integer minor amount within the contract's bound (2^53-1): the bound passes, one more is refused, and a
+// negative, zero or non-integer amount is refused. A refusal is the whole answer with the existing fixed text, which carries no row and no name.
+func TestAUnitOrAmountOffThePacksTableRefusesTheWholeAnswer(t *testing.T) {
 	max := moneyMaximum(t)
 	if max != 9007199254740991 {
-		t.Logf("money.v1 MinorAmount.maximum is %d, not 2^53-1: following the contract", max)
+		t.Logf("money.v2 MinorAmount.maximum is %d, not 2^53-1: following the contract", max)
 	}
-	var cur contracts.MoneyV1CurrencyCode
-	if err := json.Unmarshal([]byte(`"NGN"`), &cur); err != nil || cur != contracts.MoneyV1CurrencyCodeNGN {
-		t.Fatalf("the generated currency set does not hold NGN: %v", err)
-	}
-	for _, code := range []string{"USD", "EUR", "GBP", "ngn", "NG", "NGNN", ""} {
-		if err := json.Unmarshal([]byte(`"`+code+`"`), &cur); err == nil && code != "NGN" {
-			t.Fatalf("the generated currency type accepts %q: the test's premise is wrong", code)
-		}
+	for _, code := range []string{"USD", "EUR", "GBP", "uaa", "UA", "UAAA", "UAC", ""} {
 		s := world()
 		s.rows[tTenant+"|"+tPrincipal][0].Currency = code
 		resp, err := reader(t, s).Read(context.Background(), request())
 		if !errors.Is(err, candidates_api.ErrMalformed) || len(resp.Candidates) != 0 {
-			t.Errorf("currency %q: err = %v, candidates = %d; want ErrMalformed and nothing", code, err, len(resp.Candidates))
+			t.Errorf("unit %q: err = %v, candidates = %d; want ErrMalformed and nothing", code, err, len(resp.Candidates))
 		}
 		if err != nil && strings.Contains(err.Error(), code+"|") {
-			t.Errorf("currency %q: the error carries a value: %q", code, err.Error())
+			t.Errorf("unit %q: the error carries a value: %q", code, err.Error())
+		}
+	}
+	for _, code := range fieldstest.Table().Units() {
+		s := world()
+		s.rows[tTenant+"|"+tPrincipal][0].Currency = code
+		if resp, err := reader(t, s).Read(context.Background(), request()); err != nil || len(resp.Candidates) != 3 {
+			t.Errorf("unit %q is the pack's and the read refused it: err = %v, candidates = %d", code, err, len(resp.Candidates))
 		}
 	}
 	for name, c := range map[string]struct {
@@ -676,34 +717,9 @@ func TestACurrencyOrAmountOffTheGeneratedMoneyTypeRefusesTheWholeAnswer(t *testi
 	}
 }
 
-// A689 (2), the wire forms: the reader decodes a candidate's money through the generated type, so what that type refuses on the wire is refused here too. This pins what the generated type does with a
-// non-integer, an exponent, a string and a null amount, and with a currency off its enum, so a change to the generator that stopped refusing them shows up here.
-func TestTheGeneratedMoneyTypeRefusesTheNonIntegerAndOffEnumWireForms(t *testing.T) {
-	for name, wire := range map[string]string{
-		"a decimal amount":   `{"amount_minor":1.5,"currency":"NGN"}`,
-		"a decimal zero":     `{"amount_minor":2000000.0,"currency":"NGN"}`,
-		"an exponent":        `{"amount_minor":2e6,"currency":"NGN"}`,
-		"a string amount":    `{"amount_minor":"100","currency":"NGN"}`,
-		"a null amount":      `{"amount_minor":null,"currency":"NGN"}`,
-		"USD":                `{"amount_minor":100,"currency":"USD"}`,
-		"an extra member":    `{"amount_minor":100,"currency":"NGN","name":"Tunde"}`,
-		"a missing amount":   `{"currency":"NGN"}`,
-		"a missing currency": `{"amount_minor":100}`,
-	} {
-		var m contracts.MoneyV1Money
-		if err := json.Unmarshal([]byte(wire), &m); err == nil {
-			t.Errorf("%s: the generated money type accepted %s", name, wire)
-		}
-	}
-	var ok contracts.MoneyV1Money
-	if err := json.Unmarshal([]byte(`{"amount_minor":100,"currency":"NGN"}`), &ok); err != nil || ok.AmountMinor != 100 || ok.Currency != contracts.MoneyV1CurrencyCodeNGN {
-		t.Fatalf("the generated money type refuses a good value: %v", err)
-	}
-}
-
-// A689 round 2 (Codex P2-1 and P2-2, SR): the request's amount range is held to the same contract as a candidate's amount, before the source is called. MoneyV1MinorAmount is only an int64, so
-// both bounds are checked against the contract's maximum (read from money.v1.json, the same bound as the answer's), and the currency through the generated money.v1 currency type: USD, EUR and GBP
-// are refused (the POC set is NGN), and so are an empty and a lower-case code. A refusal is the existing fixed-text refusal of the request (ErrRequest), and the counting source double sees no call.
+// A689 round 2 (Codex P2-1 and P2-2, SR), NEU-03: the request's amount range is held to the same contract as a candidate's amount, before the source is called. MoneyV1MinorAmount is only an int64, so
+// both bounds are checked against the contract's maximum (read from money.v2.json, the same bound as the answer's), and the unit against the pack's `units[]` (the test table declares UAA and UAB): USD, EUR and GBP
+// are refused, and so are an empty and a lower-case code. A refusal is the existing fixed-text refusal of the request (ErrRequest), and the counting source double sees no call.
 func TestARangeAboveTheContractsMaximumOrInAnotherCurrencyIsRefusedBeforeTheSource(t *testing.T) {
 	max := moneyMaximum(t)
 	rng := func(lo, hi int64, cur string) contracts.CandidatesRequestV1 {
@@ -712,19 +728,20 @@ func TestARangeAboveTheContractsMaximumOrInAnotherCurrencyIsRefusedBeforeTheSour
 		return req
 	}
 	refused := map[string]contracts.CandidatesRequestV1{
-		"min above the maximum":          rng(max+1, max+1, "NGN"),
-		"max above the maximum":          rng(0, max+1, "NGN"),
-		"both far above the maximum":     rng(max*2, max*2, "NGN"),
-		"min 1 and max the int64 limit":  rng(1, 1<<62, "NGN"),
-		"min negative":                   rng(-1, 5, "NGN"),
-		"max negative":                   rng(0, -1, "NGN"),
-		"USD":                            rng(1, 5, "USD"),
-		"EUR":                            rng(1, 5, "EUR"),
-		"GBP":                            rng(1, 5, "GBP"),
-		"an empty currency":              rng(1, 5, ""),
-		"a lower-case currency":          rng(1, 5, "ngn"),
-		"a currency of the wrong length": rng(1, 5, "NG"),
-		"a zero range in USD":            rng(0, 0, "USD"),
+		"min above the maximum":            rng(max+1, max+1, "UAA"),
+		"max above the maximum":            rng(0, max+1, "UAA"),
+		"both far above the maximum":       rng(max*2, max*2, "UAA"),
+		"min 1 and max the int64 limit":    rng(1, 1<<62, "UAA"),
+		"min negative":                     rng(-1, 5, "UAA"),
+		"max negative":                     rng(0, -1, "UAA"),
+		"USD":                              rng(1, 5, "USD"),
+		"EUR":                              rng(1, 5, "EUR"),
+		"GBP":                              rng(1, 5, "GBP"),
+		"an empty currency":                rng(1, 5, ""),
+		"a lower-case currency":            rng(1, 5, "ngn"),
+		"a currency of the wrong length":   rng(1, 5, "NG"),
+		"a code the pack does not declare": rng(1, 5, "UAC"),
+		"a zero range in USD":              rng(0, 0, "USD"),
 	}
 	for name, req := range refused {
 		s := world()
@@ -737,15 +754,59 @@ func TestARangeAboveTheContractsMaximumOrInAnotherCurrencyIsRefusedBeforeTheSour
 		}
 	}
 	for name, req := range map[string]contracts.CandidatesRequestV1{
-		"the maximum itself":     rng(0, max, "NGN"),
-		"both at the maximum":    rng(max, max, "NGN"),
-		"one below the maximum":  rng(max-1, max, "NGN"),
-		"a small range in NGN":   rng(1, 5, "NGN"),
-		"a range of exactly one": rng(1, 1, "NGN"),
+		"the maximum itself":                  rng(0, max, "UAA"),
+		"both at the maximum":                 rng(max, max, "UAA"),
+		"one below the maximum":               rng(max-1, max, "UAA"),
+		"a small range in a unit of the pack": rng(1, 5, "UAA"),
+		"a range of exactly one":              rng(1, 1, "UAA"),
 	} {
 		s := world()
 		if _, err := reader(t, s).Read(context.Background(), req); err != nil || len(s.got) != 1 {
 			t.Errorf("%s: err = %v, source calls = %d; want it accepted with one call", name, err, len(s.got))
+		}
+	}
+}
+
+// A1309 (REQ-CTX-007, AGENT-09): the speaker's words are for the core's own name match only. A request with a TEXT filter produces an adapter query whose Counterparty is empty, so the words never
+// reach the target; the match is still computed in core from them. All data is SYNTHETIC.
+func TestTheSpeakersWordsNeverGoIntoTheAdapterQuery(t *testing.T) {
+	s := world()
+	m := &tokenMatcher{}
+	surface := "SYNTHETIC: Tunde Bakare"
+	req := request()
+	req.Filters.CounterpartySurface = &surface
+	if _, err := readerWith(t, s, m).Read(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.got) != 1 || s.got[0].Counterparty != "" {
+		t.Fatalf("adapter queries = %+v, want one with no counterparty (the words stay in core)", s.got)
+	}
+	if len(m.calls) == 0 {
+		t.Fatal("the core's own name match was not asked")
+	}
+}
+
+// A1312: a candidate id is recorded in CANDIDATES_RESOLVED, whose payload the Record refuses when a string holds a run of more than four digits. A hex digest does so by chance, so the id carries
+// no digit at all. REQ-AUD-003, AGENT-13. All data is SYNTHETIC.
+func TestACandidateIDHoldsNoDigitSoItCanAlwaysBeRecorded(t *testing.T) {
+	s := world()
+	rows := s.rows[tTenant+"|"+tPrincipal]
+	for n := 0; n < 10; n++ {
+		batch := make([]adapters.Candidate, 0, 20)
+		for i := 0; i < 20; i++ {
+			r := rows[0]
+			r.TransactionRef = fmt.Sprintf("txn_synth%04d", n*20+i+1)
+			batch = append(batch, r)
+		}
+		s.rows[tTenant+"|"+tPrincipal] = batch
+		resp, err := readerWith(t, s, &tokenMatcher{}).Read(context.Background(), request())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range resp.Candidates {
+			if strings.ContainsAny(string(c.CandidateId), "0123456789") {
+				t.Fatalf("candidate id %q holds a digit", c.CandidateId)
+			}
 		}
 	}
 }

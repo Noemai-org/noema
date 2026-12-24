@@ -71,14 +71,16 @@ func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unk
 		a.until = time.Now().Add(time.Duration(f.Params["duration_ms"]) * time.Millisecond)
 	case OutsideWriter:
 		for range f.Count {
-			tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || '{"outside_edit": true}'::jsonb, version = version + 1 WHERE record_id = $1`, subject)
+			wrote, exists, err := s.outsideWrite(ctx, subject)
 			if err != nil {
 				return false, false, err
 			}
-			if tag.RowsAffected() != 1 {
+			if !exists {
 				return false, true, nil
 			}
-			a.Fired++
+			if wrote {
+				a.Fired++
+			}
 		}
 	}
 	s.Faults.armed = append(s.Faults.armed, a)
@@ -194,6 +196,15 @@ func (f *Faults) TakeHold(ref string) func() {
 	}
 }
 
+// HoldEngaged says whether an apply on ref is waiting on its hold right now (A1403): a hold exists and an apply has run into it. It is false before any apply arrives, when nothing holds the ref,
+// and after the release or the end of the hold.
+func (f *Faults) HoldEngaged(ref string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.holds[ref]
+	return p != nil && p.taken
+}
+
 // Release ends the hold on ref; false when there is none.
 func (f *Faults) Release(ref string) bool {
 	f.mu.Lock()
@@ -205,4 +216,24 @@ func (f *Faults) Release(ref string) bool {
 	close(p.release)
 	delete(f.holds, ref)
 	return true
+}
+
+// Freeze stands a hold on the record (A1333, mirroring the ledger's dispute hold, A1017): it changes the record once, and while it stands no command and no outside writer does.
+func (s *Store) Freeze(ctx context.Context, subject string) (found bool, err error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || '{"hold": true}'::jsonb, version = version + 1 WHERE record_id = $1 AND facts->'hold' IS DISTINCT FROM 'true'::jsonb`, subject)
+	if err != nil || tag.RowsAffected() == 1 {
+		return err == nil, err
+	}
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM records WHERE record_id = $1)`, subject).Scan(&found)
+	return found, err
+}
+
+// outsideWrite changes the subject as another writer would, unless a hold stands (A1017, A1333).
+func (s *Store) outsideWrite(ctx context.Context, subject string) (wrote, exists bool, err error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || '{"outside_edit": true}'::jsonb, version = version + 1 WHERE record_id = $1 AND facts->'hold' IS DISTINCT FROM 'true'::jsonb`, subject)
+	if err != nil || tag.RowsAffected() == 1 {
+		return err == nil, true, err
+	}
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM records WHERE record_id = $1)`, subject).Scan(&exists)
+	return false, exists, err
 }

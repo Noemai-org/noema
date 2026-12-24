@@ -18,7 +18,9 @@ type Route struct {
 
 // Options is everything Protected needs. Nothing has a default (AGENT-16).
 type Options struct {
-	Verifier *session.Verifier
+	// Verifier is the session Authenticator (SEC-22, P6): the synthetic IdP's *session.Verifier today, an adapter to the enterprise's IdP behind the same interface later. The name
+	// is kept so that no caller changes.
+	Verifier session.Authenticator
 	IDs      session.IDs
 	MaxBody  int64 // the largest request body read, in bytes
 	Routes   []Route
@@ -32,7 +34,7 @@ const apiPrefix = "/v1/"
 // exceeds MaxBody); only then does the route's handler run, with the principal in its context (INV-12). A path or method no route registers
 // is denied by default: 401 without a session, 404 with one. A configuration that cannot be applied safely returns an error and no handler.
 func Protected(o Options) (http.Handler, error) {
-	if o.Verifier == nil || o.IDs == nil {
+	if session.NilAuthenticator(o.Verifier) || o.IDs == nil {
 		return nil, errors.New("edge: a verifier and an ID source are required")
 	}
 	guard, err := session.RefuseBodyIdentity(o.IDs, o.MaxBody)

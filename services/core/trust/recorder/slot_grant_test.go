@@ -15,7 +15,7 @@ func TestAGovernedStepIsIssuedAV2GrantWhoseSlotKeyIsDerivedFromItsFamilyAndTarge
 	w := newWorld(t)
 	b := evaluated(t)
 	gov := step(t)
-	gov.Slot = &grants.GovernedSlot{Family: "fin.slot.original", SubjectRef: target, Epoch: 1}
+	gov.Slot = &grants.GovernedSlot{Family: "zed.slot.original", SubjectRef: target, Epoch: 1}
 	plain := step(t)
 	plain.PlanStep = 2
 	r := request(t, decision(t, decide.Allow, b), b, gov, plain)
@@ -27,7 +27,7 @@ func TestAGovernedStepIsIssuedAV2GrantWhoseSlotKeyIsDerivedFromItsFamilyAndTarge
 		t.Fatalf("the result holds %d v2 grants and %d v1 grants; want one of each", len(res.GrantsV2), len(res.Grants))
 	}
 	g := res.GrantsV2[0]
-	want, err := slotkey.Derive("fin.slot.original", target)
+	want, err := slotkey.Derive("zed.slot.original", target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,11 +65,11 @@ func TestAGovernedStepIsIssuedAV2GrantWhoseSlotKeyIsDerivedFromItsFamilyAndTarge
 func TestAGovernedStepWhoseSlotCannotBeBoundWritesNothing(t *testing.T) {
 	for name, slot := range map[string]*grants.GovernedSlot{
 		"no family":     {Family: "", SubjectRef: target, Epoch: 1},
-		"epoch zero":    {Family: "fin.slot.original", SubjectRef: target, Epoch: 0},
-		"no subject":    {Family: "fin.slot.original", SubjectRef: "", Epoch: 1},
-		"space in ref":  {Family: "fin.slot.original", SubjectRef: "fin.transaction: TX88213", Epoch: 1},
+		"epoch zero":    {Family: "zed.slot.original", SubjectRef: target, Epoch: 0},
+		"no subject":    {Family: "zed.slot.original", SubjectRef: "", Epoch: 1},
+		"space in ref":  {Family: "zed.slot.original", SubjectRef: "zed.transaction: TX88213", Epoch: 1},
 		"family colon":  {Family: "fin:slot", SubjectRef: target, Epoch: 1},
-		"over long ref": {Family: "fin.slot.original", SubjectRef: string(make([]byte, 300)), Epoch: 1},
+		"over long ref": {Family: "zed.slot.original", SubjectRef: string(make([]byte, 300)), Epoch: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)

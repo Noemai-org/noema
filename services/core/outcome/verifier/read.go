@@ -35,7 +35,7 @@ func (r *run) readAll(q TargetQuery, kind string) ([]TargetRecord, Reason) {
 // answer is final. Every attempt is kept as a VERIFICATION_READ record; the successful reads are the verdict's evidence.
 func (r *run) readPage(q TargetQuery, kind string, page int) (TargetPage, Reason) {
 	for attempt := 0; ; attempt++ {
-		pg, err := r.v.cfg.Targets.FindRecords(r.ctx, q)
+		pg, err := r.v.cfg.Targets[r.entity].FindRecords(r.ctx, q)
 		rec := ReadRecord{EvidenceID: r.newID(idEvidence), Query: kind, Attempt: attempt + 1, Page: page, At: r.v.cfg.Clock.Now()}
 		var re *ReadError
 		switch {

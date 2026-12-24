@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     if uncounted:
         sys.stdout.write(f"not counted (no environment block, a malformed effect or two results): {', '.join(uncounted)}\n")
         return 1
-    sys.stdout.write(f"counted {len(counts)} cases; stamp {args.sha} {args.run_id}\n")
+    sys.stdout.write(f"counted {len(counts)} cases; stamped (the dispatch SHA and the run id are in stamp.json)\n")  # A1268: neither is printed, a run id is a long digit run
     return 0
 
 

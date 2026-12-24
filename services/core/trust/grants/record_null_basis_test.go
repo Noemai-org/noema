@@ -38,7 +38,7 @@ func TestAnEarlyOutcomeWithANullBasisIsSignedAndVerified(t *testing.T) {
 	if err := k.VerifyRecord(r); err != nil {
 		t.Fatalf("a signed early record does not verify: %v", err)
 	}
-	r.PolicyVersion = strp("fin.pol@3.2") // the null is in the signed bytes: a policy added afterwards breaks the signature
+	r.PolicyVersion = strp("sim.pol@3.2") // the null is in the signed bytes: a policy added afterwards breaks the signature
 	if err := k.VerifyRecord(r); err == nil {
 		t.Error("a policy version added to a signed early record still verifies")
 	}

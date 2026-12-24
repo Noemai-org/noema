@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // The tier gate of a governed write (EXE-15; REQ-EXE-010, REQ-OPS-006; INV-03, INV-33, INV-34; A884, A953, A1024). It is read at bind (E5) and again at E7. The rule is connector.Gate; this file
@@ -14,8 +15,12 @@ import (
 // refused at bind before any read.
 var errTierUnbound = errors.New(errPrefix + "the governed step has no connector qualification to bind to")
 
-// tierFactPrefix begins the Detail of the REVALIDATION_FAILED event of a tier refusal at E7: the fact that changed is the connector's tier, and the reason follows.
-const tierFactPrefix = "connector_tier:"
+// The reasons of the two refusal paths, codes of errors.v4 (record-event.v4 minor 4.5, A1154, A1182; no new code is added). Every refusal of the gate is the connector's tier not allowing the write, whatever
+// the gate's own word for it (tier C, a tier below the minimum, a missing, an expired or an unknown qualification), so one code names it; a fact that changed at E7 is a stale evidence set.
+const (
+	tierRefusalCode = string(contracts.ErrorsV4ErrorCodeCONNECTORTIERINSUFFICIENT)
+	changedFactCode = string(contracts.ErrorsV4ErrorCodeEVIDENCESTALE)
+)
 
 // tierOrder lists the tiers from the best to the worst: a tier's rank is its place in it, so no number is written in decision code (REQ-OPS-003). A tier it does not list has no rank.
 var tierOrder = []connector.Tier{connector.TierA, connector.TierB, connector.TierC}
@@ -33,31 +38,61 @@ func tierRank(t connector.Tier) int {
 // B or better; any other write needs tier A. A qualification below the capability's minimum tier is refused whatever the approval says, and a CONFIRM that could never be satisfied is not
 // offered: a connector worse than the minimum hands off. The error is errTierUnbound or the Qualifier's own read error.
 func (c *Controller) tierVerdict(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, error) {
+	v, _, err := c.tierGate(ctx, tenantID, g, s)
+	return v, err
+}
+
+// tierGate is tierVerdict with what the gate read beside its answer (A1662): the need it judged (the mode), the tier of the qualification it read and whether that qualification was unexpired at the gate's
+// own clock reading. E7 hands these to the spend, which records them on EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6): they are the gate's inputs as read, never recomputed and never a default.
+// The facts are zero when the gate could not read a qualification (an error, or none: Current is then false and Tier empty).
+func (c *Controller) tierGate(ctx context.Context, tenantID string, g Grant, s PlanStep) (connector.Verdict, DispatchFacts, error) {
 	min := connector.Tier(s.MinConnectorTier)
 	if c.Quals == nil || s.ConnectorRef == "" || s.ConnectorCommand == "" || tierRank(min) < 0 {
-		return connector.Verdict{}, errTierUnbound
+		return connector.Verdict{}, DispatchFacts{}, errTierUnbound
 	}
 	q, err := c.Quals.Qualification(ctx, tenantID, s.ConnectorRef, s.ConnectorCommand)
 	if err != nil {
-		return connector.Verdict{}, err
+		return connector.Verdict{}, DispatchFacts{}, err
 	}
 	need := connector.NeedAutonomous
 	if g.ConfirmationEventID != nil && *g.ConfirmationEventID != "" {
 		need = connector.NeedApproved
 	}
-	v := connector.Gate(need, q, c.Clock.Now())
-	if (v.Action == connector.ActionDispatch || v.Action == connector.ActionConfirm) && tierRank(q.Tier) > tierRank(min) {
-		return connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonTierBelow}, nil
+	now := c.Clock.Now()
+	facts := DispatchFacts{Mode: string(need), Correction: s.Correction}
+	if q != nil {
+		facts.QualifiedTier, facts.QualificationCurrent = string(q.Tier), now.Before(q.ExpiresAt)
 	}
-	return v, nil
+	v := connector.Gate(need, q, now)
+	if (v.Action == connector.ActionDispatch || v.Action == connector.ActionConfirm) && tierRank(q.Tier) > tierRank(min) {
+		return connector.Verdict{Action: connector.ActionWorkOrder, Reason: connector.ReasonTierBelow}, facts, nil
+	}
+	return v, facts, nil
 }
 
-// voidTier voids the grant for a tier refusal and carries the verdict in the Outcome. The Ledger's void is the RecoveryRequest to Trust: a refused grant is never retried (AGENT-08).
-func (c *Controller) voidTier(ctx context.Context, g Grant, reason VoidReason, v connector.Verdict) (Outcome, error) {
-	out, err := c.void(ctx, g, reason)
+// voidTier voids the grant for a tier refusal and carries the verdict in the Outcome. The grant store's void is the RecoveryRequest to Trust: a refused grant is never retried (AGENT-08).
+func (c *Controller) voidTier(ctx context.Context, g Grant, reason VoidReason, v connector.Verdict, refusal *Refusal) (Outcome, error) {
+	out, err := c.voidWith(ctx, g, reason, refusal)
 	if err != nil {
 		return Outcome{}, err
 	}
 	out.Connector = v
 	return out, nil
+}
+
+// firstFact is the name of the first fact kind that changed: the member changed_fact of REVALIDATION_FAILED (A1193(c), A1207 (5)). It is the first changed fact in the order the pack declares the
+// capability's revalidation reads; a changed fact the pack does not declare comes after the declared ones, in the order the revalidator found them, so the same change names the same fact. The empty
+// string is no member.
+func firstFact(declared, changed []string) string {
+	for _, name := range declared {
+		for _, c := range changed {
+			if c == name {
+				return name
+			}
+		}
+	}
+	if len(changed) == 0 {
+		return ""
+	}
+	return changed[0]
 }

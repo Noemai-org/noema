@@ -1,4 +1,4 @@
-// Package factsource is the pure core of the real FactsSource (EXP-01, ruling A155; docs: explanation/facts-inventory.md): it turns typed source rows (what the Record and the Evidence
+// Package factsource is the pure core of the real FactsSource (EXP-01, ruling A155; docs: the fintech pack's explanation/facts-inventory.md): it turns typed source rows (what the Record and the Evidence
 // Layer hold, already read by the caller) into the masked, bounded facts and unknowns of explanation-facts.v3. It reads no Record, no store and no clock.
 //
 // May import: the standard library, internal/contracts, record/payloadguard (the one digit definition, A194).
@@ -28,9 +28,9 @@ type Config struct {
 	OwnerQueues map[string]string
 }
 
-// Payment is the recorded evidence payload of the resolved transaction (the inventory's field names: account_ref, amount_minor with currency, occurred_at, direction)
+// Movement is the recorded evidence payload of the resolved transaction (the inventory's field names: account_ref, amount_minor with currency, occurred_at, direction)
 // and the status of its evidence item. It holds no recipient: no name leaves the candidates read (A676, A711).
-type Payment struct {
+type Movement struct {
 	AccountRef  string
 	AmountMinor int64
 	Currency    string
@@ -55,7 +55,7 @@ const (
 
 var (
 	yearGroup = regexp.MustCompile(`-(?:19|20)[0-9]{2}-`)
-	// labelShape is a source label: a letter first, then letters, digits, space, dot, colon, underscore or hyphen, at most 64 characters (it goes to the customer's facts).
+	// labelShape is a source label: a letter first, then letters, digits, space, dot, colon, underscore or hyphen, at most 64 characters (it goes to the end user's facts).
 	labelShape = regexp.MustCompile(`\A[A-Za-z][A-Za-z0-9 ._:-]{0,63}\z`)
 	fiveASCII  = regexp.MustCompile(`[0-9]{5}`)
 )
@@ -82,8 +82,8 @@ func (b *builder) unknown(kind, why string) {
 }
 
 // add records a fact when its value is safe to show: bounded, no run of more than four digits by the one definition, and unchanged by it (already masked). A whole money string is safe
-// (payment.amount): MaskText keeps it. This fact value is structured, not customer-visible text, so A331 ("money in customer-visible text only") would not exempt it; the exemption is kept
-// here because the explanation templates render the customer's amount from it, and dropping it makes every amount with decimals an unknown. The Architect is asked to decide (status/CON-digit-tightenings.md).
+// (the amount fact): MaskText keeps it. This fact value is structured, not customer-visible text, so A331 ("money in customer-visible text only") would not exempt it; the exemption is kept
+// here because the explanation templates render the end user's amount from it, and dropping it makes every amount with decimals an unknown. The Architect is asked to decide (status/CON-digit-tightenings.md).
 func (b *builder) add(kind, value string) {
 	if value == "" || utf8.RuneCountInString(value) > maxValue || payloadguard.MaskText(value) != value || fiveASCII.MatchString(value) {
 		b.unknown(kind, "VALUE_NOT_SAFE")
@@ -116,9 +116,9 @@ func (b *builder) why() string {
 	return "SOURCE_NOT_KNOWN"
 }
 
-// PaymentFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. A row that is not KNOWN gives three unknowns and no fact (A155: only
+// MovementFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. With no amount kind there is no amount (A1151). A row that is not KNOWN gives an unknown for each kind and no fact (A155: only
 // KNOWN fills a slot). With unusable kinds nothing is emitted, so a template slot cannot be filled and the explanation is blocked.
-func PaymentFacts(cfg Config, p Payment, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
+func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
 	if !cfg.Kinds.usable() {
 		return nil, nil
 	}
@@ -129,10 +129,12 @@ func PaymentFacts(cfg Config, p Payment, asOf time.Time, label string) ([]contra
 		}
 		return b.facts, b.unkn
 	}
-	if v, ok := amount(cfg, p); ok {
-		b.add(cfg.Kinds.Amount, v)
-	} else {
-		b.unknown(cfg.Kinds.Amount, "FIELD_UNUSABLE")
+	if cfg.Kinds.Amount != "" {
+		if v, ok := amount(cfg, p); ok {
+			b.add(cfg.Kinds.Amount, v)
+		} else {
+			b.unknown(cfg.Kinds.Amount, "FIELD_UNUSABLE")
+		}
 	}
 	if d := suffixDigits(p.AccountRef, 4); d != "" && cfg.Formats.suffix() {
 		b.add(cfg.Kinds.Suffix, strings.Replace(cfg.Formats.Suffix, "{digits}", d, 1))
@@ -179,7 +181,7 @@ func Case(cfg Config, c CaseRow, asOf time.Time, label string) ([]contracts.Expl
 
 // amount is the unit's pattern filled from integer minor units: the major part grouped as the pack says and the minor part padded to the exponent. A negative amount, a currency the
 // pack does not list, an unusable unit or grouping are refused.
-func amount(cfg Config, p Payment) (string, bool) {
+func amount(cfg Config, p Movement) (string, bool) {
 	u, ok := cfg.Units[p.Currency]
 	if !ok || p.Currency == "" || p.AmountMinor < 0 || !u.usable(p.Currency) || !cfg.Formats.grouping() {
 		return "", false

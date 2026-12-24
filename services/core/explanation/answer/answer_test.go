@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	caseOpened = "fin.outcome.exception.case_opened" // the pack's id, passed in
-	statusOnly = "fin.outcome.exception.status_explained"
+	caseOpened = "sim.outcome.exception.case_opened" // the pack's id, passed in
+	statusOnly = "sim.outcome.exception.status_explained"
 	maskedRef  = "CMP-…0001"
 )
 
@@ -37,7 +37,7 @@ func tx(s string) answer.Text {
 		panic(err)
 	}
 	defer os.RemoveAll(dir)
-	b, _ := json.Marshal(map[string]string{"fin.outcome.test/CLASS": s})
+	b, _ := json.Marshal(map[string]string{"sim.outcome.test/CLASS": s})
 	if err := os.WriteFile(filepath.Join(dir, "en-NG.json"), b, 0o600); err != nil {
 		panic(err)
 	}
@@ -45,7 +45,7 @@ func tx(s string) answer.Text {
 	if err != nil {
 		panic(err)
 	}
-	r, err := explanation.Fallback(tpl, contracts.ExplanationFactsV3{Locale: "en-NG", OutcomeId: "fin.outcome.test", Classification: "CLASS"})
+	r, err := explanation.Fallback(tpl, contracts.ExplanationFactsV3{Locale: "en-NG", OutcomeId: "sim.outcome.test", Classification: "CLASS"})
 	if err != nil {
 		panic(err)
 	}
@@ -405,7 +405,7 @@ func TestNoTextMemberOfInputIsAPlainString(t *testing.T) {
 
 // FromRendered refuses what the renderer did not make: a Rendered built by hand (even with every field set), an empty one, and the zero Text is refused by Build.
 func TestFromRenderedRefusesAHandBuiltRendered(t *testing.T) {
-	forged := explanation.Rendered{Text: "We opened a case for you.", TemplateID: "en-NG/fin.outcome.x/CLASS", TemplateVersion: "1", Claims: []explanation.Claim{{Span: "We opened a case for you.", TemplateID: "en-NG/fin.outcome.x/CLASS"}}}
+	forged := explanation.Rendered{Text: "We opened a case for you.", TemplateID: "en-NG/sim.outcome.x/CLASS", TemplateVersion: "1", Claims: []explanation.Claim{{Span: "We opened a case for you.", TemplateID: "en-NG/sim.outcome.x/CLASS"}}}
 	if _, err := answer.FromRendered(forged); err == nil {
 		t.Error("a hand-built Rendered was accepted")
 	}

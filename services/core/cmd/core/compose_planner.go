@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/execution/planner"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -76,7 +77,7 @@ func buildPlanner(in plannerInputs) (intake.Planner, []string, error) {
 		return nil, nil, fmt.Errorf("cmd/core: the Planner: the capability registry: %w", err)
 	}
 	graphs := plangraphs.Adapter{Pack: packPlanGraphs{plans: plans}, Intents: storedSlots{Intents: in.Intents, Docs: in.Docs}, Contexts: planContextsFromRequest{}, MaxTextBytes: in.MaxTextBytes}
-	return trustport.PlannerAdapter{Registry: reg, Graphs: graphs}, nil, nil
+	return trustport.PlannerAdapter{Registry: reg, Graphs: graphs, Magnitudes: newPackMagnitudes(in.Pack)}, nil, nil
 }
 
 // packPlanGraphs is plangraphs.Pack over the pack's node plans.
@@ -102,6 +103,10 @@ func (g packPlanGraphs) ActionGraph(ctx context.Context, intentNode string) (pla
 			d = plangraphs.SlotDecl{} // a slot declared twice has no declaration to trust: every param that names it is refused
 		}
 		out.Slots[s.Name] = d
+	}
+	out.Roots = append([]string{}, np.Roots...)
+	for _, e := range np.Edges {
+		out.Edges = append(out.Edges, planner.Edge(e))
 	}
 	for _, s := range np.Steps {
 		step := plangraphs.PackStep{NodeID: s.NodeID, CapabilityID: s.CapabilityID, Preconditions: append([]string{}, s.Preconditions...), Postconditions: append([]string{}, s.Postconditions...)}

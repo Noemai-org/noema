@@ -41,6 +41,9 @@ type packFile struct {
 	Capabilities []struct {
 		ID string `json:"capability_id"`
 	} `json:"capabilities"`
+	Nodes []struct {
+		ID string `json:"node_id"`
+	} `json:"intent_nodes"`
 	Descriptors []descriptor         `json:"evidence_descriptors"`
 	Variables   map[string]fieldType `json:"predicate_variables"`
 }
@@ -118,6 +121,9 @@ func vocabulary(top packFile) (policy.Vocabulary, error) {
 	v := policy.Vocabulary{Scope: sc}
 	for _, c := range top.Capabilities {
 		v.Targets = append(v.Targets, c.ID)
+	}
+	for _, n := range top.Nodes {
+		v.Targets = append(v.Targets, n.ID) // A1255: an intent node is a target of a rule
 	}
 	return v, nil
 }

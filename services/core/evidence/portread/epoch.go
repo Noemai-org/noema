@@ -45,14 +45,15 @@ func (r *Reader) NextEpoch(ctx context.Context, scope adapters.Scope, transactio
 	}
 	cctx, cancel := r.call(ctx)
 	defer cancel()
-	page, err := r.Cases.FindCases(cctx, adapters.CaseQuery{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID, TransactionRef: transactionRef})
+	subject := r.subjectRef(transactionRef)
+	page, err := r.Cases.FindCases(cctx, adapters.CaseQuery{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID, TransactionRef: subject})
 	if err != nil || !page.Complete || !markerAgrees(page.Complete, page.NextCursor) {
 		return 0, ErrEpochUnknown
 	}
 	var highest int64
 	seen := make(map[string]bool, len(page.Items))
 	for _, c := range page.Items {
-		if !recordRefRe.MatchString(c.CaseID) || seen[c.CaseID] || c.Status == "" || c.TenantID != scope.TenantID || c.PrincipalID != scope.PrincipalID || c.TransactionRef != transactionRef {
+		if !recordRefRe.MatchString(c.CaseID) || seen[c.CaseID] || c.Status == "" || c.TenantID != scope.TenantID || c.PrincipalID != scope.PrincipalID || c.TransactionRef != subject {
 			return 0, ErrEpochUnknown
 		}
 		seen[c.CaseID] = true

@@ -40,7 +40,7 @@ services:
       - mock_record_db_credentials:/run/creds/db:ro
       - mock_record_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mock_record -d mock_record"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mock_record -d mock_record"]
       interval: 3s
       timeout: 3s
       retries: 20
