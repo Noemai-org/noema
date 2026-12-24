@@ -32,7 +32,7 @@ No, measured for both packs: every G1 and GW1 request is served by the committed
 | `pack.v3` 3.1 | `DELIVER_HANDOFF`, `handoff` added | refuses a pack that uses them | reads it, same result | packs keep their versions |
 | `connector-qualification-record` 1.2 | `safety_checks_passed` added | refuses the record: no send | reads it: no handoff | records are not signed again |
 | Handoff setting, alert and verdict payloads | new files | not applicable | not applicable | none |
-| `DECISION_MADE` payload | the setting and the mode of an ESCALATE | reads the event; the extra members are not shown | an ESCALATE recorded without them is never sent to a channel | not touched |
+| `DECISION_MADE` payload | the setting and the mode of an ESCALATE | reads the event; the extra members are not shown | an ESCALATE recorded without them is never sent to a channel. If its investigation is still ESCALATING, one "not configured" alert is raised | not touched |
 | `integration-contract` 3.0, `handoff-delivered` 1.0 | new version, new file | refuses | refuses | none |
 | Migrations 0090 to 0096 | tables and functions added, forward only | an older core does not call them | needs them | no row is rewritten |
 
@@ -72,5 +72,5 @@ noema#1464 overlaps noema#1704; EL closes one of the two.
 - Found: a second decision while the first send is not known gets a grant, and Execution voids it with `BINDING_MISMATCH` and a `SECURITY_EVENT`. That is safe. The event is noise in this one case, and the second handoff reads FAILED while the first reads UNKNOWN.
 
 ## Pre-work for the next agent
-- Exact next step: the rulings on noema#1727. Open questions: `docs`, the open entries of EXE-18.
+- Exact next step: the rulings on noema#1727. Open questions: OD-P-284 to OD-P-297, and HO's proposal under OD-P-216, in the docs pull request of EXE-18.
 - Files to read first: this file, then `orchestrator/handoff/delivery`. Do not touch: a stored event, a merged migration, a recording.
