@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/policy"
 )
 
@@ -46,8 +47,8 @@ func TestAPrincipalOverTheRateOfACapabilityIsRejectedRateLimitedAtT11(t *testing
 	ev, f := writeEv(t, []string{tCreateCap}, rf)
 	d, trace := run(t, ev, decide.T11Policy)
 	stopped(t, "over the rate", d, trace, decide.T11Policy, decide.Reject, []string{"RATE_LIMITED"}, rejectLayers)
-	if f.called("Evaluate") {
-		t.Error("the policy was evaluated for a principal that is over the rate: the rate check comes first and ends the evaluation")
+	if !f.called("Evaluate") {
+		t.Error("the policy was not asked: the limit is applied only to a request that would go on to a write (A1968)")
 	}
 }
 
@@ -139,6 +140,47 @@ func TestA1968TheRateIsNeverAskedAboutAHandoffStep(t *testing.T) {
 	if len(rf.asked) != 1 || rf.asked[0].CapabilityID != tWriteCap {
 		t.Fatalf("asked %+v; want one question, about the write that is not a handoff step", rf.asked)
 	}
+}
+
+// A1968: the limit never turns a handoff into a refusal. A person who has used the hour up and whose request goes to a person anyway (the policy, the governed gate or a clock says so) gets the
+// ESCALATE that a person under the limit gets; what would go on to a write is refused.
+func TestA1968ARequestThatGoesToAPersonIsNotRefusedForTheRate(t *testing.T) {
+	over := func(t *testing.T) (*evaluation, *fake) {
+		return writeEv(t, []string{tCreateCap}, &rateFake{over: map[string]bool{tCreateCap: true}})
+	}
+	t.Run("the policy", func(t *testing.T) {
+		ev, f := over(t)
+		f.pol = decided(policy.Escalate, "x.reason.person")
+		d, trace := run(t, ev, decide.T11Policy)
+		if d.Outcome() != decide.Escalate {
+			t.Fatalf("%s %v, trace %v; want ESCALATE", d.Outcome(), reasonList(d), trace)
+		}
+	})
+	t.Run("the governed gate", func(t *testing.T) {
+		ev, _ := governedEv(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Escalate, ReasonCode: gHandoffReason}})
+		ev.svc.Rates = &rateFake{over: map[string]bool{gCap: true}}
+		d, trace := run(t, ev, decide.T11Policy)
+		if d.Outcome() != decide.Escalate || !reflect.DeepEqual(reasonList(d), []string{gHandoffReason}) {
+			t.Fatalf("%s %v, trace %v; want ESCALATE for the gate's reason", d.Outcome(), reasonList(d), trace)
+		}
+	})
+	t.Run("a clock", func(t *testing.T) {
+		ev, f := over(t)
+		f.set = ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("fin.clock.breached", 0)}}
+		_, trace := run(t, ev, decide.T11Policy)
+		wentOn(t, "a breached clock hands off at T12", trace, decide.T11Policy)
+		d, trace := run(t, ev, decide.T12Clocks)
+		stopped(t, "a breached clock over the rate", d, trace, decide.T12Clocks, decide.Escalate, []string{"CLOCK_BREACHED_UNROUTED"}, escalateAtT12)
+	})
+	t.Run("the governed gate lets the write go on", func(t *testing.T) {
+		ev, _ := governedEv(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Eligible, Unit: "UNIT", Reserve: 250000}})
+		ev.svc.Rates = &rateFake{over: map[string]bool{gCap: true}}
+		d, trace := run(t, ev, decide.T11Policy)
+		stopped(t, "an eligible write over the rate", d, trace, decide.T11Policy, decide.Reject, []string{"RATE_LIMITED"}, rejectLayers)
+		if ev.late.reservation != nil {
+			t.Error("a refused write keeps its reservation")
+		}
+	})
 }
 
 // overRateRecorder answers the ALLOW as a Recorder whose own count passed the rate, and any other decision as f13 does.
