@@ -184,8 +184,10 @@ func (w *us13World) packed(waits bool) trustInputsIn {
 	})
 	in.Verified.ReconRules = edit(in.Verified.ReconRules, func(doc map[string]any) {
 		for _, m := range doc["pending_markers"].([]any) {
-			if e := m.(map[string]any); waits && e["entity"] == w.words.Pending {
-				e["wait_seconds"] = w.words.WaitSeconds
+			if e := m.(map[string]any); e["entity"] == w.words.Pending {
+				if e["wait_seconds"] = w.words.WaitSeconds; !waits {
+					delete(e, "wait_seconds")
+				}
 			}
 		}
 	})
