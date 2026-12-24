@@ -177,7 +177,7 @@ type Request struct {
 	ConfirmationBindingEvidenceHash contracts.CommonV1Hash
 	// TurnID and PrincipalID are the key of an early decision (A581, A590; interim, relayed): the client's request ID of the turn (a lower-case UUID) and the verified principal of the
 	// session (TurnPrincipalID). They are required for an ESCALATE reached before the evidence and the policy were evaluated (an incomplete basis, recorded with the three basis members null, A574, A577,
-	// A663) and named by no other decision: any other request that names one is ErrRequest.
+	// A663) and named by no other decision: any other request that names one is ErrRequest. A REJECT of a later step answers no turn: the intake makes a UUID version 8 from the step (A1955).
 	TurnID          string
 	TurnPrincipalID string // the verified principal of the turn, a key member: never an actor of the Record (INV-12; the events are written as core-trust)
 	// Clarification is what a CLARIFY decision needs besides its question (A563, A786): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
@@ -247,7 +247,7 @@ var (
 	unitRe          = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`) // money.v2 CurrencyCode or PackUnit
 )
 
-// Write checks the request, then in tx: appends POLICY_EVALUATED for each policy version applied (TRU-08), SLA_EVALUATED for each clock evaluated (TRU-06) and DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
+// Write checks the request, then in tx: appends POLICY_EVALUATED for each policy version applied (TRU-08), SLA_EVALUATED for each clock evaluated (TRU-06) and DECISION_MADE, with TRUST_REFUSED after it for a REJECT (TRU-14), inserts the signed record, and for each step issues, inserts and records a grant. It never
 // commits or rolls back; on any error the caller must roll back.
 func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error) {
 	if _, ok := ctx.Deadline(); !ok {
@@ -463,6 +463,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			ObjectRef: r.RefusedRequestID, Payload: map[string]any{"decision_id": decisionID, "confirmation_request_id": r.RefusedRequestID, "refusal_reason": "CONFIRMATION_BINDING_MISMATCH"}}); err != nil {
 			return Result{}, fmt.Errorf("%sappend SECURITY_EVENT: %w", errPrefix, err)
 		}
+	}
+	if err := w.appendTrustRefused(ctx, tx, r, decisionID); err != nil { // TRU-14
+		return Result{}, err
 	}
 	var disposition *string
 	if r.DispositionDecisionID != "" {

@@ -328,7 +328,7 @@ func TestOnlyAnAllowIssuesGrants(t *testing.T) {
 	if n := w.count(t, `SELECT count(*) FROM decision_grant`); n != 0 {
 		t.Fatalf("%d grants for a REJECT", n)
 	}
-	if got := w.events(t); len(got) != 2 || got[0][:16] != "POLICY_EVALUATED" || got[1][:13] != "DECISION_MADE" {
+	if got := w.events(t); len(got) != 3 || got[0][:16] != "POLICY_EVALUATED" || got[1][:13] != "DECISION_MADE" || got[2][:13] != "TRUST_REFUSED" {
 		t.Fatalf("events %v", got)
 	}
 }

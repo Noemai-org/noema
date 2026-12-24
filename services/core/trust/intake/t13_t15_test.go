@@ -601,11 +601,14 @@ func TestT15RecordIsNotCalledWhenAnEarlierStepStopped(t *testing.T) {
 		f := newFake13()
 		f.rec = RecordResult{DecisionID: "dec_synth0006"}
 		ev := newEval13(t, f)
+		if c.step < decide.T9Evidence {
+			ev.bb = freshBuilder(t, false, false) // what a refusal before the evidence has read
+		}
 		res := ev.run(tctx(t), stopAt(ev, c.step, c.d))
 		if lastTrace(res).Step != c.step {
 			t.Fatalf("stop at %v: trace %v", c.step, res.Trace)
 		}
-		// A534: an ESCALATE is recorded (once, with no step and no grant) and nothing else is called; a REJECT calls nothing.
+		// A534: an ESCALATE is recorded (once, with no step and no grant) and nothing else is called; a REJECT that has read nothing and names no turn calls nothing.
 		want := []string(nil)
 		if c.d.Outcome() == decide.Escalate {
 			want = []string{"Recorder.Record"}

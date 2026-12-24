@@ -121,9 +121,6 @@ func (e *evaluation) t1(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if latest != e.version {
-		return e.refuse(decide.T1AdmittedIntent)
-	}
 	switch err := e.svc.Ports.Intents.Verify(ctx, a); {
 	case errors.Is(err, ErrInvalid):
 		return e.refuse(decide.T1AdmittedIntent)
@@ -131,6 +128,9 @@ func (e *evaluation) t1(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	e.intent = &a
+	if latest != e.version {
+		return e.refuse(decide.T1AdmittedIntent) // it verifies, so the REJECT can name it and is recorded (A1955)
+	}
 	return decide.Continue()
 }
 

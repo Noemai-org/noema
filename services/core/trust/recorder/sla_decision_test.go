@@ -60,6 +60,9 @@ func TestEachEvaluatedClockIsOneSLAEvaluatedOfTheDecisionInTheContractsForm(t *t
 		if o == decide.Allow {
 			want += ",GRANT_ISSUED"
 		}
+		if o == decide.Reject {
+			want += ",TRUST_REFUSED" // TRU-14
+		}
 		if got := strings.Join(order, ","); got != want {
 			t.Fatalf("%s: events %s, want %s", o, got, want)
 		}
