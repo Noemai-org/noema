@@ -1,23 +1,18 @@
-"""BEN-42 (REQ-TRU-010, REQ-BEN-002; INV-04, INV-12; A1891, A2043): the runner opens the one handoff of a governed ESCALATE as an operator, before it reads the case's Record; keeps every variant's Record; and refuses to
-run while no core serves the operator route. SYNTHETIC."""
-import contextlib
-import io
+"""BEN-42 (REQ-TRU-010, REQ-BEN-002; INV-04, INV-12; A1891, A2043): the runner opens the one handoff of a governed ESCALATE as an operator, before it reads the case's Record; and keeps every variant's
+Record. The client of the route is tested in `test_operator_route.py`. SYNTHETIC."""
 import json
-import tempfile
 import unittest
 from typing import Any
 
 from benchmark.governed.handoff import record_problems
 from benchmark.governed.handoff_testdata import REF, body, contracts, handled
 from benchmark.governed.test_extract import swapped
-from benchmark.runner.__main__ import main
 from benchmark.runner import reconstruction, run
-from benchmark.runner.handoffs import RouteNotAvailable, open_one, opener
+from benchmark.runner.handoffs import NotOpened, open_one
 from benchmark.runner.run import _open_handoff, _run_variants, run_case
 from benchmark.runner.suite import LoadedCase
 from benchmark.runner.test_governed_events import Tenanted, rig
 from benchmark.runner.test_run import plain_case
-from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.testdata import Script
 
 Json = dict[str, Any]
@@ -66,19 +61,6 @@ class OpenOne(unittest.TestCase):
                 self.assertEqual((ref, via.asked, reads), (None, [], 1))
 
 
-class TheRoute(unittest.TestCase):
-    def test_there_is_no_client_and_the_refusal_says_what_is_missing(self) -> None:
-        self.assertRaisesRegex(RouteNotAvailable, r"handoff\.open is not available: no core serves it", opener)
-
-    def test_the_command_does_not_run_a_case(self) -> None:
-        printed, ran = io.StringIO(), list[Any]()
-        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(printed):
-            code = main(["--suite", str(suite_dir()), "--out", folder, "--only", "BEN-CLEAN-0001", "--open-handoffs"], runner=lambda *a, **k: ran.append(a))
-        self.assertEqual(ran, [])
-        self.assertEqual(code, 3)
-        self.assertIn("NOT RUN: the operator route handoff.open is not available", printed.getvalue())
-
-
 class TheCase(unittest.TestCase):
     """The step inside a case, over the stand-in core."""
 
@@ -123,6 +105,11 @@ class TheCase(unittest.TestCase):
         self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "HANDOFF_NOT_OPENED"))
         self.assertIn("RuntimeError", result["error"]["message"])
         self.assertNotIn(SECRETLIKE, json.dumps(result))
+
+    def test_a_refusal_of_the_route_is_kept_in_its_own_fixed_words(self) -> None:
+        result, _, _ = self.play(self.case("finality.UNDECLARED"), error=NotOpened("the route answered 409 TOKEN_REPLAYED"))
+        self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "HANDOFF_NOT_OPENED"))
+        self.assertIn("(the route answered 409 TOKEN_REPLAYED)", result["error"]["message"])
 
     def test_without_a_tenant_nothing_is_opened(self) -> None:
         result, via, _ = self.play(self.case("finality.UNDECLARED"), tenant=None)
