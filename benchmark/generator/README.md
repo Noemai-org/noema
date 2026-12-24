@@ -139,6 +139,8 @@ make bench-test       # or: python -m unittest discover -s benchmark/generator -
 
 ## The governed-write suite (BEN-35)
 
+`python -m benchmark.generator gw1 --out DIR` writes `gw1-v2` (generator 1.5.4), the ten governed-write cases a GW1 run uses. `gw1-v1` writes the suite of gw1-run-101 byte for byte. The two have the same inputs; v2 drops one check of BEN-AUTH-0954 that could never fire (NEU-12, A1986). `gw1-v1` is frozen (`benchmark/runner/frozen.py`): only a replay or a comparison reads it, by its exact digest, and it is never run or scored again.
+
 `python -m benchmark.generator governed --out DIR` writes `governed-v1` (generator 1.5.0): 25 SYNTHETIC cases on the benchmark-only pack `gwsyn`. No driver exists, so every case is ERROR in the runner. It is apart from `generated-v1` because benchmark-fixture.v1 cannot hold its facts.
 
 ## Sources and gaps
