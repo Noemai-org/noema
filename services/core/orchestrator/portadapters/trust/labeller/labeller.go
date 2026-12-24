@@ -3,7 +3,7 @@
 // and the currency exponents are the pack's; this package holds none, and an unknown placeholder is a refusal, never an empty string.
 //
 // A template may use the name of every field the candidates read fills, and of the time field. What each shows follows the field's source role: a quantity is major units with grouping,
-// over its currency's exponent; the time is the contract's UTC instant; every other is its text.
+// over its currency's exponent, without the minor part when it is zero; the time is the pack's zone and layout (A1972); every other is its text.
 package labeller
 
 import (
@@ -59,7 +59,7 @@ var _ trustport.CandidateLabeller = Labeller{}
 
 // New refuses a configuration with no display template, no field table, a template that uses a placeholder the table does not give, or no exponent for any currency.
 func New(c Config) (Labeller, error) {
-	if strings.TrimSpace(c.DisplayTemplate) == "" || len(c.AttributeLabels) == 0 || len(c.Exponents) == 0 || len(c.Fields.Fields()) == 0 {
+	if strings.TrimSpace(c.DisplayTemplate) == "" || len(c.AttributeLabels) == 0 || len(c.Exponents) == 0 || len(c.Fields.Fields()) == 0 || !c.Local.usable() {
 		return Labeller{}, ErrConfig
 	}
 	known := map[string]bool{}
@@ -76,6 +76,23 @@ func New(c Config) (Labeller, error) {
 		}
 	}
 	return Labeller{c: c}, nil
+}
+
+func (l Local) usable() bool {
+	return l.Zone != nil && l.Day != "" && l.DayOtherYear != "" && l.Clock != "" && l.GroupSeparator != "" && l.GroupSize > 0 && len(l.MinorMark) > 0 && l.Now != nil
+}
+
+// when is an instant in the pack's zone: the day, a comma and the clock, so that no figure of the day runs into the clock's (AGENT-13).
+func (l Local) when(at string) (string, bool) {
+	t, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		return "", false
+	}
+	local, day := t.In(l.Zone), l.Day
+	if local.Year() != l.Now().In(l.Zone).Year() {
+		day = l.DayOtherYear
+	}
+	return local.Format(day) + ", " + local.Format(l.Clock), true
 }
 
 func valuesOf(m map[string]string) []string {
@@ -109,14 +126,19 @@ func (l Labeller) values(c contracts.CandidatesResponseV3Candidate) (map[string]
 	for _, f := range l.c.Fields.Fields() {
 		switch {
 		case f.Role == sourceread.RoleOccurredAt:
-			vals[f.Key] = string(c.OccurredAt)
+			at, ok := l.c.Local.when(string(c.OccurredAt))
+			if !ok {
+				return nil, ErrLabel
+			}
+			vals[f.Key] = at
 		case f.Role == sourceread.RoleQuantityMinor:
 			minor, unit, ok := candidatefields.Number(c, f.Key)
 			exp, known := l.c.Exponents[unit]
-			if !ok || !known || exp < 0 || exp > 6 || minor < 0 {
+			mark, written := l.c.Local.MinorMark[unit]
+			if !ok || !known || !written || (exp > 0 && mark == "") || exp < 0 || exp > 6 || minor < 0 {
 				return nil, ErrLabel
 			}
-			vals[f.Key] = money(minor, exp)
+			vals[f.Key] = l.c.Local.money(minor, exp, mark)
 		case candidatefields.Filled(f.Role):
 			v, ok := candidatefields.Text(c, f.Key)
 			if !ok || (f.Role == sourceread.RolePartyOrdinal && !ordinalShape.MatchString(v)) || (f.Role == sourceread.RoleContainerSuffix && !suffixShape.MatchString(v)) {
@@ -128,8 +150,8 @@ func (l Labeller) values(c contracts.CandidatesResponseV3Candidate) (map[string]
 	return vals, nil
 }
 
-// money shows minor units as major units over the exponent, with a comma every three digits of the whole part, so no run of digits is long (the label's digit-run limit, AGENT-13).
-func money(minor int64, exp int) string {
+// money shows minor units as major units over the exponent, grouped as the pack says, so no run of digits is long (the label's digit-run limit, AGENT-13). A minor part of zero is not written.
+func (l Local) money(minor int64, exp int, mark string) string {
 	s := strconv.FormatInt(minor, 10)
 	if exp > 0 {
 		for len(s) <= exp {
@@ -139,13 +161,13 @@ func money(minor int64, exp int) string {
 	whole, frac := s[:len(s)-exp], s[len(s)-exp:]
 	var b strings.Builder
 	for i, r := range whole {
-		if i > 0 && (len(whole)-i)%3 == 0 {
-			b.WriteByte(',')
+		if i > 0 && (len(whole)-i)%l.GroupSize == 0 {
+			b.WriteString(l.GroupSeparator)
 		}
 		b.WriteRune(r)
 	}
-	if exp > 0 {
-		b.WriteByte('.')
+	if strings.Trim(frac, "0") != "" {
+		b.WriteString(mark)
 		b.WriteString(frac)
 	}
 	return b.String()

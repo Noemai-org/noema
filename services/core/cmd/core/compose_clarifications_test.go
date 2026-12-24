@@ -366,7 +366,7 @@ func TestAMB02TheLifetimeOfAQuestionIsItsIntentsPacksAndTheShortestWhenTheIntent
 			t.Errorf("%s, intent %q: %v, %v; want %v", c.tenant, c.node, got, err, c.want)
 		}
 	}
-	if n := strings.Count(log.String(), "no clarification lifetime"); n != 2 || strings.Contains(log.String(), "ten_") {
+	if n := strings.Count(log.String(), "with no clarification lifetime"); n != 2 || strings.Contains(log.String(), "ten_") {
 		t.Errorf("the start logged %d warnings, want one for each of the two tenants that lack a lifetime, naming no tenant: %s", n, log.String())
 	}
 }
