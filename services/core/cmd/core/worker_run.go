@@ -37,24 +37,31 @@ type Connection interface {
 	Close()
 }
 
-// RunningWorker is a started worker and its connection. Stop is safe to call more than once.
+// RunningWorker is a started worker and its connection. Stop is safe to call more than once. gate, when set, is the door of the worker's activities (wire_worker.go, EXE-19).
 type RunningWorker struct {
 	once    sync.Once
 	stopped atomic.Bool
 	w       temporalWorker
 	c       Connection
+	gate    *activityGate
+	stopErr error
 }
 
-// Stop stops the worker and closes the connection, once.
-func (r *RunningWorker) Stop() {
+// Stop stops the worker and closes the connection, once. With a gate it first refuses every new activity (ErrWorkerStopping) and waits for those in flight for at most the drain bound
+// (REQ-EXE-006, INV-07, AGENT-08); it returns ErrWorkerDrainTimeout when the bound passed with one still running, and the worker is stopped all the same.
+func (r *RunningWorker) Stop() error {
 	if r == nil {
-		return
+		return nil
 	}
 	r.once.Do(func() {
 		r.stopped.Store(true)
+		if r.gate != nil {
+			r.stopErr = r.gate.shut()
+		}
 		r.w.Stop()
 		r.c.Close()
 	})
+	return r.stopErr
 }
 
 // startWorker dials, makes the worker for the configured task queue, registers exactly what `workflows` declares and starts it. Anything it cannot run (no configuration, no activities,

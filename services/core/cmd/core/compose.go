@@ -583,7 +583,7 @@ const EnvInvestigationStartTimeout = "NOEMA_INVESTIGATION_START_TIMEOUT_MS"
 const EnvInvestigationRunTimeout = "NOEMA_INVESTIGATION_RUN_TIMEOUT_MS"
 
 // workerSettings are every setting that asks for a worker. Any one of them present means a worker is wanted; the settings that are then absent are a gap (A486).
-var workerSettings = []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCert, EnvTemporalTLSKey, EnvTemporalTLSCA, EnvInvestigationStartTimeout}
+var workerSettings = []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCert, EnvTemporalTLSKey, EnvTemporalTLSCA, EnvInvestigationStartTimeout, envWorkerShutdownDrain}
 
 // workerMissing names the worker settings that are missing, in a fixed order, and nothing else (A486, interim, relayed, recorded in docs#216; it replaces the earlier reading that a
 // configured worker with a missing setting is fatal). It is empty when no worker setting is present (the plain "worker" gap) and when the set is complete. A client certificate needs its
@@ -599,7 +599,7 @@ func workerMissing(env Env) []string {
 		return nil
 	}
 	var m []string
-	for _, n := range []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCA, EnvInvestigationStartTimeout} {
+	for _, n := range []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCA, EnvInvestigationStartTimeout, envWorkerShutdownDrain} {
 		if env.Getenv(n) == "" {
 			m = append(m, n)
 		}
@@ -654,6 +654,11 @@ func checkWorkerSettings(env Env) error {
 			return err
 		}
 	}
+	if env.Getenv(envWorkerShutdownDrain) != "" {
+		if _, err := readMillis(env, envWorkerShutdownDrain); err != nil {
+			return err
+		}
+	}
 	if env.Getenv(EnvInvestigationRunTimeout) == "" {
 		return nil
 	}
@@ -676,7 +681,10 @@ func checkWorkerSettings(env Env) error {
 
 // buildWorker starts the Temporal worker through startWorker. A worker setting that is missing (A486) or whose activities are not built (noema#812) is a gap, not an error: there is no
 // worker, /readyz names it, and the process starts. A present value that is invalid, or an activity timeout not above the run timeout, is an error that names the settings and never a
-// value (A469, A477); one that was asked to start and cannot is an error and the process does not run without it (A442).
+// value (A469, A477); one that was asked to start and cannot is an error and the process does not run without it (A442). Every activity the worker registers, what the composition adds
+// included, is behind one activityGate (EXE-19): a deadline of the activity timeout on each port call (REQ-EXE-005, AGENT-16), refused once Stop began (AGENT-08) and drained by Stop
+// within NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS (REQ-EXE-006, INV-07). Escalation activities without the executor, the reader or the issuer, or an activities value the gate does not know,
+// are refused before a dial.
 func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*RunningWorker, error) {
 	return buildComposedWorkerWith(ctx, env, d, nil)
 }
@@ -707,9 +715,32 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	if acts == nil {
 		return nil, nil
 	}
+	switch {
+	case acts.Executor == nil:
+		return nil, errors.New("cmd/core: the worker needs the executor port for its activities")
+	case acts.Reader == nil:
+		return nil, errors.New("cmd/core: the worker needs the reader port for its activities")
+	case acts.Issuer == nil:
+		return nil, errors.New("cmd/core: the worker needs the issuer port for its activities")
+	}
+	drain, err := readMillis(env, envWorkerShutdownDrain)
+	if err != nil {
+		return nil, err
+	}
+	gate := &activityGate{drain: drain}
+	bound := activityBound{gate, cfg.ActivityTimeout}
+	gated, err := gatedRegistrations(bound, more)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	return startWorker(ctx, cfg, d.WorkerDial, acts, more...)
+	rw, err := startWorker(ctx, cfg, d.WorkerDial, bound.escalate(acts), gated...)
+	if err != nil {
+		return nil, err
+	}
+	rw.gate = gate
+	return rw, nil
 }
 
 // Process is the composed core: the redacting logger every component received, the trace attribute filter (the core has no tracer yet; the filter is the one a tracer must use), what
