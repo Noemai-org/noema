@@ -28,7 +28,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -68,19 +68,12 @@ func newA519World(t *testing.T) *a519World {
 			t.Fatal(err)
 		}
 	}
-	secret := make([]byte, 32)
-	for i := range secret {
-		secret[i] = byte(i + 1)
-	}
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: secret}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "confirmrow")
 	clk := clock.NewManual(recEpoch)
 	idg := ids.New(clk, rand.New(rand.NewSource(1)))
 	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", recTenant)
 	other := testpg.TenantLogin(t, admin, dsn, "trust_rw", a519OtherTenant)
-	a, err := NewRecorderAdapter(RecorderConfig{Begin: a519Pools{recTenant: trust, a519OtherTenant: other}, Facts: newRecFacts(), Keys: keys,
+	a, err := NewRecorderAdapter(RecorderConfig{Begin: a519Pools{recTenant: trust, a519OtherTenant: other}, Facts: newRecFacts(), Signer: keys,
 		Appender: &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "recorder", nil, "core-trust")},
 		Clock:    clk, IDs: idg, Entropy: &recLockedReader{r: rand.New(rand.NewSource(2))}, GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: recTxTimeout})
 	if err != nil {

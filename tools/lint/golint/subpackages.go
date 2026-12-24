@@ -54,7 +54,44 @@ func (l *linter) subpackageRules() {
 		if !f.test {
 			l.constructRule(f, dir)
 		}
+		l.signingKeyRules(f, dir)
+		if !f.test {
+			l.signingRingLoadRule(f, dir)
+		}
 	}
+}
+
+// Trust's private signing key (SEC-20; SoT §47.4, F-5; INV-29). Execution and Outcome hold only Trust's public keys, so the only package that may load the private-key path is package trust:
+// nothing outside trust/ imports the file backend of the signing keys, in code or in a test. The synthetic signers that tests use (and the packages that wrap them) are for tests: a
+// non-test file outside a test-support package may not import them, so production code cannot hold a private key by way of a test helper.
+const signingKeyLoader = "trust/grants/trustkey"
+
+var testSupportPackages = []string{"platform/sigverify/sigtest", "trust/grants/granttest"}
+
+func (l *linter) signingKeyRules(f *srcFile, dir string) {
+	for _, spec := range f.file.Imports {
+		target, local := l.inModuleDir(unquote(spec.Path))
+		if !local {
+			continue
+		}
+		if underDir(target, signingKeyLoader) && !underDir(dir, "trust") {
+			l.add("signing-key-import", f, spec.Pos(), "%s imports the private-key loader %s; only package trust may (Execution and Outcome hold public keys only)", dir, signingKeyLoader)
+		}
+		for _, support := range testSupportPackages {
+			if underDir(target, support) && !f.test && !underDirAny(dir, testSupportPackages) {
+				l.add("signer-test-import", f, spec.Pos(), "non-test code in %s imports the test signer %s", dir, support)
+			}
+		}
+	}
+}
+
+func underDirAny(dir string, prefixes []string) bool {
+	for _, p := range prefixes {
+		if underDir(dir, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // verifierRule: the verifier reads for itself and never reuses Trust's work (INV-04, REQ-VER-001). It imports
@@ -178,6 +215,34 @@ func (l *linter) constructRule(f *srcFile, dir string) {
 		case *ast.CallExpr:
 			if identName(v.Fun) == "new" && len(v.Args) == 1 {
 				check(typeName(v.Args[0]), v)
+			}
+		}
+		return true
+	})
+}
+
+// Each power loads only its own private key (SEC-21-3; SoT §47.4, F-5; INV-29). signing.LoadRing opens the private keys of one identity (core-execution, core-outcome, core-trust and the other
+// emitters), so only a composition root (a command under cmd/) may call it: it names the identity it loads and passes the ring to the one power that owns it. No service package (execution,
+// outcome, trust, record, orchestrator and the rest) opens a key file, so none can open another power's. A test-support package under execution/signing may, to make SYNTHETIC rings.
+const signingRingLoader = "LoadRing"
+
+func (l *linter) signingRingLoadRule(f *srcFile, dir string) {
+	if underDir(dir, "cmd") || underDir(dir, "execution/signing") {
+		return
+	}
+	imported := false
+	for _, spec := range f.file.Imports {
+		if target, local := l.inModuleDir(unquote(spec.Path)); local && underDir(target, "execution/signing") {
+			imported = true
+		}
+	}
+	if !imported {
+		return
+	}
+	ast.Inspect(f.file, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == signingRingLoader && identName(sel.X) == "signing" {
+				l.add("signing-ring-load", f, call.Pos(), "%s calls signing.LoadRing; only a composition root under cmd/ opens the private keys of an identity", dir)
 			}
 		}
 		return true
