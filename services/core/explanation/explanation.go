@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/classname"
 	"github.com/Noemai-org/noema/services/core/platform/masking"
 )
 
@@ -198,7 +199,7 @@ func (r Rendered) FromRenderer() bool { return r.sealed }
 
 // Fallback renders the pack template for the facts' locale, outcome and classification. The whole text is one template-bound claim.
 func Fallback(t Templates, f contracts.ExplanationFactsV3) (Rendered, error) {
-	return fallback(t, f, string(f.OutcomeId)+"/"+f.Classification)
+	return fallback(t, f, t.summaryKey(f))
 }
 
 // Part is one part of the customer's answer besides its summary (A271): the pack holds a template per part, keyed `<outcome_id>/<classification>/<part>`. The summary keeps the
@@ -231,7 +232,24 @@ func FallbackPart(t Templates, f contracts.ExplanationFactsV3, p Part) (Rendered
 	if !ok {
 		return Rendered{}, fmt.Errorf("%w: %q is not a part of the answer", ErrNoTemplate, string(p))
 	}
-	return fallback(t, f, string(f.OutcomeId)+"/"+f.Classification+"/"+string(p))
+	return fallback(t, f, t.summaryKey(f)+"/"+string(p))
+}
+
+// summaryKey is the key of the summary template the facts select: `<outcome_id>/<classification>`. Where the pack holds none for a renamed classification (A1067), the key is the one the pack
+// holds under the other name of the same class, so a pack and a snapshot may each use either name (A1544; the packs' keys are not renamed, DEBT-77). Nothing else is tried: a verdict, a reject
+// reason and a class with no template keep their own key.
+func (t Templates) summaryKey(f contracts.ExplanationFactsV3) string {
+	outcome, held := string(f.OutcomeId)+"/", t.byLocale[string(f.Locale)]
+	if _, ok := held[outcome+f.Classification]; ok {
+		return outcome + f.Classification
+	}
+	for _, name := range []func(string) (string, bool){classname.Old, classname.Current} {
+		other, _ := name(f.Classification)
+		if _, ok := held[outcome+other]; ok && other != "" {
+			return outcome + other
+		}
+	}
+	return outcome + f.Classification
 }
 
 func fallback(t Templates, f contracts.ExplanationFactsV3, key string) (Rendered, error) {
@@ -323,7 +341,7 @@ func Validate(t Templates, r Rendered, f contracts.ExplanationFactsV3, forbidden
 		}
 		known[fact.FactId] = fact.FactStatus == contracts.ExplanationFactsV3FactsItemFactStatusKNOWN
 	}
-	want := string(f.Locale) + "/" + string(f.OutcomeId) + "/" + f.Classification
+	want := string(f.Locale) + "/" + t.summaryKey(f)
 	covered := make([]string, 0, len(r.Claims))
 	for i, c := range r.Claims {
 		if !strings.Contains(r.Text, c.Span) || strings.TrimSpace(c.Span) == "" {

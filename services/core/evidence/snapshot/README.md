@@ -1,6 +1,6 @@
 # services/core/evidence/snapshot
 
-Date: 2026-12-06 · Status: built and tested; sealer and nightly recompute exist, the job schedule and alert do not
+Date: 2026-12-24 · Status: built and tested; sealer and nightly recompute exist, the job schedule and alert do not
 
 ## What this is for
 
@@ -20,15 +20,15 @@ A sealed context snapshot is an immutable set of evidence IDs plus a hash over t
 | `hash.go` | `SetHash`: sort by UTF-8 bytes of evidence ID, length-prefixed pairs, SHA-256, `sha256:` prefix; checked against `contracts/fixtures/golden_vectors.json` |
 | `content_hash.go` | `ContentHash` (A365, A435): hash of the sorted, distinct (source, source record ID, facts digest, status) entries under a domain tag; what a confirmation binds as its evidence component |
 | `facts_digest.go` | `FactsDigest` (A365): typed, canonical facts per entity; no float, no second spelling |
-| `seal.go` | `Sealer.Seal(ctx, tx, Input)`: appends `CONTEXT_SNAPSHOT_SEALED` (written by `core-trust`) and stores the row in the caller's transaction; `ErrEmptySet` for no evidence |
+| `seal.go` | `Sealer.Seal(ctx, tx, Input)`: appends `CONTEXT_SNAPSHOT_SEALED` (written by `core-trust`) and stores the row in the caller's transaction, as `context-snapshot.v2` (NEU-10); `ErrEmptySet` for no evidence |
+| `document.go` | `ParseSealed`: reads a stored payload under the version it names, 1 or 2; any other version, and a class outside the closed twelve, is `ErrDocument`. The sealer passes its own document through it before the append |
 | `recompute.go` | `Recompute(ctx, pool)`: must log in as `evidence_verify` (else `ErrWrongLogin`); returns `OK`, `MISMATCH` or `MISSING_EVIDENCE` per snapshot |
 
 The database recomputes the hash on every insert (migration 0020: `evidence_set_hash_of`, the insert-only `context_snapshot` table, a `SECURITY DEFINER` guard trigger and the `evidence_verify` grants); `Recompute` catches later tampering the database cannot see at insert. Tests: `db_test.go` (grants), `seal_test.go`, vector tests; mutation checks in `status/EVD-03.md`.
 
 ## What is not done
 
-- The job's schedule and the operator alert (OPS), the event for a failed recompute, and the Trust call site that supplies the classification (`Input.Classification` is taken as given).
-- The ID shape of classifications is the Reconciler's contract (PERD 22.3), not checked here.
+- The job's schedule and the operator alert (OPS), the event for a failed recompute.
 
 ## Blockers and constraints
 

@@ -67,9 +67,21 @@ func TestThePacksTemplatesReadTheSameUnderBothNames(t *testing.T) {
 	}
 }
 
+// A pack that holds a text under both names gives the one under the name the facts carry: the other name is only where there is none.
+func TestTheNameTheFactsCarryComesFirst(t *testing.T) {
+	for _, r := range renamedNames {
+		tpl := partTemplates(t, map[string]string{partOutcome + "/" + r[0]: "The item is being checked.", partOutcome + "/" + r[1]: "The item is still open."})
+		for _, class := range r {
+			if out, err := explanation.Fallback(tpl, facts(partOutcome, class)); err != nil || out.TemplateID != "en-NG/"+partOutcome+"/"+class {
+				t.Errorf("%s: %q, %v", class, out.TemplateID, err)
+			}
+		}
+	}
+}
+
 // Nothing is borrowed: another class, another outcome, a word outside the twelve and a verdict have only their own key; a text of another class is refused by the validator.
 func TestTheSecondNameBorrowsNoOtherTemplate(t *testing.T) {
-	tpl := partTemplates(t, map[string]string{partOutcome + "/SETTLEMENT_PENDING": "The item is being checked.", partOutcome + "/REVERSED_CONFIRMED": "The item was returned."})
+	tpl := partTemplates(t, map[string]string{partOutcome + "/SETTLEMENT_PENDING": "The item is being checked.", partOutcome + "/REVERSED_CONFIRMED": "The item was returned.", "sim.outcome.blank/": "A blank class."})
 	for _, class := range []string{"COMPENSATION_PENDING", "SUCCESS_CONFIRMED", "ACHIEVED", "SYN_WORD", "finality_pending", ""} {
 		if r, err := explanation.Fallback(tpl, facts(partOutcome, class)); !errors.Is(err, explanation.ErrNoTemplate) {
 			t.Errorf("%q rendered %q, %v", class, r.TemplateID, err)
@@ -77,6 +89,9 @@ func TestTheSecondNameBorrowsNoOtherTemplate(t *testing.T) {
 	}
 	if _, err := explanation.Fallback(tpl, facts("sim.outcome.other", "FINALITY_PENDING")); !errors.Is(err, explanation.ErrNoTemplate) {
 		t.Errorf("another outcome: %v", err)
+	}
+	if _, err := explanation.Fallback(tpl, facts("sim.outcome.blank", "SYN_WORD")); !errors.Is(err, explanation.ErrNoTemplate) {
+		t.Errorf("a key with no class: %v", err)
 	}
 	returned, err := explanation.Fallback(tpl, facts(partOutcome, "COMPENSATION_CONFIRMED"))
 	if err != nil {
