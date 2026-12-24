@@ -391,7 +391,7 @@ func TestARevokedAgentIsVoidedEvenWhenItsSlotIsHeld(t *testing.T) {
 		g.SchemaVersion, g.SlotKey, g.SlotEpoch, g.TargetRef = "2.0", "orig:TX1", 1, "TX2"
 		agentGrant(g)
 	})
-	res, err := w.led.Spend(ctx(t), governedSpend(second, "REFUND_UNMATCHED_CHARGE"))
+	res, err := w.led.Spend(ctx(t), governedSpend(second, "SYNTH_SECOND_ACTION"))
 	if err != nil || res.Spent || !res.AgentCredentialRevoked || res.SlotAnswer != "" {
 		t.Fatalf("result %+v, %v; want AgentCredentialRevoked and no slot answer", res, err)
 	}
