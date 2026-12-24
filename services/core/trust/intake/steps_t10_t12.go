@@ -369,8 +369,6 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 		e.slaPhase = mostSevere(statuses)
 	}
 	switch {
-	case ctx.Err() != nil:
-		return decide.FailStep(ctx.Err())
 	case handoff != nil:
 		// A breached clock is a reason to tell the enterprise, never a reason not to; a clock that cannot be read is no reason either, for its start is in the evidence whose absence is the usual
 		// thing to tell. A handoff carries no clock (EXE-18). The dispatch budget still holds.
