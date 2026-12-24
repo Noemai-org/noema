@@ -263,6 +263,9 @@ func buildFollowUps(c Components, svc *gatewayService, runner *orchestrator.Writ
 		return c, nil
 	}
 	in, ok := c.Messages.Options.(*answerContinuation)
+	if _, unbuilt := c.Messages.Options.(optionAnswers); !ok && !unbuilt {
+		return c, nil // as buildAnswerContinuation: the route has no option handlers to continue from
+	}
 	if !ok || runner == nil || svc.starter == nil {
 		return c, []string{followUpGap}
 	}
