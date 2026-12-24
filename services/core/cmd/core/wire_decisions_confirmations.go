@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
 	"time"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -143,9 +144,30 @@ func decisionConfirmations(in decisionInputs, stores map[string]*trustpg2.Reques
 			by[tenant] = st
 		}
 	}
-	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: policy, Store: confirmationStore{byTenant: by}, Planner: planner, Clock: in.Clock})
+	src, err := decisionStanding(in)
+	if err != nil {
+		return nil, nil, err
+	}
+	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: policy, Store: confirmationStore{byTenant: by}, Planner: planner, Clock: in.Clock, Standing: src})
 	if err != nil {
 		return nil, nil, err
 	}
 	return path, nil, nil
+}
+
+// decisionStanding is the standing source of the grant path (A1787): the same router the route has, over the same Trust logins and the same bound. Without the bound or the logins it is nil, and the path
+// then refuses every approval (fail closed), so a missing setting never lets an approval become a grant.
+func decisionStanding(in decisionInputs) (confirm.StandingSource, error) {
+	if in.Env.Getenv(EnvConfirmationTimeout) == "" {
+		return nil, nil
+	}
+	timeout, err := recorderSettingMS(in.Env, EnvConfirmationTimeout)
+	if err != nil {
+		return nil, err
+	}
+	router, _, err := composeStanding(in.Env, in.RequestPools, timeout)
+	if err != nil || router == nil {
+		return nil, err
+	}
+	return router, nil
 }

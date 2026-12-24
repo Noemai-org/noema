@@ -153,10 +153,10 @@ func TestAnyChangeOfTheStateOrThePlanSinceTheApprovalIsNeverGiven(t *testing.T) 
 	}
 }
 
-// With no source composed the confirmation is judged as before (the state before composition, named in status/TRU-23.md).
-func TestWithNoSourceComposedTheConfirmationIsJudgedAsBefore(t *testing.T) {
+// With no source composed the confirmation is refused, not judged as before (A1787 reverses the state before composition that status/TRU-23.md named).
+func TestWithNoSourceComposedTheConfirmationIsRefused(t *testing.T) {
 	w := cpBuildStanding(t, "MAKER_CHECKER", &cpStore{req: cpAnswered("MAKER_CHECKER", cpAccept("prn_2", "approver")), found: true}, nil)
-	if got, err := w.path.Status(cpCtx(t), cpAdmitted(), cpFresh()); err != nil || got.Status != intake.ConfirmationGiven {
+	if got, err := w.path.Status(cpCtx(t), cpAdmitted(), cpFresh()); err != nil || got.Status != intake.ConfirmationRefused {
 		t.Fatalf("got %+v %v", got, err)
 	}
 }

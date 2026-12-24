@@ -40,6 +40,7 @@ func (c *countingEvents) Received(_ context.Context, _ pgx.Tx, e trustpg2.Receiv
 	return nil
 }
 func (c *countingEvents) Expired(context.Context, pgx.Tx, trustpg2.ExpiredEvent) error { return nil }
+func (c *countingEvents) Refused(context.Context, pgx.Tx, trustpg2.RefusedEvent) error { return nil }
 func (c *countingEvents) count() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -103,7 +104,7 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	requests, gate := dbEvidenceGate(stores, admin)
 	e := sessionEnv(t, r.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: requests, Answers: stores, Clock: clk, Timeout: 10 * time.Second, Evidence: gate, Logger: slog.New(slog.DiscardHandler),
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: requests, Answers: stores, Clock: clk, Timeout: 10 * time.Second, Evidence: gate, Logger: slog.New(slog.DiscardHandler),
 		Continue: func(_, _ string) {
 			r.mu.Lock()
 			r.continued++

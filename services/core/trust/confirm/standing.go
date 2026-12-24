@@ -36,9 +36,15 @@ var ErrStanding = errors.New("confirm: a principal's authority could not be show
 var ErrStandingUnavailable = errors.New("confirm: the source of a principal's standing could not answer")
 
 // CheckStanding is nil only when the source reports StandingActive for every one of principalIDs in the tenant. It asks about every principal in order and stops at the first that is not. It
-// refuses (ErrStanding) with no source, with no tenant, with no principal or an empty one, with a context that is over or has no deadline, with a source that fails, and with any value but
+// refuses (ErrStanding) with no source (A1787: a missing source is a refusal, never a skip), with a source that panics, with no tenant, with no principal or an empty one, with a context that is over or has no deadline, with a source that fails, and with any value but
 // ACTIVE, compared exactly (no case folding).
-func CheckStanding(ctx context.Context, src StandingSource, tenantID string, principalIDs ...string) error {
+func CheckStanding(ctx context.Context, src StandingSource, tenantID string, principalIDs ...string) (err error) {
+	// A source that panics (a nil pointer inside the interface, a fault in an adapter) is not a source that shows anyone in force: the refusal is the same as for no source (A1787).
+	defer func() {
+		if recover() != nil {
+			err = ErrStanding
+		}
+	}()
 	if src == nil || tenantID == "" || len(principalIDs) == 0 {
 		return ErrStanding
 	}

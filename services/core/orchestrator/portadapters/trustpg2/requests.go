@@ -28,6 +28,9 @@ var (
 	ErrSelfApproval = errors.New("trustpg2: the requester cannot answer their own request")
 	// ErrRequestForm: a field is not in the contract's form, or the context has no deadline.
 	ErrRequestForm = errors.New("trustpg2: the request or answer is not in the contract's form")
+	// ErrPrincipalColon: a principal or approver id holds a colon. The Record's actor is <kind>:<id> (A761), so such an id cannot be recorded as an actor: the store refuses it, and the caller can tell
+	// this refusal from any other form error (TRU-25, A1836). It is an ErrRequestForm too.
+	ErrPrincipalColon = fmt.Errorf("%w: a principal id holds a colon, which the actor <kind>:<id> cannot carry (A761)", ErrRequestForm)
 	// ErrRequestExpired: the request had already expired on the DATABASE clock when the answer arrived (A368 (iv)). Nothing was recorded.
 	ErrRequestExpired = errors.New("trustpg2: the request has expired")
 	// ErrRequestSuperseded: a newer request replaced this one, so an answer to it is refused (A368 (iv)). Nothing was recorded.
@@ -61,6 +64,9 @@ type AnswerInput struct {
 	// ApproverKind is the actor kind of the Record event of the answer: the role the session gave the answerer (a principal kind of the Record's actors table, such as approver or
 	// customer), never a request field (INV-12, A724).
 	ApproverKind string
+	// StandingLabel is the label of the standing source that showed the approver in force, when it was the synthetic source (A1787: "revocation not tested against a real source"); empty for a real source.
+	// It is recorded in CONFIRMATION_RECEIVED, never taken from the request.
+	StandingLabel string
 	// ApprovalJTI is the once-only id of the approval token that earned an ACCEPT (TRU-15); empty when no token was used. The database keeps it unique per tenant.
 	ApprovalJTI string
 	// Approval is what the evidence of that token showed (TRU-15), for the Record; nil when no token was used. Only an ACCEPT with a token id carries it, and its binding hash must be the
@@ -76,6 +82,11 @@ type (
 		TenantID, CorrelationID, RequestID, EventID, ApproverID, ApproverKind string
 		Accepted                                                              bool
 		Approval                                                              *confirm.ApprovalFacts // nil when the answer was admitted without approval evidence
+		StandingLabel                                                         string                 // A1787: set only when the synthetic standing source answered
+	}
+	// RefusedEvent is a refused answer attributable to a verified principal (A1789): SECURITY_EVENT CONFIRMATION_REFUSED.
+	RefusedEvent struct {
+		TenantID, CorrelationID, RequestID, PrincipalID, PrincipalKind, Reason string
 	}
 	ExpiredEvent struct{ TenantID, CorrelationID, RequestID string }
 )
@@ -85,6 +96,7 @@ type (
 type RequestEvents interface {
 	Received(ctx context.Context, tx pgx.Tx, e ReceivedEvent) error
 	Expired(ctx context.Context, tx pgx.Tx, e ExpiredEvent) error
+	Refused(ctx context.Context, tx pgx.Tx, e RefusedEvent) error
 }
 
 // Requests stores confirmation requests and answers (migration 0032) as the Trust login of one tenant.
@@ -294,7 +306,10 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if err := r.ready(); err != nil {
 		return "", err
 	}
-	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !safeRe.MatchString(a.ApproverID) || strings.Contains(a.ApproverID, ":") ||
+	if strings.Contains(a.ApproverID, ":") {
+		return "", ErrPrincipalColon
+	}
+	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !safeRe.MatchString(a.ApproverID) ||
 		(a.Response != confirm.Accept && a.Response != confirm.Decline) {
 		return "", ErrRequestForm
 	}
@@ -355,11 +370,64 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		return stored, nil
 	}
 	if err := r.Events.Received(ctx, tx, ReceivedEvent{TenantID: a.TenantID, CorrelationID: correlation, RequestID: a.RequestID, EventID: event, ApproverID: a.ApproverID, ApproverKind: a.ApproverKind,
-		Accepted: a.Response == confirm.Accept, Approval: a.Approval}); err != nil {
+		Accepted: a.Response == confirm.Accept, Approval: a.Approval, StandingLabel: a.StandingLabel}); err != nil {
 		return "", fmt.Errorf("trustpg2: record CONFIRMATION_RECEIVED: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("trustpg2: commit: %w", err)
 	}
 	return event, nil
+}
+
+// RefusalInput is a refused answer to record. Every member is the session's or the store's own, never a request field (INV-12).
+type RefusalInput struct {
+	TenantID      string
+	RequestID     string
+	PrincipalID   string
+	PrincipalKind string // the actor kind the session gave, as for an answer
+	Reason        string // confirm.RefusalApproverNotEligible, the one reason of a route refusal
+}
+
+// NoteRefusal records a refused answer as SECURITY_EVENT CONFIRMATION_REFUSED at most once for each principal and request (A1789: not one Record line for each attempt). The mark and the event are
+// written in one transaction (the Record first, EC-E16): a failed append leaves no mark. It returns true only when it recorded; false for a repeat and for a request this tenant does not hold (nothing is
+// recorded for a guess). A form that is not the contract's is ErrRequestForm.
+func (r Requests) NoteRefusal(ctx context.Context, in RefusalInput) (bool, error) {
+	if err := r.ready(); err != nil {
+		return false, err
+	}
+	if strings.Contains(in.PrincipalID, ":") {
+		return false, ErrPrincipalColon
+	}
+	if !hasDeadline(ctx) || !safeRe.MatchString(in.TenantID) || !requestIDRe.MatchString(in.RequestID) || !safeRe.MatchString(in.PrincipalID) ||
+		!kindRe.MatchString(in.PrincipalKind) || in.Reason != confirm.RefusalApproverNotEligible {
+		return false, ErrRequestForm
+	}
+	tx, err := r.Pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("trustpg2: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var correlation string
+	err = tx.QueryRow(ctx, `SELECT correlation_id FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, in.TenantID, in.RequestID).Scan(&correlation)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil // not this tenant's request: a guess is counted by the caller's metric and never recorded
+	}
+	if err != nil {
+		return false, fmt.Errorf("trustpg2: read the request: %w", err)
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO confirmation_refusal_noted (tenant_id, confirmation_request_id, principal_id) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, confirmation_request_id, principal_id) DO NOTHING`,
+		in.TenantID, in.RequestID, in.PrincipalID)
+	if err != nil {
+		return false, mapErr("note the refusal", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil // noted before: one line for each principal and request
+	}
+	if err := r.Events.Refused(ctx, tx, RefusedEvent{TenantID: in.TenantID, CorrelationID: correlation, RequestID: in.RequestID, PrincipalID: in.PrincipalID, PrincipalKind: in.PrincipalKind, Reason: in.Reason}); err != nil {
+		return false, fmt.Errorf("trustpg2: record CONFIRMATION_REFUSED: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("trustpg2: commit: %w", err)
+	}
+	return true, nil
 }

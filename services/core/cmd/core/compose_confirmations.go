@@ -48,11 +48,21 @@ func (s confirmationStores) Answer(ctx context.Context, a ConfirmationAnswerInpu
 	if !ok {
 		return "", errors.New("cmd/core: no confirmation store for this tenant")
 	}
-	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI, Approval: a.Approval})
+	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI, Approval: a.Approval, StandingLabel: a.StandingLabel})
 	return id, mapConfirmationError(err)
 }
 
-// mapConfirmationError maps the store's already-answered, expired, replayed-token and self-approval errors to the route's; any other error is passed on unchanged.
+// NoteRefusal records a refusal in the tenant's own store, once for each principal and request (A1789). A tenant with no store records nothing.
+func (s confirmationStores) NoteRefusal(ctx context.Context, f ConfirmationRefusal) (bool, error) {
+	r, ok := s[f.TenantID]
+	if !ok {
+		return false, errors.New("cmd/core: no confirmation store for this tenant")
+	}
+	ok, err := r.NoteRefusal(ctx, trustpg2.RefusalInput{TenantID: f.TenantID, RequestID: f.RequestID, PrincipalID: f.PrincipalID, PrincipalKind: f.PrincipalKind, Reason: confirm.RefusalApproverNotEligible})
+	return ok, mapConfirmationError(err)
+}
+
+// mapConfirmationError maps the store's already-answered, expired, replayed-token, self-approval and principal-with-a-colon errors to the route's; any other error is passed on unchanged.
 func mapConfirmationError(err error) error {
 	switch {
 	case errors.Is(err, trustpg2.ErrAlreadyAnswered):
@@ -63,6 +73,8 @@ func mapConfirmationError(err error) error {
 		return fmt.Errorf("%w", ErrApprovalReplayed)
 	case errors.Is(err, trustpg2.ErrSelfApproval):
 		return fmt.Errorf("%w", ErrConfirmationSelfApproval)
+	case errors.Is(err, trustpg2.ErrPrincipalColon):
+		return fmt.Errorf("%w", ErrConfirmationPrincipalForm)
 	}
 	return err
 }
@@ -83,12 +95,20 @@ func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins m
 	for tenant, pool := range logins {
 		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
 	}
-	return &confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: timeout, Logger: log}, "", nil
+	cfg := &confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: timeout, Logger: log, Refusals: stores}
+	router, _, err := composeStanding(env, logins, timeout)
+	if err != nil {
+		return nil, "", err
+	}
+	if router != nil { // nil is "no source": the route refuses every answer (A1787)
+		cfg.Standing, cfg.Labels = router, router
+	}
+	return cfg, "", nil
 }
 
 // buildConfirmationRoute sets Components.Confirmations over the tenants' Trust logins and the core-trust appender, on whichever path builds Trust. Without the appender key, the bound or the
 // logins the route is not built and /readyz names it; an invalid setting is the error. It sets nothing when the route is already set.
-func buildConfirmationRoute(env Env, clk clock.Clock, ids chain.IDSource, logins map[string]*pgxpool.Pool, logger *slog.Logger, c *Components) error {
+func buildConfirmationRoute(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, logins map[string]*pgxpool.Pool, logger *slog.Logger, start standingStartCheck, c *Components) error {
 	gen, ok := ids.(*idgen.Generator)
 	if !ok || c.Confirmations != nil {
 		return nil
@@ -106,5 +126,17 @@ func buildConfirmationRoute(env Env, clk clock.Clock, ids chain.IDSource, logins
 		return err
 	}
 	c.Confirmations = cfg
+	if cfg != nil && cfg.Standing != nil { // A1787: the core does not start with a real tenant in ASSISTED or GOVERNED and no real source
+		router, pg, err := composeStanding(env, logins, cfg.Timeout)
+		if err != nil {
+			return err
+		}
+		if start == nil {
+			start = checkStandingAtStart
+		}
+		if err := start(ctx, router, pg, logins, cfg.Timeout); err != nil {
+			return err
+		}
+	}
 	return nil
 }
