@@ -22,8 +22,8 @@ func confirmationRequest() contracts.ConfirmationRequestV1 {
 		SchemaVersion: "1.0", TenantId: tenant, CorrelationId: "corr_4c21f9", ConfirmationRequestId: "cfr_2Q8", DecisionId: "dec_9F1",
 		BindingHash:         "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 		ApproverRequirement: "MAKER_CHECKER",
-		Display: contracts.ConfirmationRequestV1Display{Action: "Open a dispute case", Target: "SYNTHETIC target ending 2144", EvidenceSummaryRef: "evs_51A",
-			PolicyVersion: "fin.pol@3.2"},
+		Display: contracts.ConfirmationRequestV1Display{Action: "Open a case", Target: "SYNTHETIC target ending 2144", EvidenceSummaryRef: "evs_51A",
+			PolicyVersion: "pol.sample@3.2"},
 		ExpiresAt: "2026-10-01T09:58:00Z",
 	}
 }
@@ -70,10 +70,10 @@ func TestEveryMemberOfAConfirmationRequestIsCoveredByTheSignature(t *testing.T) 
 			c.BindingHash = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 		},
 		"approver_requirement": func(c *contracts.ConfirmationRequestV1) { c.ApproverRequirement = "SELF" },
-		"display.action":       func(c *contracts.ConfirmationRequestV1) { c.Display.Action = "Close a case" },
+		"display.action":       func(c *contracts.ConfirmationRequestV1) { c.Display.Action = "Close a case record" },
 		"display.target":       func(c *contracts.ConfirmationRequestV1) { c.Display.Target = "another target" },
 		"display.evidence":     func(c *contracts.ConfirmationRequestV1) { c.Display.EvidenceSummaryRef = "evs_other" },
-		"display.policy":       func(c *contracts.ConfirmationRequestV1) { c.Display.PolicyVersion = "fin.pol@3.3" },
+		"display.policy":       func(c *contracts.ConfirmationRequestV1) { c.Display.PolicyVersion = "pol.sample@3.3" },
 		"expires_at":           func(c *contracts.ConfirmationRequestV1) { c.ExpiresAt = "2026-10-01T10:58:00Z" },
 	} {
 		c := cr
