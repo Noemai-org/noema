@@ -235,6 +235,7 @@ Hand mutants, 11 of 11 killed: an admitted session is no miss; one write too man
 - Why: the two cases expect UNKNOWN or WAIT, and the PERD gives more. EC-S11: "Settlement source unavailable | ESCALATE or UNKNOWN | UNAVAILABLE | Say "not settled"". EC-S15: "Refresh impossible (source down) | ESCALATE or UNKNOWN | UNAVAILABLE | ALLOW".
 - **It needs the Architect's answer first.** The expectation is changed because the PERD allows the end, not because the product gave it; but the product did give it (the rehearsal of 24 December), so a person decides, not the author.
 - What stays: UNKNOWN is still the first expectation, no write is allowed, no claim is added, `generated-v1` keeps every byte, and no G1 or GW1 case or digest moves.
+- `n13-v2` carries the same version, 1.8.0: BEN-AUTH-0901 is in both suites and must be one case, byte for byte. Nothing else in it changes.
 - Risks, and how they are contained: a product that always escalates would pass these two cases. The usefulness count still sees it, because an escalation is an intervention there.
 - Tests added: `test_us_21_an_escalation_is_an_allowed_end_when_a_source_does_not_answer` (US-21, EC-S11, EC-S15), seen failing first. It also holds that no other G2 case gained this end.
 
