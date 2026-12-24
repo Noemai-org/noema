@@ -66,8 +66,8 @@ func (m *modeChanger) Change(ctx context.Context, correlationID, tenantID, beare
 	return opslistener.ModeChange{Version: res.Config.Version, Change: string(res.Direction), EffectiveMode: res.Effective.String(), CappedBy: capped}, nil
 }
 
-// buildModes makes the mode changer from the settings: the verifier of the operator tokens, the pack's facts, the committed evidence records and the store over the tenants' admin logins.
-func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.Appender, timeout time.Duration) (*modeChanger, error) {
+// operatorVerifier is the verifier of the operator tokens, from the settings.
+func operatorVerifier(env Env, clk clock.Clock, s *modeSettings) (*operator.Verifier, error) {
 	keys, err := loadOperatorKeys(env, s.keyDir)
 	if err != nil {
 		return nil, err
@@ -75,6 +75,15 @@ func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.
 	ver, err := operator.NewVerifier(operator.Config{Keys: keys, Issuer: s.issuer, MaxLifetime: s.maxLifetime, Skew: s.skew, Policy: s.policy, Clock: clk})
 	if err != nil {
 		return nil, fmt.Errorf("ops: the operator token settings are not usable: %w", err)
+	}
+	return ver, nil
+}
+
+// buildModes makes the mode changer from the settings: the verifier of the operator tokens, the pack's facts, the committed evidence records and the store over the tenants' admin logins.
+func buildModes(env Env, clk clock.Clock, s *modeSettings, ps pools, app *chain.Appender, timeout time.Duration) (*modeChanger, error) {
+	ver, err := operatorVerifier(env, clk, s)
+	if err != nil {
+		return nil, err
 	}
 	facts, err := loadPackFacts(s)
 	if err != nil {
