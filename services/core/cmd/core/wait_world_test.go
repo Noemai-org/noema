@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/evidence/notices"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -206,17 +204,18 @@ func (w *wtWorld) triggers() string {
 	return s
 }
 
-// until records a WAIT decision of the conversation, to be evaluated again at the time given.
-func (w *wtWorld) until(id string, issued, at time.Time) {
+// waitsUntil brings the investigation to WAITING, at version 3, for a decision that is to be evaluated again at the time given.
+func (w *wtWorld) waitsUntil(at time.Time) {
 	w.t.Helper()
-	var doc map[string]any
-	if err := json.Unmarshal([]byte(testpg.DecisionDocJSON(id, clzTenant, testpg.FixtureIntentHash, "syn.pol@1.0", ansCorr)), &doc); err != nil {
-		w.t.Fatal(err)
-	}
-	doc["outcome"], doc["reevaluate_at"], doc["issued_at"], doc["expires_at"] = "WAIT", at.UTC().Format(time.RFC3339), issued.UTC().Format(time.RFC3339), at.Add(time.Hour).UTC().Format(time.RFC3339)
-	raw, _ := json.Marshal(doc)
-	if _, err := w.admin.Exec(clzCtx(w.t), `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'WAIT', $4, '[]', 'k1', 'aa')`,
-		id, clzTenant, string(raw), testpg.FixtureIntentHash); err != nil {
+	w.move("RECEIVED", "INTERPRETING", 0)
+	w.move("INTERPRETING", "EVALUATING", 1)
+	w.waitAgain(2, at)
+}
+
+// waitAgain moves EVALUATING to WAITING until a time, from the version given.
+func (w *wtWorld) waitAgain(from int64, at time.Time) {
+	w.t.Helper()
+	if err := w.in.rec.AppendChange(clzCtx(w.t), us18Session, orchestrator.Change{ID: resInv, From: "EVALUATING", To: "WAITING", FromVersion: from, ToVersion: from + 1, WaitUntil: at}); err != nil {
 		w.t.Fatal(err)
 	}
 }

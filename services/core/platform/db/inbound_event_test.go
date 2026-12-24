@@ -86,6 +86,26 @@ func TestATriggerIsKeptOnceAndNamesItsNotice(t *testing.T) {
 	}
 }
 
+// The time of a wait is kept once for the version that waits, and never changed.
+func TestTheTimeOfAWaitIsKeptOnce(t *testing.T) {
+	admin, dsn, own := inboundWorld(t)
+	put := func(tenant, inv, version string) string {
+		return `INSERT INTO wait_time (tenant_id, investigation_id, state_version, reevaluate_at) VALUES ('` + tenant + `', '` + inv + `', ` + version + `, now())`
+	}
+	refused(t, own, violation, put("ten_aa", "inv_99", "3"))
+	refused(t, own, violation, put("ten_aa", "inv_01", "0"))
+	refused(t, own, "", put("ten_aa", "inv_01", "3"))
+	refused(t, own, violation, put("ten_aa", "inv_01", "3"))
+	refused(t, own, denied, put("ten_bb", "inv_01", "3"))
+	for _, q := range []string{`UPDATE wait_time SET reevaluate_at = now()`, `DELETE FROM wait_time`, `TRUNCATE wait_time`} {
+		refused(t, own, denied, q)
+		refused(t, admin, violation, q)
+	}
+	for _, role := range []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "record_read"} {
+		refused(t, testpg.TenantLogin(t, admin, dsn, role, "ten_aa"), denied, `SELECT 1 FROM wait_time`)
+	}
+}
+
 func TestTheInboxIsTheLoginsTenantsAndTheOrchestratorsAlone(t *testing.T) {
 	admin, dsn, own := inboundWorld(t)
 	refused(t, own, "", inboundInsert)

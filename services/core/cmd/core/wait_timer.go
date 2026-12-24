@@ -49,11 +49,10 @@ func (c *waitContinuation) due(ctx context.Context, tenantID, investigationID st
 	if spent, err := c.spent(ctx, tenantID, a.CorrelationID); err != nil || spent {
 		return a, workflows.LapseDue{}, err
 	}
-	until, found, err := c.times[tenantID].Until(ctx, tenantID, a.CorrelationID)
-	if err != nil || !found {
-		return a, workflows.LapseDue{}, err
+	if a.WaitUntil.IsZero() {
+		return a, workflows.LapseDue{}, nil // no other time is taken in its place: a notice or a person ends this wait
 	}
-	return a, workflows.LapseDue{Action: waitDue, DueAt: until}, nil
+	return a, workflows.LapseDue{Action: waitDue, DueAt: a.WaitUntil}, nil
 }
 
 // expire ends the wait when its time has come by the core's own clock, judged again from Postgres and never from the timer (INV-30).

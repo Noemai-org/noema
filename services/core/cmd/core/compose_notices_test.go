@@ -162,9 +162,8 @@ func TestOUT04AnInvestigationThatSpentAGrantIsNotEvaluated(t *testing.T) {
 	for _, event := range []string{"GRANT_SPENT", "DISPATCH_ATTEMPTED"} {
 		t.Run(event, func(t *testing.T) {
 			w := newWtWorld(t)
-			w.waits()
+			w.waitsUntil(w.clk.Now().Add(-time.Minute))
 			w.append(event, "grt_synthetic", nil)
-			w.until("dec_wait1", w.clk.Now(), w.clk.Now().Add(-time.Minute))
 			wtEvent(w, 1)
 			w.pass()
 			if applied, err := w.lapses.ApplyLapse(clzCtx(t), clzTenant, resInv, waitDue); err != nil || applied.Applied {

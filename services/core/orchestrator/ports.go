@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -69,6 +70,8 @@ type Decision struct {
 	IntentRef string
 	// Governed is set by the Trust port for a decision that came from the governed gate (A1405): an ESCALATE of it is a Record-only handoff, never an escalation workflow.
 	Governed bool
+	// WaitUntil is the time a WAIT is to be evaluated again (REQ-RES-005); the zero time for every other outcome.
+	WaitUntil time.Time
 }
 
 // Explanation is the rendered answer, or a block by the validator (REQ-EXP-002).

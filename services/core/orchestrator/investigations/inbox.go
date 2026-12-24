@@ -115,6 +115,8 @@ type About struct {
 	Investigation orchestrator.Investigation
 	CorrelationID string
 	IntentRef     string
+	// WaitUntil is the time the decision that made it wait named; the zero time when it does not wait, or when that is not known.
+	WaitUntil time.Time
 }
 
 // aboutSubject lists the investigations whose latest intent names the subject and that wait or are under way; when there is none, the latest one of the subject alone.
