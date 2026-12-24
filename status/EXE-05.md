@@ -99,3 +99,14 @@ This branch (`feat/EXE-05-logged-reference`, from `main`) replaces noema#1648 an
 ## Not done
 - The removal of the two unused lines from `deploy/compose/bench-stack.yml` (a card that may change `deploy/`).
 - The full customer path of the fourth write: `status/TRU-10.md` records that a write outside the handoff set needs its own ruling before Trust can grant it. A1965 (RES-04) now lets a pack list it.
+
+## QA (24 Dec 2026)
+- Red `6f8a76754`: `epoch_binding_test.go:99: verdict = UNKNOWN/INCONSISTENT_EVIDENCE, want ACHIEVED/PREDICATE_TRUE`; `compose_archetypes_test.go:68: the shipped pack: 0 readers, <nil>; want one for each of the three kinds that leave a record`. Green `7ebb272b7`.
+- Hand mutants: 25 run, 25 caught by a named test (archetype lookup, two bindings, no binding, unknown entity, list completeness, scope, epoch text).
+- Try to break: another tenant's or principal's record, a subject outside the scope, a list that is cut or split, an epoch that is not a canonical number, a pack with two bindings of one archetype or with none. Each fails closed.
+
+## Pre-work for the next agent
+- Exact next step: the stacked branch `test/EXE-05-four-writes` proves the four verdicts on the real case target.
+- Open questions (owner): the two dead lines of `deploy/compose/bench-stack.yml` (IL); DEBT-78 (the Repo Steward).
+- Files to read first: `services/core/cmd/core/compose_archetypes.go`, `services/core/evidence/caseread/references.go`.
+- Do not touch: the grant-signing line of the rig in `rcv04_g2_partial_test.go` before noema#1625 merges.
