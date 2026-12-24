@@ -1,6 +1,7 @@
 package controlplane_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -206,5 +207,24 @@ func TestAnIncompleteSwitchIsRefused(t *testing.T) { // AGENT-16
 		if err := s.Set(ctx(t), tenantA, corr, admin); !errors.Is(err, controlplane.ErrConfig) {
 			t.Errorf("%s: %v; want ErrConfig", name, err)
 		}
+	}
+}
+
+// The ops listener gives a request's own context, which has no deadline; the Record refuses an append without one. The switch brings its own deadline to every act (REQ-EXE-008, REQ-OPS-002).
+func TestAnActWithoutACallersDeadlineIsMadeAndRecorded(t *testing.T) {
+	w := newWorld(t)
+	bare := context.Background()
+	if err := w.sw.Set(bare, tenantA, corr, admin); err != nil || !w.on(tenantA) {
+		t.Fatalf("set: %v; on %v, want on", err, w.on(tenantA))
+	}
+	if err := w.sw.Clear(bare, tenantA, corr, verifier); !errors.Is(err, controlplane.ErrForbidden) || errors.Unwrap(err) != nil {
+		t.Errorf("a refused clear: %v; want only ErrForbidden", err)
+	}
+	if err := w.sw.Clear(bare, tenantA, corr, admin); err != nil || w.on(tenantA) {
+		t.Fatalf("clear: %v; on %v, want off", err, w.on(tenantA))
+	}
+	want := []string{"KILL_SWITCH_CHANGED", "SECURITY_EVENT:KILL_SWITCH_CLEAR_REFUSED", "KILL_SWITCH_CHANGED", "SECURITY_EVENT:KILL_SWITCH_CLEARED"}
+	if got := kinds(w.events(tenantA)); !equal(got, want) {
+		t.Errorf("events = %v; want %v", got, want)
 	}
 }

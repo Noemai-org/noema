@@ -265,6 +265,54 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Files to read first: `migrations/0076_tenant_kill_switch_epoch.sql`, `execution/ledger/spend.go`.
 - Do not touch: migrations 0006, 0017, 0042, 0073, 0074.
 
+# Session 2026-12-24 · EXE-12 · G2 (the operator clears a scope; queued and in-flight work; stacked on `feat/EXE-12-tenant-epoch`)
+
+## Audit (done_when against `main`, for this card)
+| done_when | What `main` satisfied | What this adds | Missing |
+|---|---|---|---|
+| a scoped engage voids open grants and refuses new ones | migration 0073, `trust/recorder/scopebrake.go`, the spend | the refusal of a grant issued under the brake, on the composed stack (`TestAnUnknownWriteUnderAnEngagedScopeHandsOffAndNoGrantOfTheScopeIsDispatched`) | nothing |
+| cancels queued work | nothing on the composed stack | `TestAWriteQueuedWhenItsScopeIsEngagedIsCancelledAndStaysCancelledAfterTheClear`: a decided write that waits is an open grant; it is voided `WRITES_DISABLED`, also after the clear | nothing: there is no other queue of writes |
+| fences in-flight work, which is reconciled and never re-dispatched | `execution/controller/inflight_engage_test.go`, on a simulated store and target | `TestAWriteInFlightWhenItsScopeIsEngagedIsReconciledByReadingAndNeverDispatchedAgain` (capability and principal): PostgreSQL, the target's own binary, the reply really lost, the scope engaged before the verification; receipt `OUTCOME_UNKNOWN`, verdict `ACHIEVED` by a read, one dispatch, no second one under the brake or after the clear. When the target cannot be read the verdict stays `UNKNOWN` and the run hands off | nothing |
+| the Record names the scope and the operator | the engage | the clear: `KILL_SWITCH_CHANGED` and `SECURITY_EVENT` `KILL_SWITCH_CLEARED` with `scope_kind`, `scope_key` and the actor `admin:<certificate name>` | nothing |
+| the documentation states the limit | one sentence | `cmd/ops/SCOPED_BRAKE.md`: the effect on open, queued, new and in-flight work, what the brake does not do, and who may clear | nothing |
+
+## Session summary
+- What changed (branch `feat/EXE-12-scope-clear`): `execution/controlplane/scope.go` (`Engage` moved, `Disengage` new), `cmd/ops/opslistener/brakes.go` (`:clear` on the scoped route), the runbook and its request file, three READMEs, the in-flight proof in `cmd/core/exe12_inflight_test.go`.
+- Why: A1959 replaces the "engage only" words of A866; REQ-EXE-008, REQ-OPS-002, REQ-SEC-006; INV-03, INV-07, INV-11, INV-12, INV-17.
+- Risks, and how they are contained: a clear is a wider act than an engage. It needs the ops listener's verified client certificate, a role that may clear, and the admin emitter login; the verification role is refused and the refusal is recorded; Trust and Execution have no privilege on `kill_switch_scope_apply_t`. A clear revives no grant (0073, 0076).
+- Red: `803c3b157`: `:clear` answered 400 `bad_request`, and the control plane had no clear. The in-flight tests passed on their first complete run: they prove what the code already did, so they have no red; their mutants are below.
+- One test case was replaced, not dropped: "a clear" stood in the list of refused actions; `:release` now stands there, and the refusals of a clear have their own tests.
+- Tests added: `cmd/ops/opslistener/brakes_test.go`, `execution/controlplane/disengage_test.go`, `cmd/core/exe12_inflight_test.go`. Debt entries: none. Conflicts raised: none (A1959 is the ruling on A866).
+
+## Adversarial QA
+- Hand mutants, 13: 10 in the clear (role check, repeat, engage for clear, tenant scope, event dropped, actor and scope dropped, body accepted, certificate not checked, any action read as a clear) and 3 for the in-flight proof (the epoch ignored, the engaged state ignored, a lost reply read as acknowledged), each killed by a named test.
+- Two clears at once record one change (`-race`). A crash between the change and its event leaves the scope engaged. Wrong tenant: the login serves one tenant.
+- A certificate names a machine-held key, so the operator is as strong as that key's custody; the signed operator identity is TRU-22's work.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after `feat/EXE-12-tenant-epoch` merges.
+- Open questions (owner): none.
+- Files to read first: `cmd/ops/SCOPED_BRAKE.md`, `execution/controlplane/scope.go`.
+- Do not touch: the database guard on who may clear (0017, 0042, 0073).
+
+# Session 2026-12-24 21:40 WAT · EXE-12 · the switch works over the ops listener
+
+## Session summary
+- What changed: `execution/controlplane/switch.go`: the act inside the transaction uses the context with the switch's own deadline.
+- Why: the free rehearsal of the G2 adversarial cases got 500 from the ops listener for every brake. The listener passes the request's context, which has no deadline; the Record refuses an append without one, so the whole act was undone. No kill switch and no scoped brake could be set or cleared over that route. The earlier tests gave a context with a deadline, which hid it.
+- Risks, and how they are contained: none new; the act and its event are still one transaction (EC-E16).
+- Tests added (REQ-EXE-008, REQ-OPS-002, REQ-AUD-001): `TestAnActWithoutACallersDeadlineIsMadeAndRecorded`, `TestEngagingAScopeWithoutACallersDeadlineIsMadeAndRecorded`.
+- Regression cases added: the two tests. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants: `inTx` gives the caller's context to the act again: both tests fail. The act ignores a failed append: `TestAFailedAppendLeavesTheSwitchAsItWas` fails.
+- The other places of the core that append inside a transaction helper were read (`cmd/ops/freezes.go`, `trust/modes/modestore`, `outcome/handoff`): each sets the deadline before its helper.
+
+## Pre-work for the next agent
+- Exact next step: noema#1770 merges this branch: its `scope.go` uses the same helper.
+- Open questions (owner): none.
+- Files to read first: `services/core/execution/controlplane/switch.go`.
+- Do not touch: nothing further.
 # Session 2026-12-25 00:20 WAT · EXE-12 · G2 (a clear moves the mark)
 
 ## Session summary
