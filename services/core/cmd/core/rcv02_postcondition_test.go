@@ -100,7 +100,7 @@ func TestRCV02ALyingTargetAnAllowingTrustAndEveryRestartNeverSendTheWriteAgain(t
 	}
 }
 
-// wantNothingResent runs one attempt and then reads the Record, the ledger and the target's own truth: one dispatch in all, one spend, no effect, no ACHIEVED verdict, no completion.
+// wantNothingResent runs one attempt and then reads the Record, the grants and the target's own truth: one dispatch in all, one spend, no effect, no ACHIEVED verdict, no completion.
 func (r *rcvRig) wantNothingResent(t *testing.T, name string, effectsBefore int, attempt func() (orchestrator.Result, error)) {
 	t.Helper()
 	res, err := attempt()
