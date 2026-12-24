@@ -1,6 +1,8 @@
 package grants_test
 
 import (
+	"crypto/ed25519"
+	"encoding/hex"
 	"errors"
 	"testing"
 
@@ -54,5 +56,20 @@ func TestOnlyTrustsSignerSignsApprovalEvidence(t *testing.T) {
 		if sig, err := grants.SignApprovalEvidence(s, approvalFacts()); err == nil || sig != (contracts.CommonV1Sig{}) {
 			t.Errorf("%s: got %+v, %v; want no signature", name, sig, err)
 		}
+	}
+}
+
+// The signed bytes are those the contract states (record-event.v4 ConfirmationApproval), written out here by hand: the label, a zero byte and the JCS form of exactly these members, the key id with them.
+func TestTheSignedBytesOfApprovalEvidenceAreTheContracts(t *testing.T) {
+	k := granttest.New(t, "approval")
+	sig, err := grants.SignApprovalEvidence(k, approvalFacts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "noema/confirmation-approval/v1\x00" + `{"accepted":true,"actor":"approver:prn_2","authenticated_at":"2026-12-24T09:00:00Z","binding_hash":"sha256:aa","channel":"synthetic_channel","confirmation_id":"cfe_Ap1",` +
+		`"confirmation_request_id":"cfr_Ap1","correlation_id":"corr_Ap1","key_id":"trust.ed25519.2","method":["hwk","user"],"tenant_id":"ten_aa"}`
+	raw, err := hex.DecodeString(sig.Value)
+	if err != nil || !ed25519.Verify(k.Public(granttest.NewestID), []byte(want), raw) {
+		t.Errorf("the signature is not over the contract's bytes (%v)", err)
 	}
 }

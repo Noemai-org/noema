@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/approval"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
@@ -101,10 +102,22 @@ func buildApprovalEvidence(env Env, clk clock.Clock, v packload.Pack) (*Approval
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the pack's approval-evidence document: %w", err)
 	}
+	pol.MaxAge = stricterLoginAge(pol.MaxAge, v.Limits)
 	if pol.Channel == "" {
 		pol = confirm.EvidencePolicy{} // the Record keeps the channel of every approval (TRU-15): with none declared no approval can be recorded, so every one is refused
 	}
 	return &ApprovalEvidence{Verify: ver.Verify, Policy: pol}, nil
+}
+
+// stricterLoginAge is the shorter of the evidence document's login age and the step-up age of the pack's governed-write limits: the pack states the freshness of an approver's login in both, so
+// both hold and neither loosens the other. No evidence document (an age of zero) stays no policy.
+func stricterLoginAge(age time.Duration, files map[string][]byte) time.Duration {
+	for _, raw := range files {
+		if g, err := finality.ParseLimits(raw); err == nil {
+			age = min(age, time.Duration(g.Limits.StepUpMaxAgeSeconds)*time.Second)
+		}
+	}
+	return age
 }
 
 // composeApprovalEvidence puts the gate and Trust's signer on the confirmation route (TRU-15): the evidence of every approval the gate admits is signed by Trust in the event that records it. With
