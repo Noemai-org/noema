@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/list"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/openstore"
@@ -92,7 +91,7 @@ func TestA1891AMatterAboutNoCapabilityFollowsTheTenantsMode(t *testing.T) {
 		t.Run(write, func(t *testing.T) {
 			w := newEndWorld(t)
 			setHandoff(t, w.adm, w.rec, endTenant, endCorrelation, 0, toConsole)
-			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, bridge.CapCreateEscalationCase, write); err != nil {
+			if _, err := w.adm.Exec(endCtx(t), `SELECT capability_mode_apply_t($1, '', 0, true, $2, NULL, NULL, 'operator:op_synthetic_1', now())`, tstCreate, write); err != nil {
 				t.Fatal(err)
 			}
 			w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")

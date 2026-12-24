@@ -33,6 +33,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/store"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -311,6 +312,7 @@ func (k ringKeys) Lookup(_ context.Context, keyID string) (receiptsig.PublicKey,
 // packOutcomes is the pack's outcome definitions and bindings. It implements request.Outcomes and holds the predicate scope the verifier compiles against. It names no capability, outcome
 // or variable of its own (INV-14): a binding that declares no subject variable among its variables is refused, never guessed.
 type packOutcomes struct {
+	kinds    map[string]packdoc.Archetype // the kind of action the pack binds each capability to
 	scope    ip.Scope
 	defs     map[string]predicate.Definition
 	bindings map[string]outcomeBinding
@@ -386,7 +388,8 @@ func newPackOutcomes(raw []byte) (*packOutcomes, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, errors.New("cmd/core: the pack's outcome bindings cannot be read")
 	}
-	o := &packOutcomes{scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}, entities: map[string][]string{}}
+	kinds := map[string]packdoc.Archetype{bridge.CapRouteToInternalOwner: packdoc.RouteWorkItem} // not read from the pack yet
+	o := &packOutcomes{kinds: kinds, scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}, entities: map[string][]string{}}
 	for _, b := range doc.Bindings {
 		if _, dup := o.bindings[b.CapabilityID]; dup {
 			return nil, errors.New("cmd/core: the pack binds one capability's outcome twice")
@@ -481,7 +484,7 @@ func (o *packOutcomes) outcomeOf(capabilityID string) (request.Outcome, error) {
 	}
 	return request.Outcome{
 		Definition:      request.Definition{OutcomeID: def.OutcomeID, SuccessPredicate: def.SuccessPredicate, SettleWindowSeconds: def.SettleWindowSecs},
-		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety, FollowUp: capabilityID == bridge.CapRouteToInternalOwner},
+		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety, FollowUp: o.kinds[capabilityID] == packdoc.RouteWorkItem},
 	}, nil
 }
 

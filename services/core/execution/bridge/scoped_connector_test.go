@@ -149,7 +149,10 @@ func TestAScopedWriteThatIsNotWholeIsNotSent(t *testing.T) {
 		"unknown parameter": {func(r *controller.DispatchRequest) { r.Params["extra"] = "1" }, "UNKNOWN_PARAMETER"},
 		"not UTF-8":         {func(r *controller.DispatchRequest) { r.Params["note"] = "a\xff" }, "PARAMETER_NOT_ENCODABLE"},
 		"a list":            {func(r *controller.DispatchRequest) { r.Params["note"] = []string{"a"} }, "PARAMETER_NOT_ENCODABLE"},
-		"an object":         {func(r *controller.DispatchRequest) { r.Params["note"] = map[string]any{} }, "PARAMETER_NOT_ENCODABLE"},
+		"two versions": {func(r *controller.DispatchRequest) { // which one the write is conditional on would be a guess
+			r.ExpectedFrom = []controller.TargetVersion{{ResourceRef: r.TargetRef, VersionToken: "v1"}, {ResourceRef: r.TargetRef, VersionToken: "v2"}}
+		}, "TWO_EXPECTED_VERSIONS"},
+		"an object": {func(r *controller.DispatchRequest) { r.Params["note"] = map[string]any{} }, "PARAMETER_NOT_ENCODABLE"},
 	} {
 		s := &scoped{answer: appliedAns}
 		req := scopedRequest()

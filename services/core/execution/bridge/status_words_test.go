@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
@@ -20,53 +19,53 @@ func doneIsFinished(t *testing.T, word string) func(string) packdoc.FinishedStat
 	return func(string) packdoc.FinishedStatuses { return f }
 }
 
-func createPasses(t *testing.T, r bridge.CaseRevalidator, page ...adapters.CaseRecord) bool {
+func createPasses(t *testing.T, r caseRevalidator, page ...adapters.CaseRecord) bool {
 	t.Helper()
 	r.Case = &recorder{page: adapters.CasePage{Complete: true, Items: page}}
-	got, err := r.Revalidate(context.Background(), grant(), controller.PlanStep{CapabilityID: bridge.CapCreateEscalationCase, Params: map[string]any{"transaction_ref": "TX1", "epoch": int64(1)}})
+	got, err := r.Revalidate(context.Background(), grant(), controller.PlanStep{CapabilityID: capCreate, Params: map[string]any{"transaction_ref": liveTarget, "epoch": int64(1)}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.Passed && !sameFacts(got.ChangedFacts, []string{bridge.FactOpenCases}) {
+	if !got.Passed && !sameFacts(got.ChangedFacts, []string{factOpenCases}) {
 		t.Errorf("facts %v", got.ChangedFacts)
 	}
 	return got.Passed
 }
 
 func TestACreateStopsOnAnyStatusThatIsNotDeclaredFinished(t *testing.T) { // A2036: an unknown status never reads as "no open case"
-	declared := bridge.CaseRevalidator{Finished: doneIsFinished(t, "Done")}
+	declared := caseRevalidator{Finished: doneIsFinished(t, "Done")}
 	for name, tc := range map[string]struct {
-		r        bridge.CaseRevalidator
+		r        caseRevalidator
 		finished string
 		open     []string
 	}{
-		"nothing declared": {bridge.CaseRevalidator{}, "CLOSED", []string{"OPEN", "ROUTED", "In progress", "closed", "CLOSED ", " ", "", "Done"}},
+		"nothing declared": {caseRevalidator{}, "CLOSED", []string{"OPEN", "ROUTED", "In progress", "closed", "CLOSED ", " ", "", "Done"}},
 		"declared":         {declared, "Done", []string{"OPEN", "ROUTED", "In progress", "done", "Done ", " ", "", "CLOSED"}},
 	} {
 		for _, status := range tc.open {
-			if createPasses(t, tc.r, adapters.CaseRecord{Status: tc.finished, Epoch: 1}, adapters.CaseRecord{Status: status, Epoch: 1}) {
+			if createPasses(t, tc.r, ownRow(tc.finished, 1), ownRow(status, 1)) {
 				t.Errorf("%s: a case in status %q of this epoch read as no open case", name, status)
 			}
-			if !createPasses(t, tc.r, adapters.CaseRecord{Status: status, Epoch: 2}) {
+			if !createPasses(t, tc.r, ownRow(status, 2)) {
 				t.Errorf("%s: a case in status %q of another epoch stopped the create", name, status)
 			}
 		}
-		if !createPasses(t, tc.r, adapters.CaseRecord{Status: tc.finished, Epoch: 1}) {
+		if !createPasses(t, tc.r, ownRow(tc.finished, 1)) {
 			t.Errorf("%s: the finished case stopped the create", name)
 		}
 	}
 }
 
 func TestAFollowUpGoesOnUnlessTheCaseIsFinished(t *testing.T) { // A2036
-	for _, capability := range []string{bridge.CapRouteToInternalOwner, bridge.CapRecordInvestigationEvidence, bridge.CapLogComplaintReference} {
+	for _, capability := range []string{capRoute, capEvidence, capComplaint} {
 		step := controller.PlanStep{CapabilityID: capability, Params: map[string]any{"case_id": "case_01"}}
 		passes := func(f func(string) packdoc.FinishedStatuses, status string) bool {
-			got, err := bridge.CaseRevalidator{Case: &recorder{get: ownCase(status, "v7")}, Records: &recordsRecorder{cpage: adapters.ComplaintPage{Complete: true}}, Finished: f}.
+			got, err := caseRevalidator{Case: &recorder{get: ownCase(status, "v7")}, Records: &recordsRecorder{cpage: adapters.ComplaintPage{Complete: true}}, Finished: f}.
 				Revalidate(context.Background(), grant(), step)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !got.Passed && !sameFacts(got.ChangedFacts, []string{bridge.FactCaseStatus}) {
+			if !got.Passed && !sameFacts(got.ChangedFacts, []string{factCaseStatus}) {
 				t.Errorf("%s, %q: facts %v", capability, status, got.ChangedFacts)
 			}
 			return got.Passed
@@ -88,13 +87,13 @@ func TestEachCapabilityIsJudgedByItsOwnPacksWords(t *testing.T) { // A1858, A203
 	var asked []string
 	byCapability := func(id string) packdoc.FinishedStatuses {
 		asked = append(asked, id)
-		if id == bridge.CapRouteToInternalOwner {
+		if id == capRoute {
 			return packdoc.FinishedWords("Done")
 		}
 		return packdoc.FinishedStatuses{}
 	}
-	r := bridge.CaseRevalidator{Case: &recorder{get: ownCase("Done", "v7")}}.WithFinished(byCapability)
-	for id, want := range map[string]bool{bridge.CapRouteToInternalOwner: false, bridge.CapRecordInvestigationEvidence: true} {
+	r := caseRevalidator{Case: &recorder{get: ownCase("Done", "v7")}, Finished: byCapability}
+	for id, want := range map[string]bool{capRoute: false, capEvidence: true} {
 		got, err := r.Revalidate(context.Background(), grant(), controller.PlanStep{CapabilityID: id, Params: map[string]any{"case_id": "case_01"}})
 		if err != nil || got.Passed != want {
 			t.Errorf("%s: %+v %v, want passed %v", id, got, err, want)

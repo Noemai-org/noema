@@ -40,7 +40,7 @@ func TestA1891TheComposedWatchMovesAnOpenedHandoffOnItsOwn(t *testing.T) {
 	parts := &executionParts{OutcomePools: map[string]*pgxpool.Pool{endTenant: w.out}}
 	start := func(orch *orchestratorRecorder) (stop func()) {
 		c, cancel := context.WithCancel(t.Context())
-		watch, closeWatch, err := buildOutcomeWatch(c, env, clock.System{}, ids.New(clock.System{}, nil), parts, exposureIn{}, orch, slog.New(slog.DiscardHandler))
+		watch, closeWatch, err := buildOutcomeWatch(c, env, clock.System{}, ids.New(clock.System{}, nil), parts, exposureIn{}, orch, noDeliverers, slog.New(slog.DiscardHandler))
 		if err != nil || watch == nil {
 			cancel()
 			t.Fatalf("watch %v, %v", watch, err)
