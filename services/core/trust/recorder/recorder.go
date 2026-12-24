@@ -130,7 +130,7 @@ type Writer struct {
 	Reserver Reserver
 	// Handoffs answers which handoff setting an ESCALATE is bound to (EXE-18, TRU-25). The composition always sets it; a Writer built without one writes no binding, so nothing of that ESCALATE can be delivered.
 	Handoffs HandoffSettings
-	// HandoffModes gives the mode the ESCALATE names (EXE-18; A1855). Nil, which only a test uses, names none.
+	// HandoffModes gives the mode the ESCALATE names (EXE-18; A1855). Nil, which only a test uses, names none, and such a handoff is never opened.
 	HandoffModes HandoffModes
 	// Modes is the mode gate of grant issuance (TRU-21): asked for each write step before the first statement that writes, and told to bind each grant it issues. The composition always sets it; a
 	// Writer built without one issues grants with no mode check, which only a test of another rule does (cmd/core refuses to build one).
@@ -206,6 +206,8 @@ type Request struct {
 	HandoffCapabilityID string
 	// HandoffStepOf is the ESCALATE disposition whose step this ESCALATE was reached on: such an ESCALATE is not a handoff of its own. Empty for every other decision.
 	HandoffStepOf string
+	// HandoffMatter is what an ESCALATE of its own says of the matter it hands off, for the console to show (EXE-18; AGENT-13, A2044).
+	HandoffMatter HandoffMatter
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
 	// SLAEvaluations are the clocks this evaluation evaluated (T12); empty when it evaluated none (TRU-06). The Writer appends one SLA_EVALUATED for each, with the decision.

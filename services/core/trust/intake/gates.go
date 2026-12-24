@@ -46,6 +46,9 @@ type evaluation struct {
 	// slaEvaluations is what T12 made of each clock, kept for the SLA_EVALUATED events of the decision (TRU-06). nil while T12 has evaluated none.
 	slaEvaluations []clocks.Status
 	late           lateState // what T3 and T13 to T15 learn
+
+	// targetConfirmed is that the principal owns the target (T8) and its evidence was read (T9), both in this evaluation, and that the record is not unclear about it (T10): only then may a handoff name it (A2044).
+	targetConfirmed bool
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
 	frozen bool
 	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.

@@ -41,10 +41,11 @@ func (e *evaluation) overRate(ctx context.Context, ids []string) (bool, error) {
 	if e.svc.Rates == nil || !e.late.needsWrite {
 		return false, nil
 	}
+	ids, err := e.ratedCapabilities(ctx, ids)
+	if err != nil {
+		return false, err
+	}
 	for _, id := range ids {
-		if e.svc.Escalation != nil && e.svc.Escalation.Contains(id) {
-			continue
-		}
 		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id,
 			IntentID: e.intent.IntentID, IntentHash: e.intent.IntentHash, SnapshotID: e.snapshotID})
 		if err != nil || over {

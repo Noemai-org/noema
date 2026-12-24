@@ -38,9 +38,10 @@ func TestSTM04A5xxOnTheCreateIsUnknownAndIsNeverCreatedAgain(t *testing.T) {
 		afterCommit             bool
 		status, reason, verdict string
 		dispatches, cases       int
+		investigation           string // after the watch's sweep: a create that was verified hands the matter over; one that was not leaves the item for an operator to open (A1869, A2048)
 	}{
-		{"before the target commits", false, workflows.StatusStopped, workflows.ReasonCreateNotAchieved, "NOT_ACHIEVED", 1, 0},
-		{"after the target commits", true, workflows.StatusVerified, "", workflows.VerdictAchieved, 3, 1},
+		{"before the target commits", false, workflows.StatusStopped, workflows.ReasonCreateNotAchieved, "NOT_ACHIEVED", 1, 0, "ESCALATING"},
+		{"after the target commits", true, workflows.StatusVerified, "", workflows.VerdictAchieved, 3, 1, "ESCALATED"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			w := newG2PWorld(t)
@@ -58,13 +59,16 @@ func TestSTM04A5xxOnTheCreateIsUnknownAndIsNeverCreatedAgain(t *testing.T) {
 			if res.Status != c.status || res.Reason != c.reason || res.Verdicts["create_escalation_case"] != c.verdict {
 				t.Fatalf("result %s/%s, verdicts %v; want %s/%s with the create %s", res.Status, res.Reason, res.Verdicts, c.status, c.reason, c.verdict)
 			}
+			if err := w.arrivals.SweepDue(g2pCtx(t), g2pTenant, 10); err != nil {
+				t.Fatal(err)
+			}
 			for q, want := range map[string]int{
-				`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'DISPATCH_ATTEMPTED'`: c.dispatches,
-				`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'GRANT_SPENT'`:        c.dispatches,
-				`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'RECEIPT'`:            c.dispatches,
-				`SELECT count(*) FROM grant_spend WHERE tenant_id = $1`:                                        c.dispatches,
-				`SELECT count(*) FROM decision_grant WHERE tenant_id = $1`:                                     c.dispatches,
-				`SELECT count(*) FROM investigation WHERE tenant_id = $1 AND state = 'ESCALATING'`:             1, // the case's end is no proof the handoff arrived (A1850): only the arrivals' sweep moves it
+				`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'DISPATCH_ATTEMPTED'`:  c.dispatches,
+				`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'GRANT_SPENT'`:         c.dispatches,
+				`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'RECEIPT'`:             c.dispatches,
+				`SELECT count(*) FROM grant_spend WHERE tenant_id = $1`:                                         c.dispatches,
+				`SELECT count(*) FROM decision_grant WHERE tenant_id = $1`:                                      c.dispatches,
+				`SELECT count(*) FROM investigation WHERE tenant_id = $1 AND state = '` + c.investigation + `'`: 1,
 			} {
 				if got := w.count(t, q, g2pTenant); got != want {
 					t.Errorf("%s = %d, want %d (%v)", q, got, want, w.events(t))

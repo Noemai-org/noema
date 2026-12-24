@@ -155,7 +155,7 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, g2pTenant, g.DecisionID, g.Nonce, string(canon), g2pPolicy, g.ExpiresAt, g2pKeyID, sig); err != nil {
 		return "", fmt.Errorf("store grant: %w", err)
 	}
-	if err := bindGrantToMode(ctx, s.pool, g2pTenant, g.GrantID, capability); err != nil {
+	if err := bindGrantToMode(ctx, s.pool, g2pTenant, g.GrantID, capability); err != nil { // TRU-21: without it nothing dispatches (E6b)
 		return "", err
 	}
 	s.mu.Lock()
@@ -183,12 +183,12 @@ func (s *g2pTrust) IssueRouteGrant(ctx context.Context, req workflows.RouteGrant
 // g2pWorld is the stack of one run.
 type g2pWorld struct {
 	admin *pgxpool.Pool
-	// operator is the tenant's admin login.
-	operator *pgxpool.Pool
-	trust    *g2pTrust
-	acts     *workflows.EscalateActivities
-	tg       g2pTarget
-	// arrivals is the sweep that verifies the handoff's delivery and moves its investigation (A1869).
+	// control is the tenant's one control-plane admin login.
+	control *pgxpool.Pool
+	trust   *g2pTrust
+	acts    *workflows.EscalateActivities
+	tg      g2pTarget
+	// arrivals is the sweep that verifies the handoff and moves its investigation (A1869).
 	arrivals handoffArrivals
 }
 
@@ -273,8 +273,12 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		EnvOutcomeKeyDir: outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
-	operator := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
-	governedModes(t, operator, packCapabilities(t)...)
+	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
+	for _, capability := range []string{bridge.CapCreateEscalationCase, bridge.CapRecordInvestigationEvidence, bridge.CapRouteToInternalOwner} {
+		if _, err := adminLogin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
+			t.Fatalf("seed the mode setting: %v", err)
+		}
+	}
 	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
 
 	// The Execution side, as the composition builds it, over the case Site casesource builds.
@@ -322,9 +326,9 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		Verifier: loggedVerifier{inner: grantVerifier{sessions: tenantSessions{rec}, verifier: seams.Verifier}},
 		Ends:     ends,
 	}
-	// Trust's ESCALATE disposition, bound to a tenant setting that names a channel: the case is what is delivered there (until DELIVER_HANDOFF replaces it), so its ACHIEVED verdict is the delivery.
+	// Trust's ESCALATE disposition, bound to the console as every tenant's is (A2043). Nobody opens it here: the case step of the pack hands the matter over, and its ACHIEVED verdict is the proof (A2048).
 	trustRec := &chain.Appender{Clock: execClk, IDs: execGen, Signers: signers}
-	version := setHandoff(t, operator, trustRec, g2pTenant, g2pCorr, 0, toChannel)
+	version := setHandoff(t, adminLogin, trustRec, g2pTenant, g2pCorr, 0, toConsole)
 	appendHandoffDecision(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "core-trust"), trustRec, g2pTenant, g2pCorr, strings.TrimPrefix(g2pDisposition, "dec_"), version, nil)
 	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		VALUES ($1, $2, jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
@@ -335,7 +339,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &g2pWorld{admin: admin, operator: operator, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
+	return &g2pWorld{admin: admin, control: adminLogin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
 }
 
 // run runs EscalateCase in evidence mode with the investigation named, in the Temporal SDK's test environment with the real activities.
@@ -410,7 +414,7 @@ func g2pRoutePlan(t *testing.T) []byte {
 }
 
 // RCV-04, A1550, A1869 (REQ-RCV-005, REQ-TRU-010; INV-07, INV-30, AGENT-08): create and evidence ACHIEVED, the route faulted and verified NOT ACHIEVED. The case stops at the route. Its end
-// alone moves nothing; the delivery Outcome verified (the ACHIEVED create) does, so the investigation ends ESCALATED, nothing is spent or dispatched after the route's verdict, and the target received one write of each step and no fourth one.
+// alone moves nothing; the step Outcome verified (the ACHIEVED create) does, with nobody opening the item (A2048), so the investigation ends ESCALATED, nothing is spent or dispatched after the route's verdict, and the target received one write of each step and no fourth one.
 func TestRCV04AG2PartialFailureEndsEscalatedWithNoFurtherWrite(t *testing.T) {
 	w := newG2PWorld(t)
 	w.tg.bench(t, http.MethodPut, "/control/v1/fault-plan", g2pRoutePlan(t))
@@ -438,10 +442,10 @@ func TestRCV04AG2PartialFailureEndsEscalatedWithNoFurtherWrite(t *testing.T) {
 		t.Fatalf("%d NOT_ACHIEVED verdicts on the route's receipt; want 1", n)
 	}
 
-	// 2. The end of the case is no proof that the handoff arrived: the investigation is still ESCALATING. The sweep finds the ACHIEVED delivery, verifies it and hands the investigation off
+	// 2. The end of the case is no proof that the handoff arrived: the investigation is still ESCALATING. The sweep finds the step's ACHIEVED verdict, verifies the handoff by it and hands the investigation off
 	// once: ESCALATED, with exactly one INVESTIGATION_STATE_CHANGED for it, however often it runs.
 	if n := w.count(t, `SELECT count(*) FROM investigation WHERE tenant_id = $1 AND investigation_id = $2 AND state = 'ESCALATING' AND state_version = 1`, g2pTenant, g2pInv); n != 1 {
-		t.Fatal("the end of the case moved its investigation before the delivery was verified")
+		t.Fatal("the end of the case moved its investigation before the handoff was verified")
 	}
 	for range 2 {
 		if err := w.arrivals.SweepDue(g2pCtx(t), g2pTenant, 10); err != nil {

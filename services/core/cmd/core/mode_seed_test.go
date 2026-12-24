@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"testing"
 	"time"
 
@@ -43,12 +42,4 @@ func packCapabilities(t *testing.T) []string {
 		}
 	}
 	return out
-}
-
-// bindGrantToMode binds a stand-in's grant to version 1 of its capability's setting, as trust_rw does (migration 0081).
-func bindGrantToMode(ctx context.Context, trust *pgxpool.Pool, tenant, grantID, capability string) error {
-	if _, err := trust.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, tenant, grantID, capability); err != nil {
-		return fmt.Errorf("bind the grant to its mode setting: %w", err)
-	}
-	return nil
 }

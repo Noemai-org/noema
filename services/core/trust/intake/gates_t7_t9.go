@@ -281,6 +281,7 @@ func (e *evaluation) t9(ctx context.Context) decide.StepResult {
 	if _, err := e.bb.Basis(); err != nil {
 		return decide.FailStep(ErrBadEvidence) // what was recorded is not a set the Decision Record can hold
 	}
+	e.targetConfirmed = e.intent.TargetRef != "" // T8 found it the principal's, or T9 would not run
 	return decide.Continue()
 }
 

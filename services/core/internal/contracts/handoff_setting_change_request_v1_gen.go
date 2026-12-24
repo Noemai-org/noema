@@ -34,12 +34,10 @@ type HandoffSettingChangeRequestV1 struct {
 	CapabilityId    HandoffSettingV1Scope                      `json:"capability_id"`
 	ExpectedVersion int64                                      `json:"expected_version"`
 	Destination     HandoffSettingV1Destination                `json:"destination"`
-	ConnectorId     *HandoffSettingV1ConnectorId               `json:"connector_id,omitempty"`
-	ChannelRef      *HandoffSettingV1ChannelRef                `json:"channel_ref,omitempty"`
 	Label           HandoffSettingV1Label                      `json:"label"`
 }
 
-var HandoffSettingChangeRequestV1Shape = objectShape{name: "HandoffSettingChangeRequestV1", props: map[string]bool{"schema_version": true, "capability_id": true, "expected_version": true, "destination": true, "connector_id": true, "channel_ref": true, "label": true}, required: []string{"schema_version", "capability_id", "expected_version", "destination", "label"}, nonNull: map[string]bool{"schema_version": true, "capability_id": true, "expected_version": true, "destination": true, "connector_id": true, "channel_ref": true, "label": true}, closed: true}
+var HandoffSettingChangeRequestV1Shape = objectShape{name: "HandoffSettingChangeRequestV1", props: map[string]bool{"schema_version": true, "capability_id": true, "expected_version": true, "destination": true, "label": true}, required: []string{"schema_version", "capability_id", "expected_version", "destination", "label"}, nonNull: map[string]bool{"schema_version": true, "capability_id": true, "expected_version": true, "destination": true, "label": true}, closed: true}
 
 func (t *HandoffSettingChangeRequestV1) UnmarshalJSON(b []byte) error {
 	raw, err := HandoffSettingChangeRequestV1Shape.check(b)

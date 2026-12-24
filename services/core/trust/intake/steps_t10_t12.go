@@ -70,6 +70,9 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		return decide.FailStep(errAnswer)
 	}
 	e.classification = rec.Classification
+	if rec.Classification == reconcile.InsufficientEvidence { // the record is unclear: a handoff says so and names no target (A2044)
+		e.targetConfirmed = false
+	}
 	e.original = clonePlanMagnitude(rec.OriginalMagnitude)
 	e.sealedFacts = cloneStrings(rec.SealedFacts)
 	if rec.FactStatus != "" { // an adapter that names no fact status gives the Record nothing to say, so no event is made up
@@ -536,6 +539,23 @@ func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string
 		return nil, errStepNotAllowed
 	}
 	return []string{st.capabilityID}, nil
+}
+
+// ratedCapabilities are the ones of ids an hourly limit applies to. It never applies to a handoff (A2037), and what is one is decided by what the write is, never by its name: a continuation the Record verifies as a
+// step of an ESCALATE is not limited at all. In a first evaluation the steps of the escalation plan are left out, because it can grant none of them (the recorder refuses such a step with no disposition) and a
+// refusal here would keep the person from the handoff itself. A person who asks for such a step in so many words asks for a write and not for a handoff, so every limit applies (REQ-TRU-012). That a matter is one
+// handoff for each reason, however often it is evaluated, is held where the Record is read (migration 0090, handoff_one).
+func (e *evaluation) ratedCapabilities(ctx context.Context, ids []string) ([]string, error) {
+	if e.step != nil {
+		if d, err := e.verifiedDisposition(ctx); err != nil || d != nil {
+			return nil, err
+		}
+		return ids, nil
+	}
+	if e.svc.Escalation == nil || e.capability != nil && e.svc.Escalation.Contains(e.capability.ID) {
+		return ids, nil
+	}
+	return slices.DeleteFunc(slices.Clone(ids), e.svc.Escalation.Contains), nil
 }
 
 // verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562), the

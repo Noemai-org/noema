@@ -5,6 +5,7 @@
 # stored by default). With BENCH_PRINCIPALS (an argument, not a constant: "id:role id:role ...") and BENCH_TOKEN_TTL (a Go duration, at most 15m, no default) it also
 # issues one token per principal into $BENCH_OUT/idp/tokens/<id>, mode 0400, for the runner's --tokens-dir; those files stop working when the token expires. The private key stays in a 0600 file under a 0700 directory in the git-ignored benchmark output; nothing secret is printed.
 # Required, no defaults: BENCH_TENANT and BENCH_MAX_BODY_BYTES. Optional: BENCH_PRINCIPALS with BENCH_TOKEN_TTL, BENCH_OUT (benchmark/out), BENCH_AUDIENCE (noema-core), BENCH_KID (bench-k1),
+# NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS (with it, the synthetic operator too: idp/operator-token and idp/operator-keys),
 # BENCH_LIMITS_FILE (the pack's session limits), GO (go). core.env is written without quotes: keep BENCH_OUT and BENCH_LIMITS_FILE free of spaces if it is sourced.
 set -eu
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -23,6 +24,13 @@ chmod 700 "$out"
 ( cd "$root/services/core" && "$gocmd" build -o "$out/synthetic-idp" ./cmd/synthetic-idp )
 if [ ! -s "$out/key/private.pem" ]; then
   "$out/synthetic-idp" keygen -dir "$out/key" >/dev/null
+fi
+# The synthetic operator of a stack whose ops listener takes operator tokens (BEN-42): the program the runner asks for one token at a time, and its key pair, made once. A token lives as long as that listener allows.
+operator_ttl="${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:-}"
+if [ -n "$operator_ttl" ]; then
+  case "$operator_ttl" in *[!0-9]*) echo "bench-tokens: NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS is not whole seconds" >&2; exit 2 ;; esac
+  ( cd "$root/services/core" && "$gocmd" build -o "$out/operator-token" ./cmd/synthetic-operator-idp )
+  "$out/operator-token" init "-ttl=${operator_ttl}s" >/dev/null
 fi
 cat > "$out/core.env" <<ENV
 NOEMA_SESSION_PUBLIC_KEY_FILE=$out/key/public.pem

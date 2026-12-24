@@ -105,7 +105,7 @@ func newSwtWorld(t *testing.T) *swtWorld {
 		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)
 	}
-	w.sw = &controlplane.Switch{Logins: swtLogins{w.operator},
+	w.sw = &controlplane.Switch{Logins: swtLogins{w.control},
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Timeout: 10 * time.Second}
 
 	reason, err := decide.Core("NOT_AUTHORIZED")
@@ -195,6 +195,9 @@ func (w *swtWorld) granted(t *testing.T, wr swtWrite) string {
 	res, err := w.record.Record(g2pCtx(t), wr.req)
 	if err != nil || len(res.GrantIDs) != 1 {
 		t.Fatalf("Trust's record: %+v, %v; want one grant", res, err)
+	}
+	if err := bindGrantToMode(g2pCtx(t), w.trust.pool, g2pTenant, res.GrantIDs[0], wr.plan.CapabilityID); err != nil { // TRU-21: this recorder is composed with no mode gate, and an unbound grant dispatches nothing
+		t.Fatal(err)
 	}
 	w.trust.mu.Lock()
 	defer w.trust.mu.Unlock()

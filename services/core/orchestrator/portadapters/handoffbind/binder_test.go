@@ -4,7 +4,6 @@ package handoffbind_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -48,10 +47,7 @@ func TestTheBinderNamesTheSettingInForce(t *testing.T) {
 		}
 		adm[id], trust[id] = testpg.EmitterLogin(t, admin, dsn, id, "admin"), testpg.TenantLogin(t, admin, dsn, "trust_rw", id)
 	}
-	b, err := handoffbind.New(clk)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := handoffbind.Binder{}
 	ask := func(tenant, capability string) (recorder.HandoffSetting, bool) {
 		t.Helper()
 		tx, err := trust[tenant].Begin(ctx(t))
@@ -88,6 +84,7 @@ func TestTheBinderNamesTheSettingInForce(t *testing.T) {
 		t.Errorf("a tenant that chose nothing is bound to %+v", s)
 	}
 	set("", 0)
+	store.Appender.Clock = clock.NewManual(clk.Now().Add(-time.Hour)) // the newest version is in force, whatever the clocks of the two processes say
 	set("", 1)
 	for _, c := range []string{capA, ""} {
 		if s, found := ask("ten_aa", c); !found || s != (recorder.HandoffSetting{Version: 2}) {
@@ -109,11 +106,5 @@ func TestTheBinderNamesTheSettingInForce(t *testing.T) {
 	defer tx.Rollback(ctx(t)) //nolint:errcheck // a refused read
 	if _, found, err := b.InForce(ctx(t), tx, capA); err == nil || found {
 		t.Errorf("an unreadable setting: %v %v, want an error", found, err)
-	}
-}
-
-func TestABinderNeedsAClock(t *testing.T) {
-	if _, err := handoffbind.New(nil); !errors.Is(err, handoffbind.ErrConfig) {
-		t.Errorf("no clock: %v", err)
 	}
 }

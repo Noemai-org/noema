@@ -103,7 +103,7 @@ func (e *HandoffVerdictPayloadV1VerdictVerdict) UnmarshalJSON(b []byte) error {
 }
 
 // HandoffVerdictPayloadV1 is generated from handoff-verdict-payload.v1.json.
-// The payload of the VERDICT Record event that Outcome writes when an operator opened a handoff whose destination is the console (EXE-18; REQ-TRU-010, REQ-AUD-001; PERD §28.2, §32.2; A1879, A1891; INV-04). No event type...
+// The payload of the VERDICT Record event that Outcome writes when an operator opened a handoff in the console (EXE-18; REQ-TRU-010, REQ-AUD-001; PERD §28.2, §32.2; A1879, A1891; INV-04). No event type is invented: the...
 type HandoffVerdictPayloadV1 struct {
 	SchemaVersion HandoffVerdictPayloadV1SchemaVersion `json:"schema_version"`
 	HandoffRef    string                               `json:"handoff_ref"`

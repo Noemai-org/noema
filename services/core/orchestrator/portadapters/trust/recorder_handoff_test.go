@@ -23,11 +23,13 @@ import (
 func TestTheAdapterHandsOnWhatAnEscalateSaysOfItsHandoff(t *testing.T) {
 	for name, r := range map[string]intake.RecordRequest{"a complete basis": escalateDisposition(t, 1), "an early one": recEarlyEscalate(t, recTurn)} {
 		r.HandoffCapabilityID, r.HandoffStepOf = recCap, "dec_01DISP"
+		r.HandoffMatter = intake.HandoffMatter{Unresolved: recCap, TargetConfirmed: true, TargetMasked: "syn.item:****8213", EvidenceRef: "ctx_01"}
 		w := &recWriter{res: recGrants(0)}
 		if _, err := recAdapter(t, &recBegin{tx: &recTx{}}, newRecFacts(), w).Record(recCtx(t), r); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if len(w.got) != 1 || w.got[0].HandoffCapabilityID != recCap || w.got[0].HandoffStepOf != "dec_01DISP" || w.got[0].DispositionDecisionID != "" {
+		if len(w.got) != 1 || w.got[0].HandoffCapabilityID != recCap || w.got[0].HandoffStepOf != "dec_01DISP" || w.got[0].DispositionDecisionID != "" ||
+			w.got[0].HandoffMatter != (recorder.HandoffMatter{Unresolved: recCap, TargetConfirmed: true, TargetMasked: "syn.item:****8213", EvidenceRef: "ctx_01"}) {
 			t.Errorf("%s: the writer got %+v", name, w.got)
 		}
 	}
