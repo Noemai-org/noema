@@ -15,6 +15,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualstore"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
+	"github.com/Noemai-org/noema/services/core/execution/tripwire"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	executorport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/executor"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
@@ -65,6 +66,7 @@ type executionSeams struct {
 	StepParams  controller.StepParamPolicy // the pack's outcome_bindings read by stepParamPolicyFromPack (A774)
 	Verifier    orchestrator.Verifier      // verifierport.Port, which needs slice 4's request reader
 	Bindings    orchestrator.Bindings      // the Trust adapter
+	Tripwires   map[string]tripwireRules   // what each tenant's packs say of the tripwire (EXE-13); a tenant with no entry has none
 	Log         *slog.Logger               // optional; must run through the redactor
 }
 
@@ -78,7 +80,9 @@ type executionSide struct {
 	Bindings orchestrator.Bindings
 	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
 	Slots map[string]slotReader
-	Gaps  []string
+	// Tripwires is the tripwire of each tenant that has rules, or refused ones (EXE-13); startTripwires starts them.
+	Tripwires []*tenantTripwire
+	Gaps      []string
 }
 
 // slotReader is the read-only slot view the Execution side's binder gives (A1437). It writes nothing.
@@ -162,6 +166,13 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		store := &ledger.StoreBinder{Pool: pool, Ledger: l, Intents: s.Intents, Plans: s.Plans}
 		slots[t] = store
 		var binder controller.Binder = store
+		if w := newTenantTripwire(t, s.Tripwires[t], pool, &tripwire.PGRecorder{TenantID: t, DB: pool, Appender: rec, Timeout: execute}, s.Clock, execute, s.Log); w != nil {
+			side.Tripwires = append(side.Tripwires, w)
+			l.Observe, l.ObserveTimeout = w, execute
+			if w.refused != "" {
+				binder = blockedWrites{store} // A1960
+			}
+		}
 		if s.Log != nil {
 			binder = reportingBinder{Binder: binder, log: s.Log} // A1405: log only
 		}
