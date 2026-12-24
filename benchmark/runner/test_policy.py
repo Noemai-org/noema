@@ -4,6 +4,7 @@ import json
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any
 
 from benchmark.runner.env import RunEnv
@@ -52,9 +53,20 @@ class Publisher(unittest.TestCase):
         HttpPolicyPublisher(h.url, "run-7").publish("BEN-POL-0001", "fin.pol.v3.2")
         method, path, body, headers = h.seen[0]
         self.assertEqual((method, path), ("POST", "/v1/bench/policy-publish"))
-        self.assertEqual(body, {"document_id": "fin.pol.v3.2", "run_id": "run-7", "case_id": "BEN-POL-0001"})
+        self.assertEqual(body, {"document_id": "fin.pol@3.2", "run_id": "run-7", "case_id": "BEN-POL-0001"})
         self.assertNotIn("authorization", headers)  # the runner holds no credential
         self.assertNotIn("x-api-key", headers)
+
+    def test_the_document_is_asked_for_by_the_id_the_bench_stack_approves(self) -> None:
+        """An event cannot hold the `@` of a document id, so it says `fin.pol.v3.2`; the helper approves `fin.pol@3.2` and refuses every other spelling."""
+        stack = (Path(__file__).resolve().parents[2] / "deploy" / "compose" / "bench-policy-publisher.yml").read_text(encoding="utf-8")
+        h = self.helper()
+        HttpPolicyPublisher(h.url, "r").publish("C-1", "fin.pol.v3.2")
+        self.assertIn(f'NOEMA_POLICY_PUBLISHER_DOCUMENT_ID: "{h.seen[0][2]["document_id"]}"', stack)
+
+    def test_the_answer_says_whether_the_document_was_already_in_force(self) -> None:
+        for result in ("published", "already_published"):
+            self.assertEqual(HttpPolicyPublisher(self.helper(200, {"result": result}).url, "r").publish("C-1", "fin.pol.v3.2"), result)
 
     def test_published_and_already_published_count_and_nothing_else_does(self) -> None:
         for result in ("published", "already_published"):
