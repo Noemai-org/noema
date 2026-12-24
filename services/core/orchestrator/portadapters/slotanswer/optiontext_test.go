@@ -77,3 +77,17 @@ func TestAMB03WordsForNoQuestionOfTheirsOrAFailedReadGiveNoOption(t *testing.T) 
 		}
 	}
 }
+
+// REQ-INT-004, INV-06: words about a question whose intent went on by another answer name no option any more, and no candidate is read for them; after its own answer they are compared as they were asked.
+func TestAMB03WordsAreComparedOnlyWithTheVersionTheirQuestionWasAbout(t *testing.T) {
+	for by, want := range map[string]string{"clr_02XYZ": "", "": "", "clr_01ABC": "opt_2"} {
+		r, l := newOptRig(t), &labels{}
+		r.ask.IntentHash, r.prior.AnsweredBy = "sha256:"+strings.Repeat("0", 64), by
+		h := r.handler(t)
+		h.Labels = l
+		id, ok, err := h.Match(ctx(t), session, "clr_01ABC", "the Ikeja one")
+		if id != want || ok != (want != "") || err != nil || (l.asked != "") != ok || (ok && l.version != 0) {
+			t.Errorf("answered by %q: %q %v %v, read %+v; want %q of the version before", by, id, ok, err, l, want)
+		}
+	}
+}
