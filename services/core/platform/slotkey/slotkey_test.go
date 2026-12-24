@@ -89,3 +89,43 @@ func TestTheLongestKeyThatFitsIsAccepted(t *testing.T) {
 		t.Fatalf("len %d, err %v", len(k), err)
 	}
 }
+
+// ING-10, A1923 (the design's test 9): the effect identity is the family, the resource and the occurrence. Two occurrences of one resource are two effects; the same occurrence, asked again
+// (a retry or a second agent), is the same effect; a resource with no occurrence, or one that cannot form a key, forms no key. All values are SYNTHETIC.
+func TestTwoOccurrencesOfOneResourceAreTwoEffects(t *testing.T) {
+	first, err1 := slotkey.ForOccurrence("synth.slot.record_channel", "synth.record:R1", "synth.request:Q1")
+	again, err2 := slotkey.ForOccurrence("synth.slot.record_channel", "synth.record:R1", "synth.request:Q1")
+	second, err3 := slotkey.ForOccurrence("synth.slot.record_channel", "synth.record:R1", "synth.request:Q2")
+	other, err4 := slotkey.ForOccurrence("synth.slot.record_channel", "synth.record:R2", "synth.request:Q1")
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+		t.Fatal(err1, err2, err3, err4)
+	}
+	if first != again {
+		t.Errorf("one occurrence asked twice gave %q and %q", first, again)
+	}
+	if first == second {
+		t.Errorf("two occurrences of one resource share the key %q", first)
+	}
+	if first == other || second == other {
+		t.Errorf("two resources share a key: %q %q %q", first, second, other)
+	}
+	for _, k := range []string{first, second, other} {
+		if !contractPattern.MatchString(k) {
+			t.Errorf("%q is outside the connector contract's character set", k)
+		}
+	}
+	for name, occ := range map[string]string{"no occurrence": "", "a space": "synth request", "a newline": "Q1\n"} {
+		if k, err := slotkey.ForOccurrence("synth.slot.record_channel", "synth.record:R1", occ); err == nil || k != "" {
+			t.Errorf("%s: key %q, err %v; want ErrKey", name, k, err)
+		}
+	}
+}
+
+// The resource and the occurrence are recovered from the key, so no two pairs meet at one key: the separator is never inside a resource reference.
+func TestNoTwoResourceAndOccurrencePairsMeetAtOneKey(t *testing.T) {
+	a, errA := slotkey.ForOccurrence("synth.slot.f", "synth.record:R1", "Q1|Q2")
+	b, errB := slotkey.ForOccurrence("synth.slot.f", "synth.record:R1|Q1", "Q2")
+	if errA == nil && errB == nil && a == b {
+		t.Fatalf("two pairs meet at %q", a)
+	}
+}

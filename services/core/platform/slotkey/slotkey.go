@@ -47,3 +47,8 @@ func onlyOf(s string, withSeparators bool) bool {
 		return true
 	}) < 0
 }
+
+// ForOccurrence returns the key of one occurrence of an effect on a resource (ING-10, A1923). Stub: the occurrence is not yet part of the key.
+func ForOccurrence(family, resourceRef, occurrenceRef string) (string, error) {
+	return Derive(family, resourceRef)
+}
