@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 type rawRule struct {
@@ -20,6 +21,7 @@ type rawRule struct {
 	Effect         string                     `json:"effect"`
 	ReasonCode     string                     `json:"reason_code"`
 	Params         map[string]json.RawMessage `json:"params"`
+	ControlRefs    json.RawMessage            `json:"control_refs"`
 }
 
 type rawPolicy struct {
@@ -30,8 +32,8 @@ type rawPolicy struct {
 
 // Parse decodes a policy document, strictly, and checks every rule (REQ-TRU-004): an unknown field, a duplicate JSON member,
 // a missing evaluation_time, an unknown class, effect or evaluation_time, an empty applies_to, a target that is not in the
-// vocabulary, a duplicate rule_id, a missing reason code, a parameter that is not a string, an integer or a boolean, and a
-// condition that does not parse, does not type-check against the vocabulary's scope or is not Boolean all refuse the
+// vocabulary, a duplicate rule_id, a missing reason code, a parameter that is not a string, an integer or a boolean,
+// control_refs outside their contract, and a condition that does not parse, does not type-check against the vocabulary's scope or is not Boolean all refuse the
 // document. Nothing is partly loaded. The returned Version has no lifecycle yet: see WithMeta.
 func Parse(data []byte, v Vocabulary) (Version, error) {
 	if err := noDuplicateMembers(data); err != nil {
@@ -107,6 +109,9 @@ func compileRule(r rawRule, scope predicate.Scope, targets map[string]bool) (rul
 	}
 	params, err := parseParams(r.Params)
 	if err != nil {
+		return rule{}, err
+	}
+	if err := packdoc.CheckControlRefs(r.ControlRefs); err != nil { // held to the contract and not kept: no decision can rest on a tag (PCK-06)
 		return rule{}, err
 	}
 	return rule{id: r.RuleID, class: class, evalTime: et, targets: set, effect: effect, reason: r.ReasonCode, params: params, cond: prog}, nil
