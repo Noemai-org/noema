@@ -30,6 +30,7 @@ BOUND = {
     "INCIDENT_OPENED": "IncidentOpenedPayload", "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload", "GRANT_SPENT": "GrantSpentServedPayload", "RECEIPT": "ReceiptServedPayload",
     "VERIFICATION_READ": "VerificationReadServedPayload", "VERDICT": "VerdictServedPayload", "WATCH_CREATED": "WatchCreatedServedPayload", "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
     "REVALIDATION_FAILED": "RevalidationFailedPayload", "GRANT_VOIDED": "GrantVoidedPayload",
+    "CIRCUIT_STATE_CHANGED": "CircuitStateChangedPayload",  # minor 4.8 (A1548)
     "TRIPWIRE_FIRED": "TripwireFiredPayload",  # minor 4.9 (A1768)
     "POLICY_EVALUATED": "PolicyEvaluatedPayload",  # minor 4.10 (A1593)
 }
