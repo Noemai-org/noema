@@ -23,6 +23,14 @@ class TaskPrefixes(unittest.TestCase):
         self.assertEqual(len(trace.missing(body("NEU-3"))), 1)
         self.assertEqual(len(trace.missing(body("NEU-003"))), 1)
 
+    def test_a_body_naming_an_ing_task_passes_the_trace_check(self):
+        # A1914: the agent-access tasks are ING-01 to ING-14 (the design's build order; A1946, owned by BO2).
+        for n in range(1, 15):
+            with self.subTest(task=f"ING-{n:02d}"):
+                self.assertEqual(trace.missing(body(f"ING-{n:02d}")), [])
+        self.assertEqual(len(trace.missing(body("ING-1"))), 1)
+        self.assertEqual(len(trace.missing(body("ING-001"))), 1)
+
     def test_an_existing_prefix_still_passes(self):
         self.assertEqual(trace.missing(body("PCK-07")), [])
 
