@@ -17,6 +17,7 @@ from benchmark.runner.test_handoffs import Operator
 from benchmark.runner.test_run import plain_case, suite
 from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.testdata import Script
+from benchmark.runner.waiting_handoffs import waits_for_a_person
 
 Json = dict[str, Any]
 
@@ -66,6 +67,17 @@ class ARequestThatWaitsForAPerson(unittest.TestCase):
                 result, via, env = self.play(before=with_event(body("DECIDE"), event))
                 self.assertEqual((result["error"] or {}).get("code"), "NOT_SETTLED")
                 self.assertEqual((via.asked, env.opened_handoffs), ([], {}))
+
+    def test_nothing_is_opened_when_it_is_not_one_matter_or_not_the_last_decision(self) -> None:
+        again = [["ZZ_A"], ["ZZ_B"]]
+        decided_after = with_event(body("DECIDE"), "DECISION_MADE")
+        decided_after["events"][-1]["object_ref"] = "dec_SYNTH0009"
+        section = next(s for s in decided_after["sections"] if s["kind"] == "DECISION")
+        section["items"].append({"record_event_id": "recev_1900", "object_ref": "dec_SYNTH0009", "basis": "RULE", "facts": {"decision_outcome": "REJECT", "mode": "ASSISTED"}})
+        for name, doc in {"two matters": body("DECIDE", "DECIDE_AGAIN", reasons=again), "decided again": decided_after, "no decision": body("REJECT"), "not a record": None}.items():
+            with self.subTest(name):
+                self.assertFalse(waits_for_a_person(doc))
+        self.assertTrue(waits_for_a_person(body("DECIDE")))
 
     def test_an_opening_that_outcome_did_not_verify_does_not_end_the_case(self) -> None:
         result, via, env = self.play(after=body("DECIDE", "OPEN"))
