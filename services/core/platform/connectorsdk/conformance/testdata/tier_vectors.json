@@ -1,0 +1,22 @@
+{
+  "label": "SYNTHETIC. The tier rule of A884, one vector per row: the tier a set of missing guarantees gives. services/core/platform/connectorsdk/conformance (Go, TierOf) and benchmark/connector_kit (Python, tier_of) both read this file, so the two cannot drift apart. A has nothing missing; B misses only NO_PER_ORIGINAL_RULE and UNFENCED_OTHER_WRITERS; anything else is C.",
+  "vectors": [
+    {"missing": [], "tier": "A"},
+    {"missing": ["NO_PER_ORIGINAL_RULE"], "tier": "B"},
+    {"missing": ["UNFENCED_OTHER_WRITERS"], "tier": "B"},
+    {"missing": ["NO_PER_ORIGINAL_RULE", "UNFENCED_OTHER_WRITERS"], "tier": "B"},
+    {"missing": ["UNFENCED_OTHER_WRITERS", "NO_PER_ORIGINAL_RULE"], "tier": "B"},
+    {"missing": ["NO_ATOMIC_APPLY"], "tier": "C"},
+    {"missing": ["NO_DEDUP_WINDOW"], "tier": "C"},
+    {"missing": ["DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON"], "tier": "C"},
+    {"missing": ["NO_READ_YOUR_WRITES_OR_LAG_BOUND"], "tier": "C"},
+    {"missing": ["FINALITY_UNKNOWN"], "tier": "C"},
+    {"missing": ["NO_INDEPENDENT_VERIFICATION"], "tier": "C"},
+    {"missing": ["NO_AUTHORITATIVE_ABSENCE"], "tier": "C"},
+    {"missing": ["NO_PAYLOAD_BINDING"], "tier": "C"},
+    {"missing": ["NO_PER_ORIGINAL_RULE", "NO_PAYLOAD_BINDING"], "tier": "C"},
+    {"missing": ["UNFENCED_OTHER_WRITERS", "FINALITY_UNKNOWN"], "tier": "C"},
+    {"missing": ["NO_PER_ORIGINAL_RULE", "UNFENCED_OTHER_WRITERS", "NO_ATOMIC_APPLY"], "tier": "C"},
+    {"missing": ["SOMETHING_NOT_IN_THE_CONTRACT"], "tier": "C"}
+  ]
+}
