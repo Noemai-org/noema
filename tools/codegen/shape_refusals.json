@@ -367,6 +367,8 @@
  "evidence-payload/json_is_a_string.json": "type",
  "evidence-payload/raw_hash_missing.json": "required",
  "evidence-source/missing_authority.json": "required",
+ "evidence-source/read_capability_list.json": "type",
+ "evidence-source/read_capability_null.json": "type",
  "evidence-source/write_when_not_a_member.json": "additionalProperties",
  "execution-receipt/missing_grant.json": "required",
  "execution-receipt/state_succeeded.json": "enum",

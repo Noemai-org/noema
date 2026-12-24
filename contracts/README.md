@@ -355,6 +355,17 @@ Date: 2026-12-24.
 - **Migration note.** Nothing to migrate: every v3 document stays valid and its meaning is unchanged. No shipped pack holds the member: the value is pack data, set by the pack owner in a pull request of its own (A1053). A loader built before this change refuses a pack that holds the member, so the core with this change is deployed first.
 - **Tests.** Fixtures `{valid,invalid}/trust-limits.v3/speech_threshold_*.json`; `platform/trustlimits/speech_test.go`.
 
+## evidence-source.v1 gains `read_capability` (CAP-01; A1949, Interim; REQ-CAP-003; INV-14; AGENT-15)
+
+Date: 2026-12-24.
+
+- **What changed.** An additive change in place: one optional member, a capability ID. It names the read capability whose circuit guards the reads of that source. Example: `"read_capability": "syn.cap.read_ledger"`. `pack.v1` to `pack.v3` read their sources through this schema, so each may hold it.
+- **Why.** A1949: core finds a capability by what the pack says, never by a setting that names one.
+- **The rules a schema cannot say.** packcheck (`read_capability`) refuses a capability the pack does not declare, a prohibited one, one with a side effect and one with no `limits.circuit_breaker`, with one problem that names the source. Two sources may share a capability.
+- **Absent.** The pack names no capability for the source. What the core then does is the core's (noema#1548).
+- **Migration note.** Nothing to migrate: every pack stays valid and its meaning is unchanged, and the file keeps its name and version. No shipped pack holds the member in this change; the values are a pull request of their own (A1053). The generated types are closed, so a core built before this change refuses a pack that holds the member: the core with this change is deployed first.
+- **Tests.** Fixtures `{valid,invalid}/evidence-source/read_capability*.json`; `ReadCapability` in `tools/packcheck/test_packcheck.py`.
+
 ## pack.v1 gains `handoff_routes` (A531, interim, relayed, not yet committed; PCK-07)
 
 - **What changed.** `pack.v1` gains an optional `handoff_routes`: a non-empty list of `{reason_code, owner_queue, intent_nodes?}`. `reason_code` is a `CoreReasonCode` (the `enums.v1` enum, `$ref`), `owner_queue` is a queue id, and `intent_nodes` is an optional non-empty, unique list of node ids; absent means every node. It is the data behind `Handoffs.Routed` (noema#896): Trust asks whether the pack routes a reason to a handoff; the orchestrator raises the alert on the reason. Additive and optional, so the file keeps its name (the rule of the `case_reasons` entry above); no new version file. Regenerated: the Go and Pydantic models and `tools/codegen/shape_refusals.json`.
