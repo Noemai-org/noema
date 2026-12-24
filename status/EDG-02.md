@@ -115,3 +115,7 @@ Overlap with open pull requests: noema#1397 changes `edge/events/events.go`, whi
 - Exact next step: the wording of the candidate questions in the pack.
 - Files to read first: `cmd/core/wire_events_clarification.go`.
 - Do not touch: the cursor rule in `wire_events_batch.go` without the reconnect tests.
+
+## Session 2026-12-24 · mutants of the question event
+
+- Nothing changed in code or tests. Nine hand mutants of the question event were run and all nine are caught. Two of them did not compile at first and were written again: a slot question that is withheld (`TestEDG02ASlotQuestionIsSentAsAView`) and a text with a long run of digits that is shown (`TestEDG02AQuestionThatCannotBeShownIsWithheldCountedAndNamed`).
