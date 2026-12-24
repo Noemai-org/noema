@@ -875,6 +875,7 @@ def _write(path: Path, doc: Json) -> None:
 def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, providers: list[str], suite_manifest_bytes: bytes,
               only: set[str] | None = None, progress: Progress | None = None) -> Json:
     cases = [lc for lc in suite.cases if only is None or lc.case["case_id"] in only]
+    cases.sort(key=lambda lc: any(e["event"].startswith(f"{TRIGGER_EVENT}:") for e in lc.case["events_timeline"]))  # a publication is for good, so the cases that make one come last; the others keep their order
     unmet = preflight(env)
     results: list[Json] = []
     if not unmet:
