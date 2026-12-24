@@ -252,7 +252,7 @@ Known and unchanged: `execution/recovery`'s `Handler`, which nothing composes in
 ## QA
 - No red: the behaviour is in the base. The base without its last commit has no alert and fails the event list.
 - Replay: the receipt verified twice, the spent grant delivered twice. Tenant and identity: unchanged by this file.
-- Not run: the full CI, gitleaks.
+- Hand mutant: the alert switched off in `outcome/store/store.go`: this test fails. gitleaks: clean over the range. Not run: the full CI.
 
 ## Pre-work for the next agent
 - Exact next step: open it stacked on noema#1659.
