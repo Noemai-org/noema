@@ -12,22 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/evidence/portread/portreadtest"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
-
-// oneRecord is a case list with one record of the subject asked for, at epoch 1 and in the given status.
-type oneRecord struct {
-	adapters.Case
-	status string
-}
-
-func (o oneRecord) FindCases(_ context.Context, q adapters.CaseQuery) (adapters.CasePage, error) {
-	return adapters.CasePage{Complete: true, Items: []adapters.CaseRecord{{CaseID: "c1", TenantID: q.TenantID, PrincipalID: q.PrincipalID, TransactionRef: q.TransactionRef, Status: o.status, Epoch: 1}}}, nil
-}
 
 func terminalPack(t *testing.T, change func(map[string]any)) []byte {
 	t.Helper()
@@ -49,7 +39,7 @@ func terminalPack(t *testing.T, change func(map[string]any)) []byte {
 
 func epochFor(t *testing.T, pack []byte, status string) int {
 	t.Helper()
-	shared := &epochport.Setup{Cases: &portread.Reader{Cases: oneRecord{status: status}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second}
+	shared := &epochport.Setup{Cases: portreadtest.OneCaseIn(status, "syn.thing"), Kind: "syn.thing", Timeout: time.Second}
 	mine, err := packEpoch(shared, pack)
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +129,7 @@ func declaring(t *testing.T, raw []byte, status string) []byte {
 }
 
 func routedSetup() *epochport.Setup {
-	return &epochport.Setup{Cases: &portread.Reader{Cases: oneRecord{status: "ROUTED"}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second}
+	return &epochport.Setup{Cases: portreadtest.OneCaseIn("ROUTED", "syn.thing"), Kind: "syn.thing", Timeout: time.Second}
 }
 
 func epochOfParts(t *testing.T, p packParts) int {
