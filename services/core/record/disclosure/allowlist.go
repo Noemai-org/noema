@@ -41,7 +41,7 @@ const SignaturesNotChecked = "NOT_CHECKED"
 type Document struct {
 	Format     string      `json:"format"`
 	TenantID   string      `json:"tenant_id"`
-	Signatures string      `json:"signatures,omitempty"`
+	Signatures string      `json:"signatures"`
 	Head       bundle.Head `json:"head"`
 	Events     []Event     `json:"events"`
 }
@@ -71,7 +71,7 @@ func Allowlist() map[string][]string {
 // and every other member is removed entirely: nothing about it is inspected, counted or masked, so no value, however it is written, can get through by shape. A payload that is not a JSON document is
 // ErrPayload; one that is JSON but not an object is removed whole. The bundle given is not edited.
 func Disclose(b bundle.Bundle) (Document, error) {
-	doc := Document{Format: Format, TenantID: b.TenantID, Head: b.Head, Events: make([]Event, len(b.Events))}
+	doc := Document{Format: Format, TenantID: b.TenantID, Signatures: SignaturesNotChecked, Head: b.Head, Events: make([]Event, len(b.Events))}
 	for i, e := range b.Events {
 		de := Event{Seq: e.Seq, EventID: e.EventID, PrevHash: e.PrevHash, Hash: e.Hash, EventType: e.EventType, WrittenBy: e.WrittenBy, PayloadHash: e.PayloadHash, Payload: json.RawMessage("null")}
 		if e.Payload != nil {

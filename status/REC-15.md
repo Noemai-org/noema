@@ -161,3 +161,15 @@ A1753 (`DEC-2026-12-22-rulings-a1751-a1759`, Interim): no new Record event and n
 - Exact next step: EL marks the PR Ready once CI is green (Tier 1 by path, `record/`; SR reads it once); the title can drop "audit".
 - Open questions (owner): an export route (Founders, F5/OD-P-159); the `DISCLOSURE_BUNDLE_EXPORTED` event (OD-P-180); a failed-control derivation beyond the allowlist, more versions in force, signatures on this path (Architect); whether "the document says so" means the output format (Architect).
 - Do not touch: the allowlist's members, `record/bundle`, `record/chain`, `testdata/rapid`.
+
+# Session 2026-12-24 WAT · REC-15 (evidence stream): the output says that signatures are unchecked
+
+- The review of noema#1551 asks that the disclosure output itself say its signatures are unchecked, or say why not. It does now: `Document.Signatures`, always `NOT_CHECKED` (`allowlist.go`), required by `Verify` (`verify.go`), written by both `Cut` and `dbexport.Range`. This takes the other reading of A1753 ("the document says so") named in the section above.
+- `noema/record-disclosure/v1` gains the member without a new version: no contract file defines the format, nothing serves it (no route, no command) and no document has left. If the Architect gives the format a contract, the member goes into it.
+- Tests: `TestTheDocumentSaysItsSignaturesAreNotCheckedAndNoOtherWordIsAccepted`; `TestAnEventCarriesOnlyTheNamedFields` and `TestTheExportIsTheExactRangeOfTheSessionTenantsRecordAndVerifiesOffline` name the member. Red `9b480bb32`: `allowlist_test.go:441: the document says "" of its signatures; want NOT_CHECKED`.
+- Mutants: the member not set; the verifier not refusing another word. Both are caught by the first test.
+- `done_when` is unchanged from the table above: met on A1753's default. Open: the export's caller (Founders), a failed-control list beyond the allowlist and more versions in force (Architect).
+- Overlaps: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of the code change. Do not touch: the allowlist's members, `record/bundle`, `record/chain`.
