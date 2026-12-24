@@ -59,7 +59,7 @@ func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
 	a := &readseal.Adapter{
 		TenantID: s.TenantID, TransactionSlot: p.Roles.TransactionSlot, ResourceKind: p.Roles.ResourceKind,
 		Intents:      p.Intents,
-		Transactions: reader, Cases: reader,
+		Transactions: portread.PortScoped{Reader: reader}, Cases: portread.PortScoped{Reader: reader}, // the port's Scope over the adapter-typed reader (EVD-07 slice 1)
 		Reconciler: p.Reconciler, Sealer: p.Sealer, Tx: p.Tx, Timeout: p.SealTimeout,
 	}
 	return a, nil
