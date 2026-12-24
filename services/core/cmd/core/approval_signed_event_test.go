@@ -59,13 +59,13 @@ func TestAnApprovalRecordsItsMethodFreshnessAndChannelSignedOverTheBinding(t *te
 // Without Trust's signer an approval could be admitted and never recorded, so the process does not start; with no approval setting nothing changes and no signer is needed.
 func TestAnApprovalGateWithNoSignerStopsTheProcess(t *testing.T) {
 	cfg := confirmationRouteConfig{Answers: confirmationStores{}}
-	if err := composeApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), aaPack("syn"), nil, &cfg); err == nil || cfg.Evidence != nil {
+	if err := composeApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), aaPack("syn"), nil, nil, &cfg); err == nil || cfg.Evidence != nil {
 		t.Errorf("no signer: got %v and gate %v, want an error and no gate", err, cfg.Evidence)
 	}
-	if err := composeApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), aaPack("syn"), granttest.New(t, "x"), &confirmationRouteConfig{}); err == nil {
+	if err := composeApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), aaPack("syn"), nil, granttest.New(t, "x"), &confirmationRouteConfig{}); err == nil {
 		t.Error("stores that cannot be given a signer were accepted")
 	}
-	if err := composeApprovalEvidence(Env{Getenv: envMap{}.get}, clock.NewManual(apiEpoch), aaPack("syn"), nil, &cfg); err != nil || cfg.Evidence != nil {
+	if err := composeApprovalEvidence(Env{Getenv: envMap{}.get}, clock.NewManual(apiEpoch), aaPack("syn"), nil, nil, &cfg); err != nil || cfg.Evidence != nil {
 		t.Errorf("no approval setting: got %v and gate %v, want neither", err, cfg.Evidence)
 	}
 }

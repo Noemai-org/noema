@@ -77,8 +77,28 @@ Updated 2026-12-22. Task TRU-15; REQ-TRU-009; ruling A1774 (the two defaults acc
 
 ## Adversarial QA
 - Hand mutants, each killed by an N13 test: the once-only id not passed to the store; the binding not compared; the token's tenant not compared; a login from before the request allowed; the decision not compared; the token's audience not checked; the gate asked only when one is composed. Two of them (the login time, the decision) survived the first version of the tests, which were then extended.
-- Known limit: the gate is composed over the one verified pack (`Deps.Verified`). In a process that serves several packs, that pack's policy judges every request. It never loosens to no policy; per-pack policies are a follow-up.
+- The limit named here before (one verified pack's policy judged every request) is closed by the session below.
 
 ## Pre-work for the next agent
 - Exact next step: SR's read. C2 read the migration (READY, 23 December 2026) as 0075; the SQL is unchanged, and a renumber needs no second read (AGENTS section 11).
 - Open questions (owner): the policy values and the channel id (Founder).
+
+# Session 2026-12-24 17:00 WAT · TRU-15 (the policy of the owning pack)
+
+## Session summary
+- What changed (PR noema#1610): an approval is judged by the evidence policy of the pack that owns the request's capability in the request's tenant (`cmd/core/compose_approval_policies.go`; `ApprovalEvidence.PolicyOf`). It is read from the tenants' pack sets, or from the one pack of a process that has none. No owner, two owners in one tenant, or an owner with no document: no policy, so every approval is refused.
+- Why: one process serves several packs, and one pack's login age and factors judged every request. A stricter pack was loosened by a looser one.
+- `NOEMA_APPROVAL_EVIDENCE_PATH` may now hold several paths, separated by commas, because each pack pins its document at a path of its own. One path works as before. For example: `one/limits/approval_evidence.json,two/limits/approval_evidence.json`.
+- Risks, and how they are contained: a capability that the one pack does not declare had that pack's policy and now has none (refused). A document that is not valid, names another pack, or is one of two for a pack stops the process.
+- `ApprovalEvidence.Policy` stays for a route built over one policy (tests, and the branches stacked here). The composition always sets `PolicyOf` and leaves `Policy` empty.
+- Tests added (REQ-TRU-009, REQ-TRU-016, INV-12, INV-16, INV-25, AGENT-16), in `cmd/core/approval_packs_test.go`: two packs whose policies differ in both directions (an older login; another factor), over PostgreSQL, with two tenants; two and three owners; a tenant with no set; the composed process.
+- Tests changed: `buildApprovalEvidence` takes the pack sets, and `aaPack` now declares the capability its requests name. No assertion is weaker.
+- Red: `0332e3919` (does not compile: no `policyFor`, no pack sets). Red not observed in CI: nothing was pushed.
+- Hand mutants, eight, each killed by a named test: the sets not passed; another capability's policy; the first or the last of two owners wins; the third owner of a capability gets it back; another tenant's set answers; the one pack consulted beside the sets; two documents of one pack; an empty path.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of this change.
+- Open questions (owner): the policy values of each pack (Founder).
+- Files to read first: `cmd/core/compose_approval_policies.go`.
+- Do not touch: the order of the checks in `confirm.CheckEvidence`.

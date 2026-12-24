@@ -91,11 +91,11 @@ func aaEnv(t *testing.T, over map[string]string) Env {
 }
 
 func aaPack(pack string) packload.Pack {
-	return packload.Pack{Pack: []byte(`{"pack_id":"` + pack + `"}`), Limits: map[string][]byte{aaPolicyPath: aaPolicyDoc(pack)}}
+	return packload.Pack{Pack: []byte(`{"pack_id":"` + pack + `","capabilities":[{"capability_id":"cap.change"}]}`), Limits: map[string][]byte{aaPolicyPath: aaPolicyDoc(pack)}}
 }
 
 func TestWithNoApprovalSettingThereIsNoGate(t *testing.T) { // A1810: unset means no approver approval is accepted
-	ev, err := buildApprovalEvidence(Env{Getenv: envMap{}.get}, clock.NewManual(apiEpoch), aaPack("syn"))
+	ev, err := buildApprovalEvidence(Env{Getenv: envMap{}.get}, clock.NewManual(apiEpoch), aaPack("syn"), nil)
 	if err != nil || ev != nil {
 		t.Fatalf("got %v, %v; want no gate and no error", ev, err)
 	}
@@ -103,7 +103,7 @@ func TestWithNoApprovalSettingThereIsNoGate(t *testing.T) { // A1810: unset mean
 
 func TestAnApprovalSettingGivenWithoutTheOthersStopsTheProcess(t *testing.T) { // AGENT-16: all or none
 	for _, name := range []string{EnvApprovalIssuer, EnvApprovalKid, EnvApprovalKeyFile, EnvApprovalMaxLifetimeMS, EnvApprovalSkewMS, EnvApprovalEvidencePath} {
-		ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{name: "<unset>"}), clock.NewManual(apiEpoch), aaPack("syn"))
+		ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{name: "<unset>"}), clock.NewManual(apiEpoch), aaPack("syn"), nil)
 		if err == nil || ev != nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s unset: got %v, %v; want an error that names it and no gate", name, ev, err)
 		}
@@ -112,27 +112,30 @@ func TestAnApprovalSettingGivenWithoutTheOthersStopsTheProcess(t *testing.T) { /
 
 func TestAnInvalidApprovalSettingStopsTheProcessAndNeverEchoesItsValue(t *testing.T) {
 	for name, bad := range map[string]string{EnvApprovalMaxLifetimeMS: "0", EnvApprovalSkewMS: "-1", EnvApprovalIssuer: " "} {
-		ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{name: bad}), clock.NewManual(apiEpoch), aaPack("syn"))
+		ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{name: bad}), clock.NewManual(apiEpoch), aaPack("syn"), nil)
 		if err == nil || ev != nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "'"+bad+"'") {
 			t.Errorf("%s=%q: got %v, %v", name, bad, ev, err)
 		}
 	}
-	if ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{EnvApprovalSkewMS: "60000"}), clock.NewManual(apiEpoch), aaPack("syn")); err == nil || ev != nil { // skew must be below the lifetime
+	if ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{EnvApprovalSkewMS: "60000"}), clock.NewManual(apiEpoch), aaPack("syn"), nil); err == nil || ev != nil { // skew must be below the lifetime
 		t.Errorf("a skew equal to the lifetime: got %v, %v", ev, err)
 	}
 	notAKey := Env{Getenv: aaEnv(t, nil).Getenv, ReadFile: func(string) ([]byte, error) { return []byte("not a key"), nil }}
-	if ev, err := buildApprovalEvidence(notAKey, clock.NewManual(apiEpoch), aaPack("syn")); err == nil || ev != nil || strings.Contains(err.Error(), "not a key") {
+	if ev, err := buildApprovalEvidence(notAKey, clock.NewManual(apiEpoch), aaPack("syn"), nil); err == nil || ev != nil || strings.Contains(err.Error(), "not a key") {
 		t.Errorf("a key file that is not a key: got %v, %v", ev, err)
 	}
 }
 
 func TestAllTheApprovalSettingsComposeAGateWithThePacksPolicy(t *testing.T) {
-	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), aaPack("syn"))
+	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), aaPack("syn"), nil)
 	if err != nil || ev == nil || ev.Verify == nil {
 		t.Fatalf("got %v, %v", ev, err)
 	}
-	if ev.Policy.MaxAge != 300*time.Second || len(ev.Policy.AllowedAMR) != 1 || ev.Policy.AllowedAMR[0] != "hwk" {
-		t.Errorf("the policy is not the pack's: %+v", ev.Policy)
+	if pol := ev.policyFor("ten_a", "cap.change"); pol.MaxAge != 300*time.Second || len(pol.AllowedAMR) != 1 || pol.AllowedAMR[0] != "hwk" {
+		t.Errorf("the policy is not the pack's: %+v", pol)
+	}
+	if pol := ev.policyFor("ten_a", "cap.unknown"); pol.MaxAge != 0 { // a capability the one pack does not declare is no pack's: it has no policy
+		t.Errorf("a capability the pack does not declare has a policy: %+v", pol)
 	}
 	if _, err := ev.Verify("not.a.token"); err == nil {
 		t.Error("the verifier accepted a token it did not issue")
@@ -142,7 +145,7 @@ func TestAllTheApprovalSettingsComposeAGateWithThePacksPolicy(t *testing.T) {
 // The settings reach the verifier: the issuer, the key, the lifetime and the skew are the ones given (SYNTHETIC: 60 s lifetime, 5 s skew).
 func TestTheSettingsReachTheVerifier(t *testing.T) {
 	now := apiEpoch
-	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(now), aaPack("syn"))
+	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(now), aaPack("syn"), nil)
 	if err != nil || ev == nil {
 		t.Fatalf("got %v, %v", ev, err)
 	}
@@ -165,7 +168,7 @@ func TestTheSettingsReachTheVerifier(t *testing.T) {
 }
 
 func TestTheKeyIsHeldUnderTheKidTheSettingNames(t *testing.T) {
-	ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{EnvApprovalKid: "kid_other"}), clock.NewManual(apiEpoch), aaPack("syn"))
+	ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{EnvApprovalKid: "kid_other"}), clock.NewManual(apiEpoch), aaPack("syn"), nil)
 	if err != nil || ev == nil {
 		t.Fatalf("got %v, %v", ev, err)
 	}
@@ -175,7 +178,7 @@ func TestTheKeyIsHeldUnderTheKidTheSettingNames(t *testing.T) {
 }
 
 func TestAZeroSkewIsAllowedAndANegativeOneIsNot(t *testing.T) {
-	if ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{EnvApprovalSkewMS: "0"}), clock.NewManual(apiEpoch), aaPack("syn")); err != nil || ev == nil {
+	if ev, err := buildApprovalEvidence(aaEnv(t, map[string]string{EnvApprovalSkewMS: "0"}), clock.NewManual(apiEpoch), aaPack("syn"), nil); err != nil || ev == nil {
 		t.Fatalf("a skew of zero: %v, %v", ev, err)
 	}
 }
@@ -183,8 +186,8 @@ func TestAZeroSkewIsAllowedAndANegativeOneIsNot(t *testing.T) {
 func TestAPackWithNoPolicyDocumentComposesAGateThatRefusesEveryApproval(t *testing.T) { // A1774: with no policy every approval is refused
 	p := aaPack("syn")
 	p.Limits = nil
-	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p)
-	if err != nil || ev == nil || ev.Policy.MaxAge != 0 {
+	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p, nil)
+	if err != nil || ev == nil || ev.policyFor("ten_a", "cap.change").MaxAge != 0 {
 		t.Fatalf("got %+v, %v; want a gate with an empty policy", ev, err)
 	}
 }
@@ -193,8 +196,8 @@ func TestAPackWithNoPolicyDocumentComposesAGateThatRefusesEveryApproval(t *testi
 func TestAPackThatDeclaresNoChannelComposesAGateThatRefusesEveryApproval(t *testing.T) {
 	p := aaPack("syn")
 	p.Limits[aaPolicyPath] = []byte(strings.Replace(string(aaPolicyDoc("syn")), `,"channel":"synthetic_channel"`, "", 1))
-	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p)
-	if err != nil || ev == nil || ev.Policy.MaxAge != 0 {
+	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p, nil)
+	if err != nil || ev == nil || ev.policyFor("ten_a", "cap.change").MaxAge != 0 {
 		t.Fatalf("got %+v, %v; want a gate with an empty policy", ev, err)
 	}
 }
@@ -211,15 +214,15 @@ func TestTheStricterOfThePacksTwoFreshnessLimitsJudgesAnApproval(t *testing.T) {
 	}{"the governed limit is stricter": {"60000", time.Minute}, "the evidence document is stricter": {"900000", 300 * time.Second}} {
 		p := aaPack("syn")
 		p.Limits["limits/governed.json"] = []byte(strings.Replace(string(limits), `"approver_step_up_max_age_ms": 1000`, `"approver_step_up_max_age_ms": `+c.stepUpMS, 1))
-		ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p)
-		if err != nil || ev == nil || ev.Policy.MaxAge != c.want {
+		ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p, nil)
+		if err != nil || ev == nil || ev.policyFor("ten_a", "cap.change").MaxAge != c.want {
 			t.Errorf("%s: got %+v, %v; want a login of at most %s", name, ev, err, c.want)
 		}
 	}
 	p := aaPack("syn")
 	p.Limits["limits/governed.json"] = limits
 	delete(p.Limits, aaPolicyPath)
-	if ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p); err != nil || ev == nil || ev.Policy.MaxAge != 0 {
+	if ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p, nil); err != nil || ev == nil || ev.policyFor("ten_a", "cap.change").MaxAge != 0 {
 		t.Errorf("no evidence document: got %+v, %v; the governed limit alone is no policy", ev, err)
 	}
 }
@@ -227,7 +230,7 @@ func TestTheStricterOfThePacksTwoFreshnessLimitsJudgesAnApproval(t *testing.T) {
 func TestAPolicyDocumentOfAnotherPackStopsTheProcess(t *testing.T) { // the core must not start with a half-read policy
 	p := aaPack("syn")
 	p.Limits[aaPolicyPath] = aaPolicyDoc("other")
-	if ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p); err == nil || ev != nil {
+	if ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p, nil); err == nil || ev != nil {
 		t.Fatalf("got %v, %v", ev, err)
 	}
 }
