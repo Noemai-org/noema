@@ -33,6 +33,21 @@ func policyRefusal(t *testing.T, reasons ...decide.ReasonCode) recorder.Request 
 	return withClocks(withStepEvents(policyRequest(t, d, b)))
 }
 
+// earlyRefusal is a REJECT for the reason that was reached before the policy was read: its basis is null and the turn keys it (A680).
+func earlyRefusal(t *testing.T, reason string) recorder.Request {
+	t.Helper()
+	r := gateRequest(t, decide.T4Capability, turnA, principalA)
+	d, err := resolved(t).Reject(decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.NotEvaluated}, reasonCode(t, reason))
+	if err == nil {
+		d, err = r.Evaluated.Attach(d)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Decision = d
+	return r
+}
+
 func reasonCode(t *testing.T, code string) decide.ReasonCode {
 	t.Helper()
 	r, err := decide.Core(code)
@@ -77,6 +92,9 @@ func TestEachRefusalAppendsOneTrustRefusedWithItsReasonsBesideItsDecisionAndNoth
 		"T4, a prohibited one": {func(*world) recorder.Request { return gateRequest(t, decide.T4Capability, turnA, principalA) }, "DECISION_MADE,TRUST_REFUSED", []any{"PROHIBITED_CAPABILITY"}},
 		"T5, out of scope":     {func(*world) recorder.Request { return gateRequest(t, decide.T5Scope, turnA, principalA) }, "DECISION_MADE,TRUST_REFUSED", []any{"OUT_OF_SCOPE"}},
 		"T6, not permitted":    {func(*world) recorder.Request { return gateRequest(t, decide.T6TechnicalAuthority, turnA, principalA) }, "DECISION_MADE,TRUST_REFUSED", []any{"NOT_AUTHORIZED"}},
+		"T8, another person's": {func(*world) recorder.Request { return earlyRefusal(t, "NOT_FOUND_OR_NOT_AUTHORIZED") }, "DECISION_MADE,TRUST_REFUSED", []any{"NOT_FOUND_OR_NOT_AUTHORIZED"}},
+		"T11, over the rate":   {func(*world) recorder.Request { return earlyRefusal(t, "RATE_LIMITED") }, "DECISION_MADE,TRUST_REFUSED", []any{"RATE_LIMITED"}},
+		"T11, no rule at all":  {func(*world) recorder.Request { return earlyRefusal(t, "NO_PERMITTING_RULE") }, "DECISION_MADE,TRUST_REFUSED", []any{"NO_PERMITTING_RULE"}},
 		"T11, a policy, two reasons": {func(*world) recorder.Request {
 			return policyRefusal(t, reasonCode(t, "NO_PERMITTING_RULE"), reasonCode(t, "test.reason.admission_hold"))
 		}, strings.Replace(refusalOrder, "SECURITY_EVENT,", "", 1), []any{"NO_PERMITTING_RULE", "test.reason.admission_hold"}},

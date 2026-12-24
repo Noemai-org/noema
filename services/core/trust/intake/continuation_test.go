@@ -103,6 +103,7 @@ func TestT14ThePlanRequestCarriesEachCapabilitysPolicyParamsAndNothingElseOnAFir
 func TestT11PolicyParamsAreKeptOnlyForAMatchedPermitWithParams(t *testing.T) {
 	f := newFake13()
 	planFor(f)
+	f.rec = RecordResult{DecisionID: "dec_synth0005"} // the REJECT is recorded, with no grant (A1955)
 	denied := verdict("graph", policy.Reject)
 	denied.PermitMatched = false
 	denied.PermitParams = map[string]string{"owner_queue": "queue_synth_leak"}
@@ -209,9 +210,10 @@ func run13step(t *testing.T, f *f13, p *capPolicy, r *runFake, cap string) Resul
 func TestContinuationIsRefusedByThePolicyOfThatStepAlone(t *testing.T) {
 	f, p, r := stepFake()
 	p.by[capRoute] = verdict("route", policy.Reject)
+	f.rec = RecordResult{DecisionID: "dec_synth0005"}
 	res := run13step(t, f, p, r, capRoute)
-	if res.Decision.Outcome() != decide.Reject || lastTrace(res).Step != decide.T11Policy || f.called("Planner.Plan") != 0 || f.called("Recorder.Record") != 0 {
-		t.Errorf("%s %v, trace %v, calls %v; want REJECT at T11 and nothing planned or recorded", res.Decision.Outcome(), codes13(res.Decision), res.Trace, f.calls)
+	if res.Decision.Outcome() != decide.Reject || lastTrace(res).Step != decide.T11Policy || f.called("Planner.Plan") != 0 || f.called("Recorder.Record") != 1 || res.DecisionID != "dec_synth0005" { // A1955
+		t.Errorf("%s %v, trace %v, calls %v; want REJECT at T11, recorded once and nothing planned", res.Decision.Outcome(), codes13(res.Decision), res.Trace, f.calls)
 	}
 	if got := p.queried(); !reflect.DeepEqual(got, []string{capRoute}) {
 		t.Errorf("the policy was asked about %v, want the step's capability alone", got)

@@ -585,16 +585,17 @@ func (e *evaluation) recordEscalate(ctx context.Context, d decide.Decision, trac
 	return d, trace
 }
 
-// recordRefusal records a refusal at T1 to T9 (A680, interim, relayed; A574, A581, A590; EC-E16, INV-25): a REJECT whose basis is incomplete, because the evidence and the policy were not
-// evaluated, is recorded through the Recorder before it is returned, in the null-basis form keyed by the turn of the request and the verified principal, with no step and no grant. It runs in
-// run, after EvaluateBound, so the decision is the one that is returned. A refusal that needs no record is returned as it is: one with a complete basis (T11; its basis is the policy's), one the
-// intake cannot key (no admitted intent, or a request that names no well-formed turn: the evaluation refuses as it always did and records nothing), and the declined approval of T13, which
-// recorded itself. When the Record fails, when the context has ended since, or when the Recorder answers what a refusal cannot be (no or malformed decision ID, a grant, a request), the
-// result is UNKNOWN INTERNAL_ERROR, never a REJECT the Record does not hold.
+// recordRefusal records a REJECT of T1 to T11 that no step recorded itself (A680, A1955, interim, relayed; A574, A581, A590; EC-E16, INV-25): once, through the Recorder, before it is
+// returned, with no step and no grant; the Recorder writes TRUST_REFUSED beside its DECISION_MADE. It runs in run, after EvaluateBound, so the decision is the one that is returned. A refusal
+// reached before the evidence and the policy were evaluated has a null basis and is keyed by the turn of the request and the verified principal; one reached after them (T11) is keyed by them.
+// What the intake cannot key is returned as it always was, and nothing is recorded: no admitted intent, or a null basis in a request that names no well-formed turn. The declined approval and
+// the refused ACCEPT of T13 recorded themselves. When the Record fails, when the context has ended since, or when the Recorder answers what a refusal cannot be (no or malformed decision ID, a
+// grant, a request), the result is UNKNOWN INTERNAL_ERROR, never a REJECT the Record does not hold.
 func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
-	if e.intent == nil || d.HasCompleteBasis() || !turnIDRe.MatchString(e.req.TurnID) {
+	if e.intent == nil || d.HasCompleteBasis() {
 		return d, trace
 	}
+	refused := d
 	failed := func() (decide.Decision, []decide.TraceEntry) {
 		if n := len(trace); n > 0 {
 			trace[n-1].Result = decide.StepFailed
@@ -610,6 +611,10 @@ func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace
 	if err != nil {
 		return failed()
 	}
+	early := !d.HasCompleteBasis()
+	if early && !turnIDRe.MatchString(e.req.TurnID) {
+		return refused, trace // it has no key; one with a complete basis is keyed by its evidence and policy and needs no turn (A1955: a later step's REJECT has none)
+	}
 	digest, err := e.bb.Digest()
 	if err != nil {
 		return failed()
@@ -617,7 +622,7 @@ func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace
 	a := e.intent
 	req := RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest}
-	if !d.HasCompleteBasis() {
+	if early {
 		req.TurnID = e.req.TurnID
 	}
 	rec, err := e.record(ctx, req)

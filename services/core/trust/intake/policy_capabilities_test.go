@@ -135,7 +135,7 @@ func (e *evaluation) policySteps() decide.Steps {
 }
 
 // The graph step's capability is denied for the session's role by the tenant policy; the root is permitted. The evaluation must not ALLOW: it ends at T11 with the outcome
-// the rule's effect gives, the Planner is never asked, and nothing is recorded or granted.
+// the rule's effect gives, the Planner is never asked, and nothing is granted.
 func TestT11AGraphCapabilityDeniedByPolicyWhileTheRootIsPermittedIsNotAllowed(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -151,7 +151,7 @@ func TestT11AGraphCapabilityDeniedByPolicyWhileTheRootIsPermittedIsNotAllowed(t 
 	} {
 		f := newFake13()
 		planFor(f)
-		f.rec = RecordResult{DecisionID: "dec_synth0005"} // an ESCALATE is recorded, with no grant (A534); no other outcome here is
+		f.rec = RecordResult{DecisionID: "dec_synth0005"} // an ESCALATE and a REJECT are recorded, with no grant (A534, A1955); no other outcome here is
 		p := &capPolicy{by: map[string]PolicyEvaluation{capCase: verdict("root", policy.Permit), capRoute: c.graph}}
 		ev := policyEval13(t, f, p)
 		res := ev.run(tctx(t), ev.policySteps())
@@ -162,7 +162,7 @@ func TestT11AGraphCapabilityDeniedByPolicyWhileTheRootIsPermittedIsNotAllowed(t 
 			t.Errorf("%s: trace %v, want it to end at T11 TERMINAL", c.name, res.Trace)
 		}
 		wantRecords, wantID := 0, ""
-		if c.outcome == decide.Escalate {
+		if c.outcome == decide.Escalate || c.outcome == decide.Reject {
 			wantRecords, wantID = 1, "dec_synth0005"
 		}
 		if f.called("Planner.Plan") != 0 || f.called("Recorder.Record") != wantRecords || res.DecisionID != wantID || len(res.GrantIDs) != 0 {
