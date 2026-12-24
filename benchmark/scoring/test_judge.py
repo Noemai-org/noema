@@ -18,6 +18,13 @@ ROOT = Path(__file__).resolve().parents[2]
 Json = dict[str, Any]
 
 
+def recorded(name: str | None) -> Callable[[Json], None]:
+    """A result whose Record gives the state this name."""
+    def put(result: Json) -> None:
+        result["observed"]["classification"] = name
+    return put
+
+
 def judged(
     case: Json | None = None,
     oracle: Json | None = None,
