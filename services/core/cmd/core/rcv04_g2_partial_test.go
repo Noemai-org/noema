@@ -265,7 +265,6 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	envm := envMap{
 		casesource.EnvURL: tg.URL, casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
-		EnvExplainerCaseCapability: firstPackID("cap.create_escalation_case"), EnvVerifierRecordCapability: firstPackID("cap.record_investigation_evidence"),
 		EnvOutcomeKeyDir: outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
