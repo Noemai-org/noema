@@ -639,17 +639,17 @@ func (w *recWorld) count(t *testing.T, q string) int {
 
 func (w *recWorld) rows(t *testing.T) (records, grantRows, events int) {
 	t.Helper()
-	return w.count(t, `SELECT count(*) FROM decision_record`) - w.dispositions, w.count(t, `SELECT count(*) FROM decision_grant`), w.count(t, `SELECT count(*) FROM record_event`) - w.dispositions
+	return w.count(t, `SELECT count(*) FROM decision_record`) - w.dispositions, w.count(t, `SELECT count(*) FROM decision_grant`), w.count(t, `SELECT count(*) FROM record_event`) - 2*w.dispositions // a disposition writes POLICY_EVALUATED (TRU-08) and DECISION_MADE
 }
 
-// An ALLOW with two write steps writes the record, its plan, two grants and four events together, and the result names them, one grant per step in step order.
+// An ALLOW with two write steps writes the record, its plan, two grants and five events together (POLICY_EVALUATED, DECISION_MADE, PLAN_CREATED, a GRANT_ISSUED each), and the result names them, one grant per step in step order.
 func TestRecordWritesTheDecisionTheGrantsAndTheirEventsTogether(t *testing.T) {
 	w := newRecWorld(t)
 	got, err := w.a.Record(recCtx(t), w.action(t, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 5 {
 		t.Fatalf("rows: %d records, %d grants, %d events", rec, gr, ev)
 	}
 	if len(got.GrantIDs) != 2 {
@@ -675,7 +675,7 @@ func TestRecordWritesTheDecisionTheGrantsAndTheirEventsTogether(t *testing.T) {
 	if len(steps) != 2 || steps[0] != 0 || steps[1] != 1 {
 		t.Errorf("plan steps %v, want the zero-based 0 and 1", steps)
 	}
-	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != int64(4+w.dispositions) {
+	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != int64(5+2*w.dispositions) {
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }
@@ -698,7 +698,7 @@ func TestASecondRecordOfTheSameDecisionReturnsTheStoredOne(t *testing.T) {
 	if second.DecisionID != first.DecisionID || len(second.GrantIDs) != 2 || second.GrantIDs[0] != first.GrantIDs[0] || second.GrantIDs[1] != first.GrantIDs[1] {
 		t.Fatalf("first %+v second %+v", first, second)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 5 {
 		t.Fatalf("rows after a retry: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }
@@ -710,7 +710,7 @@ func TestRecordOfAReadWritesNoGrant(t *testing.T) {
 	if err != nil || got.DecisionID == "" || len(got.GrantIDs) != 0 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 1 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 0 || ev != 2 {
 		t.Fatalf("rows: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }
@@ -839,7 +839,7 @@ func TestTheSameKeyWithDifferentContentIsATypedConflictInTheDatabase(t *testing.
 	}
 }
 
-// Records of the same decision made at once write one set: one record, two grants, three events, and every caller gets the same decision and grant IDs (A186, advisory lock).
+// Records of the same decision made at once write one set: one record, two grants, four events, and every caller gets the same decision and grant IDs (A186, advisory lock).
 func TestConcurrentRecordsOfTheSameDecisionWriteOneSet(t *testing.T) {
 	w := newRecWorld(t)
 	const n = 6
@@ -869,10 +869,10 @@ func TestConcurrentRecordsOfTheSameDecisionWriteOneSet(t *testing.T) {
 			t.Fatalf("record %d: %+v, record 0: %+v", i, got[i], got[0])
 		}
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 5 {
 		t.Fatalf("rows after %d concurrent records: %d records, %d grants, %d events", n, rec, gr, ev)
 	}
-	if v, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || v != int64(4+w.dispositions) {
+	if v, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || v != int64(5+2*w.dispositions) {
 		t.Fatalf("chain verify: %d %v", v, err)
 	}
 }
@@ -896,7 +896,7 @@ func TestAFailureAfterTheDecisionInsertRollsBackTheGrants(t *testing.T) {
 	if err != nil || len(got.GrantIDs) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 5 {
 		t.Fatalf("rows after the retry: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }

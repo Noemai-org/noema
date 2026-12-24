@@ -6,6 +6,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -260,6 +261,8 @@ type RecordRequest struct {
 	// nil when its step did not run in this evaluation: no event is written for a step that was not run.
 	Resolution     *RecordResolution
 	Reconciliation *RecordReconciliation
+	// SLAEvaluations is what T12 made of each clock that applied, in the order of the clocks, for the SLA_EVALUATED events of the decision (TRU-06). Empty when no clock was evaluated.
+	SLAEvaluations []clocks.Status
 	// Reservation is the room the decision takes in the exposure meter (GW1, A1320; REQ-TRU-014): set by T15 only for an ALLOW whose write step the finality table found eligible with room,
 	// and always for that step, which is the one of ReservationStep. nil for every other decision.
 	Reservation     *RecordReservation

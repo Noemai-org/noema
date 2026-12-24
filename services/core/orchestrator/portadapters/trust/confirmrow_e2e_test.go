@@ -159,7 +159,7 @@ func TestREQTRU009ConfirmRecordedThroughTheAdapterLeavesExactlyOneOpenRequestRow
 		recTenant, res.ConfirmationRequestID, res.DecisionID); n != 1 {
 		t.Fatalf("%d CONFIRMATION_REQUESTED events name the request and the decision, want 1", n)
 	}
-	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 2 {
+	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 3 {
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }
@@ -209,7 +209,7 @@ func TestREQTRU009DeclineNamingTheRequestTheConfirmMintedIsAcceptedAndReferences
 	if outcome != "REJECT" || state != conf.ConfirmationRequestID {
 		t.Fatalf("the stored decline is %s resting on %q, want REJECT resting on %s", outcome, state, conf.ConfirmationRequestID)
 	}
-	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 3 {
+	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != 5 {
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }

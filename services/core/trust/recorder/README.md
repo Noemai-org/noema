@@ -10,6 +10,7 @@ Record-first: before any grant exists, the decision that justifies it must be in
 
 - TRU-05 – Decision Records written durably before grants – tasks.csv says Done
 - TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
+- TRU-08 – Policy versions: the Record shows each version with its rules (A297, A1546) – tasks.csv says In progress (blocked: true)
 - TRU-10 – Disposition and action decision linkage: every action decision carries disposition_decision_id – tasks.csv says In progress
 - TRU-13 – Basis binding: the Decision's basis (policy rule versions, evidence snapshot, freshness) is built by ... – tasks.csv says Done
 - TRU-06 – Clocks and SLA evaluation: transaction time, complaint time, configured SLA (SYNTHETIC), elapsed ... – tasks.csv says In progress (blocked: true)
@@ -20,6 +21,8 @@ Record-first: before any grant exists, the decision that justifies it must be in
 ## What is done
 
 - `recorder.go` (`Write`), `clarification.go`, `confirmrequest.go`, `confirmation.go`, `inputkey.go` (one decision per input and confirmation state), `sla_event.go`.
+- `policy_evaluated.go` (TRU-08): `POLICY_EVALUATED`, in the decision's transaction, before `DECISION_MADE`. One event for each policy version whose rules applied, with `policy_id`, `policy_version` (`<policy_id>@<version>`), the sorted `rule_ids` and the `reason_codes` those rules state (left out when they state none; never the decision's own reasons). A decision that applied no rule writes none, a replay writes no second one, and a rule ID or reason the Record may not hold fails the whole write. The payload is `PolicyEvaluatedPayload` of `record-event.v4` minor 4.10, and the event carries 4.10.
+- `sla_decision.go` (TRU-06): one `SLA_EVALUATED` for each clock the evaluation evaluated at T12, in the decision's transaction, after `POLICY_EVALUATED` and before `DECISION_MADE`. The payload is `sla-evaluated-payload.v2` at record-event 4.12: the clock, its phase, its times and its SYNTHETIC label, and never the queue or the priority, which stay in the pack (A1862, A1887). A decision that evaluated no clock writes none, a replay writes no second one, and an evaluation of another tenant or correlation, or one clock named twice, is refused before anything is written.
 - `plan_created.go`: the plan of an ALLOW (PLN-03, REQ-AG-003, REQ-AUD-002, A1956). `Request.PlanCreated` names the graph, the intent node, one node for each step and the declared edges that admitted the steps. The event `PLAN_CREATED` is written in the decision's own transaction, after `DECISION_MADE` and before the first `GRANT_ISSUED`; if it cannot be written, there is no decision and no grant. A plan that is not the plan of the steps is `ErrRequest`. Its values are never a step's parameters.
 - An agent's step (BEN-39 P5b): a step with `Agent` is issued a decision-grant.v2 through `Issuer.IssueStepV2`, signed with the actor kind AGENT and the delegation, governed or not (`slot_grant_test.go`).
 - Disposition linkage: an ALLOW with steps must name an ESCALATE decision, and its steps must be in the pack's escalation set injected as `Writer.Escalation`.
