@@ -78,7 +78,7 @@ func (s *Switch) Clear(ctx context.Context, tenantID, correlationID string, c Ca
 		return err
 	}
 	if c.Role != RoleAdmin {
-		werr := s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
+		werr := s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
 			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, map[string]any{"role": roleName(c.Role), "requested": "clear"})
 		})
 		return errors.Join(ErrForbidden, werr)
@@ -98,7 +98,7 @@ func (s *Switch) check(c Caller) error {
 
 // apply moves the switch through the database function and appends the events, in one transaction of the tenant's admin login.
 func (s *Switch) apply(ctx context.Context, tenantID, correlationID string, c Caller, on bool) error {
-	return s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
+	return s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
 		var previous bool
 		if err := tx.QueryRow(ctx, `SELECT kill_switch_apply_t($1)`, on).Scan(&previous); err != nil {
 			return fmt.Errorf("controlplane: the switch could not be changed: %w", err)
@@ -126,8 +126,8 @@ func (s *Switch) record(ctx context.Context, tx pgx.Tx, tenantID, correlationID 
 	return nil
 }
 
-// inTx runs f in one transaction of the tenant's own admin login, with the configured deadline. The transaction commits only when f succeeds.
-func (s *Switch) inTx(ctx context.Context, tenantID string, f func(pgx.Tx) error) (err error) {
+// inTx runs f in one transaction of the tenant's own admin login and gives f the context with the configured deadline: the caller's may have none, and the Record refuses such an append. The transaction commits only when f succeeds.
+func (s *Switch) inTx(ctx context.Context, tenantID string, f func(context.Context, pgx.Tx) error) (err error) {
 	b, err := s.Logins.For(tenantID)
 	if err != nil {
 		return fmt.Errorf("controlplane: no admin login for the tenant: %w", err)
@@ -145,7 +145,7 @@ func (s *Switch) inTx(ctx context.Context, tenantID string, f func(pgx.Tx) error
 			_ = tx.Rollback(rb) // the original error is the one that matters
 		}
 	}()
-	if err = f(tx); err != nil {
+	if err = f(ctx, tx); err != nil {
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
