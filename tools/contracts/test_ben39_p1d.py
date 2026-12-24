@@ -192,6 +192,106 @@ V5_ADDITIVE_MINORS = (
          ],
          "additionalProperties": false
      }''')),
+    ("4.12", "A1862, A1828", "/description", "text",
+     " Minor 4.12 (A1862, A1887, Interim; AGENT-15, additive; TRU-06): the payload of SLA_EVALUATED, as the definition SlaEvaluatedPayload, which is sla-eva"
+     "luated-payload.v2: the clock, its label, its phase and its times, and no owner queue, priority or re-route (REQ-TRU-006, REQ-AUD-001). The type is in "
+     "record-event since v1 and no minor defined what it carries. No event type is added. The payload is not part of the hashed event body, only its hash is"
+     ", so an event of the type recorded as 3.0 stays valid. record-event.v5 carries the same definition byte for byte (A1062)."),
+    ("4.12", "A1862, A1828", "/$defs/SlaEvaluatedPayload", "member", json.loads(r'''{
+         "description": "The payload of an SLA_EVALUATED event: one evaluation of one clock (TRU-06; REQ-TRU-006, REQ-AUD-001; INV-16; A1862, A1887, Interim). Minor 4.12 of record-event.v4 (AGENT-15): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. It is sla-evaluated-payload.v2. Written by Trust (core-trust), one event for each clock the decision evaluated, in the decision's own transaction and before DECISION_MADE; the event's own object_ref is the correlation. It names no owner queue, no priority and no re-route: priority routing stays in the pack and is not recorded. Times are Unix seconds. A clock whose anchor event has not happened (NOT_STARTED) has elapsed 0 and no started_at, deadline_at or remaining; any other phase has all three. label says SYNTHETIC until counsel validates the clock (SoT 50.2, AGENT-25).",
+         "type": "object",
+         "properties": {
+             "clock_id": {
+                 "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+             },
+             "label": {
+                 "type": "string",
+                 "enum": [
+                     "SYNTHETIC",
+                     "VALIDATED"
+                 ]
+             },
+             "phase": {
+                 "type": "string",
+                 "enum": [
+                     "NOT_STARTED",
+                     "RUNNING",
+                     "AT_RISK",
+                     "BREACHED"
+                 ]
+             },
+             "started_at": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "maximum": 9007199254740991
+             },
+             "deadline_at": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "maximum": 9007199254740991
+             },
+             "elapsed": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "maximum": 9007199254740991
+             },
+             "remaining": {
+                 "type": "integer",
+                 "minimum": 0,
+                 "maximum": 9007199254740991
+             }
+         },
+         "required": [
+             "clock_id",
+             "label",
+             "phase",
+             "elapsed"
+         ],
+         "additionalProperties": false,
+         "if": {
+             "properties": {
+                 "phase": {
+                     "const": "NOT_STARTED"
+                 }
+             },
+             "required": [
+                 "phase"
+             ]
+         },
+         "then": {
+             "properties": {
+                 "elapsed": {
+                     "const": 0
+                 }
+             },
+             "not": {
+                 "anyOf": [
+                     {
+                         "required": [
+                             "started_at"
+                         ]
+                     },
+                     {
+                         "required": [
+                             "deadline_at"
+                         ]
+                     },
+                     {
+                         "required": [
+                             "remaining"
+                         ]
+                     }
+                 ]
+             }
+         },
+         "else": {
+             "required": [
+                 "started_at",
+                 "deadline_at",
+                 "remaining"
+             ]
+         }
+     }''')),
 )
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}

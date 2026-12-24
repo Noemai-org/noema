@@ -252,6 +252,21 @@ var payloadTable = map[string][]payloadForm{
 			required: []string{"policy_id", "policy_version", "rule_ids"},
 		},
 	},
+	"SLA_EVALUATED": {
+		{def: "SlaEvaluatedPayload",
+			members: map[string]shape{
+				"clock_id":    {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"deadline_at": {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"elapsed":     {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"label":       {kind: "string", enum: []string{"SYNTHETIC", "VALIDATED"}},
+				"phase":       {kind: "string", enum: []string{"NOT_STARTED", "RUNNING", "AT_RISK", "BREACHED"}},
+				"remaining":   {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"started_at":  {kind: "integer", hi: 9007199254740991, hasHi: true},
+			},
+			required: []string{"clock_id", "elapsed", "label", "phase"},
+			cond:     &conditional{when: "phase", value: "NOT_STARTED", members: []string{"deadline_at", "remaining", "started_at"}, unless: true, zero: "elapsed"},
+		},
+	},
 	"TRUST_REFUSED": {
 		{def: "TrustRefusedPayload",
 			members: map[string]shape{

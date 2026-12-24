@@ -1173,6 +1173,79 @@ func (e *RecordEventV5SecurityKind) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("contracts: RecordEventV5SecurityKind: %q is not one of its values", s)
 }
 
+// RecordEventV5SlaEvaluatedPayload is generated from record-event.v5.json#$defs/SlaEvaluatedPayload.
+// The payload of an SLA_EVALUATED event: one evaluation of one clock (TRU-06; REQ-TRU-006, REQ-AUD-001; INV-16; A1862, A1887, Interim). Minor 4.12 of record-event.v4 (AGENT-15): the payload is not part of the hashed eve...
+type RecordEventV5SlaEvaluatedPayload struct {
+	ClockId    CommonV1PackId                        `json:"clock_id"`
+	Label      RecordEventV5SlaEvaluatedPayloadLabel `json:"label"`
+	Phase      RecordEventV5SlaEvaluatedPayloadPhase `json:"phase"`
+	StartedAt  *int64                                `json:"started_at,omitempty"`
+	DeadlineAt *int64                                `json:"deadline_at,omitempty"`
+	Elapsed    int64                                 `json:"elapsed"`
+	Remaining  *int64                                `json:"remaining,omitempty"`
+}
+
+var RecordEventV5SlaEvaluatedPayloadShape = objectShape{name: "RecordEventV5SlaEvaluatedPayload", props: map[string]bool{"clock_id": true, "label": true, "phase": true, "started_at": true, "deadline_at": true, "elapsed": true, "remaining": true}, required: []string{"clock_id", "label", "phase", "elapsed"}, nonNull: map[string]bool{"clock_id": true, "label": true, "phase": true, "started_at": true, "deadline_at": true, "elapsed": true, "remaining": true}, closed: true}
+
+func (t *RecordEventV5SlaEvaluatedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5SlaEvaluatedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5SlaEvaluatedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5SlaEvaluatedPayload(a)
+	return nil
+}
+
+// RecordEventV5SlaEvaluatedPayloadLabel is generated from record-event.v5.json#$defs/SlaEvaluatedPayload/properties/label.
+type RecordEventV5SlaEvaluatedPayloadLabel string
+
+const (
+	RecordEventV5SlaEvaluatedPayloadLabelSYNTHETIC RecordEventV5SlaEvaluatedPayloadLabel = "SYNTHETIC"
+	RecordEventV5SlaEvaluatedPayloadLabelVALIDATED RecordEventV5SlaEvaluatedPayloadLabel = "VALIDATED"
+)
+
+func (e *RecordEventV5SlaEvaluatedPayloadLabel) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayloadLabel: %w", err)
+	}
+	switch v := RecordEventV5SlaEvaluatedPayloadLabel(s); v {
+	case RecordEventV5SlaEvaluatedPayloadLabelSYNTHETIC, RecordEventV5SlaEvaluatedPayloadLabelVALIDATED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayloadLabel: %q is not one of its values", s)
+}
+
+// RecordEventV5SlaEvaluatedPayloadPhase is generated from record-event.v5.json#$defs/SlaEvaluatedPayload/properties/phase.
+type RecordEventV5SlaEvaluatedPayloadPhase string
+
+const (
+	RecordEventV5SlaEvaluatedPayloadPhaseNOTSTARTED RecordEventV5SlaEvaluatedPayloadPhase = "NOT_STARTED"
+	RecordEventV5SlaEvaluatedPayloadPhaseRUNNING    RecordEventV5SlaEvaluatedPayloadPhase = "RUNNING"
+	RecordEventV5SlaEvaluatedPayloadPhaseATRISK     RecordEventV5SlaEvaluatedPayloadPhase = "AT_RISK"
+	RecordEventV5SlaEvaluatedPayloadPhaseBREACHED   RecordEventV5SlaEvaluatedPayloadPhase = "BREACHED"
+)
+
+func (e *RecordEventV5SlaEvaluatedPayloadPhase) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayloadPhase: %w", err)
+	}
+	switch v := RecordEventV5SlaEvaluatedPayloadPhase(s); v {
+	case RecordEventV5SlaEvaluatedPayloadPhaseNOTSTARTED, RecordEventV5SlaEvaluatedPayloadPhaseRUNNING, RecordEventV5SlaEvaluatedPayloadPhaseATRISK, RecordEventV5SlaEvaluatedPayloadPhaseBREACHED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayloadPhase: %q is not one of its values", s)
+}
+
 // RecordEventV5TripwireFiredPayload is generated from record-event.v5.json#$defs/TripwireFiredPayload.
 // The payload of a TRIPWIRE_FIRED event: a tripwire rule of the pack fired and its brake scope was engaged (EXE-13; REQ-EXE-008, REQ-OPS-002; A1768, Interim; A1721, A1529, A1530). Minor 4.9 of record-event.v4 (AGENT-15)...
 type RecordEventV5TripwireFiredPayload struct {

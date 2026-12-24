@@ -245,11 +245,22 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 			if cond, ok := def["if"].(map[string]any); ok {
 				when := keysOf(cond["properties"].(map[string]any))[0]
 				want = &conditional{when: when, value: cond["properties"].(map[string]any)[when].(map[string]any)["const"].(string)}
+				requires, refuses := def["then"].(map[string]any), def["else"].(map[string]any)
+				if _, inverse := refuses["required"]; inverse { // SlaEvaluatedPayload (A1862): the times are refused with NOT_STARTED and required otherwise, and elapsed is 0 with it
+					requires, refuses = refuses, requires
+					want.unless = true
+					for name, v := range refuses["properties"].(map[string]any) {
+						if v.(map[string]any)["const"] != json.Number("0") || want.zero != "" {
+							t.Errorf("%s (%s): a rule on %s that the core does not model", et, f.def, name)
+						}
+						want.zero = name
+					}
+				}
 				var thenReq, elseRefused []string
-				for _, r := range def["then"].(map[string]any)["required"].([]any) {
+				for _, r := range requires["required"].([]any) {
 					thenReq = append(thenReq, r.(string))
 				}
-				for _, alt := range def["else"].(map[string]any)["not"].(map[string]any)["anyOf"].([]any) {
+				for _, alt := range refuses["not"].(map[string]any)["anyOf"].([]any) {
 					for _, r := range alt.(map[string]any)["required"].([]any) {
 						elseRefused = append(elseRefused, r.(string))
 					}

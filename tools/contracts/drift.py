@@ -216,6 +216,7 @@ PAYLOAD_MINOR = {
     "TripwireFiredPayload": "4.9",  # A1768 (Interim): TRIPWIRE_FIRED, a new type of minor 4.9 (test_exe13_record_event_v49.py)
     "PolicyEvaluatedPayload": "4.10",  # A1593 (Interim): POLICY_EVALUATED, a type of v3 whose payload 4.10 defines (test_tru08_record_event_v410.py)
     "TrustRefusedPayload": "4.11",  # A205 Q4 (Interim): TRUST_REFUSED, a new type of minor 4.11 (test_tru14_record_event_v411.py)
+    "SlaEvaluatedPayload": "4.12",  # A1862, A1887 (Interim): SLA_EVALUATED, a type of v3 whose payload 4.12 defines (test_tru06_record_event_v412.py)
 }
 
 
@@ -243,7 +244,7 @@ def check_record_event_versions(schemas: dict, table: dict | None = None) -> lis
         if entry.get("payload") in PAYLOAD_MINOR and entry["schema_version"] != PAYLOAD_MINOR[entry["payload"]]:
             problems.append(f"{t}: schema_version {got} is not {PAYLOAD_MINOR[entry['payload']]}, the minor of {entry['payload']}")
         elif "payload" in entry and entry["payload"] not in PAYLOAD_MINOR:
-            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.11")
+            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.12")
         elif "payload" not in entry and got != default_version(t, v3, v6_only):
             problems.append(f"{t}: with no payload definition the schema_version is the chain default {default_version(t, v3, v6_only)}, not {got}")
         if any((t in v6_only) != v.startswith("6.") for v in [got, *entry.get("also_written_as", [])]):

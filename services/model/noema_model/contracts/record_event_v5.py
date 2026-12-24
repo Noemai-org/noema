@@ -315,6 +315,22 @@ class RecordEventV5SecurityKind(StrEnum):
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
 
 
+class RecordEventV5SlaEvaluatedPayloadLabel(StrEnum):
+    """RecordEventV5SlaEvaluatedPayloadLabel Source: record-event.v5.json#$defs/SlaEvaluatedPayload/properties/label"""
+
+    SYNTHETIC = 'SYNTHETIC'
+    VALIDATED = 'VALIDATED'
+
+
+class RecordEventV5SlaEvaluatedPayloadPhase(StrEnum):
+    """RecordEventV5SlaEvaluatedPayloadPhase Source: record-event.v5.json#$defs/SlaEvaluatedPayload/properties/phase"""
+
+    NOT_STARTED = 'NOT_STARTED'
+    RUNNING = 'RUNNING'
+    AT_RISK = 'AT_RISK'
+    BREACHED = 'BREACHED'
+
+
 class RecordEventV5TripwireFiredPayloadScopeKind(StrEnum):
     """The kind of the scope engaged: a capability or a principal, never the tenant (A1529). Source: record-event.v5.json#$defs/TripwireFiredPayload/properties/scope_kind"""
 
@@ -574,6 +590,20 @@ class RecordEventV5RecoveryRequestedServedPayload(ContractModel):
     reason: RecordEventV5VerifierReason
 
 
+class RecordEventV5SlaEvaluatedPayload(ContractModel):
+    """The payload of an SLA_EVALUATED event: one evaluation of one clock (TRU-06; REQ-TRU-006, REQ-AUD-001; INV-16; A1862, A1887, Interim). Minor 4.12 of record-event.v4 (AGENT-15): the payload is not part of the hashed eve... Source: record-event.v5.json#$defs/SlaEvaluatedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    clock_id: CommonV1PackId
+    label: RecordEventV5SlaEvaluatedPayloadLabel
+    phase: RecordEventV5SlaEvaluatedPayloadPhase
+    started_at: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    deadline_at: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    elapsed: Annotated[int, Field(ge=0, le=9007199254740991)]
+    remaining: Annotated[int, Field(ge=0, le=9007199254740991)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['deadline_at', 'remaining', 'started_at'])
+
+
 class RecordEventV5TripwireFiredPayload(ContractModel):
     """The payload of a TRIPWIRE_FIRED event: a tripwire rule of the pack fired and its brake scope was engaged (EXE-13; REQ-EXE-008, REQ-OPS-002; A1768, Interim; A1721, A1529, A1530). Minor 4.9 of record-event.v4 (AGENT-15)... Source: record-event.v5.json#$defs/TripwireFiredPayload"""
 
@@ -657,6 +687,7 @@ RecordEventV5ReceiptServedPayload.model_rebuild()
 RecordEventV5RecordEvent.model_rebuild()
 RecordEventV5RecoveryRequestedServedPayload.model_rebuild()
 RecordEventV5RevalidationFailedPayload.model_rebuild()
+RecordEventV5SlaEvaluatedPayload.model_rebuild()
 RecordEventV5TripwireFiredPayload.model_rebuild()
 RecordEventV5TrustRefusedPayload.model_rebuild()
 RecordEventV5VerdictServedDocument.model_rebuild()
