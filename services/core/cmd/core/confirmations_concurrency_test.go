@@ -98,6 +98,16 @@ func newDBRig(t *testing.T, requirement string, src confirm.StandingSource, cont
 	if err := testpg.StorePacket(ctx, admin, trust, confTenant, confRequestID); err != nil {
 		t.Fatal(err)
 	}
+	// The request's binding covers its packet (TRU-15): the writer knows the packet before the request, this rig only after it, so it sets the hash as the owner of the table.
+	if err := admin.QueryRow(ctx, `SELECT packet_hash FROM approval_packet WHERE tenant_id = $1 AND confirmation_request_id = $2`, confTenant, confRequestID).Scan(&b.PacketHash); err != nil {
+		t.Fatal(err)
+	}
+	if h, err = confirm.BindingHash(b); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `ALTER TABLE confirmation_request DISABLE TRIGGER USER; UPDATE confirmation_request SET approval_packet_hash = '`+b.PacketHash+`', binding_hash = '`+h+`'; ALTER TABLE confirmation_request ENABLE TRIGGER USER`); err != nil {
+		t.Fatal(err)
+	}
 	r := &dbRig{iss: edgetest.NewIssuer(t), admin: admin, events: &countingEvents{}}
 	clk := clock.NewManual(apiEpoch)
 	stores := confirmationStores{confTenant: trustpg2.Requests{Pool: trust, IDs: ids.New(clk, nil), Events: r.events}}

@@ -178,7 +178,7 @@ func newTwWorld(t *testing.T, rules map[string]tripwireRules) *twWorld {
 			w.pools[role+"|"+tenant] = testpg.TenantLogin(t, admin, dsn, role, tenant)
 		}
 		w.pools["admin|"+tenant] = testpg.EmitterLogin(t, admin, dsn, tenant, "admin")
-		governedModes(t, w.pools["admin|"+tenant], twCap)
+		governedModes(t, w.pools["admin|"+tenant], twCap, twOther)
 		w.parts.ExecutionPools[tenant] = w.pools["execution_rw|"+tenant]
 		polHash := "sha256:" + strings.Repeat("4", 64)
 		if err := testpg.PublishPolicyAt(t, admin, tenant, twPolicy, "1.0", &polHash, time.Now().Add(-time.Hour)); err != nil {

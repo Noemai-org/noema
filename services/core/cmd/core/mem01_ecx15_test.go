@@ -123,6 +123,8 @@ func (w *memWorld) run(t *testing.T) memRun {
 // memNormal replaces what each run mints. The members in memDropped hold signatures, or a hash or bytes made over minted IDs and times: the documents they cover are compared themselves.
 type memNormal struct{ seen map[string]string }
 
+var memLogin = regexp.MustCompile(`record_emitter__[a-z0-9_]+`) // each run's own synthetic login name
+
 var (
 	memMinted  = regexp.MustCompile(`\b[a-z]+_[0-9A-HJKMNP-TV-Z]{26}\b`)
 	memTimes   = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})`)
@@ -150,7 +152,7 @@ func (n *memNormal) line(t *testing.T, what string, v any) string {
 		}
 		return n.seen[id]
 	})
-	return what + " " + memNonce.ReplaceAllString(memTimes.ReplaceAllString(s, "time"), "nonce")
+	return what + " " + memNonce.ReplaceAllString(memTimes.ReplaceAllString(memLogin.ReplaceAllString(s, "login"), "time"), "nonce")
 }
 
 // memLifetime states how long a signed decision or grant lasts, which the normalised times alone would hide.

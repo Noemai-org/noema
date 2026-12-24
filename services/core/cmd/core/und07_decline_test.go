@@ -7,8 +7,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"math/rand"
 	"os"
@@ -18,16 +16,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
-	"github.com/Noemai-org/noema/services/core/platform/masking"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -104,7 +99,7 @@ func und07Refuse(t *testing.T, s declineStory) (*us18World, *countedReads, orche
 		t.Fatal(err)
 	}
 	gen := ids.New(w.clk, rand.New(rand.NewSource(7)))
-	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, w.admin, "us18", nil)}
+	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.For(t, w.admin, "us18", nil, us18Signers()...)}
 	svc := w.service(app, gen)
 	pack, err := wpPack(t)(Env{})
 	if err != nil {
@@ -150,41 +145,24 @@ func und07Explainer(t *testing.T, w *us18World, s declineStory) orchestrator.Exp
 	t.Helper()
 	e := explainerSettingsFor(t)
 	e[EnvExplainerNoWriteOutcome] = us18Pack.NoWriteOutcome
-	seed := sha256.Sum256([]byte("SYNTHETIC recordsig us18 " + explainerIdentity)) // the key the world registered for this identity (internal/recordsig)
-	keys, logins := t.TempDir(), t.TempDir()
-	name := explainerIdentity + ".ed25519.1.key"
-	writeKey(t, keys, name, hex.EncodeToString(seed[:]), 0o400)
-	e[EnvExplainerKeyFile], e[EnvExplainerDSNDir] = filepath.Join(keys, name), logins
-	login := testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), confTenant, explainerIdentity)
-	if err := os.WriteFile(filepath.Join(logins, confTenant), []byte(login.Config().ConnString()+"\n"), 0o400); err != nil {
+	logins := e[EnvExplainerDSNDir]
+	if err := os.Remove(filepath.Join(logins, confTenant)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(logins, confTenant), []byte(w.explainerDSN+"\n"), 0o400); err != nil {
 		t.Fatal(err)
 	}
 	in := explainerInput(t, e)
 	in.TrustLogins, in.Clock, in.IDs = map[string]*pgxpool.Pool{confTenant: w.trust}, w.clk, ids.New(w.clk, rand.New(rand.NewSource(71)))
-	in.Seams.Templates = func(env Env) (explanation.Templates, map[string][]string, error) {
-		tpl, forbidden, err := packTemplates(env)
-		if err != nil || s.key == "" {
-			return tpl, forbidden, err
+	uncovered, _ := und07Nodes(t)
+	in.Seams.Templates = shippedTexts(tiVerified(t).Limits, func(texts map[string]string) {
+		delete(texts, uncovered+"/REJECT_OUT_OF_SCOPE") // the pack may word its refusals: each story states its own
+		delete(texts, uncovered+"/REJECT_OUT_OF_SCOPE/advice_do")
+		if s.key != "" {
+			delete(texts, s.key+"/advice_do")
+			texts[s.key] = s.text
 		}
-		raw, err := json.Marshal(map[string]string{s.key: s.text})
-		if err != nil {
-			return tpl, nil, err
-		}
-		own, err := explanation.ParseTemplates(map[string][]byte{"en-NG": raw})
-		if err != nil {
-			return tpl, nil, err
-		}
-		if tpl, err = tpl.Merge(own); err != nil {
-			return tpl, nil, err
-		}
-		f, err := os.Open(filepath.Join("..", "..", "..", "..", "packs", "fintech", "limits", "masking_limits.json"))
-		if err != nil {
-			return tpl, nil, err
-		}
-		defer f.Close()
-		limit, err := masking.Load(f)
-		return tpl.WithMaskingLimits(limit), forbidden, err // as the process's own loader does: with no limit every text is blocked
-	}
+	})
 	ex, gaps, closer, err := buildExplainer(context.Background(), in)
 	if err != nil || ex == nil || len(gaps) > 0 {
 		t.Fatalf("explainer %v, gaps %v, %v", ex, gaps, err)

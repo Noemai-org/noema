@@ -216,7 +216,7 @@ func TestEDG02TheShippedPackHasNoTextForAnOptionsQuestionSoNoneIsShown(t *testin
 	a.begin()
 	c := a.question(1)
 	log := &bytes.Buffer{}
-	set := evqSet(t, membersOf(a.pack), "en-NG")
+	set := evqSet(t, withoutTexts(t, a.pack, c.QuestionKey), "en-NG")
 	if _, _, err := templatesFromSets(map[string]packset.Set{clzTenant: set}); err != nil {
 		t.Fatalf("the shipped texts are not read: %v", err)
 	}

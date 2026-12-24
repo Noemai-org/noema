@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -200,8 +201,11 @@ func r4Listed(t *testing.T, limits map[string][]byte, capabilities ...string) ma
 			t.Fatal(err)
 		}
 		if list, ok := doc[member].([]any); ok {
+			list = slices.DeleteFunc(list, func(c any) bool { return c == r4Capability(t, "LOG_REFERENCE") }) // each case states whether the reference is listed (A1965)
 			for _, c := range capabilities {
-				list = append(list, c)
+				if !slices.Contains(list, any(c)) { // the shipped pack may list it itself
+					list = append(list, c)
+				}
 			}
 			doc[member] = list
 			var err error
@@ -282,16 +286,18 @@ type r4World struct {
 // r4Mapping is the pack's evidence mapping; with reads it also has the row the pack does not ship, which reads a posted compensation entry as the rule set's own entity for it (SYNTHETIC).
 func r4Mapping(t *testing.T, raw []byte, reads bool) []byte {
 	t.Helper()
-	if !reads {
-		return raw
-	}
 	var doc map[string]any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
 	words := r4Load(t)
 	words.MappingRow["source"] = firstPackID(words.Primary)
-	doc["rows"] = append(doc["rows"].([]any), words.MappingRow)
+	// The shipped pack may read a posted compensation itself (A1965): each case states its own.
+	rows := slices.DeleteFunc(doc["rows"].([]any), func(r any) bool { return r.(map[string]any)["entity"] == words.MappingRow["entity"] })
+	if reads {
+		rows = append(rows, words.MappingRow)
+	}
+	doc["rows"] = rows
 	out, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)

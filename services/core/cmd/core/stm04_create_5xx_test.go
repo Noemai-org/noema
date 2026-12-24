@@ -64,7 +64,7 @@ func TestSTM04A5xxOnTheCreateIsUnknownAndIsNeverCreatedAgain(t *testing.T) {
 				`SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'RECEIPT'`:            c.dispatches,
 				`SELECT count(*) FROM grant_spend WHERE tenant_id = $1`:                                        c.dispatches,
 				`SELECT count(*) FROM decision_grant WHERE tenant_id = $1`:                                     c.dispatches,
-				`SELECT count(*) FROM investigation WHERE tenant_id = $1 AND state = 'ESCALATED'`:              1,
+				`SELECT count(*) FROM investigation WHERE tenant_id = $1 AND state = 'ESCALATING'`:             1, // the case's end is no proof the handoff arrived (A1850): only the arrivals' sweep moves it
 			} {
 				if got := w.count(t, q, g2pTenant); got != want {
 					t.Errorf("%s = %d, want %d (%v)", q, got, want, w.events(t))

@@ -115,6 +115,10 @@ func newUnrWorldHeard(t *testing.T, change func(doc map[string]any), spoken bool
 	pool := store.Pool.(*pgxpool.Pool)
 	limits := map[string][]byte{}
 	for path, raw := range w.pack.Limits {
+		if strings.Contains(string(raw), `"speech_confidence_threshold_bp"`) {
+			limits[path] = raw // the pack states it itself
+			continue
+		}
 		limits[path] = []byte(strings.Replace(string(raw), `"ambiguity_absolute_floor_bp"`, `"speech_confidence_threshold_bp": 8500, "ambiguity_absolute_floor_bp"`, 1))
 	}
 	speech, err := speechThresholdOf(w.pack.Pack, limits)

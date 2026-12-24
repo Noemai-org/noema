@@ -44,6 +44,9 @@ func (w *r4World) issue(t *testing.T, capability, action string, params map[stri
 		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, g2pTenant, g.DecisionID, g.Nonce, string(canon), g2pPolicy, g.ExpiresAt, g2pKeyID, sig); err != nil {
 		t.Fatal(err)
 	}
+	if err := bindGrantToMode(ctx, s.pool, g2pTenant, g.GrantID, capability); err != nil {
+		t.Fatal(err)
+	}
 	s.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: capability, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS, Conditional: conditional,
 		KeyFields: controller.KeyFields{SubjectRef: g2pKeySubject, LogicalAction: action, ReasonCode: packReasons[0], PolicyScope: g2pPolicy, LogicalResolutionEpoch: "1"}}
 	return g.GrantID

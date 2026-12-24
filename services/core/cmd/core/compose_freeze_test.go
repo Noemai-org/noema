@@ -338,8 +338,7 @@ func TestARefusalAfterAConfirmedCompensationCarriesTheFreezeRowThroughTheCompose
 
 // REQ-RES-001: sources that agree, and sources that leave the outcome unknown, freeze nothing.
 func TestAReconciliationThatDoesNotFreezeWritesNoFreezeRowThroughTheComposedCore(t *testing.T) {
-	const want = "STATE_RECONCILED,POLICY_EVALUATED,DECISION_MADE,TRUST_REFUSED"
-	for _, name := range []string{"agreement", "an unknown outcome"} {
+	for name, want := range map[string]string{"agreement": "STATE_RECONCILED,POLICY_EVALUATED,DECISION_MADE,TRUST_REFUSED", "an unknown outcome": "STATE_RECONCILED,DECISION_MADE"} { // an unknown outcome is decided before any policy is asked
 		w := newFzWorld(t, fzReconciler(t, name))
 		if r := w.evaluate(t, fzTurn); r.DecisionID == "" {
 			t.Fatalf("%s: %s was not recorded: %v", name, r.Decision.Outcome(), r.Trace)

@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/rand"
 	"net/http"
 	"os"
@@ -46,6 +47,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -208,7 +210,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if w.remedy != nil {
 		d.remedy = &w.remedy.amount
 	}
-	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk})
+	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Standing: inForce{}, Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +280,7 @@ func (w *us18World) wire(rec *orchestratorRecorder, svc *intake.Service) {
 	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant
-	cfg := confirmationRouteConfig{Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
+	cfg := confirmationRouteConfig{Standing: inForce{}, Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
 	if w.remedy != nil {
 		cfg.Evidence = w.remedy.approval
 	}
@@ -328,7 +330,15 @@ func us18Templates(limits map[string][]byte) func(Env) (explanation.Templates, m
 		if err != nil {
 			return own, nil, err
 		}
-		raw, err := json.Marshal(us18Texts.Templates)
+		// The pack may word the refusal itself: then its own sentence is the one shown.
+		add := maps.Clone(us18Texts.Templates)
+		for _, key := range own.Keys("en-NG") {
+			delete(add, key)
+		}
+		if len(add) == 0 {
+			return own.WithMaskingLimits(limit), forbidden, nil
+		}
+		raw, err := json.Marshal(add)
 		if err != nil {
 			return own, nil, err
 		}
@@ -339,6 +349,72 @@ func us18Templates(limits map[string][]byte) func(Env) (explanation.Templates, m
 		all, err := own.WithMaskingLimits(limit).Merge(added)
 		return all, forbidden, err
 	}
+}
+
+// us18WithoutTexts is the pack's own templates without the sentence of a refused late confirmation: a pack that does not word it.
+func us18WithoutTexts(limits map[string][]byte) func(Env) (explanation.Templates, map[string][]string, error) {
+	return shippedTexts(limits, func(texts map[string]string) {
+		maps.DeleteFunc(texts, func(key, _ string) bool {
+			for k := range us18Texts.Templates {
+				if key == k || strings.HasPrefix(key, k+"/") {
+					return true
+				}
+			}
+			return false
+		})
+	})
+}
+
+// shippedTexts is the pack's own templates after change, under the pack's masking limits.
+func shippedTexts(limits map[string][]byte, change func(map[string]string)) func(Env) (explanation.Templates, map[string][]string, error) {
+	return func(env Env) (explanation.Templates, map[string][]string, error) {
+		own, forbidden, err := packTemplates(env)
+		if err != nil {
+			return own, nil, err
+		}
+		limit, err := maskingLimitsOfFiles(limits)
+		if err != nil {
+			return own, nil, err
+		}
+		raw, err := os.ReadFile("../../../../packs/fintech/templates/en-NG.json")
+		if err != nil {
+			return own, nil, err
+		}
+		if raw, err = textsChanged(raw, change); err != nil {
+			return own, nil, err
+		}
+		left, err := explanation.ParseTemplates(map[string][]byte{"en-NG": raw})
+		return left.WithMaskingLimits(limit), forbidden, err
+	}
+}
+
+func textsChanged(raw []byte, change func(map[string]string)) ([]byte, error) {
+	var texts map[string]string
+	if err := json.Unmarshal(raw, &texts); err != nil {
+		return nil, err
+	}
+	change(texts)
+	return json.Marshal(texts)
+}
+
+// withoutTexts is the pack's members without the texts of the keys: a pack that has no words for them yet.
+func withoutTexts(t *testing.T, p packload.Pack, keys ...string) map[string][]byte {
+	t.Helper()
+	out := membersOf(p)
+	for name, raw := range out {
+		if !strings.HasSuffix(name, "/en-NG.json") {
+			continue
+		}
+		var err error
+		if out[name], err = textsChanged(raw, func(texts map[string]string) {
+			for _, k := range keys {
+				delete(texts, k)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
 }
 
 // us18Signers are the identities the test aid makes keys for: all but the explainer's, whose key the composed explainer loads from its own file.
@@ -373,8 +449,9 @@ func (w *us18World) explainer() orchestrator.Explainer {
 	in := explainerInput(w.t, e)
 	in.IDs = ids.New(w.clk, rand.New(rand.NewSource(19)))
 	in.TrustLogins = map[string]*pgxpool.Pool{confTenant: w.trust}
-	if !w.packTextsOnly {
-		in.Seams.Templates = us18Templates(tiVerified(w.t).Limits)
+	in.Seams.Templates = us18Templates(tiVerified(w.t).Limits)
+	if w.packTextsOnly {
+		in.Seams.Templates = us18WithoutTexts(tiVerified(w.t).Limits)
 	}
 	ex, gaps, closer, err := buildExplainer(context.Background(), in)
 	if err != nil || ex == nil || len(gaps) > 0 {

@@ -122,6 +122,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	}
 	clk := &g2pClock{now: memStart}
 
+	governedModes(t, testpg.EmitterLogin(t, admin, dsn, memTenant, "admin"), packCapabilities(t)...)
 	trustKeys, trustRing := memTrustRing(t, admin)
 	execRing := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, execRing)

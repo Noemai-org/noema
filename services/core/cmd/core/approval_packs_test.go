@@ -4,8 +4,10 @@ package main
 // capability in the request's own tenant, never by another pack's. Composed as TestN13 is, over PostgreSQL. SYNTHETIC: the packs, their capabilities, their ages and their factors.
 
 import (
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -168,7 +170,9 @@ func TestTheComposedGateReadsThePacksOfTheTenantsSets(t *testing.T) {
 		e[n] = approvalEnv.Getenv(n)
 	}
 	real := realSetBoundTo(t, "en-NG")
-	bindings, verified := []packset.Binding{{Ref: "packlong@1", ManifestSHA256: routeHash, Locale: "en-NG"}}, []packset.Verified{{Ref: "packlong@1", ManifestSHA256: routeHash, Members: apLong}}
+	readable := maps.Clone(apLong) // the write path reads every pack of the set, so this one is a whole pack: the shipped one under another id
+	readable["pack"] = renamedPack(t, "packlong", "cap.long")
+	bindings, verified := []packset.Binding{{Ref: "packlong@1", ManifestSHA256: routeHash, Locale: "en-NG"}}, []packset.Verified{{Ref: "packlong@1", ManifestSHA256: routeHash, Members: readable}}
 	for _, l := range real.Loaded() {
 		members := map[string][]byte{}
 		for _, name := range real.MemberNames(l.Ref) {
@@ -198,6 +202,26 @@ func TestTheComposedGateReadsThePacksOfTheTenantsSets(t *testing.T) {
 	if pol := c.Confirmations.Evidence.policyFor(fullTenant, "cap.long"); pol.MaxAge != 600*time.Second {
 		t.Errorf("the capability of a pack of the tenant's set is judged by %+v, want that pack's policy", pol)
 	}
+}
+
+// renamedPack is the shipped pack under another id, with one capability of another id and nothing that names the others.
+func renamedPack(t *testing.T, id, capability string) []byte {
+	t.Helper()
+	var d map[string]any
+	if err := json.Unmarshal(tiVerified(t).Pack, &d); err != nil {
+		t.Fatal(err)
+	}
+	d["pack_id"] = id
+	first := d["capabilities"].([]any)[0].(map[string]any)
+	first["capability_id"] = capability
+	d["capabilities"] = []any{first}
+	d["action_graph_files"] = []any{}
+	delete(d, "handoff")
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }
 
 func writeApprovalKey(t *testing.T) string {
