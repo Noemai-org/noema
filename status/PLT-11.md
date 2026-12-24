@@ -167,3 +167,25 @@ Whole grant execution (Controller and store on Postgres: revalidation, spend, di
 - Open questions: Architect, forced policies on the three registry tables (CONFLICT 1, alternative 3); Founder, whether "transaction-local session state" in plan v1.54 PLT-11 may be read as "the connecting login's mapping" (alternative 1).
 - Files to read first: `platform/db/README.md` (tenant isolation section), `tenant_matrix_test.go`.
 - Do not touch: `testdata/tenant_sql_inventory.txt` counts without reading the statement that changed.
+
+# Session 2026-12-24 · PLT-11 (IO, slice 3a of A2003)
+
+## Session summary
+- SR conditions of noema#1618 (READY WITH CONDITIONS, 23 Dec):
+  - (1) A1981 re-run of the red `3a5a605ea`: run locally at that commit on 24 Dec 2026 (`go test -count=1 -run 'TestEveryTenantTable|TestNoRuntimePowerRole|TestEverySecurityDefiner|TestEveryFunctionThatTouches|TestEveryCoreStatement|TestPoolsAreOpened|TestNoRuntimeCodeAlters' ./platform/db`): 8 tests FAIL (the matrix in both shapes, the grant lock, the truncate/delete lock, both definer reviews, the session-binding scan, the SQL inventory, the pool openers). First failing assertion of the matrix: `evidence_verify on context_snapshot reads tenant B's rows (1) and is not a reviewed all-tenant reader of this table`. Posted as a PR comment.
+  - (2) DONE: `platform/db/tenant_role_coverage_test.go`. Red `ccbb5c9c9` (exercised list empty: the check names `trust_rw`, `execution_rw`, `outcome_rw`, `evidence_rw`, `orchestrator_rw`, `record_verify`, `evidence_verify`, `record_append`, `noema_migrator`), green `6bf90f438`. The catalog (table ACLs, column ACLs, owner default) is read for every non-superuser role holding a privilege on a tenant table; each must be in `matrixExercisedRoles` or reviewed in `notExercisedByTheMatrix` (only `record_append`, the NOLOGIN owner of the Record tables and functions, A920; a reviewed exception that can log in is reported). `runMatrix` asserts that its actors are exactly `matrixExercisedRoles`, in both directions, so the list the catalog check trusts is the list the matrix runs.
+  - (3) ACCEPTED and stated: the definer review keys on a parameter name containing "tenant" and the existence check confirms only that a name appears in a file. A definer function that crosses tenants through another argument is not enumerated. Not changed in this PR; a follow-up would list every runtime-executable definer function. (Owner for the follow-up: IO.)
+  - (4) Stated by SR and unchanged: the migration login is a provisioning exception (A920); concurrency is not exercised.
+- Limit of (2): a role that reaches a tenant table only through membership of an exercised role is covered by that role (the group role is the unit of review); roles with BYPASSRLS or membership of `pg_read_all_data` are not enumerated here because roles are cluster-wide and other tests create such roles on purpose (`emitter_provision_test.go`); they are covered where they matter by those tests.
+
+## Hand mutants of the new check (24 Dec)
+| # | Mutant | Killed by |
+|---|---|---|
+| M13 | `evidence_verify` removed from `matrixExercisedRoles` | `TestEveryRoleHoldingAPrivilegeOnATenantTableIsExercisedByTheMatrix` (`role evidence_verify ... no test exercises it`) and the matrix (`the matrix attacks role evidence_verify, which matrixExercisedRoles does not list`) |
+| M14 | the `evidence_verify` actor removed from `runMatrix` | the matrix (`matrixExercisedRoles lists evidence_verify, which no actor of the matrix attacks`) |
+| M15 | a throwaway migration `0999_mut.sql` creating role `mut_untested` and `GRANT SELECT ON investigation TO mut_untested` (deleted afterwards) | `TestEveryRoleHoldingAPrivilegeOnATenantTableIsExercisedByTheMatrix` (`role mut_untested (reaches investigation) ... no test exercises it`) |
+| M16 | in-suite: a table grant and a column grant to a new role, a login-capable exception | `TestTheRoleCoverageCheckReportsAnUnexercisedRole`, `TestAReviewedNotExercisedRoleThatCanLogInIsReported` |
+
+## Pre-work for the next agent
+- Exact next step: SR re-read of the one added test file and the two-line wiring in `tenant_matrix_test.go` (test files only).
+- Do not touch: `reviewedGrants` without reading the failing test.
