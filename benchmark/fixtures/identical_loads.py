@@ -87,7 +87,7 @@ class StandInProcess:
         request = urllib.request.Request((self.data if who else self.control) + path, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=10) as response:
-                return str(response.status).encode() + b" " + response.read()
+                return f"{response.status} ".encode() + bytes(response.read())
         except urllib.error.HTTPError as error:
             return str(error.code).encode() + b" " + error.read()
 
