@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -92,7 +93,8 @@ func TestAPackWithASoundHandoffLoads(t *testing.T) {
 }
 
 func TestAPackWithNoHandoffHasNone(t *testing.T) {
-	for name, raw := range map[string][]byte{"the shipped pack": realPack(t), "a version 1 pack": []byte(`{"schema_version":"1.0"}`), "a version 2 pack": []byte(`{"schema_version":"2.0"}`)} {
+	none := edited(t, func(d map[string]any) { delete(d, "handoff") }) // the shipped pack may declare one (A2047); the next test reads it
+	for name, raw := range map[string][]byte{"the shipped pack with none": none, "a version 1 pack": []byte(`{"schema_version":"1.0"}`), "a version 2 pack": []byte(`{"schema_version":"2.0"}`)} {
 		if h, err := packdoc.HandoffOf(raw); h != nil || err != nil {
 			t.Errorf("%s: %v, %v; want none", name, h, err)
 		}
@@ -102,6 +104,44 @@ func TestAPackWithNoHandoffHasNone(t *testing.T) {
 	}
 	if _, _, err := packdoc.DecodeGoverned(realPack(t)); err != nil {
 		t.Fatalf("the shipped pack no longer loads: %v", err)
+	}
+}
+
+// The shipped pack's handoff is exactly what its own file declares: none, or that one (EXE-18, A2040, A2047).
+func TestTheShippedPackGivesTheHandoffItsFileDeclares(t *testing.T) {
+	var file struct {
+		Handoff *struct {
+			Steps []struct {
+				CapabilityID string `json:"capability_id"`
+			} `json:"steps"`
+			Destinations     []string `json:"destinations"`
+			HasStatus        bool     `json:"destination_has_status"`
+			TerminalStatuses []string `json:"terminal_statuses"`
+		} `json:"handoff"`
+	}
+	if err := json.Unmarshal(realPack(t), &file); err != nil {
+		t.Fatal(err)
+	}
+	h, err := packdoc.HandoffOf(realPack(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h == nil || file.Handoff == nil {
+		if h != nil || file.Handoff != nil {
+			t.Fatalf("got %+v; the file declares %+v", h, file.Handoff)
+		}
+		return
+	}
+	var gotSteps, wantSteps []string
+	for _, s := range h.Steps {
+		gotSteps = append(gotSteps, s.CapabilityID)
+	}
+	for _, s := range file.Handoff.Steps {
+		wantSteps = append(wantSteps, s.CapabilityID)
+	}
+	if !slices.Equal(gotSteps, wantSteps) || h.Console != slices.Contains(file.Handoff.Destinations, "CONSOLE") || h.Connector != slices.Contains(file.Handoff.Destinations, "CONNECTOR") ||
+		h.DestinationHasStatus != file.Handoff.HasStatus || !slices.Equal(h.TerminalStatuses, file.Handoff.TerminalStatuses) {
+		t.Fatalf("got %+v; the file declares %+v", *h, *file.Handoff)
 	}
 }
 
