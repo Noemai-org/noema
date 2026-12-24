@@ -39,9 +39,15 @@ type npParam struct {
 }
 
 type npGraph struct {
-	ID      string `json:"graph_id"`
-	Version string `json:"graph_version"`
-	Nodes   []struct {
+	ID      string   `json:"graph_id"`
+	Version string   `json:"graph_version"`
+	Roots   []string `json:"roots"`
+	Edges   []struct {
+		NodeID    string  `json:"node_id"`
+		DependsOn string  `json:"depends_on"`
+		Condition *string `json:"condition"`
+	} `json:"edges"`
+	Nodes []struct {
 		ID             string    `json:"node_id"`
 		Capability     string    `json:"capability_id"`
 		Preconditions  []string  `json:"preconditions"`
@@ -78,7 +84,14 @@ func readNPGraph(t testing.TB, id string) (npGraph, bool) {
 // expectedPlan is what the pack file says of one intent node, built without the package under test.
 func expectedPlan(t testing.TB, n npNode, g npGraph) trustpack.NodePlan {
 	t.Helper()
-	want := trustpack.NodePlan{GraphID: g.ID, GraphVersion: g.Version}
+	want := trustpack.NodePlan{GraphID: g.ID, GraphVersion: g.Version, Roots: g.Roots}
+	for _, e := range g.Edges {
+		edge := trustpack.PlanEdge{NodeID: e.NodeID, DependsOn: e.DependsOn}
+		if e.Condition != nil {
+			edge.Condition = *e.Condition
+		}
+		want.Edges = append(want.Edges, edge)
+	}
 	for _, s := range n.Slots {
 		slot := trustpack.PlanSlot{Name: s.Name, Type: s.Type}
 		if s.ResourceKind != nil {
@@ -120,7 +133,7 @@ func TestNodePlansIsTheNodesGraphSlotsAndParamsAsThePackWritesThem(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	with, without, params := 0, 0, 0
+	with, without, params, edges := 0, 0, 0, 0
 	for _, n := range readNPNodes(t) {
 		if n.ActionGraph == nil {
 			without++
@@ -135,6 +148,7 @@ func TestNodePlansIsTheNodesGraphSlotsAndParamsAsThePackWritesThem(t *testing.T)
 		}
 		with++
 		want := expectedPlan(t, n, g)
+		edges += len(want.Edges)
 		for _, s := range want.Steps {
 			params += len(s.Params)
 		}
@@ -142,8 +156,8 @@ func TestNodePlansIsTheNodesGraphSlotsAndParamsAsThePackWritesThem(t *testing.T)
 			t.Fatalf("NodePlans[%q] = %+v; want %+v", n.ID, got[n.ID], want)
 		}
 	}
-	if with == 0 || without == 0 || params == 0 {
-		t.Fatalf("the pack must give a node with a graph with params and a node without one (%d, %d, %d): the test is vacuous otherwise", with, without, params)
+	if with == 0 || without == 0 || params == 0 || edges == 0 {
+		t.Fatalf("the pack must give a node with a graph with params and edges and a node without one (%d, %d, %d, %d): the test is vacuous otherwise", with, without, params, edges)
 	}
 }
 
@@ -156,6 +170,12 @@ func TestNodePlansReturnsACopy(t *testing.T) {
 	}
 	for id, np := range first {
 		np.Slots[0].Name = "MUTATED"
+		for i := range np.Roots {
+			np.Roots[i] = "MUTATED"
+		}
+		for i := range np.Edges {
+			np.Edges[i].DependsOn = "MUTATED"
+		}
 		for i := range np.Steps {
 			if len(np.Steps[i].Preconditions) > 0 {
 				np.Steps[i].Preconditions[0] = "MUTATED"
@@ -227,5 +247,33 @@ func TestAPackThatFailsVerificationYieldsNoNodePlans(t *testing.T) {
 	}
 	if got, err := p.NodePlans(); !errors.Is(err, trustpack.ErrConfig) || got != nil {
 		t.Fatalf("the Pack of a failed load: NodePlans = %v, %v; want nil and ErrConfig", got, err)
+	}
+}
+
+// PLN-03, REQ-AG-003: the condition the pack writes on an edge reaches the plan (the shipped graphs write none, so a SYNTHETIC one is planted on every edge).
+func TestNodePlansCarryTheConditionOfAnEdge(t *testing.T) {
+	const cond = "sim.synthetic == true"
+	m := files(t)
+	for _, rel := range readRawPack(t).Graphs {
+		m[rel] = edit(t, m[rel], func(g map[string]any) {
+			for _, e := range g["edges"].([]any) {
+				e.(map[string]any)["condition"] = cond
+			}
+		})
+	}
+	got, err := mustLoadFiles(t, m).NodePlans()
+	if err != nil {
+		t.Fatal(err)
+	}
+	edges := 0
+	for id, np := range got {
+		for _, e := range np.Edges {
+			if edges++; e.Condition != cond {
+				t.Errorf("%s: edge %+v lost its condition", id, e)
+			}
+		}
+	}
+	if edges == 0 {
+		t.Error("no node plan has an edge: the test is vacuous")
 	}
 }

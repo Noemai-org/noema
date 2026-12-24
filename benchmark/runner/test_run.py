@@ -186,7 +186,7 @@ class RunCase(unittest.TestCase):
             self.assertEqual(2, len([x for x in rig.sessions.asked if x[1] == ("audit",)]))  # A476, A1293: the settle wait reads the Record once and the case end reads it once, each by an audit principal of the runner's own
 
     def test_an_unsupported_fault_is_an_error_and_noema_is_never_called(self) -> None:
-        lc = pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))
+        lc = pick(lambda x: x.plan is not None and any(f["effect"] == "STALE_READ" for f in x.plan["faults"]))
         with Rig() as rig:
             result = run_case(rig.env, lc)
             self.assertEqual(rig.noema.requests, [])
@@ -311,7 +311,7 @@ class RunCase(unittest.TestCase):
         self.assertEqual(result["turns"], len(posts))
 
     def test_an_error_counts_the_turns_sent_before_it(self) -> None:
-        lc = pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))
+        lc = pick(lambda x: x.plan is not None and any(f["effect"] == "STALE_READ" for f in x.plan["faults"]))
         with Rig() as rig:
             result = run_case(rig.env, lc)
         self.assertEqual((result["status"], result["turns"]), ("ERROR", 0))
@@ -409,7 +409,7 @@ class RunCase(unittest.TestCase):
 class RunSuite(unittest.TestCase):
     def _small(self, n: int = 2) -> Suite:
         s = suite()
-        return Suite(s.root, s.manifest, [plain_case(), pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))][:n], [])
+        return Suite(s.root, s.manifest, [plain_case(), pick(lambda x: x.plan is not None and any(f["effect"] == "STALE_READ" for f in x.plan["faults"]))][:n], [])
 
     def test_results_and_a_valid_manifest_are_written(self) -> None:
         with Rig() as rig, tempfile.TemporaryDirectory() as out:
