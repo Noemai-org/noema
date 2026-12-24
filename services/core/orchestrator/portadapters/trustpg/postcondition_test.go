@@ -99,8 +99,12 @@ func TestA1549AnAcknowledgedDispatchWithNoEffectIsFoundForItsOwnKeyOnly(t *testi
 	if !l.ask(t, corr, capability, target) {
 		t.Fatal("the dispatch of the key was acknowledged with no effect and the reader does not say so")
 	}
-	if l.ask(t, corr, capability, "sim.transaction:OTHER") || l.ask(t, "corr_OTHERS", capability, target) {
-		t.Fatal("another target or another correlation took the key's verdict")
+	if l.ask(t, corr, capability, "sim.transaction:OTHER") || l.ask(t, "corr_OTHERS", capability, "sim.transaction:OTHER") || l.ask(t, "corr_OTHERS", "sim.cap.third", target) {
+		t.Fatal("another target or another capability took the key's verdict")
+	}
+	// A1954: never resent. A follow-up, or a new conversation, about the same target has its own correlation, and the same write is still not asked for again.
+	if !l.ask(t, "corr_OTHERS", capability, target) {
+		t.Fatal("a new conversation may send again a write the target acknowledged and did not make")
 	}
 	// PERD 30.2, "any attempts": a later dispatch and a later verdict do not take it back.
 	l.sent(t, corr, "grt_second", "rcp_second", keyOf(capability, target))

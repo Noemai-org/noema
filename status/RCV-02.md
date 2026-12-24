@@ -103,7 +103,7 @@ No contract says what this alert is. `OPS_ALERT_RAISED` is a listed Record event
 
 ## Limits
 - The reason on the ESCALATE is `INSUFFICIENT_EVIDENCE`. The closed list of core reason codes has no POSTCONDITION_UNVERIFIED, and adding it is a contract change (AGENT-15). It is one constant, `reasonUnverifiedWrite`.
-- The key includes the correlation, as the dispatch budget's does. A new request by the customer has a new correlation and is not covered by this row.
+- The dispatch budget is per correlation (A3). Since 25 December 2026 the "acknowledged and not made" question is not: see that session.
 - An evaluation that ends before T12 gives that step's outcome, not this ESCALATE; it issues no grant either.
 - In the `cmd/core` test Trust is the rig's stand-in with the real count, and a held effect slot already ends that governed run in ESCALATING. That test proves the verdict and the fact handed to T12; the decision itself is proven in `trust/intake`.
 
@@ -259,3 +259,19 @@ Known and unchanged: `execution/recovery`'s `Handler`, which nothing composes in
 - Open questions (owner): D-4, the benchmark fault (IL).
 - Files to read first: `services/core/adapters/outcome_e2e/us16_test.go`.
 - Do not touch: the fault-plan contract.
+# Session 2026-12-25 00:40 WAT · RCV-02 · G2 (never resent, in any conversation)
+
+## Session summary
+- What changed: `KeyDispatches.PostconditionUnverified` looks in every correlation of the tenant for a write of the same capability and target that the target acknowledged and did not make. Before, it looked in the asking correlation only.
+- Why: found by G2's adversarial review. A1954 says such a write is handed off and never resent. A follow-up or a new conversation about the same target has a new correlation, so the same write could be granted again to a target that had already lied about it.
+- Reading, for the Architect to confirm (AGENT-20, the safer one): PERD's dispatch key (A3) has the correlation in it, and the dispatch budget stays per correlation. A1954's "never resent" is read as tenant, capability and target. The effect is that a person handles every later request for that write; nothing lifts it automatically.
+- Risks, and how they are contained: a verdict of another correlation counts only when its reason, receipt, grant, capability and target are all read. A doubtful one counts in its own correlation only, as before, so one unreadable event cannot stop a tenant.
+- Tests added (A1954, REQ-RCV-001): one assertion added to `TestA1549AnAcknowledgedDispatchWithNoEffectIsFoundForItsOwnKeyOnly`; the clause that said another correlation is not covered is replaced by it (the ruling changed the behaviour), and two clauses are added for another target and another capability there.
+- Hand mutants, four, each caught: other correlations not read; doubt not counted in its own correlation; a doubtful reason counted elsewhere; an untraceable verdict counted elsewhere.
+- Regression cases added: `services/core/orchestrator/portadapters/trustpg/postcondition_test.go`. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of this push (Trust's fact, non-test logic).
+- Open questions (owner): the reading above (Architect).
+- Files to read first: `postcondition.go`.
+- Do not touch: the dispatch budget's key (migration 0023).
