@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/platform/principalid"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
@@ -18,8 +19,7 @@ import (
 const PermissionPrincipalSuspend = "principal.suspend"
 
 var (
-	operatorRe  = regexp.MustCompile(`^operator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
-	principalRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$`)
+	operatorRe = regexp.MustCompile(`^operator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 )
 
 // SuspendedEvent is what the Record is told: who suspended whom, in which tenant, under which correlation.
@@ -69,7 +69,7 @@ func (s *Suspender) Suspend(ctx context.Context, correlationID string, op modes.
 	if !operatorRe.MatchString(op.PrincipalID) || op.TenantID == "" || !slices.Contains(op.Permissions, PermissionPrincipalSuspend) {
 		return Suspension{}, &modes.Refusal{Code: modes.CodeNotPermitted, Reason: "the operator may not suspend a principal"}
 	}
-	if !principalRe.MatchString(principalID) {
+	if !principalid.Valid(principalID) {
 		return Suspension{}, &modes.Refusal{Code: modes.CodeInvalid, Reason: "the principal is not an identifier"}
 	}
 	if !chain.ValidTenantID(op.TenantID) {

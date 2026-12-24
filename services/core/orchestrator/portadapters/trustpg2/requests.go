@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/principalid"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 )
 
@@ -305,7 +306,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if strings.Contains(a.ApproverID, ":") {
 		return "", ErrPrincipalColon
 	}
-	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !safeRe.MatchString(a.ApproverID) ||
+	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !principalid.Valid(a.ApproverID) ||
 		(a.Response != confirm.Accept && a.Response != confirm.Decline) {
 		return "", ErrRequestForm
 	}
@@ -388,7 +389,7 @@ func (r Requests) NoteRefusal(ctx context.Context, in RefusalInput) (bool, error
 	if strings.Contains(in.PrincipalID, ":") {
 		return false, ErrPrincipalColon
 	}
-	if !hasDeadline(ctx) || !safeRe.MatchString(in.TenantID) || !requestIDRe.MatchString(in.RequestID) || !safeRe.MatchString(in.PrincipalID) ||
+	if !hasDeadline(ctx) || !safeRe.MatchString(in.TenantID) || !requestIDRe.MatchString(in.RequestID) || !principalid.Valid(in.PrincipalID) ||
 		!kindRe.MatchString(in.PrincipalKind) || in.Reason != confirm.RefusalApproverNotEligible {
 		return false, ErrRequestForm
 	}

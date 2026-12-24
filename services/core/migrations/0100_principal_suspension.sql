@@ -14,7 +14,7 @@
 
 CREATE TABLE principal_suspension (
   tenant_id    text NOT NULL REFERENCES tenant (tenant_id),
-  principal_id text NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$'),
+  principal_id text NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),   -- the one principal id format (platform/principalid, migrations 0101 and 0102): the Record's actor id grammar
   suspended_by text NOT NULL CHECK (suspended_by <> ''),   -- the login that suspended (session_user), never a caller's word; the operator is in the Record event
   suspended_at timestamptz NOT NULL,
   -- the primary key is the one index of the one query path (is this principal suspended?) and enforces one suspension for each principal

@@ -9,7 +9,7 @@
 CREATE TABLE confirmation_refusal_noted (
   tenant_id               text NOT NULL REFERENCES tenant (tenant_id),
   confirmation_request_id text NOT NULL CHECK (confirmation_request_id ~ '^cfr_[0-9A-Za-z]{2,32}$'),
-  principal_id            text NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9_.@-]{1,128}$'),
+  principal_id            text NOT NULL CHECK (principal_id ~ '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),   -- the one principal id format (platform/principalid, migrations 0100 and 0102): the Record's actor id grammar
   noted_at                timestamptz NOT NULL DEFAULT now(),
   -- the primary key is the one index of the one query path and enforces the once
   CONSTRAINT confirmation_refusal_noted_pkey PRIMARY KEY (tenant_id, confirmation_request_id, principal_id)
