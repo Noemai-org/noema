@@ -4,6 +4,7 @@ package main
 // on a target, and the entity such a write leaves behind is the one its bound outcome reads. No setting and no constant names a capability, so adding a pack needs no change here.
 
 import (
+	"encoding/json"
 	"errors"
 
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
@@ -29,8 +30,22 @@ var ErrArchetype = errors.New(archetypesText + " bind one archetype or one capab
 type packArchetypes map[archetype]string
 
 // archetypesOf reads the pack's archetype_bindings from its own bytes (the pack.v1 view has no such member). A pack that binds none gives an empty map: it has no such action.
-func archetypesOf(_ []byte) (packArchetypes, error) {
-	return packArchetypes{}, nil // red: nothing is read yet
+func archetypesOf(raw []byte) (packArchetypes, error) {
+	var doc struct {
+		Bindings []contracts.PackV3ArchetypeBindingsItem `json:"archetype_bindings"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, errors.New(archetypesText + " cannot be read")
+	}
+	out, taken := packArchetypes{}, map[string]bool{}
+	for _, b := range doc.Bindings {
+		capability := string(b.CapabilityId)
+		if _, twice := out[b.Archetype]; twice || capability == "" || taken[capability] {
+			return nil, ErrArchetype
+		}
+		out[b.Archetype], taken[capability] = capability, true
+	}
+	return out, nil
 }
 
 // targetReaders is the reader of each archetype whose write leaves a record on the target system.
@@ -46,6 +61,34 @@ func targetReadersOf(targets outcomeverifier.TargetReader, records caseread.List
 // archetypeReaders is the reader of each evidence entity the pack's verifier serves: for each archetype the pack binds, the one entity its capability's bound outcome reads, beside the entities of the
 // governed capabilities. A bound capability with no outcome, an outcome that reads no known entity or several, and an entity two of them name are ErrTargetEntity: a reader is never picked as "the
 // first" and never replaced (A1125, A1316, INV-14). An archetype the pack does not bind adds no reader, and a verification that would need one is refused by the verifier.
-func (o *packOutcomes) archetypeReaders(_ targetReaders, governed map[string]outcomeverifier.TargetReader) (map[string]outcomeverifier.TargetReader, error) {
-	return governed, nil // red: no reader is found yet
+func (o *packOutcomes) archetypeReaders(byKind targetReaders, governed map[string]outcomeverifier.TargetReader) (map[string]outcomeverifier.TargetReader, error) {
+	out := make(map[string]outcomeverifier.TargetReader, len(byKind)+len(governed))
+	for entity, reader := range governed {
+		out[entity] = reader
+	}
+	for _, k := range byKind {
+		capability, bound := o.archetypes[k.kind]
+		if !bound {
+			continue
+		}
+		entity, err := o.targetEntityOf(capability)
+		if err != nil {
+			return nil, err
+		}
+		if _, taken := out[entity]; taken {
+			return nil, ErrTargetEntity
+		}
+		out[entity] = k.reader
+	}
+	return out, nil
+}
+
+// bindsArchetype reports whether a served pack binds the archetype.
+func (s *servedOutcomes) bindsArchetype(kind archetype) bool {
+	for _, o := range s.packs {
+		if _, bound := o.archetypes[kind]; bound {
+			return true
+		}
+	}
+	return false
 }

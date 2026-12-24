@@ -26,7 +26,8 @@ var (
 )
 
 // Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the units, formats, fact kinds, zone and owner-queue names (factsource.Config). Label is the
-// source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case. QueueParam names the step_params member that holds the owner queue
+// source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case, or OpensNoTarget is set for
+// a pack that has none (A1949): its case row is then never known. Exactly one of the two is given. QueueParam names the step_params member that holds the owner queue
 // of the case, as the pack's binding gives it; empty means no source for the queue. NoWriteOutcome is the pack's outcome that explains a decision with no write (A727); empty means a
 // decision with no verdict is not explained.
 type Config struct {
@@ -107,7 +108,7 @@ func NewSource(cfg Config, reader RowsReader, movements Movements, locales Local
 			return nil, ErrConfig
 		}
 	}
-	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
+	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || (cfg.CaseCapability == "") != cfg.OpensNoTarget || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
 	}
 	advice, err := adviceOf(cfg.Advice)
@@ -362,7 +363,7 @@ func verdictOf(rows Rows, outcome string) (string, error) {
 func (s *Source) caseRow(rows Rows) (factsource.CaseRow, error) {
 	var found *Execution
 	for i := range rows.Executions {
-		if rows.Executions[i].CapabilityID != s.cfg.CaseCapability {
+		if s.cfg.OpensNoTarget || rows.Executions[i].CapabilityID != s.cfg.CaseCapability {
 			continue
 		}
 		if found != nil {
