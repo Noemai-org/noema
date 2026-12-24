@@ -118,6 +118,7 @@ func TestTheOpenRouteAnswersAClosedSet(t *testing.T) {
 		"a used token":              {&modes.Refusal{Code: modes.CodeTokenReplayed, Reason: "synthetic"}, http.StatusConflict, `"code":"TOKEN_REPLAYED"`},
 		"no such handoff":           {opslistener.ErrHandoffNotFound, http.StatusNotFound, `{"error":"not_found"}`},
 		"a handoff in SHADOW":       {opslistener.ErrHandoffShadow, http.StatusConflict, `"code":"HANDOFF_IN_SHADOW"`},
+		"a handoff of no live mode": {opslistener.ErrHandoffMode, http.StatusConflict, `"code":"HANDOFF_NOT_OPENABLE"`},
 		"a refusal of another kind": {&modes.Refusal{Code: modes.CodeStaleVersion, Reason: "synthetic"}, http.StatusInternalServerError, `{"error":"internal"}`},
 		"a fault":                   {errors.New("synthetic detail"), http.StatusInternalServerError, `{"error":"internal"}`},
 	} {

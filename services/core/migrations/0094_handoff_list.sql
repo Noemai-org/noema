@@ -16,11 +16,11 @@ GRANT SELECT (tenant_id, investigation_id, correlation_id) ON public.investigati
 CREATE POLICY investigation_console_read ON public.investigation FOR SELECT TO record_append USING (tenant_id = public.admin_login_tenant());
 CREATE POLICY handoff_verified_console_read ON public.handoff_verified FOR SELECT TO record_append USING (tenant_id = public.admin_login_tenant());
 
--- Every handoff. It waits when an operator is still to open it: it was not decided in SHADOW (nothing was handed off), nobody opened it, and no verified step handed the matter over (A2048, A2049). The tenant's
+-- Every handoff. It waits when an operator is still to open it: its decision names ASSISTED or GOVERNED (in any other mode, or in none, nothing was handed off; handoff_mode_live, 0090), nobody opened it, and no verified step handed the matter over (A2048, A2049). The tenant's
 -- having no setting does not end the wait: the item is there to be seen. No login is granted this view.
 CREATE VIEW public.handoff_item AS
   SELECT e.tenant_id, e.seq, e.at, e.correlation_id, e.payload, 'hof_' || substr(e.object_ref, 5) AS handoff_ref, o.opened_by, o.opened_at, v.verified_at,
-      e.payload ->> 'mode' IS DISTINCT FROM 'SHADOW' AND o.handoff_ref IS NULL AND v.handoff_ref IS NULL AS waiting
+      public.handoff_mode_live(e.payload ->> 'mode') AND o.handoff_ref IS NULL AND v.handoff_ref IS NULL AS waiting
     FROM public.record_event e
     LEFT JOIN public.handoff_opened o ON o.tenant_id = e.tenant_id AND o.handoff_ref = 'hof_' || substr(e.object_ref, 5)
     LEFT JOIN public.handoff_verified v ON v.tenant_id = e.tenant_id AND v.handoff_ref = 'hof_' || substr(e.object_ref, 5)

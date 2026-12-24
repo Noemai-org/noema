@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,7 +46,7 @@ func (w *endWorld) escalatedAboutNothing(t *testing.T) (handoffRef string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	basis, err := decide.NewBasisBuilder("synthetic@1.0", time.Now().Unix())
+	basis, err := decide.NewBasisBuilder("synthetic@1.0", in.Clock.Now().Unix())
 	if err != nil {
 		t.Fatal(err)
 	}

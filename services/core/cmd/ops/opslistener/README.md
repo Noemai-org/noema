@@ -55,7 +55,7 @@ Read: `doc.go`, route registrations. Not run: tests.
 | 400, 401 | `bad_request`, `not_authenticated` |
 | 403 | `refused` with `TOKEN_NOT_FOR_REQUEST` or `NOT_PERMITTED` |
 | 404 | `not_found`: no such handoff, or another tenant's (the same answer) |
-| 409 | `refused` with `TOKEN_REPLAYED` or `HANDOFF_IN_SHADOW` |
+| 409 | `refused` with `TOKEN_REPLAYED`, `HANDOFF_IN_SHADOW`, or `HANDOFF_NOT_OPENABLE` when the decision names no mode, OFF, READ or a word that is no mode |
 
 The token's `action_hash` is the SHA-256 of the RFC 8785 text of `{"action":"handoff.open","handoff_ref":…,"tenant_id":…}` (`operator.OpenActionHash`).
 

@@ -42,13 +42,14 @@ type Verifier struct {
 	RollbackTimeout time.Duration
 }
 
-// The two questions. Each names only what can be verified now, so that what never can does not fill a page.
+// The two questions. Each names only what can be verified now, so that what never can does not fill a page. The mode is asked of the
+// database's one list of the modes in which a matter is handed off (migration 0090): ASSISTED and GOVERNED, and nothing else.
 const (
 	openedDue = `SELECT o.handoff_ref, b.o_correlation_id, o.handoff_ref, o.event_id
 		FROM public.handoff_opened o
 		CROSS JOIN LATERAL public.handoff_binding_t(o.handoff_ref) b
 		JOIN public.handoff_setting s ON s.tenant_id = o.tenant_id AND s.capability_id = b.o_capability_id AND s.config_version = b.o_config_version AND s.destination = 'CONSOLE_ONLY'
-		WHERE o.tenant_id = $1 AND b.o_mode IS DISTINCT FROM 'SHADOW'
+		WHERE o.tenant_id = $1 AND public.handoff_mode_live(b.o_mode)
 		  AND NOT EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = o.tenant_id AND v.handoff_ref = o.handoff_ref)
 		ORDER BY o.opened_at, o.handoff_ref LIMIT $2`
 	stepDue = `SELECT DISTINCT ON (h.ref) h.ref, b.o_correlation_id, o.verdict_id, e.o_event_id
@@ -59,7 +60,7 @@ const (
 		JOIN public.outcome_verdict o ON o.tenant_id = r.tenant_id AND o.receipt_id = r.receipt_id AND o.verdict = 'ACHIEVED'
 		CROSS JOIN LATERAL public.verdict_event_t(o.verdict_id) e
 		CROSS JOIN LATERAL public.handoff_binding_t(h.ref) b
-		WHERE d.tenant_id = $1 AND d.disposition_decision_id IS NOT NULL AND b.o_mode IS DISTINCT FROM 'SHADOW'
+		WHERE d.tenant_id = $1 AND d.disposition_decision_id IS NOT NULL AND public.handoff_mode_live(b.o_mode)
 		  AND NOT EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = d.tenant_id AND v.handoff_ref = h.ref)
 		ORDER BY h.ref, e.o_at, e.o_event_id LIMIT $2`
 	// verify takes the instant from the event itself.

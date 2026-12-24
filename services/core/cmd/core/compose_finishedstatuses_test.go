@@ -166,8 +166,12 @@ func TestTheCaseSeamOfTheProcessCarriesTheWords(t *testing.T) {
 	if c, ok := s.Revalidator.(bridge.CaseRevalidator); !ok || c.Finished == nil || !c.Finished(bridge.CapCreateEscalationCase).Has("CLOSED") {
 		t.Fatalf("%T %+v", s.Revalidator, s.Revalidator)
 	}
-	var d map[string]any
-	if err := json.Unmarshal(tiVerified(t).Pack, &d); err != nil || d["handoff"] != nil {
-		t.Fatalf("the shipped pack declares a handoff now (%v): the undeclared cases of these tests need another pack", err)
+	var d struct {
+		Handoff struct {
+			TerminalStatuses json.RawMessage `json:"terminal_statuses"`
+		} `json:"handoff"`
+	}
+	if err := json.Unmarshal(tiVerified(t).Pack, &d); err != nil || d.Handoff.TerminalStatuses != nil {
+		t.Fatalf("the shipped pack declares finished words now (%v): the undeclared cases of these tests need another pack", err)
 	}
 }

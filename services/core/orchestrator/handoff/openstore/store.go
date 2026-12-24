@@ -24,6 +24,8 @@ var (
 	ErrNotFound = errors.New("openstore: the tenant has no such handoff")
 	// ErrShadow is a handoff whose decision was made in SHADOW: it was never handed off, so nobody opens it (A1891).
 	ErrShadow = errors.New("openstore: a handoff made in SHADOW cannot be opened")
+	// ErrMode is a handoff whose decision names no mode in which a matter is handed off: none, OFF, READ or a word that is no mode.
+	ErrMode = errors.New("openstore: the decision of the handoff names no mode in which it can be opened")
 )
 
 const (
@@ -32,6 +34,11 @@ const (
 	minor      = "4.13" // the record-event minor that added the type (A1891)
 	modeShadow = "SHADOW"
 )
+
+// live says whether a matter decided in this mode is handed off. It names what is allowed, as migration 0090 does: no mode, OFF, READ, SHADOW and a word that is no mode are not (REQ-TRU-017).
+func live(mode *string) bool {
+	return mode != nil && (*mode == "ASSISTED" || *mode == "GOVERNED")
+}
 
 var (
 	refRe      = regexp.MustCompile(`\Ahof_[0-9A-Za-z]{2,32}\z`)
@@ -75,6 +82,8 @@ func (s *Store) Open(ctx context.Context, tx pgx.Tx, tenantID, operator, handoff
 		return Opening{}, false, ErrNotFound
 	case mode != nil && *mode == modeShadow:
 		return Opening{}, false, ErrShadow
+	case !live(mode):
+		return Opening{}, false, ErrMode
 	case event != nil && by != nil && at != nil:
 		return Opening{HandoffRef: handoffRef, OpenedBy: *by, OpenedAt: at.UTC(), EventID: *event}, false, nil
 	}

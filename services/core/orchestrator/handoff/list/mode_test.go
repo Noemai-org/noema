@@ -11,7 +11,7 @@ import (
 )
 
 func TestOnlyALiveModeWaitsAndNoItemVanishes(t *testing.T) {
-	const notOpenable = list.Status("NOT_OPENABLE")
+	const notOpenable = list.NotOpenable
 	w := newWorld(t)
 	v := w.chosen(tenantA, "Operator console", 0)
 	waits := 0

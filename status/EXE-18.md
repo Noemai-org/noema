@@ -3,15 +3,16 @@
 ## Audit
 | Item (order of 24 Dec; A2043 to A2049) | On the release branch before | Built here |
 |---|---|---|
-| Two proofs that a handoff arrived: opened in the console, or its own step verified | A delivery through a connector, or an opening | `STEP_VERIFIED` whatever the setting, `OPENED` for a console one: migration 0092, `outcome/handoff/handoff.go`. SHADOW never |
+| Two proofs that a handoff arrived: opened in the console, or its own step verified | A delivery through a connector, or an opening | `STEP_VERIFIED` whatever the setting, `OPENED` for a console one: migration 0092, `outcome/handoff/handoff.go`. Only a handoff in `ASSISTED` or `GOVERNED` |
 | The console's list | No | Migration 0094, `orchestrator/handoff/list/list.go` (from noema#1723, without its delivery parts) |
 | How many wait, and the age of each | No | `list.Waiting` and `Row`'s one definition `handoff_item.waiting`; `list.Age`, never negative |
 | An unclear target or an outage says "not confirmed" and names nothing (A2044) | No | `trust/intake/handoff_matter.go`, `trust/recorder/handoff_binding.go`; the list hides it a second time |
 | An hourly limit never blocks nor counts a handoff (A2037) | No | `ratedCapabilities` in `trust/intake/steps_t10_t12.go`, `portadapters/trust/rates.go` |
 | An operator opens a handoff (A1891, A2021) | The store only | `POST /v1/ops/tenants/{tenant}/handoffs/{handoff_ref}/open`: `cmd/ops/handoffs.go`, `cmd/ops/opslistener/handoffs.go`, `operator.VerifyOpen` |
-| The decision names its `mode` (A2026) | Yes, `mode` | Nothing: unchanged |
+| The decision names its `mode` (A2026) | Yes, `mode`, but only when it is about a capability | The name is unchanged. Trust now names a mode on every ESCALATE of its own (see "SR's finding") |
+| Only a handoff in a live mode is opened, waits or counts (SR's finding on noema#1699) | No: every check was "not SHADOW", so an ESCALATE with no mode, `OFF` or `READ` could be opened | One rule, `handoff_mode_live` (migration 0090), in the opening, the verdict's trigger (0092), the list (0094), `openstore.live` and `outcome/handoff` |
 
-Overlap: `trust/intake/steps_t10_t12.go` is also changed by noema#1671, in the same function (three lines); the later to merge resolves it. Moved from noema#1723: the list and the matter of a handoff. From noema#1726: `forAction`.
+Overlap: noema#1671 (closed on 24 Dec, not merged) changes `trust/intake/steps_t10_t12.go` in the same function. See "noema#1671" below. Moved from noema#1723: the list and the matter of a handoff. From noema#1726: `forAction`.
 
 ## Session summary
 - What changed: noema#1738, on `release/EXE-18-handoff-core`.
@@ -24,14 +25,33 @@ Overlap: `trust/intake/steps_t10_t12.go` is also changed by noema#1671, in the s
 | Not confirmed | `68f4acf6e` | `f541dade7` |
 | The hourly limit | `540919013` | `1fbb6e7cc` |
 | The open route | `c58842730` | `ac08cb646` |
+| Only a live mode | `1edc6352c` | the commit after it |
 
 - Risks, and how they are contained: an opening nobody made would move an investigation. The route needs the client certificate and a token for that one handoff, used once in the opening's own transaction, and the database holds the row to its Record event.
 - One behaviour differs from `main` (A1869): a case whose create was not achieved leaves its investigation `ESCALATING` until an operator opens the handoff. `main` said `ESCALATED` with nothing verified. `cmd/core/stm04_create_5xx_test.go` states the new rule. A case that was created and verified still ends `ESCALATED` with nobody opening it.
 - Regression cases: three tests of `cmd/core` (RCV-04 A.G2, STM-04, EXE-10) failed on the release branch at `03665efbd` before this change: the mode gate of noema#1628 refuses a grant with no mode binding, and the EXE-10 rig made the `admin` login twice. `d46b10e90` and `5dd9f5803` correct the rigs. No assertion was dropped; the one expected value that changed is STM-04's, for the A1869 reason above.
 - Debt entries: none. Conflicts raised: none.
 
+## SR's finding: the mode check failed open
+- SR found it on noema#1699. Five places read "not SHADOW" where they had to read "ASSISTED or GOVERNED". Each now refuses no mode, an unknown word, `OFF` and `READ`, with one test for each: `TestOnlyALiveModeIsOpened`, `TestOnlyALiveModeIsVerified`, `TestOnlyALiveModeWaitsAndNoItemVanishes`, `TestOnlyAHandoffOfALiveModeIsOpenedByAnOperator`.
+- HO's safer reading of A1891, **for the Architect to confirm**: an ESCALATE about no capability (an unclear target, an outage before a plan) names `ASSISTED` when at least one of the tenant's capabilities is in force at `ASSISTED` or `GOVERNED`, else `SHADOW`, and never `GOVERNED`. Settings that cannot be read stop the evaluation. `modegate.tenantInForce`; `TestAHandoffAboutNoCapabilityIsAssistedOnlyForATenantThatIsLive`, and through the composed recorder `TestA1891AMatterAboutNoCapabilityFollowsTheTenantsMode`.
+- Consequence to confirm: in a live tenant, an ESCALATE about a capability that is itself `OFF` or `READ`, or has no setting, names `OFF` or `READ`. The console lists it as `NOT_OPENABLE`; it never waits, nobody can open it, and its investigation stays `ESCALATING`.
+- Some tests opened a handoff that named no mode, so they pinned the defect. They now name `ASSISTED`; their other assertions are unchanged. `TestOnlyAHandoffAboutACapabilityNamesAMode` said the opposite of the new rule and is replaced by `TestOnlyAHandoffNamesAMode` and `TestAnEscalateAboutNoCapabilityNamesAMode`.
+
+## The hourly limit, end to end (A2037)
+`TestA2037AHandoffIsNeitherBlockedByAnHourlyLimitNorCountedByOne` (`cmd/core/handoff_rate_test.go`): with the pack's limit of the case write used up, the matter is decided ESCALATE, recorded, listed as waiting and opened. The opening adds its event and its row, and no row to any other table; the count of the hour stands. It proves what `1fbb6e7cc` built, so it had no red commit. Three mutants show it can fail: the exemption removed, the mode forced to SHADOW, an opening that writes one row more.
+
+`main` composes no rate check for a person's write, so today this holds in the composition whatever the rate says; the test composes the real one.
+
+## noema#1671
+Read at `7c3424e92`; not merged. The open route is not behind a rate: it touches no file of `cmd/ops`. As written it would put both of these behind one:
+- The ESCALATE. `cmd/core/wire_trust.go:151` turns the check on for a person, and `trust/intake/steps_t10_t12.go:521-522` asks it about every capability the plan may use, the case write too, before the policy. Fix: keep `ratedCapabilities` from this branch in front of that loop.
+- The case step of a recorded handoff. `portadapters/trust/recorder.go:215` holds every request with a step, and `:190` refuses it. Fix there: `if len(r.Steps) == 0 || r.DispositionDecisionID != ""`.
+- Its counts (`portadapters/trust/rates.go:61`) also include the grants of handoff steps. Fix: keep this branch's `disposition_decision_id IS NOT NULL` condition.
+
 ## Adversarial QA
 - Hand mutants, 42: 39 caught, one was in a guard that did nothing and is removed, two are equal to the code: the tenant condition in the list and in the count, because row security holds the same rule; both are kept as a second door. Three gaps the first run showed now have a test: a decision with no target called it confirmed, the limit's filter could change the policy's own list, and the route relied on the TLS layer for a long-lived certificate. A second flag that repeated the ownership answer was removed as well.
+- Hand mutants of the mode fix, 19: 18 caught, one equal to the code (the tenant condition where the settings are listed: each is then read again for the tenant, and row security holds the same rule).
 - Wrong tenant: a token of another tenant, a reference of another tenant (the same 404 as a missing one), another tenant's login on the list and the count.
 - Wrong role: no permission, `mode.change` or `approve` instead, a look-alike with a space, an approver's token, a mode token on this route and the reverse.
 - Replay: a used token is refused; a new token reads the first opening.

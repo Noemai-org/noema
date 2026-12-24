@@ -31,10 +31,15 @@ var (
 	ErrHandoffNotFound = errors.New("opslistener: the tenant has no such handoff")
 	// ErrHandoffShadow is a handoff decided in SHADOW: it would have been handed off and was not, so nobody opens it (A1891).
 	ErrHandoffShadow = errors.New("opslistener: a handoff made in SHADOW cannot be opened")
+	// ErrHandoffMode is a handoff whose decision names no mode in which a matter is handed off (REQ-TRU-017).
+	ErrHandoffMode = errors.New("opslistener: the handoff names no mode in which it can be opened")
 )
 
-// codeHandoffShadow is the code of ErrHandoffShadow in the answer.
-const codeHandoffShadow = "HANDOFF_IN_SHADOW"
+// The codes of ErrHandoffShadow and ErrHandoffMode in the answer.
+const (
+	codeHandoffShadow = "HANDOFF_IN_SHADOW"
+	codeHandoffMode   = "HANDOFF_NOT_OPENABLE"
+)
 
 var handoffRefRe = regexp.MustCompile(`^hof_[0-9A-Za-z]{2,32}\z`)
 
@@ -90,6 +95,8 @@ func replyNotOpened(w http.ResponseWriter, err error) {
 		reply(w, http.StatusNotFound, `{"error":"not_found"}`)
 	case errors.Is(err, ErrHandoffShadow):
 		replyRefused(w, http.StatusConflict, codeHandoffShadow, "the handoff was made in SHADOW and cannot be opened")
+	case errors.Is(err, ErrHandoffMode):
+		replyRefused(w, http.StatusConflict, codeHandoffMode, "the handoff cannot be opened")
 	case errors.As(err, &ref) && known:
 		replyRefused(w, status, string(ref.Code), ref.Reason)
 	default:

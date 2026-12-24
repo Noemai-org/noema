@@ -24,7 +24,8 @@ type HandoffSettings interface {
 	InForce(ctx context.Context, tx pgx.Tx, capabilityID string) (s HandoffSetting, found bool, err error)
 }
 
-// HandoffModes answers which operating mode is in force for a capability, in the transaction that writes the decision (REQ-TRU-017; A1855). A mode that cannot be read is an error, never a guess.
+// HandoffModes answers which operating mode is in force for a capability, in the transaction that writes the decision (REQ-TRU-017; A1855). For no capability (an empty name) it answers for the tenant: ASSISTED when
+// one of its capabilities at least is in force at ASSISTED or GOVERNED, else SHADOW, never GOVERNED (HO's safer reading of A1891, for the Architect to confirm). A mode that cannot be read is an error, never a guess.
 type HandoffModes interface {
 	ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error)
 }
@@ -76,8 +77,8 @@ func checkHandoff(r Request) error {
 	return nil
 }
 
-// bindHandoff adds to the DECISION_MADE payload of an ESCALATE what makes it a handoff (REQ-TRU-010; A1855, A1867, A1879, A2044). An ESCALATE of its own says what it is about; names the mode in force for the
-// capability it is about, when it names one, so that a matter in SHADOW is never opened; and names the setting in force, when there is one, so that a later change moves nothing already decided. An ESCALATE reached on
+// bindHandoff adds to the DECISION_MADE payload of an ESCALATE what makes it a handoff (REQ-TRU-010; A1855, A1867, A1879, A2044). An ESCALATE of its own says what it is about; always names the mode in force,
+// for the capability it is about or, when it names none, for the tenant, because only a matter decided in ASSISTED or GOVERNED can be opened; and names the setting in force, when there is one, so that a later change moves nothing already decided. An ESCALATE reached on
 // a step of a handoff is no handoff: it names the disposition it follows, which Write has checked is an ESCALATE of the same tenant and intent, and carries nothing else.
 func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload map[string]any) error {
 	if r.Decision.Outcome() != decide.Escalate {
@@ -92,7 +93,7 @@ func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload 
 		return err
 	}
 	payload["handoff"] = matter
-	if w.HandoffModes != nil && r.HandoffCapabilityID != "" {
+	if w.HandoffModes != nil {
 		m, err := w.HandoffModes.ModeInForce(ctx, tx, r.TenantID, r.HandoffCapabilityID)
 		if err != nil {
 			return fmt.Errorf("%sread the mode of the handoff: %w", errPrefix, err)
