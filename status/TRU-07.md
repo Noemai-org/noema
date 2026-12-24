@@ -1,6 +1,6 @@
 # TRU-07 · confirmation and stale confirmation (US-18)
 
-State: the composed US-18 test is written and green for "no grant, no dispatch, the refusal recorded". Two clauses are not met on `main`: each is a defect that needs a ruling (below). Their two failing regression tests are on `test/TRU-07-us18-open-defects`, stacked on this pull request, and do not merge before the fix.
+State: both defects of 23 December are fixed in code (24 December, below). The shipped pack still lacks the words both fixes need, so with it a person sees what they saw before: the ACCEPT of the pack's own confirmation is refused by the database, and a late ACCEPT is refused with no text. Nothing fails open.
 
 # Session 2026-12-23 · TRU-07 · G2
 
@@ -13,7 +13,7 @@ State: the composed US-18 test is written and green for "no grant, no dispatch, 
   - `TestUS18TheSameAcceptOverUnchangedEvidenceIsGrantedOnce` (green, the control): without the reversal the same ACCEPT is granted and reaches the Executor once.
 - Regression cases written, on the stacked branch (red until the fix):
   - `TestUS18TheAcceptOfThePacksOwnConfirmationIsRecorded` (defect 1).
-  - `TestUS18TheCustomerWhoseAcceptIsRefusedIsToldTheReversal` (defect 2).
+  - `TestUS18TheUserWhoseAcceptIsRefusedIsToldTheNewState` (defect 2).
 - Debt entries: none written; the two defects are for the Steward to register.
 - Conflicts raised: none settled; one mismatch reported (below).
 
@@ -44,3 +44,60 @@ Overlap: test and status files only, all new. The open branches of #1610, #1629 
 - Open questions (owner): does the complaint confirmation get a packet, and in whose words (Architect); which explanation a refused stale ACCEPT gives (Architect); what BEN-POL-0007 should expect (benchmark owner).
 - Files to read first: `services/core/cmd/core/us18_rig_test.go`, `services/core/cmd/core/testdata/us18_scenario.json` (the pack names and evidence), `wire_decisions_governed_terms.go`, `packs/fintech_v1.json`.
 - Do not touch: the benchmark's expectations.
+
+# Session 2026-12-24 16:30 WAT · TRU-07 · G2 (the two defects of US-18)
+
+## Session summary
+- What changed: (1) a write that is not governed and that a CONFIRM rule asks about gets an approval packet from the pack's own texts (`cmd/core/wire_decisions_confirmed_terms.go`, `trust/approvalpacket/labels.go`), so its ACCEPT can be stored and is bound to what the person was shown. (2) A late ACCEPT that is refused is explained by the pack's sentence for the new state (`explanation/factsource/rowreader`), and the reason codes come back in `orchestrator.Result.ReasonCodes` with or without a sentence.
+- Why: A1967, A1597: a late confirmation is refused with a plain reason and the new state, and the confirmation of a reference shows the exact action.
+- Risks, and how they are contained: no action is named in code; the rule holds for every such write. A pack that gives texts it may not give (no rule, a governed write, a financial consequence, an undeclared capability, an empty or unknown member) is not used. A pack with no texts behaves as before.
+- Tests added (US-18; REQ-TRU-009, REQ-TRU-015; INV-03, INV-14, INV-17, INV-25; A897, A1597, A1967): `us18_variants_test.go` (six, on PostgreSQL), `wire_decisions_confirmed_terms_test.go`, `TestALateConfirmationIsExplainedByTheNewStateOnly`, `TestARejectGivesItsReasonCodesWithAndWithoutAText`.
+- Regression cases added: the two tests of `test/TRU-07-us18-open-defects`, taken over with their commits (`us18_open_defects_test.go`), red before and green after, no assertion changed. That branch need not merge.
+- Debt entries: none. Conflicts raised: none. The mismatch with BEN-POL-0007 above stands.
+
+## Every variant of US-18
+| Variant | Test |
+|---|---|
+| stale (the evidence changed) | `TestUS18ALateAcceptOfThePacksOwnConfirmationIsRefusedAndExplained`, `TestUS18TheUserWhoseAcceptIsRefusedIsToldTheNewState` |
+| reversed | `TestUS18AnAcceptGivenBeforeAReversalGivesNoGrantNoDispatchAndARecordedRefusal` |
+| replayed | `TestUS18ThePacksOwnConfirmationShowsTheExactActionAndActsOnce` |
+| expired | `TestUS18AnExpiredRequestTakesNoAccept` |
+| another person's | `TestUS18AnotherPersonsAcceptIsRefusedAndLeavesTheRequestOpen` |
+| two at once | `TestUS18TwoAcceptsAtOnceActOnce` (also with `-race`) |
+| no text in the pack | `TestUS18ARefusedAcceptWithNoPackTextShowsNothingAndRecordsItsReasons` |
+
+## Audit
+| done_when item | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| US-18 passes | the refusal, no grant, no dispatch | the explanation, the pack's own confirmation, every variant | the pack's words (below) |
+| Any mismatched hash gives no grant | one test per bound hash | nothing | nothing known |
+| G1 (A449) | not judged here | nothing | the gate is the founders' |
+
+## What the pack must give (its owner; not changed here, A1053)
+| Key | File | Absent |
+|---|---|---|
+| `confirmed.<capability>.{on_approve, on_decline, reason_code, connector_tier}` | the packet labels file; its schema needs a new major, and `tools/packcheck` must allow it | the ACCEPT is refused (503), nothing is written |
+| `<no-write outcome>/REJECT_CONFIRMATION_BINDING_MISMATCH_<CLASSIFICATION>`, one per state | the templates of each language | the refusal shows no text |
+
+The words in `cmd/core/testdata/us18_texts.json` are synthetic test words, not proposals the pack has approved.
+
+## Overlap
+- noema#1610, #1629 and #1637 change the confirmation path in other files. TRU-23 adds a refusal `APPROVER_NOT_ELIGIBLE`, also `NOT_AUTHORIZED` and also naming a request: before it is composed it must store what tells it apart, or the person would be told that the facts changed.
+
+## QA
+- Red: `the user is told "", want an explanation that shows the new state`; `status 503, 0 CONFIRMATION_RECEIVED events; want 202 and 1`.
+- Hand mutants, each killed: a late refusal explained without the request; any reason with a request explained as one; the state left out of the key; texts for a write no rule names, for a governed one, for one with a financial consequence, for an undeclared one; the packet as a monetary one; an empty tier; an unknown member; the reason codes dropped. One survived: dropping the check for a capability with no consequence profile at all (`d.ConsequenceProfile == nil`). It is the guard against a nil read; no test pack has such a capability.
+- Wrong tenant: the store's own tests (`trust/trustpg2`); not repeated in the composed rig.
+
+## Pre-work for the next agent
+- Exact next step: the pack owner adds the two rows above; then run `go test -run US18 ./cmd/core` with the pack's words in place of the test's.
+- Open questions (owner): the words (Founder); the tier of the connector that carries the reference (the connector's qualification record).
+- Files to read first: `cmd/core/us18_rig_test.go`, `cmd/core/wire_decisions_confirmed_terms.go`.
+- Do not touch: the benchmark's expectations.
+
+# Session 2026-12-25 03:10 WAT · TRU-07 · G2 (the late answer names its payment)
+
+- What changed (PR links): noema#1763. The world of the US-18 tests now answers the read of the story's payment with the pack's own fact kinds, and the test sentence names the payment.
+- Why: a sentence that names no fact is kept as a claim bound to nothing, which the scorer reads as `FALSE_CERTAINTY` (A1641). The pack's draft sentence (noema#1782) now names the payment, so these tests must have one.
+- Tests added: the US-18 test counts the claim bound to a KNOWN fact (INV-13). Red `aeba01556`, seen failing locally: the explanation is blocked, `SLOT_UNRESOLVED`.
+- Risks: none for the core; only tests changed.

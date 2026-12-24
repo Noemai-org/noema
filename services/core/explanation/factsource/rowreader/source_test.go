@@ -796,6 +796,43 @@ func TestARejectWithAReasonThePackDeclaresExplainableIsExplainedByThatReason(t *
 	}
 }
 
+// A897, A1967 (US-18): the refusal of a late ACCEPT is explained by the sentence the pack keys by that refusal and the state it was decided on, and by nothing else: not by a sentence for its shared
+// reason code, not when the pack has none for the state, and never for a NOT_AUTHORIZED that rests on no confirmation request.
+func TestALateConfirmationIsExplainedByTheNewStateOnly(t *testing.T) {
+	const late = "CONFIRMATION_BINDING_MISMATCH_REVERSED_CONFIRMED"
+	rows := func(request, class string, reasons ...string) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.ReasonCodes, r.ConfirmationRequestID, r.Classification = string(contracts.EnumsV1DecisionOutcomeREJECT), reasons, request, class
+		return r
+	}
+	declared := func(codes ...string) func(*rowreader.Config) {
+		return func(c *rowreader.Config) {
+			c.NoWriteOutcome, c.ExplainsRejects = noWriteOut, map[string]bool{}
+			for _, code := range codes {
+				c.ExplainsRejects[code] = true
+			}
+		}
+	}
+	f, err := askFacts(t, newWorld(t, rows("cfr_AA11", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), declared(late)))
+	if err != nil || f.Classification != "REJECT_"+late || string(f.OutcomeId) != noWriteOut {
+		t.Fatalf("variant %q of %q, %v; want REJECT_%s", f.Classification, f.OutcomeId, err, late)
+	}
+	for name, c := range map[string]struct {
+		rows  rowreader.Rows
+		codes []string
+	}{
+		"a state the pack has no sentence for": {rows("cfr_AA11", "SUCCESS_CONFIRMED", "NOT_AUTHORIZED"), []string{late}},
+		"only the shared reason has one":       {rows("cfr_AA11", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), []string{"NOT_AUTHORIZED"}},
+		"no confirmation request":              {rows("", "REVERSED_CONFIRMED", "NOT_AUTHORIZED"), []string{late}},
+		"an approver who is not eligible":      {rows("cfr_AA11", "REVERSED_CONFIRMED", "APPROVER_NOT_ELIGIBLE"), []string{late}},
+		"a decline of the request":             {rows("cfr_AA11", "REVERSED_CONFIRMED", "DECLINED_BY_APPROVER"), []string{late}},
+	} {
+		if f, err := askFacts(t, newWorld(t, c.rows, declared(c.codes...))); !errors.Is(err, rowreader.ErrNoVerdict) {
+			t.Errorf("%s: variant %q, %v; want ErrNoVerdict", name, f.Classification, err)
+		}
+	}
+}
+
 func TestTheRejectListNeedsTheNoWriteOutcomeAndLegalReasonCodes(t *testing.T) {
 	for name, edit := range map[string]func(*rowreader.Config){
 		"no no-write outcome": func(c *rowreader.Config) { c.ExplainsRejects = map[string]bool{"SYN_REASON": true} },

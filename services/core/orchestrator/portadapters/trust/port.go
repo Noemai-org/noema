@@ -137,7 +137,7 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 		if res.DecisionID == "" && p.Stopped != nil {
 			p.Stopped(string(outcome), stoppedAt(res), reasonCodes(res.Decision), res.FailedError)
 		}
-		return orchestrator.Decision{ID: res.DecisionID, Outcome: outcome, Governed: res.Governed}, nil
+		return orchestrator.Decision{ID: res.DecisionID, Outcome: outcome, Governed: res.Governed, ReasonCodes: reasonCodes(res.Decision)}, nil
 	}
 	if res.DecisionID == "" {
 		return orchestrator.Decision{}, fmt.Errorf("%w: an ALLOW with no recorded decision", ErrBadAnswer)

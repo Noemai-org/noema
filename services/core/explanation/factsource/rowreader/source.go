@@ -47,7 +47,7 @@ type Config struct {
 	ExplainsByVerdict map[string]bool
 	// ExplainsRejects is the set of reason codes of a Trust REJECT the pack declares explainable (A1650, A1655): the pack keys a template `<NoWriteOutcome>/REJECT_<REASON>` for each. A REJECT
 	// whose reason codes are all in the set is explained by that template, with the sealed snapshot's facts; any other REJECT has no explanation (ErrNoVerdict). Pack data with no default; it
-	// needs NoWriteOutcome.
+	// needs NoWriteOutcome. The refusal of a late ACCEPT is keyed `REJECT_CONFIRMATION_BINDING_MISMATCH_<CLASSIFICATION>` (A1967; see lateConfirmation), never by its shared reason code.
 	ExplainsRejects map[string]bool
 	// Outcomes is the set of outcome ids this source answers for (A1649): the outcomes of the pack whose fact kinds Facts holds. A decision whose outcome is another's is ErrOtherOutcome, and the
 	// caller asks the source of that pack. Pack data with no default; empty means this source answers for every outcome.
@@ -59,6 +59,9 @@ var ErrOtherOutcome = errors.New("rowreader: the outcome is another pack's")
 
 // rejectPrefix starts the template variant of an explainable REJECT: `<outcome>/REJECT_<REASON>` (A1650).
 const rejectPrefix = "REJECT_"
+
+// notAuthorized is the reason code of the REJECT that refuses a late ACCEPT (A897), which it shares with other refusals. With the confirmation request the REJECT rests on, it is that refusal and no other.
+const notAuthorized = "NOT_AUTHORIZED"
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
 type RowsReader interface {
@@ -241,6 +244,9 @@ func (s *Source) explainableReject(rows Rows) (string, bool) {
 		return "", false
 	}
 	token := rejectToken(rows.ReasonCodes[0])
+	if token == notAuthorized && rows.ConfirmationRequestID != "" {
+		token = lateConfirmation(rows.Classification)
+	}
 	if !s.cfg.ExplainsRejects[token] {
 		return "", false
 	}
@@ -250,6 +256,12 @@ func (s *Source) explainableReject(rows Rows) (string, bool) {
 		}
 	}
 	return token, true
+}
+
+// lateConfirmation is the template token of a refused late ACCEPT (A1967): the contract's error code for it and the classification of the snapshot the refusal was decided on, which is the new state.
+// So the pack writes one sentence per state, and a state it wrote none for is not explained: a person is never told that something changed without being told what it is now.
+func lateConfirmation(classification string) string {
+	return string(contracts.ErrorsV3ErrorCodeCONFIRMATIONBINDINGMISMATCH) + "_" + classification
 }
 
 // rejectToken is the template token of a stored reason code: the text after its last dot, upper-cased (`<pack>.reason.already_corrected` is ALREADY_CORRECTED). A code that does not make a legal
