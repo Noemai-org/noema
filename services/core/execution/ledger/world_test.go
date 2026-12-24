@@ -129,6 +129,7 @@ func (r reval) Revalidate(context.Context, controller.Grant, controller.PlanStep
 }
 
 type world struct {
+	dsn    string
 	admin  *pgxpool.Pool
 	exec   *pgxpool.Pool
 	clk    *tickClock
@@ -159,7 +160,7 @@ func newWorld(t *testing.T) *world {
 	b := &binder{l: led, params: params, fields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "ESCALATE_CASE", ReasonCode: "CUSTOMER_DISPUTE_UNRECOGNIZED",
 		PolicyScope: "pol_escalate", LogicalResolutionEpoch: "1"}}
 	target := &fakeTarget{admin: admin, answer: controller.TransportResult{Class: controller.TransportAck2xx, ExternalAck: "CASE-1", RawCode: "201"}}
-	w := &world{admin: admin, exec: exec, clk: clk, keys: keys, led: led, target: target, bind: b, ids: gen}
+	w := &world{admin: admin, dsn: dsn, exec: exec, clk: clk, keys: keys, led: led, target: target, bind: b, ids: gen}
 	ring := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, ring)
 	w.ring = ring
