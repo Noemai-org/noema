@@ -48,8 +48,19 @@ func TestRCV06A1434TheRecoveryPassTakesUpRunsInRecoveringAndEvaluating(t *testin
 			VALUES ($1, $2, $3, $4, 'RECEIVED', 0, 'usr_01', $5, 'ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')`, tenant, inv, "recev_"+sfx, "corr_"+sfx, string(session.RoleEndUser)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := admin.Exec(ctx, `UPDATE investigation SET state = $3, state_version = 1, updated_at = now() - interval '10 minutes' WHERE tenant_id = $1 AND investigation_id = $2`,
+		// The states are planted, not reached: the guard of 0093 would rightly refuse an ESCALATED with no verified handoff, and how a state is reached is not this test's question.
+		tx, err := admin.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `SET LOCAL session_replication_role = replica`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE investigation SET state = $3, state_version = 1, updated_at = now() - interval '10 minutes' WHERE tenant_id = $1 AND investigation_id = $2`,
 			tenant, inv, state); err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
