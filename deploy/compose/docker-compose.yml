@@ -18,7 +18,7 @@ include:
   - services/mock-record.yml
   - services/vellum-proxy.yml
 
-x-core-networks: &core_networks [edge_net, svc_net, data_net, tushe_net]
+x-core-networks: &core_networks [edge_net, svc_net, data_net, tushe_net, channel_egress]
 x-model-networks: &model_networks [edge_net, svc_net, provider_egress]
 x-ui-networks: &ui_networks [edge_net, ui_publish_net]
 x-model-no-egress-networks: &model_no_egress_networks [edge_net, svc_net]
@@ -44,6 +44,10 @@ networks:
   # Egress to model and speech providers. The model service is the only member. This is the model's one
   # intended route out (PERD §65.1); the core has no non-internal network at all.
   provider_egress: {}
+  # The core's handoff channels (TRU-25; PERD §65.1). The core is the only member. CLOSED: it is internal, so nothing on it has a route out, and its host list
+  # (channel-egress/hosts.json) is empty. netcheck/channel_egress.py refuses any change to either (README, "The channel network").
+  channel_egress:
+    internal: true
   # Benchmark services only. Unreachable from core and model.
   bench_net:
     internal: true

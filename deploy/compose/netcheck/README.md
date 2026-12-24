@@ -18,6 +18,7 @@ Netcheck proves the network rules of PERD §65.1: each service reaches exactly t
 ## What is done
 
 - `profiles.py` (static check of every profile, `--self-test` with a mutation table), `matrix.py` (live matrix, roles, egress, TEN-01 line), `probe.py`, `mock_case_probe.py`, `standin_probe.py`.
+- `channel_egress.py` (TRU-25): the `channel_egress` network has the core only, is closed, and its host list fails closed. `test_channel_egress.py` is loaded by `test_profiles.py`, so `make net-matrix` runs it.
 - Tests: `test_profiles.py` (20 test functions), `test_ten01.py` (7).
 
 ## What is not done

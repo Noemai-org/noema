@@ -87,6 +87,13 @@ class ChannelEgress(unittest.TestCase):
             change(cfg)
             self.assertTrue(rule.problems(cfg), name)
 
+    def test_a_profile_without_the_core_has_no_such_network(self) -> None:
+        cfg = {"networks": {"bench_net": {"internal": True}}, "services": {"mock-record": {"networks": {"bench_net": None}}}}
+        self.assertEqual(rule.problems(cfg), [])
+        cfg["networks"]["channel_egress"] = {"internal": True}
+        cfg["services"]["mock-record"]["networks"]["channel_egress"] = None
+        self.assertTrue(rule.problems(cfg), "a target on the network")
+
     def test_the_topology_check_applies_the_rule_to_every_profile(self) -> None:
         for profile in profiles.PROFILES:
             cfg = profiles.resolved(profile)
