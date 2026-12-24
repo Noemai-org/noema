@@ -240,7 +240,15 @@ func composeEscalationQueues(d composeDeps, env Env, c Components, parts TrustPa
 	if err != nil {
 		return nil
 	}
-	return escalationQueues{scopes: scopes, clocks: parts.Service.Ports.Clocks, clock: clk, table: table}
+	tenants := make([]string, 0, len(c.TrustLogins))
+	for tenant := range c.TrustLogins {
+		tenants = append(tenants, tenant)
+	}
+	deliveries, _, err := newTenantDeliveries(env, d, c, tenants, scopes)
+	if err != nil {
+		return nil
+	}
+	return deliveredQueues{deliveries: deliveries, next: escalationQueues{scopes: scopes, clocks: parts.Service.Ports.Clocks, clock: clk, table: table}}
 }
 
 // plugEscalationPlan gives the Trust service what it needs to treat the pack's escalation plan as one (A562, A1256): the set of the plan's write capabilities from the pack's escalation graph

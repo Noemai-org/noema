@@ -33,6 +33,10 @@ type EscalationQueues interface {
 // ErrEscalationNoQueue is returned when no queue port is wired or the pack gave no usable queue name (one of the pack's own shape, an upper-case word of 1 to 64 characters): nothing is started.
 var ErrEscalationNoQueue = errors.New("orchestrator: the escalation has no queue from the pack")
 
+// ErrDeliveredByPack is what the queue port returns for a matter whose pack declares its own delivery of a handoff (EXE-18; A1853, A1893): the handoff is delivered from the Record by the courier, and no
+// escalation case is started beside it. It is no failure of the run.
+var ErrDeliveredByPack = errors.New("orchestrator: the pack delivers this matter's handoff itself")
+
 var queueName = regexp.MustCompile(`\A[A-Z][A-Z0-9_]{0,63}\z`)
 
 // ErrEscalationNotOwn is returned when the Trust result of an ESCALATE does not name the run's own intent, or has no usable decision id: nothing is started.

@@ -210,3 +210,27 @@ func TestAnOrdinaryEscalateStillStartsTheEscalationAfterTheGovernedRule(t *testi
 		t.Fatalf("err %v starts %d; want one start", err, len(e.reqs))
 	}
 }
+
+// EXE-18 (REQ-TRU-010; A1853, A1893): a matter whose pack delivers its handoff itself starts no escalation case beside it, on either path, and that is no failure of the run.
+func TestAMatterWhosePackDeliversItsHandoffStartsNoCase(t *testing.T) {
+	q := &queuePort{queue: testQueue, err: orchestrator.ErrDeliveredByPack}
+	f := escalating("dec_ZZ99", "int_AA11")
+	tab, err := orchestrator.LoadTable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := orchestrator.NewRunner(&orchestrator.Machine{Table: tab}, orchestrator.Ports{Interpreter: f, Evidence: f, Trust: f, Explainer: f, Recorder: f, Admissions: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, write := &escPort{}, &escPort{}
+	r.WithEscalation(read)
+	r.WithEscalationQueues(q)
+	if res, err := r.RunRead(context.Background(), sess, turn); err != nil || len(read.reqs) != 0 || res.Investigation.State != "ESCALATING" {
+		t.Errorf("read path: err %v, starts %d, state %s; want no error, no start and ESCALATING", err, len(read.reqs), res.Investigation.State)
+	}
+	w := escalatingWrite(escalateOwn)
+	if res, err := writeRunnerWith(t, w, write, q).RunWrite(context.Background(), sess, turn); err != nil || len(write.reqs) != 0 || w.nExec != 0 || res.Investigation.State != "ESCALATING" {
+		t.Errorf("write path: err %v, starts %d, state %s; want no error, no start and ESCALATING", err, len(write.reqs), res.Investigation.State)
+	}
+}

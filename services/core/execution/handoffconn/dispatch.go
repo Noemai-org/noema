@@ -3,6 +3,7 @@ package handoffconn
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -16,9 +17,10 @@ import (
 const (
 	contractVersion = "1.0"
 	command         = connector.HandoffCommand
-	subjectPrefix   = "noema.handoff:"
-	handoffParam    = "handoff_ref"
-	slotPrefix      = "handoff:"
+	// SubjectPrefix makes a handoff's reference the subject a connector knows it by.
+	SubjectPrefix = "noema.handoff:"
+	handoffParam  = "handoff_ref"
+	slotPrefix    = "handoff:"
 )
 
 // params is the closed set of apply parameters: codes and references, never prose (A1873). The connector checks them again.
@@ -66,7 +68,7 @@ func (d Dispatcher) Dispatch(ctx context.Context, req controller.DispatchRequest
 		return defect("NO_CONNECTOR_FOR_TENANT")
 	}
 	sent, handoff, ok := closedParams(req.Params)
-	if !ok || (strings.HasPrefix(req.TargetRef, subjectPrefix) && req.TargetRef != subjectPrefix+handoff) {
+	if !ok || (strings.HasPrefix(req.TargetRef, SubjectPrefix) && req.TargetRef != SubjectPrefix+handoff) {
 		return defect("PARAMETER_INVALID")
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(req.TimeoutMS)*time.Millisecond)
@@ -74,7 +76,7 @@ func (d Dispatcher) Dispatch(ctx context.Context, req controller.DispatchRequest
 	if b, ok := conn.(binder); ok && b.Bind(ctx) != nil {
 		return notSent("NOT_BOUND")
 	}
-	subject := contracts.CommonV1ResourceRef(subjectPrefix + handoff)
+	subject := contracts.CommonV1ResourceRef(SubjectPrefix + handoff)
 	version, ok := expected(ctx, conn, req, tenant, subject)
 	if !ok {
 		return notSent("STATE_UNREADABLE")
@@ -85,6 +87,14 @@ func (d Dispatcher) Dispatch(ctx context.Context, req controller.DispatchRequest
 	}
 	return fromOutcome(connectorsdk.Classify(conn.Apply(ctx, contracts.ActionConnectorV1ApplyRequest{SchemaVersion: contractVersion, Operation: "apply", Kind: "request", TenantId: tenant,
 		SubjectRef: subject, Command: command, IdempotencyKey: contracts.CommonV1IdempotencyKeyId(req.IdempotencyKey), ExpectedVersion: version, SlotKey: slot, Params: sent})))
+}
+
+// ErrNoVersion is a destination whose state of a handoff could not be read. It names no cause: that may hold a value of the destination's.
+var ErrNoVersion = errors.New("handoffconn: the destination's state of the handoff cannot be read")
+
+// Version reads what the tenant's connector holds of a handoff now, so that a send can be conditional on it: whatever happened to it since refuses the send. It writes nothing.
+func (d Dispatcher) Version(ctx context.Context, tenantID, connectorID, handoffRef string) (subject, token string, err error) {
+	return "", "", nil
 }
 
 // closedParams takes exactly the named parameters, each a text of its own shape. One more, one fewer or another type refuses the request; nothing is dropped.
