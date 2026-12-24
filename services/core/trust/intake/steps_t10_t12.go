@@ -513,7 +513,8 @@ func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string
 
 // rateLimited is the per-principal rate check of T11 (REQ-TRU-012): a write whose principal has used up the hourly rate of any capability the plan may use is REJECT RATE_LIMITED,
 // before the policy is asked and before any grant. The tenant and the principal are the authenticated session's (INV-12). It asks only for a request that leads to a write (T3), and
-// only when the Rates port is composed: a nil port limits nothing. An error from the port is an error, never "not over the rate".
+// only when the Rates port is composed: a nil port limits nothing. It never asks about a step of the handoff plan, which the hourly limit never blocks (A1968): the Recorder issues no
+// grant for such a step without the ESCALATE disposition it follows, and one handoff per investigation is held by the workflow and the conditional create. An error from the port is an error, never "not over the rate".
 func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, ids []string) (d decide.Decision, stop bool, err error) {
 	if e.svc.Rates == nil || !e.late.needsWrite {
 		return decide.Decision{}, false, nil
