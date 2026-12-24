@@ -10,7 +10,10 @@ trap 'rm -rf "$work"' EXIT INT TERM
 fail() { echo "test_mode2_tls_local.sh: $1" >&2; exit 1; }
 [ -f "$here/mode2_tls_local.sh" ] || fail "mode2_tls_local.sh does not exist"
 sh "$here/mode2_tls_local.sh" "$work/tls" >/dev/null || fail "mode2_tls_local.sh failed"
-for f in facade-ca.crt facade.crt facade.key agent-client.crt agent-client.key; do [ -s "$work/tls/$f" ] || fail "$f is missing"; done
+for f in facade-ca.crt agent-ca.crt facade.crt facade.key agent-client.crt agent-client.key; do [ -s "$work/tls/$f" ] || fail "$f is missing"; done
+# the CA is installed twice, as two files with the same content, so that each file is mounted into one container only: facade-ca.crt into the facade (its client CA),
+# agent-ca.crt into the agent (to verify the facade); neither container is given the other's file (the prompt of 24 Dec 2026, item 8; A2056)
+cmp -s "$work/tls/facade-ca.crt" "$work/tls/agent-ca.crt" || fail "agent-ca.crt is not the CA's certificate"
 # the CA is a CA, and only the CA's certificate is kept: its private key is deleted before the script ends, so nothing can mint a further certificate
 openssl x509 -in "$work/tls/facade-ca.crt" -noout -text | grep -q "CA:TRUE" || fail "facade-ca.crt is not a CA"
 for f in facade-ca.key ca.key; do [ ! -e "$work/tls/$f" ] || fail "$f was left behind"; done
@@ -71,6 +74,22 @@ for f in facade.crt facade.key agent-client.crt agent-client.key facade-ca.crt; 
 # a refused run into a folder that holds an earlier set leaves none of that set behind (an old certificate is never kept as if it were new)
 if PATH="$work/bin:$PATH" sh "$here/mode2_tls_local.sh" "$work/tls" >/dev/null 2>&1; then fail "a certificate longer than 24 hours was accepted into an existing folder"; fi
 for f in facade.crt facade.key agent-client.crt agent-client.key facade-ca.crt; do [ ! -e "$work/tls/$f" ] || fail "a refused run kept the earlier $f"; done
+# a failed install leaves no certificate without its key, and no part of a set: an install that fails at any file, keys and certificates alike, leaves the folder empty
+mkdir -p "$work/failbin"
+for tool in cp mv; do
+  realtool="$(command -v $tool)"
+  printf '#!/bin/sh\nfor last; do :; done\ncase "$last" in "$FAIL_INSTALL") exit 1;; esac\nexec "%s" "$@"\n' "$realtool" > "$work/failbin/$tool"
+  chmod +x "$work/failbin/$tool"
+done
+for f in facade.key facade.crt agent-client.key agent-client.crt facade-ca.crt agent-ca.crt; do
+  out="$work/failed-$f"
+  if FAIL_INSTALL="$out/$f" PATH="$work/failbin:$PATH" sh "$here/mode2_tls_local.sh" "$out" >/dev/null 2>&1; then fail "an install that failed at $f reported success"; fi
+  for c in facade agent-client; do
+    [ -e "$out/$c.crt" ] && [ ! -e "$out/$c.key" ] && fail "an install that failed at $f left $c.crt without its key"
+  done
+  left="$(ls -A "$out" 2>/dev/null)"
+  [ -z "$left" ] || fail "an install that failed at $f left: $(echo $left)"
+done
 # nothing of this is committed: the default folder is git-ignored
 git -C "$here" check-ignore -q "$here/secrets/mode2-tls/facade.key" || fail "the default output folder is not git-ignored"
 echo "test_mode2_tls_local.sh: ok"
