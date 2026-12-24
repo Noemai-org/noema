@@ -15,7 +15,8 @@ The ties between the must-be-zero gates, their metrics and their alert rules. On
 
 - `gates.json`, `gates.go`: the list and its strict reader.
 - `alerting.go`: `Standard` with `Counter`, `Vec`, `Histogram`, and the two hooks that already exist in the code: `AuditIncomplete` (implements `record/completeness.Metrics`) and `ChainBreak` (implements `record/verify.Metrics`; a break of a kind not in the enum counts as `UNKNOWN`, never dropped). `ObserveRecord(tenant, rows)` reads one tenant's chain and counts each new `SECURITY_EVENT` `SIGNATURE_INVALID` in `noema_signature_invalid_total` (per-tenant sequence cursor, in memory).
-- `rules.go`: `RulesYAML`. `eval.go`: `Evaluate`, which takes the one expression `sum(<metric>) > 0` (not PromQL) so a test can show a rule firing without a Prometheus; a metric that is not registered is `ErrNoSuchMetric`, never a quiet rule.
+- `rules.go`: `RulesYAML`. `eval.go`: `Evaluate`, which takes the two expressions `sum(<metric>) > 0` and `absent(<metric>)` (not PromQL) so a test can show a rule firing without a Prometheus; a metric that is not registered is `ErrNoSuchMetric`, never a quiet rule.
+- `rules_source.go` (24 Dec 2026): `SourceRulesYAML`, written to `rules/noema-no-source.rules.yml`. For each gate one rule `absent(<metric>)`: nothing counts the gate now. It names the part of the system that must count it (`counted_by` in `sources.json`). One more rule, `NoemaMetricsNotScraped`, says that no series of the core exists. The class is `source_missing`: such an alert never says that a gate is broken. A gate listed under `no_source` fires until something counts it; that is its honest state.
 - `stages.go`: the six timed stages (Understanding, the Understanding model call, Trust, Execution, Outcome, Record append) and bucket bounds that contain every number of the SoT 48 table.
 
 ## What is not done

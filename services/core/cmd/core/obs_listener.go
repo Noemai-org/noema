@@ -102,5 +102,6 @@ func newMetricsServer(env Env, o *obsMetrics) (*tlsServer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &tlsServer{&http.Server{Addr: c.addr, Handler: metricsHandler(o), TLSConfig: cfg, ReadHeaderTimeout: headerTimeout}}, nil
+	// A scrape is a GET with no body and one short answer, so the bound that main sets on the headers of a request holds for all of it: a slow or idle caller keeps no connection.
+	return &tlsServer{&http.Server{Addr: c.addr, Handler: metricsHandler(o), TLSConfig: cfg, ReadHeaderTimeout: headerTimeout, ReadTimeout: headerTimeout, WriteTimeout: headerTimeout, IdleTimeout: headerTimeout}}, nil
 }

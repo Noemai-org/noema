@@ -74,9 +74,15 @@ type Appender struct {
 	// before an event is stored (REC-08). An emitter with no signer cannot append: Append fails before it touches the database.
 	Signers map[string]Signer
 	// Observe, when set, receives the time the database part of an Append took (OBS-06; REQ-OBS-002): from just before the chain head is locked to just after the event is inserted, read from Clock.
-	// It is called once for each Append that reaches the database, on success and on failure, and never for an event refused before it. It must not block, must not panic and decides nothing:
+	// It is called once for each Append that reaches the database, on success and on failure, and never for an event refused before it. It must not block and decides nothing; a panic of it is caught and dropped:
 	// a timing is diagnostic and an Append behaves the same whatever it does. Nil means no observation and no extra read of the clock.
 	Observe func(elapsed time.Duration)
+}
+
+// observe hands one timing to Observe and drops a panic of it: the event is already written, or refused, and a broken diagnostic must not undo either (AGENT-21).
+func (a *Appender) observe(elapsed time.Duration) {
+	defer func() { _ = recover() }()
+	a.Observe(elapsed)
 }
 
 // Signer signs a Record event body under the newest key of one identity. The body is the event without hash and without sig; signedJCS are the exact
@@ -133,7 +139,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	}
 	if a.Observe != nil { // OBS-06: the database part only; nothing is read from the clock when no one observes
 		start := a.Clock.Now()
-		defer func() { a.Observe(a.Clock.Now().Sub(start)) }()
+		defer func() { a.observe(a.Clock.Now().Sub(start)) }()
 	}
 	var seq int64
 	var prev string

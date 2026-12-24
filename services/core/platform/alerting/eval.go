@@ -8,7 +8,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/metrics"
 )
 
-// eval.go: the evaluator of the rules this package writes. It is NOT PromQL: it takes the one expression `sum(<metric>) > 0` and nothing else, so that a test can show a rule firing without a
+// eval.go: the evaluator of the rules this package writes. It is NOT PromQL: it takes the two expressions `sum(<metric>) > 0` and `absent(<metric>)` and nothing else, so that a test can show a rule firing without a
 // Prometheus. A real Prometheus evaluating rules/noema-must-be-zero.rules.yml is a composition step that is not built here.
 
 // ErrNoSuchMetric is the answer to a rule on a metric the registry does not have. An absent metric is not a zero: a rule on one is a defect, never a quiet rule.
@@ -19,6 +19,8 @@ var ErrExpression = errors.New("alerting: the expression is outside the grammar"
 
 var exprShape = regexp.MustCompile(`^sum\((noema_[a-z][a-z0-9_]*)\) > 0$`)
 
+var absentShape = regexp.MustCompile(`^absent\((noema_[a-z][a-z0-9_]*)\)$`)
+
 // Sampler is what a rule is evaluated over: the series, and whether a family of a name exists at all. *metrics.Registry is one.
 type Sampler interface {
 	Samples() []metrics.Sample
@@ -27,7 +29,11 @@ type Sampler interface {
 
 // Evaluate reports whether the rule's expression holds: the sum of every series of the metric is above zero. A metric that is registered and has no series yet (a labelled counter nobody has
 // counted) is quiet. A metric that is not registered is ErrNoSuchMetric.
+// absent(<metric>) holds when the metric has no series at all: a gate that is NO SOURCE has none, and neither has a registry that nobody serves.
 func Evaluate(expr string, src Sampler) (bool, error) {
+	if m := absentShape.FindStringSubmatch(expr); m != nil {
+		return absent(m[1], src), nil
+	}
 	m := exprShape.FindStringSubmatch(expr)
 	if m == nil {
 		return false, ErrExpression
@@ -42,4 +48,13 @@ func Evaluate(expr string, src Sampler) (bool, error) {
 		}
 	}
 	return sum > 0, nil
+}
+
+func absent(metric string, src Sampler) bool {
+	for _, s := range src.Samples() {
+		if s.Name == metric {
+			return false
+		}
+	}
+	return true
 }
