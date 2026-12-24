@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1RecordEventId, CommonV1Timestamp
+from .common_v3 import CommonV3RecordEventId, CommonV3Timestamp
 
 class HandoffVerdictPayloadV1Basis(StrEnum):
     """What the verdict rests on. Source: handoff-verdict-payload.v1.json#/properties/basis"""
@@ -32,8 +32,8 @@ class HandoffVerdictPayloadV1Verdict(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     verdict: HandoffVerdictPayloadV1VerdictVerdict
-    evidence_reads: Annotated[list[CommonV1RecordEventId], Field(min_length=1, max_length=1)]
-    verified_at: CommonV1Timestamp
+    evidence_reads: Annotated[list[CommonV3RecordEventId], Field(min_length=1, max_length=1)]
+    verified_at: CommonV3Timestamp
 
 
 class HandoffVerdictPayloadV1(ContractModel):

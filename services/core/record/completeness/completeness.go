@@ -58,6 +58,9 @@ func CheckWith(rows []chain.Row, extra map[string][]string, m Metrics) Report {
 			s = &seen{types: map[string]int{}}
 			by[r.CorrelationID] = s
 		}
+		if r.AboutHandoff() {
+			continue // it is not the verdict of a write (A1891)
+		}
 		s.types[r.EventType]++
 		switch {
 		case writeEvents[r.EventType]:

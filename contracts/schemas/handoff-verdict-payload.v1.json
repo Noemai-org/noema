@@ -37,13 +37,13 @@
           "description": "The one HANDOFF_OPENED event that was read back.",
           "type": "array",
           "items": {
-            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/RecordEventId"
+            "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
           },
           "minItems": 1,
           "maxItems": 1
         },
         "verified_at": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
         }
       },
       "required": [

@@ -48,6 +48,9 @@ func CheckRetryOrder(rows []chain.Row) []Violation {
 		sort.SliceStable(rs, func(i, j int) bool { return rs[i].Seq < rs[j].Seq })
 		var verdictSeen, allowAfter bool // since the previous dispatch
 		for _, r := range rs {
+			if r.AboutHandoff() {
+				continue // Outcome's verdict that a handoff was opened is about no dispatch (A1891)
+			}
 			switch r.EventType {
 			case "VERDICT":
 				switch v := verdictOf(r); {

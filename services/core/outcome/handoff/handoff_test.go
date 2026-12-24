@@ -178,6 +178,12 @@ func (w *world) opened(tenant, ref string) {
 // delivered plants one step of the handoff as the write path leaves it: the step's own ALLOW decision, its spent grant for the capability, its receipt and Outcome's verdict with its event.
 func (w *world) delivered(tenant, ref, capability, verdict string) (verdictEvent string) {
 	w.t.Helper()
+	return w.deliveredSaying(tenant, ref, capability, verdict, verdict)
+}
+
+// deliveredSaying is delivered with an event that may say another verdict than the stored one.
+func (w *world) deliveredSaying(tenant, ref, capability, verdict, said string) (verdictEvent string) {
+	w.t.Helper()
 	w.n++
 	id := fmt.Sprintf("%s%d", tenant[4:], w.n)
 	w.exec(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, disposition_decision_id, intent_hash, policy_versions_json, sig_key_id, sig_value)
@@ -206,7 +212,7 @@ func (w *world) delivered(tenant, ref, capability, verdict string) (verdictEvent
 	if err := tx.Commit(c); err != nil {
 		w.t.Fatal(err)
 	}
-	return w.append(w.outc[tenant], tenant, "core-outcome", "VERDICT", "ver_"+id, map[string]any{"verdict": map[string]any{"verdict_id": "ver_" + id, "receipt_id": "rcp_" + id, "verdict": verdict,
+	return w.append(w.outc[tenant], tenant, "core-outcome", "VERDICT", "ver_"+id, map[string]any{"verdict": map[string]any{"verdict_id": "ver_" + id, "receipt_id": "rcp_" + id, "verdict": said,
 		"evidence_reads": []string{"evr_x1"}, "predicate_result": predicate, "verified_at": "2026-12-24T09:00:00Z"}, "reason": "PREDICATE_TRUE", "verification_id": "vfy_" + id})
 }
 
@@ -368,6 +374,14 @@ func TestWhatCannotBeVerifiedDoesNotStarveTheRest(t *testing.T) {
 	if rep := w.sweep(tenantA, 1); rep != (handoff.Report{Opened: 1}) || len(w.verified()) != 2 {
 		t.Fatalf("the next page: %+v, %v; want both", rep, w.verified())
 	}
+	for i := range 2 {
+		w.delivered(tenantA, fmt.Sprintf("hof_old%d", i), delivers, "ACHIEVED")
+	}
+	for i := range 2 { // a page of one, twice: the first delivery, once verified, does not fill the second page
+		if rep := w.sweep(tenantA, 1); rep != (handoff.Report{Delivered: 1}) {
+			t.Fatalf("delivery page %d: %+v, %v", i, rep, w.verified())
+		}
+	}
 }
 
 // EC-E16: when the Record refuses the verdict, the handoff is not verified; the next sweep verifies it.
@@ -448,22 +462,49 @@ func TestTheDatabaseRefusesAFalseVerification(t *testing.T) {
 	unopened := w.escalated(tenantA, "dbu1", v2, "")
 	said := w.append(w.outc[tenantA], tenantA, "core-outcome", "VERDICT", unopened, map[string]any{"schema_version": "1.0", "handoff_ref": unopened, "basis": "OPENED",
 		"verdict": map[string]any{"verdict": "ACHIEVED", "evidence_reads": []string{"recev_nosuch01"}, "verified_at": "2026-12-24T09:00:00.000Z"}})
+	verdictOn := func(ref, evidence string) string {
+		return w.append(w.outc[tenantA], tenantA, "core-outcome", "VERDICT", ref, map[string]any{"schema_version": "1.0", "handoff_ref": ref, "basis": "OPENED",
+			"verdict": map[string]any{"verdict": "ACHIEVED", "evidence_reads": []string{evidence}, "verified_at": "2026-12-24T09:00:00.000Z"}})
+	}
+	openingOf := func(ref string) (id string) {
+		w.opened(tenantA, ref)
+		if err := w.admin.QueryRow(ctx(t), `SELECT event_id FROM handoff_opened WHERE handoff_ref = $1`, ref).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	seenChannel := w.escalated(tenantA, "dbs1", v1, "")
+	seenOnChannel := verdictOn(seenChannel, openingOf(seenChannel))
+	seen := w.escalated(tenantA, "dbs2", v2, "")
+	opening := openingOf(seen)
+	restsOnAnother := verdictOn(seen, "recev_nosuch03")
+	shadow := w.escalated(tenantA, "dbs3", v1, "SHADOW")
+	inShadow := w.delivered(tenantA, shadow, delivers, "ACHIEVED")
+	disagree := w.escalated(tenantA, "dbs4", v1, "")
+	eventAlone := w.deliveredSaying(tenantA, disagree, delivers, "UNKNOWN", "ACHIEVED")
+	disagree2 := w.escalated(tenantA, "dbs5", v1, "")
+	rowAlone := w.deliveredSaying(tenantA, disagree2, delivers, "ACHIEVED", "UNKNOWN")
 	insert := func(p *pgxpool.Pool, tenant, ref, c, basis, event string) error {
 		_, err := p.Exec(ctx(t), `INSERT INTO handoff_verified (tenant_id, handoff_ref, correlation_id, basis, verdict_event_id, verified_at) VALUES ($1, $2, $3, $4, $5, '2026-12-24T09:00:00Z')`, tenant, ref, c, basis, event)
 		return err
 	}
 	out := w.outc[tenantA]
 	for name, err := range map[string]error{
-		"a verdict that is not achieved":       insert(out, tenantA, channel, corr, "DELIVERED", failed),
-		"another handoff's verdict":            insert(out, tenantA, channel, corr, "DELIVERED", achieved),
-		"an opening that never was":            insert(out, tenantA, unopened, corr, "OPENED", said),
-		"an opening of a handoff to a channel": insert(out, tenantA, elsewhere, corr, "OPENED", achieved),
-		"a delivery of another correlation":    insert(out, tenantA, elsewhere, "corr_other00001", "DELIVERED", achieved),
-		"an event that is not on the Record":   insert(out, tenantA, elsewhere, corr, "DELIVERED", "recev_nosuch02"),
-		"a reference of no handoff":            insert(out, tenantA, "hof_nosuch", corr, "DELIVERED", achieved),
-		"another tenant's row":                 insert(w.outc[tenantB], tenantA, elsewhere, corr, "DELIVERED", achieved),
-		"another tenant's proof":               insert(w.outc[tenantB], tenantB, elsewhere, corr, "DELIVERED", achieved),
-		"a login that is not Outcome's":        insert(w.adm[tenantA], tenantA, elsewhere, corr, "DELIVERED", achieved),
+		"a verdict that is not achieved":           insert(out, tenantA, channel, corr, "DELIVERED", failed),
+		"a true opening of a handoff to a channel": insert(out, tenantA, seenChannel, corr, "OPENED", seenOnChannel),
+		"a verdict that rests on another event":    insert(out, tenantA, seen, corr, "OPENED", restsOnAnother),
+		"a delivery of a SHADOW decision":          insert(out, tenantA, shadow, corr, "DELIVERED", inShadow),
+		"an event Outcome's own row does not back": insert(out, tenantA, disagree, corr, "DELIVERED", eventAlone),
+		"a row its own event does not back":        insert(out, tenantA, disagree2, corr, "DELIVERED", rowAlone),
+		"another handoff's verdict":                insert(out, tenantA, channel, corr, "DELIVERED", achieved),
+		"an opening that never was":                insert(out, tenantA, unopened, corr, "OPENED", said),
+		"an opening of a handoff to a channel":     insert(out, tenantA, elsewhere, corr, "OPENED", achieved),
+		"a delivery of another correlation":        insert(out, tenantA, elsewhere, "corr_other00001", "DELIVERED", achieved),
+		"an event that is not on the Record":       insert(out, tenantA, elsewhere, corr, "DELIVERED", "recev_nosuch02"),
+		"a reference of no handoff":                insert(out, tenantA, "hof_nosuch", corr, "DELIVERED", achieved),
+		"another tenant's row":                     insert(w.outc[tenantB], tenantA, elsewhere, corr, "DELIVERED", achieved),
+		"another tenant's proof":                   insert(w.outc[tenantB], tenantB, elsewhere, corr, "DELIVERED", achieved),
+		"a login that is not Outcome's":            insert(w.adm[tenantA], tenantA, elsewhere, corr, "DELIVERED", achieved),
 	} {
 		var pg *pgconn.PgError
 		if !errors.As(err, &pg) || (pg.Code != "23000" && pg.Code != "42501") {
@@ -475,6 +516,9 @@ func TestTheDatabaseRefusesAFalseVerification(t *testing.T) {
 	}
 	if err := insert(out, tenantA, elsewhere, corr, "DELIVERED", achieved); err != nil {
 		t.Fatalf("the true row: %v", err)
+	}
+	if err := insert(out, tenantA, seen, corr, "OPENED", verdictOn(seen, opening)); err != nil {
+		t.Fatalf("the true opening: %v", err)
 	}
 	for _, q := range []string{`UPDATE handoff_verified SET basis = 'OPENED'`, `DELETE FROM handoff_verified`, `TRUNCATE handoff_verified`} {
 		if _, err := w.admin.Exec(ctx(t), q); err == nil {

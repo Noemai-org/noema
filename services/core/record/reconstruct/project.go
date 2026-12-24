@@ -456,6 +456,9 @@ func project(events []stored) ([]item, error) {
 			out = append(out, mk(f))
 			continue
 		case evVerdict:
+			if strings.HasPrefix(ev.objectRef, "hof_") {
+				continue // Outcome's verdict that a handoff was opened (A1891) is about no write; its HANDOFF_OPENED event is served with its payload
+			}
 			payload := ev.payload
 			if doc, ok := ev.payload["verdict"].(map[string]any); ok {
 				// Outcome's event carries the signed verdict document; its verdict and id are the facts. The capability is the one of the receipt it verified.

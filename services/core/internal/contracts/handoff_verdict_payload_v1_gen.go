@@ -51,8 +51,8 @@ func (e *HandoffVerdictPayloadV1SchemaVersion) UnmarshalJSON(b []byte) error {
 // HandoffVerdictPayloadV1Verdict is generated from handoff-verdict-payload.v1.json#/properties/verdict.
 type HandoffVerdictPayloadV1Verdict struct {
 	Verdict       HandoffVerdictPayloadV1VerdictVerdict `json:"verdict"`
-	EvidenceReads []CommonV1RecordEventId               `json:"evidence_reads"`
-	VerifiedAt    CommonV1Timestamp                     `json:"verified_at"`
+	EvidenceReads []CommonV3RecordEventId               `json:"evidence_reads"`
+	VerifiedAt    CommonV3Timestamp                     `json:"verified_at"`
 }
 
 var HandoffVerdictPayloadV1VerdictShape = objectShape{name: "HandoffVerdictPayloadV1Verdict", props: map[string]bool{"verdict": true, "evidence_reads": true, "verified_at": true}, required: []string{"verdict", "evidence_reads", "verified_at"}, nonNull: map[string]bool{"verdict": true, "evidence_reads": true, "verified_at": true}, closed: true}
@@ -76,7 +76,7 @@ func (t HandoffVerdictPayloadV1Verdict) MarshalJSON() ([]byte, error) {
 	type alias HandoffVerdictPayloadV1Verdict
 	a := alias(t)
 	if a.EvidenceReads == nil {
-		a.EvidenceReads = []CommonV1RecordEventId{}
+		a.EvidenceReads = []CommonV3RecordEventId{}
 	}
 	return json.Marshal(a)
 }
