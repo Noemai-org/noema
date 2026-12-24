@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
@@ -177,5 +178,84 @@ func TestTheHandoffAnEscalateIsAStepOfMustBeItsOwnIntentsDisposition(t *testing.
 	}
 	if after := w.counts(t); after != before {
 		t.Errorf("a refusal changed the rows from %+v to %+v", before, after)
+	}
+}
+
+type fakeHandoffModes struct {
+	m     modes.Mode
+	err   error
+	asked []string
+	noTx  bool
+}
+
+func (f *fakeHandoffModes) ModeInForce(_ context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error) {
+	f.asked = append(f.asked, tenantID+" "+capabilityID)
+	f.noTx = f.noTx || tx == nil
+	return f.m, f.err
+}
+
+// A1855: an item of a capability in SHADOW is marked "would have handed off" and nothing is sent. The Record says which mode was in force when Trust decided; a later change of the mode changes no decision.
+func TestAnEscalateNamesTheModeOfTheCapabilityItIsAbout(t *testing.T) {
+	w := escalationWorld(t)
+	n := 30
+	for _, m := range []modes.Mode{modes.Off, modes.Read, modes.Shadow, modes.Assisted, modes.Governed} {
+		f := &fakeHandoffModes{m: m}
+		w.w.HandoffModes = f
+		n++
+		r := escalateRequest(t, n)
+		r.HandoffCapabilityID = capability
+		res, err := w.writeAndCommit(t, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := w.madeOf(t, string(res.Record.DecisionId)); p["mode"] != m.String() || len(f.asked) != 1 || f.asked[0] != r.TenantID+" "+capability || f.noTx {
+			t.Errorf("%s: the event says %v (asked %q, without the transaction: %v)", m, p["mode"], f.asked, f.noTx)
+		}
+	}
+}
+
+func TestOnlyAHandoffAboutACapabilityNamesAMode(t *testing.T) {
+	w := escalationWorld(t)
+	disp := w.disposition(t, 1)
+	f := &fakeHandoffModes{m: modes.Governed}
+	w.w.HandoffModes = f
+	stepOf := w.action(t, decide.Escalate, "")
+	stepOf.IntentHash, stepOf.IntentID, _ = w.intentOf(t, disp)
+	stepOf.HandoffStepOf, stepOf.HandoffCapabilityID = disp, capability
+	allowed := w.action(t, decide.Allow, "")
+	allowed.HandoffCapabilityID = capability
+	for name, r := range map[string]recorder.Request{"an ESCALATE about no capability": escalateRequest(t, 40), "an ESCALATE of a step": stepOf, "an ALLOW": allowed} {
+		res, err := w.writeAndCommit(t, r)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if p := w.madeOf(t, string(res.Record.DecisionId)); p["mode"] != nil {
+			t.Errorf("%s names the mode %v", name, p["mode"])
+		}
+	}
+	if len(f.asked) != 0 {
+		t.Errorf("the mode was asked for %q", f.asked)
+	}
+}
+
+// A mode that cannot be read is an error: without it a matter in SHADOW would look like one that may be sent.
+func TestAnEscalateWhoseModeCannotBeReadWritesNothing(t *testing.T) {
+	w := escalationWorld(t)
+	before := w.counts(t)
+	w.w.HandoffModes = &fakeHandoffModes{m: modes.Governed, err: errors.New("synthetic: the read failed")}
+	r := escalateRequest(t, 41)
+	r.HandoffCapabilityID = capability
+	tx, err := w.trust.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.w.Write(ctx(t), tx, r); err == nil {
+		t.Error("the decision was written")
+	}
+	if err := tx.Rollback(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if after := w.counts(t); after != before {
+		t.Errorf("rows went from %+v to %+v", before, after)
 	}
 }
