@@ -2,6 +2,7 @@ package explanation
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -45,5 +46,32 @@ func (e *Explainer) facts(ctx context.Context, s Subject, decisionID string) (co
 // structured gives the answer in parts, or the code that says why there is none. Nothing is made up for a part that is missing, and a part that cannot be used is never dropped from an answer: the
 // explanation is then recorded with its claims and no structured answer.
 func (e *Explainer) structured(f contracts.ExplanationFactsV3, summary Rendered, verdicts []contracts.EnumsV1Verdict, forbidden []string) (*Answer, string) {
-	return nil, ""
+	if e.c.Answers == nil {
+		return nil, ""
+	}
+	p := AnswerParts{Summary: summary, Verdicts: verdicts}
+	var next *Rendered
+	for part, to := range map[Part]**Rendered{PartFound: &p.Found, PartNotKnownWhat: &p.NotKnownWhat, PartNotKnownWhy: &p.NotKnownWhy, PartAdviceDo: &p.Do, PartAdviceDoNot: &p.DoNot, PartNextWhat: &next,
+		PartNextWhen: &p.When} {
+		if (part == PartAdviceDo || part == PartAdviceDoNot) && len(f.Advice) == 0 {
+			continue // a template alone never gives advice (REQ-RES-003)
+		}
+		r, err := FallbackPart(e.c.Templates, f, part)
+		if errors.Is(err, ErrNoTemplate) {
+			continue
+		}
+		if err != nil || r.TemplateVersion != summary.TemplateVersion || len(Validate(e.c.Templates, r, f, forbidden)) > 0 {
+			return nil, NoAnswerPart
+		}
+		*to = &r
+	}
+	if next == nil {
+		return nil, NoAnswerNextStep
+	}
+	p.Next = *next
+	a, err := e.c.Answers.Build(p)
+	if err != nil {
+		return nil, NoAnswerContract
+	}
+	return &a, ""
 }

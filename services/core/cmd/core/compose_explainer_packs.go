@@ -129,7 +129,7 @@ func (r routedFacts) FactsAndVerdicts(ctx context.Context, s explanation.Subject
 	err = rowreader.ErrOtherOutcome
 	for _, src := range r {
 		if with, ok := src.(explanation.VerdictFacts); ok {
-			f, _, err = with.FactsAndVerdicts(ctx, s, decisionID)
+			f, vs, err = with.FactsAndVerdicts(ctx, s, decisionID)
 		} else {
 			vs = nil
 			f, err = src.Facts(ctx, s, decisionID)

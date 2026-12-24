@@ -23,5 +23,18 @@ func (s *Source) FactsAndVerdicts(ctx context.Context, sub explanation.Subject, 
 		return contracts.ExplanationFactsV3{}, nil, passThrough(err)
 	}
 	f, err := s.factsOf(ctx, sub, decisionID, rows)
-	return f, nil, err
+	if err != nil {
+		return contracts.ExplanationFactsV3{}, nil, err
+	}
+	var vs []contracts.EnumsV1Verdict
+	for _, e := range rows.Executions {
+		switch {
+		case !e.OwnGrant:
+		case e.Verdict == "":
+			vs = append(vs, contracts.EnumsV1VerdictUNKNOWN)
+		default:
+			vs = append(vs, contracts.EnumsV1Verdict(e.Verdict))
+		}
+	}
+	return f, vs, nil
 }

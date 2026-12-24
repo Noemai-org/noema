@@ -111,7 +111,7 @@ func logBlocked(ex explanation.Explanation) {
 
 // logNoAnswer leaves the fixed code of an explanation that was recorded without its structured answer: the event stream then has no answer to serve (A1957).
 func logNoAnswer(ex explanation.Explanation) {
-	if false && ex.NoAnswer != "" {
+	if ex.NoAnswer != "" {
 		slog.Warn("explanation recorded without a structured answer", "reason", ex.NoAnswer)
 	}
 }

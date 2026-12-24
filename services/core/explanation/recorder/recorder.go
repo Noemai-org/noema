@@ -93,7 +93,7 @@ func build(s explanation.Subject, e explanation.Event) (chain.Event, error) {
 			return chain.Event{}, err
 		}
 		ev.EventType, ev.Payload = eventRendered, payload
-		if false && e.Answer != nil { // A1957: only the minor that defines the member may carry it; an event without one keeps the version it had
+		if e.Answer != nil { // A1957: only the minor that defines the member may carry it; an event without one keeps the version it had
 			minor, ok := contracts.EventMinor(eventRendered)
 			if !ok {
 				return chain.Event{}, errors.New(prefix + "the contract has no version for the event")
@@ -164,7 +164,7 @@ func claim(text string, factIDs []string) (map[string]any, error) {
 }
 
 func blockedPayload(e explanation.Event) (map[string]any, error) {
-	if e.Text != "" || len(e.FactIDs) != 0 || e.TemplateID != "" || e.TemplateVersion != "" || e.Advice != nil {
+	if e.Text != "" || len(e.FactIDs) != 0 || e.TemplateID != "" || e.TemplateVersion != "" || e.Advice != nil || e.Answer != nil {
 		return nil, errors.New(prefix + "a blocked explanation carries rule codes only, never text")
 	}
 	if len(e.Rules) == 0 {
