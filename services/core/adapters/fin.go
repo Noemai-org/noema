@@ -3,6 +3,7 @@ package adapters
 import (
 	"context"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -331,6 +332,9 @@ const (
 func (c Candidate) Validate() error {
 	if c.Direction != DirectionOutgoing && c.Direction != DirectionIncoming {
 		return malformed("candidate.direction")
+	}
+	if s := c.CounterpartySuffix; s != "" && (len(s) != 4 || strings.Trim(s, "0123456789") != "") {
+		return malformed("candidate.counterparty_suffix")
 	}
 	for field, v := range map[string]string{"transaction_ref": c.TransactionRef, "account_ref": c.AccountRef, "currency": c.Currency} {
 		if v == "" {
