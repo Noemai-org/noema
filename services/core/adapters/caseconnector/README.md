@@ -4,7 +4,8 @@ SYNTHETIC (EXE-16, A1860; 24 Dec 2026). The Action Connector of a case system: t
 
 - `connector.go`: the commands, `Describe`, `ReadState` and who a case belongs to. `apply.go`: the one write and its answer in the contract's words. `find.go`: `FindEffect`, which never proves an absence.
 - A connector is made for one planned write: `System{Case, Records, Clock, Description}.For(principal, command, params, timeout)`. It is used by `bridge.ConnectorDispatcher` and `bridge.ConnectorRevalidator` through their `Scope`.
+- `Finished` is the statuses that mean a case is over, by the pack that declares the capability (`packdoc.FinishedOf`). Every other status, an unknown one and an empty one too, counts as open (A2036).
 - `Unread()` lists the declared reads that nobody makes. It is a list of gaps, not of permissions.
-- `parity_test.go` and `property_test.go` compare the old per-capability path with the generic one on one HTTP target. Each listed difference is marked `LISTED DIFFERENCE`.
+- `parity_test.go` and `property_test.go` compare the old per-capability path with the generic one on one HTTP target. `oldpath_dispatch_test.go` and `oldpath_revalidate_test.go` are that old path, frozen from release A, so the proof stays when the bridge retires it; they are never edited. Each listed difference is marked `LISTED DIFFERENCE`.
 
 Not wired: nothing in `cmd/core` composes it. Tests, from `services/core/`: `go test ./adapters/caseconnector`.
