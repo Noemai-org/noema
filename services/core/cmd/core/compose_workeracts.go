@@ -135,7 +135,7 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 		parts.Service.Runnable = routed
 	}
 	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: classedRunnable{runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}, Fresh: freshEvidence{c.Ports.Evidence}, Stopped: routeStopped(c.AccessLog)}}
-	caps, err := stepCapabilitiesOf(pack.PackBytes(), env.Getenv(EnvEvidenceSourceCase)) // the pack of the escalation graph names the steps' capabilities (A1893)
+	caps, err := stepCapabilitiesOf(env, pack.PackBytes()) // the pack of the escalation graph names the steps' capabilities (A1893)
 	if err != nil {
 		return nil, plannedSteps{}, err
 	}

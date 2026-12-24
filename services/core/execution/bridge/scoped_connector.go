@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"time"
@@ -189,10 +190,11 @@ func (r ConnectorRevalidator) revalidateScoped(ctx context.Context, g controller
 	return out, nil
 }
 
-// judge gives the declared reads that changed, in the declared order.
+// judge gives the facts that changed: the declared reads in the declared order, then every other fact the connector says has changed, by name. A pack that does not declare a read, or a read this path
+// does not make, never hides a change the connector saw.
 func judge(reads []binding.Read, unread []string, state map[string]contracts.ActionConnectorV1ReadStateResponseStateValue) ([]string, error) {
 	var changed []string
-	judged := 0
+	judged, seen := 0, map[string]bool{}
 	for _, read := range reads {
 		if slices.Contains(unread, read.Fact) {
 			continue
@@ -205,12 +207,19 @@ func judge(reads []binding.Read, unread []string, state map[string]contracts.Act
 			return nil, fmt.Errorf("bridge: the connector did not answer the declared read %q", read.Fact)
 		}
 		judged++
+		seen[FactName(read.Fact)] = true
 		if said == FactChanged {
 			changed = append(changed, read.Fact)
 		}
 	}
 	if judged == 0 {
 		return nil, errors.New("bridge: no declared read was made, so nothing was revalidated")
+	}
+	for _, name := range slices.Sorted(maps.Keys(state)) {
+		var said string
+		if !seen[name] && json.Unmarshal(state[name], &said) == nil && said == FactChanged {
+			changed = append(changed, name)
+		}
 	}
 	return changed, nil
 }

@@ -58,7 +58,7 @@ func New(c Config) (*Sources, error) {
 	if c.Logins == nil || c.Pack == nil || c.Clock == nil || c.Timeout <= 0 || c.PolicyCap < modes.Off || c.PolicyCap > modes.Governed {
 		return nil, ErrConfig
 	}
-	caps, err := modegate.NewPackCaps(c.Pack, c.Pack.Governed, c.Pack.Handoff() != nil, c.PolicyCap, c.Clock)
+	caps, err := modegate.NewPackCaps(c.Pack, c.Pack.Governed, c.Pack.Handoff(), c.PolicyCap, c.Clock)
 	if err != nil {
 		return nil, ErrConfig
 	}

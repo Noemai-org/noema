@@ -447,7 +447,7 @@
   "workflow_term:escalat": 3
  },
  "services/core/cmd/core/compose_steps.go": {
-  "workflow_term:case": 1,
+  "workflow_term:case": 3,
   "workflow_term:escalat": 2
  },
  "services/core/cmd/core/compose_surfaces_gateway.go": {
@@ -834,9 +834,6 @@
  },
  "services/core/execution/casesource/site.go": {
   "workflow_term:case": 10
- },
- "services/core/execution/connector/qualsig/internal/ring/ring.go": {
-  "workflow_term:case": 1
  },
  "services/core/execution/controller/collision_test.go": {
   "term:ledger": 2

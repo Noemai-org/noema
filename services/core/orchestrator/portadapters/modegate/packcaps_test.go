@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 )
 
@@ -55,7 +56,7 @@ func (w *world) packCaps(p *modegate.PackCaps, tenant, capability string) (modes
 // The pack caps what it registers: an unregistered or a prohibited capability is OFF, a registered one is not capped by the pack.
 func TestThePackCapIsWhatItRegisters(t *testing.T) {
 	w := newWorld(t)
-	p, err := modegate.NewPackCaps(registry{capID: false, "tst.cap.banned": true}, govern(""), true, modes.Governed, w.clk)
+	p, err := modegate.NewPackCaps(registry{capID: false, "tst.cap.banned": true}, govern(""), console, modes.Governed, w.clk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,11 +68,15 @@ func TestThePackCapIsWhatItRegisters(t *testing.T) {
 	}
 }
 
-// A1996 (REQ-TRU-017; SoT §39 "No silent downgrade"): under a pack that declares no handoff a stored GOVERNED is held at ASSISTED, and the answer names the pack as what holds it. Every lower mode is as it was.
+// console is a pack that hands over to the operator console.
+var console = &packdoc.Handoff{Console: true}
+
+// A1996 (REQ-TRU-017; SoT §39 "No silent downgrade"): under a pack that does not hand over to the console a stored GOVERNED is held at ASSISTED, and the answer names the pack as what holds it. Every lower mode is as it was.
 func TestAPackWithNoHandoffHoldsAStoredGovernedAtAssistedAndSaysSo(t *testing.T) {
 	w := newWorld(t)
-	for _, hands := range []bool{true, false} {
-		p, err := modegate.NewPackCaps(registry{capID: false, "tst.cap.banned": true}, govern(""), hands, modes.Governed, w.clk)
+	for _, declared := range []*packdoc.Handoff{console, nil, {Connector: true}, {}} {
+		hands := declared == console
+		p, err := modegate.NewPackCaps(registry{capID: false, "tst.cap.banned": true}, govern(""), declared, modes.Governed, w.clk)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +104,7 @@ func TestAPackWithNoHandoffHoldsAStoredGovernedAtAssistedAndSaysSo(t *testing.T)
 func TestANonGovernedWriteHasNoTierCapAndThePolicyCapIsTheCompositions(t *testing.T) {
 	w := newWorld(t)
 	for _, pc := range []modes.Mode{modes.Off, modes.Assisted, modes.Governed} {
-		p, err := modegate.NewPackCaps(registry{capID: false}, govern(""), true, pc, w.clk)
+		p, err := modegate.NewPackCaps(registry{capID: false}, govern(""), console, pc, w.clk)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,7 +118,7 @@ func TestANonGovernedWriteHasNoTierCapAndThePolicyCapIsTheCompositions(t *testin
 // REQ-EXE-010: a governed write is capped by its connector's newest qualification: A is GOVERNED, B is ASSISTED, C or none or expired is SHADOW; the newest record counts, not the best.
 func TestAGovernedWriteIsCappedByItsConnectorsTier(t *testing.T) {
 	w := newWorld(t)
-	p, err := modegate.NewPackCaps(registry{capID: false}, govern(capID), true, modes.Governed, w.clk)
+	p, err := modegate.NewPackCaps(registry{capID: false}, govern(capID), console, modes.Governed, w.clk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,16 +147,16 @@ func TestAGovernedWriteIsCappedByItsConnectorsTier(t *testing.T) {
 // The constructor refuses a missing part.
 func TestPackCapsRefusesAMissingPart(t *testing.T) {
 	w := newWorld(t)
-	if _, err := modegate.NewPackCaps(nil, govern(""), true, modes.Governed, w.clk); err == nil {
+	if _, err := modegate.NewPackCaps(nil, govern(""), console, modes.Governed, w.clk); err == nil {
 		t.Error("no registry")
 	}
-	if _, err := modegate.NewPackCaps(registry{}, nil, true, modes.Governed, w.clk); err == nil {
+	if _, err := modegate.NewPackCaps(registry{}, nil, console, modes.Governed, w.clk); err == nil {
 		t.Error("no governed binding")
 	}
-	if _, err := modegate.NewPackCaps(registry{}, govern(""), true, modes.Governed, nil); err == nil {
+	if _, err := modegate.NewPackCaps(registry{}, govern(""), console, modes.Governed, nil); err == nil {
 		t.Error("no clock")
 	}
-	if _, err := modegate.NewPackCaps(registry{}, govern(""), true, modes.Mode(9), w.clk); err == nil {
+	if _, err := modegate.NewPackCaps(registry{}, govern(""), console, modes.Mode(9), w.clk); err == nil {
 		t.Error("a policy cap that is not a mode")
 	}
 }

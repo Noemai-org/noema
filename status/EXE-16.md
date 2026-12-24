@@ -155,3 +155,20 @@ The core, the contracts and the model service held 1643 findings at the base and
 - Open questions (owner): the in-flight horizon and the deduplication window of the case system have no value, so `Describe` is not called and nothing depends on it (Architect); the case client of this base reads any status but OPEN and ROUTED as malformed, so a finished case in the list is an error and stops a new case until `fix/EXE-18-case-client-own-words` lands (HO); `benchmark/runner/faultplan.py:29` and `test_policy_trigger.py:2` name the retired `revalidate.go` in a comment (benchmark owner).
 - Files to read first: `services/core/cmd/core/compose_execution_site.go`, `services/core/cmd/core/compose_steps.go`, `services/core/execution/casesource/site.go`.
 - Do not touch: the frozen `oldpath_*_test.go` of `adapters/caseconnector`; the golden files.
+
+# Session 2026-12-24 22:30 WAT · EXE-16, hostile read of release C (HO)
+
+## Session summary
+- What changed (PR links): noema#1794. Four findings of an independent hostile read, each fixed test first. Red `d886f5513`.
+- `TestNoFileOutsideTheCoreNamesTheQualificationKeySettings` failed at every head since the workflow-word baseline was merged: the baseline named `ring.go`, and a file outside the core may not (A1024). Go's test cache printed the earlier pass, because the test reads files the cache does not track. One word of an error text ("lowercase") changed and the baseline no longer names the file. No entry was added to the allowed list. Run the core suite with `-count=1`.
+- `stepCapabilitiesOf` accepted a step that merely had a binding. A pack whose route is read back from another system, or is prohibited, would have created the case and then stopped. It now asks `caseBindings`, the rule the case connector itself uses, for all three steps. The shipped packs were not affected.
+- A stored GOVERNED counted under a pack that hands over somewhere else than the console. `NewPackCaps` now takes the handoff itself and holds it at ASSISTED unless the pack names the console (A1996, A2046).
+- `judge` ignored a change the connector reported for a fact the pack does not declare. Every reported change now voids the grant.
+- Tests added (REQ-EXE-003, REQ-TRU-010, REQ-TRU-017, REQ-CAP-002; INV-03, INV-17): cases in `compose_steps_test.go`, `scoped_connector_test.go`, `packcaps_test.go` and `modesource/handoff_test.go`.
+- Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none beyond the section above.
+- Open questions (owner): none new.
+- Files to read first: `services/core/cmd/core/compose_steps.go`.
+- Do not touch: the allowed list in `execution/connector/qualsig/boundary_test.go`.

@@ -91,11 +91,11 @@ func deliverersOf(packs [][]byte) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("cmd/core: a served pack's archetype bindings: %w", err)
 		}
-		declared, err := capabilitiesOf(raw)
+		declared, err := declaredIDsOf(raw)
 		if err != nil {
 			return nil, err
 		}
-		for id := range declared {
+		for _, id := range declared {
 			if have, twice := kindOf[id]; twice && have != kinds[id] {
 				return nil, errArchetypeConflict
 			}

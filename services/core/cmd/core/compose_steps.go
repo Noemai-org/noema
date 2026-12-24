@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/Noemai-org/noema/services/core/execution/binding"
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
@@ -21,17 +23,15 @@ import (
 // stepCapabilities is the capability of each step, by the pack's own binding.
 type stepCapabilities struct{ Create, Route, Evidence string }
 
-// stepCapabilitiesOf reads the three from the pack. They come together or not at all: with one that has no archetype or no connector binding, the steps would stop half way, after a write.
-func stepCapabilitiesOf(pack []byte, _ string) (stepCapabilities, error) {
-	declared, err := capabilitiesOf(pack)
-	if err != nil {
-		return stepCapabilities{}, err
-	}
+// stepCapabilitiesOf reads the three from the pack. They come together or not at all: each must be a write the case connector carries, which is what caseBindings says of the deployment's case source.
+// With one that has no archetype, no binding, or a binding of another system, the steps would stop half way, after a write.
+func stepCapabilitiesOf(env Env, pack []byte) (stepCapabilities, error) {
 	var out stepCapabilities
-	for _, s := range []struct {
+	steps := []struct {
 		kind packdoc.Archetype
 		to   *string
-	}{{packdoc.CreateWorkItem, &out.Create}, {packdoc.RouteWorkItem, &out.Route}, {packdoc.AppendEvidence, &out.Evidence}} {
+	}{{packdoc.CreateWorkItem, &out.Create}, {packdoc.RouteWorkItem, &out.Route}, {packdoc.AppendEvidence, &out.Evidence}}
+	for _, s := range steps {
 		id, err := packdoc.CapabilityOf(pack, s.kind)
 		if errors.Is(err, packdoc.ErrArchetypeUnbound) {
 			return stepCapabilities{}, nil
@@ -39,28 +39,39 @@ func stepCapabilitiesOf(pack []byte, _ string) (stepCapabilities, error) {
 		if err != nil {
 			return stepCapabilities{}, fmt.Errorf("cmd/core: the pack's archetype bindings: %w", err)
 		}
-		if !declared[id] {
+		*s.to = id
+	}
+	var doc struct {
+		Capabilities []contracts.CapabilityDescriptorV3 `json:"capabilities"`
+	}
+	if err := json.Unmarshal(pack, &doc); err != nil {
+		return stepCapabilities{}, errors.New("cmd/core: a served pack's capabilities cannot be read")
+	}
+	table, err := caseBindings(doc.Capabilities, env.Getenv(EnvEvidenceSourceCase))
+	if err != nil {
+		return stepCapabilities{}, err
+	}
+	for _, s := range steps {
+		if _, err := table.Resolve(*s.to, nil); errors.Is(err, binding.ErrUnmapped) {
 			return stepCapabilities{}, nil
 		}
-		*s.to = id
 	}
 	return out, nil
 }
 
-// capabilitiesOf is the capabilities the pack declares, each with whether the pack binds it to a connector.
-func capabilitiesOf(raw []byte) (map[string]bool, error) {
+// declaredIDsOf is the capabilities the pack declares.
+func declaredIDsOf(raw []byte) ([]string, error) {
 	var f struct {
 		Capabilities []struct {
-			ID      string          `json:"capability_id"`
-			Binding json.RawMessage `json:"adapter_binding"`
+			ID string `json:"capability_id"`
 		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, errors.New("cmd/core: a served pack's capabilities cannot be read")
 	}
-	out := make(map[string]bool, len(f.Capabilities))
+	out := make([]string, 0, len(f.Capabilities))
 	for _, c := range f.Capabilities {
-		out[c.ID] = len(c.Binding) > 0 && string(c.Binding) != "null"
+		out = append(out, c.ID)
 	}
 	return out, nil
 }

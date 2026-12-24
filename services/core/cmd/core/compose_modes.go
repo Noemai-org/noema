@@ -36,7 +36,7 @@ func modeGateOf(pack *trustpack.Pack, clk clock.Clock) (*modegate.TrustGate, err
 	caps, err := modegate.NewPackCaps(reg, func(id string) (string, string, bool) {
 		b, ok := bound[id]
 		return b.connector, b.command, ok
-	}, handoff != nil, policyModeCap, clk)
+	}, handoff, policyModeCap, clk)
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the mode caps: %w", err)
 	}
