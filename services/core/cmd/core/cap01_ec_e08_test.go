@@ -40,6 +40,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -184,7 +185,7 @@ func newE08World(t *testing.T) *e08World {
 	signingtest.Register(t, admin, execRing)
 	keys := sigtest.Synthetic("cap01-e08", e08KeyID)
 	e08Hash := "sha256:" + strings.Repeat("4", 64)
-	if err := testpg.PublishPolicyAt(t, admin, e08Tenant, e08Policy, "1.0", &e08Hash, time.Now().Add(-time.Hour)); err != nil {
+	if err := testpg.PublishPolicyAt(t, admin, e08Tenant, e08Policy, "1.0", &e08Hash, clock.System{}.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))

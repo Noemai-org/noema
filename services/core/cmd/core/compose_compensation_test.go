@@ -256,7 +256,7 @@ func TestTheAllowListIsThePacksOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{firstPackID("cap.create_escalation_case"), firstPackID("cap.record_investigation_evidence"), firstPackID("cap.route_to_internal_owner")}
+	want := []string{firstPackID("cap.create_escalation_case"), firstPackID("cap.log_complaint_reference"), firstPackID("cap.record_investigation_evidence"), firstPackID("cap.route_to_internal_owner")}
 	if got := r.(compensationRevalidator).allowed[full.Ref()]; !slices.Equal(got, want) {
 		t.Errorf("allowed %v; want the pack's own %v", got, want)
 	}

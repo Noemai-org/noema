@@ -33,6 +33,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
@@ -339,7 +340,7 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 	}
 	signers := recordsig.All(t, admin, "res04", map[string]chain.Signer{executionWriter: ring, outcomeIdentity: verdicts})
 	polHash := "sha256:" + strings.Repeat("4", 64)
-	if err := testpg.PublishPolicyAt(t, admin, g2pTenant, g2pPolicy, "1.0", &polHash, time.Now().Add(-time.Hour)); err != nil {
+	if err := testpg.PublishPolicyAt(t, admin, g2pTenant, g2pPolicy, "1.0", &polHash, clock.System{}.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -421,7 +422,7 @@ func r4Evidence(t *testing.T, in r4EvidenceIn, parts func() (*reconcile.RuleSet,
 			FinalitySource: firstPackID(words.Finality), CaseSource: cases, ComplaintSource: cases, CaseKind: "case.case", ComplaintKind: "case.complaint", MaxListBytes: 1 << 16},
 		Cases: eaCases(t), Source: src, Pack: in.pack, Clock: in.clk, IDs: in.gen, Trust: map[string]*pgxpool.Pool{g2pTenant: in.pools["trust_rw"]},
 		Evidence: tenantInjectionRecorder{g2pTenant: &injection.RecordRecorder{Pool: in.pools["evidence_rw"], Appender: &chain.Appender{Clock: in.clk, IDs: in.gen, Signers: in.signers}, Timeout: 5 * time.Second}},
-		Signer:   in.signers[trustRecordIdentity], Classifier: classifier,
+		Signer:   in.signers[trustRecordIdentity], Classifier: classifier, Circuits: capLimits(t),
 		DBTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, SealTimeout: 5 * time.Second, RecordTimeout: 5 * time.Second})
 	if len(gaps) > 0 || router == nil {
 		t.Fatalf("evidence adapters: gaps %v", gaps)

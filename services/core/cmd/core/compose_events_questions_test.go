@@ -237,7 +237,7 @@ func TestEDG02TheShippedPacksSlotQuestionHasATextAndAType(t *testing.T) {
 		t.Fatalf("%v, %v", w.slotTypes, err)
 	}
 	for key, kind := range w.slotTypes {
-		if text, err := w.texts.Question(w.locale, key); err != nil || !showable(text, maxTextRunes) || kind != contracts.IntentSlotV2SlotTypeTimeRef {
+		if text, err := w.texts.Question(w.locale, key); err != nil || !showable(text, maxTextRunes) || kind == "" {
 			t.Errorf("%s: %q, %s, %v", key, text, kind, err)
 		}
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/platform/classname"
 	"github.com/Noemai-org/noema/services/core/platform/masking"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
@@ -68,7 +69,7 @@ func TestRESTheQuestionForcesAFreshReadAndAttemptsNoWriteForEveryStateClass(t *t
 		res := rqAsk(t, w, before, now)
 		wantFreshRead(t, now, w)
 		wantNoWrite(t, now, w)
-		codes := advice[string(now)]
+		codes := advice[packName(t, now)]
 		if len(codes) > 0 {
 			advised++
 		}
@@ -102,7 +103,7 @@ func TestRESWithNoAdviceTextEachAdvisedClassIsBlockedAndNeverAnsweredWithoutIt(t
 	for _, now := range rqClasses() {
 		w := newRQWorld(t, rqStandInTemplates(t, false))
 		res := rqAsk(t, w, reconcile.RejectedConfirmed, now)
-		if w.decision.Outcome != contracts.EnumsV1DecisionOutcomeALLOW || len(advice[string(now)]) == 0 {
+		if w.decision.Outcome != contracts.EnumsV1DecisionOutcomeALLOW || len(advice[packName(t, now)]) == 0 {
 			continue
 		}
 		blocked++
@@ -167,9 +168,9 @@ func rqStandInTemplates(t *testing.T, withAdvice bool) explanation.Templates {
 	texts := map[string]string{}
 	advice, _ := adviceOfPack(wpPackBytes(t))
 	for _, c := range rqClasses() {
-		texts[outcome+"/"+string(c)] = rqSummary
-		if withAdvice && len(advice[string(c)]) > 0 {
-			texts[outcome+"/"+string(c)+"/"+string(explanation.PartAdviceDoNot)] = rqAdviceText
+		texts[outcome+"/"+packName(t, c)] = rqSummary
+		if withAdvice && len(advice[packName(t, c)]) > 0 {
+			texts[outcome+"/"+packName(t, c)+"/"+string(explanation.PartAdviceDoNot)] = rqAdviceText
 		}
 	}
 	raw, err := json.Marshal(texts)
@@ -181,4 +182,14 @@ func rqStandInTemplates(t *testing.T, withAdvice bool) explanation.Templates {
 		t.Fatal(err)
 	}
 	return tpl.WithMaskingLimits(rqMasking(t))
+}
+
+// packName is the spelling of a class in a pack file, which keeps the names of enums.v1 (platform/classname).
+func packName(t *testing.T, c reconcile.Classification) string {
+	t.Helper()
+	old, ok := classname.Old(string(c))
+	if !ok {
+		t.Fatalf("%q is no class", c)
+	}
+	return old
 }

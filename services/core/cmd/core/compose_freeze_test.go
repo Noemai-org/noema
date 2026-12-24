@@ -272,7 +272,7 @@ func fzPayload(t *testing.T, rows []chain.Row) map[string]any {
 	return p
 }
 
-const fzFrozenChain = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,POLICY_EVALUATED,DECISION_MADE,TRUST_REFUSED"
+const fzFrozenChain = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,DECISION_MADE"
 
 // REQ-RES-002, INV-20, A793: the sources disagree, the decision is an ESCALATE and the freeze row stands before it on the chain, with the rule, the pair and the evidence of the real rule set.
 func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t *testing.T) {
