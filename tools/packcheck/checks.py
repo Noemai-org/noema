@@ -1767,16 +1767,18 @@ def check_explanation_vocabulary(doc: dict, pack: dict, templates: dict[str, dic
     return out
 
 
-PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v2.json"
+PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v3.json"
+PACKET_LABELS_SCHEMA_V2 = ROOT / "packs/schemas/packet_labels.v2.json"  # AGENT-15: a file that says 2.0 stays valid
 PACKET_LABEL_FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
 
 
 def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
     """A919 (REQ-TRU-015, REQ-UI-001; INV-14): the pack's approval-packet labels are valid against their schema, and every code the approver's packet view shows has a label: each capability of the pack and each
     code of its reason catalogue, every SlotState and ActorKind of enums.v2, the three connector tiers, and the pack's declared risk signals (at least one); a label for a code that is none of these is refused, a
-    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. The message names the family and the code, never a label text."""
+    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. A file is checked against the schema of the version it says, 2.0 or 3.0; a version 3 file may hold the texts of a confirmed write (`check_confirmed_texts`).
+    The message names the family and the code, never a label text."""
     out: list[Problem] = []
-    errs = sorted(validate.StrictValidator(validate.load_strict(PACKET_LABELS_SCHEMA)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
+    errs = sorted(validate.StrictValidator(validate.load_strict(PACKET_LABELS_SCHEMA_V2 if isinstance(labels, dict) and labels.get("schema_version") == "2.0" else PACKET_LABELS_SCHEMA)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
     out += [("packet_labels", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
     if out:
         return out
@@ -1815,6 +1817,27 @@ def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
                 continue
             if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text) or re.fullmatch(r"[A-Z][A-Z0-9_]*", text.strip()):
                 out.append(("packet_labels", f"governed: the text {member} of {code} reads as a code, not plain language"))
+    return out + check_confirmed_texts(labels, pack)
+
+
+def check_confirmed_texts(labels: dict, pack: dict) -> list[Problem]:
+    """TRU-07 (A1967, A1597; REQ-TRU-009, REQ-TRU-015): each entry of the optional `confirmed` is for a capability the pack declares, that is not prohibited and that is not a governed write (its texts are the
+    `governed` ones); its reason code and its tier have a label in the same file, so the packet can show both; and neither text reads as a code. The schema holds the shape. The message names the member, never a text."""
+    out: list[Problem] = []
+    capabilities = {cap["capability_id"]: cap for cap in pack.get("capabilities", [])}
+    for code, entry in sorted(labels.get("confirmed", {}).items()):
+        if code not in capabilities:
+            out.append(("packet_labels", f"confirmed: texts for {code}, which the pack does not declare"))
+        elif capabilities[code].get("prohibited") is not False:
+            out.append(("packet_labels", f"confirmed: texts for {code}, which is prohibited"))
+        elif "governed_write" in capabilities[code] or code in labels["governed"]:
+            out.append(("packet_labels", f"confirmed: texts for {code}, which is governed and has its texts there"))
+        for member, family in (("reason_code", "reason"), ("connector_tier", "connector_tier")):
+            if entry[member] not in labels[family]:
+                out.append(("packet_labels", f"confirmed: the {member} of {code} has no label in {family}"))
+        for member in ("on_approve", "on_decline"):
+            if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", entry[member]) or re.fullmatch(r"[A-Z][A-Z0-9_]*", entry[member].strip()):
+                out.append(("packet_labels", f"confirmed: the text {member} of {code} reads as a code, not plain language"))
     return out
 
 

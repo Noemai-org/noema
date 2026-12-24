@@ -253,7 +253,8 @@
   "contracts/schemas/intent-object.v4.json": "Not legacy (BEN-39 P1c, A1490): intent-object.v5 is v4 plus only the Mode 2 proposal source and the agent members; v4 stays the Mode 1 intent (the gate, the intent store and Trust read v3 and v4 for every Mode 1 turn). It becomes legacy when a ruling moves Mode 1 to v5.",
   "contracts/schemas/record-event.v5.json": "Not legacy (BEN-39 P1d, A1490): record-event.v6 is v5 plus only the three Mode 2 event types, the three Mode 2 SecurityKinds and their payloads; v5 carries every other definition byte for byte and its signing label is still not decided (contracts/README.md). It becomes legacy when the chain writer moves its other types to v5 or v6.",
   "contracts/schemas/sse-event.v1.json": "Not marked legacy (CON-07, A998): the core still emits every event of GET /v1/conversations/{conversation_ref}/events as sse-event.v1 (services/core/edge/events, cmd/core/wire_events.go), and sse-event.v2 carries v1's five event shapes by reference; v2 only adds the clarification view shape, and no producer emits it yet.",
-  "packs/schemas/packet_labels.v1.json": "Not marked legacy (A1449, the ruling removed the mark added after merging main): packet_labels.v2 adds the required member `governed`; version 1 stays published and readable, and no new schema, record or code depends on it."
+  "packs/schemas/packet_labels.v1.json": "Not marked legacy (A1449, the ruling removed the mark added after merging main): packet_labels.v2 adds the required member `governed`; version 1 stays published and readable, and no new schema, record or code depends on it.",
+  "packs/schemas/packet_labels.v2.json": "Not marked legacy (TRU-07, A1967): packet_labels.v3 is v2 plus only the optional member `confirmed`; both packs still say 2.0 and packcheck checks each file against the version it says. It becomes legacy when the packs say 3.0."
  },
  "allowed_references": {
   "contracts/schemas/action-connector.v1.json": [
