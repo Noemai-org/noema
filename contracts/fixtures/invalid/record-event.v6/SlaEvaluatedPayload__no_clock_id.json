@@ -1,0 +1,8 @@
+{
+  "label": "SYNTHETIC",
+  "phase": "RUNNING",
+  "started_at": 1000,
+  "deadline_at": 260200,
+  "elapsed": 100,
+  "remaining": 259100
+}

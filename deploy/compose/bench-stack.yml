@@ -510,6 +510,8 @@ services:
       NOEMA_TENANT_LOCALES: "${NOEMA_TENANT_LOCALES:-}"
       NOEMA_PACK_SET_ROOT: "${NOEMA_PACK_SET_ROOT:-}"
       NOEMA_PACK_SET_MANIFESTS: "${NOEMA_PACK_SET_MANIFESTS:-}"
+      # TRU-22 (migration 0083): `<tenant>=REAL|SYNTHETIC`, the class of each tenant, written by provision-tenants.sh as the migrating role; a tenant not named is real, and GOVERNED on a real tenant needs a committed evidence record. The bench tenants are SYNTHETIC (the Makefile sets them).
+      NOEMA_TENANT_CLASSES: "${NOEMA_TENANT_CLASSES:-}"
     secrets: [migrator_password_file]
     depends_on:
       tenants-create:

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // Facts a failed revalidation names (the descriptors' revalidation_reads, PERD REQ-EXE-003).
@@ -27,13 +28,35 @@ const (
 // Tushe-dependent work the Founder paused on 25 Oct 2026; the revalidation of that fact is added with the ledger
 // adapter.
 //
+// Finished is the finished statuses of the case system for a capability, by the pack that declares it. Every other status counts as open (A2036), so a word the pack does not know stops a create
+// and is never "no open case". With none given, the one word in use before packs could declare theirs applies.
+//
 // Records is read for the complaint capability only. With none, a complaint cannot be revalidated and the controller voids the grant.
 type CaseRevalidator struct {
-	Case    adapters.Case
-	Records adapters.CaseRecords
+	Case     adapters.Case
+	Records  adapters.CaseRecords
+	Finished func(capabilityID string) packdoc.FinishedStatuses
 }
 
 var _ controller.Revalidator = CaseRevalidator{}
+
+// WithFinished is the revalidator with the packs' finished statuses.
+func (r CaseRevalidator) WithFinished(f func(capabilityID string) packdoc.FinishedStatuses) CaseRevalidator {
+	r.Finished = f
+	return r
+}
+
+func (r CaseRevalidator) finished(capabilityID string) packdoc.FinishedStatuses {
+	if r.Finished == nil {
+		return packdoc.FinishedStatuses{}
+	}
+	return r.Finished(capabilityID)
+}
+
+// takesFollowUp is whether a case in this status can take a follow-up write: it has a status, and not a finished one.
+func (r CaseRevalidator) takesFollowUp(capabilityID, status string) bool {
+	return status != "" && !r.finished(capabilityID).Has(status)
+}
 
 // Revalidate implements controller.Revalidator.
 func (r CaseRevalidator) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
@@ -68,19 +91,19 @@ func (r CaseRevalidator) caseOf(ctx context.Context, g controller.Grant, step co
 	return c, nil
 }
 
-// route: the case still exists, is open or routed and is the grant's own. Its current version token is the version the write is conditional on (A1315): the sealed snapshot did not read the case.
+// route: the case still exists, is not finished and is the grant's own. Its current version token is the version the write is conditional on (A1315): the sealed snapshot did not read the case.
 func (r CaseRevalidator) route(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
 	c, err := r.caseOf(ctx, g, step)
 	if err != nil {
 		return controller.Revalidation{}, err
 	}
-	if c.Status != "OPEN" && c.Status != "ROUTED" {
+	if !r.takesFollowUp(step.CapabilityID, c.Status) {
 		return controller.Revalidation{Passed: false, ChangedFacts: []string{FactCaseStatus}}, nil
 	}
 	return controller.Revalidation{Passed: true, ExpectedFrom: []controller.TargetVersion{{ResourceRef: "case:" + c.CaseID, Source: "mock-case", VersionToken: c.VersionToken}}}, nil
 }
 
-// create: no open or routed case exists for this principal and transaction in this resolution epoch (the
+// create: no case that is not finished exists for this principal and transaction in this resolution epoch (the
 // case-dedupe rule of the graph's precondition). A case an earlier attempt of the same action may have created
 // therefore fails the revalidation: the answer to an unknown outcome is to verify by key, not to write again.
 // An incomplete page proves nothing, so it is an error and not a pass.
@@ -89,6 +112,10 @@ func (r CaseRevalidator) create(ctx context.Context, g controller.Grant, step co
 	if !ok {
 		return controller.Revalidation{}, errors.New("bridge: the plan step has no transaction_ref")
 	}
+	epoch, ok := epochParam(step.Params[paramEpoch])
+	if !ok {
+		return controller.Revalidation{}, errors.New("bridge: the plan step has no readable epoch")
+	}
 	page, err := r.Case.FindCases(ctx, adapters.CaseQuery{TenantID: g.TenantID, PrincipalID: g.PrincipalID, TransactionRef: txRef})
 	if err != nil {
 		return controller.Revalidation{}, err
@@ -96,38 +123,34 @@ func (r CaseRevalidator) create(ctx context.Context, g controller.Grant, step co
 	if !page.Complete {
 		return controller.Revalidation{}, errors.New("bridge: the case list is incomplete, so absence cannot be concluded")
 	}
+	finished := r.finished(step.CapabilityID)
 	for _, c := range page.Items {
-		if (c.Status == "OPEN" || c.Status == "ROUTED") && c.Epoch == epochOf(step.Params) {
+		if !finished.Has(c.Status) && c.Epoch == epoch {
 			return controller.Revalidation{Passed: false, ChangedFacts: []string{FactOpenCases}}, nil
 		}
 	}
 	return controller.Revalidation{Passed: true}, nil
 }
 
-func epochOf(p map[string]any) int64 {
-	e, _ := p[paramEpoch].(int64)
-	return e
-}
-
-// caseStatus is the one read of the evidence capability: the case is the grant's own, still exists and is open or routed. A case that cannot be read is an error.
+// caseStatus is the one read of the evidence capability: the case is the grant's own, still exists and is not finished. A case that cannot be read is an error.
 func (r CaseRevalidator) caseStatus(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
 	_, rev, err := r.openCase(ctx, g, step)
 	return rev, err
 }
 
-// openCase is the case of the plan's case_id and whether it is open or routed.
+// openCase is the case of the plan's case_id and whether it can take a follow-up.
 func (r CaseRevalidator) openCase(ctx context.Context, g controller.Grant, step controller.PlanStep) (adapters.CaseRecord, controller.Revalidation, error) {
 	c, err := r.caseOf(ctx, g, step)
 	if err != nil {
 		return adapters.CaseRecord{}, controller.Revalidation{}, err
 	}
-	if c.Status != "OPEN" && c.Status != "ROUTED" {
+	if !r.takesFollowUp(step.CapabilityID, c.Status) {
 		return c, controller.Revalidation{Passed: false, ChangedFacts: []string{FactCaseStatus}}, nil
 	}
 	return c, controller.Revalidation{Passed: true}, nil
 }
 
-// complaint: the case is open or routed and holds no complaint. This is the first line against a second complaint, not the guard: a rival can write between this read
+// complaint: the case is not finished and holds no complaint. This is the first line against a second complaint, not the guard: a rival can write between this read
 // and the write, and the target's conditional create (If-None-Match: *) refuses it atomically (A185). An incomplete page proves nothing and is an error, not a pass.
 func (r CaseRevalidator) complaint(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
 	if r.Records == nil {

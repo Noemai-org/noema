@@ -17,6 +17,7 @@ var registryTables = map[string]string{
 	"tenant_login":      "the map from a login to its tenant and power; read only by the SECURITY DEFINER *_login_tenant functions",
 	"exposure_envelope": "the per-tenant, per-unit limit of the exposure meter (A920): written by provision_exposure_envelope(), read through exposure_read() and exposure_reserve(), all SECURITY DEFINER; no power role holds a privilege on it",
 	"tenant_pack_set":   "the packs a tenant is bound to (A920): written by bind_tenant_pack() and read by tenant_pack_set_of_login(), both SECURITY DEFINER; no power role holds a privilege on it",
+	"tenant_class":      "whether a tenant is real or synthetic (TRU-22, migration 0083): written by tenant_class_set(), which only the migrating role may call, and read by capability_mode_tenant_class_t(), SECURITY DEFINER, which answers the admin login's own tenant; no power role holds a privilege on it",
 }
 
 // powerReadOnlyTables are the tables a power login may SELECT and nothing more: the ledger reads its own tenant's kill switch (`tenant`, its rows bound to the login's tenant by 0030)
@@ -26,6 +27,7 @@ var powerReadOnlyTables = map[string]string{
 	"tenant_login":      registryTables["tenant_login"],
 	"exposure_envelope": registryTables["exposure_envelope"],
 	"tenant_pack_set":   registryTables["tenant_pack_set"],
+	"tenant_class":      registryTables["tenant_class"],
 }
 var registryReadable = map[string]bool{"tenant": true}
 

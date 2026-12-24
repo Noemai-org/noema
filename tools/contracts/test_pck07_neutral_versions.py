@@ -82,7 +82,7 @@ class RecordEventV5IsV4WithTheNeutralNames(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(V5["$defs"][name], V4["$defs"][name])
         self.assertEqual(V5["$defs"]["RecordEventType"]["enum"], V4["$defs"]["RecordEventType"]["enum"])
-        self.assertEqual(len(V5["$defs"]["RecordEventType"]["enum"]), 73)
+        self.assertEqual(len(V5["$defs"]["RecordEventType"]["enum"]), len(V4["$defs"]["RecordEventType"]["enum"]))  # A1828: v4's own count, not a pinned number
 
     def test_the_envelope_is_v4s_plus_source_id(self):
         v4, v5 = V4["$defs"]["RecordEvent"], V5["$defs"]["RecordEvent"]

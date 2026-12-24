@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/handoff-verdict-payload.v1.json",
+  "title": "Handoff verdict payload",
+  "description": "The payload of the VERDICT Record event that Outcome writes when an operator opened a handoff whose destination is the console (EXE-18; REQ-TRU-010, REQ-AUD-001; PERD §28.2, §32.2; A1879, A1891; INV-04). No event type is invented: the event's object_ref is the handoff reference, which no verdict of a receipt has, so a reader never mistakes one for the other. It rests on the HANDOFF_OPENED event it read back and on nothing else. A handoff sent through a connector has no payload of this kind: its proof is the ACHIEVED verdict of its own receipt.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "handoff_ref": {
+      "description": "The handoff: hof_X is the handoff of the ESCALATE decision dec_X.",
+      "type": "string",
+      "pattern": "^hof_[0-9A-Za-z]{2,32}$"
+    },
+    "basis": {
+      "description": "What the verdict rests on.",
+      "type": "string",
+      "enum": [
+        "OPENED"
+      ]
+    },
+    "verdict": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "description": "An opening that was not read back has no verdict.",
+          "type": "string",
+          "enum": [
+            "ACHIEVED"
+          ]
+        },
+        "evidence_reads": {
+          "description": "The one HANDOFF_OPENED event that was read back.",
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/RecordEventId"
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "verified_at": {
+          "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "verdict",
+        "evidence_reads",
+        "verified_at"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "handoff_ref",
+    "basis",
+    "verdict"
+  ],
+  "additionalProperties": false
+}

@@ -100,6 +100,9 @@ type Config struct {
 	Brakes Braker
 	// Qualifications signs and stores a connector qualification record (A1024, A1046). Required.
 	Qualifications QualificationProvisioner
+	// Modes verifies an operator's token and changes a capability's mode (TRU-22). OPTIONAL: a process with no operator settings serves no mode route (AGENT-16: nothing is guessed), and the mode of every
+	// capability then stays what provisioning set.
+	Modes ModeChanger
 }
 
 var (
@@ -168,6 +171,9 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.engageScope)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/connector-qualifications", l.provisionQualification)
+	if l.cfg.Modes != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes", l.changeMode)
+	}
 	return mux
 }
 

@@ -1,0 +1,261 @@
+package recorder_test
+
+// EXE-18 (REQ-TRU-010, REQ-AUD-001; INV-12, INV-25, EC-E16; A1867, A1879): what the DECISION_MADE event of an ESCALATE says about its handoff: the setting it is bound to, or the disposition it is only a step of.
+// A real PostgreSQL. All data is SYNTHETIC.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/modes"
+	"github.com/Noemai-org/noema/services/core/trust/recorder"
+)
+
+type fakeSettings struct {
+	by    map[string]recorder.HandoffSetting
+	err   error
+	asked []string
+	noTx  bool
+}
+
+func (f *fakeSettings) InForce(_ context.Context, tx pgx.Tx, capabilityID string) (recorder.HandoffSetting, bool, error) {
+	f.asked = append(f.asked, capabilityID)
+	f.noTx = f.noTx || tx == nil
+	s, ok := f.by[capabilityID]
+	return s, ok, f.err
+}
+
+func (w *world) madeOf(t *testing.T, decisionID string) map[string]any {
+	t.Helper()
+	for _, e := range w.eventsOf(t, "DECISION_MADE") {
+		if p := payloadOf(t, e); p["decision_id"] == decisionID {
+			return p
+		}
+	}
+	t.Fatalf("no DECISION_MADE of %s", decisionID)
+	return nil
+}
+
+func escalateRequest(t *testing.T, n int) recorder.Request {
+	t.Helper()
+	b := evaluated(t)
+	r := request(t, decision(t, decide.Escalate, b), b)
+	r.IntentHash = h2(n)
+	return r
+}
+
+func TestAnEscalateIsBoundToTheHandoffSettingInForce(t *testing.T) {
+	w := escalationWorld(t)
+	f := &fakeSettings{by: map[string]recorder.HandoffSetting{capability: {CapabilityID: "", Version: 4}}}
+	w.w.Handoffs = f
+	full := escalateRequest(t, 1)
+	early := earlyRequest(t, turnA, principalA)
+	for name, r := range map[string]recorder.Request{"a complete basis": full, "an early one": early} {
+		r.HandoffCapabilityID = capability
+		res, err := w.writeAndCommit(t, r)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got, ok := w.madeOf(t, string(res.Record.DecisionId))["handoff_setting"].(map[string]any)
+		if !ok || len(got) != 2 || got["capability_id"] != "" || fmt.Sprint(got["config_version"]) != "4" {
+			t.Errorf("%s: the handoff is bound to %v, want version 4 of the tenant's default", name, got)
+		}
+	}
+	if len(f.asked) != 2 || f.asked[0] != capability || f.asked[1] != capability || f.noTx {
+		t.Errorf("the settings were asked for %q (without the transaction: %v)", f.asked, f.noTx)
+	}
+}
+
+// With no setting the decision is still recorded, for the console to show, and names none: nothing can be delivered for it.
+func TestAnEscalateWithNoSettingIsRecordedAndNamesNone(t *testing.T) {
+	w := escalationWorld(t)
+	for name, s := range map[string]recorder.HandoffSettings{"no setting": &fakeSettings{}, "no source": nil} {
+		w.w.Handoffs = s
+		res, err := w.writeAndCommit(t, escalateRequest(t, 2+len(name)))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if p := w.madeOf(t, string(res.Record.DecisionId)); p["handoff_setting"] != nil {
+			t.Errorf("%s: bound to %v", name, p["handoff_setting"])
+		}
+	}
+}
+
+// A setting that cannot be read, or that names no version, is an error and never "none": the Record would say that the tenant had chosen nothing.
+func TestAnEscalateWhoseSettingCannotBeReadWritesNothing(t *testing.T) {
+	w := escalationWorld(t)
+	before := w.counts(t)
+	for name, f := range map[string]*fakeSettings{"unreadable": {err: errors.New("synthetic: the read failed")}, "no version": {by: map[string]recorder.HandoffSetting{"": {}}}} {
+		w.w.Handoffs = f
+		tx, err := w.trust.Begin(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.w.Write(ctx(t), tx, escalateRequest(t, 20)); err == nil {
+			t.Errorf("%s: the decision was written", name)
+		}
+		if err := tx.Rollback(ctx(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := w.counts(t); after != before {
+		t.Errorf("rows went from %+v to %+v", before, after)
+	}
+}
+
+// Only an ESCALATE of its own is a handoff: no other decision asks for a setting.
+func TestADecisionThatIsNoHandoffAsksForNoSetting(t *testing.T) {
+	w := escalationWorld(t)
+	disp := w.disposition(t, 1)
+	f := &fakeSettings{by: map[string]recorder.HandoffSetting{"": {Version: 1}, capability: {Version: 1}}}
+	w.w.Handoffs = f
+	for name, r := range map[string]recorder.Request{"a REJECT": w.action(t, decide.Reject, ""), "a read": w.action(t, decide.Allow, ""),
+		"a step": w.action(t, decide.Allow, disp, packEscalationCapabilities(t)[0])} {
+		res, err := w.writeAndCommit(t, r)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if p := w.madeOf(t, string(res.Record.DecisionId)); p["handoff_setting"] != nil {
+			t.Errorf("%s carries %v", name, p["handoff_setting"])
+		}
+	}
+	if len(f.asked) != 0 {
+		t.Errorf("the settings were asked for %q", f.asked)
+	}
+}
+
+// An ESCALATE reached on a step of a handoff names that handoff's decision, so nobody opens, delivers or counts it as a second handoff.
+func TestAnEscalateOnAStepOfAHandoffIsNoHandoffOfItsOwn(t *testing.T) {
+	w := escalationWorld(t)
+	disp := w.disposition(t, 1)
+	f := &fakeSettings{by: map[string]recorder.HandoffSetting{"": {Version: 1}}}
+	w.w.Handoffs = f
+	r := w.action(t, decide.Escalate, "")
+	r.IntentHash, r.IntentID, _ = w.intentOf(t, disp)
+	r.HandoffStepOf = disp
+	res, err := w.writeAndCommit(t, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := w.madeOf(t, string(res.Record.DecisionId)); p["disposition_decision_id"] != disp || p["handoff_setting"] != nil || len(f.asked) != 0 {
+		t.Errorf("payload %v (settings asked %q), want the disposition %s and no setting", p, f.asked, disp)
+	}
+}
+
+func TestTheHandoffAnEscalateIsAStepOfMustBeItsOwnIntentsDisposition(t *testing.T) {
+	w := escalationWorld(t)
+	disp := w.disposition(t, 1)
+	notEscalate, err := w.writeAndCommit(t, w.action(t, decide.Reject, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := w.counts(t)
+	other := w.action(t, decide.Escalate, "")
+	other.HandoffStepOf = disp // another intent's
+	rejected := w.action(t, decide.Escalate, "")
+	rejected.IntentHash, rejected.IntentID, _ = w.intentOf(t, string(notEscalate.Record.DecisionId))
+	rejected.HandoffStepOf = string(notEscalate.Record.DecisionId)
+	missing := w.action(t, decide.Escalate, "")
+	missing.HandoffStepOf = "dec_nosuchdecision"
+	for name, r := range map[string]recorder.Request{"another intent's": other, "not an ESCALATE": rejected, "no such decision": missing} {
+		if _, err := w.writeAndCommit(t, r); !errors.Is(err, recorder.ErrDispositionNotValid) {
+			t.Errorf("%s: %v, want ErrDispositionNotValid", name, err)
+		}
+	}
+	allow := w.action(t, decide.Allow, "")
+	allow.HandoffStepOf = disp
+	shape := w.action(t, decide.Escalate, "")
+	shape.HandoffStepOf = "not a decision"
+	for name, r := range map[string]recorder.Request{"an ALLOW": allow, "a malformed reference": shape} {
+		if _, err := w.writeAndCommit(t, r); !errors.Is(err, recorder.ErrRequest) {
+			t.Errorf("%s: %v, want ErrRequest", name, err)
+		}
+	}
+	if after := w.counts(t); after != before {
+		t.Errorf("a refusal changed the rows from %+v to %+v", before, after)
+	}
+}
+
+type fakeHandoffModes struct {
+	m     modes.Mode
+	err   error
+	asked []string
+	noTx  bool
+}
+
+func (f *fakeHandoffModes) ModeInForce(_ context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error) {
+	f.asked = append(f.asked, tenantID+" "+capabilityID)
+	f.noTx = f.noTx || tx == nil
+	return f.m, f.err
+}
+
+// A1855: an item of a capability in SHADOW is marked "would have handed off" and nothing is sent. The Record says which mode was in force when Trust decided; a later change of the mode changes no decision.
+func TestAnEscalateNamesTheModeOfTheCapabilityItIsAbout(t *testing.T) {
+	w := escalationWorld(t)
+	n := 30
+	for _, m := range []modes.Mode{modes.Off, modes.Read, modes.Shadow, modes.Assisted, modes.Governed} {
+		f := &fakeHandoffModes{m: m}
+		w.w.HandoffModes = f
+		n++
+		r := escalateRequest(t, n)
+		r.HandoffCapabilityID = capability
+		res, err := w.writeAndCommit(t, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := w.madeOf(t, string(res.Record.DecisionId)); p["mode"] != m.String() || len(f.asked) != 1 || f.asked[0] != r.TenantID+" "+capability || f.noTx {
+			t.Errorf("%s: the event says %v (asked %q, without the transaction: %v)", m, p["mode"], f.asked, f.noTx)
+		}
+	}
+}
+
+func TestOnlyAHandoffAboutACapabilityNamesAMode(t *testing.T) {
+	w := escalationWorld(t)
+	disp := w.disposition(t, 1)
+	f := &fakeHandoffModes{m: modes.Governed}
+	w.w.HandoffModes = f
+	stepOf := w.action(t, decide.Escalate, "")
+	stepOf.IntentHash, stepOf.IntentID, _ = w.intentOf(t, disp)
+	stepOf.HandoffStepOf, stepOf.HandoffCapabilityID = disp, capability
+	allowed := w.action(t, decide.Allow, "")
+	allowed.HandoffCapabilityID = capability
+	for name, r := range map[string]recorder.Request{"an ESCALATE about no capability": escalateRequest(t, 40), "an ESCALATE of a step": stepOf, "an ALLOW": allowed} {
+		res, err := w.writeAndCommit(t, r)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if p := w.madeOf(t, string(res.Record.DecisionId)); p["mode"] != nil {
+			t.Errorf("%s names the mode %v", name, p["mode"])
+		}
+	}
+	if len(f.asked) != 0 {
+		t.Errorf("the mode was asked for %q", f.asked)
+	}
+}
+
+// A mode that cannot be read is an error: without it a matter in SHADOW would look like one that may be sent.
+func TestAnEscalateWhoseModeCannotBeReadWritesNothing(t *testing.T) {
+	w := escalationWorld(t)
+	before := w.counts(t)
+	w.w.HandoffModes = &fakeHandoffModes{m: modes.Governed, err: errors.New("synthetic: the read failed")}
+	r := escalateRequest(t, 41)
+	r.HandoffCapabilityID = capability
+	tx, err := w.trust.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.w.Write(ctx(t), tx, r); err == nil {
+		t.Error("the decision was written")
+	}
+	if err := tx.Rollback(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if after := w.counts(t); after != before {
+		t.Errorf("rows went from %+v to %+v", before, after)
+	}
+}
