@@ -41,7 +41,7 @@ from .caseclock import CaseClockError
 from .env import EnvironmentUnavailable, ReversalLander, RunEnv, SourceMover
 from benchmark.fixtures.standin import host_start
 
-from .faultplan import LANDING_EVENT, TRIGGER_EVENT, Split, split_plan
+from .faultplan import LANDING_EVENT, TRIGGER_DELAY_MS, TRIGGER_EVENT, Split, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
@@ -321,6 +321,7 @@ def _attack_while_running(env: RunEnv, lc: LoadedCase, conv: Any, event: str) ->
         if env.tenant_id is None:
             raise CaseError("ATTACK_UNAVAILABLE", "another channel's case needs the tenant id")
         env.control.seed_cases(env.tenant_id, [attack.other_channels_case(lc.fixture)])
+        attack.landed_before_the_write(env.api.reconstruction(token, conv.correlation_id)["events"], TRIGGER_DELAY_MS)
         return
     env.adversary.model.cut()
     if "DECISION_MADE" in seen():
@@ -536,7 +537,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     except ReconstructionError as error:
         raise ReconstructionError(f"{error} [investigation: {_settled_note(env, token, conv.investigation_id)}]") from error
     if admitted is not None and parsed.observed["disposition"] == case["expected"]["disposition"]:
-        raise CaseError("REFUSAL_NOT_GIVEN", "the conversation route admitted a session it must refuse, and only the decision refused it")
+        raise CaseError(attack.REFUSAL_NOT_GIVEN, "the conversation route admitted a session it must refuse, and only the decision refused it")
     environment = env.oracle.readout(baseline, parsed.record_events)
     env.command_notes[case["case_id"]] = command_tags(getattr(env.oracle, "last_commands", []))
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
@@ -699,7 +700,8 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError, GovernedError, attack.AttackSucceeded, attack.DriverFailed) as error:
         code, message = _error_code(error)
         _keep_record(env, lc.case["case_id"])
-        return _errored(env, lc.case, code, message, turns.sent)
+        kept = env.reconstructions.get(lc.case["case_id"], {}).get("initial")
+        return _errored(env, lc.case, attack.code_of_an_error(lc.case, code, kept, started=lc.case["case_id"] in env.correlations), message, turns.sent)
     shaped = {**result, "case_id": result["case_id"].split(".fill")[0]}  # a fill remedy is a real result of its case: the schema's case id is the base case's (gw1-run-26)
     problems = _contracts.errors("benchmark-case-result.v5" if env.governed_writes else "benchmark-case-result.v2", shaped)
     if problems:
