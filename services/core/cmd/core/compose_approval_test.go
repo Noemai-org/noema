@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -195,6 +196,31 @@ func TestAPackThatDeclaresNoChannelComposesAGateThatRefusesEveryApproval(t *test
 	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p)
 	if err != nil || ev == nil || ev.Policy.MaxAge != 0 {
 		t.Fatalf("got %+v, %v; want a gate with an empty policy", ev, err)
+	}
+}
+
+// The pack has two homes for how fresh an approver's login must be: the approval-evidence document and the limits of governed writes. Both hold, so the stricter one judges whichever it is.
+func TestTheStricterOfThePacksTwoFreshnessLimitsJudgesAnApproval(t *testing.T) {
+	limits, err := os.ReadFile("testdata/approval_step_up_limits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		stepUpMS string
+		want     time.Duration
+	}{"the governed limit is stricter": {"60000", time.Minute}, "the evidence document is stricter": {"900000", 300 * time.Second}} {
+		p := aaPack("syn")
+		p.Limits["limits/governed.json"] = []byte(strings.Replace(string(limits), `"approver_step_up_max_age_ms": 1000`, `"approver_step_up_max_age_ms": `+c.stepUpMS, 1))
+		ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p)
+		if err != nil || ev == nil || ev.Policy.MaxAge != c.want {
+			t.Errorf("%s: got %+v, %v; want a login of at most %s", name, ev, err, c.want)
+		}
+	}
+	p := aaPack("syn")
+	p.Limits["limits/governed.json"] = limits
+	delete(p.Limits, aaPolicyPath)
+	if ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p); err != nil || ev == nil || ev.Policy.MaxAge != 0 {
+		t.Errorf("no evidence document: got %+v, %v; the governed limit alone is no policy", ev, err)
 	}
 }
 

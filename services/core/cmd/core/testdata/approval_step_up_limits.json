@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0", "pack_id": "syn", "label": "SYNTHETIC", "owner": "Founder", "values_version": 1, "source": "synthetic test data, never shipped",
+  "remedies_per_principal_per_day": {"max_count": 1, "max_value": {"amount_minor": 100, "currency": "XTS"}},
+  "value_per_tenant_per_day": {"amount_minor": 100, "currency": "XTS"},
+  "revocability_window_ms": 1000, "late_arrival_watch_ms": 1000, "approver_step_up_max_age_ms": 1000, "contact_cooling_off_ms": 1000,
+  "approval": {"confirm_strictly_above": {"amount_minor": 100, "currency": "XTS"}, "approval_validity_ms": 1000},
+  "residual_risk_envelope": {"open_exposure_per_tenant": {"amount_minor": 100, "currency": "XTS"}}
+}
