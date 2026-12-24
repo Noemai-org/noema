@@ -163,7 +163,7 @@ func TestRoutingIsDeterministicAndNeverLowersForAnyInputs(t *testing.T) { // INV
 	})
 }
 
-func TestEventPayloadCarriesEveryFieldAsIntegersAndStrings(t *testing.T) { // REQ-TRU-006 "SLA_EVALUATED (all fields)"; the Record payload is integers only (PERD 32.1)
+func TestEventPayloadCarriesTheClockAsIntegersAndStringsAndNoRouting(t *testing.T) { // REQ-TRU-006; A1862, A1887: the evaluation has a queue and a raised priority, and the payload has neither; integers only (PERD 32.1)
 	started, deadline, remaining := int64(1_000), int64(1_000)+duration, int64(100)
 	ev := clocks.Evaluation{
 		Status:     clocks.Status{ClockID: "syn.clock.test_72h", Label: contracts.ClockV1LabelSYNTHETIC, StartedAt: &started, DeadlineAt: &deadline, Elapsed: duration - 100, Remaining: &remaining, Phase: clocks.AtRisk},
@@ -173,7 +173,7 @@ func TestEventPayloadCarriesEveryFieldAsIntegersAndStrings(t *testing.T) { // RE
 	}
 	want := map[string]any{
 		"clock_id": "syn.clock.test_72h", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": started, "deadline_at": deadline,
-		"elapsed": duration - 100, "remaining": remaining, "priority": "HIGH", "owner_queue": syntheticQ, "priority_raised": true, "reroute": true,
+		"elapsed": duration - 100, "remaining": remaining,
 	}
 	if got := ev.EventPayload(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v\nwant %v", got, want)
@@ -186,12 +186,12 @@ func TestEventPayloadOfAClockNotStartedAssumesNothing(t *testing.T) { // PERD 23
 		t.Fatal(err)
 	}
 	got := ev.EventPayload()
-	for _, k := range []string{"started_at", "deadline_at", "remaining", "owner_queue"} {
+	for _, k := range []string{"started_at", "deadline_at", "remaining", "owner_queue", "priority", "priority_raised", "reroute"} {
 		if _, there := got[k]; there {
 			t.Errorf("payload names %s for a clock with no anchor: %v", k, got)
 		}
 	}
-	if got["phase"] != "NOT_STARTED" || got["elapsed"] != int64(0) || got["reroute"] != false || got["priority"] != "NORMAL" {
+	if got["phase"] != "NOT_STARTED" || got["elapsed"] != int64(0) {
 		t.Errorf("%v", got)
 	}
 }

@@ -737,6 +737,7 @@
             "RECEIPT",
             "RECOVERY_REQUESTED",
             "REVALIDATION_FAILED",
+            "SLA_EVALUATED",
             "TRIPWIRE_FIRED",
             "TRUST_REFUSED",
             "VERDICT",
@@ -1226,6 +1227,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/TrustRefusedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "SLA_EVALUATED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/SlaEvaluatedPayload"
               }
             }
           }
