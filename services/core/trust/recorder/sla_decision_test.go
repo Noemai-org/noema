@@ -64,8 +64,8 @@ func TestEachEvaluatedClockIsOneSLAEvaluatedOfTheDecisionInTheContractsForm(t *t
 			t.Fatalf("%s: events %s, want %s", o, got, want)
 		}
 		sameJSON(t, w.slaPayloads(t),
-			`{"clock_id":"syn.clock.idle","label":"SYNTHETIC","phase":"NOT_STARTED","elapsed":0,"priority":"LOW","owner_queue":"QUEUE_IDLE","priority_raised":false,"reroute":true}`,
-			`{"clock_id":"syn.clock.test_72h","label":"SYNTHETIC","phase":"BREACHED","started_at":1000,"deadline_at":260200,"elapsed":259300,"remaining":0,"priority":"HIGH","owner_queue":"SYNTHETIC_QUEUE","priority_raised":true,"reroute":true}`)
+			`{"clock_id":"syn.clock.idle","label":"SYNTHETIC","phase":"NOT_STARTED","elapsed":0}`,
+			`{"clock_id":"syn.clock.test_72h","label":"SYNTHETIC","phase":"BREACHED","started_at":1000,"deadline_at":260200,"elapsed":259300,"remaining":0}`)
 		for _, e := range w.eventsOf(t, "SLA_EVALUATED") {
 			var p contracts.SlaEvaluatedPayloadV1
 			if err := p.UnmarshalJSON([]byte(*e.Payload)); err != nil {
@@ -77,6 +77,51 @@ func TestEachEvaluatedClockIsOneSLAEvaluatedOfTheDecisionInTheContractsForm(t *t
 		}
 		if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != int64(len(order)) {
 			t.Errorf("%s: chain verify: %d %v", o, n, err)
+		}
+	}
+}
+
+func TestNothingADecisionRecordsHoldsTheRoutingOfItsClocks(t *testing.T) { // A1862, A1887: both clocks were routed to a queue and a priority, and no SLA_EVALUATED holds either; nor does any other event of the write name the queue
+	for _, o := range []decide.Outcome{decide.Allow, decide.Escalate} {
+		w := newWorld(t)
+		b := evaluated(t)
+		r := request(t, decision(t, o, b), b)
+		if o == decide.Allow {
+			r = request(t, decision(t, o, b), b, step(t))
+		}
+		if _, err := w.write(t, withClocks(withStepEvents(r)), true); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := chain.ReadChain(ctx(t), w.reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clocksSeen := 0
+		for _, e := range rows {
+			stored := e.Body
+			if e.Payload != nil {
+				stored += *e.Payload
+			}
+			for _, queue := range []string{"QUEUE_IDLE", "SYNTHETIC_QUEUE"} {
+				if strings.Contains(stored, queue) {
+					t.Errorf("%s: %s holds the queue %s: %s", o, e.EventType, queue, stored)
+				}
+			}
+			if e.EventType != "SLA_EVALUATED" {
+				continue
+			}
+			clocksSeen++
+			for _, member := range []string{"priority", "queue", "reroute"} {
+				if strings.Contains(stored, member) {
+					t.Errorf("%s: an SLA_EVALUATED holds %q: %s", o, member, stored)
+				}
+			}
+			if minor, ok := contracts.EventMinor("SLA_EVALUATED"); !ok || e.SchemaVersion != minor || minor != "4.12" {
+				t.Errorf("%s: an SLA_EVALUATED is written at %s, the table says %s, want 4.12", o, e.SchemaVersion, minor)
+			}
+		}
+		if clocksSeen != 2 {
+			t.Errorf("%s: %d SLA_EVALUATED events, want 2: the test proves nothing without them", o, clocksSeen)
 		}
 	}
 }

@@ -32,7 +32,7 @@ func TestRecordWritesTheEvaluatedClocksOfTheDecisionOnce(t *testing.T) {
 			}
 		}
 		if n := w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'SLA_EVALUATED' AND tenant_id = 'ten_aa' AND correlation_id = 'corr_ABC123' AND payload->>'label' = 'SYNTHETIC'
-			AND payload->>'phase' = 'BREACHED' AND payload->>'priority' = 'HIGH'`); n != 1 {
+			AND payload->>'phase' = 'BREACHED' AND NOT payload ?| array['priority', 'owner_queue', 'priority_raised', 'reroute']`); n != 1 { // A1862, A1887: the clock and no routing
 			t.Errorf("%s: %d SLA_EVALUATED events of the decision, want 1", name, n)
 		}
 	}
