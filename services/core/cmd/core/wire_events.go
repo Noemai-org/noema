@@ -15,7 +15,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
-	"github.com/Noemai-org/noema/services/core/orchestrator/publicstage"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -24,9 +23,9 @@ import (
 
 // wire_events.go builds the events route of EDG-02 (REQ-API-001; INV-12, INV-21): GET /v1/conversations/{conversation_ref}/events as a stream of sse-event.v1 payloads, read from
 // the Record directly, in chain order, as the tenant's own record_read login (forced row-level security, DEBT-04; the outbox of noema#693 is not needed). The mount line is the final
-// main.go PR's. A conversation is an investigation (inv_...). What the Record holds today is the investigation's state changes, so the feed emits `progress` events with the public
-// stage (publicstage.Of) and nothing else: no Record payload carries the content of a clarification or confirmation card or of an end-user answer (see status/EDG-02-wire-events.md),
-// and the feed never builds one from anything else. It never emits an internal state, an event payload, or an event of another principal or tenant.
+// main.go PR's. A conversation is an investigation (inv_...). The feed emits `progress` events with the public stage (publicstage.Of), the card of a requested confirmation (A1573) and the open
+// question (wire_events_clarification.go). It emits no `answer`: no Record payload carries the content of an end-user answer (see status/EDG-02-wire-events.md), and the feed never builds one from
+// anything else. It never emits an internal state, an event payload, or an event of another principal or tenant.
 
 // The settings of the route. Every one is required once the Record reader is configured and none has a default: they are policy numbers of the Architect and the Founders (AGENT-16).
 const (
@@ -112,7 +111,7 @@ func loadEventsSettings(env Env) (eventsSettings, error) {
 
 // buildEvents returns the events handler over the Record reader. With no Record reader it returns no handler and no error: the route stays unmounted. With one, a missing or bad
 // setting is an error that names it. Nothing is dialled here.
-func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels packLabels) (*events.Handler, error) {
+func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels packLabels, questions *eventQuestions) (*events.Handler, error) {
 	if records == nil {
 		return nil, nil
 	}
@@ -124,7 +123,7 @@ func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the events route needs the transition table: %w", err)
 	}
-	feed := &recordFeed{read: readVerifiedChain(records), table: table, maxBatch: s.maxBatch, readTimeout: s.readTimeout, labels: labels}
+	feed := &recordFeed{read: readVerifiedChain(records), table: table, maxBatch: s.maxBatch, readTimeout: s.readTimeout, labels: labels, questions: questions}
 	return events.New(events.Options{Feed: feed, Mask: redaction.New().MaskIdentifiers, Wait: waitFor, Clock: clk, Poll: s.poll, MaxStream: s.maxStream,
 		MaxEventBytes: s.maxEventBytes, WriteTimeout: s.writeTimeout, MaxStreams: s.maxStreams, MaxStreamsPerPrincipal: s.perPrincipal, MaxBatch: s.maxBatch})
 }
@@ -196,12 +195,13 @@ type recordFeed struct {
 	table       *orchestrator.Table
 	maxBatch    int
 	readTimeout time.Duration
-	labels      packLabels // the pack's own labels, the only source of a confirmation card's text (A1573); with none the feed emits no card
+	labels      packLabels      // the pack's own labels, the only source of a confirmation card's text (A1573); with none the feed emits no card
+	questions   *eventQuestions // what an open question is shown with; nil where Trust is not composed, and then the feed emits no question
 }
 
 var _ events.Feed = (*recordFeed)(nil)
 
-// Since returns the progress events of the caller's own investigation after a cursor. The cursor is the ordinal of an event among this investigation's progress events, never a
+// Since returns the events of the caller's own investigation after a cursor. The cursor is the ordinal of an event among this investigation's events, never a
 // position in the tenant's chain, so it tells nothing about other conversations. A conversation that is absent, another principal's or another tenant's, and a cursor beyond the
 // last event, are the same answer: events.ErrNotFound. Any other failure is an error that names no cause.
 func (f *recordFeed) Since(ctx context.Context, p session.Principal, conversationRef_ string, after int64) (events.Batch, error) {
@@ -223,7 +223,7 @@ func (f *recordFeed) Since(ctx context.Context, p session.Principal, conversatio
 	if err != nil {
 		return events.Batch{}, err
 	}
-	return f.derive(rows, p.ID, conversationRef_, after)
+	return f.derive(rctx, rows, p, conversationRef_, after)
 }
 
 type stateChange struct {
@@ -231,8 +231,9 @@ type stateChange struct {
 	to orchestrator.State
 }
 
-// derive builds the batch from a verified chain. It is a pure function of the rows, so the same Record gives the same events and the same cursors (INV-21).
-func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int64) (events.Batch, error) {
+// derive builds the batch from a verified chain. The cursors are a pure function of the rows (INV-21). Every recorded question takes its place among them whether or not it is shown, so an answered,
+// expired or withheld question moves no other event's cursor, and a reader that comes back misses nothing and is told nothing twice.
+func (f *recordFeed) derive(ctx context.Context, rows []chain.Row, p session.Principal, ref string, after int64) (events.Batch, error) {
 	corr := ""
 	for _, r := range rows {
 		if r.EventType == evtChange && r.ObjectRef == ref {
@@ -247,7 +248,7 @@ func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int
 	if !known {
 		return events.Batch{}, events.ErrNotFound
 	}
-	owner := chain.StoredKind(endUser) + ":" + principalID
+	owner := chain.StoredKind(endUser) + ":" + p.ID
 	inputs := 0
 	var steps []feedStep
 	var reasons []string
@@ -273,40 +274,18 @@ func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int
 			if card, ok := f.confirmationCard(r, reasons); ok {
 				steps = append(steps, feedStep{card: card})
 			}
+		case r.EventType == evtAsked:
+			asked, err := readAsked(r)
+			if err != nil {
+				return events.Batch{}, err
+			}
+			steps = append(steps, feedStep{asked: asked})
 		}
 	}
 	if inputs == 0 {
 		return events.Batch{}, events.ErrNotFound
 	}
-	var all []events.Event
-	var prev contracts.InvestigationResponseV1PublicStage
-	var last *stateChange
-	for _, st := range steps {
-		if st.card != nil {
-			all = append(all, events.Event{Cursor: int64(len(all) + 1), Confirmation: st.card})
-			continue
-		}
-		c := st.change
-		last = c
-		stage, err := publicstage.Of(c.to)
-		if err != nil {
-			return events.Batch{}, errors.New("cmd/core: a recorded state has no public stage")
-		}
-		if stage == prev {
-			continue // two internal states of one public stage are one thing to tell the end user
-		}
-		prev = stage
-		all = append(all, events.Event{Cursor: int64(len(all) + 1), Progress: &contracts.SseEventV1Progress{At: contracts.CommonV1Timestamp(c.at), State: stage}})
-	}
-	if after > int64(len(all)) {
-		return events.Batch{}, events.ErrNotFound
-	}
-	rest := all[after:]
-	done := last != nil && len(f.table.Exits(last.to)) == 0
-	if len(rest) > f.maxBatch {
-		rest, done = rest[:f.maxBatch], false
-	}
-	return events.Batch{Events: rest, Done: done}, nil
+	return f.batch(ctx, steps, openQuestion(rows, corr, ref), p.Tenant, corr, after)
 }
 
 // readChange reads the target state and the instant of one INVESTIGATION_STATE_CHANGED row. A row that does not have them is an error, never a guess.
@@ -321,12 +300,6 @@ func readChange(r chain.Row) (stateChange, error) {
 		return stateChange{}, errors.New("cmd/core: a recorded state change cannot be read")
 	}
 	return stateChange{at: canonicalInstant(body.At), to: orchestrator.State(payload.To)}, nil
-}
-
-// feedStep is one thing the Record tells of an investigation, in chain order: a state change or a requested confirmation's card.
-type feedStep struct {
-	change *stateChange
-	card   *contracts.SseEventV1Confirmation
 }
 
 // readReasons reads the reason codes of a DECISION_MADE row; a row that has none gives none.
