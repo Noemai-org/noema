@@ -555,3 +555,9 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 ## Pre-work for the next agent
 - Exact next step: the wiring of `Resolve` (after #1516) reads the four claims; the bench caller passes the decision's values to `issue`.
+
+# Session 2026-12-24 · ENV-04 (A1773) · noema#1608 is brought up to its base
+
+- `feat/TRU-15-approval-token` (noema#1556) is merged in; no conflict and no change of behaviour.
+- The red commit `2eeba1d72` was run again on its own, locally, because CI never ran it (A1737). It fails as it should: `TestTheApprovalTokenCarriesTheDecisionTheBindingTheMintedJtiAndTheVerifierAcceptsIt` and `TestEveryApprovalTokenGetsItsOwnJtiEvenForTheSameDecision`, both with `flag provided but not defined: -decision-id`. A CI run of that commit is still owed (A770).
+- Exact next step: noema#1556 merges, then this one is retargeted to `main`.
