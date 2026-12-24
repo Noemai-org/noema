@@ -194,6 +194,9 @@ func (r *Reader) classification(ctx context.Context, tx pgx.Tx, tenantID string,
 		if out.DecisionOutcome == string(contracts.EnumsV1DecisionOutcomeREJECT) {
 			return nil // refused before anything was read (A574, A680): there is no classification, and the Source explains it only by a decline of the pack (UND-07)
 		}
+		if out.DecisionOutcome == string(contracts.EnumsV1DecisionOutcomeESCALATE) {
+			return r.earlyClass(ctx, tx, tenantID, out)
+		}
 		return ErrNoClassification
 	}
 	var corr string

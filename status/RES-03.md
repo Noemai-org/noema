@@ -154,3 +154,13 @@ Overlap: `runwrite.go` and `steps_t10_t12.go` are changed by other open branches
 - Open questions (owner): none new.
 - Files to read first: `services/core/orchestrator/handoffanswer.go`.
 - Do not touch: the order in `handedOff` (the handoff, then the text).
+
+# Session 2026-12-24 20:00 WAT · RES-03 · G2 (the rehearsal: a handoff on an unclear state ended unavailable)
+
+## Session summary
+- What changed (PR noema#1672): `explanation/factsource/rowreader/early_class.go`. Trust records a handoff it decides at T10 with no snapshot in the decision (A663), so the explainer found no state for it and every such run ended with an error after its handoff. The reader now takes the snapshot that the same evaluation sealed: the newest of the investigation when the decision was issued, and only for a decision whose authority says that T10 made it.
+- Why: seen in the free rehearsal of the fifteen stories on the combined copy (SYNTHETIC REHEARSAL, not gate evidence). The unit tests used a double that named a snapshot.
+- Risks, and how they are contained: a handoff made before T10 names no state, though an earlier turn sealed one; evidence sealed after the decision is never used; two states sealed at one instant are ambiguous and refused.
+- Tests added (REQ-RES-003, A1974, A663): `TestDBAHandoffDecidedOnTheReconciliationIsExplainedByTheSnapshotOfItsTurn`, on PostgreSQL.
+- Hand mutants, 3 of 3 killed: any handoff counts as T10's; later evidence counts; the oldest snapshot is taken.
+- Regression cases added: the test above. Debt entries: none. Conflicts raised: none.
