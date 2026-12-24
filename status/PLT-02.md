@@ -113,6 +113,18 @@ None sent or accepted for this task.
 - Exact next step: SR reads (`.github/`), then the Founder merges; `main`'s `checks` job goes green.
 - Do not touch: the guard; it is the regression check.
 
+# Session 2026-12-11 · PLT-02 (A1144)
+
+## Session summary
+- What changed (PR links): the PR of `chore/PLT-02-added-file-size-history`, stacked on #1479. The size check reads every commit of the range.
+- Why: A1144 (SR's follow-up).
+- Risks: a branch whose history already holds an oversized file stays red until it is rebuilt; on 10 Dec that was every pull request holding commit `22198efd` (A1106).
+- Tests added: `tools/ci/test_check_added_file_size.py` (history, growth, merge cases).
+
+## Pre-work for the next agent
+- Exact next step: SR reads it (Tier 1).
+
+
 # Session 2026-12-22 12:00 WAT · PLT-02 (docs-drift)
 
 ## Session summary
