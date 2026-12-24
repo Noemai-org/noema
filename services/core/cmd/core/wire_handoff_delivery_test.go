@@ -152,7 +152,7 @@ func TestWhatStopsADeliverySendsNothing(t *testing.T) {
 		"a failed safety check":                 {func(t *testing.T, w *whdWorld) { w.qualify(t, whdConnector, false, time.Hour) }, "FAILED"},
 		"no independent read-back":              {func(t *testing.T, w *whdWorld) { w.qualify(t, whdConnector, true, time.Hour, independent) }, "FAILED"},
 		"another connector's qualification":     {func(t *testing.T, w *whdWorld) { w.qualify(t, "synthetic_other", true, time.Hour) }, "FAILED"},
-		"the kill switch":                       {func(t *testing.T, w *whdWorld) { w.qualify(t, whdConnector, true, time.Hour); w.trust.stopped = true }, "HELD_SENDING_STOPPED"},
+		"Trust stops for the kill switch":       {func(t *testing.T, w *whdWorld) { w.qualify(t, whdConnector, true, time.Hour); w.trust.stopped = true }, "HELD_SENDING_STOPPED"},
 		"the delivery's own mode set to SHADOW": {func(t *testing.T, w *whdWorld) { w.qualify(t, whdConnector, true, time.Hour); w.mode(t, 1, "SHADOW") }, "FAILED"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -172,6 +172,35 @@ func TestWhatStopsADeliverySendsNothing(t *testing.T) {
 				whdArrived(t, page, 0)
 			}
 		})
+	}
+}
+
+// The kill switch set after the grant was issued stops the send at Execution's own gate (E6). The console item stays, and clearing the switch sends nothing: the grant is void and a held send needs a
+// fresh decision (A1852).
+func TestTheKillSwitchStopsAGrantedSendAndClearingItSendsNothing(t *testing.T) {
+	page := &whdPage{}
+	w := newWhdWorld(t, page.loader())
+	w.qualify(t, whdConnector, true, time.Hour)
+	ref := w.handOff(t, whdInv, "whd0001")
+	kill := func(on bool) {
+		if _, err := w.admin.Exec(endCtx(t), `UPDATE tenant SET kill_switch = $2 WHERE tenant_id = $1`, endTenant, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	by, once := *w.arrivals.Couriers.by.Load(), sync.Once{}
+	by[endTenant].Execution = whdBefore{Execution: by[endTenant].Execution, do: func() { once.Do(func() { kill(true) }) }}
+	w.rounds(t, 3)
+	if w.alert(t, ref) != "HELD_SENDING_STOPPED" || w.events(t, "GRANT_VOIDED") != 1 {
+		t.Errorf("status %q, %d voided; want HELD_SENDING_STOPPED and one", w.alert(t, ref), w.events(t, "GRANT_VOIDED"))
+	}
+	kill(false)
+	w.rounds(t, 3)
+	w.boot(t)
+	w.rounds(t, 3)
+	whdArrived(t, page, 0)
+	w.mustBe(t, whdInv, "ESCALATING", 0)
+	if w.trust.n != 1 || w.events(t, "GRANT_SPENT") != 0 || w.events(t, "OPS_ALERT_RAISED") != 1 {
+		t.Errorf("%d grants asked, %d spent, %d alerts; want one, none and one", w.trust.n, w.events(t, "GRANT_SPENT"), w.events(t, "OPS_ALERT_RAISED"))
 	}
 }
 
