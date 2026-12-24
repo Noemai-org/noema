@@ -89,6 +89,10 @@ func (r CaseRevalidator) create(ctx context.Context, g controller.Grant, step co
 	if !ok {
 		return controller.Revalidation{}, errors.New("bridge: the plan step has no transaction_ref")
 	}
+	epoch, ok := epochParam(step.Params[paramEpoch])
+	if !ok {
+		return controller.Revalidation{}, errors.New("bridge: the plan step has no readable epoch")
+	}
 	page, err := r.Case.FindCases(ctx, adapters.CaseQuery{TenantID: g.TenantID, PrincipalID: g.PrincipalID, TransactionRef: txRef})
 	if err != nil {
 		return controller.Revalidation{}, err
@@ -97,16 +101,11 @@ func (r CaseRevalidator) create(ctx context.Context, g controller.Grant, step co
 		return controller.Revalidation{}, errors.New("bridge: the case list is incomplete, so absence cannot be concluded")
 	}
 	for _, c := range page.Items {
-		if (c.Status == "OPEN" || c.Status == "ROUTED") && c.Epoch == epochOf(step.Params) {
+		if (c.Status == "OPEN" || c.Status == "ROUTED") && c.Epoch == epoch {
 			return controller.Revalidation{Passed: false, ChangedFacts: []string{FactOpenCases}}, nil
 		}
 	}
 	return controller.Revalidation{Passed: true}, nil
-}
-
-func epochOf(p map[string]any) int64 {
-	e, _ := p[paramEpoch].(int64)
-	return e
 }
 
 // caseStatus is the one read of the evidence capability: the case is the grant's own, still exists and is open or routed. A case that cannot be read is an error.
