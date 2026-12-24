@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "event_id": "evt_01J9X3",
+  "correlation_id": "corr_01J9X3",
+  "target_ref": "msg-7f3a",
+  "target_label": "<b>case</b>",
+  "channel": "desk_one"
+}

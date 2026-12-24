@@ -142,6 +142,10 @@
    "superseded_by": "contracts/schemas/integration-contract.v2.json",
    "reason": "Superseded by integration-contract.v2.json; no new schema, record or code may depend on it (A1383)."
   },
+  "contracts/schemas/integration-contract.v2.json": {
+   "superseded_by": "contracts/schemas/integration-contract.v3.json",
+   "reason": "Superseded by integration-contract.v3.json; no new schema, record or code may depend on it (A1383)."
+  },
   "contracts/schemas/intent-node.v1.json": {
    "superseded_by": "contracts/schemas/intent-node.v2.json",
    "reason": "Superseded by intent-node.v2.json; no new schema, record or code may depend on it (A1383)."
@@ -391,9 +395,6 @@
    "contracts/schemas/enums.v1.json"
   ],
   "contracts/schemas/inbound-event.v1.json": [
-   "contracts/schemas/common.v1.json"
-  ],
-  "contracts/schemas/integration-contract.v2.json": [
    "contracts/schemas/common.v1.json"
   ],
   "contracts/schemas/intent-node.v2.json": [

@@ -68,6 +68,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `explanation-facts.v1.json`, `explanation-facts.v2.json` | `explanation-facts.v3.json` |  |
 | contracts/schemas | `fault-plan.v1.json`, `fault-plan.v2.json`, `fault-plan.v3.json` | `fault-plan.v4.json` | Target names mock-ledger and mock-customer are fixed by PERD 34.1 and the frozen Tushe specification; the version stays published unchanged. |
 | contracts/schemas | `integration-contract.v1.json` | `integration-contract.v2.json` |  |
+| contracts/schemas | `integration-contract.v2.json` | `integration-contract.v3.json` |  |
 | contracts/schemas | `intent-node.v1.json` | `intent-node.v2.json` |  |
 | contracts/schemas | `intent-object.v1.json`, `intent-object.v2.json`, `intent-object.v3.json` | `intent-object.v4.json` |  |
 | contracts/schemas | `intent-slot.v1.json`, `intent-slot.v2.json` | `intent-slot.v3.json` |  |

@@ -1,0 +1,14 @@
+{
+  "no_event_id.json": "required",
+  "no_channel.json": "required",
+  "case_ref.json": "additionalProperties",
+  "owner_queue.json": "additionalProperties",
+  "priority.json": "additionalProperties",
+  "a_clock.json": "additionalProperties",
+  "tenant.json": "additionalProperties",
+  "account_number.json": "pattern",
+  "channel_is_an_address.json": "pattern",
+  "label_is_markup.json": "pattern",
+  "text_as_a_reference.json": "pattern",
+  "another_major.json": "enum"
+}
