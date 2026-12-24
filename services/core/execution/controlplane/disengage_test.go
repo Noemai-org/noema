@@ -45,8 +45,8 @@ func TestAnOperatorClearsAScopeAndTheRecordNamesTheScopeAndTheOperator(t *testin
 	if w.engaged(tenantA, principalScope) || !w.engaged(tenantA, capabilityScope) || !w.on(tenantA) {
 		t.Fatalf("principal %v, capability %v, tenant %v; want only the principal scope clear", w.engaged(tenantA, principalScope), w.engaged(tenantA, capabilityScope), w.on(tenantA))
 	}
-	if got := w.lastEngaged(principalScope); !got.Equal(at) {
-		t.Fatalf("the clear moved the last engage from %v to %v", at, got)
+	if got := w.lastEngaged(principalScope); !got.After(at) { // the scope was still stopped until this clear, so a grant issued before it stays dead
+		t.Fatalf("the clear left the mark at %v (%v before it); want it moved on", got, at)
 	}
 	ev := w.events(tenantA)
 	if got := kinds(ev); !equal(got, []string{"KILL_SWITCH_CHANGED", "KILL_SWITCH_CHANGED", "KILL_SWITCH_CHANGED", "SECURITY_EVENT:KILL_SWITCH_CLEARED"}) {
