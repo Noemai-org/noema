@@ -41,12 +41,16 @@ Overlap (AGENTS section 3b): the four guard files are noema#1689's, so this stac
 Comments, docstrings and a contract's `description` are not read: A1407 asks for identifiers and strings, and "in that case" is English.
 
 ## Red and green
-- Red: `1a31cd0d9`, the tests alone. Its CI is in the pull request.
+- Red: `1a31cd0d9`, the tests alone. Seen failing in CI after the green was pushed (the queue was longer than 20 minutes, A770): [job 159502016487](https://github.com/Noemai-org/noema/actions/runs/51604757128/job/159502016487). The planted words, the keyword test and the title test fail on their assertions; the seeding tests fail on a name that does not exist yet.
 - Green: the commit after it, with the baseline written by the command.
 
 ## Adversarial QA
 - **Hand mutants: 47 of 47 caught.** One survived the first run (the check would have let a seeded kind be seeded again by a baseline raised by hand to match the tree); the test now covers it.
-- **The readers were rewritten for speed**, which the brief asked for ("a few seconds"). On the real tree the old and the new readers give the same 3372 findings, apart from the 12 titles that A1988 exempts and one line number in a file with a form feed, which is now right. CPU time on this machine: about 25 seconds before, 6 to 8 seconds now with the new rule, measured while other builds were running.
+- **The readers were rewritten for speed**, which the brief asked for ("a few seconds"). CPU time on this machine: about 25 seconds before, 6 to 8 seconds now with the new rule, measured while other builds were running. That the new matcher (`_term_matches`) finds exactly what the old one found was checked three ways:
+  - every tracked file of the repository, read by both: 8904 files, 32752 hits, the same words in the same order; and the same Go strings on the same lines in every Go file;
+  - 200000 random texts made of the terms, their capitals, separators and the letters whose lower case is odd: the same;
+  - the whole guard, old and new: no finding is new, and 12 are gone, each the one `fin` in the title of a file of `packs/schemas/fin/` (A1988). One finding has another line number, in a file with a form feed.
+- **No exemption and no old count rose:** `exempt_terms`, `exempt_imports`, `seeded_roots` and the term lists are unchanged; in the baseline, outside the new `workflow_term` counts, nothing is higher than on noema#1689 and 12 counts are lower.
 - **Boundary cases:** a name on the keyword's own line; a Python variable called `case`; a quote inside a rune, a comment mark inside a string and the reverse; escapes (`\x63ase`); an unparsable Python file (a finding, never a pass); a baseline with conflict markers; a base with no baseline (nothing is written); a ref that does not exist (an error).
 - **Try to break it:**
   - A word built at run time (`"ca" + "se"` in Go), a synonym (`ticket`) or a homoglyph is not seen. Review is the control; the guard is a tripwire.
