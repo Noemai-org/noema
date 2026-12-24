@@ -295,7 +295,9 @@ func TestAMissingDrainBoundIsAGapNamedByReadyz(t *testing.T) {
 	p := &ptProbe{}
 	log := &[]string{}
 	conn := &ptConn{log: log, w: &ptWorker{log: log}}
-	rw, err := buildComposedWorkerWith(t.Context(), mcEnvOf(mcWorkerEnv()), ptDeps(log, conn, ptActs(p)), nil, ptLapses(p))
+	noDrain := mcWorkerEnv()
+	delete(noDrain, ptDrainSetting)
+	rw, err := buildComposedWorkerWith(t.Context(), mcEnvOf(noDrain), ptDeps(log, conn, ptActs(p)), nil, ptLapses(p))
 	if rw != nil {
 		rw.Stop()
 	}
@@ -303,7 +305,7 @@ func TestAMissingDrainBoundIsAGapNamedByReadyz(t *testing.T) {
 		t.Fatalf("no drain bound: worker %v, error %v, events %v; want no worker, no error, no dial", rw, err, *log)
 	}
 	var sink strings.Builder
-	proc, err := mcProcess(t, mcWorkerEnv(), ptDeps(log, conn, ptActs(p)), &sink)
+	proc, err := mcProcess(t, noDrain, ptDeps(log, conn, ptActs(p)), &sink)
 	if err != nil || proc == nil || proc.Handler == nil || proc.Worker != nil {
 		t.Fatalf("process %v, error %v; want a process with no worker", proc, err)
 	}

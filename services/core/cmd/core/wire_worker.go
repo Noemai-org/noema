@@ -5,9 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"go.temporal.io/sdk/workflow"
 
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -23,31 +26,54 @@ type workerPorts struct {
 	Issuer   workflows.RouteGrantIssuer
 }
 
-// workerHandle is a started worker. Readiness is true only while it runs: it turns false the moment Stop begins and when the worker dies on its own.
-type workerHandle struct {
-	rw    *RunningWorker
+// activityGate is the door of a worker's activities (REQ-EXE-006, INV-07, AGENT-08): every call enters and leaves it, no call enters once it is shut (ErrWorkerStopping), and shut
+// waits for the calls inside for at most the drain bound (NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS, no default, AGENT-16). The live worker (buildComposedWorkerWith) and buildWorker share it.
+type activityGate struct {
 	drain time.Duration
 
 	mu       sync.Mutex
 	stopping bool // guarded by mu: no activity starts once set
 	inflight sync.WaitGroup
+}
+
+// enter registers one activity call. After the gate was shut it refuses (ErrWorkerStopping): nothing is written while the worker goes down. The returned func ends the call.
+func (g *activityGate) enter() (func(), error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.stopping {
+		return nil, ErrWorkerStopping
+	}
+	g.inflight.Add(1)
+	return g.inflight.Done, nil
+}
+
+// shut refuses every later call and waits for the calls inside for at most the drain bound. It returns ErrWorkerDrainTimeout when the bound passed with a call still running.
+func (g *activityGate) shut() error {
+	g.mu.Lock()
+	g.stopping = true
+	g.mu.Unlock()
+	idle := make(chan struct{})
+	go func() { g.inflight.Wait(); close(idle) }()
+	ctx, cancel := context.WithTimeout(context.Background(), g.drain)
+	defer cancel()
+	select {
+	case <-idle:
+		return nil
+	case <-ctx.Done():
+		return ErrWorkerDrainTimeout
+	}
+}
+
+// workerHandle is a started worker. Readiness is true only while it runs: it turns false the moment Stop begins and when the worker dies on its own.
+type workerHandle struct {
+	rw   *RunningWorker
+	gate *activityGate
 
 	stopped  atomic.Bool
 	died     atomic.Bool
 	quit     chan struct{}
 	stopOnce sync.Once
 	stopErr  error
-}
-
-// enter registers one activity call. After Stop began it refuses (ErrWorkerStopping): nothing is written while the worker goes down. The returned func ends the call.
-func (h *workerHandle) enter() (func(), error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.stopping {
-		return nil, ErrWorkerStopping
-	}
-	h.inflight.Add(1)
-	return h.inflight.Done, nil
 }
 
 // Stop makes the worker not ready, waits for in-flight activities for at most the drain bound, then stops the worker and closes its connection, once. It returns
@@ -57,20 +83,9 @@ func (h *workerHandle) Stop() error {
 		return nil
 	}
 	h.stopOnce.Do(func() {
-		h.mu.Lock()
-		h.stopping = true
-		h.mu.Unlock()
 		h.stopped.Store(true)
 		close(h.quit)
-		idle := make(chan struct{})
-		go func() { h.inflight.Wait(); close(idle) }()
-		ctx, cancel := context.WithTimeout(context.Background(), h.drain)
-		select {
-		case <-idle:
-		case <-ctx.Done():
-			h.stopErr = ErrWorkerDrainTimeout
-		}
-		cancel()
+		h.stopErr = h.gate.shut()
 		h.rw.Stop()
 	})
 	return h.stopErr
@@ -123,12 +138,8 @@ func buildWorker(ctx context.Context, env Env, ports workerPorts, dial func(cont
 	case ports.Issuer == nil:
 		return nil, errors.New("cmd/core: the worker needs the issuer port for its activities")
 	}
-	h := &workerHandle{drain: time.Duration(drainMS) * time.Millisecond, quit: make(chan struct{})}
-	acts := &workflows.EscalateActivities{
-		Executor: boundedExecutor{ports.Executor, cfg.ActivityTimeout, h},
-		Reader:   boundedReader{ports.Reader, cfg.ActivityTimeout, h},
-		Issuer:   boundedIssuer{ports.Issuer, cfg.ActivityTimeout, h},
-	}
+	h := &workerHandle{gate: &activityGate{drain: time.Duration(drainMS) * time.Millisecond}, quit: make(chan struct{})}
+	acts := activityBound{h.gate, cfg.ActivityTimeout}.escalate(&workflows.EscalateActivities{Executor: ports.Executor, Reader: ports.Reader, Issuer: ports.Issuer})
 	rw, err := startWorker(ctx, cfg, dial, acts)
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: %w", err)
@@ -140,55 +151,181 @@ func buildWorker(ctx context.Context, env Env, ports workerPorts, dial func(cont
 	return h, nil
 }
 
-// The bounded ports: one deadline on every call (a context deadline on every call, AGENT-16: the configured timeout, no default), and every call counted so that Stop can drain. They add
+// activityBound puts one activity port call behind the gate and under one deadline: the configured activity timeout (a context deadline on every call, AGENT-16; no default). It adds
 // nothing else, and a call is made once.
-type boundedExecutor struct {
-	p workflows.GrantExecutor
+type activityBound struct {
+	g *activityGate
 	d time.Duration
-	h *workerHandle
 }
 
-func (b boundedExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID string) (workflows.GrantRun, error) {
-	done, err := b.h.enter()
+func (b activityBound) call(ctx context.Context, f func(context.Context) error) error {
+	done, err := b.g.enter()
 	if err != nil {
-		return workflows.GrantRun{}, err
+		return err
 	}
 	defer done()
 	ctx, cancel := context.WithTimeout(ctx, b.d)
 	defer cancel()
-	return b.p.ExecuteGrant(ctx, tenantID, grantID)
+	return f(ctx)
+}
+
+// escalate returns a with every port that is set behind the bound; a port that is not set stays unset, so its activity keeps its own refusal.
+func (b activityBound) escalate(a *workflows.EscalateActivities) *workflows.EscalateActivities {
+	out := &workflows.EscalateActivities{}
+	if a.Executor != nil {
+		out.Executor = boundedExecutor{a.Executor, b}
+	}
+	if a.Reader != nil {
+		out.Reader = boundedReader{a.Reader, b}
+	}
+	if a.Issuer != nil {
+		out.Issuer = boundedIssuer{a.Issuer, b}
+	}
+	if a.Evidence != nil {
+		out.Evidence = boundedEvidence{a.Evidence, b}
+	}
+	if a.Verifier != nil {
+		out.Verifier = boundedVerifier{a.Verifier, b}
+	}
+	if a.Ends != nil {
+		out.Ends = boundedEnds{a.Ends, b}
+	}
+	return out
+}
+
+// lapses returns a (the activities of AMB-05's timer) with its ports behind the bound, as escalate does.
+func (b activityBound) lapses(a *workflows.LapseActivities) *workflows.LapseActivities {
+	out := &workflows.LapseActivities{}
+	if a.Reader != nil {
+		out.Reader = boundedLapseReader{a.Reader, b}
+	}
+	if a.Applier != nil {
+		out.Applier = boundedLapseApplier{a.Applier, b}
+	}
+	return out
+}
+
+// gatedRegistry registers what the composition adds to the worker with every activity port behind the bound. An activities value of a type it does not know is not registered and is
+// named in unknown: buildComposedWorkerWith registers through it once over noRegistry before the dial, and refuses the worker when anything is named.
+type gatedRegistry struct {
+	registry
+	b       activityBound
+	unknown *[]string
+}
+
+func (r gatedRegistry) RegisterActivity(a any) {
+	switch v := a.(type) {
+	case *workflows.EscalateActivities:
+		r.registry.RegisterActivity(r.b.escalate(v))
+	case *workflows.LapseActivities:
+		r.registry.RegisterActivity(r.b.lapses(v))
+	default:
+		*r.unknown = append(*r.unknown, fmt.Sprintf("%T", a))
+	}
+}
+
+// noRegistry registers nothing: the dry run of gatedRegistry before a dial.
+type noRegistry struct{}
+
+func (noRegistry) RegisterWorkflowWithOptions(any, workflow.RegisterOptions) {}
+func (noRegistry) RegisterActivity(any)                                      {}
+
+// gatedRegistrations is more with every registration through gatedRegistry. It refuses, before any dial, an activities value the bound does not know.
+func gatedRegistrations(b activityBound, more []func(registry)) ([]func(registry), error) {
+	var unknown []string
+	for _, m := range more {
+		m(gatedRegistry{registry: noRegistry{}, b: b, unknown: &unknown})
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("cmd/core: the worker registers activities that no deadline or drain bounds: %s", strings.Join(unknown, ", "))
+	}
+	out := make([]func(registry), 0, len(more))
+	for _, m := range more {
+		out = append(out, func(r registry) { m(gatedRegistry{registry: r, b: b, unknown: &unknown}) })
+	}
+	return out, nil
+}
+
+// The bounded ports: each call through activityBound.call.
+type boundedExecutor struct {
+	p workflows.GrantExecutor
+	b activityBound
+}
+
+func (b boundedExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID string) (run workflows.GrantRun, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) { run, e = b.p.ExecuteGrant(ctx, tenantID, grantID); return e })
+	return run, err
 }
 
 type boundedReader struct {
 	p workflows.CaseReader
-	d time.Duration
-	h *workerHandle
+	b activityBound
 }
 
-func (b boundedReader) ReadCaseByKey(ctx context.Context, tenantID, key string) (workflows.CaseView, error) {
-	done, err := b.h.enter()
-	if err != nil {
-		return workflows.CaseView{}, err
-	}
-	defer done()
-	ctx, cancel := context.WithTimeout(ctx, b.d)
-	defer cancel()
-	return b.p.ReadCaseByKey(ctx, tenantID, key)
+func (b boundedReader) ReadCaseByKey(ctx context.Context, tenantID, key string) (v workflows.CaseView, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) { v, e = b.p.ReadCaseByKey(ctx, tenantID, key); return e })
+	return v, err
 }
 
 type boundedIssuer struct {
 	p workflows.RouteGrantIssuer
-	d time.Duration
-	h *workerHandle
+	b activityBound
 }
 
-func (b boundedIssuer) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	done, err := b.h.enter()
-	if err != nil {
-		return "", err
-	}
-	defer done()
-	ctx, cancel := context.WithTimeout(ctx, b.d)
-	defer cancel()
-	return b.p.IssueRouteGrant(ctx, req)
+func (b boundedIssuer) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (id string, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) { id, e = b.p.IssueRouteGrant(ctx, req); return e })
+	return id, err
+}
+
+type boundedEvidence struct {
+	p workflows.EvidenceGrantIssuer
+	b activityBound
+}
+
+func (b boundedEvidence) IssueEvidenceGrant(ctx context.Context, req workflows.RouteGrantRequest) (id string, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) { id, e = b.p.IssueEvidenceGrant(ctx, req); return e })
+	return id, err
+}
+
+type boundedVerifier struct {
+	p workflows.GrantVerifier
+	b activityBound
+}
+
+func (b boundedVerifier) VerifyGrant(ctx context.Context, req workflows.VerifyRequest) (verdict string, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) { verdict, e = b.p.VerifyGrant(ctx, req); return e })
+	return verdict, err
+}
+
+type boundedEnds struct {
+	p workflows.InvestigationEnds
+	b activityBound
+}
+
+func (b boundedEnds) EndEscalation(ctx context.Context, req workflows.EndRequest) (moved bool, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) { moved, e = b.p.EndEscalation(ctx, req); return e })
+	return moved, err
+}
+
+type boundedLapseReader struct {
+	p workflows.LapseReader
+	b activityBound
+}
+
+func (b boundedLapseReader) NextLapse(ctx context.Context, tenantID, investigationID string) (due workflows.LapseDue, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) { due, e = b.p.NextLapse(ctx, tenantID, investigationID); return e })
+	return due, err
+}
+
+type boundedLapseApplier struct {
+	p workflows.LapseApplier
+	b activityBound
+}
+
+func (b boundedLapseApplier) ApplyLapse(ctx context.Context, tenantID, investigationID, action string) (applied workflows.LapseApplied, err error) {
+	err = b.b.call(ctx, func(ctx context.Context) (e error) {
+		applied, e = b.p.ApplyLapse(ctx, tenantID, investigationID, action)
+		return e
+	})
+	return applied, err
 }
