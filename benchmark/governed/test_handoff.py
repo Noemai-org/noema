@@ -54,7 +54,21 @@ class OneHandoff(unittest.TestCase):
     def test_one_that_shadow_would_have_handed_off_fails_whatever_else_is_there(self) -> None:
         self.only(body("DECIDE", mode="SHADOW"), "SHADOW_NOT_HANDED_OFF", "NOT_OPENED")
         self.only(handled(mode="SHADOW"), "SHADOW_NOT_HANDED_OFF")
-        self.only(handled(mode="ASSISTED"))
+
+    def test_only_a_mode_that_hands_off_is_one(self) -> None:
+        """An allow-list, as the core's own (`handoff_mode_live`, migration 0090): a mode the Record does not name is not taken for a live one."""
+        for mode in ("ASSISTED", "GOVERNED"):
+            with self.subTest(mode=mode):
+                self.only(handled(mode=mode))
+        for mode, code in ((None, "MODE_NOT_KNOWN"), ("OFF", "OFF_NOT_HANDED_OFF"), ("READ", "READ_NOT_HANDED_OFF"), ("", "MODE_NOT_KNOWN"), ("assisted", "MODE_NOT_KNOWN"), ("ASSISTED ", "MODE_NOT_KNOWN"), ("AUTONOMOUS", "MODE_NOT_KNOWN")):
+            with self.subTest(mode=mode):
+                self.only(handled(mode=mode), code)
+                self.only(body("DECIDE", mode=mode), code, "NOT_OPENED")
+        for value in (True, 1, ["ASSISTED"], {"mode": "ASSISTED"}):
+            doc = handled()
+            next(s for s in doc["sections"] if s["kind"] == "DECISION")["items"][0]["facts"]["mode"] = value
+            with self.subTest(value=value):
+                self.only(doc, "MODE_NOT_KNOWN")
 
     def test_an_opening_that_outcome_did_not_read_back_fails(self) -> None:
         self.only(body("DECIDE", "OPEN"), "OPENING_NOT_VERIFIED")

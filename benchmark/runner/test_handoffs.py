@@ -55,10 +55,15 @@ class OpenOne(unittest.TestCase):
         self.assertEqual(record_problems(body("DECIDE", "OPEN")), ["OPENING_NOT_VERIFIED"])
 
     def test_it_opens_nothing_it_cannot_name_as_the_one_handoff(self) -> None:
-        for name, first in {"none": body("REJECT"), "two": body("DECIDE", "DECIDE_AGAIN"), "shadow": body("DECIDE", mode="SHADOW"), "unreadable": None}.items():
+        for name, first in {"none": body("REJECT"), "two": body("DECIDE", "DECIDE_AGAIN"), "shadow": body("DECIDE", mode="SHADOW"), "off": body("DECIDE", mode="OFF"), "no mode of the core": body("DECIDE", mode="assisted"), "unreadable": None}.items():
             with self.subTest(name):
                 ref, via, reads = self.run_it([first])
                 self.assertEqual((ref, via.asked, reads), (None, [], 1))
+
+    def test_a_record_that_serves_no_mode_is_the_routes_to_refuse(self) -> None:
+        """The route reads the mode Trust wrote and opens in no other than ASSISTED and GOVERNED; the rule still fails such a Record."""
+        ref, via, _ = self.run_it([body("DECIDE", mode=None), handled(mode=None)])
+        self.assertEqual((ref, via.asked, record_problems(handled(mode=None))), (REF, [("ten_synth", REF)], ["MODE_NOT_KNOWN"]))
 
 
 class TheCase(unittest.TestCase):
