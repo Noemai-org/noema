@@ -102,7 +102,7 @@ var ErrConfirmationExpired = errors.New("cmd/core: the confirmation request has 
 // ErrConfirmationSelfApproval: the store refused an answer by the request's own requester (TRU-23, REQ-TRU-017 (a)): the second line behind the route's own eligibility check. The store adapter maps its own error to it.
 var ErrConfirmationSelfApproval = errors.New("cmd/core: the requester cannot answer their own request")
 
-// ErrConfirmationPrincipalForm: the store refused a principal id that holds a colon, which the Record's actor <kind>:<id> cannot carry (A761; TRU-25, A1836). The store adapter maps its own error to it. The
+// ErrConfirmationPrincipalForm: the store refused a principal id outside the one principal id format (platform/principalid), a colon included: the Record's actor <kind>:<id> cannot carry it (A761; TRU-25, A1836; TRU-RELEASE-2). The store adapter maps its own error to it. The
 // route refuses such a principal explicitly (403, its own log line, its own counted outcome); it is never reported as an outage and never dropped without a trace.
 var ErrConfirmationPrincipalForm = errors.New("cmd/core: the principal id cannot be recorded as an actor")
 

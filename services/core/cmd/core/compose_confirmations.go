@@ -73,7 +73,7 @@ func mapConfirmationError(err error) error {
 		return fmt.Errorf("%w", ErrApprovalReplayed)
 	case errors.Is(err, trustpg2.ErrSelfApproval):
 		return fmt.Errorf("%w", ErrConfirmationSelfApproval)
-	case errors.Is(err, trustpg2.ErrPrincipalColon):
+	case errors.Is(err, trustpg2.ErrPrincipalForm): // a colon is one of these
 		return fmt.Errorf("%w", ErrConfirmationPrincipalForm)
 	}
 	return err
