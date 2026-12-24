@@ -41,7 +41,35 @@ type ConfirmationAnswerInput struct {
 	Roles                                         []string
 	Response                                      confirm.Response
 	At                                            int64
+	// ApprovalJTI and Assurance are set only for an ACCEPT that passed the approval-evidence gate (TRU-15): the token's once-only id, which the store keeps unique (A832), and the assurance
+	// the evidence earned. Both are empty when no gate is composed and for a DECLINE.
+	ApprovalJTI, Assurance string
+	// Approval is how the approver authenticated, when and through which channel, for the Record (TRU-15); nil whenever ApprovalJTI is empty.
+	Approval *confirm.ApprovalFacts
 }
+
+// ApprovalTokenHeader is the request header that carries the approver's separate approval token on the human approval channel (A1774). No other route reads it, and the agent API never does.
+const ApprovalTokenHeader = "X-Noema-Approval-Token"
+
+// ApprovalEvidence is the gate of TRU-15 (REQ-TRU-009, INV-12, INV-25, AGENT-16). Verify is the approval-token verifier of trust/approval; PolicyOf gives the approval_evidence policy of the
+// pack that owns the capability in the tenant, the empty one when no single pack does. A policy has no default in code: one with any part missing refuses every approval (confirm.CheckEvidence). A
+// route with no gate composed accepts no approver approval (A1810).
+type ApprovalEvidence struct {
+	Verify   func(token string) (confirm.VerifiedApproval, error)
+	Policy   confirm.EvidencePolicy // the one policy of a gate with no PolicyOf; the composition always sets PolicyOf and leaves this empty
+	PolicyOf func(tenant, capability string) confirm.EvidencePolicy
+}
+
+// policyFor is the policy an approval of the capability is judged by in the tenant.
+func (e *ApprovalEvidence) policyFor(tenant, capability string) confirm.EvidencePolicy {
+	if e.PolicyOf == nil {
+		return e.Policy
+	}
+	return e.PolicyOf(tenant, capability)
+}
+
+// ErrApprovalReplayed: the approval token's once-only id was already used for another approval (A832). The store adapter maps its own unique violation to it.
+var ErrApprovalReplayed = errors.New("cmd/core: the approval token was already used")
 
 // ErrConfirmationAnswered: the request was answered before, differently or by another approver (first answer wins). The store adapter maps its own conflict to it.
 var ErrConfirmationAnswered = errors.New("cmd/core: the confirmation request was answered before")
@@ -66,6 +94,8 @@ type confirmationRouteConfig struct {
 	// Continue is told, after the Record holds an ACCEPT, which request it was (the tenant is the session's). It starts the investigation's fresh evaluation and returns at once; it
 	// is not asked for a DECLINE, an expiry or a refused answer. Optional: nil continues nothing (the answer is still recorded).
 	Continue func(tenantID, requestID string)
+	// Evidence is the approval-evidence gate (TRU-15). nil is the state with the settings unset: no approver approval is accepted (A1810); the end user's own confirmation is unaffected.
+	Evidence *ApprovalEvidence
 }
 
 // Refusal outcomes and their fixed log text: one line per refused answer, carrying the outcome, tenant, request ID (from the path) and the session's principal ID only. Never the body, the answer or a role.
@@ -74,10 +104,12 @@ const (
 	outcomeWrongRequest     = "wrong_request"
 	outcomeExpired          = "expired"
 	outcomeAlreadyAnswered  = "already_answered"
+	outcomeEvidence         = "evidence"
 	msgRefusedNotEligible   = "confirmation answer refused: not eligible"
 	msgRefusedWrongRequest  = "confirmation answer refused: wrong request"
 	msgRefusedExpired       = "confirmation answer refused: expired"
 	msgRefusedAlreadyAnswer = "confirmation answer refused: already answered"
+	msgRefusedEvidence      = "confirmation answer refused: approval evidence"
 )
 
 func (c confirmationRouteConfig) logRefusal(ctx context.Context, msg, outcome, tenant, requestID, principal string) {
@@ -196,9 +228,30 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 			publicError(w, http.StatusInternalServerError, contracts.ErrorsV3ErrorCodeINTERNALSAFETYBLOCK, "The request cannot be served.", corr)
 			return
 		}
+		in := ConfirmationAnswerInput{TenantID: p.Tenant, RequestID: pathID, ApproverID: p.ID, ApproverKind: string(p.Role), Roles: []string{string(p.Role)}, Response: ans.Response, At: at}
+		if ans.Response == confirm.Accept && req.Requirement != "SELF" {
+			// TRU-15, A1810: an ACCEPT of a request that needs an approver is judged by the approver's separate token, whether or not a gate was composed. With no gate composed no approver approval is
+			// accepted (the check is never skipped). The end user's own confirmation (requirement SELF) keeps its own path with no approver token. Only a token that Trust itself verified, judged
+			// against the pack's policy, earns the ACCEPT. The cause is never sent or logged: one refusal for every failure (A828.2).
+			ap, verr := c.Evidence.verified(r.Header.Get(ApprovalTokenHeader))
+			if verr == nil {
+				_, verr = confirm.CheckEvidence(c.Evidence.policyFor(p.Tenant, req.Binding.CapabilityID), req, stored.RequestedAt, confirm.Expected{TenantID: p.Tenant, ApproverID: p.ID, DecisionID: stored.DecisionID, PacketHash: req.Binding.PacketHash}, ap, c.Clock.Now())
+			}
+			if verr != nil {
+				c.logRefusal(ctx, msgRefusedEvidence, outcomeEvidence, p.Tenant, pathID, p.ID)
+				publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
+				return
+			}
+			in.ApprovalJTI, in.Assurance = ap.JTI, confirm.AssuranceStepUp
+			in.Approval = &confirm.ApprovalFacts{Method: ap.AMR, AuthenticatedAt: ap.AuthTime, Channel: c.Evidence.policyFor(p.Tenant, req.Binding.CapabilityID).Channel, BindingHash: ap.BindingHash}
+		}
 		// The store records the answer and appends CONFIRMATION_RECEIVED in one transaction (PERD 32.4: the Record first); the route appends nothing itself. First answer wins.
-		_, err = c.Answers.Answer(ctx, ConfirmationAnswerInput{TenantID: p.Tenant, RequestID: pathID, ApproverID: p.ID, ApproverKind: string(p.Role), Roles: []string{string(p.Role)}, Response: ans.Response, At: at})
+		_, err = c.Answers.Answer(ctx, in)
 		switch {
+		case errors.Is(err, ErrApprovalReplayed):
+			c.logRefusal(ctx, msgRefusedEvidence, outcomeEvidence, p.Tenant, pathID, p.ID)
+			publicError(w, http.StatusForbidden, contracts.ErrorsV3ErrorCodeAPPROVERNOTELIGIBLE, "This reply cannot be accepted.", corr)
+			return
 		case errors.Is(err, ErrConfirmationExpired): // the request expired between the read and the store (A368 (iv)); nothing was recorded
 			c.logRefusal(ctx, msgRefusedExpired, outcomeExpired, p.Tenant, pathID, p.ID)
 			publicError(w, http.StatusConflict, contracts.ErrorsV3ErrorCodeCONFIRMATIONEXPIRED, "This confirmation has expired.", corr)
@@ -226,3 +279,11 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 }
 
 var rolesConfirmers = []session.Role{session.RoleApprover, session.RoleEndUser}
+
+// verified reads a token the gate's verifier accepts. No gate (nil), a missing token, a missing verifier and a refusal are all the same failure.
+func (e *ApprovalEvidence) verified(token string) (confirm.VerifiedApproval, error) {
+	if e == nil || token == "" || e.Verify == nil {
+		return confirm.VerifiedApproval{}, errors.New("cmd/core: no approval token")
+	}
+	return e.Verify(token)
+}

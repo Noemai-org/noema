@@ -28,6 +28,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/admission"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -392,8 +393,9 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	}
 	c.InjectionFailures = screen.Failures
 	var parts TrustParts
-	var clar clarificationsIn // what the composed Trust records its questions with; the answers read the same (AMB-03)
-	var ev evidenceFromTrust  // what the Trust wiring leaves for the Evidence adapter (A1022)
+	var clar clarificationsIn        // what the composed Trust records its questions with; the answers read the same (AMB-03)
+	var ev evidenceFromTrust         // what the Trust wiring leaves for the Evidence adapter (A1022)
+	var approvalSigner grants.Signer // Trust's signer, for the evidence of an approval (TRU-15)
 	if trustRequested(env) {
 		if d.TrustAdapters == nil {
 			closeAll()
@@ -410,7 +412,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			c.TrustUnbuilt = unbuilt.Names
+			c.TrustUnbuilt, approvalSigner = unbuilt.Names, signer
 			if d.WireTrust == nil || d.Pack == nil {
 				break
 			}
@@ -517,13 +519,25 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			closers = append(closers, closeTrust)
 			c.Ports.Trust = d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger)) // OBS-06: the Trust decision stage; the Bindings face is kept
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
-			c.TrustLogins = parts.Logins
+			c.TrustLogins, approvalSigner = parts.Logins, parts.Signer
 			if len(parts.Logins) > 0 {
 				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
 					closeAll()
 					return Components{}, TrustParts{}, closeAll, cerr
 				}
 			}
+		}
+	}
+	if c.Confirmations != nil && d.Verified != nil {
+		// TRU-15, A1810: the approval-evidence gate is composed over the tenants' pack sets, or over the one verified pack when there are none. No gate (the settings unset) leaves the route refusing every approver approval.
+		verified, verr := d.Verified(env)
+		if verr != nil && !errors.Is(verr, errPackNotConfigured) {
+			closeAll()
+			return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", verr)
+		}
+		if err := composeApprovalEvidence(env, clk, verified, c.PackSets, approvalSigner, c.Confirmations); err != nil {
+			closeAll()
+			return Components{}, TrustParts{}, closeAll, err
 		}
 	}
 	if err := composeEvidenceAdapters(env, clk, ids, evRec, ev, &c); err != nil {
