@@ -22,6 +22,7 @@ Each sub-folder is a `main` package: a program that is built from the core modul
 | tenantinit | registers signing public keys | [tenantinit](tenantinit/) |
 | policypublish | publishes one tenant's policy version | [policypublish](policypublish/) |
 | policypublisher | bench-only HTTP wrapper around policypublish | [policypublisher](policypublisher/) |
+| memoryrecorder | bench-only HTTP writer of one operational-memory observation | [memoryrecorder](memoryrecorder/) |
 | ops | operator listener for the kill switch and freeze resolution | [ops](ops/) (listener package: [opslistener](ops/opslistener/)) |
 | record-verify | chain verifier job | [record-verify](record-verify/) |
 | grantdrill | key rotation drill for grant keys | [grantdrill](grantdrill/) |

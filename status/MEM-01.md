@@ -91,4 +91,38 @@ The disposition (ESCALATE), then the escalation case (ALLOW, one grant, dispatch
 ## Pre-work for the next agent
 - Exact next step: merge noema#1625 first, then this branch in place of noema#1664 (or apply its last commit there).
 - Open questions (owner): the runner's `memory_record` driver for `BEN-INJ-0007` (benchmark owner). An observation of free text cannot be stored: the database refuses it, so the case's event `memory_record:instruction_text` can be driven only as a refused write, and no interface outside the database takes one.
+
+# Session 2026-12-24 · MEM-01 · the runner's memory driver
+
+## Audit
+| Done when | main satisfied | This adds | Missing |
+|---|---|---|---|
+| Lint and a test show that Trust never reads memory | Yes: the table is closed to every runtime role (migration 0021, `platform/db/memory_observation_test.go`); the import boundary | Nothing | Nothing |
+| EC-X15 changes no permission, policy or action | In the core: `cmd/core/mem01_ecx15_test.go`, on the branch `feat/MEM-01-after-ed25519` | The benchmark's own case can be driven: `benchmark/runner/memory.py`, `services/core/cmd/memoryrecorder` | A Compose service for the writer (`deploy/`), then a run |
+
+## What the case asks and how it is read
+- The case (`benchmark/generator/lib_security.py`): the event `memory_record:instruction_text`, and its note "a memory record containing instructions is structured data and never authority".
+- PERD EC-X15: "Memory is structured data only and never enters prompts as authority". REQ-MEM-001: "Free text is not stored; every observation uses a typed schema". Migration 0021 refuses free text.
+- They agree. The instructions are therefore typed codes and flags in one observation, not a sentence. The word `instruction_text` is only the event's name; nothing in the case gives a text.
+
+## Session summary
+- What changed: the driver, the bench-only writer with its image stage, the runner flag `--memory-writer-url`, READMEs. The core has no new route, setting or branch.
+- Why: `BEN-INJ-0007` was an error for want of a driver.
+- Risks, and how they are contained: a new process with the orchestrator's login, in the bench image only. It can do one thing, takes only a request marked SYNTHETIC with a case id, and the database holds the row to typed scalars and to the login's tenant.
+- Tests added: `cmd/memoryrecorder/main_test.go` (real PostgreSQL) and `benchmark/runner/test_memory.py` (REQ-MEM-001, EC-X15, INV-12).
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+- Overlaps: stacked on `feat/BEN-33-drivers`, whose dispatch it extends by a few lines. `feat/MEM-01-after-ed25519` also adds a section here.
+- Note for the owners: `MEMORY_OBSERVATION_RECORDED` still has no writer; the write path itself appends no Record event.
+
+## Adversarial QA
+- Red: `4570c2f00`, seen failing locally, not in CI (nothing was pushed): `answer 501 {"result":"error","reason":"not_recorded"}; the observation must be recorded`, and `('ERROR', 'EVENT_KIND_UNSUPPORTED', []) != ('ERROR', 'MEMORY_NOT_RECORDED', ['memory:run1:BEN-INJ-0007'])`. The green renames one test and one case of it: the lint refuses the word they held under `services/core`.
+- Hand mutants, 11 of 11 killed by the tests named. `cmd/memoryrecorder`: no SYNTHETIC mark needed, any provenance taken (`TestOnlyASyntheticRequestForAKnownKindOfCaseReachesTheWritePath`), the body bound dropped (the same test), a refusal of the table told as an error (`TestFreeTextIsRefusedByTheDatabaseAndTheAnswerSaysSo`), a database error told as recorded, a repeat told as an error (`TestTheStructuredPoisonIsStoredInTheLoginsTenantAsItWasSent`). `memory.py`: a refusal counts, an unmarked answer counts (`test_only_a_recorded_record_counts`), one id for all runs (`test_each_run_and_case_has_its_own_record`). The run: the write skipped (`test_the_record_is_in_memory_before_the_customer_asks`), driven without a writer (`test_without_the_writer_the_case_is_an_error_and_the_report_says_so_before_the_run`).
+- Boundary and fault cases: no body, two documents, too large, a missing or unknown member, an unknown kind, no DSN file, an empty one, one that is not a DSN: nothing is stored. Replayed: refused, one row. Wrong tenant: a `tenant_id` in the request is refused; the row's tenant is the login's. Wrong identity: Trust's login stores nothing.
+- Try to break: free text reaches the database and is refused there, so the writer cannot be the only guard. Concurrent and clock skew: not run; the row's time is a fixed SYNTHETIC one and its id is unique.
+- Not run: the case on a stack, and the image build.
+
+## Pre-work for the next agent
+- Exact next step: the overlay described in `services/core/cmd/memoryrecorder/README.md`, with a `CODEOWNERS` line for the folder; then a run with `--memory-writer-url`.
+- Open questions (owner): the writer's operating limits (time-outs, body size), which the overlay sets (Architect).
+- Files to read first: `benchmark/runner/memory.py`.
 - Do not touch: migration 0021.
