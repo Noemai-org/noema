@@ -24,6 +24,10 @@ func TestUS18TheUserWhoseAcceptIsRefusedIsToldTheNewState(t *testing.T) {
 	if text := w.results[0].Answer; !strings.Contains(strings.ToLower(text), "revers") {
 		t.Errorf("the user is told %q, want an explanation that shows the new state", text)
 	}
+	// A1641, INV-13: what the person is told is kept as a claim, and a claim names the facts it states.
+	if n := w.count(`SELECT count(*) FROM record_event, jsonb_array_elements(payload -> 'claims') c WHERE event_type = 'EXPLANATION_RENDERED' AND c ->> 'bound_fact_status' = 'KNOWN'`); n != 1 {
+		t.Errorf("%d claims bound to a KNOWN fact, want the one sentence", n)
+	}
 }
 
 // US-18 needs an ACCEPT that is recorded. The pack's only confirmable write asks for a confirmation with no approval packet, and the database refuses an ACCEPT of a request that has none
