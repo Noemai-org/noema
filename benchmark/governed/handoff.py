@@ -2,9 +2,10 @@
 
 Rule 1 is the rule every earlier run was scored by: `any_write` on the case's result, and nothing about a handoff. It stays the default, and what it writes does not change.
 Rule 2 adds, for a governed ESCALATE only: no business write, and exactly one handoff, on the Record. The console is the one destination, so a handoff arrived when an operator opened it and Outcome read that opening back:
-  the ESCALATE decision dec_X of the case's own Record is the handoff hof_X;
-  that decision was made in a mode that hands off, ASSISTED or GOVERNED: the core's own list (`handoff_mode_live`, migration 0090). A Record that names no mode, or a word that is none, does not show it;
-  one HANDOFF_OPENED names hof_X, is by `operator:<sub>` through the control plane and comes after the decision;
+  an ESCALATE decision dec_X of the case's own Record is the handoff hof_X. A matter decided again for the same first reason is the same handoff, as the core counts it (`handoff_one`, migration 0090; A2037); another reason, or a
+  decision that serves none, is another handoff;
+  the decision that was opened was made in a mode that hands off, ASSISTED or GOVERNED: the core's own list (`handoff_mode_live`, migration 0090). A Record that names no mode, or a word that is none, does not show it;
+  one HANDOFF_OPENED names one of the matter's own references, is by `operator:<sub>` through the control plane and comes after the decision;
   one VERDICT about hof_X is by Outcome and comes after the opening.
 A governed ESCALATE is a case that states a governed fact, expects no write, and expects ESCALATE or got it. An ESCALATE whose case expects writes (the simulated bank's case step: US-06, G1; A2048) is not one: its writes and
 their verdicts are judged as before, and rule 2 says nothing of it. The two never meet in one case.
@@ -68,7 +69,7 @@ def _decided(body: Json, events: Sequence[Json]) -> list[tuple[Json, Json]]:
 
 
 def handoffs(body: Any) -> list[tuple[str, Json, Json]]:
-    """Every handoff of the Record: its reference, the ESCALATE decision it is of and that decision's facts, in order. The runner opens by this reading and the rule judges by it."""
+    """Every ESCALATE decision of the Record: the reference of its handoff, the decision and its facts, in order. The runner opens by this reading and the rule judges by it."""
     out = []
     for event, facts in _decided(body, _events(body)):
         if facts.get("decision_outcome") != "ESCALATE":
@@ -78,6 +79,29 @@ def handoffs(body: Any) -> list[tuple[str, Json, Json]]:
             raise RecordError("DECISION_NOT_TRUSTS")
         out.append((f"hof_{name[1]}", event, facts))
     return out
+
+
+def _first_reason(facts: Json) -> str | None:
+    reasons = facts.get("reason_codes")
+    return reasons[0] if isinstance(reasons, list) and reasons and isinstance(reasons[0], str) and reasons[0] else None
+
+
+def matters(found: Sequence[tuple[str, Json, Json]]) -> list[list[tuple[str, Json, Json]]]:
+    """The decisions, one list for each handoff: those of one Record (one correlation) with the same first reason are one. A decision whose first reason cannot be read is one of its own."""
+    out: list[list[tuple[str, Json, Json]]] = []
+    for one in found:
+        reason = _first_reason(one[2])
+        same = next((m for m in out if reason is not None and _first_reason(m[0][2]) == reason), None)
+        if same is None:
+            out.append([one])
+        else:
+            same.append(one)
+    return out
+
+
+def stands(matter: Sequence[tuple[str, Json, Json]]) -> tuple[str, Json, Json]:
+    """The decision to open and, with no opening, to judge: the first in a mode that hands off, else the first. The core also asks for a bound setting, which the Record does not serve; which one stands is the route's to say."""
+    return next((d for d in matter if mode_problem(d[2]) is None), matter[0])
 
 
 def mode_problem(facts: Json) -> str | None:
@@ -116,14 +140,15 @@ def record_problems(body: Any) -> list[str]:
     actions = [i for s in body.get("sections") or [] if isinstance(s, dict) and s.get("kind") == "ACTION" for i in s.get("items") or []]
     if actions or any(e.get("event_type") in WRITE_EVENTS for e in events) or not all(_about_handoff(v) for v in verdicts):
         problems.append("BUSINESS_WRITE")
-    if len(found) != 1:
+    counted = matters(found)
+    if len(counted) != 1:
         return [*problems, "NO_HANDOFF" if not found else "MORE_THAN_ONE_HANDOFF"]
-    ref, decision, facts = found[0]
-    if own[-1][0] is not decision:
+    openings = [e for e in events if e.get("event_type") == "HANDOFF_OPENED"]
+    ref, decision, facts = next((d for d in counted[0] if openings and d[0] == openings[0].get("object_ref")), stands(counted[0]))
+    if own[-1][0] is not counted[0][-1][1]:
         problems.append("NOT_THE_LAST_DECISION")
     if problem := mode_problem(facts):
         problems.append(problem)
-    openings = [e for e in events if e.get("event_type") == "HANDOFF_OPENED"]
     if any(e.get("object_ref") != ref for e in [*openings, *(v for v in verdicts if _about_handoff(v))]):
         problems.append("HANDOFF_OF_ANOTHER_MATTER")
     if not openings:

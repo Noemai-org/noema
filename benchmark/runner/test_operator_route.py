@@ -146,6 +146,7 @@ class TheCall(Rig):
 
     def test_a_refusal_says_its_status_and_only_a_word_the_route_states_and_is_not_retried(self) -> None:
         refused = [(409, {"error": "refused", "code": "TOKEN_REPLAYED", "reason": PRIVATE}, "answered 409 TOKEN_REPLAYED$"), (409, {"error": "refused", "code": "HANDOFF_IN_SHADOW"}, "answered 409 HANDOFF_IN_SHADOW$"),
+                   (409, {"error": "refused", "code": "HANDOFF_NOT_OPENABLE"}, "answered 409 HANDOFF_NOT_OPENABLE$"),
                    (403, {"error": "refused", "code": "NOT_PERMITTED"}, "answered 403 NOT_PERMITTED$"), (404, {"error": "not_found"}, "answered 404 not_found$"), (500, {"error": PRIVATE}, "answered 500$"),
                    (401, [PRIVATE], "answered 401$"), (201, OPENED, "answered 201$"), (500, {"error": {"code": PRIVATE}}, "answered 500$")]
         for n, (status, answer, says) in enumerate(refused, 1):

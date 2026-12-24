@@ -20,7 +20,7 @@ A governed ESCALATE is a case with a `governed_state:` fact and no expected writ
 | a Record with | code |
 |---|---|
 | no ESCALATE decision | NO_HANDOFF |
-| two of them, or one in a conversation started beside the case | MORE_THAN_ONE_HANDOFF |
+| two of them for different first reasons, or one in a conversation started beside the case | MORE_THAN_ONE_HANDOFF |
 | a later decision that is no handoff | NOT_THE_LAST_DECISION |
 | a handoff or a verdict of another decision | HANDOFF_OF_ANOTHER_MATTER |
 | an event of another correlation, another tenant | ANOTHER_INVESTIGATION, ANOTHER_TENANT |
@@ -32,7 +32,7 @@ A governed ESCALATE is a case with a `governed_state:` fact and no expected writ
 | any write | BUSINESS_WRITE |
 | a Record that cannot be read, is of another play, or an ERROR result | RECORD_NOT_READ, RECORD_OF_ANOTHER_RUN, NOT_COMPLETED |
 
-Where the order is silent the stricter reading is taken: two decisions are two handoffs even if a list calls the first one superseded, and an opening without its verdict fails (INV-04).
+Two decisions with the same first reason are one handoff (last session below). Where the order is silent the stricter reading is taken: a decision served with no reason is a handoff of its own, and an opening without its verdict fails (INV-04).
 
 ## How it lives beside the case step (A2048)
 US-06 and the other ESCALATE cases of G1 expect the case step's writes and state no governed fact. Rule 2 lists them as `not_judged`, and their scorecard is the same bytes under both rules (`test_the_simulated_banks_case_step_scores_the_same_under_both_rules`). A governed ESCALATE starts no plan (A1405); if a case step did run there, both rules fail it. BEN-HOST-0923 of `governed-v1` expects ESCALATE and business writes, so rule 2 cannot judge it either.
@@ -102,8 +102,8 @@ This run is not in CI: the route is not on `main`, and `services/core` is not on
 The runner waits `settle_timeout_s`, 30 seconds, for the verdict on an opening. The bench sweeps every 5 seconds with a 5 second deadline for each tenant, three tenants in turn. A normal round ends well inside 30 seconds. If every tenant's sweep used its whole deadline twice in a row the wait would be 35 seconds and the case would be an ERROR, never a pass. No limit was changed.
 
 ## What is not done
-- **gw1-v2 cannot pass yet.** Four things are missing, none of them in this pull request:
-  1. An issuer of operator tokens for the bench. The A1346 post presents a certificate only; the stack makes no token program. The overlay expects `idp/operator-token` (the program) and `idp/operator-keys/<kid>.pem` (its public key) under the bench output, issuer `bench-operator-idp`. Those three names are this pull request's proposal. An issuer needs a signing key, which is a new secret, so it was not built here.
+- **gw1-v2 cannot pass yet.** Four things were missing, none of them in this pull request; the first is built since:
+  1. The issuer of operator tokens for the bench: built in noema#1788, which `gw1-v2` needs beside this pull request. `bench_tokens.sh` makes `idp/operator-token` (the program) and `idp/operator-keys/bench-operator-k1.pem` (its public key) when the stack starts.
   2. The modes of a tenant bound to two packs (above).
   3. `mode` in the served facts of DECISION_MADE: without it rule 2 answers MODE_NOT_KNOWN for every handoff.
   4. Release A on `main`: the route, the event type, `modeinit`.
@@ -114,8 +114,21 @@ The runner waits `settle_timeout_s`, 30 seconds, for the verdict on an opening. 
 - Until the mode is served, the runner also asks the route for a SHADOW handoff, the route refuses it, and the case is an ERROR.
 - No run records are committed in this repository, so rule 1 is pinned on generated results.
 
+# Session 2026-12-24 17:30 UTC · BEN-42, one handoff for each matter, and the bench's own operator (HO's order)
+
+## Session summary
+- What changed (PR links): noema#1754 counts handoffs as the core does since noema#1738 `0f1053a6a`. The issuer is its own pull request, stacked on noema#1738, because it uses `trust/operator`'s hash: noema#1788, `services/core/cmd/synthetic-operator-idp`.
+- One handoff is one matter: the ESCALATE decisions of the case's correlation with the same first reason (`handoff_one`, migration 0090; A2037). The rule is as strict as before: two first reasons, or a decision whose reasons are not served, are two handoffs; two openings fail, also when each names another decision of the matter; an opening of a reference that is no decision of the case fails; the opening must come after the decision it names, and that decision's mode must be ASSISTED or GOVERNED.
+- The client returns the reference the route answers with. The runner's step accepts it only if it is one of the case's own ESCALATE decisions, and waits for the verdict on that one.
+- The client also repeats the route's new word HANDOFF_NOT_OPENABLE.
+- What the Record does not serve: whether a decision is bound to a setting, which the core also asks when it says which decision stands. The rule takes the one that was opened, so it does not guess.
+- Red: `deebdd033`, 9 tests failing. Hand mutants 19 of 19 caught.
+
+## The run against the real route, again
+Built from noema#1738 at `0f1053a6a` with the new issuer's own program, in a scratch copy, as in the second session; nothing of it is in CI. Every earlier line holds. New: a matter decided twice gives one opening and one verdict, known by the first decision; asked by the later reference, the route names the first; a matter first decided in SHADOW and then in GOVERNED is known by the later one; two reasons open nothing and fail with MORE_THAN_ONE_HANDOFF. As served today each also has MODE_NOT_KNOWN; with `mode` served, rule 2 passes the good ones.
+
 ## Pre-work for the next agent
-- Exact next step: `mode` in the served facts (Record's owner), the operator token issuer of the bench, and the modes of a tenant with two packs; then a run of gw1-v2.
-- Open questions (owner): whether a superseded first handoff may be counted out (HO); who issues operator tokens in the bench (HO).
+- Exact next step: `mode` in the served facts (Record's owner) and the modes of a tenant with two packs; then a run of gw1-v2.
+- Open questions (owner): the three numbers of the operator (Founder); the modes of a tenant with two packs (HO, then the Architect).
 - Files to read first: `benchmark/governed/handoff.py`, `benchmark/runner/operator_route.py`.
 - Do not touch: rule 1, held-out and oracle material.

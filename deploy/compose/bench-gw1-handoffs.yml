@@ -4,8 +4,8 @@
 # The runner never joins data_net, where the database is: `ops_net` holds the ops listener and the runner, is internal and publishes nothing. The runner holds the three files of the operator's client that the
 # qualification post presents (A1346; tls_local.sh mints them for each run, 24 hours at most) and no other secret.
 #
-# What a run also needs under the bench output, beside the synthetic identity provider, and what nothing in this repository makes yet (status/BEN-42.md): `idp/operator-token`, the program that prints one
-# operator token, and `idp/operator-keys/<kid>.pem`, the public key of its issuer. Without the keys the stack does not start; without the program the runner does not (exit 3). Neither is ever a pass.
+# What a run also needs under the bench output: `idp/operator-token`, the program that prints one operator token, and `idp/operator-keys/<kid>.pem`, the public key of its issuer. bench_tokens.sh makes both when
+# the stack starts, from `services/core/cmd/synthetic-operator-idp` (noema#1788): the key pair is made there and then, and no image holds it. Without the keys the stack does not start; without the program the runner does not (exit 3). Neither is ever a pass.
 networks:
   ops_net:
     internal: true
