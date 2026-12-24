@@ -34,11 +34,20 @@ type PlanStep struct {
 	Params         []PlanParam
 }
 
+// PlanEdge is one declared edge of an action graph: NodeID depends on DependsOn. Condition is "" when the file writes null.
+type PlanEdge struct {
+	NodeID    string
+	DependsOn string
+	Condition string
+}
+
 // NodePlan is the action graph an intent node names, with the node's slot declarations: what the Planner reads (A551, A684).
 type NodePlan struct {
 	GraphID      string
 	GraphVersion string
 	Slots        []PlanSlot
+	Roots        []string
+	Edges        []PlanEdge
 	Steps        []PlanStep
 }
 
@@ -49,6 +58,8 @@ type nodeHead struct {
 
 type planGraph struct {
 	version string
+	roots   []string
+	edges   []PlanEdge
 	steps   []PlanStep
 }
 
@@ -69,6 +80,16 @@ func readNodeHead(n contracts.IntentNodeV1) nodeHead {
 
 func readPlanGraph(g contracts.ActionGraphV2) planGraph {
 	out := planGraph{version: string(g.GraphVersion)}
+	for _, r := range g.Roots {
+		out.roots = append(out.roots, string(r))
+	}
+	for _, e := range g.Edges {
+		edge := PlanEdge{NodeID: string(e.NodeId), DependsOn: string(e.DependsOn)}
+		if e.Condition != nil {
+			edge.Condition = *e.Condition
+		}
+		out.edges = append(out.edges, edge)
+	}
 	for _, n := range g.Nodes {
 		step := PlanStep{NodeID: string(n.NodeId), CapabilityID: string(n.CapabilityId), Preconditions: []string{}, Postconditions: []string{}}
 		for _, c := range n.Preconditions {
@@ -108,7 +129,7 @@ func readPlanParam(q contracts.ActionGraphV2NodesItemParamsItem) PlanParam {
 	return p
 }
 
-// NodePlans is, for every intent node whose action graph the pack names and has (A551, A684; read-only), that graph's version, its nodes with their params and the node's slot
+// NodePlans is, for every intent node whose action graph the pack names and has (A551, A684; read-only), that graph's version, its roots, its edges, its nodes with their params and the node's slot
 // declarations, read from the pack bytes LoadPack verified. The map and every list and map in it are copies: the pack is never exposed and never changed. A node that names no graph,
 // or one the pack does not have, has no entry. A nil or zero Pack, and a pack that did not load (it is no Pack), give none and ErrConfig (INV-16). It names no node, graph or slot
 // (INV-14).
@@ -122,7 +143,7 @@ func (p *Pack) NodePlans() (map[string]NodePlan, error) {
 		if h.graphID == "" || !ok {
 			continue
 		}
-		np := NodePlan{GraphID: h.graphID, GraphVersion: g.version, Slots: append([]PlanSlot(nil), h.slots...)}
+		np := NodePlan{GraphID: h.graphID, GraphVersion: g.version, Slots: append([]PlanSlot(nil), h.slots...), Roots: append([]string(nil), g.roots...), Edges: append([]PlanEdge(nil), g.edges...)}
 		for _, s := range g.steps {
 			c := PlanStep{NodeID: s.NodeID, CapabilityID: s.CapabilityID, Preconditions: append([]string{}, s.Preconditions...), Postconditions: append([]string{}, s.Postconditions...)}
 			for _, q := range s.Params {
