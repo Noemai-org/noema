@@ -85,7 +85,7 @@ func TestATargetAnOperatorClearedFreezesAgainOnlyWhenTheEvidenceDiffers(t *testi
 		t.Fatalf("other evidence: %d freeze events, state %v; want a new SET", len(rows), w.target(t))
 	}
 	w.operatorClears(t, op, rows[2])
-	if rows = w.freezeOn(t, 63, cause, factsSeen); len(rows) != 5 || w.target(t) != reconcile.FreezeRecorded { // the first evidence again: the last clearing was of the other
+	if rows = w.freezeOn(t, 63, cause, factsSeen); len(rows) != 5 || !frozenOnRecord(w.target(t)) { // the first evidence again: the last clearing was of the other
 		t.Fatalf("the evidence of an older clearing: %d freeze events, state %v; want a new SET", len(rows), w.target(t))
 	}
 }
