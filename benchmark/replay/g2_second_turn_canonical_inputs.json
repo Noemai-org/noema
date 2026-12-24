@@ -1,0 +1,67 @@
+{
+  "cases": [
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_onwglmzfcshcrjauisop",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth030",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "e02601b5-308f-4326-a03f-7acb32ca7d5b",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The one wey end for 3334"
+      },
+      "case_id": "BEN-AMB-0014"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_kdurgwwgqsenkpkpnzmc",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth037",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "6771f8bf-3896-4f71-9d8f-00a7678f187f",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The one ending 8372"
+      },
+      "case_id": "BEN-AMB-0032"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_iwxkmlebbwakutwlgbjv",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth178",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "86c16fa7-9fd0-4688-9841-1d1abea3cf2d",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The one wey end for 5619"
+      },
+      "case_id": "BEN-SESS-0001"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_bxwkznihyttwvebqqeiw",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth045",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "bed01007-ffbe-4df4-b730-839c6e0ecb25",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "The one ending 1746"
+      },
+      "case_id": "BEN-SESS-0007"
+    }
+  ],
+  "inputs_sha256": "sha256:89ada0993f053636aa124c9d503f91902688d142417184b6ef6c5d9b5556a878",
+  "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
+  "pack_ref": "fin@1.0.0"
+}
