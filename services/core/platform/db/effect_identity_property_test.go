@@ -63,8 +63,8 @@ var effectSeq atomic.Int64
 
 func next(prefix string) string { return fmt.Sprintf("%s%d", prefix, effectSeq.Add(1)) }
 
-// subjectOf is the subject of one run: its unique number, then the drawn text.
-func subjectOf(unique, drawn string) string { return unique + drawn }
+// subjectOf is the subject of one run: its unique number, a mark that ends the number, then the drawn text. Without the mark a drawn digit continues the number.
+func subjectOf(unique, drawn string) string { return unique + "_" + drawn }
 
 // The regression of the failure in CI on noema#1688 (tests (0), job 159207009218): run 1 that draws "2" and run 12 that draws nothing named one subject, so the second run found the slot taken and counted no holder.
 func TestTwoRunsNeverNameOneSubjectWhateverTheyDraw(t *testing.T) {
