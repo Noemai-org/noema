@@ -115,7 +115,7 @@ type About struct {
 	Investigation orchestrator.Investigation
 	CorrelationID string
 	IntentRef     string
-	// WaitUntil is the time the decision that made it wait named; the zero time when it does not wait, or when that is not known.
+	// WaitUntil is the time the decision that made it wait named (AboutOf and the lists of waittrigger.go read it); the zero time when it does not wait, or when nothing named one.
 	WaitUntil time.Time
 }
 

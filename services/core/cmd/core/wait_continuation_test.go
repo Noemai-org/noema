@@ -183,8 +183,17 @@ func TestOUT04OnlyATriggersEvaluationIsRunAgain(t *testing.T) {
 	w.move("WAITING", "EVALUATING", 3)
 	w.cont.resume(clzCtx(t))
 	w.cont.wg.Wait()
-	if len(w.runner.made()) != 0 {
-		t.Error("a run that is not a trigger's was run again")
+	w.move("EVALUATING", "WAITING", 4)
+	w.runner.then = func(c wtCall) error { w.waitAgain(c.inv.Version, time.Time{}); return nil }
+	if moved, err := w.cont.begin(clzCtx(t), clzTenant, w.about(), investigations.CauseDeadline, ""); err != nil || !moved { // a trigger's own, which ended
+		t.Fatal(moved, err)
+	}
+	w.cont.wg.Wait()
+	w.move("WAITING", "EVALUATING", 7)
+	w.cont.resume(clzCtx(t))
+	w.cont.wg.Wait()
+	if n := len(w.runner.made()); n != 1 {
+		t.Errorf("%d evaluations; want the trigger's own alone", n)
 	}
 }
 
@@ -223,6 +232,7 @@ func TestOUT04EachWaitHasItsOwnTime(t *testing.T) {
 	}
 	var said strings.Builder
 	w.lapses.log = slog.New(slog.NewTextHandler(&said, nil))
+	w.lapses.bound = time.Minute
 	w.lapses.rearmWaits(clzCtx(t))
 	if !strings.Contains(said.String(), "part=wait_without_a_time") {
 		t.Errorf("the start said %q", said.String())

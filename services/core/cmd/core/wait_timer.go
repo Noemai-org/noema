@@ -88,6 +88,9 @@ func (l *clarificationLapses) rearmWaits(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
+			if a.WaitUntil.IsZero() {
+				l.warn("wait_without_a_time")
+			}
 			l.Waits(ctx, tenant, a.Investigation.ID, a.Investigation.Version)
 		}
 	}

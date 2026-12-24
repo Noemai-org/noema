@@ -205,6 +205,9 @@ func (s *Store) AppendChange(ctx context.Context, sess orchestrator.Session, ch 
 	if !investigationRe.MatchString(ch.ID) || ch.FromVersion < 0 || ch.ToVersion != ch.FromVersion+1 || ch.From == "" || ch.To == "" {
 		return fmt.Errorf("%w: a change names an investigation, two states and the next version", ErrRequest)
 	}
+	if !ch.WaitUntil.IsZero() && ch.To != stateWaiting {
+		return fmt.Errorf("%w: only a move to %s names a time", ErrRequest, stateWaiting)
+	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return fmt.Errorf("%sbegin: %w", errPrefix, err)

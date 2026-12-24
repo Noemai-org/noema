@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -137,7 +138,11 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 		if res.DecisionID == "" && p.Stopped != nil {
 			p.Stopped(string(outcome), stoppedAt(res), reasonCodes(res.Decision), res.FailedError)
 		}
-		return orchestrator.Decision{ID: res.DecisionID, Outcome: outcome, Governed: res.Governed}, nil
+		d := orchestrator.Decision{ID: res.DecisionID, Outcome: outcome, Governed: res.Governed}
+		if outcome == contracts.EnumsV1DecisionOutcomeWAIT {
+			d.WaitUntil = time.Unix(res.Decision.ReevaluateAt(), 0).UTC() // decide builds no WAIT without one
+		}
+		return d, nil
 	}
 	if res.DecisionID == "" {
 		return orchestrator.Decision{}, fmt.Errorf("%w: an ALLOW with no recorded decision", ErrBadAnswer)

@@ -4,8 +4,9 @@
 -- An inbound event is a hint to read the source again and never a fact: this table holds no value of the event's payload, only what it named and a hash of its bytes. Nothing decides from it.
 -- `inbound_event` has one row per logical event of a source (REQ-API-008): a repeat, whatever its delivery, finds the row. A row is inserted open and is settled once, with what became of it; every other
 -- column never changes. `wait_trigger` has one row for each time an investigation left WAITING because of a notice or because its time came: it is written in the transaction that moves the row, so a process
--- that stops before the evaluation ran finds what it owes. It is insert-only.
--- Both are the orchestrator's: orchestrator_rw reads and writes them for the login's own tenant (forced row security over decision_login_tenant(), as investigation in 0025). No other power has a privilege.
+-- that stops before the evaluation ran finds what it owes. It is insert-only. `wait_time` has the time Trust named when it answered WAIT, for the version that waits, written in the transaction that begins the
+-- wait: Trust's recorder keeps no Decision Record of a WAIT whose policy was not evaluated (A578, A795), so this row is the only place that time is kept. It says when to ask Trust again and nothing else.
+-- All are the orchestrator's: orchestrator_rw reads and writes them for the login's own tenant (forced row security over decision_login_tenant(), as investigation in 0025). No other power has a privilege.
 
 CREATE TABLE inbound_event (
   tenant_id        text        NOT NULL REFERENCES tenant (tenant_id),
@@ -61,8 +62,19 @@ CREATE TABLE wait_trigger (
 CREATE TRIGGER wait_trigger_immutable BEFORE UPDATE OR DELETE ON wait_trigger FOR EACH ROW EXECUTE FUNCTION reject_mutation();
 CREATE TRIGGER wait_trigger_no_truncate BEFORE TRUNCATE ON wait_trigger FOR EACH STATEMENT EXECUTE FUNCTION reject_mutation();
 
-REVOKE ALL ON inbound_event, wait_trigger FROM PUBLIC;
-GRANT SELECT, INSERT ON inbound_event, wait_trigger TO orchestrator_rw;
+CREATE TABLE wait_time (
+  tenant_id        text        NOT NULL REFERENCES tenant (tenant_id),
+  investigation_id text        NOT NULL,
+  state_version    bigint      NOT NULL CHECK (state_version >= 1), -- the version the row has while it waits
+  reevaluate_at    timestamptz NOT NULL,
+  PRIMARY KEY (tenant_id, investigation_id, state_version),
+  CONSTRAINT wait_time_investigation_fkey FOREIGN KEY (tenant_id, investigation_id) REFERENCES investigation (tenant_id, investigation_id)
+);
+CREATE TRIGGER wait_time_immutable BEFORE UPDATE OR DELETE ON wait_time FOR EACH ROW EXECUTE FUNCTION reject_mutation();
+CREATE TRIGGER wait_time_no_truncate BEFORE TRUNCATE ON wait_time FOR EACH STATEMENT EXECUTE FUNCTION reject_mutation();
+
+REVOKE ALL ON inbound_event, wait_trigger, wait_time FROM PUBLIC;
+GRANT SELECT, INSERT ON inbound_event, wait_trigger, wait_time TO orchestrator_rw;
 GRANT UPDATE (disposition, settled_at) ON inbound_event TO orchestrator_rw;
 
 ALTER TABLE inbound_event ENABLE ROW LEVEL SECURITY;
@@ -71,7 +83,9 @@ CREATE POLICY inbound_event_tenant ON inbound_event FOR ALL TO orchestrator_rw U
 ALTER TABLE wait_trigger ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wait_trigger FORCE ROW LEVEL SECURITY;
 CREATE POLICY wait_trigger_tenant ON wait_trigger FOR ALL TO orchestrator_rw USING (tenant_id = decision_login_tenant()) WITH CHECK (tenant_id = decision_login_tenant());
+ALTER TABLE wait_time ENABLE ROW LEVEL SECURITY;
+ALTER TABLE wait_time FORCE ROW LEVEL SECURITY;
+CREATE POLICY wait_time_tenant ON wait_time FOR ALL TO orchestrator_rw USING (tenant_id = decision_login_tenant()) WITH CHECK (tenant_id = decision_login_tenant());
 
--- The two reads these need: the investigations about a subject, and the time a WAIT decision named (read by the tenant's Trust login).
+-- The read these need: the investigations about a subject.
 CREATE INDEX admitted_intent_subject_idx ON admitted_intent (tenant_id, subject_ref, correlation_id) WHERE subject_ref IS NOT NULL;
-CREATE INDEX decision_record_wait_idx ON decision_record (tenant_id, (json ->> 'correlation_id')) WHERE outcome = 'WAIT';
