@@ -1611,7 +1611,7 @@
       ]
     },
     "CircuitChangeReason": {
-      "description": "Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reached the minimum number of calls and their failure ratio reached the capability's declared error rate. COOLDOWN_ELAPSED: OPEN to HALF_OPEN, the cooldown passed and one probe may go. PROBE_SUCCEEDED: HALF_OPEN to CLOSED, the probe succeeded. PROBE_FAILED: HALF_OPEN to OPEN, the probe failed. CHANGE_NOT_RECORDED: HALF_OPEN or CLOSED to OPEN, the change into the state named in from_state could not be appended to the Record, so it was undone before it let any call through (fail closed); from_state is that unrecorded state. Minor 4.6 of record-event.v4.",
+      "description": "Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reached the minimum number of calls and their failure ratio reached the capability's declared error rate. COOLDOWN_ELAPSED: OPEN to HALF_OPEN, the cooldown passed and one probe may go. PROBE_SUCCEEDED: HALF_OPEN to CLOSED, the probe succeeded. PROBE_FAILED: HALF_OPEN to OPEN, the probe failed. CHANGE_NOT_RECORDED: HALF_OPEN or CLOSED to OPEN, the change into the state named in from_state could not be appended to the Record, so it was undone before it let any call through (fail closed); from_state is that unrecorded state. Minor 4.8 of record-event.v4 (A1548).",
       "type": "string",
       "enum": [
         "ERROR_RATE_REACHED",

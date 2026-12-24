@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,9 +23,13 @@ const (
 	Delivered       Status = "DELIVERED_VERIFIED"   // the step that hands the matter over was verified by Outcome, and nobody opened the item
 	NotConfigured   Status = "NOT_CONFIGURED"       // the tenant had chosen no destination: opening it proves nothing
 	NotSentShadow   Status = "NOT_SENT_SHADOW"      // decided in SHADOW: it would have been handed off
+	NotOpenable     Status = "NOT_OPENABLE"         // its decision names no mode, OFF, READ or an unknown one: it does not wait and cannot be opened, and nothing more is known
 )
 
 const shadow = "SHADOW"
+
+// named are the five modes a decision can name (SoT §39). Any other word is shown as none.
+var named = []string{"OFF", "READ", shadow, "ASSISTED", "GOVERNED"}
 
 // ErrPage is a list asked for with no clock, no page size or a cursor that no list gave.
 var ErrPage = errors.New("handoff/list: the page is not valid")
@@ -35,7 +40,7 @@ type Row struct {
 	InvestigationID string // empty when the matter has none, or more than one
 	CreatedAt       time.Time
 	Age             time.Duration // since CreatedAt, on the reader's clock; see Age
-	Mode            string        // empty when the decision was about no capability, or is older than the member
+	Mode            string        // one of the five; empty when the decision named none, or a word that is no mode
 	Reason          string        // the first reason code of the decision
 	Unresolved      string        // the capability or intent that could not be served
 	TargetConfirmed bool          // false: "not confirmed", and TargetMasked and EvidenceRef are empty (A2044)
@@ -44,7 +49,7 @@ type Row struct {
 	Destination     string        // of the setting the handoff is bound to; empty when the tenant had chosen none
 	Label           string        // the tenant's own name for it
 	Status          Status
-	ChangedAt       time.Time // when Status last changed; zero for NOT_CONFIGURED and NOT_SENT_SHADOW, which never do
+	ChangedAt       time.Time // when Status last changed; zero for NOT_CONFIGURED, NOT_SENT_SHADOW and NOT_OPENABLE, which never do
 	OpenedBy        string    // operator:<sub>; empty until an operator opened it
 	OpenedAt        time.Time
 	Waiting         bool // one of those Waiting counts
@@ -86,6 +91,9 @@ func Read(ctx context.Context, q Reader, clk clock.Clock, unopened bool, before 
 		var opened, verified *time.Time
 		err = r.Scan(&seq, &h.Ref, &h.InvestigationID, &h.CreatedAt, &h.Mode, &h.Reason, &h.Unresolved, &h.TargetConfirmed, &h.TargetMasked, &h.EvidenceRef, &h.Destination, &h.Label, &h.OpenedBy, &opened, &verified, &h.Waiting)
 		h.CreatedAt, h.OpenedAt = h.CreatedAt.UTC(), utc(opened)
+		if !slices.Contains(named, h.Mode) {
+			h.Mode = ""
+		}
 		h.Age = Age(p.AsOf, h.CreatedAt)
 		h.Status, h.ChangedAt = h.status(utc(verified))
 		seqs = append(seqs, seq)
@@ -100,7 +108,7 @@ func Read(ctx context.Context, q Reader, clk clock.Clock, unopened bool, before 
 	return p, nil
 }
 
-// Waiting is how many handoffs of the login's tenant wait to be opened (A2049): not the ones decided in SHADOW, the opened ones, nor those whose step Outcome verified. It is a number and no judgement: no limit is
+// Waiting is how many handoffs of the login's tenant wait to be opened (A2049): only those decided in ASSISTED or GOVERNED, not the opened ones, nor those whose step Outcome verified. It is a number and no judgement: no limit is
 // attached to it.
 func Waiting(ctx context.Context, q Reader) (int, error) {
 	var n int
@@ -120,6 +128,8 @@ func (r Row) status(verified time.Time) (Status, time.Time) {
 	switch {
 	case r.Mode == shadow:
 		return NotSentShadow, time.Time{}
+	case r.Mode != "ASSISTED" && r.Mode != "GOVERNED":
+		return NotOpenable, time.Time{}
 	case !r.OpenedAt.IsZero() && r.Destination != "":
 		return DeliveredOpened, r.OpenedAt
 	case !verified.IsZero():

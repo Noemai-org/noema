@@ -80,6 +80,13 @@ func TestAHandoffAboutNoCapabilityIsAssistedOnlyForATenantThatIsLive(t *testing.
 	want("its window is over", modes.Shadow)
 	w.set(tenantA, 2, true, modes.WriteAssisted)
 	want("live again", modes.Assisted)
+	for _, id := range []string{capID, "tst.cap.another_write"} { // whichever is read first, and whatever the other says
+		w.caps.fail = id
+		if got, err := w.inForce(tenantA, ""); err == nil || got != modes.Off {
+			t.Errorf("the caps of %s cannot be read: %s, %v; want an error", id, got, err)
+		}
+	}
+	w.caps.fail = ""
 	w.lower(tenantA, true, modes.WriteShadow)
 	want("lowered to SHADOW", modes.Shadow)
 }

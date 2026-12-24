@@ -48,6 +48,8 @@ func (h *handoffOpener) Open(ctx context.Context, tenantID, bearerToken, handoff
 		return opslistener.HandoffOpening{}, opslistener.ErrHandoffNotFound
 	case errors.Is(err, openstore.ErrShadow):
 		return opslistener.HandoffOpening{}, opslistener.ErrHandoffShadow
+	case errors.Is(err, openstore.ErrMode):
+		return opslistener.HandoffOpening{}, opslistener.ErrHandoffMode
 	case err != nil:
 		return opslistener.HandoffOpening{}, err
 	}

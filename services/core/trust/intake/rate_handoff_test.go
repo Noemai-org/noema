@@ -85,3 +85,13 @@ func resolvedFor(t *testing.T, ev *evaluation) decide.ResolvedIntent {
 	}
 	return r
 }
+
+// What a person asks for is not the handoff: a request for the handoff's own step is asked about its limit like any other write (REQ-TRU-012, the sixth case within the hour).
+func TestARequestForTheHandoffStepItselfIsHeldToItsRate(t *testing.T) {
+	rf := &rateFake{over: map[string]bool{tCreateCap: true}}
+	ev, _ := writeEv(t, []string{tCreateCap, tWriteCap}, rf)
+	ev.svc.Escalation = planSet{tCreateCap: true}
+	ev.capability = &Capability{ID: tCreateCap, Registered: true}
+	d, trace := run(t, ev, decide.T11Policy)
+	stopped(t, "a direct ask over the limit", d, trace, decide.T11Policy, decide.Reject, []string{"RATE_LIMITED"}, rejectLayers)
+}
