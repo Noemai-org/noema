@@ -19,10 +19,10 @@ def pack():
 
 
 class AcctPackV1(unittest.TestCase):
-    def test_the_pack_is_acct_and_has_exactly_one_capability(self):  # REQ-CAP-001
+    def test_the_pack_is_acct_and_has_one_governed_write_and_its_handoff(self):  # REQ-CAP-001
         p = pack()
         self.assertEqual(p["pack_id"], "acct")
-        self.assertEqual([c["capability_id"] for c in p["capabilities"]], [CAP])
+        self.assertEqual([c["capability_id"] for c in p["capabilities"]], [CAP, "acct.cap.deliver_handoff"])  # EXE-18: the handoff, bound to DELIVER_HANDOFF
 
     def test_the_capability_is_a_guarded_update_with_the_governed_write_members(self):  # REQ-CAP-006
         c = pack()["capabilities"][0]

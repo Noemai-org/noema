@@ -20,6 +20,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
+	"github.com/Noemai-org/noema/services/core/execution/handoffconn"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
@@ -94,6 +95,7 @@ func fullEnv(t *testing.T) envMap {
 		e[k] = v
 	}
 	e[edge.EnvTenants] = fullTenant
+	e[handoffconn.EnvTargetsFile] = filepath.Join(root, "deploy", "compose", "gw1", "handoff_targets.json") // a served pack declares a handoff: the deployment's own list, which names no destination
 	for k, v := range e {
 		switch {
 		case strings.HasSuffix(k, "_DSN_DIR") && k != EnvRecordReadDSNDir:

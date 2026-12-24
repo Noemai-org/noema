@@ -996,7 +996,9 @@ def required_template_keys(pack: dict, pack_dir: Path) -> list[str]:
     pack's reconciliation rules can produce: each rule's classification plus the fallback's. They are pack data, never listed in code."""
     rules = json.loads((pack_dir / pack_slug(pack) / "recon_rules" / "rules.v1.json").read_text())
     classes = sorted({r["classification"] for r in rules["rules"]} | {rules["fallback"]["classification"]})
-    return [f"{o['outcome_id']}/{c}" for o in pack["outcome_definitions"] for c in classes]
+    delivers = {b["capability_id"] for b in pack.get("archetype_bindings", []) if b["archetype"] == "DELIVER_HANDOFF"}
+    arrivals = {c.get("expected_outcome") for c in pack["capabilities"] if c["capability_id"] in delivers}  # EXE-18: the arrival of a handoff at the enterprise is no answer to a request, so nobody is told it
+    return [f"{o['outcome_id']}/{c}" for o in pack["outcome_definitions"] if o["intent_nodes"] or o["outcome_id"] not in arrivals for c in classes]
 
 
 # The parts of the customer's answer besides its summary (A271): a template for a part is keyed <outcome_id>/<classification>/<part>. The closed list is the Go loader's

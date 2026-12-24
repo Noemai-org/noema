@@ -52,7 +52,8 @@ func TestAConfirmRuleOverAScalarAsksForAnApprovalAtItsValueAndOnlyPermitsAtTheOt
 			t.Fatal(err)
 		}
 		var rules struct {
-			Rules []struct {
+			Version string `json:"version"`
+			Rules   []struct {
 				Effect    string   `json:"effect"`
 				AppliesTo []string `json:"applies_to"`
 				Condition string   `json:"condition"`
@@ -91,7 +92,7 @@ func TestAConfirmRuleOverAScalarAsksForAnApprovalAtItsValueAndOnlyPermitsAtTheOt
 				if tc.have != (predicate.Value{}) {
 					values[variable] = tc.have
 				}
-				p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: pubFake{hash}, Admissions: admFake{}, Facts: confirmFacts{values: values, t: t}})
+				p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: versionedPub{rules.Version, hash}, Admissions: admFake{}, Facts: confirmFacts{values: values, t: t}})
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -36,7 +36,7 @@ class Manifest(unittest.TestCase):
 
 class Mapping(unittest.TestCase):
     def test_it_reads_only_what_the_pack_declares_and_every_enum_value(self) -> None:
-        declared = {(d["entity"], d["source"]): d["fields"] for d in load(PACK)["evidence_descriptors"]}
+        declared = {(d["entity"], d["source"]): d["fields"] for d in load(PACK)["evidence_descriptors"] if d["entity"] != "handoff"}  # EXE-18: Outcome alone reads the handoff, by its key; it is no evidence of a matter
         rows = load(MAPPING)["rows"]
         self.assertEqual([(r["entity"], r["source"]) for r in rows], list(declared))
         for row in rows:
