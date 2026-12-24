@@ -5,6 +5,14 @@ package reconstruct
 // verdict document, and the members that are required). payload_allow_test.go reads the schema and fails when this table and the contract differ in either direction, so a change
 // of a definition is a failing test here and a new minor of the contract, never a silent drift. The member names are the contract's own; nothing here names an industry (INV-14).
 
+// reasonCodes is the list of reason codes of a payload (PolicyEvaluatedPayload, TrustRefusedPayload): core codes and pack codes, at least one, each once.
+var reasonCodes = shape{kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*$`}, enum: []string{
+	"PROHIBITED_CAPABILITY", "AMBIGUOUS_COUNTERPARTY", "DECLINED_BY_APPROVER", "POLICY_VERSION_MISMATCH", "INSUFFICIENT_EVIDENCE", "STALE_EVIDENCE", "INTENT_INVALID",
+	"UNAUTHENTICATED", "WRITES_DISABLED", "OUT_OF_SCOPE", "NOT_AUTHORIZED", "NOT_FOUND_OR_NOT_AUTHORIZED", "PLAN_INVALID", "NO_PERMITTING_RULE", "RATE_LIMITED",
+	"INTERNAL_ERROR", "MODE_NOT_ENABLED", "TARGET_FROZEN", "CLOCK_BREACHED_UNROUTED", "DISPATCH_BUDGET_EXHAUSTED", "NO_RUNNABLE_CAPABILITY", "MISSING_SLOT",
+	"ROUNDS_EXHAUSTED",
+}}}
+
 // payloadTable is the static restatement; payloadAllow is it with its patterns compiled (see payload.go).
 var payloadTable = map[string][]payloadForm{
 	"CONNECTOR_QUALIFIED": {
@@ -238,15 +246,34 @@ var payloadTable = map[string][]payloadForm{
 			members: map[string]shape{
 				"policy_id":      {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
 				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
-				"reason_codes": {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*$`}, enum: []string{
-					"PROHIBITED_CAPABILITY", "AMBIGUOUS_COUNTERPARTY", "DECLINED_BY_APPROVER", "POLICY_VERSION_MISMATCH", "INSUFFICIENT_EVIDENCE", "STALE_EVIDENCE", "INTENT_INVALID",
-					"UNAUTHENTICATED", "WRITES_DISABLED", "OUT_OF_SCOPE", "NOT_AUTHORIZED", "NOT_FOUND_OR_NOT_AUTHORIZED", "PLAN_INVALID", "NO_PERMITTING_RULE", "RATE_LIMITED",
-					"INTERNAL_ERROR", "MODE_NOT_ENABLED", "TARGET_FROZEN", "CLOCK_BREACHED_UNROUTED", "DISPATCH_BUDGET_EXHAUSTED", "NO_RUNNABLE_CAPABILITY", "MISSING_SLOT",
-					"ROUNDS_EXHAUSTED",
-				}}},
-				"rule_ids": {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
+				"reason_codes":   reasonCodes,
+				"rule_ids":       {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
 			},
 			required: []string{"policy_id", "policy_version", "rule_ids"},
+		},
+	},
+	"SLA_EVALUATED": {
+		{def: "SlaEvaluatedPayload",
+			members: map[string]shape{
+				"clock_id":    {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"deadline_at": {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"elapsed":     {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"label":       {kind: "string", enum: []string{"SYNTHETIC", "VALIDATED"}},
+				"phase":       {kind: "string", enum: []string{"NOT_STARTED", "RUNNING", "AT_RISK", "BREACHED"}},
+				"remaining":   {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"started_at":  {kind: "integer", hi: 9007199254740991, hasHi: true},
+			},
+			required: []string{"clock_id", "elapsed", "label", "phase"},
+			cond:     &conditional{when: "phase", value: "NOT_STARTED", members: []string{"deadline_at", "remaining", "started_at"}, unless: true, zero: "elapsed"},
+		},
+	},
+	"TRUST_REFUSED": {
+		{def: "TrustRefusedPayload",
+			members: map[string]shape{
+				"decision_id":  {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
+				"reason_codes": reasonCodes,
+			},
+			required: []string{"decision_id", "reason_codes"},
 		},
 	},
 	"TRIPWIRE_FIRED": {

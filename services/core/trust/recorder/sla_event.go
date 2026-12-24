@@ -24,7 +24,8 @@ type SLARequest struct {
 }
 
 // AppendSLAEvaluated appends one SLA_EVALUATED event for a clock evaluation, in tx. It is written by the emitter's own identity (no authenticated person causes it, INV-12), names the
-// correlation as its object, and carries every field of the evaluation as its payload (clocks.Evaluation.EventPayload). The caller supplies the transaction and commits or rolls back
+// correlation as its object, carries the clock as its payload (clocks.Evaluation.EventPayload, sla-evaluated-payload.v2) and never the routing (A1862, A1887), at the version the contract
+// table gives the type (A1136). The caller supplies the transaction and commits or rolls back
 // (EC-E16): if the append fails the error is returned and the caller rolls back, so no evaluation is acted on without its event. A request that is not an evaluation is ErrRequest,
 // before anything is written (INV-16).
 func (w *Writer) AppendSLAEvaluated(ctx context.Context, tx pgx.Tx, r SLARequest) error {
@@ -38,7 +39,7 @@ func (w *Writer) AppendSLAEvaluated(ctx context.Context, tx pgx.Tx, r SLARequest
 		return err
 	}
 	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: emitter, EventType: "SLA_EVALUATED",
-		ObjectRef: r.CorrelationID, Payload: r.Evaluation.EventPayload()}); err != nil {
+		ObjectRef: r.CorrelationID, Payload: r.Evaluation.EventPayload(), SchemaVersion: "4.12"}); err != nil {
 		return fmt.Errorf("%sappend SLA_EVALUATED: %w", errPrefix, err)
 	}
 	return nil
@@ -68,12 +69,15 @@ func checkSLARequest(r SLARequest) error {
 }
 
 // checkSLATimes holds the payload's conditional rule (the shape of the SLA_EVALUATED payload schema, noema#984): a clock not started names no start, no deadline and no remaining
-// time, and any other phase names all three; the remaining time is not negative. Nothing is assumed for a clock that has no anchor (INV-16).
+// time and has no elapsed time, and any other phase names all three; the remaining time is not negative. Nothing is assumed for a clock that has no anchor (INV-16).
 func checkSLATimes(st clocks.Status) error {
 	hasStart, hasDeadline, hasRemaining := st.StartedAt != nil, st.DeadlineAt != nil, st.Remaining != nil
 	if st.Phase == clocks.NotStarted {
 		if hasStart || hasDeadline || hasRemaining {
 			return fmt.Errorf("%w: a clock that has not started names a start, a deadline or a remaining time", ErrRequest)
+		}
+		if st.Elapsed != 0 {
+			return fmt.Errorf("%w: a clock that has not started has an elapsed time", ErrRequest)
 		}
 		return nil
 	}
