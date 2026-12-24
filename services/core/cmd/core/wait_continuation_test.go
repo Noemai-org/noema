@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"io"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -26,13 +27,11 @@ func brokenAppender(real *chain.Appender) *chain.Appender {
 	return &broken
 }
 
-// The time is the latest WAIT's, to the second: not before it, at it, once.
+// The time is the present wait's: not before it, at it, once.
 func TestOUT04TheTimeOfTheWaitEndsItOnce(t *testing.T) {
 	w := newWtWorld(t)
-	w.waits()
 	due := w.clk.Now().Add(time.Hour).Truncate(time.Second)
-	w.until("dec_wait1", w.clk.Now().Add(-time.Hour), due.Add(-2*time.Hour)) // an earlier wait of the conversation, long past
-	w.until("dec_wait2", w.clk.Now(), due)
+	w.waitsUntil(due)
 	p := w.lapses
 	got, err := p.NextLapse(clzCtx(t), clzTenant, resInv)
 	if err != nil || got.Action != waitDue || !got.DueAt.Equal(due) {
@@ -74,8 +73,7 @@ func TestOUT04AWaitWithNoRecordedTimeHasNothingDue(t *testing.T) {
 // The one timer workflow, with simulated time, ends the wait. The question's rules still have theirs.
 func TestOUT04TheTimerEndsTheWait(t *testing.T) {
 	w := newWtWorld(t)
-	w.waits()
-	w.until("dec_wait1", w.clk.Now(), w.clk.Now().Add(time.Hour))
+	w.waitsUntil(w.clk.Now().Add(time.Hour))
 	w.timer(lapseRounds)
 	w.cont.wg.Wait()
 	if len(w.runner.made()) != 1 || w.triggers() != "DEADLINE 4" {
@@ -103,8 +101,7 @@ func TestOUT04ATimerIsStartedForEachWait(t *testing.T) {
 // A person who writes is not told that the time came first: catching up applies the question's rules and never a wait's time.
 func TestOUT04CatchingUpLeavesTheWaitToThePerson(t *testing.T) {
 	w := newWtWorld(t)
-	w.waits()
-	w.until("dec_wait1", w.clk.Now().Add(-time.Hour), w.clk.Now().Add(-time.Minute))
+	w.waitsUntil(w.clk.Now().Add(-time.Minute))
 	if err := w.lapses.CatchUp(clzCtx(t), clzTenant, resInv); err != nil || w.state() != "WAITING" {
 		t.Errorf("state %s, %v", w.state(), err)
 	}
@@ -113,8 +110,7 @@ func TestOUT04CatchingUpLeavesTheWaitToThePerson(t *testing.T) {
 // REQ-STM-001: notices, times and a message at once move the row exactly once.
 func TestOUT04OneOfManyMovesTheRow(t *testing.T) {
 	w := newWtWorld(t)
-	w.waits()
-	w.until("dec_wait1", w.clk.Now().Add(-time.Hour), w.clk.Now().Add(-time.Minute))
+	w.waitsUntil(w.clk.Now().Add(-time.Minute))
 	w.cont.slots = make(chan struct{}, 8)
 	a := w.about()
 	var wg sync.WaitGroup
@@ -187,8 +183,17 @@ func TestOUT04OnlyATriggersEvaluationIsRunAgain(t *testing.T) {
 	w.move("WAITING", "EVALUATING", 3)
 	w.cont.resume(clzCtx(t))
 	w.cont.wg.Wait()
-	if len(w.runner.made()) != 0 {
-		t.Error("a run that is not a trigger's was run again")
+	w.move("EVALUATING", "WAITING", 4)
+	w.runner.then = func(c wtCall) error { w.waitAgain(c.inv.Version, time.Time{}); return nil }
+	if moved, err := w.cont.begin(clzCtx(t), clzTenant, w.about(), investigations.CauseDeadline, ""); err != nil || !moved { // a trigger's own, which ended
+		t.Fatal(moved, err)
+	}
+	w.cont.wg.Wait()
+	w.move("WAITING", "EVALUATING", 7)
+	w.cont.resume(clzCtx(t))
+	w.cont.wg.Wait()
+	if n := len(w.runner.made()); n != 1 {
+		t.Errorf("%d evaluations; want the trigger's own alone", n)
 	}
 }
 
@@ -204,5 +209,32 @@ func TestOUT04WithoutItsRecordEventNothingMoves(t *testing.T) {
 	w.cont.wg.Wait()
 	if w.state() != "WAITING" || w.triggers() != "" || len(w.runner.made()) != 0 || len(w.cont.slots) != 0 {
 		t.Errorf("state %s, triggers %s, %d places held", w.state(), w.triggers(), len(w.cont.slots))
+	}
+}
+
+// An investigation that waits again has the time of its new wait, never of the one before; one whose time nothing named has nothing due, and a start of the process says so.
+func TestOUT04EachWaitHasItsOwnTime(t *testing.T) {
+	w := newWtWorld(t)
+	w.waitsUntil(w.clk.Now().Add(-time.Minute))
+	next := w.clk.Now().Add(time.Hour).Truncate(time.Second)
+	w.runner.then = func(c wtCall) error { w.waitAgain(c.inv.Version, next); return nil }
+	if applied, err := w.lapses.ApplyLapse(clzCtx(t), clzTenant, resInv, waitDue); err != nil || !applied.Applied {
+		t.Fatalf("applied %+v, %v", applied, err)
+	}
+	w.cont.wg.Wait()
+	if got, err := w.lapses.NextLapse(clzCtx(t), clzTenant, resInv); err != nil || got.Action != waitDue || !got.DueAt.Equal(next) || w.state() != "WAITING" {
+		t.Errorf("due %+v, %v in %s; want %v", got, err, w.state(), next)
+	}
+	w.move("WAITING", "EVALUATING", 5)
+	w.move("EVALUATING", "WAITING", 6) // with no time
+	if got, err := w.lapses.NextLapse(clzCtx(t), clzTenant, resInv); err != nil || got.Action != "" {
+		t.Errorf("due %+v, %v; want nothing: the time of an earlier wait is not this one's", got, err)
+	}
+	var said strings.Builder
+	w.lapses.log = slog.New(slog.NewTextHandler(&said, nil))
+	w.lapses.bound = time.Minute
+	w.lapses.rearmWaits(clzCtx(t))
+	if !strings.Contains(said.String(), "part=wait_without_a_time") {
+		t.Errorf("the start said %q", said.String())
 	}
 }

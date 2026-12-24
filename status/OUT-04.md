@@ -11,7 +11,7 @@ All data is SYNTHETIC. Base: `feat/INP-01-plain-text-follow-up` (noema#1789), be
 | "Duplicate and out-of-order fixtures pass" (tasks.csv) | the contract `contracts/schemas/inbound-event.v1.json`; the relay, `synthetic/webhook_relay`, which checks the signature and the age and keeps verified deliveries for a pull | the pull, the inbox, the tests |
 | One inbox row per logical event (REQ-API-008) | nothing: no table, no writer of `INBOUND_EVENT_RECEIVED` (only the type tables of `record/` name it) | migration 0104, `orchestrator/investigations/inbox.go` |
 | A delivery is a trigger and never a fact (INV-19, INV-20) | nothing reads one | `evidence/notices` returns the reference alone; the evaluation reads every source again |
-| A watch and a deadline (REQ-RES-005) | Trust answers WAIT with `reevaluate_at` (T10, T11); nothing ever acts on it: the only way out of WAITING is a person's message (`cmd/core/followups.go`) | `cmd/core/wait_timer.go` on the timer of AMB-05, `cmd/core/wait_continuation.go` |
+| A watch and a deadline (REQ-RES-005) | Trust answers WAIT with `reevaluate_at` (T10, T11), and keeps no Decision Record of it; nothing ever acts on it: the only way out of WAITING is a person's message (`cmd/core/followups.go`) | `cmd/core/wait_timer.go` on the timer of AMB-05, `cmd/core/wait_continuation.go` |
 | The row moves once whoever asks (REQ-STM-001) | compare-and-swap on the version | `Store.Trigger` uses it and keeps the trigger in the same transaction |
 | Late evidence after an escalation starts a fresh verification through Outcome (REQ-RCV-004) | Outcome has no caller for a second verification of a case that was handed off | **not built**: the notice is on the Record of the conversation and nothing else follows |
 

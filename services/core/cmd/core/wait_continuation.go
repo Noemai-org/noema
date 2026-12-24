@@ -13,7 +13,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/slotanswer"
-	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -32,15 +31,9 @@ var (
 // waitText is the turn text of a fresh evaluation: the runner requires one and never reads it.
 const waitText = "wait"
 
-// waitTimes gives the time a conversation's latest WAIT named (trustpg2.Waits, over the tenant's own Trust login).
-type waitTimes interface {
-	Until(ctx context.Context, tenantID, correlationID string) (time.Time, bool, error)
-}
-
 // waitContinuation moves a waiting investigation and runs its evaluation, at most cap(slots) at once.
 type waitContinuation struct {
 	stores  *orchestratorRecorder
-	times   map[string]waitTimes
 	rows    slotanswer.ChainRows
 	admit   orchestrator.Admissions
 	runner  answerRunner
@@ -234,19 +227,11 @@ func buildWaitContinuation(ctx context.Context, env Env, clk clock.Clock, c Comp
 	if rec == nil || runner == nil || c.Records == nil || c.Ports.Admissions == nil {
 		return nil, []string{waitGap}, nil
 	}
-	times := map[string]waitTimes{}
-	for tenant := range rec.stores {
-		pool := c.TrustLogins[tenant]
-		if pool == nil {
-			return nil, []string{waitGap}, nil
-		}
-		times[tenant] = trustpg2.Waits{Pool: pool}
-	}
 	table, err := orchestrator.LoadTable()
 	if err != nil {
 		return nil, nil, err
 	}
-	w := &waitContinuation{stores: rec, times: times, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner, machine: &orchestrator.Machine{Table: table}, clock: clk,
+	w := &waitContinuation{stores: rec, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner, machine: &orchestrator.Machine{Table: table}, clock: clk,
 		run: cfg.Run, failed: failed, slots: make(chan struct{}, cfg.Workers), base: context.WithoutCancel(ctx)}
 	c.Messages.lapses.waits = w
 	rec.waitsTime = c.Messages.lapses.Waits

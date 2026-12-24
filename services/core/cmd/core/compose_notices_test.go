@@ -17,6 +17,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/notices"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 )
 
@@ -139,6 +140,36 @@ func TestOUT04AnEventIdWithAnotherBodyIsNotTaken(t *testing.T) {
 	}
 }
 
+// What the store answers: the first body, the same again, another one under its id. A notice that already ended the wait does not end the next one, though the process stopped before it was settled.
+func TestOUT04TheInboxSaysWhatItDidWithAnEvent(t *testing.T) {
+	w := newWtWorld(t)
+	w.again()
+	w.waits()
+	st := w.in.rec.stores[clzTenant]
+	put := func(id, hash string) investigations.Accepted {
+		t.Helper()
+		got, err := st.Accept(clzCtx(t), clzTenant, id, investigations.Inbound{Source: wtSource, EventID: "evt-1", EventType: "thing.changed", SubjectRef: wtSubject, BodyHash: "sha256:" + strings.Repeat(hash, 64), OccurredAt: w.clk.Now()}, w.clk.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if a, b, c := put("ibe_01", "a"), put("ibe_02", "a"), put("ibe_03", "b"); a != investigations.AcceptedNew || b != investigations.AcceptedRepeat || c != investigations.AcceptedConflict {
+		t.Errorf("answers %s, %s, %s", a, b, c)
+	}
+	if moved, err := w.cont.begin(clzCtx(t), clzTenant, w.about(), investigations.CauseNotice, "ibe_01"); err != nil || !moved {
+		t.Fatal(moved, err)
+	}
+	w.cont.wg.Wait()
+	if w.inbox() != "evt-1 open" || w.state() != "WAITING" {
+		t.Fatalf("inbox %s, state %s", w.inbox(), w.state())
+	}
+	w.pass()
+	if n := len(w.runner.made()); n != 1 || w.inbox() != "evt-1 TRIGGERED" {
+		t.Errorf("%d evaluations, inbox %s", n, w.inbox())
+	}
+}
+
 // REQ-RCV-004, INV-07, INV-20: a notice that comes when nothing waits is evidence on the conversation and moves nothing, whatever the state.
 func TestOUT04ANoticeForWhatDoesNotWaitIsRecordedAndMovesNothing(t *testing.T) {
 	for _, state := range []string{"AWAITING_CLARIFICATION", "AWAITING_CONFIRMATION", "PLANNED", "EXECUTING", "AWAITING_VERIFICATION", "AWAITING_EXTERNAL_OUTCOME", "RECOVERING", "BLOCKED_UNKNOWN", "ESCALATING", "EXPLAINING", "COMPLETED", "ESCALATED", "REJECTED", "DORMANT", "EXPIRED"} {
@@ -162,9 +193,8 @@ func TestOUT04AnInvestigationThatSpentAGrantIsNotEvaluated(t *testing.T) {
 	for _, event := range []string{"GRANT_SPENT", "DISPATCH_ATTEMPTED"} {
 		t.Run(event, func(t *testing.T) {
 			w := newWtWorld(t)
-			w.waits()
+			w.waitsUntil(w.clk.Now().Add(-time.Minute))
 			w.append(event, "grt_synthetic", nil)
-			w.until("dec_wait1", w.clk.Now(), w.clk.Now().Add(-time.Minute))
 			wtEvent(w, 1)
 			w.pass()
 			if applied, err := w.lapses.ApplyLapse(clzCtx(t), clzTenant, resInv, waitDue); err != nil || applied.Applied {
