@@ -155,6 +155,9 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, g2pTenant, g.DecisionID, g.Nonce, string(canon), g2pPolicy, g.ExpiresAt, g2pKeyID, sig); err != nil {
 		return "", fmt.Errorf("store grant: %w", err)
 	}
+	if err := bindGrantToMode(ctx, s.pool, g2pTenant, g.GrantID, capability); err != nil {
+		return "", err
+	}
 	s.mu.Lock()
 	s.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: capability, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
 		Conditional: conditional, KeyFields: controller.KeyFields{SubjectRef: g2pKeySubject, LogicalAction: action, ReasonCode: packReasons[0], PolicyScope: g2pPolicy, LogicalResolutionEpoch: "1"}}
@@ -180,9 +183,11 @@ func (s *g2pTrust) IssueRouteGrant(ctx context.Context, req workflows.RouteGrant
 // g2pWorld is the stack of one run.
 type g2pWorld struct {
 	admin *pgxpool.Pool
-	trust *g2pTrust
-	acts  *workflows.EscalateActivities
-	tg    g2pTarget
+	// operator is the tenant's admin login.
+	operator *pgxpool.Pool
+	trust    *g2pTrust
+	acts     *workflows.EscalateActivities
+	tg       g2pTarget
 	// arrivals is the sweep that verifies the handoff's delivery and moves its investigation (A1869).
 	arrivals handoffArrivals
 }
@@ -268,6 +273,8 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		EnvOutcomeKeyDir: outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
+	operator := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
+	governedModes(t, operator, packCapabilities(t)...)
 	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
 
 	// The Execution side, as the composition builds it, over the case Site casesource builds.
@@ -317,7 +324,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	}
 	// Trust's ESCALATE disposition, bound to a tenant setting that names a channel: the case is what is delivered there (until DELIVER_HANDOFF replaces it), so its ACHIEVED verdict is the delivery.
 	trustRec := &chain.Appender{Clock: execClk, IDs: execGen, Signers: signers}
-	version := setHandoff(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin"), trustRec, g2pTenant, g2pCorr, 0, toChannel)
+	version := setHandoff(t, operator, trustRec, g2pTenant, g2pCorr, 0, toChannel)
 	appendHandoffDecision(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "core-trust"), trustRec, g2pTenant, g2pCorr, strings.TrimPrefix(g2pDisposition, "dec_"), version, nil)
 	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		VALUES ($1, $2, jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
@@ -328,7 +335,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &g2pWorld{admin: admin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
+	return &g2pWorld{admin: admin, operator: operator, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
 }
 
 // run runs EscalateCase in evidence mode with the investigation named, in the Temporal SDK's test environment with the real activities.

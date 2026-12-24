@@ -33,7 +33,7 @@ const (
 	twCap     = "syn.cap.alpha"
 	twOther   = "syn.cap.beta"
 	twPolicy  = "pol_tw"
-	twKey     = "k_tw"
+	twKey     = "trust.ed25519.1"
 	twDocPath = "synthetic/limits/tripwires.json"
 	twPoll    = 20 * time.Millisecond
 )
@@ -178,6 +178,7 @@ func newTwWorld(t *testing.T, rules map[string]tripwireRules) *twWorld {
 			w.pools[role+"|"+tenant] = testpg.TenantLogin(t, admin, dsn, role, tenant)
 		}
 		w.pools["admin|"+tenant] = testpg.EmitterLogin(t, admin, dsn, tenant, "admin")
+		governedModes(t, w.pools["admin|"+tenant], twCap)
 		w.parts.ExecutionPools[tenant] = w.pools["execution_rw|"+tenant]
 		polHash := "sha256:" + strings.Repeat("4", 64)
 		if err := testpg.PublishPolicyAt(t, admin, tenant, twPolicy, "1.0", &polHash, time.Now().Add(-time.Hour)); err != nil {
@@ -236,6 +237,9 @@ func (w *twWorld) issue(t *testing.T, tenant, principal, capability string) stri
 	}
 	if _, err := pool.Exec(twCtx(t), `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value) VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`,
 		g.GrantID, tenant, g.DecisionID, g.Nonce, string(canon), twPolicy, g.ExpiresAt, twKey, sig); err != nil {
+		t.Fatal(err)
+	}
+	if err := bindGrantToMode(twCtx(t), pool, tenant, g.GrantID, capability); err != nil {
 		t.Fatal(err)
 	}
 	w.mu.Lock()

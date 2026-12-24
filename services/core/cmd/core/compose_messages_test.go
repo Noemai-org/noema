@@ -70,7 +70,7 @@ func (e *ansEpochs) EpochOf(_ context.Context, tenant, principal, subject string
 }
 
 // ansGoesOn is what an answer that settles the reference leaves on the Record in this world, where the step after T7 refuses.
-const ansGoesOn = "CLARIFICATION_ANSWERED INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE"
+const ansGoesOn = "CLARIFICATION_ANSWERED INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE TRUST_REFUSED"
 
 // ansOwns is T8 of this world: it says no, so an evaluation that passes T7 ends there with a recorded refusal.
 type ansOwns struct {

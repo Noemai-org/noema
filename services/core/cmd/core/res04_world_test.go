@@ -351,6 +351,7 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 	// The Execution side over the case target's own Site, with the revalidator as the write path wraps it.
 	keys := sigtest.Synthetic("res04", g2pKeyID)
 	_, qv := rcvQualKeys(t)
+	governedModes(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin"), packCapabilities(t)...)
 	w.trust = &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: clk, plans: map[string]controller.PlanStep{}}
 	envm := envMap{casesource.EnvURL: w.tg.URL, casesource.EnvExecutionTokenFile: w.tg.TokenFile, EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3"}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}

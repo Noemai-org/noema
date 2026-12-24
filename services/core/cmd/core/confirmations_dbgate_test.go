@@ -40,7 +40,7 @@ func (l lookupBackdated) Lookup(ctx context.Context, tenant, requestID string) (
 func dbEvidenceGate(stores ConfirmationRequests, admin *pgxpool.Pool) (ConfirmationRequests, *ApprovalEvidence) {
 	backdated := lookupBackdated{stores, admin}
 	return backdated, &ApprovalEvidence{
-		Policy: confirm.EvidencePolicy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"hwk"}, PossessionAMR: []string{"hwk"}},
+		Policy: confirm.EvidencePolicy{MaxAge: 5 * time.Minute, AllowedAMR: []string{"hwk"}, PossessionAMR: []string{"hwk"}, Channel: "synthetic_channel"},
 		Verify: func(token string) (confirm.VerifiedApproval, error) {
 			sub, ok := strings.CutPrefix(token, "sub:")
 			if !ok {

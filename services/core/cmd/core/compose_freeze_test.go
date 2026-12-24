@@ -272,7 +272,7 @@ func fzPayload(t *testing.T, rows []chain.Row) map[string]any {
 	return p
 }
 
-const fzFrozenChain = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,DECISION_MADE"
+const fzFrozenChain = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,POLICY_EVALUATED,DECISION_MADE,TRUST_REFUSED"
 
 // REQ-RES-002, INV-20, A793: the sources disagree, the decision is an ESCALATE and the freeze row stands before it on the chain, with the rule, the pair and the evidence of the real rule set.
 func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t *testing.T) {
@@ -338,7 +338,7 @@ func TestARefusalAfterAConfirmedCompensationCarriesTheFreezeRowThroughTheCompose
 
 // REQ-RES-001: sources that agree, and sources that leave the outcome unknown, freeze nothing.
 func TestAReconciliationThatDoesNotFreezeWritesNoFreezeRowThroughTheComposedCore(t *testing.T) {
-	const want = "STATE_RECONCILED,DECISION_MADE"
+	const want = "STATE_RECONCILED,POLICY_EVALUATED,DECISION_MADE,TRUST_REFUSED"
 	for _, name := range []string{"agreement", "an unknown outcome"} {
 		w := newFzWorld(t, fzReconciler(t, name))
 		if r := w.evaluate(t, fzTurn); r.DecisionID == "" {

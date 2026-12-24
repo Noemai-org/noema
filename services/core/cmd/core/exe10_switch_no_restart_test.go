@@ -23,7 +23,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
-	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -96,13 +95,17 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	if w.writes, err = buildWritesInput(in); err != nil || w.writes == nil {
 		t.Fatalf("T3's Writes: %v %v", w.writes, err)
 	}
+	gate, err := modeGateOf(capPack(t), w.trust.clk)
+	if err != nil {
+		t.Fatal(err)
+	}
 	keys := w.trust.keys // the ring newG2PWorld's Execution side verifies
-	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
+	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Modes: gate, Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
 		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)
 	}
-	w.sw = &controlplane.Switch{Logins: swtLogins{testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), g2pTenant, "admin")},
+	w.sw = &controlplane.Switch{Logins: swtLogins{w.operator},
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Timeout: 10 * time.Second}
 
 	reason, err := decide.Core("NOT_AUTHORIZED")

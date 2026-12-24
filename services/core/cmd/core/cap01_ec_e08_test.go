@@ -49,7 +49,7 @@ import (
 const (
 	e08Tenant     = "ten_aa"
 	e08Principal  = "usr_100"
-	e08KeyID      = "k_e08"
+	e08KeyID      = "trust.ed25519.1"
 	e08Policy     = "pol_e08"
 	e08Queue      = "OPS_QUEUE" // the target's only queue (SYNTHETIC)
 	e08DispatchMS = 5000
@@ -138,6 +138,9 @@ func (s *e08Trust) issue(ctx context.Context, t *testing.T, i int) string {
 		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, e08Tenant, g.DecisionID, g.Nonce, string(canon), e08Policy, g.ExpiresAt, e08KeyID, sig); err != nil {
 		t.Fatalf("store grant %d: %v", i, err)
 	}
+	if err := bindGrantToMode(ctx, s.pool, e08Tenant, g.GrantID, g.CapabilityID); err != nil {
+		t.Fatal(err)
+	}
 	s.mu.Lock()
 	s.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: true, AdapterExists: true, Params: params, TimeoutMS: e08DispatchMS,
 		KeyFields: controller.KeyFields{SubjectRef: e08Subject(i), LogicalAction: "ESCALATE_CASE", ReasonCode: packReasons[0], PolicyScope: e08Policy, LogicalResolutionEpoch: "1"}}
@@ -220,6 +223,7 @@ func newE08World(t *testing.T) *e08World {
 	if err != nil {
 		t.Fatalf("circuit limits: %v", err)
 	}
+	governedModes(t, testpg.EmitterLogin(t, admin, dsn, e08Tenant, "admin"), bridge.CapCreateEscalationCase)
 	trust := &e08Trust{admin: admin, pool: pools["trust_rw"], keys: keys, clk: clk, node: head.IntentNodes[0].NodeID, plans: map[string]controller.PlanStep{}}
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{e08Tenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{e08Tenant: pools["outcome_rw"]}}
 	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: ids.New(clk, nil), Keys: keys.Authoriser(), QualKeys: sideQuals{}, Dispatcher: disp, Revalidator: reval, Intents: trust,

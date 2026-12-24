@@ -19,7 +19,7 @@ import (
 const resReasked = "INVESTIGATION_STATE_CHANGED EVIDENCE_READ CANDIDATES_RESOLVED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED"
 
 // resWentOn is an evaluation of an answer that settled the reference (A1969): nothing more is asked.
-const resWentOn = "INVESTIGATION_STATE_CHANGED EVIDENCE_READ CANDIDATES_RESOLVED DECISION_MADE INVESTIGATION_STATE_CHANGED"
+const resWentOn = "INVESTIGATION_STATE_CHANGED EVIDENCE_READ CANDIDATES_RESOLVED DECISION_MADE TRUST_REFUSED INVESTIGATION_STATE_CHANGED"
 
 // evidenceAfter checks the card's "done when": each decision after the resume was made on its own evidence, and every item of it was read after the resume.
 func (w *resWorld) evidenceAfter(before int) {
