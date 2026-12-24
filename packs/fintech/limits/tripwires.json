@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0",
+  "pack_id": "fin",
+  "label": "SYNTHETIC",
+  "owner": "Founder",
+  "values_version": 1,
+  "source": "Proposed by the G2 owner for the Founders' decision; SYNTHETIC, no enterprise's limit.",
+  "rules": [
+    {
+      "id": "fin.tripwire.reversal_stale",
+      "signal": "STALE_VERSION_REJECTIONS",
+      "threshold": 5,
+      "window_ms": 600000,
+      "scope": {
+        "kind": "CAPABILITY",
+        "key": "fin.cap.reverse_failed_debit"
+      },
+      "distinct_principals": 3
+    },
+    {
+      "id": "fin.tripwire.refund_stale",
+      "signal": "STALE_VERSION_REJECTIONS",
+      "threshold": 5,
+      "window_ms": 600000,
+      "scope": {
+        "kind": "CAPABILITY",
+        "key": "fin.cap.refund_unmatched_charge"
+      },
+      "distinct_principals": 3
+    },
+    {
+      "id": "fin.tripwire.hold_stale",
+      "signal": "STALE_VERSION_REJECTIONS",
+      "threshold": 5,
+      "window_ms": 600000,
+      "scope": {
+        "kind": "CAPABILITY",
+        "key": "fin.cap.place_dispute_hold"
+      },
+      "distinct_principals": 3
+    }
+  ]
+}
