@@ -20,7 +20,7 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 
 ## What is done
 
-- Steps T1 to T6 (intent, session, kill switch, capability, scope, role), T7 to T9 (target resolution, ownership, evidence), T10 (reconciliation and freeze), T11 (policy, once per capability of the authorized set, `policy_combine.go`), T12 (clocks, dispatch budget, and ESCALATE for a write the target acknowledged and whose effect it does not show, PERD 30.2, A1549 D-2; the alert of that row is not built, `status/RCV-02.md`), T13 to T15 (confirmation, plan, record and grants through the `Recorder` port). `doc.go` states every step is built.
+- Steps T1 to T6 (intent, session, kill switch, capability, scope, role), T7 to T9 (target resolution, ownership, evidence), T10 (reconciliation and freeze), T11 (policy, once per capability of the authorized set, `policy_combine.go`), T12 (clocks, dispatch budget, and ESCALATE for a write the target acknowledged and whose effect it does not show, PERD 30.2, A1549 D-2; the alert of that row is written by `outcome/store` with the verdict, A1964), T13 to T15 (confirmation, plan, record and grants through the `Recorder` port). `doc.go` states every step is built.
 - Clarification and continuation evaluation (`clarify_record.go`, `ports_clarify.go`, `ports_continuation.go`).
 - Several rounds of rulings are recorded in the source comments and in `status/TRU-02*.md`, `status/TRU-07*.md`, `status/TRU-14*.md`; many are marked interim and relayed.
 - Tests: 28 test files, including whole-evaluation tests with spies (`gates_test.go`, `target_ports_test.go`) and per-step tests (`t7_t9_test.go`).

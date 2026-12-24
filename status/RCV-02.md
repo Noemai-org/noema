@@ -97,6 +97,8 @@ Part D-2 of ruling A1549 only: the PERD 30.2 row for an acknowledged write whose
 | done_when: "no third dispatch ever" | the database guard (migration 0023) and T12 | unchanged | the restart property is in noema#1543 |
 
 ## Not built: the alert
+(Superseded on 24 December 2026 by A1964: see the session of that date at the end of this file.)
+
 No contract says what this alert is. `OPS_ALERT_RAISED` is a listed Record event with no payload contract and no writer; the kinds of `SECURITY_EVENT` are a closed list with none that fits; the recipient and channel are open (OD-P-71, DEBT-02). None was invented. The Record keeps the facts an alert would need: VERDICT and RECOVERY_REQUESTED with the reason POSTCONDITION_UNVERIFIED.
 
 ## Limits
@@ -195,3 +197,39 @@ Boundary: the crash point ranges over every state change (1 to 32), including be
 - Open questions (owner): none new.
 - Files to read first: `cmd/core/rcv02_evidence_packet_test.go`, `adapters/outcome_e2e/ec_e02_test.go`, `record/reconstruct/build.go`.
 - Do not touch: `record/reconstruct` production code (REC-19's).
+
+# Session 2026-12-24 · RCV-02 · G2
+
+## Session summary
+- What changed (PR links): noema#1659. (1) The branch now holds the commits of noema#1543: its base branch had already merged, so it could no longer reach `main` alone (the A941 case); noema#1543 can be closed once this merges. (2) `outcome/store/store.go`: an outcome nobody could prove raises the operator alert the Record already names, `OPS_ALERT_RAISED`, in the verdict's transaction. (3) Two tests in `cmd/core/rcv02_postcondition_test.go`: the alert end to end, and the property that a lying target is never sent the write again.
+- Why: A1954 (an acknowledged write with no effect is handed off and never resent) and A1964 (unproved outcomes use the existing operator alert).
+- Risks, and how they are contained: a second alert for one verdict: the verdict is stored once per receipt, so a redelivery or a concurrent verification writes none (tested). A handoff writer that raises its own `OPS_ALERT_RAISED` (`feat/EXE-18-handoff-delivery`) may alert for the same failed delivery: two alerts about two objects, never a missing one.
+- Tests added (REQ, INV, US or EC IDs): `outcome/store/ops_alert_test.go` (REQ-VER-001, REQ-VER-003, EC-E16, PERD 30.2); `cmd/core/rcv02_postcondition_test.go` (REQ-RCV-001, REQ-RCV-002, REQ-RCV-003, INV-03, AGENT-08). Two exact event lists in `flow_test.go` gained the alert after UNKNOWN; no assertion was removed.
+- Regression cases added: none.
+- Debt entries: none. DEBT-60 (the cost of the whole-chain read) covers the second read below.
+- Conflicts raised: none. The CONFLICT of 23 December is closed by A1954: the PERD row stands, ESCALATE and never a new grant.
+
+## Audit
+| done_when item | what `main` satisfied | what this adds | what is missing |
+|---|---|---|---|
+| "property test: no third dispatch ever" | `orchestrator/runwrite_budget_property_test.go`; the database budget (`execution/ledger/budget_test.go`) | the same with a crash and a resume (`runwrite_budget_restart_property_test.go`); with a lying target and a Trust that always allows, not even a second dispatch (`TestRCV02ALyingTargetAnAllowingTrustAndEveryRestartNeverSendTheWriteAgain`, PostgreSQL) | nothing |
+| "US-16 passes" | the verifier's verdict, in memory | the real runner, controller, ledger, verifier and store on PostgreSQL with a target that acknowledges and does nothing: no claim, one dispatch, one recovery request, one alert, a handoff (`TestRCV02A1964TheLyingTargetRaisesOneOperatorAlertThatNamesTheVerdict`) | the handoff's own create write on the real mock case system is a separate, stacked, test-only pull request (`test/RCV-02-us16`), because a connector file and a core file may not change together (A1053). The benchmark fault (D-4) is IL's |
+| PERD 30.2: the alert, for POSTCONDITION_UNVERIFIED and for UNKNOWN | the event name, no writer | one writer | a recipient and a channel (OD-P-71, DEBT-02) |
+
+## The reviewer's conditions (SR2)
+1. The conflict: closed by A1954. 2. The alert: built (A1964). 3. US-16: above. 4. The owner: G2 (A1947).
+5. The second whole-chain read for a key already dispatched: kept. It runs only for a key that has a dispatch, so never on a first write, and the second snapshot is never older than the first, so it can only add a reason to stop. One read for both answers would change the port and its three implementations for a path that ends with a person; DEBT-60 owns the cost.
+
+Known and unchanged: `execution/recovery`'s `Handler`, which nothing composes in production, still accepts an ALLOW for this reason.
+
+## QA
+- Red first, seen failing locally, not in CI (nothing is pushed): `ops_alert_test.go:54: events = [VERIFICATION_READ VERIFICATION_READ VERDICT RECOVERY_REQUESTED]`, `ops_alert_test.go:80: operator alerts = 0, want 1`, `rcv02_postcondition_test.go:55: operator alerts 0, want 1`. The never-resent property passed at once: the governed write already behaved.
+- Hand mutants of the alert, 5 of 5 killed: UNKNOWN only (`TestAnAcknowledgedWriteWithNoEffectRaisesOneOperatorAlert`); the lying target only (`TestAnUnknownOutcomeRaisesOneOperatorAlert`); every verdict that is not ACHIEVED (`TestAProvedOutcomeRaisesNoOperatorAlert`); a failed append ignored (`TestAFailedAlertAppendStoresNoVerdict`); an alert that names something else than the verdict (`TestAnAcknowledgedWriteWithNoEffectRaisesOneOperatorAlert`).
+- Faults: each of the five appends fails in turn and nothing is stored; six verifications at once give one alert.
+- Run and passing: `cmd/core`, `adapters/outcome_e2e`, `record/...`, `orchestrator/...`, `outcome/...` on PostgreSQL; vet, gofmt, the lint script, the neutrality guard, the pack-id guard. Not run: the full CI, gitleaks.
+
+## Pre-work for the next agent
+- Exact next step: push, read the red and the green in CI, close noema#1543 as contained here.
+- Open questions (owner): the alert's recipient and channel (Architect; OD-P-71).
+- Files to read first: `services/core/outcome/store/store.go` (`unproved`), `services/core/cmd/core/rcv02_postcondition_test.go`.
+- Do not touch: the dispatch budget; the fault-plan contract (D-4, IL).
