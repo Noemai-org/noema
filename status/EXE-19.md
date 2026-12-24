@@ -110,6 +110,16 @@ Line numbers are on PR A's head.
 | TestDrainBoundIsRequiredWhenAWorkerIsConfigured (wire_worker_ports_test.go) | absent: `worker_protections_test.go:294` TestAMissingDrainBoundIsAGapNamedByReadyz; invalid: `:324` TestAnInvalidDrainBoundIsFatalAndNamedWithoutItsValue | The old test asserted an **error** for an absent drain. A486 replaces that with a **named gap**. The property kept is "no worker starts without a drain bound". |
 | TestAWorkerThatDiesOnItsOwnIsNotReady (wire_worker_ports_test.go) | `worker_run_fatal_test.go:37` TestTheHandleDeliversTheSDKFatalErrorOnceAndReadinessFlips | item 6, ruling pending; live behaviour is exit (A442) |
 
+## PR B: what is removed (no behaviour change)
+
+- `wire_worker.go`: `buildWorker`, and `workerHandle` with its `Stop`, `watch` and `Readiness`. File and `activityGate` comments now name the live path.
+- `wire_worker_ports.go`: `fatalReporter`, the last three lines. Its only user was `buildWorker`.
+- `wire_worker_test.go`: removed. It held the six buildWorker tests and the helpers `probeExecutor`, `probeReader`, `probeIssuer`, `seenCtx`, `capWorker`, `capConn`, `newCap`, `dialOf` and `goodPorts`.
+- `wire_worker_ports_test.go`: removed the five buildWorker tests (drain, give up, refusal, drain setting, death) and their helpers `blockingExecutor`, `startBlocked`, `fatalConn` and `drainWorker`. The buildEscalatePorts and route-issuer tests are untouched.
+- `compose.go`: the doc comment of `buildComposedWorker` named it `buildWorker`. This is a wording fix only.
+- Kept, because the live path uses them: `workerPorts` (returned by buildEscalatePorts), `activityGate`, `activityBound`, the bounded ports, `gatedRegistry`, `envWorkerShutdownDrain`, `ErrWorkerStopping` and `ErrWorkerDrainTimeout`.
+- The non-test diff of PR B adds only comment lines. `go test ./cmd/core/...` is green.
+
 ## Follow-ups
 
 - **Drain timeout ignored on close (owner EL).** `processCloser` (`compose_surfaces.go:153`, outside the allowlist) calls `rw.Stop()` and drops its `ErrWorkerDrainTimeout`. EL accepted this as it is on 24 Dec 2026. Making the timeout reach a log needs `compose_surfaces.go` on a card.

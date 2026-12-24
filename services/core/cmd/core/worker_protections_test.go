@@ -1,6 +1,6 @@
 package main
 
-// EXE-19 (A1893, interim; the Founder's order of 24 Dec 2026, "Build protections first"): the protections that only the unused buildWorker proved, now proved on the live path,
+// EXE-19 (A1893, interim; the Founder's order of 24 Dec 2026, "Build protections first"): the protections that only buildWorker proved (removed in EXE-19's second PR), now proved on the live path,
 // buildComposedWorkerWith and RunningWorker.Stop. Every activity the live worker registers (the escalation's and what the composition adds, AMB-05's lapse timer) is bounded by the
 // activity timeout (REQ-EXE-005, AGENT-16), drained by Stop within NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS (REQ-EXE-006, INV-07) and refused once Stop began (AGENT-08, INV-07). The drain
 // setting follows the other worker settings: missing is a named gap (A486), present and invalid is fatal and named without its value (A469). A missing port, or an activities value
