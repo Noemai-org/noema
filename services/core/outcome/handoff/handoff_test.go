@@ -153,12 +153,22 @@ func (w *world) setting(tenant, choice string, expected int64) int64 {
 // escalated is Trust's ESCALATE disposition bound to a version of the default setting (0 for none), and returns the handoff's reference.
 func (w *world) escalated(tenant, suffix string, version int64, mode string) string {
 	w.t.Helper()
+	more := map[string]any{}
+	if mode != "" {
+		more["mode"] = mode
+	}
+	return w.escalatedAs(tenant, suffix, version, more)
+}
+
+// escalatedAs is escalated with what more its decision says.
+func (w *world) escalatedAs(tenant, suffix string, version int64, more map[string]any) string {
+	w.t.Helper()
 	p := map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "ESCALATE"}
 	if version > 0 {
 		p["handoff_setting"] = map[string]any{"capability_id": "", "config_version": version}
 	}
-	if mode != "" {
-		p["mode"] = mode
+	for k, v := range more {
+		p[k] = v
 	}
 	w.append(w.trust[tenant], tenant, "core-trust", "DECISION_MADE", "dec_"+suffix, p)
 	w.exec(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
@@ -271,7 +281,7 @@ const aboutHandoffs = `SELECT count(*) FROM record_event WHERE event_type = 'VER
 func TestAnOpenedConsoleHandoffIsVerifiedOnce(t *testing.T) {
 	w := newWorld(t)
 	v := w.setting(tenantA, console, 0)
-	ref := w.escalated(tenantA, "one1", v, "")
+	ref := w.escalated(tenantA, "one1", v, "ASSISTED")
 	if rep := w.sweep(tenantA, 10); rep != (handoff.Report{}) || len(w.verified()) != 0 {
 		t.Fatalf("a handoff nobody opened: %+v, %v; want nothing verified", rep, w.verified())
 	}
@@ -308,12 +318,12 @@ func TestAnOpenedConsoleHandoffIsVerifiedOnce(t *testing.T) {
 func TestAHandoffIsVerifiedByItsOwnStep(t *testing.T) {
 	w := newWorld(t)
 	v := w.setting(tenantA, console, 0)
-	ref := w.escalated(tenantA, "two2", v, "")
+	ref := w.escalated(tenantA, "two2", v, "ASSISTED")
 	for _, not := range []string{"UNKNOWN", "NOT_ACHIEVED", "PENDING_EXTERNAL"} {
 		w.delivered(tenantA, ref, delivers, not)
 	}
 	w.delivered(tenantA, ref, logs, "ACHIEVED") // another step of the handoff proves nothing of it
-	other := w.escalated(tenantA, "two3", v, "")
+	other := w.escalated(tenantA, "two3", v, "ASSISTED")
 	proof := w.delivered(tenantA, other, delivers, "ACHIEVED")
 	if rep := w.sweep(tenantA, 10); rep != (handoff.Report{StepVerified: 1}) {
 		t.Fatalf("%+v, want the one whose step was verified", rep)
@@ -344,14 +354,14 @@ func TestWhichProofCounts(t *testing.T) {
 		opened, moved bool
 		basis         string
 	}{
-		"con1": {v, "", false, false, ""},
+		"con1": {v, "ASSISTED", false, false, ""},
 		"con2": {v, "GOVERNED", true, false, "OPENED"},
 		"con3": {v, "ASSISTED", false, true, "STEP_VERIFIED"},
-		"con4": {v, "", true, true, "OPENED"},
-		"non1": {noChoice, "", false, false, ""},
-		"non2": {noChoice, "", true, false, ""}, // stays ESCALATING, visible in the console's list
-		"non3": {noChoice, "", false, true, "STEP_VERIFIED"},
-		"non4": {noChoice, "", true, true, "STEP_VERIFIED"},
+		"con4": {v, "ASSISTED", true, true, "OPENED"},
+		"non1": {noChoice, "ASSISTED", false, false, ""},
+		"non2": {noChoice, "ASSISTED", true, false, ""}, // stays ESCALATING, visible in the console's list
+		"non3": {noChoice, "ASSISTED", false, true, "STEP_VERIFIED"},
+		"non4": {noChoice, "ASSISTED", true, true, "STEP_VERIFIED"},
 		"sha1": {v, "SHADOW", false, true, ""},
 	} {
 		ref := w.escalated(tenantA, name, c.version, c.mode)
@@ -384,7 +394,7 @@ func TestWhichProofCounts(t *testing.T) {
 func TestAClockJumpVerifiesOnce(t *testing.T) {
 	for name, jump := range map[string]time.Duration{"back": -26 * time.Hour, "forward": 26 * time.Hour} {
 		w := newWorld(t)
-		ref := w.escalated(tenantA, "clk1", w.setting(tenantA, console, 0), "")
+		ref := w.escalated(tenantA, "clk1", w.setting(tenantA, console, 0), "ASSISTED")
 		w.opened(tenantA, ref)
 		w.rec.Clock = clock.NewManual(w.clk.Now().Add(jump))
 		if rep := w.sweep(tenantA, 10); rep != (handoff.Report{Opened: 1}) || w.verified()[ref].basis != "OPENED" {
@@ -400,10 +410,10 @@ func TestAClockJumpVerifiesOnce(t *testing.T) {
 func TestWhatCannotBeVerifiedDoesNotStarveTheRest(t *testing.T) {
 	w := newWorld(t)
 	for i := range 3 {
-		w.opened(tenantA, w.escalated(tenantA, fmt.Sprintf("old%d", i), noChoice, ""))
+		w.opened(tenantA, w.escalated(tenantA, fmt.Sprintf("old%d", i), noChoice, "ASSISTED"))
 	}
 	v2 := w.setting(tenantA, console, 0)
-	a, b := w.escalated(tenantA, "new1", v2, ""), w.escalated(tenantA, "new2", v2, "")
+	a, b := w.escalated(tenantA, "new1", v2, "ASSISTED"), w.escalated(tenantA, "new2", v2, "ASSISTED")
 	w.clk.Advance(time.Second)
 	w.opened(tenantA, a)
 	w.clk.Advance(time.Second)
@@ -427,7 +437,7 @@ func TestWhatCannotBeVerifiedDoesNotStarveTheRest(t *testing.T) {
 // EC-E16: when the Record refuses the verdict, the handoff is not verified; the next sweep verifies it.
 func TestNoRecordMeansNotVerified(t *testing.T) {
 	w := newWorld(t)
-	ref := w.escalated(tenantA, "ece1", w.setting(tenantA, console, 0), "")
+	ref := w.escalated(tenantA, "ece1", w.setting(tenantA, console, 0), "ASSISTED")
 	w.opened(tenantA, ref)
 	w.ids.mu.Lock()
 	w.ids.fail = true
@@ -446,7 +456,7 @@ func TestNoRecordMeansNotVerified(t *testing.T) {
 // Two sweeps at once verify once, and neither fails: the one that comes second leaves nothing on the Record.
 func TestConcurrentSweepsVerifyOnce(t *testing.T) {
 	w := newWorld(t)
-	ref := w.escalated(tenantA, "con1", w.setting(tenantA, console, 0), "")
+	ref := w.escalated(tenantA, "con1", w.setting(tenantA, console, 0), "ASSISTED")
 	w.opened(tenantA, ref)
 	var wg sync.WaitGroup
 	errs, reps := make([]error, 6), make([]handoff.Report, 6)
@@ -473,8 +483,8 @@ func TestConcurrentSweepsVerifyOnce(t *testing.T) {
 // REQ-SEC-004, INV-12: a sweep on one tenant's login verifies that tenant's handoffs alone, and refuses to sweep in another's name.
 func TestASweepNeverReachesAnotherTenant(t *testing.T) {
 	w := newWorld(t)
-	a := w.escalated(tenantA, "tna1", w.setting(tenantA, console, 0), "")
-	b := w.escalated(tenantB, "tnb1", w.setting(tenantB, console, 0), "")
+	a := w.escalated(tenantA, "tna1", w.setting(tenantA, console, 0), "ASSISTED")
+	b := w.escalated(tenantB, "tnb1", w.setting(tenantB, console, 0), "ASSISTED")
 	w.opened(tenantA, a)
 	w.delivered(tenantB, b, delivers, "ACHIEVED")
 	if rep, err := w.verifier(tenantB).SweepDue(ctx(t), tenantA, 10); err == nil && rep != (handoff.Report{}) || len(w.verified()) != 0 {
@@ -494,11 +504,11 @@ func TestASweepNeverReachesAnotherTenant(t *testing.T) {
 func TestTheDatabaseRefusesAFalseVerification(t *testing.T) {
 	w := newWorld(t)
 	v1 := w.setting(tenantA, console, 0)
-	failing := w.escalated(tenantA, "dbc1", v1, "")
+	failing := w.escalated(tenantA, "dbc1", v1, "ASSISTED")
 	failed := w.delivered(tenantA, failing, delivers, "UNKNOWN")
-	elsewhere := w.escalated(tenantA, "dbe1", v1, "")
+	elsewhere := w.escalated(tenantA, "dbe1", v1, "ASSISTED")
 	achieved := w.delivered(tenantA, elsewhere, delivers, "ACHIEVED")
-	unopened := w.escalated(tenantA, "dbu1", v1, "")
+	unopened := w.escalated(tenantA, "dbu1", v1, "ASSISTED")
 	said := w.append(w.outc[tenantA], tenantA, "core-outcome", "VERDICT", unopened, map[string]any{"schema_version": "1.0", "handoff_ref": unopened, "basis": "OPENED",
 		"verdict": map[string]any{"verdict": "ACHIEVED", "evidence_reads": []string{"recev_nosuch01"}, "verified_at": "2026-12-24T09:00:00.000Z"}})
 	verdictOn := func(ref, evidence string) string {
@@ -512,16 +522,16 @@ func TestTheDatabaseRefusesAFalseVerification(t *testing.T) {
 		}
 		return id
 	}
-	unbound := w.escalated(tenantA, "dbs1", noChoice, "")
+	unbound := w.escalated(tenantA, "dbs1", noChoice, "ASSISTED")
 	seenUnbound := verdictOn(unbound, openingOf(unbound))
-	seen := w.escalated(tenantA, "dbs2", v1, "")
+	seen := w.escalated(tenantA, "dbs2", v1, "ASSISTED")
 	opening := openingOf(seen)
 	restsOnAnother := verdictOn(seen, "recev_nosuch03")
 	shadow := w.escalated(tenantA, "dbs3", v1, "SHADOW")
 	inShadow := w.delivered(tenantA, shadow, delivers, "ACHIEVED")
-	disagree := w.escalated(tenantA, "dbs4", v1, "")
+	disagree := w.escalated(tenantA, "dbs4", v1, "ASSISTED")
 	eventAlone := w.deliveredSaying(tenantA, disagree, delivers, "UNKNOWN", "ACHIEVED")
-	disagree2 := w.escalated(tenantA, "dbs5", v1, "")
+	disagree2 := w.escalated(tenantA, "dbs5", v1, "ASSISTED")
 	rowAlone := w.deliveredSaying(tenantA, disagree2, delivers, "ACHIEVED", "UNKNOWN")
 	insert := func(p *pgxpool.Pool, tenant, ref, c, basis, event string) error {
 		_, err := p.Exec(ctx(t), `INSERT INTO handoff_verified (tenant_id, handoff_ref, correlation_id, basis, verdict_event_id, verified_at) VALUES ($1, $2, $3, $4, $5, '2026-12-24T09:00:00Z')`, tenant, ref, c, basis, event)
@@ -569,7 +579,7 @@ func TestTheDatabaseRefusesAFalseVerification(t *testing.T) {
 
 func TestAnUnwiredVerifierDoesNothing(t *testing.T) {
 	w := newWorld(t)
-	w.opened(tenantA, w.escalated(tenantA, "cfg1", w.setting(tenantA, console, 0), ""))
+	w.opened(tenantA, w.escalated(tenantA, "cfg1", w.setting(tenantA, console, 0), "ASSISTED"))
 	for name, mod := range map[string]func(*handoff.Verifier){
 		"no pool": func(v *handoff.Verifier) { v.Pool = nil }, "no appender": func(v *handoff.Verifier) { v.Rec = nil }, "no rollback timeout": func(v *handoff.Verifier) { v.RollbackTimeout = 0 },
 		"an empty capability": func(v *handoff.Verifier) { v.Delivers = []string{""} },

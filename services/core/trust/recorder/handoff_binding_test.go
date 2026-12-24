@@ -214,7 +214,26 @@ func TestAnEscalateNamesTheModeOfTheCapabilityItIsAbout(t *testing.T) {
 	}
 }
 
-func TestOnlyAHandoffAboutACapabilityNamesAMode(t *testing.T) {
+// A1855, A1891: a handoff about no capability (an unclear target, an outage before a plan) names a mode too, or nobody could ever open it. The mode of no capability is asked for with an empty name.
+func TestAnEscalateAboutNoCapabilityNamesAMode(t *testing.T) {
+	w := escalationWorld(t)
+	for i, m := range []modes.Mode{modes.Shadow, modes.Assisted} {
+		f := &fakeHandoffModes{m: m}
+		w.w.HandoffModes = f
+		for n, r := range map[string]recorder.Request{"a complete basis": escalateRequest(t, 40+i), "an early one": earlyRequest(t, []string{turnA, turnB}[i], principalA)} {
+			f.asked = nil
+			res, err := w.writeAndCommit(t, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p := w.madeOf(t, string(res.Record.DecisionId)); p["mode"] != m.String() || len(f.asked) != 1 || f.asked[0] != r.TenantID+" " || f.noTx {
+				t.Errorf("%s: the event says %v (asked %q), want %s", n, p["mode"], f.asked, m)
+			}
+		}
+	}
+}
+
+func TestOnlyAHandoffNamesAMode(t *testing.T) {
 	w := escalationWorld(t)
 	disp := w.disposition(t, 1)
 	f := &fakeHandoffModes{m: modes.Governed}
@@ -224,7 +243,7 @@ func TestOnlyAHandoffAboutACapabilityNamesAMode(t *testing.T) {
 	stepOf.HandoffStepOf, stepOf.HandoffCapabilityID = disp, capability
 	allowed := w.action(t, decide.Allow, "")
 	allowed.HandoffCapabilityID = capability
-	for name, r := range map[string]recorder.Request{"an ESCALATE about no capability": escalateRequest(t, 40), "an ESCALATE of a step": stepOf, "an ALLOW": allowed} {
+	for name, r := range map[string]recorder.Request{"an ESCALATE of a step": stepOf, "an ALLOW": allowed} {
 		res, err := w.writeAndCommit(t, r)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)

@@ -127,6 +127,18 @@ func TestAHandoffIsOpenedOnceByTheOperatorOfTheToken(t *testing.T) {
 	w.wantRows("after the second", 1, 2)
 }
 
+// A1891, REQ-TRU-017 (SR's finding on noema#1699): a handoff whose decision names no live mode is not opened, and the token stays usable.
+func TestOnlyAHandoffOfALiveModeIsOpenedByAnOperator(t *testing.T) {
+	w := newOpenWorld(t)
+	for suffix, mode := range map[string]string{"01EMPTY": "", "01OFF": "OFF", "01READ": "READ", "01WORD": "LIVE"} {
+		ref := w.handoff(mTenantA, suffix, mode)
+		if _, err := w.open(mTenantA, w.openToken(mTenantA, ref, nil), ref); err == nil || errors.Is(err, opslistener.ErrHandoffShadow) || errors.Is(err, opslistener.ErrHandoffNotFound) {
+			t.Errorf("mode %q: %v; want refused for its mode", mode, err)
+		}
+	}
+	w.wantRows("after every refusal", 0, 0)
+}
+
 // Two operators at once, each with a token of their own: one HANDOFF_OPENED, and both read the same facts.
 func TestTwoOperatorsAtOnceOpenAHandoffOnce(t *testing.T) {
 	w := newOpenWorld(t)

@@ -99,10 +99,10 @@ func inTx(t *testing.T, p *pgxpool.Pool, f func(pgx.Tx) error) {
 	}
 }
 
-// appendHandoffDecision is Trust's ESCALATE disposition of a correlation, bound to one version of the tenant's default setting (0 for none), and returns the handoff's reference.
+// appendHandoffDecision is Trust's ESCALATE disposition of a correlation, made in ASSISTED unless extra says otherwise, bound to one version of the tenant's default setting (0 for none), and returns the handoff's reference.
 func appendHandoffDecision(t *testing.T, p *pgxpool.Pool, rec *chain.Appender, tenant, corr, suffix string, version int64, extra map[string]any) string {
 	t.Helper()
-	payload := map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "ESCALATE"}
+	payload := map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "ESCALATE", "mode": "ASSISTED"}
 	if version > 0 {
 		payload["handoff_setting"] = map[string]any{"capability_id": "", "config_version": version}
 	}

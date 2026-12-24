@@ -244,11 +244,11 @@ func TestWhatAHandoffShowsAndWhetherItWaits(t *testing.T) {
 		}{s, at, waiting, opened}
 	}
 	put(ask("wait1", v, "GOVERNED"), list.WaitingToOpen, made, true, false)
-	put(ask("wait2", v, ""), list.WaitingToOpen, made, true, false)
+	put(ask("wait2", v, "ASSISTED"), list.WaitingToOpen, made, true, false)
 	put(ask("none1", unset, "GOVERNED"), list.NotConfigured, time.Time{}, true, false)
 	put(ask("dark1", v, "SHADOW"), list.NotSentShadow, time.Time{}, false, false)
 	put(ask("dark2", unset, "SHADOW"), list.NotSentShadow, time.Time{}, false, false)
-	opened, both, seen, step, late, noneOpened, noneStep := ask("open1", v, "GOVERNED"), ask("open2", v, ""), ask("open3", v, ""), ask("step1", v, "GOVERNED"), ask("late1", v, ""), ask("none2", unset, ""), ask("none3", unset, "")
+	opened, both, seen, step, late, noneOpened, noneStep := ask("open1", v, "GOVERNED"), ask("open2", v, "ASSISTED"), ask("open3", v, "ASSISTED"), ask("step1", v, "GOVERNED"), ask("late1", v, "ASSISTED"), ask("none2", unset, "ASSISTED"), ask("none3", unset, "ASSISTED")
 	w.clk.Advance(time.Minute)
 	at := w.clk.Now()
 	for _, ref := range []string{opened, both, seen, noneOpened} {
@@ -294,7 +294,7 @@ func TestWhatAHandoffShowsAndWhetherItWaits(t *testing.T) {
 // A2049: an age is read on one clock, never negative, and a jump of that clock changes neither what waits nor how many.
 func TestAnAgeIsNeverNegative(t *testing.T) {
 	w := newWorld(t)
-	ref := w.escalated(tenantA, "age1", w.chosen(tenantA, "Operator console", 0), "", nil)
+	ref := w.escalated(tenantA, "age1", w.chosen(tenantA, "Operator console", 0), "ASSISTED", nil)
 	made := w.clk.Now()
 	for _, c := range []struct{ now, want time.Duration }{{0, 0}, {time.Second, time.Second}, {-26 * time.Hour, 0}, {26 * time.Hour, 26 * time.Hour}} {
 		w.clk = clock.NewManual(made.Add(c.now))
@@ -336,7 +336,7 @@ func TestWhatIsNotConfirmedIsNeverShown(t *testing.T) {
 // A step's own ESCALATE, an ALLOW and another writer's event are no handoffs.
 func TestOnlyAnEscalateOfItsOwnIsListed(t *testing.T) {
 	w := newWorld(t)
-	w.escalated(tenantA, "own1", unset, "", nil)
+	w.escalated(tenantA, "own1", unset, "ASSISTED", nil)
 	w.escalated(tenantA, "step9", unset, "", map[string]any{"disposition_decision_id": "dec_own1"})
 	w.escalated(tenantA, "allow1", unset, "", map[string]any{"decision_outcome": "ALLOW"})
 	if p := w.list(tenantA, false, 0, 10); len(p.Rows) != 1 || p.Rows[0].Ref != "hof_own1" || w.waiting(tenantA) != 1 {
@@ -347,7 +347,7 @@ func TestOnlyAnEscalateOfItsOwnIsListed(t *testing.T) {
 // Two investigations of one matter: the list names neither, because it cannot tell whose handoff it is.
 func TestAHandoffOfTwoInvestigationsNamesNeither(t *testing.T) {
 	w := newWorld(t)
-	w.escalated(tenantA, "two1", unset, "", nil)
+	w.escalated(tenantA, "two1", unset, "ASSISTED", nil)
 	for n, want := range []string{"", "inv_two1", ""} {
 		if n > 0 {
 			w.investigation(tenantA, fmt.Sprintf("inv_two%d", n), "corr_two1")
@@ -362,7 +362,7 @@ func TestAHandoffOfTwoInvestigationsNamesNeither(t *testing.T) {
 func TestALaterChoiceDoesNotChangeWhatAHandoffSays(t *testing.T) {
 	w := newWorld(t)
 	v := w.chosen(tenantA, "First desk", 0)
-	ref := w.escalated(tenantA, "own1", v, "", nil)
+	ref := w.escalated(tenantA, "own1", v, "ASSISTED", nil)
 	w.chosen(tenantA, "Second desk", v)
 	if r := w.row(tenantA, ref); r.Label != "First desk" {
 		t.Errorf("%+v", r)
