@@ -17,12 +17,12 @@ import (
 
 func TestThePlanSaysWhichEdgesAdmittedItAndItsHashDoesNotChange(t *testing.T) {
 	s := plannerSteps()
-	g := trustport.PlanGraph{GraphID: "fin.graph.synthetic", GraphVersion: "1.0.0", Roots: []string{s[0].NodeID}, Edges: []planner.Edge{{NodeID: s[1].NodeID, DependsOn: s[0].NodeID, Condition: "x == 1"}}, Steps: s}
+	g := trustport.PlanGraph{GraphID: "synth.graph.one", GraphVersion: "1.0.0", Roots: []string{s[0].NodeID}, Edges: []planner.Edge{{NodeID: s[1].NodeID, DependsOn: s[0].NodeID, Condition: "x == 1"}}, Steps: s}
 	p, err := plannerWith(t, &plannerGraphs{g: g}).Plan(context.Background(), plannerReq(true))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &intake.PlanPath{GraphID: "fin.graph.synthetic", GraphVersion: "1.0.0", IntentNode: "dispute_transaction", Nodes: []string{s[0].NodeID, s[1].NodeID},
+	want := &intake.PlanPath{GraphID: "synth.graph.one", GraphVersion: "1.0.0", IntentNode: plannerReq(true).IntentNode, Nodes: []string{s[0].NodeID, s[1].NodeID},
 		Edges: []intake.PlanEdge{{Step: 1, DependsOn: s[0].NodeID, Node: s[1].NodeID}}}
 	if !reflect.DeepEqual(p.Path, want) {
 		t.Errorf("path %+v; want %+v", p.Path, want)

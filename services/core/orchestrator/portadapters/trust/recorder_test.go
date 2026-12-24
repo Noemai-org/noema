@@ -686,7 +686,7 @@ func TestRecordWritesTheDecisionTheGrantsAndTheirEventsTogether(t *testing.T) {
 	if len(steps) != 2 || steps[0] != 0 || steps[1] != 1 {
 		t.Errorf("plan steps %v, want the zero-based 0 and 1", steps)
 	}
-	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != int64(3+w.dispositions) {
+	if n, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || n != int64(4+w.dispositions) {
 		t.Fatalf("chain verify: %d %v", n, err)
 	}
 }
@@ -883,7 +883,7 @@ func TestConcurrentRecordsOfTheSameDecisionWriteOneSet(t *testing.T) {
 	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
 		t.Fatalf("rows after %d concurrent records: %d records, %d grants, %d events", n, rec, gr, ev)
 	}
-	if v, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || v != int64(3+w.dispositions) {
+	if v, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || v != int64(4+w.dispositions) {
 		t.Fatalf("chain verify: %d %v", v, err)
 	}
 }

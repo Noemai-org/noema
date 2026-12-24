@@ -31,7 +31,7 @@ func plannedRequest(t *testing.T) recorder.Request {
 	first.PlanStep, second.PlanStep = 0, 1
 	first.PlanHash, second.PlanHash = h(10), h(10) // a hash has letters in it, or the Record's payload guard reads it as an account number
 	r := request(t, decision(t, decide.Allow, b), b, first, second)
-	r.PlanCreated = &recorder.PlanCreated{GraphID: "fin.graph.synthetic", GraphVersion: "1.0.0", IntentNode: "fin.intent.synthetic", Nodes: []string{"open", "attach"},
+	r.PlanCreated = &recorder.PlanCreated{GraphID: "synth.graph.one", GraphVersion: "1.0.0", IntentNode: "synth.intent.one", Nodes: []string{"open", "attach"},
 		Edges: []recorder.PlanEdge{{Step: 1, DependsOn: "open", Node: "attach"}}}
 	return r
 }
@@ -73,7 +73,7 @@ func TestAnAllowRecordsItsPlanWithTheEdgesThatAdmittedItBeforeItsGrants(t *testi
 			t.Errorf("a grant carries the plan hash %s, the event %s", g.PlanHash, p.PlanHash)
 		}
 	}
-	if p.GraphId == nil || *p.GraphId != "fin.graph.synthetic" || p.GraphVersion != "1.0.0" || p.IntentNode != "fin.intent.synthetic" ||
+	if p.GraphId == nil || *p.GraphId != "synth.graph.one" || p.GraphVersion != "1.0.0" || p.IntentNode != "synth.intent.one" ||
 		len(p.Steps) != 2 || p.Steps[0].NodeId != "open" || p.Steps[1].NodeId != "attach" || p.Steps[1].Step != 1 || p.Steps[1].CapabilityId != capability {
 		t.Errorf("plan %+v", p)
 	}
@@ -161,6 +161,7 @@ func TestAPlanThatIsNotThePlanOfTheStepsIsRefusedBeforeAnythingIsWritten(t *test
 		"an intent node that is no id":          func(r *recorder.Request) { r.PlanCreated.IntentNode = "" },
 		"a graph id that is no id":              func(r *recorder.Request) { r.PlanCreated.GraphID = "Graph 1" },
 		"an edge from an unnamed node":          func(r *recorder.Request) { r.PlanCreated.Edges[0].DependsOn = "" },
+		"an edge into a third node":             func(r *recorder.Request) { r.PlanCreated.Edges[0].Node = "another_node" },
 	} {
 		r := plannedRequest(t)
 		change(&r)
