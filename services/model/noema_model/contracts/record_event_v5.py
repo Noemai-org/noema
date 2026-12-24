@@ -492,7 +492,8 @@ class RecordEventV5GrantVoidedPayload(ContractModel):
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
     refusal_reason: ErrorsV4ErrorCode | None = Field(default=None)
     capability_id: CommonV1PackId | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'receipt_id', 'refusal_reason'])
+    principal_ref: CommonV1PrincipalId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'principal_ref', 'receipt_id', 'refusal_reason'])
 
 
 class RecordEventV5IncidentOpenedPayload(ContractModel):

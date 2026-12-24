@@ -18,6 +18,18 @@ V5_SHA256 = "c010e4dffc529b0412cee7ec3b862dce3488d095b1b55d1263fed3352d473827"
 # same hash: the test strips this reviewed list from v5 and compares what is left to V5_SHA256. Each entry names its minor, its ruling, the JSON
 # Pointer it touches and exactly what the minor added there (see strip_additive_minors). Nothing else may differ from the pinned bytes.
 V5_ADDITIVE_MINORS = (
+    ("4.7", "A1530, A1586, A1828", "/description", "text",
+     " Minor 4.7 (A1530, A1586; AGENT-15, in place; [REC] until a decision record adopts it): GrantVoidedPayload gains the optional principal_ref,"
+     " a PrincipalId, the verified principal a void belongs to, so that a rule that counts distinct principals never counts a service or a session;"
+     " the writer of GRANT_VOIDED now writes 4.7. A GRANT_VOIDED event of 4.5 has no principal_ref and stays valid. The 4.0 to 4.6 content is unchanged."),
+    ("4.7", "A1530, A1586, A1828", "/$defs/GrantVoidedPayload/description", "text", ", minor 4.7 for principal_ref"),
+    ("4.7", "A1530, A1586, A1828", "/$defs/GrantVoidedPayload/description", "text",
+     "Minor 4.7 (A1530, A1586; AGENT-15): principal_ref is the verified principal the grant was issued for, a PrincipalId as the enterprise's IdP"
+     " session asserted it (INV-12); it is never a session, never a service and never the event's writer, which is why the event's own actor, a"
+     " service, cannot stand in for it. It is optional: a 4.5 event has none and stays valid, and a tripwire rule that reads a GRANT_VOIDED event"
+     " with none does not fire (A1530). "),
+    ("4.7", "A1530, A1586, A1828", "/$defs/GrantVoidedPayload/properties/principal_ref", "member",
+     {"$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"}),
     ("4.9", "A1768, A1828", "/description", "text",
      " Minor 4.9 (A1768, Interim; AGENT-15, additive; EXE-13): a new event type, TRIPWIRE_FIRED, the last of RecordEventType, with its payload"
      " TripwireFiredPayload. A tripwire rule of the pack fired and Execution engaged its brake scope (REQ-EXE-008, REQ-OPS-002); INCIDENT_OPENED"

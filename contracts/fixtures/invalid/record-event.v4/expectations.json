@@ -161,6 +161,8 @@
   "RevalidationFailedPayload__changed_fact_amount.json": "pattern",
   "RevalidationFailedPayload__changed_fact_account_fragment.json": "pattern",
   "RevalidationFailedPayload__changed_fact_acct_4521.json": "pattern",
+  "GrantVoidedPayload__principal_ref_is_a_service.json": "pattern",
+  "GrantVoidedPayload__principal_ref_is_a_session.json": "pattern",
   "TripwireFiredPayload__carries_a_threshold.json": "additionalProperties",
   "TripwireFiredPayload__tenant_scope.json": "enum",
   "TripwireFiredPayload__unverified_signal.json": "enum",
