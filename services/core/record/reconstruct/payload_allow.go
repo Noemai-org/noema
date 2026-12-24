@@ -5,8 +5,32 @@ package reconstruct
 // verdict document, and the members that are required). payload_allow_test.go reads the schema and fails when this table and the contract differ in either direction, so a change
 // of a definition is a failing test here and a new minor of the contract, never a silent drift. The member names are the contract's own; nothing here names an industry (INV-14).
 
+// reasonCodes is the list of reason codes of a payload (PolicyEvaluatedPayload, TrustRefusedPayload): core codes and pack codes, at least one, each once.
+var reasonCodes = shape{kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*$`}, enum: []string{
+	"PROHIBITED_CAPABILITY", "AMBIGUOUS_COUNTERPARTY", "DECLINED_BY_APPROVER", "POLICY_VERSION_MISMATCH", "INSUFFICIENT_EVIDENCE", "STALE_EVIDENCE", "INTENT_INVALID",
+	"UNAUTHENTICATED", "WRITES_DISABLED", "OUT_OF_SCOPE", "NOT_AUTHORIZED", "NOT_FOUND_OR_NOT_AUTHORIZED", "PLAN_INVALID", "NO_PERMITTING_RULE", "RATE_LIMITED",
+	"INTERNAL_ERROR", "MODE_NOT_ENABLED", "TARGET_FROZEN", "CLOCK_BREACHED_UNROUTED", "DISPATCH_BUDGET_EXHAUSTED", "NO_RUNNABLE_CAPABILITY", "MISSING_SLOT",
+	"ROUNDS_EXHAUSTED",
+}}}
+
 // payloadTable is the static restatement; payloadAllow is it with its patterns compiled (see payload.go).
 var payloadTable = map[string][]payloadForm{
+	"PLAN_CREATED":          planCreated,
+	"CONFIRMATION_RECEIVED": confirmationReceived,
+	"EXPLANATION_RENDERED":  explanationRendered,
+	"CIRCUIT_STATE_CHANGED": {
+		{def: "CircuitStateChangedPayload",
+			members: map[string]shape{
+				"capability_id":   {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"from_state":      {kind: "string", enum: []string{"CLOSED", "OPEN", "HALF_OPEN"}},
+				"reason":          {kind: "string", enum: []string{"ERROR_RATE_REACHED", "COOLDOWN_ELAPSED", "PROBE_SUCCEEDED", "PROBE_FAILED", "CHANGE_NOT_RECORDED"}},
+				"to_state":        {kind: "string", enum: []string{"CLOSED", "OPEN", "HALF_OPEN"}},
+				"window_calls":    {kind: "integer", hi: maxSafeInt, hasHi: true},
+				"window_failures": {kind: "integer", hi: maxSafeInt, hasHi: true},
+			},
+			required: []string{"capability_id", "from_state", "reason", "to_state", "window_calls", "window_failures"},
+		},
+	},
 	"CONNECTOR_QUALIFIED": {
 		{def: "ConnectorQualifiedPayload",
 			members: map[string]shape{
@@ -142,7 +166,7 @@ var payloadTable = map[string][]payloadForm{
 				"grant_id":       {kind: "string", pats: []string{`^grt_[0-9A-Za-z]{2,32}$`}},
 				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
 				"principal_ref":  {kind: "string", pats: []string{`^usr_[0-9A-Za-z]{2,32}$`}},
-				"reason":         {kind: "string", enum: []string{"INTENT_SUPERSEDED", "STATE_CHANGED", "POLICY_SUPERSEDED", "SIGNATURE_INVALID", "EXPIRED", "BINDING_MISMATCH", "WRITES_DISABLED", "REVALIDATION_UNAVAILABLE", "REJECTED_STALE_VERSION"}},
+				"reason":         {kind: "string", enum: []string{"INTENT_SUPERSEDED", "STATE_CHANGED", "POLICY_SUPERSEDED", "SIGNATURE_INVALID", "EXPIRED", "BINDING_MISMATCH", "WRITES_DISABLED", "REVALIDATION_UNAVAILABLE", "REJECTED_STALE_VERSION", "CIRCUIT_OPEN"}},
 				"receipt_id":     {kind: "string", pats: []string{`^rcp_[0-9A-Za-z]{2,32}$`}},
 				"refusal_reason": {kind: "string", enum: []string{"INPUT_INVALID", "SCHEMA_INVALID", "UNKNOWN_ENUM_VALUE", "SESSION_INVALID", "UNAUTHENTICATED", "NOT_FOUND_OR_NOT_AUTHORIZED", "REQUEST_ID_REUSED", "AMBIGUOUS_TARGET", "STALE_CANDIDATE_SET", "EVIDENCE_UNAVAILABLE", "EVIDENCE_STALE", "CONTRADICTORY_STATE", "POLICY_STALE", "GRANT_INVALID", "GRANT_EXPIRED", "GRANT_ALREADY_SPENT", "CONFIRMATION_EXPIRED", "CONFIRMATION_BINDING_MISMATCH", "APPROVER_NOT_ELIGIBLE", "CAPABILITY_PROHIBITED", "CAPABILITY_NOT_REGISTERED", "IDEMPOTENCY_CONFLICT", "DUPLICATE_CREATE", "REJECTED_STALE_VERSION", "TARGET_RATE_LIMITED", "TARGET_TIMEOUT", "OUTCOME_UNKNOWN", "POSTCONDITION_UNVERIFIED", "RECORD_INTEGRITY_FAILURE", "WRITES_DISABLED", "PROVIDER_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "CALLBACK_DELIVERY_FAILED", "INTERNAL_SAFETY_BLOCK", "REMEDY_SLOT_TAKEN", "ORIGINAL_EFFECT_CONFIRMED", "ALREADY_CORRECTED", "FINALITY_NOT_ESTABLISHED", "EXPOSURE_ENVELOPE_FULL", "CONNECTOR_TIER_INSUFFICIENT", "CONTACT_OWNERSHIP_UNVERIFIED", "MAGNITUDE_EXCEEDS_BOUND", "AMBIGUOUS_SUBJECT"}},
 				"to_status":      {kind: "string", enum: []string{"VOID"}},
@@ -232,6 +256,61 @@ var payloadTable = map[string][]payloadForm{
 				"reason":         {kind: "string", enum: []string{"INPUT_INVALID", "SCHEMA_INVALID", "UNKNOWN_ENUM_VALUE", "SESSION_INVALID", "UNAUTHENTICATED", "NOT_FOUND_OR_NOT_AUTHORIZED", "REQUEST_ID_REUSED", "AMBIGUOUS_TARGET", "STALE_CANDIDATE_SET", "EVIDENCE_UNAVAILABLE", "EVIDENCE_STALE", "CONTRADICTORY_STATE", "POLICY_STALE", "GRANT_INVALID", "GRANT_EXPIRED", "GRANT_ALREADY_SPENT", "CONFIRMATION_EXPIRED", "CONFIRMATION_BINDING_MISMATCH", "APPROVER_NOT_ELIGIBLE", "CAPABILITY_PROHIBITED", "CAPABILITY_NOT_REGISTERED", "IDEMPOTENCY_CONFLICT", "DUPLICATE_CREATE", "REJECTED_STALE_VERSION", "TARGET_RATE_LIMITED", "TARGET_TIMEOUT", "OUTCOME_UNKNOWN", "POSTCONDITION_UNVERIFIED", "RECORD_INTEGRITY_FAILURE", "WRITES_DISABLED", "PROVIDER_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "CALLBACK_DELIVERY_FAILED", "INTERNAL_SAFETY_BLOCK", "REMEDY_SLOT_TAKEN", "ORIGINAL_EFFECT_CONFIRMED", "ALREADY_CORRECTED", "FINALITY_NOT_ESTABLISHED", "EXPOSURE_ENVELOPE_FULL", "CONNECTOR_TIER_INSUFFICIENT", "CONTACT_OWNERSHIP_UNVERIFIED", "MAGNITUDE_EXCEEDS_BOUND", "AMBIGUOUS_SUBJECT"}},
 			},
 			required: []string{"reason"},
+		},
+	},
+	"POLICY_EVALUATED": {
+		{def: "PolicyEvaluatedPayload",
+			members: map[string]shape{
+				"policy_id":      {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
+				"reason_codes":   reasonCodes,
+				"rule_ids":       {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
+			},
+			required: []string{"policy_id", "policy_version", "rule_ids"},
+		},
+	},
+	"SLA_EVALUATED": {
+		{def: "SlaEvaluatedPayload",
+			members: map[string]shape{
+				"clock_id":    {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"deadline_at": {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"elapsed":     {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"label":       {kind: "string", enum: []string{"SYNTHETIC", "VALIDATED"}},
+				"phase":       {kind: "string", enum: []string{"NOT_STARTED", "RUNNING", "AT_RISK", "BREACHED"}},
+				"remaining":   {kind: "integer", hi: 9007199254740991, hasHi: true},
+				"started_at":  {kind: "integer", hi: 9007199254740991, hasHi: true},
+			},
+			required: []string{"clock_id", "elapsed", "label", "phase"},
+			cond:     &conditional{when: "phase", value: "NOT_STARTED", members: []string{"deadline_at", "remaining", "started_at"}, unless: true, zero: "elapsed"},
+		},
+	},
+	"HANDOFF_OPENED": {
+		{def: "HandoffOpenedPayload",
+			members:  map[string]shape{"handoff_ref": {kind: "string", pats: []string{`^hof_[0-9A-Za-z]{2,32}$`}}},
+			required: []string{"handoff_ref"},
+		},
+	},
+	"TRUST_REFUSED": {
+		{def: "TrustRefusedPayload",
+			members: map[string]shape{
+				"decision_id":  {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
+				"reason_codes": reasonCodes,
+			},
+			required: []string{"decision_id", "reason_codes"},
+		},
+	},
+	"TRIPWIRE_FIRED": {
+		{def: "TripwireFiredPayload",
+			members: map[string]shape{
+				"principal_ref": {kind: "string", pats: []string{`^usr_[0-9A-Za-z]{2,32}$`}},
+				"rule_id":       {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`}, maxLen: 80},
+				"rules_hash":    {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
+				"scope_kind":    {kind: "string", enum: []string{"CAPABILITY", "PRINCIPAL"}},
+				"scope_ref":     {kind: "string", pats: []string{`^([a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+|usr_[0-9A-Za-z]{2,32})$`}, maxLen: 80},
+				"signal":        {kind: "string", enum: []string{"STALE_VERSION_REJECTIONS"}},
+			},
+			required: []string{"rule_id", "rules_hash", "scope_kind", "scope_ref", "signal"},
+			cond:     &conditional{when: "scope_kind", value: "PRINCIPAL", members: []string{"principal_ref"}},
 		},
 	},
 	"VERDICT": {

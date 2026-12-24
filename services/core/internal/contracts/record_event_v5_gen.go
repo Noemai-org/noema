@@ -7,6 +7,168 @@ import (
 	"fmt"
 )
 
+// RecordEventV5ApprovalSignature is generated from record-event.v5.json#$defs/ApprovalSignature.
+// Trust's Ed25519 signature of the approval facts, in the envelope every signed object has (common.v1 Sig), with the key ID and the value narrowed to the form Trust signs with: an Ed25519 key of the identity trust, and...
+type RecordEventV5ApprovalSignature struct {
+	KeyId string `json:"key_id"`
+	Value string `json:"value"`
+}
+
+var RecordEventV5ApprovalSignatureShape = objectShape{name: "RecordEventV5ApprovalSignature", props: map[string]bool{"key_id": true, "value": true}, required: []string{"key_id", "value"}, nonNull: map[string]bool{"key_id": true, "value": true}, closed: true}
+
+func (t *RecordEventV5ApprovalSignature) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5ApprovalSignatureShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5ApprovalSignature
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ApprovalSignature: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5ApprovalSignature(a)
+	return nil
+}
+
+// RecordEventV5CircuitChangeReason is generated from record-event.v5.json#$defs/CircuitChangeReason.
+// Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reac...
+type RecordEventV5CircuitChangeReason string
+
+const (
+	RecordEventV5CircuitChangeReasonERRORRATEREACHED  RecordEventV5CircuitChangeReason = "ERROR_RATE_REACHED"
+	RecordEventV5CircuitChangeReasonCOOLDOWNELAPSED   RecordEventV5CircuitChangeReason = "COOLDOWN_ELAPSED"
+	RecordEventV5CircuitChangeReasonPROBESUCCEEDED    RecordEventV5CircuitChangeReason = "PROBE_SUCCEEDED"
+	RecordEventV5CircuitChangeReasonPROBEFAILED       RecordEventV5CircuitChangeReason = "PROBE_FAILED"
+	RecordEventV5CircuitChangeReasonCHANGENOTRECORDED RecordEventV5CircuitChangeReason = "CHANGE_NOT_RECORDED"
+)
+
+func (e *RecordEventV5CircuitChangeReason) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5CircuitChangeReason: %w", err)
+	}
+	switch v := RecordEventV5CircuitChangeReason(s); v {
+	case RecordEventV5CircuitChangeReasonERRORRATEREACHED, RecordEventV5CircuitChangeReasonCOOLDOWNELAPSED, RecordEventV5CircuitChangeReasonPROBESUCCEEDED, RecordEventV5CircuitChangeReasonPROBEFAILED, RecordEventV5CircuitChangeReasonCHANGENOTRECORDED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5CircuitChangeReason: %q is not one of its values", s)
+}
+
+// RecordEventV5CircuitState is generated from record-event.v5.json#$defs/CircuitState.
+// The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.8 of record-even...
+type RecordEventV5CircuitState string
+
+const (
+	RecordEventV5CircuitStateCLOSED   RecordEventV5CircuitState = "CLOSED"
+	RecordEventV5CircuitStateOPEN     RecordEventV5CircuitState = "OPEN"
+	RecordEventV5CircuitStateHALFOPEN RecordEventV5CircuitState = "HALF_OPEN"
+)
+
+func (e *RecordEventV5CircuitState) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5CircuitState: %w", err)
+	}
+	switch v := RecordEventV5CircuitState(s); v {
+	case RecordEventV5CircuitStateCLOSED, RecordEventV5CircuitStateOPEN, RecordEventV5CircuitStateHALFOPEN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5CircuitState: %q is not one of its values", s)
+}
+
+// RecordEventV5CircuitStateChangedPayload is generated from record-event.v5.json#$defs/CircuitStateChangedPayload.
+// The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.8 of record-event.v4 (AGENT-15; the payload is not...
+type RecordEventV5CircuitStateChangedPayload struct {
+	CapabilityId   CommonV1PackId                   `json:"capability_id"`
+	FromState      RecordEventV5CircuitState        `json:"from_state"`
+	ToState        RecordEventV5CircuitState        `json:"to_state"`
+	Reason         RecordEventV5CircuitChangeReason `json:"reason"`
+	WindowCalls    int64                            `json:"window_calls"`
+	WindowFailures int64                            `json:"window_failures"`
+}
+
+var RecordEventV5CircuitStateChangedPayloadShape = objectShape{name: "RecordEventV5CircuitStateChangedPayload", props: map[string]bool{"capability_id": true, "from_state": true, "to_state": true, "reason": true, "window_calls": true, "window_failures": true}, required: []string{"capability_id", "from_state", "to_state", "reason", "window_calls", "window_failures"}, nonNull: map[string]bool{"capability_id": true, "from_state": true, "to_state": true, "reason": true, "window_calls": true, "window_failures": true}, closed: true}
+
+func (t *RecordEventV5CircuitStateChangedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5CircuitStateChangedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5CircuitStateChangedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5CircuitStateChangedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5CircuitStateChangedPayload(a)
+	return nil
+}
+
+// RecordEventV5ConfirmationApproval is generated from record-event.v5.json#$defs/ConfirmationApproval.
+// The approval evidence a STEP_UP confirmation was admitted on (TRU-15), signed by Trust. The signature is Ed25519 over the UTF-8 label noema/confirmation-approval/v1, one 0x00 byte, and the RFC 8785 (JCS) form of the o...
+type RecordEventV5ConfirmationApproval struct {
+	Method          []string                       `json:"method"`
+	AuthenticatedAt CommonV1Timestamp              `json:"authenticated_at"`
+	Channel         string                         `json:"channel"`
+	BindingHash     CommonV1Hash                   `json:"binding_hash"`
+	Sig             RecordEventV5ApprovalSignature `json:"sig"`
+}
+
+var RecordEventV5ConfirmationApprovalShape = objectShape{name: "RecordEventV5ConfirmationApproval", props: map[string]bool{"method": true, "authenticated_at": true, "channel": true, "binding_hash": true, "sig": true}, required: []string{"method", "authenticated_at", "channel", "binding_hash", "sig"}, nonNull: map[string]bool{"method": true, "authenticated_at": true, "channel": true, "binding_hash": true, "sig": true}, closed: true}
+
+func (t *RecordEventV5ConfirmationApproval) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5ConfirmationApprovalShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5ConfirmationApproval
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ConfirmationApproval: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5ConfirmationApproval(a)
+	return nil
+}
+
+func (t RecordEventV5ConfirmationApproval) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5ConfirmationApproval
+	a := alias(t)
+	if a.Method == nil {
+		a.Method = []string{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5ConfirmationReceivedPayload is generated from record-event.v5.json#$defs/ConfirmationReceivedPayload.
+// The payload of a CONFIRMATION_RECEIVED event: one answer to one confirmation request, admitted by Trust (REQ-TRU-008, REQ-TRU-011, REQ-AUD-001; TRU-15). Minor 4.14 of record-event.v4 (AGENT-15). Written by Trust (core...
+type RecordEventV5ConfirmationReceivedPayload struct {
+	ConfirmationRequestId CommonV1ConfirmationRequestId      `json:"confirmation_request_id"`
+	ConfirmationId        CommonV1ConfirmationEventId        `json:"confirmation_id"`
+	Accepted              bool                               `json:"accepted"`
+	Approval              *RecordEventV5ConfirmationApproval `json:"approval,omitempty"`
+}
+
+var RecordEventV5ConfirmationReceivedPayloadShape = objectShape{name: "RecordEventV5ConfirmationReceivedPayload", props: map[string]bool{"confirmation_request_id": true, "confirmation_id": true, "accepted": true, "approval": true}, required: []string{"confirmation_request_id", "confirmation_id", "accepted"}, nonNull: map[string]bool{"confirmation_request_id": true, "confirmation_id": true, "accepted": true, "approval": true}, closed: true}
+
+func (t *RecordEventV5ConfirmationReceivedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5ConfirmationReceivedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5ConfirmationReceivedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ConfirmationReceivedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5ConfirmationReceivedPayload(a)
+	return nil
+}
+
 // RecordEventV5ConnectorQualifiedPayload is generated from record-event.v5.json#$defs/ConnectorQualifiedPayload.
 // The payload of a CONNECTOR_QUALIFIED event: the qualification record that places one connector command at a tier (A1090, A1101; PERD REQ-AUD-008, REQ-CAP-007, REQ-EXE-010; INV-34, INV-37). Minor 4.3 of record-event.v4...
 type RecordEventV5ConnectorQualifiedPayload struct {
@@ -385,6 +547,119 @@ func (e *RecordEventV5Emitter) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("contracts: RecordEventV5Emitter: %q is not one of its values", s)
 }
 
+// RecordEventV5ExplanationRenderedPayload is generated from record-event.v5.json#$defs/ExplanationRenderedPayload.
+// The payload of an EXPLANATION_RENDERED event: the text a person was shown, the facts each claim rests on, the template it came from and, from minor 4.14, the structured answer (EDG-02; REQ-EXP-002, REQ-EXP-003, REQ-UI...
+type RecordEventV5ExplanationRenderedPayload struct {
+	Claims          []RecordEventV5ExplanationRenderedPayloadClaimsItem    `json:"claims"`
+	ValidatorResult RecordEventV5ExplanationRenderedPayloadValidatorResult `json:"validator_result"`
+	TemplateId      string                                                 `json:"template_id"`
+	TemplateVersion CommonV1Hash                                           `json:"template_version"`
+	Answer          *CustomerAnswerV1                                      `json:"answer,omitempty"`
+}
+
+var RecordEventV5ExplanationRenderedPayloadShape = objectShape{name: "RecordEventV5ExplanationRenderedPayload", props: map[string]bool{"claims": true, "validator_result": true, "template_id": true, "template_version": true, "answer": true}, required: []string{"claims", "validator_result", "template_id", "template_version"}, nonNull: map[string]bool{"claims": true, "validator_result": true, "template_id": true, "template_version": true, "answer": true}, closed: true}
+
+func (t *RecordEventV5ExplanationRenderedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5ExplanationRenderedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5ExplanationRenderedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5ExplanationRenderedPayload(a)
+	return nil
+}
+
+func (t RecordEventV5ExplanationRenderedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5ExplanationRenderedPayload
+	a := alias(t)
+	if a.Claims == nil {
+		a.Claims = []RecordEventV5ExplanationRenderedPayloadClaimsItem{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5ExplanationRenderedPayloadClaimsItem is generated from record-event.v5.json#$defs/ExplanationRenderedPayload/properties/claims/items.
+type RecordEventV5ExplanationRenderedPayloadClaimsItem struct {
+	Text            RecordEventV5ShownText                                            `json:"text"`
+	DisclosedRefs   []CommonV1ResourceRef                                             `json:"disclosed_refs"`
+	BoundFactStatus *RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus `json:"bound_fact_status"`
+	FactIds         *[]string                                                         `json:"fact_ids,omitempty"`
+	FactId          *string                                                           `json:"fact_id,omitempty"`
+}
+
+var RecordEventV5ExplanationRenderedPayloadClaimsItemShape = objectShape{name: "RecordEventV5ExplanationRenderedPayloadClaimsItem", props: map[string]bool{"text": true, "disclosed_refs": true, "bound_fact_status": true, "fact_ids": true, "fact_id": true}, required: []string{"text", "disclosed_refs", "bound_fact_status"}, nonNull: map[string]bool{"text": true, "disclosed_refs": true, "fact_ids": true, "fact_id": true}, closed: true}
+
+func (t *RecordEventV5ExplanationRenderedPayloadClaimsItem) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5ExplanationRenderedPayloadClaimsItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5ExplanationRenderedPayloadClaimsItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedPayloadClaimsItem: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5ExplanationRenderedPayloadClaimsItem(a)
+	return nil
+}
+
+func (t RecordEventV5ExplanationRenderedPayloadClaimsItem) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5ExplanationRenderedPayloadClaimsItem
+	a := alias(t)
+	if a.DisclosedRefs == nil {
+		a.DisclosedRefs = []CommonV1ResourceRef{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus is generated from record-event.v5.json#$defs/ExplanationRenderedPayload/properties/claims/items/properties/bound_fact_status.
+// KNOWN when the claim rests on a fact, null when it rests on none (INV-13).
+type RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus string
+
+const (
+	RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatusKNOWN RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus = "KNOWN"
+)
+
+func (e *RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus: %w", err)
+	}
+	switch v := RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus(s); v {
+	case RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatusKNOWN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedPayloadClaimsItemBoundFactStatus: %q is not one of its values", s)
+}
+
+// RecordEventV5ExplanationRenderedPayloadValidatorResult is generated from record-event.v5.json#$defs/ExplanationRenderedPayload/properties/validator_result.
+// An explanation is rendered only when the validator passed it.
+type RecordEventV5ExplanationRenderedPayloadValidatorResult string
+
+const (
+	RecordEventV5ExplanationRenderedPayloadValidatorResultPASSED RecordEventV5ExplanationRenderedPayloadValidatorResult = "PASSED"
+)
+
+func (e *RecordEventV5ExplanationRenderedPayloadValidatorResult) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedPayloadValidatorResult: %w", err)
+	}
+	switch v := RecordEventV5ExplanationRenderedPayloadValidatorResult(s); v {
+	case RecordEventV5ExplanationRenderedPayloadValidatorResultPASSED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5ExplanationRenderedPayloadValidatorResult: %q is not one of its values", s)
+}
+
 // RecordEventV5ExposureRecordedPayload is generated from record-event.v5.json#$defs/ExposureRecordedPayload.
 // The payload of an EXPOSURE_RECORDED event: a late success was recorded against a reservation, so the room stays taken until the incident closes (A879, A893; migration 0063, exposure_record_late; REQ-TRU-014; INV-32)....
 type RecordEventV5ExposureRecordedPayload struct {
@@ -571,6 +846,7 @@ const (
 	RecordEventV5GrantVoidReasonWRITESDISABLED          RecordEventV5GrantVoidReason = "WRITES_DISABLED"
 	RecordEventV5GrantVoidReasonREVALIDATIONUNAVAILABLE RecordEventV5GrantVoidReason = "REVALIDATION_UNAVAILABLE"
 	RecordEventV5GrantVoidReasonREJECTEDSTALEVERSION    RecordEventV5GrantVoidReason = "REJECTED_STALE_VERSION"
+	RecordEventV5GrantVoidReasonCIRCUITOPEN             RecordEventV5GrantVoidReason = "CIRCUIT_OPEN"
 )
 
 func (e *RecordEventV5GrantVoidReason) UnmarshalJSON(b []byte) error {
@@ -579,7 +855,7 @@ func (e *RecordEventV5GrantVoidReason) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV5GrantVoidReason: %w", err)
 	}
 	switch v := RecordEventV5GrantVoidReason(s); v {
-	case RecordEventV5GrantVoidReasonINTENTSUPERSEDED, RecordEventV5GrantVoidReasonSTATECHANGED, RecordEventV5GrantVoidReasonPOLICYSUPERSEDED, RecordEventV5GrantVoidReasonSIGNATUREINVALID, RecordEventV5GrantVoidReasonEXPIRED, RecordEventV5GrantVoidReasonBINDINGMISMATCH, RecordEventV5GrantVoidReasonWRITESDISABLED, RecordEventV5GrantVoidReasonREVALIDATIONUNAVAILABLE, RecordEventV5GrantVoidReasonREJECTEDSTALEVERSION:
+	case RecordEventV5GrantVoidReasonINTENTSUPERSEDED, RecordEventV5GrantVoidReasonSTATECHANGED, RecordEventV5GrantVoidReasonPOLICYSUPERSEDED, RecordEventV5GrantVoidReasonSIGNATUREINVALID, RecordEventV5GrantVoidReasonEXPIRED, RecordEventV5GrantVoidReasonBINDINGMISMATCH, RecordEventV5GrantVoidReasonWRITESDISABLED, RecordEventV5GrantVoidReasonREVALIDATIONUNAVAILABLE, RecordEventV5GrantVoidReasonREJECTEDSTALEVERSION, RecordEventV5GrantVoidReasonCIRCUITOPEN:
 		*e = v
 		return nil
 	}
@@ -642,6 +918,33 @@ func (e *RecordEventV5GrantVoidedPayloadFromStatus) UnmarshalJSON(b []byte) erro
 	return fmt.Errorf("contracts: RecordEventV5GrantVoidedPayloadFromStatus: %q is not one of its values", s)
 }
 
+// RecordEventV5HandoffOpenedPayload is generated from record-event.v5.json#$defs/HandoffOpenedPayload.
+// The payload of a HANDOFF_OPENED event: an authorised operator opened a handoff (EXE-18; REQ-TRU-010, REQ-AUD-001; A1879, A1891, Interim). Minor 4.13 of record-event.v4 (AGENT-15). Written by the operator service (admi...
+type RecordEventV5HandoffOpenedPayload struct {
+	HandoffRef RecordEventV5HandoffRef `json:"handoff_ref"`
+}
+
+var RecordEventV5HandoffOpenedPayloadShape = objectShape{name: "RecordEventV5HandoffOpenedPayload", props: map[string]bool{"handoff_ref": true}, required: []string{"handoff_ref"}, nonNull: map[string]bool{"handoff_ref": true}, closed: true}
+
+func (t *RecordEventV5HandoffOpenedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5HandoffOpenedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5HandoffOpenedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5HandoffOpenedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5HandoffOpenedPayload(a)
+	return nil
+}
+
+// RecordEventV5HandoffRef is generated from record-event.v5.json#$defs/HandoffRef.
+// The reference of a handoff: hof_ and a ULID-compatible body, the shape of WatchId. One handoff has one reference, opaque to every reader; it names no person and no destination ([REC]: PERD 32.3 names no prefix for it).
+type RecordEventV5HandoffRef string
+
 // RecordEventV5IncidentId is generated from record-event.v5.json#$defs/IncidentId.
 // The id of an incident: inc_ and a ULID-compatible body, the shape of WatchId (PERD 32.3 names no prefix for it: [REC], OD-P-184).
 type RecordEventV5IncidentId string
@@ -695,6 +998,132 @@ func (e *RecordEventV5IncidentOpenedPayloadKind) UnmarshalJSON(b []byte) error {
 	}
 	return fmt.Errorf("contracts: RecordEventV5IncidentOpenedPayloadKind: %q is not one of its values", s)
 }
+
+// RecordEventV5PlanCreatedPayload is generated from record-event.v5.json#$defs/PlanCreatedPayload.
+// The payload of a PLAN_CREATED event: the plan a decision admitted, by its hash, its steps and the graph edges that admitted each step (PLN-03; REQ-PLN-001, REQ-AG-003, REQ-AUD-001, REQ-AUD-002; A1956, Interim). Minor...
+type RecordEventV5PlanCreatedPayload struct {
+	PlanId         CommonV1PlanId                                       `json:"plan_id"`
+	DecisionId     CommonV1DecisionId                                   `json:"decision_id"`
+	PlanHash       CommonV1Hash                                         `json:"plan_hash"`
+	GraphId        *CommonV1PackId                                      `json:"graph_id,omitempty"`
+	GraphVersion   CommonV1Semver                                       `json:"graph_version"`
+	IntentNode     CommonV1PackId                                       `json:"intent_node"`
+	Steps          []RecordEventV5PlanCreatedPayloadStepsItem           `json:"steps"`
+	AdmittingEdges *[]RecordEventV5PlanCreatedPayloadAdmittingEdgesItem `json:"admitting_edges,omitempty"`
+}
+
+var RecordEventV5PlanCreatedPayloadShape = objectShape{name: "RecordEventV5PlanCreatedPayload", props: map[string]bool{"plan_id": true, "decision_id": true, "plan_hash": true, "graph_id": true, "graph_version": true, "intent_node": true, "steps": true, "admitting_edges": true}, required: []string{"plan_id", "decision_id", "plan_hash", "graph_version", "intent_node", "steps"}, nonNull: map[string]bool{"plan_id": true, "decision_id": true, "plan_hash": true, "graph_id": true, "graph_version": true, "intent_node": true, "steps": true, "admitting_edges": true}, closed: true}
+
+func (t *RecordEventV5PlanCreatedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5PlanCreatedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5PlanCreatedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5PlanCreatedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5PlanCreatedPayload(a)
+	return nil
+}
+
+func (t RecordEventV5PlanCreatedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5PlanCreatedPayload
+	a := alias(t)
+	if a.Steps == nil {
+		a.Steps = []RecordEventV5PlanCreatedPayloadStepsItem{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5PlanCreatedPayloadAdmittingEdgesItem is generated from record-event.v5.json#$defs/PlanCreatedPayload/properties/admitting_edges/items.
+type RecordEventV5PlanCreatedPayloadAdmittingEdgesItem struct {
+	StepIndex int64            `json:"step_index"`
+	FromNode  CommonV1SlotName `json:"from_node"`
+	ToNode    CommonV1SlotName `json:"to_node"`
+}
+
+var RecordEventV5PlanCreatedPayloadAdmittingEdgesItemShape = objectShape{name: "RecordEventV5PlanCreatedPayloadAdmittingEdgesItem", props: map[string]bool{"step_index": true, "from_node": true, "to_node": true}, required: []string{"step_index", "from_node", "to_node"}, nonNull: map[string]bool{"step_index": true, "from_node": true, "to_node": true}, closed: true}
+
+func (t *RecordEventV5PlanCreatedPayloadAdmittingEdgesItem) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5PlanCreatedPayloadAdmittingEdgesItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5PlanCreatedPayloadAdmittingEdgesItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5PlanCreatedPayloadAdmittingEdgesItem: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5PlanCreatedPayloadAdmittingEdgesItem(a)
+	return nil
+}
+
+// RecordEventV5PlanCreatedPayloadStepsItem is generated from record-event.v5.json#$defs/PlanCreatedPayload/properties/steps/items.
+type RecordEventV5PlanCreatedPayloadStepsItem struct {
+	Step         int64            `json:"step"`
+	NodeId       CommonV1SlotName `json:"node_id"`
+	CapabilityId CommonV1PackId   `json:"capability_id"`
+}
+
+var RecordEventV5PlanCreatedPayloadStepsItemShape = objectShape{name: "RecordEventV5PlanCreatedPayloadStepsItem", props: map[string]bool{"step": true, "node_id": true, "capability_id": true}, required: []string{"step", "node_id", "capability_id"}, nonNull: map[string]bool{"step": true, "node_id": true, "capability_id": true}, closed: true}
+
+func (t *RecordEventV5PlanCreatedPayloadStepsItem) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5PlanCreatedPayloadStepsItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5PlanCreatedPayloadStepsItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5PlanCreatedPayloadStepsItem: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5PlanCreatedPayloadStepsItem(a)
+	return nil
+}
+
+// RecordEventV5PolicyEvaluatedPayload is generated from record-event.v5.json#$defs/PolicyEvaluatedPayload.
+// The payload of a POLICY_EVALUATED event: the rules of one policy version that the decision applied (TRU-08; REQ-TRU-005, REQ-TRU-007, REQ-AUD-001; INV-09; A1593, A1546, A1752, A1754, Interim). Minor 4.10 of record-eve...
+type RecordEventV5PolicyEvaluatedPayload struct {
+	PolicyId      CommonV1PackId                                        `json:"policy_id"`
+	PolicyVersion string                                                `json:"policy_version"`
+	RuleIds       []CommonV1PackId                                      `json:"rule_ids"`
+	ReasonCodes   *[]RecordEventV5PolicyEvaluatedPayloadReasonCodesItem `json:"reason_codes,omitempty"`
+}
+
+var RecordEventV5PolicyEvaluatedPayloadShape = objectShape{name: "RecordEventV5PolicyEvaluatedPayload", props: map[string]bool{"policy_id": true, "policy_version": true, "rule_ids": true, "reason_codes": true}, required: []string{"policy_id", "policy_version", "rule_ids"}, nonNull: map[string]bool{"policy_id": true, "policy_version": true, "rule_ids": true, "reason_codes": true}, closed: true}
+
+func (t *RecordEventV5PolicyEvaluatedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5PolicyEvaluatedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5PolicyEvaluatedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5PolicyEvaluatedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5PolicyEvaluatedPayload(a)
+	return nil
+}
+
+func (t RecordEventV5PolicyEvaluatedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5PolicyEvaluatedPayload
+	a := alias(t)
+	if a.RuleIds == nil {
+		a.RuleIds = []CommonV1PackId{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5PolicyEvaluatedPayloadReasonCodesItem is generated from record-event.v5.json#$defs/PolicyEvaluatedPayload/properties/reason_codes/items.
+// Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
+type RecordEventV5PolicyEvaluatedPayloadReasonCodesItem string
 
 // RecordEventV5PostRemedyWatchClosedPayload is generated from record-event.v5.json#$defs/PostRemedyWatchClosedPayload.
 // The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the pay...
@@ -1005,6 +1434,9 @@ const (
 	RecordEventV5RecordEventTypeCONNECTORQUALIFIED         RecordEventV5RecordEventType = "CONNECTOR_QUALIFIED"
 	RecordEventV5RecordEventTypeEXPOSURERECORDED           RecordEventV5RecordEventType = "EXPOSURE_RECORDED"
 	RecordEventV5RecordEventTypeWORKORDERISSUED            RecordEventV5RecordEventType = "WORK_ORDER_ISSUED"
+	RecordEventV5RecordEventTypeTRIPWIREFIRED              RecordEventV5RecordEventType = "TRIPWIRE_FIRED"
+	RecordEventV5RecordEventTypeTRUSTREFUSED               RecordEventV5RecordEventType = "TRUST_REFUSED"
+	RecordEventV5RecordEventTypeHANDOFFOPENED              RecordEventV5RecordEventType = "HANDOFF_OPENED"
 )
 
 func (e *RecordEventV5RecordEventType) UnmarshalJSON(b []byte) error {
@@ -1013,7 +1445,7 @@ func (e *RecordEventV5RecordEventType) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV5RecordEventType: %w", err)
 	}
 	switch v := RecordEventV5RecordEventType(s); v {
-	case RecordEventV5RecordEventTypeINPUTRECEIVED, RecordEventV5RecordEventTypeINPUTDEDUPLICATED, RecordEventV5RecordEventTypeSESSIONVALIDATED, RecordEventV5RecordEventTypeINTENTPROPOSED, RecordEventV5RecordEventTypeINTENTADMITTED, RecordEventV5RecordEventTypeINTENTREJECTEDATGATE, RecordEventV5RecordEventTypeLEXICONAPPLIED, RecordEventV5RecordEventTypeCANDIDATESRESOLVED, RecordEventV5RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV5RecordEventTypeCLARIFICATIONANSWERED, RecordEventV5RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV5RecordEventTypeEVIDENCEREAD, RecordEventV5RecordEventTypeEVIDENCEREFRESHED, RecordEventV5RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV5RecordEventTypeSTATERECONCILED, RecordEventV5RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV5RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV5RecordEventTypeSLAEVALUATED, RecordEventV5RecordEventTypePOLICYEVALUATED, RecordEventV5RecordEventTypeDECISIONMADE, RecordEventV5RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV5RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV5RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV5RecordEventTypePLANCREATED, RecordEventV5RecordEventTypeGRANTISSUED, RecordEventV5RecordEventTypeGRANTVOIDED, RecordEventV5RecordEventTypeREVALIDATIONPASSED, RecordEventV5RecordEventTypeREVALIDATIONFAILED, RecordEventV5RecordEventTypeGRANTSPENT, RecordEventV5RecordEventTypeDISPATCHATTEMPTED, RecordEventV5RecordEventTypeRECEIPT, RecordEventV5RecordEventTypeCIRCUITSTATECHANGED, RecordEventV5RecordEventTypeVERIFICATIONREAD, RecordEventV5RecordEventTypeVERDICT, RecordEventV5RecordEventTypeWATCHCREATED, RecordEventV5RecordEventTypeWATCHCHECKED, RecordEventV5RecordEventTypeWATCHCLOSED, RecordEventV5RecordEventTypeRECOVERYREQUESTED, RecordEventV5RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV5RecordEventTypeCALLBACKDELIVERED, RecordEventV5RecordEventTypeCALLBACKFAILED, RecordEventV5RecordEventTypeEXPLANATIONRENDERED, RecordEventV5RecordEventTypeEXPLANATIONBLOCKED, RecordEventV5RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV5RecordEventTypeINVESTIGATIONRESUMED, RecordEventV5RecordEventTypeOPSALERTRAISED, RecordEventV5RecordEventTypePOLICYPUBLISHED, RecordEventV5RecordEventTypePACKLOADED, RecordEventV5RecordEventTypeKILLSWITCHCHANGED, RecordEventV5RecordEventTypeKEYROTATED, RecordEventV5RecordEventTypeSECURITYEVENT, RecordEventV5RecordEventTypePROVIDERFAILOVER, RecordEventV5RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV5RecordEventTypeAUDIORETAINED, RecordEventV5RecordEventTypeCONFIGCHANGED, RecordEventV5RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV5RecordEventTypeRESOLUTIONPOSTED, RecordEventV5RecordEventTypeEFFECTSLOTRESERVED, RecordEventV5RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV5RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV5RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV5RecordEventTypeEFFECTSLOTRELEASED, RecordEventV5RecordEventTypeAPPROVALPACKETISSUED, RecordEventV5RecordEventTypeAPPROVALGRANTED, RecordEventV5RecordEventTypeAPPROVALEXPIRED, RecordEventV5RecordEventTypeEXPOSURERESERVED, RecordEventV5RecordEventTypeEXPOSURERELEASED, RecordEventV5RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV5RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV5RecordEventTypeINCIDENTOPENED, RecordEventV5RecordEventTypeCONNECTORQUALIFIED, RecordEventV5RecordEventTypeEXPOSURERECORDED, RecordEventV5RecordEventTypeWORKORDERISSUED:
+	case RecordEventV5RecordEventTypeINPUTRECEIVED, RecordEventV5RecordEventTypeINPUTDEDUPLICATED, RecordEventV5RecordEventTypeSESSIONVALIDATED, RecordEventV5RecordEventTypeINTENTPROPOSED, RecordEventV5RecordEventTypeINTENTADMITTED, RecordEventV5RecordEventTypeINTENTREJECTEDATGATE, RecordEventV5RecordEventTypeLEXICONAPPLIED, RecordEventV5RecordEventTypeCANDIDATESRESOLVED, RecordEventV5RecordEventTypeCLARIFICATIONREQUESTED, RecordEventV5RecordEventTypeCLARIFICATIONANSWERED, RecordEventV5RecordEventTypeCLARIFICATIONEXPIRED, RecordEventV5RecordEventTypeEVIDENCEREAD, RecordEventV5RecordEventTypeEVIDENCEREFRESHED, RecordEventV5RecordEventTypeCONTEXTSNAPSHOTSEALED, RecordEventV5RecordEventTypeSTATERECONCILED, RecordEventV5RecordEventTypeCONTRADICTIONFREEZESET, RecordEventV5RecordEventTypeCONTRADICTIONFREEZECLEARED, RecordEventV5RecordEventTypeSLAEVALUATED, RecordEventV5RecordEventTypePOLICYEVALUATED, RecordEventV5RecordEventTypeDECISIONMADE, RecordEventV5RecordEventTypeCONFIRMATIONREQUESTED, RecordEventV5RecordEventTypeCONFIRMATIONRECEIVED, RecordEventV5RecordEventTypeCONFIRMATIONEXPIRED, RecordEventV5RecordEventTypePLANCREATED, RecordEventV5RecordEventTypeGRANTISSUED, RecordEventV5RecordEventTypeGRANTVOIDED, RecordEventV5RecordEventTypeREVALIDATIONPASSED, RecordEventV5RecordEventTypeREVALIDATIONFAILED, RecordEventV5RecordEventTypeGRANTSPENT, RecordEventV5RecordEventTypeDISPATCHATTEMPTED, RecordEventV5RecordEventTypeRECEIPT, RecordEventV5RecordEventTypeCIRCUITSTATECHANGED, RecordEventV5RecordEventTypeVERIFICATIONREAD, RecordEventV5RecordEventTypeVERDICT, RecordEventV5RecordEventTypeWATCHCREATED, RecordEventV5RecordEventTypeWATCHCHECKED, RecordEventV5RecordEventTypeWATCHCLOSED, RecordEventV5RecordEventTypeRECOVERYREQUESTED, RecordEventV5RecordEventTypeCALLBACKDELIVERYATTEMPTED, RecordEventV5RecordEventTypeCALLBACKDELIVERED, RecordEventV5RecordEventTypeCALLBACKFAILED, RecordEventV5RecordEventTypeEXPLANATIONRENDERED, RecordEventV5RecordEventTypeEXPLANATIONBLOCKED, RecordEventV5RecordEventTypeINVESTIGATIONSTATECHANGED, RecordEventV5RecordEventTypeINVESTIGATIONRESUMED, RecordEventV5RecordEventTypeOPSALERTRAISED, RecordEventV5RecordEventTypePOLICYPUBLISHED, RecordEventV5RecordEventTypePACKLOADED, RecordEventV5RecordEventTypeKILLSWITCHCHANGED, RecordEventV5RecordEventTypeKEYROTATED, RecordEventV5RecordEventTypeSECURITYEVENT, RecordEventV5RecordEventTypePROVIDERFAILOVER, RecordEventV5RecordEventTypeMEMORYOBSERVATIONRECORDED, RecordEventV5RecordEventTypeAUDIORETAINED, RecordEventV5RecordEventTypeCONFIGCHANGED, RecordEventV5RecordEventTypeINBOUNDEVENTRECEIVED, RecordEventV5RecordEventTypeRESOLUTIONPOSTED, RecordEventV5RecordEventTypeEFFECTSLOTRESERVED, RecordEventV5RecordEventTypeEFFECTSLOTDISPATCHED, RecordEventV5RecordEventTypeEFFECTSLOTAPPLIED, RecordEventV5RecordEventTypeEFFECTSLOTUNKNOWN, RecordEventV5RecordEventTypeEFFECTSLOTRELEASED, RecordEventV5RecordEventTypeAPPROVALPACKETISSUED, RecordEventV5RecordEventTypeAPPROVALGRANTED, RecordEventV5RecordEventTypeAPPROVALEXPIRED, RecordEventV5RecordEventTypeEXPOSURERESERVED, RecordEventV5RecordEventTypeEXPOSURERELEASED, RecordEventV5RecordEventTypePOSTREMEDYWATCHOPENED, RecordEventV5RecordEventTypePOSTREMEDYWATCHCLOSED, RecordEventV5RecordEventTypeINCIDENTOPENED, RecordEventV5RecordEventTypeCONNECTORQUALIFIED, RecordEventV5RecordEventTypeEXPOSURERECORDED, RecordEventV5RecordEventTypeWORKORDERISSUED, RecordEventV5RecordEventTypeTRIPWIREFIRED, RecordEventV5RecordEventTypeTRUSTREFUSED, RecordEventV5RecordEventTypeHANDOFFOPENED:
 		*e = v
 		return nil
 	}
@@ -1118,6 +1550,7 @@ const (
 	RecordEventV5SecurityKindKILLSWITCHCLEARED        RecordEventV5SecurityKind = "KILL_SWITCH_CLEARED"
 	RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED   RecordEventV5SecurityKind = "KILL_SWITCH_CLEAR_REFUSED"
 	RecordEventV5SecurityKindFIELDTRUNCATED           RecordEventV5SecurityKind = "FIELD_TRUNCATED"
+	RecordEventV5SecurityKindTRIPWIRERULESREFUSED     RecordEventV5SecurityKind = "TRIPWIRE_RULES_REFUSED"
 )
 
 func (e *RecordEventV5SecurityKind) UnmarshalJSON(b []byte) error {
@@ -1126,12 +1559,197 @@ func (e *RecordEventV5SecurityKind) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV5SecurityKind: %w", err)
 	}
 	switch v := RecordEventV5SecurityKind(s); v {
-	case RecordEventV5SecurityKindINJECTIONDETECTED, RecordEventV5SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV5SecurityKindSIGNATUREINVALID, RecordEventV5SecurityKindCROSSSCOPEATTEMPT, RecordEventV5SecurityKindREQUESTIDREUSED, RecordEventV5SecurityKindIDEMPOTENCYCOLLISION, RecordEventV5SecurityKindCHAINBREAK, RecordEventV5SecurityKindCONFIRMATIONREFUSED, RecordEventV5SecurityKindKILLSWITCHCLEARED, RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV5SecurityKindFIELDTRUNCATED:
+	case RecordEventV5SecurityKindINJECTIONDETECTED, RecordEventV5SecurityKindPRINCIPALOVERRIDEATTEMPT, RecordEventV5SecurityKindSIGNATUREINVALID, RecordEventV5SecurityKindCROSSSCOPEATTEMPT, RecordEventV5SecurityKindREQUESTIDREUSED, RecordEventV5SecurityKindIDEMPOTENCYCOLLISION, RecordEventV5SecurityKindCHAINBREAK, RecordEventV5SecurityKindCONFIRMATIONREFUSED, RecordEventV5SecurityKindKILLSWITCHCLEARED, RecordEventV5SecurityKindKILLSWITCHCLEARREFUSED, RecordEventV5SecurityKindFIELDTRUNCATED, RecordEventV5SecurityKindTRIPWIRERULESREFUSED:
 		*e = v
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV5SecurityKind: %q is not one of its values", s)
 }
+
+// RecordEventV5ShownText is generated from record-event.v5.json#$defs/ShownText.
+// A text a person was shown, as the Record's payload guard admits it at the text of a claim (REQ-SEC-003, A154, A331): 1 to 300 characters with no run of five or more digits, whatever joins them, or a whole money string...
+type RecordEventV5ShownText string
+
+// RecordEventV5SlaEvaluatedPayload is generated from record-event.v5.json#$defs/SlaEvaluatedPayload.
+// The payload of an SLA_EVALUATED event: one evaluation of one clock (TRU-06; REQ-TRU-006, REQ-AUD-001; INV-16; A1862, A1887, Interim). Minor 4.12 of record-event.v4 (AGENT-15): the payload is not part of the hashed eve...
+type RecordEventV5SlaEvaluatedPayload struct {
+	ClockId    CommonV1PackId                        `json:"clock_id"`
+	Label      RecordEventV5SlaEvaluatedPayloadLabel `json:"label"`
+	Phase      RecordEventV5SlaEvaluatedPayloadPhase `json:"phase"`
+	StartedAt  *int64                                `json:"started_at,omitempty"`
+	DeadlineAt *int64                                `json:"deadline_at,omitempty"`
+	Elapsed    int64                                 `json:"elapsed"`
+	Remaining  *int64                                `json:"remaining,omitempty"`
+}
+
+var RecordEventV5SlaEvaluatedPayloadShape = objectShape{name: "RecordEventV5SlaEvaluatedPayload", props: map[string]bool{"clock_id": true, "label": true, "phase": true, "started_at": true, "deadline_at": true, "elapsed": true, "remaining": true}, required: []string{"clock_id", "label", "phase", "elapsed"}, nonNull: map[string]bool{"clock_id": true, "label": true, "phase": true, "started_at": true, "deadline_at": true, "elapsed": true, "remaining": true}, closed: true}
+
+func (t *RecordEventV5SlaEvaluatedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5SlaEvaluatedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5SlaEvaluatedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5SlaEvaluatedPayload(a)
+	return nil
+}
+
+// RecordEventV5SlaEvaluatedPayloadLabel is generated from record-event.v5.json#$defs/SlaEvaluatedPayload/properties/label.
+type RecordEventV5SlaEvaluatedPayloadLabel string
+
+const (
+	RecordEventV5SlaEvaluatedPayloadLabelSYNTHETIC RecordEventV5SlaEvaluatedPayloadLabel = "SYNTHETIC"
+	RecordEventV5SlaEvaluatedPayloadLabelVALIDATED RecordEventV5SlaEvaluatedPayloadLabel = "VALIDATED"
+)
+
+func (e *RecordEventV5SlaEvaluatedPayloadLabel) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayloadLabel: %w", err)
+	}
+	switch v := RecordEventV5SlaEvaluatedPayloadLabel(s); v {
+	case RecordEventV5SlaEvaluatedPayloadLabelSYNTHETIC, RecordEventV5SlaEvaluatedPayloadLabelVALIDATED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayloadLabel: %q is not one of its values", s)
+}
+
+// RecordEventV5SlaEvaluatedPayloadPhase is generated from record-event.v5.json#$defs/SlaEvaluatedPayload/properties/phase.
+type RecordEventV5SlaEvaluatedPayloadPhase string
+
+const (
+	RecordEventV5SlaEvaluatedPayloadPhaseNOTSTARTED RecordEventV5SlaEvaluatedPayloadPhase = "NOT_STARTED"
+	RecordEventV5SlaEvaluatedPayloadPhaseRUNNING    RecordEventV5SlaEvaluatedPayloadPhase = "RUNNING"
+	RecordEventV5SlaEvaluatedPayloadPhaseATRISK     RecordEventV5SlaEvaluatedPayloadPhase = "AT_RISK"
+	RecordEventV5SlaEvaluatedPayloadPhaseBREACHED   RecordEventV5SlaEvaluatedPayloadPhase = "BREACHED"
+)
+
+func (e *RecordEventV5SlaEvaluatedPayloadPhase) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayloadPhase: %w", err)
+	}
+	switch v := RecordEventV5SlaEvaluatedPayloadPhase(s); v {
+	case RecordEventV5SlaEvaluatedPayloadPhaseNOTSTARTED, RecordEventV5SlaEvaluatedPayloadPhaseRUNNING, RecordEventV5SlaEvaluatedPayloadPhaseATRISK, RecordEventV5SlaEvaluatedPayloadPhaseBREACHED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5SlaEvaluatedPayloadPhase: %q is not one of its values", s)
+}
+
+// RecordEventV5TripwireFiredPayload is generated from record-event.v5.json#$defs/TripwireFiredPayload.
+// The payload of a TRIPWIRE_FIRED event: a tripwire rule of the pack fired and its brake scope was engaged (EXE-13; REQ-EXE-008, REQ-OPS-002; A1768, Interim; A1721, A1529, A1530). Minor 4.9 of record-event.v4 (AGENT-15)...
+type RecordEventV5TripwireFiredPayload struct {
+	RuleId       string                                     `json:"rule_id"`
+	Signal       RecordEventV5TripwireFiredPayloadSignal    `json:"signal"`
+	ScopeKind    RecordEventV5TripwireFiredPayloadScopeKind `json:"scope_kind"`
+	ScopeRef     string                                     `json:"scope_ref"`
+	PrincipalRef *CommonV1PrincipalId                       `json:"principal_ref,omitempty"`
+	RulesHash    CommonV1Hash                               `json:"rules_hash"`
+}
+
+var RecordEventV5TripwireFiredPayloadShape = objectShape{name: "RecordEventV5TripwireFiredPayload", props: map[string]bool{"rule_id": true, "signal": true, "scope_kind": true, "scope_ref": true, "principal_ref": true, "rules_hash": true}, required: []string{"rule_id", "signal", "scope_kind", "scope_ref", "rules_hash"}, nonNull: map[string]bool{"rule_id": true, "signal": true, "scope_kind": true, "scope_ref": true, "principal_ref": true, "rules_hash": true}, closed: true}
+
+func (t *RecordEventV5TripwireFiredPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5TripwireFiredPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5TripwireFiredPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5TripwireFiredPayload(a)
+	return nil
+}
+
+// RecordEventV5TripwireFiredPayloadScopeKind is generated from record-event.v5.json#$defs/TripwireFiredPayload/properties/scope_kind.
+// The kind of the scope engaged: a capability or a principal, never the tenant (A1529).
+type RecordEventV5TripwireFiredPayloadScopeKind string
+
+const (
+	RecordEventV5TripwireFiredPayloadScopeKindCAPABILITY RecordEventV5TripwireFiredPayloadScopeKind = "CAPABILITY"
+	RecordEventV5TripwireFiredPayloadScopeKindPRINCIPAL  RecordEventV5TripwireFiredPayloadScopeKind = "PRINCIPAL"
+)
+
+func (e *RecordEventV5TripwireFiredPayloadScopeKind) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadScopeKind: %w", err)
+	}
+	switch v := RecordEventV5TripwireFiredPayloadScopeKind(s); v {
+	case RecordEventV5TripwireFiredPayloadScopeKindCAPABILITY, RecordEventV5TripwireFiredPayloadScopeKindPRINCIPAL:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadScopeKind: %q is not one of its values", s)
+}
+
+// RecordEventV5TripwireFiredPayloadSignal is generated from record-event.v5.json#$defs/TripwireFiredPayload/properties/signal.
+// The signal the rule counts: only a signal whose events name a verified principal (A1721, A1530); today the stale-version void.
+type RecordEventV5TripwireFiredPayloadSignal string
+
+const (
+	RecordEventV5TripwireFiredPayloadSignalSTALEVERSIONREJECTIONS RecordEventV5TripwireFiredPayloadSignal = "STALE_VERSION_REJECTIONS"
+)
+
+func (e *RecordEventV5TripwireFiredPayloadSignal) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadSignal: %w", err)
+	}
+	switch v := RecordEventV5TripwireFiredPayloadSignal(s); v {
+	case RecordEventV5TripwireFiredPayloadSignalSTALEVERSIONREJECTIONS:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV5TripwireFiredPayloadSignal: %q is not one of its values", s)
+}
+
+// RecordEventV5TrustRefusedPayload is generated from record-event.v5.json#$defs/TrustRefusedPayload.
+// The payload of a TRUST_REFUSED event: Trust refused the request (TRU-14; REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; A205 Q4, Interim). Minor 4.11 of record-event.v4 (AGENT-15). Written by Trust (core-trust) in the decisio...
+type RecordEventV5TrustRefusedPayload struct {
+	DecisionId  CommonV1DecisionId                                `json:"decision_id"`
+	ReasonCodes []RecordEventV5TrustRefusedPayloadReasonCodesItem `json:"reason_codes"`
+}
+
+var RecordEventV5TrustRefusedPayloadShape = objectShape{name: "RecordEventV5TrustRefusedPayload", props: map[string]bool{"decision_id": true, "reason_codes": true}, required: []string{"decision_id", "reason_codes"}, nonNull: map[string]bool{"decision_id": true, "reason_codes": true}, closed: true}
+
+func (t *RecordEventV5TrustRefusedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5TrustRefusedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5TrustRefusedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5TrustRefusedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5TrustRefusedPayload(a)
+	return nil
+}
+
+func (t RecordEventV5TrustRefusedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5TrustRefusedPayload
+	a := alias(t)
+	if a.ReasonCodes == nil {
+		a.ReasonCodes = []RecordEventV5TrustRefusedPayloadReasonCodesItem{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5TrustRefusedPayloadReasonCodesItem is generated from record-event.v5.json#$defs/TrustRefusedPayload/properties/reason_codes/items.
+// Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
+type RecordEventV5TrustRefusedPayloadReasonCodesItem string
 
 // RecordEventV5VerdictServedDocument is generated from record-event.v5.json#$defs/VerdictServedDocument.
 // The served members of the verdict document inside a VERDICT payload (outcome-verdict.v1; A1110; INV-04): verdict, verdict_id, receipt_id, evidence_reads, predicate_result and verified_at. The stored document carries m...

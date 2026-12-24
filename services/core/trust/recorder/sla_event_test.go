@@ -47,7 +47,63 @@ func (w *world) appendSLA(t *testing.T, r recorder.SLARequest, commit bool) erro
 	return nil
 }
 
-func TestAClockEvaluationAppendsOneSLAEvaluatedEventWithEveryField(t *testing.T) { // REQ-TRU-006 "SLA_EVALUATED (all fields)"
+// routingMembers are what no SLA_EVALUATED event may hold (A1862, A1887): the routing stays in the pack.
+var routingMembers = []string{"owner_queue", "priority", "priority_raised", "reroute"}
+
+func TestNoSLAEvaluatedEventHoldsAQueueOrAPriority(t *testing.T) { // A1862, A1887: the event is permanent, so nothing of the routing reaches it, whatever the clock's phase and however the case was routed
+	w := newWorld(t)
+	started, deadline, remaining := int64(1_000), int64(260_200), int64(0)
+	for i, phase := range []clocks.Phase{clocks.NotStarted, clocks.Running, clocks.AtRisk, clocks.Breached} {
+		e := slaEvaluation()
+		e.Status.ClockID, e.Status.Phase = contracts.CommonV1PackId("syn.clock.n"+string(rune('a'+i))), phase
+		e.Status.StartedAt, e.Status.DeadlineAt, e.Status.Remaining = &started, &deadline, &remaining
+		if phase == clocks.NotStarted {
+			e.Status.StartedAt, e.Status.DeadlineAt, e.Status.Remaining, e.Status.Elapsed = nil, nil, nil, 0
+		}
+		if err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: e}, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := w.eventsOf(t, "SLA_EVALUATED")
+	if len(rows) != 4 {
+		t.Fatalf("%d events, want 4", len(rows))
+	}
+	for _, r := range rows {
+		var got map[string]any
+		if r.Payload == nil || json.Unmarshal([]byte(*r.Payload), &got) != nil {
+			t.Fatal("the event carries no readable payload")
+		}
+		for _, m := range routingMembers {
+			if _, there := got[m]; there {
+				t.Errorf("%v: the event holds %s: %v", got["phase"], m, got)
+			}
+		}
+		if strings.Contains(r.Body+*r.Payload, "SYNTHETIC_QUEUE") || strings.Contains(r.Body+*r.Payload, "HIGH") {
+			t.Errorf("%v: the queue or the priority is in the stored event: %s %s", got["phase"], r.Body, *r.Payload)
+		}
+		for m := range got { // sla-evaluated-payload.v2 and nothing else
+			switch m {
+			case "clock_id", "label", "phase", "started_at", "deadline_at", "elapsed", "remaining":
+			default:
+				t.Errorf("%v: the event holds %s", got["phase"], m)
+			}
+		}
+		if got["label"] != "SYNTHETIC" { // AGENT-25
+			t.Errorf("%v: the label is %v", got["phase"], got["label"])
+		}
+		var body struct {
+			SchemaVersion string `json:"schema_version"`
+		}
+		if err := json.Unmarshal([]byte(r.Body), &body); err != nil {
+			t.Fatal(err)
+		}
+		if minor, ok := contracts.EventMinor("SLA_EVALUATED"); !ok || minor != "4.12" || r.SchemaVersion != minor || body.SchemaVersion != minor {
+			t.Errorf("%v: written at %s, the signed body says %s, the table says %s", got["phase"], r.SchemaVersion, body.SchemaVersion, minor)
+		}
+	}
+}
+
+func TestAClockEvaluationAppendsOneSLAEvaluatedEventWithItsClock(t *testing.T) { // REQ-TRU-006 "SLA_EVALUATED (all fields)" of the clock
 	w := newWorld(t)
 	if err := w.appendSLA(t, recorder.SLARequest{TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: slaEvaluation()}, true); err != nil {
 		t.Fatal(err)
@@ -134,6 +190,9 @@ func TestARequestThatIsNotAnEvaluationIsRefusedBeforeAnythingIsWritten(t *testin
 			e.Status.Elapsed = 0
 			e.Status.Remaining = nil
 			e.Status.DeadlineAt = nil
+		})},
+		"not started with an elapsed time": {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) {
+			e.Status = clocks.Status{ClockID: e.Status.ClockID, Label: e.Status.Label, Phase: clocks.NotStarted, Elapsed: 1}
 		})},
 		"not started names a remaining": {TenantID: tenant, CorrelationID: slaCorrelation, Evaluation: mod(func(e *clocks.Evaluation) {
 			e.Status.Phase = clocks.NotStarted

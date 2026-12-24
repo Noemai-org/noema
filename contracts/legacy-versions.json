@@ -222,6 +222,10 @@
    "superseded_by": "contracts/schemas/scorecard-view.v2.json",
    "reason": "Superseded by scorecard-view.v2.json; no new schema, record or code may depend on it (A1383)."
   },
+  "contracts/schemas/sla-evaluated-payload.v1.json": {
+   "superseded_by": "contracts/schemas/sla-evaluated-payload.v2.json",
+   "reason": "Superseded by sla-evaluated-payload.v2.json; no new schema, record or code may depend on it (A1383)."
+  },
   "contracts/schemas/trust-limits.v1.json": {
    "superseded_by": "contracts/schemas/trust-limits.v3.json",
    "reason": "Superseded by trust-limits.v3.json; no new schema, record or code may depend on it (A1383)."
@@ -459,9 +463,6 @@
    "contracts/schemas/common.v1.json"
   ],
   "contracts/schemas/recovery-request.v1.json": [
-   "contracts/schemas/common.v1.json"
-  ],
-  "contracts/schemas/sla-evaluated-payload.v1.json": [
    "contracts/schemas/common.v1.json"
   ],
   "contracts/schemas/sse-event.v1.json": [

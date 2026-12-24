@@ -80,6 +80,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `record-event.v1.json`, `record-event.v2.json`, `record-event.v3.json`, `record-event.v4.json` | `record-event.v5.json` | The chain writer still signs record-event.v3 and record-event.v4 is referenced by 22 non-generated core source files (grep, 17 Dec 2026); the signing label of record-event.v5 is not decided (contracts/README.md). Stored events stay readable. |
 | contracts/schemas | `record-event-versions.v1.json` | `record-event-versions.v2.json` | The table `record-event-versions.json` is a v2 document from BEN-39 P1d (A1732): v2 admits major 6 for the three types only record-event.v6 has. No code reads the v1 schema; its generated types stay. |
 | contracts/schemas | `scorecard-view.v1.json` | `scorecard-view.v2.json` |  |
+| contracts/schemas | `sla-evaluated-payload.v1.json` | `sla-evaluated-payload.v2.json` | Version 2 carries no owner queue and no priority (A1862, A1887). |
 | contracts/schemas | `trust-limits.v1.json`, `trust-limits.v2.json` | `trust-limits.v3.json` |  |
 
 ## Not done here
