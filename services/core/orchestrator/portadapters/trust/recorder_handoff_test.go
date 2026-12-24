@@ -57,7 +57,7 @@ func TestTheAdapterGivesTheWriterBothSourcesOfAHandoff(t *testing.T) {
 	keys := granttest.New(t, "recorder-handoff")
 	clk := clock.NewManual(recEpoch)
 	a, err := NewRecorderAdapter(RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
-		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, Handoffs: recSources{}, HandoffModes: recSources{}})
+		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second, RateLimits: rateLimitsStub{}, Handoffs: recSources{}, HandoffModes: recSources{}})
 	if err != nil {
 		t.Fatal(err)
 	}

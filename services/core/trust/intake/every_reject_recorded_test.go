@@ -318,7 +318,7 @@ func TestEveryPlaceThatBuildsARejectHasACase(t *testing.T) {
 			})
 		}
 	}
-	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "governedGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
+	if want := map[string]int{"t8": 1, "policyOutcome": 2, "rateLimited": 1, "refuseOverRate": 1, "governedGate": 1, "t13Declined": 1, "t13Refused": 1}; !reflect.DeepEqual(places, want) {
 		t.Errorf("a REJECT is built in %v, want %v: give the new place its own case", places, want)
 	}
 }

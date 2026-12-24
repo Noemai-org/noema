@@ -57,16 +57,16 @@ func TestAnAllowRecordsItsPlanWithTheEdgesThatAdmittedItBeforeItsGrants(t *testi
 	for _, x := range rows {
 		types = append(types, x.EventType)
 	}
-	if !slices.Equal(types, []string{"DECISION_MADE", "PLAN_CREATED", "GRANT_ISSUED", "GRANT_ISSUED"}) {
+	if !slices.Equal(types, []string{"POLICY_EVALUATED", "DECISION_MADE", "PLAN_CREATED", "GRANT_ISSUED", "GRANT_ISSUED"}) {
 		t.Fatalf("events %v; want the decision, its plan, then its grants", types)
 	}
 	var p contracts.RecordEventV4PlanCreatedPayload
-	if rows[1].Payload == nil || p.UnmarshalJSON([]byte(*rows[1].Payload)) != nil {
-		t.Fatalf("payload %v does not satisfy the contract", rows[1].Payload)
+	if rows[2].Payload == nil || p.UnmarshalJSON([]byte(*rows[2].Payload)) != nil {
+		t.Fatalf("payload %v does not satisfy the contract", rows[2].Payload)
 	}
 	want, _ := contracts.EventMinor("PLAN_CREATED")
-	if rows[1].WrittenBy != "core-trust" || rows[1].SchemaVersion != want || rows[1].ObjectRef != string(p.PlanId) || p.DecisionId != res.Record.DecisionId {
-		t.Errorf("written by %s at %s about %s for %s; want Trust, %s, the plan's own id and the decision %s", rows[1].WrittenBy, rows[1].SchemaVersion, rows[1].ObjectRef, p.DecisionId, want, res.Record.DecisionId)
+	if rows[2].WrittenBy != "core-trust" || rows[2].SchemaVersion != want || rows[2].ObjectRef != string(p.PlanId) || p.DecisionId != res.Record.DecisionId {
+		t.Errorf("written by %s at %s about %s for %s; want Trust, %s, the plan's own id and the decision %s", rows[2].WrittenBy, rows[2].SchemaVersion, rows[2].ObjectRef, p.DecisionId, want, res.Record.DecisionId)
 	}
 	for _, g := range res.Grants {
 		if g.PlanHash != p.PlanHash {
@@ -81,8 +81,8 @@ func TestAnAllowRecordsItsPlanWithTheEdgesThatAdmittedItBeforeItsGrants(t *testi
 		t.Errorf("admitting edges %+v; want the one declared edge into step 1", p.AdmittingEdges)
 	}
 	// A retry of the decision is answered with the stored one: no second plan.
-	if _, err := w.write(t, r, true); err != nil || len(w.chain(t)) != 4 {
-		t.Errorf("a retry: %v, %d events; want the same four", err, len(w.chain(t)))
+	if _, err := w.write(t, r, true); err != nil || len(w.chain(t)) != 5 {
+		t.Errorf("a retry: %v, %d events; want the same five", err, len(w.chain(t)))
 	}
 }
 
@@ -124,9 +124,9 @@ func TestAPlanThatCannotBeRecordedFailsTheWholeWrite(t *testing.T) {
 		event, plan int
 		want        string
 	}{
-		"the append fails":           {event: 2, want: "append PLAN_CREATED"},
+		"the append fails":           {event: 3, want: "append PLAN_CREATED"},
 		"the plan has no id":         {plan: 1, want: "plan id"},
-		"the next append then fails": {event: 3, want: "append GRANT_ISSUED 0"},
+		"the next append then fails": {event: 4, want: "append GRANT_ISSUED 0"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)

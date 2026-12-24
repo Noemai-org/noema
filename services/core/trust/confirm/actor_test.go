@@ -167,6 +167,9 @@ func TestAnAgentsRequestNeverReachesARoleConfirmation(t *testing.T) {
 					t.Fatalf("%s answered by %s (%s) for an agent: %s %v", requirement, approver, resp, got, err)
 				}
 			}
+			if approver == "prn_req" {
+				continue // no initiator answers their own role request, whatever their kind (TRU-23)
+			}
 			if got, err := confirm.ResolveFor(req, "HUMAN", event(approver, []string{role}, confirm.Accept, 10), base); err != nil || got != confirm.Proceed {
 				t.Fatalf("%s answered by %s for a human: %s %v", requirement, approver, got, err)
 			}

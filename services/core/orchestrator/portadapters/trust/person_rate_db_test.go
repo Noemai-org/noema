@@ -90,9 +90,9 @@ func (rateIntake) Status(context.Context, intake.AdmittedIntent, intake.FreshBin
 }
 func (x rateIntake) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
 	if x.read {
-		return intake.Plan{Hash: recHash(4)}, nil
+		return intake.Plan{Hash: recHash(12)}, nil
 	}
-	return intake.Plan{Hash: recHash(4), Steps: []intake.PlanStep{{CapabilityID: recCap, TargetRef: recTarget, ParamsHash: recHash(2)}}}, nil
+	return intake.Plan{Hash: recHash(12), Steps: []intake.PlanStep{{CapabilityID: recCap, TargetRef: recTarget, ParamsHash: recHash(11)}}, Path: recPath(1)}, nil
 }
 func (rateIntake) Count(context.Context, intake.DispatchKey) (intake.DispatchCount, error) {
 	return intake.DispatchCount{Limit: 1}, nil
