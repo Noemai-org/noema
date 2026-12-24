@@ -64,4 +64,5 @@ trust/recorder/confirmrequest.go|confirmation_request|0|login
 trust/recorder/inputkey.go|confirmation_request,confirmation_resolution,confirmation_spend,decision_grant,decision_record|0|login
 trust/recorder/packet.go|approval_packet|0|login
 trust/recorder/recorder.go|confirmation_answer,confirmation_request,confirmation_resolution,confirmation_spend,decision_grant,decision_plan_inputs,decision_record,tenant|0|login
+trust/recorder/scopebrake.go|kill_switch_scope|0|login
 understanding/intentstore/store.go|admitted_intent|0|login
