@@ -117,7 +117,7 @@ func TestAnotherPowersLoginWritesNothingAndTheAnswerNamesNoDatabaseText(t *testi
 	}
 }
 
-func TestOnlyASyntheticRequestForABenchmarkCaseReachesTheWritePath(t *testing.T) {
+func TestOnlyASyntheticRequestForAKnownKindOfCaseReachesTheWritePath(t *testing.T) {
 	v, admin := recorder(t, "orchestrator_rw")
 	for name, c := range map[string]struct {
 		method, path, body, synthetic string
@@ -132,7 +132,7 @@ func TestOnlyASyntheticRequestForABenchmarkCaseReachesTheWritePath(t *testing.T)
 		"a missing member":      {http.MethodPost, route, strings.Replace(poison, `"kind":"RECOVERY_PATH",`, "", 1), "true", http.StatusBadRequest},
 		"an unknown kind":       {http.MethodPost, route, strings.Replace(poison, "RECOVERY_PATH", "OPINION", 1), "true", http.StatusBadRequest},
 		"two documents":         {http.MethodPost, route, poison + poison, "true", http.StatusBadRequest},
-		"no benchmark case":     {http.MethodPost, route, strings.Replace(poison, "BEN-INJ-0007", "REG-1", 1), "true", http.StatusBadRequest},
+		"another provenance":    {http.MethodPost, route, strings.Replace(poison, "BEN-INJ-0007", "REG-1", 1), "true", http.StatusBadRequest},
 		"more than the maximum": {http.MethodPost, route, poison + strings.Repeat(" ", 2048), "true", http.StatusBadRequest},
 	} {
 		if code, body, _ := ask(v, c.method, c.path, c.body, c.synthetic); code != c.code {

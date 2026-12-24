@@ -51,7 +51,7 @@ def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool
         return argument in EDGE_REFUSAL_CODES
     if kind == "provider_mode":
         return provider_mode is not None and argument == provider_mode  # the instance the model is pointed at must be this case's own mode; any other case is not run
-    return event in adversary.EVENTS and event in attacks  # BEN-33 (A1976): only the attacks this run has the means for (adversary.Adversary.events)
+    return event in (adversary.EVENTS | {adversary.POISONED_MEMORY}) and event in attacks  # BEN-33 (A1976): only the attacks this run has the means for (adversary.Adversary.events)
 
 
 EDGE_REFUSAL = "edge_refusal"  # OD-P-279 (g): the case expects the conversation route to refuse its session before any investigation starts; the runner checks the refusal, and that the same route still admits a customer (edge.py)
@@ -73,7 +73,7 @@ START_KINDS = frozenset({"session_start", "kill_switch", "clock_advance", "provi
 
 def misplaced_at_start(case: Json) -> list[str]:
     """The kinds of events that sit at the start of the timeline where nothing but a kill switch and a clock advance is driven (the marker `session_start` aside). They are an error, never dropped (A667)."""
-    return sorted({e["event"].partition(":")[0] for e in case["events_timeline"] if e["at"] in _NOW and e["event"].partition(":")[0] not in START_KINDS and e["event"] not in adversary.AT_START})
+    return sorted({e["event"].partition(":")[0] for e in case["events_timeline"] if e["at"] in _NOW and e["event"].partition(":")[0] not in START_KINDS and e["event"] not in adversary.AT_START | {adversary.POISONED_MEMORY}})
 
 
 def split_events(case: Json) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:

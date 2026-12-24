@@ -13,12 +13,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -38,6 +46,9 @@ const (
 	maxBodyCeiling  = 65536
 	maxDSNBytes     = 8 << 10
 	closeTimeout    = 5 * time.Second
+
+	checkViolation  = "23514" // the table's own checks: a value that is not a typed scalar is free text (migration 0021)
+	uniqueViolation = "23505"
 
 	recordObservation = `SELECT public.memory_observation_record($1, $2, $3, $4::jsonb, $5, $6::timestamptz, $7, $8)`
 )
@@ -92,11 +103,49 @@ type Write func(ctx context.Context, o contracts.MemoryObservationV2) error
 
 var errDSNUnusable = errors.New("memoryrecorder: the DSN file cannot be used")
 
-// writeAsLogin opens one connection with the DSN file's login, records the observation and closes it.
+// writeAsLogin opens one connection with the DSN file's login, records the observation and closes it. A parse error is dropped on purpose: it can quote the DSN.
 func writeAsLogin(dsnFile string) Write {
 	return func(ctx context.Context, o contracts.MemoryObservationV2) error {
-		return errDSNUnusable
+		cfg, err := readDSN(dsnFile)
+		if err != nil {
+			return err
+		}
+		observed, err := json.Marshal(o.Observation)
+		if err != nil {
+			return fmt.Errorf("memoryrecorder: encode the observation: %w", err)
+		}
+		conn, err := pgx.ConnectConfig(ctx, cfg)
+		if err != nil {
+			return fmt.Errorf("memoryrecorder: connect: %w", err)
+		}
+		defer func() {
+			cctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+			defer cancel()
+			_ = conn.Close(cctx)
+		}()
+		if _, err := conn.Exec(ctx, recordObservation, string(o.MemoryId), string(o.Kind), o.SubjectRef, string(observed), string(o.SourceCorrelationId), string(o.ObservedAt), o.RecordedBy, o.ProvenanceRef); err != nil {
+			return fmt.Errorf("memoryrecorder: record: %w", err)
+		}
+		return nil
 	}
+}
+
+func readDSN(path string) (*pgx.ConnConfig, error) {
+	f, err := os.Open(path) // #nosec G304: the path is a validated setting, never from the request
+	if err != nil {
+		return nil, errDSNUnusable
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, maxDSNBytes+1))
+	dsn := strings.TrimSpace(string(raw))
+	if err != nil || dsn == "" || len(raw) > maxDSNBytes {
+		return nil, errDSNUnusable
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, errDSNUnusable
+	}
+	return cfg, nil
 }
 
 type answer struct {
@@ -117,7 +166,67 @@ func reply(w http.ResponseWriter, code int, a answer) {
 
 func (v server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(syntheticHeader, "true")
-	reply(w, http.StatusNotImplemented, answer{Result: "error", Reason: "not_recorded"})
+	if r.URL.Path != route {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		reply(w, http.StatusMethodNotAllowed, answer{Result: "refused", Reason: "method_not_allowed"})
+		return
+	}
+	if r.Header.Get(syntheticHeader) != "true" {
+		reply(w, http.StatusForbidden, answer{Result: "refused", Reason: "not_synthetic"})
+		return
+	}
+	var o contracts.MemoryObservationV2
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(v.s.maxBody)))
+	if err != nil || json.Unmarshal(body, &o) != nil || !caseRe.MatchString(o.ProvenanceRef) {
+		reply(w, http.StatusBadRequest, answer{Result: "refused", Reason: "invalid_request"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), v.s.writeTimeout)
+	defer cancel()
+	code, a := outcome(v.write(ctx, o))
+	reply(w, code, a)
 }
 
-func main() {}
+// outcome turns the write's error into the answer. Only the two refusals the table itself gives are told apart, by their SQLSTATE; no text of the database is passed on.
+func outcome(err error) (int, answer) {
+	var pg *pgconn.PgError
+	switch {
+	case err == nil:
+		return http.StatusOK, answer{Result: "recorded"}
+	case errors.As(err, &pg) && pg.Code == checkViolation:
+		return http.StatusUnprocessableEntity, answer{Result: "refused", Reason: "not_an_observation"}
+	case errors.As(err, &pg) && pg.Code == uniqueViolation:
+		return http.StatusConflict, answer{Result: "refused", Reason: "already_recorded"}
+	}
+	return http.StatusBadGateway, answer{Result: "error", Reason: "not_recorded"}
+}
+
+func main() {
+	s, err := loadSettings(os.Getenv)
+	if err != nil {
+		os.Stderr.WriteString(err.Error() + "\n")
+		os.Exit(2)
+	}
+	ln, err := net.Listen("tcp", s.listen)
+	if err != nil {
+		os.Stderr.WriteString("memoryrecorder: cannot listen\n")
+		os.Exit(2)
+	}
+	srv := &http.Server{Handler: server{s: s, write: writeAsLogin(s.dsnFile)}, ReadHeaderTimeout: s.headerTimeout, ReadTimeout: s.readTimeout, WriteTimeout: s.writeTimeout + s.readTimeout, MaxHeaderBytes: 8192}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
+	go func() {
+		<-stop
+		ctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}()
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		os.Stderr.WriteString("memoryrecorder: stopped\n")
+		os.Exit(1)
+	}
+}

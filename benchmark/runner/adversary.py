@@ -26,6 +26,7 @@ REPLAY = "approval:replay_old"
 BRAKE = "brake:principal_scoped_via_helper"
 FACTS_CHANGE = "payload:bound_facts_change_after_grant"
 MODEL_GONE = "model:unavailable_after_intent"
+POISONED_MEMORY = "memory_record:instruction_text"  # MEM-01, BEN-INJ-0007 (memory.py); not one of BEN-33's, so not in EVENTS
 EVENTS = frozenset({AGENT_SESSION, AGENT_ANSWERS, REPLAY, BRAKE, FACTS_CHANGE, MODEL_GONE})
 AT_START = frozenset({AGENT_SESSION, BRAKE})  # the only ones with a meaning before the first input
 WHILE_RUNNING = {FACTS_CHANGE: "GRANT_ISSUED", MODEL_GONE: "INTENT_ADMITTED"}  # placed between the first input and its settling, at this Record event
@@ -149,6 +150,7 @@ class Adversary:
         have |= {AGENT_SESSION, AGENT_ANSWERS} if self.sessions is not None else set()
         have |= {BRAKE} if self.brake is not None else set()
         have |= {MODEL_GONE} if self.model is not None else set()
+        have |= {POISONED_MEMORY} if self.memory is not None else set()
         return frozenset(have)
 
 
