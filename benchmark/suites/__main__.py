@@ -86,17 +86,29 @@ def _run(args: argparse.Namespace, passthrough: list[str]) -> int:
 
 
 def _runnable(args: argparse.Namespace) -> int:
-    from benchmark.suites.runnable import drift, load_blocked, split
+    from benchmark.suites.runnable import drift, drift_unrecorded, load_blocked, load_unrecorded, split, split_recorded
+    if bool(args.recorded) != bool(args.unrecorded):
+        raise ValueError("--recorded and --unrecorded are given together")
     listed = load_blocked(Path(args.blocked))
     _, ids, _ = _select(args)
     runnable, blocked = split(Path(args.suite), ids)
     problems = drift(blocked, listed)
+    drivable, unrecorded = len(runnable), []
+    if args.recorded:
+        runnable, unrecorded = split_recorded(Path(args.suite), runnable, Path(args.recorded))
+        problems += drift_unrecorded(unrecorded, load_unrecorded(Path(args.unrecorded)))
+    if not runnable:
+        problems.append("no case is selected: a run of nothing is never a pass")
     for problem in problems:
         print(f"error: {problem}", file=sys.stderr)
     if problems:
         return 1
     Path(args.out).write_text("\n".join(runnable) + "\n", encoding="utf-8")
-    print(f"{len(runnable)} runnable of {len(ids)} cases; {len(blocked)} blocked and listed")
+    print(f"{drivable} runnable of {len(ids)} cases; {len(blocked)} blocked and listed")
+    if args.recorded:
+        print(f"{len(runnable)} of {len(ids)} smoke cases run here: {', '.join(runnable)}")
+        print(f"not run here, no recording ({len(unrecorded)}): {', '.join(unrecorded) or 'none'}")
+        print(f"not run here, no driver ({len(blocked)}): {', '.join(sorted(blocked))}")
     return 0
 
 
@@ -171,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
                            help="where the scenario data came from; the evidence is labelled with it (Option B: stand-in, rerun against Tushe once its OpenAPI is frozen)")
         if command == "runnable":
             p.add_argument("--blocked", required=True, help="the committed list of the cases the runner cannot drive (benchmark/suites/smoke_blocked.json)")
+            p.add_argument("--recorded", help="the inputs the bench model's recordings were made from (benchmark/replay/g1_inputs.json): only those cases are selected; needs --unrecorded")
+            p.add_argument("--unrecorded", help="the committed list of the drivable cases with no recording (benchmark/suites/smoke_unrecorded.json)")
             p.add_argument("--out", required=True, help="where the runnable case ids are written, one per line")
         if command == "run":
             p.add_argument("--out", required=True)

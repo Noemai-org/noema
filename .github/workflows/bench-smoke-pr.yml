@@ -1,5 +1,6 @@
 # The per-PR smoke (TST-02; REQ-TST-005; A1485): the bench stack up with Compose, then the smoke suite's drivable cases run in the runner container and are scored. It runs on every PR.
 # It is built from bench-g1-stack (same stack, same clock handling, same flags) and is NOT evidence for G1 or any gate. It reads no secret and calls no model provider; the held-out set is never mounted or read (INV-22).
+# The bench model answers from recordings, so the job runs the smoke cases that have one (today two) and names every other in its log and summary (benchmark/suites/smoke_unrecorded.json); nothing is counted as passed that did not run.
 # The cases the runner cannot drive in this stack are a named debt (benchmark/suites/smoke_blocked.json; owners B and EL): `python -m benchmark.suites runnable` fails the job when that set drifts either way.
 # The job FAILS on any "not run" (exit 3), never passes it. The runner's and the scorer's output goes to files that are NOT uploaded and NOT printed: the job log shows only exit codes, counts and the
 # duration, so no leak scan is needed. Uploading a scanned artifact is a follow-up. The smoke segment (stack up to the score) must take less than 10 minutes (the card's done_when).
@@ -71,10 +72,12 @@ jobs:
           gen=$?
           sel=2
           if [ "$gen" -eq 0 ]; then
-            $compose exec -T bench-runner python -m benchmark.suites runnable smoke --suite /bench-out/suite --blocked benchmark/suites/smoke_blocked.json --out /bench-out/smoke-selection.txt >> benchmark/out/joblog/select.log 2>&1
+            $compose exec -T bench-runner python -m benchmark.suites runnable smoke --suite /bench-out/suite --blocked benchmark/suites/smoke_blocked.json --recorded benchmark/replay/g1_inputs.json --unrecorded benchmark/suites/smoke_unrecorded.json --out /bench-out/smoke-selection.txt >> benchmark/out/joblog/select.log 2>&1
             sel=$?
           fi
-          # The count is the only thing the log shows of the selection: a selection of zero cases is never a pass.
+          # The log names the cases that run and every case that does not, with the reason: fixed text and generated case ids. A selection of zero cases is never a pass.
+          grep -E '^(not run here|[0-9]+ of)' benchmark/out/joblog/select.log 2>/dev/null | cut -c1-900 | sed 's/^/selection: /' | tee benchmark/out/joblog/selection-summary.txt
+          grep -E '^error: ' benchmark/out/joblog/select.log 2>/dev/null | cut -c1-300 | head -n 20 | sed 's/^/selection: /'
           selected="$(grep -c . benchmark/out/smoke-selection.txt 2>/dev/null || echo 0)"
           if [ "$sel" -eq 0 ] && [ "$selected" -gt 0 ]; then
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
@@ -133,11 +136,12 @@ jobs:
         run: |
           set +e
           {
-            echo "## bench-smoke-pr: ${SELECTED:-missing} drivable cases, runner/scorer exit ${CODE:-missing}, selection check exit ${SEL:-missing}, smoke segment ${DURATION:-missing} s (limit 600)"
-            echo "Not evidence for G1 or any gate. The blocked cases are listed in benchmark/suites/smoke_blocked.json."
+            echo "## bench-smoke-pr: ${SELECTED:-missing} recorded and drivable cases run, runner/scorer exit ${CODE:-missing}, selection check exit ${SEL:-missing}, smoke segment ${DURATION:-missing} s (limit 600)"
+            echo "Not evidence for G1 or any gate."
+            cat benchmark/out/joblog/selection-summary.txt 2>/dev/null
           } >> "$GITHUB_STEP_SUMMARY"
           fail=0
-          [ "${SEL:-missing}" = 0 ] || { echo "::error::the selection check failed (exit ${SEL:-missing}): the set of drivable cases drifted from benchmark/suites/smoke_blocked.json, or the suite could not be made"; fail=1; }
+          [ "${SEL:-missing}" = 0 ] || { echo "::error::the selection check failed (exit ${SEL:-missing}): the smoke cases that can run drifted from the two committed lists (smoke_blocked.json, smoke_unrecorded.json), or the suite could not be made"; fail=1; }
           case "${SELECTED:-0}" in ''|0|*[!0-9]*) echo "::error::no case was selected"; fail=1 ;; esac
           case "${CODE:-missing}" in
             0) ;;

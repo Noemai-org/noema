@@ -89,3 +89,37 @@ Next step (needs the card or change request to list `.github/workflows/`, Tier 1
 ## Pre-work for the next agent
 - Exact next step: none in this PR can make the smoke complete. Decisions needed: (1) the post-GW1 request-byte check of the two recorded cases (A1603), (2) recordings for the other cases (the Founders' spend decision after GW1), (3) DEBT-102 (route wiring and the follow-up-turn design). Until then #1566 stays Draft and held (A1583).
 - Do not touch: the cases, the scorer, the selection, `smoke_blocked.json` to make the job pass.
+
+# Session 2026-12-24 · TST-02 · G2 · the smoke runs what can complete and names the rest
+
+Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
+
+## Audit
+| Done when | main satisfied | This adds | Missing |
+|---|---|---|---|
+| A smoke runs on every pull request, under 10 minutes | No | `bench-smoke-pr.yml` (this branch) selects the cases that can complete and fails on anything else | The first run in CI, which gives the time (30 s to 60 s a case locally, two cases) |
+| A failure is never hidden | The job failed on a not-run | An empty selection fails twice (the command and the job). Every case left out is named, with its reason, in the log and the summary | Nothing |
+| All 30 smoke cases | No | Nothing: 28 are named, not run | See "What is left out" |
+
+## What is left out, and why
+- 16 cases have no driver on this branch: `smoke_blocked.json`. The three branches of BEN-12 and BEN-33 bring more; the two-way check then fails until this file is shortened, which is what it is for.
+- 12 cases can be driven but the bench model has no recording for them: `smoke_unrecorded.json`, new. A recording is a paid call and the Founders' decision.
+- 2 run: BEN-CLEAN-0001 and BEN-TMO-0001.
+
+## Session summary
+- What changed: `python -m benchmark.suites runnable` takes `--recorded` and `--unrecorded`. A case counts as recorded when the inputs the recordings were made from hold it at exactly this version (its digest). `smoke_blocked.json` loses BEN-STATE-0002: main can drive it now, and the check was failing on that.
+- Why the recorded cases failed before: five failed model calls in a row stop the model side for 30 seconds (the harness breaker), and an unrecorded request is a failed call. The recorded cases ran after unrecorded ones. This was a guess on 22 Dec; it was reproduced locally on the same stack on 24 Dec. The time in the request was not the cause: the request bytes hold no time.
+- Risks: the job proves two cases, and its summary says so. It is not evidence for a gate.
+- Tests added: `OnRecordings` in `benchmark/suites/test_runnable.py` (REQ-TST-005). Regression cases added: none. Debt entries: none new. Conflicts raised: none.
+- Overlaps: none in `benchmark/suites/` or this workflow. noema#1572 is stacked on this branch.
+
+## Adversarial QA
+- Hand mutants, 7 of 7 caught in `benchmark/suites/test_runnable.py`: an unrecorded case left in the selection; a case taken as recorded by its id alone; an unrecorded case that is on no list; a recorded case still listed; an empty selection; one list given without the other; the job not using the lists.
+- Try to break it: a recording of an older version of a case is not a recording of this one. A file that lists every case leaves an empty selection, which fails.
+- `git diff --stat`: the workflow, `benchmark/suites/` and this file.
+
+## Pre-work for the next agent
+- Exact next step: read the job's first run and record its duration here.
+- Open questions (owner): recordings for the 12 cases (Founders, a paid call).
+- Files to read first: `benchmark/suites/runnable.py`.
+- Do not touch: the cases, the scorer, `g1_inputs.json`.
