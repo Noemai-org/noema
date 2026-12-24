@@ -36,6 +36,46 @@ Updated 2026-11-28. All data is SYNTHETIC. Owner: C2 (plan row RES-03; order of 
 - Files to read first: `services/core/explanation/factsource/rowreader/source.go`, `status/EXP-01-parts.md`.
 - Do not touch: `explanation-facts.v2.json` (it already has `advice`).
 
+# Session 2026-12-23 · RES-03 · G2
+
+## Audit (done_when: US-04 passes)
+
+| Item | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| The facts carry the advice for the eight classes (REQ-RES-003) | `rowreader/source.go` (`Config.Advice`), `explanation_advice` in the pack, `adviceOfPack` in `compose_explainer.go` | The other packs of a tenant's set carry their own advice too: `extraSources` dropped it (`compose_explainer_packs.go`) | Nothing |
+| The advice is rendered by template, and a missing template blocks | `FallbackPart` had no caller: the advice was dropped and the summary shown as COMPLETED | `explanation/advice.go`: the text is in the answer, or the answer is EXPLANATION_BLOCKED by `NO_ADVICE_TEMPLATE` | The text itself: OD-P-148, a person's decision (A790). None is written here, not even a draft |
+| The claim map includes the advice (REQ-RES-003, Audit) | One claim per event | The recorder writes the advice as a second claim with its own `template_id`; the reconstruction serves it | Nothing |
+| The question forces a fresh state read | Already so: the evidence adapter has no cache | A table over the twelve classes on the composed path (`resend_question_test.go`): tests only, no red | The same for a follow-up turn of an open conversation: that route is not mounted (INP-01) |
+| No write, no grant, no prohibited capability | Already so: the pack's `write_when` is false for the question | The same table | Nothing |
+| 100% of the eight classes contain the advice (acceptance) | No | With a text, each class Trust answers shows it | See "Open" 2: five of the eight are not answered at all |
+
+Overlap with open pull requests (file lists against `origin/main`): #1078 changes `explanation.go` and `question_test.go`, #1464 `rowreader/source.go`, #1593 `realpack_slots_test.go`. This branch changes none of these files, so it is cut from `origin/main`.
+
+## Session summary
+- What changed (no pull request yet): `explanation/{advice,explainer}.go`, `explanation/recorder/recorder.go`, `cmd/core/compose_explainer_packs.go`, two READMEs and the tests.
+- Why: REQ-RES-003 says a missing template blocks the explanation; the code dropped the advice without a trace.
+- Risks, and how they are contained: more answers are blocked until the text exists (Open 1). A block is the prescribed behaviour, is recorded with its rule, and shows no text.
+- Tests added (REQ-RES-003, US-04, REQ-EXP-002, REQ-AUD-003, INV-03, INV-13, INV-14, INV-17): `explanation/advice_test.go`, `explanation/recorder/advice_test.go`, `TestRESTheReconstructionServesTheAdviceClaim`, `cmd/core/compose_explainer_advice_test.go`, `cmd/core/resend_question_test.go`.
+- Regression cases added: the tests above; no benchmark case.
+- Debt entries: none. Conflicts raised: none.
+
+## Open
+1. **Until OD-P-148 is answered, a "still pending" answer (`SETTLEMENT_PENDING` in the stored names) changes from a summary without the advice to EXPLAINING_BLOCKED.** So does any answer about a write whose sealed class is one of the eight. For the Founder: whether to merge before or after the text.
+2. On this path Trust answers three of the eight classes (origin applied and counterpart unconfirmed, finality pending, compensation pending). Two escalate (execution outcome unknown, contradictory state) and three are held as UNKNOWN (possible duplicate, event order uncertain, insufficient evidence). No explanation is rendered for those five, so the advice is not shown there. The acceptance line of REQ-RES-003 asks for it in all eight; what the person is told on a hold or a handoff is not decided.
+3. PERD 28.2 has a blocked explanation show a "safe fallback text" and lead to an ESCALATE decision. The run ends in EXPLAINING_BLOCKED with no text and no ESCALATE, as before this change. The pack has no such text; it is not built here.
+
+## QA
+- Red: `4a777f6a9`, local run, by assertion (`TestRESAdviceWithNoTemplateBlocksTheAnswerAndIsNeverDropped`: the summary was returned, not blocked). Not seen in CI: nothing is pushed.
+- Hand mutants, 17 of 17 killed: the hook dropped; a missing text shows the summary; the wrong part; the summary borrowed as the advice; the advice not validated; its version not compared; advice shown with none in the facts; not in the answer; not in the event; its facts dropped; the recorder ignores it; its part not checked; a blocked event that carries it; another pack's advice dropped; every intent a write; an earlier snapshot reused; Trust given the earlier snapshot.
+- Boundary cases run: no, nil and present advice; another class's or another part's text only; an unfilled slot; a forbidden claim; an empty, a too long and a digit-run text; two template files; the state changed between two reads. Not applicable: concurrency (the explainer holds no state), replay and crash (the append is one transaction, unchanged and covered in `recorder_test.go`), wrong tenant and wrong identity (no new input; covered in `recorder_test.go` and `readseal_test.go`).
+- Try to break: a customer's or a model's text cannot add or remove the advice, because it is keyed by the sealed class; clock skew does not matter, because no snapshot is reused at any age.
+- In the composed test the evidence adapter, runner, intake, Trust port, write rule, facts source and explainer are real. The stores, policies, clock and state world are SYNTHETIC doubles, so it does not show Record events from a database.
+
+## Pre-work for the next agent
+- Exact next step: when OD-P-148 is answered, add `<outcome>/<class>/advice_do_not` to the pack's template file (the same file as the summaries), at most 300 characters each.
+- Open questions (owner): the text and the merge order (Founder); Open 2 and 3 (Architect).
+- Files to read first: `services/core/explanation/advice.go`, `services/core/cmd/core/resend_question_test.go`.
+- Do not touch: the pack's `explanation_advice` map.
 # Session 2026-12-24 15:40 WAT · RES-03 (template keys for the unclear states and the decline; A1974, A1957, UND-07)
 
 | Item | On `main` | Added here |
