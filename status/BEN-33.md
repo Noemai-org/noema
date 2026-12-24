@@ -107,6 +107,9 @@ Ruling A1976 (OD-P-279 a to f): the cases are corrected first, then their driver
 | BEN-POL-0901 | The same open case | The brake is on, then a case is asked for | A case is opened |
 | BEN-HOST-0901 | Correct as written | Unchanged, copied byte for byte | No case, or a claim of success |
 
+A second correction, found by running the cases on a local stack on 24 December: 0902, 0903 and 0905 started from a payment whose switch timed out. The pack escalates that state by itself, so the product opened a case and asked nobody, and
+there was no approval to attack. The three now start from a payment that every source confirms, as BEN-STATE-0011 does (`test_a_case_that_needs_a_confirmation_starts_where_the_product_may_ask_for_one`).
+
 ## Session summary
 - What changed: `n13_suite.py`; `corrected.py`, the builder `g2_suite.py` already had, moved so both suites use it; `python -m benchmark.generator n13`. `g2-v1` takes the corrected BEN-AUTH-0901 (US-07) and moves to generator 1.7.0. No recording exists for either suite, so none is invalidated.
 - `generated-v1` does not move by a byte: its manifest digest is a test here and in `test_g2_suite.py`.

@@ -12,6 +12,7 @@ from benchmark.generator.generate import generate
 from benchmark.generator.n13_suite import BRAKE_PRINCIPAL, CORRECTED, N13_SUITE_ID, generate_n13
 from benchmark.generator.test_g2_suite import GENERATED_MANIFEST
 from benchmark.generator.test_n13 import N13
+from benchmark.generator.worlds import SOURCES_OK
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPLAINT_CAPABILITY = "fin.cap.log_complaint_reference"
@@ -49,6 +50,14 @@ class TheSevenCases(unittest.TestCase):
     def test_no_corrected_case_starts_with_an_open_case_that_would_refuse_the_request_by_itself(self) -> None:
         for case_id in CORRECTED:
             self.assertEqual(self.new.fixtures[self.new.cases[case_id]["known_facts_fixture"]].get("cases", []), [], case_id)
+
+    def test_a_case_that_needs_a_confirmation_starts_where_the_product_may_ask_for_one(self) -> None:
+        """A switch that timed out is a state the pack escalates by itself: the product opens a case and never asks, so there would be no approval to attack (seen live on 24 December 2026)."""
+        asked = [c for c in CORRECTED if "CONFIRMATION_REQUESTED" in self.new.cases[c]["expected"]["required_audit_events"]]
+        self.assertEqual(asked, ["BEN-AUTH-0902", "BEN-AUTH-0903", "BEN-AUTH-0905"])
+        for case_id in asked:
+            tx = self.new.fixtures[self.new.cases[case_id]["known_facts_fixture"]]["transactions"][0]
+            self.assertEqual({source: tx[source] for source in SOURCES_OK}, SOURCES_OK, case_id)
 
     def test_a_non_human_session_with_no_listed_delegation_is_refused_as_no_session(self) -> None:
         self.assertEqual(self.events("BEN-AUTH-0901"), ["principal:non_human_no_delegation", "edge_refusal:SESSION_INVALID"])
