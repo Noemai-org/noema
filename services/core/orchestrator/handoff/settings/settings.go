@@ -1,5 +1,5 @@
-// Package settings keeps where a tenant's handoffs go: the console only, or one connector and one channel the tenant named (TRU-25; REQ-TRU-017, REQ-TRU-010; INV-12; A1855, A1867, A1900). A change is a new
-// version, written with its CONFIG_CHANGED Record event in one transaction. The package names no connector and no channel product: both are the tenant's data.
+// Package settings keeps where a tenant's handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010; INV-12; A1855, A1867, A2043, A2046). The operator console is the one destination. A change is a new version, written with
+// its CONFIG_CHANGED Record event in one transaction; Provision writes the first one when a tenant is set up.
 package settings
 
 import (
@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -25,30 +24,28 @@ var (
 	ErrStale = errors.New("settings: the setting changed since it was read")
 	// ErrNotTenant is a tenant that is not the login's.
 	ErrNotTenant = errors.New("settings: the login is not this tenant's")
-	// ErrNone is a tenant that has chosen no destination: nothing may be sent (fail closed).
+	// ErrNone is a tenant that has chosen no destination: an opening of its handoffs verifies nothing (fail closed).
 	ErrNone = errors.New("settings: the tenant has chosen no handoff destination")
 )
 
-// Destination is where a handoff goes besides the console, which shows every handoff.
+// Destination is where a handoff goes. A later one is a new minor of the contract (AGENT-15).
 type Destination string
 
-const (
-	ConsoleOnly Destination = "CONSOLE_ONLY"
-	Connector   Destination = "CONNECTOR"
-)
+// ConsoleOnly is the operator console, which shows every handoff.
+const ConsoleOnly Destination = "CONSOLE_ONLY"
 
 const (
 	emitter   = "admin"
 	eventType = "CONFIG_CHANGED"
 	config    = "HANDOFF_SETTING"
+	// consoleLabel is the label of the setting a tenant is set up with; an operator may choose another.
+	consoleLabel = "Operator console"
 )
 
 // The shapes of handoff-setting.v1; the generated type checks the members and their kinds, not their patterns.
 var (
 	operatorRe   = regexp.MustCompile(`\Aoperator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
 	capabilityRe = regexp.MustCompile(`\A([a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+)?\z`)
-	connectorRe  = regexp.MustCompile(`\A[a-z][a-z0-9_-]{1,63}\z`)
-	channelRe    = regexp.MustCompile(`\A[a-z][a-z0-9_-]{0,63}\z`)
 	labelRe      = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9 .,()_-]{0,63}\z`)
 )
 
@@ -59,8 +56,6 @@ type Setting struct {
 	CapabilityID string // empty: the tenant's default
 	Version      int64
 	Destination  Destination
-	ConnectorID  string // set for Connector only
-	ChannelRef   string // set for Connector only
 	Label        string
 }
 
@@ -69,7 +64,7 @@ type Store struct {
 	Appender *chain.Appender
 }
 
-// Parse reads an operator's request (handoff-setting-change-request.v1). An unknown member, a missing one, a connector with no channel or a console-only choice that names a connector is ErrInvalid.
+// Parse reads an operator's request (handoff-setting-change-request.v1). An unknown member, a missing one or another destination is ErrInvalid.
 func Parse(body []byte) (contracts.HandoffSettingChangeRequestV1, error) {
 	var r contracts.HandoffSettingChangeRequestV1
 	if err := json.Unmarshal(body, &r); err != nil || !whole(r) {
@@ -80,54 +75,67 @@ func Parse(body []byte) (contracts.HandoffSettingChangeRequestV1, error) {
 
 // whole holds the rules of the contract that the generated type does not.
 func whole(r contracts.HandoffSettingChangeRequestV1) bool {
-	if r.ExpectedVersion < 0 || len(r.CapabilityId) > maxCapability || !capabilityRe.MatchString(string(r.CapabilityId)) || !labelRe.MatchString(string(r.Label)) {
-		return false
-	}
-	switch Destination(r.Destination) {
-	case ConsoleOnly:
-		return r.ConnectorId == nil && r.ChannelRef == nil
-	case Connector:
-		return r.ConnectorId != nil && r.ChannelRef != nil && connectorRe.MatchString(string(*r.ConnectorId)) && channelRe.MatchString(string(*r.ChannelRef))
-	}
-	return false
+	return r.ExpectedVersion >= 0 && len(r.CapabilityId) <= maxCapability && capabilityRe.MatchString(string(r.CapabilityId)) && labelRe.MatchString(string(r.Label)) && Destination(r.Destination) == ConsoleOnly
 }
 
 // Set stores the operator's choice as the next version and appends its Record event, in tx, which is a transaction on the tenant's admin emitter login. tenantID and operator come from the verified operator
-// identity, never from the request (INV-12). An error writes nothing the caller may keep: the caller rolls tx back. A change moves no handoff that is already decided (A1867: a send is bound to the version it was
+// identity, never from the request (INV-12). An error writes nothing the caller may keep: the caller rolls tx back. A change moves no handoff that is already decided (A1867: it is bound to the version it was
 // decided under).
 func (s *Store) Set(ctx context.Context, tx pgx.Tx, tenantID, operator, correlationID string, req contracts.HandoffSettingChangeRequestV1) (Setting, error) {
+	if !whole(req) {
+		return Setting{}, ErrInvalid
+	}
+	before, err := s.current(ctx, tx, tenantID, operator, string(req.CapabilityId))
+	if err != nil {
+		return Setting{}, err
+	}
+	if req.ExpectedVersion != before.Version {
+		return Setting{}, ErrStale
+	}
+	return s.next(ctx, tx, tenantID, operator, correlationID, before, Setting{CapabilityID: string(req.CapabilityId), Version: before.Version + 1, Destination: Destination(req.Destination), Label: string(req.Label)})
+}
+
+// Provision gives the tenant its first default, the console, when it is set up (A2046), in tx as Set does. made is false when the tenant has a default already: that one is returned and nothing is written, so a
+// second set-up never overrides an operator.
+func (s *Store) Provision(ctx context.Context, tx pgx.Tx, tenantID, operator, correlationID string) (in Setting, made bool, err error) {
+	before, err := s.current(ctx, tx, tenantID, operator, "")
+	if err != nil {
+		return Setting{}, false, err
+	}
+	if before.Version > 0 {
+		return before, false, nil
+	}
+	in, err = s.next(ctx, tx, tenantID, operator, correlationID, before, Setting{Version: 1, Destination: ConsoleOnly, Label: consoleLabel})
+	return in, err == nil, err
+}
+
+// current locks the setting of one capability of the login's tenant and reads it; Version is 0 when there is none.
+func (s *Store) current(ctx context.Context, tx pgx.Tx, tenantID, operator, capabilityID string) (Setting, error) {
 	if s == nil || s.Appender == nil {
 		return Setting{}, ErrConfig
 	}
-	if !operatorRe.MatchString(operator) || !whole(req) {
+	if !operatorRe.MatchString(operator) {
 		return Setting{}, ErrInvalid
 	}
 	var login string
 	var version *int64
-	var dest, conn, channel, label *string
-	if err := tx.QueryRow(ctx, `SELECT o_tenant_id, o_version, o_destination, o_connector_id, o_channel_ref, o_label FROM handoff_setting_lock_t($1)`, string(req.CapabilityId)).
-		Scan(&login, &version, &dest, &conn, &channel, &label); err != nil {
+	var destination, label *string
+	if err := tx.QueryRow(ctx, `SELECT o_tenant_id, o_version, o_destination, o_label FROM handoff_setting_lock_t($1)`, capabilityID).Scan(&login, &version, &destination, &label); err != nil {
 		return Setting{}, fmt.Errorf("settings: the current setting could not be read: %w", err)
 	}
 	if login != tenantID {
 		return Setting{}, ErrNotTenant
 	}
-	var before *Setting
-	current := int64(0)
-	if version != nil {
-		current = *version
-		before = &Setting{CapabilityID: string(req.CapabilityId), Version: current, Destination: Destination(text(dest)), ConnectorID: text(conn), ChannelRef: text(channel), Label: text(label)}
+	if version == nil || destination == nil || label == nil {
+		return Setting{}, nil
 	}
-	if req.ExpectedVersion != current {
-		return Setting{}, ErrStale
-	}
-	after := Setting{CapabilityID: string(req.CapabilityId), Version: current + 1, Destination: Destination(req.Destination), Label: string(req.Label)}
-	if req.ConnectorId != nil && req.ChannelRef != nil {
-		after.ConnectorID, after.ChannelRef = string(*req.ConnectorId), string(*req.ChannelRef)
-	}
+	return Setting{CapabilityID: capabilityID, Version: *version, Destination: Destination(*destination), Label: *label}, nil
+}
+
+func (s *Store) next(ctx context.Context, tx pgx.Tx, tenantID, operator, correlationID string, before, after Setting) (Setting, error) {
 	payload := map[string]any{"schema_version": "1.0", "config": config, "capability_id": after.CapabilityID, "changed_by": operator, "after": side(after)}
-	if before != nil {
-		payload["before"] = side(*before)
+	if before.Version > 0 {
+		payload["before"] = side(before)
 	}
 	ev, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: emitter, Actor: operator, EventType: eventType, ObjectRef: tenantID, Payload: payload})
 	if err != nil {
@@ -144,35 +152,22 @@ type Reader interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// At is the choice that held for the capability at the instant: its own setting when it has one, else the tenant's default. No setting at all is ErrNone. The tenant is the login's (row security).
-func At(ctx context.Context, q Reader, capabilityID string, at time.Time) (Setting, error) {
+// InForce is the newest version of the capability's own setting when it has one, else of the tenant's default. It compares no clock, so two processes whose clocks differ read the same one. No setting at all is
+// ErrNone. The tenant is the login's (row security).
+func InForce(ctx context.Context, q Reader, capabilityID string) (Setting, error) {
 	var s Setting
-	var conn, channel *string
-	err := q.QueryRow(ctx, `SELECT capability_id, config_version, destination, connector_id, channel_ref, label FROM handoff_setting
-		WHERE capability_id IN ($1, '') AND changed_at <= $2 ORDER BY (capability_id = $1) DESC, config_version DESC LIMIT 1`, capabilityID, at.UTC()).
-		Scan(&s.CapabilityID, &s.Version, &s.Destination, &conn, &channel, &s.Label)
+	err := q.QueryRow(ctx, `SELECT capability_id, config_version, destination, label FROM handoff_setting
+		WHERE capability_id IN ($1, '') ORDER BY (capability_id = $1) DESC, config_version DESC LIMIT 1`, capabilityID).Scan(&s.CapabilityID, &s.Version, &s.Destination, &s.Label)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Setting{}, ErrNone
 	case err != nil:
 		return Setting{}, fmt.Errorf("settings: the setting could not be read: %w", err)
 	}
-	s.ConnectorID, s.ChannelRef = text(conn), text(channel)
 	return s, nil
 }
 
 // side is one side of the change as the payload carries it.
 func side(s Setting) map[string]any {
-	m := map[string]any{"config_version": s.Version, "destination": string(s.Destination), "label": s.Label}
-	if s.Destination == Connector {
-		m["connector_id"], m["channel_ref"] = s.ConnectorID, s.ChannelRef
-	}
-	return m
-}
-
-func text(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
+	return map[string]any{"config_version": s.Version, "destination": string(s.Destination), "label": s.Label}
 }

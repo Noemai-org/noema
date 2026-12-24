@@ -8,6 +8,9 @@
 // SAME Record event (CONFIG_CHANGED, written by `admin`) as the named operator. Nothing here sets a mode a file does not name: there is no default mode, never GOVERNED by default, and loading a pack
 // activates nothing. A capability that already has a setting is left exactly as it is, so provisioning never overrides an operator.
 //
+// Before the modes it records, once, that the tenant's handoffs stay in the operator console (handoffs.go; TRU-25, A2046), with the same operator and the same kind of event. A tenant that has a setting
+// keeps it, and a mode that is refused afterwards does not undo it.
+//
 // Who may run it: whoever holds the tenant's admin emitter login (a DSN file, mode 0400) and the admin signing keys, which is the same authority as the ops process. The name given by --operator is the
 // author the Record shows; it is asserted by whoever runs the command and is not verified by a token (the operator token is for the route). The tenant's class, real or synthetic, is NOT set here: it is
 // provisioning data only the migrating role writes (migration 0083), so a run cannot make its own tenant synthetic.
@@ -93,6 +96,10 @@ func runWith(args []string, out, errw io.Writer, open openFunc, readSeeds func(s
 	corr, err := ids.New(clock.System{}, nil).ID("corr")
 	if err != nil {
 		say(errw, "modeinit: no correlation ID could be made; nothing was changed")
+		return exitFailure
+	}
+	if err := provisionHandoffs(ctx, store, s.tenant, s.operator, corr); err != nil {
+		say(errw, "modeinit: where the tenant's handoffs stay could not be recorded; no mode was set")
 		return exitFailure
 	}
 	op := modes.Operator{PrincipalID: s.operator, TenantID: s.tenant, Permissions: []string{modes.PermissionModeChange}, Assurance: modes.AssuranceStepUp}

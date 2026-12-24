@@ -4,7 +4,6 @@ package handoffbind_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"testing"
 	"time"

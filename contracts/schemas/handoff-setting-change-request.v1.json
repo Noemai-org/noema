@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/handoff-setting-change-request.v1.json",
   "title": "Handoff setting change request",
-  "description": "What an operator asks for when choosing where handoffs go (TRU-25; REQ-TRU-017; A1867). It names no tenant and no person: both come from the verified operator identity (INV-12, AGENT-10). `expected_version` is the version the operator saw, 0 for none; a stale one is refused, so two operators never overwrite each other. SYNTHETIC in every fixture.",
+  "description": "What an operator asks for when choosing where handoffs go (TRU-25; REQ-TRU-017; A1867). It names no tenant and no person: both come from the verified operator identity (INV-12, AGENT-10). `expected_version` is the version the operator saw, 0 for none; a stale one is refused, so two operators never overwrite each other. The operator console is the only destination; one added later is a new minor (A2043, AGENT-15). SYNTHETIC in every fixture.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -22,12 +22,6 @@
     "destination": {
       "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/Destination"
     },
-    "connector_id": {
-      "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/ConnectorId"
-    },
-    "channel_ref": {
-      "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/ChannelRef"
-    },
     "label": {
       "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/Label"
     }
@@ -39,37 +33,5 @@
     "destination",
     "label"
   ],
-  "additionalProperties": false,
-  "if": {
-    "properties": {
-      "destination": {
-        "const": "CONNECTOR"
-      }
-    },
-    "required": [
-      "destination"
-    ]
-  },
-  "then": {
-    "required": [
-      "connector_id",
-      "channel_ref"
-    ]
-  },
-  "else": {
-    "not": {
-      "anyOf": [
-        {
-          "required": [
-            "connector_id"
-          ]
-        },
-        {
-          "required": [
-            "channel_ref"
-          ]
-        }
-      ]
-    }
-  }
+  "additionalProperties": false
 }

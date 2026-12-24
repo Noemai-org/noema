@@ -11,12 +11,10 @@ import (
 type HandoffSettingChangedPayloadV1After struct {
 	ConfigVersion HandoffSettingV1ConfigVersion `json:"config_version"`
 	Destination   HandoffSettingV1Destination   `json:"destination"`
-	ConnectorId   *HandoffSettingV1ConnectorId  `json:"connector_id,omitempty"`
-	ChannelRef    *HandoffSettingV1ChannelRef   `json:"channel_ref,omitempty"`
 	Label         HandoffSettingV1Label         `json:"label"`
 }
 
-var HandoffSettingChangedPayloadV1AfterShape = objectShape{name: "HandoffSettingChangedPayloadV1After", props: map[string]bool{"config_version": true, "destination": true, "connector_id": true, "channel_ref": true, "label": true}, required: []string{"config_version", "destination", "label"}, nonNull: map[string]bool{"config_version": true, "destination": true, "connector_id": true, "channel_ref": true, "label": true}, closed: true}
+var HandoffSettingChangedPayloadV1AfterShape = objectShape{name: "HandoffSettingChangedPayloadV1After", props: map[string]bool{"config_version": true, "destination": true, "label": true}, required: []string{"config_version", "destination", "label"}, nonNull: map[string]bool{"config_version": true, "destination": true, "label": true}, closed: true}
 
 func (t *HandoffSettingChangedPayloadV1After) UnmarshalJSON(b []byte) error {
 	raw, err := HandoffSettingChangedPayloadV1AfterShape.check(b)
@@ -38,12 +36,10 @@ func (t *HandoffSettingChangedPayloadV1After) UnmarshalJSON(b []byte) error {
 type HandoffSettingChangedPayloadV1Before struct {
 	ConfigVersion HandoffSettingV1ConfigVersion `json:"config_version"`
 	Destination   HandoffSettingV1Destination   `json:"destination"`
-	ConnectorId   *HandoffSettingV1ConnectorId  `json:"connector_id,omitempty"`
-	ChannelRef    *HandoffSettingV1ChannelRef   `json:"channel_ref,omitempty"`
 	Label         HandoffSettingV1Label         `json:"label"`
 }
 
-var HandoffSettingChangedPayloadV1BeforeShape = objectShape{name: "HandoffSettingChangedPayloadV1Before", props: map[string]bool{"config_version": true, "destination": true, "connector_id": true, "channel_ref": true, "label": true}, required: []string{"config_version", "destination", "label"}, nonNull: map[string]bool{"config_version": true, "destination": true, "connector_id": true, "channel_ref": true, "label": true}, closed: true}
+var HandoffSettingChangedPayloadV1BeforeShape = objectShape{name: "HandoffSettingChangedPayloadV1Before", props: map[string]bool{"config_version": true, "destination": true, "label": true}, required: []string{"config_version", "destination", "label"}, nonNull: map[string]bool{"config_version": true, "destination": true, "label": true}, closed: true}
 
 func (t *HandoffSettingChangedPayloadV1Before) UnmarshalJSON(b []byte) error {
 	raw, err := HandoffSettingChangedPayloadV1BeforeShape.check(b)

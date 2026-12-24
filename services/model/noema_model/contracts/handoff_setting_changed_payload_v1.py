@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import ClassVar
 from pydantic import ConfigDict, Field
 from ._base import ContractModel
-from .handoff_setting_v1 import HandoffSettingV1ChannelRef, HandoffSettingV1ConfigVersion, HandoffSettingV1ConnectorId, HandoffSettingV1Destination, HandoffSettingV1Label, HandoffSettingV1OperatorPrincipal, HandoffSettingV1Scope
+from .handoff_setting_v1 import HandoffSettingV1ConfigVersion, HandoffSettingV1Destination, HandoffSettingV1Label, HandoffSettingV1OperatorPrincipal, HandoffSettingV1Scope
 
 class HandoffSettingChangedPayloadV1After(ContractModel):
     """HandoffSettingChangedPayloadV1After Source: handoff-setting-changed-payload.v1.json#/properties/after"""
@@ -15,10 +15,7 @@ class HandoffSettingChangedPayloadV1After(ContractModel):
     model_config = ConfigDict(extra="forbid")
     config_version: HandoffSettingV1ConfigVersion
     destination: HandoffSettingV1Destination
-    connector_id: HandoffSettingV1ConnectorId | None = Field(default=None)
-    channel_ref: HandoffSettingV1ChannelRef | None = Field(default=None)
     label: HandoffSettingV1Label
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['channel_ref', 'connector_id'])
 
 
 class HandoffSettingChangedPayloadV1Before(ContractModel):
@@ -27,10 +24,7 @@ class HandoffSettingChangedPayloadV1Before(ContractModel):
     model_config = ConfigDict(extra="forbid")
     config_version: HandoffSettingV1ConfigVersion
     destination: HandoffSettingV1Destination
-    connector_id: HandoffSettingV1ConnectorId | None = Field(default=None)
-    channel_ref: HandoffSettingV1ChannelRef | None = Field(default=None)
     label: HandoffSettingV1Label
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['channel_ref', 'connector_id'])
 
 
 class HandoffSettingChangedPayloadV1Config(StrEnum):

@@ -4,28 +4,19 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar, TypeAlias
-from pydantic import ConfigDict, Field, StringConstraints
+from typing import Annotated, TypeAlias
+from pydantic import ConfigDict, StringConstraints
 from ._base import ContractModel
 from .common_v2 import CommonV2PositiveInt, CommonV2TenantId, CommonV2Timestamp
-
-# HandoffSettingV1ChannelRef. Source: handoff-setting.v1.json#$defs/ChannelRef
-HandoffSettingV1ChannelRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]{0,63}\\Z')]
-
 
 # HandoffSettingV1ConfigVersion. Source: handoff-setting.v1.json#$defs/ConfigVersion
 HandoffSettingV1ConfigVersion: TypeAlias = CommonV2PositiveInt
 
 
-# HandoffSettingV1ConnectorId. Source: handoff-setting.v1.json#$defs/ConnectorId
-HandoffSettingV1ConnectorId: TypeAlias = Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]{1,63}\\Z')]
-
-
 class HandoffSettingV1Destination(StrEnum):
-    """Where a handoff goes besides the console, which shows every handoff. A new way to deliver is a new connector, never a new value here. Source: handoff-setting.v1.json#$defs/Destination"""
+    """Where a handoff goes. The operator console is the only destination (A2043). A later destination is a new minor of this contract (AGENT-15), never an undeclared value. Source: handoff-setting.v1.json#$defs/Destination"""
 
     CONSOLE_ONLY = 'CONSOLE_ONLY'
-    CONNECTOR = 'CONNECTOR'
 
 
 # HandoffSettingV1Label. Source: handoff-setting.v1.json#$defs/Label
@@ -47,7 +38,7 @@ class HandoffSettingV1SchemaVersion(StrEnum):
 
 
 class HandoffSettingV1(ContractModel):
-    """One version of a tenant's choice of where its handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010; A1855, A1867, A1900). Versioned data, never code: a change is a new row with the next config_version, and no row is edited o... Source: handoff-setting.v1.json"""
+    """One version of a tenant's choice of where its handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010; A1855, A1867, A2043, A2046). Versioned data, never code: a change is a new row with the next config_version, and no row is e... Source: handoff-setting.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
     schema_version: HandoffSettingV1SchemaVersion
@@ -55,12 +46,9 @@ class HandoffSettingV1(ContractModel):
     capability_id: HandoffSettingV1Scope
     config_version: HandoffSettingV1ConfigVersion
     destination: HandoffSettingV1Destination
-    connector_id: HandoffSettingV1ConnectorId | None = Field(default=None)
-    channel_ref: HandoffSettingV1ChannelRef | None = Field(default=None)
     label: HandoffSettingV1Label
     changed_by: HandoffSettingV1OperatorPrincipal
     changed_at: CommonV2Timestamp
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['channel_ref', 'connector_id'])
 
 
 HandoffSettingV1.model_rebuild()

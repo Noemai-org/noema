@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/handoff-setting.v1.json",
   "title": "Handoff setting",
-  "description": "One version of a tenant's choice of where its handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010; A1855, A1867, A1900). Versioned data, never code: a change is a new row with the next config_version, and no row is edited or deleted. CONSOLE_ONLY: the operator console is the destination. CONNECTOR: one connector, chosen by its id, delivers to one channel the tenant named. The setting names no channel product: the connector id and the channel reference are the tenant's own data. It carries no credential and no address. A tenant with no setting has chosen no destination, and nothing is sent. SYNTHETIC in every fixture (AGENT-25).",
+  "description": "One version of a tenant's choice of where its handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010; A1855, A1867, A2043, A2046). Versioned data, never code: a change is a new row with the next config_version, and no row is edited or deleted. CONSOLE_ONLY, the operator console, is the one destination of minor 1.0; one added later is a new minor, with what it needs. The setting carries no credential and no address. A tenant with no setting has chosen no destination: its handoffs wait in the console and none is verified by an opening. SYNTHETIC in every fixture (AGENT-25).",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -22,12 +22,6 @@
     },
     "destination": {
       "$ref": "#/$defs/Destination"
-    },
-    "connector_id": {
-      "$ref": "#/$defs/ConnectorId"
-    },
-    "channel_ref": {
-      "$ref": "#/$defs/ChannelRef"
     },
     "label": {
       "$ref": "#/$defs/Label"
@@ -51,45 +45,12 @@
     "changed_at"
   ],
   "additionalProperties": false,
-  "if": {
-    "properties": {
-      "destination": {
-        "const": "CONNECTOR"
-      }
-    },
-    "required": [
-      "destination"
-    ]
-  },
-  "then": {
-    "required": [
-      "connector_id",
-      "channel_ref"
-    ]
-  },
-  "else": {
-    "not": {
-      "anyOf": [
-        {
-          "required": [
-            "connector_id"
-          ]
-        },
-        {
-          "required": [
-            "channel_ref"
-          ]
-        }
-      ]
-    }
-  },
   "$defs": {
     "Destination": {
-      "description": "Where a handoff goes besides the console, which shows every handoff. A new way to deliver is a new connector, never a new value here.",
+      "description": "Where a handoff goes. The operator console is the only destination (A2043). A later destination is a new minor of this contract (AGENT-15), never an undeclared value.",
       "type": "string",
       "enum": [
-        "CONSOLE_ONLY",
-        "CONNECTOR"
+        "CONSOLE_ONLY"
       ]
     },
     "Scope": {
@@ -97,16 +58,6 @@
       "type": "string",
       "pattern": "^([a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+)?$",
       "maxLength": 128
-    },
-    "ConnectorId": {
-      "description": "The connector, by the id its signed qualification record carries.",
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9_-]{1,63}$"
-    },
-    "ChannelRef": {
-      "description": "The tenant's own opaque name for the channel. The connector's mounted configuration maps it to a real address; the core never reads that address.",
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
     },
     "Label": {
       "description": "The words the console shows for the destination, chosen by the tenant. One line, letters, digits, spaces and plain punctuation: no markup and no link.",

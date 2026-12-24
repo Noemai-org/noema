@@ -9,32 +9,17 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
-	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
-// ErrConfig is a binder with no clock.
-var ErrConfig = errors.New("handoffbind: the binder needs a clock")
-
 // Binder implements recorder.HandoffSettings over the settings store.
-type Binder struct{ clock clock.Clock }
+type Binder struct{}
 
-var _ recorder.HandoffSettings = (*Binder)(nil)
-
-// New builds the binder.
-func New(clk clock.Clock) (*Binder, error) {
-	if clk == nil {
-		return nil, ErrConfig
-	}
-	return &Binder{clock: clk}, nil
-}
+var _ recorder.HandoffSettings = Binder{}
 
 // InForce implements recorder.HandoffSettings.
-func (b *Binder) InForce(ctx context.Context, tx pgx.Tx, capabilityID string) (recorder.HandoffSetting, bool, error) {
-	if b == nil || b.clock == nil {
-		return recorder.HandoffSetting{}, false, ErrConfig
-	}
-	s, err := settings.At(ctx, tx, capabilityID, b.clock.Now())
+func (Binder) InForce(ctx context.Context, tx pgx.Tx, capabilityID string) (recorder.HandoffSetting, bool, error) {
+	s, err := settings.InForce(ctx, tx, capabilityID)
 	if errors.Is(err, settings.ErrNone) {
 		return recorder.HandoffSetting{}, false, nil
 	}
