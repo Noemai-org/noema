@@ -49,11 +49,21 @@ type ConfirmationAnswerInput struct {
 // ApprovalTokenHeader is the request header that carries the approver's separate approval token on the human approval channel (A1774). No other route reads it, and the agent API never does.
 const ApprovalTokenHeader = "X-Noema-Approval-Token"
 
-// ApprovalEvidence is the gate of TRU-15 (REQ-TRU-009, INV-12, INV-25, AGENT-16). Verify is the approval-token verifier of trust/approval; Policy is the pack's approval_evidence policy, which has no
-// default in code: a policy with any part missing refuses every approval (confirm.CheckEvidence). A route with no gate composed accepts no approver approval (A1810).
+// ApprovalEvidence is the gate of TRU-15 (REQ-TRU-009, INV-12, INV-25, AGENT-16). Verify is the approval-token verifier of trust/approval; PolicyOf gives the approval_evidence policy of the
+// pack that owns the capability in the tenant, the empty one when no single pack does. A policy has no default in code: one with any part missing refuses every approval (confirm.CheckEvidence). A
+// route with no gate composed accepts no approver approval (A1810).
 type ApprovalEvidence struct {
-	Verify func(token string) (confirm.VerifiedApproval, error)
-	Policy confirm.EvidencePolicy
+	Verify   func(token string) (confirm.VerifiedApproval, error)
+	Policy   confirm.EvidencePolicy // the one policy of a gate with no PolicyOf; the composition always sets PolicyOf and leaves this empty
+	PolicyOf func(tenant, capability string) confirm.EvidencePolicy
+}
+
+// policyFor is the policy an approval of the capability is judged by in the tenant.
+func (e *ApprovalEvidence) policyFor(tenant, capability string) confirm.EvidencePolicy {
+	if e.PolicyOf == nil {
+		return e.Policy
+	}
+	return e.PolicyOf(tenant, capability)
 }
 
 // ErrApprovalReplayed: the approval token's once-only id was already used for another approval (A832). The store adapter maps its own unique violation to it.
@@ -223,7 +233,7 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 			// against the pack's policy, earns the ACCEPT. The cause is never sent or logged: one refusal for every failure (A828.2).
 			ap, verr := c.Evidence.verified(r.Header.Get(ApprovalTokenHeader))
 			if verr == nil {
-				_, verr = confirm.CheckEvidence(c.Evidence.Policy, req, stored.RequestedAt, confirm.Expected{TenantID: p.Tenant, ApproverID: p.ID, DecisionID: stored.DecisionID, PacketHash: req.Binding.PacketHash}, ap, c.Clock.Now())
+				_, verr = confirm.CheckEvidence(c.Evidence.policyFor(p.Tenant, req.Binding.CapabilityID), req, stored.RequestedAt, confirm.Expected{TenantID: p.Tenant, ApproverID: p.ID, DecisionID: stored.DecisionID, PacketHash: req.Binding.PacketHash}, ap, c.Clock.Now())
 			}
 			if verr != nil {
 				c.logRefusal(ctx, msgRefusedEvidence, outcomeEvidence, p.Tenant, pathID, p.ID)

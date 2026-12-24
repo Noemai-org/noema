@@ -5,12 +5,16 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
@@ -131,4 +135,53 @@ func TestAnApprovalEvidencePathListThatIsNotOneDocumentAPackStopsTheProcess(t *t
 			t.Errorf("%s: got %v, %v; want an error and no gate", name, ev, err)
 		}
 	}
+}
+
+// The composition gives the gate the tenants' pack sets: the document of a pack that is only in a set judges that pack's capability, although the one pack of the process pins no document.
+func TestTheComposedGateReadsThePacksOfTheTenantsSets(t *testing.T) {
+	e, d := fullEnv(t), productionDeps()
+	approvalEnv := aaEnv(t, map[string]string{EnvApprovalKeyFile: writeApprovalKey(t), EnvApprovalEvidencePath: apPath("packlong")})
+	for _, n := range approvalSettingNames {
+		e[n] = approvalEnv.Getenv(n)
+	}
+	real := realSetBoundTo(t, "en-NG")
+	bindings, verified := []packset.Binding{{Ref: "packlong@1", ManifestSHA256: routeHash, Locale: "en-NG"}}, []packset.Verified{{Ref: "packlong@1", ManifestSHA256: routeHash, Members: apLong}}
+	for _, l := range real.Loaded() {
+		members := map[string][]byte{}
+		for _, name := range real.MemberNames(l.Ref) {
+			members[name], _ = real.Member(l.Ref, name)
+		}
+		bindings, verified = append(bindings, packset.Binding{Ref: l.Ref, ManifestSHA256: l.ManifestSHA256, Locale: "en-NG"}), append(verified, packset.Verified{Ref: l.Ref, ManifestSHA256: l.ManifestSHA256, Members: members})
+	}
+	set, err := packset.Resolve(bindings, verified)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := d.WireTrust
+	d.WireTrust = func(in trustWiringIn) (trustWired, error) {
+		w, err := wire(in)
+		w.PackSets = map[string]packset.Set{fullTenant: set}
+		return w, err
+	}
+	clk := clock.NewManual(apiEpoch)
+	c, _, closer, err := buildComponentsWith(t.Context(), mcEnvOf(e), clk, ids.New(clk, nil), slog.New(slog.DiscardHandler), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closer)
+	if c.Confirmations == nil || c.Confirmations.Evidence == nil {
+		t.Fatal("no gate was composed")
+	}
+	if pol := c.Confirmations.Evidence.policyFor(fullTenant, "cap.long"); pol.MaxAge != 600*time.Second {
+		t.Errorf("the capability of a pack of the tenant's set is judged by %+v, want that pack's policy", pol)
+	}
+}
+
+func writeApprovalKey(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "approval.pem")
+	if err := os.WriteFile(p, aaKeyPEM(t), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

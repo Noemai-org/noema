@@ -502,13 +502,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		}
 	}
 	if c.Confirmations != nil && d.Verified != nil {
-		// TRU-15, A1810: the approval-evidence gate is composed over the one verified pack. No gate (the settings unset) leaves the route refusing every approver approval.
+		// TRU-15, A1810: the approval-evidence gate is composed over the tenants' pack sets, or over the one verified pack when there are none. No gate (the settings unset) leaves the route refusing every approver approval.
 		verified, verr := d.Verified(env)
 		if verr != nil && !errors.Is(verr, errPackNotConfigured) {
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", verr)
 		}
-		if c.Confirmations.Evidence, err = buildApprovalEvidence(env, clk, verified); err != nil {
+		if c.Confirmations.Evidence, err = buildApprovalEvidence(env, clk, verified, c.PackSets); err != nil {
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
 		}
