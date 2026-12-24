@@ -69,6 +69,9 @@ func (u *run) startEscalation(intentRef string, d Decision) error {
 		return ErrEscalationNoQueue
 	}
 	queue, err := u.r.escQueues.QueueFor(u.ctx, u.s, d.ID)
+	if errors.Is(err, ErrDeliveredByPack) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("orchestrator: the escalation queue: %w", err)
 	}

@@ -34,9 +34,7 @@ var (
 
 // decodable reports whether trustpack decodes a pack file of this schema_version: a pack.v1 pack, or any minor of pack.v3 (A1171). The minor is platform/packdoc's to judge: one it does not know stops the
 // router, and is never routed as a pack that merely has no trustpack.Pack (EXE-18: a pack that declares a handoff is of minor 1).
-func decodable(schema string) bool {
-	return schema == "1.0" || (strings.HasPrefix(schema, "3.") && schema == "3.0")
-}
+func decodable(schema string) bool { return schema == "1.0" || strings.HasPrefix(schema, "3.") }
 
 // routedPack is the answer of a route.
 type routedPack struct {

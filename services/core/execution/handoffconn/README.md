@@ -41,7 +41,8 @@ The read-back is FOUND with one row, ABSENT_AUTHORITATIVE only when the connecto
 - A handoff takes no slot, so the slot key of the request is empty. The contract requires one; the dispatcher then uses `handoff:<handoff_ref>`.
 - The dispatcher binds the connector before every send, so a credential that stopped working sends nothing.
 - The dispatcher uses the grant's version for `noema.handoff:<handoff_ref>`, or reads the version when the grant names none. The connector still refuses a second delivery.
-- `Dispatcher.ConnectorRef` is a function until `controller.DispatchRequest` carries the reference itself.
+- `Dispatcher.Version` reads that version just before the grant is spent (E7 of the controller), so the send is conditional on what the destination held then. It writes nothing.
+- `Dispatcher.ConnectorRef` is a function of the request; `cmd/core` gives it the request's own `ConnectorRef`.
 
 ## A new kind of destination
 

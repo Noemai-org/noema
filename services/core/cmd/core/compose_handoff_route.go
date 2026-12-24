@@ -85,9 +85,6 @@ var (
 
 // Dispatch implements controller.Dispatcher.
 func (r *handoffRoute) Dispatch(ctx context.Context, req controller.DispatchRequest) controller.TransportResult {
-	if handoffStub {
-		return controller.TransportResult{}
-	}
 	switch {
 	case r.caps[req.CapabilityID]:
 		return r.out.Dispatch(ctx, req)
@@ -101,9 +98,6 @@ func (r *handoffRoute) Dispatch(ctx context.Context, req controller.DispatchRequ
 // and the step must still name that connector and that handoff. A binding that no longer holds is a changed fact and nothing is sent; one that cannot be read is an error, never a pass.
 // The destination is read too, and the send is conditional on what it holds now.
 func (r *handoffRoute) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
-	if handoffStub {
-		return controller.Revalidation{Passed: true}, nil
-	}
 	if !r.caps[step.CapabilityID] {
 		if r.restR == nil {
 			return controller.Revalidation{}, errHandoffRest
@@ -142,9 +136,6 @@ const sentThroughSQL = `SELECT s.connector_id FROM public.handoff_binding_t($2) 
 	JOIN public.handoff_setting s ON s.tenant_id = $1 AND s.capability_id = b.o_capability_id AND s.config_version = b.o_config_version AND s.destination = 'CONNECTOR'`
 
 func sentThrough[P rowQuerier](pools map[string]P) func(context.Context, contracts.CommonV1TenantId, string) (string, error) {
-	if handoffStub {
-		return func(context.Context, contracts.CommonV1TenantId, string) (string, error) { return "", nil }
-	}
 	return func(ctx context.Context, tenant contracts.CommonV1TenantId, handoffRef string) (string, error) {
 		pool, ok := pools[string(tenant)]
 		if !ok {
@@ -174,9 +165,6 @@ type handoffSeamsIn struct {
 // it changes nothing. A deployment that names no targets file keeps an empty registry, through which nothing is sent, and the gap is named; a pack whose delivery has no outcome that reads one entity
 // stops the start, for its deliveries could never be proven.
 func completeHandoffSeams(in handoffSeamsIn, s writePathSeams) (writePathSeams, map[string]effectread.Source, []string, error) {
-	if handoffStub {
-		return s, nil, nil, nil
-	}
 	caps := map[string]bool{}
 	entities := map[string]string{}
 	for _, d := range in.Deliveries {
@@ -225,9 +213,6 @@ func completeHandoffSeams(in handoffSeamsIn, s writePathSeams) (writePathSeams, 
 
 // joinedEffects is both maps in one; a capability of both is an error, for one of its two connectors would be lost.
 func joinedEffects(a, b map[string]effectread.Source) (map[string]effectread.Source, error) {
-	if handoffStub {
-		return a, nil
-	}
 	if len(b) == 0 {
 		return a, nil
 	}

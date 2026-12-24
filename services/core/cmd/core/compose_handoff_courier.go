@@ -29,9 +29,6 @@ import (
 // writesDisabledReason is Trust's reason when the tenant's kill switch is on: the delivery is held, not failed.
 const writesDisabledReason = "WRITES_DISABLED"
 
-// handoffStub is the red commit: the parts are named and do nothing yet.
-const handoffStub = true
-
 // tenantDeliveries answers which capability delivers a handoff: the delivery of the pack the matter belongs to.
 type tenantDeliveries struct {
 	// only is the delivery of the one pack the tenant is served by; byNode is asked when it is served by several.
@@ -42,9 +39,6 @@ type tenantDeliveries struct {
 
 // For gives the delivery capability of the correlation's matter, or "" when its pack declares none. A matter whose pack cannot be told is an error: no other pack is taken for it.
 func (d tenantDeliveries) For(ctx context.Context, s intake.Session, correlationID string) (string, error) {
-	if handoffStub {
-		return "", nil
-	}
 	if one, single := d.only[s.TenantID]; single {
 		return one, nil
 	}
@@ -125,9 +119,6 @@ var _ delivery.Trust = handoffTrust{}
 // Ask implements delivery.Trust. Only an ALLOW with a decision and exactly one grant is a grant. A refusal ends the delivery, held when the tenant's kill switch is on. A matter Trust has no admitted scope
 // for never gets one, so its delivery ends too: the item stays in the console. Every other failure is an error, and the next round asks again.
 func (t handoffTrust) Ask(ctx context.Context, h delivery.Handoff) (delivery.Answer, error) {
-	if handoffStub {
-		return delivery.Answer{}, nil
-	}
 	rec, err := t.sessions.SessionByCorrelation(ctx, h.TenantID, h.CorrelationID)
 	if err != nil {
 		return delivery.Answer{}, fmt.Errorf("cmd/core: the recorded session: %w", err)
@@ -187,9 +178,6 @@ func (e handoffExecution) Execute(ctx context.Context, tenantID, grantID string)
 
 // RecoverGrant implements delivery.Execution.
 func (e handoffExecution) RecoverGrant(ctx context.Context, tenantID, grantID string) error {
-	if handoffStub {
-		return nil
-	}
 	r, ok := e.recover[tenantID]
 	if !ok {
 		return errNoWorkerTenant
@@ -207,9 +195,6 @@ var _ delivery.Outcome = handoffOutcome{}
 
 // Verify implements delivery.Outcome. The verdict is on the Record; a write whose settle window is open, and one another worker has just verified, are no error: the next round reads the Record again.
 func (o handoffOutcome) Verify(ctx context.Context, h delivery.Handoff) error {
-	if handoffStub {
-		return errors.New("not built")
-	}
 	_, err := o.verifier.VerifyGrant(ctx, workflows.VerifyRequest{TenantID: h.TenantID, CorrelationID: h.CorrelationID, GrantID: h.GrantID, DispositionDecisionID: h.DecisionID()})
 	var open *outcomeverifier.ErrSettleWindowOpen
 	if errors.As(err, &open) || errors.Is(err, outcomeverifier.ErrAlreadyVerified) {
@@ -220,9 +205,6 @@ func (o handoffOutcome) Verify(ctx context.Context, h delivery.Handoff) error {
 
 // withoutWait is the verifier that answers at once: a round that waited out a settle window would hold up every other sweep of the tenant.
 func withoutWait(v orchestrator.Verifier) orchestrator.Verifier {
-	if handoffStub {
-		return v
-	}
 	if g, ok := v.(governedOutcome); ok { // a delivery is no governed write: the wrapper adds nothing to it
 		v = g.Inner
 	}
@@ -242,9 +224,6 @@ func (l *lateCouriers) set(by map[string]*delivery.Courier) { l.by.Store(&by) }
 
 // SweepDue is one tenant's round of the courier. A tenant with none has nothing to deliver.
 func (l *lateCouriers) SweepDue(ctx context.Context, tenantID string, limit int) error {
-	if handoffStub {
-		return nil
-	}
 	if l == nil {
 		return nil
 	}
@@ -269,9 +248,6 @@ type couriersIn struct {
 // composeCouriers builds the courier of each tenant whose served packs declare a delivery. Without the Execution side, Trust, the orchestrator's store or a timeout none is built; the gaps say so, and the
 // handoffs wait in the console.
 func composeCouriers(in couriersIn) (map[string]*delivery.Courier, []string, error) {
-	if handoffStub {
-		return nil, nil, nil
-	}
 	served, err := servedDeliveries(in.Env, in.Deps.Pack, in.C.PackSets)
 	if err != nil || len(served) == 0 {
 		return nil, nil, err

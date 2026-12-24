@@ -94,7 +94,19 @@ var ErrNoVersion = errors.New("handoffconn: the destination's state of the hando
 
 // Version reads what the tenant's connector holds of a handoff now, so that a send can be conditional on it: whatever happened to it since refuses the send. It writes nothing.
 func (d Dispatcher) Version(ctx context.Context, tenantID, connectorID, handoffRef string) (subject, token string, err error) {
-	return "", "", nil
+	tenant := contracts.CommonV1TenantId(tenantID)
+	conn, ok := d.Registry.Connector(tenant, connectorID)
+	if !ok || !params[handoffParam].MatchString(handoffRef) {
+		return "", "", ErrNoVersion
+	}
+	if b, ok := conn.(binder); ok && b.Bind(ctx) != nil {
+		return "", "", ErrNoVersion
+	}
+	token, ok = expected(ctx, conn, controller.DispatchRequest{}, tenant, contracts.CommonV1ResourceRef(SubjectPrefix+handoffRef))
+	if !ok {
+		return "", "", ErrNoVersion
+	}
+	return SubjectPrefix + handoffRef, token, nil
 }
 
 // closedParams takes exactly the named parameters, each a text of its own shape. One more, one fewer or another type refuses the request; nothing is dropped.
