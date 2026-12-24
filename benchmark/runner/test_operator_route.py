@@ -137,7 +137,12 @@ class TheCall(Rig):
 
     def test_a_handoff_that_was_opened_before_is_opened(self) -> None:
         self.route.answer = json.dumps({**OPENED, "first": False})
-        self.client().open(TENANT, REF)
+        self.assertEqual(self.client().open(TENANT, REF), REF)
+
+    def test_it_says_which_reference_stands_for_the_matter(self) -> None:
+        """A matter decided twice is one handoff (A2037), and the route answers with the reference it is known by. Whether that is one of the case's own is the runner's step to say (`open_one`)."""
+        self.route.answer = json.dumps({**OPENED, "handoff_ref": "hof_01OTHER"})
+        self.assertEqual(self.client().open(TENANT, REF), "hof_01OTHER")
 
     def test_a_refusal_says_its_status_and_only_a_word_the_route_states_and_is_not_retried(self) -> None:
         refused = [(409, {"error": "refused", "code": "TOKEN_REPLAYED", "reason": PRIVATE}, "answered 409 TOKEN_REPLAYED$"), (409, {"error": "refused", "code": "HANDOFF_IN_SHADOW"}, "answered 409 HANDOFF_IN_SHADOW$"),
@@ -149,11 +154,11 @@ class TheCall(Rig):
                 self.fails(self.client(), says)
                 self.assertEqual(len(self.route.seen), n)
 
-    def test_a_200_that_does_not_name_this_handoff_as_opened_is_not_an_opening(self) -> None:
-        for answer in ("", PRIVATE, "[]", "{}", json.dumps({**OPENED, "handoff_ref": "hof_01OTHER"}), json.dumps({**OPENED, "handoff": "refused"})):
+    def test_a_200_that_names_no_handoff_as_opened_is_not_an_opening(self) -> None:
+        for answer in ("", PRIVATE, "[]", "{}", json.dumps({**OPENED, "handoff_ref": "dec_01OTHER"}), json.dumps({**OPENED, "handoff_ref": 7}), json.dumps({**OPENED, "handoff_ref": REF + " "}), json.dumps({"handoff": "opened"}), json.dumps({**OPENED, "handoff": "refused"})):
             with self.subTest(answer):
                 self.route.answer = answer
-                self.fails(self.client(), "does not say that this handoff is opened")
+                self.fails(self.client(), "does not say that the handoff is opened")
 
     def test_a_redirect_is_not_followed(self) -> None:
         self.route.status, self.route.headers = 307, {"Location": f"https://127.0.0.1:{self.route.server_address[1]}/elsewhere"}

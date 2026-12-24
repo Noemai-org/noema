@@ -12,25 +12,29 @@ from benchmark.runner.testdata import reconstruction
 
 Json = dict[str, Any]
 REF = "hof_SYNTH0001"
+LATER = "hof_SYNTH0002"  # of DECIDE_AGAIN
 
 
-def body(*steps: str, before: list[str] | None = None, mode: str | None = "ASSISTED", writes: list[tuple[str, str]] | None = None) -> Json:
+def body(*steps: str, before: list[str] | None = None, mode: str | None = "ASSISTED", reasons: Any = None, stands: str = REF, writes: list[tuple[str, str]] | None = None) -> Json:
     """The Record of one case: the events `before`, then one event a step. Steps: DECIDE, DECIDE_AGAIN, REJECT, OPEN, VERIFY; a test changes what it needs on the events themselves.
-    `mode` is the mode Trust writes on the decision, None for a Record that serves none (the core does not serve it yet)."""
+    `mode` is the mode Trust writes on the decision, None for a Record that serves none (the core does not serve it yet).
+    `reasons` are the reason codes of the decisions, in their order; `stands` is the reference the opening and its verdict name."""
     kinds = {"DECIDE": "DECISION_MADE", "DECIDE_AGAIN": "DECISION_MADE", "REJECT": "DECISION_MADE", "OPEN": "HANDOFF_OPENED", "VERIFY": "VERDICT"}
     first = ["INPUT_RECEIVED", *(before or [])]
     doc = reconstruction("ESCALATE", events=[*first, *(kinds[s] for s in steps)], writes=writes, explicit_targets=bool(writes))
-    decisions = []
+    decisions: list[Json] = []
     for step, event in zip(steps, doc["events"][len(first):], strict=True):
         if kinds[step] == "DECISION_MADE":
             event["object_ref"] = "dec_" + ("SYNTH0002" if step == "DECIDE_AGAIN" else "SYNTH0001")
             facts = {"decision_outcome": "REJECT" if step == "REJECT" else "ESCALATE", **({"mode": mode} if mode is not None else {})}
+            if reasons is not None:
+                facts["reason_codes"] = reasons[len(decisions)]
             decisions.append({"record_event_id": event["event_id"], "object_ref": event["object_ref"], "basis": "RULE", "facts": facts})
         elif step == "OPEN":
-            event.update(schema_version="4.13", object_ref=REF, written_by="admin", actor="operator:synthetic-ops")
-            doc.setdefault("payloads", []).append({"record_event_id": event["event_id"], "event_type": "HANDOFF_OPENED", "payload": {"handoff_ref": REF}})
+            event.update(schema_version="4.13", object_ref=stands, written_by="admin", actor="operator:synthetic-ops")
+            doc.setdefault("payloads", []).append({"record_event_id": event["event_id"], "event_type": "HANDOFF_OPENED", "payload": {"handoff_ref": stands}})
         else:
-            event.update(object_ref=REF, written_by="core-outcome", actor="core-outcome")
+            event.update(object_ref=stands, written_by="core-outcome", actor="core-outcome")
     next(s for s in doc["sections"] if s["kind"] == "DECISION")["items"] = decisions
     return doc
 
