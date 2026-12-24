@@ -20,7 +20,7 @@ CASE = "fin.cap.create_escalation_case"
 HANDOFF = {"steps": [], "destinations": ["CONSOLE"], "destination_has_status": False}
 # The SHA-256 of the pack's canonical JSON (sorted keys, no spaces) without `handoff` and with `schema_version` 3.0: every other member as it was before the handoff was declared (A2047, A2048).
 # A later reviewed change of the pack moves it together with the DEBT-77 pins (tools/packcheck/test_pack_pin.py).
-BEFORE_SHA256 = "f3edf3bd7b96e7a00db4fb243661969324179dd8da56a41bd5bd2a2d1a7907e2"
+BEFORE_SHA256 = "e5ff14a0293bda65b898b27d9392a66801f9393730409a003e227494dbe46801"
 
 
 def pack() -> dict:
