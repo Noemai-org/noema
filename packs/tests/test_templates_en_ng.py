@@ -137,7 +137,8 @@ class EnNgTemplates(unittest.TestCase):
     def test_a_part_or_a_decline_holds_no_fact_and_an_unclear_state_claims_no_success(self) -> None:  # A1957, A1967, A1974, UND-07
         self.assertTrue(parts() and declines())
         for key, text in {**parts(), **declines()}.items():
-            self.assertNotRegex(text, r"[{}\d]", f"{key}: a part or a decline states no fact, figure or time")
+            claimed = key.endswith("/advice_do_not") or "MISMATCH_" in key and key.count("/") == 1  # kept as a claim, so it names its fact (A1641); the test below holds it to that
+            self.assertNotRegex(SLOT.sub("", text) if claimed else text, r"[{}\d]", f"{key}: a part or a decline states no other fact, figure or time")
         for key, text in parts().items():
             if key.split("/")[1] in UNCERTAIN:
                 self.assertNotRegex(text.lower(), r"\b(successful|succeeded|completed|reversed|refunded)\b", f"{key}: an uncertain state must not claim an outcome")
