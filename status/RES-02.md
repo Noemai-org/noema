@@ -117,6 +117,8 @@ Each with its own test. Also (C1 note 1): the freeze row is appended in the deci
 - Tests added (REQ-RES-002, INV-20, INV-12): `TestATargetAnOperatorClearedFreezesAgainOnlyWhenTheEvidenceDiffers`, `TestEvidenceThatIsNotKnownToBeWhatTheOperatorClearedFreezesAgain`, `TestTheFreezeOfATargetIsReadWithoutTheWholeChain`, `TestTheFreezeNamesTheContentOfTheEvidenceItWasFoundOn`, `TestTheFreezesOfATargetAreReadByTargetForTheLoginsTenantOnly`, `TestAnOperatorsClearingHoldsUntilTheEvidenceDiffersThroughTheComposedCore`.
 - Hand mutants: 12 run, 10 caught by a named test, 2 equivalent: an unknown content already never equals a stored one, and the row policy of `record_event` alone already hides another tenant's rows from the function.
 
+- After the merge: 0079 failed the seven tests of `./platform/db` that apply every migration as the login that is not a superuser ("permission denied for schema public"). It now lends the function's new owner CREATE on the schema for the ownership change alone and takes it back, as 0055 and 0067 do. `./platform/db`, `./trust/...`, `./record/...`, `./cmd/core`: ok locally.
+
 ## Readings taken (to confirm)
 1. "What the operator cleared" is the content digest of the whole evidence snapshot (A435), stored in the freeze row as `evidence_content_hash`. A change in any item, not only in the contradicting facts, freezes again: the stricter reading.
 2. Only an operator's clearing (`admin`) counts. A contradiction that Trust's own escalation cleared freezes again on the next decision that finds it.

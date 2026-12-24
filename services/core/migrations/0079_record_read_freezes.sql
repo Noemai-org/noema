@@ -8,7 +8,8 @@
 -- `admin` wrote: an operator's clearing names the freeze row it lifts and not the target (A802), so the reader decides which of them count. The columns, their order and the order of the rows are
 -- those of record_read_chain_t. The tenant is the login's own (record_login_tenant); no argument names one. It decides nothing.
 -- Index: record_event_freeze_idx (partial, the two freeze types only) serves this query path.
--- Privileges: as record_read_chain_t: owned by record_append, nothing for PUBLIC, EXECUTE for record_read only. No table privilege changes.
+-- Privileges: as record_read_chain_t: owned by record_append (CREATE on the schema is given for the change of owner alone, so the non-superuser migration login can apply this file), nothing for PUBLIC,
+-- EXECUTE for record_read only. No table privilege changes.
 
 CREATE INDEX record_event_freeze_idx ON record_event (tenant_id, seq) WHERE event_type IN ('CONTRADICTION_FREEZE_SET', 'CONTRADICTION_FREEZE_CLEARED');
 
@@ -27,6 +28,8 @@ BEGIN
   ORDER BY e.seq;
 END $$;
 
+GRANT CREATE ON SCHEMA public TO record_append;
 ALTER FUNCTION record_read_freezes_t(text) OWNER TO record_append;
+REVOKE CREATE ON SCHEMA public FROM record_append;
 REVOKE ALL ON FUNCTION record_read_freezes_t(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION record_read_freezes_t(text) TO record_read;
