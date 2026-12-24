@@ -4,7 +4,13 @@ with a Founder-approved `.github` edit; that pull request changes the label and,
 
 Both pins moved once under the unchanged label, on 24 Dec 2026, by ruling A2047 (Interim, relayed, not yet committed): "The finance pack keeps its label and policy version. Its pin accepts this one
 reviewed content change." The change is the `handoff` object (console only, A2043, A2046) and the minor it needs, `schema_version` 3.1 (EXE-18). No model request carries either: every request of the
-recorded G1 and GW1 cases is byte-identical before and after, and nothing was re-recorded (status/EXE-18-fintech-handoff.md). A second change under this label still fails here."""
+recorded G1 and GW1 cases is byte-identical before and after, and nothing was re-recorded (status/EXE-18-fintech-handoff.md). A second change under this label still fails here.
+
+The manifest pin moves in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and only if a Founder merges it. The pack file itself, which is what the compile request carries,
+does not change: PACK_SHA256 stays, so every recording is still served.
+
+Both pins move in the pull request of the DRAFT wording, and only if a Founder merges it: two slots gain the key of the question that asks for them. No model request carries a question key, and the tests of the
+recorded G1 and GW1 requests find every request served as before."""
 import hashlib
 import json
 import unittest
@@ -12,8 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "44b5c02d14d054b4ca9378eb7a760798b6e1dc4e0ba6199e1325f40743aefb20"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "eea713f0455a2694b4ca9fbcfce22b3fbadd9e36da328aaf3763a20a87b508bf"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "1c4aab0d934c61580518adbf292a6806031f8b625798524afd1bbe663b44722e"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "3335ed00265d161b663593133b4872ec1c867d155656fc7faddc5bfe087ee90f"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:
