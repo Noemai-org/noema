@@ -995,5 +995,6 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if surf.Recovery != nil {
 		surf.Recovery.Start(ctx)
 	}
+	surf.Waits.Start(ctx)
 	return p, nil
 }

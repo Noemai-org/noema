@@ -31,5 +31,11 @@ func (s *Store) move(ctx context.Context, tx pgx.Tx, tenantID, corr string, ch o
 	if tag.RowsAffected() != 1 {
 		return fmt.Errorf("%w: the row moved first", orchestrator.ErrStaleVersion)
 	}
+	if ch.WaitUntil.IsZero() {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO wait_time (tenant_id, investigation_id, state_version, reevaluate_at) VALUES ($1, $2, $3, $4)`, tenantID, ch.ID, ch.ToVersion, ch.WaitUntil); err != nil {
+		return fmt.Errorf("%skeep the time of the wait: %w", errPrefix, err)
+	}
 	return nil
 }

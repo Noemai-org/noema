@@ -47,7 +47,7 @@ One derived table maps each Outcome Verdict to the investigation state it leads 
 
 ## Not built
 
-Trust (decisions, grants, policy), Understanding, Evidence, Outcome's watch workflow (OUT-03), callbacks (REQ-VER-005) and the inbound event inbox (OUT-04), the trigger that calls `Verify` from the `outcome.verify` outbox event, the registry and planner, the other adapters (Tushe-dependent work is paused), the worker process in `cmd/core`, and the other PERD §38.2 tables. In the first end-to-end case a test fixture stands in for Trust's grant issuing and for the plan and intent reads (`execution/e2e/stack_test.go`); no code outside tests does.
+Trust (decisions, grants, policy), Understanding, Evidence, Outcome's watch workflow (OUT-03), callbacks (REQ-VER-005), the fresh verification a late notice asks for (REQ-RCV-004; the inbox itself is built, OUT-04), the trigger that calls `Verify` from the `outcome.verify` outbox event, the registry and planner, the other adapters (Tushe-dependent work is paused), the worker process in `cmd/core`, and the other PERD §38.2 tables. In the first end-to-end case a test fixture stands in for Trust's grant issuing and for the plan and intent reads (`execution/e2e/stack_test.go`); no code outside tests does.
 
 ## Deviations from the specification
 

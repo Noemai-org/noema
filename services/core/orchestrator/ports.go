@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -71,6 +72,8 @@ type Decision struct {
 	Governed bool
 	// ReasonCodes are the machine reasons of a decision that is not an ALLOW, in Trust's order: codes, never a sentence for a person.
 	ReasonCodes []string
+	// WaitUntil is the time a WAIT is to be evaluated again (REQ-RES-005); the zero time for every other outcome.
+	WaitUntil time.Time
 }
 
 // Explanation is the rendered answer, or a block by the validator (REQ-EXP-002).
