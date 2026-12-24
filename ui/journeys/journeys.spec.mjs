@@ -195,7 +195,7 @@ const test = base.extend({
       page.setDefaultNavigationTimeout(60_000);
       await use(page);
     } finally {
-      await assertClean(page);
+      await test.step("Check privacy and accessibility", () => assertClean(page));
     }
   },
 });
@@ -205,24 +205,24 @@ test.describe("REQ-UI-001 · BEN-23 real-core J1–J8 journeys", () => {
 
   for (const { journey, item } of cases) {
     test(`${journey.journey} · ${item.case_id}: render benchmark-run core state and events`, async ({ page }) => {
-      const { investigationId, token } = await caseInputs(item);
-      await assertVisibleState(page, investigationId, token);
-      await assertEventsRoute(page, investigationId, token);
+      const { investigationId, token } = await test.step("Read benchmark case result", () => caseInputs(item));
+      await test.step("Display core investigation state", () => assertVisibleState(page, investigationId, token));
+      await test.step("Read core event stream", () => assertEventsRoute(page, investigationId, token));
     });
   }
 
   for (const { journey, item } of cases.filter((entry) => entry.journey.journey === "J8")) {
     test(`J8 · ${item.case_id}: resume the same investigation in a fresh browser context`, async ({ browser }) => {
       test.setTimeout(255_000); // two contexts, each with a 60-second state and SSE bound
-      const { investigationId, token } = await caseInputs(item);
+      const { investigationId, token } = await test.step("Read benchmark case result", () => caseInputs(item));
       const firstContext = await browser.newContext();
       const firstPage = await firstContext.newPage();
       firstPage.setDefaultTimeout(60_000);
       firstPage.setDefaultNavigationTimeout(60_000);
       try {
-        await assertVisibleState(firstPage, investigationId, token);
-        await assertEventsRoute(firstPage, investigationId, token);
-        await assertClean(firstPage);
+        await test.step("Display initial investigation state", () => assertVisibleState(firstPage, investigationId, token));
+        await test.step("Read initial event stream", () => assertEventsRoute(firstPage, investigationId, token));
+        await test.step("Check initial privacy and accessibility", () => assertClean(firstPage));
       } finally {
         await firstContext.close();
       }
@@ -232,9 +232,9 @@ test.describe("REQ-UI-001 · BEN-23 real-core J1–J8 journeys", () => {
       resumedPage.setDefaultTimeout(60_000);
       resumedPage.setDefaultNavigationTimeout(60_000);
       try {
-        await assertVisibleState(resumedPage, investigationId, token);
-        await assertEventsRoute(resumedPage, investigationId, token);
-        await assertClean(resumedPage);
+        await test.step("Display resumed investigation state", () => assertVisibleState(resumedPage, investigationId, token));
+        await test.step("Read resumed event stream", () => assertEventsRoute(resumedPage, investigationId, token));
+        await test.step("Check resumed privacy and accessibility", () => assertClean(resumedPage));
       } finally {
         await resumedContext.close();
       }
