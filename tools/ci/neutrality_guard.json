@@ -164,6 +164,7 @@
  ],
  "channel_product_roots": [
   "services/core",
+  "services/model",
   "contracts",
   "packs"
  ]

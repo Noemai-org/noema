@@ -22,7 +22,7 @@ kind than its baseline (a new hit), and also when it has fewer (the baseline is 
   pack_namespace_literal a string literal shaped <pack>.cap., <pack>.pol. or <pack>.src. in core or model code, whatever the pack
   pack_id_compared       a pack id compared with ==, != or `case` in core or model code
 
-NEU-11 (A1900) adds one rule with its own scope. No channel product is named in the core, the contracts, the migrations, the Trust rules or the packs:
+NEU-11 (A1900) adds one rule with its own scope. No channel product is named in the core, the model service (A1988), the contracts, the migrations, the Trust rules or the packs:
 
   channel_product        a product of the config (`channel_products`) named in any text file under `channel_product_roots`, comments, data and schemas included: a lower-case name at a word
                          start, a capitalised name or the name in capitals anywhere (so camelCase and SNAKE_CASE are caught), never followed by more of the same case (so a longer word is not)
@@ -193,7 +193,7 @@ def _channel_findings(root: Path, config: dict) -> list:
                 continue
             for p in sorted(base.rglob("*")):
                 rel = p.relative_to(root).as_posix()
-                if not p.is_file() or p.suffix.lower() not in CHANNEL_SUFFIXES or not _is_code_path(rel) or _own_connector(rel, product, config):
+                if not p.is_file() or p.suffix.lower() not in CHANNEL_SUFFIXES or not _is_code_path(rel) or _is_generated(rel) or _own_connector(rel, product, config):
                     continue
                 for n, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
                     if rx.search(line):
