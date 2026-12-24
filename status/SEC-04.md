@@ -55,3 +55,9 @@
 - Open questions (owner): whether the ops listener gets a policy publish route (Architect); a login narrower than `admin` for the publisher helper (Architect).
 - Files to read first: `services/core/migrations/0078_policy_publish_control_plane.sql`, `services/core/platform/db/authorisation_matrix_test.go`.
 - Do not touch: merged migrations.
+
+# Session 2026-12-24 19:10 WAT · SEC-04 (SR2's condition 9)
+
+## Session summary
+- What changed (PR noema#1761): `TestTheGuardRefusesAnEmitterLoginThatIsNotTheAdmin` kills the mutant that survived SR2's read (the guard without `l.emitter = 'admin'`). It passes on the code as it was: a second lock got its test, so there is no red commit. Row F9 of `docs/security/data-flow.md` names the policy publisher.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.

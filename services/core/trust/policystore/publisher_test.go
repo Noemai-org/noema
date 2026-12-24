@@ -205,3 +205,16 @@ func (w *world) publishOn(t *testing.T, conn *pgx.Conn, policyID, version string
 	}
 	return tx.Commit(ctx(t))
 }
+
+// A1963, INV-03: the table's guard is a second lock behind policy_publish_t. A login that writes the Record for another power, given the function owner's role, still publishes nothing: the guard asks
+// for the admin emitter, and not for any emitter login of the tenant.
+func TestTheGuardRefusesAnEmitterLoginThatIsNotTheAdmin(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.admin.Exec(ctx(t), `UPDATE tenant_login SET emitter = 'core-trust' WHERE login_role = $1`, sessionUser(t, w.opA)); err != nil {
+		t.Fatal(err)
+	}
+	err := w.direct(t, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash) VALUES ($1, 'sim.pol', '3.1', ARRAY[3,1], session_user, $2)`, tenantA, testDocHash)
+	if err == nil || !strings.Contains(err.Error(), "this login may not publish") {
+		t.Fatalf("got %v, want the guard's own refusal", err)
+	}
+}
