@@ -20,6 +20,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -203,6 +204,11 @@ func composedReads(e orchestrator.Evidence) (tenantEvidence, bool) {
 	}
 	router, ok := e.(tenantEvidence)
 	return router, ok && router[fullTenant] != nil
+}
+
+func isGenericRead(r readseal.Transactions) bool {
+	g, ok := r.(*portread.TransactionReader)
+	return ok && g.Source != nil
 }
 
 // An error from the Execution side's build still hands back a closer that can be called: newProcess calls it on the way out, and a nil one panicked the process instead of naming the setting.

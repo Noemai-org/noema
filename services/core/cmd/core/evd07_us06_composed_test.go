@@ -10,9 +10,42 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
+
+// us06Bind binds the create's grant to a GOVERNED setting of its capability, as Trust does (TRU-21; a grant with no binding is refused at E6b). What the stack already set or bound stays.
+func us06Bind(t *testing.T, w *g2pWorld, grant string) {
+	t.Helper()
+	ctx := g2pCtx(t)
+	conn, err := w.admin.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if w.count(t, `SELECT count(*) FROM capability_mode_config WHERE tenant_id = $1 AND capability_id = $2`, g2pTenant, bridge.CapCreateEscalationCase) == 0 {
+		// Only the tenant's own admin login may change a setting; the stack made that login once and keeps its connection.
+		var login string
+		if err := conn.QueryRow(ctx, `SELECT login_role FROM tenant_login WHERE tenant_id = $1 AND emitter = 'admin'`, g2pTenant).Scan(&login); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.Exec(ctx, `SET SESSION AUTHORIZATION `+pgx.Identifier{login}.Sanitize()); err != nil {
+			t.Fatal(err)
+		}
+		_, err := conn.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_us06', $2)`, bridge.CapCreateEscalationCase, time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC))
+		if _, reset := conn.Exec(ctx, `RESET SESSION AUTHORIZATION`); err != nil || reset != nil {
+			t.Fatalf("seed the mode setting: %v, %v", err, reset)
+		}
+	}
+	if _, err := w.trust.pool.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode)
+		SELECT $1, $2, $3, '', 1, 'GOVERNED' WHERE NOT EXISTS (SELECT 1 FROM grant_mode_binding WHERE tenant_id = $1 AND grant_id = $2)`, g2pTenant, grant, bridge.CapCreateEscalationCase); err != nil {
+		t.Fatalf("bind the grant to its mode setting: %v", err)
+	}
+}
 
 // US-06: the receipt is OUTCOME_UNKNOWN, the verdict is ACHIEVED from a read by the idempotency key, and the create is dispatched once.
 func TestEVD07US06ALostAnswerIsVerifiedByTheKeyAndTheCreateIsSentOnce(t *testing.T) {
@@ -31,6 +64,7 @@ func TestEVD07US06ALostAnswerIsVerifiedByTheKeyAndTheCreateIsSentOnce(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	us06Bind(t, w, grant)
 
 	res := w.run(t, grant)
 
