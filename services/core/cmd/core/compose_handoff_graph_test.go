@@ -4,6 +4,7 @@ package main
 // other plan changes because a pack declares one.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -119,5 +121,34 @@ func TestExecutionFormsADeliverysPlanFromTheSameGraph(t *testing.T) {
 		t.Fatal(err)
 	} else if _, ok := src.Graphs.(handoffGraphs); ok {
 		t.Error("a pack that declares no delivery has a handoff graph")
+	}
+}
+
+type chgAsked struct{ n int }
+
+func (a *chgAsked) Graph(context.Context, intake.PlanRequest) (trustport.PlanGraph, error) {
+	a.n++
+	return trustport.PlanGraph{}, nil
+}
+
+func TestOnlyARequestForTheDeliveryAloneIsAnsweredFromTheHandoffsGraph(t *testing.T) {
+	for name, tc := range map[string]struct {
+		caps []string
+		own  bool
+	}{
+		"the delivery alone":           {[]string{"syn.act.deliver"}, true},
+		"another capability":           {[]string{"syn.act.fix"}, false},
+		"no capability":                {nil, false},
+		"the delivery and another":     {[]string{"syn.act.deliver", "syn.act.fix"}, false},
+		"another and the delivery":     {[]string{"syn.act.fix", "syn.act.deliver"}, false},
+		"the delivery named two times": {[]string{"syn.act.deliver", "syn.act.deliver"}, false},
+	} {
+		own, next := &chgAsked{}, &chgAsked{}
+		if _, err := (handoffGraphs{deliveries: []string{"syn.act.deliver"}, handoff: own, next: next}).Graph(t.Context(), intake.PlanRequest{Capabilities: tc.caps}); err != nil {
+			t.Fatal(err)
+		}
+		if own.n+next.n != 1 || (own.n == 1) != tc.own {
+			t.Errorf("%s: the handoff's graph was asked %d times and the matter's own %d; want the handoff's: %v", name, own.n, next.n, tc.own)
+		}
 	}
 }
