@@ -166,6 +166,15 @@ func refusedLabels() map[string]refusedHandoff {
 		"no binding at all":             {"not bound to", func(d doc) { delete(d, "archetype_bindings") }},
 		"one capability bound twice":    {"bound twice", add(deliverCap, "CREATE_WORK_ITEM")},
 		"two capabilities that deliver": {"bound twice", add(holdCap, "DELIVER_HANDOFF")},
+		"no handoff, and the delivery hidden by a second binding": {"bound twice", func(d doc) {
+			delete(d, "handoff")
+			add(deliverCap, "CREATE_WORK_ITEM")(d)
+		}},
+		"a 3.0 pack whose delivery is hidden by a second binding": {"minor 3.1", func(d doc) {
+			delete(d, "handoff")
+			d["schema_version"] = "3.0"
+			add(deliverCap, "CREATE_WORK_ITEM")(d)
+		}},
 	}
 }
 
