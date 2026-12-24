@@ -314,7 +314,10 @@ type Candidate struct {
 	AmountMinor    int64
 	Currency       string
 	Counterparty   string
-	OccurredAt     string // RFC 3339
+	// CounterpartySuffix is the last four digits of the other party's own account, as the source states it for this transaction (AMB-03, AGENT-13). Empty when the source does not say: it is
+	// never worked out from a name or from the principal's own account.
+	CounterpartySuffix string
+	OccurredAt         string // RFC 3339
 }
 
 // Direction of a candidate transaction, as the benchmark fixture and the stand-in write it.
