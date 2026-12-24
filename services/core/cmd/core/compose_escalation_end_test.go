@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
@@ -39,6 +39,7 @@ const endTenant = "ten_aa"
 
 type endWorld struct {
 	admin              *pgxpool.Pool
+	dsn                string
 	ends               escalationEnds
 	rec                *chain.Appender
 	orch, adm, tr, out *pgxpool.Pool
@@ -46,7 +47,10 @@ type endWorld struct {
 	version            int64 // of the tenant's default handoff setting
 }
 
-func newEndWorld(t *testing.T) *endWorld {
+func newEndWorld(t *testing.T) *endWorld { return newEndWorldWith(t, nil) }
+
+// newEndWorldWith is the world whose Outcome signs with the given ring, or with a SYNTHETIC key of its own when nil.
+func newEndWorldWith(t *testing.T, outcome *signing.Ring) *endWorld {
 	t.Helper()
 	ctx := endCtx(t)
 	admin, dsn := testpg.NewDatabase(t)
@@ -56,15 +60,24 @@ func newEndWorld(t *testing.T) *endWorld {
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'A')`, endTenant); err != nil {
 		t.Fatal(err)
 	}
+	base := map[string]chain.Signer{}
+	if outcome != nil {
+		for id, pub := range outcome.PublicKeys() {
+			if _, err := admin.Exec(ctx, `SELECT key_register($1, 1, $2)`, outcomeIdentity, []byte(pub)); err != nil {
+				t.Fatalf("register %s: %v", id, err)
+			}
+		}
+		base[outcomeIdentity] = outcome
+	}
 	clk := clock.System{}
-	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, admin, "escalation_end", nil, "core-workflows", "core-trust", "core-outcome", "admin")}
+	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, admin, "escalation_end", base, "core-workflows", "core-trust", "core-outcome", "admin")}
 	pool := testpg.TenantLogin(t, admin, dsn, "orchestrator_rw", endTenant)
 	rec := &orchestratorRecorder{stores: map[string]*investigations.Store{endTenant: {Pool: pool, Appender: app, Inputs: noInputs{}}}, pools: map[string]*pgxpool.Pool{endTenant: pool}}
 	ends, err := newEscalationEnds(rec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &endWorld{admin: admin, ends: ends, rec: app, orch: pool, adm: testpg.EmitterLogin(t, admin, dsn, endTenant, "admin"), tr: testpg.EmitterLogin(t, admin, dsn, endTenant, "core-trust"),
+	w := &endWorld{admin: admin, dsn: dsn, ends: ends, rec: app, orch: pool, adm: testpg.EmitterLogin(t, admin, dsn, endTenant, "admin"), tr: testpg.EmitterLogin(t, admin, dsn, endTenant, "core-trust"),
 		out: testpg.TenantLogin(t, admin, dsn, "outcome_rw", endTenant)}
 	w.arrivals = handoffArrivals{Verifiers: map[string]*handoff.Verifier{endTenant: {Pool: w.out, Rec: app, RollbackTimeout: 5 * time.Second}}, Ends: ends}
 	return w
@@ -260,6 +273,7 @@ func TestA1869WithoutAVerifiedHandoffTheInvestigationStaysEscalating(t *testing.
 			w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
 			prepare(t, w)
 			w.sweep(t, 10)
+			w.rec.IDs = noIDs{} // any attempt to write would fail: an end without proof makes none
 			moved, err := w.ends.EndEscalation(endCtx(t), workflows.EndRequest{TenantID: endTenant, CorrelationID: endCorrelation, InvestigationID: "inv_esc0001"})
 			if err != nil || moved {
 				t.Fatalf("moved %v, %v; want nothing moved and no error", moved, err)
@@ -268,6 +282,13 @@ func TestA1869WithoutAVerifiedHandoffTheInvestigationStaysEscalating(t *testing.
 			w.refused(t, "inv_esc0001")
 		})
 	}
+}
+
+// noIDs gives no Record event an id, so no event can be written.
+type noIDs struct{}
+
+func (noIDs) ID(string) (string, error) {
+	return "", errors.New("synthetic: no event may be written here")
 }
 
 // refused makes the move to ESCALATED by hand, as the orchestrator's own login could, and wants the database to refuse it.
@@ -280,12 +301,21 @@ func (w *endWorld) refused(t *testing.T, inv string) {
 	}
 }
 
-// A step of a handoff is not a handoff: a later ESCALATE of a step does not hide the verified disposition, and the investigation still moves.
-func TestA1869AStepsEscalateDoesNotHideTheVerifiedHandoff(t *testing.T) {
+// A step of a handoff is not a handoff, nor is a later decision that is no ESCALATE, nor another tenant's handoff of the same correlation id: none hides the verified disposition, and the
+// investigation still moves.
+func TestA1869AnotherDecisionDoesNotHideTheVerifiedHandoff(t *testing.T) {
 	w := newEndWorld(t)
 	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
 	w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
 	appendHandoffDecision(t, w.tr, w.rec, endTenant, endCorrelation, "step0001", 0, map[string]any{"disposition_decision_id": "dec_arr0001"})
+	appendHandoffDecision(t, w.tr, w.rec, endTenant, endCorrelation, "allow001", 0, map[string]any{"decision_outcome": "ALLOW"})
+	if _, err := w.admin.Exec(endCtx(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_bb', 'B')`); err != nil {
+		t.Fatal(err)
+	}
+	other := testpg.EmitterLogin(t, w.admin, w.dsn, "ten_bb", "core-trust")
+	for i := range 4 { // later in its own chain than anything of this tenant's
+		appendHandoffDecision(t, other, w.rec, "ten_bb", endCorrelation, fmt.Sprintf("other%03d", i), 0, nil)
+	}
 	w.sweep(t, 10)
 	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
 }
@@ -322,6 +352,10 @@ func TestA1891TheSweepMovesAnInvestigationOnceItsHandoffIsOpened(t *testing.T) {
 	w.sweep(t, 1)
 	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
 	w.mustBe(t, "inv_aaa1000", "ESCALATING", 0)
+	w.seed(t, "inv_esc0002", "corr_esc0002", "ESCALATING") // one that moved already takes no place on the page either
+	w.open(t, w.decide(t, "corr_esc0002", "arr0002", toConsole, nil))
+	w.sweep(t, 1)
+	w.mustBe(t, "inv_esc0002", "ESCALATED", 1)
 	if err := w.arrivals.SweepDue(endCtx(t), "ten_zz", 1); err == nil {
 		t.Fatal("a tenant with no login was swept")
 	}
@@ -336,15 +370,15 @@ func TestA1869ConcurrentSweepsMoveOnce(t *testing.T) {
 	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
 	w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
 	c := endCtx(t)
-	var wg sync.WaitGroup
-	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_ = w.arrivals.SweepDue(c, endTenant, 10) // the loser's stale move is an error of its round; the state below is what counts
-		}()
+	errs := make(chan error, 4)
+	for range cap(errs) {
+		go func() { errs <- w.arrivals.SweepDue(c, endTenant, 10) }()
 	}
-	wg.Wait()
+	for range cap(errs) {
+		if err := <-errs; err != nil { // a round that came second is no failure: the workflow's end asks the same way and must not fail on it
+			t.Errorf("a concurrent round: %v", err)
+		}
+	}
 	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
 }
 

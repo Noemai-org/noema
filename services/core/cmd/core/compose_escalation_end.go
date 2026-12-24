@@ -9,8 +9,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
-// RCV-06, gap 4 (A1434, A1438; REQ-STM-001, REQ-STM-002, REQ-TRU-010; INV-07, INV-12, INV-30, AGENT-21): the end of an escalation case hands its investigation off. The move is ESCALATING to
-// ESCALATED, the existing arrow "case verified, or handoff" (orchestrator/transitions.yaml), made through the orchestrator's own store, so INVESTIGATION_STATE_CHANGED is appended in the move's
+// RCV-06, gap 4 (A1434, A1438), as amended by A1869, A1879, A1882 and A1891 (EXE-18; REQ-STM-001, REQ-STM-002, REQ-TRU-010; INV-04, INV-07, INV-12, INV-30, AGENT-21): an investigation whose handoff
+// Outcome verified is handed off. The move is ESCALATING to ESCALATED (orchestrator/transitions.yaml), made through the orchestrator's own store, so INVESTIGATION_STATE_CHANGED is appended in the move's
 // transaction with its existing payload and nothing more. The move says nothing of the case: whether it was created, routed or failed is on the Record in the case's own RECEIPT and VERDICT events.
 
 // ErrEscalationEnd is every refusal of the end: no store for the tenant, a request outside the case's own investigation, or a move the table or the store refused. The text is fixed.
@@ -32,7 +32,8 @@ func newEscalationEnds(rec *orchestratorRecorder) (escalationEnds, error) {
 	return escalationEnds{rec: rec, machine: &orchestrator.Machine{Table: tab}}, nil
 }
 
-// EndEscalation moves the case's investigation to ESCALATED. The session is the one the tenant's own Record holds for the case's correlation (INV-12), and the investigation must be that
+// EndEscalation moves the case's investigation to ESCALATED when Outcome verified that its handoff arrived. The end of the case itself proves nothing: with no verified handoff the investigation stays
+// ESCALATING, moved is false and there is no error, and the watch's sweep (handoffArrivals) moves it once the proof is there. The session is the one the tenant's own Record holds for the case's correlation (INV-12), and the investigation must be that
 // correlation's and that principal's. An investigation that is no longer ESCALATING was ended already: nothing is written and moved is false.
 func (e escalationEnds) EndEscalation(ctx context.Context, req workflows.EndRequest) (bool, error) {
 	if e.rec == nil || e.machine == nil {
@@ -57,12 +58,19 @@ func (e escalationEnds) EndEscalation(ctx context.Context, req workflows.EndRequ
 	if snap.State != "ESCALATING" {
 		return false, nil
 	}
+	if arrived, err := store.HandoffArrived(ctx, req.TenantID, req.InvestigationID); err != nil {
+		return false, fmt.Errorf("%w: %w", ErrEscalationEnd, err)
+	} else if !arrived {
+		return false, nil
+	}
 	_, ch, err := e.machine.Apply(orchestrator.Investigation{ID: req.InvestigationID, State: snap.State, Version: snap.Version},
 		orchestrator.Command{To: "ESCALATED", ExpectedVersion: snap.Version})
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrEscalationEnd, err)
 	}
-	if err := store.AppendChange(ctx, sess, ch); err != nil {
+	if err := store.AppendChange(ctx, sess, ch); errors.Is(err, orchestrator.ErrStaleVersion) {
+		return false, nil // the workflow's end and the watch's sweep may ask at once: the other one moved it, or a newer handoff took its place. Nothing was written here.
+	} else if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrEscalationEnd, err)
 	}
 	return true, nil

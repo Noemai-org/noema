@@ -45,7 +45,7 @@ func (f *fakeExposure) ProcessExpiredGrants(_ context.Context, _ string, now tim
 func TestTheSweepRunsOutcomesThenTrustsSideForTheTenant(t *testing.T) {
 	due, ex := &fakeDue{}, &fakeExposure{}
 	at := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
-	sweep := watchSweep(map[string]*fakeDue{"ten_a": due}, map[string]exposureRunner{"ten_a": ex}, clock.NewManual(at), 100)
+	sweep := watchSweep(map[string]*fakeDue{"ten_a": due}, map[string]exposureRunner{"ten_a": ex}, handoffArrivals{}, clock.NewManual(at), 100)
 	rep, err := sweep(context.Background(), "ten_a")
 	if err != nil || rep.StillOpen != 2 || due.calls != 1 || due.limit != 100 || ex.closed != 1 || ex.expired != 1 || !ex.now.Equal(at) {
 		t.Fatalf("rep %+v err %v due %+v ex %+v", rep, err, due, ex)
@@ -55,7 +55,7 @@ func TestTheSweepRunsOutcomesThenTrustsSideForTheTenant(t *testing.T) {
 func TestTrustsSideRunsEvenWhenOutcomesSideFailsAndTheErrorsAreJoined(t *testing.T) {
 	boom := errors.New("synthetic failure")
 	due, ex := &fakeDue{err: boom}, &fakeExposure{}
-	sweep := watchSweep(map[string]*fakeDue{"ten_a": due}, map[string]exposureRunner{"ten_a": ex}, clock.NewManual(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)), 5)
+	sweep := watchSweep(map[string]*fakeDue{"ten_a": due}, map[string]exposureRunner{"ten_a": ex}, handoffArrivals{}, clock.NewManual(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)), 5)
 	if _, err := sweep(context.Background(), "ten_a"); !errors.Is(err, boom) || ex.closed != 1 || ex.expired != 1 {
 		t.Fatalf("err %v ex %+v", err, ex)
 	}
@@ -63,7 +63,7 @@ func TestTrustsSideRunsEvenWhenOutcomesSideFailsAndTheErrorsAreJoined(t *testing
 
 func TestATenantWithNoExposureDriverIsSweptOnOutcomesSideAndAnUnknownTenantIsRefused(t *testing.T) {
 	due := &fakeDue{}
-	sweep := watchSweep(map[string]*fakeDue{"ten_a": due}, nil, clock.NewManual(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)), 5)
+	sweep := watchSweep(map[string]*fakeDue{"ten_a": due}, nil, handoffArrivals{}, clock.NewManual(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)), 5)
 	if _, err := sweep(context.Background(), "ten_a"); err != nil || due.calls != 1 {
 		t.Fatalf("err %v calls %d", err, due.calls)
 	}

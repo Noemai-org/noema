@@ -46,7 +46,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
-	"github.com/Noemai-org/noema/services/core/outcome/handoff"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -324,8 +323,10 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		g2pDisposition, g2pTenant, testpg.DecisionDocJSON(g2pDisposition, g2pTenant, g2pHash(1), g2pPolicy+"@1.0", g2pCorr), g2pHash(1)); err != nil {
 		t.Fatalf("store the disposition: %v", err)
 	}
-	arrivals := handoffArrivals{Ends: ends, Verifiers: map[string]*handoff.Verifier{g2pTenant: {Pool: pools["outcome_rw"], Rec: &chain.Appender{Clock: outClk, IDs: outGen, Signers: signers},
-		Delivers: []string{bridge.CapCreateEscalationCase}, RollbackTimeout: 5 * time.Second}}}
+	arrivals, err := newHandoffArrivals(rec, parts.OutcomePools, &chain.Appender{Clock: outClk, IDs: outGen, Signers: signers}, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return &g2pWorld{admin: admin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
 }
 
