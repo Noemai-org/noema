@@ -2,7 +2,7 @@ package brake
 
 import "time"
 
-// Mark is the stored state of one scope row: whether it is engaged now, and when it was last engaged (the epoch, 1970-01-01, for a scope never engaged).
+// Mark is the stored state of one brake, a scope row or the whole tenant's switch: whether it is engaged now, and when it was last engaged (the epoch, 1970-01-01, for a scope never engaged).
 type Mark struct {
 	Scope         Scope
 	Engaged       bool
