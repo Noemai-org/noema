@@ -16,7 +16,10 @@ func (c *Controller) Recover(ctx context.Context, tenantID string) (int, error) 
 
 // RecoverGrant is Recover for one grant's attempt and no other. The caller asks for it once that grant can no longer be in flight (EXE-18).
 func (c *Controller) RecoverGrant(ctx context.Context, tenantID, grantID string) (int, error) {
-	return 0, nil
+	if grantID == "" {
+		return 0, fmt.Errorf("%sthe grant to recover is not named", errPrefix)
+	}
+	return c.recover(ctx, tenantID, func(p Pending) bool { return p.GrantID == grantID })
 }
 
 func (c *Controller) recover(ctx context.Context, tenantID string, wanted func(Pending) bool) (int, error) {

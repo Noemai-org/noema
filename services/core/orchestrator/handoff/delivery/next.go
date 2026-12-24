@@ -43,5 +43,39 @@ const (
 	Alert               // the delivery ended: say so
 )
 
+const (
+	toConnector    = "CONNECTOR"
+	writesDisabled = "WRITES_DISABLED"
+	achieved       = "ACHIEVED"
+	notAchieved    = "NOT_ACHIEVED"
+)
+
+// sends holds for the modes in which a handoff may leave Noema. A decision that names no mode was about no capability; the mode of the delivery itself then decides, at the grant and again at the send.
+func sends(mode string) bool { return mode == "" || mode == "ASSISTED" || mode == "GOVERNED" }
+
 // Next says what is due. The order of the questions is the order of a write, read backwards: what is known last counts first.
-func Next(Progress, time.Time) (Step, Status) { return Wait, "" }
+func Next(p Progress, now time.Time) (Step, Status) {
+	switch {
+	case p.Verdict == achieved:
+		return Wait, "" // Outcome's sweep records the arrival
+	case p.Verdict == notAchieved:
+		return Alert, Failed
+	case p.Verdict != "":
+		return Alert, Unknown
+	case p.VoidReason == writesDisabled:
+		return Alert, Held
+	case p.VoidReason != "":
+		return Alert, Failed
+	case p.ReceiptID != "":
+		return Verify, ""
+	case p.Spent && now.Before(p.ExpiresAt):
+		return Wait, "" // another worker may be sending it now
+	case p.Spent:
+		return Recover, ""
+	case p.GrantID != "":
+		return Execute, "" // an expired grant is voided by Execution, which says so on the Record
+	case p.Destination != toConnector || !sends(p.Mode):
+		return Alert, NotConfigured
+	}
+	return Ask, ""
+}
