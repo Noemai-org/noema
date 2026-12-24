@@ -32,3 +32,42 @@ func (e *evaluation) refuseOverRate(ctx context.Context, d decide.Decision, trac
 	e.failedBecause, e.failedErr = "", nil
 	return refusal, trace
 }
+
+// overRate is the question of T11 (REQ-TRU-012): has the principal used up the hourly rate of any capability the plan may use. The tenant and the principal are the authenticated session's
+// (INV-12). It asks only for a request that leads to a write (T3), and only when the Rates port is composed: a nil port limits nothing. It never asks about a step of the handoff plan (A1968):
+// the Recorder issues no grant for such a step without the ESCALATE disposition it follows, and one handoff per investigation is held by the workflow and the conditional create. An error from
+// the port is an error, never "not over the rate".
+func (e *evaluation) overRate(ctx context.Context, ids []string) (bool, error) {
+	if e.svc.Rates == nil || !e.late.needsWrite {
+		return false, nil
+	}
+	for _, id := range ids {
+		if e.svc.Escalation != nil && e.svc.Escalation.Contains(id) {
+			continue
+		}
+		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id,
+			IntentID: e.intent.IntentID, IntentHash: e.intent.IntentHash, SnapshotID: e.snapshotID})
+		if err != nil || over {
+			return over && err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// endsAtT12 is whether T12 would end an evaluation that T11 lets go on: a clock or the dispatch budget then hands the matter to a person, or T12 cannot run and fails closed. The limit
+// leaves both alone (A1968); T12 itself gives the answer.
+func (e *evaluation) endsAtT12(ctx context.Context) bool { return !e.t12(ctx).GoesOn() }
+
+// rateLimited is REJECT RATE_LIMITED for a request that would go on to a write, or to a confirmation of one. No grant and no reservation follows.
+func (e *evaluation) rateLimited(r decide.ResolvedIntent) decide.StepResult {
+	code, err := decide.Core("RATE_LIMITED")
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	d, err := r.Reject(layers(decide.Fail), code)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	e.late.reservation, e.late.confirmRequired = nil, false
+	return decide.Stop(d)
+}

@@ -212,10 +212,9 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
-	if d, stop, err := e.rateLimited(ctx, r, ids); err != nil {
+	over, err := e.overRate(ctx, ids)
+	if err != nil {
 		return decide.FailStep(err)
-	} else if stop {
-		return decide.Stop(d)
 	}
 	answers := make([]PolicyEvaluation, 0, len(ids))
 	params := map[string]map[string]string{}
@@ -265,9 +264,15 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		} else if stop {
 			return decide.Stop(gd)
 		}
+		if over && !e.endsAtT12(ctx) {
+			return e.rateLimited(r)
+		}
 		return decide.Continue()
 	}
 	if d.Outcome() == decide.Confirm {
+		if over {
+			return e.rateLimited(r)
+		}
 		if d, err = e.bb.Attach(d); err != nil {
 			return decide.FailStep(err)
 		}
@@ -531,35 +536,6 @@ func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string
 		return nil, errStepNotAllowed
 	}
 	return []string{st.capabilityID}, nil
-}
-
-// rateLimited is the per-principal rate check of T11 (REQ-TRU-012): a write whose principal has used up the hourly rate of any capability the plan may use is REJECT RATE_LIMITED,
-// before the policy is asked and before any grant. The tenant and the principal are the authenticated session's (INV-12). It asks only for a request that leads to a write (T3), and
-// only when the Rates port is composed: a nil port limits nothing. It never asks about a step of the handoff plan, which the hourly limit never blocks (A1968): the Recorder issues no
-// grant for such a step without the ESCALATE disposition it follows, and one handoff per investigation is held by the workflow and the conditional create. An error from the port is an error, never "not over the rate".
-func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, ids []string) (d decide.Decision, stop bool, err error) {
-	if e.svc.Rates == nil || !e.late.needsWrite {
-		return decide.Decision{}, false, nil
-	}
-	for _, id := range ids {
-		if e.svc.Escalation != nil && e.svc.Escalation.Contains(id) {
-			continue
-		}
-		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id,
-			IntentID: e.intent.IntentID, IntentHash: e.intent.IntentHash, SnapshotID: e.snapshotID})
-		if err != nil {
-			return decide.Decision{}, false, err
-		}
-		if over {
-			code, err := decide.Core("RATE_LIMITED")
-			if err != nil {
-				return decide.Decision{}, false, err
-			}
-			d, err := r.Reject(layers(decide.Fail), code)
-			return d, true, err
-		}
-	}
-	return decide.Decision{}, false, nil
 }
 
 // verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562), the
