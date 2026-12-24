@@ -22,7 +22,7 @@ State: built. Branch `feat/TRU-15-approval-signed`, stacked on noema#1610 (`feat
 | Item | Evidence |
 |---|---|
 | A confirmation event records method, freshness and channel and is signed over `binding_hash` | `TestAnApprovalRecordsItsMethodFreshnessAndChannelSignedOverTheBinding`: route, gate, store and Record on PostgreSQL; the public key verifies the event; the chain verifies |
-| A pack rule requires it above the policy's threshold | the pack's confirmation rule names who approves; every requirement that is not the requester's own (`SELF`) needs the token. The shipped pack gives no approval-evidence document, so every such approval is refused until the Founder gives the values |
+| A pack rule requires it above the policy's threshold | `approval_threshold_test.go` (the session below): above the threshold only the approver's token gives a grant, at it or below it nobody is asked. The pack's confirmation rule names who approves; every requirement that is not the requester's own (`SELF`) needs the token. The shipped pack gives no approval-evidence document, so every such approval is refused until the Founder gives the values |
 | The two N13 cases are refused | `approval_n13_test.go` (noema#1610), run here over the signed composition |
 
 ## Adversarial QA
@@ -34,6 +34,23 @@ State: built. Branch `feat/TRU-15-approval-signed`, stacked on noema#1610 (`feat
 - Exact next step: noema#1625, the contract 4.14 and noema#1610 merge first.
 - For TRU-23 (stacked on noema#1610): its interfaces are unchanged. A rig that sends an approver's ACCEPT through the real store and `RecordEvents` needs a `Signer` on `RecordEvents` and a `Channel` in its `EvidencePolicy`, or the store refuses the answer.
 - Open questions (owner): the policy values, the factors and the channel id (Founder). Whether one of the two login ages should go (Architect).
-- Known limit: one verified pack's policy judges every request of a process that serves several packs (`TRU-15-wiring.md`).
 - Files to read first: `cmd/core/compose_approval.go`, `orchestrator/portadapters/trustpg2/record_approval.go`, `trust/grants/approval_evidence.go`.
+- Do not touch: the signed members, which the contract lists.
+
+# Session 2026-12-24 18:30 WAT · TRU-15 (the owning pack, the threshold)
+
+## Session summary
+- What changed (PR noema#1762): noema#1610 is merged in, so the evidence policy, its channel and its login age are those of the pack that owns the request's capability. The channel written into the Record is that pack's. The shorter of a pack's two login ages is taken for each pack alone.
+- Also merged: `feat/G2-record-event-414` at `ed3517d3e` (a gofmt fix of `execution/ledger/ledger_test.go`).
+- The pack rule is proven end to end on PostgreSQL (`cmd/core/approval_threshold_test.go`): pack data, governed gate, intake, Recorder, approval packet, route, token, signed event, continuation, grant. One minor unit above the pack's threshold, five attempts without the approver's own token are refused with nothing granted, and the token gives one grant. At the threshold and one unit below it, the remedy is granted with no request.
+- This proves code that already existed, so there is no red commit: the mutants below show that the tests can fail. The rig answers with doubles for policy, reconciliation and the plan; the threshold is synthetic test data (`testdata/approval_threshold_limits.json`), which no pack ships.
+- Tests added (REQ-TRU-009, REQ-TRU-015; INV-03, INV-12, INV-25, INV-34, AGENT-16): the two threshold tests, `TestTheGovernedLoginAgeOfOnePackIsNotAnothers`, and the recorded channel of each pack in `TestEachRequestIsJudgedByThePolicyOfThePackThatOwnsItsCapability`.
+- Tests changed: `us18_rig_test.go` and `us18_doubles_test.go` take an optional remedy; the story of US-18 is as before. Calls take the pack sets.
+- Hand mutants, eight, each killed by a named test: the threshold reached instead of passed; the gate never asks; the gate always asks; the token needed only when it is sent; the refused token let through; the governed login age ignored; a missing channel accepted; another pack's channel recorded.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1625, the contract 4.14 and noema#1610 merge first.
+- Open questions (owner): the policy values, the factors, the channel id and the threshold of each pack (Founder).
+- Files to read first: `cmd/core/compose_approval_policies.go`, `cmd/core/approval_threshold_test.go`.
 - Do not touch: the signed members, which the contract lists.

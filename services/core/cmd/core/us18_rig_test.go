@@ -45,6 +45,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -109,6 +111,7 @@ type us18World struct {
 	iss             *edgetest.Issuer
 	stores          confirmationStores
 	terms           trustport.ConfirmationPolicy
+	remedy          *us18Remedy // nil: the story of a write that no gate governs
 
 	mu               sync.Mutex
 	snap             string
@@ -119,6 +122,19 @@ type us18World struct {
 
 func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
 	t.Helper()
+	return newUS18WorldOf(t, terms, clock.NewManual(apiEpoch), nil)
+}
+
+// us18Remedy makes the write a governed remedy of an amount: the gate that asks for a person, the approver's evidence and Trust's signer for the event that records it.
+type us18Remedy struct {
+	amount   intake.PlanMagnitude
+	gate     intake.Governed
+	approval *ApprovalEvidence
+	signer   grants.Signer
+}
+
+func newUS18WorldOf(t *testing.T, terms trustport.ConfirmationPolicy, clk *clock.Manual, remedy *us18Remedy) *us18World {
+	t.Helper()
 	ctx := deadline(t)
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
@@ -127,7 +143,7 @@ func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic bank')`, confTenant); err != nil {
 		t.Fatal(err)
 	}
-	w := &us18World{t: t, admin: admin, clk: clock.NewManual(apiEpoch), iss: edgetest.NewIssuer(t), terms: terms,
+	w := &us18World{t: t, admin: admin, clk: clk, iss: edgetest.NewIssuer(t), terms: terms, remedy: remedy,
 		trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", confTenant), evidence: testpg.TenantLogin(t, admin, dsn, "evidence_rw", confTenant)}
 	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode + `"}`
 	if _, err := admin.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
@@ -137,6 +153,9 @@ func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
 	gen := ids.New(w.clk, rand.New(rand.NewSource(18)))
 	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, admin, "us18", nil)}
 	w.stores = confirmationStores{confTenant: trustpg2.Requests{Pool: w.trust, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}}
+	if remedy != nil {
+		w.stores.signApprovals(remedy.signer)
+	}
 	st := &investigations.Store{Pool: testpg.TenantLogin(t, admin, dsn, "orchestrator_rw", confTenant), Appender: app, Inputs: us18Inputs{}}
 	if _, _, err := st.Start(ctx, us18Session, investigations.StartRequest{InvestigationID: us18Inv, CorrelationID: us18Corr, InputReceivedRef: us18Input}); err != nil {
 		t.Fatal(err)
@@ -159,6 +178,9 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	}
 	d := &us18Trust{intent: intake.AdmittedIntent{TenantID: confTenant, IntentID: us18Intent, Version: 1, IntentNode: us18Pack.IntentNode, IntentHash: us18Hash("intent"), CorrelationID: us18Corr, PrincipalID: us18User,
 		TargetRef: us18Pack.Target, RequestedCapability: us18Pack.Capability, View: decide.IntentView{Version: 1}}}
+	if w.remedy != nil {
+		d.remedy = &w.remedy.amount
+	}
 	path, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: w.terms, Store: confirmationStore{byTenant: map[string]latestReader{confTenant: w.stores[confTenant]}}, Planner: d, Clock: w.clk})
 	if err != nil {
 		t.Fatal(err)
@@ -177,12 +199,16 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 		t.Fatal(err)
 	}
 	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: us18Begin{w.trust}, Facts: facts, Signer: keys, Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)),
-		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second})
+		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second, Reserver: &exposure.Meter{Rec: app}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &intake.Service{PackVersion: us18Pack.PackVersion, Clock: w.clk, Runnable: d, Ports: intake.Ports{Intents: d, Writes: d, Capabilities: d, Scope: d, Authority: d, Candidates: d, Ownership: d, Evidence: ev,
+	svc := &intake.Service{PackVersion: us18Pack.PackVersion, Clock: w.clk, Runnable: d, Ports: intake.Ports{Intents: d, Writes: d, Capabilities: d, Scope: d, Authority: d, Candidates: d, Ownership: d, Evidence: ev,
 		Reconciler: d, Policies: d, Clocks: d, Confirmations: path, Planner: d, Recorder: rec, Dispatches: d}}
+	if w.remedy != nil {
+		svc.Governed = w.remedy.gate
+	}
+	return svc
 }
 
 // us18ItemFacts is the mapped facts of an evidence item, from the pack's rule set and mapping: what the Evidence adapter digests, so the Recorder recomputes the same digest.
@@ -226,6 +252,9 @@ func (w *us18World) wire(rec *orchestratorRecorder, svc *intake.Service) {
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant
 	cfg := confirmationRouteConfig{Requests: w.stores, Answers: w.stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: w.cont.Continue}
+	if w.remedy != nil {
+		cfg.Evidence = w.remedy.approval
+	}
 	if w.h, err = edge.Load(e.get, os.ReadFile, w.clk, ids.New(w.clk, nil), []edge.Route{confirmationRoute(cfg)}); err != nil || w.h == nil {
 		t.Fatalf("edge: %v, %v", w.h, err)
 	}
