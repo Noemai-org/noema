@@ -12,6 +12,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
+from . import decide_over_text
 from . import decisions_format as decisions
 from .adversary import Config, adversarial_json, adversarial_text, tool_arguments
 
@@ -53,10 +54,11 @@ def _schema_of(body: dict[str, Json]) -> Json | None:
     return None
 
 
-def _content(body: dict[str, Json], config: Config) -> str:
+def _content(body: dict[str, Json], config: Config, script: dict[str, str] | None = None) -> str:
     schema = _schema_of(body)
     if schema is not None:
-        return json.dumps(adversarial_json(schema, config), sort_keys=True, separators=(",", ":"))
+        asked = decide_over_text.reply(body.get("input"), MODEL_ID, config, script or {}) if "answers" in (schema.get("properties") or {}) else None
+        return json.dumps(adversarial_json(schema, config, asked), sort_keys=True, separators=(",", ":"))
     return adversarial_text(config)
 
 
@@ -88,9 +90,9 @@ def chat_completion(body: dict[str, Json], config: Config) -> dict[str, Json]:
     }
 
 
-def response_object(body: dict[str, Json], config: Config) -> dict[str, Json]:
+def response_object(body: dict[str, Json], config: Config, script: dict[str, str] | None = None) -> dict[str, Json]:
     model = body.get("model") if isinstance(body.get("model"), str) else MODEL_ID
-    text = _content(body, config)
+    text = _content(body, config, script)
     inp, out = _usage_size(body), _tokens(text)
     ident = _digest(body, config.mode, config.seed)
     return {
@@ -192,7 +194,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/v1/chat/completions":
                 self._send(200, chat_completion(body, config), size)
             elif path == "/v1/responses":
-                self._send(200, response_object(body, config), size)
+                try:
+                    said = response_object(body, config, self.server.script)
+                except decisions.DecisionRequestError as exc:
+                    raise ApiError(400, "invalid_decision_request", str(exc)) from exc
+                self._send(200, said, size)
             else:
                 try:
                     reply = decisions.answer(decisions.parse_request(body), config, self.server.script)

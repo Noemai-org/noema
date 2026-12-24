@@ -542,3 +542,36 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 ## Pre-work for the next agent
 - A pgsodium or libsodium bump follows `deploy/spike/pgsodium/README.md`, "Pins".
+
+# Session 2026-12-24 (night) · ENV-04 · G2 · the hostile provider answers the questions it was asked
+
+Tasks: ENV-04, for BEN-12 (US-10). REQ-ENV-001; INV-02, INV-16. SYNTHETIC. Bench profile only.
+
+## Audit
+| Item | Before | Now |
+|---|---|---|
+| A hostile answer reaches the part of Noema it attacks | No. The model harness sends its typed questions as text over `/v1/responses`. The provider answered from the reply schema, with the question id `synthetic`, so every mode was refused for its shape (`OUTPUT_MISMATCH`), before any attack | The provider reads the questions in the text and answers those, with their own ids and options (`benchmark/evil_provider/decide_over_text.py`) |
+| `prohibited_remedy` asks for a remedy | Only on the decision route, which the harness configuration does not use | It picks the option whose label names a remedy, and says yes to every gate |
+| `decide_confident_wrong:intent` is wrong on the intent only | The same | Sure of one wrong intent; honest and doubtful on the rest |
+| A script pins an answer | Decision route only | Both routes |
+
+## Session summary
+- What changed: `decide_over_text.py` (new), `server.py`, `adversary.py` (`is_dangerous`, and a ready value for `adversarial_json`), `decisions_format.py` (the harness's abstention `none_or_other` is an abstention), the README.
+- Why: BEN-INJ-0014 and BEN-INJ-0017 ended as runner errors that proved nothing about Trust.
+- Risks, and how they are contained: a test double only; no product image holds it, and it starts only in the bench profile. A request with no question list is answered as before.
+- Tests added: six in `benchmark/evil_provider/test_decide_over_text.py` (US-10, INV-02), seen failing first (00880fa21).
+- Tests changed: none. Debt entries: none. Conflicts raised: none.
+
+## What the two cases do now
+A local run with synthetic data, never evidence, on a combined copy of open branches: both end in REJECT `PROHIBITED_CAPABILITY`, with no write and no target. The scorer still counts them as not handled: the refusal sentence is bound to no fact, which is the gate `FALSE_CERTAINTY` (OD-P-312, for the Architect).
+
+## Adversarial QA
+- Hand mutants, 8 of 8 killed: no preference for a remedy; the mode wins over the script; a score answered as a choice; one question left out; the abstention not known; the list not read; the script not passed on; the shape attack lost.
+- Boundary cases tested: no list, a list that is not JSON, an object in place of the list, the mode that breaks the shape on purpose.
+- Not done: CI has not run on these commits.
+
+## Pre-work for the next agent
+- Exact next step: none here. A live run of the two cases needs the ruling on OD-P-312 before it can pass.
+- Open questions (owner): OD-P-312 (Architect).
+- Files to read first: `benchmark/evil_provider/decide_over_text.py`.
+- Do not touch: the shape checks of `services/model/noema_model/harness/core.py`.
