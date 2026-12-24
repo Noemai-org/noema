@@ -6,6 +6,7 @@ package recorder_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -60,7 +61,7 @@ func TestAnEscalateIsBoundToTheHandoffSettingInForce(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		got, ok := w.madeOf(t, string(res.Record.DecisionId))["handoff_setting"].(map[string]any)
-		if !ok || len(got) != 2 || got["capability_id"] != "" || got["config_version"] != float64(4) {
+		if !ok || len(got) != 2 || got["capability_id"] != "" || fmt.Sprint(got["config_version"]) != "4" {
 			t.Errorf("%s: the handoff is bound to %v, want version 4 of the tenant's default", name, got)
 		}
 	}
