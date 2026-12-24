@@ -76,7 +76,8 @@ Updated 2026-11-24. Plan task TRU-11: owner C1; REQ-TRU-012; Needs TRU-02 (Done)
 - Why: the free replay of the ten GW1 cases (Actions run 51619816845, run_id `tru11-people-a1`) handled nine of ten. In BEN-STATE-0953 one person sends five writes and then one that goes to a person because the envelope is full. The limit is five, so the sixth got REJECT `RATE_LIMITED` before the gate was asked. A1968: the hourly limit never blocks a handoff. The case is not changed.
 - Risks, and how they are contained: more is asked for a person over the rate (the policy, the plan, the gate and T12), all of it reads. No grant and no reservation follows. The Recorder's own count under its lock is unchanged.
 - Tests added (REQ-TRU-012, REQ-TRU-014, EC-U05, A1968): `TestA1968ARequestThatGoesToAPersonIsNotRefusedForTheRate`. One assertion changed on purpose: `TestAPrincipalOverTheRateOfACapabilityIsRejectedRateLimitedAtT11` said that the policy is not asked for a person over the rate; it now says that it is, because only the policy and the gate know whether the answer is a handoff. The answer, REJECT `RATE_LIMITED` at T11, is unchanged.
-- Regression cases added: the test above; BEN-STATE-0953 is the case. Debt entries: none. Conflicts raised: none.
+- Regression cases added: the test above; BEN-STATE-0953 is the case. Debt entries: none.
+- Conflicts raised: one, in the pull request: REQ-TRU-012 names the sixth case creation, and A1968 exempts it (SR2). The Architect decides.
 
 ## Adversarial QA
 - Hand mutants, 6 of 6 killed: a clock's handoff is refused; the limit is never applied; a confirmation is not limited; the refused write keeps its reservation; a failed count is "not over"; a read is limited.
