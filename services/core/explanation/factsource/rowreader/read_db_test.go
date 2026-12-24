@@ -422,7 +422,7 @@ func TestDBAnEarlyRejectIsReadWithItsNodeAndNoClassification(t *testing.T) {
 		t.Errorf("rows = %+v, %v; want the node, the reason and no classification", got, err)
 	}
 	w = early("dec_early02", "ESCALATE")
-	if _, err := w.reader.Read(ctx(t), tenantA, "dec_early02"); !errors.Is(err, rowreader.ErrNoClassification) {
-		t.Errorf("an early ESCALATE: %v; want ErrNoClassification", err)
+	if got, err := w.reader.Read(ctx(t), tenantA, "dec_early02"); err == nil && got.Classification != "" { // which state an early handoff has: early_class_db_test.go (A1974)
+		t.Errorf("an early ESCALATE: %+v; want no state it did not rest on", got)
 	}
 }
