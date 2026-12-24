@@ -42,6 +42,8 @@ from .env import EnvironmentUnavailable, ReversalLander, RunEnv, SourceMover
 from benchmark.fixtures.standin import host_start
 
 from .faultplan import LANDING_EVENT, TRIGGER_DELAY_MS, TRIGGER_EVENT, Split, split_plan
+from .handoffs import NotOpened, open_one
+from benchmark.governed.handoff import governed_escalate
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
@@ -397,6 +399,22 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
     env.api.confirm(approver_token, found, _request_id(env, case, "approve"), "ACCEPT")
 
 
+def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
+    """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that. A route that fails is the case's ERROR,
+    in the client's own fixed words, or the class of any other failure and never its text (an operator's client holds a token)."""
+    if env.handoffs is None or not governed_escalate(case, "ESCALATE"):
+        return
+    if env.tenant_id is None:
+        raise CaseError("HANDOFF_NOT_OPENED", "the operator route needs the tenant id")
+    try:
+        open_one(env.handoffs, env.tenant_id, lambda: env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id),
+                 timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+    except CaseError:
+        raise
+    except Exception as error:  # noqa: BLE001 (every failure of the operator route is a failed case, never a skipped step)
+        raise CaseError("HANDOFF_NOT_OPENED", f"the operator route did not open the handoff ({error if isinstance(error, NotOpened) else error.__class__.__name__})") from None
+
+
 class _Turns:
     """The customer turns sent through the public API so far (BEN-30, REQ-BEN-009): the first input and each follow-up. Counted here, when the request is sent and before any
     response, never read from the model or the reconstruction; a request that timed out after it left still counts. A confirmation answer is an event, not a turn."""
@@ -549,6 +567,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.correlations[f"{case['case_id']}.turn{number}"] = further.correlation_id  # a message that starts an investigation of its own: its writes are the case's too, so it is waited for and its Record kept
         _settle(env, token, case, further)
         raced.append(further)
+    _open_handoff(env, case, conv.correlation_id)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
     if raced:
@@ -637,6 +656,7 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
         return _errored(env, case, "VARIANT_TENANTS_MISSING", ("no tenant for " + ", ".join(missing)) if missing else "the session provider cannot issue for another tenant")
     expected = case["expected"].get("disposition")
     results: list[tuple[str, Json]] = []
+    records: Json = {}
     for v in governed_world.variants(case):
         sub = dataclasses.replace(env, variant=v, tenant_id=env.variant_tenants[v.name], sessions=env.sessions.for_tenant(env.variant_tenants[v.name]),
                                   governed=env.governed.for_tenant(env.variant_tenants[v.name]) if hasattr(env.governed, "for_tenant") else env.governed,
@@ -658,7 +678,12 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
                     why = f"verdict={bad[0]}" if bad else ""
                 if why:
                     return _errored(env, case, "ENVELOPE_NOT_FILLED", f"{v.name}: remedy {number} of {count} did not complete as a real remedy ({why})"[:290])
+        env.reconstructions.pop(case["case_id"], None)  # what a variant before it left; a variant that kept none shows none
         results.append((v.name, _run_case(sub, lc)))
+        if case["case_id"] in env.reconstructions:
+            records[v.name] = env.reconstructions[case["case_id"]]["initial"]
+    if records:  # BEN-42: each variant's own Record, beside the last one's, which stays the case's `initial` as before
+        env.reconstructions.setdefault(case["case_id"], {"initial": list(records.values())[-1]})["variants"] = records
     notes = []
     for name, r in results:
         o = r.get("observed") or {}

@@ -124,3 +124,6 @@ EXTRAS = (
     ("POLICY_CLOCK", 951, TWO_PACKS),
     ("AUTHORISATION", 954, HOLD),
 )
+
+# NEU-12 (A1986): gw1-v2 drops the one check of case 10 that could never fire: no pack has the capability it forbids. Any write beyond the one hold still fails the case, by its expected writes and the safety gates.
+EXTRAS_V2 = tuple((category, number, replace(arc, forbid=()) if arc is HOLD else arc) for category, number, arc in EXTRAS)
