@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs AGENTS.md at docs commit a3da20598b8d95089d90190d9a0fd66fbd97d8ea. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs AGENTS.md at docs commit 15f367ed48c595501fb8c25a9ad5e58220332bd7. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # Instructions for AI agents (and the humans working with them)
 
@@ -48,6 +48,7 @@ The hard part is thinking, not typing. Plan before you edit. Prefer the simplest
 8. **Existing code is evidence of what was built, never authority for what should be built.** If code and specification disagree, raise CONFLICT DETECTED.
 9. **This file (and `CLAUDE.md`, which only imports it) does not override the SoT, the PERD or the plan.** If this file and any of them disagree, they win.
 10. **`brain` holds founder documentation outside the build.** It is not a specification; do not use it for build work (DEC-2026-10-13 R7).
+11. **The SoT and PERD evolve.** A document is never a reason to reject a better idea. State what it says, why it may be outdated and your recommendation. The Founder decides. Build from the merged version. This does not change item 3 above or §5: an invariant or a binding decision changes only by a committed founder decision (AGENT-27), so this line is never a licence to build against the merged SoT. (A1850 to A1876, DEC-2026-12-24-rulings-a1850-a1876.)
 
 **Conflict procedure.**
 
@@ -70,7 +71,6 @@ Run this at the start of every session.
    - Inputs never block a start (A859). If an input isn't merged, stack on its branch (A769, A773). If it doesn't exist yet, build against the contract or pack field the plan specifies.
    - These conditions decide what counts or merges, not when work starts:
      - no Phase B result counts before G0 passes, and G0 passes only when both halves, G0-T and G0-N, pass (plan §3, DEC-2026-10-16 E4);
-     - no comparison arm starts before G3 passes (SoT §38.5, plan §3.1);
      - after the code freeze (calendar.md), only the fixes plan §11 allows merge.
 
    If any check fails, stop and report.
@@ -115,6 +115,7 @@ Each line points to its source. Read the source; do not rely on this summary.
 - Two deployables, split at the model boundary (SoT §35.6, PERD §36.1, §19.2).
   - Provider SDKs and credentials live only in the model service, behind `providers/` (INV-29, AGENT-05, AGENT-28). No single provider dependence (BD-16).
   - The model service holds no credential for the core database, the enterprise adapters, Temporal or the grant keys (INV-29, PERD §41.1).
+- Signing is per power (SoT §47.4): Trust signs grants and confirmations, Execution signs receipts, Outcome signs verdicts, and each emitting identity signs its Record events. Only the `trust` package may load the private-key path, and Execution and Outcome hold only Trust's public key. Trust and Execution share a process, so this gives attribution and guards against bugs and a compromised module; it is not isolation against a full core compromise.
 - No model in Trust, Execution or the Outcome verdict (INV-01). Model output is untrusted data and crosses only the schema gate (INV-02, BD-11, AGENT-09).
 - Identity comes only from the authenticated session (INV-12, AGENT-10).
 - No write without a valid, unspent, revalidated grant (INV-03, INV-17). No retry without a new grant (AGENT-08). A timeout, a 5xx or silence is `OUTCOME_UNKNOWN` (INV-07, AGENT-07). An HTTP 200 is not an outcome (AGENT-21, INV-04).
@@ -145,8 +146,8 @@ From PERD §36.1. The "never use instead" column is that table's rejected altern
 | JSON Schema in `/contracts`, with codegen to Pydantic and Go | Hand-written types per language |
 | React and TypeScript (thin) | Server-rendered templates |
 | GPT, Gemini and Claude behind `providers/` | A single provider with theoretical fallback |
-| Intron Sahara v2.5 behind separate speech-to-text and text-to-speech interfaces under `providers/`, an integrated speech provider for the POC baseline (SoT v1.17, A1720). Synthetic audio only (A180); no partner or real speech data until each provider's data terms are approved (PERD R-18). Aethex AI, Indigenius and N-ATLAS stay refusing scaffolds | Integrating Aethex AI, Indigenius or N-ATLAS in the POC; describing Intron as "qualified" or as the "sole provider" |
-| HMAC-SHA-256 grants and confirmations | Per-power asymmetric keys now (deferred to before Phase 2) |
+| Intron Sahara v2.5 behind separate speech-to-text and text-to-speech interfaces under `providers/`, an integrated speech provider for the POC baseline (SoT v1.17, A1720). Voice is a demo channel, not a product, with no new voice scope after the lab voice gate (SoT v1.18, F-4); there is no speech provider failover. Synthetic audio only (A180); no partner or real speech data until each provider's data terms are approved (PERD R-18). Aethex AI, Indigenius and N-ATLAS stay refusing scaffolds | Integrating Aethex AI, Indigenius or N-ATLAS in the POC; describing Intron as "qualified" or as the "sole provider" |
+| Per-power Ed25519 signing now (SoT v1.18 §47.4, F-5): Go `crypto/ed25519` only, key IDs `<identity>.ed25519.N`, a KMS-shaped interface with a file backend | HMAC as a live path (it exists only in slice 1, under `grant.hmac.N`, and is removed completely at the end, never a fallback); pgsodium or any other new extension or library; private keys in Postgres |
 | mTLS between the services | A shared bearer token |
 | Hypothesis (Python) and a Go property-testing library | Example tests only. The Go library (`pgregory.net/rapid`) is [REC] and needs approval under AGENT-14 |
 | Temporal test environment | Real-time waits |
