@@ -12,7 +12,7 @@ Every value here is SYNTHETIC or DRAFT and counts only when a Founder merges it 
 | `recipient_last4`, read from the role `PARTY_CONTAINER_SUFFIX`; in the option's words, and one more way to ask ("account ending 3334"), after the time and before the recipient's number | `candidate_features` and the four nodes that ask "which one?" | the options of a question (US-02; noema#1822) | the options showed the person's own account, the same in every row, so an answer such as "the one ending 3334" chose nothing | the options say "recipient 1", "recipient 2" |
 | `display_template_fallback`: the option's words of today, unchanged | the same four nodes | when the source does not state the account for every option | an option must not differ only because its source said less | the core refuses the pack at start |
 
-The question's sentence, `fin.clarify.by_recipient_account`, is in the wording pull request, noema#1782.
+The question's sentence, `fin.clarify.by_recipient_account`, is DRAFT too: "Which account did it go to?". The pack's tests allow a sentence only beside the question that uses it, so it is added in the pack release, where this pull request and the wording (noema#1782) meet. Until then a question that would ask by the account hands the matter to a person.
 
 ## Session summary
 - What changed: the five rows above and the pins.
