@@ -328,7 +328,7 @@ class Settle(unittest.TestCase):
 
         sections = [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": "ESCALATE"}}]}]
         env = SimpleNamespace(api=SimpleNamespace(wait_settled=stuck, reconstruction=lambda token, corr: {"events": [{"event_type": "DISPATCH_ATTEMPTED"}, {"event_type": "RECEIPT"}], "sections": sections}),
-                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, sleep=None, now=None,
+                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, handoffs=None, sleep=None, now=None,
                               settle_windows=SimpleNamespace(wait_s=lambda case, base: base, escalation_plan=lambda pack: ()))
         with self.assertRaises(NotSettled) as caught:
             run._settle(env, "tok", {}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
