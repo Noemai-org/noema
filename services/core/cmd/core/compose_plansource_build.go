@@ -205,5 +205,5 @@ func planSourceOfPack(in writePathIn, pack *trustpack.Pack, text int, timeout ti
 	inputs := planInputsOver(in.Parts.ExecutionPools)
 	pins, _ := inputs.(handoffPinsReader)
 	graphs := plangraphs.Adapter{Pack: packPlanGraphs{plans: plans}, Intents: storedSlots{Intents: intents, Docs: docs}, Contexts: planContextsFromRequest{}, MaxTextBytes: text}
-	return &planSource{Inputs: inputs, Graphs: graphs, Registry: reg, Facts: facts, Reasons: reasons, Magnitudes: newPackMagnitudes(pack), Handoffs: handoffPlans{Declared: handoff, Pins: pins}}, nil
+	return &planSource{Inputs: inputs, Graphs: withHandoffGraph(graphs, handoff.Deliveries()), Registry: reg, Facts: facts, Reasons: reasons, Magnitudes: newPackMagnitudes(pack), Handoffs: handoffPlans{Declared: handoff, Pins: pins}}, nil
 }

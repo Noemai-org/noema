@@ -17,6 +17,7 @@ import (
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
@@ -75,8 +76,12 @@ func buildPlanner(in plannerInputs) (intake.Planner, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the Planner: the capability registry: %w", err)
 	}
+	handoff, err := packdoc.HandoffOf(in.Pack.PackBytes())
+	if err != nil {
+		return nil, nil, fmt.Errorf("cmd/core: the Planner: the pack's handoff: %w", err)
+	}
 	graphs := plangraphs.Adapter{Pack: packPlanGraphs{plans: plans}, Intents: storedSlots{Intents: in.Intents, Docs: in.Docs}, Contexts: planContextsFromRequest{}, MaxTextBytes: in.MaxTextBytes}
-	return trustport.PlannerAdapter{Registry: reg, Graphs: graphs, Magnitudes: newPackMagnitudes(in.Pack)}, nil, nil
+	return trustport.PlannerAdapter{Registry: reg, Graphs: withHandoffGraph(graphs, handoff.Deliveries()), Magnitudes: newPackMagnitudes(in.Pack)}, nil, nil
 }
 
 // packPlanGraphs is plangraphs.Pack over the pack's node plans.
