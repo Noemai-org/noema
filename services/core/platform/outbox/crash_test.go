@@ -169,10 +169,10 @@ func kill(t *testing.T, cmd *exec.Cmd) {
 	}
 }
 
-// openTx counts the open transactions of a tenant's login: a session that is idle in transaction.
+// openTx counts the open transactions of a tenant's login in this world's database: a session that is idle in transaction.
 func (w *world) openTx(group string) int {
 	w.t.Helper()
-	return w.count(`SELECT count(*) FROM pg_stat_activity WHERE usename LIKE $1 AND state = 'idle in transaction'`, group+"\\_\\_"+tenantA+"\\_%")
+	return w.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND usename LIKE $1 AND state = 'idle in transaction'`, group+"\\_\\_"+tenantA+"\\_%")
 }
 
 // lockAndCount is a statement that blocks until the transaction that holds the row's lock has ended, and returns how many rows it then holds. It is how the parent learns
