@@ -168,6 +168,11 @@ func (v *Verifier) Verify(token, tenantID string, req contracts.ModeChangeReques
 	if err != nil {
 		return Verified{}, fmt.Errorf("operator: the request's action cannot be hashed: %w", err)
 	}
+	return v.forAction(c, tenantID, want)
+}
+
+// forAction holds the token's claims to one tenant and one action hash.
+func (v *Verifier) forAction(c claims, tenantID, want string) (Verified, error) {
 	if c.Tenant != tenantID || c.ActionHash != want {
 		return Verified{}, ErrNotForThisRequest
 	}

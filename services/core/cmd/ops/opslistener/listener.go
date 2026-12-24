@@ -103,6 +103,8 @@ type Config struct {
 	// Modes verifies an operator's token and changes a capability's mode (TRU-22). OPTIONAL: a process with no operator settings serves no mode route (AGENT-16: nothing is guessed), and the mode of every
 	// capability then stays what provisioning set.
 	Modes ModeChanger
+	// HandoffSettings verifies an operator's token and changes where the tenant's handoffs go (TRU-25). OPTIONAL, as Modes is and with the same settings: without them no channel can be chosen here.
+	HandoffSettings HandoffSettingChanger
 }
 
 var (
@@ -173,6 +175,9 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/connector-qualifications", l.provisionQualification)
 	if l.cfg.Modes != nil {
 		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/modes", l.changeMode)
+	}
+	if l.cfg.HandoffSettings != nil {
+		mux.HandleFunc("POST /v1/ops/tenants/{tenant}/handoff-settings", l.changeHandoffSetting)
 	}
 	return mux
 }
