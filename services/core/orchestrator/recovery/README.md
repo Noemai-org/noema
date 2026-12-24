@@ -13,12 +13,12 @@ The `RecoverInvestigations` activity: it finds investigations that stopped part-
 ## What is done
 
 - `config.go` (`Config`, `LoadConfig(getenv)`: no defaults), `recover.go` (`Activity.Recover`, `StartupPass`, `Item`, `Report`, `Resumer`), `session.go`, `nodispatch.go` (`NoDispatch` executor that refuses).
-- Tests: after spend before verify it never dispatches again; unknown or compensated stops for a person; it never spends an unspent grant; the Record comes first; tenant scoped; the batch is bounded; single flight per correlation; the startup pass runs each tenant; the config has no default; the idle age must exceed the run timeout; a missing part is refused; `no_trust_test.go` holds that it imports no Trust package.
+- Tests: after spend before verify it never dispatches again; unknown or compensated stops for a person; it never spends an unspent grant; the Record comes first; tenant scoped; the batch is bounded; single flight per correlation; the startup pass runs each tenant; the config has no default; the idle age must exceed the run timeout; a missing part is refused; `no_dispatch_test.go` holds that no file of the package can reach a dispatch, a grant issue or a connector (by an import at any depth, by a name of the orchestrator, or by a port it declares); `trust_answers_test.go` holds that Trust may be asked again and that only a handoff or a hold follows, for each answer it can give (A1953); `voided_test.go` holds that a voided grant is never spent.
 - Composed in `cmd/core/recovery_write.go` and `compose_surfaces_recovery.go`.
 
 ## What is not done
 
-- tasks.csv says In progress. Known gaps stated in `../README.md` debt note: a crash while EVALUATING or RECOVERING is `ErrNotResumable`; RECOVERY_REQUESTED is not written by the runner.
+- tasks.csv says In progress. A `NEEDS_PERSON` result is counted in the log line of the startup pass and names no investigation; no operator alert is raised for it. RECOVERY_REQUESTED is written by Outcome with the verdict, not by the runner.
 
 ## Blockers and constraints
 

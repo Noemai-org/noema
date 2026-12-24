@@ -124,7 +124,7 @@ func TestRecoverWriteOfAnUnspentGrantIsRefusedByTheRunnerItself(t *testing.T) {
 	w.rows[invID].inv = orchestrator.Investigation{ID: invID, State: "PLANNED", Version: 3}
 	turn := orchestrator.Turn{InvestigationID: invID, CorrelationID: corrID, Text: "recovery", InputReceivedRef: recevID, RequestID: reqID}
 	var r recovery.Resumer = w.runner(t, w)
-	_, err := r.RecoverWrite(tctx(), orchestrator.Session{TenantID: tenantA, PrincipalID: principal, Role: "customer"}, turn, w.rows[invID].inv,
+	_, err := r.RecoverWrite(tctx(), orchestrator.Session{TenantID: tenantA, PrincipalID: principal, Role: "requester"}, turn, w.rows[invID].inv,
 		orchestrator.Decision{ID: decisionID, Outcome: contracts.EnumsV1DecisionOutcomeALLOW, GrantIDs: []string{grantID}, IntentRef: intentRef})
 	if d, e, v := w.counts(); !errors.Is(err, orchestrator.ErrNotResumable) || d != 0 || e != 0 || v != 0 || w.state() != "PLANNED" {
 		t.Fatalf("err %v, decides %d, executes %d, verifies %d, state %s; want ErrNotResumable, 0, 0, 0, PLANNED", err, d, e, v, w.state())
