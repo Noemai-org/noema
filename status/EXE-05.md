@@ -110,3 +110,13 @@ This branch (`feat/EXE-05-logged-reference`, from `main`) replaces noema#1648 an
 - Open questions (owner): the two dead lines of `deploy/compose/bench-stack.yml` (IL); DEBT-78 (the Repo Steward).
 - Files to read first: `services/core/cmd/core/compose_archetypes.go`, `services/core/evidence/caseread/references.go`.
 - Do not touch: the grant-signing line of the rig in `rcv04_g2_partial_test.go` before noema#1625 merges.
+
+# Session 2026-12-24 WAT · EXE-05 · G2: the four write capabilities, end to end
+
+## Session summary
+- What changed: `services/core/cmd/core/exe05_four_writes_test.go` (new). Tests only.
+- Why: the done_when, "Each capability reaches ACHIEVED in a clean case and NOT_ACHIEVED in a planted failure".
+- What it shows: on real PostgreSQL, the case target's own binary and the composed Verifier, each capability is found by its archetype in the pack. In a clean run each is ACHIEVED. With the target's own fault (an error before commit) each is NOT_ACHIEVED. A reference of another epoch neither counts nor stands in for ours, a second one is NOT_ACHIEVED, and a partial list is UNKNOWN.
+- Tests added (REQ-EXE-003, REQ-EXE-007, REQ-VER-001, INV-04, INV-19): `TestEachOfTheFourWritesIsAchievedWhenCleanAndNotAchievedWhenTheTargetFails`, `TestAReferenceOfAnotherEpochNeitherCountsNorStandsInForOurs`, `TestASecondReferenceIsNotAchievedAndAPartialListIsUnknown`.
+- Red: none of its own. It passes on the code below it by design; the reader's red is `6f8a76754`.
+- Not covered: Trust is a stand-in that signs the grants (g2pTrust), so this is not the customer path.
