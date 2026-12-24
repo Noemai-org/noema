@@ -4,6 +4,9 @@ import { parseOverlayCardV1ClarificationCard, parseOverlayCardV1ConfirmationCard
 import { parseErrorsV3, parseMessageRequestV1 } from "./contract_types/customer.js";
 import { isCanonicalInstant } from "./card-expiry.js";
 import { parseConfirmationAnswerForPath } from "./confirmation.js";
+import { conversationOf } from "./conversation-start.js";
+import { boundedText } from "./investigation-client.js";
+import { RESPONSE_FRAME_LIMIT_BYTES } from "./transport-limits.js";
 
 type SubmitResult = "accepted" | "expired" | "unavailable";
 type Shared = { baseUrl: string; sessionToken: string; signal?: AbortSignal };
@@ -54,17 +57,17 @@ async function errorCode(response: Response): Promise<string | null> {
 }
 
 // The host supplies the bearer and trusted API origin. Never persist either or log a response body.
-async function post(input: Shared, path: string, body: object): Promise<SubmitResult> {
+async function send(input: Shared, path: string, body: object): Promise<Response | undefined> {
   let url: URL;
   try {
     url = new URL(path, input.baseUrl);
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
-    return "unavailable";
+    return undefined;
   }
-  if (!isSecureTarget(url) || !input.sessionToken) return "unavailable";
+  if (!isSecureTarget(url) || !input.sessionToken) return undefined;
   try {
-    const response = await fetch(url, {
+    return await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${input.sessionToken}` },
       body: JSON.stringify(body),
@@ -73,17 +76,30 @@ async function post(input: Shared, path: string, body: object): Promise<SubmitRe
       redirect: "error",
       signal: input.signal,
     });
-    if (response.status === 409 && path.startsWith("/v1/confirmations/")) {
-      const code = await errorCode(response);
-      return code === "CONFIRMATION_EXPIRED" ? "expired" : "unavailable";
-    }
-    const accepted = response.status === 202;
-    await response.body?.cancel();
-    return accepted ? "accepted" : "unavailable";
   } catch (error) {
     if (!(error instanceof TypeError || error instanceof DOMException)) throw error;
+    return undefined;
+  }
+}
+
+// The refusals that say the thing answered no longer stands: a retry of the same answer can never be taken.
+const CONFIRMATION_GONE = ["CONFIRMATION_EXPIRED"];
+const QUESTION_GONE = ["STALE_CANDIDATE_SET", "IDEMPOTENCY_CONFLICT"];
+
+async function refusal(response: Response | undefined, gone: string[]): Promise<"expired" | "unavailable"> {
+  if (response?.status !== 409) {
+    await response?.body?.cancel();
     return "unavailable";
   }
+  const code = await errorCode(response);
+  return code !== null && gone.includes(code) ? "expired" : "unavailable";
+}
+
+async function post(input: Shared, path: string, body: object, gone: string[]): Promise<SubmitResult> {
+  const response = await send(input, path, body);
+  if (response?.status !== 202) return refusal(response, gone);
+  await response.body?.cancel();
+  return "accepted";
 }
 
 export async function submitClarification(input: Clarification): Promise<SubmitResult> {
@@ -93,7 +109,7 @@ export async function submitClarification(input: Clarification): Promise<SubmitR
     if (!isCanonicalInstant(card.expires_at)) return "unavailable";
     if (!card.options.some((option) => option.option_id === input.optionId) && !(card.allow_none && input.optionId === card.none_option_id)) return "unavailable";
     const body = parseMessageRequestV1({ request_id: input.requestId, clarification_id: card.clarification_id, option_id: input.optionId });
-    return await post(input, `/v1/conversations/${encodeURIComponent(conversationRef)}/messages`, body);
+    return await post(input, `/v1/conversations/${encodeURIComponent(conversationRef)}/messages`, body, QUESTION_GONE);
   } catch (error) {
     if (!(error instanceof ContractError)) throw error;
     return "unavailable";
@@ -103,7 +119,41 @@ export async function submitClarification(input: Clarification): Promise<SubmitR
 type TextMessage = Shared & { conversationRef: string; clarificationId?: string; text: string; requestId: string };
 export type TextResult = { result: SubmitResult | "invalid"; investigationId?: string };
 
-export async function sendText(_input: TextMessage): Promise<TextResult> { return { result: "unavailable" }; }
+const RECEIVED = JSON.stringify({ schema_version: "1.0", state: "received" });
+
+/** The conversation a 202 speaks of: the one the text was sent to, or the one the core started for it (INP-01). An answer in neither shape, or one that does not agree with itself, names none. */
+async function acceptedBy(response: Response, conversationRef: string): Promise<string | undefined> {
+  if (response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json") {
+    await response.body?.cancel();
+    return undefined;
+  }
+  try {
+    const body: unknown = JSON.parse(await boundedText(response, RESPONSE_FRAME_LIMIT_BYTES));
+    if (typeof body === "object" && body !== null && JSON.stringify(Object.fromEntries(Object.entries(body).sort())) === RECEIVED) return conversationRef;
+    return conversationOf(body);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sends the person's own words: the answer to a question when it names one, or a further message of the conversation. The text is untrusted; the core decides what it means. */
+export async function sendText(input: TextMessage): Promise<TextResult> {
+  try {
+    const conversationRef = parseCommonV1InvestigationId(input.conversationRef);
+    const body = parseMessageRequestV1({ request_id: input.requestId, text: input.text, ...(input.clarificationId === undefined ? {} : { clarification_id: input.clarificationId }) });
+    const response = await send(input, `/v1/conversations/${encodeURIComponent(conversationRef)}/messages`, body);
+    if (response?.status === 400) {
+      await response.body?.cancel();
+      return { result: "invalid" };
+    }
+    if (response?.status !== 202) return { result: await refusal(response, QUESTION_GONE) };
+    const investigationId = await acceptedBy(response, conversationRef);
+    return investigationId ? { result: "accepted", investigationId } : { result: "unavailable" };
+  } catch (error) {
+    if (!(error instanceof ContractError)) throw error;
+    return { result: "unavailable" };
+  }
+}
 
 // A786: the host must use the clarification ID from the core's validated event.
 // Text remains untrusted; the server owns session binding, expiry and single-use checks.
@@ -111,7 +161,7 @@ export async function submitTextClarification(input: TextClarification): Promise
   try {
     const conversationRef = parseCommonV1InvestigationId(input.conversationRef);
     const body = parseMessageRequestV1({ request_id: input.requestId, clarification_id: input.clarificationId, text: input.text });
-    return await post(input, `/v1/conversations/${encodeURIComponent(conversationRef)}/messages`, body);
+    return await post(input, `/v1/conversations/${encodeURIComponent(conversationRef)}/messages`, body, QUESTION_GONE);
   } catch (error) {
     if (!(error instanceof ContractError)) throw error;
     return "unavailable";
@@ -126,7 +176,7 @@ export async function submitConfirmation(input: Confirmation): Promise<SubmitRes
     const body = parseConfirmationAnswerForPath(card.confirmation_request_id, {
       request_id: card.confirmation_request_id, response: input.response,
     });
-    return await post(input, `/v1/confirmations/${encodeURIComponent(card.confirmation_request_id)}`, body);
+    return await post(input, `/v1/confirmations/${encodeURIComponent(card.confirmation_request_id)}`, body, CONFIRMATION_GONE);
   } catch (error) {
     if (!(error instanceof ContractError)) throw error;
     return "unavailable";

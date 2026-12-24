@@ -5,10 +5,11 @@ import { SlotCard } from "./slot-card.js";
 import { ClarificationCard, ConfirmationCard } from "./cards.js";
 
 type Result = void | "accepted" | "expired" | "unavailable";
+type TextResult = Result | "invalid";
 type Props = {
   event: unknown;
   onChoice?: (clarificationId: string, optionId: string, requestId: string) => Result | Promise<Result>;
-  onText?: (clarificationId: string, text: string, requestId: string) => Result | Promise<Result>;
+  onText?: (clarificationId: string, text: string, requestId: string) => TextResult | Promise<TextResult>;
   onResponse?: (confirmationId: string, response: "ACCEPT" | "DECLINE") => Result | Promise<Result>;
 };
 

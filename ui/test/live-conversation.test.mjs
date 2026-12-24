@@ -67,9 +67,14 @@ test("a stream that is refused falls back to the state, and an answer still arri
   assert.deepEqual(last, { state: "answered", answer: answer.answer });
 });
 
-test("an error event is never shown as a state: the state is read again", async () => {
-  const { last } = await follow((core) => { core.progress("working"); core.tell(failure); setTimeout(() => { core.tell(answer); core.progress("answered"); core.end(); }, 100); });
-  assert.deepEqual(last, { state: "answered", answer: answer.answer });
+test("an error event is never shown: the state is read again and the stream goes on after the last event told", async () => {
+  const own = await follow((core) => { core.progress("working"); }, { // the route's own failure has no cursor and ends the stream
+    breakStream: (n) => n === 1 ? "failed" : undefined,
+    onView: (core) => { if (core.streams.length === 1 && core.events.length === 1) { core.tell(card); core.progress("needs_input"); } },
+  });
+  assert.deepEqual([own.last, own.result, own.core.streams], [{ state: "needs_input", question: card }, { lost: false, cursor: 3 }, [0, 1]]);
+  const told = await follow((core) => { core.progress("working"); core.tell(failure); core.tell(card); core.progress("needs_input"); }); // a told one has a cursor and is not asked for twice
+  assert.deepEqual([told.last, told.result, told.core.streams], [{ state: "needs_input", question: card }, { lost: false, cursor: 4 }, [0, 2]]);
 });
 
 test("a follow that resumes waits for something new and never settles on the question already answered", async () => {
@@ -79,6 +84,23 @@ test("a follow that resumes waits for something new and never settles on the que
   assert.deepEqual(last, { state: "needs_confirmation", question: confirmation });
 });
 
+test("a stream that tells again what was already told is left, and no old question comes back", async () => {
+  const { result, views, last } = await follow((core) => { core.tell(card); core.progress("needs_input"); core.state = "working"; setTimeout(() => { core.tell(answer); core.progress("answered"); core.end(); }, 200); }, { after: 2, view: { state: "working" }, breakStream: () => "from the start" });
+  assert.equal(views.some((view) => view.question), false);
+  assert.deepEqual(last, { state: "answered", answer: answer.answer });
+  assert.deepEqual(result, { lost: false, cursor: 2 });
+});
+
+for (const [name, supplied, want] of [["longer than", 900_000, 60_000], ["shorter than", 45_000, 45_000]]) {
+  test(`A654: a host limit ${name} the ceiling follows for ${want} ms at most`, async () => {
+    const real = globalThis.setTimeout, asked = [];
+    globalThis.setTimeout = (fn, ms, ...rest) => { asked.push(ms); return real(fn, ms, ...rest); };
+    try { await follow((core) => { core.tell(answer); core.progress("answered"); core.end(); }, { maxPollingMs: supplied }); } finally { globalThis.setTimeout = real; }
+    assert.ok(asked.includes(want), `asked delays: ${asked}`);
+    assert.ok(!asked.some((ms) => ms > want), `a longer delay was asked: ${asked}`);
+  });
+}
+
 test("the follow ends with the host's limit and says the connection is lost", async () => {
   const { result } = await follow((core) => core.progress("working"), { maxPollingMs: 300 });
   assert.equal(result.lost, true);
@@ -86,7 +108,9 @@ test("the follow ends with the host's limit and says the connection is lost", as
 
 test("a host that aborts gets an abort and no view after it", async () => {
   const controller = new AbortController();
-  await assert.rejects(follow((core) => core.progress("working"), { signal: controller.signal, onView: () => controller.abort() }), { name: "AbortError" });
+  let views = 0;
+  await assert.rejects(follow((core) => { core.progress("working"); core.tell(card); core.progress("needs_input"); }, { signal: controller.signal, onView: () => { if (++views === 2) controller.abort(); } }), { name: "AbortError" });
+  assert.equal(views, 2); // the state, then the first of the events that came together
 });
 
 test("the reducer keeps a question only in the state it belongs to", () => {

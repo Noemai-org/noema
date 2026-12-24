@@ -4,10 +4,9 @@ import { parseMessageRequestV1 } from "./contract_types/customer.js";
 import { ContractError } from "./contract_types/_runtime.js";
 import { scanVisibleText } from "./privacy.js";
 
-type Result = void | "accepted" | "expired" | "unavailable";
+type Result = void | "accepted" | "expired" | "invalid" | "unavailable";
 type Props = { card: unknown; onAnswer?: (id: string, text: string, requestId: string) => Result | Promise<Result> };
 
-// Unmounted until core provides a customer-safe event projection.
 export function SlotCard({ card: input, onAnswer }: Props) {
   try {
     const card = parseClarificationViewV1(input);
@@ -35,6 +34,7 @@ function SlotView({ card, onAnswer }: { card: ClarificationViewV1; onAnswer?: Pr
       const result = await onAnswer(card.clarification_id, selected.current.text, selected.current.requestId);
       if (result === "unavailable") setRetry(true);
       if (result === "expired") setExpired(true);
+      if (result === "invalid") { selected.current = null; setLocked(false); setInvalid(true); } // the core could not use the words: nothing was recorded, and new words are a new request
     } catch { setRetry(true); }
     finally { inFlight.current = false; }
   };

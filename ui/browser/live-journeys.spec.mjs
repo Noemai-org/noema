@@ -1,4 +1,4 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base, devices, expect } from "@playwright/test";
 import { bearer, conversation, error, fixture, startJourneyServer } from "../test-support/journey-server.mjs";
 import { scanVisibleText } from "../build/js/privacy.js";
 import { assertAccessible } from "./flow-a11y.mjs";
@@ -37,34 +37,44 @@ async function journey(page, on, run, setup = () => {}) {
   } finally { await server.close(); }
 }
 
-test("US-01: a message is clarified, confirmed and answered, and the answer is there after a reload", async ({ page }) => {
-  await journey(page, (core, path) => {
-    if (path === "/v1/conversations") { core.progress("understanding"); core.tell(card); core.progress("needs_input"); return [202, accepted]; }
-    if (path === messages) { core.progress("working"); core.tell(confirmation); core.progress("needs_confirmation"); return received; }
-    core.progress("working"); core.tell(answer); core.progress("answered"); core.end();
-    return [202, {}];
-  }, async ({ core, origin }) => {
-    await open(page, origin);
-    await say(page, "My transfer has not arrived");
-    await expect(region(page, "Clarification")).toContainText(card.card.question);
-    await region(page, "Clarification").getByRole("button", { name: card.card.options[1].label }).click();
-    await expect(region(page, "Confirmation")).toContainText(confirmation.card.action);
-    await expect(region(page, "Confirmation")).toContainText(confirmation.card.target);
-    await expect(region(page, "Clarification")).toHaveCount(0);
-    await region(page, "Confirmation").getByRole("button", { name: "Accept" }).click();
-    await expect(region(page, "Answer")).toContainText(answer.answer.found[0]);
-    await expect(region(page, "Answer")).toContainText("Do not send the money again yet.");
-    await expect(region(page, "Confirmation")).toHaveCount(0);
-    expect(core.posts.map(({ path }) => path)).toEqual(["/v1/conversations", messages, confirmPath]);
-    expect(core.posts[1].body).toMatchObject({ clarification_id: card.card.clarification_id, option_id: "opt_2" });
-    expect(core.posts[2].body).toEqual({ request_id: confirmation.card.confirmation_request_id, response: "ACCEPT" });
+// Chromium's Pixel 5 profile is emulation: neither a device nor a webview.
+const { defaultBrowserType: _browser, ...phone } = devices["Pixel 5"];
+for (const [name, use] of [["a computer", {}], ["an emulated Android phone", phone]]) {
+  test.describe(name, () => {
+    test.use(use);
+    test(`US-01 on ${name}: a message is clarified, confirmed and answered, and the answer is there after a reload`, async ({ page }) => {
+      await journey(page, (core, path) => {
+        if (path === "/v1/conversations") { core.progress("understanding"); core.tell(card); core.progress("needs_input"); return [202, accepted]; }
+        if (path === messages) { core.progress("working"); core.tell(confirmation); core.progress("needs_confirmation"); return received; }
+        core.progress("working"); core.tell(answer); core.progress("answered"); core.end();
+        return [202, {}];
+      }, async ({ core, origin }) => {
+        await open(page, origin);
+        await say(page, "My transfer has not arrived");
+        await expect(region(page, "Clarification")).toContainText(card.card.question);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        await region(page, "Clarification").getByRole("button", { name: card.card.options[1].label }).click();
+        await expect(region(page, "Confirmation")).toContainText(confirmation.card.action);
+        await expect(region(page, "Confirmation")).toContainText(confirmation.card.target);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        await expect(region(page, "Clarification")).toHaveCount(0);
+        await region(page, "Confirmation").getByRole("button", { name: "Accept" }).click();
+        await expect(region(page, "Answer")).toContainText(answer.answer.found[0]);
+        await expect(region(page, "Answer")).toContainText("Do not send the money again yet.");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+        await expect(region(page, "Confirmation")).toHaveCount(0);
+        expect(core.posts.map(({ path }) => path)).toEqual(["/v1/conversations", messages, confirmPath]);
+        expect(core.posts[1].body).toMatchObject({ clarification_id: card.card.clarification_id, option_id: "opt_2" });
+        expect(core.posts[2].body).toEqual({ request_id: confirmation.card.confirmation_request_id, response: "ACCEPT" });
 
-    await page.reload();
-    await open(page, origin, conversation);
-    await expect(region(page, "Answer")).toContainText(answer.answer.found[0]);
-    expect(core.posts).toHaveLength(3);
+        await page.reload();
+        await open(page, origin, conversation);
+        await expect(region(page, "Answer")).toContainText(answer.answer.found[0]);
+        expect(core.posts).toHaveLength(3);
+      });
+    });
   });
-});
+}
 
 test("US-02: a question for one missing part takes the person's words, and words that cannot be used can be changed", async ({ page }) => {
   await journey(page, (core, path, body) => {
@@ -152,5 +162,32 @@ test("PUS-08: after the answer a further message goes to the same conversation",
     expect(core.posts).toHaveLength(1);
     expect(core.posts[0].path).toBe(messages);
     expect(Object.keys(core.posts[0].body).sort()).toEqual(["request_id", "text"]);
+  }, (core) => { core.tell(answer); core.progress("answered"); core.end(); });
+});
+
+test("US-01: while a question waits, only the question takes a reply", async ({ page }) => {
+  await journey(page, () => received, async ({ core, origin }) => {
+    await open(page, origin, conversation);
+    await expect(region(page, "Clarification")).toContainText(card.card.question);
+    await page.getByLabel("Your message").fill("Something else");
+    await expect(page.locator(".actions").getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(core.posts).toHaveLength(0);
+  }, (core) => { core.tell(card); core.progress("needs_input"); });
+});
+
+test("PUS-08: a further message that was not taken is sent again as the same request, and new words as a new one", async ({ page }) => {
+  await journey(page, () => [503, error("DEPENDENCY_UNAVAILABLE", true)], async ({ core, origin }) => {
+    await open(page, origin, conversation);
+    await expect(region(page, "Answer")).toContainText(answer.answer.found[0]);
+    for (const [text, sent] of [["Should I send it again?", 1], ["Should I send it again?", 2], ["Is it safe to wait?", 3]]) {
+      await say(page, text);
+      await expect.poll(() => core.posts.length).toBe(sent);
+      await expect(page.getByRole("status").filter({ hasText: "Connection lost." })).toBeVisible();
+      await expect(page.getByLabel("Your message")).toHaveValue(text);
+      await expect(page.locator(".actions").getByRole("button", { name: "Send" })).toBeEnabled();
+    }
+    const ids = core.posts.map(({ body }) => body.request_id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   }, (core) => { core.tell(answer); core.progress("answered"); core.end(); });
 });

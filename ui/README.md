@@ -27,10 +27,11 @@ Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `cur
 
 - `index.html` (strict Content Security Policy: scripts, styles and connections to its own origin), `scripts/build.mjs` (esbuild 0.28.2 bundle `dist/app.js`, static render of the overlay, tokens copied), `Dockerfile` (Node 22.22.0 build, then nginx-unprivileged on port 8082 with `/healthz`), `nginx.conf` (adds `frame-ancestors 'none'`).
 - Folders, one README each: [src](src/README.md), [overlay](overlay/README.md), [inspector](inspector/README.md), [bench](bench/README.md), [browser](browser/README.md), [browser-stack](browser-stack/README.md), [test](test/README.md), [test-support](test-support/README.md), [scripts](scripts/README.md), [src/contract_types](src/contract_types/README.md). `test/support` is covered in the test README.
-- The built entry point is `src/browser.ts`: it hydrates the overlay and exports `configureOverlay(context)` for the host. Polling, the conversation start and the customer answer are mounted; the clarification and confirmation cards, push-to-talk, reconnect, SSE reader and the evidence panel exist as tested modules but `browser.ts` does not import them.
+- The built entry point is `src/browser.ts`: it hydrates the overlay and exports `configureOverlay(context)` for the host. It starts a conversation, follows it from the core's state and events, shows the clarification and confirmation cards, takes the person's reply and shows the answer (2026-12-24). Push-to-talk and the evidence panel exist as tested modules but `browser.ts` does not import them.
 
 ## What is not done
 
+- The live journeys (`browser/live-journeys.spec.mjs`) run against a scripted contract server, not the core.
 - Live routes and the real-core runs: the opt-in tests that need a real core (`browser/real-investigation.spec.mjs`, `browser/evidence-real-access.spec.mjs`) need dedicated synthetic credentials and are skipped without them (status/UI-01.md, status/UI-03.md). No run against a real core is recorded here.
 - Physical Android webview acceptance is not run; the checklist is `overlay/ANDROID-WEBVIEW-CHECKLIST.md`. The Pixel 5 emulation is not a webview.
 - No voice sink exists, so push-to-talk is disabled in the shipped page; `ScriptProcessorNode` replacement is tracked debt (overlay/VOICE-CAPTURE.md).

@@ -15,6 +15,8 @@ export async function fixture(path) {
 
 export const error = (code, retryable = false) => ({ error: { code, message: "SYNTHETIC_SERVER_TEXT", retryable, correlation_id: "corr_SyntheticA" } });
 
+const failure = await fixture("sse-event/error");
+
 /** on answers the POST routes: (core, path, body) => [status, body]. idleMs is how often the stream looks for a new event. */
 export async function startJourneyServer({ on, idleMs = 20, breakStream }) {
   const address = Object.values(networkInterfaces()).flat().find((item) => item?.internal && item.family === "IPv4")?.address;
@@ -49,11 +51,13 @@ export async function startJourneyServer({ on, idleMs = 20, breakStream }) {
     core.streams.push(after);
     const fault = breakStream?.(core.streams.length);
     if (fault === "refused") { json(res, 503, error("DEPENDENCY_UNAVAILABLE", true)); return; }
+    if (fault === "from the start") after = 0;
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.flushHeaders();
     while (!res.destroyed) {
       const rest = core.events.slice(after);
       for (const event of rest) { after++; res.write(`id: ${after}\nevent: ${event.event}\ndata: ${JSON.stringify(event)}\n\n`); }
+      if (fault === "failed") { res.end(`event: error\ndata: ${JSON.stringify(failure)}\n\n`); return; }
       if (fault === "dropped") { res.write("event: progress\ndata: "); await new Promise((resolve) => setTimeout(resolve, idleMs)); res.destroy(); return; }
       if (core.ended && after === core.events.length) { res.end(); return; }
       if (rest.length === 0) res.write(": keepalive\n\n");
