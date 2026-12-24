@@ -1,0 +1,6 @@
+{
+  "a_delivered_status.json": "enum",
+  "names_a_channel.json": "additionalProperties",
+  "a_decision_reference.json": "pattern",
+  "no_investigation.json": "required"
+}
