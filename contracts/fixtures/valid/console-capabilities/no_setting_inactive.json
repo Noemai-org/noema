@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-24T09:00:00Z",
+  "list_version": "v7",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "items": [
+    {
+      "capability_id": "pack.cap.example",
+      "label": "Example action",
+      "setting": {
+        "config_version": 0,
+        "mode": "OFF",
+        "not_before": null,
+        "not_after": null,
+        "changed_at": null,
+        "changed_by": null
+      },
+      "effective_mode": "OFF",
+      "highest_allowed": {
+        "mode": "ASSISTED",
+        "limited_by": [
+          {
+            "source": "TIER",
+            "text": "The connector is qualified to act only after a person approves each action."
+          }
+        ]
+      },
+      "evidence": {
+        "status": "NOT_NEEDED",
+        "text": "A synthetic tenant needs no evidence record."
+      },
+      "connector": {
+        "connector_label": "Example connector",
+        "qualification": "QUALIFIED",
+        "valid_until": "2027-03-01T00:00:00Z"
+      },
+      "history": []
+    }
+  ]
+}

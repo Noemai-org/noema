@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "tenant": {
+    "name": "Bench Tenant One",
+    "synthetic": true
+  },
+  "signed_in_as": "You",
+  "role": "ops",
+  "screens": [
+    "dashboard",
+    "case-management"
+  ],
+  "actions": [
+    "mode.change",
+    "brake.engage",
+    "brake.clear",
+    "handoff.open"
+  ],
+  "as_of": "2026-12-24T09:00:00Z",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "live": {
+    "heartbeat_interval_seconds": 15,
+    "refresh_interval_seconds": 10
+  },
+  "session_expires_at": "2026-12-24T09:15:00Z"
+}

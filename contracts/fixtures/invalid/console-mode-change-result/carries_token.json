@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "result": "APPLIED",
+  "applied": {
+    "config_version": 4,
+    "change": "LOWER",
+    "effective_mode": "SHADOW",
+    "capped_by": []
+  },
+  "refused": null,
+  "token": "must-never-be-here"
+}

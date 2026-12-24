@@ -1,0 +1,10 @@
+{
+  "mode_not_one_of_five.json": "enum",
+  "writable_member.json": "additionalProperties",
+  "limit_source_unknown.json": "enum",
+  "evidence_status_waived.json": "enum",
+  "negative_version.json": "minimum",
+  "no_effective_mode.json": "required",
+  "qualification_unknown.json": "enum",
+  "capability_not_pack_id.json": "pattern"
+}

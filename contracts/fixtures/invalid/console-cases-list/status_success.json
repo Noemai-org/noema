@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-24T09:00:00Z",
+  "list_version": "v3",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "items": [
+    {
+      "case_ref": "inv_01A",
+      "started_at": "2026-12-24T07:30:00Z",
+      "status": "SUCCESS",
+      "status_text": "Resolved and verified",
+      "capability": {
+        "code": "pack.cap.example",
+        "label": "Example action"
+      },
+      "target_masked": "••••1234",
+      "mode": "GOVERNED",
+      "input_channel": "text"
+    }
+  ],
+  "page": {
+    "returned": 1,
+    "next_cursor": null
+  }
+}

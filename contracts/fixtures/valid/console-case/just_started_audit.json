@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-24T09:00:00Z",
+  "case_ref": "inv_01A",
+  "status": "IN_PROGRESS",
+  "status_text": "In progress",
+  "kill_switch": {
+    "on": false,
+    "since": null,
+    "scoped_brakes": 0
+  },
+  "stages": [
+    {
+      "kind": "REQUEST",
+      "state": "DONE",
+      "at": "2026-12-24T07:30:05Z",
+      "text": "A request arrived by text.",
+      "facts": [
+        {
+          "label": "Reference",
+          "value_masked": "••••1234"
+        }
+      ]
+    },
+    {
+      "kind": "UNDERSTANDING",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Not yet.",
+      "facts": []
+    },
+    {
+      "kind": "EVIDENCE",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Not reached.",
+      "facts": []
+    },
+    {
+      "kind": "DECISION",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Not reached.",
+      "facts": []
+    },
+    {
+      "kind": "APPROVAL",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Not reached.",
+      "facts": []
+    },
+    {
+      "kind": "GRANT",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Not reached.",
+      "facts": []
+    },
+    {
+      "kind": "ACTION",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Not reached.",
+      "facts": []
+    },
+    {
+      "kind": "OUTCOME",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Not reached.",
+      "facts": []
+    },
+    {
+      "kind": "PROOF",
+      "state": "NOT_REACHED",
+      "at": null,
+      "text": "Not reached.",
+      "facts": []
+    }
+  ],
+  "check_again": false,
+  "full_record_available": true
+}

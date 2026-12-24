@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "as_of": "2026-12-24T09:00:00Z",
+  "capability_id": "pack.cap.example",
+  "config_version_seen": 3,
+  "before": {
+    "mode": "ASSISTED",
+    "effective_mode": "ASSISTED"
+  },
+  "after": {
+    "mode": "GOVERNED",
+    "effective_mode": "ASSISTED",
+    "capped_by": [
+      "TIER"
+    ]
+  },
+  "change": "RAISE",
+  "fresh_login_required": true,
+  "pending_work": {
+    "approvals_waiting": 2,
+    "grants_unspent": 1,
+    "text": "Two approvals and one unspent grant will refuse to dispatch."
+  },
+  "refusal": {
+    "code": "KILL_SWITCH_ON",
+    "text": "The kill switch is on, so nothing is raised until a person clears it."
+  }
+}
