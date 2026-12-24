@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.__main__ import main
-from benchmark.generator.generate import GW1_V2_VERSION, GW1_VERSION, generate_gw1, generate_gw1_v2
+from benchmark.generator.generate import GW1_V2_VERSION, GW1_VERSION, Suite, generate_gw1, generate_gw1_v2
 from benchmark.generator.invoke_check import UnknownCapability, check_suite, load_packs
 from benchmark.generator.reproduce import tree_digest
 from benchmark.replay.gw1_inputs import build
@@ -22,6 +22,18 @@ FROZEN_TREE = "ecd84edc8913ab29b0adcd981f27a370fff347df443b2bb1dd4d9bc91a2c6f9b"
 
 def digest(files: dict[str, bytes]) -> str:
     return tree_digest({name: hashlib.sha256(raw).hexdigest() for name, raw in files.items()})
+
+
+def rest(suite: Suite) -> dict[str, bytes]:
+    return {k: v for k, v in suite.files.items() if not k.startswith("cases/") and k != "manifest.json"}
+
+
+def covers(suite: Suite) -> dict[str, list[str]]:
+    return {e["case_id"]: e["covers"] for e in suite.manifest["cases"]}
+
+
+def inputs(suite: Suite) -> list[dict[str, Any]]:
+    return [{k: v for k, v in c.items() if k != "case_sha256"} for c in build(suite)["cases"]]
 
 
 class TheFrozenRecord(unittest.TestCase):
@@ -47,15 +59,12 @@ class TheNextVersion(unittest.TestCase):
         expected[HOLD]["expected"]["forbidden_actions"] = []
         self.assertEqual(new.cases, expected)
         self.assertEqual(new.fixtures, old.fixtures)
-        rest = lambda s: {k: v for k, v in s.files.items() if not k.startswith("cases/") and k != "manifest.json"}  # noqa: E731
         self.assertEqual(rest(new), rest(old))  # the fixtures, the fault plan and the ground truth, byte for byte
-        covers = lambda s: {e["case_id"]: e["covers"] for e in s.manifest["cases"]}  # noqa: E731
         self.assertEqual(covers(new), covers(old))
 
     def test_the_inputs_a_recording_is_keyed_by_are_the_same(self) -> None:
         """So every committed recording of gw1-v1 serves gw1-v2 and none is recorded again (A2041)."""
-        strip = lambda doc: [{k: v for k, v in c.items() if k != "case_sha256"} for c in doc["cases"]]  # noqa: E731
-        self.assertEqual(strip(build(generate_gw1_v2())), strip(build(generate_gw1())))
+        self.assertEqual(inputs(generate_gw1_v2()), inputs(generate_gw1()))
 
     def test_its_invoke_items_all_name_a_capability_of_the_pinned_pack(self) -> None:
         check_suite(generate_gw1_v2(), load_packs())

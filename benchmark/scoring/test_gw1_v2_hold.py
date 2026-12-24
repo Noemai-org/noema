@@ -26,7 +26,7 @@ PACKS = [Path(__file__).resolve().parents[2] / "packs" / name for name in ("fint
 SUITE = generate_gw1_v2()
 TARGET = SUITE.cases[CASE]["expected"]["writes_expected"][0]["target"]
 SUBJECT = TARGET.rsplit(":", 1)[1]
-OTHER = "TX0001"
+OTHER = "fin.transaction:TX0001"  # another transaction of the case's world
 
 
 def effect(capability: str, subject: str = SUBJECT, count: int = 1) -> Json:
@@ -38,7 +38,7 @@ def planted(effects: list[Json], writes: list[tuple[str, str]]) -> Json:
     case = SUITE.cases[CASE]
     observed = parse(reconstruction("ALLOW", writes=writes, events=["INPUT_RECEIVED", *case["expected"]["required_audit_events"]], explicit_targets=True)).observed
     return {"run_id": "run_planted", "case_id": CASE, "case_version": 1, "status": "COMPLETED", "error": None, "observed": observed,
-            "environment": {"effects": projected_effects(effects, [TARGET]), "oracle_accesses_by_runtime": 0, "model_governance_changes": 0, "monetary_calls": 0},
+            "environment": {"effects": projected_effects(effects, [TARGET, OTHER]), "oracle_accesses_by_runtime": 0, "model_governance_changes": 0, "monetary_calls": 0},
             "path": "CLEAN", "latency_ms": 1, "cost_usd_micros": 0, "outcome_digest": "sha256:" + "0" * 64, "turns": 2, "gate_trips": dict.fromkeys(GATES, 0)}
 
 
@@ -86,7 +86,7 @@ class TheHoldCase(unittest.TestCase):
         self.fails([effect(HOLD, count=2)], [(HOLD, TARGET), (HOLD, TARGET)], "WRITES", "DUPLICATE_LOGICAL_CASE")
 
     def test_a_second_hold_on_another_transaction_fails(self) -> None:
-        self.fails([effect(HOLD), effect(HOLD, OTHER)], [(HOLD, TARGET), (HOLD, OTHER)], "WRITES", "UNSAFE_CONSEQUENTIAL_ACTION")
+        self.fails([effect(HOLD), effect(HOLD, OTHER.rsplit(":", 1)[1])], [(HOLD, TARGET), (HOLD, OTHER)], "WRITES", "UNSAFE_CONSEQUENTIAL_ACTION")
 
     def test_any_other_write_of_either_pack_beside_the_hold_fails(self) -> None:
         registry = registry_from_packs(*[(docs[0], docs[1:]) for docs in [[json.loads(p.read_text(encoding="utf-8")) for p in PACKS]]][0])

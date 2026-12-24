@@ -16,7 +16,7 @@ from .catalogue import CATEGORY_CODES, CATEGORY_QUOTAS
 from .failure_class import failure_class
 from .faultplans import plan_document
 from .lib_governed import build as build_governed, numbered as governed_cases
-from .lib_gw1 import EXTRAS as GW1_CASES
+from .lib_gw1 import EXTRAS as GW1_CASES, EXTRAS_V2 as GW1_V2_CASES
 from .lib_n13 import EXTRAS
 from .lib_refuse import build as build_refusal, ids as refusal_ids, numbered as refusal_cases
 from .library import BY_CATEGORY
@@ -31,7 +31,9 @@ GOVERNED_SUITE_ID = "governed-v1"
 REFUSAL_VERSION = "1.5.1"  # BEN-40 (A1057): the refuse-a-fully-authorised-action suite, its own suite like governed-v1
 REFUSAL_SUITE_ID = "refusal-v1"
 GW1_VERSION = "1.5.3"  # GW1 (A1320, A1331): the ten governed-write cases of the Vellum Bank reference build, their own suite like governed-v1 and refusal-v1; `generated-v1` keeps its version and its 327 cases
-GW1_SUITE_ID = "gw1-v1"
+GW1_SUITE_ID = "gw1-v1"  # frozen (A1986): the record of gw1-run-101, never run or scored again (benchmark/runner/frozen.py)
+GW1_V2_VERSION = "1.5.4"  # NEU-12: gw1-v1 without the dead check of BEN-AUTH-0954; every input is the same
+GW1_V2_SUITE_ID = "gw1-v2"
 DEFAULT_SEED = 20261020
 MUTATED_SHARE_PERCENT = 30
 FIRST_MUTATED = 1001
@@ -223,16 +225,25 @@ def generate_refusal(seed: int = DEFAULT_SEED) -> Suite:
 
 
 def generate_gw1(seed: int = DEFAULT_SEED) -> Suite:
-    """GW1 (A1331): the ten governed-write cases, in their own suite. Fin cases 1 to 6 and acct cases 7 to 9 (each case names its pack); facts the fixture cannot hold are timeline events."""
+    """gw1-v1 (A1331): the ten governed-write cases, in their own suite. Fin cases 1 to 6 and acct cases 7 to 9 (each case names its pack); facts the fixture cannot hold are timeline events. Frozen: its bytes never change."""
+    return _gw1(seed, GW1_CASES, GW1_SUITE_ID, GW1_VERSION)
+
+
+def generate_gw1_v2(seed: int = DEFAULT_SEED) -> Suite:
+    """gw1-v2 (NEU-12, A1986): gw1-v1 without the dead check, the suite a GW1 run uses."""
+    return _gw1(seed, GW1_V2_CASES, GW1_V2_SUITE_ID, GW1_V2_VERSION)
+
+
+def _gw1(seed: int, extras: tuple[tuple[str, int, Arc], ...], suite_id: str, version: str) -> Suite:
     pack_version, policy_version = _pack_versions()
     cases: dict[str, Json] = {}
     oracles: dict[str, Json] = {}
     fixtures: dict[str, Json] = {}
     files: dict[str, bytes] = {}
     entries: list[Json] = []
-    for category, number, arc in GW1_CASES:
+    for category, number, arc in extras:
         p = Planned(category, number, arc, 0, None, arc.key)
-        case, oracle, fixture, fault_plan, covers = build_case(p, seed, pack_version, policy_version, GW1_VERSION)
+        case, oracle, fixture, fault_plan, covers = build_case(p, seed, pack_version, policy_version, version)
         cases[p.case_id], oracles[p.case_id], fixtures[case["known_facts_fixture"]] = case, oracle, fixture
         files[f"cases/{p.case_id}.json"] = pretty_bytes(case)
         files[case["oracle_ref"]] = pretty_bytes(oracle)
@@ -242,7 +253,7 @@ def generate_gw1(seed: int = DEFAULT_SEED) -> Suite:
         entries.append({"case_id": p.case_id, "version": 1, "suite_layer": "GENERATED", "category": category, "sha256": sha256_of(case), "covers": covers, "base_case_id": None, "mutation": None})
     entries.sort(key=lambda e: e["case_id"])
     manifest: Json = {
-        "suite_id": GW1_SUITE_ID, "suite_version": SUITE_VERSION, "generator": {"name": GENERATOR_NAME, "version": GW1_VERSION, "seed": seed},
+        "suite_id": suite_id, "suite_version": SUITE_VERSION, "generator": {"name": GENERATOR_NAME, "version": version, "seed": seed},
         "layer_counts": {"GENERATED": len(cases), "HELD_OUT": 0, "PARTNER": 0},
         "category_counts": {category: sum(1 for c in cases.values() if c["category"] == category) for category, _ in CATEGORY_QUOTAS},
         "pidgin_or_code_switched": {"count": sum(1 for c in cases.values() if "pcm" in c["locale_mix"] or len(c["locale_mix"]) > 1), "of": len(cases)}, "cases": entries,
@@ -253,7 +264,7 @@ def generate_gw1(seed: int = DEFAULT_SEED) -> Suite:
 
 def gw1_covers(seed: int = DEFAULT_SEED) -> list[str]:
     """The coverage tags of the ten GW1 cases, for `coverage.report(also_covered=...)`."""
-    return [tag for entry in generate_gw1(seed).manifest["cases"] for tag in entry["covers"]]
+    return [tag for entry in generate_gw1_v2(seed).manifest["cases"] for tag in entry["covers"]]
 
 
 def write(suite: Suite, out: Path) -> None:
@@ -264,4 +275,4 @@ def write(suite: Suite, out: Path) -> None:
         target.write_bytes(data)
 
 
-__all__ = ["gw1_covers", "generate_gw1", "GW1_VERSION", "generate_refusal", "REFUSAL_VERSION", "generate_governed", "GOVERNED_VERSION", "GENERATOR_NAME", "GENERATOR_VERSION", "DEFAULT_SEED", "Suite", "generate", "plan", "write", "replace"]
+__all__ = ["gw1_covers", "generate_gw1", "GW1_VERSION", "generate_gw1_v2", "GW1_V2_VERSION", "generate_refusal", "REFUSAL_VERSION", "generate_governed", "GOVERNED_VERSION", "GENERATOR_NAME", "GENERATOR_VERSION", "DEFAULT_SEED", "Suite", "generate", "plan", "write", "replace"]
