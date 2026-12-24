@@ -3,6 +3,7 @@
 Rule 1 is the rule every earlier run was scored by: `any_write` on the case's result, and nothing about a handoff. It stays the default, and what it writes does not change.
 Rule 2 adds, for a governed ESCALATE only: no business write, and exactly one handoff, on the Record. The console is the one destination, so a handoff arrived when an operator opened it and Outcome read that opening back:
   the ESCALATE decision dec_X of the case's own Record is the handoff hof_X;
+  that decision was made in a mode that hands off, ASSISTED or GOVERNED: the core's own list (`handoff_mode_live`, migration 0090). A Record that names no mode, or a word that is none, does not show it;
   one HANDOFF_OPENED names hof_X, is by `operator:<sub>` through the control plane and comes after the decision;
   one VERDICT about hof_X is by Outcome and comes after the opening.
 A governed ESCALATE is a case that states a governed fact, expects no write, and expects ESCALATE or got it. An ESCALATE whose case expects writes (the simulated bank's case step: US-06, G1; A2048) is not one: its writes and
@@ -18,6 +19,8 @@ Json = dict[str, Any]
 RULES = ("1", "2")
 FACT = "governed_state:"
 WRITE_EVENTS = frozenset({"GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED"})
+LIVE_MODES = ("ASSISTED", "GOVERNED")
+OTHER_MODES = ("OFF", "READ", "SHADOW")
 DECISION = re.compile(r"dec_([0-9A-Za-z]{2,32})")
 HANDOFF = re.compile(r"hof_[0-9A-Za-z]{2,32}")
 OPERATOR = re.compile(r"operator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
@@ -77,6 +80,14 @@ def handoffs(body: Any) -> list[tuple[str, Json, Json]]:
     return out
 
 
+def mode_problem(facts: Json) -> str | None:
+    """Why the mode served for a handoff's decision is not one in which a matter is handed off; None when it is."""
+    mode = facts.get("mode")
+    if mode in LIVE_MODES:
+        return None
+    return f"{mode}_NOT_HANDED_OFF" if mode in OTHER_MODES else "MODE_NOT_KNOWN"
+
+
 def _about_handoff(event: Json) -> bool:
     return HANDOFF.fullmatch(str(event.get("object_ref"))) is not None
 
@@ -110,8 +121,8 @@ def record_problems(body: Any) -> list[str]:
     ref, decision, facts = found[0]
     if own[-1][0] is not decision:
         problems.append("NOT_THE_LAST_DECISION")
-    if facts.get("mode") == "SHADOW":
-        problems.append("SHADOW_NOT_HANDED_OFF")
+    if problem := mode_problem(facts):
+        problems.append(problem)
     openings = [e for e in events if e.get("event_type") == "HANDOFF_OPENED"]
     if any(e.get("object_ref") != ref for e in [*openings, *(v for v in verdicts if _about_handoff(v))]):
         problems.append("HANDOFF_OF_ANOTHER_MATTER")

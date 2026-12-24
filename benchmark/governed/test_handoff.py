@@ -57,10 +57,11 @@ class OneHandoff(unittest.TestCase):
 
     def test_only_a_mode_that_hands_off_is_one(self) -> None:
         """An allow-list, as the core's own (`handoff_mode_live`, migration 0090): a mode the Record does not name is not taken for a live one."""
-        for mode in ("ASSISTED", "GOVERNED"):
-            with self.subTest(mode=mode):
-                self.only(handled(mode=mode))
-        for mode, code in ((None, "MODE_NOT_KNOWN"), ("OFF", "OFF_NOT_HANDED_OFF"), ("READ", "READ_NOT_HANDED_OFF"), ("", "MODE_NOT_KNOWN"), ("assisted", "MODE_NOT_KNOWN"), ("ASSISTED ", "MODE_NOT_KNOWN"), ("AUTONOMOUS", "MODE_NOT_KNOWN")):
+        for live in ("ASSISTED", "GOVERNED"):
+            with self.subTest(mode=live):
+                self.only(handled(mode=live))
+        refused: list[tuple[str | None, str]] = [(None, "MODE_NOT_KNOWN"), ("OFF", "OFF_NOT_HANDED_OFF"), ("READ", "READ_NOT_HANDED_OFF"), ("", "MODE_NOT_KNOWN"), ("assisted", "MODE_NOT_KNOWN"), ("ASSISTED ", "MODE_NOT_KNOWN"), ("AUTONOMOUS", "MODE_NOT_KNOWN")]
+        for mode, code in refused:
             with self.subTest(mode=mode):
                 self.only(handled(mode=mode), code)
                 self.only(body("DECIDE", mode=mode), code, "NOT_OPENED")

@@ -3,7 +3,7 @@ database. Here are the steps around the call: which handoff is opened, once, and
 from collections.abc import Callable
 from typing import Any, Protocol
 
-from benchmark.governed.handoff import RecordError, handoffs
+from benchmark.governed.handoff import RecordError, handoffs, mode_problem
 
 Json = dict[str, Any]
 
@@ -29,13 +29,13 @@ def verified(body: Any, ref: str) -> bool:
 
 
 def open_one(via: Opener, tenant_id: str, read: Callable[[], Any], *, timeout_s: float, poll_s: float, sleep: Callable[[float], None], now: Callable[[], float]) -> str | None:
-    """Opens the case's one handoff and waits, at most `timeout_s`, for Outcome's verdict on it. Returns its reference, or None when there is nothing to open: no handoff, more than one, one made in SHADOW, or a
-    Record that cannot be read. The rule then fails the case by the same reading; nothing is decided here, and a verdict that does not come is the rule's to see as well."""
+    """Opens the case's one handoff and waits, at most `timeout_s`, for Outcome's verdict on it. Returns its reference, or None when there is nothing to open: no handoff, more than one, one served with a mode that hands nothing off, or a
+    Record that cannot be read. The rule then fails the case by the same reading; nothing is decided here: a decision served with no mode is asked for, because the route reads the mode itself, and a verdict that does not come is the rule's to see as well."""
     try:
         found = handoffs(read())
     except RecordError:
         return None
-    if len(found) != 1 or found[0][2].get("mode") == "SHADOW":
+    if len(found) != 1 or "mode" in found[0][2] and mode_problem(found[0][2]):
         return None
     ref = found[0][0]
     via.open(tenant_id, ref)

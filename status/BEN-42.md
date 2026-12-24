@@ -24,7 +24,8 @@ A governed ESCALATE is a case with a `governed_state:` fact and no expected writ
 | a later decision that is no handoff | NOT_THE_LAST_DECISION |
 | a handoff or a verdict of another decision | HANDOFF_OF_ANOTHER_MATTER |
 | an event of another correlation, another tenant | ANOTHER_INVESTIGATION, ANOTHER_TENANT |
-| a decision made in SHADOW | SHADOW_NOT_HANDED_OFF when the Record serves `mode`; else NOT_OPENED, since the core opens none |
+| a decision made in SHADOW, OFF or READ | SHADOW_NOT_HANDED_OFF, OFF_NOT_HANDED_OFF, READ_NOT_HANDED_OFF |
+| a decision served with no mode, or a word that is no mode | MODE_NOT_KNOWN |
 | nobody opened it, two openings | NOT_OPENED, OPENED_MORE_THAN_ONCE |
 | an opening by another identity, before the decision, or with another payload | OPENING_NOT_AN_OPERATORS |
 | no verdict after the opening | OPENING_NOT_VERIFIED |
@@ -58,13 +59,20 @@ US-06 and the other ESCALATE cases of G1 expect the case step's writes and state
 - The two tests that expected no client (`TheRoute`) are replaced by `test_operator_route.py`: they described a missing route.
 - Red: `f1aaa48df`. Hand mutants of the client and its wiring: 30 of 30 caught.
 
+## The mode is an allow-list (HO's read of noema#1754)
+Rule 2 refused SHADOW only, so a missing, OFF, READ or unknown mode passed. Now only ASSISTED and GOVERNED are a handoff, the core's own list (`handoff_mode_live`, migration 0090). Red `540094c2a`; hand mutants 9 of 9 caught.
+
+**With the core as it is, no Record can pass rule 2.** The served reconstruction leaves the mode out, so every governed ESCALATE is MODE_NOT_KNOWN. The value is already on the Record: Trust writes `mode` in the DECISION_MADE payload (`trust/recorder/handoff_binding.go`, for an ESCALATE that names a capability). What is missing is one word: `"mode"` in the served facts of `DECISION_MADE` in `services/core/record/reconstruct/project.go`, ideally checked against the five modes there. `reconstruction.v4` already accepts it. The rule is not loosened meanwhile.
+
+An ESCALATE that names no capability has no mode at all; the core opens none, and the rule fails it.
+
 ## The run against the real route
-Built from EXE-18's branch at `bda787bdf`, in a scratch copy: `run()` of `cmd/ops` itself, with its own settings, over a real PostgreSQL with every migration; Trust's ESCALATE written by Trust's login; Outcome's own `SweepDue`; the Record read through the real reconstruction handler. The Python client of this branch drove it. The two stand-ins were the issuer of operator tokens and the auditor's session. Observed:
+Built from EXE-18's branch at `2d7c988e3` (first at `bda787bdf`, before the allow-list), in a scratch copy: `run()` of `cmd/ops` itself, with its own settings, over a real PostgreSQL with every migration; Trust's ESCALATE written by Trust's login; Outcome's own `SweepDue`; the Record read through the real reconstruction handler. The Python client of this branch drove it. The two stand-ins were the issuer of operator tokens and the auditor's session. Observed:
 
 | case | result |
 |---|---|
-| the runner's step (`open_one`) | one opening, one event, one spent token, one verdict; rule 2 passes on the served Record; the five gates are evaluated, all 0; the Record is valid under the branch's `reconstruction.v4` |
-| before the opening; opened but not yet verified | NOT_OPENED; OPENING_NOT_VERIFIED |
+| the runner's step (`open_one`) | one opening, one event, one spent token, one verdict; rule 2 says MODE_NOT_KNOWN on the Record as served, and passes when the scratch copy also serves `mode`, with nothing else changed; the five gates are evaluated, all 0; the Record is valid under the branch's `reconstruction.v4` |
+| before the opening; opened but not yet verified | NOT_OPENED; OPENING_NOT_VERIFIED (each beside MODE_NOT_KNOWN when the mode is not served) |
 | no permission; a token for another handoff; an expired token; a replayed token | 403 NOT_PERMITTED; 403 TOKEN_NOT_FOR_REQUEST; 401; 409 TOKEN_REPLAYED |
 | another tenant's handoff; one that does not exist; one made in SHADOW | 404; 404; 409 HANDOFF_IN_SHADOW |
 | a client certificate or a server of another CA | no opening |
@@ -77,13 +85,13 @@ This run is not in CI: the route is not on `main`, and `services/core` is not on
 - The bench has no issuer of operator tokens. `cmd/synthetic-idp` cannot make one (audience `operator`, permission `handoff.open`, the action's hash). Until one exists, no benchmark run can open a handoff.
 - `deploy/compose/bench-ops.yml` does not give the ops service the operator settings, nor the runner a client certificate. Neither `deploy/` nor `.github/` is on this card.
 - The route's answer has no JSON contract; the client reads the closed set in the listener's README.
-- No run under rule 2: `HANDOFF_OPENED` is in the contracts of release A only. The tests add the type to a copy of the contracts and change nothing once it is merged.
+- No run under rule 2: `HANDOFF_OPENED` is in the contracts of release A only. The tests add the type to a copy of the contracts (`handoff_testdata.contracts()`). It changes nothing once `record-event.v4.json`, `record-event.v5.json` and `reconstruction.v4.json` list it, as release A's branch does at `a42e0f55d`; the helper can then go.
 - The GW1 workflow still scores by rule 1. It needs `--escalate-rule 2 --reconstructions ...` in the scoring step and `--open-handoffs` with its settings in the run step.
-- The served Record leaves out the decision's `mode` and `handoff` facts. So the runner asks for a SHADOW handoff too, the route refuses it, and the case is an ERROR; a run in SHADOW must not use `--open-handoffs`.
+- The served Record leaves out the decision's `mode` (above), so rule 2 fails every governed ESCALATE until the core serves it. Until then the runner also asks the route for a SHADOW handoff, the route refuses it, and the case is an ERROR.
 - No run records are committed in this repository, so rule 1 is pinned on generated results.
 
 ## Pre-work for the next agent
-- Exact next step: once EXE-18 is on `main`, an issuer for the bench and the compose wiring; then a run.
+- Exact next step: `mode` in the served facts (Record's owner); once EXE-18 is on `main`, an issuer for the bench and the compose wiring; then a run.
 - Open questions (owner): whether a superseded first handoff may be counted out (HO); who issues operator tokens in the bench (HO).
 - Files to read first: `benchmark/governed/handoff.py`, `benchmark/runner/operator_route.py`.
 - Do not touch: rule 1, held-out and oracle material.
