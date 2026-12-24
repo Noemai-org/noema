@@ -4,6 +4,7 @@
   "capability": "fin.cap.log_complaint_reference",
   "financial": "fin.cap.transfer_funds",
   "target": "fin.transaction:tx_us18",
+  "unit": "NGN",
   "intent_node": "fin.payments.exception.investigate",
   "policy": "fin.pol",
   "no_write_outcome": "fin.outcome.exception.status_explained",
