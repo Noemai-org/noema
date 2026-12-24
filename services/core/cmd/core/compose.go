@@ -27,6 +27,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/admission"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -383,7 +384,8 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	}
 	c.InjectionFailures = screen.Failures
 	var parts TrustParts
-	var ev evidenceFromTrust // what the Trust wiring leaves for the Evidence adapter (A1022)
+	var approvalSigner grants.Signer // Trust's signer, for the evidence of an approval (TRU-15)
+	var ev evidenceFromTrust         // what the Trust wiring leaves for the Evidence adapter (A1022)
 	if trustRequested(env) {
 		if d.TrustAdapters == nil {
 			closeAll()
@@ -400,7 +402,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			c.TrustUnbuilt = unbuilt.Names
+			c.TrustUnbuilt, approvalSigner = unbuilt.Names, signer
 			if d.WireTrust == nil || d.Pack == nil {
 				break
 			}
@@ -492,7 +494,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			closers = append(closers, closeTrust)
 			c.Ports.Trust = reportUnrecordedDecisions(parts.Trust, logger)
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
-			c.TrustLogins = parts.Logins
+			c.TrustLogins, approvalSigner = parts.Logins, parts.Signer
 			if len(parts.Logins) > 0 {
 				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
 					closeAll()
@@ -508,7 +510,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", verr)
 		}
-		if c.Confirmations.Evidence, err = buildApprovalEvidence(env, clk, verified); err != nil {
+		if err := composeApprovalEvidence(env, clk, verified, approvalSigner, c.Confirmations); err != nil {
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
 		}

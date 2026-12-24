@@ -48,7 +48,7 @@ func (s confirmationStores) Answer(ctx context.Context, a ConfirmationAnswerInpu
 	if !ok {
 		return "", errors.New("cmd/core: no confirmation store for this tenant")
 	}
-	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI})
+	id, err := r.Answer(ctx, trustpg2.AnswerInput{TenantID: a.TenantID, RequestID: a.RequestID, ApproverID: a.ApproverID, Roles: a.Roles, Response: a.Response, ApproverKind: a.ApproverKind, ApprovalJTI: a.ApprovalJTI, Approval: a.Approval})
 	return id, mapConfirmationError(err)
 }
 

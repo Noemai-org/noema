@@ -72,7 +72,7 @@ func aaKeyPEM(t *testing.T) []byte {
 }
 
 func aaPolicyDoc(pack string) []byte {
-	return []byte(`{"schema_version":"1.0","pack_id":"` + pack + `","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"synthetic test value","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"]}`)
+	return []byte(`{"schema_version":"1.0","pack_id":"` + pack + `","label":"SYNTHETIC","owner":"Founder","values_version":1,"source":"synthetic test value","max_age_seconds":300,"allowed_amr":["hwk"],"possession_amr":["hwk"],"channel":"synthetic_channel"}`)
 }
 
 func aaEnv(t *testing.T, over map[string]string) Env {
@@ -182,6 +182,16 @@ func TestAZeroSkewIsAllowedAndANegativeOneIsNot(t *testing.T) {
 func TestAPackWithNoPolicyDocumentComposesAGateThatRefusesEveryApproval(t *testing.T) { // A1774: with no policy every approval is refused
 	p := aaPack("syn")
 	p.Limits = nil
+	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p)
+	if err != nil || ev == nil || ev.Policy.MaxAge != 0 {
+		t.Fatalf("got %+v, %v; want a gate with an empty policy", ev, err)
+	}
+}
+
+// The Record keeps the channel of every approval (TRU-15), so a pack that declares none has every approval refused, before any answer is stored.
+func TestAPackThatDeclaresNoChannelComposesAGateThatRefusesEveryApproval(t *testing.T) {
+	p := aaPack("syn")
+	p.Limits[aaPolicyPath] = []byte(strings.Replace(string(aaPolicyDoc("syn")), `,"channel":"synthetic_channel"`, "", 1))
 	ev, err := buildApprovalEvidence(aaEnv(t, nil), clock.NewManual(apiEpoch), p)
 	if err != nil || ev == nil || ev.Policy.MaxAge != 0 {
 		t.Fatalf("got %+v, %v; want a gate with an empty policy", ev, err)

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
 // emitter is the Record identity of the Trust power (PERD v1.17 section 32.1). The confirmation store is Trust's.
@@ -21,6 +22,8 @@ var ErrNoAppender = errors.New("trustpg2: the Record appender is not wired")
 // the event commit together or not at all.
 type RecordEvents struct {
 	Appender *chain.Appender
+	// Signer is Trust's signer (trust.ed25519.<N>). It signs the evidence of an approval (TRU-15); an approval with evidence and no signer is refused, and nothing is stored.
+	Signer grants.Signer
 }
 
 // Received appends CONFIRMATION_RECEIVED. The actor is the answerer with the kind the session gave (INV-12): the kind is a principal kind of the Record's actors table, and the
@@ -32,10 +35,17 @@ func (r RecordEvents) Received(ctx context.Context, tx pgx.Tx, e ReceivedEvent) 
 	if strings.Contains(e.ApproverID, ":") || strings.Contains(e.ApproverKind, ":") {
 		return fmt.Errorf("%w: the actor is <kind>:<id>, so neither part holds a colon (A761)", ErrRequestForm)
 	}
-	_, err := r.Appender.Append(ctx, tx, chain.Event{TenantID: e.TenantID, CorrelationID: e.CorrelationID, WrittenBy: emitter, Actor: e.ApproverKind + ":" + e.ApproverID,
-		EventType: "CONFIRMATION_RECEIVED", ObjectRef: e.RequestID,
-		Payload: map[string]any{"confirmation_request_id": e.RequestID, "confirmation_id": e.EventID, "accepted": e.Accepted}})
-	if err != nil {
+	ev := chain.Event{TenantID: e.TenantID, CorrelationID: e.CorrelationID, WrittenBy: emitter, Actor: e.ApproverKind + ":" + e.ApproverID, EventType: "CONFIRMATION_RECEIVED", ObjectRef: e.RequestID}
+	payload := map[string]any{"confirmation_request_id": e.RequestID, "confirmation_id": e.EventID, "accepted": e.Accepted}
+	if e.Approval != nil {
+		approval, err := r.approval(e, ev.Actor)
+		if err != nil {
+			return err
+		}
+		payload["approval"], ev.SchemaVersion = approval, approvalVersion
+	}
+	ev.Payload = payload
+	if _, err := r.Appender.Append(ctx, tx, ev); err != nil {
 		return fmt.Errorf("append CONFIRMATION_RECEIVED: %w", err)
 	}
 	return nil

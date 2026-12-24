@@ -54,7 +54,7 @@ func TestAGrantKindSignedByAnotherIdentityIsRefused(t *testing.T) {
 	for _, id := range []string{"core-execution.ed25519.1", "core-outcome.ed25519.1", "core-trust.ed25519.1", "admin.ed25519.1"} {
 		k, priv := edKey(t, id, sigverify.StatusActive)
 		r := registryOf(t, k)
-		for _, kind := range []sigverify.Kind{sigverify.GrantV1, sigverify.GrantV2, sigverify.ConfirmationRequestV1, sigverify.DecisionRecordV2, sigverify.DecisionRecordV3} {
+		for _, kind := range []sigverify.Kind{sigverify.GrantV1, sigverify.GrantV2, sigverify.ConfirmationRequestV1, sigverify.ApprovalEvidenceV1, sigverify.DecisionRecordV2, sigverify.DecisionRecordV3} {
 			if err := r.Authorise(edSigned(t, kind, id, priv, grantCanon)); !errors.Is(err, sigverify.ErrIdentity) {
 				t.Errorf("%s signed %s: got %v, want ErrIdentity", id, kind, err)
 			}

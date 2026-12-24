@@ -26,6 +26,7 @@ type policyFile struct {
 	MaxAgeSeconds *int64   `json:"max_age_seconds"`
 	AllowedAMR    []string `json:"allowed_amr"`
 	PossessionAMR []string `json:"possession_amr"`
+	Channel       *string  `json:"channel"`
 }
 
 func policyRefuse(why string) error { return fmt.Errorf("%w: %s", ErrPolicyFile, why) }
@@ -62,6 +63,12 @@ func LoadEvidencePolicy(files map[string][]byte, path, wantPackID string) (Evide
 	pol := EvidencePolicy{MaxAge: time.Duration(*f.MaxAgeSeconds) * time.Second, AllowedAMR: f.AllowedAMR, PossessionAMR: f.PossessionAMR}
 	if !pol.valid() {
 		return EvidencePolicy{}, policyRefuse("factors")
+	}
+	if f.Channel != nil {
+		if !channelRe.MatchString(*f.Channel) {
+			return EvidencePolicy{}, policyRefuse("channel")
+		}
+		pol.Channel = *f.Channel
 	}
 	return pol, nil
 }

@@ -31,6 +31,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 )
 
 const (
@@ -45,6 +46,7 @@ type n13World struct {
 	trust map[string]*pgxpool.Pool
 	clk   *clock.Manual
 	iss   *edgetest.Issuer
+	keys  *granttest.Keys // Trust's synthetic signer and its verifier
 	h     http.Handler
 	mu    sync.Mutex
 	cont  []string
@@ -61,7 +63,7 @@ func newN13World(t *testing.T) *n13World {
 		t.Fatal(err)
 	}
 	// The database stamps the time of a request with its own clock, so the core's clock starts a little after it: a login can then be after the request.
-	w := &n13World{t: t, admin: admin, trust: map[string]*pgxpool.Pool{}, clk: clock.NewManual(time.Now().UTC().Add(time.Minute)), iss: edgetest.NewIssuer(t)}
+	w := &n13World{t: t, admin: admin, trust: map[string]*pgxpool.Pool{}, clk: clock.NewManual(clock.System{}.Now().Add(time.Minute)), iss: edgetest.NewIssuer(t), keys: granttest.New(t, "n13")}
 	for _, tenant := range []string{confTenant, n13Other} {
 		if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic tenant')`, tenant); err != nil {
 			t.Fatal(err)
@@ -74,17 +76,17 @@ func newN13World(t *testing.T) *n13World {
 	for tenant, pool := range w.trust {
 		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
 	}
-	gate, err := buildApprovalEvidence(aaEnv(t, nil), w.clk, aaPack("syn"))
-	if err != nil || gate == nil {
-		t.Fatalf("the gate: %v, %v", gate, err)
-	}
 	e := sessionEnv(t, w.iss)
 	e[edge.EnvTenants] = confTenant + "," + n13Other
-	cfg := confirmationRouteConfig{Requests: stores, Answers: stores, Clock: w.clk, Timeout: 10 * time.Second, Evidence: gate, Continue: func(tenant, id string) {
+	cfg := confirmationRouteConfig{Requests: stores, Answers: stores, Clock: w.clk, Timeout: 10 * time.Second, Continue: func(tenant, id string) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.cont = append(w.cont, tenant+"/"+id)
 	}}
+	err := composeApprovalEvidence(aaEnv(t, nil), w.clk, aaPack("syn"), w.keys, &cfg)
+	if err != nil || cfg.Evidence == nil {
+		t.Fatalf("the gate: %v, %v", cfg.Evidence, err)
+	}
 	if w.h, err = edge.Load(e.get, os.ReadFile, w.clk, gen, []edge.Route{confirmationRoute(cfg)}); err != nil || w.h == nil {
 		t.Fatalf("edge: %v, %v", w.h, err)
 	}
@@ -103,7 +105,7 @@ func (w *n13World) request(tenant, n string) n13Request {
 	}
 	b := confirm.BindingInput{PrincipalID: confRequester, IntentHash: hash("intent"), CapabilityID: "cap.change", TargetRef: "tgt_" + n, ParamsHash: hash("params"), EvidenceSetHash: hash("evidence"),
 		PlanHash: hash("plan"), PolicyVersion: "pol_v1"}
-	expires := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	expires := clock.System{}.Now().Add(time.Hour).Truncate(time.Second)
 	doc := testpg.PacketDoc(tenant, r.id, "corr_N13", b.CapabilityID, b.PolicyVersion, b.IntentHash, b.ParamsHash, b.PlanHash, b.EvidenceSetHash, expires)
 	doc["decision_id"] = r.decision
 	raw, err := json.Marshal(doc)

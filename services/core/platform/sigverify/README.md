@@ -17,7 +17,7 @@ One place that decides whether a signature on a grant, a confirmation request, a
 
 - `Registry` of verifying keys, built once and not changed. A key is HMAC (secret of at least 32 bytes) or Ed25519 (a usable public key, small-order keys refused). It has no signing function and no private-key path.
 - The algorithm is pinned per key ID. A key ID `<identity>.<alg>.<N>` must be registered under that algorithm; an older free-form ID needs `LegacyID` and is pinned by its registration. The caller supplies a key ID and a signature, never an algorithm.
-- A kind (`GrantV1`, `GrantV2`, `ConfirmationRequestV1`, `ReceiptV1`, `RecordEventV1`, `OutcomeVerdictV1`) fixes the domain-separated message (`SigningMessage`) and which algorithms may sign it. A test pins the labels and tags to the ones `crypto` and `execution/signing` use.
+- A kind (`GrantV1`, `GrantV2`, `ConfirmationRequestV1`, `ApprovalEvidenceV1` (TRU-15: the evidence of an approval in CONFIRMATION_RECEIVED; Ed25519 of Trust only), `ReceiptV1`, `RecordEventV1`, `OutcomeVerdictV1`) fixes the domain-separated message (`SigningMessage`) and which algorithms may sign it. A test pins the labels and tags to the ones `crypto` and `execution/signing` use.
 - `PurposeReplay` verifies old HMAC material read-only. `PurposeAuthorise` refuses it (`ErrPurpose`). This is SoT §47.4: HMAC never authorises or dispatches. The package is deleted of its HMAC half when no HMAC material remains outside synthetic CI fixtures.
 - Retired keys stay in the registry and verify old material in replay only. A revoked key is untrusted from `CompromisedSince`; an object with no time is not given the benefit of the doubt.
 - The signed body must name the tenant the caller expects. A document that repeats a member name is refused.
