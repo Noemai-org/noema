@@ -50,6 +50,9 @@ type world struct {
 	reader       pgread.Reader
 }
 
+// TestMain stops the shared server of testpg when the tests of this package end.
+func TestMain(m *testing.M) { testpg.Main(m) }
+
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
@@ -70,7 +73,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.reader = pgread.Reader{Investigations: w.orchA, Config: cfg, Record: func(tenant string) chain.Queryer {
+	w.reader = pgread.Reader{Investigations: w.orchA, Rules: lapse.Always(cfg), Record: func(tenant string) chain.Queryer {
 		if tenant == tenantA {
 			return w.recA
 		}
@@ -213,5 +216,118 @@ func TestTheWaitingListHoldsTheTenantsAwaitingAndDormantInvestigationsOnly(t *te
 	}
 	if _, err := (pgread.Reader{}).Waiting(cx(t), tenantA); err == nil || errors.Is(err, context.Canceled) {
 		t.Errorf("a reader with no pool gave %v; want a configuration error", err)
+	}
+}
+
+// events with a payload, as the writers record them.
+func (w *world) eventWith(t *testing.T, typ, object string, payload map[string]any, at time.Duration) {
+	t.Helper()
+	w.eventOf(t, corrA, typ, object, payload, at)
+}
+
+func (w *world) eventOf(t *testing.T, corr, typ, object string, payload map[string]any, at time.Duration) {
+	t.Helper()
+	w.clk.Advance(epoch.Add(at).Sub(w.clk.Now()))
+	tx, err := w.orchA.BeginTx(cx(t), pgx.TxOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.app.Append(cx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: corr, WrittenBy: "core-workflows", Actor: "core-workflows", EventType: typ, ObjectRef: object, Payload: payload}); err != nil {
+		_ = tx.Rollback(cx(t))
+		t.Fatal(err)
+	}
+	if err := tx.Commit(cx(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A814: the options' ten minutes belong to a question that offers options. A question for a value offers none, so its next lapse is dormancy.
+func TestAQuestionForAValueHasNoOptionsToExpire(t *testing.T) {
+	for mode, want := range map[string]lapse.Action{"SLOT": lapse.GoDormant, "OPTIONS": lapse.ExpireOptions, "ATTRIBUTE": lapse.ExpireOptions} {
+		w := newWorld(t)
+		w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+		w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+		w.eventWith(t, "CLARIFICATION_REQUESTED", "clr_AA11", map[string]any{"clarification_id": "clr_AA11", "mode": mode}, time.Minute)
+		due, err := w.reader.NextLapse(cx(t), tenantA, invA)
+		if err != nil || due.Action != string(want) {
+			t.Errorf("%s: %+v, %v; want %s", mode, due, err, want)
+		}
+	}
+}
+
+// REQ-AMB-006: a resume and an answer that came too late for its options are both the person's activity, so the thirty minutes start again; an answer closes the options. Another move of the
+// investigation is nobody's activity.
+func TestAResumeAndAnAnswerAreActivityAndAnAnswerClosesTheOptions(t *testing.T) {
+	move := func(from, to string) map[string]any { return map[string]any{"from": from, "to": to} }
+	for name, c := range map[string]struct {
+		typ     string
+		payload map[string]any
+		want    lapse.Investigation
+	}{
+		"a resume":       {"INVESTIGATION_RESUMED", nil, lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute), OptionsIssued: epoch.Add(time.Minute)}},
+		"a late answer":  {"INVESTIGATION_STATE_CHANGED", move("AWAITING_CLARIFICATION", "INTERPRETING"), lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute), OptionsIssued: epoch.Add(time.Minute)}},
+		"another move":   {"INVESTIGATION_STATE_CHANGED", move("EVALUATING", "AWAITING_CLARIFICATION"), lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch, OptionsIssued: epoch.Add(time.Minute)}},
+		"a run again":    {"INVESTIGATION_STATE_CHANGED", move("EVALUATING", "INTERPRETING"), lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch, OptionsIssued: epoch.Add(time.Minute)}},
+		"a saved answer": {"CLARIFICATION_ANSWERED", nil, lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute)}},
+	} {
+		w := newWorld(t)
+		w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+		w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+		w.eventWith(t, "CLARIFICATION_REQUESTED", "clr_AA11", map[string]any{"mode": "OPTIONS"}, time.Minute)
+		w.eventWith(t, c.typ, "obj_later", c.payload, 5*time.Minute)
+		in, question, err := w.reader.FactsAt(cx(t), tenantA, "AWAITING_CLARIFICATION", corrA)
+		if err != nil || in != c.want || question != "clr_AA11" {
+			t.Errorf("%s: %+v question %q, %v; want %+v", name, in, question, err, c.want)
+		}
+	}
+}
+
+func TestTheWaitingRowsCarryTheirVersions(t *testing.T) {
+	w := newWorld(t)
+	w.investigate(t, tenantA, invA, corrA, "DORMANT")
+	got, err := w.reader.WaitingAt(cx(t), tenantA)
+	if err != nil || len(got) != 1 || got[0] != (pgread.WaitingRow{InvestigationID: invA, Version: 1}) {
+		t.Fatalf("waiting %+v, %v", got, err)
+	}
+}
+
+// A1972: the node of the latest admitted intent of the conversation selects the pack whose times apply; no other conversation's does.
+func TestTheTimesAreAskedForTheNodeOfTheLatestAdmittedIntent(t *testing.T) {
+	w := newWorld(t)
+	w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+	w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+	asked := ""
+	w.reader.Rules = func(_ context.Context, tenant, node string) (lapse.Config, error) {
+		asked = tenant + "|" + node
+		return lapse.New(10*time.Minute, 20*time.Minute, time.Hour)
+	}
+	next := func(want string) {
+		t.Helper()
+		if got, err := w.reader.NextLapse(cx(t), tenantA, invA); err != nil || asked != tenantA+"|"+want || !got.DueAt.Equal(epoch.Add(20*time.Minute)) {
+			t.Errorf("asked %q, due %+v, %v; want the times of node %q", asked, got, err, want)
+		}
+	}
+	next("")
+	w.eventWith(t, "INTENT_ADMITTED", "int_synth01", map[string]any{"intent_node": "node.a", "version": 1}, 0)
+	next("node.a")
+	w.eventWith(t, "INTENT_ADMITTED", "int_synth01", map[string]any{"intent_node": "node.b", "version": 2}, 0)
+	w.eventOf(t, "corr_OTHER", "INTENT_ADMITTED", "int_synth02", map[string]any{"intent_node": "node.c", "version": 1}, 0)
+	next("node.b")
+	w.reader.Rules = func(context.Context, string, string) (lapse.Config, error) {
+		return lapse.Config{}, errors.New("synthetic")
+	}
+	if got, err := w.reader.NextLapse(cx(t), tenantA, invA); err == nil || got.Action != "" {
+		t.Errorf("no times: %+v, %v; want an error, never nothing due", got, err)
+	}
+}
+
+// A1972, INV-16: an admission that names no intent node is an error, never the times of an intent no pack declares.
+func TestAnAdmissionThatNamesNoNodeIsAnError(t *testing.T) {
+	w := newWorld(t)
+	w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+	w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+	w.eventWith(t, "INTENT_ADMITTED", "int_synth01", map[string]any{"version": 1}, 0)
+	if in, err := w.reader.Facts(cx(t), tenantA, invA); err == nil || in != (lapse.Investigation{}) {
+		t.Errorf("facts %+v, %v; want an error and no facts", in, err)
 	}
 }

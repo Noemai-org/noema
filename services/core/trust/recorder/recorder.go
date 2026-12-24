@@ -28,10 +28,11 @@ const (
 
 	pgUniqueViolation     = "23505"
 	pgForeignKeyViolation = "23503"
-	pgIntegrityViolation  = "23000"                                 // integrity_constraint_violation: the code the confirmation_request chain trigger raises (migration 0032)
-	dispositionKey        = "decision_record_disposition_fkey"      // migration 0012: (tenant, disposition) must be an ESCALATE decision of the same tenant
-	confirmationEventKey  = "confirmation_spend_event_key"          // migration 0028: UNIQUE (tenant_id, confirmation_event_id)
-	confirmationValid     = "confirmation_spend_confirmation_valid" // migration 0028: the trigger that refuses a confirmation that is unknown, expired or given for another action
+	pgIntegrityViolation  = "23000"                                   // integrity_constraint_violation: the code the confirmation_request chain trigger raises (migration 0032)
+	dispositionKey        = "decision_record_disposition_fkey"        // migration 0012: (tenant, disposition) must be an ESCALATE decision of the same tenant
+	questionRoundKey      = "decision_record_clarification_round_key" // migration 0085: one question per round of a slot of a conversation
+	confirmationEventKey  = "confirmation_spend_event_key"            // migration 0028: UNIQUE (tenant_id, confirmation_event_id)
+	confirmationValid     = "confirmation_spend_confirmation_valid"   // migration 0028: the trigger that refuses a confirmation that is unknown, expired or given for another action
 )
 
 // Errors of Write. Callers compare with errors.Is.
@@ -75,6 +76,9 @@ var (
 	// ErrConfirmationRequestOpen is returned when the action (intent, capability, target) of a CONFIRM already has a request that is neither answered nor expired on the database clock
 	// (A552): a fresh request may supersede only a closed one. Nothing was written.
 	ErrConfirmationRequestOpen = errors.New(errPrefix + "the action already has an open confirmation request")
+	// ErrRoundAsked is returned for a CLARIFY whose round of the slot another decision of the conversation has already asked: two turns were evaluated at once and the other was written first
+	// (REQ-AMB-006, INV-21). Nothing of this one is written.
+	ErrRoundAsked = errors.New(errPrefix + "another decision has already asked this round of the slot")
 	// ErrDispositionNotValid is returned when a decision names a disposition that is not an existing ESCALATE decision of the same tenant (REQ-TRU-010). The caller cannot tell
 	// which of the three it is: a missing decision, another tenant's and one with another outcome are one answer. Nothing is written.
 	ErrDispositionNotValid = errors.New(errPrefix + "the disposition is not an existing escalation decision of the tenant")
@@ -441,6 +445,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == pgForeignKeyViolation && pg.ConstraintName == dispositionKey {
 			return Result{}, ErrDispositionNotValid // the database's own refusal, behind the check above
+		}
+		if pg != nil && pg.Code == pgUniqueViolation && pg.ConstraintName == questionRoundKey {
+			return Result{}, ErrRoundAsked
 		}
 		return Result{}, fmt.Errorf("%sinsert decision record: %w", errPrefix, err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"time"
 	"unicode"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -53,6 +54,7 @@ type run struct {
 	s       Session
 	inv     Investigation
 	changes []Change
+	until   time.Time // the time the last decision named, when it was a WAIT
 }
 
 // move applies one command and records it before the run continues. The investigation advances only when the append succeeded.
@@ -60,6 +62,9 @@ func (u *run) move(to State) error {
 	next, ch, err := u.r.m.Apply(u.inv, Command{To: to, ExpectedVersion: u.inv.Version})
 	if err != nil {
 		return err
+	}
+	if to == "WAITING" {
+		ch.WaitUntil = u.until
 	}
 	if err := u.r.p.Recorder.AppendChange(u.ctx, u.s, ch); err != nil {
 		return fmt.Errorf("%w: moving to %s: %w", ErrRecordFailed, to, err)
@@ -110,7 +115,7 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 	case GateFailed:
 		return u.finish("REJECTED_AT_GATE")
 	case NeedsClarification:
-		return u.finish("AWAITING_CLARIFICATION")
+		return u.askUnresolved(in.IntentRef)
 	case Admitted:
 	default:
 		return u.result(""), fmt.Errorf("%w: interpretation kind %q", ErrBadPortAnswer, in.Kind)
@@ -132,6 +137,7 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 		}
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
+		u.until = d.WaitUntil
 		res, err := u.finish(to)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err

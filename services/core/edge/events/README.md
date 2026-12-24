@@ -20,7 +20,8 @@ It streams a customer's conversation progress to their app as server-sent events
 
 ## What is not done
 
-- The feed emits progress events only: no Record payload carries card or answer content yet (`status/EDG-02-wire-events.md`).
+- The feed emits progress, the confirmation card and, since EDG-02's clarification step, the card of the one open question about candidates (`cmd/core/wire_events_clarification.go`). It emits no `answer` event: that needs decisions.
+- A question for one slot's value is sent as `clarification-view.v1` (A998), never as a card.
 - Stated limits: the generated decoders check shape, not patterns or bounds; a session revoked mid-stream is not noticed; `MaxBatch` bounds what is written, not what the feed builds.
 
 ## Blockers and constraints
@@ -47,4 +48,4 @@ The per-tenant Record reader and the `NOEMA_EVENTS_*` settings, all required onc
 
 ## Sources and gaps
 
-Read: old README, `cmd/core/compose.go` and `wire_events.go` greps, `status/EDG-02-wire-events.md`, tasks.csv. The old line "the mount line is a later PR" is replaced by the grep result. Not recorded: how a card or answer event gets its content.
+Read: old README, `cmd/core/compose.go` and `wire_events.go` greps, `status/EDG-02-wire-events.md`, tasks.csv. The old line "the mount line is a later PR" is replaced by the grep result. Not recorded: how an answer event gets its content.

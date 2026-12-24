@@ -80,6 +80,21 @@ func TestGetViewsAnAmbiguousAbsentOrFlaggedIntentAsUnresolved(t *testing.T) {
 	}
 }
 
+// A803 item 4, INV-21: the required slots come with the intent in the order the pack declares them, not by name, and an optional slot is not among them. Without the order Trust cannot name the slot a
+// question is about, and a CLARIFY is UNKNOWN (AMB-02).
+func TestAMB02TheRequiredSlotsComeInThePacksDeclarationOrder(t *testing.T) {
+	w := newWorld(t)
+	pack := []byte(strings.Replace(string(miniPack("null")), `"slots":[`, `"slots":[{"name":"zeta_slot","type":"Party","required":true},`, 1))
+	w.save(pack, tenantA, proposal(tenantA, "int_order", 1, miniProposal(nil)))
+	got, err := w.intents(w.trustPools(), pack).Get(tctx(t), tenantA, "int_order", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.SlotOrder, []string{"zeta_slot", "first_resource"}) {
+		t.Errorf("slot order %q, want the pack's: zeta_slot, first_resource", got.SlotOrder)
+	}
+}
+
 // Another tenant's intent and an intent that does not exist are the same answer (REQ-TRU-003), whichever login asks.
 func TestGetOfAnotherTenantsOrAnAbsentIntentIsNotFound(t *testing.T) {
 	w := newWorld(t)
