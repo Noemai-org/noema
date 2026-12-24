@@ -34,7 +34,7 @@ func TestOUT04ANoticeSentTwiceHasTheWaitingInvestigationEvaluatedOnce(t *testing
 		t.Fatalf("%d evaluations; want one", len(calls))
 	}
 	c := calls[0]
-	if c.s.TenantID != clzTenant || c.s.PrincipalID != clzUser || c.s.AuthnRef != "ses_"+strings.Repeat("a", 32) || c.ref != ansIntent+"@2" || c.inv.State != "EVALUATING" || c.inv.Version != 4 || c.t.InputReceivedRef != resInput || c.t.RequestID != resRequest {
+	if c.s.TenantID != clzTenant || c.s.PrincipalID != clzUser || c.s.AuthnRef != resSession(clzUser, apiEpoch.Unix()) || c.ref != ansIntent+"@2" || c.inv.State != "EVALUATING" || c.inv.Version != 4 || c.t.InputReceivedRef != resInput || c.t.RequestID != resRequest {
 		t.Errorf("evaluated %+v", c)
 	}
 	if !regexp.MustCompile(`\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z`).MatchString(c.turn) || c.turn == resRequest {

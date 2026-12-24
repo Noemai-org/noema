@@ -17,6 +17,7 @@ func TestOUT04TheWholeCoreEndsAWait(t *testing.T) {
 		edit(e)
 		clk := clock.NewManual(clzNow)
 		d := productionDeps()
+		d.StandingStart = noStandingStart
 		wire := d.WireTrust
 		d.WireTrust = func(in trustWiringIn) (trustWired, error) {
 			w, err := wire(in)

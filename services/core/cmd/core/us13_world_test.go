@@ -30,6 +30,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/handoffbind"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
@@ -179,7 +180,7 @@ func (w *us13World) packed(waits bool) trustInputsIn {
 	}
 	in.Verified.EvidenceMapping = edit(in.Verified.EvidenceMapping, func(doc map[string]any) {
 		for _, row := range w.words.MappingRows {
-			doc["rows"] = append(doc["rows"].([]any), row)
+			doc["rows"] = lacking(doc["rows"].([]any), row, "entity", "source")
 		}
 	})
 	in.Verified.ReconRules = edit(in.Verified.ReconRules, func(doc map[string]any) {
@@ -193,7 +194,7 @@ func (w *us13World) packed(waits bool) trustInputsIn {
 	for name, raw := range in.Verified.Limits {
 		in.Verified.Limits[name] = edit(raw, func(doc map[string]any) {
 			if reasons, ok := doc["escalation_reasons"].([]any); ok {
-				doc["escalation_reasons"], named = append(reasons, map[string]any{"classification": w.words.Class, "reason_code": w.words.Reason}), true
+				doc["escalation_reasons"], named = lacking(reasons, map[string]any{"classification": w.words.Class, "reason_code": w.words.Reason}, "classification"), true
 			}
 		})
 	}
@@ -208,6 +209,20 @@ func (w *us13World) packed(waits bool) trustInputsIn {
 	}
 	in.Payloads = &trustPayloads{pools: in.Pools, maxBytes: most}
 	return in
+}
+
+// lacking adds the row when no row has the same keys: once the pack holds a row of its own, that one is what is tested.
+func lacking(rows []any, row map[string]any, keys ...string) []any {
+	for _, r := range rows {
+		same := true
+		for _, k := range keys {
+			same = same && r.(map[string]any)[k] == row[k]
+		}
+		if same {
+			return rows
+		}
+	}
+	return append(rows, row)
 }
 
 func (w *us13World) evidenceAdapter(in trustInputsIn, signers map[string]chain.Signer, gen *ids.Generator) orchestrator.Evidence {
@@ -236,10 +251,14 @@ func (w *us13World) evidenceAdapter(in trustInputsIn, signers map[string]chain.S
 	if c.EvidenceSettings, c.EvidenceUnbuilt, err = buildEvidenceAdapterSettings(set.get); err != nil {
 		t.Fatal(err)
 	}
+	circuits, err := circuitLimitsOf([]*trustpack.Pack{capPack(t)}) // CAP-01: the pack names the circuit of each source's read
+	if err != nil {
+		t.Fatal(err)
+	}
 	logins := map[string]*pgxpool.Pool{clzTenant: w.ev.build.Pool}
 	rec := perTenant(logins, &chain.Appender{Clock: w.clk, IDs: gen, Signers: signers}, 5*time.Second)
 	if err := composeEvidenceAdapters(Env{Getenv: set.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, w.clk, gen, rec,
-		evidenceFromTrust{Signer: signers[trustRecordIdentity], Classifier: classifier, Logins: in.Pools, Pack: in.Pack.PackBytes()}, c); err != nil {
+		evidenceFromTrust{Signer: signers[trustRecordIdentity], Classifier: classifier, Logins: in.Pools, Pack: in.Pack.PackBytes(), Circuits: circuits}, c); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.EvidenceUnbuilt) > 0 || c.Ports.Evidence == nil {
@@ -278,7 +297,12 @@ func (w *us13World) service(in trustInputsIn, app *chain.Appender, gen *ids.Gene
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: trustBegin(in.Pools), Facts: facts, Keys: twKeys(t), Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)), Escalation: plan,
+	gate, err := modeGateOf(decPack(t), w.clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	freezes := trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: trustBegin(in.Pools), Reads: recordReadsOf(w.c.Records), Appender: app})
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Freezes: freezes, HandoffModes: gate, Handoffs: handoffbind.Binder{}, Begin: trustBegin(in.Pools), Facts: facts, Signer: twKeys(t), Appender: app, Clock: w.clk, IDs: gen, Entropy: rand.New(rand.NewSource(7)), Escalation: plan,
 		GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)
