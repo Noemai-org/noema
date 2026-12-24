@@ -197,3 +197,29 @@ What Trust answers for an open intent, observed in the composed core:
 - Open questions (owner): none.
 - Files to read first: `trust/intake/clarify_missing.go`, `cmd/core/compose_questions.go`.
 - Do not touch: the speech threshold (AGENT-16).
+
+# Session 2026-12-24 (later) · AMB-02 · G2 (the free rehearsal's silent turns)
+
+## Session summary
+- What was asked: in the free rehearsal on `main`, eleven cases (BEN-AMB-0001, BEN-AMB-0019 and nine of BEN-AUTH) ended with `INPUT_RECEIVED`, `INTENT_ADMITTED` and state changes only: no question and no decision. Does this branch cover them?
+- Answer: yes. On `main` a message that needs input is moved to `AWAITING_CLARIFICATION` without Trust being asked. Here both ways of running a turn ask Trust first (`askUnresolved`), and Trust records a question or a handoff.
+- Tests added: `TestAMB02NoOpenMessageOfAnyIntentEndsInSilence` (A1971; REQ-AMB-004, REQ-AMB-006, REQ-AUD-004): every intent of the shipped pack, four ways to be incomplete, RunWrite and RunRead, over a real PostgreSQL. Each ends in one question or one recorded decision, with no grant.
+- Seen red: with the line of `main` put back in RunWrite, and then in RunRead, the test fails for each (`want one question or one recorded decision`). No code change was needed.
+- Not covered here: a turn whose compile is refused at the gate (`INTENT_REJECTED_AT_GATE`) still ends in `REJECTED_AT_GATE` (PERD 28.2), and its person is told only that more input is needed.
+- Risks, debt entries, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: run the free rehearsal again on the stack.
+- Open questions (owner): what a person is told after a gate refusal (Architect).
+- Files to read first: `orchestrator/unresolved.go`.
+- Do not touch: the speech threshold (AGENT-16).
+
+# Session 2026-12-24 20:30 WAT · AMB-02 · G2 (the rehearsal: an open message ended with no decision)
+
+## Session summary
+- What changed (PR noema#1680): `orchestrator/portadapters/trust/writerule.go`. A required slot that the stored intent holds as ambiguous, unresolved or absent is now null to the pack's `write_when`. Before, the rule refused to answer, Trust stopped at T3 and the question of T7 was never asked.
+- Why: seen in the free rehearsal of the fifteen stories on the combined copy (SYNTHETIC REHEARSAL, not gate evidence): more than fifteen cases ended this way. `TestAMB02NoOpenMessageOfAnyIntentEndsInSilence` did not show it because its Trust read a double of the intent and of the write rule; it now reads the stored intent and the pack's own rule.
+- Risks, and how they are contained: an intent with an open required slot can only be asked about or handed off (`decide.Admit`), so a null can never lead to a write. A slot said to be resolved, or of which nothing is said, with no value is refused as before.
+- Tests added (REQ-AMB-001, REQ-AMB-004, INV-06): `TestWriteRuleReadsAnOpenRequiredSlotAsNull`; the composed test over every intent of the pack, both ways of running a turn.
+- Hand mutants: any status counts as open; only an ambiguous slot counts as open: both killed. Dropping "required" from the condition changes nothing a caller can see, because the status map holds required slots only (equivalent).
+- Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
