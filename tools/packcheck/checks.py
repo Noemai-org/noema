@@ -613,6 +613,37 @@ def check_approver_roles(pack: dict) -> list[Problem]:
     return out
 
 
+# BEN-39 P8 (A1557; OD-P-232 open): a CONFIRM rule may require STEP_UP assurance for one actor kind (contracts/schemas/assurance-requirement.v1.json). ACTOR_KINDS is enums.v4's
+# ActorKind; test_required_assurance.py compares both with the contracts.
+ACTOR_KINDS = frozenset({"HUMAN", "SERVICE", "AGENT"})
+STEP_UP = "STEP_UP"
+
+
+def check_required_assurance(pack: dict) -> list[Problem]:
+    """A1557: a rule whose params carry required_assurance has the effect CONFIRM, names STEP_UP and names one contract actor_kind; actor_kind is never set without it.
+    No default is checked for here: whether a pack sets one is OD-P-232."""
+    out: list[Problem] = []
+    for r in pack["policy"]["rules"]:
+        params = r.get("params") or {}
+        has_req, has_kind = "required_assurance" in params, "actor_kind" in params
+        if not has_req and not has_kind:
+            continue
+        rid = r["rule_id"]
+        if not has_req:
+            out.append(("assurance", f"{rid}: actor_kind without required_assurance"))
+        elif r["effect"] != "CONFIRM":
+            out.append(("assurance", f"{rid}: required_assurance on a {r['effect']} rule; only a CONFIRM rule may require it"))
+        elif params["required_assurance"] != STEP_UP:
+            out.append(("assurance", f"{rid}: required_assurance {params['required_assurance']!r} is not {STEP_UP!r}"))
+        elif not has_kind:
+            out.append(("assurance", f"{rid}: required_assurance names no actor_kind"))
+        elif not isinstance(params["actor_kind"], str):  # SR condition 1 on #1583: a list or an object is a check failure, never a crash
+            out.append(("assurance", f"{rid}: actor_kind is not a string"))
+        elif params["actor_kind"] not in ACTOR_KINDS:
+            out.append(("assurance", f"{rid}: actor_kind {params['actor_kind']!r} is not one of {sorted(ACTOR_KINDS)}"))
+    return out
+
+
 def check_routing(pack: dict) -> list[Problem]:
     """REQ-AG-002: routing targets come only from the pack's allowlist; free-form destinations are not representable."""
     out: list[Problem] = []
@@ -1893,7 +1924,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
     problems += check_archetype_bindings(pack) + check_handoff(pack) + check_units(pack) + check_candidate_fields(pack)
-    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
+    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_required_assurance(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)
     # A544: the pack's trust-limits document sits in the pack's own folder (`fintech_v1.json` is of `fintech/`); a pack with none (a conformance pack) has no routing to check.

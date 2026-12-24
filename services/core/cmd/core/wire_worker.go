@@ -9,6 +9,7 @@ import (
 
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -21,6 +22,7 @@ type workerPorts struct {
 	Executor workflows.GrantExecutor
 	Reader   workflows.CaseReader
 	Issuer   workflows.RouteGrantIssuer
+	Metrics  *controller.Metrics // A1734, A2053: the worker Controller's counters (noema_agent_key_list_spend_refusals_total), readable by the composition
 }
 
 // activityGate is the door of a worker's activities (REQ-EXE-006, INV-07, AGENT-08): every call enters and leaves it, no call enters once it is shut (ErrWorkerStopping), and shut

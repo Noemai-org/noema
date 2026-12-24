@@ -17,6 +17,8 @@ The Trust intake's production adapters over the pack's data (package `trustpack`
 
 - `pack.go`, `capabilities.go`, `scope_authority.go`, `escalation.go`, `handoffs.go`, `accessors.go`, `nodeplans.go`, `graphdata.go`, `ownership.go`, `verified.go`, `writewhen.go`, `packbytes.go` and matching tests, run against the real pack file and changed copies. Imported by `cmd/core/wire_decisions.go`, `trust/writerule.go` and `runnableport`.
 
+- `assurance.go` (BEN-39 P8; A1557; OD-P-232 open): `StepUpActorKinds()` reads the CONFIRM rules' `required_assurance: STEP_UP` and `actor_kind` (assurance-requirement.v1) by capability, from the verified bytes, as a copy; ErrPack for any rule it cannot read soundly. The real pack sets none.
+
 ## What is not done
 
 - The old note lists interim decisions for the Architect (section "Decisions made"); their confirmation is not recorded here.
