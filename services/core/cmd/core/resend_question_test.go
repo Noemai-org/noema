@@ -73,7 +73,7 @@ func TestRESTheQuestionForcesAFreshReadAndAttemptsNoWriteForEveryStateClass(t *t
 		if len(codes) > 0 {
 			advised++
 		}
-		t.Logf("%s: %s %s", now, w.decision.Outcome, res.Investigation.State)
+		t.Logf("%s: %s %s %s", now, w.decision.Outcome, res.Investigation.State, w.stopped)
 		switch d := w.decision; d.Outcome {
 		case contracts.EnumsV1DecisionOutcomeALLOW:
 			answered++

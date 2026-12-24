@@ -272,7 +272,10 @@ func fzPayload(t *testing.T, rows []chain.Row) map[string]any {
 	return p
 }
 
-const fzFrozenChain = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,DECISION_MADE"
+const (
+	fzFrozenChain  = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,DECISION_MADE"
+	fzRefusedChain = "STATE_RECONCILED,CONTRADICTION_FREEZE_SET,POLICY_EVALUATED,DECISION_MADE,TRUST_REFUSED" // T11 refused it (TRU-08, TRU-14)
+)
 
 // REQ-RES-002, INV-20, A793: the sources disagree, the decision is an ESCALATE and the freeze row stands before it on the chain, with the rule, the pair and the evidence of the real rule set.
 func TestAContradictionWritesItsFreezeRowWithTheDecisionThroughTheComposedCore(t *testing.T) {
@@ -328,8 +331,8 @@ func TestARefusalAfterAConfirmedCompensationCarriesTheFreezeRowThroughTheCompose
 		t.Fatalf("outcome %s, decision %q; want a recorded REJECT", r.Decision.Outcome(), r.DecisionID)
 	}
 	rows := w.chain(t, fzTenant)
-	if got := fzTypes(rows); got != fzFrozenChain {
-		t.Fatalf("events %s, want %s", got, fzFrozenChain)
+	if got := fzTypes(rows); got != fzRefusedChain {
+		t.Fatalf("events %s, want %s", got, fzRefusedChain)
 	}
 	if p := fzPayload(t, rows); p["cause"] != fzPack.CompensationCause {
 		t.Errorf("payload %v, want the cause %s", p, fzPack.CompensationCause)

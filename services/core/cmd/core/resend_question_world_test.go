@@ -275,7 +275,8 @@ func (p rqTrust) SnapshotFreshness(_ context.Context, _, id string) (intake.Snap
 }
 func (p rqTrust) Reconcile(_ context.Context, _, id string) (intake.Reconciliation, error) {
 	c, _ := reconcile.ParseClassification(p.w.sealed[id].Classification)
-	return intake.Reconciliation{Classification: c, Frozen: c == reconcile.ContradictoryState, EscalateReason: p.w.limits.EscalateReason(c), FactStatus: "KNOWN", Source: "syn.src.state"}, nil
+	return intake.Reconciliation{Classification: c, Frozen: c == reconcile.ContradictoryState, EscalateReason: p.w.limits.EscalateReason(c), FactStatus: "KNOWN", Source: "syn.src.state",
+		FreezeBasis: reconcile.NewFreezeBasis("syn.recon.rules@1", reconcile.Result{Classification: c, RuleID: "R1@1", Contributing: []string{"evi_synth01", "evi_synth02"}})}, nil
 }
 func (rqTrust) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
 	return intake.PolicyEvaluation{Effect: policy.Permit, PermitMatched: true, Rules: []decide.PolicyRuleVersion{{RuleID: "rule_a", PolicyID: "syn.pol", Version: "1.0"}},

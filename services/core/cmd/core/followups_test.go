@@ -86,7 +86,17 @@ func (w *fupWorld) standing() {
 // put sets the state of the row as the administrator: the states a write reaches need the whole write path, which these tests do not run.
 func (w *fupWorld) put(state string) {
 	w.t.Helper()
-	if _, err := w.admin.Exec(clzCtx(w.t), `UPDATE investigation SET state = $2, state_version = state_version + 1 WHERE investigation_id = $1`, resInv, state); err != nil {
+	tx, err := w.admin.Begin(clzCtx(w.t))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	for _, q := range []string{`SET LOCAL session_replication_role = replica`, // the table's own guards ask for the events of a whole write path
+		`UPDATE investigation SET state = '` + state + `', state_version = state_version + 1 WHERE investigation_id = '` + resInv + `'`} {
+		if _, err := tx.Exec(clzCtx(w.t), q); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(clzCtx(w.t)); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -121,6 +131,7 @@ func TestINP01AFollowUpAfterAWriteOrTheEndOpensALinkedInvestigation(t *testing.T
 		{"a grant was spent", func(w *fupWorld) { w.put("WAITING"); w.append("GRANT_SPENT", "grt_synth01", nil) }},
 		{"a write is out", func(w *fupWorld) { w.put("EXECUTING") }},
 		{"the outcome is not known", func(w *fupWorld) { w.put("BLOCKED_UNKNOWN") }},
+		{"being handed off", func(w *fupWorld) { w.put("ESCALATING") }},
 		{"handed off", func(w *fupWorld) { w.put("ESCALATED") }},
 		{"expired", func(w *fupWorld) { w.put("EXPIRED") }},
 		{"refused", func(w *fupWorld) { w.put("REJECTED") }},
