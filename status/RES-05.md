@@ -58,6 +58,12 @@ Task state: green written; CI to be read. Owner: C2 (A640: C2 keeps the Reconcil
 - Exact next step: a ruling on recording WAIT (early form with a turn; the CHECK of 0043); then the Record event.
 - Do not touch: `decide.stepOutcomes` (PERD 23.3).
 
+# Session 2026-12-25 03:40 WAT · RES-05 · G2 (the seconds of a pending value, contract)
+
+- What changed: `recon-rule-set.v1` pending markers may carry `wait_seconds`, a whole number of at least 0. Additive (AGENT-15).
+- Why: REQ-RES-005: a pack says how long a pending value is worth waiting for. No pack value is set here; the seconds are the Founders' (AGENT-16).
+- Tests added: four refused examples and two accepted ones. Red `32d7a8815`, seen failing locally.
+- Next: the core reads it on `feat/RES-05-pending-wait`; the pack's value goes last.
 # Session 2026-12-24 · RES-05 · G2
 
 ## Audit (before building)
