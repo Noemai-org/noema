@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -67,10 +68,14 @@ func (r *RunningWorker) Stop() error {
 	return r.stopErr
 }
 
-// logTo gives the worker the process's redacting logger, before anything can stop it. It is safe on no worker.
-func (r *RunningWorker) logTo(l *slog.Logger) {
-	if r != nil {
-		r.log = l
+// plug gives the worker the process's clock, which times its drain, and the redacting logger, before anything can stop it. It is safe on no worker.
+func (r *RunningWorker) plug(clk clock.Clock, l *slog.Logger) {
+	if r == nil {
+		return
+	}
+	r.log = l
+	if r.gate != nil {
+		r.gate.clk = clk
 	}
 }
 

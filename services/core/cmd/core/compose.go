@@ -727,7 +727,7 @@ func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built 
 	if err != nil {
 		return nil, err
 	}
-	gate := &activityGate{drain: drain}
+	gate := &activityGate{drain: drain, clk: clock.System{}} // newProcess gives it the process's clock (RunningWorker.plug)
 	bound := activityBound{gate, cfg.ActivityTimeout}
 	gated, err := gatedRegistrations(bound, more)
 	if err != nil {
@@ -912,7 +912,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	rw.logTo(logger)
+	rw.plug(clk, logger)
 	if wc := rw.workflowClient(); wc != nil && steps != nil {
 		w, werr := LoadWorkerConfig(env)
 		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
