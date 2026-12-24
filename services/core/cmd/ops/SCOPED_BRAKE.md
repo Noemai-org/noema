@@ -2,7 +2,7 @@
 
 First written on 5 Dec 2026 (A837); corrected on 24 Dec 2026 (A1959: the clear route is built, and a grant issued before a stop stays dead after its clear). IL's helper and BO's request list are built from it. Interim. Values are SYNTHETIC.
 
-**What it is.** The tenant kill switch (EXE-06) stays as it is. The brake adds scopes narrower than the tenant: one capability or one principal (A829: a principal-scoped brake is how the POC models "delegation revoked mid-flight"). 
+**What it is.** The tenant kill switch (EXE-06) stays as it is. The brake adds scopes narrower than the tenant: one capability or one principal (A829: a principal-scoped brake is how the POC models "delegation revoked mid-flight").
 
 **What an engage does (EXE-12 "Done when").**
 - It voids the grants that are open: a covered grant issued at or before the engage is never spent, not even after the clear (migration 0073 for a scope, 0076 for the whole tenant). Its spend is refused and the grant is voided with the reason `WRITES_DISABLED`.
