@@ -12,6 +12,7 @@ import (
 	"go/token"
 	"io/fs"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -121,6 +122,18 @@ func rejectCases() []rejCase {
 	}
 }
 
+// allRejectCases is every case, and every case of a request that answers no turn of a person.
+func allRejectCases() []rejCase {
+	all := rejectCases()
+	for _, c := range rejectCases() {
+		if !c.noTurn {
+			c.name, c.noTurn = c.name+", no turn at all", true
+			all = append(all, c)
+		}
+	}
+	return all
+}
+
 func evalReject(t *testing.T, set func(*spy, *rejPorts, *intake.Request), noTurn bool, recErr error) (intake.Result, *rejPorts) {
 	t.Helper()
 	s, r := newSpy(), request()
@@ -141,7 +154,7 @@ func evalReject(t *testing.T, set func(*spy, *rejPorts, *intake.Request), noTurn
 }
 
 func TestEveryRejectOfTrustIsRecordedOnceBeforeItIsReturned(t *testing.T) {
-	for _, c := range rejectCases() {
+	for _, c := range allRejectCases() {
 		res, p := evalReject(t, c.set, c.noTurn, nil)
 		want(t, c.name, res, decide.Reject, c.reason, c.step)
 		if len(p.recorded) != 1 || res.DecisionID != "dec_synth0001" || len(res.GrantIDs) != 0 {
@@ -155,8 +168,100 @@ func TestEveryRejectOfTrustIsRecordedOnceBeforeItIsReturned(t *testing.T) {
 	}
 }
 
+// stepOf is the request of a later step: a worker asks for it after a handoff, so it answers no turn of a person.
+func stepOf(r intake.Request) intake.ContinuationRequest {
+	r.TurnID = ""
+	return intake.ContinuationRequest{Request: r, CapabilityID: rejCap, Facts: map[string]string{"ref": "case_synth0001"}, Runnable: rejRunnable{}, DispositionDecisionID: "dec_synthdisp01"}
+}
+
+type rejRunnable struct{}
+
+func (rejRunnable) Runnable(context.Context, intake.RunnableQuery) ([]string, error) {
+	return []string{rejCap}, nil
+}
+
+// evalStep refuses a later step at T6, before the evidence and the policy were evaluated, unless set says otherwise.
+func evalStep(t *testing.T, change func(*spy, *intake.ContinuationRequest), recErr error) (intake.Result, *rejPorts) {
+	t.Helper()
+	s := newSpy()
+	s.needsWrite, s.roleAllowed, s.intent.TargetRef = true, false, "txn_synth0001"
+	r := stepOf(request())
+	if change != nil {
+		change(s, &r)
+	}
+	p := &rejPorts{recErr: recErr}
+	svc := s.service()
+	svc.Ports.Recorder, svc.Ports.Capabilities = p, rejCaps{s}
+	res, err := svc.EvaluateStep(ctx(t), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res, p
+}
+
+func TestALaterStepRefusedBeforeThePolicyIsRecordedUnderAKeyOfItsOwn(t *testing.T) { // A1955: it has a null basis and no turn of a person
+	res, p := evalStep(t, nil, nil)
+	want(t, "a later step", res, decide.Reject, "NOT_AUTHORIZED", decide.T6TechnicalAuthority)
+	if len(p.recorded) != 1 || res.DecisionID != "dec_synth0001" {
+		t.Fatalf("recorded %d times, decision %q; want one record and its ID", len(p.recorded), res.DecisionID)
+	}
+	key := p.recorded[0].TurnID
+	if !regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z`).MatchString(key) { // UUID version 8: made from the step, never a random client ID
+		t.Fatalf("the key is %q", key)
+	}
+	same := func(name string, change func(*spy, *intake.ContinuationRequest), wantSame bool) {
+		_, q := evalStep(t, change, nil)
+		if len(q.recorded) != 1 || (q.recorded[0].TurnID == key) != wantSame {
+			t.Errorf("%s: %d records, same key %v; want one and %v", name, len(q.recorded), len(q.recorded) == 1 && q.recorded[0].TurnID == key, wantSame)
+		}
+	}
+	same("the same step again", nil, true)
+	same("the same step on fresh evidence", func(_ *spy, r *intake.ContinuationRequest) {
+		r.Request.EvidenceSnapshotID, r.EvidencePacket = "evs_synth0002", "sha256:"+hex64()
+	}, true)
+	for name, change := range map[string]func(*spy, *intake.ContinuationRequest){
+		"another capability":     func(_ *spy, r *intake.ContinuationRequest) { r.CapabilityID = "syn.cap.other" },
+		"another prior decision": func(_ *spy, r *intake.ContinuationRequest) { r.DispositionDecisionID = "dec_synthdisp02" },
+		"another fact":           func(_ *spy, r *intake.ContinuationRequest) { r.Facts["ref"] = "case_synth0002" },
+		"a fact of another name": func(_ *spy, r *intake.ContinuationRequest) { r.Facts = map[string]string{"other": "case_synth0001"} },
+		"another correlation": func(s *spy, r *intake.ContinuationRequest) {
+			s.intent.CorrelationID, r.Request.CorrelationID = "corr_synth0002", "corr_synth0002"
+		},
+		"another version": func(s *spy, r *intake.ContinuationRequest) {
+			s.intent.Version, s.intent.View.Version, s.latest = 3, 3, 3
+			r.Request.IntentRef = "int_synth0001@3"
+		},
+		"another verified principal": func(s *spy, r *intake.ContinuationRequest) {
+			s.intent.PrincipalID, r.Request.Session.PrincipalID = "usr_synth02", "usr_synth02"
+		},
+		"another tenant": func(s *spy, r *intake.ContinuationRequest) {
+			s.intent.TenantID, r.Request.Session.TenantID = "ten_zz", "ten_zz"
+		},
+	} {
+		same(name, change, false)
+	}
+	if res, _ := evalStep(t, nil, errFault); res.Decision.Outcome() != decide.Unknown || res.DecisionID != "" {
+		t.Errorf("a step's refusal that cannot be recorded: %s %q, want UNKNOWN and none", res.Decision.Outcome(), res.DecisionID)
+	}
+}
+
+func TestATurnsOwnIDStaysTheKeyOfItsRefusal(t *testing.T) { // A581
+	_, p := evalStep(t, func(_ *spy, r *intake.ContinuationRequest) { r.Request.TurnID = rejTurn }, nil)
+	if len(p.recorded) != 1 || p.recorded[0].TurnID != rejTurn {
+		t.Errorf("recorded %+v, want one under the turn", p.recorded)
+	}
+}
+
+func TestARefusalWithNoAdmittedIntentIsNotRecorded(t *testing.T) { // there is no verified intent to name: a decision record needs its hash (listed as [OPEN])
+	res, p := evalStep(t, func(s *spy, _ *intake.ContinuationRequest) { s.getErr = intake.ErrNotFound }, nil)
+	want(t, "an unknown intent", res, decide.Reject, "INTENT_INVALID", decide.T1AdmittedIntent)
+	if len(p.recorded) != 0 || res.DecisionID != "" {
+		t.Errorf("recorded %+v, decision %q", p.recorded, res.DecisionID)
+	}
+}
+
 func TestARejectThatCannotBeRecordedIsUnknownWhateverRefusedIt(t *testing.T) {
-	for _, c := range rejectCases() {
+	for _, c := range allRejectCases() {
 		if res, _ := evalReject(t, c.set, c.noTurn, errFault); res.Decision.Outcome() != decide.Unknown || res.DecisionID != "" {
 			t.Errorf("%s: %s with decision %q, want UNKNOWN and none", c.name, res.Decision.Outcome(), res.DecisionID)
 		}
