@@ -311,6 +311,7 @@ func runMatrix(t *testing.T, admin *pgxpool.Pool, dsn string, mig *pgxpool.Pool)
 		actors = append(actors, matrixActor{label: "migration-login", pool: mig, kind: "migrator", role: "noema_migrator"})
 	}
 
+	assertActorsAreTheExercisedRoles(t, actors, mig != nil)
 	tables := catalogTenantTables(t, admin)
 	cols, triggers := seedBothTenants(t, admin, tables)
 	before := map[string]string{}

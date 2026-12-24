@@ -15,10 +15,35 @@ import (
 )
 
 // matrixExercisedRoles are the roles runMatrix attacks every tenant table with (the group role of each actor). runMatrix asserts that its actors are exactly these roles.
-var matrixExercisedRoles = map[string]bool{}
+var matrixExercisedRoles = map[string]bool{
+	"trust_rw": true, "execution_rw": true, "outcome_rw": true, "evidence_rw": true, "orchestrator_rw": true, "record_read": true,
+	"record_emitter": true, "record_verify": true, "evidence_verify": true, "noema_migrator": true,
+}
+
+// assertActorsAreTheExercisedRoles fails when the matrix attacks a role that matrixExercisedRoles does not list, or lists a role that no actor attacks, so the list the catalog
+// check trusts is the list the matrix runs. The migration login is an actor only in the non-superuser shape, so migratorPresent says whether it must be there.
+func assertActorsAreTheExercisedRoles(t *testing.T, actors []matrixActor, migratorPresent bool) {
+	t.Helper()
+	ran := map[string]bool{}
+	for _, a := range actors {
+		ran[a.role] = true
+	}
+	for role := range ran {
+		if !matrixExercisedRoles[role] {
+			t.Errorf("the matrix attacks role %s, which matrixExercisedRoles does not list", role)
+		}
+	}
+	for role := range matrixExercisedRoles {
+		if !ran[role] && (role != "noema_migrator" || migratorPresent) {
+			t.Errorf("matrixExercisedRoles lists %s, which no actor of the matrix attacks", role)
+		}
+	}
+}
 
 // notExercisedByTheMatrix are the roles that hold a privilege on a tenant table and are not attacked by the matrix, each with the reason. A role listed here must not be able to log in.
-var notExercisedByTheMatrix = map[string]string{}
+var notExercisedByTheMatrix = map[string]string{
+	"record_append": "owner of the Record tables and of the Record functions (A920): never a login; the Record append and verify tests run its functions as the definer",
+}
 
 // rolesHoldingAPrivilege returns, for every non-superuser role holding a table or column privilege on a tenant table (the ACL, the owner's default included), the tables it reaches.
 func rolesHoldingAPrivilege(t *testing.T, pool *pgxpool.Pool) map[string][]string {
