@@ -8,6 +8,7 @@
     "audit": [],
     "customer": [
       "fin.cap.create_escalation_case",
+      "fin.cap.deliver_handoff",
       "fin.cap.evaluate_sla_status",
       "fin.cap.log_complaint_reference",
       "fin.cap.lookup_account",
@@ -25,6 +26,7 @@
     ],
     "ops": [
       "fin.cap.create_escalation_case",
+      "fin.cap.deliver_handoff",
       "fin.cap.evaluate_sla_status",
       "fin.cap.log_complaint_reference",
       "fin.cap.lookup_account",

@@ -23,14 +23,14 @@ import (
 func TestPublishesThePackPolicyVersionAndActiveReadsItBack(t *testing.T) {
 	w := newWorld(t)
 	o := w.publish(tenantA, w.trustA)
-	if o.code != 0 || o.rep.Result != "published" || o.rep.Policy != "fin.pol@3.1" || o.rep.TenantID != tenantA {
-		t.Fatalf("exit %d, report %+v, stderr %q; want 0, published fin.pol@3.1", o.code, o.rep, o.err)
+	if o.code != 0 || o.rep.Result != "published" || o.rep.Policy != "fin.pol@3.3" || o.rep.TenantID != tenantA {
+		t.Fatalf("exit %d, report %+v, stderr %q; want 0, published fin.pol@3.3", o.code, o.rep, o.err)
 	}
 	if o.rep.Event != "policy_publish" || o.rep.Service != "policypublish" || o.rep.Power != "trust" || o.rep.Level != "info" || !strings.HasPrefix(o.rep.CorrelationID, "corr_") {
 		t.Fatalf("the log line lacks its fields: %+v", o.rep)
 	}
-	if v := w.activeAsExecution(); v != "fin.pol@3.1" {
-		t.Fatalf("active %q, want fin.pol@3.1", v)
+	if v := w.activeAsExecution(); v != "fin.pol@3.3" {
+		t.Fatalf("active %q, want fin.pol@3.3", v)
 	}
 	var typ, by, actor, ref, payload, corr string
 	if err := w.admin.QueryRow(ctx(t), `SELECT event_type, written_by, actor, object_ref, payload::text, correlation_id FROM record_event WHERE tenant_id = $1`, tenantA).Scan(&typ, &by, &actor, &ref, &payload, &corr); err != nil {
@@ -46,10 +46,10 @@ func TestPublishesThePackPolicyVersionAndActiveReadsItBack(t *testing.T) {
 		t.Fatalf("row published_by %q (%v), want the authenticated role %q", rowBy, err, role)
 	}
 	// ruling on noema#771, interim (relayed by the Founder in session, not yet committed): the event carries the hash of the document, the one the log line and the row hold
-	if o.rep.DocumentHash == "" || w.storedDocumentHash("3.1") != o.rep.DocumentHash {
-		t.Fatalf("reported hash %q, stored %q", o.rep.DocumentHash, w.storedDocumentHash("3.1"))
+	if o.rep.DocumentHash == "" || w.storedDocumentHash("3.3") != o.rep.DocumentHash {
+		t.Fatalf("reported hash %q, stored %q", o.rep.DocumentHash, w.storedDocumentHash("3.3"))
 	}
-	for _, want := range []string{`"policy_id": "fin.pol"`, `"version": "3.1"`, `"document_hash": "` + o.rep.DocumentHash + `"`} {
+	for _, want := range []string{`"policy_id": "fin.pol"`, `"version": "3.3"`, `"document_hash": "` + o.rep.DocumentHash + `"`} {
 		if !strings.Contains(payload, want) {
 			t.Errorf("payload %s lacks %s", payload, want)
 		}
@@ -66,7 +66,7 @@ func TestASecondRunWithTheSameVersionIsANoOpThatSaysAlreadyPublished(t *testing.
 		t.Fatalf("first run: exit %d %q", o.code, o.err)
 	}
 	o := w.publish(tenantA, w.trustA)
-	if o.code != 0 || o.rep.Result != "already_published" || o.rep.Policy != "fin.pol@3.1" {
+	if o.code != 0 || o.rep.Result != "already_published" || o.rep.Policy != "fin.pol@3.3" {
 		t.Fatalf("second run: exit %d, report %+v, stderr %q; want 0, already_published", o.code, o.rep, o.err)
 	}
 	if n := w.count(`SELECT count(*) FROM policy_publication`); n != 1 {
@@ -85,22 +85,22 @@ func TestASecondRunWithTheSameVersionIsANoOpThatSaysAlreadyPublished(t *testing.
 func TestANewerPackVersionPublishesAndAnOlderOneAfterItIsRefused(t *testing.T) {
 	w := newWorld(t)
 	login := w.login("trust-a", w.trustA)
-	newer := variantPack(t, withVersion("3.2"))
-	if o := w.run(w.args(tenantA, login, packRoot)...); o.code != 0 || o.rep.Policy != "fin.pol@3.1" {
-		t.Fatalf("3.1: exit %d %+v", o.code, o.rep)
+	newer := variantPack(t, withVersion("3.4"))
+	if o := w.run(w.args(tenantA, login, packRoot)...); o.code != 0 || o.rep.Policy != "fin.pol@3.3" {
+		t.Fatalf("3.3: exit %d %+v", o.code, o.rep)
 	}
-	if o := w.run(w.args(tenantA, login, newer)...); o.code != 0 || o.rep.Result != "published" || o.rep.Policy != "fin.pol@3.2" {
-		t.Fatalf("3.2: exit %d %+v %q", o.code, o.rep, o.err)
+	if o := w.run(w.args(tenantA, login, newer)...); o.code != 0 || o.rep.Result != "published" || o.rep.Policy != "fin.pol@3.4" {
+		t.Fatalf("3.4: exit %d %+v %q", o.code, o.rep, o.err)
 	}
-	if v := w.activeAsExecution(); v != "fin.pol@3.2" {
-		t.Fatalf("active %q, want fin.pol@3.2", v)
+	if v := w.activeAsExecution(); v != "fin.pol@3.4" {
+		t.Fatalf("active %q, want fin.pol@3.4", v)
 	}
 	o := w.run(w.args(tenantA, login, packRoot)...)
 	if o.code != 1 || o.rep.Result != "refused" || o.rep.Reason != "not_newer" || o.rep.Level != "error" || o.err == "" {
-		t.Fatalf("3.1 after 3.2: exit %d, report %+v, stderr %q; want 1, refused, not_newer", o.code, o.rep, o.err)
+		t.Fatalf("3.3 after 3.4: exit %d, report %+v, stderr %q; want 1, refused, not_newer", o.code, o.rep, o.err)
 	}
-	if v := w.activeAsExecution(); v != "fin.pol@3.2" {
-		t.Fatalf("active %q after the refused downgrade, want fin.pol@3.2", v)
+	if v := w.activeAsExecution(); v != "fin.pol@3.4" {
+		t.Fatalf("active %q after the refused downgrade, want fin.pol@3.4", v)
 	}
 	if n := w.count(`SELECT count(*) FROM record_event WHERE event_type = 'POLICY_PUBLISHED'`); n != 2 {
 		t.Fatalf("%d POLICY_PUBLISHED events, want 2: a refused downgrade leaves none", n)
@@ -265,8 +265,8 @@ func TestAnInvalidPolicyDocumentIsRefusedBeforeAnyWrite(t *testing.T) {
 func TestARequestOutsideThePublicationStoresPatternsIsRefused(t *testing.T) {
 	w := newWorld(t)
 	login := w.login("trust-a", w.trustA)
-	if o := w.run(w.args(tenantA, login, variantPack(t, withVersion("3.1.0")))...); o.code != 1 || o.rep.Reason != "invalid_request" {
-		t.Errorf("version 3.1.0: exit %d, report %+v; want 1, invalid_request", o.code, o.rep)
+	if o := w.run(w.args(tenantA, login, variantPack(t, withVersion("3.3.0")))...); o.code != 1 || o.rep.Reason != "invalid_request" {
+		t.Errorf("version 3.3.0: exit %d, report %+v; want 1, invalid_request", o.code, o.rep)
 	}
 	w.nothingWritten()
 }
@@ -451,7 +451,7 @@ func TestThePublicationCarriesTheHashOfThePacksPolicyDocument(t *testing.T) {
 	if o.rep.DocumentHash != want {
 		t.Fatalf("reported hash %q, want %q", o.rep.DocumentHash, want)
 	}
-	if got := w.storedDocumentHash("3.1"); got != want {
+	if got := w.storedDocumentHash("3.3"); got != want {
 		t.Fatalf("stored hash %q, want %q", got, want)
 	}
 }
@@ -510,17 +510,17 @@ func TestADifferentDocumentUnderTheActiveVersionIsRefusedAsDocumentChanged(t *te
 	if o.code != 1 || o.rep.Result != "refused" || o.rep.Reason != "document_changed" || o.rep.Level != "error" || o.err == "" {
 		t.Fatalf("exit %d, report %+v, stderr %q; want 1, refused, document_changed", o.code, o.rep, o.err)
 	}
-	if o.rep.Result == "already_published" || o.rep.Policy != "fin.pol@3.1" {
+	if o.rep.Result == "already_published" || o.rep.Policy != "fin.pol@3.3" {
 		t.Fatalf("report %+v", o.rep)
 	}
 	if o.rep.DocumentHash != packPolicyHash(t, dir) {
 		t.Fatalf("the refusal reports hash %q, want the hash of the document that was offered", o.rep.DocumentHash)
 	}
-	if got := w.storedDocumentHash("3.1"); got != first.rep.DocumentHash {
+	if got := w.storedDocumentHash("3.3"); got != first.rep.DocumentHash {
 		t.Fatalf("stored hash %q changed from %q", got, first.rep.DocumentHash)
 	}
-	if v := w.activeAsExecution(); v != "fin.pol@3.1" {
-		t.Fatalf("active %q, want fin.pol@3.1", v)
+	if v := w.activeAsExecution(); v != "fin.pol@3.3" {
+		t.Fatalf("active %q, want fin.pol@3.3", v)
 	}
 	if n := w.count(`SELECT count(*) FROM policy_publication`); n != 1 {
 		t.Fatalf("%d publications, want 1", n)
@@ -529,9 +529,9 @@ func TestADifferentDocumentUnderTheActiveVersionIsRefusedAsDocumentChanged(t *te
 		t.Fatalf("%d POLICY_PUBLISHED events, want 1", n)
 	}
 	// the changed document is published under a new version, as the refusal tells the operator to do
-	next := variantPack(t, func(pol map[string]any) bool { changeReason(pol); pol["version"] = "3.2"; return true })
+	next := variantPack(t, func(pol map[string]any) bool { changeReason(pol); pol["version"] = "3.4"; return true })
 	if o := w.run(w.args(tenantA, login, next)...); o.code != 0 || o.rep.Result != "published" {
-		t.Fatalf("the changed document under 3.2: exit %d, report %+v, stderr %q", o.code, o.rep, o.err)
+		t.Fatalf("the changed document under 3.4: exit %d, report %+v, stderr %q", o.code, o.rep, o.err)
 	}
 }
 
@@ -564,7 +564,7 @@ func TestDocumentHashesAreKeptPerTenant(t *testing.T) {
 // REQ-TRU-005, INV-21: the active version was published before the hash existed, so there is no hash to compare. The command does not guess: it refuses with its own reason, writes
 // nothing, and a new version publishes as usual.
 func TestALegacyPublicationWithNoHashIsRefusedAsDocumentUnknownAndANewVersionPublishes(t *testing.T) {
-	w := newLegacyWorld(t, "3.1")
+	w := newLegacyWorld(t, "3.3")
 	login := w.login("trust-a", w.trustA)
 	o := w.run(w.args(tenantA, login, packRoot)...)
 	if o.code != 1 || o.rep.Result != "refused" || o.rep.Reason != "document_unknown" || o.err == "" {
@@ -576,18 +576,18 @@ func TestALegacyPublicationWithNoHashIsRefusedAsDocumentUnknownAndANewVersionPub
 	if n := w.count(`SELECT count(*) FROM policy_publication`); n != 1 {
 		t.Fatalf("%d publications, want 1", n)
 	}
-	if v := w.activeAsExecution(); v != "fin.pol@3.1" {
-		t.Fatalf("active %q, want fin.pol@3.1", v)
+	if v := w.activeAsExecution(); v != "fin.pol@3.3" {
+		t.Fatalf("active %q, want fin.pol@3.3", v)
 	}
-	newer := variantPack(t, withVersion("3.2"))
+	newer := variantPack(t, withVersion("3.4"))
 	if o := w.run(w.args(tenantA, login, newer)...); o.code != 0 || o.rep.Result != "published" || o.rep.DocumentHash != packPolicyHash(t, newer) {
-		t.Fatalf("3.2 over a legacy 3.1: exit %d, report %+v, stderr %q", o.code, o.rep, o.err)
+		t.Fatalf("3.4 over a legacy 3.3: exit %d, report %+v, stderr %q", o.code, o.rep, o.err)
 	}
-	if got := w.storedDocumentHash("3.2"); got != packPolicyHash(t, newer) || w.storedDocumentHash("3.1") != "" {
-		t.Fatalf("stored hashes: 3.2 %q, 3.1 %q", got, w.storedDocumentHash("3.1"))
+	if got := w.storedDocumentHash("3.4"); got != packPolicyHash(t, newer) || w.storedDocumentHash("3.3") != "" {
+		t.Fatalf("stored hashes: 3.4 %q, 3.3 %q", got, w.storedDocumentHash("3.3"))
 	}
 	// the older version after the legacy one is still just not newer
 	if o := w.run(w.args(tenantA, login, packRoot)...); o.code != 1 || o.rep.Reason != "not_newer" {
-		t.Fatalf("3.1 after 3.2: exit %d, report %+v", o.code, o.rep)
+		t.Fatalf("3.3 after 3.4: exit %d, report %+v", o.code, o.rep)
 	}
 }

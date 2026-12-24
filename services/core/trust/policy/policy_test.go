@@ -372,7 +372,7 @@ func TestRandomRuleSetsMatchAnIndependentReference(t *testing.T) {
 	}
 }
 
-// ---- the real fintech policy (pack fin.pol@3.1) --------------------------------------------------------------------
+// ---- the real fintech policy (pack fin.pol@3.3) --------------------------------------------------------------------
 
 func typeOf(spec map[string]any) predicate.Type {
 	switch spec["type"] {
@@ -447,7 +447,7 @@ func loadFintech(t *testing.T) (policy.Version, policy.Vocabulary) {
 
 func TestTheShippedFintechPolicy(t *testing.T) {
 	ver, _ := loadFintech(t)
-	if ver.PolicyID() != "fin.pol" || ver.Version() != "3.1" {
+	if ver.PolicyID() != "fin.pol" || ver.Version() != "3.3" {
 		t.Fatalf("%s@%s", ver.PolicyID(), ver.Version())
 	}
 	s := must(policy.NewSet(ver))

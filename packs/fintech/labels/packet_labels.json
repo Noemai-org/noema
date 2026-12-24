@@ -16,6 +16,7 @@
     "fin.cap.log_complaint_reference": "Record a complaint reference",
     "fin.cap.route_to_internal_owner": "Send the case to the team that owns it",
     "fin.cap.record_investigation_evidence": "Record evidence on an investigation",
+    "fin.cap.deliver_handoff": "Pass the matter to a person at the enterprise",
     "fin.cap.transfer_funds": "Move money to another account",
     "fin.cap.reverse_transaction": "Reverse a transaction",
     "fin.cap.adjust_balance": "Change an account balance",

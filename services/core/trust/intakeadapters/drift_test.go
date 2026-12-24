@@ -25,7 +25,7 @@ func evaluateErr(t *testing.T, w *world, at int64) (intake.PolicyEvaluation, err
 func TestAStoredHashThatIsTheHashOfThePacksDocumentIsEvaluated(t *testing.T) {
 	w := newWorld(t)
 	_, hash := packPolicyHash(t, realPack(t))
-	w.publishHashed(t, tenantA, "3.1", t1, &hash)
+	w.publishHashed(t, tenantA, "3.3", t1, &hash)
 	got, err := evaluateErr(t, w, late)
 	if err != nil || !got.PermitMatched {
 		t.Fatalf("the published document is the pack's: %+v, %v", got, err)
@@ -34,7 +34,7 @@ func TestAStoredHashThatIsTheHashOfThePacksDocumentIsEvaluated(t *testing.T) {
 
 func TestAStoredHashThatIsNotThePacksIsErrDriftAndNothingIsEvaluated(t *testing.T) {
 	w := newWorld(t)
-	w.publishHashed(t, tenantA, "3.1", t1, strp(otherHash))
+	w.publishHashed(t, tenantA, "3.3", t1, strp(otherHash))
 	got, err := evaluateErr(t, w, late)
 	if !errors.Is(err, ErrDrift) || !reflect.DeepEqual(got, intake.PolicyEvaluation{}) {
 		t.Fatalf("a different document under the same version: %+v, %v; want ErrDrift and no evaluation", got, err)
@@ -43,7 +43,7 @@ func TestAStoredHashThatIsNotThePacksIsErrDriftAndNothingIsEvaluated(t *testing.
 
 func TestANullStoredHashIsErrDriftAndNothingIsEvaluated(t *testing.T) {
 	w := newWorld(t)
-	w.publishHashed(t, tenantA, "3.1", t1, nil)
+	w.publishHashed(t, tenantA, "3.3", t1, nil)
 	got, err := evaluateErr(t, w, late)
 	if !errors.Is(err, ErrDrift) || !reflect.DeepEqual(got, intake.PolicyEvaluation{}) {
 		t.Fatalf("a row with no hash: %+v, %v; want ErrDrift and no evaluation", got, err)
@@ -57,7 +57,7 @@ func TestADriftInTheVersionInForceAtAdmissionIsErrDriftEvenWhenTheNewestIsRight(
 	_, oldHash := packPolicyHash(t, older)
 	_, newHash := packPolicyHash(t, realPack(t))
 	w.publishHashed(t, tenantA, "3.0", t1, strp(otherHash))
-	w.publishHashed(t, tenantA, "3.1", t2, &newHash)
+	w.publishHashed(t, tenantA, "3.3", t2, &newHash)
 	p := w.policies(t, book(t, realPack(t), older), &adm{at: t1 + 60}, &facts{master: resolvedMaster()})
 	if got, err := p.Evaluate(ctx(t), query(lookup, late)); !errors.Is(err, ErrDrift) || !reflect.DeepEqual(got, intake.PolicyEvaluation{}) {
 		t.Fatalf("3.0 was in force at admission with another document: %+v, %v; want ErrDrift", got, err)
@@ -65,7 +65,7 @@ func TestADriftInTheVersionInForceAtAdmissionIsErrDriftEvenWhenTheNewestIsRight(
 	// the same history with the right hash for 3.0 evaluates (positive control)
 	w2 := newWorld(t)
 	w2.publishHashed(t, tenantA, "3.0", t1, &oldHash)
-	w2.publishHashed(t, tenantA, "3.1", t2, &newHash)
+	w2.publishHashed(t, tenantA, "3.3", t2, &newHash)
 	p2 := w2.policies(t, book(t, realPack(t), older), &adm{at: t1 + 60}, &facts{master: resolvedMaster()})
 	if _, err := p2.Evaluate(ctx(t), query(lookup, late)); err != nil {
 		t.Fatalf("both documents are the pack's: %v", err)
@@ -76,8 +76,8 @@ func TestADriftInTheVersionInForceAtAdmissionIsErrDriftEvenWhenTheNewestIsRight(
 func TestAnOlderVersionNobodyNeedsIsNotCheckedForDrift(t *testing.T) {
 	w := newWorld(t)
 	_, hash := packPolicyHash(t, realPack(t))
-	w.publishHashed(t, tenantA, "2.9", t1, strp(otherHash)) // no document for 2.9 in the pack, and 3.1 was in force when the intent was admitted
-	w.publishHashed(t, tenantA, "3.1", t2, &hash)
+	w.publishHashed(t, tenantA, "2.9", t1, strp(otherHash)) // no document for 2.9 in the pack, and 3.3 was in force when the intent was admitted
+	w.publishHashed(t, tenantA, "3.3", t2, &hash)
 	p := w.policies(t, book(t, realPack(t)), &adm{at: t2 + 60}, &facts{master: resolvedMaster()})
 	if got, err := p.Evaluate(ctx(t), query(lookup, late)); err != nil || !got.PermitMatched {
 		t.Fatalf("a version nobody needs was checked for drift: %+v, %v", got, err)

@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.0",
+  "schema_version": "3.1",
   "pack_id": "fin",
   "pack_version": "1.0.0",
   "name": "Noema Fintech Pack v1 (SYNTHETIC)",
@@ -700,6 +700,25 @@
       "verification_sources": [
         {
           "source": "fin.src.core_ledger",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
+    },
+    {
+      "outcome_id": "fin.outcome.handoff.arrived",
+      "intent_nodes": [],
+      "success_predicate": "exists(handoff where handoff.handoff_ref == handoff_ref)",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "fin.src.handoff_destination",
           "priority": 1
         }
       ],
@@ -2490,6 +2509,87 @@
           "reason_code": "reason_code"
         }
       }
+    },
+    {
+      "capability_id": "fin.cap.deliver_handoff",
+      "business_meaning": "Tell the enterprise, in the channel it chose, that this matter needs a person (SYNTHETIC); the message holds references and codes only",
+      "input_schema": "schemas/fin/deliver_handoff.v1.json",
+      "revalidation_reads": [],
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer",
+          "ops"
+        ]
+      },
+      "policy_templates": [
+        "fin.pol.handoff.permit"
+      ],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one message about one matter at the destination the tenant chose",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "handoff_destination.find_by_handoff_ref"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "NONE",
+        "regulatory": "LOW",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "IRREVERSIBLE"
+      },
+      "expected_outcome": "fin.outcome.handoff.arrived",
+      "verification": {
+        "method": "independent_read",
+        "source": "fin.src.handoff_destination"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "prohibited": false,
+      "adapter_binding": {
+        "connector_ref": "tenant_setting",
+        "command": "deliver_handoff",
+        "param_map": {
+          "handoff_ref": "handoff_ref",
+          "decision_ref": "decision_ref",
+          "reason": "reason",
+          "unresolved": "unresolved",
+          "evidence_refs": "evidence_refs",
+          "target_ref": "target_ref"
+        }
+      }
     }
   ],
   "archetype_bindings": [
@@ -2508,6 +2608,10 @@
     {
       "capability_id": "fin.cap.log_complaint_reference",
       "archetype": "LOG_REFERENCE"
+    },
+    {
+      "capability_id": "fin.cap.deliver_handoff",
+      "archetype": "DELIVER_HANDOFF"
     }
   ],
   "evidence_sources": [
@@ -2605,11 +2709,24 @@
         "model_world_knowledge"
       ],
       "sensitivity": "S3_financial_pii"
+    },
+    {
+      "source_id": "fin.src.handoff_destination",
+      "display_name": "The handoff destination the tenant chose",
+      "freshness_sla_seconds": 600,
+      "authoritative_for": [
+        "handoff_arrival"
+      ],
+      "corroborating_for": [],
+      "never_authoritative_for": [
+        "case_status"
+      ],
+      "sensitivity": "S2_internal"
     }
   ],
   "policy": {
     "policy_id": "fin.pol",
-    "version": "3.1",
+    "version": "3.3",
     "rules": [
       {
         "rule_id": "fin.pol.prohibition.remedy",
@@ -2763,6 +2880,17 @@
         "condition": "transaction.failed_debit_state != 'NOT_POSTED'",
         "effect": "REJECT",
         "reason_code": "fin.reason.already_corrected"
+      },
+      {
+        "rule_id": "fin.pol.handoff.permit",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.deliver_handoff"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
       }
     ]
   },
@@ -2971,6 +3099,15 @@
           ]
         }
       }
+    },
+    {
+      "entity": "handoff",
+      "source": "fin.src.handoff_destination",
+      "fields": {
+        "handoff_ref": {
+          "type": "Reference"
+        }
+      }
     }
   ],
   "predicate_variables": {
@@ -3075,6 +3212,9 @@
       "values": [
         "NOT_POSTED"
       ]
+    },
+    "handoff_ref": {
+      "type": "Reference"
     }
   },
   "routing_allowlist": [
@@ -3311,6 +3451,18 @@
         "subject_resource": "SUBJECT"
       },
       "retry_safety": "QUERYABLE_BY_KEY"
+    },
+    {
+      "capability_id": "fin.cap.deliver_handoff",
+      "outcome_id": "fin.outcome.handoff.arrived",
+      "subject_variable": "handoff_ref",
+      "variables": {
+        "handoff_ref": "PLAN_PARAM:handoff_ref"
+      },
+      "disclosure": {
+        "handoff_ref": "VERBATIM"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY"
     }
   ],
   "explanation_advice": {
@@ -3410,5 +3562,17 @@
       "source_role": "PARTY_ORDINAL",
       "value_type": "STRING"
     }
-  ]
+  ],
+  "handoff": {
+    "steps": [
+      {
+        "capability_id": "fin.cap.deliver_handoff"
+      }
+    ],
+    "destinations": [
+      "CONSOLE",
+      "CONNECTOR"
+    ],
+    "destination_has_status": false
+  }
 }

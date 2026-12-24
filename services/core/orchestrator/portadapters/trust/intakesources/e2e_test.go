@@ -68,14 +68,14 @@ func policies(t *testing.T, w *world) *intakeadapters.Policies {
 
 func TestPoliciesEvaluateAWriteWhoseRulesReadOnlyTheStatusOfTheStoredIntent(t *testing.T) {
 	w := newWorld(t)
-	publish(t, w, tenantA, "3.1", admittedAt.Add(-time.Hour))
+	publish(t, w, tenantA, "3.3", admittedAt.Add(-time.Hour))
 	w.intent(t, tenantA, "int_e2e1", 1, node, admittedAt, resolvedSlots)
 	w.intent(t, tenantA, "int_e2e2", 1, node, admittedAt, `{"subject_resource":{"type":"Resource","status":"UNRESOLVED"}}`)
 	p := policies(t, w)
 
 	got, err := p.Evaluate(ctx(t), factQuery(tenantA, "int_e2e1", 1))
-	if err != nil || got.Effect != policy.Permit || !got.PermitMatched || len(got.Versions) != 1 || got.Versions[0].Version != "3.1" {
-		t.Errorf("a resolved subject: got %+v, %v; want PERMIT under fin.pol@3.1", got, err)
+	if err != nil || got.Effect != policy.Permit || !got.PermitMatched || len(got.Versions) != 1 || got.Versions[0].Version != "3.3" {
+		t.Errorf("a resolved subject: got %+v, %v; want PERMIT under fin.pol@3.3", got, err)
 	}
 	got, err = p.Evaluate(ctx(t), factQuery(tenantA, "int_e2e2", 1))
 	if err != nil || got.Effect != policy.Reject || got.ReasonCode != "NO_PERMITTING_RULE" || got.PermitMatched {
@@ -85,7 +85,7 @@ func TestPoliciesEvaluateAWriteWhoseRulesReadOnlyTheStatusOfTheStoredIntent(t *t
 
 func TestPoliciesAReadCapabilityReadsNoFactAtAll(t *testing.T) {
 	w := newWorld(t)
-	publish(t, w, tenantA, "3.1", admittedAt.Add(-time.Hour))
+	publish(t, w, tenantA, "3.3", admittedAt.Add(-time.Hour))
 	w.intent(t, tenantA, "int_e2e3", 1, node, admittedAt, `{"subject_resource":{"type":"Resource","status":"UNRESOLVED"}}`)
 	q := factQuery(tenantA, "int_e2e3", 1)
 	q.CapabilityID = "fin.cap.lookup_transaction"
@@ -97,7 +97,7 @@ func TestPoliciesAReadCapabilityReadsNoFactAtAll(t *testing.T) {
 
 func TestPoliciesAWriteThatReadsACaseRowAnEpochOrACaseReferenceIsAnErrorNotAnAnswer(t *testing.T) {
 	w := newWorld(t)
-	publish(t, w, tenantA, "3.1", admittedAt.Add(-time.Hour))
+	publish(t, w, tenantA, "3.3", admittedAt.Add(-time.Hour))
 	w.intent(t, tenantA, "int_e2e4", 1, node, admittedAt, resolvedSlots)
 	p := policies(t, w)
 	for _, capability := range []string{"fin.cap.create_escalation_case", "fin.cap.route_to_internal_owner"} {
@@ -112,7 +112,7 @@ func TestPoliciesAWriteThatReadsACaseRowAnEpochOrACaseReferenceIsAnErrorNotAnAns
 
 func TestPoliciesTheAdmissionTimeOfTheReaderIsTheOneTheAdapterChecksAgainstTheReading(t *testing.T) {
 	w := newWorld(t)
-	publish(t, w, tenantA, "3.1", admittedAt.Add(-time.Hour))
+	publish(t, w, tenantA, "3.3", admittedAt.Add(-time.Hour))
 	w.intent(t, tenantA, "int_e2e5", 1, node, admittedAt, resolvedSlots)
 	q := factQuery(tenantA, "int_e2e5", 1)
 	q.Now = admittedAt.Unix() - 1 // a reading before the intent was admitted is not a reading of it
@@ -127,7 +127,7 @@ func TestPoliciesTheAdmissionTimeOfTheReaderIsTheOneTheAdapterChecksAgainstTheRe
 
 func TestPoliciesTenantBCannotBeEvaluatedOnTenantAsIntent(t *testing.T) {
 	w := newWorld(t)
-	publish(t, w, tenantB, "3.1", admittedAt.Add(-time.Hour))
+	publish(t, w, tenantB, "3.3", admittedAt.Add(-time.Hour))
 	w.intent(t, tenantA, "int_e2e6", 1, node, admittedAt, resolvedSlots)
 	if got, err := policies(t, w).Evaluate(ctx(t), factQuery(tenantB, "int_e2e6", 1)); !errors.Is(err, intakesources.ErrNotFound) || got.Effect != "" {
 		t.Errorf("got %+v, %v; want ErrNotFound", got, err)

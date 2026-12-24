@@ -17,7 +17,7 @@ func replayer(t *testing.T, src Source) Replayer {
 
 func TestAPermittedReadReplaysToTheRecordedAllowUnderThePinnedVersion(t *testing.T) {
 	d := recorded("dec_1", "ALLOW", nil, lookup)
-	d.PolicyVersion = composite(t, "3.1")
+	d.PolicyVersion = composite(t, "3.3")
 	got, err := replayer(t, newSource(d)).Replay(ctx(t), tenant, "dec_1")
 	if err != nil || got.Verdict != VerdictSame || got.Stage != "CONTINUE" || len(got.Differences) != 0 {
 		t.Fatalf("err %v %+v", err, got)
@@ -26,7 +26,7 @@ func TestAPermittedReadReplaysToTheRecordedAllowUnderThePinnedVersion(t *testing
 
 func TestARefusalReplaysToTheSameOutcomeAndReason(t *testing.T) {
 	d := recorded("dec_2", "REJECT", []string{"PROHIBITED_CAPABILITY"}, transfer)
-	d.PolicyVersion = composite(t, "3.1")
+	d.PolicyVersion = composite(t, "3.3")
 	got, err := replayer(t, newSource(d)).Replay(ctx(t), tenant, "dec_2")
 	if err != nil || got.Verdict != VerdictSame || got.Stage != "REJECT" {
 		t.Fatalf("err %v %+v", err, got)
@@ -35,7 +35,7 @@ func TestARefusalReplaysToTheSameOutcomeAndReason(t *testing.T) {
 
 func TestSeveralCapabilitiesAreCombinedByTheStagesOwnRule(t *testing.T) {
 	d := recorded("dec_3", "REJECT", []string{"PROHIBITED_CAPABILITY"}, lookup, transfer)
-	d.PolicyVersion = composite(t, "3.1")
+	d.PolicyVersion = composite(t, "3.3")
 	got, err := replayer(t, newSource(d)).Replay(ctx(t), tenant, "dec_3")
 	if err != nil || got.Verdict != VerdictSame || got.Stage != "REJECT" {
 		t.Fatalf("err %v %+v", err, got)
@@ -44,7 +44,7 @@ func TestSeveralCapabilitiesAreCombinedByTheStagesOwnRule(t *testing.T) {
 
 func TestADifferentOutcomeIsReportedWithWhatDiffers(t *testing.T) {
 	d := recorded("dec_4", "ALLOW", nil, transfer) // the Record says ALLOW; the pinned policy refuses a transfer
-	d.PolicyVersion = composite(t, "3.1")
+	d.PolicyVersion = composite(t, "3.3")
 	got, err := replayer(t, newSource(d)).Replay(ctx(t), tenant, "dec_4")
 	want := []Difference{{Field: "outcome", Recorded: "ALLOW", Replayed: "REJECT"}, {Field: "reason_codes", Recorded: "", Replayed: "PROHIBITED_CAPABILITY"}}
 	if err != nil || got.Verdict != VerdictDifferent || !reflect.DeepEqual(got.Differences, want) {
@@ -56,20 +56,20 @@ func TestAnotherPolicyVersionThanTheOneRecordedIsADifference(t *testing.T) {
 	d := recorded("dec_5", "ALLOW", nil, lookup)
 	d.PolicyVersion = composite(t, "3.0")
 	got, err := replayer(t, newSource(d)).Replay(ctx(t), tenant, "dec_5")
-	if err != nil || got.Verdict != VerdictDifferent || len(got.Differences) != 1 || got.Differences[0].Field != "policy_version" || got.Differences[0].Recorded != composite(t, "3.0") || got.Differences[0].Replayed != composite(t, "3.1") {
+	if err != nil || got.Verdict != VerdictDifferent || len(got.Differences) != 1 || got.Differences[0].Field != "policy_version" || got.Differences[0].Recorded != composite(t, "3.0") || got.Differences[0].Replayed != composite(t, "3.3") {
 		t.Fatalf("err %v %+v", err, got)
 	}
 }
 
 func TestAPermitBeforeALaterRefusalIsNotAPolicyDifference(t *testing.T) {
 	d := recorded("dec_6", "REJECT", []string{"TARGET_FROZEN"}, lookup) // T10 or a later step refused; the policy permitted
-	d.PolicyVersion = composite(t, "3.1")
+	d.PolicyVersion = composite(t, "3.3")
 	got, err := replayer(t, newSource(d)).Replay(ctx(t), tenant, "dec_6")
 	if err != nil || got.Verdict != VerdictSame || got.Stage != "CONTINUE" || got.Note == "" {
 		t.Fatalf("err %v %+v", err, got)
 	}
 	d = recorded("dec_7", "CONFIRM", []string{"fin.reason.complaint_needs_confirmation"}, lookup) // a policy-made outcome the policy no longer makes
-	d.PolicyVersion = composite(t, "3.1")
+	d.PolicyVersion = composite(t, "3.3")
 	got, err = replayer(t, newSource(d)).Replay(ctx(t), tenant, "dec_7")
 	if err != nil || got.Verdict != VerdictDifferent {
 		t.Fatalf("a recorded CONFIRM that the policy now permits: err %v %+v", err, got)
@@ -82,7 +82,7 @@ func TestADecisionWithNoPolicyStageIsNotReplayable(t *testing.T) {
 	noQuery := recorded("dec_9", "ALLOW", nil)
 	clarify := recorded("dec_10", "CLARIFY", nil, lookup)
 	for _, d := range []Recorded{early, noQuery, clarify} {
-		d.PolicyVersion = composite(t, "3.1")
+		d.PolicyVersion = composite(t, "3.3")
 		got, err := replayer(t, newSource(d)).Replay(ctx(t), tenant, d.DecisionID)
 		if err != nil || got.Verdict != VerdictNotReplayable || got.Note == "" {
 			t.Fatalf("%s: err %v %+v", d.DecisionID, err, got)
@@ -97,7 +97,7 @@ func TestAPolicyThatCannotBeEvaluatedIsUnknownWhateverTheRecordSaid(t *testing.T
 	p, _ := pinnedPolicies(t, boom)
 	r := Replayer{Policies: p}
 	d := recorded("dec_11", "ALLOW", nil, lookup)
-	d.PolicyVersion = composite(t, "3.1")
+	d.PolicyVersion = composite(t, "3.3")
 	r.Source = newSource(d, func() Recorded {
 		u := recorded("dec_12", "UNKNOWN", []string{"INTERNAL_ERROR"}, lookup)
 		u.PolicyVersion = d.PolicyVersion
@@ -166,7 +166,7 @@ func TestReplayErrorsAreReturnedAndNeedADeadlineAndASource(t *testing.T) {
 
 func TestReplayIsDeterministic(t *testing.T) {
 	d := recorded("dec_14", "REJECT", []string{"PROHIBITED_CAPABILITY"}, lookup, transfer)
-	d.PolicyVersion = composite(t, "3.1")
+	d.PolicyVersion = composite(t, "3.3")
 	r := replayer(t, newSource(d))
 	first, err := r.Replay(ctx(t), tenant, "dec_14")
 	if err != nil {

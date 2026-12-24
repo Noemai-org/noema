@@ -14,7 +14,7 @@ func TestTheShippedPackLoadsAsAPolicyBookAndNamesTheFactsEachCapabilityReads(t *
 	if b.PolicyID() != "fin.pol" {
 		t.Fatalf("policy id %q", b.PolicyID())
 	}
-	if _, ok := b.versions["3.1"]; !ok || len(b.versions) != 1 {
+	if _, ok := b.versions["3.3"]; !ok || len(b.versions) != 1 {
 		t.Fatalf("versions %v", b.versions)
 	}
 	for target, want := range map[string]FactNeed{
@@ -40,7 +40,7 @@ func TestTheShippedPackLoadsAsAPolicyBookAndNamesTheFactsEachCapabilityReads(t *
 
 // A policy that cannot be used is refused whole, and at load (fail closed): the adapters never evaluate half a document.
 func TestAPackWhoseDocumentsCannotBeUsedIsRefused(t *testing.T) {
-	rules := func(f func([]any) []any) []byte { return variantPack(t, "3.2", f) }
+	rules := func(f func([]any) []any) []byte { return variantPack(t, "3.4", f) }
 	dropKey := func(key string) []byte {
 		var m map[string]any
 		if err := json.Unmarshal(realPack(t), &m); err != nil {
@@ -65,14 +65,14 @@ func TestAPackWhoseDocumentsCannotBeUsedIsRefused(t *testing.T) {
 			var m map[string]any
 			_ = json.Unmarshal(realPack(t), &m)
 			m["policy"].(map[string]any)["policy_id"] = "fin.other"
-			m["policy"].(map[string]any)["version"] = "3.2"
+			m["policy"].(map[string]any)["version"] = "3.4"
 			out, _ := json.Marshal(m)
 			return out
 		}()},
 		"two vocabularies in one book": {realPack(t), func() []byte {
 			var m map[string]any
 			_ = json.Unmarshal(realPack(t), &m)
-			m["policy"].(map[string]any)["version"] = "3.2"
+			m["policy"].(map[string]any)["version"] = "3.4"
 			m["predicate_variables"].(map[string]any)["extra_variable"] = map[string]any{"type": "Integer"}
 			out, _ := json.Marshal(m)
 			return out
@@ -86,8 +86,8 @@ func TestAPackWhoseDocumentsCannotBeUsedIsRefused(t *testing.T) {
 
 // Older pack versions load beside the current one, each under its own version, so a tenant admitted under one is still evaluated under it (D8).
 func TestSeveralVersionsOfThePolicyLoadInOneBook(t *testing.T) {
-	b := book(t, realPack(t), variantPack(t, "3.2", nil), variantPack(t, "3.10", nil))
-	for _, v := range []string{"3.1", "3.2", "3.10"} {
+	b := book(t, realPack(t), variantPack(t, "3.4", nil), variantPack(t, "3.10", nil))
+	for _, v := range []string{"3.3", "3.4", "3.10"} {
 		if _, ok := b.versions[v]; !ok {
 			t.Errorf("version %s is not in the book", v)
 		}

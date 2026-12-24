@@ -42,11 +42,11 @@ func evaluate(t *testing.T, p *Policies, q intake.PolicyQuery) intake.PolicyEval
 // REQ-TRU-004, REQ-TRU-007, INV-09: the tenant's active version is the version it published; the answer names the rule that permitted and the version it came from.
 func TestAReadIsPermittedUnderTheVersionTheTenantPublishedAndTheAnswerNamesTheRuleAndTheVersion(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	p := w.policies(t, book(t, realPack(t)), &adm{at: t1 + 60}, &facts{master: resolvedMaster()})
 	got := evaluate(t, p, query(lookup, late))
 	want := intake.PolicyEvaluation{Effect: policy.Permit, ReasonCode: "fin.reason.permitted", PermitMatched: true,
-		Rules: []decide.PolicyRuleVersion{ref("fin.pol.default.permit_reads", "3.1")}, Versions: []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.1"}}}
+		Rules: []decide.PolicyRuleVersion{ref("fin.pol.default.permit_reads", "3.3")}, Versions: []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.3"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
@@ -56,9 +56,9 @@ func TestAReadIsPermittedUnderTheVersionTheTenantPublishedAndTheAnswerNamesTheRu
 // one replaced does not apply to a decision made after the replacement. The version in force when the intent was admitted is named as well (INV-09).
 func TestTheVersionInForceAtTheReadingIsTheNewestPublishedByThen(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
-	w.publish(t, tenantA, "3.2", t2)
-	denyReads := variantPack(t, "3.2", func(rules []any) []any {
+	w.publish(t, tenantA, "3.3", t1)
+	w.publish(t, tenantA, "3.4", t2)
+	denyReads := variantPack(t, "3.4", func(rules []any) []any {
 		out := []any{}
 		for _, r := range rules {
 			if r.(map[string]any)["rule_id"] != "fin.pol.default.permit_reads" {
@@ -70,14 +70,14 @@ func TestTheVersionInForceAtTheReadingIsTheNewestPublishedByThen(t *testing.T) {
 	p := w.policies(t, book(t, realPack(t), denyReads), &adm{at: t1 + 60}, &facts{master: resolvedMaster()})
 	got := evaluate(t, p, query(lookup, late))
 	if got.Effect != policy.Reject || got.ReasonCode != policy.NoPermittingRule || got.PermitMatched || len(got.Rules) != 0 ||
-		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.1"}, {PolicyID: policyID, Version: "3.2"}}) {
-		t.Fatalf("after 3.2 was published, a read is denied under 3.2 (3.1 is the version in force at admission): %+v", got)
+		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.3"}, {PolicyID: policyID, Version: "3.4"}}) {
+		t.Fatalf("after 3.4 was published, a read is denied under 3.4 (3.3 is the version in force at admission): %+v", got)
 	}
-	// the same intent, read while 3.1 was the newest published: permitted under 3.1, and 3.2 is not in force yet
+	// the same intent, read while 3.3 was the newest published: permitted under 3.3, and 3.4 is not in force yet
 	got = evaluate(t, p, query(lookup, t2-1))
-	if got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_reads", "3.1")}) ||
-		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.1"}}) {
-		t.Fatalf("before 3.2 was published, a read is permitted under 3.1: %+v", got)
+	if got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_reads", "3.3")}) ||
+		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.3"}}) {
+		t.Fatalf("before 3.4 was published, a read is permitted under 3.3: %+v", got)
 	}
 }
 
@@ -85,24 +85,24 @@ func TestTheVersionInForceAtTheReadingIsTheNewestPublishedByThen(t *testing.T) {
 // are named when an AT_DECISION rule of the newest and an AT_ADMISSION rule of the one in force at admission both took part.
 func TestAnAdmissionRuleOfALaterVersionDoesNotApplyToAnEarlierAdmissionAndOneOfAnEarlierVersionDoes(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
-	w.publish(t, tenantA, "3.2", t2)
+	w.publish(t, tenantA, "3.3", t1)
+	w.publish(t, tenantA, "3.4", t2)
 	hold := rule("fin.pol.tenant.admission_hold", "TENANT_SECURITY", "AT_ADMISSION", "fin.cap.lookup_account", "true", "REJECT", "fin.reason.admission_hold", nil)
-	b := book(t, realPack(t), variantPack(t, "3.2", withRules(hold)))
+	b := book(t, realPack(t), variantPack(t, "3.4", withRules(hold)))
 	facts := &facts{master: resolvedMaster()}
-	// admitted between the two publications: 3.2 was not in force, so its hold does not apply; the AT_DECISION rules are 3.2's
+	// admitted between the two publications: 3.4 was not in force, so its hold does not apply; the AT_DECISION rules are 3.4's
 	got := evaluate(t, w.policies(t, b, &adm{at: t2 - 1}, facts), query("fin.cap.lookup_account", late))
-	if got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_reads", "3.2")}) ||
-		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.1"}, {PolicyID: policyID, Version: "3.2"}}) {
-		t.Fatalf("admitted before 3.2: %+v", got)
+	if got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_reads", "3.4")}) ||
+		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.3"}, {PolicyID: policyID, Version: "3.4"}}) {
+		t.Fatalf("admitted before 3.4: %+v", got)
 	}
 	// admitted after the second publication: its hold applies
 	got = evaluate(t, w.policies(t, b, &adm{at: t2 + 1}, facts), query("fin.cap.lookup_account", late))
-	if got.Effect != policy.Reject || got.ReasonCode != "fin.reason.admission_hold" || len(got.Rules) < 1 || got.Rules[0] != ref("fin.pol.tenant.admission_hold", "3.2") ||
-		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.2"}}) {
-		t.Fatalf("admitted after 3.2: %+v", got)
+	if got.Effect != policy.Reject || got.ReasonCode != "fin.reason.admission_hold" || len(got.Rules) < 1 || got.Rules[0] != ref("fin.pol.tenant.admission_hold", "3.4") ||
+		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.4"}}) {
+		t.Fatalf("admitted after 3.4: %+v", got)
 	}
-	// admitted exactly when 3.2 was published: it was in force at that second
+	// admitted exactly when 3.4 was published: it was in force at that second
 	if got = evaluate(t, w.policies(t, b, &adm{at: t2}, facts), query("fin.cap.lookup_account", late)); got.Effect != policy.Reject {
 		t.Fatalf("admitted at the second of the publication: %+v", got)
 	}
@@ -111,15 +111,15 @@ func TestAnAdmissionRuleOfALaterVersionDoesNotApplyToAnEarlierAdmissionAndOneOfA
 // An AT_ADMISSION rule of the older version still holds for an intent admitted under it, and its rule is recorded with the older version beside the newest's AT_DECISION rules (INV-09).
 func TestAnAdmissionRuleOfTheVersionInForceAtAdmissionHoldsAfterANewerVersionIsPublished(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
-	w.publish(t, tenantA, "3.2", t2)
+	w.publish(t, tenantA, "3.3", t1)
+	w.publish(t, tenantA, "3.4", t2)
 	hold := rule("fin.pol.tenant.admission_hold", "TENANT_SECURITY", "AT_ADMISSION", "fin.cap.lookup_account", "true", "REJECT", "fin.reason.admission_hold", nil)
-	b := book(t, variantPack(t, "3.1", withRules(hold)), variantPack(t, "3.2", nil))
+	b := book(t, variantPack(t, "3.3", withRules(hold)), variantPack(t, "3.4", nil))
 	got := evaluate(t, w.policies(t, b, &adm{at: t1 + 5}, &facts{master: resolvedMaster()}), query("fin.cap.lookup_account", late))
 	if got.Effect != policy.Reject || got.ReasonCode != "fin.reason.admission_hold" ||
-		!reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.tenant.admission_hold", "3.1"), ref("fin.pol.default.permit_reads", "3.2")}) ||
-		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.1"}, {PolicyID: policyID, Version: "3.2"}}) {
-		t.Fatalf("an intent admitted under 3.1 keeps 3.1's admission rule: %+v", got)
+		!reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.tenant.admission_hold", "3.3"), ref("fin.pol.default.permit_reads", "3.4")}) ||
+		!reflect.DeepEqual(got.Versions, []decide.PolicyVersionRef{{PolicyID: policyID, Version: "3.3"}, {PolicyID: policyID, Version: "3.4"}}) {
+		t.Fatalf("an intent admitted under 3.3 keeps 3.3's admission rule: %+v", got)
 	}
 }
 
@@ -128,19 +128,19 @@ func TestAnAdmissionRuleOfTheVersionInForceAtAdmissionHoldsAfterANewerVersionIsP
 func TestAPublishedVersionWithNoDocumentIsAnErrorWhereverItIsNeeded(t *testing.T) {
 	w := newWorld(t)
 	w.publish(t, tenantA, "3.0", t1)
-	w.publish(t, tenantA, "3.1", t2)
+	w.publish(t, tenantA, "3.3", t2)
 	w.publish(t, tenantA, "3.3", t3)
 	facts := &facts{master: resolvedMaster()}
 	onlyOld := w.policies(t, book(t, realPack(t)), &adm{at: t2 + 1}, facts)
 	if got, err := onlyOld.Evaluate(ctx(t), query(lookup, late)); !errors.Is(err, ErrNoDocument) || !reflect.DeepEqual(got, intake.PolicyEvaluation{}) {
 		t.Fatalf("the newest version 3.3 has no document: %+v, %v", got, err)
 	}
-	// 3.3 has a document, 3.1 (in force at admission) has none
+	// 3.3 has a document, 3.3 (in force at admission) has none
 	b := book(t, variantPack(t, "3.3", nil))
 	if got, err := w.policies(t, b, &adm{at: t2 + 1}, facts).Evaluate(ctx(t), query(lookup, late)); !errors.Is(err, ErrNoDocument) || !reflect.DeepEqual(got, intake.PolicyEvaluation{}) {
-		t.Fatalf("the version in force at admission (3.1) has no document: %+v, %v", got, err)
+		t.Fatalf("the version in force at admission (3.3) has no document: %+v, %v", got, err)
 	}
-	// admitted after 3.3: only 3.3 is needed; 3.0 and 3.1 have no document and are not asked for
+	// admitted after 3.3: only 3.3 is needed; 3.0 and 3.3 have no document and are not asked for
 	if got := evaluate(t, w.policies(t, b, &adm{at: t3 + 1}, facts), query(lookup, late)); got.Effect != policy.Permit {
 		t.Fatalf("only the newest is needed: %+v", got)
 	}
@@ -158,7 +158,7 @@ func TestATenantWithNoPublicationIsDeniedByDefaultAndTheSameForAReadingBeforeThe
 	if got := evaluate(t, p, query(lookup, late)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("no publication: %+v", got)
 	}
-	w.publish(t, tenantA, "3.1", t2)
+	w.publish(t, tenantA, "3.3", t2)
 	// a reading before the publication (and an admission before it): nothing is in force
 	if got := evaluate(t, p, query(lookup, t2-1)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("a reading before the publication: %+v", got)
@@ -172,8 +172,8 @@ func TestATenantWithNoPublicationIsDeniedByDefaultAndTheSameForAReadingBeforeThe
 // REQ-TRU-004, INV-03: no matching PERMIT is REJECT NO_PERMITTING_RULE; a prohibited capability is rejected with the pack's rule; a CONFIRM alone is the default deny and says so.
 func TestNoPermittingRuleAProhibitedCapabilityAndAConfirmWithNoPermitAreAllRejected(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
-	confirmOnly := variantPack(t, "3.1", withRules(rule("fin.pol.regulatory.confirm_lookup", "REGULATORY", "AT_DECISION", "fin.cap.query_switch_status", "true", "CONFIRM", "fin.reason.complaint_needs_confirmation", nil)))
+	w.publish(t, tenantA, "3.3", t1)
+	confirmOnly := variantPack(t, "3.3", withRules(rule("fin.pol.regulatory.confirm_lookup", "REGULATORY", "AT_DECISION", "fin.cap.query_switch_status", "true", "CONFIRM", "fin.reason.complaint_needs_confirmation", nil)))
 	// the confirm-only rule is for a capability whose pack PERMIT is removed
 	confirmOnly = func() []byte {
 		var m map[string]any
@@ -192,11 +192,11 @@ func TestNoPermittingRuleAProhibitedCapabilityAndAConfirmWithNoPermitAreAllRejec
 		t.Fatalf("no rule names the capability: %+v", got)
 	}
 	got := evaluate(t, p, query(transfer, late))
-	if got.Effect != policy.Reject || got.ReasonCode != "PROHIBITED_CAPABILITY" || got.PermitMatched || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.prohibition.remedy", "3.1")}) {
+	if got.Effect != policy.Reject || got.ReasonCode != "PROHIBITED_CAPABILITY" || got.PermitMatched || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.prohibition.remedy", "3.3")}) {
 		t.Fatalf("a prohibited capability: %+v", got)
 	}
 	got = evaluate(t, p, query("fin.cap.query_switch_status", late))
-	if got.Effect != policy.Reject || got.ReasonCode != policy.NoPermittingRule || got.PermitMatched || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.regulatory.confirm_lookup", "3.1")}) {
+	if got.Effect != policy.Reject || got.ReasonCode != policy.NoPermittingRule || got.PermitMatched || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.regulatory.confirm_lookup", "3.3")}) {
 		t.Fatalf("a CONFIRM with no PERMIT is the default deny, and the rule that asked is still on the record: %+v", got)
 	}
 }
@@ -204,21 +204,21 @@ func TestNoPermittingRuleAProhibitedCapabilityAndAConfirmWithNoPermitAreAllRejec
 // A306: the adapter answers for the one capability of the query, with the rules that apply to it and no other; the query's own capability is what is evaluated.
 func TestEachCapabilityIsAnsweredForItselfWithItsOwnRules(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	p := w.policies(t, book(t, realPack(t)), &adm{at: t1}, &facts{master: resolvedMaster()})
 	got := evaluate(t, p, query(complaint, late))
 	if got.Effect != policy.Confirm || got.ReasonCode != "fin.reason.complaint_needs_confirmation" || !got.PermitMatched ||
-		!reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.regulatory.complaint_confirm", "3.1"), ref("fin.pol.default.permit_complaint", "3.1")}) {
+		!reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.regulatory.complaint_confirm", "3.3"), ref("fin.pol.default.permit_complaint", "3.3")}) {
 		t.Fatalf("a complaint needs a confirmation, with a PERMIT matched: %+v", got)
 	}
-	if got = evaluate(t, p, query(caseWrite, late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_case_writes", "3.1")}) {
+	if got = evaluate(t, p, query(caseWrite, late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_case_writes", "3.3")}) {
 		t.Fatalf("a case write on a resolved subject with no open case: %+v", got)
 	}
-	if got = evaluate(t, p, query(routing, late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_routing", "3.1")}) {
+	if got = evaluate(t, p, query(routing, late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_routing", "3.3")}) {
 		t.Fatalf("routing with a case: %+v", got)
 	}
 	// a query that names no capability is judged by its intent node alone (A1255): the one explicit PERMIT of the read-only investigation node, and never the rules of some other capability
-	if got = evaluate(t, p, query("", late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref(strings.SplitN(node, ".", 2)[0]+".pol.explicit.permit_investigation_read", "3.1")}) {
+	if got = evaluate(t, p, query("", late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref(strings.SplitN(node, ".", 2)[0]+".pol.explicit.permit_investigation_read", "3.3")}) {
 		t.Fatalf("no capability: %+v", got)
 	}
 	// the asks of the sources are for that capability alone
@@ -235,12 +235,12 @@ func TestEachCapabilityIsAnsweredForItselfWithItsOwnRules(t *testing.T) {
 // The facts decide: an open case for the subject and the epoch is the pack's own REJECT, and the PERMIT that also matched is on the record; an unresolved subject is no PERMIT.
 func TestTheFactsDecideAnOpenCaseRejectsAndAnUnresolvedSubjectIsNotPermitted(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	open := resolvedMaster()
 	open.Entities["case"] = []predicate.Row{{"subject": predicate.Ref("txn_1"), "epoch": predicate.Int(1), "status": predicate.Enum("OPEN")}}
 	got := evaluate(t, w.policies(t, book(t, realPack(t)), &adm{at: t1}, &facts{master: open}), query(caseWrite, late))
 	if got.Effect != policy.Reject || got.ReasonCode != "fin.reason.open_case_exists" || !got.PermitMatched ||
-		!reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.workflow.case_dedupe", "3.1"), ref("fin.pol.default.permit_case_writes", "3.1")}) {
+		!reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.workflow.case_dedupe", "3.3"), ref("fin.pol.default.permit_case_writes", "3.3")}) {
 		t.Fatalf("a second open case: %+v", got)
 	}
 	unresolved := resolvedMaster()
@@ -254,9 +254,9 @@ func TestTheFactsDecideAnOpenCaseRejectsAndAnUnresolvedSubjectIsNotPermitted(t *
 // INV-16: a rule whose condition cannot be evaluated is an error and no answer, never a pass and never a skipped rule.
 func TestARuleThatCannotBeEvaluatedIsAnErrorAndNeverAnAnswer(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	bad := rule("fin.pol.tenant.epoch_floor", "TENANT_SECURITY", "AT_DECISION", lookup, "logical_resolution_epoch > 0", "REJECT", "fin.reason.permitted", nil)
-	b := book(t, variantPack(t, "3.1", withRules(bad)))
+	b := book(t, variantPack(t, "3.3", withRules(bad)))
 	m := resolvedMaster()
 	m.Variables["logical_resolution_epoch"] = predicate.Value{} // read, and null: an ordering over a null is an error of the predicate language
 	got, err := w.policies(t, b, &adm{at: t1}, &facts{master: m}).Evaluate(ctx(t), query(lookup, late))
@@ -268,9 +268,9 @@ func TestARuleThatCannotBeEvaluatedIsAnErrorAndNeverAnAnswer(t *testing.T) {
 // PERD 23.4 (params: wait_seconds), plan T11: a WAIT is re-evaluated at the reading plus the rule's wait; a WAIT whose rule gives no usable wait is an error, never a guess.
 func TestAWaitIsReevaluatedAtTheReadingPlusTheRulesWaitAndAnUnusableWaitIsAnError(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	wait := func(params map[string]any) *PolicyBook {
-		return book(t, variantPack(t, "3.1", withRules(rule("fin.pol.workflow.hold", "WORKFLOW", "AT_DECISION", lookup, "true", "WAIT", "fin.reason.sla_at_risk", params))))
+		return book(t, variantPack(t, "3.3", withRules(rule("fin.pol.workflow.hold", "WORKFLOW", "AT_DECISION", lookup, "true", "WAIT", "fin.reason.sla_at_risk", params))))
 	}
 	got := evaluate(t, w.policies(t, wait(map[string]any{"wait_seconds": json.Number("600")}), &adm{at: t1}, &facts{master: resolvedMaster()}), query(lookup, late))
 	if got.Effect != policy.Wait || got.ReasonCode != "fin.reason.sla_at_risk" || got.ReevaluateAt != late+600 || !got.PermitMatched {
@@ -305,7 +305,7 @@ func TestAWaitIsReevaluatedAtTheReadingPlusTheRulesWaitAndAnUnusableWaitIsAnErro
 // INV-19: a fact the rules read that the source did not give, gave of another type, or gave twice under an undeclared name is ErrFacts, never "no such case".
 func TestFactsTheRulesReadMustBeGivenDeclaredAndOfTheirType(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	b := book(t, realPack(t))
 	for name, c := range map[string]struct {
 		capability string
@@ -358,7 +358,7 @@ func TestFactsTheRulesReadMustBeGivenDeclaredAndOfTheirType(t *testing.T) {
 // The adapter refuses a query it cannot answer before it asks any port; a source or a store that fails is the error, never a default.
 func TestAQueryItCannotAnswerIsRefusedBeforeAnyPortIsAsked(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	a, f := &adm{at: t1}, &facts{master: resolvedMaster()}
 	p := w.policies(t, book(t, realPack(t)), a, f)
 	for name, mut := range map[string]func(*intake.PolicyQuery){
@@ -380,7 +380,7 @@ func TestAQueryItCannotAnswerIsRefusedBeforeAnyPortIsAsked(t *testing.T) {
 // The admission time is the intent store's, asked for the version evaluated; an error, a time that is not a time, and an admission after the reading are errors.
 func TestTheAdmissionTimeIsAskedForTheEvaluatedIntentAndAnUnusableOneIsAnError(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	var asked struct {
 		tenant, intent string
 		version        int
@@ -415,9 +415,9 @@ func (f admissionsFunc) AdmittedAt(ctx context.Context, tenant, intent string, v
 func TestAHistoryThatCannotBePutInOrderInTimeIsAnError(t *testing.T) {
 	for name, times := range map[string][2]int64{"one second for two versions": {t1, t1}, "a newer version published earlier": {t2, t1}} {
 		w := newWorld(t)
-		w.publish(t, tenantA, "3.1", times[0])
-		w.publish(t, tenantA, "3.2", times[1])
-		p := w.policies(t, book(t, realPack(t), variantPack(t, "3.2", nil)), &adm{at: t2}, &facts{master: resolvedMaster()})
+		w.publish(t, tenantA, "3.3", times[0])
+		w.publish(t, tenantA, "3.4", times[1])
+		p := w.policies(t, book(t, realPack(t), variantPack(t, "3.4", nil)), &adm{at: t2}, &facts{master: resolvedMaster()})
 		if got, err := p.Evaluate(ctx(t), query(lookup, late)); !errors.Is(err, ErrPublications) || !reflect.DeepEqual(got, intake.PolicyEvaluation{}) {
 			t.Errorf("%s: %+v, %v; want ErrPublications", name, got, err)
 		}
@@ -427,7 +427,7 @@ func TestAHistoryThatCannotBePutInOrderInTimeIsAnError(t *testing.T) {
 // REQ-SEC-004: each tenant is answered from its own publications. A tenant that published nothing is not given another tenant's version, even through a pool that is the other's.
 func TestTenantsAreAnsweredFromTheirOwnPublicationsOnly(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	p := w.policies(t, book(t, realPack(t)), &adm{at: t1}, &facts{master: resolvedMaster()})
 	qb := query(lookup, late)
 	qb.TenantID = tenantB
@@ -457,7 +457,7 @@ func (c crossLogins) For(string) (policystore.Querier, error) { return c.w.For(t
 // A publication store that cannot be read is an error, and never "nothing published" (which would read as a default deny that looks like a decision).
 func TestAnUnreadablePublicationStoreIsAnErrorAndNeverADefaultDeny(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	p := w.policies(t, book(t, realPack(t)), &adm{at: t1}, &facts{master: resolvedMaster()})
 	w.logins[tenantA].Close()
 	if got, err := p.Evaluate(ctx(t), query(lookup, late)); err == nil || !reflect.DeepEqual(got, intake.PolicyEvaluation{}) {
@@ -468,7 +468,7 @@ func TestAnUnreadablePublicationStoreIsAnErrorAndNeverADefaultDeny(t *testing.T)
 // INV-21: the same inputs give the same answer, and the answer holds no pointer into the adapter's data.
 func TestTheSameQueryGivesTheSameAnswerAndTheAnswerIsTheCallersOwn(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	p := w.policies(t, book(t, realPack(t)), &adm{at: t1}, &facts{master: resolvedMaster()})
 	first, second := evaluate(t, p, query(complaint, late)), evaluate(t, p, query(complaint, late))
 	if !reflect.DeepEqual(first, second) {
@@ -505,7 +505,7 @@ func TestTheAdapterRefusesAConfigurationWithAMissingPart(t *testing.T) {
 // for it; without the step's fact the source cannot give it and the policy is no answer.
 func TestAVariableTheStepCarriesIsGivenByTheStepAndNotAskedOfTheSource(t *testing.T) {
 	w := newWorld(t)
-	w.publish(t, tenantA, "3.1", t1)
+	w.publish(t, tenantA, "3.3", t1)
 	m := resolvedMaster()
 	delete(m.Variables, "case_id")
 	f := &facts{master: m}

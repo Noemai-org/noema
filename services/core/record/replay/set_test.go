@@ -13,7 +13,7 @@ import (
 
 // candidate rejects every lookup: a TENANT_SECURITY rule outranks the pack's permit.
 func candidatePack(t *testing.T) []byte {
-	return variantPack(t, "3.2", rule("fin.pol.tenant.hold_lookups", "TENANT_SECURITY", "AT_DECISION", lookup, "true", "REJECT", "fin.reason.admission_hold"))
+	return variantPack(t, "3.4", rule("fin.pol.tenant.hold_lookups", "TENANT_SECURITY", "AT_DECISION", lookup, "true", "REJECT", "fin.reason.admission_hold"))
 }
 
 func candidate(t *testing.T) intake.Policies {
@@ -29,7 +29,7 @@ func TestASetReplaysAgainstACandidateAndReportsWhatChanged(t *testing.T) {
 	a := recorded("dec_a", "ALLOW", nil, lookup)
 	b := recorded("dec_b", "REJECT", []string{"PROHIBITED_CAPABILITY"}, transfer)
 	for _, d := range []*Recorded{&a, &b} {
-		d.PolicyVersion = composite(t, "3.1")
+		d.PolicyVersion = composite(t, "3.3")
 	}
 	pinned, _ := pinnedPolicies(t, facts{})
 	rep, err := ReplaySet(ctx(t), newSource(a, b), pinned, candidate(t), tenant, []string{"dec_a", "dec_b"})
@@ -54,7 +54,7 @@ func TestASetReplaysAgainstACandidateAndReportsWhatChanged(t *testing.T) {
 
 func TestACandidateIsNeverPublishedAndTheReplayReadsOnly(t *testing.T) {
 	a := recorded("dec_a", "ALLOW", nil, lookup)
-	a.PolicyVersion = composite(t, "3.1")
+	a.PolicyVersion = composite(t, "3.3")
 	pinned, pubs := pinnedPolicies(t, facts{})
 	before := append(pubs.pubs[:0:0], pubs.pubs...)
 	src := newSource(a)
@@ -71,7 +71,7 @@ func TestACandidateIsNeverPublishedAndTheReplayReadsOnly(t *testing.T) {
 
 func TestACandidateOfThePinnedVersionAlsoReplaysAndAnUnreplayableDecisionIsCounted(t *testing.T) {
 	a := recorded("dec_a", "ALLOW", nil, lookup)
-	a.PolicyVersion = composite(t, "3.1")
+	a.PolicyVersion = composite(t, "3.3")
 	early := recorded("dec_e", "REJECT", []string{"INTENT_INVALID"}, lookup)
 	early.SnapshotID = ""
 	same, err := NewCandidatePolicies(realPack(t), adm{at: t1 + 60}, facts{})
@@ -122,7 +122,7 @@ func TestACandidateIsBuiltOnlyFromAValidPackAndItsPorts(t *testing.T) {
 // and the report says so; it does not read as unchanged because the permit leaves a later step to decide.
 func TestALoosenedCandidateReportsChanged(t *testing.T) {
 	d := recorded("dec_l", "REJECT", []string{"fin.reason.admission_hold"}, lookup)
-	d.PolicyVersion = composite(t, "3.2")
+	d.PolicyVersion = composite(t, "3.4")
 	tight, err := NewCandidatePolicies(candidatePack(t), adm{at: t1 + 60}, facts{})
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestALoosenedCandidateReportsChanged(t *testing.T) {
 // SR finding on noema#1154 (INV-16, INV-07): an evaluation failure is counted as UNKNOWN in the report and never reads as SAME or as a change.
 func TestAnEvaluationFailureInASetIsUnknownAndNeverSame(t *testing.T) {
 	u := recorded("dec_u", "UNKNOWN", []string{"INTERNAL_ERROR"}, lookup)
-	u.PolicyVersion = composite(t, "3.1")
+	u.PolicyVersion = composite(t, "3.3")
 	boom, _ := pinnedPolicies(t, facts{err: errors.New("the sealed snapshot does not hold the facts")})
 	good, _ := pinnedPolicies(t, facts{})
 	rep, err := ReplaySet(ctx(t), newSource(u), boom, good, tenant, []string{"dec_u"})
@@ -158,7 +158,7 @@ func TestAnEvaluationFailureInASetIsUnknownAndNeverSame(t *testing.T) {
 // Replayed counts the decisions whose pinned and candidate replays both reached a policy stage; Failed counts the decisions where either evaluation failed; the rest have no policy stage by design (NotReplayable).
 func TestAFailedBaselineIsUnknownAndTheReportCountsReplayedAndFailed(t *testing.T) {
 	ok := recorded("dec_ok", "ALLOW", nil, lookup)
-	ok.PolicyVersion = composite(t, "3.1")
+	ok.PolicyVersion = composite(t, "3.3")
 	early := recorded("dec_e", "REJECT", []string{"INTENT_INVALID"}, lookup)
 	early.SnapshotID = ""
 	boom, _ := pinnedPolicies(t, facts{err: errors.New("the sealed snapshot does not hold the facts")})
