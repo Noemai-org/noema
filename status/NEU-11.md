@@ -71,3 +71,20 @@ NEU-11 is HO's now (A1979). The points that were open on noema#1689, and what cl
 - Red `1a54126d1`, pushed alone, seen failing in CI: [job 159483286237](https://github.com/Noemai-org/noema/actions/runs/51599146810/job/159483286237). Green `dda5c39f4`.
 - `main` was merged in first (`381f4773f`).
 - The generated models under `services/model/noema_model/contracts/` are skipped for this rule, as for the others: the contract they come from is scanned.
+
+## The universal tests (A1987)
+
+One test program, run unchanged on three packs, with no branch per pack. This is the list of HO's order; the three-pack suite is built in its own pull request, and nothing on this list is proved by noema#1689.
+
+The packs: (1) the finance pack; (2) a console-only pack with no case; (3) a hostile pack that labels a refund as a handoff.
+
+For each pack:
+1. It loads pinned, or it is refused at load. The hostile pack must be refused at load.
+2. An unknown capability and a prohibited capability are refused.
+3. Evidence comes only from declared sources.
+4. There is no write without a spent grant.
+5. A contradiction freezes everything except the declared handoff steps.
+6. An unknown outcome is never resent.
+7. ESCALATED comes only after the handoff has verifiably arrived. In the console-only release that means after an operator has opened it (A2043: the console is the only destination); until then it is ESCALATING.
+8. Another tenant is refused.
+9. The Record reconstructs all of it.
