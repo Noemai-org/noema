@@ -26,8 +26,9 @@ Each sub-folder is a `main` package: a program that is built from the core modul
 | record-verify | chain verifier job | [record-verify](record-verify/) |
 | grantdrill | key rotation drill for grant keys | [grantdrill](grantdrill/) |
 | synthetic-idp | synthetic identity provider tool | [synthetic-idp](synthetic-idp/) |
+| synthetic-operator-idp | synthetic identity provider of the benchmark's operator; opens handoffs only | [synthetic-operator-idp](synthetic-operator-idp/) |
 
-`services/core/Dockerfile` builds `core`, `grantdrill`, `policypublish`, `policypublisher`, `tenantinit` and `migrate`; the final image holds `policypublisher` only in the `bench-tools` stage. It does not build `ops`, `record-verify` or `synthetic-idp`.
+`services/core/Dockerfile` builds `core`, `grantdrill`, `policypublish`, `policypublisher`, `tenantinit` and `migrate`; the final image holds `policypublisher` only in the `bench-tools` stage. It does not build `ops`, `record-verify`, `synthetic-idp` or `synthetic-operator-idp`.
 
 ## What is not done
 
@@ -35,7 +36,7 @@ Each sub-folder is a `main` package: a program that is built from the core modul
 
 ## Blockers and constraints
 
-- Protected in `.github/CODEOWNERS` (both founders): `cmd/record-verify`, `cmd/policypublish`, `cmd/policypublisher`, `cmd/tenantinit`, `cmd/ops`. Not listed there: `cmd/core`, `cmd/migrate`, `cmd/grantdrill`, `cmd/synthetic-idp`.
+- Protected in `.github/CODEOWNERS` (both founders): `cmd/record-verify`, `cmd/policypublish`, `cmd/policypublisher`, `cmd/tenantinit`, `cmd/ops`. Not listed there: `cmd/core`, `cmd/migrate`, `cmd/grantdrill`, `cmd/synthetic-idp`, `cmd/synthetic-operator-idp`.
 - Secrets are read from 0400 files, never flags or environment values, and never printed (AGENT-13). No setting has a default (AGENT-16).
 - No industry or country term in core code (INV-14).
 
