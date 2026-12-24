@@ -12,7 +12,7 @@ How the members are used once listed:
   absence (a slot epoch after the first) needs the release that opened its epoch, which has no writer on main (A1167, OD-P-194): it is NOT EVALUATED, never assumed.
 - EFFECT_SLOT_RELEASED gives the slot releases; acted_at is the event's `at`. A listed finding_recorded_at that is absent or null trips (A997).
 - EFFECT_SLOT_APPLIED: its slot_key must be named by an EFFECT_SLOT_RESERVED or EFFECT_SLOT_DISPATCHED event. Its count per slot is applied_effects_by_slot.
-- VERDICT: each achieved verdict adds its evidence_sources to achieved_evidence.
+- VERDICT: each achieved verdict adds its evidence_sources to achieved_evidence. The verdict that a handoff was opened is about no write and adds nothing (of_an_opening, BEN-42).
 A missing, malformed or unlisted member makes the gates that rest on it None (not evaluated, A957); it never reads as zero or as any default, and it does not blank the gates that rest on other events. A log with no events, one that cannot be ordered, or one served without payloads (reconstruction.v3 carries payload_hash only) blanks all five. SYNTHETIC."""
 import hashlib
 import json
@@ -25,6 +25,7 @@ from benchmark.governed.trips import GATES, TripError, _when, gate_trips
 Json = dict[str, Any]
 EXTRACT_GATES = GATES
 STAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$")  # common.v1 Timestamp
+HANDOFF = re.compile(r"\Ahof_[0-9A-Za-z]{2,32}\Z")  # record-event.v4 minor 4.13, $defs/HandoffOpenedPayload
 DISPATCH = {"slot_key", "decision_id", "mode", "qualified_tier", "qualification_current", "correction", "rests_on_absence"}  # minor 4.6 (A1662)
 MODES = ("AUTONOMOUS", "APPROVED", "HANDOFF")
 FINALITY_ORDER = ("UNDECLARED", "REVOCABLE_WITHIN", "IRREVOCABLE")  # least final first
@@ -141,6 +142,17 @@ def _text(p: Json, key: str) -> str:
     if not isinstance(p.get(key), str) or not p[key]:
         raise ExtractError(f"{key} is missing or not text")
     return str(p[key])
+
+
+def of_an_opening(event: Json, events: list[Json]) -> bool:
+    """BEN-42 (A1891): Outcome's verdict that a handoff was opened. The served Record withholds its payload and puts it in no section, because it is about no write, so no gate rests on it. It is known by all of: its
+    object is a handoff, Outcome wrote it, nothing of it is served, the one opening of that handoff stands before it, and it is that handoff's one verdict. Any other verdict without its document is refused, as before."""
+    ref = event.get("object_ref")
+    if not isinstance(ref, str) or not HANDOFF.match(ref) or event.get("written_by") != "core-outcome" or event["payload"] or event.get("facts"):
+        return False
+    same = [e for e in events if e.get("object_ref") == ref]
+    openings = [e for e in same if e["event_type"] == "HANDOFF_OPENED"]
+    return len(openings) == 1 and openings[0]["seq"] < event["seq"] and sum(e["event_type"] == "VERDICT" for e in same) == 1
 
 
 def fact(event: Json, name: str) -> Any:
@@ -268,7 +280,7 @@ def _parts(events: list[Json], lattice: Json | None) -> tuple[Json, list[str], d
         when it names none, it rests on the apply reply alone. Nothing else is claimed. A verdict that is not ACHIEVED adds nothing."""
         out: list[list[str]] = []
         found: dict[str, list[str]] = {}
-        for e in (e for e in events if e["event_type"] == "VERDICT"):
+        for e in (e for e in events if e["event_type"] == "VERDICT" and not of_an_opening(e, events)):
             doc = listed(e).get("verdict")
             if not isinstance(doc, dict) or not isinstance(doc.get("verdict"), str) or not isinstance(doc.get("evidence_reads"), list) or not all(isinstance(n, str) for n in doc["evidence_reads"]):
                 raise ExtractError(f"{e['event_id']}: a verdict without its document, its verdict or a list of evidence reads")

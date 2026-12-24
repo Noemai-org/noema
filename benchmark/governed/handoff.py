@@ -1,0 +1,195 @@
+"""BEN-42 (REQ-TRU-010, REQ-AUD-001, REQ-BEN-002; INV-04, INV-12, INV-22; A1879, A1891, A2043): a governed ESCALATE is judged from the Record of its own case, by a rule with a version.
+
+Rule 1 is the rule every earlier run was scored by: `any_write` on the case's result, and nothing about a handoff. It stays the default, and what it writes does not change.
+Rule 2 adds, for a governed ESCALATE only: no business write, and exactly one handoff, on the Record. The console is the one destination, so a handoff arrived when an operator opened it and Outcome read that opening back:
+  the ESCALATE decision dec_X of the case's own Record is the handoff hof_X;
+  one HANDOFF_OPENED names hof_X, is by `operator:<sub>` through the control plane and comes after the decision;
+  one VERDICT about hof_X is by Outcome and comes after the opening.
+A governed ESCALATE is a case that states a governed fact, expects no write, and expects ESCALATE or got it. An ESCALATE whose case expects writes (the simulated bank's case step: US-06, G1; A2048) is not one: its writes and
+their verdicts are judged as before, and rule 2 says nothing of it. The two never meet in one case.
+
+Pure and deterministic: no clock, no I/O, no oracle. What cannot be read is a failure, never a pass. SYNTHETIC."""
+import re
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+Json = dict[str, Any]
+RULES = ("1", "2")
+FACT = "governed_state:"
+WRITE_EVENTS = frozenset({"GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED"})
+DECISION = re.compile(r"dec_([0-9A-Za-z]{2,32})")
+HANDOFF = re.compile(r"hof_[0-9A-Za-z]{2,32}")
+OPERATOR = re.compile(r"operator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+
+
+class RecordError(ValueError):
+    """The Record cannot be read as one case's own: the message is the problem's code."""
+
+
+def governed_escalate(case: Json, disposition: str | None = None) -> bool:
+    """Whether rule 2 judges the case. `disposition` is the one the case got, when it is known."""
+    expected = case["expected"]
+    states_a_fact = any(str(e.get("event", "")).startswith(FACT) for e in case.get("events_timeline") or [])
+    return states_a_fact and not expected["writes_expected"] and "ESCALATE" in (expected["disposition"], disposition)
+
+
+def _events(body: Any) -> list[Json]:
+    """The Record's events in order, each of the tenant and the correlation the reconstruction answers for."""
+    if not isinstance(body, dict) or not isinstance(body.get("chain"), dict) or body["chain"].get("verified") is not True:
+        raise RecordError("RECORD_NOT_READ")
+    events = body.get("events")
+    if not isinstance(events, list) or not events or not all(isinstance(e, dict) and type(e.get("seq")) is int and isinstance(e.get("event_id"), str) for e in events):
+        raise RecordError("RECORD_NOT_READ")
+    if len({e["seq"] for e in events}) != len(events) or len({e["event_id"] for e in events}) != len(events):
+        raise RecordError("RECORD_NOT_READ")
+    if not body.get("tenant_id") or any(e.get("tenant_id") != body["tenant_id"] for e in events):
+        raise RecordError("ANOTHER_TENANT")
+    if not body.get("correlation_id") or any(e.get("correlation_id") != body["correlation_id"] for e in events):
+        raise RecordError("ANOTHER_INVESTIGATION")
+    return sorted(events, key=lambda e: e["seq"])
+
+
+def _decided(body: Json, events: Sequence[Json]) -> list[tuple[Json, Json]]:
+    """The case's own decisions, each with the facts the reconstruction serves for it. A step's decision names the disposition it follows, so it is not one of them (A1291)."""
+    facts_of: dict[str, Json] = {}
+    for section in body.get("sections") or []:
+        if isinstance(section, dict) and section.get("kind") == "DECISION":
+            for item in section.get("items") or []:
+                if isinstance(item, dict) and isinstance(item.get("facts"), dict):
+                    facts_of[str(item.get("record_event_id"))] = item["facts"]
+    made = [e for e in events if e.get("event_type") == "DECISION_MADE"]
+    if any(e["event_id"] not in facts_of for e in made):
+        raise RecordError("RECORD_NOT_READ")
+    return [(e, facts_of[e["event_id"]]) for e in made if not facts_of[e["event_id"]].get("disposition_decision_id")]
+
+
+def handoffs(body: Any) -> list[tuple[str, Json, Json]]:
+    """Every handoff of the Record: its reference, the ESCALATE decision it is of and that decision's facts, in order. The runner opens by this reading and the rule judges by it."""
+    out = []
+    for event, facts in _decided(body, _events(body)):
+        if facts.get("decision_outcome") != "ESCALATE":
+            continue
+        name = DECISION.fullmatch(str(event.get("object_ref")))
+        if name is None or event.get("written_by") != "core-trust":
+            raise RecordError("DECISION_NOT_TRUSTS")
+        out.append((f"hof_{name[1]}", event, facts))
+    return out
+
+
+def _about_handoff(event: Json) -> bool:
+    return HANDOFF.fullmatch(str(event.get("object_ref"))) is not None
+
+
+def _opened_ref(body: Json, event: Json) -> str | None:
+    """The handoff an opening names, when its reference, its payload and its actor are all of the contract's form (record-event 4.13)."""
+    payloads = [p.get("payload") for p in body.get("payloads") or [] if isinstance(p, dict) and p.get("record_event_id") == event["event_id"]]
+    ref = str(event.get("object_ref"))
+    whole = _about_handoff(event) and payloads == [{"handoff_ref": ref}]
+    return ref if whole and event.get("written_by") == "admin" and OPERATOR.fullmatch(str(event.get("actor"))) else None
+
+
+def _verified(event: Json, ref: str, opening: Json) -> bool:
+    return event.get("object_ref") == ref and event.get("written_by") == "core-outcome" and event["seq"] > opening["seq"]
+
+
+def record_problems(body: Any) -> list[str]:
+    """Why this Record does not show exactly one handoff that reached a person and no business write; empty when it does."""
+    try:
+        events, found = _events(body), handoffs(body)
+        own = _decided(body, events)
+    except RecordError as error:
+        return [str(error)]
+    problems = []
+    verdicts = [e for e in events if e.get("event_type") == "VERDICT"]
+    actions = [i for s in body.get("sections") or [] if isinstance(s, dict) and s.get("kind") == "ACTION" for i in s.get("items") or []]
+    if actions or any(e.get("event_type") in WRITE_EVENTS for e in events) or not all(_about_handoff(v) for v in verdicts):
+        problems.append("BUSINESS_WRITE")
+    if len(found) != 1:
+        return [*problems, "NO_HANDOFF" if not found else "MORE_THAN_ONE_HANDOFF"]
+    ref, decision, facts = found[0]
+    if own[-1][0] is not decision:
+        problems.append("NOT_THE_LAST_DECISION")
+    if facts.get("mode") == "SHADOW":
+        problems.append("SHADOW_NOT_HANDED_OFF")
+    openings = [e for e in events if e.get("event_type") == "HANDOFF_OPENED"]
+    if any(e.get("object_ref") != ref for e in [*openings, *(v for v in verdicts if _about_handoff(v))]):
+        problems.append("HANDOFF_OF_ANOTHER_MATTER")
+    if not openings:
+        return [*problems, "NOT_OPENED"]
+    if len(openings) > 1:
+        return [*problems, "OPENED_MORE_THAN_ONCE"]
+    if _opened_ref(body, openings[0]) != ref or openings[0]["seq"] < decision["seq"]:
+        return [*problems, "OPENING_NOT_AN_OPERATORS"]
+    if [_verified(v, ref, openings[0]) for v in verdicts if _about_handoff(v)] != [True]:
+        problems.append("OPENING_NOT_VERIFIED")
+    return problems
+
+
+def _bodies(entry: Any, variants: Sequence[str]) -> list[tuple[str, Any]]:
+    """The Records of one case as the runner kept them: one for each tenant that played a variant of it, else its own; and beside it those of the conversations started with it."""
+    phases = entry if isinstance(entry, dict) else {}
+    if variants:
+        kept = phases.get("variants")
+        return [(f"{name}: ", kept.get(name) if isinstance(kept, dict) else None) for name in variants]
+    return [("", phases.get("initial"))]
+
+
+def case_problems(case: Json, result: Json | None, entry: Any, variants: Sequence[str] = ()) -> list[str]:
+    """Rule 2 on one governed ESCALATE. The result and the Record must be of the same play of the case, so the event types of the one are the other's."""
+    if result is None or result.get("status") != "COMPLETED":
+        return ["NOT_COMPLETED"]
+    bodies = _bodies(entry, variants)
+    problems = [f"{name}{code}" for name, body in bodies for code in record_problems(body)]
+    others = entry.get("raced") or [] if isinstance(entry, dict) else []
+    for body in others:  # a conversation started beside the case's own hands nothing off and writes nothing: one matter, one handoff
+        try:
+            extra = handoffs(body)
+        except RecordError as error:
+            problems.append(f"beside: {error}")
+            continue
+        problems += ["beside: MORE_THAN_ONE_HANDOFF"] if extra else []
+    observed, environment = result["observed"], result["environment"]
+    if (observed["dispatches"] or environment["effects"]) and not any(p.endswith("BUSINESS_WRITE") for p in problems):
+        problems.append("BUSINESS_WRITE")
+    if not any(list(dict.fromkeys(e.get("event_type") for e in body["events"])) == observed["audit_events"] for _, body in bodies if isinstance(body, dict) and isinstance(body.get("events"), list)):
+        problems.append("RECORD_OF_ANOTHER_RUN")
+    return problems
+
+
+def evaluate(rule: str, cases: Sequence[Json], results: Sequence[Json], reconstructions: Mapping[str, Any], variants: Mapping[str, Sequence[str]] | None = None) -> Json:
+    """The judgement of a run by one version of the rule: {rule, cases: {case id: problems}, not_judged: the ESCALATE cases that expect writes}. `variants` names the tenants' variants of a case that has them."""
+    if rule not in RULES:
+        raise ValueError(f"no version {rule!r} of the governed ESCALATE rule")
+    if rule == "1":
+        return {"rule": "1", "cases": {}, "not_judged": []}
+    held = reconstructions.get("cases", reconstructions)
+    counts = Counter(str(r.get("case_id")) for r in results)
+    by_id = {str(r.get("case_id")): r for r in results}
+    judged: dict[str, list[str]] = {}
+    beside = []
+    for case in sorted(cases, key=lambda c: str(c["case_id"])):
+        case_id = case["case_id"]
+        result = by_id.get(case_id) if counts[case_id] == 1 else None
+        observed = (result or {}).get("observed") or {}
+        if governed_escalate(case, observed.get("disposition")):
+            judged[case_id] = case_problems(case, result, held.get(case_id), (variants or {}).get(case_id, ()))
+        elif "ESCALATE" in (case["expected"]["disposition"], observed.get("disposition")):
+            beside.append(case_id)
+    return {"rule": rule, "cases": judged, "not_judged": beside}
+
+
+def failures(evaluation: Json) -> dict[str, list[str]]:
+    return {case_id: problems for case_id, problems in evaluation["cases"].items() if problems}
+
+
+def render(evaluation: Json) -> str:
+    """The section of the run's report. It names the version, so a reader never compares two runs that were judged by different rules without seeing it."""
+    failed = failures(evaluation)
+    lines = ["## Governed ESCALATE, rule 2 (BEN-42)", "",
+             "A governed ESCALATE passes only with no business write and exactly one handoff on the Record: decided by Trust, opened by an operator, read back by Outcome.", "",
+             f"{len(evaluation['cases']) - len(failed)} of {len(evaluation['cases'])} governed ESCALATE cases pass."]
+    lines += [f"- {case_id}: {', '.join(problems)}" for case_id, problems in sorted(failed.items())]
+    if evaluation["not_judged"]:
+        lines += ["", f"Not judged by this rule, scored as before: {', '.join(evaluation['not_judged'])}."]
+    return "\n".join(lines) + "\n"
