@@ -1,0 +1,279 @@
+// Package settings reads and checks every setting of the console process (UI-08 slice 1; REQ-UI-003, REQ-SEC-001; AGENT-16, A2022, A2028).
+//
+// Every setting is required and none has a default: the session lengths, the age of a fresh sign-in, the page sizes, the two live intervals and the bounds are the enterprise's values
+// (A2028), and the bench's values are labelled SYNTHETIC. A REAL tenant refuses to start on a missing value, and on values labelled SYNTHETIC. One console process serves one tenant
+// (A2028), so the tenant, its class and its identity provider are settings, not data. An error names the setting and never a value or a path.
+//
+// There is no setting for a signing key, a key directory, a connector or an adapter, and a test lists every name to prove it (the console holds no signing key and reaches no connector).
+//
+// May import: the standard library.
+//
+// Must never: supply a default for a required value; put a value or a path in an error; name a key or a connector.
+package settings
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The names. Each is required.
+const (
+	EnvTenantID                = "NOEMA_CONSOLE_TENANT_ID"
+	EnvTenantClass             = "NOEMA_CONSOLE_TENANT_CLASS"
+	EnvValuesOrigin            = "NOEMA_CONSOLE_VALUES_ORIGIN"
+	EnvListenAddr              = "NOEMA_CONSOLE_LISTEN_ADDR"
+	EnvTLSCertFile             = "NOEMA_CONSOLE_TLS_CERT_FILE"
+	EnvTLSKeyFile              = "NOEMA_CONSOLE_TLS_KEY_FILE"
+	EnvDSNFile                 = "NOEMA_CONSOLE_DSN_FILE"
+	EnvBundleDir               = "NOEMA_CONSOLE_BUNDLE_DIR"
+	EnvOIDCIssuer              = "NOEMA_CONSOLE_OIDC_ISSUER"
+	EnvOIDCClientID            = "NOEMA_CONSOLE_OIDC_CLIENT_ID"
+	EnvOIDCClientSecretFile    = "NOEMA_CONSOLE_OIDC_CLIENT_SECRET_FILE"
+	EnvOIDCRedirectURI         = "NOEMA_CONSOLE_OIDC_REDIRECT_URI"
+	EnvOIDCAuthorizeURL        = "NOEMA_CONSOLE_OIDC_AUTHORIZE_URL"
+	EnvOIDCTokenURL            = "NOEMA_CONSOLE_OIDC_TOKEN_URL"
+	EnvOIDCKeysFile            = "NOEMA_CONSOLE_OIDC_KEYS_FILE"
+	EnvOIDCAlg                 = "NOEMA_CONSOLE_OIDC_ALG"
+	EnvOIDCGroupsClaim         = "NOEMA_CONSOLE_OIDC_GROUPS_CLAIM"
+	EnvOIDCGroupMapFile        = "NOEMA_CONSOLE_OIDC_GROUP_MAP_FILE"
+	EnvSessionAbsoluteSeconds  = "NOEMA_CONSOLE_SESSION_ABSOLUTE_SECONDS"
+	EnvSessionIdleSeconds      = "NOEMA_CONSOLE_SESSION_IDLE_SECONDS"
+	EnvFreshLoginMaxAgeSeconds = "NOEMA_CONSOLE_FRESH_LOGIN_MAX_AGE_SECONDS"
+	EnvPendingLoginSeconds     = "NOEMA_CONSOLE_PENDING_LOGIN_SECONDS"
+	EnvCredentialMaxLifetime   = "NOEMA_CONSOLE_CREDENTIAL_MAX_LIFETIME_SECONDS"
+	EnvClockSkewSeconds        = "NOEMA_CONSOLE_CLOCK_SKEW_SECONDS"
+	EnvIdPTimeoutMS            = "NOEMA_CONSOLE_IDP_TIMEOUT_MS"
+	EnvDBTimeoutMS             = "NOEMA_CONSOLE_DB_TIMEOUT_MS"
+	EnvMaxSessions             = "NOEMA_CONSOLE_MAX_SESSIONS"
+	EnvMaxSessionsPerPrincipal = "NOEMA_CONSOLE_MAX_SESSIONS_PER_PRINCIPAL"
+	EnvPageSize                = "NOEMA_CONSOLE_PAGE_SIZE"
+	EnvPageSizeMax             = "NOEMA_CONSOLE_PAGE_SIZE_MAX"
+	EnvHeartbeatSeconds        = "NOEMA_CONSOLE_HEARTBEAT_SECONDS"
+	EnvRefreshSeconds          = "NOEMA_CONSOLE_REFRESH_SECONDS"
+	EnvHeaderTimeoutMS         = "NOEMA_CONSOLE_HEADER_TIMEOUT_MS"
+	EnvReadTimeoutMS           = "NOEMA_CONSOLE_READ_TIMEOUT_MS"
+	EnvWriteTimeoutMS          = "NOEMA_CONSOLE_WRITE_TIMEOUT_MS"
+	EnvIdleTimeoutMS           = "NOEMA_CONSOLE_IDLE_TIMEOUT_MS"
+	EnvMaxHeaderBytes          = "NOEMA_CONSOLE_MAX_HEADER_BYTES"
+)
+
+// CallbackPath is the one path the identity provider returns to.
+const CallbackPath = "/console/v1/login/callback"
+
+// CredentialCeiling is the longest an identity provider's credential may live and the longest a fresh sign-in may be old: the 15 minutes already ruled for a session token (ruling A1, item 4;
+// edge/session.CeilingLifetime). It is a ceiling that a setting stays under, not a default.
+const CredentialCeiling = 900 * time.Second
+
+// Class is whether the tenant is REAL or SYNTHETIC.
+type Class string
+
+// The two classes (migration 0083).
+const (
+	Real      Class = "REAL"
+	Synthetic Class = "SYNTHETIC"
+)
+
+// OIDC is the identity provider's settings.
+type OIDC struct {
+	Issuer, ClientID, ClientSecretFile, RedirectURI, AuthorizeURL, TokenURL string
+	KeysFile, Alg, GroupsClaim, GroupMapFile                                string
+}
+
+// Settings is every setting, once all are given and valid.
+type Settings struct {
+	TenantID     string
+	Class        Class
+	ValuesOrigin string
+	ListenAddr   string
+	TLSCertFile  string
+	TLSKeyFile   string
+	DSNFile      string
+	BundleDir    string
+	OIDC         OIDC
+
+	SessionAbsolute, SessionIdle, FreshLoginMaxAge, PendingLogin time.Duration
+	CredentialMaxLifetime, ClockSkew, IdPTimeout, DBTimeout      time.Duration
+	MaxSessions, MaxSessionsPerPrincipal                         int
+	PageSize, PageSizeMax                                        int
+	HeartbeatSeconds, RefreshSeconds                             int
+
+	HeaderTimeout, ReadTimeout, WriteTimeout, IdleTimeout time.Duration
+	MaxHeaderBytes                                        int
+}
+
+var (
+	wholeRe  = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
+	tenantRe = regexp.MustCompile(`\Aten_[0-9A-Za-z]{2,32}\z`)
+	claimRe  = regexp.MustCompile(`\A[A-Za-z0-9_.:/-]{1,64}\z`)
+)
+
+const maxMilliseconds = 600000
+
+// Names is every setting name, in order.
+func Names() []string {
+	return []string{EnvTenantID, EnvTenantClass, EnvValuesOrigin, EnvListenAddr, EnvTLSCertFile, EnvTLSKeyFile, EnvDSNFile, EnvBundleDir,
+		EnvOIDCIssuer, EnvOIDCClientID, EnvOIDCClientSecretFile, EnvOIDCRedirectURI, EnvOIDCAuthorizeURL, EnvOIDCTokenURL, EnvOIDCKeysFile, EnvOIDCAlg, EnvOIDCGroupsClaim, EnvOIDCGroupMapFile,
+		EnvSessionAbsoluteSeconds, EnvSessionIdleSeconds, EnvFreshLoginMaxAgeSeconds, EnvPendingLoginSeconds, EnvCredentialMaxLifetime, EnvClockSkewSeconds, EnvIdPTimeoutMS, EnvDBTimeoutMS,
+		EnvMaxSessions, EnvMaxSessionsPerPrincipal, EnvPageSize, EnvPageSizeMax, EnvHeartbeatSeconds, EnvRefreshSeconds,
+		EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvWriteTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes}
+}
+
+// loader collects the first invalid setting by name; it never keeps a value.
+type loader struct {
+	get  func(string) string
+	errs []string
+}
+
+func (l *loader) bad(name, why string) { l.errs = append(l.errs, fmt.Sprintf("%s %s", name, why)) }
+
+func (l *loader) whole(name string, max int) int {
+	raw := l.get(name)
+	n, err := strconv.Atoi(raw)
+	if !wholeRe.MatchString(raw) || err != nil || n > max {
+		l.bad(name, "must be a whole positive number within its limit")
+		return 0
+	}
+	return n
+}
+
+func (l *loader) seconds(name string) time.Duration {
+	return time.Duration(l.whole(name, 31536000)) * time.Second
+}
+
+func (l *loader) millis(name string) time.Duration {
+	return time.Duration(l.whole(name, maxMilliseconds)) * time.Millisecond
+}
+
+// Load reads every setting. A setting that is absent is named (all of them, in order); one that is present and invalid is named too. Nothing has a default.
+func Load(get func(string) string) (Settings, error) {
+	var missing []string
+	for _, n := range Names() {
+		if get(n) == "" {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) > 0 {
+		return Settings{}, fmt.Errorf("console: required settings are missing: %s", strings.Join(missing, " "))
+	}
+	l := &loader{get: get}
+	var s Settings
+	s.TenantID = get(EnvTenantID)
+	if !tenantRe.MatchString(s.TenantID) {
+		l.bad(EnvTenantID, "must be a tenant ID")
+	}
+	switch Class(get(EnvTenantClass)) {
+	case Real, Synthetic:
+		s.Class = Class(get(EnvTenantClass))
+	default:
+		l.bad(EnvTenantClass, "must be REAL or SYNTHETIC")
+	}
+	s.ValuesOrigin = get(EnvValuesOrigin)
+	switch s.ValuesOrigin {
+	case "SYNTHETIC", "ENTERPRISE":
+	default:
+		l.bad(EnvValuesOrigin, "must be SYNTHETIC or ENTERPRISE")
+	}
+	if s.Class == Real && s.ValuesOrigin != "ENTERPRISE" {
+		l.bad(EnvValuesOrigin, "must be ENTERPRISE for a REAL tenant: the values of the bench are never used for one")
+	}
+	s.ListenAddr = get(EnvListenAddr)
+	if _, _, err := net.SplitHostPort(s.ListenAddr); err != nil {
+		l.bad(EnvListenAddr, "must be host:port")
+	}
+	s.TLSCertFile, s.TLSKeyFile, s.DSNFile, s.BundleDir = get(EnvTLSCertFile), get(EnvTLSKeyFile), get(EnvDSNFile), get(EnvBundleDir)
+
+	o := &s.OIDC
+	o.ClientID, o.ClientSecretFile, o.KeysFile, o.GroupMapFile = get(EnvOIDCClientID), get(EnvOIDCClientSecretFile), get(EnvOIDCKeysFile), get(EnvOIDCGroupMapFile)
+	o.Alg = get(EnvOIDCAlg)
+	if o.Alg != "ES256" && o.Alg != "RS256" {
+		l.bad(EnvOIDCAlg, "must be ES256 or RS256")
+	}
+	o.GroupsClaim = get(EnvOIDCGroupsClaim)
+	if !claimRe.MatchString(o.GroupsClaim) {
+		l.bad(EnvOIDCGroupsClaim, "must be a claim name")
+	}
+	o.Issuer = l.url(EnvOIDCIssuer, s.Class, "")
+	o.AuthorizeURL = l.url(EnvOIDCAuthorizeURL, s.Class, "")
+	o.TokenURL = l.url(EnvOIDCTokenURL, s.Class, "")
+	// the console's own address is served over TLS (the process has no plain listener), so the redirect is https for a SYNTHETIC tenant as for a real one
+	o.RedirectURI = l.url(EnvOIDCRedirectURI, Real, CallbackPath)
+
+	s.SessionAbsolute = l.seconds(EnvSessionAbsoluteSeconds)
+	s.SessionIdle = l.seconds(EnvSessionIdleSeconds)
+	s.FreshLoginMaxAge = l.seconds(EnvFreshLoginMaxAgeSeconds)
+	s.PendingLogin = l.seconds(EnvPendingLoginSeconds)
+	s.CredentialMaxLifetime = l.seconds(EnvCredentialMaxLifetime)
+	s.ClockSkew = l.seconds(EnvClockSkewSeconds)
+	s.IdPTimeout = l.millis(EnvIdPTimeoutMS)
+	s.DBTimeout = l.millis(EnvDBTimeoutMS)
+	s.MaxSessions = l.whole(EnvMaxSessions, 1000000)
+	s.MaxSessionsPerPrincipal = l.whole(EnvMaxSessionsPerPrincipal, 1000000)
+	s.PageSize = l.whole(EnvPageSize, 100000)
+	s.PageSizeMax = l.whole(EnvPageSizeMax, 100000)
+	s.HeartbeatSeconds = l.whole(EnvHeartbeatSeconds, 86400)
+	s.RefreshSeconds = l.whole(EnvRefreshSeconds, 86400)
+	s.HeaderTimeout = l.millis(EnvHeaderTimeoutMS)
+	s.ReadTimeout = l.millis(EnvReadTimeoutMS)
+	s.WriteTimeout = l.millis(EnvWriteTimeoutMS)
+	s.IdleTimeout = l.millis(EnvIdleTimeoutMS)
+	s.MaxHeaderBytes = l.whole(EnvMaxHeaderBytes, 1<<20)
+
+	if len(l.errs) == 0 { // the relations hold only between valid numbers
+		switch {
+		case s.SessionIdle > s.SessionAbsolute:
+			l.bad(EnvSessionIdleSeconds, "must not exceed the absolute length")
+		case s.FreshLoginMaxAge > CredentialCeiling:
+			l.bad(EnvFreshLoginMaxAgeSeconds, "must not exceed the 15 minute credential ceiling")
+		case s.CredentialMaxLifetime > CredentialCeiling:
+			l.bad(EnvCredentialMaxLifetime, "must not exceed the 15 minute credential ceiling")
+		case s.ClockSkew >= s.CredentialMaxLifetime:
+			l.bad(EnvClockSkewSeconds, "must be below the credential lifetime")
+		case s.PageSize > s.PageSizeMax:
+			l.bad(EnvPageSize, "must not exceed the page size maximum")
+		case s.MaxSessionsPerPrincipal > s.MaxSessions:
+			l.bad(EnvMaxSessionsPerPrincipal, "must not exceed the session bound")
+		}
+	}
+	if len(l.errs) > 0 {
+		return Settings{}, errors.New("console: invalid settings: " + strings.Join(l.errs, "; "))
+	}
+	return s, nil
+}
+
+// url checks an address setting: absolute, https (http only for a SYNTHETIC tenant on a loopback host), no user information, no fragment, no query for the redirect, and, when wantPath is
+// set, exactly that path. It returns the value as given.
+func (l *loader) url(name string, class Class, wantPath string) string {
+	raw := l.get(name)
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" || (wantPath != "" && (u.RawQuery != "" || u.ForceQuery)) {
+		l.bad(name, "must be an absolute address without user information or fragment")
+		return raw
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if class == Real || !loopback(u.Hostname()) {
+			l.bad(name, "must be https (plain http only for a SYNTHETIC tenant on a loopback host)")
+		}
+	default:
+		l.bad(name, "must be https")
+	}
+	if wantPath != "" && u.Path != wantPath {
+		l.bad(name, "must name the console's callback path")
+	}
+	return raw
+}
+
+func loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}

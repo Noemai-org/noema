@@ -15,8 +15,8 @@ const module = "github.com/Noemai-org/noema/services/core/"
 // allowed are the module's packages the console may link, by prefix of the path under the module. Nothing else of the module may be in the closure.
 var allowed = []string{
 	"cmd/console",
-	"console/access", "console/oidc", "console/read", "console/secretfile", "console/session", "console/settings", "console/web",
-	"internal/contracts", "platform/clock",
+	"console/access", "console/app", "console/oidc", "console/read", "console/secretfile", "console/session", "console/settings", "console/web",
+	"internal/contracts", "platform/clock", "platform/ids",
 }
 
 // forbidden are named for a clear message: the Record's appender, the grant and signing code, the powers, every connector and provider, the Temporal client.

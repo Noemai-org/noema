@@ -57,20 +57,20 @@ func TestTwoDifferentRolesGetNothing(t *testing.T) {
 
 func TestTheMapFileIsStrict(t *testing.T) {
 	for name, s := range map[string]string{
-		"empty":                ``,
-		"not json":             `x`,
-		"no groups":            `{"groups":{}}`,
-		"unknown member":       `{"groups":{"a":"ops"},"x":1}`,
-		"unknown role":         `{"groups":{"a":"admin"}}`,
-		"role of the customer": `{"groups":{"a":"customer"}}`,
-		"role in capitals":     `{"groups":{"a":"OPS"}}`,
-		"empty group name":     `{"groups":{"":"ops"}}`,
-		"group name too long":  `{"groups":{"` + strings.Repeat("g", 1025) + `":"ops"}}`,
-		"trailing data":        `{"groups":{"a":"ops"}} {}`,
-		"role is a list":       `{"groups":{"a":["ops"]}}`,
-		"duplicate group":      `{"groups":{"a":"ops","a":"audit"}}`,
-		"too many groups":      manyGroups(10001),
-		"a role by number":     `{"groups":{"a":1}}`,
+		"empty":               ``,
+		"not json":            `x`,
+		"no groups":           `{"groups":{}}`,
+		"unknown member":      `{"groups":{"a":"ops"},"x":1}`,
+		"unknown role":        `{"groups":{"a":"admin"}}`,
+		"role of an end user": `{"groups":{"a":"end_user"}}`,
+		"role in capitals":    `{"groups":{"a":"OPS"}}`,
+		"empty group name":    `{"groups":{"":"ops"}}`,
+		"group name too long": `{"groups":{"` + strings.Repeat("g", 1025) + `":"ops"}}`,
+		"trailing data":       `{"groups":{"a":"ops"}} {}`,
+		"role is a list":      `{"groups":{"a":["ops"]}}`,
+		"duplicate group":     `{"groups":{"a":"ops","a":"audit"}}`,
+		"too many groups":     manyGroups(10001),
+		"a role by number":    `{"groups":{"a":1}}`,
 	} {
 		if _, err := access.Load(strings.NewReader(s)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -123,7 +123,7 @@ func TestEachRoleHasExactlyItsScreensAndActions(t *testing.T) {
 			t.Errorf("%s actions = %v, want %v", role, ga, w.actions)
 		}
 	}
-	if access.Role("customer").Screens() != nil || access.Role("").Screens() != nil || access.Role("admin").Actions() != nil {
+	if access.Role("end_user").Screens() != nil || access.Role("").Screens() != nil || access.Role("admin").Actions() != nil {
 		t.Error("an unknown role has screens or actions")
 	}
 }

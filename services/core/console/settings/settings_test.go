@@ -39,6 +39,7 @@ func bench() map[string]string {
 		settings.EnvCredentialMaxLifetime:   "900",
 		settings.EnvClockSkewSeconds:        "30",
 		settings.EnvIdPTimeoutMS:            "5000",
+		settings.EnvDBTimeoutMS:             "5000",
 		settings.EnvMaxSessions:             "100",
 		settings.EnvMaxSessionsPerPrincipal: "3",
 		settings.EnvPageSize:                "25",

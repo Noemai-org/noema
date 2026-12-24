@@ -1,4 +1,4 @@
-package main
+package app
 
 // UI-08 slice 1 (REQ-UI-003, REQ-SEC-001, REQ-SEC-004; AGENT-16, A2028): the process refuses to start without every setting, refuses a real tenant on values labelled SYNTHETIC, refuses a database
 // that disagrees with its settings (another tenant, another class, a login that is not a console login), and when it starts it signs a person in through the real database role. SYNTHETIC.
@@ -50,7 +50,7 @@ func freePort(t *testing.T) int {
 func selfSigned(t *testing.T, dir string) (crt, key string, cert *x509.Certificate) {
 	t.Helper()
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "synthetic console"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "synthetic console"}, NotBefore: clock.System{}.Now().Add(-time.Hour), NotAfter: clock.System{}.Now().Add(time.Hour),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, BasicConstraintsValid: true}
 	der, _ := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
 	kd, _ := x509.MarshalECPrivateKey(k)
@@ -89,18 +89,20 @@ func secret(t *testing.T, dir, name, body string) string {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(context.Background(), admin, migrations.FS); err != nil {
+	mctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if _, err := db.Migrate(mctx, admin, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`INSERT INTO tenant (tenant_id, name) VALUES ('ten_a', 'Synthetic tenant A'), ('ten_b', 'Synthetic tenant B')`, `SELECT tenant_class_set('ten_a', 'SYNTHETIC')`} {
+	for _, q := range []string{`INSERT INTO tenant (tenant_id, name) VALUES ('ten_aa', 'Synthetic tenant A'), ('ten_bb', 'Synthetic tenant B')`, `SELECT tenant_class_set('ten_aa', 'SYNTHETIC')`} {
 		if _, err := admin.Exec(context.Background(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	login := testpg.TenantLogin(t, admin, dsn, "console_read", "ten_a")
+	login := testpg.TenantLogin(t, admin, dsn, "console_read", "ten_aa")
 	dir := t.TempDir()
 	crt, key, cert := selfSigned(t, dir)
-	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_a"})
+	idp := idptest.New(idptest.Options{Alg: "ES256", Tenant: "ten_aa"})
 	t.Cleanup(idp.Close)
 	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
 	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second})
@@ -116,23 +118,23 @@ func newWorld(t *testing.T) *world {
 	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops"}}`), 0o444)
 	w := &world{dir: dir, idp: idp, cert: cert, port: port, pool: login, dsn: login.Config().ConnString(), admin: admin, baseDSN: dsn}
 	w.env = map[string]string{
-		settings.EnvTenantID: "ten_a", settings.EnvTenantClass: "SYNTHETIC", settings.EnvValuesOrigin: "SYNTHETIC",
+		settings.EnvTenantID: "ten_aa", settings.EnvTenantClass: "SYNTHETIC", settings.EnvValuesOrigin: "SYNTHETIC",
 		settings.EnvListenAddr: "127.0.0.1:" + strconv.Itoa(port), settings.EnvTLSCertFile: crt, settings.EnvTLSKeyFile: key,
 		settings.EnvDSNFile: secret(t, dir, "dsn", w.dsn), settings.EnvBundleDir: bundle,
 		settings.EnvOIDCIssuer: idp.Issuer(), settings.EnvOIDCClientID: idp.ClientID, settings.EnvOIDCClientSecretFile: secret(t, dir, "client_secret", idp.ClientSecret),
 		settings.EnvOIDCRedirectURI: "https://127.0.0.1:" + strconv.Itoa(port) + "/console/v1/login/callback", settings.EnvOIDCAuthorizeURL: idp.AuthorizeURL(), settings.EnvOIDCTokenURL: idp.TokenURL(),
 		settings.EnvOIDCKeysFile: keys, settings.EnvOIDCAlg: "ES256", settings.EnvOIDCGroupsClaim: "groups", settings.EnvOIDCGroupMapFile: groups,
 		settings.EnvSessionAbsoluteSeconds: "3600", settings.EnvSessionIdleSeconds: "600", settings.EnvFreshLoginMaxAgeSeconds: "300", settings.EnvPendingLoginSeconds: "120",
-		settings.EnvCredentialMaxLifetime: "900", settings.EnvClockSkewSeconds: "30", settings.EnvIdPTimeoutMS: "5000", settings.EnvMaxSessions: "50", settings.EnvMaxSessionsPerPrincipal: "3",
+		settings.EnvCredentialMaxLifetime: "900", settings.EnvClockSkewSeconds: "30", settings.EnvIdPTimeoutMS: "5000", settings.EnvDBTimeoutMS: "5000", settings.EnvMaxSessions: "50", settings.EnvMaxSessionsPerPrincipal: "3",
 		settings.EnvPageSize: "25", settings.EnvPageSizeMax: "50", settings.EnvHeartbeatSeconds: "15", settings.EnvRefreshSeconds: "10",
 		settings.EnvHeaderTimeoutMS: "5000", settings.EnvReadTimeoutMS: "10000", settings.EnvWriteTimeoutMS: "10000", settings.EnvIdleTimeoutMS: "60000", settings.EnvMaxHeaderBytes: "16384",
 	}
 	return w
 }
 
-func (w *world) start(t *testing.T) *app {
+func (w *world) start(t *testing.T) *App {
 	t.Helper()
-	a, err := build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient())
+	a, err := Build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient())
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -197,7 +199,7 @@ func TestItStartsOnTheBenchAndSignsAPersonInThroughTheRealDatabaseRole(t *testin
 		}
 	}
 	// the switch of the stored tenant shows at the next read
-	if _, err := w.admin.Exec(context.Background(), `UPDATE tenant SET kill_switch = true WHERE tenant_id = 'ten_a'`); err != nil {
+	if _, err := w.admin.Exec(context.Background(), `UPDATE tenant SET kill_switch = true WHERE tenant_id = 'ten_aa'`); err != nil {
 		t.Fatal(err)
 	}
 	_, body = get(t, c, "https://127.0.0.1:"+strconv.Itoa(w.port)+"/console/v1/session")
@@ -225,7 +227,7 @@ func TestEveryMissingSettingRefusesToStartAndBindsNothing(t *testing.T) {
 	for name := range w.env {
 		saved := w.env[name]
 		delete(w.env, name)
-		a, err := build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient())
+		a, err := Build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient())
 		if err == nil {
 			a.Close()
 			t.Errorf("%s missing: the console started", name)
@@ -245,13 +247,13 @@ func TestARealTenantRefusesToStartWithAMissingValueOrSyntheticValues(t *testing.
 	w := newWorld(t)
 	w.env[settings.EnvTenantClass] = "REAL"
 	w.env[settings.EnvValuesOrigin] = "SYNTHETIC"
-	if a, err := build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
+	if a, err := Build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
 		a.Close()
 		t.Fatal("a REAL tenant started on SYNTHETIC values")
 	}
 	w.env[settings.EnvValuesOrigin] = "ENTERPRISE"
 	delete(w.env, settings.EnvSessionIdleSeconds)
-	if a, err := build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
+	if a, err := Build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
 		a.Close()
 		t.Fatal("a REAL tenant started with no idle length")
 	}
@@ -260,15 +262,15 @@ func TestARealTenantRefusesToStartWithAMissingValueOrSyntheticValues(t *testing.
 // One console per tenant (A2028) and the class is the database's (migration 0083): a disagreement is a refusal to start, never a guess.
 func TestItRefusesADatabaseThatDisagreesWithItsSettings(t *testing.T) {
 	w := newWorld(t)
-	w.env[settings.EnvTenantID] = "ten_b"
-	if a, err := build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
+	w.env[settings.EnvTenantID] = "ten_bb"
+	if a, err := Build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
 		a.Close()
 		t.Error("started for tenant B on a login mapped to tenant A")
 	}
-	w.env[settings.EnvTenantID] = "ten_a"
+	w.env[settings.EnvTenantID] = "ten_aa"
 	w.env[settings.EnvTenantClass] = "REAL"
 	w.env[settings.EnvValuesOrigin] = "ENTERPRISE"
-	if a, err := build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
+	if a, err := Build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
 		a.Close()
 		t.Error("started as REAL on a tenant the database says is SYNTHETIC")
 	}
@@ -277,9 +279,9 @@ func TestItRefusesADatabaseThatDisagreesWithItsSettings(t *testing.T) {
 func TestItRefusesALoginThatIsNotAConsoleLogin(t *testing.T) {
 	w := newWorld(t)
 	// the Trust login of the same database may not stand in for the console login
-	trust := testpg.TenantLogin(t, w.admin, w.baseDSN, "trust_rw", "ten_a")
+	trust := testpg.TenantLogin(t, w.admin, w.baseDSN, "trust_rw", "ten_aa")
 	w.env[settings.EnvDSNFile] = secret(t, w.dir, "dsn_trust", trust.Config().ConnString())
-	if a, err := build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
+	if a, err := Build(context.Background(), w.getenv, clock.System{}, w.idp.HTTPClient()); err == nil {
 		a.Close()
 		t.Error("started on a Trust login")
 	}

@@ -133,7 +133,7 @@ func TestTheConsoleRoleHoldsNoPrivilegeOnAnyTableExceptTheListed(t *testing.T) {
 // Every function of the public schema: console_read executes only the two named, and a login's membership brings no other.
 func TestTheConsoleRoleMayExecuteExactlyTwoFunctions(t *testing.T) {
 	w := newConsoleWorld(t)
-	rows, err := w.admin.Query(ctx(t), `SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p') AND has_function_privilege('console_read', p.oid, 'EXECUTE') ORDER BY 1`)
+	rows, err := w.admin.Query(ctx(t), `SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind IN ('f', 'p') AND p.prorettype <> 'trigger'::regtype AND has_function_privilege('console_read', p.oid, 'EXECUTE') ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}

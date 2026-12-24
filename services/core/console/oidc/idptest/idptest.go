@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
 // Person is a SYNTHETIC person the provider can sign in.
@@ -89,7 +91,7 @@ func New(o Options) *Provider {
 		o.Lifetime = 10 * time.Minute
 	}
 	if o.Now == nil {
-		o.Now = time.Now
+		o.Now = clock.System{}.Now
 	}
 	p := &Provider{ClientID: o.ClientID, ClientSecret: ClientSecretValue, Alg: o.Alg, Kid: "synthetic-key-1", opts: o, people: map[string]Person{}, tickets: map[string]authRequest{}, codes: map[string]authRequest{}}
 	var err error
