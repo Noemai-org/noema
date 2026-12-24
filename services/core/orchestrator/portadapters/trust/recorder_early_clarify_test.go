@@ -84,7 +84,7 @@ func TestA803AnEarlyClarifyWithNoWellFormedTurnOrNoFactsIsRefusedBeforeATransact
 func historyWorld(t *testing.T) (*recWorld, *ClarifyHistory) {
 	t.Helper()
 	w := newRecWorld(t)
-	h := NewClarifyHistory(ClarifyHistoryConfig{Reads: func(string) chain.Queryer { return w.reader }, Expiry: func(context.Context, string) (time.Duration, error) { return 72 * time.Hour, nil }})
+	h := NewClarifyHistory(ClarifyHistoryConfig{Reads: func(string) chain.Queryer { return w.reader }, Expiry: func(context.Context, string, string) (time.Duration, error) { return 72 * time.Hour, nil }})
 	return w, h
 }
 
@@ -154,14 +154,14 @@ func TestA803AHistoryThatCannotBeReadIsAnErrorNeverZero(t *testing.T) { // INV-1
 	if _, err := h.SetVersion(recCtx(t), recTenant, "corr_ABC123", "cns_first01"); err == nil {
 		t.Error("a set version with no Record reader returned no error")
 	}
-	if _, err := h.Expiry(recCtx(t), recTenant); err == nil {
+	if _, err := h.Expiry(recCtx(t), recTenant, ""); err == nil {
 		t.Error("an expiry with no source returned no error")
 	}
-	h = NewClarifyHistory(ClarifyHistoryConfig{Reads: func(string) chain.Queryer { return nil }, Expiry: func(context.Context, string) (time.Duration, error) { return 0, nil }})
+	h = NewClarifyHistory(ClarifyHistoryConfig{Reads: func(string) chain.Queryer { return nil }, Expiry: func(context.Context, string, string) (time.Duration, error) { return 0, nil }})
 	if _, err := h.Asked(recCtx(t), recTenant, "corr_ABC123", "time_window"); err == nil {
 		t.Error("asked with a tenant that has no reader returned no error")
 	}
-	if _, err := h.Expiry(recCtx(t), recTenant); err == nil {
+	if _, err := h.Expiry(recCtx(t), recTenant, ""); err == nil {
 		t.Error("a zero expiry was returned as usable")
 	}
 }

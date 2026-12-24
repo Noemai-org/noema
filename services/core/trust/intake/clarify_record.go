@@ -33,6 +33,7 @@ func (e *evaluation) recordClarify(ctx context.Context, d decide.Decision, trace
 	}
 	asked, err := e.svc.Clarifications.Asked(ctx, e.intent.TenantID, e.intent.CorrelationID, slot)
 	if err != nil || asked < 0 {
+		e.noteClarify(err)
 		return failed()
 	}
 	if asked+1 > ceilings.MaxClarificationRounds {
@@ -50,6 +51,7 @@ func (e *evaluation) recordClarify(ctx context.Context, d decide.Decision, trace
 	}
 	facts, err := e.clarificationFacts(ctx, d, slot, asked)
 	if err != nil {
+		e.noteClarify(err)
 		return failed()
 	}
 	d, err = e.withBasis(d)
@@ -70,9 +72,16 @@ func (e *evaluation) recordClarify(ctx context.Context, d decide.Decision, trace
 	return d, trace
 }
 
+// noteClarify keeps which fact of a question could not be got, so that the caller's report names it (A1310: a fixed word and the error, never its text). A step that already failed keeps its own.
+func (e *evaluation) noteClarify(err error) {
+	if e.failedBecause == "" {
+		e.failedBecause, e.failedErr = "CLARIFY_FACTS", errOrBad(err)
+	}
+}
+
 // clarificationFacts builds the caller's part of the clarification (A803): the slot is the first required slot of the intent's declared order that is not resolved; the round is one plus the
 // questions the Record holds for the intent and the slot, refused above the ceiling and never clamped; the expiry is the pack's, added to the evaluation's one clock reading; a candidate-set
-// question names the set the Candidates adapter recorded and its version, and a SLOT question names neither.
+// question names the set and its version (the next one when this decision records the set), and a SLOT question names neither.
 func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision, slot string, asked int) (NewClarification, error) {
 	q := d.Clarification()
 	if q == nil {
@@ -82,7 +91,7 @@ func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision, 
 	if round := asked + 1; round > ceilings.MaxClarificationRounds {
 		return NewClarification{}, ErrClarifyRounds
 	}
-	expiry, err := cf.Expiry(ctx, a.TenantID)
+	expiry, err := cf.Expiry(ctx, a.TenantID, a.IntentNode)
 	if err != nil {
 		return NewClarification{}, fmt.Errorf("intake: read the question's expiry: %w", err)
 	}
@@ -97,7 +106,11 @@ func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision, 
 	if e.candidateSetID == "" {
 		return NewClarification{}, ErrBadClarifyFacts
 	}
-	version, err := cf.SetVersion(ctx, a.TenantID, a.CorrelationID, e.candidateSetID)
+	read := cf.SetVersion
+	if e.resolution != nil && e.resolution.SetID == e.candidateSetID {
+		read = cf.NextSetVersion // this decision records the set, in its own transaction (A1290): the Record does not hold it yet
+	}
+	version, err := read(ctx, a.TenantID, a.CorrelationID, e.candidateSetID)
 	if err != nil {
 		return NewClarification{}, fmt.Errorf("intake: read the candidate set's version: %w", err)
 	}

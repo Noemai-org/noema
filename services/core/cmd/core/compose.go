@@ -478,6 +478,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
+			if err := composeClarifications(clarificationsIn{Records: records, Verified: verified, Router: wired.packRoutes(), IDs: ids, Logger: logger}, parts.Service); err != nil { // AMB-02
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			c.Ports.Trust = reportUnrecordedDecisions(parts.Trust, logger)
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()

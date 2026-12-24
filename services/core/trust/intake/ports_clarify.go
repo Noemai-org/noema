@@ -16,8 +16,12 @@ type ClarificationFacts interface {
 	// SetVersion is the version of the candidate set setID for the intent: one plus the CANDIDATES_RESOLVED events of the same intent recorded before the set's own. A set the Record does
 	// not hold for the intent is an error.
 	SetVersion(ctx context.Context, tenantID, correlationID, setID string) (int64, error)
-	// Expiry is how long a question stays open, from the pack's trust limits; a value that is not positive is refused.
-	Expiry(ctx context.Context, tenantID string) (time.Duration, error)
+	// NextSetVersion is the version of a set that this decision itself records (the Writer appends the ranking in the decision's own transaction, A1290): one plus the CANDIDATES_RESOLVED
+	// events the Record already holds for the intent. A set the Record already holds is an error.
+	NextSetVersion(ctx context.Context, tenantID, correlationID, setID string) (int64, error)
+	// Expiry is how long a question stays open, from the trust limits of the pack that declares the intent node, or the shortest any loaded pack of the tenant states when the node is not known
+	// (A1972); a value that is not positive is refused.
+	Expiry(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
 }
 
 // Errors of recording a CLARIFY. Each ends the evaluation in UNKNOWN INTERNAL_ERROR and records nothing (INV-16).
