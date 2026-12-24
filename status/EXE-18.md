@@ -11,8 +11,8 @@ State: In review as a stack of draft pull requests. Each part has its own file: 
 | A tenant's versioned choice of destination, changed by an authenticated operator | No | noema#1702, #1726 |
 | The decision names the choice and the mode it was made under | No | noema#1706, #1719 |
 | ESCALATED only after proof; an alert otherwise | No: ESCALATED came without proof | noema#1710, #1711 |
-| Pack-declared steps and terminal statuses, unknown status closed | No | noema#1705, #1708 |
-| The tier exemption, from the signed record only | No | noema#1700 |
+| Pack-declared steps and terminal statuses, unknown status closed | No | noema#1700, #1708 |
+| The tier exemption, from the signed record only | No | noema#1705 |
 | Generic dispatch and revalidation, with parity | Governed writes only | noema#1709, #1704 |
 | Slack-shaped and signed-webhook connectors, each with a simulator | No | noema#1701, #1703, #1707, #1713, #1718 |
 | The outbound network of the core | No | noema#1714 |
