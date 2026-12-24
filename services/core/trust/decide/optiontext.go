@@ -58,7 +58,18 @@ func IsAnswerWord(w string) bool {
 	return len(got) == 1 && got[0] == w && !strings.ContainsFunc(w, unicode.IsDigit)
 }
 
-// wordsOf are the words of a text in lower case: runs of letters and digits, a letter's combining marks with it.
+// wordsOf are the words of a text in lower case: runs of letters and digits, a letter's combining marks with it. A number is one word with the separators between its digits (10:20, 1.50), and its
+// commas are left out (5,000 is 5000): split, the parts of an amount and of a time could make an amount nobody offered.
 func wordsOf(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r) })
+	text, kept := []rune(strings.ToLower(s)), strings.Builder{}
+	for i, r := range text {
+		inNumber := i > 0 && i+1 < len(text) && unicode.IsDigit(text[i-1]) && unicode.IsDigit(text[i+1])
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || (inNumber && strings.ContainsRune(".:/-", r)):
+			kept.WriteRune(r)
+		case !inNumber || r != ',':
+			kept.WriteRune(' ')
+		}
+	}
+	return strings.Fields(kept.String())
 }
