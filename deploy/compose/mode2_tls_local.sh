@@ -24,6 +24,8 @@ command -v openssl >/dev/null || { echo "mode2_tls_local.sh: openssl is required
 umask 077
 chmod 700 "$dir"
 rm -f $(for f in $files; do printf '%s ' "$dir/$f"; done)
+# A run killed before its trap ran leaves its work area, which holds the CA's private key: remove every one an earlier run left, before anything else is made.
+rm -rf "$dir"/.work.*
 # The work area is inside the target directory and openssl is given only relative names from there, so no path is ever translated between a POSIX shell and a native openssl.
 work="$dir/.work.$$"
 mkdir -p "$work"
