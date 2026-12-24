@@ -201,7 +201,9 @@ Overlap (section 3b): #1548 (CAP-01) edits `evidence/layer/classify.go`, `eviden
 | `/readyz` 200 | `cmd/core/compose_full_test.go` | the same test also requires that the tenant's evidence is read through the generic reader |
 | Slice 3, the search signature | nothing | `platform/sourceread/search.go`; no connector implements it (A1800 answer 3) |
 
-Overlap (section 3b): noema#1548 (CAP-01) edits `portread/reader.go` and `standinsource/adapter.go`; noema#1742 edits `portread/epoch.go`, `epochport` and `execution/bridge/revalidate.go` (this work changes two conditions there); `feat/EXE-18-handoff-wiring` and `feat/EXE-18-console-handoff` edit `cmd/core/rcv04_g2_partial_test.go` (the mode lines here are the same text as on the first).
+**The release order holds.** The two composed test files are in noema#1744, so the same assertions run at every step. They pass on the release branch `03665efbd` without this work, on noema#1744 alone (the old connector and the old reader), on noema#1744 with noema#1756 (the new connector side, not yet wired), and on noema#1757 (the generic reader). Only noema#1757 also asserts that the generic reader is the one that answers.
+
+Overlap (section 3b): noema#1548 (CAP-01) edits `portread/reader.go` and `standinsource/adapter.go`; noema#1742 edits `portread/epoch.go`, `epochport` and `execution/bridge/revalidate.go` (this work changes two conditions there); `cmd/core/rcv04_g2_partial_test.go` is left as the base has it: US-06 binds its own grant to its mode setting in its own file, and does nothing where the stack already did.
 
 **An ambiguity in the item itself.** `done_when` says "the generic N2 and N3". The plan (v1.55) defines N2 only as approval evidence (TRU-15) and N3 only as delegation fields (CON-09); neither is an evidence port. A1766 and A1800 order this task as the evidence port, and that is what is built. Whether the row means the port, or also those two, is for HO and the Architect; nothing here claims TRU-15 or CON-09.
 
@@ -233,7 +235,8 @@ Final stays the connector's own judgement (A1254, A1800 answer 5). A switch time
 - Neutrality baseline: `portread/doc.go` 1 and `portread/reader.go` 20 term entries removed; none raised. The `adapters` import of `reader.go`, `cases.go`, `epoch.go` and `epochport` stays until slice 4, so no exemption was deleted.
 
 ## Adversarial QA (AGENTS section 12)
-- Red: noema#1744 `0ea84020e`, noema#1756 `8df8cce85`, noema#1757 `f5333742f`; each seen failing locally. CI had started none of their Go test jobs when this was written (queue, A770).
+- Red, noema#1744 `0ea84020e`, read in CI (run 51602420039): `tests (0)` fails ten tests of `evidence/portread` and `TestAPageThatIsWholeAndNamesANextOneIsUnknown` (`outcome/verifier`); `tests (1)` fails `evidence/effectread` and `TestAWholeListThatNamesANextPageProvesNothing` (`execution/bridge`); `tests (2)` fails two tests of `platform/sourceread` and two of `cmd/core`, and the three release tests named below.
+- Red, noema#1756 `8df8cce85` and noema#1757 `f5333742f`: seen failing locally; their CI test jobs were still queued when this was written.
 - Hand mutants: 29, all built and killed: 10 of the reader, 8 of the connector, 4 of the search, 1 of the bridge, 1 of the verifier, 2 of `effectread`, 2 of `cmd/core`, 1 of the version read.
 - Boundary and fault cases: an empty ledger, a cut list, a missing time, a clock that jumps back, a fraction and a number over 2^53-1, a target that stops answering in the middle of a read, a refused record, a repeated, missing or extra fill, another subject's record, a request for a source this connector does not have.
 - Try to break it: a source that calls a pending value final; whole with a next page; another principal's intent, another tenant's session and another principal's transaction give nothing KNOWN (composed test).
@@ -241,7 +244,7 @@ Final stays the connector's own judgement (A1254, A1800 answer 5). A switch time
 
 ## Found on the way, not changed
 - A source that cannot answer has no effective time, and `evidence/reconciler` refuses such an item, so `readseal` returns an error and seals nothing. Its own comment says the snapshot is sealed with the source marked unavailable. The base does the same (the composed test was run on it). It is the safe direction, but the turn ends in an error.
-- `TestSTM04A5xx…` and `TestEXE10TheRunning…` in `cmd/core` fail on the base `03665efbd`. The mode lines added here make `TestRCV04AG2Partial…` pass; STM-04 still expects the state ESCALATED without the sweep of A1869; EXE-10 creates the same `admin` login twice.
+- `TestRCV04AG2Partial…`, `TestSTM04A5xx…` and `TestEXE10TheRunning…` in `cmd/core` fail on the release branch `03665efbd` itself. They are fixed on `feat/EXE-18-console-handoff` (`d46b10e90`, `5dd9f5803`) and are not fixed again here: `tests (2)` of these pull requests stays red on those three until that branch is in the release.
 
 ## Pre-work for the next agent
 - Exact next step: after noema#1744, #1756 and #1757 merge in that order, slice 4: the case lists and the epoch as pack-declared list roles (NEU-08 rows 28 and 29), then delete the exemptions with their imports.
