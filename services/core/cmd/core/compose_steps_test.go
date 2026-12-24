@@ -55,6 +55,11 @@ func unboundFrom(t *testing.T, id string) []byte {
 	return variant(t, func(doc map[string]any) { delete(capabilityIn(t, doc, id), "adapter_binding") })
 }
 
+// routeWith is the shipped pack with its route capability changed.
+func routeWith(t *testing.T, change func(c map[string]any)) []byte {
+	return variant(t, func(doc map[string]any) { change(capabilityIn(t, doc, tstRoute)) })
+}
+
 // withArchetypes replaces the pack's archetype bindings.
 func withArchetypes(t *testing.T, change func([]any) []any) []byte {
 	return variant(t, func(doc map[string]any) { doc["archetype_bindings"] = change(doc["archetype_bindings"].([]any)) })
@@ -259,17 +264,25 @@ func TestTheStepsAreTheCapabilitiesThePackBindsAndComeTogetherOrNotAtAll(t *test
 		"route has no connector":         {unboundFrom(t, tstRoute), stepCapabilities{}},
 		"evidence has no connector":      {unboundFrom(t, tstEvidence), stepCapabilities{}},
 		"a handoff in place of a create": {declaring(t, wpPackBytes(t), "Done"), stepCapabilities{}},
+		// A binding is not enough: the case connector carries only the writes of its own system that are not governed or prohibited, and the create would run before the first refusal.
+		"route is read back elsewhere": {routeWith(t, func(c map[string]any) { c["verification"].(map[string]any)["source"] = "syn.src.other" }), stepCapabilities{}},
+		"route is prohibited":          {routeWith(t, func(c map[string]any) { c["prohibited"] = true }), stepCapabilities{}},
 	} {
-		if got, err := stepCapabilitiesOf(tc.pack); err != nil || got != tc.want {
+		if got, err := stepCapabilitiesOf(tc.pack, packCaseSource(t)); err != nil || got != tc.want {
 			t.Errorf("%s: %+v, %v; want %+v", name, got, err, tc.want)
 		}
 	}
 	twice := withArchetypes(t, func(b []any) []any { return append(b, b[0]) })
-	if got, err := stepCapabilitiesOf(twice); err == nil || got != (stepCapabilities{}) {
+	if got, err := stepCapabilitiesOf(twice, packCaseSource(t)); err == nil || got != (stepCapabilities{}) {
 		t.Errorf("a binding given twice: %+v, %v", got, err)
 	}
-	if _, err := stepCapabilitiesOf([]byte("{")); err == nil {
+	if _, err := stepCapabilitiesOf([]byte("{"), packCaseSource(t)); err == nil {
 		t.Error("an unreadable pack gave capabilities")
+	}
+	for _, source := range []string{"", "syn.src.other"} { // the deployment names no case system, or one that is not the pack's: there is no connector for any step
+		if got, err := stepCapabilitiesOf(wpPackBytes(t), source); err != nil || got != (stepCapabilities{}) {
+			t.Errorf("case source %q: %+v, %v; want none", source, got, err)
+		}
 	}
 }
 

@@ -22,7 +22,7 @@ import (
 type stepCapabilities struct{ Create, Route, Evidence string }
 
 // stepCapabilitiesOf reads the three from the pack. They come together or not at all: with one that has no archetype or no connector binding, the steps would stop half way, after a write.
-func stepCapabilitiesOf(pack []byte) (stepCapabilities, error) {
+func stepCapabilitiesOf(pack []byte, _ string) (stepCapabilities, error) {
 	declared, err := capabilitiesOf(pack)
 	if err != nil {
 		return stepCapabilities{}, err

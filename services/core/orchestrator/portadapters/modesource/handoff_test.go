@@ -80,7 +80,8 @@ func TestTheRealStoreRefusesGovernedUntilADestinationIsChosen(t *testing.T) {
 	for why, tc := range map[string]struct { // A1996: the setting is stored; the pack in force decides what it is worth, and names itself when it holds it
 		h    *packdoc.Handoff
 		want modes.Mode
-	}{"a pack that hands over": {toTheConsole(), modes.Governed}, "a pack that does not": {nil, modes.Assisted}} {
+	}{"a pack that hands over": {toTheConsole(), modes.Governed}, "a pack that does not": {nil, modes.Assisted},
+		"a pack that hands over somewhere else than the console": {&packdoc.Handoff{Steps: []packdoc.HandoffStep{{CapabilityID: "tst.cap.hand_over", Archetype: "DELIVER_HANDOFF"}}, Connector: true}, modes.Assisted}} {
 		c, err := w.handing(t, tc.h).Caps(ctx(t), tenantA, capPlain)
 		if got, by := modes.Effective(modes.Governed, c); err != nil || got != tc.want || (got != modes.Governed) != (len(by) == 1 && by[0] == modes.CapPack) {
 			t.Errorf("%s: in force %s held by %v (%v), want %s", why, got, by, err, tc.want)
