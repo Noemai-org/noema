@@ -181,9 +181,11 @@ func (s *g2pTrust) IssueRouteGrant(ctx context.Context, req workflows.RouteGrant
 // g2pWorld is the stack of one run.
 type g2pWorld struct {
 	admin *pgxpool.Pool
-	trust *g2pTrust
-	acts  *workflows.EscalateActivities
-	tg    g2pTarget
+	// control is the tenant's one control-plane admin login.
+	control *pgxpool.Pool
+	trust   *g2pTrust
+	acts    *workflows.EscalateActivities
+	tg      g2pTarget
 	// arrivals is the sweep that verifies the handoff and moves its investigation (A1869).
 	arrivals handoffArrivals
 }
@@ -336,7 +338,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &g2pWorld{admin: admin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
+	return &g2pWorld{admin: admin, control: adminLogin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
 }
 
 // run runs EscalateCase in evidence mode with the investigation named, in the Temporal SDK's test environment with the real activities.
