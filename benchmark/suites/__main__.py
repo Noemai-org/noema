@@ -93,7 +93,7 @@ def _runnable(args: argparse.Namespace) -> int:
     _, ids, _ = _select(args)
     runnable, blocked = split(Path(args.suite), ids)
     problems = drift(blocked, listed)
-    drivable, unrecorded = len(runnable), []
+    drivable, unrecorded = len(runnable), list[str]()
     if args.recorded:
         runnable, unrecorded = split_recorded(Path(args.suite), runnable, Path(args.recorded))
         problems += drift_unrecorded(unrecorded, load_unrecorded(Path(args.unrecorded)))

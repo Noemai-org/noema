@@ -39,11 +39,11 @@ services:
         condition: service_healthy
     environment:
       NOEMA_MODEL_PROVIDER_PROFILE: "live"
-      NOEMA_MODEL_HARNESS_CONFIG: /run/rehearsal/harness.json
     volumes:
+      # In place of the file bench-model.yml mounts at this path: the setting that names a configuration stays in that one file (A1233, A362).
       - type: bind
         source: ../../benchmark/rehearsal/harness.json
-        target: /run/rehearsal/harness.json
+        target: /run/harness/harness.json
         read_only: true
         bind:
           create_host_path: false
