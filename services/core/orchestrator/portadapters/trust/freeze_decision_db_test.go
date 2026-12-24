@@ -70,7 +70,7 @@ func TestADecisionThatFreezesItsTargetWritesTheRowAndNoStepOnTheTargetIsPermitte
 		if ev := w.types(t); ev != frzSetChain {
 			t.Fatalf("%s: events %s, want %s", cause, ev, frzSetChain)
 		}
-		if s := reconcile.ReadFreeze(recCtx(t), w.row, recTenant, recTarget); s != reconcile.FreezeRecorded {
+		if s := reconcile.ReadFreeze(recCtx(t), w.row, recTenant, recTarget); !frozenOnRecord(s) {
 			t.Errorf("%s: the target reads %v, want a recorded freeze", cause, s)
 		}
 		if _, err := steps.StepFacts(recCtx(t), snap, svfStep()); !errors.Is(err, ErrStepPermission) {
