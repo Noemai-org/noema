@@ -138,7 +138,7 @@ func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeo
 	if err != nil {
 		return TrustParts{}, err
 	}
-	_, err = trustport.NewTenantRates(trustport.PoolsOf(loginPool), adapters.RateLimits, timeout)
+	rates, err := trustport.NewTenantRates(trustport.PoolsOf(loginPool), adapters.RateLimits, timeout)
 	if err != nil {
 		return TrustParts{}, fmt.Errorf("cmd/core: the rate check (RateLimits): %w", err)
 	}
@@ -148,6 +148,7 @@ func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeo
 			Candidates: adapters.Candidates, Ownership: adapters.Ownership, Evidence: adapters.Evidence, Reconciler: adapters.Reconciler, Policies: adapters.Policies,
 			Clocks: adapters.Clocks, Confirmations: adapters.Confirmations, Planner: adapters.Planner, Recorder: adapters.Recorder, Dispatches: dispatches,
 		},
+		Rates:       rates, // every write (TRU-11, A1726)
 		Clock:       adapters.Clock,
 		PackVersion: adapters.PackVersion,
 	}

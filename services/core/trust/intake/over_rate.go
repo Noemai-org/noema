@@ -13,9 +13,6 @@ import (
 // refuseOverRate turns the failed T15 of such an evaluation into REJECT RATE_LIMITED. The trace says that the last step ended the evaluation. An evaluation whose context has ended, or that
 // cannot build the refusal, stays the UNKNOWN it is.
 func (e *evaluation) refuseOverRate(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
-	if ctx.Err() == nil { // red: the race loser stays UNKNOWN
-		return d, trace
-	}
 	if ctx.Err() != nil || len(trace) == 0 || trace[len(trace)-1].Result != decide.StepFailed {
 		return d, trace
 	}

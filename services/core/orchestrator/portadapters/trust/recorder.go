@@ -223,8 +223,7 @@ func (a *RecorderAdapter) holdRates(ctx context.Context, tx pgx.Tx, r intake.Rec
 			caps = append(caps, s.CapabilityID)
 		}
 	}
-	_ = caps
-	return nil, nil // red: the grant issue does not hold the rate
+	return holdRates(ctx, tx, a.rates, r.TenantID, r.PrincipalID, caps)
 }
 
 // isNilLimits is true for a missing TenantRateLimits, a typed nil included.
