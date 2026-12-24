@@ -94,7 +94,7 @@ type Anchors interface {
 	AnchorTime(ctx context.Context, tenantID, snapshotID, anchorEvent string) (at int64, happened bool, err error)
 }
 
-// ClocksConfig is what NewClocks needs. Every part but Routes and Priorities is required; there are no defaults.
+// ClocksConfig is what NewClocks needs. Every part but Routes is required; there are no defaults.
 type ClocksConfig struct {
 	Book    *ClockBook
 	Anchors Anchors
@@ -103,8 +103,6 @@ type ClocksConfig struct {
 	// Routes is the pack's routing of a clock phase to an escalation: phase to the pack reason code (`<vertical>.reason.<name>`) the escalation carries. A phase not in it routes
 	// nowhere. The pack has no such data yet (see the status file): the composition root passes what the pack gives once it does, and nothing until then.
 	Routes map[clocks.Phase]string
-	// Priorities is the pack's priority routing (TRU-06), handed to T12 with every clock set. nil: a set that holds a clock then ends the evaluation in UNKNOWN (INV-16).
-	Priorities clocks.PriorityLookup
 }
 
 // Clocks implements intake.Clocks.
@@ -151,7 +149,7 @@ func (c *Clocks) Applicable(ctx context.Context, q intake.ClockQuery) (intake.Cl
 	if !known {
 		return intake.ClockSet{}, fmt.Errorf("%w: the pack does not know the intent node", ErrQuery)
 	}
-	set := intake.ClockSet{AtRisk: c.c.AtRisk, Priorities: c.c.Priorities}
+	set := intake.ClockSet{AtRisk: c.c.AtRisk}
 	if len(list) == 0 {
 		return set, nil
 	}

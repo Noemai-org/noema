@@ -108,3 +108,31 @@
 - Open questions (Architect): with the routing no longer recorded, does T12 keep deriving it, or does that wait for the change that carries a priority to the case? It is kept meanwhile (the safer reading: it fails closed and changes no behaviour).
 - Files to read first: `trust/recorder/sla_event.go`, `trust/clocks/routing.go`.
 - Do not touch: `sla-evaluated-payload.v1.json`.
+
+# Session 2026-12-24 15:00 WAT · TRU-06 · G2: the priority and the queue leave Trust (A1975)
+
+## Session summary
+- What changed: T12 keeps each clock with its phase and derives nothing else. `trust/clocks/routing.go` (Prioritise, PriorityLookup, Entry, Evaluation), `trust/intake/sla_evaluations.go`, `cmd/core/compose_slapriorities.go`, `compose_escalationqueue.go` and `compose_slaphase.go` are gone; the last two were never wired. The Recorder takes a `clocks.Status`. A pack with clocks no longer needs a priority routing member.
+- This replaces what the two sections above say about priorities. The question they leave open for the Architect is answered by A1975.
+- Why: who takes a matter, and how fast, is the enterprise's business (A1854).
+- Risks, and how they are contained: a pack that pins no routing now gets a Clocks input where it had a named gap. That is wanted: a phase needs no queue. A clock that cannot be used still ends the evaluation in UNKNOWN before the pack is asked anything.
+- Kept on purpose: `cmd/core/compose_escalation.go` and `platform/priorityrouting`. They are the old escalation path, which plans a route write and needs a queue. A1893 says that path waits for EXE-18 and its parity tests; removing the queue here would stop every escalation in the core before the handoff replaces it. EXE-18 removes both.
+- Tests added (REQ-TRU-006, REQ-AUD-001, EC-T05, INV-14, INV-16): `trust/intake/clock_phase_only_test.go`, `cmd/core/compose_clocks_phase_test.go`, `trust/clocks/event_test.go`.
+- Tests removed with the code they tested: the routing table, the priority threading and the two unwired queue readers. The payload tests moved to `event_test.go`.
+- Regression cases added: `TestTrustHoldsNoQueueAndNoPriority` reads every Go file under `trust/`. Debt entries: none. Conflicts raised: the build list also names `cmd/core`; A1893 holds the part above.
+
+## done_when
+| Item | Shown by | Missing |
+|---|---|---|
+| EC-T05: a clock crosses its boundary | `TestTheBoundPacksClockCrossesItsBoundaryAtItsOwnDeadline` (the pack's own clock, limits and anchor), `TestAClockIsEvaluatedAndItsPhaseRoutedWithNoQueueOrPriority`, `TestEachEvaluatedClockIsOneSLAEvaluatedOfTheDecisionInTheContractsForm` (real PostgreSQL) | the benchmark run of `pol_sla_boundary` (BEN-33) |
+| Every clock is labelled SYNTHETIC | `TestEveryClockOfTheBoundPackIsLabelledSynthetic`; the Recorder refuses a clock with no label | nothing |
+
+## Adversarial QA
+- Hand mutants, each caught and restored: the clocks not kept for the Record; an unusable clock skipped; a priority back in the payload; the deadline off by one second; the label not checked by the Recorder; a routing member needed again. A seventh (an anchor before 1970 accepted) survived at first; `TestAnAnchorBeforeTheEpochIsNoAnchor` now catches it.
+- Clock jump back: an anchor after now is refused. Replay, four writers, a crash at each append, another tenant: the tests of 23 December run on the new type.
+
+## Pre-work for the next agent
+- Exact next step: when EXE-18 retires the old escalation path, delete `platform/priorityrouting` and `escalationQueues` with it.
+- Open questions (owner): none.
+- Files to read first: `trust/intake/steps_t10_t12.go`.
+- Do not touch: `sla-evaluated-payload.v1.json`.

@@ -11,10 +11,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
-func slaBreached() []clocks.Evaluation {
+func slaBreached() []clocks.Status {
 	started, deadline, remaining := recEpoch.Unix()-300, recEpoch.Unix()-100, int64(0)
-	return []clocks.Evaluation{{Status: clocks.Status{ClockID: "syn.clock.late", Label: contracts.ClockV1LabelSYNTHETIC, StartedAt: &started, DeadlineAt: &deadline, Elapsed: 300, Remaining: &remaining,
-		Phase: clocks.Breached}, Priority: clocks.PriorityHigh, OwnerQueue: "QUEUE_LATE"}}
+	return []clocks.Status{{ClockID: "syn.clock.late", Label: contracts.ClockV1LabelSYNTHETIC, StartedAt: &started, DeadlineAt: &deadline, Elapsed: 300, Remaining: &remaining,
+		Phase: clocks.Breached}}
 }
 
 func TestRecordWritesTheEvaluatedClocksOfTheDecisionOnce(t *testing.T) {

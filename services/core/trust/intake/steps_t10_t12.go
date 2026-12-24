@@ -371,9 +371,7 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 	if len(statuses) == 0 {
 		return e.afterClocks(ctx, r)
 	}
-	if e.slaEvaluations, err = evaluatePriorities(statuses, set.Priorities); err != nil {
-		return decide.FailStep(err)
-	}
+	e.slaEvaluations = statuses
 	routing, err := e.svc.Ports.Clocks.Route(ctx, q, statuses)
 	if err != nil {
 		return decide.FailStep(err)

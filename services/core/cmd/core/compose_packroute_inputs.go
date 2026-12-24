@@ -200,7 +200,7 @@ func packInputsIn(base trustInputsIn, rp routedPack, parts packParts) (trustInpu
 	}
 	in := base
 	in.Pack = pack
-	in.Verified.Pack, in.Verified.Limits, in.Verified.PriorityRouting = parts.Pack, parts.Limits, parts.PriorityRouting
+	in.Verified.Pack, in.Verified.Limits = parts.Pack, parts.Limits
 	in.RuleSet, in.Mapping = parts.RuleSet, parts.Mapping
 	lists, err := listEntitiesFromDescriptors(parts.Pack, parts.Mapping) // A545: from this pack's own mapping and descriptors, never the process's (they are the single pack's: gw1-run-28)
 	if err != nil {
