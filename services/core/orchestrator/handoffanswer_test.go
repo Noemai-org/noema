@@ -72,3 +72,46 @@ func TestRESAHandoffOnAnUnclearStateTellsWhatIsKnownAndNeverDependsOnTheText(t *
 		}
 	}
 }
+
+// The write path tells the person as the read path does; and a decision that is another run's starts no handoff and tells nobody anything, on either path (INV-12).
+func TestRESAHandoffIsToldOnBothPathsAndAnotherRunsDecisionIsNot(t *testing.T) {
+	for name, c := range map[string]struct {
+		intent string
+		answer string
+		starts int
+	}{
+		"the run's own": {intent: "int_AA11", answer: "What we know.", starts: 1},
+		"another run's": {intent: "int_OTHER"},
+	} {
+		d := orchestrator.Decision{ID: "dec_BB22", Outcome: contracts.EnumsV1DecisionOutcomeESCALATE, IntentRef: c.intent}
+		for path, run := range map[string]func(*startedOnce) (orchestrator.Result, error){
+			"read": func(esc *startedOnce) (orchestrator.Result, error) {
+				f := happy()
+				f.interp.IntentRef, f.decision, f.expl = "int_AA11", d, orchestrator.Explanation{Text: "What we know."}
+				return rejectRunner(t, f, &tellingFakes{fakes: f, yes: true}).WithEscalation(esc).WithEscalationQueues(aQueue{}).RunRead(context.Background(), sess, turn)
+			},
+			"write": func(esc *startedOnce) (orchestrator.Result, error) {
+				w := escalatingWrite(d)
+				w.expl = orchestrator.Explanation{Text: "What we know."}
+				tab, err := orchestrator.LoadTable()
+				if err != nil {
+					t.Fatal(err)
+				}
+				r, err := orchestrator.NewWriteRunner(&orchestrator.Machine{Table: tab},
+					orchestrator.Ports{Interpreter: w.fakes, Evidence: w, Trust: w, Explainer: &tellingFakes{fakes: w.fakes, yes: true}, Recorder: w.fakes, Admissions: w.fakes},
+					orchestrator.WritePorts{Executor: w, Verifier: w, Journal: w, Bindings: w}, orchestrator.WriteConfig{MaxDispatchesPerKey: orchestrator.PERDMaxDispatchesPerKey})
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.WithEscalation(esc).WithEscalationQueues(aQueue{})
+				return r.RunWrite(context.Background(), sess, turn)
+			},
+		} {
+			esc := &startedOnce{}
+			res, err := run(esc)
+			if res.Investigation.State != "ESCALATING" || res.Answer != c.answer || esc.n != c.starts || errors.Is(err, orchestrator.ErrEscalationNotOwn) != (c.starts == 0) {
+				t.Errorf("%s, %s: %s, answer %q, %d handoffs, %v", path, name, res.Investigation.State, res.Answer, esc.n, err)
+			}
+		}
+	}
+}
