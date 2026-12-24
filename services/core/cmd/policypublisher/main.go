@@ -1,7 +1,7 @@
 // Command policypublisher is the bench-only policy publisher (BEN-03, ENV-04; REQ-TRU-005, REQ-OPS-003, REQ-TST-004; INV-09, INV-12, INV-22; rulings A791, A796, A799). SYNTHETIC; the bench profile only.
 //
 // The benchmark runner holds no credential and cannot publish a policy. It asks this process, `POST /v1/bench/policy-publish` with {"document_id", "run_id", "case_id"}, and this process runs
-// the policypublish command with its OWN credentials (its database login's DSN file and the core-trust key directory, both read-only mounts). It answers `published` or `already_published` and
+// the policypublish command with its OWN credentials (its database login's DSN file and the admin key directory, both read-only mounts). It answers `published` or `already_published` and
 // nothing else counts. No operator certificate is involved (A796). It adds no capability of its own:
 //
 //   - one document: the configured document ID (the bench's own, set by its compose overlay, never named here) is the whole allowlist, and the pack file it publishes is pinned by its SHA-256: each request reads the file once, checks those bytes and gives the command a private copy of exactly them, so a pack

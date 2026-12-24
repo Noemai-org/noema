@@ -156,6 +156,7 @@ NETWORKS = {
     "tenant-init-workflows": {"data_net"},
     "tenant-init-evidence": {"data_net"},
     "tenant-init-explainer": {"data_net"},
+    "tenant-init-admin": {"data_net"},
     "policy-publish": {"data_net"},
     "webhook-relay-credentials": set(),
 }
@@ -183,13 +184,13 @@ EXPECTED_SERVICES = {
     "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
            "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "standin", "standin-anchor", "standin-credentials"},
     "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
-              "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "policy-publish"},
+              "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "tenant-init-admin", "ops-dsn-init", "ops-keys-init", "policy-publish"},
     "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials"},
 }
 ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
            "hostility-proxy-credentials": {"ci", "bench"}, "webhook-relay": {"ci", "bench"}, "webhook-relay-credentials": {"ci", "bench"},
            "standin": {"ci", "bench"}, "standin-anchor": {"ci", "bench"}, "standin-credentials": {"ci", "bench"}, "bench-runner": {"bench"},
-           "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "tenant-init-edge": {"bench"}, "tenant-init-workflows": {"bench"}, "tenant-init-evidence": {"bench"}, "tenant-init-explainer": {"bench"}, "policy-publish": {"bench"}}
+           "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "tenant-init-edge": {"bench"}, "tenant-init-workflows": {"bench"}, "tenant-init-evidence": {"bench"}, "tenant-init-explainer": {"bench"}, "tenant-init-admin": {"bench"}, "ops-dsn-init": {"bench"}, "ops-keys-init": {"bench"}, "policy-publish": {"bench"}}
 
 
 # The bench stack is started with these overlays (make bench-up). Their placeholder variables are set here only so `config` can resolve them.
@@ -293,7 +294,7 @@ def oneshot_problems(profile, name, svc, held, vols):
         bad.append(f"{profile}: {name} holds a secret; it reads files only (A527, INV-29)")
     if name in (TENANT_INIT, POLICY_PUBLISH, MIGRATE, TENANTS_CREATE, TENANTS_PROVISION, *KEY_REGISTRARS) and any(re.search(r"(?i)(password|passwd|dsn|key)", k) and not k.endswith("_FILE") for k in env_names):
         bad.append(f"{profile}: {name} carries a credential variable; a password is read from a file (A527, A536, INV-29)")
-    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE, *KEY_REGISTRARS)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT, POLICY_PUBLISH, "policy-publisher") + (("core",) if profile == "bench" else ()))):
+    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE, *KEY_REGISTRARS)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT,) + (("core",) if profile == "bench" else ()))):
         mounts = [v for v in vols if v.get("source") == volume]
         if mounts and name not in (writer,) + readers:
             bad.append(f"{profile}: {name} mounts the {volume} volume; only {writer} (writes) and {', '.join(readers)} (read-only) may (INV-29, A527)")
@@ -352,10 +353,14 @@ def oneshot_problems(profile, name, svc, held, vols):
             for f, want in POLICY_PUBLISH_FIXED.items():
                 if given.get(f) != want:
                     bad.append(f"{profile}: {POLICY_PUBLISH} {f} is {given.get(f)!r}, not {want!r} (A445)")
-            if given.get("--dsn-file") != f"/run/trust-dsn/{given.get('--tenant')}" or not str(given.get("--tenant", "")).startswith("ten_"):
-                bad.append(f"{profile}: {POLICY_PUBLISH} must read the Trust login file of the tenant it publishes for (A356, A445)")
+            if given.get("--dsn-file") != f"/run/ops-dsn/{given.get('--tenant')}" or not str(given.get("--tenant", "")).startswith("ten_"):
+                bad.append(f"{profile}: {POLICY_PUBLISH} must read the admin emitter login file of the tenant it publishes for, never a Trust login (A445; SEC-04, A1963)")
+            # SEC-04 (A1963, DEBT-63): the operations path alone publishes. Its login and its key come from their own volumes, each read-only exactly once; Trust's login and key are not here (the volume rules).
+            for volume, target in ((ADMIN_DSN_VOLUME, "/run/ops-dsn"), (ADMIN_KEY_VOLUME, "/run/admin-keys")):
+                if [(str(v.get("target")), bool(v.get("read_only"))) for v in vols if v.get("source") == volume] != [(target, True)]:
+                    bad.append(f"{profile}: {POLICY_PUBLISH} must mount {volume} exactly once, read-only, at {target} (SEC-04, A1963)")
         deps = svc.get("depends_on") or {}
-        needed = {MIGRATE: ("postgres",), TENANT_INIT: (TENANTS_PROVISION, OPERATOR_INIT, TRUST_KEYS_INIT), POLICY_PUBLISH: (TENANT_INIT, TRUST_DSN_INIT), **{n: (TENANTS_PROVISION, OPERATOR_INIT, KEYS_INIT) for n in KEY_REGISTRARS}}[name]
+        needed = {MIGRATE: ("postgres",), TENANT_INIT: (TENANTS_PROVISION, OPERATOR_INIT, TRUST_KEYS_INIT), POLICY_PUBLISH: (TENANT_INIT, ADMIN_REGISTRAR, ADMIN_DSN_INIT), **{n: (TENANTS_PROVISION, OPERATOR_INIT, ADMIN_KEYS_INIT if n == ADMIN_REGISTRAR else KEYS_INIT) for n in KEY_REGISTRARS}}[name]
         for dep in needed:
             want = "service_healthy" if dep == "postgres" else "service_completed_successfully"
             if deps.get(dep, {}).get("condition") != want:
@@ -452,15 +457,20 @@ TRUST_DSN_INIT, TRUST_DSN_VOLUME, TENANT_LOGIN_SECRET = "trust-dsn-init", "trust
 # ENV-04 (A445, A484, A489, A527): the tenant-init and policy-publish one-shots. tenant-init registers the core-trust PUBLIC key with key_register, which only the owner and the superuser may call, so
 # its login is the superuser's (the migration login's password belongs to the migrate one-shot and postgres alone, A527). The superuser password is held by postgres and by operator-dsn-init ONLY; that
 # step writes the one DSN file into operator_dsn, which tenant-init alone mounts (read-only). The core-trust seed is held by core-trust-keys-init ONLY; it writes core_trust_keys, which tenant-init and
-# policy-publish alone mount (read-only). The core mounts neither volume. Each of the two runs from the core image under its own entrypoint with exactly the flags below: no --tenant on tenant-init
+# the core mount (read-only). The core does not mount operator_dsn. Each of the two runs from the core image under its own entrypoint with exactly the flags below: no --tenant on tenant-init
 # (tenant rows have one creator, A489), no --published-by on policy-publish (the publisher is the database role, A474), and no password, DSN or key in an argument or an environment variable.
 OPERATOR_INIT, OPERATOR_VOLUME, SUPERUSER_SECRET = "operator-dsn-init", "operator_dsn", "postgres_superuser_password"
 TRUST_KEYS_INIT, TRUST_KEYS_VOLUME, TRUST_KEY_SECRET = "core-trust-keys-init", "core_trust_keys", "core_trust_ed25519_seed_1"
 TENANT_INIT, POLICY_PUBLISH = "tenant-init", "policy-publish"
+# SEC-04 (A1963, DEBT-63; migration 0078): a policy is published by the operations path alone, as the tenant's admin emitter login and signed with the admin key. These two volumes and their writers are in
+# every bench stack; Trust's login and the core-trust key publish nothing, so policy-publish and the policy publisher mount neither.
+ADMIN_DSN_INIT, ADMIN_KEYS_INIT, ADMIN_REGISTRAR = "ops-dsn-init", "ops-keys-init", "tenant-init-admin"
+ADMIN_DSN_VOLUME, ADMIN_KEY_VOLUME = "ops_admin_emitter_dsns", "ops_admin_keys"
 # A1094: tenant-init again, once per identity whose signatures the database verifies for a receipt and for an outcome verdict (migration 0013). Each reads the operator DSN and ITS OWN key
 # directory, read-only, and nothing else: the Execution and Outcome keys stay apart (A564). name -> (--identity, key volume).
 KEY_REGISTRARS = {"tenant-init-execution": ("execution", "execution_keys"), "tenant-init-outcome": ("outcome", "outcome_keys"),
-                  "tenant-init-edge": ("edge", "edge_keys"), "tenant-init-workflows": ("workflows", "orchestrator_keys"), "tenant-init-evidence": ("evidence", "evidence_keys"), "tenant-init-explainer": ("explainer", "explainer_keys")}
+                  "tenant-init-edge": ("edge", "edge_keys"), "tenant-init-workflows": ("workflows", "orchestrator_keys"), "tenant-init-evidence": ("evidence", "evidence_keys"), "tenant-init-explainer": ("explainer", "explainer_keys"),
+                  "tenant-init-admin": ("admin", "ops_admin_keys")}  # SEC-04: the operations path signs POLICY_PUBLISHED as admin
 # A1094 (TEN-01): the core's own read credential for the case service. mock-case-credentials writes it, mock-case reads it to check it, the core reads it; no one else. The core never
 # mounts the case service's runtime credential or, as everywhere, a bench (oracle) one.
 CASE_READ_VOLUME, CASE_RUNTIME_VOLUME = "mock_case_read_credential", "mock_case_runtime_credential"
@@ -484,10 +494,10 @@ PSQL_ONESHOTS = {
     TENANTS_PROVISION: {"entrypoint": PROVISION_WRAPPER, "script": "/scripts/provision-tenants.sh", "pguser": "noema_migration_login", "passfile": "/tmp/pgpass", "runuser": "bench", "secrets": {MIGRATOR_FILE_SECRET}},
 }
 PSQL_ENV_FIXED = {"PGHOST": "postgres", "PGPORT": "5432", "PGDATABASE": "noema"}
-ONESHOT_ENTRYPOINTS = {TENANT_INIT: "/usr/local/bin/tenantinit", "tenant-init-execution": "/usr/local/bin/tenantinit", "tenant-init-outcome": "/usr/local/bin/tenantinit", **{n: "/usr/local/bin/tenantinit" for n in ("tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer")}, POLICY_PUBLISH: "/usr/local/bin/policypublish", MIGRATE: "/usr/local/bin/migrate"}
+ONESHOT_ENTRYPOINTS = {TENANT_INIT: "/usr/local/bin/tenantinit", "tenant-init-execution": "/usr/local/bin/tenantinit", "tenant-init-outcome": "/usr/local/bin/tenantinit", **{n: "/usr/local/bin/tenantinit" for n in ("tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "tenant-init-admin")}, POLICY_PUBLISH: "/usr/local/bin/policypublish", MIGRATE: "/usr/local/bin/migrate"}
 TENANT_INIT_FLAGS = {"--dsn-file": "/run/operator-dsn/dsn", "--key-dir": "/run/core-trust-keys", "--key-max-active": "1"}
 POLICY_PUBLISH_FLAGS = ("--tenant", "--pack-dir", "--pack-file", "--dsn-file", "--key-dir", "--key-max-active")
-POLICY_PUBLISH_FIXED = {"--pack-dir": "/run/packs", "--pack-file": "fintech_v1.json", "--key-dir": "/run/core-trust-keys", "--key-max-active": "1"}
+POLICY_PUBLISH_FIXED = {"--pack-dir": "/run/packs", "--pack-file": "fintech_v1.json", "--key-dir": "/run/admin-keys", "--key-max-active": "1"}
 
 
 def bench_user():
@@ -534,13 +544,13 @@ TEMPORAL_TLS_SETTINGS = ("TEMPORAL_TLS_FRONTEND_CERT", "TEMPORAL_TLS_FRONTEND_KE
                          "TEMPORAL_TLS_SERVER_CERT", "TEMPORAL_TLS_SERVER_KEY", "TEMPORAL_TLS_INTERNODE_SERVER_NAME")
 BENCH_OVERLAYS = ("bench-model.yml", "bench-stack.yml")
 OPS_OVERLAY = "bench-ops.yml"  # A775: the optional ops listener and its admin-login one-shot; checked as the bench stack with this overlay
-OPS_SERVICES = {"ops", "ops-dsn-init", "ops-keys-init", "ops-tls-init"}
+OPS_SERVICES = {"ops", "ops-tls-init"}  # SEC-04 (A1963): ops-dsn-init and ops-keys-init are in every bench stack, because the policy is published by the operations path
 OPS_VOLUME = "ops_admin_emitter_dsns"
 PUB_OVERLAY = "bench-policy-publisher.yml"  # A796, A799: the optional bench policy publisher and the one-shot that writes its login
 PUB_SERVICES = {"policy-publisher", "policy-publisher-dsn-init"}
 PUB_VOLUME = "policy_publisher_dsns"
 PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/policies", "NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1_policy_3_2.json", "NOEMA_POLICY_PUBLISHER_PACK_SHA256": "714139f8b7e0364a505256426327c20ce2636f1a63d4594eccfb180f4c6f82cc",
-           "NOEMA_POLICY_PUBLISHER_DSN_FILE": "/run/policy-publisher-dsn/ten_alpha", "NOEMA_POLICY_PUBLISHER_KEY_DIR": "/run/core-trust-keys", "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE": "1",
+           "NOEMA_POLICY_PUBLISHER_DSN_FILE": "/run/policy-publisher-dsn/ten_alpha", "NOEMA_POLICY_PUBLISHER_KEY_DIR": "/run/admin-keys", "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE": "1",
            "NOEMA_POLICY_PUBLISHER_BINARY": "/usr/local/bin/policypublish", "NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS": "120000", "NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS": "5000",
            "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS": "5000", "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES": "1024", "NOEMA_POLICY_PUBLISHER_MAX_RUNS": "256", "NOEMA_POLICY_PUBLISHER_TENANT": "ten_alpha"}  # the pack file and its hash are C1's 3.2 document (A805); the limits are the Architect's (A804)
 BENCH_ENV = {"NOEMA_BENCH_OUT": "/tmp/noema-bench-out", "NOEMA_BENCH_UID": "1000", "NOEMA_BENCH_GID": "1000", "NOEMA_BENCH_MAX_BODY_BYTES": "1024"}
@@ -776,19 +786,17 @@ def check(cfg, profile):
         if TENANT_LOGIN_SECRET in held and name not in ("postgres", TRUST_DSN_INIT):
             bad.append(f"{profile}: {name} holds {TENANT_LOGIN_SECRET}; only postgres and {TRUST_DSN_INIT} may (INV-29, A356)")
         dsn_mounts = [v for v in vols if v.get("source") == TRUST_DSN_VOLUME]
-        if dsn_mounts and name not in ("core", TRUST_DSN_INIT, POLICY_PUBLISH):
-            bad.append(f"{profile}: {name} mounts the {TRUST_DSN_VOLUME} volume; only the core (read-only), {POLICY_PUBLISH} (read-only) and {TRUST_DSN_INIT} may (INV-29, A356)")
+        if dsn_mounts and name not in ("core", TRUST_DSN_INIT):
+            bad.append(f"{profile}: {name} mounts the {TRUST_DSN_VOLUME} volume; only the core (read-only) and {TRUST_DSN_INIT} may (INV-29, A356; SEC-04: a policy is not published with a Trust login)")
         # A506: every DSN and key volume has one writer and one reader; the key values and the emitter secrets have their holders.
         for volume, writer in [(v, TRUST_DSN_INIT) for v in DSN_VOLUMES] + [(v, KEYS_INIT) for v in KEY_VOLUMES]:
             mounts = [v for v in vols if v.get("source") == volume]
-            allowed = ("core", writer) + ((POLICY_PUBLISH,) if volume == TRUST_DSN_VOLUME else ()) + KEY_VOLUME_READERS.get(volume, ())  # policy-publish reads the tenant's Trust login file, read-only (A445)
+            allowed = ("core", writer) + KEY_VOLUME_READERS.get(volume, ())
             allowed += tuple(n for n, (_, v) in KEY_REGISTRARS.items() if v == volume)  # A1094: each registrar reads its own identity's key directory
             if name in KEY_REGISTRARS and KEY_REGISTRARS[name][1] == volume and (len(mounts) != 1 or not mounts[0].get("read_only")):
                 bad.append(f"{profile}: {name} must mount the {volume} volume exactly once, read-only (A1094)")
             if mounts and name not in allowed:
-                bad.append(f"{profile}: {name} mounts the {volume} volume; only the core (read-only), {writer}{' and ' + POLICY_PUBLISH + ' (read-only)' if volume == TRUST_DSN_VOLUME else ''} may (INV-29, A506)")
-            if name == POLICY_PUBLISH and volume == TRUST_DSN_VOLUME and (len(mounts) != 1 or not mounts[0].get("read_only")):
-                bad.append(f"{profile}: {POLICY_PUBLISH} must mount the {volume} volume exactly once, read-only (A445)")
+                bad.append(f"{profile}: {name} mounts the {volume} volume; only the core (read-only), {writer} may (INV-29, A506)")
             if name == writer and len([m for m in mounts if not m.get("read_only")]) != 1:
                 bad.append(f"{profile}: {writer} must mount {volume} writable exactly once (A506)")
             if name == "core" and profile == "bench" and (len(mounts) != 1 or not mounts[0].get("read_only")):
@@ -845,13 +853,13 @@ def check(cfg, profile):
                     bad.append(f"{profile}: temporal's healthcheck does not use TLS (A296)")
             elif any(str(k).startswith("TEMPORAL_TLS") for k in (svc.get("environment") or {})):
                 bad.append(f"{profile}: temporal sets TLS outside the bench profile; A296 puts it in bench only until the core's client follows")
-        # A699, A714: a tenant's admin emitter login is held by the ops listener only. No other service mounts a volume, bind or secret, or sets an environment variable, whose name pairs "admin" with
+        # A699, A714: a tenant's admin emitter login is held by the operations path only: the ops listener and the policy-publish one-shot (SEC-04, A1963). No other service mounts a volume, bind or secret, or sets an environment variable, whose name pairs "admin" with
         # "emitter" or "dsn". No service in the stack holds one today; the ops listener (EL, G2) is named `ADMIN_EMITTER_HOLDER`, and its PR changes the name there if it calls the service otherwise.
         admin_refs = [str(v.get("source", "")) + " " + str(v.get("target", "")) for v in (svc.get("volumes") or []) if isinstance(v, dict)]
         admin_refs += [str(x if isinstance(x, str) else x.get("source", "")) for x in (svc.get("secrets") or [])]
         admin_refs += list((svc.get("environment") or {}).keys()) if isinstance(svc.get("environment"), dict) else []
-        if name not in (ADMIN_EMITTER_HOLDER, "ops-dsn-init") and any(re.search(r"admin", r, re.I) and re.search(r"emitter|dsn", r, re.I) for r in admin_refs):
-            bad.append(f"{profile}: {name} mounts or names an admin emitter login; only the ops listener may hold it (A699, INV-29)")
+        if name not in (ADMIN_EMITTER_HOLDER, ADMIN_DSN_INIT, POLICY_PUBLISH) and any(re.search(r"admin", r, re.I) and re.search(r"emitter|dsn", r, re.I) for r in admin_refs):
+            bad.append(f"{profile}: {name} mounts or names an admin emitter login; only the ops listener and policy-publish, the operations path, may hold it (A699, INV-29; SEC-04, A1963)")
         # Intron's key (A249): a file mount read by the model service only. No service may carry it as an environment variable, and no service but the model may name a setting or a mount for it.
         env_names = set((svc.get("environment") or {}).keys()) if isinstance(svc.get("environment"), dict) else set()
         mounts = [str(v.get("source", "")) + " " + str(v.get("target", "")) for v in (svc.get("volumes") or [])] + [str(x if isinstance(x, str) else x.get("source", "")) for x in (svc.get("secrets") or [])]
@@ -942,7 +950,7 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops-dsn-init mounts {targets}; it must mount the script and the emitter secrets read-only and the ops volume writable, nothing else")
             if sorted(svc.get("cap_add") or []) != ["CHOWN", "FOWNER", "SETGID", "SETUID"] or sorted(svc.get("cap_drop") or []) != ["ALL"]:
                 bad.append(f"{profile}: ops-dsn-init keeps a different set of capabilities than CHOWN, FOWNER, SETUID and SETGID")
-        # A796, A799: the bench policy publisher (the bench-policy-publisher.yml overlay). It holds its own login's DSN, the core-trust keys and the packs, each read-only, runs as the core's unprivileged user with
+        # A796, A799: the bench policy publisher (the bench-policy-publisher.yml overlay). It holds its own login's DSN, the admin key and the packs, each read-only, runs as the core's unprivileged user with
         # nothing writable and no capability, publishes no port and holds no Compose secret. `policy-publisher-dsn-init` writes its volume from its own secret folder and holds nothing else.
         if name == "policy-publisher":
             if dict(svc.get("environment") or {}) != PUB_ENV:
@@ -957,13 +965,13 @@ def check(cfg, profile):
                 bad.append(f"{profile}: policy-publisher must have exactly one tmpfs, /tmp, for the private copy of the checked pack bytes; nothing else is writable")
             vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
             got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]) for v in vols)
-            if got != sorted([("/run/policies", True, "policies"), ("/run/policy-publisher-dsn", True, PUB_VOLUME), ("/run/core-trust-keys", True, "core_trust_keys")]):
-                bad.append(f"{profile}: policy-publisher mounts {got}; it must mount exactly the packs, its own login volume and the core-trust keys, each read-only (A799)")
+            if got != sorted([("/run/policies", True, "policies"), ("/run/policy-publisher-dsn", True, PUB_VOLUME), ("/run/admin-keys", True, ADMIN_KEY_VOLUME)]):
+                bad.append(f"{profile}: policy-publisher mounts {got}; it must mount exactly the packs, its own login volume and the admin key, each read-only (A799; SEC-04, A1963)")
             if svc.get("secrets") or svc.get("ports"):
                 bad.append(f"{profile}: policy-publisher holds a Compose secret or publishes a port; it does neither (A799)")
             if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add") or list(svc.get("entrypoint") or []) != ["/usr/local/bin/policypublisher"]:
                 bad.append(f"{profile}: policy-publisher must run /usr/local/bin/policypublisher as 65532:65532 with a read-only root and every capability dropped")
-            for step in ("policy-publisher-dsn-init", "tenant-init", "policy-publish"):
+            for step in ("policy-publisher-dsn-init", "tenant-init", ADMIN_REGISTRAR, "policy-publish"):
                 if (svc.get("depends_on") or {}).get(step, {}).get("condition") != "service_completed_successfully":
                     bad.append(f"{profile}: policy-publisher must wait for {step} to complete successfully, or it starts without its login, its tenant or the active policy")
         if name == "policy-publisher-dsn-init":
@@ -1010,8 +1018,8 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops-keys-init mounts more or less than the script and the admin key volume")
         if name != "ops-keys-init" and any((x if isinstance(x, str) else x.get("source")) == "core_admin_ed25519_seed_1" for x in (svc.get("secrets") or [])):
             bad.append(f"{profile}: {name} holds the admin signing seed; only ops-keys-init may (A775, INV-29)")
-        if name not in ("ops", "ops-keys-init") and any(isinstance(v, dict) and v.get("source") == "ops_admin_keys" for v in (svc.get("volumes") or [])):
-            bad.append(f"{profile}: {name} mounts the admin key volume; only ops (read-only) and ops-keys-init may (A775)")
+        if name not in ("ops", ADMIN_KEYS_INIT, ADMIN_REGISTRAR, POLICY_PUBLISH, "policy-publisher") and any(isinstance(v, dict) and v.get("source") == ADMIN_KEY_VOLUME for v in (svc.get("volumes") or [])):
+            bad.append(f"{profile}: {name} mounts the admin key volume; only the operations path (read-only) and ops-keys-init may (A775; SEC-04, A1963)")
         if name not in ("ops-dsn-init",) and re.search(r"(^|\s)admin:", str((svc.get("environment") or {}).get("TRUST_DSN_JOBS", "")) if isinstance(svc.get("environment"), dict) else ""):
             bad.append(f"{profile}: {name} runs the admin DSN job; only ops-dsn-init may (A699)")
         # A721: "any certificate the operator CA signs is an operator" holds only because the operator CA is a different CA from the service-to-service mTLS CA, so a service certificate can never act
@@ -1417,8 +1425,8 @@ def self_test(configs):
         "tenant-init loses the operator DSN": ("bench", lambda c: c["services"]["tenant-init"].update({"volumes": [v for v in c["services"]["tenant-init"]["volumes"] if v.get("source") != "operator_dsn"]})),
         "the core mounts the core-trust keys": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "core_trust_keys", "target": "/x", "read_only": True})),
         "the model mounts the core-trust keys": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "core_trust_keys", "target": "/x", "read_only": True})),
-        "policy-publish mounts the core-trust keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publish"]["volumes"] if v.get("source") == "core_trust_keys"]),
-        "policy-publish loses the core-trust keys": ("bench", lambda c: c["services"]["policy-publish"].update({"volumes": [v for v in c["services"]["policy-publish"]["volumes"] if v.get("source") != "core_trust_keys"]})),
+        "policy-publish mounts the admin key writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publish"]["volumes"] if v.get("source") == "ops_admin_keys"]),
+        "policy-publish loses the admin key": ("bench", lambda c: c["services"]["policy-publish"].update({"volumes": [v for v in c["services"]["policy-publish"]["volumes"] if v.get("source") != "ops_admin_keys"]})),
         "tenant-init is given a tenant": ("bench", lambda c: c["services"]["tenant-init"]["command"].extend(["--tenant", "ten_alpha"])),
         "tenant-init is given a tenant with an equals sign": ("bench", lambda c: c["services"]["tenant-init"]["command"].append("--tenant=ten_alpha")),
         "tenant-init reads another DSN file": ("bench", lambda c: c["services"]["tenant-init"].update({"command": ["--dsn-file", "/run/trust-dsn/ten_alpha", "--key-dir", "/run/core-trust-keys", "--key-max-active", "1"]})),
@@ -1436,9 +1444,20 @@ def self_test(configs):
         "policy-publish is given a publisher": ("bench", lambda c: c["services"]["policy-publish"]["command"].extend(["--published-by", "x"])),
         "policy-publish is given a publisher with an equals sign": ("bench", lambda c: c["services"]["policy-publish"]["command"].append("--published-by=x")),
         "policy-publish loses the tenant": ("bench", lambda c: c["services"]["policy-publish"].update({"command": [t for i, t in enumerate(c["services"]["policy-publish"]["command"]) if t not in ("--tenant", "ten_alpha")]})),
-        "policy-publish reads another tenant's login file": ("bench", lambda c: c["services"]["policy-publish"].update({"command": ["--tenant", "ten_alpha", "--pack-dir", "/run/packs", "--pack-file", "fintech_v1.json", "--dsn-file", "/run/trust-dsn/ten_other", "--key-dir", "/run/core-trust-keys", "--key-max-active", "1"]})),
-        "policy-publish publishes another pack file": ("bench", lambda c: c["services"]["policy-publish"].update({"command": ["--tenant", "ten_alpha", "--pack-dir", "/run/packs", "--pack-file", "other.json", "--dsn-file", "/run/trust-dsn/ten_alpha", "--key-dir", "/run/core-trust-keys", "--key-max-active", "1"]})),
-        "policy-publish mounts the Trust logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publish"]["volumes"] if v.get("source") == "trust_dsns"]),
+        "policy-publish reads another tenant's login file": ("bench", lambda c: c["services"]["policy-publish"].update({"command": ["--tenant", "ten_alpha", "--pack-dir", "/run/packs", "--pack-file", "fintech_v1.json", "--dsn-file", "/run/ops-dsn/ten_other", "--key-dir", "/run/admin-keys", "--key-max-active", "1"]})),
+        "policy-publish publishes another pack file": ("bench", lambda c: c["services"]["policy-publish"].update({"command": ["--tenant", "ten_alpha", "--pack-dir", "/run/packs", "--pack-file", "other.json", "--dsn-file", "/run/ops-dsn/ten_alpha", "--key-dir", "/run/admin-keys", "--key-max-active", "1"]})),
+        "policy-publish mounts the admin logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publish"]["volumes"] if v.get("source") == "ops_admin_emitter_dsns"]),
+        "policy-publish publishes with a Trust login (SEC-04)": ("bench", lambda c: [c["services"]["policy-publish"].update({"command": [t.replace("/run/ops-dsn/", "/run/trust-dsn/") for t in c["services"]["policy-publish"]["command"]]}), c["services"]["policy-publish"]["volumes"].append({"type": "volume", "source": "trust_dsns", "target": "/run/trust-dsn", "read_only": True})]),
+        "policy-publish mounts a Trust login beside its own (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"]["volumes"].append({"type": "volume", "source": "trust_dsns", "target": "/run/trust-dsn", "read_only": True})),
+        "policy-publish signs with the core-trust key (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"]["volumes"].append({"type": "volume", "source": "core_trust_keys", "target": "/run/core-trust-keys", "read_only": True})),
+        "policy-publish loses the admin logins (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"].update({"volumes": [v for v in c["services"]["policy-publish"]["volumes"] if v.get("source") != "ops_admin_emitter_dsns"]})),
+        "policy-publish does not wait for the admin public key (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"]["depends_on"].pop("tenant-init-admin")),
+        "policy-publish does not wait for its login (SEC-04)": ("bench", lambda c: c["services"]["policy-publish"]["depends_on"].pop("ops-dsn-init")),
+        "tenant-init-admin does not wait for the admin key (SEC-04)": ("bench", lambda c: c["services"]["tenant-init-admin"]["depends_on"].pop("ops-keys-init")),
+        "tenant-init-admin is dropped (SEC-04)": ("bench", lambda c: c["services"].pop("tenant-init-admin")),
+        "the core mounts the admin logins in the default bench (SEC-04)": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "ops_admin_emitter_dsns", "target": "/run/x", "read_only": True})),
+        "the core mounts the admin key in the default bench (SEC-04)": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "ops_admin_keys", "target": "/run/x", "read_only": True})),
+        "the publisher signs with the core-trust key (SEC-04)": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["volumes"].append({"type": "volume", "source": "core_trust_keys", "target": "/run/core-trust-keys", "read_only": True})),
         "policy-publish runs as root": ("bench", lambda c: c["services"]["policy-publish"].update({"user": "0:0"})),
         "policy-publish does not wait for tenant-init": ("bench", lambda c: c["services"]["policy-publish"]["depends_on"].pop("tenant-init")),
         "the core does not wait for policy-publish": ("bench", lambda c: c["services"]["core"]["depends_on"].pop("policy-publish")),

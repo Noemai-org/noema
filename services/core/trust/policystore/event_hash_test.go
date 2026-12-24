@@ -56,7 +56,7 @@ func eventHashes(t *testing.T, w *world, tenant string) []string {
 // REQ-TRU-005, REQ-AUD-001: the event of a publication carries document_hash, equal to the value the publication row stores, byte for byte.
 func TestThePublishedEventCarriesTheHashTheRowStores(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
 		t.Fatal(err)
 	}
 	stored := storedHash(t, w, tenantA, "sim.pol", "3.1")
@@ -82,7 +82,7 @@ func TestAHashWithALongDigitRunIsAcceptedByTheRecordAppend(t *testing.T) {
 	if len(digitRunDocHash) != len("sha256:")+64 {
 		t.Fatalf("the test hash has length %d", len(digitRunDocHash))
 	}
-	if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", digitRunDocHash); err != nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", digitRunDocHash); err != nil {
 		t.Fatalf("a well-formed hash with a digit run was refused: %v", err)
 	}
 	if got := eventHashes(t, w, tenantA); len(got) != 1 || got[0] != digitRunDocHash {
@@ -94,7 +94,7 @@ func TestAHashWithALongDigitRunIsAcceptedByTheRecordAppend(t *testing.T) {
 // refused and the publication fails closed: no row, no event.
 func TestAHashOfOnlyDigitsFailsClosedAtTheRecordAppend(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", "sha256:"+strings.Repeat("7", 64)); err == nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", "sha256:"+strings.Repeat("7", 64)); err == nil {
 		t.Fatal("a hash of 64 digits was published")
 	}
 	if n := publicationCount(t, w); n != 0 {
@@ -108,7 +108,7 @@ func TestAHashOfOnlyDigitsFailsClosedAtTheRecordAppend(t *testing.T) {
 // INV-09: the row and the event are one transaction. A publication that is rolled back leaves neither, and one that is committed leaves both.
 func TestTheRowAndTheEventAreOneTransaction(t *testing.T) {
 	w := newWorld(t)
-	tx, err := w.trustA.Begin(ctx(t))
+	tx, err := w.opA.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestTheRowAndTheEventAreOneTransaction(t *testing.T) {
 	if n, ev := publicationCount(t, w), eventHashes(t, w, tenantA); n != 0 || len(ev) != 0 {
 		t.Fatalf("after a rollback: %d publications, %d events, want none", n, len(ev))
 	}
-	if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
 		t.Fatal(err)
 	}
 	if n, ev := publicationCount(t, w), eventHashes(t, w, tenantA); n != 1 || len(ev) != 1 {
@@ -132,11 +132,11 @@ func TestTheRowAndTheEventAreOneTransaction(t *testing.T) {
 // A publication that is not newer (the same version again, or a downgrade) publishes nothing: no second event, and the first event keeps its hash.
 func TestARefusedPublicationWritesNoSecondEvent(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
 		t.Fatal(err)
 	}
 	for _, version := range []string{"3.1", "3.0"} {
-		if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", version, testDocHash); err == nil {
+		if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", version, testDocHash); err == nil {
 			t.Fatalf("version %s was published again", version)
 		}
 	}
@@ -149,7 +149,7 @@ func TestARefusedPublicationWritesNoSecondEvent(t *testing.T) {
 // reconstruction of the correlation still builds. A projection that started to serve the member would show here.
 func TestTheReconstructionIsUnaffectedByTheHashInThePayload(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
 		t.Fatal(err)
 	}
 	reader := testpgRecordRead(t, w, tenantA)
@@ -158,7 +158,7 @@ func TestTheReconstructionIsUnaffectedByTheHashInThePayload(t *testing.T) {
 		t.Fatalf("reconstruct: %v", err)
 	}
 	s := string(body)
-	if !strings.Contains(s, "Policy published (core-trust)") {
+	if !strings.Contains(s, "Policy published (admin)") {
 		t.Errorf("the timeline does not show the publication: %s", s)
 	}
 	if strings.Contains(s, "document_hash") || strings.Contains(s, otherDocHash) {
