@@ -7,6 +7,82 @@ import (
 	"fmt"
 )
 
+// RecordEventV4CircuitChangeReason is generated from record-event.v4.json#$defs/CircuitChangeReason.
+// Why a circuit changed state; carried by CIRCUIT_STATE_CHANGED only. A closed enum (A1548): one value per change the breaker makes, and no other. ERROR_RATE_REACHED: CLOSED to OPEN, the calls settled in the window reac...
+type RecordEventV4CircuitChangeReason string
+
+const (
+	RecordEventV4CircuitChangeReasonERRORRATEREACHED  RecordEventV4CircuitChangeReason = "ERROR_RATE_REACHED"
+	RecordEventV4CircuitChangeReasonCOOLDOWNELAPSED   RecordEventV4CircuitChangeReason = "COOLDOWN_ELAPSED"
+	RecordEventV4CircuitChangeReasonPROBESUCCEEDED    RecordEventV4CircuitChangeReason = "PROBE_SUCCEEDED"
+	RecordEventV4CircuitChangeReasonPROBEFAILED       RecordEventV4CircuitChangeReason = "PROBE_FAILED"
+	RecordEventV4CircuitChangeReasonCHANGENOTRECORDED RecordEventV4CircuitChangeReason = "CHANGE_NOT_RECORDED"
+)
+
+func (e *RecordEventV4CircuitChangeReason) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4CircuitChangeReason: %w", err)
+	}
+	switch v := RecordEventV4CircuitChangeReason(s); v {
+	case RecordEventV4CircuitChangeReasonERRORRATEREACHED, RecordEventV4CircuitChangeReasonCOOLDOWNELAPSED, RecordEventV4CircuitChangeReasonPROBESUCCEEDED, RecordEventV4CircuitChangeReasonPROBEFAILED, RecordEventV4CircuitChangeReasonCHANGENOTRECORDED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4CircuitChangeReason: %q is not one of its values", s)
+}
+
+// RecordEventV4CircuitState is generated from record-event.v4.json#$defs/CircuitState.
+// The state of one circuit breaker of a capability of a tenant (PERD REQ-CAP-003; SoT §43.8): CLOSED lets calls through and counts them, OPEN lets none through, HALF_OPEN lets one probe through. Minor 4.8 of record-even...
+type RecordEventV4CircuitState string
+
+const (
+	RecordEventV4CircuitStateCLOSED   RecordEventV4CircuitState = "CLOSED"
+	RecordEventV4CircuitStateOPEN     RecordEventV4CircuitState = "OPEN"
+	RecordEventV4CircuitStateHALFOPEN RecordEventV4CircuitState = "HALF_OPEN"
+)
+
+func (e *RecordEventV4CircuitState) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4CircuitState: %w", err)
+	}
+	switch v := RecordEventV4CircuitState(s); v {
+	case RecordEventV4CircuitStateCLOSED, RecordEventV4CircuitStateOPEN, RecordEventV4CircuitStateHALFOPEN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4CircuitState: %q is not one of its values", s)
+}
+
+// RecordEventV4CircuitStateChangedPayload is generated from record-event.v4.json#$defs/CircuitStateChangedPayload.
+// The payload of a CIRCUIT_STATE_CHANGED event: the circuit breaker of one capability of one tenant changed state (A1548; PERD REQ-CAP-003, EC-E08; SoT §43.8). Minor 4.8 of record-event.v4 (AGENT-15; the payload is not...
+type RecordEventV4CircuitStateChangedPayload struct {
+	CapabilityId   CommonV1PackId                   `json:"capability_id"`
+	FromState      RecordEventV4CircuitState        `json:"from_state"`
+	ToState        RecordEventV4CircuitState        `json:"to_state"`
+	Reason         RecordEventV4CircuitChangeReason `json:"reason"`
+	WindowCalls    int64                            `json:"window_calls"`
+	WindowFailures int64                            `json:"window_failures"`
+}
+
+var RecordEventV4CircuitStateChangedPayloadShape = objectShape{name: "RecordEventV4CircuitStateChangedPayload", props: map[string]bool{"capability_id": true, "from_state": true, "to_state": true, "reason": true, "window_calls": true, "window_failures": true}, required: []string{"capability_id", "from_state", "to_state", "reason", "window_calls", "window_failures"}, nonNull: map[string]bool{"capability_id": true, "from_state": true, "to_state": true, "reason": true, "window_calls": true, "window_failures": true}, closed: true}
+
+func (t *RecordEventV4CircuitStateChangedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4CircuitStateChangedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4CircuitStateChangedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4CircuitStateChangedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4CircuitStateChangedPayload(a)
+	return nil
+}
+
 // RecordEventV4ConnectorQualifiedPayload is generated from record-event.v4.json#$defs/ConnectorQualifiedPayload.
 // The payload of a CONNECTOR_QUALIFIED event: the qualification record that places one connector command at a tier (A1090, A1101; PERD REQ-AUD-008, REQ-CAP-007, REQ-EXE-010; INV-34, INV-37). Minor 4.3 of record-event.v4...
 type RecordEventV4ConnectorQualifiedPayload struct {
@@ -603,9 +679,10 @@ type RecordEventV4GrantVoidedPayload struct {
 	PolicyVersion *string                                   `json:"policy_version,omitempty"`
 	RefusalReason *ErrorsV4ErrorCode                        `json:"refusal_reason,omitempty"`
 	CapabilityId  *CommonV1PackId                           `json:"capability_id,omitempty"`
+	PrincipalRef  *CommonV1PrincipalId                      `json:"principal_ref,omitempty"`
 }
 
-var RecordEventV4GrantVoidedPayloadShape = objectShape{name: "RecordEventV4GrantVoidedPayload", props: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true}, required: []string{"grant_id", "reason", "from_status", "to_status"}, nonNull: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true}, closed: true}
+var RecordEventV4GrantVoidedPayloadShape = objectShape{name: "RecordEventV4GrantVoidedPayload", props: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true, "principal_ref": true}, required: []string{"grant_id", "reason", "from_status", "to_status"}, nonNull: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true, "principal_ref": true}, closed: true}
 
 func (t *RecordEventV4GrantVoidedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV4GrantVoidedPayloadShape.check(b)
