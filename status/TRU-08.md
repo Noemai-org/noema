@@ -151,3 +151,22 @@ State: noema#1658, stacked on noema#1668 (the contract). Branch `feat/TRU-08-pol
 - Open questions (owner): one event for one policy version is the safer reading, not a ruling (Architect).
 - Files to read first: `contracts/README.md` (minor 4.10), `tools/contracts/test_tru08_record_event_v410.py`.
 - Do not touch: `V5_SHA256`; the 4.9 entries (noema#1607).
+
+# Session 2026-12-24 · TRU-08 · G2 (US-08 and US-20 in one run; the decision with no matching rule)
+
+## Audit (`done_when`)
+
+| done_when item | Shown by |
+|---|---|
+| US-08, US-20, including an end-to-end test with two policy versions (A297) | `adapters/outcome_e2e/policy_superseded_redecided_test.go` `TestASupersededGrantIsVoidedAndTheNextDecisionUsesTheNewVersionAndKeepsTheAdmissionRule`: decided under 3.1, 3.2 published, the grant void POLICY_SUPERSEDED with nothing dispatched, decided again under 3.2, the new grant run once, the old one refused on a replay. The part between E4 and the spend: `policy_between_e4_and_spend_test.go` |
+| The Record shows both versions per rule | the same test, and `policy_evaluated_test.go`: the admission rule stands at 3.1 and the decision rule at 3.2, each in the event of its own version |
+
+## Session summary
+- What changed: one test. No product code. It passed at its first correct run, because each part was already built, so there is no red; hand mutants stand in (4 of 4 caught): the admission rule read at the reading's time; every event naming the first version; two versions in one event; the newest version not read.
+- The rules are the real engine's answer over the real publication table and the pack's own document (with one SYNTHETIC admission rule added). The facts are a stand-in. The publications are inserted at the stack's own time as the Trust login, because the store takes the database's clock.
+- Conflicts raised: the ruling asks for an event with an empty rule list when no rule matched. `PolicyEvaluatedPayload` of minor 4.10 forbids it (`rule_ids` has `minItems` 1, a fixture and a test refuse `[]`, and the reconstruction omits such a payload). Nothing is written for such a decision today; its Decision Record holds the default deny. The contract has to be widened first (in the shared minor 4.14), then the writer.
+- Not measured: latency (PERD §47). Not run: the benchmark cases of US-08 and US-20.
+
+## Pre-work for the next agent
+- Exact next step: when the contract admits an empty `rule_ids`, `decide.Basis` must carry the versions the policy step evaluated (`PolicyEvaluation.Versions`, kept today only for the Decision Input), and `appliedPolicies` starts from them, so that a version with no matching rule has its event.
+- Files to read first: `trust/recorder/policy_evaluated.go`, `trust/intake/steps_t10_t12.go`, `record/reconstruct/payload_allow.go` (its `minItems`).
