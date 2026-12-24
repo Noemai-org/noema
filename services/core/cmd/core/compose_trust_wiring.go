@@ -410,7 +410,7 @@ func (planContextsFromRequest) PlanContext(ctx context.Context, r intake.PlanReq
 
 // decisionInputsFrom is what the decisions lane consumes from the wiring: the process inputs, the shared Trust logins and the pack's confirmation TTL ceiling (A561, A724).
 func decisionInputsFrom(in trustWiringIn) (decisionInputs, error) {
-	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Signer: in.Signer, Begin: in.Begin, Facts: in.Facts, Obs: in.Obs}
+	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Signer: in.Signer, Begin: in.Begin, Facts: in.Facts, Obs: in.Obs, RecordReads: in.RecordReads}
 	if len(in.Pools) > 0 {
 		di.Pools = trustport.PoolsOf(in.Pools)
 	}

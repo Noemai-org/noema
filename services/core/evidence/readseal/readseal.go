@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -41,6 +42,8 @@ type Classified struct {
 	// WaitUntil is the Unix second the answer waits until when every disagreement is still inside its convergence window (reconcile.Result.Wait.Until, REQ-RES-005): the classification
 	// is then the fallback and the answer is neither a verdict nor a freeze. Zero means the answer does not wait.
 	WaitUntil int64
+	// Freeze is the rule set and the result of a classification that freezes the target (REQ-RES-002), for the freeze row; nil for any other.
+	Freeze *reconcile.FreezeBasis
 }
 
 // Reconciler classifies the evidence items just read. It has no default: an adapter without one is not wired.

@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -83,6 +84,8 @@ type decisionInputs struct {
 	OwnEscalationOnly bool
 	// Obs, when set, times the Record appends of the Trust decision writer (OBS-06). Nil observes nothing.
 	Obs *obsMetrics
+	// RecordReads is the Record's per-tenant read login, through which the Recorder reads a target's freeze row (RES-02). Nil: a decision that freezes its target is refused.
+	RecordReads reconstruct.TenantDBs
 }
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
@@ -310,6 +313,9 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 		return trustport.RecorderConfig{}, nil, err
 	}
 	cfg.Modes, cfg.HandoffModes = gate, gate // EXE-18: an ESCALATE names the mode in force, by the same rules
+	if !isNilValue(in.RecordReads) {
+		cfg.Freezes = trustport.NewFreezeRow(trustport.FreezeRowConfig{Begin: in.Begin, Reads: recordReadsOf(in.RecordReads), Appender: cfg.Appender})
+	}
 	return cfg, nil, nil
 }
 

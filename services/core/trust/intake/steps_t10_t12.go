@@ -75,6 +75,9 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	if rec.FactStatus != "" { // an adapter that names no fact status gives the Record nothing to say, so no event is made up
 		e.reconciliation = &RecordReconciliation{Classification: string(rec.Classification), FactStatus: rec.FactStatus, Source: rec.Source}
 	}
+	if err := e.keepFreeze(rec); err != nil {
+		return decide.FailStep(err)
+	}
 	rec.Frozen = freezesTarget(rec)                                                               // a confirmed reversal freezes the target as a contradiction does (A789)
 	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...) // T14 checks the plan's capabilities against the freeze
 	if rec.WaitUntil != 0 {
@@ -141,8 +144,8 @@ func goesOnUnmapped(c reconcile.Classification) bool {
 
 // freezesTarget reports that the target is frozen for the writes of this evaluation: the reconciler says so (a contradiction, INV-20), or the classification is a confirmed reversal.
 // A789 (interim, relayed; REQ-RES-004; SOT-C-37 read as the fail-closed reading): a confirmed reversal freezes the target the way a contradiction does; the only writes that pass are the
-// capabilities the pack allows under the freeze, an allow-list that is pack data and empty by default (FreezeGate). A freeze ROW is written for a contradiction only (A793): this is the
-// derived freeze, which holds while the classification does.
+// capabilities the pack allows under the freeze, an allow-list that is pack data and empty by default (FreezeGate). Each writes a freeze row of its own cause
+// (A794, freeze_set.go): this is the derived freeze, which holds while the classification does.
 func freezesTarget(rec Reconciliation) bool {
 	return rec.Frozen || rec.Classification == reconcile.CompensationConfirmed
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 const (
@@ -129,6 +130,8 @@ type Writer struct {
 	// Modes is the mode gate of grant issuance (TRU-21): asked for each write step before the first statement that writes, and told to bind each grant it issues. The composition always sets it; a
 	// Writer built without one issues grants with no mode check, which only a test of another rule does (cmd/core refuses to build one).
 	Modes ModeGate
+	// Freezes is the freeze row over the Record (RES-02). A request that carries a freeze is refused with ErrFreezeNotWired when it is nil.
+	Freezes FreezeRows
 }
 
 // Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
@@ -199,6 +202,8 @@ type Request struct {
 	Reconciliation *ReconciliationRequest
 	// SLAEvaluations are the clocks this evaluation evaluated (T12); empty when it evaluated none (TRU-06). The Writer appends one SLA_EVALUATED for each, with the decision.
 	SLAEvaluations []SLARequest
+	// Freeze is the freeze row of the target when that reconciliation is a contradiction or a confirmed compensation; nil otherwise (RES-02, A794). The Writer appends it with the decision.
+	Freeze *reconcile.FreezeSet
 }
 
 // PlanInputs is the row of decision_plan_inputs of an ALLOW decision, as plain values.
