@@ -77,11 +77,7 @@ func boundArchetypes(pack contracts.PackV3) map[contracts.CommonV1PackId]Archety
 // checkHandoff refuses a pack whose bindings or handoff break the rules. A pack with no DELIVER_HANDOFF binding and no handoff is not touched.
 func checkHandoff(pack contracts.PackV3) error {
 	kinds := boundArchetypes(pack)
-	delivers := false
-	for _, k := range kinds {
-		delivers = delivers || k == deliverHandoff
-	}
-	if pack.Handoff == nil && !delivers {
+	if pack.Handoff == nil && !bindsDelivery(pack) {
 		return nil
 	}
 	if pack.SchemaVersion == noHandoffMinor {
@@ -110,6 +106,11 @@ func checkHandoff(pack contracts.PackV3) error {
 		return nil
 	}
 	return checkHandoffObject(*pack.Handoff, kinds, caps)
+}
+
+// bindsDelivery reads the bindings as the pack lists them: in boundArchetypes a second binding of the same capability hides the first.
+func bindsDelivery(pack contracts.PackV3) bool {
+	return pack.ArchetypeBindings != nil && slices.ContainsFunc(*pack.ArchetypeBindings, func(b contracts.PackV3ArchetypeBindingsItem) bool { return b.Archetype == deliverHandoff })
 }
 
 // boundOnce: with one capability or one archetype bound twice, the core would not know which binding is the pack's word.
