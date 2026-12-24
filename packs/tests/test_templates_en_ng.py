@@ -146,6 +146,11 @@ class EnNgTemplates(unittest.TestCase):
         missing = [f"{o['outcome_id']}/{c}/advice_do_not" for o in PACK["outcome_definitions"] for c in sorted(UNCERTAIN & set(PACK["explanation_advice"])) if f"{o['outcome_id']}/{c}/advice_do_not" not in parts()]
         self.assertEqual([], missing)
 
+    def test_every_state_of_the_answer_says_what_happens_next(self) -> None:  # A1957: customer-answer.v1 asks for it, so without it no structured answer is stored
+        prefix = "fin.outcome.exception.status_explained/"
+        states = {k.removeprefix(prefix) for k in templates() if k.startswith(prefix) and "REJECT_" not in k}
+        self.assertEqual({f"{prefix}{c}/next_what" for c in states}, {k for k in parts() if k.endswith("/next_what")})
+
     def test_a_confirmation_that_no_longer_matches_has_a_sentence_for_every_class(self) -> None:  # A1967: the plain reason and the new state
         prefix = "fin.outcome.exception.status_explained/"
         classes = {k.removeprefix(prefix) for k in templates() if k.startswith(prefix) and "REJECT_" not in k}
