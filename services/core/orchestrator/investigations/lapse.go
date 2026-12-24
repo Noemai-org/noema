@@ -91,7 +91,7 @@ func (l Lapses) write(ctx context.Context, tx pgx.Tx, tenantID string, row locke
 		if question == "" {
 			return errors.New(errPrefix + "the Record names no question whose options expired")
 		}
-		// The orchestrator records it: the timer is its own and Trust decided nothing here (the safer reading; the emitter is not ruled, status/AMB-05.md).
+		// The orchestrator records it when a question's time runs out: Trust decided nothing here (A1962).
 		if _, err := l.Store.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: row.corr, WrittenBy: emitter, Actor: emitter, EventType: eventExpired, ObjectRef: question,
 			Payload: map[string]any{"clarification_id": question}}); err != nil {
 			return fmt.Errorf("%sappend %s: %w", errPrefix, eventExpired, err)
