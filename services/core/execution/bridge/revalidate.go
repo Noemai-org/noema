@@ -120,7 +120,7 @@ func (r CaseRevalidator) create(ctx context.Context, g controller.Grant, step co
 	if err != nil {
 		return controller.Revalidation{}, err
 	}
-	if !page.Complete {
+	if !wholeList(page.Complete, page.NextCursor) {
 		return controller.Revalidation{}, errors.New("bridge: the case list is incomplete, so absence cannot be concluded")
 	}
 	finished := r.finished(step.CapabilityID)
@@ -164,7 +164,7 @@ func (r CaseRevalidator) complaint(ctx context.Context, g controller.Grant, step
 	if err != nil {
 		return controller.Revalidation{}, err
 	}
-	if !page.Complete {
+	if !wholeList(page.Complete, page.NextCursor) {
 		return controller.Revalidation{}, errors.New("bridge: the complaint list is incomplete, so absence cannot be concluded")
 	}
 	changed := base.ChangedFacts

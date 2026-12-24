@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar
+from typing import Annotated
 from pydantic import ConfigDict, Field
 from ._base import ContractModel
-from .handoff_setting_v1 import HandoffSettingV1ChannelRef, HandoffSettingV1ConnectorId, HandoffSettingV1Destination, HandoffSettingV1Label, HandoffSettingV1Scope
+from .handoff_setting_v1 import HandoffSettingV1Destination, HandoffSettingV1Label, HandoffSettingV1Scope
 
 class HandoffSettingChangeRequestV1SchemaVersion(StrEnum):
     """HandoffSettingChangeRequestV1SchemaVersion Source: handoff-setting-change-request.v1.json#/properties/schema_version"""
@@ -23,10 +23,7 @@ class HandoffSettingChangeRequestV1(ContractModel):
     capability_id: HandoffSettingV1Scope
     expected_version: Annotated[int, Field(ge=0, le=9007199254740991)]
     destination: HandoffSettingV1Destination
-    connector_id: HandoffSettingV1ConnectorId | None = Field(default=None)
-    channel_ref: HandoffSettingV1ChannelRef | None = Field(default=None)
     label: HandoffSettingV1Label
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['channel_ref', 'connector_id'])
 
 
 HandoffSettingChangeRequestV1.model_rebuild()

@@ -7,25 +7,16 @@ import (
 	"fmt"
 )
 
-// HandoffSettingV1ChannelRef is generated from handoff-setting.v1.json#$defs/ChannelRef.
-// The tenant's own opaque name for the channel. The connector's mounted configuration maps it to a real address; the core never reads that address.
-type HandoffSettingV1ChannelRef string
-
 // HandoffSettingV1ConfigVersion is generated from handoff-setting.v1.json#$defs/ConfigVersion.
 // 1 for the first setting of a (tenant, capability) and one more for each later one, never reused.
 type HandoffSettingV1ConfigVersion = CommonV2PositiveInt
 
-// HandoffSettingV1ConnectorId is generated from handoff-setting.v1.json#$defs/ConnectorId.
-// The connector, by the id its signed qualification record carries.
-type HandoffSettingV1ConnectorId string
-
 // HandoffSettingV1Destination is generated from handoff-setting.v1.json#$defs/Destination.
-// Where a handoff goes besides the console, which shows every handoff. A new way to deliver is a new connector, never a new value here.
+// Where a handoff goes. The operator console is the only destination (A2043). A later destination is a new minor of this contract (AGENT-15), never an undeclared value.
 type HandoffSettingV1Destination string
 
 const (
 	HandoffSettingV1DestinationCONSOLEONLY HandoffSettingV1Destination = "CONSOLE_ONLY"
-	HandoffSettingV1DestinationCONNECTOR   HandoffSettingV1Destination = "CONNECTOR"
 )
 
 func (e *HandoffSettingV1Destination) UnmarshalJSON(b []byte) error {
@@ -34,7 +25,7 @@ func (e *HandoffSettingV1Destination) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: HandoffSettingV1Destination: %w", err)
 	}
 	switch v := HandoffSettingV1Destination(s); v {
-	case HandoffSettingV1DestinationCONSOLEONLY, HandoffSettingV1DestinationCONNECTOR:
+	case HandoffSettingV1DestinationCONSOLEONLY:
 		*e = v
 		return nil
 	}
@@ -74,21 +65,19 @@ func (e *HandoffSettingV1SchemaVersion) UnmarshalJSON(b []byte) error {
 }
 
 // HandoffSettingV1 is generated from handoff-setting.v1.json.
-// One version of a tenant's choice of where its handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010; A1855, A1867, A1900). Versioned data, never code: a change is a new row with the next config_version, and no row is edited o...
+// One version of a tenant's choice of where its handoffs go (TRU-25; REQ-TRU-017, REQ-TRU-010; A1855, A1867, A2043, A2046). Versioned data, never code: a change is a new row with the next config_version, and no row is e...
 type HandoffSettingV1 struct {
 	SchemaVersion HandoffSettingV1SchemaVersion     `json:"schema_version"`
 	TenantId      CommonV2TenantId                  `json:"tenant_id"`
 	CapabilityId  HandoffSettingV1Scope             `json:"capability_id"`
 	ConfigVersion HandoffSettingV1ConfigVersion     `json:"config_version"`
 	Destination   HandoffSettingV1Destination       `json:"destination"`
-	ConnectorId   *HandoffSettingV1ConnectorId      `json:"connector_id,omitempty"`
-	ChannelRef    *HandoffSettingV1ChannelRef       `json:"channel_ref,omitempty"`
 	Label         HandoffSettingV1Label             `json:"label"`
 	ChangedBy     HandoffSettingV1OperatorPrincipal `json:"changed_by"`
 	ChangedAt     CommonV2Timestamp                 `json:"changed_at"`
 }
 
-var HandoffSettingV1Shape = objectShape{name: "HandoffSettingV1", props: map[string]bool{"schema_version": true, "tenant_id": true, "capability_id": true, "config_version": true, "destination": true, "connector_id": true, "channel_ref": true, "label": true, "changed_by": true, "changed_at": true}, required: []string{"schema_version", "tenant_id", "capability_id", "config_version", "destination", "label", "changed_by", "changed_at"}, nonNull: map[string]bool{"schema_version": true, "tenant_id": true, "capability_id": true, "config_version": true, "destination": true, "connector_id": true, "channel_ref": true, "label": true, "changed_by": true, "changed_at": true}, closed: true}
+var HandoffSettingV1Shape = objectShape{name: "HandoffSettingV1", props: map[string]bool{"schema_version": true, "tenant_id": true, "capability_id": true, "config_version": true, "destination": true, "label": true, "changed_by": true, "changed_at": true}, required: []string{"schema_version", "tenant_id", "capability_id", "config_version", "destination", "label", "changed_by", "changed_at"}, nonNull: map[string]bool{"schema_version": true, "tenant_id": true, "capability_id": true, "config_version": true, "destination": true, "label": true, "changed_by": true, "changed_at": true}, closed: true}
 
 func (t *HandoffSettingV1) UnmarshalJSON(b []byte) error {
 	raw, err := HandoffSettingV1Shape.check(b)
