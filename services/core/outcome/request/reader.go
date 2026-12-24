@@ -40,6 +40,16 @@ type Signatures interface {
 	Check(ctx context.Context, r verifier.Receipt) (verifier.Authenticity, error)
 }
 
+// StoredReceiptAlarm raises the alarm for a stored receipt whose signature check said INVALID (A1790(a)): ONE SECURITY_EVENT SIGNATURE_INVALID for the receipt, once per receipt however often it
+// is refused. Without it a receipt tampered with after it was written is refused here, before the verifier sees it, and the Record never learns of it (REQ-SEC-005, AGENT-21). The receipt is
+// handed over as stored. An error means the alarm was not written; the refusal stands either way.
+type StoredReceiptAlarm interface {
+	RaiseStoredReceiptInvalid(ctx context.Context, r verifier.Receipt) error
+}
+
+// CauseStoredReceiptFailedReverification is the cause the SECURITY_EVENT SIGNATURE_INVALID of a stored receipt carries: fixed text, naming no identifier, key or signature (AGENT-13).
+const CauseStoredReceiptFailedReverification = "stored receipt failed re-verification"
+
 // Outcome is what the pack gives for one capability: the outcome definition, the predicate variable that names the subject, where each variable's value is read, and the retry safety.
 type Outcome struct {
 	Definition      Definition
@@ -64,29 +74,51 @@ type GrantRequests struct {
 	Signatures Signatures
 	Outcomes   Outcomes
 	IDs        IDs
+	// Alarm is required: a source with none would refuse a forged stored receipt in silence (A1790(a)).
+	Alarm StoredReceiptAlarm
 }
 
 // For reads the facts of the grant and builds the request, or refuses. The reader is a port that may be wrong, so what it returns is checked against the call: the tenant and the grant
 // are the caller's, the pack is asked for the GRANT's capability, and the receipt must have run that capability. The decision and the grant must share one intent hash. The signature is
-// checked on the receipt as stored and only VALID passes (Build). A fresh verification id is made for each call (it is the id of the verdict that follows, INV-04).
+// checked on the receipt as stored, before the receipt's own columns are compared with the grant's capability and intent hash (a column changed after signing is a forgery, not a
+// mismatch), and only VALID passes (Build). A receipt whose check says INVALID is also reported to the Alarm (A1790(a)): the refusal below stands whatever the Alarm answers, and
+// an Alarm that fails is returned beside it, never swallowed. A fresh verification id is made for each call (it is the id of the verdict that follows, INV-04).
 func (s GrantRequests) For(ctx context.Context, tenantID, grantID string) (verifier.Request, error) {
-	if s.Reader == nil || s.Signatures == nil || s.Outcomes == nil || s.IDs == nil || !clean(tenantID) || !clean(grantID) {
+	if s.Reader == nil || s.Signatures == nil || s.Outcomes == nil || s.IDs == nil || s.Alarm == nil || !clean(tenantID) || !clean(grantID) {
 		return verifier.Request{}, ErrIncomplete
 	}
 	f, err := s.Reader.Load(ctx, tenantID, grantID)
 	if err != nil {
 		return verifier.Request{}, fmt.Errorf("request: read the grant: %w", err)
 	}
+	// A receipt of another tenant or grant is not this tenant's evidence: it is refused before anything is checked and raises nothing, because the alarm writes under the caller's tenant
+	// and must never name another tenant's receipt (INV-12). Every other fact is compared only after the signature check, which covers the receipt's own columns (logical_action among
+	// them): a stored column changed after the receipt was signed is a forgery the check sees, and it must not be left silent behind a mismatch (A1790(a)).
 	if f.Receipt.TenantID != tenantID || f.Receipt.GrantID != grantID {
-		return verifier.Request{}, ErrMismatch
-	}
-	if f.Receipt.LogicalAction != f.CapabilityID || f.GrantIntentHash != f.DecisionIntentHash {
 		return verifier.Request{}, ErrMismatch
 	}
 	auth, err := s.Signatures.Check(ctx, f.Receipt)
 	if err != nil {
 		return verifier.Request{}, fmt.Errorf("request: check the receipt signature: %w", err)
 	}
+	if auth != verifier.AuthInvalid {
+		if f.Receipt.LogicalAction != f.CapabilityID || f.GrantIntentHash != f.DecisionIntentHash {
+			return verifier.Request{}, ErrMismatch
+		}
+		return s.build(ctx, tenantID, f, auth)
+	}
+	// INVALID: the receipt is refused below whatever else is true of it (Build takes only VALID), so the alarm does not wait for the rest of the build and no failure of the rest hides it.
+	if _, err = s.build(ctx, tenantID, f, auth); err == nil {
+		err = ErrReceiptNotVerified // unreachable while Build refuses a receipt not found VALID; kept so an INVALID receipt can never come back with a request
+	}
+	if aerr := s.Alarm.RaiseStoredReceiptInvalid(ctx, f.Receipt); aerr != nil {
+		err = errors.Join(err, fmt.Errorf("request: raise SECURITY_EVENT SIGNATURE_INVALID: %w", aerr))
+	}
+	return verifier.Request{}, err
+}
+
+// build reads the pack's outcome, makes the verification id and builds the request. It never writes.
+func (s GrantRequests) build(ctx context.Context, tenantID string, f Facts, auth verifier.Authenticity) (verifier.Request, error) {
 	out, err := s.Outcomes.For(ctx, tenantID, f.CapabilityID)
 	if err != nil {
 		return verifier.Request{}, fmt.Errorf("request: the pack's outcome: %w", err)
