@@ -1,6 +1,6 @@
 # services/core/orchestrator/portadapters/slotanswer
 
-Date: 2026-12-23 · Status: built and routed in cmd/core
+Date: 2026-12-24 · Status: built and routed in cmd/core
 
 ## What this is for
 
@@ -17,6 +17,7 @@ It also handles the choice of an option (a CLARIFY of mode OPTIONS or ATTRIBUTE)
 
 - `handler.go`: `Handler.Answer` with the ports `Questions`, `Interpreter`, `Intents`, `Gate`, `Intake`, `Clock`; refuses an expired, foreign or non-SLOT question and one already answered; never overwrites a slot the intent holds.
 - `options.go`: `OptionHandler.Answer`. `candidate_set.go`: reads from the Record which candidate each option stood for, whether a newer set exists and whether Trust has decided since. Options that expired, or whose candidate changed, are `STALE_CANDIDATE_SET`, and Trust runs again.
+- `optiontext.go` (AMB-03, 24 Dec 2026): `OptionHandler.Match` says which option the person's own words name ("The one ending 8372"). It compares them with every label of the candidates the Record offered, read again as the session through `Labels`, and gives the option's id or nothing; it saves nothing. The caller gives the id to `Answer`, so there is one way to a settled reference. The word rule is `trust/decide.MatchDescribed`; the filler words are the pack's `disambiguation.answer_words`.
 - `stored_intents.go`: reads and saves the intent versions. `reevaluate.go`: asks Trust again; a retry after a failed re-evaluation only runs Trust again (A806).
 - Tests in `handler_test.go`, `stored_intents_test.go`, `reevaluate_test.go` (names such as `TestAnAnswerBecomesTheNextVersionIsSavedAndTrustRunsAgain`, `TestARetryAfterAReevaluateFailureSkipsTheSaveAndRunsTrustAgain`).
 

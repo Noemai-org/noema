@@ -149,6 +149,10 @@ func (f *followUps) Take(ctx context.Context, s orchestrator.Session, t orchestr
 	}
 	inv, ref := w.Investigation, intentRefOf(prior)
 	if rawRefOf(prior.JSON) == objectRef {
+		if inv.State == "AWAITING_CLARIFICATION" { // it was an answer (AMB-03): a run that stopped between the save and its first move goes on, one that asked again is done
+			done, err := slotanswer.RecordedSets{Chain: f.in.rows}.Decided(ctx, s.TenantID, t.CorrelationID, prior.IntentID, prior.Version)
+			return taken{inv: inv, priorRef: ref, saved: true}, done, err
+		}
 		if inv.State != "INTERPRETING" && inv.State != "EVALUATING" {
 			return taken{}, true, nil // it was taken, and what came of it is on the Record
 		}
@@ -163,6 +167,9 @@ func (f *followUps) Take(ctx context.Context, s orchestrator.Session, t orchestr
 	}
 	if !free {
 		return taken{}, false, inputgateway.ErrConversationMoved
+	}
+	if held, answers, err := f.asAnswer(ctx, s, t, objectRef, w, prior); answers || err != nil {
+		return held, false, err
 	}
 	next, err := f.move(ctx, s, inv, prior)
 	return taken{inv: next, priorRef: ref}, false, err

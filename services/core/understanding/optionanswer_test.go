@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/understanding"
@@ -83,6 +84,38 @@ func TestAMB03ASelectionClearsTheFlagsItSettlesAndNoOther(t *testing.T) {
 		next, err := g.Admit(doc, session, corr)
 		if err != nil || fmt.Sprint(next.Intent.Object().AmbiguityFlags) != want {
 			t.Errorf("ref %q: flags %v, %v; want %s", ref, next.Intent.Object().AmbiguityFlags, err, want)
+		}
+	}
+}
+
+// AMB-03 (A219; REQ-AUD-001): a version made from a message of its own names that message's recorded input and changes nothing else.
+func TestAMB03AVersionMadeFromAMessageNamesThatInputAndNothingElseChanges(t *testing.T) {
+	g, prev := ambiguousPrev(t)
+	doc, err := understanding.SupersedeWithReference(prev, "transaction", "cns_set1", "sim.item:TX1", answeredAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, err := understanding.FromInput(doc, "req_message2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, after map[string]any
+	if json.Unmarshal(doc, &before) != nil || json.Unmarshal(named, &after) != nil {
+		t.Fatal("not a document")
+	}
+	if after["source"].(map[string]any)["raw_ref"] != "req_message2" {
+		t.Errorf("source %v", after["source"])
+	}
+	before["source"].(map[string]any)["raw_ref"] = "req_message2"
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("more than the input changed:\n%s\n%s", doc, named)
+	}
+	if _, err := g.Admit(named, session, corr); err != nil {
+		t.Errorf("the gate refused the version: %v", err)
+	}
+	for name, c := range map[string][2]string{"no input": {string(doc), ""}, "no source": {`{"slots":{}}`, "req_message2"}, "no document": {`[`, "req_message2"}} {
+		if out, err := understanding.FromInput([]byte(c[0]), c[1]); err == nil || out != nil {
+			t.Errorf("%s: %s %v", name, out, err)
 		}
 	}
 }

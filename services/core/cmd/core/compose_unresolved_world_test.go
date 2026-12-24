@@ -268,7 +268,7 @@ func (w *unrWorld) proposal(change func(map[string]any)) []byte {
 	return out
 }
 
-var unrSession = orchestrator.Session{TenantID: clzTenant, PrincipalID: clzUser, Role: string(session.RoleEndUser), AuthnRef: "ses_" + strings.Repeat("a", 32), PrincipalType: "end_user", AssertedBy: "synthetic_idp"}
+var unrSession = orchestrator.Session{TenantID: clzTenant, PrincipalID: clzUser, Role: string(session.RoleEndUser), AuthnRef: resSession(clzUser, apiEpoch.Unix()), PrincipalType: "end_user", AssertedBy: "synthetic_idp"}
 
 // say runs the message, as the gateway's worker does.
 func (w *unrWorld) say(s orchestrator.Session) (orchestrator.Result, error) {

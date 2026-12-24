@@ -109,11 +109,11 @@ type ansParts struct {
 	rec   *orchestratorRecorder
 }
 
-func newAnsWorld(t *testing.T) *ansWorld {
+func newAnsWorld(t *testing.T, edits ...func(pack string) string) *ansWorld {
 	t.Helper()
 	w := newClzWorldOver(t, func(pools map[string]*pgxpool.Pool) trustport.CandidateIntents {
 		return &intentstore.Reader{Pool: pools[clzTenant], Timeout: 5 * time.Second}
-	})
+	}, edits...)
 	w.compose(nil)
 	node, kind := tiOwnedNode(t)
 	raw := w.pack.Pack

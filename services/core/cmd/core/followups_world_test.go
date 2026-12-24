@@ -125,9 +125,9 @@ func (f *fupFailures) all() string {
 	return strings.Join(f.errs, "; ")
 }
 
-func newFupWorld(t *testing.T) *fupWorld {
+func newFupWorld(t *testing.T, edits ...func(pack string) string) *fupWorld {
 	t.Helper()
-	w := &fupWorld{resWorld: newResWorld(t), model: &fupModel{}, failed: &fupFailures{}}
+	w := &fupWorld{resWorld: newResWorld(t, edits...), model: &fupModel{}, failed: &fupFailures{}}
 	if err := w.admin.QueryRow(clzCtx(t), `SELECT json FROM admitted_intent WHERE tenant_id = $1 AND intent_id = $2 AND version = 1`, clzTenant, ansIntent).Scan(&w.model.base); err != nil {
 		t.Fatal(err)
 	}
