@@ -78,6 +78,11 @@ func messagesRoute(c messagesRouteConfig) edge.Route {
 		} else {
 			_, err = c.Answers.Answer(ctx, sess, string(*msg.ClarificationId), *msg.Text)
 		}
+		var change answerIsMessageError
+		if errors.As(err, &change) && c.FollowUps != nil && change.conversation == r.PathValue("conversation_ref") {
+			followUp(w, r, c, msg) // the words change a part that was already said: they are a message (INP-01)
+			return
+		}
 		switch {
 		case err == nil:
 			out, cerr := crypto.CanonicalJSON(map[string]any{"schema_version": "1.0", "state": "received"})

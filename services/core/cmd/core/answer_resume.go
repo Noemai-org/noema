@@ -48,43 +48,67 @@ type answerContinuation struct {
 
 var _ OptionAnswerer = (*answerContinuation)(nil)
 
-// Answer takes the answer only for an investigation that waits for one. The question names the investigation, never the request; another principal's is "no such question" and nothing is done to it
-// (INV-12). Every lapse that is due is applied first, so an answer after the pack's expiry is refused even when no timer ran. Once started, the work is not stopped by a client that hangs up: a
-// write may be under way.
+// Answer takes the answer only for an investigation that waits for one (open). Once started, the work is not stopped by a client that hangs up: a write may be under way.
 func (a *answerContinuation) Answer(ctx context.Context, s understanding.Session, clarificationID, optionID string) (slotanswer.Result, error) {
-	h, ok := a.handlers[s.TenantID]
-	if !ok {
-		return slotanswer.Result{}, errAnswerTenant
-	}
 	until, ok := ctx.Deadline()
 	if !ok || !s.Valid() {
 		return slotanswer.Result{}, slotanswer.ErrIncomplete
 	}
 	ctx, cancel := context.WithDeadline(context.WithoutCancel(ctx), until)
 	defer cancel()
-	q, found, err := h.Questions.ByID(ctx, s.TenantID, clarificationID)
-	if errors.Is(err, trustpg2.ErrRequestForm) {
-		return slotanswer.Result{}, slotanswer.ErrIncomplete
-	}
+	held, err := a.open(ctx, s, clarificationID)
 	if err != nil {
 		return slotanswer.Result{}, err
 	}
+	res, err := held.handler.Answer(ctx, s, clarificationID, optionID)
+	return res, taken409(err)
+}
+
+// taken409 is the error of an answer: when a message or a lapse took the investigation first, the question can no longer be answered (INP-01).
+func taken409(err error) error {
+	if errors.Is(err, intentstore.ErrMoved) {
+		return slotanswer.ErrSuperseded
+	}
+	return err
+}
+
+// heldQuestion is a question whose investigation may take an answer now, with the tenant's handler bound to the investigation as it was read.
+type heldQuestion struct {
+	handler  slotanswer.OptionHandler
+	question trustpg2.Asked
+	found    investigations.Waiting
+}
+
+// open finds the question and its investigation. The question names the investigation, never the request; another principal's is "no such question" and nothing is done to it (INV-12). Every lapse that
+// is due is applied first, so an answer after the pack's expiry is refused even when no timer ran.
+func (a *answerContinuation) open(ctx context.Context, s understanding.Session, clarificationID string) (heldQuestion, error) {
+	h, ok := a.handlers[s.TenantID]
+	if !ok {
+		return heldQuestion{}, errAnswerTenant
+	}
+	q, found, err := h.Questions.ByID(ctx, s.TenantID, clarificationID)
+	if errors.Is(err, trustpg2.ErrRequestForm) {
+		return heldQuestion{}, slotanswer.ErrIncomplete
+	}
+	if err != nil {
+		return heldQuestion{}, err
+	}
 	if !found {
-		return slotanswer.Result{}, slotanswer.ErrNotFound
+		return heldQuestion{}, slotanswer.ErrNotFound
 	}
 	waiting := tenantWaiting{rec: a.stores}
 	w, err := waiting.WaitingOf(ctx, s.TenantID, q.CorrelationID)
 	if err != nil {
-		return slotanswer.Result{}, err
+		return heldQuestion{}, err
 	}
 	if w.Session.PrincipalID != s.PrincipalID {
-		return slotanswer.Result{}, slotanswer.ErrNotFound
+		return heldQuestion{}, slotanswer.ErrNotFound
 	}
 	if err := a.lapses.CatchUp(ctx, s.TenantID, w.Investigation.ID); err != nil {
-		return slotanswer.Result{}, err
+		return heldQuestion{}, err
 	}
 	if w, err = waiting.WaitingOf(ctx, s.TenantID, q.CorrelationID); err != nil {
-		return slotanswer.Result{}, err
+		return heldQuestion{}, err
 	}
 	switch w.Investigation.State {
 	case "AWAITING_CLARIFICATION":
@@ -92,22 +116,18 @@ func (a *answerContinuation) Answer(ctx context.Context, s understanding.Session
 		h.Sets = lapsedSets{h.Sets}
 	case "INTERPRETING", "EVALUATING":
 		if err := a.stopped(ctx, s.TenantID, q.CorrelationID); err != nil {
-			return slotanswer.Result{}, err
+			return heldQuestion{}, err
 		}
 	case "EXPIRED":
-		return slotanswer.Result{}, slotanswer.ErrExpired
+		return heldQuestion{}, slotanswer.ErrExpired
 	default:
-		return slotanswer.Result{}, slotanswer.ErrSuperseded // the investigation went on without this answer, or ended
+		return heldQuestion{}, slotanswer.ErrSuperseded // the investigation went on without this answer, or ended
 	}
 	h.Intake = answerIntake{a: a, correlation: q.CorrelationID, found: w}
 	if h.Intents, err = heldAt(h.Intents, w.Investigation.Version); err != nil {
-		return slotanswer.Result{}, err
+		return heldQuestion{}, err
 	}
-	res, err := h.Answer(ctx, s, clarificationID, optionID)
-	if errors.Is(err, intentstore.ErrMoved) {
-		return slotanswer.Result{}, slotanswer.ErrSuperseded // a message or a lapse took the investigation first (INP-01)
-	}
-	return res, err
+	return heldQuestion{handler: h, question: q, found: w}, nil
 }
 
 // heldSaver saves an answer only while the investigation is where the answer found it.
@@ -226,6 +246,9 @@ func (i answerIntake) resume(ctx context.Context, store *investigations.Store, o
 // answersGap is what /readyz says when an answer cannot move its investigation: the route then only has Trust decide again, as AMB-03 left it.
 const answersGap = "messages: an answer does not continue its investigation"
 
+// slotAnswersGap is what /readyz says when a question about a missing part cannot be answered in words.
+const slotAnswersGap = "messages: a question about a missing part takes no text"
+
 // buildAnswerContinuation puts the continuation in front of the messages route's option handlers. With no route there is nothing to continue; with a route and a part missing the gap is named.
 func buildAnswerContinuation(c Components, rec *orchestratorRecorder, runner *orchestrator.WriteRunner) (Components, []string, error) {
 	if c.Messages == nil {
@@ -243,8 +266,15 @@ func buildAnswerContinuation(c Components, rec *orchestratorRecorder, runner *or
 		return c, nil, err
 	}
 	routed := *c.Messages
-	routed.Options = &answerContinuation{handlers: handlers, stores: rec, lapses: c.Messages.lapses, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner,
+	options := &answerContinuation{handlers: handlers, stores: rec, lapses: c.Messages.lapses, rows: tenantChain{records: c.Records}, admit: c.Ports.Admissions, runner: runner,
 		machine: &orchestrator.Machine{Table: table}, clock: c.Messages.Clock, run: c.Messages.Timeout}
+	routed.Options = options
+	var gaps []string
+	if c.Understanding.compile == nil || c.Understanding.Packs == nil {
+		gaps = []string{slotAnswersGap}
+	} else {
+		routed.Answers = &slotContinuation{in: options, packs: c.Understanding.Packs, compile: c.Understanding.compile}
+	}
 	c.Messages = &routed
-	return c, nil, nil
+	return c, gaps, nil
 }

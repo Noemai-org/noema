@@ -116,7 +116,7 @@ type UnderstandingParts struct {
 	Mapping     *mapping.Mapping
 	PackRef     string
 	SealTimeout time.Duration
-	compile     interpreter.Compiler       // not used yet (INP-01)
+	compile     interpreter.Compiler       // the bounded compile call, for a text that answers a question (INP-01)
 	resolvers   map[string]resume.Resolver // the follow-up resolver of each tenant with an orchestrator login (INP-01 slice 6)
 	// Packs holds the packs each tenant with a pack set is bound to (A1361). Until BindPacks gives it the sets it knows only the one pack above, for every tenant.
 	Packs *packRegistry
@@ -317,7 +317,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			return tenantPack{Parts: p, Interp: in, Resolver: resolvers[tenant]}, nil
 		})
 	}
-	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, resolvers: resolvers, Packs: registry, BindPacks: bind}, nil
+	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, compile: boundedCompiler{inner: client, timeout: compileTimeout}, resolvers: resolvers, Packs: registry, BindPacks: bind}, nil
 }
 
 // evidenceSources reads the ids of the pack's evidence sources, which the evidence mapping may name. A pack with none, an empty id or a repeated one cannot give the mapping its sources.
