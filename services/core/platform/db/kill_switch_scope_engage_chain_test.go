@@ -73,12 +73,12 @@ func TestAfterTheWholeChainBothPathsStampTheEpochAndARepeatKeepsTheAttribution(t
 	repeat("a repeat engage through kill_switch_scope_engage_t", engageExec, true)
 	repeat("a repeat engage through kill_switch_scope_apply_t", applyCtl(true), true)
 
-	// (1) a clear keeps the epoch; the admin's next engage moves it; a repeat clear changes nothing
+	// (1) a clear never moves the epoch back (0076 moves it on, to the clear); the admin's next engage moves it; a repeat clear changes nothing
 	if _, err := applyCtl(false)(); err != nil {
 		t.Fatal(err)
 	}
-	if cleared := read(); cleared.engaged || !cleared.epoch.Equal(first.epoch) || !strings.HasPrefix(cleared.by, "record_emitter__ten_a_") {
-		t.Fatalf("a clear: %+v; want clear, last_engaged_at kept at %v, named by the admin login", cleared, first.epoch)
+	if cleared := read(); cleared.engaged || cleared.epoch.Before(first.epoch) || !strings.HasPrefix(cleared.by, "record_emitter__ten_a_") {
+		t.Fatalf("a clear: %+v; want clear, last_engaged_at not before %v, named by the admin login", cleared, first.epoch)
 	}
 	repeat("a repeat clear through kill_switch_scope_apply_t", applyCtl(false), false)
 	if _, err := applyCtl(true)(); err != nil {
