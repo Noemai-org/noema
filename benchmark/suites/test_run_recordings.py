@@ -90,6 +90,20 @@ class RecordingsOfTheRun(unittest.TestCase):
             self.repo.write(MODEL, text)
             self.refused(self.repo.commit())
 
+    def test_a_second_mount_beside_the_recordings_is_refused_wherever_it_comes_from(self) -> None:
+        for source in (f"../../{REPLAY}/second", "/somewhere/else"):
+            self.repo.write(MODEL, overlay() + f"      - type: bind\n        source: {source}\n        target: /run/replay\n")
+            self.refused(self.repo.commit())
+
+    def test_a_comment_is_not_a_setting(self) -> None:
+        self.repo.write(MODEL, "# NOEMA_MODEL_PROVIDER_PROFILE: live\n" + overlay())
+        self.repo.write(STACK, "services:\n  # the model answers from /run/replay\n  core: {}\n")
+        self.assertIn("**label of first**", self.repo.render(self.repo.commit())[1])
+
+    def test_a_setting_that_is_only_a_comment_is_refused(self) -> None:
+        self.repo.write(MODEL, overlay().replace("      NOEMA_MODEL_PROVIDER_PROFILE", "      # NOEMA_MODEL_PROVIDER_PROFILE"))
+        self.refused(self.repo.commit())
+
     def test_the_runs_other_overlay_may_not_change_the_provider_or_the_recordings(self) -> None:
         for line in ("NOEMA_MODEL_PROVIDER_PROFILE: live", "NOEMA_MODEL_REPLAY_FIXTURES_DIR: /run/other", "target: /run/replay"):
             self.repo.write(STACK, f"services:\n  model:\n    environment:\n      {line}\n")
