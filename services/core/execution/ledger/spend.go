@@ -315,7 +315,7 @@ func agentRefusal(ctx context.Context, keys controller.AgentKeys, g controller.G
 	if keys == nil {
 		return controller.SpendResult{AgentKeysInvalid: true}
 	}
-	listValid, authorized := keys.DelegationStatus(ctx, g.TenantID, string(*g.DelegationRef), g.CapabilityID, now)
+	listValid, authorized := keys.DelegationStatus(ctx, g.TenantID, string(*g.DelegationRef), g.PrincipalID, g.CapabilityID, now) // the grant's principal, from the session (INV-12, A1831)
 	switch {
 	case !listValid:
 		return controller.SpendResult{AgentKeysInvalid: true}

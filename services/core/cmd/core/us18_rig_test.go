@@ -42,9 +42,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -167,7 +167,7 @@ func (w *us18World) service(app *chain.Appender, gen *ids.Generator) *intake.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := granttest.New(t, "us18")
+	keys := sigtest.Synthetic("us18", "trust.ed25519.1") // Trust's Ed25519 stand-in (SEC-20; SYNTHETIC)
 	logins, err := trustpg.NewPools(pools)
 	if err != nil {
 		t.Fatal(err)
