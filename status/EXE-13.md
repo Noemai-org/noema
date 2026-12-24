@@ -162,3 +162,18 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): none.
 - Files to read first: `migrations/0073_kill_switch_scope_epoch.sql`, `migrations/0075_kill_switch_scope_engage.sql`.
 - Do not touch: migrations 0055 and 0073; noema#1177's 0074.
+
+# Session 2026-12-24 · EXE-13 · G2 (noema#1168: the end-to-end probe as a committed test)
+
+## Session summary
+- What changed (PR noema#1168): `main` merged in (no rebase). New test at the end of `execution/ledger/scope_spend_test.go`: the probe the reviewer ran on this pull request and did not commit (condition 6 of the read of 23 Dec). `newWorld` of the ledger tests gains `newWorldDSN`, so that a test can open the tenant's admin login; no assertion changed.
+- Why: REQ-EXE-008, INV-03, INV-17. The property was proven in two halves (the SQL stamps the epoch; the spend reads it). One test now carries one grant through both.
+- What it proves, for a capability scope and for a principal scope, with the product's own logins: a firing engages through `tripwire.Act` and `kill_switch_scope_engage_t` as the execution login; the open grant and a new one are refused while the scope is engaged; the execution login cannot clear; the tenant's admin login clears; the grant issued before the engage is still refused and no spend row exists; a grant issued after the clear is spent.
+- Red: this is a test of behaviour that 0075 already has, so it has no red on this head. Against 0075 without the `last_engaged_at` stamp (the state the review found) it fails: "the grant issued before the engage, after the clear: result {Spent:true ...}; want spent false".
+- Risks: none to the product; no non-test file changed.
+- Tests added: `TestAGrantIssuedBeforeATripwireFiredStaysDeadAfterAnOperatorClearsAndANewOneIsSpent`. Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the independent read of 0075, then the merge order noema#1177, noema#1168, noema#1555, noema#1571.
+- Files to read first: `migrations/0075_kill_switch_scope_engage.sql`, the last test of `execution/ledger/scope_spend_test.go`.
+- Do not touch: migrations 0055 and 0073; noema#1177's 0074.
