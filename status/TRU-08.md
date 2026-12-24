@@ -151,3 +151,34 @@ State: noema#1658, stacked on noema#1668 (the contract). Branch `feat/TRU-08-pol
 - Open questions (owner): one event for one policy version is the safer reading, not a ruling (Architect).
 - Files to read first: `contracts/README.md` (minor 4.10), `tools/contracts/test_tru08_record_event_v410.py`.
 - Do not touch: `V5_SHA256`; the 4.9 entries (noema#1607).
+
+# Session 2026-12-24 · TRU-08 · a policy that was evaluated and matched no rule
+
+## Audit
+| Done when | main satisfied | This adds | Missing |
+|---|---|---|---|
+| The Record shows each policy version with its rules | No: the writer is noema#1658, merged in here | One `POLICY_EVALUATED` for each version the evaluation used; `rule_ids` is `[]` when no rule of it matched | Nothing in this slice |
+
+The brief decides it: "If no rule matched, record an empty rule list". The section above that left it open is closed by this one.
+
+## Session summary
+- What changed: T11 gives the evaluated set every version it used (`BasisBuilder.RecordPolicy`, `PolicyVersions`), and the writer makes one event of each. The event is written at 4.14, the version of the contract table. `reason_codes` is left out when no rule matched.
+- Why: an absent event did not say whether the policy was asked.
+- Risks, and how they are contained: the basis digest does not cover the versions, as it does not cover a rule's reason; the writer reads them from the sealed evaluated set and never from the decision. What a decision rests on, its digest, its record and its grants do not change. T11 now fails closed on an answer that names a version with an empty part (INV-16).
+- Tests added (REQ-TRU-005, REQ-TRU-007, REQ-AUD-001, INV-09, INV-16, INV-21): `trust/recorder/policy_no_rule_test.go` (real PostgreSQL), `trust/intake/policy_versions_recorded_test.go`.
+- Tests changed: the version the tests of noema#1658 expect is 4.14, not 4.10, and their contract check admits an empty list, because the contract changed; `TestADecisionThatAppliedNoRule...` is named for what it shows, a decision made before the policy was asked. Its assertion is the same.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
+- Overlaps: stacked on `feat/G2-record-event-414`, with noema#1658 merged in.
+
+## Adversarial QA
+- Red: `075d5a24e`, seen failing locally, not in CI (nothing was pushed): `0 POLICY_EVALUATED events [], want 2` and `the evaluated set holds the versions [], want [{fin.pol 3.1} {fin.pol 3.2}]`.
+- Hand mutants, 11 of 11 killed. The writer: `null` for an empty list, a version given another version's rules, an empty version skipped, the event at 4.10, an empty `reason_codes` written. The evaluated set: a version only a rule names left out, a repeat kept, the versions not ordered, the sealed copy without them. T11: the versions not handed over, a version with an empty part taken. The tests are `TestAPolicyThatWasEvaluatedAndMatchedNoRuleIsRecordedWithAnEmptyRuleList`, `TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules`, `TestEveryPolicyEvaluatedIsTheEventTheContractDefines`, `TestT11RecordsTheVersionsItUsedAlsoWhenNoRuleMatched` and `TestT11RefusesAnAnswerWhoseVersionIsNotNamed`.
+- Boundary: no version (nothing written), one version named twice (once), a version only a rule names, two versions of which one matched. Replayed, concurrent, a crash at each append, rolled back, wrong tenant: the tests of noema#1658, which pass here.
+- Try to break: a decision cannot claim a version, since it has no member for one; a change of the returned list changes nothing, it is a copy. Clock skew: the event takes no time of its own.
+- Not measured: latency (PERD §47). A refusal by the default deny now does one append more.
+
+## Pre-work for the next agent
+- Exact next step: merge after the contract (4.14) and noema#1658.
+- Open questions (owner): none.
+- Files to read first: `trust/recorder/policy_evaluated.go`, `trust/decide/basis_builder.go`.
+- Do not touch: the basis digest.
