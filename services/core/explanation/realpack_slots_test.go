@@ -7,7 +7,12 @@ package explanation_test
 // Written before the pack edit: these fail while the templates are still slot-free.
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,7 +44,48 @@ func slotKinds(byVerdict map[string]bool, outcome, class string) ([]string, bool
 		return nil, true
 	}
 	kinds, ok := groupKinds[outcome]
+	if reason, refused := strings.CutPrefix(class, "REJECT_"); refused && reason != "ALREADY_CORRECTED" {
+		return nil, true // a refusal made before any evidence, or of a confirmation, carries no fact (A1974, A1967)
+	}
 	return kinds, ok
+}
+
+// classesOf are the settled and unsettled states every outcome of the pack has a text for, read from the pack: the count below fails when a state is lost for one outcome or for all.
+// EVENT_ORDER_UNCERTAIN may have a text (A1974) and is not counted; the refusals are the pack's own (A1650).
+func classesOf(tpl explanation.Templates) []string {
+	outcomes := map[string]int{}
+	for _, key := range summaryKeys(tpl) {
+		outcome, class, _ := strings.Cut(key, "/")
+		if _, known := groupKinds[outcome]; (known || tpl.ExplainedByVerdict()[outcome]) && class != "EVENT_ORDER_UNCERTAIN" {
+			outcomes[class]++
+		}
+	}
+	var out []string
+	for class, n := range outcomes {
+		if n == len(groupKinds)+len(tpl.ExplainedByVerdict()) {
+			out = append(out, class)
+		}
+	}
+	return out
+}
+
+// needed is every summary the pack must hold: each outcome by each class, and the two verdicts of an outcome explained by its verdict (A1649).
+func needed(tpl explanation.Templates) []string {
+	classes := classesOf(tpl)
+	var out []string
+	add := func(outcome string, of ...string) {
+		for _, c := range of {
+			out = append(out, outcome+"/"+c)
+		}
+	}
+	for outcome := range groupKinds {
+		add(outcome, classes...)
+	}
+	for outcome := range tpl.ExplainedByVerdict() {
+		add(outcome, classes...)
+		add(outcome, "ACHIEVED", "NOT_ACHIEVED")
+	}
+	return out
 }
 
 var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payment.time": "f3", "case.ref": "f4"}
@@ -47,8 +93,19 @@ var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payme
 func TestEveryRealTemplateHoldsTheSlotsOfItsOutcomeAndFillsFromKnownFacts(t *testing.T) {
 	tpl := load(t)
 	keys := summaryKeys(tpl)
-	if len(keys) != 71 { // the 8 outcomes by 8 classifications, the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649), and the one REJECT reason the pack declares explainable (A1650)
-		t.Fatalf("%d templates, want 71 (8 outcomes by 8 classifications, 3 by 2 verdicts and 1 explainable REJECT)", len(keys))
+	need := needed(tpl)
+	if len(need) != 70 { // 8 outcomes by 8 classifications, and the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649)
+		t.Fatalf("%d summaries are needed, want 70", len(need))
+	}
+	for _, key := range need {
+		if !slices.Contains(keys, key) {
+			t.Errorf("%s: the pack has no text for it", key)
+		}
+	}
+	for _, key := range keys { // nothing else than the state nobody can order and a refusal the pack words
+		if _, class, _ := strings.Cut(key, "/"); !slices.Contains(need, key) && class != "EVENT_ORDER_UNCERTAIN" && !strings.HasPrefix(class, "REJECT_") {
+			t.Errorf("%s: a text for a class the inventory does not know", key)
+		}
 	}
 	for _, key := range keys {
 		outcome, class, _ := strings.Cut(key, "/")
@@ -116,6 +173,38 @@ func TestAMissingOrNotKnownOrAmbiguousFactBlocksEveryRealTemplateThatNeedsIt(t *
 			}
 			if _, err := explanation.Fallback(tpl, twice); !errors.Is(err, explanation.ErrSlot) {
 				t.Errorf("%s: with two %s facts the render must be ErrSlot, got %v", key, kind, err)
+			}
+		}
+	}
+}
+
+// A1957: a part of an answer is a fixed sentence. It belongs to a summary the pack has, holds no slot and no digit, and is not blocked by the pack's own forbidden list, so it can always be shown.
+func TestEveryPartOfAnAnswerIsAFixedSentenceOfASummary(t *testing.T) {
+	tpl := load(t)
+	raw, err := os.ReadFile(filepath.Join(packTemplates, "en-NG.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts map[string]string
+	if err := json.Unmarshal(raw, &texts); err != nil {
+		t.Fatal(err)
+	}
+	patterns, err := explanation.LoadForbidden(packTemplates, "en-NG")
+	if err != nil {
+		t.Fatal(err)
+	}
+	summaries := summaryKeys(tpl)
+	for _, key := range partKeys(tpl) {
+		at := strings.LastIndex(key, "/")
+		if !slices.Contains(summaries, key[:at]) {
+			t.Errorf("%s: a part of no summary", key)
+		}
+		if text := texts[key]; strings.TrimSpace(text) == "" || strings.ContainsAny(text, "{}0123456789") {
+			t.Errorf("%s: %q is not a fixed sentence", key, text)
+		}
+		for _, p := range patterns {
+			if regexp.MustCompile(p).MatchString(texts[key]) {
+				t.Errorf("%s: the forbidden-claim pattern %s blocks it", key, p)
 			}
 		}
 	}
