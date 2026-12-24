@@ -11,7 +11,7 @@
     {
       "kind": "pack",
       "path": "acct_v1.json",
-      "sha256": "e9e1eed5c49ec048260c20809369cc6d83850315f5a73757cf54cfbd7875df5f"
+      "sha256": "54c12170ec8df370ce77711ed57109fe74b79d2a9413b03843cd4be4386f70bd"
     },
     {
       "kind": "evidence_mapping",
@@ -46,7 +46,7 @@
     {
       "kind": "packet_labels",
       "path": "acct/labels/packet_labels.json",
-      "sha256": "a44c3b2fce8292146331fc8cc7bc39a8ba0de1ea5128156fadea6bb714a25fc4"
+      "sha256": "cd61328aea32629255eb56d64d3de78fd8249c695250ca866eb854d07adeb12b"
     },
     {
       "kind": "limits",

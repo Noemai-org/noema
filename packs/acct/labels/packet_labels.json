@@ -4,7 +4,8 @@
   "label": "SYNTHETIC",
   "locale": "en-NG",
   "capability": {
-    "acct.cap.update_contact_channel": "Change the contact details on a profile"
+    "acct.cap.update_contact_channel": "Change the contact details on a profile",
+    "acct.cap.deliver_handoff": "Pass the request to a person at the enterprise"
   },
   "reason": {
     "acct.reason.permitted": "The pack's rules allow this action",

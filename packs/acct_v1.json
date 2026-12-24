@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.0",
+  "schema_version": "3.1",
   "pack_id": "acct",
   "pack_version": "1.0.0",
   "name": "Account contact pack v1 (SYNTHETIC; email and phone only; every number in it is a synthetic placeholder, not a policy)",
@@ -110,6 +110,25 @@
       ],
       "compensation": "none_required",
       "explanation_templates": []
+    },
+    {
+      "outcome_id": "acct.outcome.handoff.arrived",
+      "intent_nodes": [],
+      "success_predicate": "exists(handoff where handoff.handoff_ref == handoff_ref)",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "acct.src.handoff_destination",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
     }
   ],
   "capabilities": [
@@ -206,6 +225,86 @@
           "reason_code": "reason_code"
         }
       }
+    },
+    {
+      "capability_id": "acct.cap.deliver_handoff",
+      "business_meaning": "Tell the enterprise, in the channel it chose, that this matter needs a person (SYNTHETIC); the message holds references and codes only",
+      "input_schema": "schemas/acct/deliver_handoff.v1.json",
+      "revalidation_reads": [],
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "acct.pol.handoff.permit"
+      ],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one message about one matter at the destination the tenant chose",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "handoff_destination.find_by_handoff_ref"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "NONE",
+        "regulatory": "LOW",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "IRREVERSIBLE"
+      },
+      "expected_outcome": "acct.outcome.handoff.arrived",
+      "verification": {
+        "method": "independent_read",
+        "source": "acct.src.handoff_destination"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "prohibited": false,
+      "adapter_binding": {
+        "connector_ref": "tenant_setting",
+        "command": "deliver_handoff",
+        "param_map": {
+          "handoff_ref": "handoff_ref",
+          "decision_ref": "decision_ref",
+          "reason": "reason",
+          "unresolved": "unresolved",
+          "evidence_refs": "evidence_refs",
+          "target_ref": "target_ref"
+        }
+      }
     }
   ],
   "case_reasons": [
@@ -227,11 +326,24 @@
         "customer_claim"
       ],
       "sensitivity": "S3_subscriber_pii"
+    },
+    {
+      "source_id": "acct.src.handoff_destination",
+      "display_name": "The handoff destination the tenant chose",
+      "freshness_sla_seconds": 600,
+      "authoritative_for": [
+        "handoff_arrival"
+      ],
+      "corroborating_for": [],
+      "never_authoritative_for": [
+        "case_status"
+      ],
+      "sensitivity": "S2_internal"
     }
   ],
   "policy": {
     "policy_id": "acct.pol",
-    "version": "1.0",
+    "version": "1.1",
     "rules": [
       {
         "rule_id": "acct.pol.contact.permit_update",
@@ -268,6 +380,17 @@
         "params": {
           "approver_requirement": "SELF"
         }
+      },
+      {
+        "rule_id": "acct.pol.handoff.permit",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "acct.cap.deliver_handoff"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "acct.reason.permitted"
       }
     ]
   },
@@ -341,6 +464,15 @@
           "type": "String"
         }
       }
+    },
+    {
+      "entity": "handoff",
+      "source": "acct.src.handoff_destination",
+      "fields": {
+        "handoff_ref": {
+          "type": "Reference"
+        }
+      }
     }
   ],
   "predicate_variables": {
@@ -386,6 +518,9 @@
       "type": "Reference"
     },
     "contact_value_hash": {
+      "type": "Reference"
+    },
+    "handoff_ref": {
       "type": "Reference"
     }
   },
@@ -472,6 +607,36 @@
         "subject_ref": "VERBATIM"
       },
       "retry_safety": "QUERYABLE_BY_KEY"
+    },
+    {
+      "capability_id": "acct.cap.deliver_handoff",
+      "outcome_id": "acct.outcome.handoff.arrived",
+      "subject_variable": "handoff_ref",
+      "variables": {
+        "handoff_ref": "PLAN_PARAM:handoff_ref"
+      },
+      "disclosure": {
+        "handoff_ref": "VERBATIM"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY"
     }
-  ]
+  ],
+  "archetype_bindings": [
+    {
+      "capability_id": "acct.cap.deliver_handoff",
+      "archetype": "DELIVER_HANDOFF"
+    }
+  ],
+  "handoff": {
+    "steps": [
+      {
+        "capability_id": "acct.cap.deliver_handoff"
+      }
+    ],
+    "destinations": [
+      "CONSOLE",
+      "CONNECTOR"
+    ],
+    "destination_has_status": false
+  }
 }
