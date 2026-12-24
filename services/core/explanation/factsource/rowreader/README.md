@@ -1,6 +1,6 @@
 # services/core/explanation/factsource/rowreader
 
-Date: 2026-12-06 · Status: built and tested; not composed into `cmd/core`
+Date: 2026-12-24 · Status: built and tested; not composed into `cmd/core`
 
 ## What this is for
 
@@ -16,6 +16,7 @@ This is the part of the explainer's facts source that reads the database. `Reade
 - A case reference needs an ACKNOWLEDGED receipt with its acknowledgement and an ACHIEVED verdict. The outcome comes from the verdict's own definition; the classification from the sealed snapshot.
 - Which row explains (A727): a verdict row of the decision's own grant wins (the latest verdict of a receipt; two differing verdicts at one instant refuse the whole read). With no verdict, only an ALLOW record with no grant of its own and a configured no-write outcome (`Config.NoWriteOutcome`) is explained from the record. A decision with its own grant and no verdict is `ErrNoVerdict`; a record outcome outside the seven is `ErrMismatch`.
 - It does not re-check signatures (INV-29). Payment facts and locale come from seams the composition fills; the locale must be one of `Config.Locales`, the set the pack allows (`explanation-facts.v3`). Tests: `read_db_test.go` (database), `source_test.go`, `main_test.go`.
+- A refusal made before any evidence was read (UND-07, 24 Dec 2026): the decision names no snapshot, so it has no classification. It is explained only by a text the pack wrote for that one reason: `<node>/REJECT_<REASON>` for a node with no outcome (`Config.Declines`), or `<no-write outcome>/REJECT_<REASON>`. Example: a request the pack does not cover. The text gets no fact and no movement is read. Any other decision with no snapshot is still refused.
 
 ## What is not done
 

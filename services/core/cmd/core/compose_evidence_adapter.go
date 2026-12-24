@@ -148,11 +148,14 @@ type evidenceFromTrust struct {
 	Circuits *circuitLimits
 	// Held is what the read of a held node needs (A1396): the connector, the pack router and registry, and the classifier of each pack. Its Src is nil when there is no held node to read.
 	Held heldEvidenceIn
+	// Gate is the ports Trust itself refuses a request with (UND-07); empty while Trust is not built, and it then changes nothing.
+	Gate evidenceGate
 }
 
 // composeEvidenceAdapters builds Ports.Evidence from the settings and the parts above. With no adapter settings it does nothing (A1000 names that gap). A bound that is given but invalid stops
 // the process and names the setting; an absent one is a named gap and leaves Ports.Evidence nil, so the orchestrator's own Evidence stays the one that refuses.
 func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec injection.Recorder, ev evidenceFromTrust, c *Components) error {
+	defer func() { c.Ports.Evidence = ev.Gate.before(c.Ports.Evidence) }() // UND-07: whichever reads are built, the gate stands in front of them
 	if c.EvidenceSettings == nil && isNilValue(ev.Held.Src) {
 		return nil
 	}

@@ -58,3 +58,39 @@ Overlap: no open pull request touches this file.
 - Open questions (owner): the decline text (Founder or Architect).
 - Files to read first: `trust/intake/gates_t13_t15.go` (`recordRefusal`), this test.
 - Do not touch: the held-out set.
+
+# Session 2026-12-24 17:20 WAT · UND-07 (nothing is read before the refusal; the decline is the pack's text)
+
+## Session summary
+- What changed: a gate in front of the process's evidence reads (`cmd/core/compose_evidence_gate.go`), and a renderer path for a refusal made before any evidence (`explanation/factsource/rowreader`, `cmd/core/compose_explainer_declines.go`). Branch `feat/UND-07-decline-text`, from `main`.
+- Why: run end to end, a refused request did not end as the specification says. The runner reads the evidence before it asks Trust. So a prohibited capability was refused only after the enterprise had been read. A request the pack does not cover has no target, so its read failed and the turn ended in an error with **no decision recorded**. A refused turn that did reach the explainer failed too: a decision with no snapshot was read as a fault.
+- The gate decides nothing. It asks the ports T4 and T5 ask, with the same stored intent, and gives Trust no snapshot when either would refuse. Trust makes and records the refusal. If Trust did not refuse, T9 has no snapshot and ends UNKNOWN.
+- The text comes from the pack only (A1974): key `<node>/REJECT_<REASON>` for a node with no outcome (noema#1747 lets a pack carry it), and `<no-write outcome>/REJECT_<REASON>` for a prohibited capability at any other node. With no such text the refusal is answered without a sentence, as before.
+- Risks, and how they are contained: a decline carries no fact, so a text that asks for one is blocked by the explainer. A decision with two reasons, or a reason the pack does not word, is not explained. A decision other than REJECT with no snapshot is still a fault.
+- Tests (REQ-INT-005, REQ-CAP-002, REQ-EXP-002; INV-03, INV-19; US-10, US-22, PUS-03): `TestUND07ARefusedRequestReadsNothingAndIsAnsweredInThePacksWords`, `TestUND07TheEvidenceGateReadsNothingOnlyForWhatTrustRefuses`, `TestUND07TheCompositionPutsTheGateInFrontOfItsReads`, `TestDBAnEarlyRejectIsReadWithItsNodeAndNoClassification`, `TestAnEarlyRejectIsExplainedByThePacksDeclineAndNoFactIsRead`.
+- Regression cases added: the first test. Debt entries: none.
+- Conflicts raised: none. Earlier notes in this file name A680's fixed generic message; A1974 now gives the text to the pack.
+
+## Audit
+| done_when item | Evidence | Missing |
+|---|---|---|
+| US-10, PUS-03: refused, nothing read first, told what can be done | the first test, case 1: real intake, pack scope, Recorder, runner, explainer and signature over PostgreSQL; 0 reads, 0 evidence rows, one DECISION_MADE, one EXPLANATION_RENDERED, the chain verifies | the pack's sentence (its owner) |
+| US-22: a prohibited capability is refused, nothing read first | the same test, case 2 | the pack's sentence |
+| The prohibited-attempt metric | noema#1684, on noema#1630 | its merge |
+| The benchmark cases of the three stories | none | a stack run |
+
+Overlap: `cmd/core/compose.go` gains one line. noema#1737 and noema#1684 touch other lines of `cmd/core`; noema#1684 and this branch both add a section here.
+
+## QA
+- Red: `676d05768`: `und07_decline_test.go:201: state EVALUATING, answer "", orchestrator: explain reject: explanation: reject facts: rowreader: the decision has no sealed classification; want REJECTED and the pack's sentence`, `:204: the enterprise was read 1 times before the refusal; want none`, `read_db_test.go:422`, `source_test.go:858`.
+- Hand mutants: 12 of 12 killed: the scope not asked; a prohibited, then an unknown capability read for; another principal's intent judged by the gate; the composition without the gate; an early ESCALATE read too; two reasons worded; any reason of the node worded; the prohibited decline lost; a sealed REJECT taken as a decline; a bad node name accepted; the declines not given.
+- Runs: all of `cmd/core`, `explanation/...` ok
+- Wrong principal and a wrong reference go to the reads' own refusal, which tells the caller nothing. A port that fails gives an error and no read.
+- Not proved by a test: the one line of `compose.go` that hands Trust's ports to the gate. No test composes a process whose Trust and evidence are both complete.
+- Not run: CI, a stack run.
+
+## Pre-work for the next agent
+- Exact next step: the pack's sentences, after noema#1747.
+- Open questions (owner): the wording (pack owner).
+- Files to read first: `cmd/core/compose_evidence_gate.go`, `decline` in `explanation/factsource/rowreader/source.go`.
+- Do not touch: the order T1 to T15.

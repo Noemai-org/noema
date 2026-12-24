@@ -489,6 +489,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
+			ev.Gate = evidenceGate{Intents: adapters.Intents, Capabilities: adapters.Capabilities, Scope: adapters.Scope} // UND-07: a request Trust refuses at T4 or T5 reads nothing
 			if parts, err = buildTrustOver(records, adapters, timeout, signer, logins); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
@@ -774,7 +775,7 @@ type Process struct {
 	Close       func()
 	stopping    stopState // set when shutdown begins; /readyz reads it (stopping.go)
 	// Obs is the process's metrics (OBS-06): main serves its registry on the metrics listener.
-	Obs   *obsMetrics
+	Obs *obsMetrics
 }
 
 // newProcessLogger makes the one logger of the process: JSON to w through the redactor (SEC-03; REQ-SEC-003, AGENT-13). No message or attribute reaches w with a secret-looking
