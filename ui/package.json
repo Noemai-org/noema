@@ -7,8 +7,8 @@
     "node": ">=22.22.0 <23"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json && tsc -p console/tsconfig.json && node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p console/tsconfig.json --noEmit",
     "test": "npm run build && node --test \"test/*.test.mjs\" \"test/*.test.ts\" && playwright test",
     "test:console": "npm run build && playwright test -c playwright.console.config.mjs"
   },
