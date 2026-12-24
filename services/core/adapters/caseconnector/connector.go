@@ -133,8 +133,8 @@ func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnector
 		if rec, err = c.subjectsCase(ctx, tenant, subject); err != nil {
 			break
 		}
-		facts[factCaseStatus] = active(rec)
-		if c.command == CommandRoute { // the one write conditional on a version: the case's own, read now (A1315)
+		facts[factCaseStatus] = rec.Status != "" && !c.sys.Finished.Has(rec.Status) // a follow-up goes on unless the case is finished, or has no status at all
+		if c.command == CommandRoute {                                              // the one write conditional on a version: the case's own, read now (A1315)
 			version = rec.VersionToken
 		}
 		if c.command == CommandComplaint {
@@ -156,9 +156,6 @@ func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnector
 	return contracts.ActionConnectorV1ReadStateResponse{SchemaVersion: schema, Operation: "read_state", Kind: "response", AsOf: stamp(c.sys.Clock.Now()), VersionToken: version, State: state,
 		Corrections: []contracts.ActionConnectorV1ReadStateResponseCorrectionsItem{}}, nil
 }
-
-// active reports whether a case can still be acted on.
-func active(c adapters.CaseRecord) bool { return c.Status == "OPEN" || c.Status == "ROUTED" }
 
 // owned reports whether a case is of the grant's tenant, principal and subject, by the whole reference (A1313).
 func (c *Connector) owned(rec adapters.CaseRecord, tenant, subject string) bool {
@@ -187,7 +184,7 @@ func (c *Connector) noOpenCase(ctx context.Context, tenant, subject string) (boo
 		if !c.owned(rec, tenant, subject) {
 			return false, ErrNotTheSubjects
 		}
-		if active(rec) && rec.Epoch == epoch {
+		if !c.sys.Finished.Has(rec.Status) && rec.Epoch == epoch { // an unknown status, and no status, count as open (A2036)
 			none = false
 		}
 	}

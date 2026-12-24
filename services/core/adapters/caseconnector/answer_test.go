@@ -8,7 +8,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/adapters/caseconnector"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
@@ -36,7 +35,7 @@ func TestTheAnswerInTheContractsWords(t *testing.T) {
 	} {
 		h := wholeHeld()
 		h.answer = c.w
-		if got, _, _ := applyTo(t, system(h), bridge.CapCreateEscalationCase, func(*contracts.ActionConnectorV1ApplyRequest) {}); got != c.want || h.writes != 1 {
+		if got, _, _ := applyTo(t, system(h), CapCreateEscalationCase, func(*contracts.ActionConnectorV1ApplyRequest) {}); got != c.want || h.writes != 1 {
 			t.Errorf("%+v: %s after %d writes, want %s and one", c.w, got, h.writes, c.want)
 		}
 	}
@@ -60,7 +59,7 @@ func TestTheWordsOfARefusalFitTheContract(t *testing.T) {
 	} {
 		h := wholeHeld()
 		h.answer = c.w
-		params := encoded(t, paramsOf(bridge.CapCreateEscalationCase))
+		params := encoded(t, paramsOf(CapCreateEscalationCase))
 		raw := system(h).For(principal, caseconnector.CommandCreate, params, time.Second).Apply(context.Background(), contracts.ActionConnectorV1ApplyRequest{SchemaVersion: "1.0", TenantId: tenant, SubjectRef: subject,
 			Command: caseconnector.CommandCreate, IdempotencyKey: contracts.CommonV1IdempotencyKeyId(key), ExpectedVersion: "none", SlotKey: key, Params: params})
 		if !strings.Contains(string(raw), c.want) {
@@ -78,12 +77,12 @@ func TestTheTimeOfAnEffect(t *testing.T) {
 		w          adapters.WriteResult
 		want       string
 	}{
-		"create":    {bridge.CapCreateEscalationCase, adapters.WriteResult{Case: &rec}, theirs},
-		"route":     {bridge.CapRouteToInternalOwner, adapters.WriteResult{Case: &rec}, now}, // the case's creation is not the route's time
-		"evidence":  {bridge.CapRecordInvestigationEvidence, adapters.WriteResult{Evidence: &adapters.EvidenceRecord{AttachedAt: theirs}}, theirs},
-		"complaint": {bridge.CapLogComplaintReference, adapters.WriteResult{Complaint: &adapters.ComplaintRecord{LoggedAt: theirs}}, theirs},
-		"not one":   {bridge.CapCreateEscalationCase, adapters.WriteResult{Case: &adapters.CaseRecord{CreatedAt: "soon"}}, now},
-		"none":      {bridge.CapCreateEscalationCase, adapters.WriteResult{}, now},
+		"create":    {CapCreateEscalationCase, adapters.WriteResult{Case: &rec}, theirs},
+		"route":     {CapRouteToInternalOwner, adapters.WriteResult{Case: &rec}, now}, // the case's creation is not the route's time
+		"evidence":  {CapRecordInvestigationEvidence, adapters.WriteResult{Evidence: &adapters.EvidenceRecord{AttachedAt: theirs}}, theirs},
+		"complaint": {CapLogComplaintReference, adapters.WriteResult{Complaint: &adapters.ComplaintRecord{LoggedAt: theirs}}, theirs},
+		"not one":   {CapCreateEscalationCase, adapters.WriteResult{Case: &adapters.CaseRecord{CreatedAt: "soon"}}, now},
+		"none":      {CapCreateEscalationCase, adapters.WriteResult{}, now},
 	} {
 		h := wholeHeld()
 		c.w.Class, c.w.ExternalAck = adapters.ClassAck2xx, "r"
