@@ -25,7 +25,7 @@ import (
 // wire_events.go builds the events route of EDG-02 (REQ-API-001; INV-12, INV-21): GET /v1/conversations/{conversation_ref}/events as a stream of sse-event.v1 payloads, read from
 // the Record directly, in chain order, as the tenant's own record_read login (forced row-level security, DEBT-04; the outbox of noema#693 is not needed). The mount line is the final
 // main.go PR's. A conversation is an investigation (inv_...). What the Record holds today is the investigation's state changes, so the feed emits `progress` events with the public
-// stage (publicstage.Of) and nothing else: no Record payload carries the content of a clarification or confirmation card or of a customer answer (see status/EDG-02-wire-events.md),
+// stage (publicstage.Of) and nothing else: no Record payload carries the content of a clarification or confirmation card or of an end-user answer (see status/EDG-02-wire-events.md),
 // and the feed never builds one from anything else. It never emits an internal state, an event payload, or an event of another principal or tenant.
 
 // The settings of the route. Every one is required once the Record reader is configured and none has a default: they are policy numbers of the Architect and the Founders (AGENT-16).
@@ -112,7 +112,7 @@ func loadEventsSettings(env Env) (eventsSettings, error) {
 
 // buildEvents returns the events handler over the Record reader. With no Record reader it returns no handler and no error: the route stays unmounted. With one, a missing or bad
 // setting is an error that names it. Nothing is dialled here.
-func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs) (*events.Handler, error) {
+func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs, labels packLabels) (*events.Handler, error) {
 	if records == nil {
 		return nil, nil
 	}
@@ -124,8 +124,8 @@ func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs) (*even
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the events route needs the transition table: %w", err)
 	}
-	feed := &recordFeed{read: readVerifiedChain(records), table: table, maxBatch: s.maxBatch, readTimeout: s.readTimeout}
-	return events.New(events.Options{Feed: feed, Mask: redaction.New().MaskAccountNumbers, Wait: waitFor, Clock: clk, Poll: s.poll, MaxStream: s.maxStream,
+	feed := &recordFeed{read: readVerifiedChain(records), table: table, maxBatch: s.maxBatch, readTimeout: s.readTimeout, labels: labels}
+	return events.New(events.Options{Feed: feed, Mask: redaction.New().MaskIdentifiers, Wait: waitFor, Clock: clk, Poll: s.poll, MaxStream: s.maxStream,
 		MaxEventBytes: s.maxEventBytes, WriteTimeout: s.writeTimeout, MaxStreams: s.maxStreams, MaxStreamsPerPrincipal: s.perPrincipal, MaxBatch: s.maxBatch})
 }
 
@@ -184,8 +184,10 @@ var (
 )
 
 const (
-	evtInput  = "INPUT_RECEIVED"
-	evtChange = "INVESTIGATION_STATE_CHANGED"
+	evtInput     = "INPUT_RECEIVED"
+	evtChange    = "INVESTIGATION_STATE_CHANGED"
+	evtDecision  = "DECISION_MADE"
+	evtRequested = "CONFIRMATION_REQUESTED"
 )
 
 // recordFeed is the events.Feed over the Record.
@@ -194,6 +196,7 @@ type recordFeed struct {
 	table       *orchestrator.Table
 	maxBatch    int
 	readTimeout time.Duration
+	labels      packLabels // the pack's own labels, the only source of a confirmation card's text (A1573); with none the feed emits no card
 }
 
 var _ events.Feed = (*recordFeed)(nil)
@@ -240,9 +243,14 @@ func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int
 	if corr == "" {
 		return events.Batch{}, events.ErrNotFound
 	}
-	owner := "customer:" + principalID
+	endUser, known := session.PrincipalTypeOf(string(session.RoleEndUser)) // the route is mounted for end-user sessions only; their actor is stored under the Record's kind (A1072)
+	if !known {
+		return events.Batch{}, events.ErrNotFound
+	}
+	owner := chain.StoredKind(endUser) + ":" + principalID
 	inputs := 0
-	var changes []stateChange
+	var steps []feedStep
+	var reasons []string
 	for _, r := range rows {
 		if r.CorrelationID != corr {
 			continue
@@ -258,7 +266,13 @@ func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int
 			if err != nil {
 				return events.Batch{}, err
 			}
-			changes = append(changes, c)
+			steps = append(steps, feedStep{change: &c})
+		case r.EventType == evtDecision:
+			reasons = readReasons(r)
+		case r.EventType == evtRequested:
+			if card, ok := f.confirmationCard(r, reasons); ok {
+				steps = append(steps, feedStep{card: card})
+			}
 		}
 	}
 	if inputs == 0 {
@@ -266,13 +280,20 @@ func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int
 	}
 	var all []events.Event
 	var prev contracts.InvestigationResponseV1PublicStage
-	for _, c := range changes {
+	var last *stateChange
+	for _, st := range steps {
+		if st.card != nil {
+			all = append(all, events.Event{Cursor: int64(len(all) + 1), Confirmation: st.card})
+			continue
+		}
+		c := st.change
+		last = c
 		stage, err := publicstage.Of(c.to)
 		if err != nil {
 			return events.Batch{}, errors.New("cmd/core: a recorded state has no public stage")
 		}
 		if stage == prev {
-			continue // two internal states of one public stage are one thing to tell the customer
+			continue // two internal states of one public stage are one thing to tell the end user
 		}
 		prev = stage
 		all = append(all, events.Event{Cursor: int64(len(all) + 1), Progress: &contracts.SseEventV1Progress{At: contracts.CommonV1Timestamp(c.at), State: stage}})
@@ -281,7 +302,7 @@ func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int
 		return events.Batch{}, events.ErrNotFound
 	}
 	rest := all[after:]
-	done := len(changes) > 0 && len(f.table.Exits(changes[len(changes)-1].to)) == 0
+	done := last != nil && len(f.table.Exits(last.to)) == 0
 	if len(rest) > f.maxBatch {
 		rest, done = rest[:f.maxBatch], false
 	}
@@ -299,5 +320,70 @@ func readChange(r chain.Row) (stateChange, error) {
 	if r.Payload == nil || json.Unmarshal([]byte(r.Body), &body) != nil || json.Unmarshal([]byte(*r.Payload), &payload) != nil || !utcInstant.MatchString(body.At) || payload.To == "" {
 		return stateChange{}, errors.New("cmd/core: a recorded state change cannot be read")
 	}
-	return stateChange{at: body.At, to: orchestrator.State(payload.To)}, nil
+	return stateChange{at: canonicalInstant(body.At), to: orchestrator.State(payload.To)}, nil
+}
+
+// feedStep is one thing the Record tells of an investigation, in chain order: a state change or a requested confirmation's card.
+type feedStep struct {
+	change *stateChange
+	card   *contracts.SseEventV1Confirmation
+}
+
+// readReasons reads the reason codes of a DECISION_MADE row; a row that has none gives none.
+func readReasons(r chain.Row) []string {
+	var payload struct {
+		Reasons []string `json:"reason_codes"`
+	}
+	if r.Payload == nil || json.Unmarshal([]byte(*r.Payload), &payload) != nil {
+		return nil
+	}
+	return payload.Reasons
+}
+
+// confirmationCard builds the card of one CONFIRMATION_REQUESTED row (A1573; overlay-card.v1, REQ-UI-002). Its text is only the pack's own labels (the capability's, and the first
+// labelled reason code of the decision that asked), the request's own target masked, and the request's own expiry and policy version: nothing is worded here and nothing comes from model
+// output (AGENT-09). A row the pack does not label fully, or that lacks a field, gives no card, never a guess.
+func (f *recordFeed) confirmationCard(r chain.Row, reasons []string) (*contracts.SseEventV1Confirmation, bool) {
+	var body struct {
+		At string `json:"at"`
+	}
+	var p struct {
+		ID      string `json:"confirmation_request_id"`
+		Cap     string `json:"capability_id"`
+		Target  string `json:"target_ref"`
+		Policy  string `json:"policy_version"`
+		Expires string `json:"expires_at"`
+	}
+	if r.Payload == nil || json.Unmarshal([]byte(r.Body), &body) != nil || json.Unmarshal([]byte(*r.Payload), &p) != nil || !utcInstant.MatchString(body.At) || !utcInstant.MatchString(p.Expires) ||
+		p.ID == "" || p.Target == "" || p.Policy == "" {
+		return nil, false
+	}
+	action, ok := f.labels.Label(labelCapability, p.Cap)
+	if !ok || action == "" {
+		return nil, false
+	}
+	summary := ""
+	for _, code := range reasons {
+		if text, ok := f.labels.Label(labelReason, code); ok && text != "" {
+			summary = text
+			break
+		}
+	}
+	if summary == "" {
+		return nil, false
+	}
+	mask := redaction.New().MaskIdentifiers // the route sends only text the masker leaves unchanged (A154): the request's own policy version is a hash, so it is shown as the masker shows it
+	return &contracts.SseEventV1Confirmation{Event: "confirmation", SchemaVersion: events.SchemaVersion, At: contracts.CommonV1Timestamp(canonicalInstant(body.At)), Card: contracts.OverlayCardV1ConfirmationCard{
+		CardType: "CONFIRMATION", SchemaVersion: events.SchemaVersion, ConfirmationRequestId: contracts.CommonV1ConfirmationRequestId(p.ID), Action: mask(action), Target: mask(p.Target),
+		EvidenceSummary: mask(summary), PolicyVersion: mask(p.Policy), ExpiresAt: contracts.CommonV1Timestamp(canonicalInstant(p.Expires))}}, true
+}
+
+// canonicalInstant gives an instant the Record wrote (a fixed millisecond layout, `.000Z`) in the one form the events route accepts, RFC 3339 with the trailing zeros of the fraction trimmed (A1616). It is the same moment;
+// an instant that does not parse is returned as it is and the route refuses it, never guesses.
+func canonicalInstant(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return t.UTC().Format(time.RFC3339Nano)
 }

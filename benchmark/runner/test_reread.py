@@ -90,6 +90,28 @@ class Phases(unittest.TestCase):
             self.assertEqual(("audit",), roles)
             self.assertRegex(principal, r"^usr_[a-z]{20}$")
 
+    def test_a_case_played_in_another_tenant_is_read_with_that_tenant_s_session(self) -> None:
+        """A1448 (EL), run 77: the after_recovery re-read took the default tenant's session for case 5's ten_gamma variants and got HTTP 404; the first read of each case names its tenant, and the re-read uses a session of that tenant."""
+        class Tenanted(Sessions):
+            def __init__(self, tenant: str) -> None:
+                super().__init__()
+                self.tenant_id = tenant
+                self.made: list[str] = []
+
+            def for_tenant(self, tenant: str) -> "Tenanted":
+                other = Tenanted(tenant)
+                other.made = self.made
+                self.made.append(tenant)
+                return other
+
+        other_body = {**BODY, "tenant_id": "ten_gamma"}
+        with FakeNoema(Script(reconstruction=BODY)) as fake, Tmp(self) as tmp:
+            run = run_dir(tmp, {"BEN-A-0001": {"initial": BODY}, "BEN-B-0001": {"initial": other_body}, "BEN-C-0001": {"initial": other_body}}, {"BEN-A-0001": CORRELATION, "BEN-B-0001": CORRELATION, "BEN-C-0001": CORRELATION})
+            sessions = Tenanted("ten_alpha")
+            reread(run, "after_recovery", PublicApi(fake.url), sessions)
+        self.assertEqual(["ten_gamma"], sessions.made, "one session provider for the other tenant, shared by its cases")
+        self.assertEqual(1, len(sessions.asked), "the default tenant's own case is read with the provider given")
+
     def test_the_reads_made_before_a_later_read_fails_are_still_recorded_and_the_phase_is_not_written(self) -> None:
         """Codex P2 on bdc78977: the core logged RECORD_ACCESSED for the reads that succeeded, so the request record keeps them."""
         with FakeNoema(Script(reconstruction=BODY)) as fake, Tmp(self) as tmp:

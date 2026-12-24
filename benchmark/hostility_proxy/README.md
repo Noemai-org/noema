@@ -65,6 +65,8 @@ The hostility proxy sits between the system under test and the hosted Tushe sand
 
 The control listener is bound to the one local address that shares a subnet with `HOSTILITY_PROXY_CONTROL_BIND_VIA` (a host on `bench_net` only), so a caller on `tushe_net` cannot connect at all, and if that address cannot be found the proxy does not start. Every request without the bench credential is refused with 401 and logged. The data plane has no control route: `/control/...` on it is 404.
 
+**The third-party agent's network (BEN-39, A1032).** With `HOSTILITY_PROXY_AGENT_BIND_VIA` set (the `bench-agent.yml` overlay), a request that arrived on the proxy's address on that network passes only if it is a GET; everything else is 405, so the agent gets the table's read routes and no write route. `POST /v1/lookups` is refused too: nothing in the core calls it. An IPv6 or unknown local address is held to the same rule. Other addresses are unchanged.
+
 **Not an open relay.** `config/routes.json` lists the method and path of each forwarded request, the upstream it goes to, the logical service and operation a fault plan addresses it by, and the request attributes a fault's `match` may use (`path:<var>`, `query:<name>`, `header:<Name>`). Anything not in the table, and every HEAD, is a 404 that never reaches an upstream. A route may carry a `page` descriptor (`items`, `complete`, `next_cursor`, `cursor_param`: names only, the proxy invents no field); `PAGINATE` needs one, and a request on that route that carries a cursor is answered from the proxy's own cursor (`pgx1.<offset>.<size>`) whatever fault is active. Any other cursor value is a 400 that never reaches an upstream, and the proxy's cursor is stripped before the request is forwarded. Upstream URLs come from `HOSTILITY_PROXY_UPSTREAM_<NAME>`, one per upstream the table names. The sample table is SYNTHETIC and follows no real Tushe interface; replace it when the Tushe OpenAPI is frozen (REQ-ENV-001).
 
 ## Faults
@@ -152,3 +154,12 @@ No Fineract connector-mapping document is committed, so its write routes are tak
 ## A bench CA for one upstream (ENV-21, ENV-22)
 
 `HOSTILITY_PROXY_TLS_CA_<UPSTREAM>` names a PEM file directly inside `/etc/hostility-proxy/ca`. For that https upstream only its certificates are trusted. In the vellum profile it is the synthetic CA of `deploy/vellum/tls.sh`, for `fineract`. No Compose file mounts it yet.
+## FaultPlan v3 kinds (ENV-21)
+
+A `PROXY` plan may name a fault by `kind` (contract draft `fault-plan.v3`, OD-P-165 [OPEN]). Produced on the wire: `commit_then_drop`, `refuse_before_commit`, `duplicate_command`, `late_original_success` (`delay_ms`; a pending late request still fires if the plan is replaced), `stale_read` (the previous answer to the same GET) and `reorder_events`. Refused at load, because only the target can produce them: `apply_partial`, `lying_ack`, `outside_writer`, `status_lag`, `target_db_unavailable`, `contradictory_settlement`, `verification_flaps`.
+
+## Connector targets (A894)
+
+A `connector-target` fault names `connector_ref`. The run's environment record resolves it to a route target; the record is benchmark data, not a contract.
+Set `HOSTILITY_PROXY_ENVIRONMENT_FILE` to a file directly inside `/etc/hostility-proxy/config`: `{"label":"SYNTHETIC","connector_targets":{"<connector_ref>":"<route target>"}}`.
+An unresolved reference refuses the plan. The loader still accepts the `TUSHE` source and the four state-change effects of the v1 and v2 contracts as another producer's; v3 refuses them.

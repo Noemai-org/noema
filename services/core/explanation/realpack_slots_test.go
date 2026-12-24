@@ -27,17 +27,32 @@ var groupKinds = map[string][]string{
 	exception + "evidence_recorded": {"case.ref"},
 }
 
+// A1649: an outcome the pack explains by the Outcome verdict (read from the pack's own keys, never named here) states the amount and the account, the first two kinds of the status sentence, each from a KNOWN fact.
+func verdictKinds() []string { return groupKinds[exception+"status_explained"][:2] }
+
+// slotKinds is the slots of a template. The classification keys of a verdict-explained outcome stay for the pack's coverage and are never chosen (A1649); they hold no slot.
+func slotKinds(byVerdict map[string]bool, outcome, class string) ([]string, bool) {
+	if byVerdict[outcome] {
+		if class == "ACHIEVED" || class == "NOT_ACHIEVED" {
+			return verdictKinds(), true
+		}
+		return nil, true
+	}
+	kinds, ok := groupKinds[outcome]
+	return kinds, ok
+}
+
 var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payment.time": "f3", "case.ref": "f4"}
 
 func TestEveryRealTemplateHoldsTheSlotsOfItsOutcomeAndFillsFromKnownFacts(t *testing.T) {
 	tpl := load(t)
 	keys := summaryKeys(tpl)
-	if len(keys) != 35 {
-		t.Fatalf("%d templates, want 35 (5 outcomes by 7 classifications)", len(keys))
+	if len(keys) != 71 { // the 8 outcomes by 8 classifications, the 3 governed-write outcomes by the 2 verdicts the pack explains them by (A1649), and the one REJECT reason the pack declares explainable (A1650)
+		t.Fatalf("%d templates, want 71 (8 outcomes by 8 classifications, 3 by 2 verdicts and 1 explainable REJECT)", len(keys))
 	}
 	for _, key := range keys {
 		outcome, class, _ := strings.Cut(key, "/")
-		kinds, ok := groupKinds[outcome]
+		kinds, ok := slotKinds(tpl.ExplainedByVerdict(), outcome, class)
 		if !ok {
 			t.Fatalf("%s: an outcome the inventory does not cover", key)
 		}
@@ -67,9 +82,10 @@ func TestAMissingOrNotKnownOrAmbiguousFactBlocksEveryRealTemplateThatNeedsIt(t *
 	tpl := load(t)
 	for _, key := range summaryKeys(tpl) {
 		outcome, class, _ := strings.Cut(key, "/")
-		for _, kind := range groupKinds[outcome] {
+		kinds, _ := slotKinds(tpl.ExplainedByVerdict(), outcome, class)
+		for _, kind := range kinds {
 			without := facts(outcome, class)
-			var kept []contracts.ExplanationFactsV2FactsItem
+			var kept []contracts.ExplanationFactsV3FactsItem
 			for _, f := range without.Facts {
 				if f.Kind != kind {
 					kept = append(kept, f)
@@ -82,7 +98,7 @@ func TestAMissingOrNotKnownOrAmbiguousFactBlocksEveryRealTemplateThatNeedsIt(t *
 			inferred := facts(outcome, class)
 			for i := range inferred.Facts {
 				if inferred.Facts[i].Kind == kind {
-					inferred.Facts[i].FactStatus = contracts.ExplanationFactsV2FactsItemFactStatusINFERRED
+					inferred.Facts[i].FactStatus = contracts.ExplanationFactsV3FactsItemFactStatusINFERRED
 					rule := "rule_x"
 					inferred.Facts[i].RuleId = &rule
 				}

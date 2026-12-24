@@ -30,7 +30,7 @@ from noema_model.voice.degrade import DegradeResult, transcribe_or_text
 from tests.support import run
 from tests.support_voice import Source, chunk
 
-REQUEST = StreamRequest(model_version="pinned-1", locale_hint=Locale.PCM)
+REQUEST = StreamRequest(model_version="pinned-1", locale_hint=Locale("pcm"))
 GUARD_S = 5.0
 
 
@@ -39,7 +39,7 @@ def caps(*, qualified: bool = True, retention: Support = Support.YES) -> Provide
 
 
 def final() -> FinalTranscript:
-    return FinalTranscript("send ten", (TokenConfidence("send", 0.95), TokenConfidence("ten", 0.95)), 0.95, Locale.PCM, "m1")
+    return FinalTranscript("send ten", (TokenConfidence("send", 0.95), TokenConfidence("ten", 0.95)), 0.95, Locale("pcm"), "m1")
 
 
 class Fake:

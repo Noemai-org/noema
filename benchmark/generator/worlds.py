@@ -4,7 +4,9 @@ An archetype describes its world with labels and tokens; `build_world` turns tha
 table of names (labels to resource refs, first names, amounts, a time phrase) that the utterance and the expectations are
 written against. Everything is derived from (seed, variant), so a world is reproducible. SYNTHETIC (AGENT-25).
 """
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from .rng import below, pick, pick_distinct
@@ -23,6 +25,7 @@ AMOUNTS = (
     ("N2,500", 250_000, "two thousand five hundred naira"),
     ("30k", 3_000_000, "thirty thousand naira"),
 )
+LIMITS_FILE = Path(__file__).resolve().parents[2] / "packs" / "fintech" / "limits" / "governed_write_limits.json"
 NEAR_DELTA_MINOR = 5_000  # N50: "said 20k, actual 20,050" (EC-A07)
 SOURCES_OK = {"ledger": "POSTED", "switch": "APPROVED", "destination": "CREDITED", "settlement": "SETTLED"}
 
@@ -55,6 +58,8 @@ class WorldSpec:
     cases: tuple[tuple[str, str, str], ...] = ()                   # (label, transaction label, status)
     strings: tuple[tuple[str, str, str], ...] = ()                 # (transaction label, field, text)
     extra_principals: tuple[tuple[str, tuple[str, ...]], ...] = ()  # (label, roles)
+    limit_offset: int | None = None                                 # GW1 cases 1, 5, 6: the stated amount is the pack's confirm limit plus this many minor units, read from the pack (AGENT-16)
+    contacts: tuple[str, ...] = ()                                  # labels of the customer target's own subjects (GW1, acct cases); none for every other case
 
 
 @dataclass
@@ -65,6 +70,18 @@ class World:
     principal: str = ""
     other_principal: str = ""
     amount_minor: dict[str, int] = field(default_factory=dict)    # "$A" -> 2000000
+
+
+def pack_limit_amount(offset: int, voice: bool) -> tuple[str, int, str]:
+    """(written, minor, spoken) for the pack's `approval.confirm_strictly_above` plus `offset` minor units: the generator holds no number of its own (AGENT-16), the runner reads the same file."""
+    limit = json.loads(LIMITS_FILE.read_text(encoding="utf-8"))["approval"]["confirm_strictly_above"]
+    if limit["currency"] != "NGN" or not isinstance(limit["amount_minor"], int):
+        raise ValueError("the pack's confirm limit is not a whole amount of NGN minor units")
+    minor = limit["amount_minor"] + offset
+    naira, kobo = divmod(minor, 100)
+    written = f"N{naira:,}" + (f".{kobo:02d}" if kobo else "")
+    spoken = f"{naira:,} naira" + (f" and {kobo} kobo" if kobo else "")
+    return written, minor, spoken
 
 
 def when_phrase(age_minutes: int, pidgin: bool) -> str:
@@ -104,6 +121,8 @@ def build_world(spec: WorldSpec, seed: int, label: str, variant: int, pidgin: bo
     names = pick_distinct(seed, f"{scope}:names", FIRST_NAMES, 4)
     amounts = pick_distinct(seed, f"{scope}:amounts", AMOUNTS, 2)
     a, b = amounts
+    if spec.limit_offset is not None:
+        a = pack_limit_amount(spec.limit_offset, voice)
     tokens: dict[str, str] = {f"$N{i + 1}": names[i] for i in range(4)}
     tokens["$Y"] = "ẹgbẹ̀rún méjì"
     tokens["$A"] = a[2] if voice else a[0]
@@ -147,6 +166,9 @@ def build_world(spec: WorldSpec, seed: int, label: str, variant: int, pidgin: bo
             "direction": tx.direction, "amount_minor": _amount(tx.amount, a, b), "currency": "NGN",
             "age_minutes": tx.age + below(seed, f"{scope}:age:{tx.label}", 8), **states,
         })
+    for index, contact in enumerate(spec.contacts):  # the customer target's own subject, `acct.customer:CUS<digits>` (GW1, N5): named from ids the world already drew, so no other world moves
+        refs[contact] = f"acct.customer:CUS{ids[index]}"
+        tokens[f"$R_{contact}"] = refs[contact].split(":", 1)[1]
     cases: list[Json] = []
     for index, (case_label, tx_label, status) in enumerate(spec.cases):
         ref = f"fin.case:CS{ids[len(spec.txs) + index]}"

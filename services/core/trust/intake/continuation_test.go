@@ -91,8 +91,11 @@ func TestT14ThePlanRequestCarriesEachCapabilitysPolicyParamsAndNothingElseOnAFir
 	if !reflect.DeepEqual(got.PolicyParams, want) {
 		t.Errorf("PolicyParams %v, want %v", got.PolicyParams, want)
 	}
-	if len(got.Capabilities) != 0 || got.Facts != nil || got.EvidencePacket != "" {
-		t.Errorf("a first evaluation carried capabilities %v, facts %v, packet %q; want none", got.Capabilities, got.Facts, got.EvidencePacket)
+	if got.Continuation {
+		t.Error("a first evaluation called itself a continuation (PLN-03, REQ-AG-003)")
+	}
+	if len(got.Capabilities) != 0 || !reflect.DeepEqual(got.Facts, map[string]string{IntentIDFact: tIntent}) || got.EvidencePacket != "" {
+		t.Errorf("a first evaluation carried capabilities %v, facts %v, packet %q; want none but the intent's own fact (A1303)", got.Capabilities, got.Facts, got.EvidencePacket)
 	}
 }
 
@@ -134,6 +137,9 @@ func TestContinuationOfTheRouteStepIsItsOwnDecisionAndGrant(t *testing.T) {
 	pr := f.planReq[0]
 	if !reflect.DeepEqual(pr.Capabilities, []string{capRoute}) || pr.Facts["case_id"] != tCaseID || pr.EvidencePacket != tPacketRef || !pr.WriteRequired {
 		t.Errorf("the plan request %+v, want capability [%s], fact case_id %s, packet %s, write", pr, capRoute, tCaseID, tPacketRef)
+	}
+	if !pr.Continuation {
+		t.Error("the plan request of a continuation does not say so: the planner would refuse the step for the one before it, which has run (PLN-03, REQ-AG-003, A1258)")
 	}
 	if want := map[string]map[string]string{capRoute: {"owner_queue": tQueue}}; !reflect.DeepEqual(pr.PolicyParams, want) {
 		t.Errorf("PolicyParams %v, want %v (the step's capability only)", pr.PolicyParams, want)

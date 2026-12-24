@@ -36,9 +36,9 @@ func TestTheUsedDispatchesOfAKeyAreCountedFromTheRecord(t *testing.T) {
 		t.Fatalf("no dispatch yet: %d", n)
 	}
 	w.dispatch(t, tenantA, corr, map[string]any{"capability": capability, "target_ref": target, "attempt": 1})
-	w.dispatch(t, tenantA, corr, map[string]any{"capability": capability, "target_ref": "fin.transaction:OTHER"})
+	w.dispatch(t, tenantA, corr, map[string]any{"capability": capability, "target_ref": "sim.transaction:OTHER"})
 	w.dispatch(t, tenantA, "corr_OTHER1", map[string]any{"capability": capability, "target_ref": target})
-	w.dispatch(t, tenantA, corr, map[string]any{"capability": "fin.cap.other", "target_ref": target})
+	w.dispatch(t, tenantA, corr, map[string]any{"capability": "sim.cap.other", "target_ref": target})
 	if n := count(); n != 1 {
 		t.Fatalf("one dispatch of the key among others: %d, want 1", n)
 	}

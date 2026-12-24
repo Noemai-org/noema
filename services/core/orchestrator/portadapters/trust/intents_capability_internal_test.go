@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
 func rcObj(slots map[string]string) contracts.IntentObjectV3 {
@@ -80,5 +81,44 @@ func TestReadPackFindsTheCapabilitySlotsOfANodeAndNoOther(t *testing.T) {
 	got := nodes["n.one"].capabilitySlots
 	if len(got) != 2 || got[0] != "a_cap" || got[1] != "b_cap" {
 		t.Errorf("capabilitySlots = %v, want [a_cap b_cap]", got)
+	}
+}
+
+// GW1 (A1390; REQ-TRU-004, INV-14): a node that is a write and names no capability slot is the request of its own graph's one write, when the composition gives the adapter that answer from the pack;
+// a node with a capability slot of its own keeps what the slot says, and without the answer nothing changes.
+func TestAWriteNodeWithNoCapabilitySlotAsksForItsOwnGraphsWrite(t *testing.T) {
+	packOwn := func(node string) string {
+		if node == "n.write" || node == "n.slotted" {
+			return "x.cap.own"
+		}
+		return ""
+	}
+	obj := func(slots map[string]string) contracts.IntentObjectV3 {
+		o := rcObj(slots)
+		o.Pack = contracts.IntentObjectV3Pack{PackId: "x", PackVersion: "1.0.0"}
+		o.Principal.PrincipalId = "usr_one"
+		return o
+	}
+	nodes := map[string]nodeInfo{"n.write": {}, "n.slotted": {capabilitySlots: []string{"cap"}}, "n.none": {}}
+	for name, c := range map[string]struct {
+		own   func(string) string
+		node  string
+		slots map[string]string
+		want  string
+	}{
+		"a write node, the composition gives its own":      {own: packOwn, node: "n.write", want: "x.cap.own"},
+		"a write node, no answer wired":                    {node: "n.write"},
+		"a node whose graph owns none":                     {own: packOwn, node: "n.none"},
+		"a node with a slot that names none keeps none":    {own: packOwn, node: "n.slotted"},
+		"a node with a slot that names one keeps that one": {own: packOwn, node: "n.slotted", slots: map[string]string{"cap": `{"type":"Reference","value":"x.cap.named"}`}, want: "x.cap.named"},
+	} {
+		s := &StoredIntents{packID: "x", packVersion: "1.0.0", nodes: nodes}
+		if c.own != nil {
+			s = s.WithOwnCapability(c.own)
+		}
+		got, err := s.build(intentstore.Admitted{TenantID: "ten_a", IntentID: "int_one", Version: 1, IntentNode: c.node}, obj(c.slots))
+		if err != nil || got.RequestedCapability != c.want {
+			t.Errorf("%s: got %q, %v; want %q", name, got.RequestedCapability, err, c.want)
+		}
 	}
 }

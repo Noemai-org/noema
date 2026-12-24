@@ -82,7 +82,7 @@ func packFromVerified(src VerifiedSource) PackSource {
 		if err != nil {
 			return nil, refused("Trust pack", err)
 		}
-		return pack, nil
+		return pack.WithPacketLabels(verified.PacketLabels), nil
 	}
 }
 

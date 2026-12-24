@@ -100,7 +100,7 @@ class Export(unittest.TestCase):
             self.assertEqual(manifest[c["case_id"]]["sha256"], c["case_sha256"])
         body = canonical({k: v for k, v in self.doc.items() if k != "inputs_sha256"})
         self.assertEqual("sha256:" + hashlib.sha256(body).hexdigest(), self.doc["inputs_sha256"])
-        self.assertEqual("sha256:2a05dd407b125e7fdfb936b7ccddfbe5fb7a3558419462f38976bfdf2563b97b", self.doc["suite"]["manifest_sha256"])  # the value pinned in test_generate.py
+        self.assertEqual("sha256:3c2ce5ef32d8e6310729bc04ecbe862e1ad6b25a03f411531035a1fa5ee9a351", self.doc["suite"]["manifest_sha256"])  # the value pinned in test_generate.py
         self.assertTrue(self.doc["suite"]["tree_sha256"].startswith("sha256:"))
 
     def test_it_is_labelled_synthetic_and_inputs_only(self) -> None:

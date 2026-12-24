@@ -22,12 +22,33 @@ type RouteGrantIssuer interface {
 	IssueRouteGrant(ctx context.Context, req RouteGrantRequest) (grantID string, err error)
 }
 
+// EvidenceGrantIssuer asks Trust for the grant of the investigation-evidence write (A1255, item 2d). The packet it carries is the sealed snapshot's hash, which Trust reads from the Record.
+type EvidenceGrantIssuer interface {
+	IssueEvidenceGrant(ctx context.Context, req RouteGrantRequest) (grantID string, err error)
+}
+
+// GrantVerifier asks Outcome for the verdict of one grant's write, by the write's idempotency key (A1255, item 2e). It returns one of the four verdicts or an error; it never writes.
+type GrantVerifier interface {
+	VerifyGrant(ctx context.Context, req VerifyRequest) (verdict string, err error)
+}
+
+// InvestigationEnds moves the case's investigation from ESCALATING to ESCALATED by the existing arrow (gap 4, A1434). moved is false when the investigation is no longer ESCALATING (an end
+// already made it): nothing is written then.
+type InvestigationEnds interface {
+	EndEscalation(ctx context.Context, req EndRequest) (moved bool, err error)
+}
+
 // EscalateActivities holds the ports the activities call. Register it with a Temporal worker: its methods are the
 // activities named in the Activities table.
 type EscalateActivities struct {
 	Executor GrantExecutor
 	Reader   CaseReader
 	Issuer   RouteGrantIssuer
+	// Evidence and Verifier serve the case that records the investigation evidence (EscalateInput.RecordEvidence). Without them that case stops at the first activity that needs one.
+	Evidence EvidenceGrantIssuer
+	Verifier GrantVerifier
+	// Ends serves a case whose input names its investigation (EscalateInput.InvestigationID). Without it such a case fails at its end.
+	Ends InvestigationEnds
 }
 
 // ExecuteGrant is the write activity of E1 to E11 for one grant. It never retries (D8).
@@ -52,4 +73,28 @@ func (a *EscalateActivities) IssueRouteGrant(ctx context.Context, req RouteGrant
 		return "", errors.New("workflows: no grant issuer")
 	}
 	return a.Issuer.IssueRouteGrant(ctx, req)
+}
+
+// IssueEvidenceGrant asks Trust for the grant of the investigation-evidence write, bound to the case that was read back.
+func (a *EscalateActivities) IssueEvidenceGrant(ctx context.Context, req RouteGrantRequest) (string, error) {
+	if a.Evidence == nil {
+		return "", errors.New("workflows: no evidence grant issuer")
+	}
+	return a.Evidence.IssueEvidenceGrant(ctx, req)
+}
+
+// VerifyRead is the read activity that asks Outcome for the verdict of a write by its key. It changes nothing in the enterprise.
+func (a *EscalateActivities) VerifyRead(ctx context.Context, req VerifyRequest) (string, error) {
+	if a.Verifier == nil {
+		return "", errors.New("workflows: no verifier")
+	}
+	return a.Verifier.VerifyGrant(ctx, req)
+}
+
+// EndEscalation is the write activity that hands the case's investigation off. It never retries (D8).
+func (a *EscalateActivities) EndEscalation(ctx context.Context, req EndRequest) (bool, error) {
+	if a.Ends == nil {
+		return false, errors.New("workflows: no investigation ends")
+	}
+	return a.Ends.EndEscalation(ctx, req)
 }

@@ -70,12 +70,12 @@ func routeNodeParams(t *testing.T) []graphParam {
 	return nil
 }
 
-// Both kept fields are inside the step's parameter hash and nothing else is: the step's parameters are case_id (a fact, which the decider sends) and owner_queue (a policy param, read by
-// Trust from the winning PERMIT rule), and the capability's input schema is closed over those two. So the Controller refuses a dispatch whose case or queue is not the one the grant binds.
+// Both kept fields are inside the step's parameter hash, with the case's reason code (A1314: it builds the write's key and is mapped from the question type, as the create's is): the step's
+// parameters are case_id (a fact, which the decider sends), reason_code (a map, no fact) and owner_queue (a policy param, read by Trust from the winning PERMIT rule), and the capability's input schema is closed over those three. So the Controller refuses a dispatch whose case or queue is not the one the grant binds.
 func TestTheRouteStepsParameterHashBindsTheCaseAndTheQueueAndNothingElse(t *testing.T) { // A504, INV-03
 	params := routeNodeParams(t)
-	if len(params) != 2 || params[0] != (graphParam{Name: "case_id", Fact: "case_id"}) || params[1] != (graphParam{Name: "owner_queue", PolicyParam: "owner_queue"}) {
-		t.Fatalf("the route step's parameters are %+v, want case_id (fact) and owner_queue (policy_param) only", params)
+	if len(params) != 3 || params[0] != (graphParam{Name: "case_id", Fact: "case_id"}) || params[1] != (graphParam{Name: "reason_code"}) || params[2] != (graphParam{Name: "owner_queue", PolicyParam: "owner_queue"}) {
+		t.Fatalf("the route step's parameters are %+v, want case_id (fact), reason_code (map) and owner_queue (policy_param) only", params)
 	}
 	raw, err := os.ReadFile(filepath.Join(packRoot, "schemas", "fin", "route_to_internal_owner.v1.json"))
 	if err != nil {
@@ -90,8 +90,8 @@ func TestTheRouteStepsParameterHashBindsTheCaseAndTheQueueAndNothingElse(t *test
 		t.Fatal(err)
 	}
 	sort.Strings(schema.Required)
-	if !reflect.DeepEqual(schema.Required, []string{"case_id", "owner_queue"}) || len(schema.Properties) != 2 || schema.AdditionalProperties {
-		t.Fatalf("the route capability's input is %v required, %d properties, additionalProperties %v: want a closed object of case_id and owner_queue", schema.Required, len(schema.Properties), schema.AdditionalProperties)
+	if !reflect.DeepEqual(schema.Required, []string{"case_id", "owner_queue"}) || len(schema.Properties) != 3 || schema.AdditionalProperties {
+		t.Fatalf("the route capability's input is %v required, %d properties, additionalProperties %v: want a closed object of case_id and owner_queue, and the optional reason_code", schema.Required, len(schema.Properties), schema.AdditionalProperties)
 	}
 }
 

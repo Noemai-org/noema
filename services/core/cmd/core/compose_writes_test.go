@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,12 +27,13 @@ func twWriteNode(t *testing.T) (node string, w trustpack.WriteWhen) {
 	if err != nil || len(all) == 0 {
 		t.Fatalf("the real pack gives no write_when data: %v", err)
 	}
+	// The investigate node is the one whose predicate reads its slot values; the governed-write intents of GW1 (A1320) also carry a write_when, and theirs only needs a resolved subject.
 	for n, c := range all {
-		if c.Predicate != "" {
+		if strings.Contains(c.Predicate, "question_type") {
 			return n, c
 		}
 	}
-	t.Fatal("no node of the real pack has a write_when")
+	t.Fatal("no node of the real pack has a write_when over its question type")
 	return "", trustpack.WriteWhen{}
 }
 
@@ -42,8 +44,18 @@ func twNoWriteNode(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n, c := range all {
-		if c.Predicate == "" {
+	names := make([]string, 0, len(all))
+	for n := range all {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		c := all[n]
+		required := false
+		for _, s := range c.Slots {
+			required = required || s.Required
+		}
+		if c.Predicate == "" && !required {
 			return n
 		}
 	}

@@ -131,7 +131,7 @@ def pascal(s: str) -> str:
 
 
 def root_name(file: str) -> str:
-    m = re.match(r"^(?P<n>[a-z0-9-]+)\.v(?P<v>[0-9]+)\.json$", file)
+    m = re.match(r"^(?P<n>[a-z0-9_-]+)\.v(?P<v>[0-9]+)\.json$", file)
     if not m:
         raise GenerationError(f"{file}: not named <name>.v<major>.json")
     return pascal(m["n"]) + "V" + m["v"]

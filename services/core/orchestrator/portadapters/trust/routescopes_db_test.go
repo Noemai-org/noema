@@ -93,8 +93,11 @@ func TestRouteScopeIsTheHandedSessionTheLatestIntentAndTheOnlySnapshot(t *testin
 	w.intent(t, evdTenant, 2, evdNow.Add(-5*time.Minute))
 	w.snap(t, evdTenant, "evs_AA01", evdCorr, evdNow.Add(-time.Minute))
 	got, err := w.reader(t, evdPools(w.trust)).ScopeFor(evdCtx(t), evdTenant, evdCorr, rscSession)
-	want := trustport.RouteScope{Session: rscSession, IntentRef: "int_0001@2", EvidenceSnapshotID: "evs_AA01"}
-	if err != nil || got != want {
+	if err != nil || got.IntentNode == "" || got.EvidenceSetHash == "" { // the scope also names the intent node and the snapshot's evidence set (A1255)
+		t.Fatalf("got %+v, %v; want the intent node and the evidence set hash", got, err)
+	}
+	want := trustport.RouteScope{Session: rscSession, IntentRef: "int_0001@2", EvidenceSnapshotID: "evs_AA01", IntentNode: got.IntentNode, EvidenceSetHash: got.EvidenceSetHash}
+	if got != want {
 		t.Fatalf("got %+v, %v; want %+v", got, err, want)
 	}
 }
@@ -180,8 +183,11 @@ func TestRouteScopeAllowsASnapshotSealedAfterOrAtTheAdmittedIntent(t *testing.T)
 			w.intent(t, evdTenant, 1, evdNow.Add(-5*time.Minute))
 			w.snap(t, evdTenant, "evs_AA01", evdCorr, sealed)
 			got, err := w.reader(t, evdPools(w.trust)).ScopeFor(evdCtx(t), evdTenant, evdCorr, rscSession)
-			want := trustport.RouteScope{Session: rscSession, IntentRef: "int_0001@1", EvidenceSnapshotID: "evs_AA01"}
-			if err != nil || got != want {
+			if err != nil || got.IntentNode == "" || got.EvidenceSetHash == "" { // the scope also names the intent node and the snapshot's evidence set (A1255)
+				t.Fatalf("got %+v, %v; want the intent node and the evidence set hash", got, err)
+			}
+			want := trustport.RouteScope{Session: rscSession, IntentRef: "int_0001@1", EvidenceSnapshotID: "evs_AA01", IntentNode: got.IntentNode, EvidenceSetHash: got.EvidenceSetHash}
+			if got != want {
 				t.Fatalf("got %+v, %v; want %+v", got, err, want)
 			}
 		})

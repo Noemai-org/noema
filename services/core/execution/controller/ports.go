@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 )
 
 // Everything below is a port: the controller owns the order of the protocol and the rules about what may
@@ -56,17 +58,38 @@ type PlanStep struct {
 	KeyFields     KeyFields
 	TimeoutMS     int64 // from the capability descriptor
 	Conditional   bool  // CONDITIONAL_WRITE: send the grant's target versions as expected versions
+	// GovernedWrite is true when the capability's descriptor (capability-descriptor.v3) declares `governed_write` (A943). Its grant must then carry a slot key and a slot epoch.
+	GovernedWrite bool
+	// ConnectorRef and ConnectorCommand are the descriptor v3 `adapter_binding.connector_ref` and `.command` of the capability: the connector and command whose current qualification places the write at a
+	// tier (REQ-EXE-010). MinConnectorTier is `governed_write.min_connector_tier` (A, B or C): the lowest tier at which the write may be dispatched. All three are required of a governed write: a step
+	// with any of them empty or unknown is refused at bind, never read as a default (INV-03, AGENT-16).
+	ConnectorRef     string
+	ConnectorCommand string
+	MinConnectorTier string
+	// RevalidationReads are the descriptor's `revalidation_reads` names in the order the pack declares them (A1207 (5)). A failed revalidation names the first changed fact in this order.
+	RevalidationReads []string
+	// Correction is true when the descriptor's `governed_write.archetype` is COMPENSATING: the write corrects an effect (A1662). It is recorded, never decided on here.
+	Correction bool
+}
+
+// Qualifier reads the current, signature-verified qualification of one connector command for one tenant (REQ-EXE-010, REQ-OPS-006; A953, A1024). It returns nil with no error when there is none,
+// or when the newest record does not verify, and an error when the read cannot be made. The tier comes from here and from nowhere else: never from a request, a grant or a parameter (INV-34).
+type Qualifier interface {
+	Qualification(ctx context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error)
 }
 
 // KeyFields are the PERD 27.2 inputs that the plan and grant supply; the attempt is never one of them.
 type KeyFields struct {
-	TransactionID, LogicalAction, ReasonCode, PolicyScope, LogicalResolutionEpoch string
+	SubjectRef, LogicalAction, ReasonCode, PolicyScope, LogicalResolutionEpoch string
 }
 
 // Revalidation is the result of E7.
 type Revalidation struct {
 	Passed       bool
 	ChangedFacts []string // the facts that differ from the evidence set, ownership or freeze
+	// ExpectedFrom is the version of the write's target the revalidation itself read (A1315): a follow-up write acts on a case the sealed snapshot did not read, so the version it is conditional on
+	// is the one read here. Empty: the grant's own target versions are sent.
+	ExpectedFrom []TargetVersion
 }
 
 // Revalidator re-reads exactly the descriptor's revalidation reads, fresh, and compares them (E7).
@@ -80,16 +103,31 @@ type SpendCommand struct {
 	Grant          Grant
 	IdempotencyKey string
 	LogicalAction  string
+	// GovernedWrite: reserve the grant's effect slot in this same transaction (A943, A888); the idempotency key is the slot holder's logical key (A1005), and a grant that names a slot key reserves its slot whether or not this is set.
+	GovernedWrite bool
+	// Facts are what the tier gate read at E7 for a governed write (A1662): the spend records them on EFFECT_SLOT_DISPATCHED in the same transaction, before the dispatch. Nil for a step that is not a
+	// governed write; such a spend that still reserves a slot records only the slot, the decision and whether it rests on an absence.
+	Facts *DispatchFacts
+}
+
+// DispatchFacts are the members of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662) that only the dispatch path knows: the tier gate's need at E7 (Mode, AUTONOMOUS or APPROVED), the
+// tier of the qualification it read, whether that qualification was unexpired at the gate's clock reading, and whether the capability's descriptor declares the archetype COMPENSATING.
+type DispatchFacts struct {
+	Mode                 string
+	QualifiedTier        string
+	QualificationCurrent bool
+	Correction           bool
 }
 
 // SpendResult is the answer of E8.
 type SpendResult struct {
 	Spent            bool
-	Replay           bool  // the grant ID or its nonce was already spent
-	WritesDisabled   bool  // the kill switch was read inside the transaction and was on
-	PolicySuperseded bool  // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
-	BudgetSpent      bool  // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
-	Attempt          int64 // the attempt number of this dispatch for the key
+	Replay           bool   // the grant ID or its nonce was already spent
+	WritesDisabled   bool   // the kill switch was read inside the transaction and was on
+	PolicySuperseded bool   // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
+	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
+	Attempt          int64  // the attempt number of this dispatch for the key
+	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED, or SLOT_EPOCH_STALE when the grant's epoch is not the one reserved, A1005): nothing was written (A888, INV-37)
 }
 
 // Event is a Record event (PERD section 32.2). The Record never acts.
@@ -100,8 +138,21 @@ type Event struct {
 	Detail  string
 	// PolicyVersion is the policy version the grant was issued under (S11): a policy change is told apart from other changes only by it.
 	PolicyVersion string
+	// Reason and CapabilityID are the members of a REVALIDATION_FAILED event (record-event.v4 minor 4.5, A1154, A1182): Reason is a code of errors.v4, CapabilityID the capability of the refused step. They
+	// are the event's payload, with PolicyVersion, and never free text.
+	Reason       string
+	CapabilityID string
+	// ChangedFact is the name of the fact kind that changed, written with the reason EVIDENCE_STALE (record-event.v4 minor 4.5, A1193(c), A1202): a name and never a value (AGENT-13).
+	ChangedFact string
 	// Payload, when set, is the event's payload; otherwise a Detail (and a PolicyVersion) becomes the payload.
 	Payload map[string]any
+}
+
+// Refusal is what a void that refuses a write adds to GRANT_VOIDED (record-event.v4 minor 4.5, A1154): Reason is a code of errors.v4 and CapabilityID the capability of the refused step. A void that is not
+// a refusal of a capability carries none.
+type Refusal struct {
+	Reason       string
+	CapabilityID string
 }
 
 // Ledger is the one place that writes Postgres. Spend and Complete are single transactions; the Record
@@ -114,8 +165,8 @@ type Ledger interface {
 	// (DISPATCHING), append GRANT_SPENT and DISPATCH_ATTEMPTED, all or nothing. It reads the kill switch
 	// inside the same transaction.
 	Spend(ctx context.Context, cmd SpendCommand) (SpendResult, error)
-	// Void records GRANT_VOIDED and the RecoveryRequest addressed to Trust, once per grant.
-	Void(ctx context.Context, g Grant, reason VoidReason) error
+	// Void records GRANT_VOIDED and the RecoveryRequest addressed to Trust, once per grant. A refusal of a capability (a connector tier refusal at bind) adds its reason and capability to the event.
+	Void(ctx context.Context, g Grant, reason VoidReason, refusal *Refusal) error
 	// Complete is E11: insert the signed receipt (one per grant and attempt; the first writer wins), update
 	// the idempotency record, append RECEIPT, and enqueue the Outcome verification. It returns false when a
 	// receipt for this grant and attempt already exists.
@@ -146,7 +197,9 @@ type DispatchRequest struct {
 	TargetRef      string
 	Params         map[string]any
 	ExpectedFrom   []TargetVersion // empty unless the step is conditional
-	TimeoutMS      int64
+	// SlotKey is the grant's effect slot of a governed write (A890, A943); empty on any other write.
+	SlotKey   string
+	TimeoutMS int64
 }
 
 // Dispatcher makes the write. It never retries: a second call is a second write attempt and needs a second

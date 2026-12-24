@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
 	"log/slog"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 )
@@ -23,6 +25,9 @@ func buildSurfaceRunner(c Components, wp orchestrator.WritePorts) (*orchestrator
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the write runner: %w", err)
 	}
+	if c.Escalation != nil && c.EscalationQueues != nil {
+		r.WithEscalation(c.Escalation).WithEscalationQueues(c.EscalationQueues) // A1255: an ESCALATE starts the escalation workflow with the pack's queue
+	}
 	return r, nil
 }
 
@@ -32,6 +37,58 @@ func surfaceRunFailed(l *slog.Logger) func(string, error) {
 		if l == nil {
 			return
 		}
-		l.Error("investigation run failed", "investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err))
+		layers, leaf := errorLayers(err)
+		l.Error("investigation run failed", "investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf, "error_sentinel", runSentinelName(err))
 	}
+}
+
+// orchestratorSentinels are the orchestrator's own errors: package constants, so their names carry no request data (AGENT-13). A run that fails bare, with no wrapping layer, is otherwise known only by its class.
+var orchestratorSentinels = []struct {
+	name string
+	err  error
+}{
+	{"ErrEscalationNoQueue", orchestrator.ErrEscalationNoQueue}, {"ErrEscalationNotOwn", orchestrator.ErrEscalationNotOwn},
+	{"ErrStaleVersion", orchestrator.ErrStaleVersion}, {"ErrGuardRefused", orchestrator.ErrGuardRefused}, {"ErrNoTable", orchestrator.ErrNoTable},
+	{"ErrNotWired", orchestrator.ErrNotWired}, {"ErrNotBound", orchestrator.ErrNotBound}, {"ErrNoSession", orchestrator.ErrNoSession}, {"ErrBadTurn", orchestrator.ErrBadTurn},
+	{"ErrNoInputReceived", orchestrator.ErrNoInputReceived}, {"ErrRecordFailed", orchestrator.ErrRecordFailed}, {"ErrBadPortAnswer", orchestrator.ErrBadPortAnswer},
+	{"ErrRecoveryBudgetSpent", orchestrator.ErrRecoveryBudgetSpent}, {"ErrOutcomeUnknown", orchestrator.ErrOutcomeUnknown}, {"ErrCompensated", orchestrator.ErrCompensated},
+	{"ErrNoGrant", orchestrator.ErrNoGrant}, {"ErrNotResumable", orchestrator.ErrNotResumable}, {"ErrNotARead", orchestrator.ErrNotARead},
+	// The explanation's fact source (gw1-run-21): which rows it could not agree on, by a fixed word. Its causes are listed before the generic ErrRead, which wraps them.
+	{"EXPLAIN_NO_VERDICT", rowreader.ErrNoVerdict}, {"EXPLAIN_LOCALE", rowreader.ErrLocale}, {"EXPLAIN_MISMATCH", rowreader.ErrMismatch}, {"EXPLAIN_AMBIGUOUS", rowreader.ErrAmbiguous},
+	{"EXPLAIN_NO_CLASSIFICATION", rowreader.ErrNoClassification}, {"EXPLAIN_NOT_FOUND", rowreader.ErrNotFound}, {"EXPLAIN_STORE", rowreader.ErrStore}, {"EXPLAIN_NO_LOGIN", rowreader.ErrNoLogin},
+	{"EXPLAIN_BAD_REQUEST", rowreader.ErrBadRequest}, {"EXPLAIN_CONFIG", rowreader.ErrConfig}, {"EXPLAIN_READ", rowreader.ErrRead},
+}
+
+// runSentinelName is the name of the first orchestrator sentinel the error wraps, or "none".
+func runSentinelName(err error) string {
+	for _, s := range orchestratorSentinels {
+		if errors.Is(err, s.err) {
+			return s.name
+		}
+	}
+	return "none"
+}
+
+// errorLayers is where a run failed, with no request data in it: the static text each wrapping layer added (its message without the inner error's), outermost first, and the class of the
+// innermost error, whose own text is never kept (AGENT-13). A layer that wraps several errors is followed through its first.
+func errorLayers(err error) (layers, leafClass string) {
+	var out []string
+	for err != nil {
+		inner := errors.Unwrap(err)
+		if inner == nil {
+			if multi, ok := err.(interface{ Unwrap() []error }); ok && len(multi.Unwrap()) > 0 {
+				inner = multi.Unwrap()[0]
+			}
+		}
+		if inner == nil {
+			return strings.Join(out, " | "), fmt.Sprintf("%T", err)
+		}
+		own := strings.TrimSuffix(err.Error(), inner.Error())
+		if own == err.Error() { // the layer's message does not end with the inner one (a joined or reworded error): its text is not safe to cut
+			own = fmt.Sprintf("%T", err)
+		}
+		out = append(out, strings.TrimSpace(own))
+		err = inner
+	}
+	return strings.Join(out, " | "), ""
 }

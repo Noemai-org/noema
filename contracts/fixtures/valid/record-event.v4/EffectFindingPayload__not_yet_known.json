@@ -1,0 +1,7 @@
+{
+  "finding_answer": "NOT_YET_KNOWN",
+  "capability": "fin.cap.create_escalation_case",
+  "target_ref": "fin.transaction:txn_synth1",
+  "as_of": "2026-12-09T10:15:30.5Z",
+  "in_flight_horizon_seconds": 0
+}

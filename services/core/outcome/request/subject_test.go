@@ -13,8 +13,7 @@ import (
 )
 
 const (
-	subjectRef = "syn.thing:TX1"
-	subjectID  = "TX1" // the id part of subjectRef: what the case lookup is keyed by
+	subjectRef = "syn.thing:TX1" // the whole reference: what the bridge sends, the case system stores and the verifier looks cases up by (A1313)
 )
 
 func withSubjectBinding(in request.Inputs) request.Inputs {
@@ -28,11 +27,11 @@ func withSubjectBinding(in request.Inputs) request.Inputs {
 	return in
 }
 
-// A785: the variable and the transaction reference are the id part; the whole reference is not bound.
-func TestTheBuilderBindsTheIDPartOfTheSubjectReferenceItIsGiven(t *testing.T) {
+// A785, A1313: the variable and the transaction reference are the whole reference the subject is, once it has parsed as one.
+func TestTheBuilderBindsTheWholeSubjectReferenceItIsGiven(t *testing.T) {
 	r := build(t, withSubjectBinding(good()))
-	if r.Bindings["subject_resource"] != subjectID || r.TransactionRef != subjectID {
-		t.Errorf("subject_resource = %q, transaction ref = %q; want the id part %q for both", r.Bindings["subject_resource"], r.TransactionRef, subjectID)
+	if r.Bindings["subject_resource"] != subjectRef || r.TransactionRef != subjectRef {
+		t.Errorf("subject_resource = %q, transaction ref = %q; want the whole reference %q for both", r.Bindings["subject_resource"], r.TransactionRef, subjectRef)
 	}
 }
 
@@ -72,13 +71,13 @@ func subjectRig(epoch int) *rig {
 }
 
 // A785 and A798: the id part of the reference is the request's subject, and the epoch is the one stored with the intent (Facts.Epoch); no port is asked for either.
-func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesTheRequestTheIDAndTheStoredEpoch(t *testing.T) {
+func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesTheRequestTheWholeReferenceAndTheStoredEpoch(t *testing.T) {
 	got, err := subjectRig(4).call()
 	if err != nil {
 		t.Fatalf("refused: %v", err)
 	}
-	if got.Bindings["subject_resource"] != subjectID || got.Bindings["subject_epoch"] != "4" || got.TransactionRef != subjectID {
-		t.Errorf("bindings %v, transaction ref %q; want the id part %q and epoch 4", got.Bindings, got.TransactionRef, subjectID)
+	if got.Bindings["subject_resource"] != subjectRef || got.Bindings["subject_epoch"] != "4" || got.TransactionRef != subjectRef {
+		t.Errorf("bindings %v, transaction ref %q; want the whole reference %q and epoch 4", got.Bindings, got.TransactionRef, subjectRef)
 	}
 }
 

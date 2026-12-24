@@ -1,0 +1,8 @@
+{
+  "connector_id": "synth-core",
+  "command": "synth.cap.reverse_debit",
+  "tier": "A",
+  "qualified_at": "2026-12-09T10:00:00Z",
+  "valid_until": "2026-12-10T10:00:00Z",
+  "qualification_hash": "sha256:xyz"
+}

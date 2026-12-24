@@ -2,7 +2,7 @@
 
 Editing a template's text without raising its version is caught by a test that pins each digest, so the
 {template_id, template_version} recorded on every call (REQ-INT-002) always names exact text. Templates carry no
-policy, threshold, credential or customer data: the only customer or enterprise text a prompt holds arrives through the
+policy, threshold, credential or user data: the only user or enterprise text a prompt holds arrives through the
 delimited data block (REQ-CTX-007).
 """
 

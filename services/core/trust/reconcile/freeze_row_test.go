@@ -24,11 +24,11 @@ func contradictory() reconcile.Result {
 
 // The row names the target, the rule that fired and the evidence, in a fixed order, and only a contradiction makes one.
 func TestRES02ContradictionMakesAFreezeRowAndNothingElseDoes(t *testing.T) {
-	set, err := reconcile.NewFreezeSet("ten_a", "txn_a", "fin.recon.rules@1", contradictory())
+	set, err := reconcile.NewFreezeSet("ten_a", "txn_a", "sim.recon.rules@1", contradictory())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := reconcile.FreezeSet{TenantID: "ten_a", Target: "txn_a", RulesetID: "fin.recon.rules@1", RuleID: "R4@1", Evidence: []string{"ev_a", "ev_b"},
+	want := reconcile.FreezeSet{TenantID: "ten_a", Target: "txn_a", RulesetID: "sim.recon.rules@1", RuleID: "R4@1", Evidence: []string{"ev_a", "ev_b"},
 		Labels: []string{"switch_failed_credit_credited"}}
 	if !reflect.DeepEqual(set, want) {
 		t.Fatalf("got %+v want %+v", set, want)
@@ -36,11 +36,11 @@ func TestRES02ContradictionMakesAFreezeRowAndNothingElseDoes(t *testing.T) {
 	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.InsufficientEvidence, reconcile.EventOrderUncertain, reconcile.ExecutionOutcomeUnknown} {
 		r := contradictory()
 		r.Classification = c
-		if _, err := reconcile.NewFreezeSet("ten_a", "txn_a", "fin.recon.rules@1", r); !errors.Is(err, reconcile.ErrNotContradictory) {
+		if _, err := reconcile.NewFreezeSet("ten_a", "txn_a", "sim.recon.rules@1", r); !errors.Is(err, reconcile.ErrNotContradictory) {
 			t.Errorf("%s: want ErrNotContradictory, got %v", c, err)
 		}
 	}
-	for name, args := range map[string][3]string{"tenant": {"", "txn_a", "fin.recon.rules@1"}, "target": {"ten_a", "", "fin.recon.rules@1"}, "ruleset": {"ten_a", "txn_a", ""}} {
+	for name, args := range map[string][3]string{"tenant": {"", "txn_a", "sim.recon.rules@1"}, "target": {"ten_a", "", "sim.recon.rules@1"}, "ruleset": {"ten_a", "txn_a", ""}} {
 		if _, err := reconcile.NewFreezeSet(args[0], args[1], args[2], contradictory()); err == nil {
 			t.Errorf("a freeze row without a %s was built", name)
 		}
@@ -114,10 +114,10 @@ func evidence(id, source, entity string, at int64, fields map[string]predicate.V
 // NOT_POSTED, window 600 from 1050).
 func mixedEvidence() []reconcile.Evidence {
 	return []reconcile.Evidence{
-		evidence("ev_switch", "fin.src.switch", "switch", 1000, map[string]predicate.Value{"state": predicate.Enum("FAILED")}),
-		evidence("ev_credit", "fin.src.ledger", "credit", 1200, map[string]predicate.Value{"state": predicate.Enum("CREDITED")}),
-		evidence("ev_reversal", "fin.src.ledger", "reversal", 1050, map[string]predicate.Value{"state": predicate.Enum("POSTED"), "original_debit_linked": predicate.Bool(true)}),
-		evidence("ev_debit", "fin.src.ledger", "debit", 1100, map[string]predicate.Value{"state": predicate.Enum("NOT_POSTED")}),
+		evidence("ev_switch", "sim.src.switch", "switch", 1000, map[string]predicate.Value{"state": predicate.Enum("FAILED")}),
+		evidence("ev_credit", "sim.src.ledger", "credit", 1200, map[string]predicate.Value{"state": predicate.Enum("CREDITED")}),
+		evidence("ev_reversal", "sim.src.ledger", "reversal", 1050, map[string]predicate.Value{"state": predicate.Enum("POSTED"), "original_debit_linked": predicate.Bool(true)}),
+		evidence("ev_debit", "sim.src.ledger", "debit", 1100, map[string]predicate.Value{"state": predicate.Enum("NOT_POSTED")}),
 	}
 }
 

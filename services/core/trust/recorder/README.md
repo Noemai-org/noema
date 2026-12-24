@@ -14,6 +14,7 @@ Record-first: before any grant exists, the decision that justifies it must be in
 - TRU-13 – Basis binding: the Decision's basis (policy rule versions, evidence snapshot, freshness) is built by ... – tasks.csv says Done
 - TRU-06 – Clocks and SLA evaluation: transaction time, complaint time, configured SLA (SYNTHETIC), elapsed ... – tasks.csv says In progress (blocked: true)
 - EXE-06 – Tenant kill switch: no grant issued and no write dispatched while on – tasks.csv says Backlog
+- TRU-17 (A1130): the reservation at grant issue; REQ-TRU-014, INV-32.
 - PERD REQs in code: REQ-TRU-008, REQ-TRU-001, REQ-TRU-009, REQ-TRU-010, REQ-AUD-001, REQ-EXE-008, REQ-OPS-002, REQ-AMB-004, REQ-SEC-005. SoT: INV-12, INV-25, EC-E16.
 
 ## What is done
@@ -21,6 +22,7 @@ Record-first: before any grant exists, the decision that justifies it must be in
 - `recorder.go` (`Write`), `clarification.go`, `confirmrequest.go`, `confirmation.go`, `inputkey.go` (one decision per input and confirmation state), `sla_event.go`.
 - Disposition linkage: an ALLOW with steps must name an ESCALATE decision, and its steps must be in the pack's escalation set injected as `Writer.Escalation`.
 - Kill switch read inside the write: a request with steps is refused while the switch is on.
+- The reservation (A1130): `Request.StepReservations` (index-aligned with `Steps`, nil entries reserve nothing) and `Writer.Reserver` (`*exposure.Meter`). The room is taken in the decision's own READ COMMITTED transaction, once per decision, at the first step that carries a reservation and right before that step's grant, so the Record reads DECISION_MADE, the earlier grants, EXPOSURE_RESERVED, the later grants. A meter that refuses (over the envelope, no envelope, not READ COMMITTED) fails the whole decision closed: `ErrReservation`, wrapping the meter's own typed error. A reservation with no meter wired is `ErrReservationNotWired`. A second reservation in one request, a list that does not line up with the steps and a malformed unit or magnitude are `ErrRequest`. A stored decision (a replay) reserves nothing again. The recorder holds no unit and no number; the caller builds the reservation from the finality table's `Reserve` and the pack's unit (`reservation_test.go`). No caller passes one yet.
 - 21 test files cover these paths, for example `kill_switch_test.go`, `confirmation_spend_test.go`, `escalation_link_test.go`.
 
 ## What is not done

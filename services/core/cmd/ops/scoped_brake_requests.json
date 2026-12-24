@@ -1,0 +1,52 @@
+{
+  "label": "SYNTHETIC",
+  "source": "EXE-12 (N5); services/core/cmd/ops/SCOPED_BRAKE.md",
+  "certificate": "the 24-hour operator client certificate; held by the helper, never by the runner (A837)",
+  "requests": [
+    {
+      "id": "engage_principal",
+      "method": "POST",
+      "path": "/v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage",
+      "body": null,
+      "expect": {
+        "status": 200,
+        "body": {
+          "kill_switch": true,
+          "scope": "PRINCIPAL"
+        }
+      }
+    },
+    {
+      "id": "engage_capability",
+      "method": "POST",
+      "path": "/v1/ops/tenants/{tenant}/brakes/capability/{capability}:engage",
+      "body": null,
+      "expect": {
+        "status": 200,
+        "body": {
+          "kill_switch": true,
+          "scope": "CAPABILITY"
+        }
+      }
+    },
+    {
+      "id": "engage_tenant",
+      "method": "POST",
+      "path": "/v1/ops/tenants/{tenant}/kill-switch:set",
+      "body": null,
+      "expect": {
+        "status": 200,
+        "body": {
+          "kill_switch": true,
+          "scope": "TENANT"
+        }
+      }
+    }
+  ],
+  "never": [
+    "a request with a body",
+    "a scope kind other than principal, capability or the tenant's own route",
+    "a clear (only an operator clears)",
+    "a placeholder filled from model output"
+  ]
+}

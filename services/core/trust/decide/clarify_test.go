@@ -14,9 +14,9 @@ import (
 var lim = decide.Limits{MaxOptions: 4, MaxDigitRun: 4}
 
 var order = []decide.AttributeSpec{
-	{Name: "last4", QuestionKey: "fin.q.which_account", LabelTemplate: "the one to the account ending {value}"},
-	{Name: "local_time", QuestionKey: "fin.q.which_time", LabelTemplate: "the one at {value}"},
-	{Name: "amount", QuestionKey: "fin.q.which_amount", LabelTemplate: "the one for {value}"},
+	{Name: "last4", QuestionKey: "sim.q.which_account", LabelTemplate: "the one to the account ending {value}"},
+	{Name: "local_time", QuestionKey: "sim.q.which_time", LabelTemplate: "the one at {value}"},
+	{Name: "amount", QuestionKey: "sim.q.which_amount", LabelTemplate: "the one for {value}"},
 }
 
 func cand(id, display, last4, when, amount string) decide.Candidate {
@@ -24,12 +24,12 @@ func cand(id, display, last4, when, amount string) decide.Candidate {
 }
 
 func TestAttributeModeWhenOneAttributeSeparatesEveryCandidate(t *testing.T) {
-	c := []decide.Candidate{cand("t1", "NGN 20,000 at 07:12 to 2144", "2144", "07:12", "NGN 20,000"), cand("t2", "NGN 20,000 at 08:03 to 8891", "8891", "08:03", "NGN 20,000")}
-	got, err := decide.BuildClarification(c, order, "fin.q.which_transaction", lim)
+	c := []decide.Candidate{cand("t1", "XTA 20,000 at 07:12 to 2144", "2144", "07:12", "XTA 20,000"), cand("t2", "XTA 20,000 at 08:03 to 8891", "8891", "08:03", "XTA 20,000")}
+	got, err := decide.BuildClarification(c, order, "sim.q.which_transaction", lim)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Mode != decide.ModeAttribute || got.Attribute != "last4" || got.QuestionKey != "fin.q.which_account" || !got.AllowNone {
+	if got.Mode != decide.ModeAttribute || got.Attribute != "last4" || got.QuestionKey != "sim.q.which_account" || !got.AllowNone {
 		t.Fatalf("%+v", got)
 	}
 	want := []decide.Option{{ID: "opt_1", Label: "the one to the account ending 2144", CandidateID: "t1"}, {ID: "opt_2", Label: "the one to the account ending 8891", CandidateID: "t2"}}
@@ -39,9 +39,9 @@ func TestAttributeModeWhenOneAttributeSeparatesEveryCandidate(t *testing.T) {
 }
 
 func TestFallsBackToOptionsWhenNoAttributeSeparates(t *testing.T) {
-	c := []decide.Candidate{cand("t1", "first", "2144", "07:12", "NGN 20,000"), cand("t2", "second", "2144", "07:12", "NGN 20,000")}
-	got, err := decide.BuildClarification(c, order, "fin.q.which_transaction", lim)
-	if err != nil || got.Mode != decide.ModeOptions || got.Attribute != "" || got.QuestionKey != "fin.q.which_transaction" {
+	c := []decide.Candidate{cand("t1", "first", "2144", "07:12", "XTA 20,000"), cand("t2", "second", "2144", "07:12", "XTA 20,000")}
+	got, err := decide.BuildClarification(c, order, "sim.q.which_transaction", lim)
+	if err != nil || got.Mode != decide.ModeOptions || got.Attribute != "" || got.QuestionKey != "sim.q.which_transaction" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if got.Options[0].Label != "first" || got.Options[1].CandidateID != "t2" {
@@ -51,7 +51,7 @@ func TestFallsBackToOptionsWhenNoAttributeSeparates(t *testing.T) {
 
 // Ties between attributes that separate every candidate go to the earlier attribute in the pack's order.
 func TestTiesFollowThePackOrder(t *testing.T) {
-	c := []decide.Candidate{cand("t1", "a", "1111", "07:12", "NGN 1"), cand("t2", "b", "2222", "08:03", "NGN 2")}
+	c := []decide.Candidate{cand("t1", "a", "1111", "07:12", "XTA 1"), cand("t2", "b", "2222", "08:03", "XTA 2")}
 	first, _ := decide.BuildClarification(c, order, "k", lim)
 	reversed := []decide.AttributeSpec{order[2], order[1], order[0]}
 	second, _ := decide.BuildClarification(c, reversed, "k", lim)
@@ -69,8 +69,8 @@ func TestTiesFollowThePackOrder(t *testing.T) {
 func TestLabelsNeverShowMoreThanFourDigitsInARow(t *testing.T) {
 	// the only separating attribute would show a five-digit run, so it is not used
 	c := []decide.Candidate{
-		{ID: "t1", Display: "x", Attrs: map[string]string{"last4": "12345", "local_time": "07:12", "amount": "NGN 1"}},
-		{ID: "t2", Display: "y", Attrs: map[string]string{"last4": "67890", "local_time": "07:12", "amount": "NGN 1"}},
+		{ID: "t1", Display: "x", Attrs: map[string]string{"last4": "12345", "local_time": "07:12", "amount": "XTA 1"}},
+		{ID: "t2", Display: "y", Attrs: map[string]string{"last4": "67890", "local_time": "07:12", "amount": "XTA 1"}},
 	}
 	got, err := decide.BuildClarification(c, order, "k", lim)
 	if err != nil || got.Mode != decide.ModeOptions {
@@ -83,14 +83,14 @@ func TestLabelsNeverShowMoreThanFourDigitsInARow(t *testing.T) {
 }
 
 func TestIdenticalDisplaysCannotBeAsked(t *testing.T) {
-	c := []decide.Candidate{cand("t1", "same", "2144", "07:12", "NGN 1"), cand("t2", "same", "2144", "07:12", "NGN 1")}
+	c := []decide.Candidate{cand("t1", "same", "2144", "07:12", "XTA 1"), cand("t2", "same", "2144", "07:12", "XTA 1")}
 	if _, err := decide.BuildClarification(c, order, "k", lim); !errors.Is(err, decide.ErrCannotDistinguish) {
 		t.Fatalf("%v", err)
 	}
 }
 
 func TestSizeLimits(t *testing.T) {
-	one := []decide.Candidate{cand("t1", "a", "1111", "07:12", "NGN 1")}
+	one := []decide.Candidate{cand("t1", "a", "1111", "07:12", "XTA 1")}
 	if _, err := decide.BuildClarification(nil, order, "k", lim); !errors.Is(err, decide.ErrNoCandidates) {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestSizeLimits(t *testing.T) {
 	}
 	var five []decide.Candidate
 	for i := 0; i < 5; i++ {
-		five = append(five, cand("t"+strconv.Itoa(i), "d"+strconv.Itoa(i), "100"+strconv.Itoa(i), "0"+strconv.Itoa(i)+":00", "NGN "+strconv.Itoa(i)))
+		five = append(five, cand("t"+strconv.Itoa(i), "d"+strconv.Itoa(i), "100"+strconv.Itoa(i), "0"+strconv.Itoa(i)+":00", "XTA "+strconv.Itoa(i)))
 	}
 	if _, err := decide.BuildClarification(five, order, "k", lim); !errors.Is(err, decide.ErrTooManyCandidates) {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestUnlistedFieldsNeverAppear(t *testing.T) {
 // candidate with valid labels; the attribute is the first such one in the pack's order; labels hold no long digit run.
 func TestClarificationProperty(t *testing.T) {
 	r := rand.New(rand.NewSource(20261020))
-	values := []string{"1111", "2222", "3333", "44", "07:12", "08:03", "09:40", "NGN 1", "NGN 2", "123456"}
+	values := []string{"1111", "2222", "3333", "44", "07:12", "08:03", "09:40", "XTA 1", "XTA 2", "123456"}
 	attrMode := 0
 	for i := 0; i < 3000; i++ {
 		n := 2 + r.Intn(3)

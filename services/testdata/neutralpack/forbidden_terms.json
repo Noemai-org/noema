@@ -1,0 +1,6 @@
+{
+  "label": "SYNTHETIC",
+  "note": "Terms the neutral example pack must never contain (INV-14 as restated by A1050 and A1051). The list is extensible: add nouns, never remove.",
+  "words": ["ledger", "debit", "credit", "ngn", "beneficiary", "customer", "payment", "refund", "reversal", "settlement", "dispute", "loan", "naira", "nibss", "nip", "bvn", "nuban", "kobo", "cbn", "msisdn", "icd", "hipaa", "usd", "eur", "gbp", "nigeria", "bank", "account", "transfer", "invoice", "premium", "claim", "policyholder", "patient", "diagnosis", "prescription", "subscriber", "tariff", "mortgage"],
+  "patterns": ["\\bfin\\.", "\\.cap\\.", "\\.pol\\.", "\\.src\\.", "\"pack_id\"", "\\bfintech\\b", "\\bfin\\b"]
+}

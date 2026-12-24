@@ -24,7 +24,7 @@ from noema_model.contracts.common_v1 import CommonV1Timestamp
 from noema_model.contracts.money_v1 import MoneyV1Money
 from noema_model.understanding.compiler.lexicon import MAX_SAFE_INT, Lexicon, Normaliser
 from noema_model.understanding.pipeline import MentionProposal, Proposal
-from tests.support_pipeline import make_input
+from tests.support_pipeline import make_input, FIN_CATALOGUE
 
 ROOT = Path(__file__).resolve().parents[3]
 LEXICON_FILE = ROOT / "packs" / "fintech" / "lexicons" / "fin.lex.en_ng.json"
@@ -46,11 +46,11 @@ def proposal(**mentions: MentionProposal) -> Proposal:
 
 def amount_of(surface: str) -> Any:
     now = datetime(2026, 11, 14, 10, 0, tzinfo=UTC)
-    return Normaliser(LEXICON, now).normalise(make_input(f"I sent {surface} to Tunde"), proposal(amount=mention(surface))).amount_minor
+    return Normaliser(LEXICON, now, FIN_CATALOGUE).normalise(make_input(f"I sent {surface} to Tunde"), proposal(amount=mention(surface))).amount_minor
 
 
 def window_of(phrase: str, now: datetime) -> tuple[datetime, datetime] | None:
-    return Normaliser(LEXICON, now).normalise(make_input(f"it was {phrase}"), proposal(when=mention(phrase))).window
+    return Normaliser(LEXICON, now, FIN_CATALOGUE).normalise(make_input(f"it was {phrase}"), proposal(when=mention(phrase))).window
 
 
 def fixed_zones() -> st.SearchStrategy[tzinfo]:
@@ -259,7 +259,7 @@ def test_a_boundary_instant_belongs_to_exactly_one_local_day(now: datetime) -> N
 
 def test_a_reference_instant_without_a_zone_is_refused_not_guessed() -> None:
     with pytest.raises(ValueError):
-        Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0))
+        Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0), FIN_CATALOGUE)
 
 
 # ---- the generated contracts: money is a digit-only integer in range; an instant is UTC with a Z --------------------------------------------------------------------------------------
@@ -321,14 +321,14 @@ LONG_RUN = 4300
 
 @pytest.mark.parametrize("template", ["{d}", "{d}.5", "1.{d}", "{d}k", "{d}{d}", "1,{d}"])
 def test_a_digit_run_over_4300_characters_is_unread_and_never_an_error(template: str) -> None:
-    normaliser = Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0, tzinfo=UTC))
+    normaliser = Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0, tzinfo=UTC), FIN_CATALOGUE)
     number = template.format(d="9" * (LONG_RUN + 1))
     assert normaliser._digits(number) is None
 
 
 @pytest.mark.parametrize("template", ["{d}", "{d}.5", "1.{d}", "{d}k"])
 def test_the_digit_reader_still_reads_a_run_at_the_limit(template: str) -> None:
-    normaliser = Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0, tzinfo=UTC))
+    normaliser = Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0, tzinfo=UTC), FIN_CATALOGUE)
     digits = LONG_RUN - len(template.replace("{d}", ""))
     assert digits > 0
     assert normaliser._digits(template.format(d="9" * digits)) is not None
@@ -340,7 +340,7 @@ def test_a_quoted_amount_with_a_run_over_4300_characters_is_unread_at_the_seam(t
 
 
 def test_the_limit_counts_the_digits_and_not_the_commas_that_group_them() -> None:
-    normaliser = Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0, tzinfo=UTC))
+    normaliser = Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0, tzinfo=UTC), FIN_CATALOGUE)
     grouped = "9" + ",999" * ((LONG_RUN - 1) // 3)  # exactly 4300 digits, written with 1433 commas
     assert len(grouped.replace(",", "")) == LONG_RUN and len(grouped) > LONG_RUN
     assert normaliser._digits(grouped) is not None

@@ -24,7 +24,9 @@
     {"word": "credited", "value": "INCOMING", "mark": "[synthetic seed]"},
     {"word": "sent me", "value": "INCOMING", "mark": "[synthetic seed]"},
     {"word": "send me", "value": "INCOMING", "mark": "[synthetic seed]"},
-    {"word": "sent to me", "value": "INCOMING", "mark": "[synthetic seed]"}
+    {"word": "sent to me", "value": "INCOMING", "mark": "[synthetic seed]"},
+    {"word": "charge me", "value": "OUTGOING", "mark": "[synthetic seed]"},
+    {"word": "charged me", "value": "OUTGOING", "mark": "[synthetic seed]"}
   ],
   "numerals": [
     {"word": "one", "value": 1, "mark": "[synthetic seed]"},

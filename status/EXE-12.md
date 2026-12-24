@@ -1,0 +1,169 @@
+# EXE-12 · N5 emergency brake
+
+State: In progress (first commit: the route and request list for IL and BO, A837).
+
+# Session 2026-12-03 WAT · EXE-12
+
+## Session summary
+- What changed: `docs/brake-route.md` (route, body, response vocabulary, pre-approved request list, fixed lock order). No code.
+- Why: A835 (start now; the build PR states the lock order) and A837 (the first commit posts the route, body, response vocabulary and request list for IL and BO).
+- Risks, and how they are contained: documents only; the route is a proposal until the Architect confirms section 6 of the file.
+- Tests added: none yet. Regression cases: none yet. Debt entries: the helper's certificate-breadth entry belongs to the helper's PR (A837). Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the CON-09 contract pass (Fri 4 Dec) lands the contracts; then the red tests for the scope table, the race (two orders), the compare-and-set and the dispatcher recheck, then the Tier 1 migration and the engine (Mon 7 Dec).
+- Open questions (owner): confirm the path and vocabulary of `docs/brake-route.md` section 6 (Architect).
+- Files to read first: `docs/brake-route.md`; OD-P-152 in the docs repository; `services/core/cmd/ops/opslistener/listener.go`; `services/core/execution/controlplane`.
+- Do not touch: the existing `kill-switch:set` and `:clear` routes.
+
+---
+
+# Session 2026-12-05 06:10 WAT · EXE-12
+
+## Session summary
+- What changed (PR noema#1177): first commit only (A837): `services/core/cmd/ops/SCOPED_BRAKE.md` (route, body, answers, lock order) and `scoped_brake_requests.json` (the pre-approved request list for IL's helper and BO's `benchmark/` copy). No code yet.
+- Why: N5, scoped emergency brake (plan v1.35 §10; A837 asks for the interface first so the helper is built from it).
+- Risks, and how they are contained: a proposal only; nothing in it takes effect until the PR merges, and the scope sits in the path so a body can never carry an identity (INV-12).
+- Tests added: none yet (red commit follows). Regression cases: none. Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: red tests for a scoped engage (open grants voided, new ones refused, queued work cancelled, in-flight work fenced and reconciled, Record names scope and operator); then the green; contract change is optional `scope_kind`/`scope_key` on the kill-switch payloads (OD-P-160 row 3).
+- Open questions (EL, Architect): whether the scope key shapes are the tenant's own id shapes; OD-P-152.
+- Files to read first: `services/core/cmd/ops/opslistener/listener.go`, `SCOPED_BRAKE.md`.
+- Do not touch: the tenant routes' behaviour.
+
+# Session 2026-12-05 03:00 WAT · EXE-12 (slice 1, database half)
+
+## Session summary
+- What changed (PR noema#1177): red `bd6c8be4` (`kill_switch_scope_test.go`, 6 tests), then the green: migration `0055_kill_switch_scope.sql` (table `kill_switch_scope`, `kill_switch_scope_apply_t`, policies, immutability triggers, FORCE row security), one test for a non-admin emitter login, a `changed_by` assertion and a test that a second change reads the state the first left.
+- Why: N5 (A829, A835, A837). The scope is the unit the brake acts on; the tenant switch stays as it is.
+- Risks, and how they are contained: the table has no direct write path for any login (only the definer function writes), the tenant comes from the admin login and never from an argument (INV-12), rows are never deleted. Hand mutants: 18 run, 11 killed (10 at first, `changed_by` after one assertion was added) and 7 equivalent: the `PUBLIC` revoke and a second EXECUTE grant, the explicit non-admin check (a caller without the admin mapping is refused with the same SQLSTATE 42501 by row security or by the missing privilege), two `record_append` policies set to `true` (no login reaches the table except through the function, which filters on the admin login's tenant), the empty `changed_by` check (`session_user` is never empty) and `FOR UPDATE` (the `ON CONFLICT` insert already waits for an open change to the row; the lock stays as the stated intent and the test proves the behaviour).
+- Tests added (REQ-EXE-008, INV-11, INV-12): 7 in `platform/db/kill_switch_scope_test.go`.
+- Regression cases added: none (new feature). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the ledger spend refuses an engaged CAPABILITY or PRINCIPAL scope (same transaction as the spend, lock order tenant then scope, A835); engage voids open grants of the scope, cancels queued work and fences in-flight work; listener routes; `scope_kind` and `scope_key` on the kill-switch payloads (contract change, AGENT-15).
+- Open questions (Architect, EL): an `AGENT` scope has no field on the grant to match against (`Grant` carries `PrincipalID` and `CapabilityID` only); the scope row exists but nothing can enforce it until a grant carries an agent id.
+- Files to read first: `migrations/0042_kill_switch_control_plane.sql`, `cmd/ops/SCOPED_BRAKE.md`.
+- Do not touch: the tenant switch (0017, 0042).
+
+# Session 2026-12-05 15:00 WAT · EXE-12 (A866: no AGENT scope)
+
+## Session summary
+- What changed (PR noema#1177): red `2853dad7` (the kind test refuses `AGENT`; it failed on `'AGENT' 'agt_1' was accepted`); the green drops `AGENT` from the table's check, from the README paragraph and from the 0055 header. The route proposal files (`cmd/ops/SCOPED_BRAKE.md`, `scoped_brake_requests.json`) are removed: A866 rules EL's route (`POST /v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage`, scope in the path, no body) and gives the route, the lock order and the engine to EL's noema#1157; this PR owns the scope table and the apply function only.
+- Why: A866. The POC has three scopes: `TENANT` (on the 0042 switch, untouched), `CAPABILITY` and `PRINCIPAL`.
+- Risks, and how they are contained: 0055 is unmerged, so it is edited in place (the number stays a claim, A865: 0055 is this PR's); no `AGENT` row can be written. The open question about a grant agent id is closed by the ruling.
+- Tests added: the `AGENT` refusal in `TestTheKindIsClosedAndTheKeyIsAnIdentifier`. Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step (EL, noema#1157): merge this branch into yours (no rebase), then the spend-side refusal, void, cancel and fence, and the route.
+- Do not touch: the tenant switch (0017, 0042).
+
+
+# Session 2026-12-08 14:10 WAT · EXE-12 (C2 as co-author under A1021; EL owns)
+
+## Session summary
+- What changed (PR noema#1157): red `b3f956a7` (a repeated engage appends no new Record row; a failing Record does not stop a repeat); the green makes `Engage` commit without appending when `kill_switch_scope_apply_t` returns that the scope was already engaged. `SCOPED_BRAKE.md` now says what the code does about locks (a spend takes the tenant's advisory lock, an engage takes none, ordering rests on the Record chain append and the serializable spend's retry) and tells operators that a well-formed name that matches nothing still answers 200. Main is merged (a merge, no rebase; the only conflict was the migrations README).
+- Why: SR's P2 on this PR and A866 ("an idempotent repeat is a 200 with no new Record row"); A835 (the document says what the code does).
+- Risks, and how they are contained: P0 path (execution). A repeat changes no state, so it needs no Record row and no ordering; a first engage still appends in the same transaction as the row (EC-E16, `TestAScopeDoesNotEngageWhenTheRecordCannotTakeTheEvent`). The earlier test that asserted a second row with previous true is replaced, as SR's finding rules; no other assertion was touched.
+- Tests added (REQ-EXE-008, A866, EC-E16): `TestEngagingAnEngagedScopeIsAllowedAndWritesNoNewRecordRow`, `TestARepeatEngageNeedsNoRecordAppend`.
+- Regression cases added: `execution/controlplane/engage_test.go`. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: EL owns the PR; the route's repeated-engage answer is a 200 with no new row, so the opslistener test of a repeat (if any) should assert the same.
+- Open questions (owner): none.
+- Files to read first: `services/core/execution/controlplane/switch.go`, `services/core/cmd/ops/SCOPED_BRAKE.md`.
+- Do not touch: migration 0055.
+
+
+---
+
+# Session 2026-12-18 · EXE-12 residuals (C1; A1477; EL owns noema#1177, this is a separate PR)
+
+## Audit table (A1477 rule 1)
+
+Task row: REQ-EXE-008, REQ-OPS-002; done when "A scoped engage voids open grants, refuses new ones, cancels queued work and fences in-flight work, which is reconciled and never re-dispatched; the Record names the scope and the operator; the documentation states the limit". Main read at `ae9161e2a`; `integ/gw1` (noema#1516) at `2ce21b3b8`. DB-backed tests run in CI only (no pgsodium here).
+
+| done_when item | What main already satisfies | Missing (built here) |
+|---|---|---|
+| A scoped engage exists, per capability or principal, by an operator | noema#1157 (merged): migration `0055_kill_switch_scope.sql`; `execution/controlplane/switch.go:92-113` (`Switch.Engage`); `cmd/ops/opslistener/brakes_test.go`; no AGENT scope (A866). | none |
+| Voids open grants | `execution/ledger/spend.go:99-103` (`scopeMarks` and `brake.Stopped` since this PR; `engagedScopes` before): a spend in an engaged scope returns `WritesDisabled`; the controller voids with `GRANT_VOIDED` reason `WRITES_DISABLED` (`controller.go:149`, `:229-230`); tests `execution/ledger/scope_spend_test.go:20,38,54,68`. | **R2:** the void was only while the scope was engaged. A clear before the grant's expiry brought every grant back. Built: migration 0072 `last_engaged_at`; `brake.Stopped`; the spend refuses a grant issued at or before the last engage of a covering scope. |
+| Refuses new ones | Execution refuses at spend. The tenant switch is refused at Trust (`trust/recorder/recorder.go:270-277`). | **R1:** Trust issued new grants into an engaged scope (`trust_rw` had no SELECT on `kill_switch_scope`). Built: 0072 grants `trust_rw` SELECT of its own tenant's rows; `trust/recorder/scopebrake.go` `refuseIfScopeEngaged`, called after the tenant-switch check; `ErrWritesDisabled`, nothing written. |
+| Cancels queued work | There is no queue object: work that waits is an ISSUED grant that is not yet spent. | Covered by R1 (no new one) and R2 (every open one is dead for good). Named in the PR body as the reading of "queued". |
+| Fences in-flight work, reconciled, never re-dispatched | A spent grant is never spent twice (`grant_spend` unique, `ledger.go`); a lost reply is `OUTCOME_UNKNOWN` and the verifier reads (`outcome/effectverify`), with no retry without a new grant (AGENT-08). | **R3 (a test):** no test engaged a brake while a write was in flight. Built: `execution/controller/inflight_engage_test.go` (engage at `PointAfterSpend` and `PointAfterDispatch`: one dispatch, a receipt; a second presentation sends nothing, with the switch on and after it is cleared). It passes on the unchanged controller, so it is a regression case, not a red. |
+| The Record names the scope and the operator | `execution/controlplane/switch.go:92-113` (`KILL_SWITCH_CHANGED` with `scope_kind`, `scope_key`, actor `admin:<principal>`); `execution/controlplane/engage_test.go`. | none |
+| The documentation states the limit | `cmd/ops/SCOPED_BRAKE.md`: "stops future work, not a committed external change". | none (EL's noema#1177 edits that area; not touched here) |
+
+## Overlap with #1516 (A1477 rule 2)
+
+Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
+- `services/core/trust/recorder/recorder.go`: CHANGED on integ/gw1 (packet binding, A1337). I add 3 lines at `:276-280`, away from those hunks.
+- `services/core/execution/ledger/spend.go`: not changed there. `execution/brake/*`, `execution/controller/*_test.go` (new file only), `platform/db/*` (new test file only), `migrations/` (0072 new; integ/gw1 holds 0071, README.md changed there: I append a row at the end).
+- Stacking: this PR is **stacked on `integ/gw1` (#1516)** because of `recorder.go` and the migration number. It does not include noema#1177 (EL's edit of 0055: a repeat engage leaves `changed_by` and `changed_at`); 0072 replaces the function with the same repeat rule, so both orders of merge give one function.
+
+## Design, and the risk I know
+
+- The epoch is `clock_timestamp()` at the engage; the grant's `created_at` is `now()` of its Trust transaction. A Trust transaction that began before the engage statement and commits after it is stopped (the safe side). A Trust transaction that began after the engage statement but read the scope before the engage committed (READ COMMITTED) can issue a grant that survives a later clear. That needs an engage and an issue in the same few milliseconds, and the grant is stopped for as long as the scope stays engaged. `trust_rw` cannot take a row lock on the scope (a lock needs UPDATE), so I did not close it; I name it.
+- The tenant's own switch (0017, 0042) has no epoch: a grant issued before a tenant engage and not spent before the clear is spendable again. That is EXE-06 and out of this task; it is the same defect and the same fix would apply (open decision for the Architect).
+- Rows that exist before 0072 take the epoch: an engage that was cleared before the migration is not remembered.
+
+
+## Adversarial QA (A1477 rule 4)
+
+**(a) Hand mutants** of `execution/brake/epoch.go` (`Stopped`), each run with `go test ./execution/brake` and each killed: (1) `!issuedAt.After(last)` to `issuedAt.Before(last)` (a grant issued at the engage instant slips through): killed by `TestAClearedScopeStillStopsAGrantIssuedBeforeItsLastEngage`, "the same instant"; (2) the engaged flag ignored: killed by `TestAnEngagedScopeStopsAGrantWhenIssued`; (3) the epoch ignored (`m.Engaged` only): killed by the cleared-scope test; (4) everything stops (`true`): killed by `TestAClearedScopeDoesNotStopAGrantIssuedAfterItsLastEngage` and the never-engaged test; (5) coverage ignored (another capability or principal stops): killed by `TestAScopeOfAnotherCapabilityOrPrincipalStopsNothingEvenWhenEngagedLater`; (6) the lock order reversed (principal before capability): killed by `TestTheCapabilityScopeIsReportedBeforeThePrincipalScope`. Six run, six killed. Mutants of the SQL and of `scopebrake.go` need the database: they run in CI only, so I did not run them by hand and claim none. What the DB-backed tests pin, by their own assertions: a repeat engage and a clear leave `last_engaged_at` (`TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat`); Trust reads its own tenant's scopes and nothing else, and cannot write them (`TestTrustReadsItsOwnTenantsScopesAndNeverWritesThem`); the refusal covers a capability scope, a principal scope and one covered step of two (recorder tests); the spend refuses at the instant and a second after, and not before (ledger tests).
+
+**(b) Boundary and fault cases.** Empty: a decision with no step is recorded while a scope is engaged (`TestADecisionWithNoStepStillRecordsWhileAScopeIsEngaged`); a scope never engaged has the epoch and stops nothing (`TestAScopeNeverEngagedStopsNothing`); no marks stop nothing. Huge: the Trust query takes arrays (`ANY($2)`), one statement for any number of steps. Concurrent: the spend reads the marks inside its serializable transaction (`spend.go`, A835), so an engage that commits between the read and the commit fails one of the two with 40001 and the retry sees it (`scope_spend_test.go:54,68`, unchanged and in CI). Replayed: a second `Write` of a decision that already has grants is refused at the same place as the tenant switch (before the stored decision is read), so an engage also stops a replay of an old ALLOW from returning its grants again. Crash at each step: the Trust refusal is before the first statement that writes, so there is nothing to undo; the in-flight cases cross every boundary `PointAfterSpend` and `PointAfterDispatch` of the controller (`inflight_engage_test.go`), and the grant is dispatched once. Wrong tenant: another tenant's scope does not stop this tenant's write (`recorder`) or spend (`ledger`), and Trust reads only its own tenant's rows (`platform/db`). Wrong identity: the principal compared is the step's, which Trust took from the authenticated session (INV-12); a scope key that is not in the grammar cannot be stored (the table's check).
+
+**(c) Try to break it.** (1) Clear then re-present an old grant: refused by the epoch (ledger test). (2) Engage during the issue: a Trust transaction that began before the engage statement and commits after it is stopped by the epoch; one that began after it but read the scope before the engage committed can issue a grant that survives a clear. Named under "Design, and the risk I know"; it needs the same few milliseconds and the grant is stopped for as long as the scope is engaged. (3) Clear the scope and engage again in one second: the second engage moves the epoch, so every grant issued before it is dead (the DB test). (4) A repeat engage as an attack to push the epoch forward and kill fresh grants: a repeat leaves the epoch (the DB test), so the epoch moves only on a real change of state, by the operator. (5) Make the read fail: a scope that cannot be read is an error and `Write` returns it, never "not engaged" (`scopebrake.go`; the other direction of the same rule as the tenant switch). (6) Use the tenant switch to avoid the check: the tenant switch is read first and refuses first. (7) The agent's own credentials: none of `trust_rw`, `execution_rw` can write the scope table (`TestOnlyTheAdminLoginAppliesAScopeAndNobodyWritesTheTableDirectly`, `TestTrustReadsItsOwnTenantsScopesAndNeverWritesThem`).
+
+**(d) Diff and allowlist.** `git diff --stat origin/integ/gw1...HEAD` shows only: `services/core/execution/brake/{epoch.go,epoch_test.go}`, `execution/controller/inflight_engage_test.go`, `execution/ledger/{spend.go,scope_spend_test.go}`, `migrations/{0072_kill_switch_scope_epoch.sql,README.md}`, `platform/db/kill_switch_scope_epoch_test.go`, `trust/recorder/{recorder.go,scopebrake.go,kill_switch_scope_test.go}`, `status/EXE-12.md`. The EXE-12 allowlist is the execution and trust-recorder paths, the migration and the status file; no `cmd/core`, `cmd/ops` or pack path is touched.
+
+**(e) gitleaks:** clean over `origin/integ/gw1..HEAD` (checksum-pinned binary, `tools/ci/gitleaks_range.py`).
+
+**(f) CI** at the final head: see the PR body.
+
+**(g) `check_pr_trace.py`:** passes on the PR body.
+
+**Red and green evidence.** Red `52fb1e388` (brake stub; the DB-backed tests and the clock lint repaired in `9e88156d3`); CI observed the failure at `execution/brake` (three tests failing on their first assertions, run 50339506283, job `tests (1)`); the DB-backed reds were still queued when the green was pushed (A770: the failing job was seen; the migration is the fix for the DB-backed ones, which fail on the missing column, a statement error that CI reports as a test failure when it runs). Green `6d2a8f422`, then `392c06951` (neutrality guard).
+
+**Not done.** (1) Cancelling queued work is read as "an unspent grant is dead"; there is no queue object. (2) The tenant switch has no epoch (EXE-06). (3) `kill_switch_scope_engage_t` of noema#1168 needs the epoch line (commented there). (4) The BEN-33 runner drivers (`brake`, `agent_action`) are IL's.
+
+# Session 2026-12-22 11:25 WAT · EXE-12
+
+## Session summary
+- What changed (PR links): noema#1541. Merged `origin/main` into `feat/EXE-12-scope-epoch2` (merge commit `454ef8fc6`, no rebase; ruling A1745). The base is now `main`. The merge was clean, no conflict: `trust/recorder/recorder.go`, which #1516 also changed, merged textually and in meaning (the scoped brake's `refuseIfScopeEngaged` still runs right after the tenant's kill switch, inside `len(r.Steps) > 0`, before the first statement that writes). `git diff --stat origin/main...HEAD` is the same 12 files as before. No code change of this PR's own.
+- Why: A1745 (merge main today, re-run CI). The `benchmark`, `checks` and `regression-link` reds were inherited from `integ/gw1`; at the merge head they are green.
+- Risks, and how they are contained: migration number. Main's highest is 0071 and holds no 0072, so this PR keeps `0072_kill_switch_scope_epoch.sql` (A1733: #1541 and #1580 share 0072, whichever merges second renumbers; #1580 is not merged).
+- Tests added: none in this session (merge only).
+- Regression cases added: none. `regression-link`: this PR is not a fix PR (no `fix` label, branch `feat/`, no "fix" in the title), so the check asks for no `Regression case:` line; it is green.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Adversarial QA (this session: a merge of main, no behaviour change)
+- (a) Hand mutants: none new; the six of the earlier section stand (the merge changed no line of this PR's own).
+- (b) Run locally on the merge head against a local Postgres: `go vet ./trust/... ./execution/... ./platform/db/...` clean; `go test -count=1 ./trust/... ./execution/...` all pass; `go test ./platform/db -run 'TestEveryTenantTable|KillSwitch|Scope|Epoch'` pass (including `TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat`, `TestTrustReadsItsOwnTenantsScopesAndNeverWritesThem`); the DB-backed recorder and ledger scope tests pass (`TestAGrantIssuedBeforeAnEngageIsStillStoppedAfterTheClear`, `TestAnEngagedScopeThatCoversAStepIssuesNoGrantAndWritesNothing` and the rest).
+- (d) `git diff --stat origin/main...HEAD`: the 12 allowlist paths listed in the earlier section, nothing else.
+- (e) gitleaks over `origin/main..HEAD`: no leaks. `tools.packcheck.test_manifest -k hard_code`: OK. No `testdata/rapid` file.
+- (f) CI: read at the final head; see the PR body.
+
+## Pre-work for the next agent
+- Exact next step: EL asks SR once for the Tier 1 read at the green head (migration: plus one independent role read, EL or C1 not the author of the SQL). If #1580 merges first with 0072, this PR renumbers to the next free number (a rename; no SQL change, no fresh independent read, A1226).
+- Open questions (owner): the tenant switch has no epoch (EXE-06; Architect), as named above.
+- Files to read first: `services/core/trust/recorder/scopebrake.go`, `services/core/execution/brake/epoch.go`, `services/core/migrations/0072_kill_switch_scope_epoch.sql`.
+- Do not touch: migration 0071 and earlier (on main).
+
+# Session 2026-12-23 06:25 WAT · EXE-12 (noema#1541, renumber)
+
+## Session summary
+- What changed (PR links): noema#1541 merged `origin/main` at `ef305b191` (no rebase; the migrations README conflict keeps both entries, main's `0072_record_event_v6_signing_label.sql` first), then renamed `0072_kill_switch_scope_epoch.sql` to `0073_kill_switch_scope_epoch.sql`.
+- Why: noema#1580 merged first with migration 0072; ruling A1733 (whichever merges second renumbers). A renumber needs no re-read (A1226).
+- Risks, and how they are contained: the rename changes the number only, in the file's header comment, its README entry and four Go comments (`execution/ledger/spend.go`, `execution/ledger/scope_spend_test.go`, `platform/db/kill_switch_scope_epoch_test.go`, `trust/recorder/scopebrake.go`). No SQL statement changed: the file's body with `0072` replaced by `0073` in comment lines equals the new file byte for byte (`diff` empty). Earlier sections of this file that say 0072 are kept as written; they describe the head they were written at.
+- Ordering: main's migration numbers already have gaps (0002, 0009, 0022, 0051, 0057), so the runner tolerates a gap; 0073 runs after main's 0072.
+- Tests added: none (rename only). Regression cases added: none. Debt entries: none. Conflicts raised: none.
+- QA: `go vet ./...` clean; `go test -count=1 ./platform/db/...` passed against a local Postgres 16 with pgsodium (TestEveryTenantTable and both 0073 tests included); `go test ./execution/... ./trust/recorder/...` passed; the hard_code packcheck passed; gitleaks over `origin/main..HEAD` found no leaks; `git diff --stat` of the renumber commit touches only the six files above.
+
+## Pre-work for the next agent
+- Exact next step: EL asks SR once for the Tier 1 read at the green head (plus the one independent migration read).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0073_kill_switch_scope_epoch.sql`.
+- Do not touch: migration 0055 and 0072 (on main).

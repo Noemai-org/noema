@@ -109,8 +109,8 @@ func TestADigitRunJoinedByTheWideSeparatorSetIsMaskedToItsLastFour(t *testing.T)
 		"two numbers in one string": {"4111_1111_1111_1111 and 5500.0000.0000.0004", stars + "1111 and " + stars + "0004"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := r.MaskAccountNumbers(c.in); got != c.want {
-				t.Errorf("MaskAccountNumbers(%q) = %q, want %q", c.in, got, c.want)
+			if got := r.MaskIdentifiers(c.in); got != c.want {
+				t.Errorf("MaskIdentifiers(%q) = %q, want %q", c.in, got, c.want)
 			}
 			if got := r.FilterAttributes(map[string]string{"k": c.in})["k"]; got != c.want {
 				t.Errorf("FilterAttributes(%q) = %q, want %q", c.in, got, c.want)
@@ -132,7 +132,7 @@ func TestEveryCodePointJoinsDigitsExactlyWhenTheRecordGuardSaysSo(t *testing.T) 
 			continue
 		}
 		in := "1111" + string(c) + "1111"
-		got := r.MaskAccountNumbers(in)
+		got := r.MaskIdentifiers(in)
 		if guardJoins(c) {
 			n++
 			if got != "****1111" {
@@ -153,13 +153,13 @@ func TestTheSeparatorsTheRulingsNameAllJoinDigits(t *testing.T) {
 	named := []rune{' ', '\t', '\n', '\v', '\f', '\r', 0x85, 0xa0, 0x2028, 0x2029, 0x200b, 0x200d, 0xad, 0xfeff, 0x0301, 0x20d0, '-', 0x2010, 0x2013, 0x2212, '(', ')', '[', ']', '{', '}', '.', '/', '_', ':', 0xb7, 0x30fb, 0xff0e, 0xff0f, 0xff1a, 0xff3f}
 	for _, c := range named {
 		in := "1111" + string(c) + "1111"
-		if got := r.MaskAccountNumbers(in); got != "****1111" {
+		if got := r.MaskIdentifiers(in); got != "****1111" {
 			t.Errorf("U+%04X does not join digits: %q -> %q", c, in, got)
 		}
 	}
 	for _, c := range []rune{',', ';', 'a', '*', '+', '#', '@'} {
 		in := "1111" + string(c) + "1111"
-		if got := r.MaskAccountNumbers(in); got != in {
+		if got := r.MaskIdentifiers(in); got != in {
 			t.Errorf("%q must end a run: %q -> %q", c, in, got)
 		}
 	}
@@ -173,7 +173,7 @@ func TestAnyNumberOfSeparatorsInARowJoinsDigits(t *testing.T) {
 		d := seps[(i*7+3)%len(seps)]
 		for _, mid := range []string{string(c) + string(c) + string(c), string(c) + string(d), strings.Repeat(string(d), 5)} {
 			in := "12345" + mid + "6789"
-			if got := r.MaskAccountNumbers(in); got != "*****6789" {
+			if got := r.MaskIdentifiers(in); got != "*****6789" {
 				t.Fatalf("%q -> %q, want *****6789", in, got)
 			}
 		}
@@ -187,7 +187,7 @@ func TestEveryScriptAndEverySeparatorIsOneRun(t *testing.T) {
 		for _, c := range separatorRunes() {
 			in := string(a[1]) + string(a[2]) + string(a[3]) + string(a[4]) + string(a[5]) + string(c) + string(a[6]) + string(a[7]) + string(a[8]) + string(a[9])
 			want := "*****" + string(a[6]) + string(a[7]) + string(a[8]) + string(a[9])
-			if got := r.MaskAccountNumbers(in); got != want {
+			if got := r.MaskIdentifiers(in); got != want {
 				t.Fatalf("U+%04X in a %c run: %q -> %q, want %q", c, a[1], in, got, want)
 			}
 		}
@@ -203,7 +203,7 @@ func TestTheRedactorLeavesVisibleTheSameDigitsAsTheRecordGuard(t *testing.T) {
 		"٠١٢٣٤ ٥٦٧٨٩", "4111\n1111\n1111\n1111", "4111​1111​1111​1111", "４１１１　１１１１　１１１１　１１１１", "4111 1111 1111 1111 and 5500 0000 0000 0004",
 		"ip 192.168.100.200", "12/30", "1 2 3 4 5", "1,2,3,4,5,6,7,8", "x_1111_1111_y", "no digits at all",
 	} {
-		got := r.MaskAccountNumbers(in)
+		got := r.MaskIdentifiers(in)
 		if core(got) != core(payloadguard.Mask(in)) {
 			t.Errorf("%q: the redactor leaves %q visible, the Record guard %q", in, core(got), core(payloadguard.Mask(in)))
 		}
@@ -217,18 +217,18 @@ func TestTheRedactorLeavesVisibleTheSameDigitsAsTheRecordGuard(t *testing.T) {
 func TestACommaStillEndsARunAndFourDigitsJoinedAreNotMasked(t *testing.T) {
 	r := redaction.New()
 	for _, in := range []string{"20,000,000", "pay 1,234,567,890 now", "4111,1111,1111,1111", "4111", "41 11", "4-1-1-1", "4​1​1​1", "(41)(11)", "4.1.1.1", "4_1_1_1", "x4111y", "v1.2"} {
-		if got := r.MaskAccountNumbers(in); got != in {
+		if got := r.MaskIdentifiers(in); got != in {
 			t.Errorf("%q must stay readable: got %q", in, got)
 		}
 	}
 	rapid.Check(t, func(rt *rapid.T) {
 		groups := rapid.SliceOfN(rapid.StringMatching(`[0-9]{1,4}`), 1, 6).Draw(rt, "groups")
 		in := strings.Join(groups, ",")
-		if got := r.MaskAccountNumbers(in); got != in {
+		if got := r.MaskIdentifiers(in); got != in {
 			rt.Fatalf("%q -> %q: a comma-separated list of groups of at most four digits must stay readable", in, got)
 		}
 	})
-	if got := r.MaskAccountNumbers("41111"); got != "*1111" {
+	if got := r.MaskIdentifiers("41111"); got != "*1111" {
 		t.Errorf("five digits must be masked: %q", got)
 	}
 }
@@ -239,7 +239,7 @@ func TestAGeneratedRunOfAnyScriptAndSeparatorIsMasked(t *testing.T) {
 	rapid.Check(t, func(rt *rapid.T) {
 		run := wideRun(rt)
 		in := rapid.SampledFrom([]string{"", "acct ", "n=", "id:x"}).Draw(rt, "before") + run + rapid.SampledFrom([]string{"", " ok", ",5"}).Draw(rt, "after")
-		got := r.MaskAccountNumbers(in)
+		got := r.MaskIdentifiers(in)
 		if hasRun(got) {
 			rt.Fatalf("%q -> %q: a run of more than four digits remains", in, got)
 		}
@@ -346,7 +346,7 @@ func TestTheFourASCIIInformationSeparatorsJoinDigitsLikeTheRecordGuard(t *testin
 	r := redaction.New()
 	for c := rune(0x1c); c <= 0x1f; c++ {
 		in := "1111" + string(c) + "1111"
-		if got := r.MaskAccountNumbers(in); got != "****1111" {
+		if got := r.MaskIdentifiers(in); got != "****1111" {
 			t.Errorf("U+%04X between two groups of four digits: %q -> %q, want ****1111", c, in, got)
 		}
 	}

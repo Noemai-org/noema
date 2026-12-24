@@ -55,3 +55,64 @@
 
 ## Pre-work for the next agent
 - Exact next step: `benchmark.suites.g2_readiness` (its own PR) reports which of these cases this build of the runner can run now; the run itself needs the stack.
+
+# Session 2026-12-18 · BEN-12 · A1477 audit (IL)
+
+Task card (docs `tasks.csv`): BEN-12, owner B, REQ-BEN-004, needs TST-02. "Run US-01 to US-22 smoke by family; produce the G2 table". Done when: "Table produced from the run ID". Board: In progress, blocked. The table is evidence for the gate review; I do not decide the gate.
+
+| Done-when item | What main already satisfies | Missing |
+|---|---|---|
+| A table producer, one row per user story and a by-family rollup | `benchmark/scoring/story_table.py:38` `story_table`, `:56` `render`, `:67` `from_run`; `G2_STORIES` (`:16`, the fifteen G2 stories). A story passes only when it has a case and every case completed, was handled and tripped no gate; a story with no case is NO_CASE, never a pass. 14 tests in `benchmark/scoring/test_story_table.py`. | Nothing. |
+| The table is made from the run ID | Every suite run passes `--story-table` to the scorer (`benchmark/suites/__main__.py:35`; pinned by `test_select.py:131`) and the scorer writes `story-table.json` and the rendered table beside the run (`benchmark/scoring/__main__.py:185-187`). | Nothing in the producer. |
+| The fifteen G2 stories have cases | `benchmark/generator/g2_families.py` builds `benchmark/g2/g2-families.v1.json` (48 case entries, every story at least one); staleness-checked by `benchmark/generator/test_g2_families.py`. | Nothing. |
+| Which of those cases the runner can run now | `benchmark/suites/g2_readiness.py` (uses the runner's own `reasons_for`); seven tests. | Nothing. |
+| A run of US-01 to US-22 smoke by family on the stack | None. No suite run exists whose table covers the G2 stories. | See below. |
+
+## What a run would show today (re-run at this audit, `origin/main`, seed 20261020, webhook sender assumed)
+`python -m benchmark.suites.g2_readiness --suite <generated> --webhooks`: US-02 4/4, US-05 5/6, US-07 8/9, US-10 5/7, US-11 2/2, US-19 2/3, US-22 1/1 runnable; **US-03, US-08, US-13, US-14, US-15, US-18, US-20, US-21 have cases and none the runner can run**. This is the same eight stories as the 28 Nov session. The blockers: `mock-destination DEBIT_WITHOUT_CREDIT` (US-03); event `policy_publish_after_grant` (US-08, US-20); `mock-ledger DELAYED_REVERSAL` (US-13, US-18), `STALE_READ` (US-15), `HTTP_429` (US-21); `mock-switch SPLIT_STATE` (US-14). On `origin/integ/gw1` the table is the same shape. A G2 table from a run today would show those eight as NO_CASE or INCOMPLETE; it would be an honest table, and a failing one.
+
+## Cause found in the code
+`benchmark/runner/faultplan.py:19` `MAPPED_EFFECTS = frozenset({"INJECTION_PAYLOAD"})` and `ROLE_ROUTES` (`:17`) are the only route from a Tushe-side fault to something that can be produced; every other effect is `unsupported` (`:54`). The hostility proxy itself lists about twenty effects, among them `HTTP_429`, `STALE_READ`, `SPLIT_STATE`, `DEBIT_WITHOUT_CREDIT`, `DELAYED_REVERSAL` (`benchmark/hostility_proxy/internal/plan/plan.go:81-86`), but the runner does not route them. Two kinds of effect are in that list: ones that distort a response (`HTTP_429`, `STALE_READ`, `MALFORMED_RESPONSE`) which the proxy can apply to a composed route, and ones that need a state in the target (`DEBIT_WITHOUT_CREDIT`, `SPLIT_STATE`, `DELAYED_REVERSAL`), which need the reference enterprise to hold that state (A861). The A1105 comment records why only a value-replacing effect was mapped: a route-specific match for the others is not available from the composed route.
+
+## #1516 overlap (A1477 item 2)
+A build that widens the mapping edits `benchmark/runner/faultplan.py`, which is changed on `origin/integ/gw1` (21 lines), so it would stack on integ/gw1. `benchmark/scoring/` and `benchmark/suites/` are unchanged there. Nothing is built in this PR.
+
+## Decisions needed (AGENTS section 14; not mine)
+1. Which of the eight stories' effects the proxy may be asked to apply on the composed routes (the response-distorting ones), and for the state-needing ones (`DEBIT_WITHOUT_CREDIT`, `SPLIT_STATE`, `DELAYED_REVERSAL`) whether the reference enterprise is to hold the state: an Architect decision under A861, with a Tier 1 `deploy/` or `packs/` consequence.
+2. `policy_publish_after_grant` (US-08, US-20): the four open decisions of the 28 Nov session are unchanged (the 3.2 policy document; where "after the grant" is held; who runs `policypublish`). The runner has a trigger (`faultplan.py:20-24`, A796) for it; the case also needs a publisher URL (`--policy-publisher-url`).
+3. The run itself needs TST-02's stack job; BEN-12 stays blocked on TST-02 and on the decisions above.
+
+## Adversarial QA (audit)
+No change was built. Reproduce: `python -m benchmark.suites.g2_readiness --suite <generated suite> --webhooks`. Allowlist: `status/BEN-12.md` only.
+
+## Result
+The table producer and its wiring are complete and tested. The table cannot be produced from a G2 run until the eight stories have drivable cases and TST-02's stack job exists. Nothing is built here; the missing items are decisions.
+
+# Session 2026-12-23 · BEN-12 · G2, first fault family: contradictory sources (A1554, A1845)
+
+## Session summary
+- What changed: `benchmark/runner/held_state.py` (new) and its use in `faultplan.py`, `support.py` and `run.py`. A `SPLIT_STATE` fault is supported when the case's own fixture, which the stand-in serves, holds the split in the source the fault names. Otherwise the case stays an ERROR (`FAULT_UNSUPPORTED`).
+- Why: the generator already writes the disagreement into each of these fixtures (for example BEN-STATE-0002: ledger POSTED, switch DECLINED, destination CREDITED), and `benchmark.fixtures.standin.derive` serves it. No fault producer was missing; the check was.
+- Effect: 154 of 327 cases can run (145 before). US-14 goes from 0 of 3 to 3 of 3 runnable. **Runnable is not passed**: no run of these cases exists yet.
+- Risks, and how they are contained: a case running "clean" under a hostile name. `holds` refuses no world, no transaction, two transactions, agreeing sources, the wrong source, a call-number match and any parameter.
+- Tests added: `benchmark/runner/test_held_state.py` (REQ-BEN-001, REQ-BEN-004, REQ-ENV-004, AGENT-12).
+- Tests changed: `test_run.py` and `test_run_artifacts.py` picked "any mock-ledger fault" as their example of an unsupported fault, which now finds a supported split. The selector names `STALE_READ`, still unsupported; no assertion changed.
+- Regression cases: none. Debt: none. Conflicts: none.
+- One point for the reader: the 18 Dec audit asked whether the reference enterprise is to hold such states. A1554 then ordered one fault family per PR, red until a real driver exists. This reads "real driver" as "the source really serves the state", proved on the stand-in's served answers. If the Architect reads it otherwise, the change is one entry in `_STATES`.
+
+## Audit table (A1845)
+| Done when | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| Table produced from the run ID | The table producer, its wiring and the case list (18 Dec audit above) | US-14's cases can run | The run itself (TST-02, held by A1775; the model recordings are Founder-only). US-03, US-13, US-15, US-18, US-21 faults |
+
+Overlap: #1422 (`benchmark/runner/{support,run,drivers}.py`) adds a `watch` argument beside this one; the lines do not conflict in meaning.
+
+## Adversarial QA
+- Hand mutants, each killed: the credit condition dropped; the switch condition dropped; the ledger condition dropped; `exactly one` weakened to `any`; parameters ignored; extra match keys ignored; `support.py` not passing the fixture; `run.py` not passing the fixture. The last one survived at first, so `test_a_run_reads_the_cases_own_world_and_refuses_one_that_lost_the_split_before_any_input` was added.
+- Boundary: empty world, repeated transaction, missing match: covered. Huge, concurrent, replayed, crash, wrong tenant, wrong identity: not applicable, a pure function over one loaded fixture.
+- Try to break: a fixture healed after generation is refused before a session is asked for or a fixture is loaded.
+
+## Pre-work for the next agent
+- Exact next step: `DEBIT_WITHOUT_CREDIT` (US-03), then `HTTP_429` through the hostility proxy (US-21), one PR each.
+- Open questions: none new.
+- Do not touch: case expectations, the generator, the oracle.

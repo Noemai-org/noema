@@ -32,6 +32,15 @@ def _load(path: Path, schema: str, contracts: Contracts) -> Json:
     return document  # type: ignore[no-any-return]
 
 
+def _result_schema(path: Path) -> str:
+    """A GW1 run writes benchmark-case-result.v5 (A1447: v2 and the governed-write `gate_trips`); every other run writes v2. The schema is chosen by the member the result carries, and each is validated whole."""
+    try:
+        document = load_strict(path)
+    except (OSError, ValueError, StrictJsonError) as exc:
+        raise ReplayInputError(f"{path}: {exc}") from exc
+    return "benchmark-case-result.v5" if isinstance(document, dict) and "gate_trips" in document else "benchmark-case-result.v2"
+
+
 def _load_run(run_dir: Path, contracts: Contracts) -> tuple[Json, dict[str, Json]]:
     manifest = _load(run_dir / "run-manifest.json", "benchmark-run-manifest", contracts)
     results_dir = run_dir / "results"
@@ -39,7 +48,7 @@ def _load_run(run_dir: Path, contracts: Contracts) -> tuple[Json, dict[str, Json
         raise ReplayInputError(f"{results_dir} does not exist")
     results: dict[str, Json] = {}
     for path in sorted(results_dir.glob("*.json")) if results_dir.is_dir() else []:
-        result = _load(path, "benchmark-case-result.v2", contracts)
+        result = _load(path, _result_schema(path), contracts)
         results[result["case_id"]] = result
     return manifest, results
 

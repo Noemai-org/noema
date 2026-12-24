@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,6 +22,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
@@ -28,7 +31,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 )
 
-const tiManifest = "fintech/manifest.v1.json"
+const tiManifest = "fintech/manifest.v3.json"
 
 func tiRoot() string { return filepath.Join("..", "..", "..", "..", "packs") }
 
@@ -39,6 +42,19 @@ func tiVerified(t *testing.T) packload.Pack {
 		t.Fatalf("the real pack does not load through its manifest: %v", err)
 	}
 	return p
+}
+
+// tiUnit is the first unit the real pack declares, read as data: the rows of the store below are in a unit the pack knows, whichever pack it is.
+func tiUnit() string {
+	raw, err := os.ReadFile(filepath.Join(tiRoot(), "fintech_v1.json"))
+	if err != nil {
+		return ""
+	}
+	table, err := candidatefields.Parse(raw)
+	if err != nil || len(table.Units()) == 0 {
+		return ""
+	}
+	return table.Units()[0]
 }
 
 func tiPack(t *testing.T) *trustpack.Pack {
@@ -118,7 +134,19 @@ type tiCandidates struct {
 	fail  error
 }
 
-func (s *tiCandidates) Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
+func (s *tiCandidates) Read(ctx context.Context, wire contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	req, unknown := fieldstest.V1Request(wire)
+	if len(unknown) > 0 || wire.SchemaVersion != "2.0" {
+		return contracts.CandidatesResponseV3{}, fmt.Errorf("not a request v2 over the pack's fields: version %q, unknown %v", wire.SchemaVersion, unknown)
+	}
+	out, err := s.read(ctx, req)
+	if err != nil {
+		return contracts.CandidatesResponseV3{}, err
+	}
+	return fieldstest.Answer(out), nil
+}
+
+func (s *tiCandidates) read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
 	if err := ctx.Err(); err != nil {
 		return contracts.CandidatesResponseV2{}, err
 	}
@@ -135,7 +163,7 @@ func (s *tiCandidates) Read(ctx context.Context, req contracts.CandidatesRequest
 		}
 		id := strings.TrimPrefix(r.ref, req.ResourceKind+":")
 		out = append(out, contracts.CandidatesResponseV2Candidate{
-			CandidateId: "cand_" + id + string(rune('a'+i)), ResourceRef: contracts.CommonV1ResourceRef(r.ref), AmountMinor: 1000, Currency: contracts.MoneyV1CurrencyCodeNGN,
+			CandidateId: "cand_" + id + string(rune('a'+i)), ResourceRef: contracts.CommonV1ResourceRef(r.ref), AmountMinor: 1000, Currency: contracts.MoneyV1CurrencyCode(tiUnit()),
 			OccurredAt: "2026-11-01T09:00:00Z", CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: 0, Denominator: 1}, AccountLast4: "1234", Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING,
 		})
 	}

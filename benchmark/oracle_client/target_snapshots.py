@@ -2,6 +2,7 @@
 
 A state that cannot be read, or has no effects list, is unavailable and never empty. The counting is `target_effects.py` (ENV-21). Mocks only (`GET /truth/v1/state`, each with its own bench credential read from a
 file); Fineract's snapshot needs the list of accounts a case touches, which the runner does not have. Generated layer only; no oracle expectation or held-out data is read (INV-22)."""
+import re
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,17 @@ Json = dict[str, Any]
 ROUTE = "/truth/v1/state"
 NAME = "target_effects"
 MOCKS = ("mock-ledger", "mock-customer", "mock-record", "mock-switch", "mock-destination")
+_TENANT = re.compile(r"^ten_[a-z0-9]{1,40}$")
+
+
+def split_target(name: str) -> tuple[str, str | None]:
+    """A1480: `mock-ledger` is a target; `mock-ledger@ten_beta` is the same kind of target as that tenant's own (a reference target serves one tenant). Anything else is a ValueError."""
+    base, sep, tenant = name.partition("@")
+    if base not in MOCKS or (sep and not _TENANT.fullmatch(tenant)):
+        raise ValueError("a target is one of the mocks, optionally followed by @ and a tenant id")
+    return base, (tenant if sep else None)
+
+
 # A target whose `apply` is a client update (A932): its effects are listed, and are not monetary effects.
 _NOT_MONETARY = frozenset(target for target, operation in CLIENT_UPDATES if operation == "apply")
 

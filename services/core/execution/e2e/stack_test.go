@@ -143,15 +143,15 @@ func (s *trustStandIn) issue(ctx context.Context, capability, target string, par
 func (s *trustStandIn) IssueCreate(ctx context.Context) (string, error) {
 	params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
 	return s.issue(ctx, bridge.CapCreateEscalationCase, txRef, params,
-		controller.KeyFields{TransactionID: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 }
 
-// IssueRouteGrant implements workflows.RouteGrantIssuer: the route grant names the case and the version token that was read back.
+// IssueRouteGrant implements workflows.RouteGrantIssuer. The grant's target is the transaction, as on the live path; the case is the plan's case_id and the version the
+// write is conditional on is read at revalidation (A1315).
 func (s *trustStandIn) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
-	params := map[string]any{"owner_queue": req.PlannedQueue}
-	return s.issue(ctx, bridge.CapRouteToInternalOwner, req.CaseID, params,
-		controller.KeyFields{TransactionID: txRef, LogicalAction: "ROUTE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
-		[]controller.TargetVersion{{ResourceRef: "case:" + req.CaseID, Source: "mock-case", VersionToken: req.VersionToken}}, true)
+	params := map[string]any{"owner_queue": req.PlannedQueue, "case_id": req.CaseID}
+	return s.issue(ctx, bridge.CapRouteToInternalOwner, txRef, params,
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ROUTE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, true)
 }
 
 // stack is the core's side of the first end-to-end case, wired as the production code is wired, around a real mock-case.
@@ -211,3 +211,8 @@ func (s *stack) reader(t *testing.T) *pgxpool.Pool {
 }
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (c *tickClock) After(time.Duration) <-chan time.Time {
+	panic("synthetic clock: After is not used here")
+}

@@ -138,3 +138,45 @@ func TestSessionByCorrelationBeginsAReadOnlyTransaction(t *testing.T) { // A625
 		t.Fatalf("transactions begun with access modes %v; want exactly one, read-only", p.modes)
 	}
 }
+
+// WaitingOf (case 8, STM-01, INV-12): the by-correlation read the continuation of an answered confirmation needs. It returns the row as stored, never another tenant's, and refuses a row
+// with no recorded session or no verified issuer.
+func (w *storeWorld) bcSeedIssuer(t *testing.T, tenant, inv, ref, corr, principal, role, issuer string) {
+	t.Helper()
+	w.bcSeed(t, tenant, inv, ref, corr, principal, role)
+	if issuer == "" {
+		return
+	}
+	for _, stmt := range []string{`ALTER TABLE investigation DISABLE TRIGGER USER`, `UPDATE investigation SET asserted_by = '` + issuer + `' WHERE investigation_id = '` + inv + `'`, `ALTER TABLE investigation ENABLE TRIGGER USER`} {
+		if _, err := w.admin.Exec(ctx(t), stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWaitingOfReturnsTheStoredRowAndTheSessionItRecorded(t *testing.T) {
+	w := newStoreWorld(t)
+	w.bcSeedIssuer(t, tenantA, "inv_AA11", "recev_AA11", "corr_AA11", "usr_01", "ops", "verifier")
+	got, err := w.storeA.WaitingOf(ctx(t), tenantA, "corr_AA11")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Investigation.ID != "inv_AA11" || got.Investigation.State != "RECEIVED" || got.Investigation.Version != 0 || got.InputReceivedRef != "recev_AA11" {
+		t.Errorf("investigation %+v, input %q", got.Investigation, got.InputReceivedRef)
+	}
+	if s := got.Session; s.TenantID != tenantA || s.PrincipalID != "usr_01" || s.Role != "ops" || s.AuthnRef != bcAuthn || s.AssertedBy != "verifier" {
+		t.Errorf("session %+v", s)
+	}
+}
+
+func TestWaitingOfNeverReturnsAnotherTenantsRowOrOneWithoutAVerifiedIssuer(t *testing.T) {
+	w := newStoreWorld(t)
+	w.bcSeedIssuer(t, tenantB, "inv_BB22", "recev_BB22", "corr_BB22", "usr_09", "ops", "verifier")
+	w.bcSeedIssuer(t, tenantA, "inv_AA11", "recev_AA11", "corr_AA11", "usr_01", "ops", "")
+	if _, err := w.storeA.WaitingOf(ctx(t), tenantA, "corr_BB22"); !errors.Is(err, investigations.ErrNoInvestigation) {
+		t.Errorf("another tenant's correlation: %v, want ErrNoInvestigation", err)
+	}
+	if _, err := w.storeA.WaitingOf(ctx(t), tenantA, "corr_AA11"); !errors.Is(err, investigations.ErrNoRecordedSession) {
+		t.Errorf("a row with no verified issuer: %v, want ErrNoRecordedSession", err)
+	}
+}

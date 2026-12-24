@@ -1,0 +1,5 @@
+{
+  "label": "SYNTHETIC",
+  "tenant_id": "ten_gwsynbench",
+  "pack_refs": ["gwsyn@1"]
+}

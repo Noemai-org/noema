@@ -15,11 +15,13 @@ from fractions import Fraction
 from noema_model.harness import CallRecord, Harness, HarnessRejection
 from noema_model.understanding.pipeline import steps
 from noema_model.understanding.pipeline.types import (
+    AmountFilter,
     CandidateQuery,
     CandidateRequestInvalid,
     CandidateScopeError,
     CandidateSource,
     CandidateSourceError,
+    Filter,
     Gate,
     InputInvalidReason,
     MentionProposal,
@@ -30,9 +32,12 @@ from noema_model.understanding.pipeline.types import (
     PipelineInput,
     PipelineResult,
     Proposal,
+    QuantityReading,
     ScreenStage,
+    WindowReading,
 )
-from noema_model.understanding.resolution import Candidate, Context, Resolution, Target, rank
+from noema_model.platform.config import ConfigError
+from noema_model.understanding.resolution import Candidate, Context, PartyMatcher, RankingConfig, Resolution, Target, rank
 
 GATE_INPUT_INVALID = "INPUT_INVALID"
 GATE_EVIDENCE_UNAVAILABLE = "DEPENDENCY_UNAVAILABLE"
@@ -58,28 +63,40 @@ def _rejected(rejection: HarnessRejection, calls: list[CallRecord]) -> PipelineR
     return _stopped(Outcome.REJECTED_AT_GATE, calls, errors=(rejection.code,))
 
 
+def _ranking_of(config: PipelineConfig) -> RankingConfig:
+    """The pack's one ranking configuration. A node that searches for candidates implies it (the loader gives both or neither); its absence here is a defect, never a default (A1393)."""
+    if config.ranking is None:
+        raise ConfigError("the pack configures no ranking, yet a candidate search was asked for")
+    return config.ranking
+
+
+def _matcher_of(config: PipelineConfig) -> PartyMatcher:
+    if config.matcher is None:
+        raise ConfigError("the pack configures no party matcher, yet a candidate search was asked for")
+    return config.matcher
+
+
 def build_query(inp: PipelineInput, normalised: NormalisedSlots, resource_kind: str | None, config: PipelineConfig) -> CandidateQuery:
     """REQ-AMB-002: the time window widened by the pack tolerance, and the amount exact, or widened when uncertain."""
-    tolerance = timedelta(seconds=config.ranking.time_tolerance_seconds)
-    window = None
-    if normalised.window is not None:
-        window = (normalised.window[0] - tolerance, normalised.window[1] + tolerance)
-    amount_range = None
-    if normalised.amount_minor is not None:
-        delta = 0
-        if normalised.amount_uncertain:
-            wide = Fraction(normalised.amount_minor) * config.ranking.amount_tolerance_ratio
-            delta = -(-wide.numerator // wide.denominator)  # rounded up, so the search is never narrower than the ramp
-        amount_range = (max(0, normalised.amount_minor - delta), normalised.amount_minor + delta)
+    tolerance = timedelta(seconds=_ranking_of(config).time_tolerance_seconds)
+    filters: dict[str, Filter] = {}
+    for name, reading in normalised.slots.items():  # one filter per slot the lexicon read, under the pack's own slot name
+        if isinstance(reading, QuantityReading):
+            delta = 0
+            if reading.uncertain:
+                wide = Fraction(reading.value) * _ranking_of(config).amount_tolerance_ratio
+                delta = -(-wide.numerator // wide.denominator)  # rounded up, so the search is never narrower than the ramp
+            filters[name] = AmountFilter(max(0, reading.value - delta), reading.value + delta, reading.unit)
+        elif isinstance(reading, WindowReading):
+            filters[name] = WindowReading(reading.start - tolerance, reading.end + tolerance)
+        else:
+            filters[name] = reading
     return CandidateQuery(
         correlation_id=inp.correlation_id,
         principal_ref=inp.principal_ref,
         tenant_id=inp.tenant_id,
         resource_kind=resource_kind,
-        amount_range=amount_range,
-        currency=normalised.currency,
-        time_window=window,
-        counterparty_surface=normalised.counterparty_surface,
+        filters=filters,
     )
 
 
@@ -177,7 +194,7 @@ async def run_pipeline(
     query = build_query(inp, normalised, search.resource_kind, config)
     if query.time_window is None:
         # A535 (interim): no default window and no refusal (AGENT-16). The Evidence read needs a window (REQ-CTX-006), so with none nothing is read and there is no resolution; the
-        # proposal carries the resource slot UNRESOLVED and the time slot as the lexicon read it, and Trust asks the customer (CLARIFY). NO_TRANSACTION_MATCH (REQ-AMB-002) stays for a search that ran and came back empty.
+        # proposal carries the resource slot UNRESOLVED and the time slot as the lexicon read it, and Trust asks the user (CLARIFY). NO_TRANSACTION_MATCH (REQ-AMB-002) stays for a search that ran and came back empty.
         return PipelineResult(Outcome.PROPOSED, proposal, normalised, proposal.ambiguity_flags, (), None, None, signals, tuple(calls))
     try:
         candidates = await source.fetch(query)
@@ -190,11 +207,11 @@ async def run_pipeline(
     except CandidateSourceError:
         return _stopped(Outcome.REJECTED_AT_GATE, calls, flags=proposal.ambiguity_flags, errors=(GATE_EVIDENCE_UNAVAILABLE,),
                         proposal=proposal, normalised=normalised, signals=signals)
-    if len(candidates) > config.ranking.max_raw_candidates:
+    if len(candidates) > _ranking_of(config).max_raw_candidates:
         return _stopped(Outcome.REJECTED_AT_GATE, calls, flags=proposal.ambiguity_flags, errors=(GATE_OUT_OF_BOUNDS,),
                         proposal=proposal, normalised=normalised, signals=signals)
 
-    screening = asyncio.create_task(steps.screen_strings(harness, {c.candidate_id: c.counterparty_display for c in candidates}, inp, config.native_yes_threshold))
+    screening = asyncio.create_task(steps.screen_strings(harness, _party_texts(candidates, config), inp, config.native_yes_threshold))
     try:
         resolution = _rank(candidates, normalised, proposal, inp, config)
     finally:
@@ -221,16 +238,32 @@ async def run_pipeline(
     )
 
 
+def _party_texts(candidates: tuple[Candidate, ...], config: PipelineConfig) -> dict[str, str]:
+    """The enterprise text the pack's party feature reads, by candidate id: what is screened before it can steer a resolution (A372). No such feature, no text."""
+    feature = _ranking_of(config).feature_of_kind("alias")
+    if feature is None:
+        return {}
+    return {c.candidate_id: text for c in candidates if isinstance(text := c.fields.get(feature.field), str)}
+
+
+def _expected(normalised: NormalisedSlots, config: PipelineConfig) -> dict[str, str]:
+    """The value the intent expects of a candidate, for the field the pack's categorical feature reads. Absent when the request carries none."""
+    feature = _ranking_of(config).feature_of_kind("categorical")
+    if feature is None or normalised.expected_direction is None:
+        return {}
+    return {feature.field: normalised.expected_direction}
+
+
 def _rank(
     candidates: tuple[Candidate, ...], normalised: NormalisedSlots, proposal: Proposal, inp: PipelineInput, config: PipelineConfig
 ) -> Resolution:
-    target = Target(normalised.amount_minor, normalised.currency, normalised.window, normalised.counterparty_surface, normalised.expected_direction)
+    target = Target(normalised.amount_minor, normalised.currency, normalised.window, normalised.counterparty_surface, _expected(normalised, config))
     context = Context(
         material_flag_present=bool(set(proposal.ambiguity_flags) & config.material_flags),
         key_slot_low_asr=inp.key_slot_low_asr,
         phonetic=inp.channel == "voice",
     )
     return rank(
-        candidates, target, context, config.ranking, config.matcher,
+        candidates, target, context, _ranking_of(config), _matcher_of(config),
         candidate_set_id=inp.candidate_set_id, candidate_set_version=inp.candidate_set_version,
     )

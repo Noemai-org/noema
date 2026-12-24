@@ -7,5 +7,6 @@
   "connector_tier_d.json": "enum",
   "approval_packet_hash_off_pattern.json": "pattern",
   "schema_version_major_2.json": "pattern",
-  "unknown_member.json": "additionalProperties"
+  "unknown_member.json": "additionalProperties",
+  "evidence_finding_ref_with_space.json": "pattern"
 }

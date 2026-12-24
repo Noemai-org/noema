@@ -1,0 +1,162 @@
+{
+ "blocking": true,
+ "go_roots": [
+  "services/core"
+ ],
+ "py_roots": [
+  "services/model"
+ ],
+ "schema_roots": [
+  "contracts/schemas",
+  "packs/schemas"
+ ],
+ "sql_roots": [
+  "services/core/migrations"
+ ],
+ "l3_layer": [
+  "services/core/adapters"
+ ],
+ "l3_may_be_imported_from": [
+  "services/core/cmd",
+  "services/core/adapters"
+ ],
+ "connector_roots": [
+  "services/core/adapters"
+ ],
+ "terms": [
+  "ledger",
+  "debit",
+  "credit",
+  "fin.",
+  "NGN",
+  "beneficiary",
+  "customer",
+  "payment",
+  "refund",
+  "reversal",
+  "settlement",
+  "dispute",
+  "loan"
+ ],
+ "other_industry_terms": [
+  "patient",
+  "diagnosis",
+  "prescription",
+  "policyholder",
+  "insurer",
+  "shipment",
+  "freight",
+  "passenger",
+  "airline",
+  "merchant"
+ ],
+ "seeded_roots": {
+  "packs/schemas": "A1189: pack schemas are contracts and are scanned from this change; the root is recorded in the baseline once, at today's counts, and ratchets down from then on"
+ },
+ "exempt_terms": [
+  {
+   "path": "services/core/internal/neutralpack/neutralpack_test.go",
+   "term": "NGN",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/core/internal/neutralpack/neutralpack_test.go",
+   "term": "fin",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/core/internal/neutralpack/neutralpack_test.go",
+   "term": "ledger",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/core/internal/neutralpack/neutralpack_test.go",
+   "term": "payment",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/model/tests/test_neutralpack.py",
+   "term": "NGN",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/model/tests/test_neutralpack.py",
+   "term": "fin",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/model/tests/test_neutralpack.py",
+   "term": "ledger",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/model/tests/test_neutralpack.py",
+   "term": "payment",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/core/record/chain/writer_versions_test.go",
+   "term": "ledger",
+   "count": 5,
+   "reason": "real source paths of the Record's writers (execution/ledger and its identifiers) that the test must name to pin them; the file cannot be neutral without losing the pin (A1189)"
+  },
+  {
+   "path": "contracts/schemas/fault-plan.v4.json",
+   "term": "ledger",
+   "count": 1,
+   "locked": "published_contract",
+   "reason": "published contract, not editable: fault-target service names are fixed by PERD 34.1 and the Tushe specification (frozen external record)"
+  },
+  {
+   "path": "contracts/schemas/fault-plan.v4.json",
+   "term": "customer",
+   "count": 1,
+   "locked": "published_contract",
+   "reason": "published contract, not editable: fault-target service names are fixed by PERD 34.1 and the Tushe specification (frozen external record)"
+  },
+  {
+   "path": "services/core/migrations/0050_connector_qualification.sql",
+   "term": "ledger",
+   "count": 1,
+   "locked": "merged_migration",
+   "reason": "merged migration, forward-only and never edited after merge; a comment word"
+  },
+  {
+   "path": "services/core/cmd/core/compose_packset_load_test.go",
+   "term": "fin",
+   "count": 1,
+   "reason": "a negative test that names the real manifest ids to prove the loader's error does not leak them (A1204)"
+  }
+ ],
+ "exempt_imports": [
+    {"package": "services/core/evidence/effectsource", "import": "github.com/Noemai-org/noema/services/core/adapters/native", "reason": "A1330 (A949, A1225): the builder of the governed-write connector lives in evidence, which may import the connector layer; cmd/core calls Build and imports no adapter"},
+  {
+   "package": "services/core/evidence/caseread",
+   "import": "github.com/Noemai-org/noema/services/core/adapters",
+   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/evidence/caseread",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
+   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/evidence/standinsource",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
+   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/execution/casesource",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
+   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  }
+ ]
+}

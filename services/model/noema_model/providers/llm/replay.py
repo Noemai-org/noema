@@ -100,8 +100,18 @@ class ReplayTransport:
 
     __slots__ = ("_served", "_evidence")
 
-    def __init__(self, directory: Path) -> None:
-        root = Path(directory)
+    def __init__(self, directory: Path, *more: Path) -> None:
+        """One recorded run is one directory; a stack that serves the recordings of more than one run (GW1: the fin pack's run and the acct pack's) names each directory. Each is read and checked on its own,
+        and a request recorded in two of them is refused (BAD_KEY): the answer to a request is never a choice between runs."""
+        served: dict[str, bytes] = {}
+        evidence: set[str] = set()
+        for root in (directory, *more):
+            self._load(Path(root), served, evidence)
+        self._served: Mapping[str, bytes] = MappingProxyType(served)
+        self._evidence: frozenset[str] = frozenset(evidence)
+
+    @staticmethod
+    def _load(root: Path, served: dict[str, bytes], evidence: set[str]) -> None:
         try:
             top = root.lstat()
         except OSError as exc:
@@ -115,8 +125,6 @@ class ReplayTransport:
         rows = manifest.get("recordings")
         if not isinstance(rows, list) or not rows:
             raise ReplayFixturesRefused("NO_RECORDINGS", _MANIFEST)
-        served: dict[str, bytes] = {}
-        evidence: set[str] = set()
         ids: set[str] = set()
         for row in rows:
             if not isinstance(row, dict):
@@ -147,8 +155,6 @@ class ReplayTransport:
         entries = {p.name for p in root.iterdir()}
         if entries != {_MANIFEST} | {f"{rid}.json" for rid in ids}:
             raise ReplayFixturesRefused("UNEXPECTED_ENTRIES", "directory")
-        self._served: Mapping[str, bytes] = MappingProxyType(served)
-        self._evidence: frozenset[str] = frozenset(evidence)
 
     def served_keys(self) -> tuple[str, ...]:
         return tuple(sorted(self._served))

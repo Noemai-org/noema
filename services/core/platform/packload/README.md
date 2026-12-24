@@ -37,7 +37,7 @@ Nothing for this folder; new file kinds need a manifest version change in `packs
 |---|---|---|
 | `cmd/core` | calls `Load` at start-up | [cmd/core](../../cmd/core/) |
 | `platform/trustlimits`, `platform/priorityrouting` | parse the bytes this returns | [trustlimits](../trustlimits/), [priorityrouting](../priorityrouting/) |
-| `evidence/recipientmatch`, `evidence/injection` | build from the verified bytes | [evidence](../../evidence/) |
+| `evidence/partymatch`, `evidence/injection` | build from the verified bytes | [evidence](../../evidence/) |
 | Packs and manifest schema | the data and its schema | [packs](../../../../packs/) |
 | Pack checker | CI side of the same rules | [tools/packcheck](../../../../tools/packcheck/) |
 | CI | `core` workflow | [core.yml](../../../../.github/workflows/core.yml) |

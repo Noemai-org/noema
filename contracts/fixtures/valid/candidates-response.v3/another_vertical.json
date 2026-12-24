@@ -1,0 +1,26 @@
+{
+  "schema_version": "3.0",
+  "tenant_id": "ten_demo",
+  "correlation_id": "corr_4c21f9",
+  "candidates": [
+    {
+      "candidate_id": "cand_002",
+      "resource_ref": "tel.subscription:s_2",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "plan_code",
+          "value_type": "STRING",
+          "value": "PREPAID_30"
+        },
+        {
+          "key": "data_mb",
+          "value_type": "INTEGER",
+          "value": 5000,
+          "unit": "tel.unit.data_mb"
+        }
+      ],
+      "feature_scores": {}
+    }
+  ]
+}

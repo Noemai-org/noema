@@ -14,11 +14,55 @@ services:
     entrypoint: ["python", "-m", "uvicorn", "model_cost.model_app:app", "--host", "0.0.0.0", "--port", "8081", "--no-access-log"]
     environment:
       BENCH_OUT: /bench-out
-      NOEMA_MODEL_PROVIDER_PROFILE: "live"  # A695: the live bench run; the base file sets the same value
-      # A812: the environment profile of the model service. `bench` is what allows the bench-only transports (the replay one today; the evil provider over HTTP once C2's change lands); the demo, dev and ci
-      # profiles never get it. The harness configuration file (NOEMA_MODEL_HARNESS_CONFIG) is NOT set here: which file it is (a provider, a pin, a route) is a founder decision (AGENT-16), and A812 names none.
+      # A1232, A1233: the bench model is the REPLAY one (the G1 model): it answers from recordings of one live compile run and calls no provider, so no provider key is in the stack. "live" stays in every other
+      # profile (A679, A695), and netcheck/profiles.py fails any profile that has it otherwise. The pool size (NOEMA_MODEL_LLM_POOL_SIZE) is the base file's value and is not restated here; a replay does not read it.
+      NOEMA_MODEL_PROVIDER_PROFILE: "replay"
+      NOEMA_MODEL_REPLAY_FIXTURES_DIR: /run/replay
+      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json
+      NOEMA_MODEL_MASKING_LIMITS_FILE: /run/masking/masking_limits.json
+      # A812: the environment profile of the model service. `bench` is what allows the bench-only transports (the replay one; the evil provider over HTTP once C2's change lands); the demo, dev and ci
+      # profiles never get it. The harness configuration is the frozen luna file (A1232, A188): which file it is was a founder decision (AGENT-16) and is no longer open. Its hash is pinned in
+      # benchmark/decisions/2026-10-27-model-selection.md, and benchmark/compile_acceptance/test_g1_suite.py checks the mounted file against that pin.
       NOEMA_PROFILE: "bench"
+      # A1243 (interim, bench profile only, AGENT-16): the compile service is built from this file. Its numbers: timeout_s 2.5 (inside the core's NOEMA_COMPILE_TIMEOUT_MS 3000, so the core never cuts first),
+      # max_proposal_bytes and max_request_bytes 65536 (= the core's NOEMA_MODEL_MAX_RESPONSE_BYTES), the evidence link 1500 ms and 65536 bytes; the pool is 8. Without this file the route answers 503.
+      NOEMA_MODEL_COMPILE_CONFIG: /run/compile/compile.json
+      NOEMA_MODEL_EVIDENCE_POOL_SIZE: "8"
       PYTHONPATH: /bench
     volumes:
       - ${NOEMA_BENCH_OUT:?set by make bench-model-up}/cost:/bench-out/cost
       - ../../benchmark/model_cost:/bench/model_cost:ro
+      # Three read-only file mounts of the replay (A1233). create_host_path is false: a missing source is an error at the start, never an empty directory the service would read as "no recordings".
+      #   the recordings: the reduced SYNTHETIC fixtures of the one live g1 compile run (label "Understanding: recorded replay of live output"), services/model/tests/fixtures/replay/g1-compile;
+      #   the harness configuration: benchmark/decisions/harness-gpt-6-luna.json;  the masking limits: the pack's masking-limits.v1.
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/g1-compile
+        target: /run/replay
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../benchmark/decisions/harness-gpt-6-luna.json
+        target: /run/harness/harness.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../packs/fintech/limits/masking_limits.json
+        target: /run/masking/masking_limits.json
+        read_only: true
+        bind:
+          create_host_path: false
+      # A1243: the compile configuration, and the pack's files it reads (the pack, its lexicons and its pipeline files; data, read-only).
+      - type: bind
+        source: ./bench-model-compile.json
+        target: /run/compile/compile.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../packs
+        target: /run/pack
+        read_only: true
+        bind:
+          create_host_path: false

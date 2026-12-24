@@ -51,7 +51,7 @@ func TestAFollowUpWhoseSaveFailsIsReportedAsASaveFailureAndNothingStands(t *test
 }
 
 func TestAFollowUpRefusedAtTheGateIsSavedByNeitherPath(t *testing.T) {
-	w := newWorld(t, proposal(func(m map[string]any) { m["intent_node"] = "fin.not.a.node" }))
+	w := newWorld(t, proposal(func(m map[string]any) { m["intent_node"] = "sim.not.a.node" }))
 	in := input()
 	in.Prior = withPrior(t, 1)
 	var rej *understanding.Rejection

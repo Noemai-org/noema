@@ -51,11 +51,11 @@ func TestTheRateLimitIsTheDescriptorsOwnForEveryAllowedCapabilityAndNoneForAnyth
 
 func TestAPackThatIsNotLoadedLimitsNothing(t *testing.T) {
 	var p *trustpack.Pack
-	if got, declared := p.RatePerPrincipalPerHour("fin.cap.create_escalation_case"); declared || got != 0 {
+	if got, declared := p.RatePerPrincipalPerHour("sim.cap.create_escalation_case"); declared || got != 0 {
 		t.Errorf("a nil pack: %d, %v", got, declared)
 	}
 	var zero trustpack.Pack
-	if got, declared := zero.RatePerPrincipalPerHour("fin.cap.create_escalation_case"); declared || got != 0 {
+	if got, declared := zero.RatePerPrincipalPerHour("sim.cap.create_escalation_case"); declared || got != 0 {
 		t.Errorf("a zero pack: %d, %v", got, declared)
 	}
 }

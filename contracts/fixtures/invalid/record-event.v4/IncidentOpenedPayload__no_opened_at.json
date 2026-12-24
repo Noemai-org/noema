@@ -1,0 +1,8 @@
+{
+  "incident_id": "inc_synth0001",
+  "decision_id": "dec_synth0001",
+  "slot_key": "synth.slot.original_item:synth.record:R1",
+  "unit": "synth.unit.item_count",
+  "magnitude": 5,
+  "kind": "LATE_SUCCESS"
+}

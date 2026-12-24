@@ -93,6 +93,8 @@ type Expect struct {
 type Capability struct {
 	ID          string
 	RetrySafety string
+	// FollowUp is true when the capability updates a record an earlier write created: its key is read as the key of the record's latest update (A1317).
+	FollowUp bool
 }
 
 // Definition is the part of the pack's outcome definition the verifier needs.
@@ -160,6 +162,7 @@ func Build(in Inputs) (verifier.Request, error) {
 		Bindings:       bound,
 		TransactionRef: subject,
 		QueryableByKey: in.Capability.RetrySafety == "QUERYABLE_BY_KEY",
+		FollowUp:       in.Capability.FollowUp,
 	}, nil
 }
 
@@ -253,16 +256,15 @@ func value(in Inputs, step Step, s Source) (string, bool, error) {
 		}
 		v = step.Params[s.Name]
 	case FromSubject:
-		// A783, A785: the intent's resolved subject is the reference `<vertical>.<kind>:<id>`. The variable the verifier looks cases up by takes the ID PART, split by the contract's one parser
-		// (the whole reference stays for the epoch read, SubjectOf). The core checks the shape only and names no vertical or kind (INV-14).
+		// A783, A785, A1313: the intent's resolved subject is the reference `<vertical>.<kind>:<id>`, and the variable the verifier looks cases up by is that whole reference: it is what the bridge sends, what
+		// the case system stores and what every other reader uses. The shape is still checked with the contract's one parser, and a malformed or empty subject is refused. The core names no vertical or kind (INV-14).
 		if s.Name != "" {
 			return "", false, ErrBinding
 		}
-		_, _, id, err := resourceref.Parse(in.Subject)
-		if err != nil {
+		if _, _, _, err := resourceref.Parse(in.Subject); err != nil {
 			return "", false, ErrBinding
 		}
-		v = id
+		v = in.Subject
 	case FromEpoch:
 		// A740: the subject's current logical-resolution epoch, read by the caller through the NextEpoch port. It names no param; a missing, zero or negative epoch is not bound: it is never 1 by default (INV-19).
 		if s.Name != "" || in.Epoch == nil || *in.Epoch < 1 {
@@ -314,7 +316,7 @@ func SubjectOf(in Inputs) (string, error) {
 		return "", ErrBinding
 	}
 	if src.Kind == FromSubject {
-		return in.Subject, nil // A785: the epoch read takes the whole reference; value() has checked it is one, and bound the id part
+		return in.Subject, nil // A785, A1313: the epoch read takes the whole reference, which is also what value() bound; it has checked that it is one
 	}
 	return v, nil
 }

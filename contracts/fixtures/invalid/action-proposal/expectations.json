@@ -1,0 +1,4 @@
+{
+  "principal_in_body.json": "additionalProperties",
+  "nested_param.json": "oneOf"
+}

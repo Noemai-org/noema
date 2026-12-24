@@ -19,12 +19,14 @@ After the core has acted or refused, the customer needs a plain-language explana
 - `LoadTemplates` / `Fallback`: pack templates may hold `{fact:<kind>}` slots filled with the `value_masked` of the one KNOWN fact of that kind; zero, two or more, an INFERRED fact, an empty value or a brace is `ErrSlot` (blocked, nothing guessed). A missing locale, key or empty text is `ErrNoTemplate`; there is no silent locale fallback. `packs/fintech/templates/en-NG.json` carries slots today (35 lines contain `{fact:`; the old README said none).
 - `Validate` returns every problem: each sentence needs a claim bound to a KNOWN fact or to the rendered template; every figure, time or masked identifier and every word must come from the facts, the pack's templates or function words; forbidden-claim patterns (`LoadForbidden`, from `packs/fintech/templates/en-NG.forbidden.json`) must not match; no digit run over the masking limit (read via `platform/masking`).
 - `NewExplainer(Config)` and `Explain(ctx, Subject, decisionID)`: facts from a `FactsSource`, render, validate, append the event, then return text (EC-E16). Blocked events carry rule codes only (`NO_TEMPLATE`, `SLOT_UNRESOLVED`, `UNCOVERED_SENTENCE`, ...), never text. A template-bound render must carry the version of the loaded locale file (A18).
-- Subpackages: [answer](answer/), [factsource](factsource/), [factsource/rowreader](factsource/rowreader/), [recorder](recorder/). The slot inventory is [facts-inventory.md](facts-inventory.md).
+- `factsource.PaymentSource` (EXP-05; A556 under A665; A711) builds the payment amount, account and time facts from the candidate item of `candidates-response.v2`, through the one masking core. There is no recipient kind: no name leaves the candidates read (A676).
+- Fact kinds, money patterns, digit grouping, suffix words and time layouts are caller data (EXP-07; N7, N8): `factsource` has no default for any of them, and a missing or lossy member makes no fact (`factsource/formats.go`). `factsource/frompack.go` fills them from `pack.v2`.
+- Subpackages: [answer](answer/), [factsource](factsource/), [factsource/rowreader](factsource/rowreader/), [recorder](recorder/). The slot inventory is [facts-inventory.md](../../../packs/fintech/explanation/facts-inventory.md), kept with the pack that names the kinds (NEU-05).
 - Tests across the folder include `forbidden_test.go`, `slots_test.go`, `unicode_test.go`, `realpack_slots_test.go` and `recorder_callers_test.go` (fails if any other code calls the Record recorder).
 
 ## What is not done
 
-- No non-test code builds `explanation.NewExplainer`; `cmd/core` has the explainer as a seam only (`compose_surfaces.go`). The real `FactsSource` composition and the adapter to the orchestrator port are EL's.
+- `cmd/core` builds the explainer in `compose_explainer.go` (EXP-01 composition) when every input is given; `/readyz` names each one that is not. Three inputs have no real source yet and stay seams: the pack's templates (the manifest pins none), the candidate reader behind the payment facts, and the rule for the answer's locale.
 - Other locales (EXP-04), and the model renderer and its HTTP route (REQ-EXP-001, EXP-03).
 - The validator does not prove semantics: a claim bound to a KNOWN fact only needs that fact to exist. `Validate` is over 60 lines (justified in the old README: four checks share one pass).
 

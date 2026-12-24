@@ -8,9 +8,9 @@ package decide_test
 // recorded run (INV-21). The same stand-in intake as the proposer swap test is used (see proposer_swap_test.go): the Trust
 // intake is not built, and the three authority layers are fixed to PASS because the authority and policy engines are not built.
 //
-// WHAT THIS DOES NOT SHOW: the verdict half. The Outcome verdict code (outcome/verifier, outcome/predicate) is not built on
-// main, so there is nothing to replay; the TEN_RESULT line below names the part it covers and nothing else. The verdict half
-// waits for OUT-01 and is reported as absent, not as a pass.
+// WHAT THIS DOES NOT SHOW: the verdict half. It lives in services/core/outcome/verifier/ten02_test.go (noema#206), which
+// replays the Outcome verdicts and prints its own TEN_RESULT line (part=outcome-verdicts). The TEN_RESULT line below names
+// the part it covers and nothing else.
 
 import (
 	"bytes"

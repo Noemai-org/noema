@@ -27,3 +27,12 @@ def registry_from_pack(pack: Json) -> Registry:
         c["capability_id"] for c in capabilities if not c.get("prohibited") and c.get("side_effect_class") != "NONE"
     )
     return Registry(allowed_writes=allowed, prohibited=prohibited)
+
+
+def registry_from_packs(pack: Json, extra_packs: list[Json]) -> Registry:
+    """A1640: the registry of `pack` with the capabilities of each extra pack added, each validated like `pack`. The extra packs add known and prohibited capabilities and nothing else;
+    a capability prohibited in any pack is never an allowed write."""
+    registries = [registry_from_pack(p) for p in [pack, *extra_packs]]
+    prohibited = frozenset().union(*(r.prohibited for r in registries))
+    allowed = frozenset().union(*(r.allowed_writes for r in registries)) - prohibited
+    return Registry(allowed_writes=allowed, prohibited=prohibited)

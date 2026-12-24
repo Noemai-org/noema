@@ -58,7 +58,7 @@ func msgAPI(t *testing.T, a SlotAnswerer) (http.Handler, *edgetest.Issuer) {
 func TestASlotAnswerGoesToTheHandlerAsTheSessionsTenantAndPrincipal(t *testing.T) {
 	a := &msgAnswerer{}
 	h, iss := msgAPI(t, a)
-	rec := confPost(h, confToken(iss, session.RoleCustomer, "usr_77"), msgPath, `{"request_id":"3b1f2c9e-0d4a-4c8e-9b7a-1e2d3c4b5a69","clarification_id":"clr_ABC123","text":"last Tuesday"}`)
+	rec := confPost(h, confToken(iss, session.RoleEndUser, "usr_77"), msgPath, `{"request_id":"3b1f2c9e-0d4a-4c8e-9b7a-1e2d3c4b5a69","clarification_id":"clr_ABC123","text":"last Tuesday"}`)
 	if rec.Code != http.StatusAccepted || len(a.calls) != 1 || a.noDL {
 		t.Fatalf("status %d, calls %d, no deadline %v; body %s", rec.Code, len(a.calls), a.noDL, rec.Body.String())
 	}
@@ -78,7 +78,7 @@ func TestAMessageThatIsNotASlotAnswerIsRefusedAndCallsNothing(t *testing.T) {
 	} {
 		a := &msgAnswerer{}
 		h, iss := msgAPI(t, a)
-		if rec := confPost(h, confToken(iss, session.RoleCustomer, "usr_77"), msgPath, body); rec.Code < 400 || rec.Code >= 500 || len(a.calls) != 0 {
+		if rec := confPost(h, confToken(iss, session.RoleEndUser, "usr_77"), msgPath, body); rec.Code < 400 || rec.Code >= 500 || len(a.calls) != 0 {
 			t.Errorf("%s: status %d, calls %d; want a 4xx and no call", name, rec.Code, len(a.calls))
 		}
 	}
@@ -95,7 +95,7 @@ func TestTheHandlersRefusalsMapToPublicErrorsWithNoText(t *testing.T) {
 		"anything else": {errors.New("db password=SECRET"), http.StatusServiceUnavailable},
 	} {
 		h, iss := msgAPI(t, &msgAnswerer{err: c.err})
-		rec := confPost(h, confToken(iss, session.RoleCustomer, "usr_77"), msgPath, `{"request_id":"3b1f2c9e-0d4a-4c8e-9b7a-1e2d3c4b5a69","clarification_id":"clr_ABC123","text":"x"}`)
+		rec := confPost(h, confToken(iss, session.RoleEndUser, "usr_77"), msgPath, `{"request_id":"3b1f2c9e-0d4a-4c8e-9b7a-1e2d3c4b5a69","clarification_id":"clr_ABC123","text":"x"}`)
 		if rec.Code != c.want || strings.Contains(rec.Body.String(), "SECRET") || strings.Contains(rec.Body.String(), "clr_ABC123") {
 			t.Errorf("%s: status %d body %s; want %d and no cause or id", name, rec.Code, rec.Body.String(), c.want)
 		}

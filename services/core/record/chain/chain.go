@@ -30,7 +30,7 @@ var (
 	tenantRe      = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
 	correlationRe = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
 	objectRefRe   = regexp.MustCompile(`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`)
-	personRe      = regexp.MustCompile(`^([a-z]+):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$`)
+	personRe      = regexp.MustCompile(`^([a-z_]+):([A-Za-z0-9][A-Za-z0-9_.-]{0,63})$`)
 	eventTypeRe   = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
 
@@ -44,6 +44,9 @@ type Event struct {
 	Kind          string // SECURITY_EVENT only
 	Reason        string // GRANT_VOIDED and PROVIDER_FAILOVER only
 	ObjectRef     string // names an object, never a free-text claim
+	// SchemaVersion is the record-event contract version the event is written with: empty for "3.0" (a type of record-event.v3) or "4.0" (a type only v4 has), or a
+	// record-event.v4 minor such as "4.2" (REC-16, A1090). It is signed into the body, so it cannot be changed afterwards (A1089).
+	SchemaVersion string
 	// Payload is the object the event refers to or details it; its canonical hash goes into payload_hash and the
 	// object itself is stored beside the event, outside the hash, so the verifier can check one against the other.
 	Payload any
@@ -101,6 +104,9 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	if err := validate(ev); err != nil {
 		return Stored{}, err
 	}
+	if err := checkVersion(ev); err != nil {
+		return Stored{}, err
+	}
 	payloadHash, payloadJSON, err := payloadOf(ev.Payload)
 	if err != nil {
 		return Stored{}, err
@@ -119,7 +125,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 
 	signer, ok := a.Signers[ev.WrittenBy]
 	if !ok || signer == nil {
-		return Stored{}, fmt.Errorf("%sno signing key for the emitter %q: it cannot append (DEBT-03)", errPrefix, ev.WrittenBy)
+		return Stored{}, Invalid("signer", fmt.Errorf("%sno signing key for the emitter %q: it cannot append (DEBT-03)", errPrefix, ev.WrittenBy))
 	}
 	var seq int64
 	var prev string
@@ -141,7 +147,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	}
 	if _, err := tx.Exec(ctx, `SELECT record_insert_t($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, $16, $17)`,
 		id, seq+1, prev, hash, ev.WrittenBy, ev.EventType, ev.ObjectRef, payloadHash, ev.CorrelationID, at,
-		SchemaVersion, ev.Actor, string(bodyJSON), payloadJSON, keyID, sig, signed); err != nil {
+		versionOf(ev), ev.Actor, string(bodyJSON), payloadJSON, keyID, sig, signed); err != nil {
 		return Stored{}, fmt.Errorf("%sinsert: %w", errPrefix, err)
 	}
 	return Stored{EventID: id, Seq: seq + 1, PrevHash: prev, Hash: hash}, nil
@@ -163,10 +169,10 @@ func Hash(prevHash string, body map[string]any) (string, error) {
 	return hashPrefix + hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// Body is the event as it is hashed and stored: every field of record-event.v3.json except `hash`.
+// Body is the event as it is hashed and stored: every field of record-event.v3.json or v4 (the version the event carries) except `hash`.
 func Body(ev Event, id string, seq int64, prev, payloadHash string, at time.Time) map[string]any {
 	body := map[string]any{
-		"schema_version": SchemaVersion,
+		"schema_version": versionOf(ev),
 		"tenant_id":      ev.TenantID,
 		"correlation_id": ev.CorrelationID,
 		"event_id":       id,
@@ -210,31 +216,31 @@ func validate(ev Event) error {
 	case actorsErr != nil:
 		return fmt.Errorf("%w: %v", ErrActorsTable, actorsErr)
 	case !tenantRe.MatchString(ev.TenantID):
-		return fmt.Errorf("%stenant_id %q does not match the contract", errPrefix, ev.TenantID)
+		return Invalid("tenant_id", fmt.Errorf("%stenant_id %q does not match the contract", errPrefix, ev.TenantID))
 	case !correlationRe.MatchString(ev.CorrelationID):
-		return fmt.Errorf("%scorrelation_id %q does not match the contract", errPrefix, ev.CorrelationID)
+		return Invalid("correlation_id", fmt.Errorf("%scorrelation_id %q does not match the contract", errPrefix, ev.CorrelationID))
 	case !objectRefRe.MatchString(ev.ObjectRef):
-		return fmt.Errorf("%sobject_ref %q does not match the contract", errPrefix, ev.ObjectRef)
+		return Invalid("object_ref", fmt.Errorf("%sobject_ref %q does not match the contract", errPrefix, ev.ObjectRef))
 	case !actors.emitters[ev.WrittenBy]:
-		return fmt.Errorf("%swritten_by %q is not an emitter (PERD v1.17 section 32.1)", errPrefix, ev.WrittenBy)
+		return Invalid("written_by", fmt.Errorf("%swritten_by %q is not an emitter (PERD v1.17 section 32.1)", errPrefix, ev.WrittenBy))
 	case !eventTypeRe.MatchString(ev.EventType):
-		return fmt.Errorf("%sevent_type %q does not match the contract", errPrefix, ev.EventType)
+		return Invalid("event_type", fmt.Errorf("%sevent_type %q does not match the contract", errPrefix, ev.EventType))
 	case ev.Actor == "":
-		return errors.New(errPrefix + "actor is required")
-	case !validActor(ev.Actor, ev.WrittenBy):
-		return fmt.Errorf("%sactor %q is neither <kind>:<id> with a principal kind nor the emitter's own identity %q (PERD v1.17 section 32.1)", errPrefix, ev.Actor, ev.WrittenBy)
-	case !eventTypes[ev.EventType]:
-		return fmt.Errorf("%sevent_type %q is not a Record event type (PERD 32.2)", errPrefix, ev.EventType)
-	case ev.Kind != "" && !securityKinds[ev.Kind]:
-		return fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind)
+		return Invalid("actor", errors.New(errPrefix+"actor is required"))
+	case !validActor(ev.Actor, ev.WrittenBy) && !validActorFor(ev.Actor, ev.WrittenBy, SchemaVersionV6):
+		return Invalid("actor", fmt.Errorf("%sactor %q is neither <kind>:<id> with a principal kind nor the emitter's own identity %q (PERD v1.17 section 32.1)", errPrefix, ev.Actor, ev.WrittenBy))
+	case !eventTypesV6[ev.EventType]:
+		return Invalid("event_type", fmt.Errorf("%sevent_type %q is not a Record event type (PERD 32.2)", errPrefix, ev.EventType))
+	case ev.Kind != "" && !securityKindsV6[ev.Kind]:
+		return Invalid("kind", fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind))
 	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasons[ev.Reason]:
-		return fmt.Errorf("%sreason %q is not a grant-void reason: an unknown reason is rejected", errPrefix, ev.Reason)
+		return Invalid("reason", fmt.Errorf("%sreason %q is not a grant-void reason: an unknown reason is rejected", errPrefix, ev.Reason))
 	case ev.EventType == "PROVIDER_FAILOVER" && !providerFailoverReasons[ev.Reason]:
-		return fmt.Errorf("%sreason %q is not a provider-failover reason", errPrefix, ev.Reason)
+		return Invalid("reason", fmt.Errorf("%sreason %q is not a provider-failover reason", errPrefix, ev.Reason))
 	case (ev.EventType == "SECURITY_EVENT") != (ev.Kind != ""):
-		return errors.New(errPrefix + "kind is required on SECURITY_EVENT and only there")
+		return Invalid("kind", errors.New(errPrefix+"kind is required on SECURITY_EVENT and only there"))
 	case (ev.EventType == "GRANT_VOIDED" || ev.EventType == "PROVIDER_FAILOVER") != (ev.Reason != ""):
-		return errors.New(errPrefix + "reason is required on GRANT_VOIDED and PROVIDER_FAILOVER and only there")
+		return Invalid("reason", errors.New(errPrefix+"reason is required on GRANT_VOIDED and PROVIDER_FAILOVER and only there"))
 	}
 	return nil
 }

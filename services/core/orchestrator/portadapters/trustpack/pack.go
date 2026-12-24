@@ -18,6 +18,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // Errors of the adapters. Callers compare with errors.Is.
@@ -48,11 +49,15 @@ func packErr(format string, args ...any) error {
 // Pack is the pack's data as the adapters read it, loaded once and read-only after that, so it is safe to share. The zero value is not a pack: every adapter built from it, or from
 // a nil *Pack, refuses.
 type Pack struct {
+	// governed is the ids of the capabilities the pack declares as governed writes (GW1, A1320): a caller that acts on a capability of this set owes it an effect slot, finality and a connector tier.
+	governed map[string]struct{}
 	// raw is the pack file as LoadPack read and decoded it: the one copy of its bytes (PackBytes).
 	raw []byte
 	// limits is the verified bytes of the limits files the manifest pins, by pinned path (LoadVerifiedWithLimits); nil when none were given.
 	limits map[string][]byte
-	reg    *registry.Registry
+	// packetLabels is the verified bytes of the pack's packet labels file (A1336), nil when the manifest pins none.
+	packetLabels []byte
+	reg          *registry.Registry
 	// capRoles is each capability's descriptor roles (authority.roles_allowed), by capability ID.
 	capRoles map[string]map[string]struct{}
 	// nodes is each intent node's trust profile roles; a node with no profile has no entry in roles and is out of scope.
@@ -112,8 +117,8 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	if err != nil {
 		return nil, packErr("the pack file cannot be read: %v", err)
 	}
-	var doc contracts.PackV1
-	if err := strictDecode(raw, &doc); err != nil {
+	doc, governed, err := packdoc.DecodeGoverned(raw)
+	if err != nil {
 		return nil, packErr("the pack does not decode: %v", err)
 	}
 	reg, err := registry.New(doc.Capabilities)
@@ -122,6 +127,7 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	}
 	p := &Pack{raw: raw, reg: reg, capRoles: map[string]map[string]struct{}{}, nodes: map[string]nodeAuthority{}, writes: map[string][]string{}, graphRoots: map[string]map[string]struct{}{}, rooted: map[string][]string{}, owned: map[string]nodeOwnership{}, writeNodes: map[string]WriteWhen{}, graphData: map[string]GraphData{}, nodeHeads: map[string]nodeHead{}, planGraphs: map[string]planGraph{}}
 	p.ref = string(doc.PackId) + "@" + string(doc.PackVersion)
+	p.governed = setOf(governed)
 	for _, d := range doc.Capabilities {
 		p.capRoles[string(d.CapabilityId)] = setOf(d.Authority.RolesAllowed)
 	}
@@ -322,4 +328,27 @@ func (p *Pack) RatePerPrincipalPerHour(id string) (limit int, declared bool) {
 func (p *Pack) capability(id string) (known, prohibited bool) {
 	prohibited = p.reg.IsProhibited(id)
 	return prohibited || p.reg.Registered(id), prohibited
+}
+
+// OwnCapability is the capability an intent node asks for by being the node it is (GW1, A1390): the one capability that roots the node's own action graph, when that capability is the graph's only WRITE
+// step (A1394: a graph with no write, or with two, gives none) and the graph has no other root. A node with no graph, a graph with several roots, a root that is not a write and a pack that is not loaded give none: the narrowest answer. The caller
+// decides whether to use it (the intents adapter does so only for a node that names no capability slot of its own). Pack data only: no capability id is written in the code.
+func (p *Pack) OwnCapability(node string) string {
+	if !p.usable() {
+		return ""
+	}
+	head, ok := p.nodeHeads[node]
+	if !ok || head.graphID == "" {
+		return ""
+	}
+	roots, writes := p.graphRoots[head.graphID], p.writes[head.graphID]
+	if len(roots) != 1 || len(writes) != 1 { // A1394: exactly one write step in the graph and that step is its one root; none, or several, is no answer
+		return ""
+	}
+	for root := range roots {
+		if writes[0] == root {
+			return root
+		}
+	}
+	return ""
 }

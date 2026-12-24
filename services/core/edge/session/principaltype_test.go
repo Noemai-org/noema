@@ -8,7 +8,7 @@ import (
 
 // A149, A490 (interim, relayed), INV-12: the principal type of a stored role is the one mapping the edge's verifier uses, and only the four roles of ruling A1 have one.
 func TestPrincipalTypeOfIsTheEdgeMapping(t *testing.T) {
-	for role, want := range map[string]string{"customer": "customer", "ops": "operator", "audit": "auditor", "approver": "approver"} {
+	for role, want := range map[string]string{"customer": "end_user", "ops": "operator", "audit": "auditor", "approver": "approver"} {
 		got, ok := session.PrincipalTypeOf(role)
 		if !ok || got != want {
 			t.Errorf("%s: got %q, %v, want %q", role, got, ok, want)

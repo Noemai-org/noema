@@ -10,7 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 )
 
-// Tests of mapping.ScopeFromDescriptors (moved from cmd/core by the ruling on noema#773: it sits beside WithScope): the typed fields of the pack's evidence entities, which the evidence mapping needs for its list entities (fin.map.v1@2, A438). UND-04; A320, A333, A438.
+// Tests of mapping.ScopeFromDescriptors (moved from cmd/core by the ruling on noema#773: it sits beside WithScope): the typed fields of the pack's evidence entities, which the evidence mapping needs for its list entities (sim.map.v1@2, A438). UND-04; A320, A333, A438.
 
 func scopePack(t *testing.T, descriptors string) []byte {
 	t.Helper()

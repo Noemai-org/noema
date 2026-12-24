@@ -1,4 +1,4 @@
-"""The pipeline's own prompt template: slot values as the customer said them. Versioned like every harness template."""
+"""The pipeline's own prompt template: slot values as the user said them. Versioned like every harness template."""
 
 from noema_model.harness import PromptTemplate
 from noema_model.harness.templates import DATA_RULES

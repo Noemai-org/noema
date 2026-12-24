@@ -1,0 +1,36 @@
+{
+  "graph_id": "fin.graph.hold",
+  "graph_version": "1.0.0",
+  "applies_when": "subject_resource.status == 'RESOLVED'",
+  "roots": [
+    "place_dispute_hold"
+  ],
+  "nodes": [
+    {
+      "node_id": "place_dispute_hold",
+      "kind": "WRITE",
+      "capability_id": "fin.cap.place_dispute_hold",
+      "preconditions": [
+        "subject_resource.status == 'RESOLVED'"
+      ],
+      "postconditions": [
+        "count(hold where hold.subject == subject_resource and hold.status == 'ACTIVE') == 1"
+      ],
+      "on_unknown": "VERIFY_BY_IDEMPOTENCY_KEY",
+      "on_failure": "ESCALATE",
+      "recovery_ref": "VERIFY_BY_IDEMPOTENCY_KEY",
+      "escalation_ref": "CASE",
+      "params": [
+        {
+          "name": "original_ref",
+          "slot": "subject_resource"
+        },
+        {
+          "name": "reason_code",
+          "const": "DISPUTED_TRANSACTION_HOLD_REQUEST"
+        }
+      ]
+    }
+  ],
+  "edges": []
+}

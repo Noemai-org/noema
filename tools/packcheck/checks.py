@@ -85,11 +85,32 @@ def load_graphs(pack: dict, base: Path) -> tuple[dict[str, dict], list[Problem]]
     return graphs, problems
 
 
+CURRENCY_CODE = re.compile(r"[A-Z]{3}")
+FIVE_DIGITS = re.compile(r"[0-9]{5}")
+
+
+def has_units_contract(pack: dict) -> bool:
+    """A pack written to pack.v2 or later (major 2 or 3) must declare its units (A946). The major is read as text and compared with the known majors, never converted to an integer, so a
+    schema_version of any length is reported by the schema check and cannot raise (Codex P3 on noema#1291)."""
+    m = re.match(r"^([0-9]+)\.", str(pack.get("schema_version", "")))
+    return bool(m) and m[1] in ("2", "3")
+
+
 def check_schema(pack: dict) -> list[Problem]:
     schemas = validate.load_schemas()
     registry = validate.make_registry(schemas)
-    errs = validate.validator_for("pack", schemas, registry).iter_errors(pack)
+    major = str(pack.get("schema_version", "1")).split(".")[0]  # a pack declares the contract major it is written to (PCK-06, A922; PCK-07, A1127); any other major keeps the pack.v1 reading
+    errs = validate.validator_for({"2": "pack.v2", "3": "pack.v3"}.get(major, "pack"), schemas, registry).iter_errors(pack)
     return [("schema", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+
+
+def check_quantity_units(pack: dict) -> list[Problem]:
+    """A946 (amends A905, A922; N18): a pack.v2 that has a Quantity slot declares `units[]`. There is no fallback for v2. A pack.v1 keeps the gate's transitional check and is not refused
+    (debt entry in status/UND-19-n18.md: it goes when the fin pack moves to pack.v2)."""
+    if not has_units_contract(pack) or pack.get("units"):
+        return []
+    slots = [f"{n['node_id']}.{s['name']}" for n in pack.get("intent_nodes", []) for s in n.get("slots", []) if s.get("type") == "Quantity"]
+    return [("units", f"a pack.v2 has a Quantity slot ({', '.join(slots)}) and declares no units[]: the pack is the only source of what a unit is (A946)")] if slots else []
 
 
 def check_references(pack: dict) -> list[Problem]:
@@ -338,6 +359,11 @@ def disclosure_of(binding: dict, param: str) -> str:
     return (binding.get("disclosure") or {}).get(param, DEFAULT_DISCLOSURE)
 
 
+# A1316, A1317: the two params that name the case system's own case and queue are Noema's own references, not a person's, and a verification must compare them as they are. They may be VERBATIM
+# only in a binding that declares its subject variable explicitly (see check_outcome_bindings); verbatim_allowed itself is A774's rule, unchanged.
+INTERNAL_PARAMS = frozenset({"case_id", "owner_queue"})
+
+
 def verbatim_allowed(param: str, variable_type: str | None) -> bool:
     """Whether a param may be written VERBATIM: not when its predicate variable is a Reference, and not when a word of its name says identifier, account or name (A774)."""
     if variable_type == "Reference":
@@ -371,11 +397,23 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
             out.append(("outcome_bindings", f"{where}: outcome_id is not the capability's expected_outcome"))
         if b["retry_safety"] != cap["retry_safety"]:
             out.append(("outcome_bindings", f"{where}: retry_safety is not the capability's own"))
+        subject = b.get("subject_variable")
         predicate = (outcomes.get(b["outcome_id"]) or {}).get("success_predicate", "")
+        if subject is None:
+            out.append(("outcome_bindings", f"{where}: subject_variable is required: the binding declares which of its variables names the subject"))
+        elif b["variables"].get(subject) in (None, "EPOCH"):
+            out.append(("outcome_bindings", f"{where}: subject_variable must be one of the binding's variables, and never the one bound to EPOCH"))
+        elif not re.search(rf"(?<![\w.]){re.escape(subject)}(?![\w])", predicate):
+            out.append(("outcome_bindings", f"{where}: the outcome's success predicate never reads subject_variable {subject}"))
+        # A1317: the one allowance of this rule. Whatever the subject variable's source, a binding that declares it explicitly, among its variables, read by its predicate, may disclose INTERNAL_PARAMS VERBATIM.
+        subject_declared = subject is not None and b["variables"].get(subject) not in (None, "EPOCH") and re.search(rf"(?<![\w.]){re.escape(subject)}(?![\w])", predicate) is not None
         try:
             inputs = set(validate.load_strict(pack_dir / cap["input_schema"]).get("properties", {}))
         except (OSError, ValueError, KeyError):
             inputs = None
+        # A1522: the one other allowance. The PLAN_PARAM a declared subject variable is sourced from may be VERBATIM whatever its name: it is the subject slot's resolved Noema resource
+        # reference, never text a person typed (test_governed_subject pins that chain). Any other param with an identifier word stays refused.
+        subject_param = b["variables"][subject].split(":", 1)[1] if subject_declared and b["variables"][subject].startswith("PLAN_PARAM:") else None
         epochs = sorted(n for n, source in b["variables"].items() if source == "EPOCH")
         if len(epochs) > 1:
             out.append(("outcome_bindings", f"{where}: EPOCH binds more than one variable ({', '.join(epochs)}), once at most"))
@@ -396,7 +434,7 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
         for param, how in sorted((b.get("disclosure") or {}).items()):
             if param not in params:
                 out.append(("outcome_bindings", f"{where}: disclosure names {param}, which is not a PLAN_PARAM of the binding"))
-            elif how == "VERBATIM" and not verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")):
+            elif how == "VERBATIM" and not (verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")) or (param in INTERNAL_PARAMS and subject_declared) or param == subject_param):
                 out.append(("outcome_bindings", f"{where}: disclosure of {param} cannot be VERBATIM: it is an identifier, an account or a name"))
     return out
 
@@ -662,6 +700,28 @@ def check_disambiguation(pack: dict) -> list[Problem]:
     return out
 
 
+def check_principal_held(pack: dict) -> list[Problem]:
+    """A1396 (GW1; AGENT-15): a slot with `resolution: principal_held` is resolved by Trust from the subjects of its kind the session's principal holds. It is a Resource slot of a kind
+    the pack declares, it is never asked for (no `question_key`), and a node has one such slot at most. The word `principal_held` is the contract's; no kind is named here (INV-14)."""
+    out: list[Problem] = []
+    kinds = set(pack.get("resource_kinds", []))
+    for node in pack["intent_nodes"]:
+        held = [s for s in node.get("slots", []) if s.get("resolution") == "principal_held"]
+        if len(held) > 1:
+            out.append(("principal_held", f"{node['node_id']}: a node has one principal_held slot at most, found {[s['name'] for s in held]}"))
+        for s in held:
+            at = f"{node['node_id']}: slot {s['name']}"
+            if s.get("type") != "Resource":
+                out.append(("principal_held", f"{at}: a principal_held slot is a Resource slot"))
+            if "resource_kind" not in s:
+                out.append(("principal_held", f"{at}: a principal_held slot names its resource_kind"))
+            elif s["resource_kind"] not in kinds:
+                out.append(("principal_held", f"{at}: its resource_kind is not in the pack's resource_kinds"))
+            if "question_key" in s:
+                out.append(("principal_held", f"{at}: a principal_held slot is never asked for, so it carries no question_key"))
+    return out
+
+
 def slot_question_keys(pack: dict) -> list[tuple[str, str, str]]:
     """A757 (AMB-04): every (node_id, slot name, question_key) the pack's slots declare, in the pack's order. The keys are pack data, never listed in code (INV-14)."""
     return [(n["node_id"], s["name"], s["question_key"]) for n in pack["intent_nodes"] for s in n.get("slots", []) if "question_key" in s]
@@ -672,22 +732,92 @@ def check_slot_questions(pack: dict) -> list[Problem]:
     Here: a slot resolved by a candidate search is never asked (its value is chosen among candidates, in OPTIONS or ATTRIBUTE mode), and a key is used once across the slots, the OPTIONS
     key and the attribute questions, so one template never means two questions. Whether every locale has a text for it is checked with the templates."""
     out: list[Problem] = []
-    taken: dict[str, list[str]] = {}
+    # A key is used by a question, and a question is identified by what it is: the options question of one disambiguation object, one attribute of it, or one slot as declared. Nodes that carry an
+    # identical disambiguation object (A1393: the fin write nodes share the investigate node's) ask the same questions, so their shared key means one question and is counted once; a key shared
+    # by two different questions, or by a diverging copy of the object, is still refused.
+    taken: dict[str, dict[str, str]] = {}  # key -> {identity of the question: where it is used}
+
+    def use(key: str, identity: str, at: str) -> None:
+        taken.setdefault(key, {}).setdefault(identity, at)
+
     for node in pack["intent_nodes"]:
         d = node.get("disambiguation") or {}
-        for key in [d["options_key"]] if "options_key" in d else []:
-            taken.setdefault(key, []).append(f"{node['node_id']}: options_key")
+        whole = json.dumps(d, sort_keys=True)
+        if "options_key" in d:
+            use(d["options_key"], f"options|{whole}", f"{node['node_id']}: options_key")
         for a in d.get("attribute_order", []):
-            taken.setdefault(a["question_key"], []).append(f"{node['node_id']}: attribute {a['name']}")
+            use(a["question_key"], f"attribute|{a['name']}|{whole}", f"{node['node_id']}: attribute {a['name']}")
         for s in node.get("slots", []):
             if "question_key" not in s:
                 continue
             at = f"{node['node_id']}: slot {s['name']}"
             if s.get("resolution") == "candidate_search":
                 out.append(("slot_questions", f"{at}: a candidate_search slot is never asked for by a SLOT question, so it carries no question_key"))
-            taken.setdefault(s["question_key"], []).append(at)
+            use(s["question_key"], f"slot|{json.dumps(s, sort_keys=True)}|{whole}", at)
     for key in sorted(k for k, users in taken.items() if len(users) > 1):
-        out.append(("slot_questions", f"the question key {key!r} is used twice ({'; '.join(taken[key])})"))
+        out.append(("slot_questions", f"the question key {key!r} is used twice ({'; '.join(taken[key].values())})"))
+    return out
+
+
+def check_archetype_bindings(pack: dict) -> list[Problem]:
+    """A1087 (A1071): the pack's optional `archetype_bindings`. Each is of a declared, non-prohibited write capability (a risk class above R0); a capability is bound once and an archetype has
+    one capability, or the core would not know which to run."""
+    out: list[Problem] = []
+    caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    seen_caps: set[str] = set()
+    seen_kinds: set[str] = set()
+    for b in pack.get("archetype_bindings", []):
+        cap_id, kind = b["capability_id"], b["archetype"]
+        where = f"archetype_bindings[{cap_id}]"
+        if cap_id in seen_caps:
+            out.append(("archetype_bindings", f"{where}: bound twice"))
+        if kind in seen_kinds:
+            out.append(("archetype_bindings", f"{where}: {kind} has two capabilities"))
+        seen_caps.add(cap_id)
+        seen_kinds.add(kind)
+        cap = caps.get(cap_id)
+        if cap is None:
+            out.append(("archetype_bindings", f"{where}: the capability is not declared"))
+        elif cap["prohibited"] or RANK.get(cap["risk_class"], 0) < 1:
+            out.append(("archetype_bindings", f"{where}: only a declared, non-prohibited write capability has an archetype"))
+    return out
+
+
+def check_units(pack: dict) -> list[Problem]:
+    """A1088: a currency unit is allowed only if the pack's `units[]` declares it AND the one exponent table (`contracts/currencies.json`) lists it; the exponent is the table's, and a pack that
+    declares another is refused. The same holds for every value a candidate field offers as the unit of an amount. A pack unit ID (`<ns>.unit.<name>`) is not a currency and is not in the table."""
+    out: list[Problem] = []
+    table = validate.load_strict(validate.SCHEMAS.parent / "currencies.json")["currencies"]
+    declared: set[str] = set()
+    for u in pack.get("units", []):
+        code = u["code"]
+        declared.add(code)
+        if not CURRENCY_CODE.fullmatch(code):
+            continue
+        if code not in table:
+            out.append(("units", f"units[{code}]: the currency is not in currencies.json"))
+        elif u["minor_exponent"] != table[code]["exponent"]:
+            out.append(("units", f"units[{code}]: minor_exponent conflicts with the exponent in currencies.json"))
+    ranking = (pack.get("understanding") or {}).get("ranking") or {}
+    unit_fields = {f["unit_field"] for f in ranking.get("features", []) if f.get("unit_field")}
+    for row in pack.get("candidate_features") or []:
+        if row["key"] not in unit_fields:
+            continue
+        for value in row.get("values") or []:
+            if value not in declared:
+                out.append(("units", f"candidate field {row['key']}: {value} is not a unit the pack's units[] declares"))
+    return out
+
+
+def check_candidate_fields(pack: dict) -> list[Problem]:
+    """A1097: each candidate field is declared once, and no declared value has a run of five digits, which the masked string of candidates-response.v3 refuses in every row (REQ-CTX-007).
+    The schema holds the rest of a row's shape."""
+    rows = pack.get("candidate_features") or []
+    keys = [r["key"] for r in rows]
+    out = [("candidate_features", f"{key}: the field is declared twice") for key in sorted({k for k in keys if keys.count(k) > 1})]
+    roles = [r["source_role"] for r in rows if "source_role" in r]  # A1108: a source value goes to one field
+    out += [("candidate_features", f"source_role {role}: two fields take the same role") for role in sorted({x for x in roles if roles.count(x) > 1})]
+    out += [("candidate_features", f"{r['key']}: a declared value has a run of five digits, which a masked row cannot carry") for r in rows if any(FIVE_DIGITS.search(v) for v in r.get("values") or [])]
     return out
 
 
@@ -704,7 +834,7 @@ def check_understanding(pack: dict, pack_dir: Path, conformance: bool = False) -
     if ranking_nodes and not und and not conformance:
         out.append(("understanding", "a node ranks candidates but the pack has no understanding.ranking data"))
     for n in ([] if conformance else ranking_nodes):
-        ref = n["disambiguation"].get("matcher_ref")
+        ref = n["disambiguation"].get("matcher_ref") or (n["disambiguation"].get("party_matcher") or {}).get("matcher_ref")  # PCK-07: intent-node.v2 names it under party_matcher
         if not ref:
             out.append(("understanding", f"{n['node_id']}: a node that ranks candidates needs a matcher_ref"))
         elif not (pack_dir / ref).is_file():
@@ -712,16 +842,79 @@ def check_understanding(pack: dict, pack_dir: Path, conformance: bool = False) -
     if not und:
         return out
     ranking = und["ranking"]
-    total = sum(Fraction(v) for v in ranking["weights"].values())
-    if total != 1:
-        out.append(("understanding", f"ranking weights sum to {total}, they must sum to exactly 1"))
-    for key in ("absolute_floor", "amount_tolerance_ratio"):
-        if not 0 <= Fraction(ranking[key]) <= 1:
-            out.append(("understanding", f"{key} lies outside [0, 1]"))
+    if "features" in ranking:
+        out += check_ranking_features(pack, ranking)
+    else:
+        total = sum(Fraction(v) for v in ranking["weights"].values())
+        if total != 1:
+            out.append(("understanding", f"ranking weights sum to {total}, they must sum to exactly 1"))
+        for key in ("absolute_floor", "amount_tolerance_ratio"):
+            if not 0 <= Fraction(ranking[key]) <= 1:
+                out.append(("understanding", f"{key} lies outside [0, 1]"))
     codes = [loc["code"] for loc in und["locales"]]
     for code in sorted({c for c in codes if codes.count(c) > 1}):
         out.append(("understanding", f"duplicate locale {code}"))
     return out + check_slot_gates(pack, und)
+
+
+# PCK-07 (A1049, A1051): what each kind of ranking feature reads. A kind is a universal concept; the field it reads is the pack's, and must be a `candidate_features` row of this value type and filter.
+FEATURE_FIELD = {
+    "tolerance": ("INTEGER", "RANGE"),
+    "temporal": (None, "WINDOW"),
+    "alias": (None, "TEXT"),
+    "categorical": ("STRING", "EQUALS"),
+    "exact": ("BOOLEAN", None),
+}
+SINGLE_FEATURE_KINDS = ("tolerance", "temporal", "alias", "categorical")
+
+
+def check_ranking_features(pack: dict, ranking: dict) -> list[Problem]:
+    """pack.v3 `understanding.ranking.features[]`: the weights total exactly 1 and the floor lies in [0, 1]; each feature id is used once; each of tolerance, temporal, alias and categorical is declared
+    at most once (one target value each); each field is a `candidate_features` row whose value type and filter fit the kind; a unit field is a declared STRING row with a value set; and each node's
+    expected values are rows of the table with a value of the row's set. Numbers are exact strings, compared as fractions (INV-21). The schema holds the shapes."""
+    out: list[Problem] = []
+
+    def bad(message: str) -> None:
+        out.append(("understanding", message))
+
+    table = {row["key"]: row for row in pack.get("candidate_features") or []}
+    features = ranking["features"]
+    if not table:
+        bad("ranking features need the pack's candidate_features table, which the pack does not declare")
+    total = sum(Fraction(f["weight"]) for f in features)
+    if total != 1:
+        bad(f"ranking weights sum to {total}, they must sum to exactly 1")
+    if not 0 <= Fraction(ranking["absolute_floor"]) <= 1:
+        bad("absolute_floor lies outside [0, 1]")
+    ids = [f["id"] for f in features]
+    for fid in sorted({i for i in ids if ids.count(i) > 1}):
+        bad(f"feature id {fid!r} is used twice")
+    for kind in SINGLE_FEATURE_KINDS:
+        n = sum(1 for f in features if f["kind"] == kind)
+        if n > 1:
+            bad(f"the pack declares {n} {kind} features; at most one (a {kind} feature has one target value)")
+    for f in features:
+        where = f"feature {f['id']}"
+        row = table.get(f["field"])
+        if table and row is None:
+            bad(f"{where}: field {f['field']!r} is not a candidate_features key")
+        elif row is not None:
+            want_type, want_filter = FEATURE_FIELD[f["kind"]]
+            if (want_type and row["value_type"] != want_type) or (want_filter and row.get("filter") != want_filter):
+                bad(f"{where}: a {f['kind']} feature reads a {want_type or 'any'} field with filter {want_filter or 'none'}; {f['field']!r} is {row['value_type']} with filter {row.get('filter', 'none')}")
+        unit = f.get("unit_field")
+        if unit is not None and table:
+            urow = table.get(unit)
+            if urow is None or urow["value_type"] != "STRING" or urow.get("filter") != "EQUALS":
+                bad(f"{where}: unit_field {unit!r} must be a declared STRING field with filter EQUALS")
+    for node in pack["intent_nodes"]:
+        for key, value in ((node.get("disambiguation") or {}).get("party_matcher") or {}).get("expected_values", {}).items():
+            row = table.get(key)
+            if row is None:
+                bad(f"{node['node_id']}: party_matcher.expected_values key {key!r} is not a candidate_features key")
+            elif value not in (row.get("values") or []):
+                bad(f"{node['node_id']}: party_matcher.expected_values {key}: {value!r} is not in the field's value set")
+    return out
 
 
 def check_slot_gates(pack: dict, und: dict) -> list[Problem]:
@@ -797,7 +990,9 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
             continue
         for key in sorted((required | asked) - doc.keys()):
             out.append(("templates", f"{loc}: no template for {key}"))
-        allowed = required | asked | {f"{k}/{p}" for k in required for p in TEMPLATE_PARTS}
+        verdicts = {f"{o['outcome_id']}/{v}" for o in pack["outcome_definitions"] for v in o["terminal_states"]}  # A1649: an outcome the pack explains by verdict keys a template by a verdict of its own
+        rejects = {k for k in doc if re.fullmatch(r"[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+/REJECT_[A-Z][A-Z0-9_]*", k) and k.split("/")[0] in {o["outcome_id"] for o in pack["outcome_definitions"]}}  # A1650: an explainable REJECT reason of an outcome of this pack
+        allowed = required | asked | verdicts | rejects | {f"{k}/{p}" for k in required | verdicts | rejects for p in TEMPLATE_PARTS}
         for key in sorted(doc.keys() - allowed):
             out.append(("templates", f"{loc}: template key {key} is not an outcome/classification (or one of its parts) of this pack"))
         for key in sorted(k for k in doc.keys() & allowed if not isinstance(doc[k], str) or not doc[k].strip()):
@@ -805,8 +1000,12 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
     return out
 
 
+TEL_EXECUTABLE = ("tel", "tel.cap.recredit_bundle")
+
+
 def check_conformance(pack: dict) -> list[Problem]:
-    """SoT 15.4 cap: at most 3 intent nodes, 1 trust profile, 1 outcome definition, no adapters, no executed capabilities."""
+    """SoT 15.4 cap: at most 3 intent nodes, 1 trust profile, 1 outcome definition, no adapters, no executed capabilities.
+    The one narrow exception (SoT v1.13): the `tel` pack declares TEL_EXECUTABLE once, a non-monetary write, run in the CI conformance profile only."""
     out: list[Problem] = []
     if len(pack["intent_nodes"]) > 3:
         out.append(("conformance", "more than 3 intent nodes"))
@@ -814,26 +1013,45 @@ def check_conformance(pack: dict) -> list[Problem]:
         out.append(("conformance", "a conformance pack has exactly 1 trust profile"))
     if len(pack["outcome_definitions"]) != 1:
         out.append(("conformance", "a conformance pack has exactly 1 outcome definition"))
+    seen_exception = False
     for c in pack["capabilities"]:
         if not c["prohibited"] and c["risk_class"] != "R0_read":
+            excepted = (pack.get("pack_id"), c["capability_id"]) == TEL_EXECUTABLE and not seen_exception
+            if excepted and c["risk_class"] in KIND_RANKS["WRITE"] and c.get("consequence_profile", {}).get("financial") == "NONE":
+                seen_exception = True
+                continue
             out.append(("conformance", f"{c['capability_id']}: a conformance pack executes no write capability"))
     return out
 
 
-MANIFEST_SCHEMA = ROOT / "packs/schemas/manifest.v1.json"
-# Where each kind of file the manifest lists lives, relative to the pack directory: (folder, glob). A kind is every file the glob finds under the
-# folder (recursively), so a second mapping or rule set cannot sit beside the pinned one unlisted. Only a kind with an entry in the manifest is
-# checked for unlisted files; the manifest must list exactly one file of each of these.
-MANIFEST_KINDS = {
-    "pack": ("", "fintech_v*.json"),
-    "evidence_mapping": ("fintech/evidence_mapping", "*.json"),
-    "recon_rules": ("fintech/recon_rules", "*.json"),
-    "action_graph": ("fintech/graph", "*.json"),  # A510
-    "limits": ("fintech/limits", "*.json"),  # A544: every limits file of the folder is pinned
-    "recipient_matcher": ("fintech/lexicons", "recipient_matcher*.json"),  # A710: exactly one from manifest version 5, none or one below it; the folder also holds the pack's other lexicons, so only a file of the matcher's own name stem is of this kind
-    "injection_patterns": ("fintech/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
-    "priority_routing": ("fintech/routing", "*.json"),  # PCK-09, A644: at most one
+MANIFEST_SCHEMA_V3 = ROOT / "packs/schemas/manifest.v3.json"  # PCK-07 (A1051, A1210): v2 plus the matcher kind's neutral name `party_matcher`; a manifest file named manifest.v3.json is read at it
+MANIFEST_SCHEMA = ROOT / "packs/schemas/manifest.v2.json"  # A1190, A1201: the manifest's id is any `<name>.manifest`; which one is checked against the pinned pack file (below)
+# Where each kind of file the manifest lists lives, relative to the pack directory: (folder, glob), for the pack whose own folder is `{folder}` (the folder the manifest sits in, for
+# example `fintech` or `acct`; A1201, so the same check covers every pack and names none). A kind is every file the glob finds under the folder (recursively), so a second mapping or rule set cannot sit
+# beside the pinned one unlisted. Only a kind with an entry in the manifest is checked for unlisted files; the manifest must list exactly one file of each of these.
+MANIFEST_KIND_LAYOUT = {
+    "pack": ("", "{folder}_v*.json"),
+    "evidence_mapping": ("{folder}/evidence_mapping", "*.json"),
+    "recon_rules": ("{folder}/recon_rules", "*.json"),
+    "action_graph": ("{folder}/graph", "*.json"),  # A510
+    "limits": ("{folder}/limits", "*.json"),  # A544: every limits file of the folder is pinned
+    "recipient_matcher": ("{folder}/lexicons", "recipient_matcher*.json"),  # A710: exactly one from manifest version 5, none or one below it; the folder also holds the pack's other lexicons, so only a file of the matcher's own name stem is of this kind
+    "party_matcher": ("{folder}/lexicons", "party_matcher*.json"),  # PCK-07 (A1051): the neutral name of the matcher kind, read in a manifest file named manifest.v3.json; the rules are the same as `recipient_matcher`'s
+    "injection_patterns": ("{folder}/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
+    "priority_routing": ("{folder}/routing", "*.json"),  # PCK-09, A644: at most one
+    "explanation_vocabulary": ("{folder}/explanation", "*.json"),  # A1151: at most one
+    "packet_labels": ("{folder}/labels", "packet_labels*.json"),  # A1336: at most one
+    "explanation_templates": ("{folder}/templates", "*.json"),  # A1046: every template file and forbidden-claim file of the folder is pinned; additive, no version gate
 }
+PACK_FOLDER = re.compile(r"^[a-z][a-z0-9_]*$")  # a pack's own folder: a plain name, so it is safe in a path and in a glob
+MANIFEST_ID_SUFFIX = ".manifest"  # A1190: a manifest's id is its pack's id and this
+
+
+def manifest_kinds(folder: str) -> dict[str, tuple[str, str]]:
+    """The (folder, glob) of each kind for the pack whose own folder is `folder` (A1201)."""
+    return {kind: (where.format(folder=folder), glob.format(folder=folder)) for kind, (where, glob) in MANIFEST_KIND_LAYOUT.items()}
+
+
 # The kinds the manifest lists exactly once. `action_graph` is listed once for each path the pack file names in `action_graph_files` (A510), and for no other.
 # `injection_patterns` is not here: A645 pins the injection-screen patterns too, with `expected.injection_patterns_id`, and A664 (interim, the A579 pattern) makes it required only from manifest
 # version MANIFEST_INJECTION_FROM_VERSION: exactly one file from that version, none or one below it (see `_injection_problems`).
@@ -842,7 +1060,7 @@ SINGLE_KINDS = ("pack", "evidence_mapping", "recon_rules")
 MANIFEST_INJECTION_FROM_VERSION = 4  # A664 (interim): the first manifest version that must list the injection patterns
 MANIFEST_MATCHER_FROM_VERSION = 5  # A710 (A695, OD-P-117): the first manifest version that must list the recipient matcher's data
 # `priority_routing` is listed at most once (PCK-09, A644); the pack that lists it is held to its schema and to the pack's own phases and queues.
-OPTIONAL_KINDS = ("priority_routing",)
+OPTIONAL_KINDS = ("priority_routing", "explanation_vocabulary", "packet_labels")
 PRIORITY_ROUTING_SCHEMA = ROOT / "packs/schemas/priority_routing.v1.json"
 WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:")
 
@@ -907,7 +1125,7 @@ def _graph_set_problems(pinned: list[dict], pack_file: Path | None) -> list[Prob
 MANIFEST_LIMITS_FROM_VERSION = 3  # A579 (interim): the first manifest version that must list the limits files
 
 
-def _matcher_problems(doc) -> list[Problem]:
+def _matcher_problems(doc, kind: str = "recipient_matcher") -> list[Problem]:
     """A710 (the A579 and A664 pattern): from manifest version MANIFEST_MATCHER_FROM_VERSION the manifest lists exactly one `recipient_matcher` file; below it none or one; never two. A manifest below the gate
     that lists none carries no matcher data, and the core then builds no matcher from the pack. The schema says the same; this names the version and the rule."""
     if not isinstance(doc, dict):
@@ -915,11 +1133,11 @@ def _matcher_problems(doc) -> list[Problem]:
     version, files = doc.get("version"), doc.get("files")
     if not isinstance(version, int) or isinstance(version, bool) or not isinstance(files, list):
         return []  # the schema names these
-    listed = sum(1 for f in files if isinstance(f, dict) and f.get("kind") == "recipient_matcher")
+    listed = sum(1 for f in files if isinstance(f, dict) and f.get("kind") == kind)
     if version >= MANIFEST_MATCHER_FROM_VERSION and listed != 1:
-        return [("manifest", f"a manifest of version {version} must list exactly one recipient_matcher file (A710); it lists {listed}")]
+        return [("manifest", f"a manifest of version {version} must list exactly one {kind} file (A710); it lists {listed}")]
     if version < MANIFEST_MATCHER_FROM_VERSION and listed > 1:
-        return [("manifest", f"a manifest of version {version} lists none or one recipient_matcher file (A710); it lists {listed}")]
+        return [("manifest", f"a manifest of version {version} lists none or one {kind} file (A710); it lists {listed}")]
     return []
 
 
@@ -1042,13 +1260,22 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
         out.append(("manifest", f"a manifest of version {version} must list its limits files (A579); it lists none"))
         named.add(("files",))
     out += _injection_problems(doc)
-    out += _matcher_problems(doc)
-    errs = sorted(validate.StrictValidator(validate.load_strict(MANIFEST_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    v2 = manifest_path.name == "manifest.v3.json"  # the schema version a manifest declares is its file name's (A1210); every earlier name is read at manifest.v2.json
+    matcher_kind = "party_matcher" if v2 else "recipient_matcher"
+    out += _matcher_problems(doc, matcher_kind)
+    errs = sorted(validate.StrictValidator(validate.load_strict(MANIFEST_SCHEMA_V3 if v2 else MANIFEST_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
     errs = [e for e in errs if tuple(map(str, e.absolute_path)) not in named]
     if errs or out:
         return out + [("manifest", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    try:
+        folder = manifest_path.resolve().parent.relative_to(root.resolve()).as_posix()
+    except ValueError:
+        folder = ""
+    if not PACK_FOLDER.match(folder):
+        return out + [("manifest", "the manifest does not sit in its pack's own folder directly under the pack directory, so where its files live cannot be known")]
+    kinds = {k: v for k, v in manifest_kinds(folder).items() if k != ("recipient_matcher" if v2 else "party_matcher")}  # PCK-07: one of the two names of the matcher kind, by the manifest's file name
     files = doc["files"]
-    by_kind: dict[str, list[dict]] = {k: [f for f in files if f["kind"] == k] for k in MANIFEST_KINDS}
+    by_kind: dict[str, list[dict]] = {k: [f for f in files if f["kind"] == k] for k in kinds}
     for kind, entries in by_kind.items():
         if kind in SINGLE_KINDS and len(entries) != 1:
             out.append(("manifest", f"the manifest must list exactly one {kind} file, it lists {len(entries)}"))
@@ -1067,7 +1294,7 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
         if why:
             out.append(("manifest", f"{_shown(rel)} {why}"))
             continue
-        folder, glob = MANIFEST_KINDS[f["kind"]]
+        folder, glob = kinds[f["kind"]]
         parent = Path(rel).parent.as_posix().removeprefix(".")
         inside = parent == folder or (folder != "" and parent.startswith(folder + "/"))
         if not inside or not fnmatch.fnmatch(Path(rel).name, glob):
@@ -1087,13 +1314,13 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
         if digest != f["sha256"]:
             out.append(("manifest", f"{rel}: sha256 is {digest}, the manifest pins {f['sha256']}"))
         readable[f["kind"]] = path
-    for kind, (folder, glob) in MANIFEST_KINDS.items():
+    for kind, (folder, glob) in kinds.items():
         base = root / folder
         if not base.is_dir():
             continue
         if kind == "injection_patterns" and not by_kind[kind] and doc["version"] < MANIFEST_INJECTION_FROM_VERSION:
             continue  # A664: a manifest below the gate that lists none carries no pattern data; the loader serves nothing it does not pin and does not scan for the kind either
-        if kind == "recipient_matcher" and not by_kind[kind] and doc["version"] < MANIFEST_MATCHER_FROM_VERSION:
+        if kind == matcher_kind and not by_kind[kind] and doc["version"] < MANIFEST_MATCHER_FROM_VERSION:
             continue  # A710: a manifest below the gate that lists none carries no matcher data; the loader serves nothing it does not pin
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             if folder == "":
@@ -1111,6 +1338,7 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
                 suffix = " (a symlink)" if full.is_symlink() else ""
                 out.append(("manifest", f"{rel}{suffix} is a {kind} file and is not listed in the manifest"))
     out += _graph_set_problems(by_kind["action_graph"], readable.get("pack"))
+    out += _manifest_id_problems(doc["manifest_id"], readable.get("pack"))
     expected = doc["expected"]
     for kind, id_key, want_key in (("evidence_mapping", "mapping_id", "evidence_mapping_id"), ("recon_rules", "ruleset_id", "recon_rule_set_id"),
                                    ("injection_patterns", "pack_id", "injection_patterns_id")):
@@ -1137,6 +1365,23 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
     out += _window_problems_of(readable)
     out += _priority_routing_problems(readable.get("priority_routing"), readable.get("pack"), root)
     return out
+
+
+def _manifest_id_problems(manifest_id: str, pack_file: Path | None) -> list[Problem]:
+    """A1201: the schema accepts any `<name>.manifest`, so the id is checked here against the pack file the manifest pins: it is that file's own `pack_id` and `.manifest`, never a fixed id.
+    The core's loader makes the same check against the id the tenant's binding names."""
+    if pack_file is None:
+        return []  # the pack file is missing or unsafe, which is already a problem of its own
+    try:
+        pack_id = json.loads(pack_file.read_text(encoding="utf-8")).get("pack_id")
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        pack_id = None
+    if not isinstance(pack_id, str) or not PACK_FOLDER.match(pack_id):
+        return [("manifest", "the pack file the manifest pins carries no usable pack_id, so the manifest's id cannot be checked (A1201)")]
+    want = pack_id + MANIFEST_ID_SUFFIX
+    if manifest_id != want:
+        return [("manifest", f"the manifest's id is {manifest_id!r}; the pack file it pins is {pack_id!r}, so the id must be {want!r} (A1201)")]
+    return []
 
 
 def _target_version_problems(mapping: dict, pack_file: Path | None) -> list[str]:
@@ -1208,7 +1453,264 @@ def _priority_routing_problems(member: Path | None, pack_file: Path | None, root
     return out
 
 
+GOVERNED_WRITE_LIMITS_SCHEMA = ROOT / "packs/schemas/governed_write_limits.v1.json"
+
+
+FIN_GOVERNED_LIMITS = ROOT / "packs/fintech/limits/governed_write_limits.json"
+DRIFT_EXEMPT = ("pack_id", "source")
+
+
+def check_governed_limits_drift(limits: dict, fin: dict) -> list[Problem]:
+    """A1372 (PCK-08; AGENT-16): every member a pack's governed-write limits share with fin's equals fin's value (the file is copied from fin by ruling). `pack_id` and `source` differ by design. The message names the member, never a value."""
+    return [("governed_write_limits", f"{k}: differs from fin's value (the file is copied from fin by ruling A1372)") for k in sorted(set(limits) & set(fin)) if k not in DRIFT_EXEMPT and limits[k] != fin[k]]
+
+
+def check_governed_write_limits(limits: dict) -> list[Problem]:
+    """PCK-08 (A873; AGENT-16; REQ-AGT-005): the pack's governed-write limits file is valid against its schema: every Founder value present, a time a positive integer, money integer minor units plus a three-letter currency,
+    owner Founder, a version, the SYNTHETIC label and nothing unknown. The message names the member, never a value."""
+    errs = sorted(validate.StrictValidator(validate.load_strict(GOVERNED_WRITE_LIMITS_SCHEMA)).iter_errors(limits), key=lambda e: list(map(str, e.absolute_path)))
+    return [("governed_write_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+
+
+LATTICE_STATES = ("EFFECT_CONFIRMED", "EFFECT_ABSENT_CONFIRMED", "EFFECT_PENDING", "EFFECT_UNKNOWN", "CORRECTION_CONFIRMED", "CORRECTION_PENDING", "CONTRADICTORY", "ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE")
+
+
+LATTICE_REASON = re.compile(r"\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\Z")
+LATTICE_NAME = re.compile(r"\A[a-z][a-z0-9_.]{0,63}\Z")
+
+
+def _lattice_reasons(reasons: object, reason_codes: set[str] | None) -> list[Problem]:
+    """The three pack reason codes Trust gives when the finality table refuses or escalates: each is a reason code, and (where the pack's catalogue is known) a code of it."""
+    names = ("reject", "not_established", "envelope_full")
+    if not isinstance(reasons, dict) or set(reasons) != set(names):
+        return [("effect_lattice", "`reasons` is not a closed object of reject, not_established and envelope_full")]
+    out: list[Problem] = []
+    for name in names:
+        code = reasons[name]
+        if not isinstance(code, str) or not LATTICE_REASON.match(code):
+            out.append(("effect_lattice", f"reasons.{name} is not a reason code"))
+        elif reason_codes is not None and code not in reason_codes:
+            out.append(("effect_lattice", f"reasons.{name} is not a code of the pack's reason catalogue"))
+    return out
+
+
+def _lattice_original(original: object) -> list[Problem]:
+    """Where the sealed original's magnitude is: a source, a list of the payload, at least one equality condition, and the field that holds it."""
+    watch = original.get("watch") if isinstance(original, dict) else None
+    watch_ok = watch is None or (isinstance(watch, dict) and set(watch) == {"key", "correlation", "capability", "target"} and all(isinstance(v, str) and LATTICE_NAME.match(v) for v in watch.values()))
+    keys = set(original) - {"watch", "finality"} if isinstance(original, dict) else set()
+    watch_ok = watch_ok and (not isinstance(original, dict) or "finality" not in original or (isinstance(original["finality"], str) and bool(LATTICE_NAME.match(original["finality"]))))
+    ok = watch_ok and isinstance(original, dict) and keys == {"source", "list", "where", "field"} and all(isinstance(original[k], str) and LATTICE_NAME.match(original[k]) for k in ("source", "list", "field"))
+    where = original.get("where") if isinstance(original, dict) else None
+    ok = ok and isinstance(where, list) and len(where) >= 1 and all(isinstance(c, dict) and set(c) == {"field", "equals"} and isinstance(c["field"], str) and LATTICE_NAME.match(c["field"])
+                                                                          and isinstance(c["equals"], str) and c["equals"] != "" for c in where)
+    return [] if ok else [("effect_lattice", "`original` is not a source, a list, field/equals conditions, a field and, optionally, a `watch` of key, correlation, capability and target fields")]
+
+
+def _lattice_variants(where: str, row: dict) -> list[Problem]:
+    """A1353: the finality a row declares for each value the sealed original can state: all three, each of the kind its name says, a window only on the revocable one; the row is a confirmed absence."""
+    v = row["variants"]
+    kinds = {"irrevocable": "IRREVOCABLE", "revocable": "REVOCABLE_WITHIN", "undeclared": "UNDECLARED"}
+    if not isinstance(v, dict) or set(v) != set(kinds):
+        return [("effect_lattice", f"{where}: `variants` has exactly irrevocable, revocable and undeclared")]
+    out: list[Problem] = []
+    for name, kind in kinds.items():
+        f = v[name]
+        window = isinstance(f, dict) and set(f) == {"kind", "window_seconds"} and isinstance(f["window_seconds"], int) and not isinstance(f["window_seconds"], bool) and f["window_seconds"] > 0
+        if not isinstance(f, dict) or f.get("kind") != kind or (kind == "REVOCABLE_WITHIN" and not window) or (kind != "REVOCABLE_WITHIN" and set(f) != {"kind"}):
+            out.append(("effect_lattice", f"{where}: variants.{name} is not of the kind {kind} (a window only on the revocable one)"))
+    if row.get("state") != "EFFECT_ABSENT_CONFIRMED":
+        out.append(("effect_lattice", f"{where}: only a confirmed absence has finality variants"))
+    if isinstance(row.get("finality"), dict) and row["finality"].get("kind") != "UNDECLARED":
+        out.append(("effect_lattice", f"{where}: a row with variants declares UNDECLARED itself: the member unset or unknown must fail closed, never irrevocable"))
+    return out
+
+
+def check_revocable_window(lattice: dict, governed: dict) -> list[Problem]:
+    """A1353: the window of every revocable variant is exactly the Founder's revocability_window_ms in seconds, so the two files cannot drift apart. The data states the kind; the value stays the Founder's."""
+    ms = governed.get("revocability_window_ms") if isinstance(governed, dict) else None
+    out: list[Problem] = []
+    for row in lattice.get("classifications", []) if isinstance(lattice, dict) else []:
+        rev = (row.get("variants") or {}).get("revocable") if isinstance(row, dict) else None
+        if rev is None:
+            continue
+        if not isinstance(ms, int) or isinstance(ms, bool) or ms % 1000 != 0 or rev.get("window_seconds") != ms // 1000:
+            out.append(("effect_lattice", f"{row.get('classification')}: the revocable window is {rev.get('window_seconds')} s but revocability_window_ms is {ms}: they must be equal (A1353)"))
+    return out
+
+
+SEALED_FACT_FORMS = {"text", "sha256_hex"}
+SEALED_FACT_NAME = re.compile(r"\A[a-z][a-z0-9_]{0,63}\Z")
+
+
+def check_sealed_facts(doc: object, pack: dict) -> list[Problem]:
+    """GW1 (A1377, N3; REQ-CAP-006; INV-02, INV-14): the pack's sealed-fact declaration is exactly what trust/sealedfacts.Load reads: a label, a source the pack's evidence descriptors declare and one or more facts, each of a unique
+    name (never one of the sealed original's `original_` facts), a member of a String field of that source's descriptor and a closed form. A message names the member, never a value."""
+    if not isinstance(doc, dict) or set(doc) != {"label", "source", "facts"} or not isinstance(doc["label"], str) or not isinstance(doc["source"], str) or not isinstance(doc["facts"], list) or not doc["facts"]:
+        return [("sealed_facts", "the declaration is not a closed object of a label, a source and a non-empty list of facts")]
+    fields = {}
+    for d in pack.get("evidence_descriptors", []):
+        if isinstance(d, dict) and d.get("source") == doc["source"]:
+            fields = {k: v.get("type") for k, v in d.get("fields", {}).items() if isinstance(v, dict)}
+    if not fields:
+        return [("sealed_facts", "`source` is not the source of an evidence descriptor of the pack")]
+    out: list[Problem] = []
+    seen: set[str] = set()
+    for i, f in enumerate(doc["facts"]):
+        where = f"facts[{i}]"
+        if not isinstance(f, dict) or set(f) != {"name", "field", "form"} or not all(isinstance(f[k], str) for k in f):
+            out.append(("sealed_facts", f"{where}: not a closed object of a name, a field and a form"))
+            continue
+        if not SEALED_FACT_NAME.match(f["name"]) or f["name"].startswith("original_"):
+            out.append(("sealed_facts", f"{where}: the name is not a lower-case word, or it is a sealed original's fact"))
+        if f["name"] in seen:
+            out.append(("sealed_facts", f"{where}: the name is declared twice"))
+        seen.add(f["name"])
+        if f["form"] not in SEALED_FACT_FORMS:
+            out.append(("sealed_facts", f"{where}: the form is not one of text and sha256_hex"))
+        if fields.get(f["field"]) != "String":
+            out.append(("sealed_facts", f"{where}: the field is not a String field of the source's descriptor"))
+    return out
+
+
+def check_effect_lattice(lattice: dict, classifications: list[str], reason_codes: set[str] | None = None) -> list[Problem]:
+    """GW1 (A1320, REQ-TRU-013; INV-14, INV-32): the pack's classification table is exactly what trust/lattice.Load reads: a closed list, every member present, one row per classification of the pack's rule set, one of the nine
+    core states, a finality of IRREVOCABLE, REVOCABLE_WITHIN (with a positive whole window) or UNDECLARED. A classification the table does not name is not an error here: the core maps it to INSUFFICIENT_EVIDENCE."""
+    out: list[Problem] = []
+    if not isinstance(lattice, dict) or not {"classifications"} <= set(lattice) <= {"classifications", "reasons", "original"} or not isinstance(lattice["classifications"], list) or not lattice["classifications"]:
+        return [("effect_lattice", "the table is not a closed object with a non-empty `classifications` list and, optionally, `reasons` and `original`")]
+    out.extend(_lattice_reasons(lattice.get("reasons"), reason_codes) if "reasons" in lattice else [])
+    out.extend(_lattice_original(lattice["original"]) if "original" in lattice else [])
+    seen: set[str] = set()
+    for i, row in enumerate(lattice["classifications"]):
+        where = f"classifications[{i}]"
+        if not isinstance(row, dict) or not {"classification", "state", "terminal", "freezes_target", "finality"} <= set(row) <= {"classification", "state", "terminal", "freezes_target", "finality", "variants"}:
+            out.append(("effect_lattice", f"{where}: not a closed row of the five members and, optionally, `variants`"))
+            continue
+        if "variants" in row:
+            out.extend(_lattice_variants(where, row))
+        name = row["classification"]
+        if name in seen:
+            out.append(("effect_lattice", f"{where}: {name} is named twice"))
+        seen.add(name)
+        if name not in classifications:
+            out.append(("effect_lattice", f"{where}: {name} is not a classification of the pack's rule set"))
+        if row["state"] not in LATTICE_STATES:
+            out.append(("effect_lattice", f"{where}: the state is not one of the nine core states"))
+        if not isinstance(row["terminal"], bool) or not isinstance(row["freezes_target"], bool):
+            out.append(("effect_lattice", f"{where}: terminal and freezes_target are booleans"))
+        fin = row["finality"]
+        if not isinstance(fin, dict) or fin.get("kind") not in ("IRREVOCABLE", "REVOCABLE_WITHIN", "UNDECLARED") or set(fin) - {"kind", "window_seconds"}:
+            out.append(("effect_lattice", f"{where}: the finality is not a kind and, for REVOCABLE_WITHIN only, a window"))
+        elif (fin["kind"] == "REVOCABLE_WITHIN") != ("window_seconds" in fin) or ("window_seconds" in fin and (not isinstance(fin["window_seconds"], int) or isinstance(fin["window_seconds"], bool) or fin["window_seconds"] < 1)):
+            out.append(("effect_lattice", f"{where}: a window is declared exactly for REVOCABLE_WITHIN and is a positive whole number of seconds"))
+        elif row["state"] != "EFFECT_ABSENT_CONFIRMED" and fin["kind"] != "UNDECLARED" and row["state"] not in ("EFFECT_CONFIRMED", "CORRECTION_CONFIRMED"):
+            out.append(("effect_lattice", f"{where}: a state that is not settled declares no finality"))
+    return out
+
+
 MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
+
+
+EXPLANATION_VOCABULARY_SCHEMA = ROOT / "packs/schemas/explanation_vocabulary.v1.json"
+FACT_PLACES = ("subject.identifier_suffix", "subject.time", "case.reference", "case.team", "case.committed_time")  # every pack fills these; subject.amount only a pack with amounts
+FACT_SLOT = re.compile(r"\{fact:([^{}]*)\}")
+
+
+def check_explanation_vocabulary(doc: dict, pack: dict, templates: dict[str, dict]) -> list[Problem]:
+    """A1151 (REQ-EXP-002, REQ-TST-006; INV-14): the pack's explanation vocabulary is valid against its closed schema and fits the pack: its pack id; one fact kind for each place the core fills, each id once
+    (dots and underscores make one id); a unit on the amount and nowhere else, one of the pack's `units` where it declares them; suffix words only for locales of the pack, and one for every locale that has
+    templates; and a fact kind for every `{fact:...}` slot of those templates. `templates` is locale to its template object. A pack with no `units` member passes the unit check: the core then makes no
+    explanation facts and names the gap."""
+    schema = validate.load_strict(EXPLANATION_VOCABULARY_SCHEMA)
+    errs = sorted(validate.StrictValidator(schema).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    out: list[Problem] = [("explanation_vocabulary", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    if out:
+        return out
+
+    def problem(text: str) -> None:
+        out.append(("explanation_vocabulary", text))
+
+    if doc["pack_id"] != pack.get("pack_id"):
+        problem(f"pack_id is {doc['pack_id']}, not the pack's")
+    places = [k["grouping"] for k in doc["fact_kinds"]]
+    for place in sorted({p for p in places if places.count(p) > 1}):
+        problem(f"two fact kinds fill {place}")
+    for place in FACT_PLACES:
+        if place not in places:
+            problem(f"no fact kind fills {place}")
+    ids = [k["id"].replace(".", "_") for k in doc["fact_kinds"]]
+    if len(set(ids)) != len(ids):
+        problem("two fact kinds make the same fact id")
+    units = {u["code"] for u in pack.get("units", [])}
+    for kind in doc["fact_kinds"]:
+        if (kind["grouping"] == "subject.amount") != ("unit_ref" in kind):
+            problem(f"{kind['id']}: unit_ref belongs to subject.amount, which must have one")
+        elif units and "unit_ref" in kind and kind["unit_ref"] not in units:
+            problem(f"{kind['id']}: {kind['unit_ref']} is not a unit of the pack")
+    words = doc["identifier_suffix_word"]
+    locales = {loc["code"] for loc in pack.get("understanding", {}).get("locales", [])}
+    languages = {c.split("-")[0] for c in locales}
+    for code in sorted(set(words) - locales - languages):
+        problem(f"identifier_suffix_word.{code}: not a locale of the pack")
+    for loc, texts in sorted(templates.items()):
+        if loc not in words and loc.split("-")[0] not in words:
+            problem(f"no identifier_suffix_word for {loc}, which has templates")
+        used = {slot for text in texts.values() if isinstance(text, str) for slot in FACT_SLOT.findall(text)}
+        for slot in sorted(used - {k["id"] for k in doc["fact_kinds"]}):
+            problem(f"{loc}: a template names the fact {slot}, which no fact kind fills")
+    return out
+
+
+PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v2.json"
+PACKET_LABEL_FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
+
+
+def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
+    """A919 (REQ-TRU-015, REQ-UI-001; INV-14): the pack's approval-packet labels are valid against their schema, and every code the approver's packet view shows has a label: each capability of the pack and each
+    code of its reason catalogue, every SlotState and ActorKind of enums.v2, the three connector tiers, and the pack's declared risk signals (at least one); a label for a code that is none of these is refused, a
+    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. The message names the family and the code, never a label text."""
+    out: list[Problem] = []
+    errs = sorted(validate.StrictValidator(validate.load_strict(PACKET_LABELS_SCHEMA)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
+    out += [("packet_labels", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    if out:
+        return out
+    if labels["pack_id"] != pack.get("pack_id"):
+        return [("packet_labels", "pack_id: not the id of the pack the labels are checked against")]
+    enums = validate.load_strict(validate.SCHEMAS / "enums.v2.json")["$defs"]
+    wanted = {
+        "capability": {cap["capability_id"] for cap in pack.get("capabilities", [])},
+        "reason": {r["code"] for r in pack.get("reason_catalogue", [])},
+        "slot_status": set(enums["SlotState"]["enum"]),
+        "connector_tier": {"A", "B", "C"},
+        "actor_kind": set(enums["ActorKind"]["enum"]),
+    }
+    for family, codes in wanted.items():
+        have = set(labels[family])
+        out += [("packet_labels", f"{family}: no label for {code}") for code in sorted(codes - have)]
+        out += [("packet_labels", f"{family}: a label for {code}, which is not a code of the pack") for code in sorted(have - codes)]
+    for family in PACKET_LABEL_FAMILIES:
+        for code, text in sorted(labels[family].items()):
+            if text.strip().lower() == code.lower() or re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text):
+                out.append(("packet_labels", f"{family}: the label for {code} reads as a code, not plain language"))
+    for member, text in sorted(labels["next_step"].items()):
+        if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text) or re.fullmatch(r"[A-Z][A-Z0-9_]*", text.strip()):
+            out.append(("packet_labels", f"next_step: the text {member} reads as a code, not plain language"))
+    # A1336 (AGENT-15; REQ-TRU-017): each governed-write capability has exactly one set of packet texts, none for any other, and none reads as a code.
+    governed = {cap["capability_id"] for cap in pack.get("capabilities", []) if "governed_write" in cap}
+    have_g = set(labels["governed"])
+    out += [("packet_labels", f"governed: no packet texts for {code}") for code in sorted(governed - have_g)]
+    out += [("packet_labels", f"governed: texts for {code}, which declares no governed write") for code in sorted(have_g - governed)]
+    catalogue = {r["code"] for r in pack.get("reason_catalogue", [])}
+    for code, texts in sorted(labels["governed"].items()):
+        if texts["reason_code"] not in catalogue:
+            out.append(("packet_labels", f"governed: the reason code of {code} is not in the pack's reason catalogue"))
+        for member, text in sorted(texts.items()):
+            if member in ("reason_code", "approver_requirement"):
+                continue
+            if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text) or re.fullmatch(r"[A-Z][A-Z0-9_]*", text.strip()):
+                out.append(("packet_labels", f"governed: the text {member} of {code} reads as a code, not plain language"))
+    return out
 
 
 def check_limits_schema(limits: dict) -> list[Problem]:
@@ -1308,7 +1810,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             pack = validate.load_strict(pack_path)
         except ValueError as exc:
             return [("schema", str(exc))]
-    problems = check_schema(pack)
+    problems = check_schema(pack) + check_quantity_units(pack)
     graphs, graph_problems = ({}, []) if graphs_override is not None else load_graphs(pack, pack_path.parent)
     if graphs_override is not None:
         graphs = graphs_override
@@ -1316,7 +1818,8 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     if problems:  # the other checks assume a well-formed pack
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
-    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
+    problems += check_archetype_bindings(pack) + check_units(pack) + check_candidate_fields(pack)
+    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)
     # A544: the pack's trust-limits document sits in the pack's own folder (`fintech_v1.json` is of `fintech/`); a pack with none (a conformance pack) has no routing to check.
@@ -1328,6 +1831,64 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("trust_routing", str(exc)))
         else:
             problems += check_limits_schema(limits) + check_clarification_times(limits) + check_trust_routing(pack, limits)
+    # GW1 (A1320): the classification table of the lattice sits beside it as a limits file; when present it must be exactly what the core loads, against the rule set of the same pack.
+    lattice_path = limits_path.parent / "effect_lattice.json"
+    if lattice_path.is_file():
+        try:
+            lattice = validate.load_strict(lattice_path)
+            rules = validate.load_strict(limits_path.parent.parent / "recon_rules" / "rules.v1.json")
+        except (ValueError, OSError) as exc:
+            problems.append(("effect_lattice", str(exc)))
+        else:
+            problems += check_effect_lattice(lattice, sorted(rules.get("certainty", {})), {r["code"] for r in pack.get("reason_catalogue", [])})
+    sealed_path = limits_path.parent / "sealed_facts.json"
+    if sealed_path.is_file():
+        try:
+            problems += check_sealed_facts(validate.load_strict(sealed_path), pack)
+        except (ValueError, OSError) as exc:
+            problems.append(("sealed_facts", str(exc)))
+    governed_file = limits_path.parent / "governed_write_limits.json"
+    if lattice_path.is_file() and governed_file.is_file():
+        try:
+            problems += check_revocable_window(validate.load_strict(lattice_path), validate.load_strict(governed_file))
+        except (ValueError, OSError):
+            pass  # the two files' own checks report a file that does not load
+    # PCK-08 (A873): the Founder's governed-write values sit beside it. A pack with a limits folder must carry the file (a missing one is a problem, not a skipped check), and a malformed one fails here, whatever the manifest pin says.
+    governed_path = limits_path.parent / "governed_write_limits.json"
+    if governed_path.is_file():
+        try:
+            governed = validate.load_strict(governed_path)
+        except ValueError as exc:
+            problems.append(("governed_write_limits", str(exc)))
+        else:
+            problems += check_governed_write_limits(governed)
+            if governed.get("pack_id") != "fin" and FIN_GOVERNED_LIMITS.is_file():
+                problems += check_governed_limits_drift(governed, validate.load_strict(FIN_GOVERNED_LIMITS))
+    elif governed_path.parent.is_dir():
+        problems.append(("governed_write_limits", "the pack has a limits folder and no governed_write_limits.json"))
+    # A919: the approval-packet labels sit in the pack's labels folder; a pack with a limits folder (one that governs writes and shows packets) must carry them, and a malformed or incomplete file fails here.
+    labels_path = limits_path.parent.parent / "labels" / "packet_labels.json"
+    if labels_path.is_file():
+        try:
+            labels = validate.load_strict(labels_path)
+        except ValueError as exc:
+            problems.append(("packet_labels", str(exc)))
+        else:
+            problems += check_packet_labels(labels, pack)
+    elif limits_path.parent.is_dir():
+        problems.append(("packet_labels", "the pack has a limits folder and no labels/packet_labels.json: a packet field without a label is refused"))
+    # A1151: the explanation vocabulary sits in the pack's explanation folder. A pack with none passes here: the core makes no explanation facts for it and names the gap.
+    folder = limits_path.parent.parent
+    vocabulary_path = folder / "explanation" / "vocabulary.json"
+    if vocabulary_path.is_file():
+        try:
+            vocabulary = validate.load_strict(vocabulary_path)
+            texts = {loc["code"]: validate.load_strict(folder / "templates" / f"{loc['code']}.json")
+                     for loc in pack.get("understanding", {}).get("locales", []) if (folder / "templates" / f"{loc['code']}.json").is_file()}
+        except ValueError as exc:
+            problems.append(("explanation_vocabulary", str(exc)))
+        else:
+            problems += check_explanation_vocabulary(vocabulary, pack, texts)
     if templates == "enforce":
         problems += check_templates(pack, pack_path.parent)
     return problems

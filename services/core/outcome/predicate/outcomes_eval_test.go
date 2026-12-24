@@ -1,6 +1,9 @@
 package predicate_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
 	"testing"
 
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -58,13 +61,16 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 				Variables: map[string]ip.Value{"subject_resource": subject, "intent_id": intent}}, false},
 		},
 		// owner queue equals
+		// A1316 (changes an assertion): the route predicate also reads the subject, so the case that is in the planned queue must be this subject's.
 		"fin.outcome.exception.case_routed": {
-			{"the case is in the planned queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "DISPUTES", "tx_1", "int_1")}},
-				Variables: map[string]ip.Value{"case_id": ip.Ref("c1"), "planned_queue": ip.Ref("DISPUTES")}}, true},
+			{"the case is in the planned queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "QUEUE_A", "tx_1", "int_1")}},
+				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("QUEUE_A")}}, true},
 			{"the case is in another queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "FRAUD", "tx_1", "int_1")}},
-				Variables: map[string]ip.Value{"case_id": ip.Ref("c1"), "planned_queue": ip.Ref("DISPUTES")}}, false},
-			{"another case is in the planned queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c2", "ROUTED", "DISPUTES", "tx_1", "int_1")}},
-				Variables: map[string]ip.Value{"case_id": ip.Ref("c1"), "planned_queue": ip.Ref("DISPUTES")}}, false},
+				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("QUEUE_A")}}, false},
+			{"another case is in the planned queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c2", "ROUTED", "QUEUE_A", "tx_1", "int_1")}},
+				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("QUEUE_A")}}, false},
+			{"the case is of another subject", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "QUEUE_A", "tx_2", "int_1")}},
+				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("QUEUE_A")}}, false},
 		},
 		// attachment hash equals
 		"fin.outcome.exception.evidence_recorded": {
@@ -101,25 +107,14 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 			{"both equal but not a confirmed class", ip.Env{Variables: map[string]ip.Value{"classification_rederived": ip.Enum("SETTLEMENT_PENDING"), "classification_used": ip.Enum("SETTLEMENT_PENDING")}}, false},
 		},
 	}
-	if len(tables) != len(pack.Definitions) {
-		t.Fatalf("%d outcomes have cases, the pack defines %d: a new outcome needs evaluation cases", len(tables), len(pack.Definitions))
+	// the outcomes of the governed-write path (GW1, A1320) are data: testdata/governed_outcomes.json holds their cases, so that this file names no pack word
+	for id, cases := range fileCases(t, "testdata/governed_outcomes.json") {
+		if _, dup := tables[id]; dup {
+			t.Fatalf("%s has cases twice", id)
+		}
+		tables[id] = cases
 	}
-	for id, cases := range tables {
-		def, ok := pack.Definitions[id]
-		if !ok {
-			t.Fatalf("%s is not in the pack", id)
-		}
-		prog, err := op.Compile(def.SuccessPredicate, pack.Scope)
-		if err != nil {
-			t.Fatalf("%s: %v", id, err)
-		}
-		for _, c := range cases {
-			got, err := prog.EvalBool(c.env)
-			if err != nil || got != c.want {
-				t.Errorf("%s / %s: got %v (err %v), want %v", id, c.name, got, err, c.want)
-			}
-		}
-	}
+	requireEveryOutcomeEvaluates(t, pack, tables)
 }
 
 // REQ-VER-002: the order of the rows never changes the result, for a predicate that counts and filters over several rows (case_opened), in both orders
@@ -149,4 +144,64 @@ func TestRowOrderDoesNotChangeAnOutcomesResult(t *testing.T) {
 			t.Errorf("%s: row order changed the result: %v %v (%v, %v)", name, fwd, rev, errF, errR)
 		}
 	}
+}
+
+// fileCases reads a file of evaluation cases (testdata/governed_outcomes.json, packs/tests/outcome_cases): per outcome, cases of entities (rows of members typed ref, enum or int) and the result wanted.
+func fileCases(t *testing.T, path string) map[string][]evalCase {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Variables map[string]map[string]any `json:"variables"`
+		Outcomes  map[string][]struct {
+			Name     string                                 `json:"name"`
+			Entities map[string][]map[string]map[string]any `json:"entities"`
+			Want     bool                                   `json:"want"`
+		} `json:"outcomes"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber() // an integer is read as an integer, never through a float
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	value := func(m map[string]any) ip.Value {
+		switch {
+		case m["ref"] != nil:
+			return ip.Ref(m["ref"].(string))
+		case m["enum"] != nil:
+			return ip.Enum(m["enum"].(string))
+		case m["int"] != nil:
+			n, err := m["int"].(json.Number).Int64()
+			if err != nil {
+				t.Fatalf("an int that is not an integer: %v", m)
+			}
+			return ip.Int(n)
+		}
+		t.Fatalf("a value of no known type: %v", m)
+		return ip.Value{}
+	}
+	vars := map[string]ip.Value{}
+	for name, v := range doc.Variables {
+		vars[name] = value(v)
+	}
+	out := map[string][]evalCase{}
+	for id, cases := range doc.Outcomes {
+		for _, c := range cases {
+			env := ip.Env{Entities: map[string][]ip.Row{}, Variables: vars}
+			for entity, rows := range c.Entities {
+				env.Entities[entity] = []ip.Row{}
+				for _, r := range rows {
+					row := ip.Row{}
+					for member, v := range r {
+						row[member] = value(v)
+					}
+					env.Entities[entity] = append(env.Entities[entity], row)
+				}
+			}
+			out[id] = append(out[id], evalCase{c.Name, env, c.Want})
+		}
+	}
+	return out
 }

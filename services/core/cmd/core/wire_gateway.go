@@ -102,7 +102,7 @@ func (x tenantIndex) Find(ctx context.Context, id inputgateway.Identity, request
 // gateway, a function that does nothing and no error, and /readyz says the gateway is missing. With some but not all, or any that cannot be applied, it returns an error naming
 // the setting or the tenant, no gateway and no pool left open. Nothing is dialled here. records must be the Record reader of buildRecordReader (its per-tenant record_read pools
 // serve the index, so a tenant's lookup is made by that tenant's own login); start is the orchestrator seam and must be idempotent per Turn.Input (inputgateway README).
-func buildGateway(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, start func(context.Context, inputgateway.Turn) error) (*inputgateway.Gateway, func(), error) {
+func buildGateway(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, records reconstruct.TenantDBs, start func(context.Context, inputgateway.Turn) error, packs ...func(tenantID, declared string) error) (*inputgateway.Gateway, func(), error) {
 	noop := func() {}
 	settings := []string{EnvEdgeDSNDir, EnvEdgeKeyDir, EnvEdgeKeyMaxActive, EnvInputHashKeyFile, EnvInputWindow, EnvInputRecordTimeout, edge.EnvMaxBody}
 	if env.Getenv(EnvEdgeDSNDir) == "" && env.Getenv(EnvEdgeKeyDir) == "" && env.Getenv(EnvEdgeKeyMaxActive) == "" && env.Getenv(EnvInputHashKeyFile) == "" &&
@@ -165,7 +165,7 @@ func buildGateway(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSou
 		recorders[tenant] = &inputgateway.RecordRecorder{Pool: pool, Appender: appender, Timeout: timeout}
 		indexes[tenant] = &inputgateway.RecordIndex{Pool: read, Clock: clk, Window: window, Timeout: timeout}
 	}
-	g, err := inputgateway.New(inputgateway.Config{Recorder: tenantRecorder{by: recorders}, Index: tenantIndex{by: indexes}, Start: start, IDs: ids, MaxBody: maxBody, HashKey: hashKey})
+	g, err := inputgateway.New(inputgateway.Config{Recorder: tenantRecorder{by: recorders}, Index: tenantIndex{by: indexes}, Start: start, IDs: ids, MaxBody: maxBody, HashKey: hashKey, PackAdmission: firstPackAdmission(packs)})
 	if err != nil {
 		closer()
 		return nil, nil, fmt.Errorf("cmd/core: the Input Gateway: %w", err)
@@ -201,4 +201,12 @@ func withGatewayReadiness(inner readiness, c Components) readiness {
 		}
 		return true, ""
 	}
+}
+
+// firstPackAdmission is the one pack admission of the gateway, or none (A1361). It is late-bound by the composition: the closure asks the Understanding half's registry when a turn arrives.
+func firstPackAdmission(fs []func(tenantID, declared string) error) func(tenantID, declared string) error {
+	if len(fs) == 0 {
+		return nil
+	}
+	return fs[0]
 }

@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "operation": "read_state",
+  "kind": "response",
+  "tenant_id": "ten_aa",
+  "subject_ref": "fin.transaction:TX88213"
+}

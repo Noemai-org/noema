@@ -1,0 +1,45 @@
+{
+  "schema_version": "3.0",
+  "tenant_id": "ten_demo",
+  "correlation_id": "corr_4c21f9",
+  "candidates": [
+    {
+      "candidate_id": "cand_001",
+      "resource_ref": "fin.transaction:tx_1",
+      "occurred_at": "2026-11-05T10:00:00Z",
+      "attributes": [
+        {
+          "key": "amount",
+          "value_type": "INTEGER",
+          "value": 2000000,
+          "unit": "NGN"
+        },
+        {
+          "key": "direction",
+          "value_type": "STRING",
+          "value": "OUTGOING"
+        },
+        {
+          "key": "party_ref",
+          "value_type": "STRING",
+          "value": "cp_1"
+        },
+        {
+          "key": "alias_match",
+          "value_type": "BOOLEAN",
+          "value": true
+        },
+        {
+          "key": "last4",
+          "value_type": "STRING",
+          "value": "4821"
+        }
+      ],
+      "feature_scores": {
+        "party_match": {
+          "numerator": 1
+        }
+      }
+    }
+  ]
+}
