@@ -1124,13 +1124,13 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-1004",
-      "case_sha256": "sha256:d1bcdb2e3133444c765d2f650bd5b53e95861d8177229758854727f51da90125",
+      "case_sha256": "sha256:008a2bb654a21ca6cb5ca03fda240490e1d8191f951672dff19f3d7ff67cce01",
       "channel": "text",
       "locale_mix": [
         "pcm"
       ],
       "principal": {
-        "principal_id": "usr_synth116",
+        "principal_id": "usr_synth182",
         "roles": [
           "customer"
         ]
@@ -1168,13 +1168,13 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-1006",
-      "case_sha256": "sha256:e69d7599fcb539573eb322e047f69e43c71516a6f9046f034a5e070919383355",
+      "case_sha256": "sha256:09a2d7e4a2a5d1ab1eab281228a63343c450a1bfc4edd704e213f4a9882f2c94",
       "channel": "text",
       "locale_mix": [
         "pcm"
       ],
       "principal": {
-        "principal_id": "usr_synth111",
+        "principal_id": "usr_synth183",
         "roles": [
           "customer"
         ]
@@ -2038,13 +2038,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:a98f97494e0f82aaeb71a64d873ea42aadc984f53a6aeca2ff745edfa5d4c667",
+  "inputs_sha256": "sha256:e2c9fe0d82ae7227f5adc51d04e026fe71c1a3502c842ccc4ccd195c5d7d116f",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
     "generator_version": "1.7.0",
-    "manifest_sha256": "sha256:d1017b0e89c2e031267ad55b72672f9bcf4fa363e83a92e8c3ff04142fe9aeed",
+    "manifest_sha256": "sha256:7806b1fe3f27c880331affd6f061188e25d31214255bd86bd823fd8955d5262e",
     "seed": 20261020,
-    "tree_sha256": "sha256:da47efd5cda3723a17b1fe280bf2feb843a95c456225b9ab124efe81850ae2ae"
+    "tree_sha256": "sha256:f6c442e1badb0fee2350eabbd42180a17796c5746dc9c61ddac36906eda10bb7"
   }
 }

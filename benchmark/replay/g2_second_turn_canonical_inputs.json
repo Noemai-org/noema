@@ -61,7 +61,7 @@
       "case_id": "BEN-SESS-0007"
     }
   ],
-  "inputs_sha256": "sha256:89ada0993f053636aa124c9d503f91902688d142417184b6ef6c5d9b5556a878",
+  "inputs_sha256": "sha256:a0db6dd2397fd122bb0e5049dcd8de5161d1084dd7e7f34163a9d7ceb8433361",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }
