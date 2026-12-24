@@ -40,10 +40,10 @@ func TestARulesDocumentWithTheRulesLoadsAndTheThresholdComesFromTheDocument(t *t
 		t.Fatalf("%v", err)
 	}
 	obs := []tripwire.Observation{{Signal: tripwire.SignalStaleVersionRejections, Count: 6, Principals: 2}}
-	if got := set.Evaluate(obs); len(got) != 1 || got[0].RuleID != "x.trip.cap" {
+	if got, err := set.Evaluate(obs); err != nil || len(got) != 1 || got[0].RuleID != "x.trip.cap" {
 		t.Fatalf("fired %+v", got)
 	}
-	if got := other.Evaluate(obs); len(got) != 0 {
+	if got, err := other.Evaluate(obs); err != nil || len(got) != 0 {
 		t.Fatalf("a higher threshold in the document must not fire: %+v", got)
 	}
 }
@@ -108,13 +108,13 @@ func TestADistinctPrincipalsRuleDoesNotFireOnOnePrincipalAlone(t *testing.T) { /
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
-	if got := set.Evaluate([]tripwire.Observation{{Signal: tripwire.SignalStaleVersionRejections, Count: 500, Principals: 1}}); len(got) != 0 {
+	if got, err := set.Evaluate([]tripwire.Observation{{Signal: tripwire.SignalStaleVersionRejections, Count: 500, Principals: 1}}); err != nil || len(got) != 0 {
 		t.Fatalf("one principal fired a capability rule: %+v", got)
 	}
-	if got := set.Evaluate([]tripwire.Observation{{Signal: tripwire.SignalStaleVersionRejections, Count: 5, Principals: 2}}); len(got) != 1 {
+	if got, err := set.Evaluate([]tripwire.Observation{{Signal: tripwire.SignalStaleVersionRejections, Count: 5, Principals: 2}}); err != nil || len(got) != 1 {
 		t.Fatalf("two principals at the threshold did not fire: %+v", got)
 	}
-	if got := set.Evaluate([]tripwire.Observation{{Signal: tripwire.SignalStaleVersionRejections, Count: 4, Principals: 9}}); len(got) != 0 {
+	if got, err := set.Evaluate([]tripwire.Observation{{Signal: tripwire.SignalStaleVersionRejections, Count: 4, Principals: 4}}); err != nil || len(got) != 0 {
 		t.Fatalf("below the count must not fire: %+v", got)
 	}
 }

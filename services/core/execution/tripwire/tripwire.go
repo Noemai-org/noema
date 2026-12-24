@@ -62,7 +62,7 @@ func New(rules []Rule) (*Set, error) {
 func (s *Set) Rules() []Rule { return append([]Rule(nil), s.rules...) }
 
 // Evaluate returns the rules that fired, in the order the rules were declared. It engages nothing itself.
-func (s *Set) Evaluate(obs []Observation) []Firing {
+func (s *Set) Evaluate(obs []Observation) ([]Firing, error) {
 	counts := make(map[string]int, len(obs))
 	principals := make(map[string]int, len(obs))
 	for _, o := range obs {
@@ -77,5 +77,5 @@ func (s *Set) Evaluate(obs []Observation) []Firing {
 			out = append(out, Firing{RuleID: r.ID, Scope: r.Scope})
 		}
 	}
-	return out
+	return out, nil
 }

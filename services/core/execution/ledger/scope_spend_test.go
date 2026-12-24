@@ -212,8 +212,12 @@ func TestAGrantIssuedBeforeATripwireFiredStaysDeadAfterAnOperatorClearsAndANewOn
 			if err != nil {
 				t.Fatal(err)
 			}
+			firings, err := set.Evaluate([]tripwire.Observation{{Signal: "SYNTHETIC_SIGNAL", Count: 1}})
+			if err != nil {
+				t.Fatal(err)
+			}
 			rec := &noted{}
-			if err := tripwire.Act(ctx(t), execEngager{w.exec}, rec, set.Evaluate([]tripwire.Observation{{Signal: "SYNTHETIC_SIGNAL", Count: 1}})); err != nil {
+			if err := tripwire.Act(ctx(t), execEngager{w.exec}, rec, firings); err != nil {
 				t.Fatalf("the firing did not engage: %v", err)
 			}
 			if len(rec.rules) != 1 || rec.rules[0] != "syn.rule.probe" {
