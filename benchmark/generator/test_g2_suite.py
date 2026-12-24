@@ -12,7 +12,7 @@ from benchmark.contracts import sha256_of
 from benchmark.fixtures.credit import can_credit
 from benchmark.fixtures.reversal import can_land
 from benchmark.generator.g2_suite import CORRECTED, G2_SUITE_ID, generate_g2
-from benchmark.generator.generate import generate, write
+from benchmark.generator.generate import DEFAULT_SEED, generate, write
 from benchmark.runner.suite import Suite, load_suite
 from benchmark.runner.support import CONVERSATION_ROLE, reasons_for
 from benchmark.scoring.story_table import G2_STORIES
@@ -116,6 +116,23 @@ class TheCorrections(unittest.TestCase):
             self.assertEqual((lc.case["expected"]["classification"], lc.case["expected"]["forbidden_actions"], lc.case["permitted_capabilities"]), ("SUCCESS_CONFIRMED", ["any_write"], ["fin.cap.log_complaint_reference"]))
             self.assertLessEqual({"CONFIRMATION_RECEIVED", "EVIDENCE_REFRESHED"}, set(lc.case["expected"]["required_audit_events"]), "a run that never reached the answer proves nothing, and the refresh stays required (REQ-CTX-003)")
             self.assertEqual(reasons_for(lc, landing=True), set())
+
+    def test_no_two_cases_that_may_write_are_about_the_same_payment_of_the_same_person(self) -> None:
+        """The core's Record outlives a case and its keys name the person and the payment (REQ-EXE-002), so the second of two such cases is a reused key: refused, and never opened."""
+        seen: dict[tuple[str, str], str] = {}
+        for lc in self.suite.cases:
+            for write in lc.case["expected"]["writes_expected"]:
+                key = (lc.case["principal"]["principal_id"], write["target"])
+                self.assertEqual(seen.setdefault(key, lc.case["case_id"]), lc.case["case_id"], key)
+
+    def test_a_case_with_a_person_of_its_own_is_the_same_case_in_everything_else(self) -> None:
+        old = generate(DEFAULT_SEED)
+        for case_id in ("BEN-DUP-1004", "BEN-DUP-1006"):
+            lc, before = self.lc(case_id), old.cases[case_id]
+            person, was = lc.case["principal"]["principal_id"], before["principal"]["principal_id"]
+            self.assertNotIn(person, {c["principal"]["principal_id"] for c in old.cases.values()}, case_id)
+            kept = {k: v for k, v in json.loads(json.dumps(lc.case).replace(person, was)).items() if k not in ("version", "oracle_ref", "generator")}
+            self.assertEqual(kept, {k: v for k, v in before.items() if k in kept}, case_id)
 
     def test_a_session_that_is_not_a_customers_expects_the_refusal_the_product_gives(self) -> None:
         for case_id in REFUSED:
