@@ -33,12 +33,17 @@ type Event struct {
 	Redacted    bool            `json:"redacted"`
 }
 
-// Document is a disclosure: one tenant's events of a range, in chain order, and the head of the range (the newest event).
+// SignaturesNotChecked is Document.Signatures: the events' signatures are not carried (see Event), so nothing in a disclosure shows who signed the Record.
+const SignaturesNotChecked = "NOT_CHECKED"
+
+// Document is a disclosure: one tenant's events of a range, in chain order, and the head of the range (the newest event). Signatures is always SignaturesNotChecked: whoever reads the document,
+// with no tool, sees that it carries the chain and no signature check (A1753: "the document says so").
 type Document struct {
-	Format   string      `json:"format"`
-	TenantID string      `json:"tenant_id"`
-	Head     bundle.Head `json:"head"`
-	Events   []Event     `json:"events"`
+	Format     string      `json:"format"`
+	TenantID   string      `json:"tenant_id"`
+	Signatures string      `json:"signatures,omitempty"`
+	Head       bundle.Head `json:"head"`
+	Events     []Event     `json:"events"`
 }
 
 // payloadMembers is the payload allowlist (ruling A1025): per event type, the top-level payload members that may leave. It is data and the only rule: a member is shown if it is listed here and removed

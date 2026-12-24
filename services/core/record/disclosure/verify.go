@@ -47,6 +47,8 @@ type Result struct {
 	Payloads []Payload
 	// Attestation is AttestationNotChecked.
 	Attestation string
+	// Signatures is SignaturesNotChecked, as the document says: no signature is carried, so none was checked here.
+	Signatures string
 }
 
 // Verify checks a disclosure document offline, with no key and no database: the document is exactly the format (no member it does not define), every hash has its shape, the sequence numbers are
