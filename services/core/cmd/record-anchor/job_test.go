@@ -169,7 +169,8 @@ type harness struct {
 	writerFor []anchor.StoreSettings
 	readerFor []anchor.StoreSettings
 	waits     []time.Duration
-	cancelAt  int // the number of waits after which the base context ends (the signal)
+	ticks     int // the waits of one whole interval so far (the others are retry backoffs)
+	cancelAt  int // the number of interval waits after which the base context ends (the signal)
 	cancel    context.CancelFunc
 }
 
@@ -227,7 +228,10 @@ func (h *harness) deps(openErr error) deps {
 		},
 		wait: func(_ context.Context, d time.Duration) error {
 			h.waits = append(h.waits, d)
-			if h.cancelAt > 0 && len(h.waits) >= h.cancelAt {
+			if d == time.Hour {
+				h.ticks++
+			}
+			if h.cancelAt > 0 && h.ticks >= h.cancelAt {
 				h.cancel()
 				return context.Canceled
 			}
@@ -270,7 +274,7 @@ func TestARunRefusesWhenAnyRequiredSettingIsAbsent(t *testing.T) {
 		{"publish", envDSNFile}, {"publish", envWriterFile}, {"publish", envLimitsFile}, {"publish", envPackID},
 		{"publish-once", envDSNFile}, {"publish-once", envWriterFile}, {"publish-once", envLimitsFile}, {"publish-once", envPackID}, {"publish-once", envRunTimeout},
 		{"verify", envDSNFile}, {"verify", envVerifierFile}, {"verify", envRunTimeout},
-		{"status", envDSNFile},
+		{"status", envDSNFile}, {"status", envRunTimeout},
 	}
 	for _, c := range cases {
 		t.Run(c.verb+" without "+c.missing, func(t *testing.T) {
@@ -447,7 +451,7 @@ func TestAPublishLoopThatMissesAnAnchorKeepsTickingAndEndsNonZero(t *testing.T) 
 // REQ-AUD-007 (the verifier's check): verify gives the verifier the anchor checker over the verifier's read-only identity and the result store, and reads no writer file.
 func TestVerifyRunsTheVerifierWithTheAnchorCheckOverTheReadOnlyIdentity(t *testing.T) {
 	h := newHarness()
-	h.db.runner.report = verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 4, Status: verify.StatusOK}}}
+	h.db.runner.report = verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 4, Status: verify.StatusOK, Anchor: verify.AnchorReport{Outcome: verify.AnchorOK, Anchors: 1}}}}
 	code, stdout, stderr := h.exec(t, h.env(), "verify")
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
@@ -482,7 +486,10 @@ func TestVerifyExitCodesBreakBeatsNotVerifiedAndUnknownIsNeverAPass(t *testing.T
 		want   int
 		result string
 	}{
-		{"clean", verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 4, Status: verify.StatusOK}}}, nil, nil, 0, "clean"},
+		{"clean", verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 4, Status: verify.StatusOK, Anchor: verify.AnchorReport{Outcome: verify.AnchorOK, Anchors: 1}}}}, nil, nil, 0, "clean"},
+		{"a tenant with events and no anchor", verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 4, Status: verify.StatusOK, Anchor: verify.AnchorReport{Outcome: verify.AnchorNone}}}}, nil, nil, 2, "error"},
+		{"a tenant with no event and no anchor", verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 0, Status: verify.StatusOK, Anchor: verify.AnchorReport{Outcome: verify.AnchorNone}}}}, nil, nil, 0, "clean"},
+		{"anchors that were not checked", verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Checked: 4, Status: verify.StatusOK, Anchor: verify.AnchorReport{Outcome: verify.AnchorNotChecked}}}}, nil, nil, 2, "error"},
 		{"an anchor break", verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Status: verify.StatusBreak, Finding: &brk}}}, []verify.Finding{brk}, nil, 1, "break"},
 		{"a break and an unreadable tenant", verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Status: verify.StatusBreak, Finding: &brk}, {TenantID: "ten_bb", Status: verify.StatusError}}}, []verify.Finding{brk}, errors.New(storeErrText), 1, "break"},
 		{"an unreadable store", verify.Report{Results: []verify.TenantResult{{TenantID: "ten_aa", Status: verify.StatusError, Anchor: verify.AnchorReport{Outcome: verify.AnchorError}}}}, nil, errors.New(storeErrText), 2, "error"},
@@ -558,7 +565,7 @@ func TestStatusDoesNotNeedAnyStoreValueAndNeverSaysCurrentWithoutOne(t *testing.
 	h := newHarness()
 	delete(h.files, writerPath)
 	delete(h.files, verifierPath)
-	code, stdout, _ := h.exec(t, map[string]string{envDSNFile: dsnPath}, "status")
+	code, stdout, _ := h.exec(t, map[string]string{envDSNFile: dsnPath, envRunTimeout: "60"}, "status")
 	if code != 2 || strings.Contains(stdout, "CURRENT") || !strings.Contains(stdout, `"state":"UNKNOWN"`) {
 		t.Fatalf("exit %d, stdout %q", code, stdout)
 	}

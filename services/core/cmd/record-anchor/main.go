@@ -1,58 +1,42 @@
-// Command record-anchor runs the anchoring of REC-07 (REQ-AUD-007; INV-11, OD-06; A1894, A2020). STUB: red commit.
+// Command record-anchor runs the anchoring of REC-07 (REQ-AUD-007, REQ-AUD-005, REQ-OPS-003; INV-11, OD-06; A1894, A2020). It has four verbs:
+//
+//	publish       anchors every tenant's chain head to the write-once store on the configured interval, until it is stopped;
+//	publish-once  anchors every tenant's head once and exits;
+//	verify        verifies every tenant's chain AND compares it with every stored anchor, and stores the result (record_verification_result);
+//	status        reads the stored results and prints, per tenant, the last anchor time, the last result and the state: CURRENT, STALE or UNKNOWN.
+//
+// Every setting is required and has no default (AGENT-16): the schedule and retry budget are the pack's anchor limits, the store's identities are file-mounted, and a missing or incomplete
+// one stops the command before it opens the database or builds a store client. It fabricates nothing, reads no store value from anywhere else, and prints identifiers and enums only: never a
+// credential, a store error or event content (AGENT-13). It never repairs a chain. The publisher holds the put-only identity and the verifier the read-only one; neither process reads the other's file.
+// See README.md.
 package main
 
 import (
 	"context"
-	"errors"
-	"io"
 	"os"
-	"time"
+	"os/signal"
+	"syscall"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/anchor"
-	"github.com/Noemai-org/noema/services/core/record/anchorstatus"
-	"github.com/Noemai-org/noema/services/core/record/verify"
 )
-
-// runner is the verifier as the command uses it.
-type runner interface {
-	Run(ctx context.Context) (verify.Report, error)
-}
-
-// database is the login's view of the Record: the heads to anchor, a verifier, and the stored results.
-type database interface {
-	anchor.Heads
-	verifier(a verify.Alerts, m verify.Metrics, anchors verify.AnchorChecker, clk clock.Clock) runner
-	results() anchorstatus.Source
-}
-
-type deps struct {
-	open   func(ctx context.Context, dsn string) (database, func(), error)
-	writer func(anchor.StoreSettings, clock.Clock) (anchor.Putter, error)
-	reader func(anchor.StoreSettings, clock.Clock) (anchor.Reader, error)
-	wait   func(ctx context.Context, d time.Duration) error
-	base   func() (context.Context, context.CancelFunc)
-}
-
-func run(args []string, env func(string) string, readFile func(string) ([]byte, error), out, errw io.Writer, d deps, clk clock.Clock) int {
-	return 2
-}
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Getenv, os.ReadFile, os.Stdout, os.Stderr, deps{}, clock.System{}))
+	d := deps{
+		open: openDatabase,
+		writer: func(s anchor.StoreSettings, clk clock.Clock) (anchor.Putter, error) {
+			return anchor.NewS3(anchor.S3Config{Region: s.Region, Bucket: s.Bucket, KeyID: s.KeyID, Secret: s.Secret, Clock: clk})
+		},
+		reader: func(s anchor.StoreSettings, clk clock.Clock) (anchor.Reader, error) {
+			return anchor.NewS3(anchor.S3Config{Region: s.Region, Bucket: s.Bucket, KeyID: s.KeyID, Secret: s.Secret, Clock: clk})
+		},
+		wait: anchor.Sleep,
+		base: func() (context.Context, context.CancelFunc) {
+			return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		},
+	}
+	os.Exit(run(os.Args[1:], os.Getenv, os.ReadFile, os.Stdout, os.Stderr, d, clock.System{}))
 }
 
-// The settings, all required, none with a default. Files are file-mounted; the values in them are never printed.
-const (
-	envDSNFile      = "NOEMA_RECORD_ANCHOR_DSN_FILE"
-	envWriterFile   = "NOEMA_ANCHOR_WRITER_FILE"
-	envVerifierFile = "NOEMA_ANCHOR_VERIFIER_FILE"
-	envLimitsFile   = "NOEMA_ANCHOR_LIMITS_FILE"
-	envPackID       = "NOEMA_ANCHOR_PACK_ID"
-	envRunTimeout   = "NOEMA_RECORD_ANCHOR_RUN_TIMEOUT_S"
-)
-
-// openDatabase connects as the restricted login. STUB: red commit.
-func openDatabase(ctx context.Context, dsn string) (database, func(), error) {
-	return nil, nil, errors.New("record-anchor: not built")
-}
+// maxRunTimeoutS bounds the run timeout setting at one day. It is a bound on the value, not a default.
+const maxRunTimeoutS = 24 * 3600
