@@ -56,3 +56,18 @@ Overlap (AGENTS §3b): none of the 115 open pull requests touches `tools/ci/neut
 - Open questions (owner): stops 1 to 4 (the Architect; HO for the contract).
 - Files to read first: `tools/ci/neutrality_guard.py` (the module docstring), `tools/ci/test_neutrality_guard.py` `ChannelProducts`.
 - Do not touch: `neutrality_baseline.json` by hand (`--write-baseline` only, and it can only shrink).
+
+# Session 2026-12-24 15:40 WAT · NEU-11 · the open points of noema#1689, HO
+
+NEU-11 is HO's now (A1979). The points that were open on noema#1689, and what closed each:
+
+| Open point | Answer | Where |
+|---|---|---|
+| Stop 4: is the model service scanned for channel product names? | Yes (A1988) | `channel_product_roots` holds `services/model`; `test_the_model_service_is_scanned_too_and_its_generated_models_are_not`. `main` has no hit, so the baseline is unchanged |
+| Stop 3: the stronger guard beyond A1900 | NEU-09's words plus A1900's names (A1988) | NEU-09, stacked on this pull request (noema#1752) |
+| Stops 1 and 2: the three-pack suite | One test program run unchanged on three packs (A1987) | not in this pull request; HO builds it in its own |
+| HO's comment: allow `services/core/adapters/handoffs/handoffs.go` to name the product | Not done. Channels are parked (A2043 to A2045), so the file is not in a release and no exemption is needed | no change |
+
+- Red `1a54126d1`, pushed alone, seen failing in CI: [job 159483286237](https://github.com/Noemai-org/noema/actions/runs/51599146810/job/159483286237). Green `dda5c39f4`.
+- `main` was merged in first (`381f4773f`).
+- The generated models under `services/model/noema_model/contracts/` are skipped for this rule, as for the others: the contract they come from is scanned.
