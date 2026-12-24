@@ -53,7 +53,7 @@ func (rs *RuleSet) pendingWait(items []Evidence, now int64) (*Wait, []string) {
 				continue
 			}
 			until := it.EffectiveAt + p.WaitSeconds
-			if p.WaitSeconds == 0 || it.EffectiveAt > now || until <= now { // a sum past the end of time is negative, so it is no time either
+			if it.EffectiveAt > now || until <= now { // no seconds end at the effective time, which is past; a sum past the end of time is negative, so it is no time either
 				return nil, nil
 			}
 			if wait == nil {

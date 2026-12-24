@@ -102,12 +102,14 @@ func TestRES05OnlyAnUnknownItemOfAMarkedEntityIsRead(t *testing.T) {
 
 // A payload that is not the sealed one shows nothing; a store that fails is a fault and not an absence.
 func TestRES05AShownValueComesOnlyFromTheSealedPayload(t *testing.T) {
-	w := pwBuild(t, true, pwOpen()...)
-	w.st.payloads["pay_b"] = []byte(`{"said":"open","more":1}`)
-	if got := classify(t, w); got.WaitUntil != 0 {
-		t.Errorf("another payload: %+v; want no wait", got)
+	for _, other := range []string{`{"said":"open","more":1}`, `{"said":"open","more":1.5}`, `["open"]`} {
+		w := pwBuild(t, true, pwOpen()...)
+		w.st.payloads["pay_b"] = []byte(other)
+		if got := classify(t, w); got.WaitUntil != 0 {
+			t.Errorf("%s: %+v; want no wait", other, got)
+		}
 	}
-	w = pwBuild(t, true, pwSays(pwTwo, "open", contracts.EnumsV1FactStatusUNKNOWN))
+	w := pwBuild(t, true, pwSays(pwTwo, "open", contracts.EnumsV1FactStatusUNKNOWN))
 	w.st.err = errors.New("dial postgres://trust_rw:s3cret@db.internal")
 	if _, err := w.rec.Classify(ctx(t), tenant, w.items); !errors.Is(err, reconciler.ErrRead) {
 		t.Errorf("the store fails: %v; want ErrRead", err)

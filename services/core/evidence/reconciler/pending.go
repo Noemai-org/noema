@@ -34,9 +34,7 @@ func (r *Reconciler) shown(ctx context.Context, tenantID string, it layer.Item, 
 	}
 	out := map[string]map[string]predicate.Value{}
 	for _, row := range rows {
-		if waits(row) {
-			out[row.Entity] = row.Fields
-		}
+		out[row.Entity] = row.Fields // every entity of the source: a marked value with no seconds ends the wait of the others, as it does on a KNOWN item
 	}
 	return out, nil
 }
