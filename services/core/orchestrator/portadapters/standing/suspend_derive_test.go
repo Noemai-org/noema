@@ -4,6 +4,7 @@ package standing_test
 // function takes its tenant from the login. A caller can no longer say who suspended a principal or when. SYNTHETIC.
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/standing"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/modes"
 )
 
 // The row says which login suspended (the admin emitter login, a fact of the connection) and the database's time; the operator named by the verified token is in the Record event (By). There is no Go clock in the Suspender.
@@ -147,8 +149,10 @@ func TestAPrincipalWithAColonIsRefusedByTheOneFormatAndNothingIsStored(t *testin
 	s := w.suspender(rec)
 	op := operatorOf(tenantA, standing.PermissionPrincipalSuspend)
 	for _, id := range []string{"grp:prn_apr", "grp:", ":grp", "a@b.example"} {
-		if res, err := s.Suspend(ctx(t), corr, op, id); err == nil || res.Newly || len(rec.events) != 0 {
-			t.Fatalf("%q: %+v %v with %+v, want a refusal and no event", id, res, err, rec.events)
+		res, err := s.Suspend(ctx(t), corr, op, id)
+		var refusal *modes.Refusal
+		if err == nil || res.Newly || len(rec.events) != 0 || !errors.As(err, &refusal) || refusal.Code != modes.CodeInvalid {
+			t.Fatalf("%q: %+v %v with %+v, want the INVALID_CONFIG refusal before the database and no event", id, res, err, rec.events)
 		}
 	}
 	var n int
