@@ -14,6 +14,8 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator/lapse"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
@@ -87,9 +89,10 @@ func TestAMB05AFailedStartNeverFailsTheMove(t *testing.T) {
 // AGENT-16, A803: the times are the shipped pack's; a tenant whose packs state none has no timer and is refused, never given another tenant's.
 func TestAMB05TheTimesAreThePacksAndATenantWithNoneIsRefused(t *testing.T) {
 	w := newResWorld(t)
-	rule := w.lapses.tenants[clzTenant].reader.Config
-	if rule.OptionsTTL != 10*time.Minute || rule.DormantAfter != 30*time.Minute || rule.ExpireAfter != 72*time.Hour || rule != w.lapses.tenants[clzTenant].writer.Rule {
-		t.Errorf("rule %+v", rule)
+	for who, rules := range map[string]lapse.Rules{"reader": w.lapses.tenants[clzTenant].reader.Rules, "writer": w.lapses.tenants[clzTenant].writer.Rules} {
+		if rule, err := rules(clzCtx(t), clzTenant, ""); err != nil || rule.OptionsTTL != 10*time.Minute || rule.DormantAfter != 30*time.Minute || rule.ExpireAfter != 72*time.Hour {
+			t.Errorf("%s: rule %+v, %v", who, rule, err)
+		}
 	}
 	in := w.in.clar
 	in.Verified.Limits = nil
@@ -105,6 +108,48 @@ func TestAMB05TheTimesAreThePacksAndATenantWithNoneIsRefused(t *testing.T) {
 	}
 	if err := l.CatchUp(clzCtx(t), clzTenant, resInv); !errors.Is(err, errNoLapses) {
 		t.Errorf("catch up: %v", err)
+	}
+}
+
+// A1972 (AGENT-16): with pack sets the times of a wait are those of the pack that declares its intent, and the shortest of the tenant's packs when none does. A tenant with one pack that states usable
+// times keeps its timer for that pack's intents; an intent whose own pack states none is an error, never another pack's times.
+func TestAMB05TheTimesOfAWaitAreItsIntentsPacks(t *testing.T) {
+	w := newResWorld(t)
+	v := w.in.clar.Verified
+	long, short := clzPack(t, v, nil), clzPack(t, v, func(s string) string {
+		return strings.NewReplacer(`"clarification_expiry_ms": 259200000`, `"clarification_expiry_ms": 172800000`, `"clarification_dormancy_ms": 1800000`, `"clarification_dormancy_ms": 1200000`).Replace(s)
+	})
+	none, err := trustpack.LoadVerified(v.Pack, v.ActionGraphs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		second *trustpack.Pack
+		want   map[string]string
+	}{
+		"two packs":           {short, map[string]string{"node.a": "30m0s 72h0m0s", "node.b": "20m0s 48h0m0s", "": "20m0s 48h0m0s", "node.other": "20m0s 48h0m0s"}},
+		"one pack with times": {none, map[string]string{"node.a": "30m0s 72h0m0s", "node.b": "none", "": "none"}},
+	} {
+		in := w.in.clar
+		in.Router = &packRouter{tenants: map[string]tenantRoutes{clzTenant: {packs: map[string]routedPack{"a@1": {Pack: long}, "b@1": {Pack: c.second}}, nodes: map[string]string{"node.a": "a@1", "node.b": "b@1"}}}}
+		l, err := buildLapses(w.clk, in, w.in.rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tl, ok := l.tenants[clzTenant]
+		if !ok || len(l.tenants) != 1 {
+			t.Errorf("%s: %d tenants with a timer; want the one with a usable pack", name, len(l.tenants))
+			continue
+		}
+		for node, want := range c.want {
+			got := "none"
+			if r, err := tl.reader.Rules(clzCtx(t), clzTenant, node); err == nil {
+				got = r.DormantAfter.String() + " " + r.ExpireAfter.String()
+			}
+			if got != want {
+				t.Errorf("%s, intent %q: %s; want %s", name, node, got, want)
+			}
+		}
 	}
 }
 

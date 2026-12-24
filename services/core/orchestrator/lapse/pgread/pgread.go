@@ -48,11 +48,11 @@ type Pool interface {
 type Reader struct {
 	Investigations Pool
 	Record         func(tenantID string) chain.Queryer
-	Config         lapse.Config
+	Rules          lapse.Rules
 }
 
 func (r Reader) ready(ctx context.Context) error {
-	if r.Investigations == nil || r.Record == nil {
+	if r.Investigations == nil || r.Record == nil || r.Rules == nil {
 		return ErrNotConfigured
 	}
 	if _, ok := ctx.Deadline(); !ok {
@@ -201,7 +201,11 @@ func (r Reader) NextLapse(ctx context.Context, tenantID, investigationID string)
 	if err != nil {
 		return workflows.LapseDue{}, err
 	}
-	at, action, err := r.Config.NextDue(in)
+	rule, err := r.Rules(ctx, tenantID, in.IntentNode)
+	if err != nil {
+		return workflows.LapseDue{}, fmt.Errorf("%sthe times of the investigation: %w", errPrefix, err)
+	}
+	at, action, err := rule.NextDue(in)
 	if err != nil {
 		return workflows.LapseDue{}, err
 	}

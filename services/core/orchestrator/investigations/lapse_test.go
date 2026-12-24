@@ -61,8 +61,8 @@ func newLapseWorld(t *testing.T) *lapseWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.facts = pgread.Reader{Investigations: w.orchA, Config: rule, Record: func(string) chain.Queryer { return w.recA }}
-	w.l = investigations.Lapses{Store: w.storeA, Machine: &orchestrator.Machine{Table: table}, Facts: w.facts, Rule: rule, Clock: clk}
+	w.facts = pgread.Reader{Investigations: w.orchA, Rules: lapse.Always(rule), Record: func(string) chain.Queryer { return w.recA }}
+	w.l = investigations.Lapses{Store: w.storeA, Machine: &orchestrator.Machine{Table: table}, Facts: w.facts, Rules: lapse.Always(rule), Clock: clk}
 	if _, err := admin.Exec(ctx(t), `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref)
 		VALUES ($1, $2, 'recev_AA11', $3, 'RECEIVED', 0, $4, $5, $6)`, tenantA, lpInv, lpCorr, sessA.PrincipalID, string(session.RoleEndUser), authnA); err != nil {
 		t.Fatal(err)
@@ -262,8 +262,8 @@ func TestALapseThatCannotBeJudgedIsAnErrorAndWritesNothing(t *testing.T) {
 	w.clk.Advance(30 * time.Minute)
 	n := len(w.events(t, tenantA))
 	noRecord, noRule, noClock := w.l, w.l, w.l
-	noRecord.Facts = pgread.Reader{Investigations: w.orchA, Config: w.l.Rule, Record: func(string) chain.Queryer { return nil }}
-	noRule.Rule, noClock.Clock = lapse.Config{}, nil
+	noRecord.Facts = pgread.Reader{Investigations: w.orchA, Rules: w.l.Rules, Record: func(string) chain.Queryer { return nil }}
+	noRule.Rules, noClock.Clock = nil, nil
 	early := w.l
 	early.Clock = clock.NewManual(testEpoch.Add(-time.Hour))
 	for name, c := range map[string]struct {
