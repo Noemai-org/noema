@@ -5,11 +5,14 @@ package opslistener_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
@@ -112,5 +115,25 @@ func TestThereIsNoSettingRouteWithoutAChanger(t *testing.T) { // AGENT-16
 	w.start()
 	if code, _, err := w.doModes(settingPath, settingBody, bearer("Bearer "+token), http.MethodPost, true); err != nil || code != http.StatusNotFound {
 		t.Fatalf("%d %v", code, err)
+	}
+}
+
+// The handler asks for the verified certificate itself, whatever the handshake let through.
+func TestTheSettingRouteAsksForTheCertificateItself(t *testing.T) { // REQ-SEC-006, INV-12
+	w := newWorld(t)
+	f := &fakeSettings{}
+	w.cfg.HandoffSettings = f
+	l, err := opslistener.New(w.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, st := range map[string]*tls.ConnectionState{"no TLS": nil, "TLS with no verified certificate": {}} {
+		req := httptest.NewRequest(http.MethodPost, settingPath, strings.NewReader(settingBody))
+		req.Header, req.TLS = bearer("Bearer "+token), st
+		rec := httptest.NewRecorder()
+		l.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized || f.calls != 0 {
+			t.Errorf("%s: %d and %d calls", name, rec.Code, f.calls)
+		}
 	}
 }
