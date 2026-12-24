@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // Actor kinds and confirmation (BEN-39 P8; A1490: "SELF is ineligible for an agent"; A1557; OD-P-232 open; REQ-TRU-009, INV-25, AGENT-16).
@@ -15,11 +17,12 @@ import (
 // requirement is met only by STEP_UP evidence, which TRU-15's verifier alone gives; until it has a production caller the requirement cannot be met, and it fails closed: STEP_UP is
 // not operational (A1678).
 
-// The actor kinds of the contract (enums.v4 ActorKind; CON-09). An absent kind ("") means unspecified, as for every intent before Mode 2; it is never read as HUMAN or AGENT.
+// The actor kinds of the contract (enums.v4 ActorKind; CON-09), taken from the generated type, never written by hand. An absent kind ("") means unspecified, as for every intent
+// before Mode 2; it is never read as HUMAN or AGENT (OD-P-151): nothing here assigns a kind, it only lists and compares them.
 const (
-	ActorKindHuman   = "HUMAN"
-	ActorKindService = "SERVICE"
-	ActorKindAgent   = "AGENT"
+	ActorKindHuman   = string(contracts.EnumsV4ActorKindHUMAN)
+	ActorKindService = string(contracts.EnumsV4ActorKindSERVICE)
+	ActorKindAgent   = string(contracts.EnumsV4ActorKindAGENT)
 )
 
 // ActorKinds lists the contract's actor kinds in its order, for the test that compares them.
