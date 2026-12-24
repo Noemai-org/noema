@@ -61,8 +61,11 @@ type OptionHandler struct {
 	OptionsLife func(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
 	// Settled gives the ambiguity flags of the pack that say which reference is meant is not settled; a selection settles them (A1969). Nil: none, and every flag stays.
 	Settled func(tenantID, intentNode string) []string
-	// Labels is not read yet.
+	// Labels reads what the offered candidates say, for an answer in the person's own words (Match). Nil: words select nothing.
 	Labels Labels
+	// Message is the reference of the recorded input the answer came as, when it came as a plain message (INP-01): the next version is made from it. Empty: the answer names its question, and the
+	// version keeps the input of the one before.
+	Message string
 }
 
 func (h OptionHandler) ready() bool {
@@ -82,7 +85,7 @@ func (h OptionHandler) Answer(ctx context.Context, s understanding.Session, clar
 	}
 	o := prior.Intent.Object()
 	moved := prior.Intent.Hash() != q.IntentHash
-	if moved && prior.AnsweredBy == clarificationID {
+	if moved && prior.AnsweredBy == clarificationID && h.Message == "" { // a message is one input of its own: it never finishes the answer another one gave
 		done, err := h.Sets.Decided(ctx, s.TenantID, q.CorrelationID, q.IntentID, int(o.Version))
 		if err != nil {
 			return Result{}, fmt.Errorf("slotanswer: read the Record: %w", err)
@@ -169,6 +172,11 @@ func (h OptionHandler) save(ctx context.Context, s understanding.Session, prior 
 	doc, err := understanding.SupersedeWithReference(prior.Intent, q.Slot, q.CandidateSetID, ref, now, settled...)
 	if err != nil {
 		return Result{}, fmt.Errorf("slotanswer: build the next version: %w", err)
+	}
+	if h.Message != "" {
+		if doc, err = understanding.FromInput(doc, h.Message); err != nil {
+			return Result{}, fmt.Errorf("slotanswer: name the message: %w", err)
+		}
 	}
 	adm, err := h.Gate.Admit(doc, s, string(prior.Intent.Object().CorrelationId))
 	if err != nil {

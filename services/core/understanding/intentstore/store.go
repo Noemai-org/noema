@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -110,6 +111,11 @@ func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answere
 		return Ref{}, err
 	}
 	if ans != nil {
+		if ans.Resumed { // before the answer: the answer's event is the one directly before the admission (AnsweredBy)
+			if _, err := s.Appender.Append(ctx, tx, resumedEvent(actor, a, resumed{intentID: a.IntentID, version: a.Version - 1})); err != nil {
+				return fail(err)
+			}
+		}
 		if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventAnswered,
 			ObjectRef: ans.ClarificationID, Payload: map[string]any{"clarification_id": ans.ClarificationID}}); err != nil {
 			return fail(err)
@@ -121,8 +127,7 @@ func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answere
 		}
 	}
 	if res != nil {
-		if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventResumed,
-			ObjectRef: res.intentID, Payload: map[string]any{"prior_intent_id": res.intentID, "prior_version": res.version}}); err != nil {
+		if _, err := s.Appender.Append(ctx, tx, resumedEvent(actor, a, *res)); err != nil {
 			return fail(err)
 		}
 	}
@@ -145,6 +150,10 @@ func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answere
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, supersedes, intent_node, intent_hash, correlation_id, json, logical_resolution_epoch, subject_ref)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)`, a.TenantID, a.IntentID, a.Version, sup, a.IntentNode, a.IntentHash, a.CorrelationID, string(a.JSON), epoch, subject); err != nil {
+		var pe *pgconn.PgError
+		if ans != nil && errors.As(err, &pe) && pe.Code == "23505" { // another answer made this version first
+			return fail(ErrMoved)
+		}
 		return fail(fmt.Errorf("%sinsert: %w", prefix, err))
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -158,7 +167,7 @@ type Answered struct {
 	ClarificationID string // `clr_<id>`, common.v1 ClarificationId
 	// StateVersion, when above zero, is the version of the investigation's row the answer was accepted at: if the investigation has moved since, for a message or a lapse, nothing is saved (ErrMoved).
 	StateVersion int64
-	// Resumed is not read yet.
+	// Resumed says that the person answered in another session than the investigation's own: INVESTIGATION_RESUMED is appended first, in the same transaction (US-11, REQ-AMB-006).
 	Resumed bool
 }
 
@@ -190,6 +199,9 @@ func (s *Store) SaveAnswering(ctx context.Context, actor string, a Admitted, ans
 	if !clarificationRe.MatchString(ans.ClarificationID) {
 		return Ref{}, errors.New(prefix + "the answer names no clarification")
 	}
+	if ans.Resumed && a.Version < 2 {
+		return Ref{}, errors.New(prefix + "an answer resumes a version that is there")
+	}
 	return s.save(ctx, actor, a, &ans, nil)
 }
 
@@ -199,6 +211,11 @@ const eventResumed = "INVESTIGATION_RESUMED"
 type resumed struct {
 	intentID string
 	version  int
+}
+
+func resumedEvent(actor string, a Admitted, r resumed) chain.Event {
+	return chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventResumed, ObjectRef: r.intentID,
+		Payload: map[string]any{"prior_intent_id": r.intentID, "prior_version": r.version}}
 }
 
 // SaveResuming is Save for the intent version a follow-up makes (A816, interim, relayed; REQ-INP-004, REQ-AUD-001; EC-E16): it appends INVESTIGATION_RESUMED, then INTENT_ADMITTED, and stores the
