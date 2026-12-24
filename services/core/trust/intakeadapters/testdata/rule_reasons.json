@@ -1,0 +1,15 @@
+{
+  "note": "SYNTHETIC. The reason each policy rule named in policies_test.go states. Written by hand as an independent expectation; never generated from the pack.",
+  "reasons": {
+    "fin.pol.default.permit_case_writes": "fin.reason.permitted",
+    "fin.pol.default.permit_complaint": "fin.reason.permitted",
+    "fin.pol.default.permit_reads": "fin.reason.permitted",
+    "fin.pol.default.permit_routing": "fin.reason.permitted",
+    "fin.pol.explicit.permit_investigation_read": "fin.reason.permitted",
+    "fin.pol.prohibition.remedy": "PROHIBITED_CAPABILITY",
+    "fin.pol.regulatory.complaint_confirm": "fin.reason.complaint_needs_confirmation",
+    "fin.pol.regulatory.confirm_lookup": "fin.reason.complaint_needs_confirmation",
+    "fin.pol.tenant.admission_hold": "fin.reason.admission_hold",
+    "fin.pol.workflow.case_dedupe": "fin.reason.open_case_exists"
+  }
+}

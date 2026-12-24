@@ -344,7 +344,8 @@ func (e *evaluation) policyOutcome(r decide.ResolvedIntent, res PolicyEvaluation
 }
 
 // t12: evaluate every clock that applies at the evaluation's clock reading, with the at-risk fraction the port gave, and ask the pack's routing whether to escalate.
-// An input a clock cannot be evaluated from (clocks.ErrInvalid) is never guessed. Nothing about a clock is recorded in the basis.
+// An input a clock cannot be evaluated from (clocks.ErrInvalid) is never guessed. Nothing about a clock is recorded in the basis;
+// each clock's evaluation goes to the Recorder with the decision (TRU-06).
 func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 	r, err := e.resolved()
 	if err != nil {
@@ -370,6 +371,7 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 	if len(statuses) == 0 {
 		return e.afterClocks(ctx, r)
 	}
+	e.slaEvaluations = statuses
 	routing, err := e.svc.Ports.Clocks.Route(ctx, q, statuses)
 	if err != nil {
 		return decide.FailStep(err)

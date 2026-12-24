@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
@@ -39,7 +40,9 @@ type evaluation struct {
 	failedErr error
 	// slaPhase is the most severe phase of the clocks T12 evaluated (empty when none applied), kept for the plan inputs the decision stores (A1009).
 	slaPhase string
-	late     lateState // what T3 and T13 to T15 learn
+	// slaEvaluations is what T12 made of each clock, kept for the SLA_EVALUATED events of the decision (TRU-06). nil while T12 has evaluated none.
+	slaEvaluations []clocks.Status
+	late           lateState // what T3 and T13 to T15 learn
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
 	frozen bool
 	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.
@@ -261,10 +264,10 @@ func failureName(err error) string {
 	return "OTHER"
 }
 
-// record hands a decision to the Recorder with the events of the steps this evaluation ran (A1290): the ranking T7 made and the reconciliation T10 made, each only when its step ran, so a
+// record hands a decision to the Recorder with the events of the steps this evaluation ran (A1290): the ranking T7 made, the reconciliation T10 made and the clocks T12 evaluated, each only when its step ran, so a
 // decision reached before a step carries no event for it.
 func (e *evaluation) record(ctx context.Context, r RecordRequest) (RecordResult, error) {
-	r.Resolution, r.Reconciliation = e.resolution, e.reconciliation
+	r.Resolution, r.Reconciliation, r.SLAEvaluations = e.resolution, e.reconciliation, e.slaEvaluations
 	res, err := e.svc.Ports.Recorder.Record(ctx, r)
 	if err != nil && e.failedErr == nil {
 		if e.failedBecause == "" {
