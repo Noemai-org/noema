@@ -135,18 +135,14 @@ func (a evqWriters) worded(c contracts.ClarificationV1, log *bytes.Buffer) *even
 		"limits:x/m.json": []byte(setsLimits)}, "en-NG"), log)
 }
 
-// AGENT-13, A154: two matches told apart by time are stored today with a bare instant as the label, which overlay-card.v1 refuses. The question is withheld and named, never sent out of contract and never
-// rewritten here. When the label becomes a time a card may show, this test changes with it.
-func TestEDG02AQuestionWhoseStoredLabelsACardMayNotShowIsWithheld(t *testing.T) {
+// A1972, A154: two matches told apart by time carry a time in the pack's own local form, which a card may show, so the person is shown the question.
+func TestEDG02AQuestionAboutTwoTimesIsShownInThePacksLocalForm(t *testing.T) {
 	a := newEvqWriters(newAnsWorld(t))
 	a.begin()
 	c, log := a.question(1), &bytes.Buffer{}
 	q := a.worded(c, log)
-	if code, body := a.stream(q, clzTenant, clzUser, ""); code != http.StatusOK || strings.Contains(body, "clarification") || strings.Contains(body, "event: error") || strings.Contains(body, (*c.Options)[0].Label) {
-		t.Errorf("status %d; stream\n%s", code, body)
-	}
-	if q.withheld.Count() != 1 || !strings.Contains(log.String(), "reason=NOT_SHOWABLE ") {
-		t.Errorf("withheld %d: %s", q.withheld.Count(), log)
+	if code, body := a.stream(q, clzTenant, clzUser, ""); code != http.StatusOK || !strings.Contains(body, `"label":"18 Nov, 09:10"`) || !strings.Contains(body, `"label":"18 Nov, 10:30"`) || q.withheld.Count() != 0 {
+		t.Errorf("status %d; withheld %d %s; stream\n%s", code, q.withheld.Count(), log, body)
 	}
 }
 
@@ -197,7 +193,7 @@ func TestEDG02AComposedQuestionReachesThePersonAskedAndGoesWhenItIsAnswered(t *t
 			t.Errorf("%v: %d %s", p, code, other)
 		}
 	}
-	if rec := a.post(c.ClarificationId, (*c.Options)[0].OptionId); rec.Code != http.StatusAccepted {
+	if rec := a.post(c.ClarificationId, *c.NoneOptionId); rec.Code != http.StatusAccepted { // none of these: the subject is still open, so Trust asks again (a choice would settle it, A1969)
 		t.Fatalf("the answer: %d %s", rec.Code, rec.Body)
 	}
 	second := a.lastQuestion()
@@ -313,7 +309,7 @@ func TestEDG02TheProcessCompositionGivesTheFeedTheQuestions(t *testing.T) {
 	if c.eventQuestions == nil || len(c.eventQuestions.stored) == 0 || len(c.eventQuestions.stored) != len(c.TrustLogins) {
 		t.Fatalf("questions %+v over %d logins", c.eventQuestions, len(c.TrustLogins))
 	}
-	if life, err := c.eventQuestions.optionsLife(t.Context(), "ten_aa"); err != nil || life != 10*time.Minute {
+	if life, err := c.eventQuestions.optionsLife(t.Context(), "ten_aa", ""); err != nil || life != 10*time.Minute {
 		t.Errorf("the options stand %v (%v), want the pack's ten minutes", life, err)
 	}
 }

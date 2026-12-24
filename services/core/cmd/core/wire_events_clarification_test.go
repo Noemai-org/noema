@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,6 +39,13 @@ func evRow(kind, ref string) chain.Row {
 	return chain.Row{EventType: kind, Actor: "core-trust", CorrelationID: evCorr, ObjectRef: ref, Body: `{"at":"2026-11-12T09:00:04.000Z"}`, Payload: &p}
 }
 
+func evAdmitted(node string) chain.Row {
+	r := evRow("INTENT_ADMITTED", "int_AA11")
+	p := fmt.Sprintf(`{"intent_node":%q,"intent_id":"int_AA11","version":1}`, node)
+	r.Payload = &p
+	return r
+}
+
 func evAskedRow(id, mode string, round int) chain.Row {
 	p := fmt.Sprintf(`{"clarification_id":%q,"decision_id":"dec_AA11","slot":"subject","mode":%q,"round":%d,"expires_at":"2026-11-15T09:00:02Z"}`, id, mode, round)
 	return chain.Row{EventType: "CLARIFICATION_REQUESTED", Actor: "core-trust", CorrelationID: evCorr, ObjectRef: id, Body: `{"at":"2026-11-12T09:00:02.000Z"}`, Payload: &p}
@@ -45,7 +53,7 @@ func evAskedRow(id, mode string, round int) chain.Row {
 
 // evqRows is an investigation that waits on a question: understanding, working, the question, needs_input.
 func evqRows(mode string) []chain.Row {
-	return []chain.Row{ownRows()[0], evChange(evCorr, evInv, "INTERPRETING", 0), evRow("INTENT_ADMITTED", "int_AA11"), evChange(evCorr, evInv, "EVALUATING", 1), evRow("CANDIDATES_RESOLVED", "cns_AA11"),
+	return []chain.Row{ownRows()[0], evChange(evCorr, evInv, "INTERPRETING", 0), evAdmitted("node.a"), evChange(evCorr, evInv, "EVALUATING", 1), evRow("CANDIDATES_RESOLVED", "cns_AA11"),
 		evDecision(evCorr, `[]`), evAskedRow(evqID, mode, 1), evChange(evCorr, evInv, "AWAITING_CLARIFICATION", 3)}
 }
 
@@ -96,7 +104,7 @@ func newEvqWorld(t *testing.T, mode string) *evqWorld {
 	w.feed = newFeed(t, w.rows, 10, nil)
 	w.feed.questions = &eventQuestions{clock: w.clk, stored: map[string]storedQuestions{evTen: w.store},
 		words:       map[string]questionWords{evTen: {locale: "en-NG", texts: texts, slotTypes: map[string]contracts.IntentSlotV2SlotType{evqSlot: contracts.IntentSlotV2SlotTypeTimeRef}}},
-		optionsLife: func(context.Context, string) (time.Duration, error) { return 10 * time.Minute, nil }, withheld: &withheldQuestions{log: slog.New(slog.NewTextHandler(w.log, nil))}}
+		optionsLife: func(context.Context, string, string) (time.Duration, error) { return 10 * time.Minute, nil }, withheld: &withheldQuestions{log: slog.New(slog.NewTextHandler(w.log, nil))}}
 	return w
 }
 
@@ -116,6 +124,8 @@ func told(b events.Batch) string {
 		switch {
 		case e.Clarification != nil:
 			out = append(out, fmt.Sprintf("%d:ask %s", e.Cursor, e.Clarification.Card.ClarificationId))
+		case e.ClarificationView != nil:
+			out = append(out, fmt.Sprintf("%d:ask for a value %s", e.Cursor, e.ClarificationView.View.ClarificationId))
 		case e.Progress != nil:
 			out = append(out, fmt.Sprintf("%d:%s", e.Cursor, e.Progress.State))
 		default:
@@ -259,7 +269,7 @@ func TestEDG02AQuestionThatCannotBeShownIsWithheldCountedAndNamed(t *testing.T) 
 		"a text over the limit":   {"NOT_SHOWABLE", text(strings.Repeat("a", 301))},
 		"a text with a digit run": {"NOT_SHOWABLE", text("Is it 0123456789?")},
 		"no life of the options": {"OPTIONS_LIFE", func(w *evqWorld) {
-			w.feed.questions.optionsLife = func(context.Context, string) (time.Duration, error) { return 0, errNoLifetime }
+			w.feed.questions.optionsLife = func(context.Context, string, string) (time.Duration, error) { return 0, errNoLifetime }
 		}},
 		"no Trust login":       {"NO_TRUST_LOGIN", func(w *evqWorld) { w.feed.questions.stored = map[string]storedQuestions{"ten_bb": w.store} }},
 		"not stored":           {"NOT_STORED", func(w *evqWorld) { w.store.none = true }},
@@ -342,15 +352,15 @@ func TestEDG02AnotherPersonOrTenantIsToldNothingOfTheQuestion(t *testing.T) {
 	}
 }
 
-// A998: a question for one slot's value is built as clarification-view.v1, which names no slot, key or expiry. The route cannot carry it before noema#1397, so it is withheld and named, never sent as a card.
-func TestEDG02ASlotQuestionIsAViewAndIsWithheldUntilTheRouteCarriesIt(t *testing.T) {
+// A998: a question for one slot's value is sent as clarification-view.v1, which names no slot, key or expiry, never as a card.
+func TestEDG02ASlotQuestionIsSentAsAView(t *testing.T) {
 	w := newEvqWorld(t, "SLOT")
-	w.feed.questions.optionsLife = func(context.Context, string) (time.Duration, error) {
+	w.feed.questions.optionsLife = func(context.Context, string, string) (time.Duration, error) {
 		t.Error("a slot question has no options")
 		return 0, nil
 	}
 	w.clk.Advance(time.Hour)
-	if got := told(w.since(0)); got != "1:understanding, 2:working, 4:needs_input" || !strings.Contains(w.log.String(), "reason=VIEW_NOT_FRAMED ") {
+	if got := told(w.since(0)); got != "1:understanding, 2:working, 3:ask for a value clr_AA11, 4:needs_input" || w.feed.questions.withheld.Count() != 0 {
 		t.Errorf("%s; log %s", got, w.log)
 	}
 	raw, err := json.Marshal(slotView(&askedRow{id: evqID, at: evqAsked}, "On which day was it?", contracts.IntentSlotV2SlotTypeTimeRef))
@@ -362,6 +372,31 @@ func TestEDG02ASlotQuestionIsAViewAndIsWithheldUntilTheRouteCarriesIt(t *testing
 	clear(no.feed.questions.words[evTen].slotTypes)
 	if no.since(0); !strings.Contains(no.log.String(), "reason=NO_SLOT_TYPE ") {
 		t.Errorf("no type: %s", no.log)
+	}
+}
+
+// A1972: the options stand for the time of the pack that declares the intent the question was asked about, which the Record names; a question the Record names no intent for has no node.
+func TestEDG02TheOptionsLifeIsAskedForTheIntentTheQuestionIsAbout(t *testing.T) {
+	for name, c := range map[string]struct {
+		admitted []chain.Row
+		want     string
+	}{
+		"the intent":            {[]chain.Row{evAdmitted("node.a")}, "ten_aa node.a"},
+		"the latest version":    {[]chain.Row{evAdmitted("node.a"), evAdmitted("node.b")}, "ten_aa node.b"},
+		"an unreadable version": {[]chain.Row{evAdmitted("node.a"), evRow("INTENT_ADMITTED", "int_AA11")}, "ten_aa "},
+		"none":                  {nil, "ten_aa "},
+	} {
+		w := newEvqWorld(t, "OPTIONS")
+		rows := w.rows[evTen]
+		w.rows[evTen] = slices.Concat(rows[:2:2], c.admitted, rows[3:])
+		asked := ""
+		w.feed.questions.optionsLife = func(_ context.Context, tenant, node string) (time.Duration, error) {
+			asked = tenant + " " + node
+			return 10 * time.Minute, nil
+		}
+		if w.since(0); asked != strings.Replace(c.want, "ten_aa", evTen, 1) {
+			t.Errorf("%s: asked for %q; want %q", name, asked, c.want)
+		}
 	}
 }
 

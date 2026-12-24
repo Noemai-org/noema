@@ -48,6 +48,7 @@ var (
 // askedRow is what the Record says of one question: identifiers, a mode, a round and two instants, never its words.
 type askedRow struct {
 	id, decision, slot, mode string
+	node                     string // the node of the intent it was asked about: the latest admitted before it
 	round                    int64
 	at, expires              time.Time
 }
@@ -109,7 +110,7 @@ type eventQuestions struct {
 	clock       clock.Clock
 	stored      map[string]storedQuestions // by tenant: a tenant without a login has no reader and is never read with another's
 	words       map[string]questionWords   // by tenant
-	optionsLife func(ctx context.Context, tenantID string) (time.Duration, error)
+	optionsLife lifetimeFor                // of the pack that declares the intent (A1972), as the answer route applies it
 	withheld    *withheldQuestions
 }
 
@@ -137,7 +138,7 @@ func (q *eventQuestions) event(ctx context.Context, tenantID, corr string, a *as
 	}
 	now, ends := q.clock.Now(), a.expires
 	if a.mode != string(contracts.ClarificationV1ModeSLOT) {
-		life, err := q.optionsLife(ctx, tenantID)
+		life, err := q.optionsLife(ctx, tenantID, a.node)
 		if err != nil || life <= 0 {
 			return withhold(withheldNoLife, "")
 		}
