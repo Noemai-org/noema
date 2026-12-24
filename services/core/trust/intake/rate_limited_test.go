@@ -164,16 +164,23 @@ func TestA1968ARequestThatGoesToAPersonIsNotRefusedForTheRate(t *testing.T) {
 			t.Fatalf("%s %v, trace %v; want ESCALATE for the gate's reason", d.Outcome(), reasonList(d), trace)
 		}
 	})
+	t.Run("a confirmation is of a write, so it is refused", func(t *testing.T) {
+		ev, f := over(t)
+		f.pol = decided(policy.Confirm, "x.reason.confirm")
+		d, trace := run(t, ev, decide.T11Policy)
+		stopped(t, "a confirmation over the rate", d, trace, decide.T11Policy, decide.Reject, []string{"RATE_LIMITED"}, rejectLayers)
+	})
 	t.Run("a clock", func(t *testing.T) {
 		ev, f := over(t)
-		f.set = ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("fin.clock.breached", 0)}}
+		f.set = ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("x.clock.breached", 0)}}
 		_, trace := run(t, ev, decide.T11Policy)
 		wentOn(t, "a breached clock hands off at T12", trace, decide.T11Policy)
 		d, trace := run(t, ev, decide.T12Clocks)
 		stopped(t, "a breached clock over the rate", d, trace, decide.T12Clocks, decide.Escalate, []string{"CLOCK_BREACHED_UNROUTED"}, escalateAtT12)
 	})
 	t.Run("the governed gate lets the write go on", func(t *testing.T) {
-		ev, _ := governedEv(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Eligible, Unit: "UNIT", Reserve: 250000}})
+		ev, f := governedEv(t, &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Eligible, Unit: "UNIT", Reserve: 250000}})
+		f.dispatch = DispatchCount{Used: 0, Limit: 2}
 		ev.svc.Rates = &rateFake{over: map[string]bool{gCap: true}}
 		d, trace := run(t, ev, decide.T11Policy)
 		stopped(t, "an eligible write over the rate", d, trace, decide.T11Policy, decide.Reject, []string{"RATE_LIMITED"}, rejectLayers)

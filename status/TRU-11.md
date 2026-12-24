@@ -68,3 +68,22 @@ Updated 2026-11-24. Plan task TRU-11: owner C1; REQ-TRU-012; Needs TRU-02 (Done)
 - Open questions (owner): none new. The benchmark owner: in `generated-v1` two people have six writes each; those that are handoff steps no longer count, so check whether any stays over five before a one-hour run.
 - Files to read first: `portadapters/trust/rates.go`, `person_rate_db_test.go`, `trust/intake/over_rate.go`.
 - Do not touch: the packs' numbers.
+
+# Session 2026-12-24 22:30 WAT · TRU-11 · G2 (the free replay found a refused handoff)
+
+## Session summary
+- What changed: `trust/intake`: T11 asks the rate where it did, and applies it only to a request that would go on to a write or to the confirmation of one (`over_rate.go`: `overRate`, `endsAtT12`, `rateLimited`). A request that the policy, the governed gate, a clock or the dispatch budget hands to a person gets that ESCALATE.
+- Why: the free replay of the ten GW1 cases (Actions run 51619816845, run_id `tru11-people-a1`) handled nine of ten. In BEN-STATE-0953 one person sends five writes and then one that goes to a person because the envelope is full. The limit is five, so the sixth got REJECT `RATE_LIMITED` before the gate was asked. A1968: the hourly limit never blocks a handoff. The case is not changed.
+- Risks, and how they are contained: more is asked for a person over the rate (the policy, the plan, the gate and T12), all of it reads. No grant and no reservation follows. The Recorder's own count under its lock is unchanged.
+- Tests added (REQ-TRU-012, REQ-TRU-014, EC-U05, A1968): `TestA1968ARequestThatGoesToAPersonIsNotRefusedForTheRate`. One assertion changed on purpose: `TestAPrincipalOverTheRateOfACapabilityIsRejectedRateLimitedAtT11` said that the policy is not asked for a person over the rate; it now says that it is, because only the policy and the gate know whether the answer is a handoff. The answer, REJECT `RATE_LIMITED` at T11, is unchanged.
+- Regression cases added: the test above; BEN-STATE-0953 is the case. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, 6 of 6 killed: a clock's handoff is refused; the limit is never applied; a confirmation is not limited; the refused write keeps its reservation; a failed count is "not over"; a read is limited.
+- Try to break: a person over the rate cannot use a handoff as a way to write: a handoff step has no grant without the ESCALATE it follows, and one investigation has one handoff.
+
+## Pre-work for the next agent
+- Exact next step: the replay again at this head; its result goes on noema#1766.
+- Open questions (owner): none.
+- Files to read first: `trust/intake/over_rate.go`.
+- Do not touch: `generated-v1`, any GW1 case.
