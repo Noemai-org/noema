@@ -209,14 +209,14 @@ func TestEDG02AComposedQuestionReachesThePersonAskedAndGoesWhenItIsAnswered(t *t
 	}
 }
 
-// PERD 40.1, AGENT-09: the shipped pack has no text yet for the question Trust asks about candidates, so the person is shown no question, nothing internal is sent, and the gap is counted and named by its key.
-// When the wording is added to the pack this test changes with it.
+// PERD 40.1, AGENT-09: a pack with no text for the question Trust asks about candidates: the person is shown no question, nothing internal is sent, and the gap is counted and named by its key. The test
+// takes the text out itself, so it holds before and after the wording is in the shipped pack.
 func TestEDG02TheShippedPackHasNoTextForAnOptionsQuestionSoNoneIsShown(t *testing.T) {
 	a := newEvqWriters(newAnsWorld(t))
 	a.begin()
 	c := a.question(1)
 	log := &bytes.Buffer{}
-	set := evqSet(t, membersOf(a.pack), "en-NG")
+	set := evqSet(t, packWithoutTexts(t, membersOf(a.pack), c.QuestionKey), "en-NG")
 	if _, _, err := templatesFromSets(map[string]packset.Set{clzTenant: set}); err != nil {
 		t.Fatalf("the shipped texts are not read: %v", err)
 	}

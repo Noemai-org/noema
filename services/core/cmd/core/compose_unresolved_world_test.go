@@ -101,7 +101,7 @@ func newUnrWorld(t *testing.T, change func(doc map[string]any)) *unrWorld {
 	return newUnrWorldHeard(t, change, false)
 }
 
-// newUnrWorldHeard is newUnrWorld for a message that was typed or spoken. The threshold is read from the pack's trust limits, to which the adopted 8500 (A1970) is added: the shipped file has none yet.
+// newUnrWorldHeard is newUnrWorld for a message that was typed or spoken. The threshold is read from the pack's trust limits, to which the adopted 8500 (A1970) is added when the shipped file does not state it.
 func newUnrWorldHeard(t *testing.T, change func(doc map[string]any), spoken bool) *unrWorld {
 	t.Helper()
 	w := &unrWorld{resWorld: newResWorld(t), model: &unrModel{}}
@@ -115,6 +115,10 @@ func newUnrWorldHeard(t *testing.T, change func(doc map[string]any), spoken bool
 	pool := store.Pool.(*pgxpool.Pool)
 	limits := map[string][]byte{}
 	for path, raw := range w.pack.Limits {
+		if strings.Contains(string(raw), `"speech_confidence_threshold_bp"`) {
+			limits[path] = raw
+			continue
+		}
 		limits[path] = []byte(strings.Replace(string(raw), `"ambiguity_absolute_floor_bp"`, `"speech_confidence_threshold_bp": 8500, "ambiguity_absolute_floor_bp"`, 1))
 	}
 	speech, err := speechThresholdOf(w.pack.Pack, limits)
@@ -316,4 +320,53 @@ func withSlotKey(t *testing.T, pack, slot, key string) string {
 		t.Fatal(err)
 	}
 	return string(out)
+}
+
+// packWithoutTexts is the pack's members without the texts of the keys: a pack that has no words for them.
+func packWithoutTexts(t *testing.T, members map[string][]byte, keys ...string) map[string][]byte {
+	t.Helper()
+	for name, raw := range members {
+		if !strings.HasPrefix(name, "explanation:") || !strings.HasSuffix(name, "/en-NG.json") {
+			continue
+		}
+		var texts map[string]any
+		if err := json.Unmarshal(raw, &texts); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range keys {
+			delete(texts, key)
+		}
+		out, err := json.Marshal(texts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		members[name] = out
+	}
+	return members
+}
+
+// firstAskable is the first slot of the node, in the pack's own order, that the pack has a question for: the one Trust asks about first.
+func firstAskable(t *testing.T, pack []byte, node string) string {
+	t.Helper()
+	var doc struct {
+		Nodes []struct {
+			ID    string `json:"node_id"`
+			Slots []struct {
+				Name string `json:"name"`
+				Key  string `json:"question_key"`
+			} `json:"slots"`
+		} `json:"intent_nodes"`
+	}
+	if err := json.Unmarshal(pack, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range doc.Nodes {
+		for _, s := range n.Slots {
+			if n.ID == node && s.Key != "" {
+				return s.Name
+			}
+		}
+	}
+	t.Fatalf("the pack asks about no slot of %s", node)
+	return ""
 }
