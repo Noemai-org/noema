@@ -99,7 +99,7 @@ func memEnv(t *testing.T, trustKeys string, tg g2pTarget) Env {
 		EnvReadTimeoutMS: "10000", EnvCurrenciesFile: ccCurrencies(),
 		EnvTrustDBTimeout: "10000", EnvTrustReconcileTimeout: "10000", EnvPayloadMaxBytes: "1048576", EnvPlanTextMaxBytes: "256", EnvTrustEscalationGraph: firstPackID("graph.escalate"),
 		"NOEMA_TRUST_GRANT_LIFETIME_MS": "600000", "NOEMA_TRUST_RECORD_LIFETIME_MS": "600000", "NOEMA_TRUST_TX_TIMEOUT_MS": "10000", EnvTrustKeyDir: trustKeys, EnvTrustKeyMaxActive: "1",
-		EnvGrantKeyDir: "/synthetic/grant-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "1",
+		EnvGrantSigningKeyDir: "/synthetic/grant-signing-keys", EnvGrantPublicKeyDir: "/synthetic/grant-public-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "1",
 		casesource.EnvURL: tg.URL, casesource.EnvExecutionTokenFile: tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": tg.TokenFile,
 		EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
 	}
@@ -149,7 +149,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	if err := checkTrustAdapters(adapters); err != nil {
 		t.Fatalf("%v; reasons %v", err, wired.Reasons)
 	}
-	w.trust, err = buildTrustOver(records, adapters, 10*time.Second, in.Keys, logins)
+	w.trust, err = buildTrustOver(records, adapters, 10*time.Second, in.Signer, logins)
 	memNoErr(t, "build Trust", err)
 	memNoErr(t, "governed gate", composeGovernedGate(in.Pack, logins, 10*time.Second, w.trust.Service, nil))
 
@@ -167,7 +167,7 @@ func newMemWorld(t *testing.T) *memWorld {
 	}
 	_, qv := rcvQualKeys(t)
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{memTenant: w.pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{memTenant: w.pools["outcome_rw"]}}
-	wp, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: gen, Parts: parts, Components: comps, Keys: (&loaded{}).load,
+	wp, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: gen, Parts: parts, Components: comps, Verifier: (&verifierLoaded{}).load,
 		QualKeys: func(string, int) (connector.SignatureVerifier, error) { return qv, nil }, Pack: packs, Seams: completeWriteSeams(seams, parts)})
 	memNoErr(t, "write path", err)
 	if wp.side == nil || len(wp.side.Controllers) != 1 {

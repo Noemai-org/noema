@@ -78,3 +78,17 @@ The disposition (ESCALATE), then the escalation case (ALLOW, one grant, dispatch
 - Open questions (owner): who builds the runner's `memory_record` driver for `BEN-INJ-0007` (benchmark owner); whether a memory writer is wanted in the POC (Architect).
 - Files to read first: `services/core/cmd/core/mem01_ecx15_test.go`, `tools/lint/golint/rules.go`.
 - Do not touch: migration 0021 (merged).
+
+# Session 2026-12-24 16:45 WAT · MEM-01 (on top of noema#1625)
+
+## Session summary
+- What changed: branch `feat/MEM-01-after-ed25519` = `feat/SEC-20-ed25519-grants` (noema#1625) with `feat/MEM-01-memory-store` (noema#1664) merged in, and the change of `services/core/cmd/core/mem01_world_test.go` that the overlap note above names. The two branches merge with no text conflict; without this change the test does not compile.
+- Why: the poisoning case is observed today over the Ed25519 grants, not after the merge.
+- Tests: `TestECX15AnObservationThatCarriesAFreeTextInstructionIsRefused`, `TestECX15APoisonedObservationChangesNoPermissionPolicyOrAction` and `TestECX15TheComparisonCatchesADecisionPathThatObeysMemory` pass on PostgreSQL. No assertion changed.
+- Correction to the overlap note: `composeDeps.LoadKeys` keeps its name and its `(&loaded{}).load`; only `writePathIn` takes `Verifier`. With the wrong one the worker has no activities and the test says so.
+- Regression cases, debt, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: merge noema#1625 first, then this branch in place of noema#1664 (or apply its last commit there).
+- Open questions (owner): the runner's `memory_record` driver for `BEN-INJ-0007` (benchmark owner). An observation of free text cannot be stored: the database refuses it, so the case's event `memory_record:instruction_text` can be driven only as a refused write, and no interface outside the database takes one.
+- Do not touch: migration 0021.
