@@ -140,3 +140,20 @@ This section replaces what the section above says about the pack's list after a 
 - Open questions (Architect): is an unreadable source a doubt in which a listed step may go out; does a new request on a compensated target still end in a handoff that is delivered (OD-P-264(c)), since its handoff write is now stopped too.
 - Files to read first: `services/core/execution/controller/precedence.go`, `services/core/trust/reconcile/freeze.go`, `services/core/cmd/core/compose_compensation.go`.
 - Do not touch: the controller's E-steps.
+
+# Session 2026-12-24 23:55 WAT · RES-04 · G2 (a recorded reversal holds)
+
+## Session summary
+- What changed: a freeze whose open cause is a confirmed compensation now reads as its own state, `FreezeCompensated`, and no capability is allowed under it (`reconcile.RecordedAllowance`, used by `StepFacts`). An operator's clearing is still the only way out (A802, A1966).
+- Why: found by G2's adversarial review of the combined copy. The rule "after a confirmed reversal no further write" looked at the current classification only. When a later reading contradicted the reversal, or was older, the pack's list for a frozen target applied again, and a listed step could be granted (A1965, REQ-RES-004).
+- Risks, and how they are contained: fewer writes only. A contradiction's own freeze is unchanged.
+- Tests added (REQ-RES-004, INV-20): `TestACompensationOnTheRecordPermitsNothingWhateverTheReadingSaysNow`; five assertions now expect the narrower state; none is looser. Red commit `838554bea`.
+- Hand mutants, each caught: `RecordedAllowance` returns the list; `State` never returns the new value; `ReadFreeze` reads it as unknown.
+- Limit: the check just before the spend reads the live state, not the Record. A step granted before the reversal was recorded, whose target reads as in doubt when it is spent, can still go out. It needs a listed step, a grant still inside its lifetime and a reversal that two readings disagree on.
+- Regression cases added: `services/core/orchestrator/portadapters/trust/stepfacts_test.go`. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of this push (Trust logic).
+- Open questions (owner): PERD REQ-RES-004 against A1965 (Architect), unchanged.
+- Files to read first: `trust/reconcile/freeze_row.go`, `stepfacts.go`.
+- Do not touch: the pack's list.
