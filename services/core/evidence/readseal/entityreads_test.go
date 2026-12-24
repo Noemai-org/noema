@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/entityread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 type erConn struct{ asked []string }
@@ -41,7 +41,7 @@ func TestAnEntityReaderIsTheAdaptersTransactionReadAsTheSessionsScope(t *testing
 	var tx readseal.Transactions = readseal.EntityReads{Reader: r}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	items, err := tx.ReadTransaction(ctx, adapters.Scope{TenantID: "ten_a", PrincipalID: "usr_ab"}, "cor_1", "S1")
+	items, err := tx.ReadTransaction(ctx, sourceread.Scope{TenantID: "ten_a", PrincipalID: "usr_ab"}, "cor_1", "S1")
 	if err != nil || len(items) != 1 {
 		t.Fatalf("items %v err %v", items, err)
 	}
