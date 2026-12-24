@@ -2,7 +2,7 @@
 -- SoT v1.18 §39 "No silent downgrade"; docs/design/operator-role.md section 9, item 4). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0083 is in the
 -- block the Integration Owner gave the modes slice (0080 to 0089); the later pull request to merge renumbers (A34), and `Migrate` accepts a gap.
 --
--- tenant_class: whether a tenant is REAL or SYNTHETIC. GOVERNED on a real tenant needs a committed capability evidence record or a Founder waiver, and a synthetic tenant needs neither, so the class decides
+-- tenant_class: whether a tenant is REAL or SYNTHETIC. GOVERNED on a real tenant needs the committed capability evidence record (the only route), and a synthetic tenant needs neither, so the class decides
 -- whether that rule applies. It must therefore be a thing the operator CANNOT set: it is written by tenant_class_set() only, which only the migrating role may call (the way bind_tenant_pack is, migration
 -- 0054), and no runtime login holds a privilege on the table. A tenant with no row is REAL (the safer reading); a row is never edited, deleted or truncated by any role. The table is a registry like
 -- tenant_pack_set (A920): it carries no row security, because the migrating role is NOT a superuser in the deployment and a forced policy that admits a provisioning write for any tenant cannot be bound to a

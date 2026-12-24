@@ -46,11 +46,11 @@ func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV1, erro
 	return r, nil
 }
 
-// CheckGoverned is the rule "No silent downgrade" of SoT §39 and D-25: setting GOVERNED on a real tenant needs a committed capability evidence record for the capability (no waiver path, A1792 (d)). synthetic is true only for a tenant provisioned as synthetic; every other tenant is real. It returns nil, or a refusal with CodeGovernedEvidence whose reason says which part is
+// CheckGoverned is the rule "No silent downgrade" of SoT §39 and D-25: setting GOVERNED on a real tenant needs a committed capability evidence record for the capability (the only route, A1895; no waiver, A1792 (d)). synthetic is true only for a tenant provisioned as synthetic; every other tenant is real. It returns nil, or a refusal with CodeGovernedEvidence whose reason says which part is
 // missing and never carries a value.
 //
-// A record counts only when it is committed, its label is VALIDATED (a SYNTHETIC record satisfies nothing on a real tenant), and it is for this capability. It carries no waiver (A1792 (d): there is no
-// waiver path on a real tenant), and then:
+// A record counts only when it is committed, its label is VALIDATED (a SYNTHETIC record satisfies nothing on a real tenant), and it is for this capability. It carries no waiver (A1792 (d), A1895: the record is the
+// only route on a real tenant), and then:
 //   - evidence: the record's pack version, connector and tier are the ones the capability runs under now, and every value of `evidence_to_enter_governed` is set. The values are the Founder's: this
 //     function checks that they are present and positive or non-blank, and compares no number with any other.
 func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
@@ -71,9 +71,8 @@ func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 		return refuse(CodeGovernedEvidence, "the capability evidence record is not committed")
 	}
 	if r.FounderWaiver != nil {
-		// A1792 (d): a waiver checked by form only is accepted for no real tenant. Until waivers are verified against a committed Founder decision there is no waiver path: the only way to GOVERNED on a real
-		// tenant is a committed D-25 evidence record, and a record that carries a waiver is not one.
-		return refuse(CodeGovernedEvidence, "a Founder waiver is not accepted on a real tenant: GOVERNED needs the committed capability evidence record")
+		// A1792 (d), A1895: the committed D-25 capability evidence record is the only route to GOVERNED on a real tenant, and a record that carries a `founder_waiver` is not one.
+		return refuse(CodeGovernedEvidence, "GOVERNED on a real tenant needs the committed capability evidence record; there is no waiver route")
 	}
 	if r.PackVersion == nil || *r.PackVersion != b.PackVersion || b.PackVersion == "" {
 		return refuse(CodeGovernedEvidence, "the capability evidence record was gathered under another pack version")

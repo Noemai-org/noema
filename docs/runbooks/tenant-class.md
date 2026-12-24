@@ -8,7 +8,7 @@ Say what is true about a tenant's class, and what to do about a class that was s
 
 ## What is true
 
-- A tenant is REAL or SYNTHETIC. GOVERNED on a REAL tenant needs a committed capability evidence record or a Founder waiver; a SYNTHETIC tenant needs neither. A tenant with no row is REAL (the safer reading).
+- A tenant is REAL or SYNTHETIC. GOVERNED on a REAL tenant needs the committed capability evidence record (the only route; there is no waiver); a SYNTHETIC tenant needs neither. A tenant with no row is REAL (the safer reading).
 - The class is provisioning data. It is written once, by the migrating role, through `tenant_class_set(tenant, class)` (executable by that role only), which `provision-tenants.sh` calls from `NOEMA_TENANT_CLASSES` ("<tenant>=REAL|SYNTHETIC ..."). The caller is recorded in `set_by` (`session_user`), never a parameter.
 - No application login, tenant login or operator holds a privilege on `tenant_class`. The control plane reads its own tenant's class through `capability_mode_tenant_class_t()`, which takes no tenant argument.
 - A row is never updated, deleted or truncated: triggers on the table refuse it for every role, the migrating role included. A second `tenant_class_set` for the same tenant fails on the primary key. `provision-tenants.sh` stops with "the class of <tenant> is already set to another value" when the stored class differs from `NOEMA_TENANT_CLASSES`.
