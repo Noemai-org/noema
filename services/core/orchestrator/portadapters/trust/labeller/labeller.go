@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -37,6 +38,18 @@ type Config struct {
 	AttributeLabels map[string]string
 	Exponents       map[string]int
 	Fields          candidatefields.Table
+	Local           Local
+}
+
+// Local is how the pack writes a time and an amount (A1972): its zone, the Go layouts of its day (without the year for a day of the reader's own year, and with it for any other) and of its
+// clock, its digit grouping, and, by unit, the text its pattern puts between the major and the minor part. Now is the reader's clock, which only decides whether the year is written.
+type Local struct {
+	Zone                     *time.Location
+	Day, DayOtherYear, Clock string
+	GroupSeparator           string
+	GroupSize                int
+	MinorMark                map[string]string
+	Now                      func() time.Time
 }
 
 // Labeller implements trustport.CandidateLabeller.

@@ -91,7 +91,7 @@ func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision, 
 	if round := asked + 1; round > ceilings.MaxClarificationRounds {
 		return NewClarification{}, ErrClarifyRounds
 	}
-	expiry, err := cf.Expiry(ctx, a.TenantID)
+	expiry, err := cf.Expiry(ctx, a.TenantID, a.IntentNode)
 	if err != nil {
 		return NewClarification{}, fmt.Errorf("intake: read the question's expiry: %w", err)
 	}

@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -168,7 +169,7 @@ func TestCandidatesAreReadScoredAndLabelledFromThePack(t *testing.T) {
 	for _, r := range got.Ranked {
 		// A1309: the adapter sends the Party slot's TEXT as the read's filter (the words stay in the reader's surface and never reach the target), so the recipient's weight is earned with the
 		// amount and the time: 8000 against the pack's 7000 floor. This pin moved from 5500 under A1309.
-		if r.Score != 8000 || got.Disambiguation.Floor != 7000 || !strings.Contains(r.Display, "20,000.00 "+packUnit) || !strings.Contains(r.Display, "account ending 4321") ||
+		if r.Score != 8000 || got.Disambiguation.Floor != 7000 || !strings.HasPrefix(r.Display, "20,000 "+packUnit+" ") || !regexp.MustCompile(`, 18 Nov, (10:30|09:10), `).MatchString(r.Display) || !strings.Contains(r.Display, "account ending 4321") ||
 			strings.Contains(r.Display, "Synthetic Person") || strings.Contains(r.Display, "00004321") {
 			t.Errorf("score %d (floor %d), display %q", r.Score, got.Disambiguation.Floor, r.Display)
 		}

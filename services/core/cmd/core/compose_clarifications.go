@@ -56,11 +56,11 @@ func composeClarifications(in clarificationsIn, svc *intake.Service) error {
 
 // questionLifetimes reads, once at the start, how long a question of each tenant stays open. Without pack sets it is the one verified pack's. With them it is what every pack of the tenant's set
 // that Trust can decode states: two packs that differ, or one that states none, leave the tenant with none, and the start says so. A tenant with no set is never served another's (A1161).
-func questionLifetimes(in clarificationsIn) func(context.Context, string) (time.Duration, error) {
+func questionLifetimes(in clarificationsIn) func(context.Context, string, string) (time.Duration, error) {
 	if in.Router == nil {
 		life, err := lifetimeOf(in.Verified)
 		warnNoLifetime(in.Logger, err)
-		return func(context.Context, string) (time.Duration, error) { return life, err }
+		return func(context.Context, string, string) (time.Duration, error) { return life, err }
 	}
 	byTenant := map[string]time.Duration{}
 	for tenant, routes := range in.Router.tenants {
@@ -69,7 +69,7 @@ func questionLifetimes(in clarificationsIn) func(context.Context, string) (time.
 			byTenant[tenant] = life
 		}
 	}
-	return func(_ context.Context, tenantID string) (time.Duration, error) {
+	return func(_ context.Context, tenantID, _ string) (time.Duration, error) {
 		if life, ok := byTenant[tenantID]; ok {
 			return life, nil
 		}
