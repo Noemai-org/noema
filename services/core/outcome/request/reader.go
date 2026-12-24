@@ -80,7 +80,8 @@ type GrantRequests struct {
 
 // For reads the facts of the grant and builds the request, or refuses. The reader is a port that may be wrong, so what it returns is checked against the call: the tenant and the grant
 // are the caller's, the pack is asked for the GRANT's capability, and the receipt must have run that capability. The decision and the grant must share one intent hash. The signature is
-// checked on the receipt as stored and only VALID passes (Build). A receipt whose check says INVALID is also reported to the Alarm (A1790(a)): the refusal below stands whatever the Alarm answers, and
+// checked on the receipt as stored, before the receipt's own columns are compared with the grant's capability and intent hash (a column changed after signing is a forgery, not a
+// mismatch), and only VALID passes (Build). A receipt whose check says INVALID is also reported to the Alarm (A1790(a)): the refusal below stands whatever the Alarm answers, and
 // an Alarm that fails is returned beside it, never swallowed. A fresh verification id is made for each call (it is the id of the verdict that follows, INV-04).
 func (s GrantRequests) For(ctx context.Context, tenantID, grantID string) (verifier.Request, error) {
 	if s.Reader == nil || s.Signatures == nil || s.Outcomes == nil || s.IDs == nil || s.Alarm == nil || !clean(tenantID) || !clean(grantID) {
@@ -90,10 +91,10 @@ func (s GrantRequests) For(ctx context.Context, tenantID, grantID string) (verif
 	if err != nil {
 		return verifier.Request{}, fmt.Errorf("request: read the grant: %w", err)
 	}
+	// A receipt of another tenant or grant is not this tenant's evidence: it is refused before anything is checked and raises nothing, because the alarm writes under the caller's tenant
+	// and must never name another tenant's receipt (INV-12). Every other fact is compared only after the signature check, which covers the receipt's own columns (logical_action among
+	// them): a stored column changed after the receipt was signed is a forgery the check sees, and it must not be left silent behind a mismatch (A1790(a)).
 	if f.Receipt.TenantID != tenantID || f.Receipt.GrantID != grantID {
-		return verifier.Request{}, ErrMismatch
-	}
-	if f.Receipt.LogicalAction != f.CapabilityID || f.GrantIntentHash != f.DecisionIntentHash {
 		return verifier.Request{}, ErrMismatch
 	}
 	auth, err := s.Signatures.Check(ctx, f.Receipt)
@@ -101,6 +102,9 @@ func (s GrantRequests) For(ctx context.Context, tenantID, grantID string) (verif
 		return verifier.Request{}, fmt.Errorf("request: check the receipt signature: %w", err)
 	}
 	if auth != verifier.AuthInvalid {
+		if f.Receipt.LogicalAction != f.CapabilityID || f.GrantIntentHash != f.DecisionIntentHash {
+			return verifier.Request{}, ErrMismatch
+		}
 		return s.build(ctx, tenantID, f, auth)
 	}
 	// INVALID: the receipt is refused below whatever else is true of it (Build takes only VALID), so the alarm does not wait for the rest of the build and no failure of the rest hides it.

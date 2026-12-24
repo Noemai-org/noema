@@ -49,12 +49,18 @@ func realSource(t *testing.T, f *flow) request.GrantRequests {
 // tamper changes a stored receipt's column after it was written, with the triggers off for this one connection, as only a superuser could.
 func tamper(t *testing.T, f *flow, receiptID string) {
 	t.Helper()
+	tamperSet(t, f, receiptID, `raw_status = 'HTTP_500'`)
+}
+
+// tamperSet is tamper with the column to change named by the caller (SYNTHETIC test data only).
+func tamperSet(t *testing.T, f *flow, receiptID, set string) {
+	t.Helper()
 	c, err := f.admin.Acquire(ctx(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Release()
-	for _, q := range []string{`SET session_replication_role = replica`, `UPDATE execution_receipt SET raw_status = 'HTTP_500' WHERE receipt_id = '` + receiptID + `'`, `SET session_replication_role = origin`} {
+	for _, q := range []string{`SET session_replication_role = replica`, `UPDATE execution_receipt SET ` + set + ` WHERE receipt_id = '` + receiptID + `'`, `SET session_replication_role = origin`} {
 		if _, err := c.Exec(ctx(t), q); err != nil {
 			t.Fatalf("tamper: %v", err)
 		}
@@ -89,6 +95,25 @@ func TestATamperedStoredReceiptIsRefusedAndRaisesOneEventThroughTheRealPath(t *t
 	}
 	if n := f.count(t, `SELECT count(*) FROM outcome_verdict`); n != 0 {
 		t.Fatalf("a verdict was written for a refused receipt: %d", n)
+	}
+	f.verifyChain(t)
+}
+
+// REQ-SEC-005, INV-04 (SR condition 1 of noema#1636): the receipt's logical_action column is covered by its signature, so changing it after the write is a forgery that is refused AND raises
+// the event once, through the real checker, reader and store; it is not left silent behind a mismatch with the capability.
+func TestATamperedLogicalActionOfAStoredReceiptRaisesOneEventThroughTheRealPath(t *testing.T) {
+	f := newFlow(t, verifier.AuthValid, 0)
+	f.seedFacts(t, tenant, rdGrant, rdReceipt, nil)
+	src := realSource(t, f)
+	tamperSet(t, f, rdReceipt, `logical_action = 'another.capability'`)
+	for i := 0; i < 2; i++ {
+		got, err := src.For(ctx(t), tenant, rdGrant)
+		if !errors.Is(err, request.ErrReceiptNotVerified) || got.ReceiptID != "" {
+			t.Fatalf("call %d: got (%+v, %v); want ErrReceiptNotVerified and no request", i, got, err)
+		}
+	}
+	if n := f.count(t, securityCount, tenant); n != 1 {
+		t.Fatalf("SIGNATURE_INVALID events = %d after two refusals of a receipt whose logical_action was changed; want 1", n)
 	}
 	f.verifyChain(t)
 }
