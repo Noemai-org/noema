@@ -38,6 +38,16 @@ func TestLookupReadsTheTimeOfTheRequestAndTheDecisionOfItsPacket(t *testing.T) {
 	}
 }
 
+// approval is SYNTHETIC evidence over the action of the request, the form the approval gate hands on.
+func (w *reqWorld) approval(t *testing.T, requestID string) *confirm.ApprovalFacts {
+	t.Helper()
+	var binding string
+	if err := w.admin.QueryRow(reqCtx(t), `SELECT binding_hash FROM confirmation_request WHERE confirmation_request_id = $1`, requestID).Scan(&binding); err != nil {
+		t.Fatal(err)
+	}
+	return &confirm.ApprovalFacts{Method: []string{"hwk"}, AuthenticatedAt: w.clk.Now(), Channel: "synthetic_channel", BindingHash: binding}
+}
+
 func TestAnApprovalTokensOnceOnlyIDApprovesOneRequest(t *testing.T) {
 	w := newReqWorld(t)
 	first, err := w.a.Open(reqCtx(t), w.newReq("sha256:e1", time.Hour, ""))
@@ -45,7 +55,7 @@ func TestAnApprovalTokensOnceOnlyIDApprovesOneRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.packet(t, first)
-	in := trustpg2.AnswerInput{TenantID: "ten_aa", ApproverKind: "approver", RequestID: first, ApproverID: "prn_2", Roles: []string{"approver"}, Response: confirm.Accept, ApprovalJTI: "jti_synth01"}
+	in := trustpg2.AnswerInput{TenantID: "ten_aa", ApproverKind: "approver", RequestID: first, ApproverID: "prn_2", Roles: []string{"approver"}, Response: confirm.Accept, ApprovalJTI: "jti_synth01", Approval: w.approval(t, first)}
 	ev1, err := w.a.Answer(reqCtx(t), in)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +68,7 @@ func TestAnApprovalTokensOnceOnlyIDApprovesOneRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.packet(t, second)
-	in.RequestID = second
+	in.RequestID, in.Approval = second, w.approval(t, second)
 	if _, err := w.a.Answer(reqCtx(t), in); !errors.Is(err, trustpg2.ErrApprovalReplayed) {
 		t.Fatalf("the same token on another request: %v, want ErrApprovalReplayed", err)
 	}
@@ -116,7 +126,7 @@ func TestTheSameOnceOnlyIDInAnotherTenantIsNotAReplay(t *testing.T) {
 		tenant string
 		id     string
 	}{{w.a, "ten_aa", a}, {w.b, "ten_bb", b}} {
-		in := trustpg2.AnswerInput{TenantID: c.tenant, ApproverKind: "approver", RequestID: c.id, ApproverID: "prn_2", Roles: []string{"approver"}, Response: confirm.Accept, ApprovalJTI: "jti_synth01"}
+		in := trustpg2.AnswerInput{TenantID: c.tenant, ApproverKind: "approver", RequestID: c.id, ApproverID: "prn_2", Roles: []string{"approver"}, Response: confirm.Accept, ApprovalJTI: "jti_synth01", Approval: w.approval(t, c.id)}
 		if _, err := c.s.Answer(reqCtx(t), in); err != nil {
 			t.Fatalf("tenant %s with the same once-only id as another tenant's: %v", c.tenant, err)
 		}

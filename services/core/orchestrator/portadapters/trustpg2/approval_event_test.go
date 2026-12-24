@@ -42,14 +42,15 @@ func TestAnApprovalIsStoredWithItsSignedEvidenceOrNotAtAll(t *testing.T) {
 		change func(*trustpg2.AnswerInput)
 		want   error
 	}{
-		"evidence for another action": {func(a *trustpg2.AnswerInput) { a.Approval.BindingHash = "sha256:" + strings.Repeat("0", 64) }, trustpg2.ErrRequestConflict},
-		"no method":                   {func(a *trustpg2.AnswerInput) { a.Approval.Method = nil }, trustpg2.ErrRequestForm},
-		"a method twice":              {func(a *trustpg2.AnswerInput) { a.Approval.Method = []string{"hwk", "hwk"} }, trustpg2.ErrRequestForm},
-		"a method that is text":       {func(a *trustpg2.AnswerInput) { a.Approval.Method = []string{"a key"} }, trustpg2.ErrRequestForm},
-		"no time":                     {func(a *trustpg2.AnswerInput) { a.Approval.AuthenticatedAt = time.Time{} }, trustpg2.ErrRequestForm},
-		"no channel":                  {func(a *trustpg2.AnswerInput) { a.Approval.Channel = "" }, trustpg2.ErrRequestForm},
-		"no once-only id":             {func(a *trustpg2.AnswerInput) { a.ApprovalJTI = "" }, trustpg2.ErrRequestForm},
-		"a decline with evidence":     {func(a *trustpg2.AnswerInput) { a.Response = confirm.Decline }, trustpg2.ErrRequestForm},
+		"evidence for another action":    {func(a *trustpg2.AnswerInput) { a.Approval.BindingHash = "sha256:" + strings.Repeat("0", 64) }, trustpg2.ErrRequestConflict},
+		"no method":                      {func(a *trustpg2.AnswerInput) { a.Approval.Method = nil }, trustpg2.ErrRequestForm},
+		"a method twice":                 {func(a *trustpg2.AnswerInput) { a.Approval.Method = []string{"hwk", "hwk"} }, trustpg2.ErrRequestForm},
+		"a method that is text":          {func(a *trustpg2.AnswerInput) { a.Approval.Method = []string{"a key"} }, trustpg2.ErrRequestForm},
+		"no time":                        {func(a *trustpg2.AnswerInput) { a.Approval.AuthenticatedAt = time.Time{} }, trustpg2.ErrRequestForm},
+		"no channel":                     {func(a *trustpg2.AnswerInput) { a.Approval.Channel = "" }, trustpg2.ErrRequestForm},
+		"no once-only id":                {func(a *trustpg2.AnswerInput) { a.ApprovalJTI = "" }, trustpg2.ErrRequestForm},
+		"a once-only id and no evidence": {func(a *trustpg2.AnswerInput) { a.Approval = nil }, trustpg2.ErrRequestForm},
+		"a decline with evidence":        {func(a *trustpg2.AnswerInput) { a.Response = confirm.Decline }, trustpg2.ErrRequestForm},
 	} {
 		if _, err := store.Answer(reqCtx(t), answer(c.change)); !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v, want %v", name, err, c.want)
