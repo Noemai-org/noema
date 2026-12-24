@@ -41,7 +41,7 @@ type evaluation struct {
 	// slaPhase is the most severe phase of the clocks T12 evaluated (empty when none applied), kept for the plan inputs the decision stores (A1009).
 	slaPhase string
 	// slaEvaluations is what T12 made of each clock, kept for the SLA_EVALUATED events of the decision (TRU-06). nil while T12 has evaluated none.
-	slaEvaluations []clocks.Evaluation
+	slaEvaluations []clocks.Status
 	late           lateState // what T3 and T13 to T15 learn
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
 	frozen bool

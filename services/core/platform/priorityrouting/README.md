@@ -18,7 +18,7 @@ A pack can say, for each SLA phase it names, how urgent a case is (HIGH, NORMAL,
 
 ## What is not done
 
-No caller outside tests: `packload` returns the bytes in `Pack.PriorityRouting` but nothing under `cmd/core`, `trust` or `orchestrator` calls `Parse` (grep). No routing decision is built on it.
+One caller outside tests: `cmd/core/compose_escalation.go`, the old escalation path, which is retired after EXE-18's parity tests (A1893). Trust does not read it (A1975).
 
 ## Blockers and constraints
 

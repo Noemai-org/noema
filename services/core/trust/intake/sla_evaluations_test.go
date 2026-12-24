@@ -1,7 +1,7 @@
 package intake
 
-// TRU-06 (REQ-TRU-006, REQ-AUD-001; PERD 23.5; A640, A660, A694; INV-16, INV-21, EC-T05): T12 derives the routing of every clock it evaluated from the pack's priority routing and the decision
-// carries the evaluations to the Recorder. A priority is raised and never lowered. Every clock, queue and value is SYNTHETIC.
+// TRU-06 (REQ-TRU-006, REQ-AUD-001; PERD 23.5; A1975; INV-16, INV-21, EC-T05): the decision carries every clock T12 evaluated to the Recorder, each with its own phase and nothing derived from it. Every
+// clock and value is SYNTHETIC.
 
 import (
 	"context"
@@ -12,42 +12,29 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
-// priorityTable is a pack's priority routing as a test writes it.
-type priorityTable map[string]clocks.Entry
-
-func (p priorityTable) Lookup(phase string) (clocks.Entry, bool) { e, ok := p[phase]; return e, ok }
-
-var syntheticPriorities = priorityTable{
-	"NOT_STARTED": {Priority: clocks.PriorityLow, OwnerQueue: "QUEUE_IDLE"}, "RUNNING": {Priority: clocks.PriorityNormal, OwnerQueue: "QUEUE_RUN"},
-	"AT_RISK": {Priority: clocks.PriorityHigh, OwnerQueue: "QUEUE_RISK"}, "BREACHED": {Priority: clocks.PriorityHigh, OwnerQueue: "QUEUE_LATE"},
-}
-
 type slaSeen struct {
-	clock    string
-	phase    clocks.Phase
-	priority clocks.Priority
-	queue    string
-	raised   bool
+	clock string
+	phase clocks.Phase
 }
 
-func slaOf(evs []clocks.Evaluation) []slaSeen {
+func slaOf(sts []clocks.Status) []slaSeen {
 	var out []slaSeen
-	for _, e := range evs {
-		out = append(out, slaSeen{string(e.Status.ClockID), e.Status.Phase, e.Priority, e.OwnerQueue, e.Raised})
+	for _, s := range sts {
+		out = append(out, slaSeen{string(s.ClockID), s.Phase})
 	}
 	return out
 }
 
-func TestT12KeepsTheRoutingOfEveryClockAndNeverLowersThePriority(t *testing.T) { // EC-T05: "Priority recomputed; route at higher priority", never a downgrade
+func TestT12KeepsEveryClockInOrderWithItsOwnPhase(t *testing.T) { // EC-T05: a clock that crossed its boundary is BREACHED at the decision; one clock never changes another's phase
 	for name, c := range map[string]struct {
 		clocks []ClockInstance
 		want   []slaSeen
 	}{
-		"a clock that crossed its boundary": {[]ClockInstance{clockAt("syn.clock.late", 0)}, []slaSeen{{"syn.clock.late", clocks.Breached, clocks.PriorityHigh, "QUEUE_LATE", false}}},
-		"a later clock raises it": {[]ClockInstance{clockAt("syn.clock.run", 600), clockAt("syn.clock.late", 0)},
-			[]slaSeen{{"syn.clock.run", clocks.Running, clocks.PriorityNormal, "QUEUE_RUN", false}, {"syn.clock.late", clocks.Breached, clocks.PriorityHigh, "QUEUE_LATE", true}}},
-		"a later clock never lowers it": {[]ClockInstance{clockAt("syn.clock.late", 0), {Clock: syntheticClock("syn.clock.idle", clockSeconds)}},
-			[]slaSeen{{"syn.clock.late", clocks.Breached, clocks.PriorityHigh, "QUEUE_LATE", false}, {"syn.clock.idle", clocks.NotStarted, clocks.PriorityHigh, "QUEUE_IDLE", false}}},
+		"a clock that crossed its boundary": {[]ClockInstance{clockAt("syn.clock.late", 0)}, []slaSeen{{"syn.clock.late", clocks.Breached}}},
+		"a running one before a breached one": {[]ClockInstance{clockAt("syn.clock.run", 600), clockAt("syn.clock.late", 0)},
+			[]slaSeen{{"syn.clock.run", clocks.Running}, {"syn.clock.late", clocks.Breached}}},
+		"a breached one before one not started": {[]ClockInstance{clockAt("syn.clock.late", 0), {Clock: syntheticClock("syn.clock.idle", clockSeconds)}},
+			[]slaSeen{{"syn.clock.late", clocks.Breached}, {"syn.clock.idle", clocks.NotStarted}}},
 	} {
 		ev := newEv(t, &fake{set: ClockSet{AtRisk: quarterOf, Clocks: c.clocks}})
 		run(t, ev, decide.T12Clocks)
@@ -57,25 +44,8 @@ func TestT12KeepsTheRoutingOfEveryClockAndNeverLowersThePriority(t *testing.T) {
 	}
 }
 
-func TestT12WithoutAUsablePriorityRoutingIsUnknownAndAsksNoRouting(t *testing.T) { // A660, INV-16: no default priority, and no clock acted on without its event
-	set := ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("syn.clock.late", 0)}}
-	for name, f := range map[string]*fake{
-		"no routing":           {set: set, noPriorities: true},
-		"an unlisted phase":    {set: ClockSet{AtRisk: quarterOf, Clocks: set.Clocks, Priorities: priorityTable{"RUNNING": syntheticPriorities["RUNNING"]}}},
-		"an unknown priority":  {set: ClockSet{AtRisk: quarterOf, Clocks: set.Clocks, Priorities: priorityTable{"BREACHED": {Priority: "URGENT", OwnerQueue: "QUEUE_LATE"}}}},
-		"a queue off its form": {set: ClockSet{AtRisk: quarterOf, Clocks: set.Clocks, Priorities: priorityTable{"BREACHED": {Priority: clocks.PriorityHigh, OwnerQueue: "a queue"}}}},
-	} {
-		ev := newEv(t, f)
-		d, trace := run(t, ev, decide.T12Clocks)
-		failedClosed(t, name, d, trace, decide.T12Clocks)
-		if f.called("Route") || len(ev.requestForRecord().SLAEvaluations) != 0 {
-			t.Errorf("%s: the routing was asked or an evaluation was kept", name)
-		}
-	}
-}
-
-func TestT12WithNoClockNeedsNoPriorityRoutingAndKeepsNothing(t *testing.T) {
-	ev := newEv(t, &fake{set: ClockSet{AtRisk: quarterOf}, noPriorities: true})
+func TestT12WithNoClockKeepsNothing(t *testing.T) {
+	ev := newEv(t, &fake{set: ClockSet{AtRisk: quarterOf}})
 	_, trace := run(t, ev, decide.T12Clocks)
 	wentOn(t, "no clocks", trace, decide.T12Clocks)
 	if got := ev.requestForRecord().SLAEvaluations; len(got) != 0 {
@@ -90,7 +60,7 @@ func TestTheDecisionCarriesTheClocksOfItsEvaluationAndNoOthers(t *testing.T) { /
 	ev.svc.Ports.Clocks = &fake{set: ClockSet{AtRisk: quarterOf, Clocks: []ClockInstance{clockAt("syn.clock.run", 600)}}}
 	run(t, ev, decide.T12Clocks)
 	run13(t, ev)
-	if got := slaOf(rec0(t, f).SLAEvaluations); len(got) != 1 || got[0].clock != "syn.clock.run" || got[0].priority != clocks.PriorityNormal {
+	if got := slaOf(rec0(t, f).SLAEvaluations); len(got) != 1 || got[0].clock != "syn.clock.run" || got[0].phase != clocks.Running {
 		t.Fatalf("the Record request carries %+v, want the one clock T12 evaluated", got)
 	}
 	g := newFake13()

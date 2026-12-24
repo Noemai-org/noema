@@ -46,8 +46,6 @@ type packParts struct {
 	RuleSet  *reconcile.RuleSet
 	Mapping  *mapping.Mapping
 	Limits   map[string][]byte // the pack's limits files, by the path the manifest pinned, as the set holds them
-	// PriorityRouting is the pack's priority routing member as the set holds it; nil when the manifest pins none (TRU-06), and for the legacy pack, whose routing the Trust inputs read from the verified pack.
-	PriorityRouting []byte
 }
 
 var errPackParts = errors.New("cmd/core: a pack of the tenant's set cannot be built for Understanding")
@@ -114,8 +112,7 @@ func loadPackParts(set packset.Set, setRef string, lim packBuildLimits, epoch *e
 			limits[path], _ = member(name)
 		}
 	}
-	priorities, _ := member("priority_routing")
-	return packParts{SetRef: setRef, Ref: id + "@" + version, Pack: raw, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: m, Limits: limits, PriorityRouting: priorities}, nil
+	return packParts{SetRef: setRef, Ref: id + "@" + version, Pack: raw, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: m, Limits: limits}, nil
 }
 
 // tenantPack is the Interpreter (and the parts) of one pack of one tenant.

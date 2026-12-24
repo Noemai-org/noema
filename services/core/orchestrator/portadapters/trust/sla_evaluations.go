@@ -9,7 +9,7 @@ import (
 func slaEvaluationsOf(r intake.RecordRequest) []recorder.SLARequest {
 	out := make([]recorder.SLARequest, 0, len(r.SLAEvaluations))
 	for _, e := range r.SLAEvaluations {
-		out = append(out, recorder.SLARequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, Evaluation: e})
+		out = append(out, recorder.SLARequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, Status: e})
 	}
 	return out
 }

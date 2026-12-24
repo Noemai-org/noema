@@ -10,7 +10,7 @@ import (
 )
 
 // TRU-06 (REQ-TRU-006, REQ-AUD-001; PERD 23.5; EC-E16): the clocks T12 evaluated, recorded with the decision they led to. One SLA_EVALUATED for each clock, in the decision's own transaction, after
-// the policy (T11) and before DECISION_MADE. The event holds the clock and not its routing (A1862, A1887). A decision that evaluated no clock writes none, and a stored decision (a replay) writes none again.
+// the policy (T11) and before DECISION_MADE. The event holds the clock and nothing derived from it (A1862, A1887, A1975). A decision that evaluated no clock writes none, and a stored decision (a replay) writes none again.
 
 // checkSLAEvaluations refuses a Request whose clock evaluations are malformed, are not of the Request's own tenant and correlation, or name one clock twice, before anything is written.
 func checkSLAEvaluations(r Request) error {
@@ -22,10 +22,10 @@ func checkSLAEvaluations(r Request) error {
 		if err := checkSLARequest(e); err != nil {
 			return err
 		}
-		if seen[e.Evaluation.Status.ClockID] {
+		if seen[e.Status.ClockID] {
 			return fmt.Errorf("%w: one clock is evaluated twice", ErrRequest)
 		}
-		seen[e.Evaluation.Status.ClockID] = true
+		seen[e.Status.ClockID] = true
 	}
 	return nil
 }

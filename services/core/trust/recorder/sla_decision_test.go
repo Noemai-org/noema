@@ -21,12 +21,12 @@ import (
 
 // withClocks gives a request the evaluations of two clocks: one with no anchor event, one that crossed its boundary.
 func withClocks(r recorder.Request) recorder.Request {
-	idle := clocks.Evaluation{Status: clocks.Status{ClockID: "syn.clock.idle", Label: contracts.ClockV1LabelSYNTHETIC, Phase: clocks.NotStarted}, Priority: clocks.PriorityLow, OwnerQueue: "QUEUE_IDLE"}
-	late := slaEvaluation()
+	idle := clocks.Status{ClockID: "syn.clock.idle", Label: contracts.ClockV1LabelSYNTHETIC, Phase: clocks.NotStarted}
+	late := slaStatus()
 	zero := int64(0)
-	late.Status.Phase, late.Status.Elapsed, late.Status.Remaining = clocks.Breached, 259_300, &zero
-	for _, ev := range []clocks.Evaluation{idle, late} {
-		r.SLAEvaluations = append(r.SLAEvaluations, recorder.SLARequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, Evaluation: ev})
+	late.Phase, late.Elapsed, late.Remaining = clocks.Breached, 259_300, &zero
+	for _, ev := range []clocks.Status{idle, late} {
+		r.SLAEvaluations = append(r.SLAEvaluations, recorder.SLARequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, Status: ev})
 	}
 	return r
 }
@@ -81,7 +81,7 @@ func TestEachEvaluatedClockIsOneSLAEvaluatedOfTheDecisionInTheContractsForm(t *t
 	}
 }
 
-func TestNothingADecisionRecordsHoldsTheRoutingOfItsClocks(t *testing.T) { // A1862, A1887: both clocks were routed to a queue and a priority, and no SLA_EVALUATED holds either; nor does any other event of the write name the queue
+func TestTheClocksOfADecisionAreRecordedWithNoRouting(t *testing.T) { // A1862, A1887, A1975: no SLA_EVALUATED of the write holds a queue or a priority
 	for _, o := range []decide.Outcome{decide.Allow, decide.Escalate} {
 		w := newWorld(t)
 		b := evaluated(t)
@@ -101,11 +101,6 @@ func TestNothingADecisionRecordsHoldsTheRoutingOfItsClocks(t *testing.T) { // A1
 			stored := e.Body
 			if e.Payload != nil {
 				stored += *e.Payload
-			}
-			for _, queue := range []string{"QUEUE_IDLE", "SYNTHETIC_QUEUE"} {
-				if strings.Contains(stored, queue) {
-					t.Errorf("%s: %s holds the queue %s: %s", o, e.EventType, queue, stored)
-				}
 			}
 			if e.EventType != "SLA_EVALUATED" {
 				continue
@@ -205,8 +200,7 @@ func TestAClockEvaluationThatIsNotTheDecisionsIsRefusedBeforeAnythingIsWritten(t
 	for name, mutate := range map[string]func(*recorder.Request){
 		"another tenant's evaluation":      func(r *recorder.Request) { r.SLAEvaluations[1].TenantID = "ten_bb" },
 		"another correlation's evaluation": func(r *recorder.Request) { r.SLAEvaluations[1].CorrelationID = "corr_other" },
-		"no label":                         func(r *recorder.Request) { r.SLAEvaluations[1].Evaluation.Status.Label = "" },
-		"a priority that is not one":       func(r *recorder.Request) { r.SLAEvaluations[1].Evaluation.Priority = "URGENT" },
+		"no label":                         func(r *recorder.Request) { r.SLAEvaluations[1].Status.Label = "" },
 		"one clock evaluated twice":        func(r *recorder.Request) { r.SLAEvaluations[1] = r.SLAEvaluations[0] },
 	} {
 		r := withClocks(request(t, decision(t, decide.Escalate, b), b))
