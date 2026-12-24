@@ -879,3 +879,22 @@ func TestA1831TheSpendCheckRefusesADelegationOfAnotherPrincipal(t *testing.T) {
 		t.Fatalf("its own principal: valid %v authorized %v; want true true", valid, ok)
 	}
 }
+
+// SR condition (2) on noema#1584: the seed is the highest recorded VALID generation, not the last one in chain order, so a chain that is not monotonic can never
+// lower the floor (A1556). Two VALID events of one generation that name different digests are an inconsistent Record: the composition does not start on it.
+func TestTheSeedIsTheHighestRecordedGenerationNotTheLast(t *testing.T) {
+	d4, d5 := "sha256:"+strings.Repeat("44", 32), "sha256:"+strings.Repeat("55", 32)
+	valid := func(gen int64, digest string) agentkeys.Change {
+		return agentkeys.Change{Tenant: tenant, To: agentkeys.StateValid, Generation: gen, Digest: digest}
+	}
+	got, found, err := agentkeys.LastRecorded(tenant, recorded(t, []agentkeys.Change{valid(5, d5), valid(4, d4)}))
+	if err != nil || !found || got != (agentkeys.Recorded{Generation: 5, Digest: d5}) {
+		t.Fatalf("%+v %v %v; want generation 5", got, found, err)
+	}
+	if got, _, err := agentkeys.LastRecorded(tenant, recorded(t, []agentkeys.Change{valid(5, d5), valid(5, d5)})); err != nil || got.Generation != 5 {
+		t.Fatalf("the same state twice: %+v %v", got, err)
+	}
+	if _, _, err := agentkeys.LastRecorded(tenant, recorded(t, []agentkeys.Change{valid(5, d5), valid(5, d4)})); err == nil {
+		t.Fatal("two digests for one generation were read")
+	}
+}
