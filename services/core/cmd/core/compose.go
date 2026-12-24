@@ -348,7 +348,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			return Components{}, TrustParts{}, closeAll, err
 		}
 		c.Ports.Recorder = recorder
-		c.Investigations = reader
+		if c.Investigations, err = withAnswers(env, reader, records); err != nil {
+			closeAll()
+			return Components{}, TrustParts{}, closeAll, err
+		}
 	}
 	// The Understanding half (A506, A512): built when its settings are complete, a named gap when some are missing (A486), fatal when one that is present is invalid (A469).
 	if und, gap, err := composeUnderstanding(env, clk, recorder, c.Ports.Admissions, d.Obs.compilerWrap()); err != nil {
