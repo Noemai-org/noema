@@ -64,3 +64,15 @@ func adviceFromSet(t *testing.T, set packset.Set, outcome, class string) []strin
 	}
 	return f.Advice
 }
+
+// REQ-RES-003, INV-16: an advice list that cannot be read stops the composition. Before, it was taken for a pack with no advice, and an answer went out without the words the pack had for it.
+func TestRESAnAdviceListThatCannotBeReadIsAnErrorAndNotNoAdvice(t *testing.T) {
+	for name, raw := range map[string]string{"a text for the codes": `{"explanation_advice":{"PARTIAL":"X"}}`, "a list for the map": `{"explanation_advice":["X"]}`, "not a document": `{"explanation_advice"`} {
+		if advice, err := adviceOfPack([]byte(raw)); err == nil || advice != nil {
+			t.Errorf("%s: %v, %v; want an error", name, advice, err)
+		}
+	}
+	if advice, err := adviceOfPack([]byte(`{}`)); err != nil || len(advice) != 0 {
+		t.Errorf("a pack that lists none: %v, %v", advice, err)
+	}
+}

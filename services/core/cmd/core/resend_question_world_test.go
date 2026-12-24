@@ -176,7 +176,7 @@ func (w *rqWorld) runner(t *testing.T) *orchestrator.WriteRunner {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := rowreader.NewSource(rowreader.Config{Facts: facts, Label: "SYNTHETIC", CaseCapability: "syn.cap.case", NoWriteOutcome: w.outcome, Advice: w.advice, Locales: []string{"en-NG"}},
+	source, err := rowreader.NewSource(rowreader.Config{Facts: facts, Label: "SYNTHETIC", CaseCapability: "syn.cap.case", NoWriteOutcome: w.outcome, Advice: w.advice, ExplainsHandoffs: unclearStates(), Locales: []string{"en-NG"}},
 		rqDecisions{w}, rqNoSubject{}, localeFake{}, w.clk)
 	if err != nil {
 		t.Fatal(err)
