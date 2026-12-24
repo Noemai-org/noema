@@ -36,6 +36,7 @@ var controlOps = []struct{ name, sql string }{
 	{"retire a key", `SELECT key_retire('core-trust.ed25519.1')`},
 	{"revoke a key", `SELECT key_revoke('core-trust.ed25519.1', now())`},
 	{"write a key row", `INSERT INTO signing_key (key_id, identity, version, algorithm, public_key, status, registered_at) VALUES ('core-trust.ed25519.9', 'core-trust', 9, 'ED25519', decode(repeat('ab', 32), 'hex'), 'ACTIVE', now())`},
+	{"read what is published as the operator does", `SELECT * FROM policy_active_t('sim.pol')`},
 }
 
 func matrixTenants(t *testing.T, admin *pgxpool.Pool) {
@@ -161,6 +162,8 @@ func TestADV14TheCatalogueGivesNoOtherRoleTheRight(t *testing.T) { // ADV-14, RE
 			WHERE c.oid = 'policy_publication'::regclass AND a.privilege_type = 'INSERT' AND a.grantee <> c.relowner`, "record_append"},
 		"insert policies": {`SELECT coalesce(string_agg(r.rolname, ',' ORDER BY r.rolname), '') FROM pg_policy p JOIN pg_roles r ON r.oid = ANY (p.polroles)
 			WHERE p.polrelid = 'policy_publication'::regclass AND p.polcmd IN ('a', '*')`, "record_append"},
+		"call the publish and the operator's read": {`SELECT coalesce(string_agg(DISTINCT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END, ','), '') FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+			WHERE p.proname IN ('policy_publish_t', 'policy_active_t') AND a.grantee <> p.proowner`, "record_emitter"},
 		"change a key": {`SELECT coalesce(string_agg(DISTINCT CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE a.grantee::regrole::text END, ','), '') FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
 			WHERE p.proname IN ('key_register', 'key_retire', 'key_revoke')`, "noema_migrator"},
 	} {
