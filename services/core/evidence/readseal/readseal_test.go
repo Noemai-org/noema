@@ -13,12 +13,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -70,15 +70,15 @@ type reads struct {
 	items []layer.Item
 	err   error
 	calls []struct {
-		scope adapters.Scope
+		scope sourceread.Scope
 		corr  string
 		tx    string
 	}
 }
 
-func (r *reads) ReadTransaction(_ context.Context, s adapters.Scope, c, tx string) ([]layer.Item, error) {
+func (r *reads) ReadTransaction(_ context.Context, s sourceread.Scope, c, tx string) ([]layer.Item, error) {
 	r.calls = append(r.calls, struct {
-		scope adapters.Scope
+		scope sourceread.Scope
 		corr  string
 		tx    string
 	}{s, c, tx})
@@ -182,7 +182,7 @@ func TestTheTransactionIsReadAsTheSessionAndSealedWithItsClassification(t *testi
 		t.Fatalf("want one read of the transaction, got %d", len(r.rd.calls))
 	}
 	c := r.rd.calls[0]
-	if c.scope != (adapters.Scope{TenantID: tenant, PrincipalID: user}) || c.corr != corr || c.tx != "TX88213" {
+	if c.scope != (sourceread.Scope{TenantID: tenant, PrincipalID: user}) || c.corr != corr || c.tx != "TX88213" {
 		t.Errorf("read with %+v, want the session's scope, the intent's correlation and the transaction ID after the colon", c)
 	}
 	if len(r.se.calls) != 1 {
