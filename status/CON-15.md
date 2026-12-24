@@ -24,7 +24,7 @@ Overlap: all paths are new and no open pull request edits them. No file of `serv
 - Debt entries: none in the register. The parameter rules and the test harness exist twice, once in each handoff connector; they could move to the SDK, which was outside this task's paths.
 
 ## Red, green and QA
-- Red: `c839df03a`, the tests with a stub; first failure `config_test.go: webhook: not built`. The connector had been drafted before the tests were committed. `address_test.go` and `receiver_test.go` test unexported code and came with the green commit, so they were never seen failing in CI.
+- Red: `c839df03a`, the tests with a stub. Seen failing in CI (job `tests (1)`): `config_test.go:39: webhook: not built`, in `TestBindRefusesAnotherReceiverAndACredentialThatDoesNotWork`, and the same in the others. The connector had been drafted before the tests were committed. `address_test.go` and `receiver_test.go` test unexported code and came with the green commit, so they were never seen failing in CI.
 - Conformance, tested against a simulator: all 23 safety checks pass in both runs, tier C. The missing guarantees are in the README.
 - Hand mutants: 41, all compiled, all killed at the end. Survivors of the first pass: a held delivery under another key, one word in two credentials, a proof against a status that holds a delivery, and a branch for over-long answers that was redundant and was removed.
 
