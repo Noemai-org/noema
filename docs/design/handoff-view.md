@@ -1,5 +1,7 @@
 # The operator console's handoff view: what exists, what is missing, and the response shape to agree
 
+**Update 24 Dec 2026 (phase 1): the Architect answered Q1 to Q12 and the CONFLICT block below is closed (section 8). The console's architecture is in [operator-console.md](operator-console.md); the metrics in [console-metrics.md](console-metrics.md); the response contracts are `contracts/schemas/console-*.v1.json`. This note's sections 0 to 7 are the discovery as it stood and are left as written, except where section 8 says a finding changed.**
+
 Date: 2026-12-24 · Task: UI-08, phase (a), discovery and the shape request (plan v1.54 row UI-08; the Architect's instruction A1876 lifts the A1797 hold on UI-08 for the handoff view only; both rulings are Interim, relayed, and I could not find either in a committed document, so I cite them as the instruction I was given, not as authority) · Status: **design note. No route, contract, migration or UI code is written or proposed for merge by this PR.** · Authored by: IO slice agent (Claude) · Needs: the handoff builder (none identified, see section 1.9), EL, SR, the Architect
 
 Requirements: REQ-UI-003, REQ-TRU-017, REQ-EXP-004 (the UI-08 row); SoT v1.18 §39, PLAT-FR-18, INV-12, INV-25, AGENT-02, AGENT-15; A1399, A1405 (committed in docs `DEC-2026-12-17-ruling-a1399`, `DEC-2026-12-17-rulings-a1405-a1411`); TRU-20 (`docs/design/operator-role.md`).
@@ -172,7 +174,7 @@ No assignment, queue, priority, category, close, resolve, retry or resend button
 
 ## 4. Questions that block the build
 
-### CONFLICT DETECTED (for the Architect)
+### CONFLICT DETECTED (for the Architect): **CLOSED on 24 Dec 2026, conditional on docs#432 merging** (see section 8). The block is kept as it was written, for the record.
 
 ```
 CONFLICT DETECTED
@@ -236,6 +238,35 @@ Also: no assignment, queue, priority, category or close control anywhere (a DOM 
 ## 7. What this note does not do
 
 It adds no route, contract, migration, event type, table or UI code. It names no endpoint as existing. It records no decision. It does not edit the SoT, the PERD, the plan, `tasks.csv` or the shared index files. Rows I would add to the shared indexes are in `status/UI-08.md`.
+
+## 8. Update of 24 Dec 2026: the answers, and what changed in this note's findings
+
+The Architect's specification and answers to Q1 to Q12 (interim until the Steward commits them) and docs#432 (A1850 to A1900, interim until it merges) arrived after sections 0 to 7 were written. Nothing below is committed authority until #432 merges (AGENTS §2, item 3).
+
+**The CONFLICT block of section 4 is closed, conditional on docs#432 merging:** A1405 is replaced by A1851; A1876 is sourced from the decision record in docs#432; the instruction's list, `opened` fact and channel status are the ruled design (A1855, A1875, A1879, A1891).
+
+| Question | Answer (Architect, 24 Dec 2026) | Where applied |
+|---|---|---|
+| Q1 | the signed-in ops session for reads; an action-bound operator token with `handoff.open` to open | operator-console.md sections 6, 7 |
+| Q2 | `cmd/console` for reads; `cmd/ops` for the open action | operator-console.md section 3, 11.3 |
+| Q3 | a read-only projection of the ESCALATE decision, the delivery verdict and `HANDOFF_OPENED`; no second handoff record | operator-console.md section 11.2 |
+| Q4 | a new handoff-list contract; HO owns `HANDOFF_OPENED`, IO owns the response | `console-handoff-list.v1` |
+| Q5 | one row per handoff, a unique key, written in one transaction with `HANDOFF_OPENED` | operator-console.md section 11.2, 11.3 |
+| Q6 | delivery status and opened are separate fields; console-only: "Waiting to be opened", then "Delivered: opened by an operator" | `delivery.status` and `opened` |
+| Q7 | "You" or a masked operator reference | `OperatorLabel` |
+| Q8 | kill switch on: items still created; external delivery "Held: sending is stopped"; clearing sends nothing | `HELD_SENDING_STOPPED` |
+| Q9 | a SHADOW ESCALATE decision with its recorded mode; add the recorded mode in the TRU-21 work | not built here; question 14 of operator-console.md |
+| Q10 | every handoff, default unopened, paging; nothing closed or removed | `filter`, `page` |
+| Q11 | every `DELIVER_HANDOFF` destination, including case systems | `destination.kind` |
+| Q12 | the committed source for A1876 is docs#432; A1405 is replaced by A1851 | this section |
+
+**Findings of sections 0 and 1 that changed:**
+
+- "There is no handoff builder" (section 0, item 3; section 1.9) is **superseded**: A1886 names HO as the handoff builder (EXE-18, CON-14, CON-15, TRU-25). No handoff code exists yet; the findings about what is missing stand.
+- "A1876 and A1797 are not in any committed document" (Q12) is **answered**: A1876 is in docs#432 (interim until it merges).
+- Section 3's proposed JSON shape is **replaced** by `contracts/schemas/console-handoff-list.v1.json`: a destination (`CONSOLE_ONLY` or `CONNECTOR`, with the tenant's label, never a product name, A1900), nine delivery statuses, `opened` as `{at, by}` or null, SHADOW rows as `would_have`, and a page. The "opened" fact and the read model are stored by the open route's own table (operator-console.md section 11.3).
+- Section 3.4's live-update proposal is **replaced** by the notice stream of operator-console.md section 9 (the page refetches; the server never streams list data).
+- Sections 5 and 6 (the nine Playwright cases and the WCAG 2.2 AA checklist) stand and are extended by operator-console.md section 18.
 
 ## Sources
 
