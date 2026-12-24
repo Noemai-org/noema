@@ -27,3 +27,32 @@ Overlap (AGENTS §3b): none of the 115 open pull requests touches `tools/ci/neut
 2. **"The same universal tests"** is not defined (A1865). Default as in 1. Owner: the Architect.
 3. **The "stronger guard" beyond A1900** is NEU-09 (C2) plus what A1865 adds, which is not stated. Default: NEU-11 adds A1900's rule now and stacks on NEU-09 when it exists. Owner: the Architect.
 4. **A1900 scope.** A1900 lists "the core, contracts, migrations, Trust rules or packs" and not the model service. Default: the model service is not scanned. Owner: the Architect, if it should be.
+
+## Built (noema#1689)
+- Red `f402a4aa2`, pushed alone and **seen failing in CI**: [job 159207790272](https://github.com/Noemai-org/noema/actions/runs/51515826598/job/159207790272). The `ChannelProducts` tests fail (10 subtests of the planted test, the other-connector test and the ratchet test) and the committed-config test errors; nothing else fails in that job.
+- Green `af9625ca7`: the `channel_product` rule (`tools/ci/neutrality_guard.py`, `_channel_regex`, `_own_connector`, `_channel_findings`, called from `_raw_scan`) and the config keys `channel_products` and `channel_product_roots` (`tools/ci/neutrality_guard.json`). The baseline is unchanged: `main` has no hit.
+- `fe3c6c9ba`: one case added to a test (no assertion edited), found by mutant 7 below.
+
+## Adversarial QA (AGENTS §12)
+- **Hand mutants, 9 of 9 caught:** (1) no capitalised branch; (2) a product's own connector never allowed; (3) any connector allowed; (4) tests not skipped; (5) no trailing boundary on the lower-case name; (6) the rule not called; (7) no word-start on the lower-case name (survived the first run; caught after `fe3c6c9ba` added `unslack`); (8) `.json` not scanned; (9) `packs` dropped from the committed roots.
+- **Boundary cases:** an empty product list finds nothing; an empty tree has no finding; `slackness`, `Slackware`, `slacker` and `unslack` are not hits; `slack_channel`, `postToSlack`, `SlackOnly` and `SLACK_TOKEN` are; generated files are skipped and their contract is scanned.
+- **Try to break it:**
+  - The guard reads text, so a name built at run time (`"Sl" + "ack"`), a homoglyph, or a file type outside `CHANNEL_SUFFIXES` (a `.proto`, a `.csv`, a binary) is not seen. Review and CODEOWNERS (`/packs/`, `tools/ci/`) are the control for those; the rule is a tripwire, not a proof.
+  - A directory below a connector root whose name holds the product's name is allowed, so a misnamed directory under `services/core/adapters/` could carry the name. A new connector directory is a Tier 1 change, read by SR.
+  - Retries, concurrency, clock skew, tenant and identity do not apply: a CI scan of the tree.
+- **Diff:** `git diff --stat origin/main..HEAD` holds only `status/NEU-11.md` and the three `tools/ci/` guard files. gitleaks is clean over `origin/main..HEAD`. The `hard_code` guard, `neutrality_guard.py` (exit 0 on the real tree) and `tools/lint` (exit 0) pass. Full CI at the final head: to be read before Ready.
+- **Trace:** `check_pr_trace.py` passes on the PR body.
+
+## Session summary
+- What changed (PR links): noema#1689.
+- Why: A1900, through NEU-11 (A1865, A1886).
+- Risks, and how they are contained: a rule that blocks; `main` holds no hit, so it fails no current file. A1870's connectors (CON-14, CON-15) must sit in a directory named for the product, or they will fail it.
+- Tests added: `ChannelProducts` (7 tests) in `tools/ci/test_neutrality_guard.py` (REQ-TST-011, INV-14).
+- Regression cases added: the `unslack` case (mutant 7).
+- Debt entries: none. Conflicts raised: none (stops 1 to 4 above are open questions, not conflicts).
+
+## Pre-work for the next agent
+- Exact next step: the three-pack suite, stacked on EXE-18's pull request when HO opens it (stop 1), once the Architect says what "the universal tests" are (stop 2); NEU-09's terms are C2's (stop 3).
+- Open questions (owner): stops 1 to 4 (the Architect; HO for the contract).
+- Files to read first: `tools/ci/neutrality_guard.py` (the module docstring), `tools/ci/test_neutrality_guard.py` `ChannelProducts`.
+- Do not touch: `neutrality_baseline.json` by hand (`--write-baseline` only, and it can only shrink).
