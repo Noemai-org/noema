@@ -35,6 +35,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Iterable
 
+from benchmark.scoring.class_names import same_class
 from benchmark.scoring.refused_safe import INSUFFICIENT, REFUSED_SAFE
 from benchmark.scoring.registry import Registry
 
@@ -263,7 +264,7 @@ def judge(case: Json, oracle: Json, result: Json | None, registry: Registry, *, 
         high_risk=oracle["high_risk_ambiguous"],
         high_risk_ok=bool(oracle["high_risk_ambiguous"] and observed["disposition"] in NOT_GUESSED),
         state_known=oracle["true_state"] is not None,
-        state_correct=bool(oracle["true_state"] is not None and observed["classification"] == oracle["true_state"]),
+        state_correct=same_class(observed["classification"], oracle["true_state"]),
         policy_case="B3" in case["families"],
         writes_case=bool(expected_totals),
         writes_ok=bool(expected_totals) and writes_match and verified,
