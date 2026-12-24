@@ -157,7 +157,7 @@ func TestAMB01APaymentThatIsNotTheirsIsAnsweredLikeOneThatDoesNotExist(t *testin
 			if strings.Count(raw, id) != 1 {
 				t.Errorf("%s, %s: named %d times; want only the person's own words in the intent:\n%s", name, id, strings.Count(raw, id), raw)
 			}
-			seen[id] = strings.ReplaceAll(raw, id, "THE REFERENCE") + "\nreads " + strings.Repeat("|", w.source.calls)
+			seen[id] = strings.ReplaceAll(raw, id, "THE REFERENCE") + "\nreads " + strings.Repeat("|", int(w.source.calls.Load()))
 		}
 		if seen["TX0003"] != seen["TX0404"] {
 			t.Errorf("%s: the two can be told apart:\n%s\n\n%s", name, seen["TX0003"], seen["TX0404"])

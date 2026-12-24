@@ -65,7 +65,7 @@ Updated 2026-11-26. All data is SYNTHETIC.
 - Hand mutants: 38, each caught by a named test (the format and its edges, the owner read, the model's claimed reference, T7 and T8, the stored name, the composition). One was first written so that it did not compile; it was rewritten and caught.
 - Boundary and fault cases: no reference, two, the same twice, lower case, look-alike letters, combining marks, too few and too many digits, 5,000 words; another person's, one that does not exist; a failed read; more payments than one answer holds; spoken; a follow-up; an unsound format.
 - Try to break it: a message cannot make the core look at another person's payment (the read is the session's own list); a model cannot name one for the person; a race between the two reads cannot open one.
-- Local runs only; CI has not run on these commits.
+- The base moved to `cf3d0fbf2` (noema#1789) after the green; it is merged here, and the targeted packages ran again on the merged tree. Local runs only; CI has not run on these commits.
 
 ## Known limits
 - A person with 20 payments or more, the named one not among those the read gives, is asked as before. This is the same for a payment of somebody else and one that does not exist.
