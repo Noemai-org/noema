@@ -61,7 +61,7 @@ class TheMinor(unittest.TestCase):
                 self.assertIn(needle, text, version)
 
     def test_it_adds_no_event_type(self):
-        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED"])
+        self.assertEqual(drift.MINOR_EVENT_TYPES, ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"])
         for event_type in PAYLOADS:
             self.assertIn(event_type, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
 

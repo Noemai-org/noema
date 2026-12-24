@@ -218,6 +218,10 @@ class RecordEventV4GrantVoidedPayloadFromStatus(StrEnum):
     SPENT = 'SPENT'
 
 
+# RecordEventV4HandoffRef. Source: record-event.v4.json#$defs/HandoffRef
+RecordEventV4HandoffRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
+
+
 # RecordEventV4IncidentId. Source: record-event.v4.json#$defs/IncidentId
 RecordEventV4IncidentId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ainc_[0-9A-Za-z]{2,32}\\Z')]
 
@@ -384,6 +388,7 @@ class RecordEventV4RecordEventType(StrEnum):
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
     TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
     TRUST_REFUSED = 'TRUST_REFUSED'
+    HANDOFF_OPENED = 'HANDOFF_OPENED'
 
 
 class RecordEventV4RevalidationFailedPayload(ContractModel):
@@ -636,6 +641,13 @@ class RecordEventV4GrantVoidedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'principal_ref', 'receipt_id', 'refusal_reason'])
 
 
+class RecordEventV4HandoffOpenedPayload(ContractModel):
+    """The payload of a HANDOFF_OPENED event: an authorised operator opened a handoff (EXE-18; REQ-TRU-010, REQ-AUD-001; A1879, A1891, Interim). Minor 4.13 of record-event.v4 (AGENT-15). Written by the operator service (admi... Source: record-event.v4.json#$defs/HandoffOpenedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    handoff_ref: RecordEventV4HandoffRef
+
+
 class RecordEventV4IncidentOpenedPayload(ContractModel):
     """The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision... Source: record-event.v4.json#$defs/IncidentOpenedPayload"""
 
@@ -827,6 +839,7 @@ RecordEventV4ExposureReleasedPayload.model_rebuild()
 RecordEventV4ExposureReservedPayload.model_rebuild()
 RecordEventV4GrantSpentServedPayload.model_rebuild()
 RecordEventV4GrantVoidedPayload.model_rebuild()
+RecordEventV4HandoffOpenedPayload.model_rebuild()
 RecordEventV4IncidentOpenedPayload.model_rebuild()
 RecordEventV4PlanCreatedPayload.model_rebuild()
 RecordEventV4PlanCreatedPayloadAdmittingEdgesItem.model_rebuild()

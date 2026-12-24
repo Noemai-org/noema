@@ -43,6 +43,7 @@ EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
     "GRANT_ISSUED": ("3.0",),
     "GRANT_SPENT": ("3.0",),
     "GRANT_VOIDED": ("4.14",),
+    "HANDOFF_OPENED": ("4.13",),
     "INBOUND_EVENT_RECEIVED": ("3.0",),
     "INCIDENT_OPENED": ("4.4",),
     "INPUT_DEDUPLICATED": ("3.0",),
