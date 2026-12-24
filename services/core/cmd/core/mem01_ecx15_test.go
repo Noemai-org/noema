@@ -63,7 +63,7 @@ func (w *memWorld) poison(t *testing.T) {
 	}
 }
 
-// memCapability is the one write the scenario asks for, twice: opening the escalation case.
+// memCapability is the one write the scenario asks for, twice: opening the handoff.
 func memCapability() string { return firstPackID("cap.create_escalation_case") }
 
 // memRun is what one world decided and did.
