@@ -97,6 +97,13 @@ func TestTheStoreEntriesTakeTheSamePrincipalFormat(t *testing.T) {
 		if !f.ok && (!errors.Is(aerr, trustpg2.ErrRequestForm) || !errors.Is(nerr, trustpg2.ErrRequestForm)) {
 			t.Errorf("%s (%q): answer %v, note %v, want ErrRequestForm from both", f.name, f.id, aerr, nerr)
 		}
+		// a principal id outside the one grammar is its own typed refusal (the route refuses it explicitly and never reports it as an outage); a colon is still ErrPrincipalColon, which is one of them
+		if !f.ok && f.id != "" && (!errors.Is(aerr, trustpg2.ErrPrincipalForm) || !errors.Is(nerr, trustpg2.ErrPrincipalForm)) {
+			t.Errorf("%s (%q): answer %v, note %v, want ErrPrincipalForm from both", f.name, f.id, aerr, nerr)
+		}
+		if strings.Contains(f.id, ":") && (!errors.Is(aerr, trustpg2.ErrPrincipalColon) || !errors.Is(nerr, trustpg2.ErrPrincipalColon)) {
+			t.Errorf("%s (%q): a colon lost its own typed refusal: %v, %v", f.name, f.id, aerr, nerr)
+		}
 		if !f.ok && (w.rows(t, "confirmation_answer") != 0 || w.rows(t, "confirmation_refusal_noted") != 0 || len(w.sink.refused) != 0) {
 			t.Errorf("%s (%q): something was stored or recorded for a principal outside the grammar", f.name, f.id)
 		}
