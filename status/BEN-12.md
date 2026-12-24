@@ -299,3 +299,29 @@ Stacked on #1735. SYNTHETIC generated suite, seed 20261020. Rulings: A1961 (OD-P
 - Exact next step: BEN-33 (the seven cases), then the recordings of the G2 texts.
 - Files to read first: `benchmark/generator/g2_suite.py`, `benchmark/runner/edge.py`.
 - Do not touch: `generated-v1`, and any G1 or GW1 case, digest or recording.
+
+# Session 2026-12-24 (third) · BEN-12 · G2
+
+The tooling of the G2 run. Stacked on `feat/BEN-33-drivers`. No provider was called and no paid compile was started.
+
+## Audit
+
+| done_when item | On `main` | This adds | Missing |
+|---|---|---|---|
+| "Run US-01 to US-22 smoke by family" | the G1 and GW1 paths | the texts of the G2 cases as inputs, the `g2` choice of the compile workflow, the reducer, a replay overlay, `benchmark/g2_run.sh` with a smoke by story | the recordings, which only the paid compile makes |
+
+## Session summary
+- What changed: `benchmark/replay/g2_inputs.py` and its files; `benchmark/compile_acceptance/requests.py` (`hashes`, `compare`, `cost`, `covered`); `benchmark/suites/g2.py`; `benchmark/g2_run.sh`; `deploy/compose/bench-g2-model.yml`; the `g2` option of `bench-live-compile.yml`. The G1 option is unchanged.
+- Dry run of the price: 45 cases, 393 requests (361 different), at most 897,337 micro-dollars. With the latest prior spend seen, 2,790,475, there is room under the USD 5 cap. Whoever approves the run reads the prior spend again.
+- Risks, and how they are contained: a case without a recorded answer stops the run before it starts; a missing recordings folder stops the stack; an unknown prior spend is refused.
+- Tests added (REQ-BEN-004, REQ-BEN-007, AGENT-21): `test_g2_inputs`, `test_g2`, `test_bench_model_requests`, seen failing first.
+- Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, 13 of 13 killed, among them: a missing answer does not stop the run; the smoke takes no case; the cost ignores what was spent; a changed request is not named; the G2 run is the G1 run; the overlay makes a missing folder.
+- Not shown here: `benchmark/g2_run.sh` itself was not run from end to end, and the workflow's `g2` choice was not started.
+
+## Pre-work for the next agent
+- Exact next step: `requests compare` after ruling A1973 is on `main`: it may change the four second-turn requests. Then the paid compile, on a Founder's approval.
+- Files to read first: `benchmark/suites/README.md`, "The G2 run, in order".
+- Do not touch: the G1 option, inputs, digests and recordings.
