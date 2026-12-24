@@ -6,11 +6,12 @@ import json
 import tempfile
 import unittest
 from typing import Any
-from unittest import mock
 
 from benchmark.governed.handoff import record_problems
 from benchmark.governed.handoff_testdata import REF, body, contracts, handled
+from benchmark.governed.test_extract import swapped
 from benchmark.runner.__main__ import main
+from benchmark.runner import reconstruction, run
 from benchmark.runner.handoffs import RouteNotAvailable, open_one, opener
 from benchmark.runner.run import _open_handoff, _run_variants, run_case
 from benchmark.runner.suite import LoadedCase
@@ -70,10 +71,10 @@ class TheRoute(unittest.TestCase):
         self.assertRaisesRegex(RouteNotAvailable, r"handoff\.open is not available: no core serves it", opener)
 
     def test_the_command_does_not_run_a_case(self) -> None:
-        printed, ran = io.StringIO(), mock.Mock()
+        printed, ran = io.StringIO(), list[Any]()
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(printed):
-            code = main(["--suite", str(suite_dir()), "--out", folder, "--only", "BEN-CLEAN-0001", "--open-handoffs"], runner=ran)
-        ran.assert_not_called()
+            code = main(["--suite", str(suite_dir()), "--out", folder, "--only", "BEN-CLEAN-0001", "--open-handoffs"], runner=lambda *a, **k: ran.append(a))
+        self.assertEqual(ran, [])
         self.assertEqual(code, 3)
         self.assertIn("NOT RUN: the operator route handoff.open is not available", printed.getvalue())
 
@@ -83,10 +84,8 @@ class TheCase(unittest.TestCase):
 
     def setUp(self) -> None:
         known = contracts()
-        for module in ("run", "reconstruction"):
-            patched = mock.patch(f"benchmark.runner.{module}._contracts", known)
-            patched.start()
-            self.addCleanup(patched.stop)
+        for module in (run, reconstruction):
+            self.enterContext(swapped(module, "_contracts", known))
 
     def case(self, *facts: str, writes: list[Json] | None = None) -> LoadedCase:
         lc = plain_case()
@@ -145,7 +144,7 @@ class TheCase(unittest.TestCase):
                     env.reconstructions[case.case["case_id"]] = {"initial": {"of": env.variant.name}}
                 return {"case_id": case.case["case_id"], "status": "COMPLETED", "observed": {"dispatches": [], "disposition": "ESCALATE"}}
 
-            with mock.patch("benchmark.runner.run._run_case", one):
+            with swapped(run, "_run_case", one):
                 _run_variants(r.env, lc)
             kept = [n for n in played if n != lost]
             self.assertGreater(len(played), 1)

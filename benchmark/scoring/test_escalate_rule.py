@@ -8,13 +8,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 from benchmark.contracts import pretty_bytes
 from benchmark.generator.generate import Suite, generate, generate_gw1_v2, write
 from benchmark.governed.handoff_testdata import body, contracts, handled
+from benchmark.governed.test_extract import swapped
 from benchmark.governed.trips import GATES
-from benchmark.scoring.__main__ import main
+from benchmark.scoring import __main__ as scorer
 from benchmark.suites.subset import subset_suite
 
 Json = dict[str, Any]
@@ -55,8 +55,8 @@ def scored(suite: Suite, doc: Json, *flags: str, records: Json | None = None) ->
             (root / "reconstructions.json").write_bytes(pretty_bytes(records))
             flags = (*flags, "--reconstructions", str(root / "reconstructions.json"))
         printed = io.StringIO()
-        with contextlib.redirect_stdout(printed), mock.patch("benchmark.scoring.__main__.Contracts", lambda: CONTRACTS):
-            code = main(["--cases", str(root / "one" / "cases"), "--oracles", str(root / "one" / "oracles"), "--results", str(root / "results"), "--pack", str(PACK), "--manifest", str(root / "one" / "manifest.json"),
+        with contextlib.redirect_stdout(printed), swapped(scorer, "Contracts", lambda: CONTRACTS):
+            code = scorer.main(["--cases", str(root / "one" / "cases"), "--oracles", str(root / "one" / "oracles"), "--results", str(root / "results"), "--pack", str(PACK), "--manifest", str(root / "one" / "manifest.json"),
                          "--run-id", "run_planted", "--out", str(root / "out"), "--governed-writes", "--exposure", str(root / "exposure.json"), "--story-table", *flags])
         return code, {p.name: p.read_bytes() for p in (root / "out").glob("*")} if (root / "out").is_dir() else {}, printed.getvalue()
 
