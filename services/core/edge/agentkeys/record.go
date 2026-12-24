@@ -95,8 +95,9 @@ func (r *RecordChanges) RecordKeyListChange(ctx context.Context, c Change) error
 // digestRe is the shape of a list digest: what crypto.Hash returns.
 var digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// LastRecorded finds a tenant's last VALID state in its chain rows (record_read_chain_t's projection, in chain order): the payload of the last
-// AGENT_KEY_LIST_STATE_CHANGED that core-edge wrote about the tenant with to_state VALID (A1674). found is false when the Record holds none (the first start). A
+// LastRecorded finds a tenant's recorded VALID state in its chain rows (record_read_chain_t's projection, in chain order): the payload, of the highest generation,
+// of the AGENT_KEY_LIST_STATE_CHANGED events that core-edge wrote about the tenant with to_state VALID (A1674; SR on noema#1584: the highest, not the last, so a
+// chain that is not monotonic never lowers the floor). Two such events of one generation that name different digests are an error. found is false when the Record holds none (the first start). A
 // VALID event whose payload does not name a positive generation and a digest is an error: the composition does not start on a Record it cannot read.
 func LastRecorded(tenant string, rows []chain.Row) (rec Recorded, found bool, err error) {
 	for _, row := range rows {
@@ -120,7 +121,12 @@ func LastRecorded(tenant string, rows []chain.Row) (rec Recorded, found bool, er
 		if p.Generation < 1 || !digestRe.MatchString(p.Digest) {
 			return Recorded{}, false, errors.New("agentkeys: a recorded VALID key-list change names no generation or digest")
 		}
-		rec, found = Recorded{Generation: p.Generation, Digest: p.Digest}, true
+		switch {
+		case found && p.Generation == rec.Generation && p.Digest != rec.Digest:
+			return Recorded{}, false, errors.New("agentkeys: the Record names two digests for one key-list generation")
+		case !found || p.Generation > rec.Generation:
+			rec, found = Recorded{Generation: p.Generation, Digest: p.Digest}, true
+		}
 	}
 	return rec, found, nil
 }
