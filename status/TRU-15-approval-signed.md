@@ -15,7 +15,7 @@ State: built. Branch `feat/TRU-15-approval-signed`, stacked on noema#1610 (`feat
 - Risks, and how they are contained: a confirmation with no token (the person's own, `SELF`), a DECLINE and every event stored before are written as before (3.0). No lifetime, age or factor is in code.
 - Not a second signer: SEC-21-1 (noema#1690) signs the confirmation request, another document under another label. It gives this branch nothing to reuse but the same `Signer`.
 - Tests added (REQ-TRU-009, REQ-AUD-001, REQ-SEC-005; INV-11, INV-12, INV-25, EC-E16, AGENT-16): `cmd/core/approval_signed_event_test.go`, `trustpg2/approval_event_test.go`, `trust/grants/approval_evidence_test.go`, `TestApprovalEvidenceIsAKindOnlyTrustSigns`, `TestTheStricterOfThePacksTwoFreshnessLimitsJudgesAnApproval`, `TestAPackThatDeclaresNoChannelComposesAGateThatRefusesEveryApproval`, one case in `test_approval_evidence.py`.
-- Tests changed: two rigs of `main` (`us18_rig_test.go`, `exe10_switch_no_restart_test.go`) sign with Trust's Ed25519 test key, because SEC-20 removed the HMAC ring; no assertion changed. The N13 rig is composed with `composeApprovalEvidence`.
+- Tests changed: two rigs of `main` (`us18_rig_test.go`, `exe10_switch_no_restart_test.go`) sign with Trust's Ed25519 test key (noema#1625's own version of them), because SEC-20 removed the HMAC ring; no assertion changed. The N13 rig is composed with `composeApprovalEvidence`.
 - Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
 
 ## done_when
