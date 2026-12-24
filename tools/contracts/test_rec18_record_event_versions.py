@@ -51,6 +51,7 @@ DEFINED = {
     "GRANT_VOIDED": ("4.5", "GrantVoidedPayload"),  # A1154, A1182
     "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
     "POLICY_EVALUATED": ("4.10", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines
+    "SLA_EVALUATED": ("4.12", "SlaEvaluatedPayload"),  # A1862, A1887: a v3 type whose payload 4.12 defines
     "TRUST_REFUSED": ("4.11", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11
 }
 SERVED = {  # Part B of 4.4: the served subset, by event

@@ -1,0 +1,15 @@
+{
+  "carries_a_priority.json": "additionalProperties",
+  "carries_an_owner_queue.json": "additionalProperties",
+  "carries_priority_raised.json": "additionalProperties",
+  "carries_reroute.json": "additionalProperties",
+  "no_clock_id.json": "required",
+  "no_label.json": "required",
+  "label_not_allowed.json": "enum",
+  "phase_unknown.json": "enum",
+  "negative_remaining.json": "minimum",
+  "fractional_elapsed.json": "type",
+  "running_without_deadline_at.json": "required",
+  "not_started_with_started_at.json": "not",
+  "not_started_elapsed_not_zero.json": "const"
+}
