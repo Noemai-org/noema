@@ -45,6 +45,9 @@ func New(rules []Rule) (*Set, error) {
 		if r.ID == "" || r.Signal == "" || r.Threshold < 1 {
 			return nil, fmt.Errorf("%w: %q", ErrRule, r.ID)
 		}
+		if r.Scope.Kind == brake.Tenant {
+			return nil, fmt.Errorf("%w: %q: a rule may not stop the whole tenant (A1529)", ErrRule, r.ID)
+		}
 		if _, err := brake.Parse(string(r.Scope.Kind), r.Scope.Key); err != nil {
 			return nil, fmt.Errorf("%w: %q: %v", ErrRule, r.ID, err)
 		}

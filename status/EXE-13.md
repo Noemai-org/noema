@@ -182,3 +182,10 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 
 ## Session summary
 - noema#1177 withdrew migration 0074, because 0073 already does all of it. Only comments that named 0074 changed here: in 0075, its README entry and one test. No statement of 0075 changed, so its independent read is not affected. The merge order no longer needs noema#1177 before noema#1168.
+
+# Session 2026-12-24 19:10 WAT · EXE-13 (SR2's condition 5)
+
+## Session summary
+- What changed (PR noema#1168): `tripwire.New` refuses a rule on the whole tenant when the set is loaded (A1529). Before, such a rule loaded and nothing could engage it. Red `f2da0ed0a`.
+- Tests changed: the synthetic rules of `tripwire_test.go` name a capability instead of the tenant; no assertion is weaker.
+- Regression cases added: the line "the whole tenant" of `TestARuleThatIsNotWholeIsRefused`. Debt entries: none. Conflicts raised: none.
