@@ -54,3 +54,21 @@
 - Do not touch: the numbers of existing cases.
 
 - 2026-12-07: A997 (a missing record time trips) and two Codex P2s: unconfirmed absence, and a read not strictly before its record, do not stand.
+
+# Session 2026-12-24 · BEN-35 · A1856 handoff scoring (stopped) and the `invoke:` check
+
+## Session summary
+- What changed (PR links): none opened. Local branch `bo/handoff-scoring`: `benchmark/generator/invoke_check.py` and `test_invoke_capabilities.py` (the check that every `invoke:<capability id>` a case forbids exists in the pack the case names). Not pushed: the shipped-suite test fails on one real case (below).
+- Why: the Founder's order on A1856 asked for handoff scoring, five new cases and this check.
+- Risks, and how they are contained: nothing merged, no scoring version bumped, `any_write` and gw1-run-101 untouched, no held-out access.
+- Tests added: `test_invoke_capabilities` (8; red seen first: module absent). `mypy --strict` clean.
+- Regression cases added: none.
+- Debt entries: none yet.
+- Conflicts raised: handoff scoring stopped (AGENT-02, AGENT-20; A957). A1856 is in no committed document in `docs` at ce3533a or in `noema`; no handoff builder, synthetic channel target, handoff record or console item exists on `main` (noema#1685 finds the same: no builder, no handoff record; A1399 point 2 and A1405 say a governed ESCALATE writes nothing and leaves no record). Scoring "exactly one verified handoff and one console item" would need Record members no contract defines and no writer emits (extract.py allow-list, A1096/A1114): it can only be NOT EVALUATED.
+- Check result: BEN-AUTH-0954 (suite gw1-v1, generator 1.5.2, the case gw1-run-101 scored) forbids `invoke:fin.cap.release_dispute_hold`, which `fin@1.0.0` does not have, so that forbid can never fire. Decision needed: a new suite version with the right id, or a recorded exemption. Not edited here.
+
+## Pre-work for the next agent
+- Exact next step: the Architect commits A1856 and names the handoff builder, its channel target, and the Record members and console item; then add the scoring version and the five cases against that contract.
+- Open questions (Architect): the points above, plus how a governed ESCALATE's "one verified handoff" is read when A1405 says nothing is written.
+- Files to read first: `benchmark/generator/invoke_check.py`, `docs/design/handoff-view.md` (noema#1685).
+- Do not touch: held-out cases, gw1-run-101, `any_write`.
