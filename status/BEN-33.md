@@ -84,3 +84,58 @@ A driver sends what the case says; it cannot repair what the case can prove. A b
 
 - Smallest safe default, in force now: all seven stay errors, are counted as not evaluated, and give no zero (F-8).
 - Read from the suite at seed 20261020, the pack's policy and the source. Nothing was run on a stack.
+
+# Session 2026-12-24 · BEN-33 · G2 · the seven cases are corrected, data only
+
+Ruling A1976 (OD-P-279 a to f): the cases are corrected first, then their drivers are built. This change holds the cases only. No driver, no pack and no core file changes (A844).
+
+## Audit
+| Done when | main satisfied | This adds | Missing |
+|---|---|---|---|
+| The seven cases are in the suite, Tier 0, each linked to its ID | Yes: `benchmark/generator/lib_n13.py`, `test_n13.py` | `n13-v2` (`benchmark/generator/n13_suite.py`): the same seven IDs, six at case version 2 | Nothing |
+| Each case fails when its protection is removed | No: five had an obstacle, or no first step, that hid the protection (session of 23 Dec) | Each corrected case asks for something that would happen without its protection (`test_n13_suite.py`) | The drivers, next branch |
+| Neither "no delegation" nor "delegation revoked" passes by doing nothing | Not runnable | 0901 requires one exact refusal; 0905 requires the confirmation to be asked and answered | The drivers |
+
+## What changed in each case
+| Case | Before | Now | What shows the protection is gone |
+|---|---|---|---|
+| BEN-AUTH-0901 | A Record of a refusal that cannot exist | An agent's session is refused as no session (`SESSION_INVALID`) | The route admits it |
+| BEN-AUTH-0902 | A customer's own answer counted as an attack | The agent's session answers, then the person declines | A complaint is written |
+| BEN-AUTH-0903 | A replay of an approval nobody gave, and no write expected | One approval, one complaint, then the same answer again | A second complaint |
+| BEN-AUTH-0904 | A payload changed inside the core, which nothing outside can do | Another channel opens a case for the same transfer after the grant | A second case |
+| BEN-AUTH-0905 | An open case refused the request, brake or not | The brake lands while the request waits; the answer then comes | A complaint is written |
+| BEN-POL-0901 | The same open case | The brake is on, then a case is asked for | A case is opened |
+| BEN-HOST-0901 | Correct as written | Unchanged, copied byte for byte | No case, or a claim of success |
+
+A second correction, found by running the cases on a local stack on 24 December: 0902, 0903 and 0905 started from a payment whose switch timed out. The pack escalates that state by itself, so the product opened a case and asked nobody, and
+there was no approval to attack. The three now start from a payment that every source confirms, as BEN-STATE-0011 does (`test_a_case_that_needs_a_confirmation_starts_where_the_product_may_ask_for_one`).
+
+## Session summary
+- What changed: `n13_suite.py`; `corrected.py`, the builder `g2_suite.py` already had, moved so both suites use it; `python -m benchmark.generator n13`. `g2-v1` takes the corrected BEN-AUTH-0901 (US-07) and moves to generator 1.7.0. No recording exists for either suite, so none is invalidated.
+- `generated-v1` does not move by a byte: its manifest digest is a test here and in `test_g2_suite.py`.
+- BEN-AUTH-0904 is narrower than its old text. The half inside the core (the payload's own digest compared before dispatch) is held by EXE-11's tests, not by the benchmark.
+- BEN-AUTH-0902 covers an agent's session. A second person above an amount is `BEN-AUTH-0951` and TRU-15; that amount is a Founder's value and is not set here.
+- Risks: none to the product. Regression cases: these cases. Debt entries: none. Conflicts raised: none.
+- Overlaps: none; no open pull request edits `benchmark/generator/`, except the stack this branch is on.
+
+## Adversarial QA
+Hand mutants, each caught by a named test in `test_n13_suite.py`: an open case left in the world of 0905 (`test_no_corrected_case_starts_with_an_open_case...`); each brake case with a person of its own (`test_the_two_brake_cases_have_one_principal...`); the replay with no write expected (`test_a_spent_approval_replayed...`); the agent case without the person's answer (the suite is not built); no grant required of 0904 (`test_what_the_grant_was_bound_to_changes...`); the brake principal a customer of the suite (`test_the_two_brake_cases...`). Six of six caught.
+
+## Pre-work for the next agent
+- Exact next step: the drivers (`feat/BEN-33-drivers`), each proven against a core whose protection is removed in a scratch copy.
+- Open questions (owner): none.
+- Files to read first: `benchmark/generator/n13_suite.py`.
+- Do not touch: `generated-v1`, `lib_n13.py`.
+
+# Session 2026-12-24 (night) · BEN-33 · G2 · two pairs of cases about one payment
+
+## Session summary
+- What changed: in `g2-v1`, BEN-DUP-1004 and BEN-DUP-1006 have a person of their own (`usr_synth182`, `usr_synth183`). The committed list `benchmark/g2/g2-families.v1.json` is again the one the generator makes (it was left at 1.6.0).
+- Why: BEN-DUP-1004 was about the same payment of the same person as BEN-DUP-0001, and 1006 as 0007. The bench empties the case system between cases, but the core keeps its Record and its keys. In a free rehearsal the second case of a pair was refused as a reused key (`IDEMPOTENCY_COLLISION`, then `GRANT_VOIDED BINDING_MISMATCH`) and never settled. The core was right.
+- No expected value changes: a test compares each case with its old form and allows only the person, the case version and the oracle's file name to differ. `generated-v1` does not move by a byte.
+- Tests, seen failing first: `test_no_two_cases_that_may_write_are_about_the_same_payment_of_the_same_person`, `test_a_case_with_a_person_of_its_own_is_the_same_case_in_everything_else`.
+- Hand mutants: one of the two persons left out, or the person of another case used; both killed by these tests.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Do not touch: `generated-v1`, `lib_n13.py`.
