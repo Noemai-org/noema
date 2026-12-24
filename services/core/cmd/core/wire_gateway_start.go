@@ -287,6 +287,7 @@ type gatewayService struct {
 	Gateway *inputgateway.Gateway
 	closeFn func()
 	open    atomic.Bool
+	starter *turnStarter // not used yet (INP-01)
 }
 
 // Close stops reporting ready, then closes in reverse of opening: the gateway's per-tenant pools, then the workers (drained). Safe to call more than once.

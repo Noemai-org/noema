@@ -30,7 +30,7 @@ import (
 )
 
 const (
-	resInv     = "inv_synth01"
+	resInv     = "inv_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	resInput   = "recev_synth01"
 	resRequest = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b00"
 )

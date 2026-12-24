@@ -39,7 +39,7 @@ import (
 
 const (
 	ansIntent = "int_synth01"
-	ansCorr   = "corr_synth01"
+	ansCorr   = "corr_01ARZ3NDEKTSV4RRFFQ69G5FAV" // of the conversation the route's path names (msgPath; A234)
 )
 
 // ansEvidence is an Evidence port that answers with a snapshot id, and counts.

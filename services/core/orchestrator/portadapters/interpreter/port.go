@@ -27,6 +27,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/understanding"
+	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
@@ -99,7 +100,11 @@ type Config struct {
 	PackRef     string // `<vertical>@<x.y.z>`; with Required, instead of Packs
 	Required    Required
 	Packs       Packs
-	Admissions  orchestrator.Admissions // confirms the turn's INPUT_RECEIVED and gives its object_ref (A219)
+	Priors      interface { // not read yet (INP-01)
+		PriorOf(ctx context.Context, s orchestrator.Session, correlationID string) (intentstore.Admitted, error)
+	}
+	Reresolved string                  // not read yet (INP-01)
+	Admissions orchestrator.Admissions // confirms the turn's INPUT_RECEIVED and gives its object_ref (A219)
 	// Stalled, when set, is told which required slots of which node are not resolved and how many ambiguity flags the intent carries, whenever a turn needs the user (A1401, AGENT-13). Names and a
 	// count only, never a value. It changes no answer.
 	Stalled func(node string, unresolved []string, flags int)
