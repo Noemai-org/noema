@@ -205,7 +205,7 @@ func TestAChangeThatChangesNothingIsRefused(t *testing.T) {
 	}
 }
 
-// SoT §39 rule "No silent downgrade", REQ-TRU-017 acceptance 2: GOVERNED on a real tenant without a committed evidence record or a waiver is refused with a reason and nothing is produced, so the
+// SoT §39 rule "No silent downgrade", REQ-TRU-017 acceptance 2: GOVERNED on a real tenant without the committed capability evidence record is refused with a reason and nothing is produced, so the
 // prior setting stays the active one. It never becomes ASSISTED.
 func TestGovernedWithoutEvidenceIsRefusedAndTheOldModeStays(t *testing.T) {
 	for _, p := range []*modes.Config{nil, prior(3, true, modes.WriteAssisted), prior(3, true, modes.WriteShadow), prior(3, false, modes.WriteOff)} {

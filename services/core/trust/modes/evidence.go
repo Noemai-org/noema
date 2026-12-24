@@ -44,12 +44,11 @@ func ParseEvidenceRecord(raw []byte) (contracts.CapabilityEvidenceRecordV1, erro
 	return r, nil
 }
 
-// CheckGoverned is the rule "No silent downgrade" of SoT §39 and D-25: setting GOVERNED on a real tenant needs a committed capability evidence record for the capability or a recorded Founder
-// waiver for it. synthetic is true only for a tenant provisioned as synthetic; every other tenant is real. It returns nil, or a refusal with CodeGovernedEvidence whose reason says which part is
+// CheckGoverned is the rule "No silent downgrade" of SoT §39 and D-25: setting GOVERNED on a real tenant needs the committed capability evidence record for the capability (A1895: it is the only route to GOVERNED on a real tenant). synthetic is true only for a tenant provisioned as synthetic; every other tenant is real. It returns nil, or a refusal with CodeGovernedEvidence whose reason says which part is
 // missing and never carries a value.
 //
-// A record counts only when it is committed, its label is VALIDATED (a SYNTHETIC record satisfies nothing on a real tenant), and it is for this capability. Then one of two holds:
-//   - a waiver: `founder_waiver` is the id of a committed decision record (the record is the Founder's, so no agent can supply it; it names a capability and nothing else);
+// A record counts only when it is committed, its label is VALIDATED (a SYNTHETIC record satisfies nothing on a real tenant), and it is for this capability. Then one of two holds (the first is a field of the record that A1895 removes as a route; this code still honours it, which the Architect must rule on before it merges):
+//   - the record's `founder_waiver` field is the id of a committed decision record (the record is the Founder's, so no agent can supply it; it names a capability and nothing else);
 //   - evidence: the record's pack version, connector and tier are the ones the capability runs under now, and every value of `evidence_to_enter_governed` is set. The values are the Founder's: this
 //     function checks that they are present and positive or non-blank, and compares no number with any other.
 func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
@@ -59,7 +58,7 @@ func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 	r := b.Evidence
 	switch {
 	case r == nil:
-		return refuse(CodeGovernedEvidence, "GOVERNED needs the capability evidence record or a recorded Founder waiver, and none is committed for this capability")
+		return refuse(CodeGovernedEvidence, "GOVERNED on a real tenant needs the committed capability evidence record, and none is committed for this capability")
 	case r.SchemaVersion != contracts.CapabilityEvidenceRecordV1SchemaVersion10:
 		return refuse(CodeGovernedEvidence, "the capability evidence record is of a version this core does not read")
 	case r.Label != contracts.CapabilityEvidenceRecordV1LabelVALIDATED:
@@ -71,7 +70,7 @@ func CheckGoverned(synthetic bool, capabilityID string, b GovernedBasis) error {
 	}
 	if r.FounderWaiver != nil {
 		if !waiverRe.MatchString(*r.FounderWaiver) {
-			return refuse(CodeGovernedEvidence, "the Founder waiver is not the id of a committed decision record")
+			return refuse(CodeGovernedEvidence, "the capability evidence record's founder_waiver field is not the id of a committed decision record")
 		}
 		return nil
 	}

@@ -11,7 +11,7 @@
 -- capability_mode_lock_t() takes the per-capability lock and returns the current version, so two operators cannot both pass the version check.
 -- Who reads it: Trust (trust_rw) at grant issuance and Execution (execution_rw) at dispatch, each only the tenant of its own login (decision_login_tenant(), as connector_qualification in 0050).
 --
--- The database holds the shape and the version chain. It cannot hold the rule that GOVERNED on a real tenant needs a committed evidence record or a Founder waiver: that evidence is committed data
+-- The database holds the shape and the version chain. It cannot hold the rule that GOVERNED on a real tenant needs the committed capability evidence record (the only route): that evidence is committed data
 -- outside this database, so the rule is made in trust/modes.Decide, in the one transaction that writes the row.
 
 CREATE TABLE capability_mode_config (

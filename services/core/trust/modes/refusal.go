@@ -13,7 +13,7 @@ const (
 	CodeStaleVersion       Code = "STALE_VERSION"              // the operator did not see the current version
 	CodeStepUpRequired     Code = "STEP_UP_REQUIRED"           // a raise without a strong login
 	CodeKillSwitchOn       Code = "KILL_SWITCH_ON"             // a raise while the tenant's kill switch is on
-	CodeGovernedEvidence   Code = "GOVERNED_EVIDENCE_REQUIRED" // GOVERNED on a real tenant without a committed evidence record or a waiver
+	CodeGovernedEvidence   Code = "GOVERNED_EVIDENCE_REQUIRED" // GOVERNED on a real tenant without a committed capability evidence record
 	CodeSegmentUnsupported Code = "SEGMENT_UNSUPPORTED"        // a non-default segment, which nothing can enforce yet
 	CodeUnchanged          Code = "UNCHANGED"                  // the request changes nothing
 	CodeNoConfig           Code = "NO_CONFIG"                  // the capability has no setting: inactive
