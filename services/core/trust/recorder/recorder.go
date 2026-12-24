@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"time"
@@ -95,6 +96,11 @@ func NewEscalationSet(ids ...string) EscalationSet {
 		s.ids[id] = struct{}{}
 	}
 	return s
+}
+
+// With is the set and these capabilities.
+func (s EscalationSet) With(ids ...string) EscalationSet {
+	return NewEscalationSet(append(slices.Collect(maps.Keys(s.ids)), ids...)...)
 }
 
 // Contains reports whether the capability is one of the escalation plan.

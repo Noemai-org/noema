@@ -101,6 +101,8 @@ type planSource struct {
 	Reasons reasonCatalogue
 	// Magnitudes names each bounded capability's magnitude parameter and its unit (A1325): the plan the grant names is recomputed as Trust planned it, the magnitude as an integer, or its hash differs.
 	Magnitudes trustport.Magnitudes
+	// Handoffs is the pack's declared handoff: the step of a delivery takes its connector and its key from the handoff (EXE-18).
+	Handoffs handoffPlans
 }
 
 var _ ledger.PlanSource = planSource{}
@@ -151,22 +153,33 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	if (facts.Governed != nil) != facts.GovernedWrite {
 		return controller.PlanStep{}, refusePlan("the capability's governed-write flag disagrees with its descriptor")
 	}
-	subject, err := keySubject(facts.Governed != nil, facts.SubjectParam, params, in)
-	if err != nil {
-		return controller.PlanStep{}, err
+	handoff := s.Handoffs.delivers(g.CapabilityID)
+	var keys controller.KeyFields
+	if handoff {
+		keys, err = s.Handoffs.step(ctx, g, in, &facts)
+	} else {
+		keys, err = s.keysOf(g.CapabilityID, facts, params, in)
 	}
-	keys, err := formKeyFields(g.CapabilityID, subject, params, in, s.Reasons)
 	if err != nil {
 		return controller.PlanStep{}, err
 	}
 	step := controller.PlanStep{PlanHash: hash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: s.Registry.Registered(g.CapabilityID), Prohibited: s.Registry.IsProhibited(g.CapabilityID),
 		AdapterExists: facts.AdapterExists, Params: params, KeyFields: keys, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil,
-		ConnectorRef: facts.ConnectorRef, ConnectorCommand: facts.ConnectorCommand, RevalidationReads: append([]string(nil), facts.RevalidationReads...)}
+		ConnectorRef: facts.ConnectorRef, ConnectorCommand: facts.ConnectorCommand, Handoff: handoff, RevalidationReads: append([]string(nil), facts.RevalidationReads...)}
 	if facts.Governed != nil {
 		step.MinConnectorTier = string(facts.Governed.MinConnectorTier)                                                  // the descriptor's own floor (REQ-EXE-010); the Controller refuses a step whose floor is not A, B or C
 		step.Correction = facts.Governed.Archetype == contracts.CapabilityDescriptorV3GovernedWriteArchetypeCOMPENSATING // A1662: the descriptor's own declaration, recorded on EFFECT_SLOT_DISPATCHED
 	}
 	return step, nil
+}
+
+// keysOf forms the key's fields of every step that is not a handoff's delivery: its subject, then the fields the pack and the decision give.
+func (s planSource) keysOf(capabilityID string, facts planStepFacts, params map[string]any, in planInputs) (controller.KeyFields, error) {
+	subject, err := keySubject(facts.Governed != nil, facts.SubjectParam, params, in)
+	if err != nil {
+		return controller.KeyFields{}, err
+	}
+	return formKeyFields(capabilityID, subject, params, in, s.Reasons)
 }
 
 // holdsPins is the whole agreement between the Record's decision and the grant. A grant that leaves a pinned value empty, its correlation id included (A956), is not trusted to agree.

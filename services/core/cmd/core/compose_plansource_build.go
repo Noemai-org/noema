@@ -11,6 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // compose_plansource_build.go composes the plan source of the write path (STM-01; A1047; REQ-STM-001, REQ-EXE-001, REQ-PLN-002; INV-03, INV-12, INV-14, AGENT-16) from the verified pack, each
@@ -197,6 +198,12 @@ func planSourceOfPack(in writePathIn, pack *trustpack.Pack, text int, timeout ti
 	if err != nil {
 		return nil, errPlanBuild
 	}
+	handoff, err := packdoc.HandoffOf(bytes)
+	if err != nil {
+		return nil, errPlanBuild
+	}
+	inputs := planInputsOver(in.Parts.ExecutionPools)
+	pins, _ := inputs.(handoffPinsReader)
 	graphs := plangraphs.Adapter{Pack: packPlanGraphs{plans: plans}, Intents: storedSlots{Intents: intents, Docs: docs}, Contexts: planContextsFromRequest{}, MaxTextBytes: text}
-	return &planSource{Inputs: planInputsOver(in.Parts.ExecutionPools), Graphs: graphs, Registry: reg, Facts: facts, Reasons: reasons, Magnitudes: newPackMagnitudes(pack)}, nil
+	return &planSource{Inputs: inputs, Graphs: graphs, Registry: reg, Facts: facts, Reasons: reasons, Magnitudes: newPackMagnitudes(pack), Handoffs: handoffPlans{Declared: handoff, Pins: pins}}, nil
 }

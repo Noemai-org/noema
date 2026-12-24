@@ -36,6 +36,19 @@ type Handoff struct {
 	TerminalStatuses     []string
 }
 
+// Deliveries are the capabilities this handoff is delivered with, in the pack's order: the steps bound to DELIVER_HANDOFF. A pack with no handoff (nil) has none.
+func (h *Handoff) Deliveries() (out []string) {
+	if h == nil {
+		return nil
+	}
+	for _, s := range h.Steps {
+		if s.Archetype == deliverHandoff {
+			out = append(out, s.CapabilityID)
+		}
+	}
+	return out
+}
+
 // HandoffOf returns the handoff the pack declares, or nil when it declares none. A pack the loader refuses is an error here too.
 func HandoffOf(raw []byte) (*Handoff, error) {
 	major, err := majorOf(raw)
