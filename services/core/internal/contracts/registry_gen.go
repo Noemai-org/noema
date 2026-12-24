@@ -463,6 +463,7 @@ var Types = map[string]func() any{
 	"handoff-setting.v1#Label":                                                          func() any { return new(HandoffSettingV1Label) },
 	"handoff-setting.v1#OperatorPrincipal":                                              func() any { return new(HandoffSettingV1OperatorPrincipal) },
 	"handoff-setting.v1#Scope":                                                          func() any { return new(HandoffSettingV1Scope) },
+	"handoff-verdict-payload.v1":                                                        func() any { return new(HandoffVerdictPayloadV1) },
 	"inbound-event.v1":                                                                  func() any { return new(InboundEventV1) },
 	"integration-contract.v1":                                                           func() any { return new(IntegrationContractV1) },
 	"integration-contract.v2":                                                           func() any { return new(IntegrationContractV2) },

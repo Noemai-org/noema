@@ -254,3 +254,16 @@ func TestACompensatedVerdictDoesNotAuthoriseARetry(t *testing.T) {
 		t.Fatalf("control: %+v", v)
 	}
 }
+
+// EXE-18 (A1891; REQ-RCV-001): Outcome's verdict that a handoff was opened is about no write, so it neither cancels nor makes the authority of a retry.
+func TestAVerdictAboutAHandoffIsNoVerdictOfADispatch(t *testing.T) {
+	about := func(rs []chain.Row, i int) []chain.Row { rs[i].ObjectRef = "hof_synth0001"; return rs }
+	ok := about(seq("c1", decided("ALLOW"), dispatch(1), verdict("NOT_ACHIEVED"), verdict("ACHIEVED"), decided("ALLOW"), dispatch(2)), 3)
+	if v := recovery.CheckRetryOrder(ok); len(v) != 0 {
+		t.Errorf("an opening cancelled the authority of a retry: %+v", v)
+	}
+	no := about(seq("c1", decided("ALLOW"), dispatch(1), verdict("NOT_ACHIEVED"), decided("ALLOW"), dispatch(2)), 2)
+	if v := recovery.CheckRetryOrder(no); len(v) != 1 || v[0].Reason != recovery.NoNonAchievedVerdict {
+		t.Errorf("a verdict about a handoff authorised a retry: %+v", v)
+	}
+}

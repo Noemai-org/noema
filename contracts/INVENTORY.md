@@ -102,6 +102,7 @@ M10 rows and where they are proven. Fixtures here cover the schema-level rows. T
 | `handoff-setting.v1.json` | §39 | §23 (REQ-TRU-017), §19.1 | REQ-TRU-017, REQ-TRU-010, INV-12 | TRU-25 (A1867): one version of a tenant's choice of where its handoffs go, for a capability or as the default. A new file, so no existing contract changes (AGENT-15). It names no channel product (A1900). |
 | `handoff-setting-change-request.v1.json` | §39 | §23 (REQ-TRU-017) | REQ-TRU-017, INV-12, AGENT-10 | TRU-25: what an operator asks for. It names no tenant and no person, and a stale `expected_version` is refused. A new file. |
 | `handoff-setting-changed-payload.v1.json` | §39 | §32.2 (CONFIG_CHANGED), §23 (REQ-TRU-017) | REQ-TRU-017, REQ-AUD-001 | TRU-25: the payload of the existing `CONFIG_CHANGED` event for this setting. A new file. |
+| `handoff-verdict-payload.v1.json` | §12.4, §45 | §28.2, §32.2 (VERDICT) | REQ-TRU-010, REQ-AUD-001, INV-04 | EXE-18 (A1879, A1891): the payload of the existing `VERDICT` event when Outcome read back an operator's opening of a console-only handoff. A new file. |
 
 ## C-5 · Plan, Receipt, Verdict, recovery
 

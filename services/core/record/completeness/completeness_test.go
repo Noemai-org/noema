@@ -205,3 +205,17 @@ func TestPropertyRemovalIsAlwaysDetectedAndExtrasNeverHideIt(t *testing.T) {
 		}
 	})
 }
+
+// EXE-18 (A1891; REQ-AUD-002): a governed write needs its own verdict. Outcome's verdict that a handoff was opened does not stand in for it.
+func TestAVerdictAboutAHandoffDoesNotCompleteAWrite(t *testing.T) {
+	rs := rows("corr_a", full...)
+	for i := range rs {
+		if rs[i].EventType == "VERDICT" {
+			rs[i].ObjectRef = "hof_synth0001"
+		}
+	}
+	rep := completeness.Check(rs, nil)
+	if len(rep.Incomplete) != 1 || !slices.Equal(rep.Incomplete[0].Missing, []string{"VERDICT"}) {
+		t.Fatalf("report = %+v, want the write's own VERDICT missing", rep)
+	}
+}

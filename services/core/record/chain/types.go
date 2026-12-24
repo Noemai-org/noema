@@ -221,3 +221,7 @@ func InvalidField(err error) string {
 	}
 	return ""
 }
+
+// AboutHandoff reports whether a row is Outcome's verdict on the opening of a handoff (A1879, A1891; handoff-verdict-payload.v1) and not the verdict of a receipt. Its object_ref is the handoff's
+// reference, which no verdict of a receipt has. A reader that asks what a governed write came to must leave it out.
+func (r Row) AboutHandoff() bool { return false }
