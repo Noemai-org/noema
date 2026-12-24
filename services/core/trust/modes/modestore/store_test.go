@@ -311,5 +311,5 @@ func realBasis() modes.GovernedBasis {
 	b := contracts.CapabilityEvidenceRecordV1EvidenceToEnterGoverned{IndependentCaseCount: ptr(int64(7)), SelectionMethod: ptr("SYNTHETIC test value"), BoundMethod: ptr("SYNTHETIC test value"), BlockingFailureClasses: []string{"SYNTHETIC_CLASS"}}
 	r := &contracts.CapabilityEvidenceRecordV1{SchemaVersion: "1.0", Label: contracts.CapabilityEvidenceRecordV1LabelVALIDATED, CapabilityId: capID, PackVersion: ptr("tst@1.0"), ConnectorId: ptr("synthetic-conn"),
 		ConnectorQualificationTier: ptr(contracts.CapabilityEvidenceRecordV1ConnectorQualificationTierA), EvidenceToEnterGoverned: b, RecordCommittedIn: ptr("0123abc")}
-	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@1.0", ConnectorID: "synthetic-conn", Tier: "A"}
+	return modes.GovernedBasis{Evidence: r, PackVersion: "tst@1.0", ConnectorID: "synthetic-conn", Tier: "A", HandoffDeclared: true, HandoffDestination: true}
 }
