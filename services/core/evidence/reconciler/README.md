@@ -17,6 +17,7 @@ Several evidence items about one transaction can agree or disagree. `Classify(ct
 ## What is done
 
 - Per item in ID order: validity checks, payload read through `payloadread` as the call's tenant and verified against the hash, pack mapping to rows. A row with no field, a payload that is not the sealed one and any non-KNOWN item are UNKNOWN or their own status: evidence that cannot satisfy a rule. A store or context failure refuses the whole call (`ErrRead`).
+- `pending.go` (RES-05): the payload of an UNKNOWN item is read too, but only when its source feeds an entity whose pending marker carries `wait_seconds`. What it showed goes to `reconcile.Evidence.Shown`, which no rule reads, and never into `Facts`: it can make the answer wait and nothing else.
 - The reconciliation ID is `rec_` plus 26 letters from a SHA-256 over the rule set, mapping, clock reading and each sorted item's identity, hash, status and times: the same inputs give the same ID.
 - An item whose read time is after the clock's reading is refused whole. `Facts` refuses a payload that is not the sealed, object, canonical one (`ErrPayload`).
 - `cmd/core/compose_reconciler.go`, `compose_recorder_facts.go` and `compose_trustinputs.go` use it. Tests: `reconciler_test.go`, `facts_test.go`, `mappingscope_test.go`, internal tests.
