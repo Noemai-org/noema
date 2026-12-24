@@ -252,6 +252,8 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             _webhook(env, case, argument)
         elif kind == "watch_deadline":
             _watch_deadline(env, conv)
+            principal = case["principal"]
+            token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the wait can be longer than a session lives, so the later requests use one that is in force
         elif kind == "session_resume":
             principal = case["principal"]
             token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the customer returns: the same principal, asked for again; the conversation and the channel are the same
