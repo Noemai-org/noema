@@ -282,6 +282,7 @@ func TestAMB03AMessageSentAgainAfterACrashOnlyRunsTheSavedAnswer(t *testing.T) {
 		t.Fatalf("stored %+v, state %s, failed %q", got, w.state(), w.failed.all())
 	}
 	w.refused("another message", w.write(clzTenant, clzUser, w.nextTurn(), wrdFirst), http.StatusConflict, "IDEMPOTENCY_CONFLICT", 2)
+	w.refused("a message that names no option", w.write(clzTenant, clzUser, w.nextTurn(), "Is anybody there?"), http.StatusConflict, "IDEMPOTENCY_CONFLICT", 2)
 	w.idle()
 	n := len(w.events())
 	w.conversationOf(w.write(clzTenant, clzUser, request, wrdSecond))

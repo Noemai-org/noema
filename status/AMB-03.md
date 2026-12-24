@@ -123,7 +123,7 @@ Overlap: `cmd/core/compose_messages.go` and `trust/intake/gates_t7_t9.go`; no op
 | expired options | a new question, no choice | nothing here |
 
 ## QA evidence
-- 25 hand mutants: 24 killed. "dup version race" (the early hash check in `answer_words.go` removed) survives: the save's own version check refuses the same case, so the check only saves work.
+- 24 hand mutants, all killed. Three survived the first run and got a test: words compared with the wrong version (two), and a message that names no option while a saved answer is still to run.
 - Tried: wrong person and tenant, expired options, two answers at once, both candidates holding the word, a label word with an unknown word, digits that match a time and an account, a crash after the save, the same message sent twice.
 - CI has not run on these commits.
 
