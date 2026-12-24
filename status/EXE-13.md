@@ -428,7 +428,8 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 ## Adversarial QA
 - Wrong tenant: a stale version of another tenant's principal is not this tenant's second principal; each firing, scope and event stays in its tenant. Wrong identity: the Execution and Trust logins cannot clear; an event with no verified principal is not counted. Replay: the old voids do not fire a cleared rule again. A failing Record: engaged at once, recorded later, once. A stop: what is owed is swept before the logins close. Hostile documents: empty, malformed, no rule, another pack's, two pinned, one rule id in two packs.
 - A crash between the engage and its event leaves the scope engaged with no `TRIPWIRE_FIRED`: the safe side, and the row names `core-execution`.
-- Hand mutants, 11, run on a private copy: see the results line that follows.
+- Hand mutants, 11, each killed by a named test: the block lifted, two documents accepted, a refusal skipped, the bound set ignored, no retry, the refusal recorded twice, the goroutines not started, no operator alert, the principal left out, one rule id in two packs, the event unknown to the export. The principal left out survived first; `TestAFiringOnAPrincipalsScopeNamesThePrincipal` was added for it.
+- `-race` on the composed tests: ok.
 
 ## Overlap
 `cmd/core/compose.go` and `execution_side.go` are edited by many open pull requests (among them noema#1548, noema#1584 to noema#1597, noema#1625, noema#1628, noema#1630 and noema#1637). The edits here are one block in each; no other open pull request edits `execution/tripwire`.

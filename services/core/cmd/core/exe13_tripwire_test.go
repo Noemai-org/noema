@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/tripwire"
 	"github.com/Noemai-org/noema/services/core/record/verify"
@@ -254,4 +255,17 @@ func TestATamperedChainStopsTheTenantsWritesWithNoRule(t *testing.T) {
 	}
 	w.wantVoid(t, "the open grant after the break", twA, open)
 	w.wantWritten(t, "the other tenant", twB, w.issue(t, twB, "usr_p1", twCap))
+}
+
+// A firing on one person's scope names that person as its principal, so that a sweep of the Record by principal finds it.
+func TestAFiringOnAPrincipalsScopeNamesThePrincipal(t *testing.T) {
+	w := newTwWorld(t, map[string]tripwireRules{twA: twRules(t, twRule("syn.trip.first"))})
+	f := tripwire.Firing{RuleID: "syn.trip.first", Signal: tripwire.SignalStaleVersionRejections, RulesHash: twHash(t, "syn.trip.first"), Scope: brake.Scope{Kind: brake.Principal, Key: "usr_p1"}}
+	if err := w.only(t).recorder.Incident(twCtx(t), f, false); err != nil {
+		t.Fatal(err)
+	}
+	got := w.events(t, twA, "TRIPWIRE_FIRED")
+	if len(got) != 1 || got[0].Payload["principal_ref"] != "usr_p1" || got[0].Payload["scope_ref"] != "usr_p1" || got[0].Payload["scope_kind"] != "PRINCIPAL" {
+		t.Fatalf("recorded %+v; want the principal named", got)
+	}
 }
