@@ -6,6 +6,8 @@ package openstore
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,6 +24,18 @@ var (
 	ErrNotFound = errors.New("openstore: the tenant has no such handoff")
 	// ErrShadow is a handoff whose decision was made in SHADOW: it was never handed off, so nobody opens it (A1891).
 	ErrShadow = errors.New("openstore: a handoff made in SHADOW cannot be opened")
+)
+
+const (
+	emitter    = "admin"
+	eventType  = "HANDOFF_OPENED"
+	minor      = "4.13" // the record-event minor that added the type (A1891)
+	modeShadow = "SHADOW"
+)
+
+var (
+	refRe      = regexp.MustCompile(`\Ahof_[0-9A-Za-z]{2,32}\z`)
+	operatorRe = regexp.MustCompile(`\Aoperator:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\z`)
 )
 
 // Opening is the first and only opening of a handoff.
@@ -42,5 +56,36 @@ type Store struct {
 //
 // tenantID and operator come from the verified operator token (INV-12). A tenant that is not the login's is refused as ErrNotFound.
 func (s *Store) Open(ctx context.Context, tx pgx.Tx, tenantID, operator, handoffRef string) (o Opening, first bool, err error) {
-	return Opening{}, false, errors.New("openstore: not built")
+	if s == nil || s.Appender == nil {
+		return Opening{}, false, ErrConfig
+	}
+	if !refRe.MatchString(handoffRef) || !operatorRe.MatchString(operator) {
+		return Opening{}, false, ErrInvalid
+	}
+	var loginTenant, correlation string
+	var mode, by, event *string
+	var at *time.Time
+	err = tx.QueryRow(ctx, `SELECT o_tenant_id, o_correlation_id, o_mode, o_opened_by, o_opened_at, o_event_id FROM handoff_open_lock_t($1)`, handoffRef).Scan(&loginTenant, &correlation, &mode, &by, &at, &event)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return Opening{}, false, ErrNotFound
+	case err != nil:
+		return Opening{}, false, fmt.Errorf("openstore: the handoff could not be read: %w", err)
+	case loginTenant != tenantID:
+		return Opening{}, false, ErrNotFound
+	case mode != nil && *mode == modeShadow:
+		return Opening{}, false, ErrShadow
+	case event != nil && by != nil && at != nil:
+		return Opening{HandoffRef: handoffRef, OpenedBy: *by, OpenedAt: at.UTC(), EventID: *event}, false, nil
+	}
+	ev, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlation, WrittenBy: emitter, Actor: operator, EventType: eventType, SchemaVersion: minor, ObjectRef: handoffRef,
+		Payload: map[string]any{"handoff_ref": handoffRef}})
+	if err != nil {
+		return Opening{}, false, fmt.Errorf("openstore: the Record event could not be appended: %w", err)
+	}
+	var opened time.Time
+	if err := tx.QueryRow(ctx, `SELECT handoff_open_apply_t($1)`, ev.EventID).Scan(&opened); err != nil {
+		return Opening{}, false, fmt.Errorf("openstore: the opening could not be stored: %w", err)
+	}
+	return Opening{HandoffRef: handoffRef, OpenedBy: operator, OpenedAt: opened.UTC(), EventID: ev.EventID}, true, nil
 }
