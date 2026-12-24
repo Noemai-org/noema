@@ -98,7 +98,7 @@ Overlap: two new test files, this file and one README line. No non-test code is 
 | Fault: a worker restart in the middle of a case | by replay, `workflows/replay_test.go` | nothing | a live restart (the question of 23 December is open) |
 | Fault: Temporal unavailable at start | `TestADialThatFailsBuildsNoWorker`, `TestAProcessWithAWorkerThatDoesNotStartIsNotComposed` | nothing | nothing known |
 
-Overlaps: `cmd/core/compose.go` and `main_compose_worker_test.go` with EXE-19's branches (`feat/EXE-19-live-worker-protections`); `bench-stack.yml`, `netcheck/profiles.py` and the compose README with `fix/SEC-04-publish-revoke`. A test on those branches that builds a worker from the CA alone needs the client pair.
+Overlaps (conflicts when merged, both ways): `cmd/core/compose.go` and `main_compose_worker_test.go` with EXE-19's branches (`feat/EXE-19-live-worker-protections`); `bench-stack.yml`, `netcheck/profiles.py` and the compose README with `fix/SEC-04-publish-revoke`. A test on those branches that builds a worker from the CA alone needs the client pair.
 
 ## QA
 - Red first, seen locally, not in CI: `worker_mtls_test.go:103: without [NOEMA_TEMPORAL_TLS_CERT_FILE NOEMA_TEMPORAL_TLS_KEY_FILE]: ... want a refusal that names a TLS setting`; `test_tls_local.sh: the Temporal client CA is missing`; netcheck, the bench profile. The two endpoint tests passed at once: the client side existed.
@@ -106,7 +106,7 @@ Overlaps: `cmd/core/compose.go` and `main_compose_worker_test.go` with EXE-19's 
 - Hand mutants: 9 of 9 killed, besides the netcheck mutations. The loader accepts no certificate, or no key; readiness forgets the certificate (`TestAHalfSetTemporalTLSConfigurationStartsNoWorker`); the certificate is not shown (`TestTheWorkerConnectsToATemporalThatRequiresItsCertificate`); the server is not verified (`TestTemporalRefusesAClientWithoutItsCertificateAndTheCoreRefusesAnotherServer`); a client certificate for a year, one from another issuer, an old set kept, a server-only server certificate kept (`test_tls_local.sh`).
 - netcheck: every profile and overlay passes; its self-test catches 508 of 508 mutations.
 - Wrong identity: a certificate of another CA. Expired or half a day old: made again (`test_tls_local.sh`). Wrong tenant, replay, concurrency: not applicable to a transport.
-- Not run: the full CI, gitleaks, a live `make bench-up`.
+- gitleaks: clean over the range. Not run: the full CI, a live `make bench-up`.
 
 ## Pre-work for the next agent
 - Exact next step: one `make bench-up` and a handoff through the worker; then close DEBT-46.
