@@ -332,8 +332,8 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 		}
 	}
 	signers := recordsig.All(t, admin, "res04", map[string]chain.Signer{executionWriter: ring, outcomeIdentity: verdicts})
-	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_res04', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`,
-		g2pTenant, g2pPolicy); err != nil {
+	polHash := "sha256:" + strings.Repeat("4", 64)
+	if err := testpg.PublishPolicyAt(t, admin, g2pTenant, g2pPolicy, "1.0", &polHash, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 

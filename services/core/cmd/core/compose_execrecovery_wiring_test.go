@@ -22,6 +22,7 @@ func wholeCoreWith(t *testing.T, mutate func(envMap)) (*Process, string, int) {
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	var sink strings.Builder
 	d := productionDeps()
+	d.StandingStart = noStandingStart
 	var log []string
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) {

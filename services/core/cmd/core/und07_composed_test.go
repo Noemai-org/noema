@@ -26,6 +26,7 @@ func TestUND07TheComposedProcessGivesTheGateTheVeryPortsTrustRefusesWith(t *test
 	}{"a request the pack does not cover": {uncovered, false}, "a request it covers": {us18Pack.IntentNode, true}} {
 		clk := clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
 		d := productionDeps()
+		d.StandingStart = noStandingStart
 		wire := d.WireTrust
 		d.WireTrust = func(in trustWiringIn) (trustWired, error) {
 			w, err := wire(in)

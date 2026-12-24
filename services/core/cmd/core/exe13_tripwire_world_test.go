@@ -179,7 +179,8 @@ func newTwWorld(t *testing.T, rules map[string]tripwireRules) *twWorld {
 		}
 		w.pools["admin|"+tenant] = testpg.EmitterLogin(t, admin, dsn, tenant, "admin")
 		w.parts.ExecutionPools[tenant] = w.pools["execution_rw|"+tenant]
-		if _, err := w.pools["trust_rw|"+tenant].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_tw', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`, tenant, twPolicy); err != nil {
+		polHash := "sha256:" + strings.Repeat("4", 64)
+		if err := testpg.PublishPolicyAt(t, admin, tenant, twPolicy, "1.0", &polHash, time.Now().Add(-time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}

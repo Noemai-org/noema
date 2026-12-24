@@ -102,6 +102,7 @@ func TestTheCoreStartsWithARefusedRuleSetAndSaysSo(t *testing.T) {
 	clk := clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
 	log := &twLog{}
 	d := productionDeps()
+	d.StandingStart = noStandingStart
 	d.WorkerDial = mcWorkerDeps(new([]string), nil, false).WorkerDial
 	d.Surfaces.Recovery = &sfReader{}
 	wire := d.WireTrust

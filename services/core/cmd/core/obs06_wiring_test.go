@@ -32,6 +32,7 @@ func bootWholeCore(t *testing.T, extra map[string]string) (*Process, *lockedLog,
 	clk := clock.NewManual(time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC))
 	sink := &lockedLog{}
 	d := productionDeps()
+	d.StandingStart = noStandingStart
 	var log []string
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) {
@@ -233,7 +234,7 @@ func TestTheCompositionHandsTheMetricsToEveryCallSite(t *testing.T) {
 		"compose.go": {"d.Obs.trust(reportUnrecordedDecisions(parts.Trust, logger))", "d.Obs.interpreter(und.Interpreter)", "d.Obs.compilerWrap()", "d.Obs.writeSeam(surfSeams.Write)", "Obs: d.Obs}, seams) // the Outcome verifier",
 			"Readers: readers, Obs: d.Obs}", "Log: c.AccessLog, Obs: d.Obs})", "trustWiringIn{Env: env, Clock: clk, Obs: d.Obs", "startRecordObserver(ctx, env, d.Obs, c, logger)"},
 		"compose_writepath.go":              {"Verifier: in.Seams.Verifier, Log: in.Log, Obs: in.Obs}"},
-		"compose_trust_wiring.go":           {"Facts: in.Facts, Obs: in.Obs}"},
+		"compose_trust_wiring.go":           {"Facts: in.Facts, Obs: in.Obs"},
 		"execution_side.go":                 {"s.Obs.controller(observed)", "s.Obs.appender(&chain.Appender{"},
 		"compose_verifier.go":               {"in.Obs.appender(&chain.Appender{"},
 		"wire_decisions.go":                 {"in.Obs.appender(&chain.Appender{"},

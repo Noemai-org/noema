@@ -180,8 +180,8 @@ func newE08World(t *testing.T) *e08World {
 	execRing := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, execRing)
 	keys := sigtest.Synthetic("cap01-e08", e08KeyID)
-	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_e08', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`,
-		e08Tenant, e08Policy); err != nil {
+	e08Hash := "sha256:" + strings.Repeat("4", 64)
+	if err := testpg.PublishPolicyAt(t, admin, e08Tenant, e08Policy, "1.0", &e08Hash, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	packRaw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))

@@ -84,6 +84,7 @@ func spProcess(t *testing.T, ctx context.Context, p *ptProbe, clk spClock, dial 
 	log, sink := &[]string{}, &spSink{}
 	conn := &ptConn{log: log, w: &ptWorker{log: log}}
 	d := productionDeps()
+	d.StandingStart = noStandingStart
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) {
 		w, err := wire(in)

@@ -213,8 +213,7 @@ func (w *memWorld) seed(t *testing.T, pack []byte, signers map[string]chain.Sign
 	memNoErr(t, "policy", json.Unmarshal(doc.Policy, &pol))
 	hash, err := policy.DocumentHash(doc.Policy)
 	memNoErr(t, "policy hash", err)
-	_, err = w.pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash)
-		VALUES ($1, $2, $3, policy_version_key($3), 'adm_mem01', $4, $5)`, memTenant, pol.ID, pol.Version, clk.Now().Add(-time.Hour), hash)
+	err = testpg.PublishPolicyAt(t, w.admin, memTenant, pol.ID, pol.Version, &hash, clk.Now().Add(-time.Hour))
 	memNoErr(t, "publish the policy", err)
 
 	view, err := understanding.NewPackView(pack)

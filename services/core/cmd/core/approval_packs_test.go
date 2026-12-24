@@ -162,6 +162,7 @@ func TestAnApprovalEvidencePathListThatIsNotOneDocumentAPackStopsTheProcess(t *t
 // The composition gives the gate the tenants' pack sets: the document of a pack that is only in a set judges that pack's capability, although the one pack of the process pins no document.
 func TestTheComposedGateReadsThePacksOfTheTenantsSets(t *testing.T) {
 	e, d := fullEnv(t), productionDeps()
+	d.StandingStart = noStandingStart
 	approvalEnv := aaEnv(t, map[string]string{EnvApprovalKeyFile: writeApprovalKey(t), EnvApprovalEvidencePath: apPath("packlong")})
 	for _, n := range approvalSettingNames {
 		e[n] = approvalEnv.Getenv(n)

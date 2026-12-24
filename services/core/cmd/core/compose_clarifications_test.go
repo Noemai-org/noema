@@ -145,7 +145,7 @@ func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustpo
 	}
 	clk := clock.NewManual(clzNow)
 	gen := ids.New(clk, nil)
-	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: trustBegin(pools), Facts: clzNoFacts{t}, Signer: twKeys(t), Escalation: trustrecorder.NewEscalationSet("synthetic.escalate"),
+	rec, err := trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: trustBegin(pools), Facts: clzNoFacts{t}, Signer: twKeys(t), Escalation: trustrecorder.NewEscalationSet("synthetic.escalate"),
 		Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.For(t, admin, "amb02", nil, "core-trust")},
 		Clock:    clk, IDs: gen, Entropy: zeroReader{}, GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: 10 * time.Second})
 	if err != nil {

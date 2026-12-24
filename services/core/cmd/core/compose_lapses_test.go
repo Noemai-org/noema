@@ -185,6 +185,7 @@ func TestAMB05TheWholeCoreContinuesAnAnswerAndRunsTheTimer(t *testing.T) {
 	e := fullEnv(t)
 	clk := clock.NewManual(clzNow)
 	d := productionDeps()
+	d.StandingStart = noStandingStart
 	var log []string
 	wire := d.WireTrust
 	d.WireTrust = func(in trustWiringIn) (trustWired, error) {

@@ -23,12 +23,17 @@ func signerLike(t reflect.Type) string {
 	case t.Implements(reflect.TypeOf((*grants.Signer)(nil)).Elem()):
 		return "is a grants.Signer"
 	}
+	// A signature is made over something, so a signer's Sign takes an argument; big.Int's Sign() returns a number's sign and signs nothing.
 	if t.Kind() != reflect.Interface {
-		if _, ok := reflect.PointerTo(t).MethodByName("Sign"); ok {
+		if m, ok := reflect.PointerTo(t).MethodByName("Sign"); ok && m.Type.NumIn() > 1 {
 			return "has a method Sign"
 		}
 	}
-	if _, ok := t.MethodByName("Sign"); ok {
+	receiver := 1
+	if t.Kind() == reflect.Interface {
+		receiver = 0
+	}
+	if m, ok := t.MethodByName("Sign"); ok && m.Type.NumIn() > receiver {
 		return "has a method Sign"
 	}
 	return ""
