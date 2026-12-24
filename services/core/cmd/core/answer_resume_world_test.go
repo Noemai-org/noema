@@ -26,11 +26,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 const (
-	resInv     = "inv_synth01"
+	resInv     = "inv_01ARZ3NDEKTSV4RRFFQ69G5FAV"
 	resInput   = "recev_synth01"
 	resRequest = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b00"
 )
@@ -72,6 +73,9 @@ func (n resNever) fail() error {
 }
 func (n resNever) Interpret(context.Context, orchestrator.Session, orchestrator.Turn) (orchestrator.Interpretation, error) {
 	return orchestrator.Interpretation{}, n.fail()
+}
+func (n resNever) Compile(context.Context, understanding.CompileRequest) (understanding.Compiled, error) {
+	return understanding.Compiled{}, n.fail()
 }
 func (n resNever) Explain(context.Context, orchestrator.Session, string) (orchestrator.Explanation, error) {
 	return orchestrator.Explanation{}, n.fail()
@@ -117,6 +121,7 @@ func newResWorld(t *testing.T) *resWorld {
 		st.Inputs = clzInputs{}
 	}
 	w.c.Records = w.records
+	w.c.Understanding.compile = never
 	w.c.Ports.Interpreter, w.c.Ports.Explainer, w.c.Ports.Admissions, w.c.Ports.Recorder, w.c.Ports.Evidence = never, never, never, w.in.rec, w.ev
 	w.in.clar.Logger = slog.New(slog.NewTextHandler(w.warned, nil))
 	var err error

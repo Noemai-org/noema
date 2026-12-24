@@ -125,6 +125,7 @@ type SpendResult struct {
 	Replay           bool   // the grant ID or its nonce was already spent
 	WritesDisabled   bool   // the kill switch was read inside the transaction and was on
 	PolicySuperseded bool   // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
+	IntentSuperseded bool   // the investigation has a later intent than the grant's, read inside the transaction (INP-01, A404): nothing was written
 	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
 	Attempt          int64  // the attempt number of this dispatch for the key
 	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED, or SLOT_EPOCH_STALE when the grant's epoch is not the one reserved, A1005): nothing was written (A888, INV-37)

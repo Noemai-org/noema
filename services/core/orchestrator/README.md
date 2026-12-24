@@ -32,6 +32,7 @@ The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2
 
 - No industry or country term in code in `services/core` (INV-14, AGENT-04). The four powers stay separate (BD-05, AGENT-22); `trust`, `execution` and `outcome` internals are not imported across (SoT section 51, `arch-lint.yml`). Tenant and principal come only from the authenticated session (INV-12). `.github/CODEOWNERS` has no line for this folder; a PR that also touches `contracts/`, `packs/` or `AGENTS.md` is Tier 1 (AGENTS.md section 11).
 - `INPUT_RECEIVED` is written by the input gateway, never by the orchestrator (A161). The recovery budget `MaxDispatchesPerKey` is configuration passed by the composition (`PERDMaxDispatchesPerKey` = 2, PERD v1.23 section 30.2, REQ-RCV-003, [ADOPTED DEC-2026-10-17]); agents never change a safety threshold (REQ-AGT-005, AGENT-16).
+- `runfollowup.go` (A1973): a person's next message on an open investigation is interpreted as the next version of its intent and evaluated alone; nothing dispatched is touched.
 - No state is set by assigning a field; a guard may refuse a listed arrow and can never allow an unlisted one. A timeout, a 5xx or silence is OUTCOME_UNKNOWN (INV-07).
 
 ## What it needs

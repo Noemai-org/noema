@@ -28,7 +28,11 @@ type Session struct{ TenantID, PrincipalID, Role, AuthnRef, PrincipalType, Asser
 //
 // PackRef is the pack the conversation declared (`<vertical>@<x.y.z>`), or "" when it declared none (A1361). It is the client's claim: the Interpreter's port checks it against the packs the
 // session's tenant is bound to, and nothing is read for a pack that is not one of them.
-type Turn struct{ InvestigationID, CorrelationID, Text, InputReceivedRef, RequestID, PackRef string }
+type Turn struct {
+	InvestigationID, CorrelationID, Text, InputReceivedRef, RequestID, PackRef string
+	// Follows says the turn is a follow-up inside its investigation (INP-01): it makes the next version of the intent, never a first one.
+	Follows bool
+}
 
 // InterpretationKind is what the model service's compiled intent amounts to after the schema gate.
 type InterpretationKind string

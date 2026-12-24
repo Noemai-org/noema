@@ -33,7 +33,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
-const evqInv = "inv_synth01"
+const evqInv = resInv
 
 // evqSet is the set of a tenant bound to one pack in one locale.
 func evqSet(t *testing.T, members map[string][]byte, locale string) packset.Set {

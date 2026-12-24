@@ -66,6 +66,9 @@ func (r *RecordRecorder) Received(ctx context.Context, id Identity, corr string,
 	if in.Locale != "" {
 		p["locale"] = in.Locale
 	}
+	if in.Linked != "" {
+		p["linked_investigation_id"] = in.Linked
+	}
 	if in.ObjectRef == "" {
 		return Ref{}, errors.New(prefix + "the input has no minted object reference")
 	}
