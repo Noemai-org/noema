@@ -182,9 +182,9 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
     - Its changes are written as core-execution, bounded by `NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS`.
     - The production worker uses these Controllers (`compose_workeracts.go`). `buildEscalatePorts` builds its own Controller but has no production caller, so it is left as it is.
   - The read side (`compose_evidence_settings.go`, `compose_evidence_adapter.go`, `compose.go`, `standinsource`):
-    - The pack does not say which read capability reads a source. Three optional settings therefore name the read capability of the stand-in reader's three roles, all or none: `NOEMA_EVIDENCE_READ_CAPABILITY_PRIMARY`, `_SWITCH` and `_DESTINATION`.
+    - The pack says which read capability reads a source: `evidence_sources[].read_capability` (A1949; the schema member is in noema#1746). The three roles' sources name one each, all or none. Until 24 Dec 2026 three settings named them; they are deleted.
     - With none, the reads consult no circuit. A timeout or an outage is still UNAVAILABLE or UNKNOWN evidence.
-    - A named capability that has no limits is a gap naming the three settings, never a default circuit.
+    - A named capability that has no limits is a gap naming the pack's member, never a default circuit.
     - Changes are written as core-evidence over the tenant's evidence login, bounded by `NOEMA_EVIDENCE_RECORD_TIMEOUT_MS`.
   - Part 6 (`cmd/core/cap01_ec_e08_test.go`), real throughout: the database, the case target's own binary, `buildExecutionSide`, the circuits from the real pack, and `casesource`. A stand-in plays Trust.
     - The target's FaultPlan answers every create_case 503 before it commits.
@@ -208,14 +208,13 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 ## Not done
 - The case-list reads (`ReadCases`) and the version read are not gated: they wait until after GW1 (A1580).
 - The held-node read (`entityread`, the GW1 connector path) is not gated. It is not `portread`; I name it for the Architect.
-- `deploy/compose/bench-stack.yml` does not set the three read capability settings, so the bench stack's reads consult no circuit. `deploy/` is outside this task's allowlist. The owner is IL or EL, if wanted.
+- The shipped pack names no read capability yet, so its reads consult no circuit. The value is proposed in noema#1780 for a Founder.
 - A1581: this test, like RCV-04's, gives Execution the target's runtime token. I made no change.
 
 ## Pre-work for the next agent
 - Exact next step: when #1516 and #1568 have merged, retarget this PR and re-run CI. Then SR reads it (Tier 1).
 - Open questions (owner):
   - Architect: should the held-node read be gated before or after GW1?
-  - Architect: confirm the deployment-named read capability (an AGENT-20 reading: the pack does not map a source to a read capability).
 - Files to read first: `cmd/core/compose_circuits.go`, `cmd/core/cap01_ec_e08_test.go`.
 - Do not touch: the limits file's values, the descriptors' limits, `NOEMA_READ_TIMEOUT_MS`.
 
