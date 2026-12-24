@@ -1,0 +1,13 @@
+{
+  "decision_id": "dec_01SYNTH0003",
+  "decision_outcome": "CONFIRM",
+  "reason_codes": [
+    "synth.reason.confirmation_required"
+  ],
+  "sig_key_id": "core-trust.ed25519.1",
+  "policy_id": "synth.pol",
+  "policy_version": "synth.pol@3.1",
+  "write_needed": true,
+  "mode": "ASSISTED",
+  "confirmation_request_id": "cfr_01SYNTH0005"
+}

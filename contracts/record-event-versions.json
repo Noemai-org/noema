@@ -65,7 +65,8 @@
       ]
     },
     "DECISION_MADE": {
-      "schema_version": "3.0"
+      "schema_version": "4.15",
+      "payload": "DecisionMadePayload"
     },
     "CONFIRMATION_REQUESTED": {
       "schema_version": "3.0"

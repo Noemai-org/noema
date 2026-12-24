@@ -125,5 +125,15 @@
   "ExplanationRenderedPayload__an_answer_with_no_next.json": "required",
   "ExplanationRenderedPayload__an_answer_with_a_score.json": "additionalProperties",
   "ExplanationRenderedPayload__an_answer_with_a_long_number.json": "pattern",
-  "ExplanationRenderedPayload__a_claim_with_a_long_number.json": "anyOf"
+  "ExplanationRenderedPayload__a_claim_with_a_long_number.json": "anyOf",
+  "DecisionMadePayload__write_needed_as_text.json": "type",
+  "DecisionMadePayload__a_mode_that_is_text.json": "enum",
+  "DecisionMadePayload__read_is_not_a_write_mode.json": "enum",
+  "DecisionMadePayload__a_mode_on_a_decision_that_needed_no_write.json": "const",
+  "DecisionMadePayload__a_mode_with_no_write_needed.json": "required",
+  "DecisionMadePayload__an_outcome_outside_the_set.json": "enum",
+  "DecisionMadePayload__no_signing_key.json": "required",
+  "DecisionMadePayload__a_shared_key_id.json": "pattern",
+  "DecisionMadePayload__a_reason_that_is_text.json": "oneOf",
+  "DecisionMadePayload__an_unknown_member.json": "additionalProperties"
 }

@@ -8,11 +8,12 @@ from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v2 import CommonV2SlotKey
-from .common_v3 import CommonV3AgentId, CommonV3AgentKeyId, CommonV3ClientRequestId, CommonV3ConfirmationEventId, CommonV3ConfirmationRequestId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3DelegationId, CommonV3EvidenceId, CommonV3GrantId, CommonV3Hash, CommonV3Id, CommonV3IdempotencyKeyId, CommonV3PackId, CommonV3PlanId, CommonV3PositiveInt, CommonV3PrincipalId, CommonV3ProposalId, CommonV3ReceiptId, CommonV3RecordEventId, CommonV3RecoveryRequestId, CommonV3ResourceRef, CommonV3Semver, CommonV3SlotName, CommonV3TenantId, CommonV3Timestamp, CommonV3VerdictId, CommonV3WatchId
+from .common_v3 import CommonV3AgentId, CommonV3AgentKeyId, CommonV3ClarificationId, CommonV3ClientRequestId, CommonV3ConfirmationEventId, CommonV3ConfirmationRequestId, CommonV3CorrelationId, CommonV3DecisionId, CommonV3DelegationId, CommonV3EvidenceId, CommonV3GrantId, CommonV3Hash, CommonV3Id, CommonV3IdempotencyKeyId, CommonV3PackId, CommonV3PlanId, CommonV3PositiveInt, CommonV3PrincipalId, CommonV3ProposalId, CommonV3ReceiptId, CommonV3RecordEventId, CommonV3RecoveryRequestId, CommonV3ResourceRef, CommonV3Semver, CommonV3SlotName, CommonV3TenantId, CommonV3Timestamp, CommonV3VerdictId, CommonV3WatchId
 from .customer_answer_v1 import CustomerAnswerV1
-from .enums_v3 import EnumsV3Verdict
+from .enums_v3 import EnumsV3DecisionOutcome, EnumsV3Verdict
 from .enums_v4 import EnumsV4AgentVerificationFact
 from .errors_v4 import ErrorsV4ErrorCode
+from .mode_config_v1 import ModeConfigV1WriteMode
 
 class RecordEventV6AgentKeyListInvalidReason(StrEnum):
     """OD-P-228 point 5: why a list is INVALID, for operators only (never shown to an agent). Source: record-event.v6.json#$defs/AgentKeyListInvalidReason"""
@@ -115,6 +116,10 @@ class RecordEventV6ConnectorQualifiedPayloadTier(StrEnum):
     A = 'A'
     B = 'B'
     C = 'C'
+
+
+# RecordEventV6DecisionMadePayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v6.json#$defs/DecisionMadePayload/properties/reason_codes/items
+RecordEventV6DecisionMadePayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV6DispatchAttemptedServedPayload(ContractModel):
@@ -579,6 +584,26 @@ class RecordEventV6ConnectorQualifiedPayload(ContractModel):
     qualification_hash: CommonV3Hash
 
 
+class RecordEventV6DecisionMadePayload(ContractModel):
+    """The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT... Source: record-event.v6.json#$defs/DecisionMadePayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV3DecisionId
+    decision_outcome: EnumsV3DecisionOutcome
+    reason_codes: list[RecordEventV6DecisionMadePayloadReasonCodesItem]
+    sig_key_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9-]*\\.ed25519\\.[0-9]{1,4}\\Z')]
+    policy_id: CommonV3PackId | None = Field(default=None)
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    disposition_decision_id: CommonV3DecisionId | None = Field(default=None)
+    confirmation_event_id: CommonV3ConfirmationEventId | None = Field(default=None)
+    confirmation_binding_hash: CommonV3Hash | None = Field(default=None)
+    clarification_id: CommonV3ClarificationId | None = Field(default=None)
+    confirmation_request_id: CommonV3ConfirmationRequestId | None = Field(default=None)
+    write_needed: bool | None = Field(default=None)
+    mode: ModeConfigV1WriteMode | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification_id', 'confirmation_binding_hash', 'confirmation_event_id', 'confirmation_request_id', 'disposition_decision_id', 'mode', 'policy_id', 'policy_version', 'write_needed'])
+
+
 class RecordEventV6EffectFindingPayload(ContractModel):
     """The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no... Source: record-event.v6.json#$defs/EffectFindingPayload"""
 
@@ -903,6 +928,7 @@ RecordEventV6CircuitStateChangedPayload.model_rebuild()
 RecordEventV6ConfirmationApproval.model_rebuild()
 RecordEventV6ConfirmationReceivedPayload.model_rebuild()
 RecordEventV6ConnectorQualifiedPayload.model_rebuild()
+RecordEventV6DecisionMadePayload.model_rebuild()
 RecordEventV6DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV6EffectFindingPayload.model_rebuild()
 RecordEventV6EffectSlotAppliedPayload.model_rebuild()

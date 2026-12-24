@@ -52,6 +52,7 @@ DEFINED = {
     "PLAN_CREATED": ("4.14", "PlanCreatedPayload"),  # A1956
     "CONFIRMATION_RECEIVED": ("4.14", "ConfirmationReceivedPayload"),  # TRU-15
     "EXPLANATION_RENDERED": ("4.14", "ExplanationRenderedPayload"),  # A1957
+    "DECISION_MADE": ("4.15", "DecisionMadePayload"),  # A2026: a v3 type whose payload 4.15 defines (mode and write_needed)
     "CIRCUIT_STATE_CHANGED": ("4.8", "CircuitStateChangedPayload"),  # A1548
     "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
     "POLICY_EVALUATED": ("4.14", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines; 4.14 admits an empty rule_ids (TRU-08)

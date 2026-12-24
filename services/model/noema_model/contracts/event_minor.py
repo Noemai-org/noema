@@ -26,7 +26,7 @@ EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
     "CONTEXT_SNAPSHOT_SEALED": ("3.0",),
     "CONTRADICTION_FREEZE_CLEARED": ("3.0",),
     "CONTRADICTION_FREEZE_SET": ("3.0",),
-    "DECISION_MADE": ("3.0",),
+    "DECISION_MADE": ("4.15",),
     "DISPATCH_ATTEMPTED": ("3.0",),
     "EFFECT_SLOT_APPLIED": ("4.4",),
     "EFFECT_SLOT_DISPATCHED": ("4.6",),

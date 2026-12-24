@@ -25,7 +25,7 @@ PAYLOAD = "DecisionMadePayload"
 VERSIONS = ("v4", "v5", "v6")
 MEMBERS = {"decision_id", "decision_outcome", "reason_codes", "sig_key_id", "policy_id", "policy_version", "disposition_decision_id", "confirmation_event_id", "confirmation_binding_hash",
            "clarification_id", "confirmation_request_id", "write_needed", "mode"}
-REQUIRED = {"decision_id", "decision_outcome", "reason_codes", "sig_key_id", "write_needed"}
+REQUIRED = {"decision_id", "decision_outcome", "reason_codes", "sig_key_id"}
 HASH = "sha256:" + "ab" * 32
 PRODUCER_PAYLOADS = [
     # a read: no write was needed, so no mode was consulted
@@ -127,7 +127,7 @@ class ThePayload(DecisionMade):
                     self.assertEqual(self.errs(doc, version), [])
 
     def test_a_required_member_may_not_be_left_out(self):
-        for member in REQUIRED:
+        for member in sorted(REQUIRED):
             with self.subTest(member):
                 doc = self.payload()
                 del doc[member]
@@ -145,8 +145,17 @@ class ThePayload(DecisionMade):
             with self.subTest(mode):
                 self.refused(self.payload(mode=mode))
 
-    def test_a_decision_that_needed_no_write_names_no_mode(self):  # no capability was asked about, so there is no mode to record
+    def test_a_decision_that_needed_no_write_or_did_not_ask_names_no_mode(self):  # no capability was asked about, so there is no mode to record
         self.refused(self.payload(0, mode="GOVERNED"))
+        doc = self.payload(2)
+        del doc["write_needed"]
+        self.refused(doc)  # a mode with no write_needed: unknown is not a write
+
+    def test_an_early_decision_that_never_reached_the_write_question_leaves_write_needed_out(self):  # unknown, never false
+        doc = self.payload(5)
+        del doc["write_needed"]
+        for version in VERSIONS:
+            self.assertEqual(self.errs(doc, version), [])
 
     def test_it_is_closed(self):  # no identity, no target, no free text; the time and the tenant are the event's own
         for extra, value in (("tenant_id", "ten_synth01"), ("principal_id", "usr_synth01"), ("target_ref", "synth:1"), ("at", "2026-12-23T10:00:00Z"), ("message", "x"),
@@ -162,7 +171,7 @@ class ThePayload(DecisionMade):
     def test_the_key_is_a_signing_key_id_and_the_ids_are_ids(self):
         for member, value in (("sig_key_id", "hmac.1"), ("sig_key_id", ""), ("decision_id", "int_synth0001"), ("confirmation_event_id", "cfr_01SYNTH0002"),
                               ("confirmation_request_id", "cfe_01SYNTH0002"), ("clarification_id", "cfr_01SYNTH0002"), ("confirmation_binding_hash", "abc"), ("policy_version", "synth.pol")):
-            with self.subTest(member, value):
+            with self.subTest(member=member, value=value):
                 self.refused(self.payload(1, **{member: value}))
 
 

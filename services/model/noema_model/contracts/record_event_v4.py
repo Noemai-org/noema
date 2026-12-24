@@ -7,11 +7,12 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationEventId, CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PlanId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1Semver, CommonV1SlotName, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
+from .common_v1 import CommonV1ClarificationId, CommonV1ConfirmationEventId, CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PlanId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1Semver, CommonV1SlotName, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
 from .common_v2 import CommonV2SlotKey
 from .customer_answer_v1 import CustomerAnswerV1
-from .enums_v3 import EnumsV3Verdict
+from .enums_v3 import EnumsV3DecisionOutcome, EnumsV3Verdict
 from .errors_v4 import ErrorsV4ErrorCode
+from .mode_config_v1 import ModeConfigV1WriteMode
 
 class RecordEventV4ApprovalSignature(ContractModel):
     """Trust's Ed25519 signature of the approval facts, in the envelope every signed object has (common.v1 Sig), with the key ID and the value narrowed to the form Trust signs with: an Ed25519 key of the identity trust, and ... Source: record-event.v4.json#$defs/ApprovalSignature"""
@@ -79,6 +80,10 @@ class RecordEventV4ConnectorQualifiedPayloadTier(StrEnum):
     A = 'A'
     B = 'B'
     C = 'C'
+
+
+# RecordEventV4DecisionMadePayloadReasonCodesItem: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v4.json#$defs/DecisionMadePayload/properties/reason_codes/items
+RecordEventV4DecisionMadePayloadReasonCodesItem: TypeAlias = str
 
 
 class RecordEventV4DispatchAttemptedServedPayload(ContractModel):
@@ -525,6 +530,26 @@ class RecordEventV4ConnectorQualifiedPayload(ContractModel):
     qualification_hash: CommonV1Hash
 
 
+class RecordEventV4DecisionMadePayload(ContractModel):
+    """The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT... Source: record-event.v4.json#$defs/DecisionMadePayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV1DecisionId
+    decision_outcome: EnumsV3DecisionOutcome
+    reason_codes: list[RecordEventV4DecisionMadePayloadReasonCodesItem]
+    sig_key_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9-]*\\.ed25519\\.[0-9]{1,4}\\Z')]
+    policy_id: CommonV1PackId | None = Field(default=None)
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    disposition_decision_id: CommonV1DecisionId | None = Field(default=None)
+    confirmation_event_id: CommonV1ConfirmationEventId | None = Field(default=None)
+    confirmation_binding_hash: CommonV1Hash | None = Field(default=None)
+    clarification_id: CommonV1ClarificationId | None = Field(default=None)
+    confirmation_request_id: CommonV1ConfirmationRequestId | None = Field(default=None)
+    write_needed: bool | None = Field(default=None)
+    mode: ModeConfigV1WriteMode | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification_id', 'confirmation_binding_hash', 'confirmation_event_id', 'confirmation_request_id', 'disposition_decision_id', 'mode', 'policy_id', 'policy_version', 'write_needed'])
+
+
 class RecordEventV4EffectFindingPayload(ContractModel):
     """The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no... Source: record-event.v4.json#$defs/EffectFindingPayload"""
 
@@ -825,6 +850,7 @@ RecordEventV4CircuitStateChangedPayload.model_rebuild()
 RecordEventV4ConfirmationApproval.model_rebuild()
 RecordEventV4ConfirmationReceivedPayload.model_rebuild()
 RecordEventV4ConnectorQualifiedPayload.model_rebuild()
+RecordEventV4DecisionMadePayload.model_rebuild()
 RecordEventV4DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV4EffectFindingPayload.model_rebuild()
 RecordEventV4EffectSlotAppliedPayload.model_rebuild()

@@ -219,6 +219,54 @@ func (e *RecordEventV5ConnectorQualifiedPayloadTier) UnmarshalJSON(b []byte) err
 	return fmt.Errorf("contracts: RecordEventV5ConnectorQualifiedPayloadTier: %q is not one of its values", s)
 }
 
+// RecordEventV5DecisionMadePayload is generated from record-event.v5.json#$defs/DecisionMadePayload.
+// The payload of a DECISION_MADE event: the decision Trust recorded, by its identifiers (TRU-RELEASE-2b; A2026, A1828, Interim; REQ-TRU-001, REQ-TRU-017, REQ-AUD-001; SoT v1.18 §39). Minor 4.15 of record-event.v4 (AGENT...
+type RecordEventV5DecisionMadePayload struct {
+	DecisionId              CommonV1DecisionId                                `json:"decision_id"`
+	DecisionOutcome         EnumsV3DecisionOutcome                            `json:"decision_outcome"`
+	ReasonCodes             []RecordEventV5DecisionMadePayloadReasonCodesItem `json:"reason_codes"`
+	SigKeyId                string                                            `json:"sig_key_id"`
+	PolicyId                *CommonV1PackId                                   `json:"policy_id,omitempty"`
+	PolicyVersion           *string                                           `json:"policy_version,omitempty"`
+	DispositionDecisionId   *CommonV1DecisionId                               `json:"disposition_decision_id,omitempty"`
+	ConfirmationEventId     *CommonV1ConfirmationEventId                      `json:"confirmation_event_id,omitempty"`
+	ConfirmationBindingHash *CommonV1Hash                                     `json:"confirmation_binding_hash,omitempty"`
+	ClarificationId         *CommonV1ClarificationId                          `json:"clarification_id,omitempty"`
+	ConfirmationRequestId   *CommonV1ConfirmationRequestId                    `json:"confirmation_request_id,omitempty"`
+	WriteNeeded             *bool                                             `json:"write_needed,omitempty"`
+	Mode                    *ModeConfigV1WriteMode                            `json:"mode,omitempty"`
+}
+
+var RecordEventV5DecisionMadePayloadShape = objectShape{name: "RecordEventV5DecisionMadePayload", props: map[string]bool{"decision_id": true, "decision_outcome": true, "reason_codes": true, "sig_key_id": true, "policy_id": true, "policy_version": true, "disposition_decision_id": true, "confirmation_event_id": true, "confirmation_binding_hash": true, "clarification_id": true, "confirmation_request_id": true, "write_needed": true, "mode": true}, required: []string{"decision_id", "decision_outcome", "reason_codes", "sig_key_id"}, nonNull: map[string]bool{"decision_id": true, "decision_outcome": true, "reason_codes": true, "sig_key_id": true, "policy_id": true, "policy_version": true, "disposition_decision_id": true, "confirmation_event_id": true, "confirmation_binding_hash": true, "clarification_id": true, "confirmation_request_id": true, "write_needed": true, "mode": true}, closed: true}
+
+func (t *RecordEventV5DecisionMadePayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5DecisionMadePayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5DecisionMadePayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5DecisionMadePayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5DecisionMadePayload(a)
+	return nil
+}
+
+func (t RecordEventV5DecisionMadePayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV5DecisionMadePayload
+	a := alias(t)
+	if a.ReasonCodes == nil {
+		a.ReasonCodes = []RecordEventV5DecisionMadePayloadReasonCodesItem{}
+	}
+	return json.Marshal(a)
+}
+
+// RecordEventV5DecisionMadePayloadReasonCodesItem is generated from record-event.v5.json#$defs/DecisionMadePayload/properties/reason_codes/items.
+// Tier 1: a core code (closed list). Tier 2: a pack code <vertical>.reason.<name> from the pack's catalogue. A pack code can never equal a core code, because core codes are upper-case. Whether a pack code is in the cata...
+type RecordEventV5DecisionMadePayloadReasonCodesItem string
+
 // RecordEventV5DispatchAttemptedServedPayload is generated from record-event.v5.json#$defs/DispatchAttemptedServedPayload.
 // The served members of the payload of a DISPATCH_ATTEMPTED event, written by Execution in the spend transaction (Execution's spend writer, execution spend.go; A1110; REQ-AUD-004). Minor 4.4 of record-event.v4 (A1114; [...
 type RecordEventV5DispatchAttemptedServedPayload struct {

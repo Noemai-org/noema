@@ -1,0 +1,9 @@
+{
+  "decision_id": "dec_01SYNTH0006",
+  "decision_outcome": "CLARIFY",
+  "reason_codes": [
+    "AMBIGUOUS_COUNTERPARTY"
+  ],
+  "sig_key_id": "core-trust.ed25519.1",
+  "clarification_id": "clr_01SYNTH0006"
+}
