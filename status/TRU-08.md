@@ -227,6 +227,6 @@ Overlap: `compose_trust_wiring.go` and `compose_trustinputs.go` are also touched
 
 # Session 2026-12-25 02:10 WAT · TRU-08 · G2 (the bench document must load)
 
-- What changed: this branch now stacks on noema#1800. The rehearsal on the combined copy found that the core did not start with `bench-policy-publisher.yml`: the bench copy of version 3.2 named a capability the pack no longer registers. noema#1800 corrects the copy; `TestTheBenchDocumentOfAPublishedVersionLoadsWithThePack` now holds every bench document to the pack.
+- What changed: this branch now stacks on noema#1800. The rehearsal on the combined copy found that the core did not start with `bench-policy-publisher.yml`: the bench copy of version 3.2 named a capability the pack no longer registers. noema#1800 corrects the copy, and its own test (`benchmark/policies/test_policy_3_2.py`) holds the copy to the pack. A Go test that did the same was written here and taken out again: the lint rule `benchmark-branch` keeps every word of the benchmark out of the core, tests included.
 - Red: `7ec17bb5b`, seen failing locally with the stale copy ("the policy document is not valid"). Green: the merge of noema#1800.
 - Merge order: noema#1800 first, then this pull request, never the other way.
