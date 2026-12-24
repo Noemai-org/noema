@@ -118,3 +118,13 @@ func TestAMB03AFillerWordIsOneLowerCaseWordWithNoDigit(t *testing.T) {
 		}
 	}
 }
+
+// A number is one word with its separators: an amount nobody offered must not be put together from the digits of an amount and of a time (REQ-AMB-005, INV-06).
+func TestAMB03ANumberIsComparedWholeNeverByItsParts(t *testing.T) {
+	offered := []decide.Described{{ID: "a", Labels: []string{"₦5,000 at 10:20"}}, {ID: "b", Labels: []string{"₦20,000 at 11:45", "1.50"}}}
+	for text, want := range map[string]string{"10,000": "", "₦10,000": "", "20:10": "", "the 10": "", "000": "", "5,000": "a", "5000": "a", "₦20,000.": "b", "10:20": "a", "1.50": "b", "1.5": "", "150": "", "10 000": ""} {
+		if got, ok := decide.MatchDescribed(text, offered, []string{"the"}); got != want || ok != (want != "") {
+			t.Errorf("%q names %q, %t; want %q", text, got, ok, want)
+		}
+	}
+}

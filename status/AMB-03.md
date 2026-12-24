@@ -135,3 +135,10 @@ Overlap: `contracts/INVENTORY.md`, `cmd/core/README.md`, `cmd/core/compose_messa
 - Exact next step: the pack owner adds the same `answer_words` to every candidate node.
 - Files to read first: `trust/decide/optiontext.go`, `cmd/core/answer_words.go`.
 - Do not touch: the rule that every word must be known.
+
+# Session 2026-12-25 01:10 WAT · AMB-03 · G2 (a number is one word)
+
+- What changed: `services/core/trust/decide/optiontext.go`, `wordsOf`. A hostile reading found that a number was split at its separators, so "10,000" was "10" and "000" and could name a payment of 5,000 made at 10:20, an amount nobody had offered. A number is now one word with its separators, and its commas are left out.
+- Red: `7aa121406` (`TestAMB03ANumberIsComparedWholeNeverByItsParts`), seen failing locally; its CI run is on the pull request.
+- Hand mutants: the old splitting is the red itself. Limit: "1.5" does not name "1.50", and "3pm" does not name "15:00"; both are no match, never a guess.
+- Next: the pack's `answer_words` come in the follow-up pack pull request, after this contract is on `main`.
