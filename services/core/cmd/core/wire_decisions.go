@@ -303,6 +303,9 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	if cfg.Handoffs, err = handoffbind.New(in.Clock); err != nil { // EXE-18: each ESCALATE is bound to the tenant's handoff setting
 		return trustport.RecorderConfig{}, nil, err
 	}
+	if cfg.Modes, err = modeGateOf(in.Pack, in.Clock); err != nil { // TRU-21: no Recorder is built without the mode gate
+		return trustport.RecorderConfig{}, nil, err
+	}
 	return cfg, nil, nil
 }
 

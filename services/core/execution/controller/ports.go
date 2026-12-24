@@ -70,6 +70,8 @@ type PlanStep struct {
 	RevalidationReads []string
 	// Correction is true when the descriptor's `governed_write.archetype` is COMPENSATING: the write corrects an effect (A1662). It is recorded, never decided on here.
 	Correction bool
+	// Handoff is true when the core determined the step's archetype as DELIVER_HANDOFF. It lifts no rule: it asks the tier gate for the handoff qualification of the signed record (EXE-18, A1889).
+	Handoff bool
 }
 
 // Qualifier reads the current, signature-verified qualification of one connector command for one tenant (REQ-EXE-010, REQ-OPS-006; A953, A1024). It returns nil with no error when there is none,

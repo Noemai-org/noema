@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/mode-changed-payload.v1.json",
+  "title": "Mode changed payload",
+  "description": "The payload of the CONFIG_CHANGED Record event that records a mode change (TRU-21; REQ-TRU-017, REQ-AUD-001; PERD §32.2 control plane group; SoT v1.18 §39: 'every change is a Record event carrying who, before, after and the config version'). No new event type is invented. `changed_by` is who; `before` is null for the first setting; `after` carries the config version. `effective_mode` is the minimum of the request and the caps at the moment of the change and `capped_by` names every cap that held it down, so a cap is never silent. The event is written in the same transaction as the config row: if the append fails, the change fails (PERD §32.4, EC-E16). It is a payload of the 3.0 CONFIG_CHANGED; whether it becomes a minor of record-event.v4 is an OPEN item (status/TRU-21.md).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "change": {
+      "description": "What the change is (the same direction rule the operator role design note uses): RAISE is any step up the order of mode.v1 Mode or read_enabled from off to on, LOWER any step down, SIDEWAYS a change that moves neither (a new window only).",
+      "type": "string",
+      "enum": [
+        "RAISE",
+        "LOWER",
+        "SIDEWAYS"
+      ]
+    },
+    "capability_id": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
+    },
+    "segment": {
+      "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/Segment"
+    },
+    "changed_by": {
+      "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/OperatorPrincipal"
+    },
+    "before": {
+      "type": "object",
+      "properties": {
+        "read_enabled": {
+          "type": "boolean"
+        },
+        "write_mode": {
+          "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/WriteMode"
+        },
+        "config_version": {
+          "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/ConfigVersion"
+        },
+        "not_before": {
+          "description": "Start of the window.",
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "not_after": {
+          "description": "End of the window.",
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "read_enabled",
+        "write_mode",
+        "config_version"
+      ],
+      "additionalProperties": false,
+      "description": "The setting before the change. Absent for the first setting of a capability."
+    },
+    "after": {
+      "type": "object",
+      "properties": {
+        "read_enabled": {
+          "type": "boolean"
+        },
+        "write_mode": {
+          "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/WriteMode"
+        },
+        "config_version": {
+          "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/ConfigVersion"
+        },
+        "not_before": {
+          "description": "Start of the window.",
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        },
+        "not_after": {
+          "description": "End of the window.",
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "read_enabled",
+        "write_mode",
+        "config_version"
+      ],
+      "additionalProperties": false
+    },
+    "effective_mode": {
+      "$ref": "https://contracts.noema.invalid/mode-config.v1.json#/$defs/Mode"
+    },
+    "capped_by": {
+      "type": "array",
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "PACK",
+          "TIER",
+          "POLICY"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "change",
+    "capability_id",
+    "segment",
+    "changed_by",
+    "after",
+    "effective_mode",
+    "capped_by"
+  ],
+  "additionalProperties": false
+}

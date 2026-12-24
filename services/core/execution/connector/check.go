@@ -39,8 +39,14 @@ func Check(r *contracts.ConnectorQualificationRecordV1, now time.Time) error {
 	if r == nil {
 		return inconsistent("no record")
 	}
-	if r.SchemaVersion != "1.0" && r.SchemaVersion != "1.1" {
+	if r.SchemaVersion != "1.0" && r.SchemaVersion != "1.1" && r.SchemaVersion != safetySchema {
 		return inconsistent("unknown schema version")
+	}
+	if r.SafetyChecksPassed != nil && r.SchemaVersion != safetySchema {
+		return inconsistent("safety_checks_passed belongs to a 1.2 record")
+	}
+	if safetyFailed(r) && r.Tier != contracts.ConnectorQualificationRecordV1TierC {
+		return inconsistent("a record with a failed safety check is tier C")
 	}
 	if !connectorIDRe.MatchString(r.ConnectorId) || !commandRe.MatchString(r.Command) || !hashRe.MatchString(string(r.KitRunSha256)) {
 		return inconsistent("connector_id, command or kit_run_sha256 is outside the contract's pattern")
@@ -57,8 +63,8 @@ func Check(r *contracts.ConnectorQualificationRecordV1, now time.Time) error {
 		return inconsistent("the window is not a window that holds now")
 	}
 	if r.Attestations != nil {
-		if r.SchemaVersion != "1.1" || r.Tier == contracts.ConnectorQualificationRecordV1TierA {
-			return inconsistent("an attestation belongs to a 1.1 record and never to tier A")
+		if r.SchemaVersion == "1.0" || r.Tier == contracts.ConnectorQualificationRecordV1TierA {
+			return inconsistent("an attestation belongs to a record of 1.1 or later and never to tier A")
 		}
 		for _, a := range *r.Attestations {
 			if !principalRe.MatchString(string(a.AttestedBy)) {

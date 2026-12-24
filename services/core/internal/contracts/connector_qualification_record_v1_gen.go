@@ -135,20 +135,21 @@ func (e *ConnectorQualificationRecordV1Tier) UnmarshalJSON(b []byte) error {
 // ConnectorQualificationRecordV1 is generated from connector-qualification-record.v1.json.
 // CON-11, REQ-OPS-006; INV-34, INV-37. A dated, signed record that places one connector command in tier A (autonomous), B (approve each write) or C (hand-off with independent verification), with the absence conditions i...
 type ConnectorQualificationRecordV1 struct {
-	SchemaVersion     CommonV1SchemaVersion                                 `json:"schema_version"`
-	ConnectorId       string                                                `json:"connector_id"`
-	Command           string                                                `json:"command"`
-	Tier              ConnectorQualificationRecordV1Tier                    `json:"tier"`
-	QualifiedAt       CommonV1Timestamp                                     `json:"qualified_at"`
-	ValidUntil        CommonV1Timestamp                                     `json:"valid_until"`
-	AbsenceConditions ConnectorQualificationRecordV1AbsenceConditions       `json:"absence_conditions"`
-	MissingGuarantees []ConnectorQualificationRecordV1MissingGuaranteesItem `json:"missing_guarantees"`
-	Attestations      *[]ConnectorQualificationRecordV1AttestationsItem     `json:"attestations,omitempty"`
-	KitRunSha256      CommonV1Hash                                          `json:"kit_run_sha256"`
-	Sig               CommonV1Sig                                           `json:"sig"`
+	SchemaVersion      CommonV1SchemaVersion                                 `json:"schema_version"`
+	ConnectorId        string                                                `json:"connector_id"`
+	Command            string                                                `json:"command"`
+	Tier               ConnectorQualificationRecordV1Tier                    `json:"tier"`
+	QualifiedAt        CommonV1Timestamp                                     `json:"qualified_at"`
+	ValidUntil         CommonV1Timestamp                                     `json:"valid_until"`
+	AbsenceConditions  ConnectorQualificationRecordV1AbsenceConditions       `json:"absence_conditions"`
+	MissingGuarantees  []ConnectorQualificationRecordV1MissingGuaranteesItem `json:"missing_guarantees"`
+	Attestations       *[]ConnectorQualificationRecordV1AttestationsItem     `json:"attestations,omitempty"`
+	SafetyChecksPassed *bool                                                 `json:"safety_checks_passed,omitempty"`
+	KitRunSha256       CommonV1Hash                                          `json:"kit_run_sha256"`
+	Sig                CommonV1Sig                                           `json:"sig"`
 }
 
-var ConnectorQualificationRecordV1Shape = objectShape{name: "ConnectorQualificationRecordV1", props: map[string]bool{"schema_version": true, "connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "absence_conditions": true, "missing_guarantees": true, "attestations": true, "kit_run_sha256": true, "sig": true}, required: []string{"schema_version", "connector_id", "command", "tier", "qualified_at", "valid_until", "absence_conditions", "missing_guarantees", "kit_run_sha256", "sig"}, nonNull: map[string]bool{"schema_version": true, "connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "absence_conditions": true, "missing_guarantees": true, "attestations": true, "kit_run_sha256": true, "sig": true}, closed: true}
+var ConnectorQualificationRecordV1Shape = objectShape{name: "ConnectorQualificationRecordV1", props: map[string]bool{"schema_version": true, "connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "absence_conditions": true, "missing_guarantees": true, "attestations": true, "safety_checks_passed": true, "kit_run_sha256": true, "sig": true}, required: []string{"schema_version", "connector_id", "command", "tier", "qualified_at", "valid_until", "absence_conditions", "missing_guarantees", "kit_run_sha256", "sig"}, nonNull: map[string]bool{"schema_version": true, "connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "absence_conditions": true, "missing_guarantees": true, "attestations": true, "safety_checks_passed": true, "kit_run_sha256": true, "sig": true}, closed: true}
 
 func (t *ConnectorQualificationRecordV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConnectorQualificationRecordV1Shape.check(b)

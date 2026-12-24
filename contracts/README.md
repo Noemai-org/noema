@@ -884,6 +884,20 @@ Four new schemas; no existing file is edited.
 
 `schemas/approval-packet.v2.json` is the approval packet with two changes from v1: `schema_version` is major 2, and `policy.policy_version` also accepts `sha256:<64 hex>`. Why: a confirmation request is bound to the composite of every policy version of its decision (trust/decide.CompositePolicyVersion), which has the hash form, and the database requires the packet's policy version to equal the request's (migration 0053), so a v1 packet could never agree with a real request. Nothing else is widened and the view (approval-packet-view.v1) is unchanged. Migration note: a producer sets schema_version to 2.0; v1 is kept and nothing is removed. Fixtures under `fixtures/valid|invalid/approval-packet.v2`; types regenerated (`make codegen`).
 
+## 2026-12-24 · connector-qualification-record.v1 minor 1.2 (EXE-18, ruling A1889; REQ-OPS-006, REQ-EXE-010; INV-34; AGENT-15)
+
+**What changed.** One optional boolean, `safety_checks_passed`: every safety check of the conformance run passed. It lets a connector that ranks tier C (for example, a target with no deduplication window) deliver a handoff, and nothing else: a `DELIVER_HANDOFF` command dispatches without the tier rule only when the signed, unexpired record of that connector and command says `true` and `NO_INDEPENDENT_VERIFICATION` is absent from `missing_guarantees`. Every other write keeps its tier.
+
+| Record | Reader before 1.2 | Reader of 1.2 |
+|---|---|---|
+| 1.0 or 1.1 | reads it as today | reads it as today; a handoff is not qualified |
+| 1.0 or 1.1 with the member | refused | refused |
+| 1.2 without the member | read as today; not signed (unknown minor) | read; a handoff is not qualified |
+| 1.2 with the member | refused (unknown member): the command has no qualification and does not dispatch | read |
+| 1.2, `false`, tier A or B | refused | refused by the schema and before signing; read as tier C |
+
+**Migration.** None for stored records: they are never rewritten or signed again. Deploy the core before the first 1.2 record is signed. A handoff connector needs a new conformance run and a new signed record. `attestations` may appear in 1.1 and 1.2. The table (migration 0050) checks named members only, so it stores a 1.2 record unchanged.
+
 ## 2026-12-19 · approval-packet.v3 (UND-GW1, ruling A1598; REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15)
 
 `schemas/approval-packet.v3.json` is the approval packet of version 2 with two changes: `schema_version` is major 3, and `value` is optional. Every other member is byte for byte the same. Why: a write that moves no money (the acct contact-channel change, whose pack-declared risk class is non-monetary and which declares no magnitude parameter) has no amount to show, and the database refuses an ACCEPT of a request with no stored packet (migration 0071). The packet of such a write omits `value`; it never carries a made-up zero amount. Trust builds a version 3 packet only when the capability's pack-declared risk class is non-monetary and the capability declares no magnitude parameter. A monetary class, or a capability that declares a magnitude, with no magnitude in its plan still fails closed (A1337), and a write with an amount still produces version 2, byte for byte as before.
@@ -896,3 +910,18 @@ Four new schemas; no existing file is edited.
 - **What it is.** `schemas/conversation-start-request.v1.json`, the closed set of members the input gateway (`inputgateway.parseBody`) lets a client send: `request_id`, `channel`, `text`, `locale_hint?`, `voice?`, `conversation_ref?` and `pack_ref?`. The members other than `pack_ref` are what the gateway already read; the contract states them for the first time.
 - **`pack_ref`.** `<vertical>@<x.y.z>`, optional: the pack the client declares the conversation is about. The core checks it against the packs the session's tenant is bound to (trust/packset) and refuses any other with the same answer as an unknown one; it never takes the pack from the model or from the text (INV-02, AGENT-09). It is covered by the canonical body the Record's input hash keeps, so one `request_id` with another pack is a reuse (409).
 - **AGENT-15 note.** A new file; no contract changed and no version bumped. Migration: none. A client that sends no `pack_ref` gets what it always got, and a tenant bound to one pack needs none; a tenant bound to several packs must declare one (an undeclared pack for such a tenant is refused, never guessed). Generated Go and Pydantic models are regenerated (`tools/codegen`); the UI does not read this contract.
+
+## pack.v3 minor 3.1: `DELIVER_HANDOFF` and `handoff` (EXE-18; A1857, A1858, A1868, A1883, A1884, A1890; REQ-TRU-010, REQ-EXE-010; 24 Dec 2026)
+
+- **What changed.** A minor change in place (AGENT-15; the file keeps its name). `archetype_bindings[].archetype` gains `DELIVER_HANDOFF` (at most five bindings, one per archetype). `CREATE_WORK_ITEM` and `ROUTE_WORK_ITEM` stay in the list so stored and current packs read. An optional `handoff` object says how the pack hands an investigation to the enterprise: `steps[]` `{capability_id}` in order, `destinations` (`CONSOLE`, `CONNECTOR` or both), `destination_has_status`, and `terminal_statuses`, required and not empty when the destination has a status and refused when it has none. It has no member for an owner, a queue, a priority, a category, a service level or a channel (A1854, A1867).
+- **Load rules, held twice.** `tools/packcheck` (`check_handoff`) and the core's own pack read (`services/core/platform/packdoc/handoff.go`) both refuse: a step whose capability is not bound to `DELIVER_HANDOFF`, `APPEND_EVIDENCE` or `LOG_REFERENCE`; a step, or any `DELIVER_HANDOFF` capability, that is undeclared, prohibited, a governed write, or has a financial or access consequence that is not `NONE` or is not stated; a `DELIVER_HANDOFF` capability whose `side_effect_class` is not `CREATES_RECORD`; a `CONNECTOR` destination without exactly one `DELIVER_HANDOFF` step; a `DELIVER_HANDOFF` step with no `CONNECTOR` destination.
+- **What a pack still cannot do.** A pack that lies in every field passes these rules. It gains nothing: the tier exemption is read from the signed qualification record of the connector command, never from the pack (A1890, `connector-qualification-record` 1.2).
+
+| Pack written at | Reader before 3.1 | Reader at 3.1 |
+|---|---|---|
+| 1.x, 3.0 | reads it | reads it, same result |
+| 3.1 with `handoff` or `DELIVER_HANDOFF` | refuses it (unknown member or value) | reads it, and refuses an unsound handoff |
+| 3.0 with `handoff` or `DELIVER_HANDOFF` | refuses it | refuses it |
+
+- **Migration note.** Nothing to do for a pack with no handoff. A pack that declares one raises `schema_version` to `3.1` (then its manifest pin), and its readers must be at 3.1 first. No pack is changed here.
+- **Tests.** `tools/contracts/test_exe18_pack_v3_handoff.py`, `tools/packcheck/test_exe18_handoff.py`, `services/core/platform/packdoc/handoff_test.go`; fixtures `synthetic_handoff*.json` (valid) and eleven invalid ones.

@@ -26,6 +26,22 @@ for bad in "L|ten_aa=yo" "L|ten_aa=yo ten_bb=EN" "L|ten_aa=yo ten_bb=en_NG" "P|t
   name="${bad%%|*}"; val="${bad#*|}"
   if out="$(eval "$name=\$val"; packs)"; then echo "pack sets accepted: $name=$val -> '$out'" >&2; exit 1; fi
 done
+# TRU-22 (REQ-TRU-017, REQ-SEC-004): the class of each tenant, real or synthetic, is provisioning data that only this script (the migrating role) writes: GOVERNED on a real tenant needs a committed evidence record, so a tenant must
+# never be able to make itself synthetic. NOEMA_TENANT_CLASSES (`<tenant>=REAL|SYNTHETIC`) says which; a tenant not named is real. The dry run names each class, and a setting out of form stops the script before any connection.
+classes() { NOEMA_TENANTS="ten_aa ten_bb" NOEMA_TENANT_CLASSES="${C-ten_aa=SYNTHETIC ten_bb=REAL}" NOEMA_ENV_FILE="$work/none" PROVISION_DRY_RUN=1 sh "$here/provision-tenants.sh" 2>&1; }
+out="$(classes)"
+want="provision: tenants: ten_aa ten_bb; emitters: core-edge
+provision: class ten_aa SYNTHETIC
+provision: class ten_bb REAL"
+[ "$out" = "$want" ] || { echo "classes, dry run: got '$out'" >&2; exit 1; }
+out="$(C= classes)"
+[ "$out" = "provision: tenants: ten_aa ten_bb; emitters: core-edge" ] || { echo "no classes: got '$out'" >&2; exit 1; }
+for bad in "ten_aa=synthetic" "ten_aa=SYNTHETIC ten_aa=REAL" "ten_aa=OTHER" "ten_zz=SYNTHETIC" "ten_aa" "=SYNTHETIC" "ten_aa=SYNTHETIC,REAL" "ten_aa=SYNTHETIC;x"; do
+  if out="$(C=$bad classes)"; then echo "classes accepted: '$bad' -> '$out'" >&2; exit 1; fi
+done
+# the class is never taken from the environment of a runtime login: no other file calls the function that sets it
+found2="$(cd "$(cd "$here/../../.." && pwd)" && find . \( -name .git -o -name node_modules \) -prune -o -type f ! -name '*_test.go' ! -name 'test_*.sh' ! -name '*.md' ! -name '*.sql' -print0 | xargs -0 grep -l 'tenant_class_set' | sort)"
+[ "$found2" = "./deploy/compose/postgres/provision-tenants.sh" ] || { echo "files that set a tenant class: '$found2'" >&2; exit 1; }
 # SEC-08 (noema#716 ruling A353): create-tenants.sh, run by the operator's superuser, reads the same two settings the same way and says what it would do.
 out="$(unset NOEMA_TENANTS; NOEMA_ENV_FILE="$work/env" PROVISION_DRY_RUN=1 sh "$here/create-tenants.sh" 2>&1)"
 [ "$out" = "create-tenants: tenants: ten_aa ten_bb" ] || { echo "create-tenants from .env: got '$out'" >&2; exit 1; }

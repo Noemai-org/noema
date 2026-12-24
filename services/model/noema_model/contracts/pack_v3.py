@@ -27,6 +27,20 @@ PackV3AdviceCodes: TypeAlias = Annotated[list[Annotated[str, StringConstraints(p
 PackV3ExactNumber: TypeAlias = Annotated[str, StringConstraints(pattern='\\A(?:[0-9]{1,18}(?:\\.[0-9]{1,18})?|[0-9]{1,18}/[1-9][0-9]{0,17})\\Z')]
 
 
+class PackV3HandoffDestinationsItem(StrEnum):
+    """PackV3HandoffDestinationsItem Source: pack.v3.json#$defs/Handoff/properties/destinations/items"""
+
+    CONSOLE = 'CONSOLE'
+    CONNECTOR = 'CONNECTOR'
+
+
+class PackV3HandoffStepsItem(ContractModel):
+    """PackV3HandoffStepsItem Source: pack.v3.json#$defs/Handoff/properties/steps/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    capability_id: CommonV1PackId
+
+
 class PackV3OutcomeBindingDisclosureValue(StrEnum):
     """PackV3OutcomeBindingDisclosureValue Source: pack.v3.json#$defs/OutcomeBinding/properties/disclosure/additionalProperties"""
 
@@ -85,6 +99,7 @@ class PackV3ArchetypeBindingsItemArchetype(StrEnum):
     ROUTE_WORK_ITEM = 'ROUTE_WORK_ITEM'
     APPEND_EVIDENCE = 'APPEND_EVIDENCE'
     LOG_REFERENCE = 'LOG_REFERENCE'
+    DELIVER_HANDOFF = 'DELIVER_HANDOFF'
 
 
 class PackV3CandidateFeaturesItemFilter(StrEnum):
@@ -172,6 +187,17 @@ class PackV3UnitsItem(ContractModel):
     display_patterns: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]], Field(min_length=1, max_length=8)]
 
 
+class PackV3Handoff(ContractModel):
+    """Minor 3.1 (EXE-18; A1853, A1854, A1858, A1867, A1883, A1884): how this pack hands an investigation to the enterprise. It names no channel product, no owner, no queue, no priority and no service level: the tenant's set... Source: pack.v3.json#$defs/Handoff"""
+
+    model_config = ConfigDict(extra="forbid")
+    steps: Annotated[list[PackV3HandoffStepsItem], Field(max_length=3)]
+    destinations: Annotated[list[PackV3HandoffDestinationsItem], Field(min_length=1)]
+    destination_has_status: bool
+    terminal_statuses: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=64)]], Field(min_length=1, max_length=32)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['terminal_statuses'])
+
+
 class PackV3OutcomeBinding(ContractModel):
     """PackV3OutcomeBinding Source: pack.v3.json#$defs/OutcomeBinding"""
 
@@ -257,7 +283,8 @@ class PackV3(ContractModel):
     trust_profiles: Annotated[list[TrustProfileV1], Field(min_length=1)]
     outcome_definitions: list[OutcomeDefinitionV1]
     capabilities: list[CapabilityDescriptorV3]
-    archetype_bindings: Annotated[list[PackV3ArchetypeBindingsItem], Field(min_length=1, max_length=4)] | None = Field(default=None)
+    archetype_bindings: Annotated[list[PackV3ArchetypeBindingsItem], Field(min_length=1, max_length=5)] | None = Field(default=None)
+    handoff: PackV3Handoff | None = Field(default=None)
     evidence_sources: list[EvidenceSourceV1]
     policy: PackV3Policy
     clocks: list[ClockV1]
@@ -274,9 +301,11 @@ class PackV3(ContractModel):
     units: Annotated[list[PackV3UnitsItem], Field(min_length=1)] | None = Field(default=None)
     candidate_features: Annotated[list[PackV3CandidateFeaturesItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
     locale_formats: list[PackV3LocaleFormatsItem] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'archetype_bindings', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'resource_kinds', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'archetype_bindings', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'resource_kinds', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
 
 
+PackV3Handoff.model_rebuild()
+PackV3HandoffStepsItem.model_rebuild()
 PackV3OutcomeBinding.model_rebuild()
 PackV3Understanding.model_rebuild()
 PackV3UnderstandingLocalesItem.model_rebuild()
