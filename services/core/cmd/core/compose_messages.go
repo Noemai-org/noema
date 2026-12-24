@@ -74,7 +74,11 @@ func buildMessagesRoute(env Env, clk clock.Clock, clar clarificationsIn, parts T
 			Intake: slotanswer.Reevaluator{Evidence: c.Ports.Evidence, Trust: c.Ports.Trust, Role: answerRole},
 		}
 	}
-	return &messagesRouteConfig{Options: handlers, Clock: clk, Timeout: cfg.Run}, nil
+	timers, err := buildLapses(clk, clar, rec)
+	if err != nil {
+		return nil, err
+	}
+	return &messagesRouteConfig{Options: handlers, Clock: clk, Timeout: cfg.Run, lapses: timers}, nil
 }
 
 // optionsLifeOf reads `clarification_options_expiry_ms` of the pack's trust limits (REQ-AMB-006); no number is held here (AGENT-16).

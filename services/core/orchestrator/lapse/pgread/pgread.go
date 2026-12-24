@@ -3,10 +3,11 @@
 // from these reads, never from Temporal's history.
 //
 // The state of an investigation comes from its row, read as the tenant's orchestrator login (row-level security binds the tenant). Its times come from the Record, read as the tenant's
-// record_read login: the last activity is the latest INPUT_RECEIVED or CLARIFICATION_ANSWERED of its correlation, the options were issued at the latest CLARIFICATION_REQUESTED, and they
-// are expired when a CLARIFICATION_EXPIRED follows it. A fact the Record does not hold is an error, never a guess (INV-16).
+// record_read login: the last activity is the latest INPUT_RECEIVED, CLARIFICATION_ANSWERED or INVESTIGATION_RESUMED of its correlation, or the move an answer made, the options were issued at the latest
+// CLARIFICATION_REQUESTED that offered any (a SLOT question offers none, A814), an answer closes them, and they are expired when a CLARIFICATION_EXPIRED follows it. A fact the Record does not
+// hold is an error, never a guess (INV-16).
 //
-// May import: the standard library, pgx, orchestrator/lapse, record/chain and workflows (for the port's types). Must never: write, read a clock, or hold a duration (they are lapse.Config's).
+// May import: the standard library, pgx, internal/contracts, orchestrator, orchestrator/lapse, record/chain and workflows (for the port's types). Must never: write, read a clock, or hold a duration (they are lapse.Rules').
 package pgread
 
 import (
@@ -18,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/lapse"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -46,11 +48,11 @@ type Pool interface {
 type Reader struct {
 	Investigations Pool
 	Record         func(tenantID string) chain.Queryer
-	Config         lapse.Config
+	Rules          lapse.Rules
 }
 
 func (r Reader) ready(ctx context.Context) error {
-	if r.Investigations == nil || r.Record == nil {
+	if r.Investigations == nil || r.Record == nil || r.Rules == nil {
 		return ErrNotConfigured
 	}
 	if _, ok := ctx.Deadline(); !ok {
@@ -73,38 +75,108 @@ func (r Reader) Facts(ctx context.Context, tenantID, investigationID string) (la
 	if err != nil {
 		return lapse.Investigation{}, err
 	}
-	in := lapse.Investigation{State: orchestrator.State(state)}
+	in, _, err := r.FactsAt(ctx, tenantID, orchestrator.State(state), corr)
+	return in, err
+}
+
+// FactsAt is Facts for a caller that read the row itself, as the writer that holds the row's lock does. question is the id of the latest question, which CLARIFICATION_EXPIRED names; it is
+// empty when there is none.
+func (r Reader) FactsAt(ctx context.Context, tenantID string, state orchestrator.State, correlationID string) (in lapse.Investigation, question string, err error) {
+	if err := r.ready(ctx); err != nil {
+		return lapse.Investigation{}, "", err
+	}
+	in.State = state
 	if state != stateAwaiting && state != stateDormant {
-		return in, nil
+		return in, "", nil
 	}
 	q := r.Record(tenantID)
 	if q == nil {
-		return lapse.Investigation{}, ErrNoRecord
+		return lapse.Investigation{}, "", ErrNoRecord
 	}
 	rows, err := chain.ReadChain(ctx, q)
 	if err != nil {
-		return lapse.Investigation{}, fmt.Errorf("%sread the Record: %w", errPrefix, err)
+		return lapse.Investigation{}, "", fmt.Errorf("%sread the Record: %w", errPrefix, err)
 	}
 	for _, row := range rows {
-		if row.CorrelationID != corr {
+		if row.CorrelationID != correlationID {
 			continue
 		}
 		at, err := atOf(row)
 		if err != nil {
-			return lapse.Investigation{}, err
+			return lapse.Investigation{}, "", err
 		}
 		switch row.EventType {
-		case "INPUT_RECEIVED", "CLARIFICATION_ANSWERED":
+		case "INTENT_ADMITTED":
+			if in.IntentNode, err = nodeOf(row); err != nil {
+				return lapse.Investigation{}, "", err
+			}
+		case "INPUT_RECEIVED", "INVESTIGATION_RESUMED", "CLARIFICATION_ANSWERED":
 			if at.After(in.LastActivity) {
 				in.LastActivity = at
 			}
+			if row.EventType == "CLARIFICATION_ANSWERED" {
+				in.OptionsIssued, in.OptionsExpired = time.Time{}, false // the answer used the question up: no options are open
+			}
+		case "INVESTIGATION_STATE_CHANGED":
+			answered, err := answeredMove(row)
+			if err != nil {
+				return lapse.Investigation{}, "", err
+			}
+			if answered && at.After(in.LastActivity) {
+				in.LastActivity = at
+			}
 		case "CLARIFICATION_REQUESTED":
-			in.OptionsIssued, in.OptionsExpired = at, false // a new request is a new set of options: an earlier expiry is not theirs
+			offers, err := offersOptions(row)
+			if err != nil {
+				return lapse.Investigation{}, "", err
+			}
+			question, in.OptionsIssued, in.OptionsExpired = row.ObjectRef, time.Time{}, false // a new request replaces the one before: an earlier expiry is not its own
+			if offers {
+				in.OptionsIssued = at
+			}
 		case "CLARIFICATION_EXPIRED":
 			in.OptionsExpired = true // the chain is in order, so this follows the latest request read so far
 		}
 	}
-	return in, nil
+	return in, question, nil
+}
+
+// nodeOf is the intent node a recorded admission names. An admission that names none is an error: whose times apply would be a guess (A1972, INV-16).
+func nodeOf(row chain.Row) (string, error) {
+	var p struct {
+		Node string `json:"intent_node"`
+	}
+	if row.Payload == nil || json.Unmarshal([]byte(*row.Payload), &p) != nil || p.Node == "" {
+		return "", fmt.Errorf("%sa recorded admission names no intent node", errPrefix)
+	}
+	return p.Node, nil
+}
+
+// answeredMove says whether a recorded move is the one only the person's answer makes, AWAITING_CLARIFICATION to INTERPRETING: an answer that came too late for its options saves nothing, and
+// this move is all the Record holds of it.
+func answeredMove(row chain.Row) (bool, error) {
+	if row.Payload == nil {
+		return false, nil
+	}
+	var p struct{ From, To string }
+	if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
+		return false, fmt.Errorf("%sa recorded move cannot be read", errPrefix)
+	}
+	return p.From == stateAwaiting && p.To == "INTERPRETING", nil
+}
+
+// offersOptions says whether a recorded question offered options. A SLOT question asks for a value and offers none, so the options' life is not its own (A814).
+func offersOptions(row chain.Row) (bool, error) {
+	if row.Payload == nil {
+		return true, nil
+	}
+	var p struct {
+		Mode string `json:"mode"`
+	}
+	if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
+		return false, fmt.Errorf("%sa recorded question cannot be read", errPrefix)
+	}
+	return p.Mode != string(contracts.ClarificationV1ModeSLOT), nil
 }
 
 func (r Reader) row(ctx context.Context, tenantID, investigationID string) (state, corr string, err error) {
@@ -144,7 +216,11 @@ func (r Reader) NextLapse(ctx context.Context, tenantID, investigationID string)
 	if err != nil {
 		return workflows.LapseDue{}, err
 	}
-	at, action, err := r.Config.NextDue(in)
+	rule, err := r.Rules(ctx, tenantID, in.IntentNode)
+	if err != nil {
+		return workflows.LapseDue{}, fmt.Errorf("%sthe times of the investigation: %w", errPrefix, err)
+	}
+	at, action, err := rule.NextDue(in)
 	if err != nil {
 		return workflows.LapseDue{}, err
 	}
@@ -156,6 +232,25 @@ func (r Reader) NextLapse(ctx context.Context, tenantID, investigationID string)
 
 // Waiting lists the investigations of the tenant that are AWAITING_CLARIFICATION or DORMANT, in id order: the ones whose timers a restart re-arms.
 func (r Reader) Waiting(ctx context.Context, tenantID string) ([]string, error) {
+	rows, err := r.WaitingAt(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, w := range rows {
+		out = append(out, w.InvestigationID)
+	}
+	return out, nil
+}
+
+// WaitingRow is one waiting investigation and the version its row has: the timer of a wait is named by both.
+type WaitingRow struct {
+	InvestigationID string
+	Version         int64
+}
+
+// WaitingAt is Waiting with the version of each row.
+func (r Reader) WaitingAt(ctx context.Context, tenantID string) ([]WaitingRow, error) {
 	if err := r.ready(ctx); err != nil {
 		return nil, err
 	}
@@ -164,20 +259,12 @@ func (r Reader) Waiting(ctx context.Context, tenantID string) ([]string, error) 
 		return nil, fmt.Errorf("%sbegin: %w", errPrefix, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	rows, err := tx.Query(ctx, `SELECT investigation_id FROM investigation WHERE tenant_id = $1 AND state IN ($2, $3) ORDER BY investigation_id`, tenantID, stateAwaiting, stateDormant)
+	rows, err := tx.Query(ctx, `SELECT investigation_id, state_version FROM investigation WHERE tenant_id = $1 AND state IN ($2, $3) ORDER BY investigation_id`, tenantID, stateAwaiting, stateDormant)
 	if err != nil {
 		return nil, fmt.Errorf("%slist the waiting investigations: %w", errPrefix, err)
 	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("%sread an id: %w", errPrefix, err)
-		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[WaitingRow])
+	if err != nil {
 		return nil, fmt.Errorf("%slist the waiting investigations: %w", errPrefix, err)
 	}
 	return out, nil

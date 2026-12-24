@@ -96,6 +96,12 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	}
 	s.Gaps = append(s.Gaps, gaps...)
 
+	if c, gaps, err = buildAnswerContinuation(c, rec, runner); err != nil { // AMB-05: an answer continues its investigation
+		closeAll()
+		return c, nil, closeAll, err
+	}
+	s.Gaps = append(s.Gaps, gaps...)
+
 	s.Recovery, gaps, err = buildRecoverySurface(env, c, seams, rec, wp, c.ServedTenants, logger)
 	if err != nil {
 		closeAll()

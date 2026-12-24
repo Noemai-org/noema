@@ -1,7 +1,7 @@
 // Package investigations stores the investigation projection of PERD 28.2 (STM-01 slice 2): one row per investigation, unique per recorded input, moved by a
 // compare-and-swap on its version in the same transaction that appends the Record event INVESTIGATION_STATE_CHANGED (the Record comes first, PERD 32.4, EC-E16).
 //
-// May import: the standard library, pgx, internal packages, orchestrator, record/chain, edge/session (the role constants only, A1072).
+// May import: the standard library, pgx, internal packages, orchestrator, orchestrator/lapse, platform/clock, record/chain, edge/session (the role constants only, A1072).
 //
 // Must never: decide a state (the machine does), take a tenant from anything but the login (the database binds it), or write a row without its Record event.
 package investigations
@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -224,21 +223,8 @@ func (s *Store) AppendChange(ctx context.Context, sess orchestrator.Session, ch 
 	if version != ch.FromVersion || state != string(ch.From) {
 		return fmt.Errorf("%w: the row is %s at version %d", orchestrator.ErrStaleVersion, state, version)
 	}
-	if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: sess.TenantID, CorrelationID: corr, WrittenBy: emitter, Actor: emitter, EventType: eventType, ObjectRef: ch.ID,
-		Payload: map[string]any{"investigation_id": ch.ID, "from": string(ch.From), "to": string(ch.To), "from_version": ch.FromVersion, "to_version": ch.ToVersion}}); err != nil {
-		return fmt.Errorf("%sappend %s: %w", errPrefix, eventType, err)
-	}
-	tag, err := tx.Exec(ctx, `UPDATE investigation SET state = $1, state_version = $2, updated_at = now() WHERE tenant_id = $3 AND investigation_id = $4 AND state_version = $5`,
-		string(ch.To), ch.ToVersion, sess.TenantID, ch.ID, ch.FromVersion)
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23000" {
-		return fmt.Errorf("%w: the database refused the move: %s", orchestrator.ErrStaleVersion, pe.Message)
-	}
-	if err != nil {
-		return fmt.Errorf("%smove: %w", errPrefix, err)
-	}
-	if tag.RowsAffected() != 1 {
-		return fmt.Errorf("%w: the row moved first", orchestrator.ErrStaleVersion)
+	if err := s.move(ctx, tx, sess.TenantID, corr, ch); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("%scommit: %w", errPrefix, err)

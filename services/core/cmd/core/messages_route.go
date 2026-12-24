@@ -33,6 +33,8 @@ type messagesRouteConfig struct {
 	Options OptionAnswerer
 	Clock   clock.Clock
 	Timeout time.Duration
+	// lapses is the timer of the questions this route answers (AMB-05); the route itself does not call it.
+	lapses *clarificationLapses
 }
 
 // maxMessageBody bounds the body: the text is at most 2,000 characters (message-request.v1) and the rest is short.

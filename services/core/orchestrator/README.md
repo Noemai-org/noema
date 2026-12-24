@@ -16,7 +16,7 @@ The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2
 
 ## What is done
 
-- `table.go` + `transitions.yaml` (the table as data), `machine.go` (`Machine.Apply`: stale version, unlisted arrow and refusing guard are refused), `ports.go` (ports), `conversation.go` (read runner `RunRead`), `runwrite.go` (write runner `RunWrite`, `ResumeWrite`, recovery budget), `escalation.go` (starts the escalation workflow after a recorded ESCALATE, A827).
+- `table.go` + `transitions.yaml` (the table as data), `machine.go` (`Machine.Apply`: stale version, unlisted arrow and refusing guard are refused), `ports.go` (ports), `conversation.go` (read runner `RunRead`), `runwrite.go` (write runner `RunWrite`, `ResumeWrite`, recovery budget), `runanswer.go` (`ContinueAfterAnswer`: a fresh evaluation after an answer, AMB-05), `escalation.go` (starts the escalation workflow after a recorded ESCALATE, A827).
 - Tests: `machine_test.go`, `table_internal_test.go`, `conversation_test.go`, `runwrite_test.go`, `runwrite_budget_property_test.go`, `stm02_test.go`, `collapse_test.go`, `escalation_test.go`, `session_role_test.go`, and `test_transitions.py` (run by `make contracts-validate`).
 - Built subfolders: `investigations/` (store), `lapse/` (timer rule), `publicstage/`, `recovery/`, `verdictlifecycle/`, `portadapters/` (adapters).
 
@@ -25,7 +25,6 @@ The orchestrator owns the investigation: a state machine of 21 states (PERD 28.2
 - A crash while the state is EVALUATING or RECOVERING returns `ErrNotResumable` and the investigation stays stuck (debt note below).
 - The RECOVERY_REQUESTED event of the state-machine document is not written by the runner; whether the Record can rebuild a RECOVERING case is unconfirmed.
 - A plan of more than one grant is not built. Voided-grant counts across crashes are not derived from the Record (debt, below).
-- The clarification timer workflow is not registered in `cmd/core/worker.go` (only `EscalateCase`); see `lapse/`.
 
 ## Blockers and constraints
 
