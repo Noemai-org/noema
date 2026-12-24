@@ -57,9 +57,12 @@ type heldRate struct {
 }
 
 // grantCountSQL counts the grants Trust issued to one principal for one capability in the last hour of the database clock (TRU-11; migration 0041 is its index). It is the one
-// count of T11's check before the decision and of the grant-issue transaction's count again.
-const grantCountSQL = `SELECT count(*) FROM decision_grant
-		WHERE tenant_id = $1 AND json ->> 'principal_id' = $2 AND json ->> 'capability_id' = $3 AND created_at > now() - interval '1 hour'`
+// count of T11's check before the decision and of the grant-issue transaction's count again. A handoff never counts against a rate (BEN-39 release 2): the grant of an
+// escalation action, whose decision names its ESCALATE disposition (REQ-TRU-010), is left out, read through the decision's primary key.
+const grantCountSQL = `SELECT count(*) FROM decision_grant g
+		WHERE g.tenant_id = $1 AND g.json ->> 'principal_id' = $2 AND g.json ->> 'capability_id' = $3 AND g.created_at > now() - interval '1 hour'
+		AND NOT EXISTS (SELECT 1 FROM decision_record d
+			WHERE d.decision_id = g.decision_id AND d.tenant_id = g.tenant_id AND d.disposition_decision_id IS NOT NULL)`
 
 // holdRates takes, in the grant-issue transaction tx, the advisory lock of the tenant, the principal and each capability of the request that declares a rate (A1675), once per
 // capability and in a fixed order, and returns them with their limits. The lock is held to the commit, so the principal's grants for the capability are issued one transaction

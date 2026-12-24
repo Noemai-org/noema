@@ -48,3 +48,22 @@ func TestAnAgentsOwnWriteOverTheRateIsStillRejected(t *testing.T) {
 	stopped(t, "an agent's own write over the rate", d, trace, decide.T11Policy, decide.Reject, []string{"RATE_LIMITED"},
 		rejectLayers)
 }
+
+// A step the Record does not verify is not a handoff, and it never passes T11, even when its own intent leads to a write: it is outside the set T11 decides and fails
+// closed before the rate is asked. (The rate rule's own check of the disposition is then defence in depth: a mutant that skips it for an unverified step is equivalent.)
+func TestAStepTheRecordDoesNotVerifyNeverPassesT11(t *testing.T) {
+	p := newA1257Ports()
+	p.pol = decided(policy.Permit, "")
+	p.needs = true
+	p.authorized = []string{tCreateCap}
+	ev := a1257Ev(t, p, &dispFake{}, tCreateCap)
+	ev.intent.Agent = &AgentActor{DelegationRef: "dlg_synth01"}
+	rf := &rateFake{over: map[string]bool{tCreateCap: true}}
+	ev.svc.Rates = rf
+	run(t, ev, decide.T3WritesEnabled)
+	if !ev.late.needsWrite {
+		t.Fatal("the step's own write was not seen at T3: the test would prove nothing")
+	}
+	d, trace := run(t, ev, decide.T11Policy)
+	failedClosed(t, "an unverified step", d, trace, decide.T11Policy)
+}
