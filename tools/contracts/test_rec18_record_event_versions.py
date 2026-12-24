@@ -48,7 +48,8 @@ DEFINED = {
     "POST_REMEDY_WATCH_CLOSED": ("4.4", "PostRemedyWatchClosedPayload"),
     "INCIDENT_OPENED": ("4.4", "IncidentOpenedPayload"),
     "REVALIDATION_FAILED": ("4.5", "RevalidationFailedPayload"),  # A1139 added it at 4.4; A1154 moved the writer to 4.5
-    "GRANT_VOIDED": ("4.5", "GrantVoidedPayload"),  # A1154, A1182
+    "GRANT_VOIDED": ("4.7", "GrantVoidedPayload"),  # A1154, A1182 at 4.5; A1530 principal_ref at 4.7
+    "CIRCUIT_STATE_CHANGED": ("4.8", "CircuitStateChangedPayload"),  # A1548
     "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
 }
 SERVED = {  # Part B of 4.4: the served subset, by event

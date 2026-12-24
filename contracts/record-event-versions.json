@@ -78,7 +78,7 @@
       "schema_version": "3.0"
     },
     "GRANT_VOIDED": {
-      "schema_version": "4.5",
+      "schema_version": "4.7",
       "payload": "GrantVoidedPayload"
     },
     "REVALIDATION_PASSED": {
@@ -101,7 +101,8 @@
       "served": "ReceiptServedPayload"
     },
     "CIRCUIT_STATE_CHANGED": {
-      "schema_version": "3.0"
+      "schema_version": "4.8",
+      "payload": "CircuitStateChangedPayload"
     },
     "VERIFICATION_READ": {
       "schema_version": "4.5",
@@ -247,10 +248,6 @@
       "schema_version": "4.3",
       "payload": "WorkOrderIssuedPayload"
     },
-    "TRIPWIRE_FIRED": {
-      "schema_version": "4.9",
-      "payload": "TripwireFiredPayload"
-    },
     "PROPOSAL_RECEIVED": {
       "schema_version": "6.0"
     },
@@ -259,6 +256,10 @@
     },
     "AGENT_KEY_LIST_STATE_CHANGED": {
       "schema_version": "6.0"
+    },
+    "TRIPWIRE_FIRED": {
+      "schema_version": "4.9",
+      "payload": "TripwireFiredPayload"
     }
   }
 }

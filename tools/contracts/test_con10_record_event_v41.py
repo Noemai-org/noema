@@ -20,8 +20,9 @@ LATER_OPTIONAL = {"EffectSlotDispatchedPayload": {"decision_id", "mode", "qualif
 LATER_DEFS = ["EffectFindingPayload", "ConnectorQualifiedPayload", "WorkOrderIssuedPayload"]  # minor 4.2 (A1047; test_con10_record_event_v42.py), minor 4.3 (A1090; test_rec16_record_event_v43.py): a later minor adds its own definitions; the 4.0 pin below leaves them out and nothing else
 LATER_DEFS += ["EffectSlotAppliedPayload", "EffectSlotUnknownPayload", "EffectSlotReleasedPayload", "ExposureReservedPayload", "ExposureReleasedPayload", "ExposureRecordedPayload",
                "PostRemedyWatchOpenedPayload", "PostRemedyWatchClosedPayload", "IncidentOpenedPayload", "DispatchAttemptedServedPayload", "GrantSpentServedPayload", "ReceiptServedPayload",
-               "VerificationReadTargetServedPayload", "VerificationReadServedPayload", "VerdictServedPayload", "WatchCreatedServedPayload", "RecoveryRequestedServedPayload", "RevalidationFailedPayload", "GrantVoidedPayload", "TripwireFiredPayload"]  # minor 4.4 (A1114; test_rec18_record_event_v44.py): the payload definitions
+               "VerificationReadTargetServedPayload", "VerificationReadServedPayload", "VerdictServedPayload", "WatchCreatedServedPayload", "RecoveryRequestedServedPayload", "RevalidationFailedPayload", "GrantVoidedPayload", "CircuitStateChangedPayload", "TripwireFiredPayload"]  # minor 4.4 (A1114; test_rec18_record_event_v44.py): the payload definitions
 HELPER_DEFS = ["ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "VerifierReason", "VerdictServedDocument"]  # minor 4.4: the definitions the new payloads use (none ends in "Payload"); names only, no assertion changed
+HELPER_DEFS += ["CircuitState", "CircuitChangeReason"]  # minor 4.8 (A1548; test_cap01_record_event_v48.py), with CircuitStateChangedPayload above; names only, no assertion changed
 # The JSON of record-event.v4 (4.0) without its description: sorted keys, no spaces, ASCII escapes (json.dumps defaults). Computed from the file of main before 4.1 (noema#1203).
 V4_0_DIGEST = "08c76378f168e46b6d65247a335bdb435deca373f7b4554151eaef9b095f3bcd"
 MEMBERS = {"slot_key", "slot_epoch", "grant_id", "capability_id"}
