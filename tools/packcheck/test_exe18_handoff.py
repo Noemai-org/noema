@@ -68,7 +68,9 @@ class HandoffRules(unittest.TestCase):
         self.refused("side_effect_class", lambda p: cap(p, DELIVER).update({"side_effect_class": "UPDATES_RECORD"}))
         for level in ("financial", "access"):
             self.refused(f"{level} consequence", lambda p, level=level: cap(p, DELIVER)["consequence_profile"].update({level: "LOW"}))
-        self.refused("prohibited", lambda p: cap(p, DELIVER).update({"prohibited": True}))
+        doc = handoff_pack()
+        cap(doc, DELIVER)["prohibited"] = True  # the schema refuses this one first (a prohibited capability has no adapter); the rule stands by itself too
+        self.assertTrue(any("is prohibited" in m for _, m in checks.check_handoff(doc)))
 
     def test_a_deliver_handoff_capability_that_declares_nothing_is_refused(self) -> None:
         doc = handoff_pack()

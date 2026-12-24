@@ -15,6 +15,87 @@ type PackV3AdviceCodes []string
 // A non-negative decimal or fraction written as a string, such as "0.35" or "7/20". Never a JSON number: a float would let the same file mean different things on different machines (INV-21; the model service's ranking r...
 type PackV3ExactNumber string
 
+// PackV3Handoff is generated from pack.v3.json#$defs/Handoff.
+// Minor 3.1 (EXE-18; A1853, A1854, A1858, A1867, A1883, A1884): how this pack hands an investigation to the enterprise. It names no channel product, no owner, no queue, no priority and no service level: the tenant's set...
+type PackV3Handoff struct {
+	Steps                []PackV3HandoffStepsItem        `json:"steps"`
+	Destinations         []PackV3HandoffDestinationsItem `json:"destinations"`
+	DestinationHasStatus bool                            `json:"destination_has_status"`
+	TerminalStatuses     *[]string                       `json:"terminal_statuses,omitempty"`
+}
+
+var PackV3HandoffShape = objectShape{name: "PackV3Handoff", props: map[string]bool{"steps": true, "destinations": true, "destination_has_status": true, "terminal_statuses": true}, required: []string{"steps", "destinations", "destination_has_status"}, nonNull: map[string]bool{"steps": true, "destinations": true, "destination_has_status": true, "terminal_statuses": true}, closed: true}
+
+func (t *PackV3Handoff) UnmarshalJSON(b []byte) error {
+	raw, err := PackV3HandoffShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV3Handoff
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV3Handoff: %w", err)
+	}
+	_ = raw
+	*t = PackV3Handoff(a)
+	return nil
+}
+
+func (t PackV3Handoff) MarshalJSON() ([]byte, error) {
+	type alias PackV3Handoff
+	a := alias(t)
+	if a.Steps == nil {
+		a.Steps = []PackV3HandoffStepsItem{}
+	}
+	if a.Destinations == nil {
+		a.Destinations = []PackV3HandoffDestinationsItem{}
+	}
+	return json.Marshal(a)
+}
+
+// PackV3HandoffDestinationsItem is generated from pack.v3.json#$defs/Handoff/properties/destinations/items.
+type PackV3HandoffDestinationsItem string
+
+const (
+	PackV3HandoffDestinationsItemCONSOLE   PackV3HandoffDestinationsItem = "CONSOLE"
+	PackV3HandoffDestinationsItemCONNECTOR PackV3HandoffDestinationsItem = "CONNECTOR"
+)
+
+func (e *PackV3HandoffDestinationsItem) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: PackV3HandoffDestinationsItem: %w", err)
+	}
+	switch v := PackV3HandoffDestinationsItem(s); v {
+	case PackV3HandoffDestinationsItemCONSOLE, PackV3HandoffDestinationsItemCONNECTOR:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: PackV3HandoffDestinationsItem: %q is not one of its values", s)
+}
+
+// PackV3HandoffStepsItem is generated from pack.v3.json#$defs/Handoff/properties/steps/items.
+type PackV3HandoffStepsItem struct {
+	CapabilityId CommonV1PackId `json:"capability_id"`
+}
+
+var PackV3HandoffStepsItemShape = objectShape{name: "PackV3HandoffStepsItem", props: map[string]bool{"capability_id": true}, required: []string{"capability_id"}, nonNull: map[string]bool{"capability_id": true}, closed: true}
+
+func (t *PackV3HandoffStepsItem) UnmarshalJSON(b []byte) error {
+	raw, err := PackV3HandoffStepsItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV3HandoffStepsItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV3HandoffStepsItem: %w", err)
+	}
+	_ = raw
+	*t = PackV3HandoffStepsItem(a)
+	return nil
+}
+
 // PackV3OutcomeBinding is generated from pack.v3.json#$defs/OutcomeBinding.
 type PackV3OutcomeBinding struct {
 	CapabilityId    CommonV1PackId                                  `json:"capability_id"`
@@ -330,6 +411,7 @@ const (
 	PackV3ArchetypeBindingsItemArchetypeROUTEWORKITEM  PackV3ArchetypeBindingsItemArchetype = "ROUTE_WORK_ITEM"
 	PackV3ArchetypeBindingsItemArchetypeAPPENDEVIDENCE PackV3ArchetypeBindingsItemArchetype = "APPEND_EVIDENCE"
 	PackV3ArchetypeBindingsItemArchetypeLOGREFERENCE   PackV3ArchetypeBindingsItemArchetype = "LOG_REFERENCE"
+	PackV3ArchetypeBindingsItemArchetypeDELIVERHANDOFF PackV3ArchetypeBindingsItemArchetype = "DELIVER_HANDOFF"
 )
 
 func (e *PackV3ArchetypeBindingsItemArchetype) UnmarshalJSON(b []byte) error {
@@ -338,7 +420,7 @@ func (e *PackV3ArchetypeBindingsItemArchetype) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: PackV3ArchetypeBindingsItemArchetype: %w", err)
 	}
 	switch v := PackV3ArchetypeBindingsItemArchetype(s); v {
-	case PackV3ArchetypeBindingsItemArchetypeCREATEWORKITEM, PackV3ArchetypeBindingsItemArchetypeROUTEWORKITEM, PackV3ArchetypeBindingsItemArchetypeAPPENDEVIDENCE, PackV3ArchetypeBindingsItemArchetypeLOGREFERENCE:
+	case PackV3ArchetypeBindingsItemArchetypeCREATEWORKITEM, PackV3ArchetypeBindingsItemArchetypeROUTEWORKITEM, PackV3ArchetypeBindingsItemArchetypeAPPENDEVIDENCE, PackV3ArchetypeBindingsItemArchetypeLOGREFERENCE, PackV3ArchetypeBindingsItemArchetypeDELIVERHANDOFF:
 		*e = v
 		return nil
 	}
@@ -618,6 +700,7 @@ type PackV3 struct {
 	OutcomeDefinitions  []OutcomeDefinitionV1                     `json:"outcome_definitions"`
 	Capabilities        []CapabilityDescriptorV3                  `json:"capabilities"`
 	ArchetypeBindings   *[]PackV3ArchetypeBindingsItem            `json:"archetype_bindings,omitempty"`
+	Handoff             *PackV3Handoff                            `json:"handoff,omitempty"`
 	EvidenceSources     []EvidenceSourceV1                        `json:"evidence_sources"`
 	Policy              PackV3Policy                              `json:"policy"`
 	Clocks              []ClockV1                                 `json:"clocks"`
@@ -636,7 +719,7 @@ type PackV3 struct {
 	LocaleFormats       *[]PackV3LocaleFormatsItem                `json:"locale_formats,omitempty"`
 }
 
-var PackV3Shape = objectShape{name: "PackV3", props: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "resource_kinds": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "archetype_bindings": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, required: []string{"schema_version", "pack_id", "pack_version", "name", "intent_nodes", "trust_profiles", "outcome_definitions", "capabilities", "evidence_sources", "policy", "clocks", "reason_catalogue"}, nonNull: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "resource_kinds": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "archetype_bindings": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, closed: true}
+var PackV3Shape = objectShape{name: "PackV3", props: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "resource_kinds": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "archetype_bindings": true, "handoff": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, required: []string{"schema_version", "pack_id", "pack_version", "name", "intent_nodes", "trust_profiles", "outcome_definitions", "capabilities", "evidence_sources", "policy", "clocks", "reason_catalogue"}, nonNull: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "resource_kinds": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "archetype_bindings": true, "handoff": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, closed: true}
 
 func (t *PackV3) UnmarshalJSON(b []byte) error {
 	raw, err := PackV3Shape.check(b)

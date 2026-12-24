@@ -108,6 +108,7 @@ func TestAPackWithNoHandoffHasNone(t *testing.T) {
 func TestAConsoleOnlyHandoffWithNoStatusLoads(t *testing.T) {
 	h, err := packdoc.HandoffOf(handoffPack(t, func(d doc) {
 		d["handoff"] = doc{"steps": steps(), "destinations": []any{"CONSOLE"}, "destination_has_status": false}
+		delete(d, "archetype_bindings")
 	}))
 	if err != nil || h == nil || h.Connector || !h.Console || h.DestinationHasStatus || len(h.TerminalStatuses) != 0 || len(h.Steps) != 0 {
 		t.Fatalf("got %+v, %v", h, err)
@@ -153,8 +154,18 @@ func refusedLabels() map[string]refusedHandoff {
 		"a financial consequence on a reference step":  {notPlain, func(d doc) { capOf(d, referenceCap)["consequence_profile"].(doc)["financial"] = "LOW" }},
 		"a step the pack does not declare":             {"not declared", func(d doc) { handoffIn(d)["steps"] = steps(deliverCap, "syn.act.none") }},
 		"a bound capability the pack does not declare": {"not declared", func(d doc) { delete(d, "handoff"); bindTo(d, "syn.act.none", "DELIVER_HANDOFF") }},
-		"one capability bound twice":                   {"bound twice", add(deliverCap, "CREATE_WORK_ITEM")},
-		"two capabilities that deliver":                {"bound twice", add(holdCap, "DELIVER_HANDOFF")},
+		"a capability declared twice, the second harmless": {"declared twice", func(d doc) {
+			var second doc
+			b, _ := json.Marshal(capOf(d, holdCap))
+			_ = json.Unmarshal(b, &second)
+			delete(second, "governed_write")
+			second["consequence_profile"].(doc)["access"] = "NONE"
+			d["capabilities"] = append(d["capabilities"].([]any), second)
+			bindTo(d, holdCap, "DELIVER_HANDOFF", holdCap)
+		}},
+		"no binding at all":             {"not bound to", func(d doc) { delete(d, "archetype_bindings") }},
+		"one capability bound twice":    {"bound twice", add(deliverCap, "CREATE_WORK_ITEM")},
+		"two capabilities that deliver": {"bound twice", add(holdCap, "DELIVER_HANDOFF")},
 	}
 }
 
