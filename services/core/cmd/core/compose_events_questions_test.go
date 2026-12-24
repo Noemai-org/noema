@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -209,14 +210,14 @@ func TestEDG02AComposedQuestionReachesThePersonAskedAndGoesWhenItIsAnswered(t *t
 	}
 }
 
-// PERD 40.1, AGENT-09: the shipped pack has no text yet for the question Trust asks about candidates, so the person is shown no question, nothing internal is sent, and the gap is counted and named by its key.
-// When the wording is added to the pack this test changes with it.
+// PERD 40.1, AGENT-09: a pack with no text for the question Trust asks about candidates: the person is shown no question, nothing internal is sent, and the gap is counted and named by its key. The test
+// takes the text out itself, so it holds before and after the wording is in the shipped pack.
 func TestEDG02TheShippedPackHasNoTextForAnOptionsQuestionSoNoneIsShown(t *testing.T) {
 	a := newEvqWriters(newAnsWorld(t))
 	a.begin()
 	c := a.question(1)
 	log := &bytes.Buffer{}
-	set := evqSet(t, withoutTexts(t, a.pack, c.QuestionKey), "en-NG")
+	set := evqSet(t, packWithoutTexts(t, membersOf(a.pack), c.QuestionKey), "en-NG")
 	if _, _, err := templatesFromSets(map[string]packset.Set{clzTenant: set}); err != nil {
 		t.Fatalf("the shipped texts are not read: %v", err)
 	}
@@ -236,8 +237,30 @@ func TestEDG02TheShippedPacksSlotQuestionHasATextAndAType(t *testing.T) {
 	if err != nil || len(w.slotTypes) == 0 {
 		t.Fatalf("%v, %v", w.slotTypes, err)
 	}
+	want := map[string]string{} // the type each question's slot has in the pack itself
+	var doc struct {
+		Nodes []struct {
+			Slots []struct {
+				Type string `json:"type"`
+				Key  string `json:"question_key"`
+			} `json:"slots"`
+		} `json:"intent_nodes"`
+	}
+	if err := json.Unmarshal(tiVerified(t).Pack, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range doc.Nodes {
+		for _, slot := range n.Slots {
+			if slot.Key != "" {
+				want[slot.Key] = slot.Type
+			}
+		}
+	}
+	if len(want) != len(w.slotTypes) {
+		t.Errorf("types of %d questions, the pack asks %d", len(w.slotTypes), len(want))
+	}
 	for key, kind := range w.slotTypes {
-		if text, err := w.texts.Question(w.locale, key); err != nil || !showable(text, maxTextRunes) || kind == "" {
+		if text, err := w.texts.Question(w.locale, key); err != nil || !showable(text, maxTextRunes) || kind == "" || string(kind) != want[key] {
 			t.Errorf("%s: %q, %s, %v", key, text, kind, err)
 		}
 	}
