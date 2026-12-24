@@ -2,11 +2,9 @@
 same label `fin@1.0.0` would make a recording no longer serve, and a paid re-record is barred (A1466). The bump of `pack_version` and every pin rides on the next authorised re-record, in one pull request
 with a Founder-approved `.github` edit; that pull request changes the label and, with it, the pins below. This test changes no request byte. SYNTHETIC.
 
-The manifest pin moves in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and only if a Founder merges it. The pack file itself, which is what the compile request carries,
-does not change: PACK_SHA256 stays, so every recording is still served.
-
-Both pins move in the pull request of the DRAFT wording, and only if a Founder merges it: two slots gain the key of the question that asks for them. No model request carries a question key, and the tests of the
-recorded G1 and GW1 requests find every request served as before."""
+Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and again in the one of the DRAFT wording, each only if a Founder merges it: three evidence sources gain
+`read_capability` (A1949), and two slots gain the key of the question that asks for them. No model request carries a source or a question key, and the tests of the recorded G1 and GW1 requests find every
+request served as before."""
 import hashlib
 import json
 import unittest
@@ -14,8 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LABEL = "fin@1.0.0"
-MANIFEST_SHA256 = "a249feb18002817386f4efd67c8cfbb973d0a51f9c921c824abd2f5110eeb21f"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
-PACK_SHA256 = "a4eb6f5950438f018f8e747ee8d6329da8e72364f065692498674a8bdaf83517"  # packs/fintech_v1.json: the pack the compile request carries
+MANIFEST_SHA256 = "09c5ae7b290b43bfc0feb5d9938eba01e9362441e5058cc455afb607ccb0b5d1"  # packs/fintech/manifest.v3.json: it lists the SHA-256 of every pack file the core loads
+PACK_SHA256 = "d30470a930deac8a75e3c5f764c65f1ee8e9cc8026fe23bbe5e89068f428d335"  # packs/fintech_v1.json: the pack the compile request carries
 
 
 def sha256(path: str) -> str:
