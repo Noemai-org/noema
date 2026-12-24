@@ -767,7 +767,8 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, logger) // A1191, A1323: the Outcome watch from its seven settings
+	orch, _ := c.Ports.Recorder.(*orchestratorRecorder)
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()

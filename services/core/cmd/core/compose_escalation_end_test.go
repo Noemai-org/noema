@@ -1,25 +1,33 @@
 package main
 
-// RCV-06, gap 4 (A1434, A1438; REQ-STM-001, REQ-STM-002; INV-12, INV-30, AGENT-21; SYNTHETIC): the end of an escalation case moves its investigation from ESCALATING to ESCALATED through the
-// orchestrator's own store on a real, migrated PostgreSQL, as the tenant's orchestrator login. The Record gains one INVESTIGATION_STATE_CHANGED with its existing payload and no member about the
-// case. A second end writes nothing; an investigation that is not the case's, or not ESCALATING, is not moved.
+// RCV-06, gap 4 (A1434, A1438) as amended by A1869, A1879, A1882 and A1891 (EXE-18; REQ-TRU-010, REQ-STM-001, REQ-STM-002; INV-04, INV-12, INV-30, AGENT-21; SYNTHETIC): an investigation moves
+// from ESCALATING to ESCALATED only once Outcome has verified that its handoff arrived, through the orchestrator's own store on a real, migrated PostgreSQL, as the tenant's orchestrator login. The
+// Record gains one INVESTIGATION_STATE_CHANGED with its existing payload and no member about the case. A second end writes nothing; an investigation that is not the case's, or not ESCALATING, is not
+// moved. The end of a case is no proof: without a verified handoff the investigation stays ESCALATING, and the database refuses every other way to ESCALATED.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
+	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/openstore"
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	"github.com/Noemai-org/noema/services/core/outcome/handoff"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -30,11 +38,19 @@ import (
 const endTenant = "ten_aa"
 
 type endWorld struct {
-	admin *pgxpool.Pool
-	ends  escalationEnds
+	admin              *pgxpool.Pool
+	dsn                string
+	ends               escalationEnds
+	rec                *chain.Appender
+	orch, adm, tr, out *pgxpool.Pool
+	arrivals           handoffArrivals
+	version            int64 // of the tenant's default handoff setting
 }
 
-func newEndWorld(t *testing.T) *endWorld {
+func newEndWorld(t *testing.T) *endWorld { return newEndWorldWith(t, nil) }
+
+// newEndWorldWith is the world whose Outcome signs with the given ring, or with a SYNTHETIC key of its own when nil.
+func newEndWorldWith(t *testing.T, outcome *signing.Ring) *endWorld {
 	t.Helper()
 	ctx := endCtx(t)
 	admin, dsn := testpg.NewDatabase(t)
@@ -44,15 +60,118 @@ func newEndWorld(t *testing.T) *endWorld {
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'A')`, endTenant); err != nil {
 		t.Fatal(err)
 	}
+	base := map[string]chain.Signer{}
+	if outcome != nil {
+		for id, pub := range outcome.PublicKeys() {
+			if _, err := admin.Exec(ctx, `SELECT key_register($1, 1, $2)`, outcomeIdentity, []byte(pub)); err != nil {
+				t.Fatalf("register %s: %v", id, err)
+			}
+		}
+		base[outcomeIdentity] = outcome
+	}
 	clk := clock.System{}
-	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, admin, "escalation_end", nil, "core-workflows")}
+	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, admin, "escalation_end", base, "core-workflows", "core-trust", "core-outcome", "admin")}
 	pool := testpg.TenantLogin(t, admin, dsn, "orchestrator_rw", endTenant)
 	rec := &orchestratorRecorder{stores: map[string]*investigations.Store{endTenant: {Pool: pool, Appender: app, Inputs: noInputs{}}}, pools: map[string]*pgxpool.Pool{endTenant: pool}}
 	ends, err := newEscalationEnds(rec)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &endWorld{admin: admin, ends: ends}
+	w := &endWorld{admin: admin, dsn: dsn, ends: ends, rec: app, orch: pool, adm: testpg.EmitterLogin(t, admin, dsn, endTenant, "admin"), tr: testpg.EmitterLogin(t, admin, dsn, endTenant, "core-trust"),
+		out: testpg.TenantLogin(t, admin, dsn, "outcome_rw", endTenant)}
+	w.arrivals = handoffArrivals{Verifiers: map[string]*handoff.Verifier{endTenant: {Pool: w.out, Rec: app, RollbackTimeout: 5 * time.Second}}, Ends: ends}
+	return w
+}
+
+// inTx commits what f writes on the login.
+func inTx(t *testing.T, p *pgxpool.Pool, f func(pgx.Tx) error) {
+	t.Helper()
+	tx, err := p.Begin(endCtx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(endCtx(t)) //nolint:errcheck // a commit makes it a no-op
+	if err := f(tx); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(endCtx(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// appendHandoffDecision is Trust's ESCALATE disposition of a correlation, bound to one version of the tenant's default setting (0 for none), and returns the handoff's reference.
+func appendHandoffDecision(t *testing.T, p *pgxpool.Pool, rec *chain.Appender, tenant, corr, suffix string, version int64, extra map[string]any) string {
+	t.Helper()
+	payload := map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "ESCALATE"}
+	if version > 0 {
+		payload["handoff_setting"] = map[string]any{"capability_id": "", "config_version": version}
+	}
+	for k, v := range extra {
+		payload[k] = v
+	}
+	inTx(t, p, func(tx pgx.Tx) error {
+		_, err := rec.Append(endCtx(t), tx, chain.Event{TenantID: tenant, CorrelationID: corr, WrittenBy: "core-trust", Actor: "core-trust", EventType: "DECISION_MADE", ObjectRef: "dec_" + suffix,
+			SchemaVersion: "3.0", Payload: payload})
+		return err
+	})
+	return "hof_" + suffix
+}
+
+// setHandoff makes the next version of the tenant's default handoff setting and returns it.
+func setHandoff(t *testing.T, p *pgxpool.Pool, rec *chain.Appender, tenant, corr string, current int64, destination string) int64 {
+	t.Helper()
+	r, err := settings.Parse([]byte(fmt.Sprintf(`{"schema_version":"1.0","capability_id":"","expected_version":%d,"label":"SYNTHETIC desk",%s}`, current, destination)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inTx(t, p, func(tx pgx.Tx) error {
+		_, err := (&settings.Store{Appender: rec}).Set(endCtx(t), tx, tenant, endOperator, corr, r)
+		return err
+	})
+	return current + 1
+}
+
+const (
+	endOperator    = "operator:op_synthetic_1"
+	toConsole      = `"destination":"CONSOLE_ONLY"`
+	toChannel      = `"destination":"CONNECTOR","connector_id":"synthetic_channel","channel_ref":"ops"`
+	endCorrelation = "corr_esc0001"
+)
+
+func (w *endWorld) decide(t *testing.T, corr, suffix, destination string, extra map[string]any) string {
+	t.Helper()
+	w.version = setHandoff(t, w.adm, w.rec, endTenant, corr, w.version, destination)
+	return appendHandoffDecision(t, w.tr, w.rec, endTenant, corr, suffix, w.version, extra)
+}
+
+func (w *endWorld) open(t *testing.T, ref string) {
+	t.Helper()
+	inTx(t, w.adm, func(tx pgx.Tx) error {
+		_, _, err := (&openstore.Store{Appender: w.rec}).Open(endCtx(t), tx, endTenant, endOperator, ref)
+		return err
+	})
+}
+
+// verify runs Outcome's verifier alone, with no move.
+func (w *endWorld) verify(t *testing.T, want int) {
+	t.Helper()
+	if rep, err := w.arrivals.Verifiers[endTenant].SweepDue(endCtx(t), endTenant, 10); err != nil || rep.Opened != want {
+		t.Fatalf("verifier: %+v, %v; want %d opened", rep, err, want)
+	}
+}
+
+func (w *endWorld) sweep(t *testing.T, limit int) {
+	t.Helper()
+	if err := w.arrivals.SweepDue(endCtx(t), endTenant, limit); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+}
+
+func (w *endWorld) mustBe(t *testing.T, inv, state string, moves int) {
+	t.Helper()
+	if s, _ := w.state(t, inv); s != state || len(w.changes(t, inv)) != moves {
+		t.Fatalf("%s is %s with %d changes; want %s and %d", inv, s, len(w.changes(t, inv)), state, moves)
+	}
 }
 
 // seed plants an investigation of the case's correlation in the given state, as the run's own moves leave it (SYNTHETIC).
@@ -110,10 +229,12 @@ func endCtx(t *testing.T) context.Context {
 	return c
 }
 
-func TestA1434TheEndOfACaseMovesItsInvestigationToEscalatedOnceWithTheExistingPayload(t *testing.T) {
+func TestA1869TheEndMovesAVerifiedHandoffToEscalatedOnceWithTheExistingPayload(t *testing.T) {
 	w := newEndWorld(t)
-	w.seed(t, "inv_esc0001", "corr_esc0001", "ESCALATING")
-	req := workflows.EndRequest{TenantID: endTenant, CorrelationID: "corr_esc0001", InvestigationID: "inv_esc0001"}
+	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
+	w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
+	w.verify(t, 1)
+	req := workflows.EndRequest{TenantID: endTenant, CorrelationID: endCorrelation, InvestigationID: "inv_esc0001"}
 	if moved, err := w.ends.EndEscalation(endCtx(t), req); err != nil || !moved {
 		t.Fatalf("moved %v, %v; want moved", moved, err)
 	}
@@ -128,9 +249,137 @@ func TestA1434TheEndOfACaseMovesItsInvestigationToEscalatedOnceWithTheExistingPa
 	if moved, err := w.ends.EndEscalation(endCtx(t), req); err != nil || moved {
 		t.Fatalf("second end: moved %v, %v; want nothing moved", moved, err)
 	}
-	if n := len(w.changes(t, "inv_esc0001")); n != 1 {
-		t.Fatalf("%d state changes after a second end; want 1", n)
+	w.sweep(t, 10)
+	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
+}
+
+// Each case leaves the investigation ESCALATING: the end says so without an error, and the database refuses the same move made by hand on the orchestrator's own login.
+func TestA1869WithoutAVerifiedHandoffTheInvestigationStaysEscalating(t *testing.T) {
+	for name, prepare := range map[string]func(*testing.T, *endWorld){
+		"no decision at all": func(*testing.T, *endWorld) {},
+		"a decision with no setting": func(t *testing.T, w *endWorld) {
+			w.open(t, appendHandoffDecision(t, w.tr, w.rec, endTenant, endCorrelation, "arr0001", 0, nil))
+		},
+		"a console item nobody opened":       func(t *testing.T, w *endWorld) { w.decide(t, endCorrelation, "arr0001", toConsole, nil) },
+		"a channel handoff only opened":      func(t *testing.T, w *endWorld) { w.open(t, w.decide(t, endCorrelation, "arr0001", toChannel, nil)) },
+		"another correlation's was verified": func(t *testing.T, w *endWorld) { w.open(t, w.decide(t, "corr_other001", "arr0001", toConsole, nil)) },
+		"an earlier handoff was verified, the latest was not": func(t *testing.T, w *endWorld) {
+			w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
+			w.decide(t, endCorrelation, "arr0002", toConsole, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newEndWorld(t)
+			w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
+			prepare(t, w)
+			w.sweep(t, 10)
+			w.rec.IDs = noIDs{} // any attempt to write would fail: an end without proof makes none
+			moved, err := w.ends.EndEscalation(endCtx(t), workflows.EndRequest{TenantID: endTenant, CorrelationID: endCorrelation, InvestigationID: "inv_esc0001"})
+			if err != nil || moved {
+				t.Fatalf("moved %v, %v; want nothing moved and no error", moved, err)
+			}
+			w.mustBe(t, "inv_esc0001", "ESCALATING", 0)
+			w.refused(t, "inv_esc0001")
+		})
 	}
+}
+
+// noIDs gives no Record event an id, so no event can be written.
+type noIDs struct{}
+
+func (noIDs) ID(string) (string, error) {
+	return "", errors.New("synthetic: no event may be written here")
+}
+
+// refused makes the move to ESCALATED by hand, as the orchestrator's own login could, and wants the database to refuse it.
+func (w *endWorld) refused(t *testing.T, inv string) {
+	t.Helper()
+	_, err := w.orch.Exec(endCtx(t), `UPDATE investigation SET state = 'ESCALATED', state_version = state_version + 1 WHERE tenant_id = $1 AND investigation_id = $2`, endTenant, inv)
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "23000" {
+		t.Fatalf("a move to ESCALATED by hand: %v; want an integrity_constraint_violation", err)
+	}
+}
+
+// A step of a handoff is not a handoff, nor is a later decision that is no ESCALATE, nor another tenant's handoff of the same correlation id: none hides the verified disposition, and the
+// investigation still moves.
+func TestA1869AnotherDecisionDoesNotHideTheVerifiedHandoff(t *testing.T) {
+	w := newEndWorld(t)
+	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
+	w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
+	appendHandoffDecision(t, w.tr, w.rec, endTenant, endCorrelation, "step0001", 0, map[string]any{"disposition_decision_id": "dec_arr0001"})
+	appendHandoffDecision(t, w.tr, w.rec, endTenant, endCorrelation, "allow001", 0, map[string]any{"decision_outcome": "ALLOW"})
+	if _, err := w.admin.Exec(endCtx(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_bb', 'B')`); err != nil {
+		t.Fatal(err)
+	}
+	other := testpg.EmitterLogin(t, w.admin, w.dsn, "ten_bb", "core-trust")
+	for i := range 4 { // later in its own chain than anything of this tenant's
+		appendHandoffDecision(t, other, w.rec, "ten_bb", endCorrelation, fmt.Sprintf("other%03d", i), 0, nil)
+	}
+	w.sweep(t, 10)
+	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
+}
+
+// A1882: even with a verified handoff, no state but ESCALATING reaches ESCALATED, in the table and in the database.
+func TestA1882OnlyEscalatingReachesEscalated(t *testing.T) {
+	w := newEndWorld(t)
+	w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
+	w.verify(t, 1)
+	for i, from := range []string{"REJECTED_AT_GATE", "AWAITING_CLARIFICATION", "BLOCKED_UNKNOWN", "EXPLAINING", "EVALUATING", "EXPLAINING_BLOCKED"} {
+		inv := fmt.Sprintf("inv_frm%04d", 2000+i)
+		w.seed(t, inv, endCorrelation, from)
+		w.refused(t, inv)
+		if w.ends.machine.Table.Allowed(orchestrator.State(from), "ESCALATED") {
+			t.Errorf("the table allows %s to ESCALATED", from)
+		}
+	}
+}
+
+// The sweep is what moves a handoff opened after its case ended: it verifies the opening and moves the investigation in one round. One page of what cannot move never starves the rest, and
+// a tenant with no login is an error, never another tenant's sweep.
+func TestA1891TheSweepMovesAnInvestigationOnceItsHandoffIsOpened(t *testing.T) {
+	w := newEndWorld(t)
+	for i := range 3 { // three that wait to be opened, ahead of the one that is
+		corr := fmt.Sprintf("corr_wait%04d", i)
+		w.seed(t, fmt.Sprintf("inv_aaa%04d", 1000+i), corr, "ESCALATING")
+		w.decide(t, corr, fmt.Sprintf("wait%04d", i), toConsole, nil)
+	}
+	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
+	ref := w.decide(t, endCorrelation, "arr0001", toConsole, nil)
+	w.sweep(t, 1)
+	w.mustBe(t, "inv_esc0001", "ESCALATING", 0)
+	w.open(t, ref)
+	w.sweep(t, 1)
+	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
+	w.mustBe(t, "inv_aaa1000", "ESCALATING", 0)
+	w.seed(t, "inv_esc0002", "corr_esc0002", "ESCALATING") // one that moved already takes no place on the page either
+	w.open(t, w.decide(t, "corr_esc0002", "arr0002", toConsole, nil))
+	w.sweep(t, 1)
+	w.mustBe(t, "inv_esc0002", "ESCALATED", 1)
+	if err := w.arrivals.SweepDue(endCtx(t), "ten_zz", 1); err == nil {
+		t.Fatal("a tenant with no login was swept")
+	}
+	if _, err := chain.Verify(endCtx(t), w.admin, endTenant); err != nil {
+		t.Fatalf("the Record does not verify: %v", err)
+	}
+}
+
+// Two rounds at once move an investigation once.
+func TestA1869ConcurrentSweepsMoveOnce(t *testing.T) {
+	w := newEndWorld(t)
+	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
+	w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
+	c := endCtx(t)
+	errs := make(chan error, 4)
+	for range cap(errs) {
+		go func() { errs <- w.arrivals.SweepDue(c, endTenant, 10) }()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil { // a round that came second is no failure: the workflow's end asks the same way and must not fail on it
+			t.Errorf("a concurrent round: %v", err)
+		}
+	}
+	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
 }
 
 func TestA1434AnEndOfAnotherCaseOrOfAnInvestigationNotEscalatingMovesNothing(t *testing.T) {

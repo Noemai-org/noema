@@ -244,6 +244,10 @@ type RecordRequest struct {
 	// and always for that step, which is the one of ReservationStep. nil for every other decision.
 	Reservation     *RecordReservation
 	ReservationStep int
+	// HandoffCapabilityID and HandoffStepOf are set only for an ESCALATE (EXE-18; REQ-TRU-010): the capability it is about, when the intent or the step names one, and the ESCALATE disposition whose step it was
+	// reached on, when it was reached on one. The first picks the tenant's handoff setting; the second says that this ESCALATE is no handoff of its own.
+	HandoffCapabilityID string
+	HandoffStepOf       string
 }
 
 // RecordResolution is the candidate ranking of T7: the candidate set the Candidates adapter named (empty: the Recorder mints one) and the ranking itself.

@@ -145,8 +145,9 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($1, $2, $3::jsonb, 'ALLOW', $4, '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`,
-		g.DecisionID, g2pTenant, testpg.DecisionDocJSON(g.DecisionID, g2pTenant, g.IntentHash, g.PolicyVersion, g.CorrelationID), g.IntentHash); err != nil {
+	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, disposition_decision_id, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		VALUES ($1, $2, $3::jsonb || jsonb_build_object('disposition_decision_id', $5::text), 'ALLOW', $5, $4, '[]', 'k1', 'aa') ON CONFLICT (decision_id) DO NOTHING`,
+		g.DecisionID, g2pTenant, testpg.DecisionDocJSON(g.DecisionID, g2pTenant, g.IntentHash, g.PolicyVersion, g.CorrelationID), g.IntentHash, g2pDisposition); err != nil {
 		return "", fmt.Errorf("store decision: %w", err)
 	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
@@ -181,6 +182,8 @@ type g2pWorld struct {
 	trust *g2pTrust
 	acts  *workflows.EscalateActivities
 	tg    g2pTarget
+	// arrivals is the sweep that verifies the handoff's delivery and moves its investigation (A1869).
+	arrivals handoffArrivals
 }
 
 func g2pCtx(t *testing.T) context.Context {
@@ -312,7 +315,20 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		Verifier: loggedVerifier{inner: grantVerifier{sessions: tenantSessions{rec}, verifier: seams.Verifier}},
 		Ends:     ends,
 	}
-	return &g2pWorld{admin: admin, trust: trust, acts: acts, tg: tg}
+	// Trust's ESCALATE disposition, bound to a tenant setting that names a channel: the case is what is delivered there (until DELIVER_HANDOFF replaces it), so its ACHIEVED verdict is the delivery.
+	trustRec := &chain.Appender{Clock: execClk, IDs: execGen, Signers: signers}
+	version := setHandoff(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin"), trustRec, g2pTenant, g2pCorr, 0, toChannel)
+	appendHandoffDecision(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "core-trust"), trustRec, g2pTenant, g2pCorr, strings.TrimPrefix(g2pDisposition, "dec_"), version, nil)
+	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		VALUES ($1, $2, jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
+		g2pDisposition, g2pTenant, testpg.DecisionDocJSON(g2pDisposition, g2pTenant, g2pHash(1), g2pPolicy+"@1.0", g2pCorr), g2pHash(1)); err != nil {
+		t.Fatalf("store the disposition: %v", err)
+	}
+	arrivals, err := newHandoffArrivals(rec, parts.OutcomePools, &chain.Appender{Clock: outClk, IDs: outGen, Signers: signers}, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &g2pWorld{admin: admin, trust: trust, acts: acts, tg: tg, arrivals: arrivals}
 }
 
 // run runs EscalateCase in evidence mode with the investigation named, in the Temporal SDK's test environment with the real activities.
@@ -386,8 +402,8 @@ func g2pRoutePlan(t *testing.T) []byte {
 	return out
 }
 
-// RCV-04, A1550 (REQ-RCV-005; INV-07, INV-30, AGENT-08): create and evidence ACHIEVED, the route faulted and verified NOT ACHIEVED. The case stops at the route, the investigation ends
-// ESCALATED (never left ESCALATING), nothing is spent or dispatched after the route's verdict, and the target received one write of each step and no fourth one.
+// RCV-04, A1550, A1869 (REQ-RCV-005, REQ-TRU-010; INV-07, INV-30, AGENT-08): create and evidence ACHIEVED, the route faulted and verified NOT ACHIEVED. The case stops at the route. Its end
+// alone moves nothing; the delivery Outcome verified (the ACHIEVED create) does, so the investigation ends ESCALATED, nothing is spent or dispatched after the route's verdict, and the target received one write of each step and no fourth one.
 func TestRCV04AG2PartialFailureEndsEscalatedWithNoFurtherWrite(t *testing.T) {
 	w := newG2PWorld(t)
 	w.tg.bench(t, http.MethodPut, "/control/v1/fault-plan", g2pRoutePlan(t))
@@ -415,7 +431,16 @@ func TestRCV04AG2PartialFailureEndsEscalatedWithNoFurtherWrite(t *testing.T) {
 		t.Fatalf("%d NOT_ACHIEVED verdicts on the route's receipt; want 1", n)
 	}
 
-	// 2. The investigation is handed off once: ESCALATED, with exactly one INVESTIGATION_STATE_CHANGED for it.
+	// 2. The end of the case is no proof that the handoff arrived: the investigation is still ESCALATING. The sweep finds the ACHIEVED delivery, verifies it and hands the investigation off
+	// once: ESCALATED, with exactly one INVESTIGATION_STATE_CHANGED for it, however often it runs.
+	if n := w.count(t, `SELECT count(*) FROM investigation WHERE tenant_id = $1 AND investigation_id = $2 AND state = 'ESCALATING' AND state_version = 1`, g2pTenant, g2pInv); n != 1 {
+		t.Fatal("the end of the case moved its investigation before the delivery was verified")
+	}
+	for range 2 {
+		if err := w.arrivals.SweepDue(g2pCtx(t), g2pTenant, 10); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var state string
 	var version int64
 	if err := w.admin.QueryRow(g2pCtx(t), `SELECT state, state_version FROM investigation WHERE tenant_id = $1 AND investigation_id = $2`, g2pTenant, g2pInv).Scan(&state, &version); err != nil {

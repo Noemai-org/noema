@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "capability_id": "",
+  "expected_version": 0,
+  "destination": "CONNECTOR",
+  "connector_id": "synthetic_channel",
+  "label": "Operations desk (SYNTHETIC)"
+}

@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/handoff-setting-changed-payload.v1.json",
+  "title": "Handoff setting changed payload",
+  "description": "The payload of the CONFIG_CHANGED Record event of a handoff setting (TRU-25; REQ-TRU-017, REQ-AUD-001; PERD §32.2; A1867): who, before, after and the config version. No event type is invented. The event and the row are written in one transaction: if the append fails, the change fails (PERD §32.4, EC-E16).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "config": {
+      "description": "Which configuration changed, so a reader never mistakes this payload for another CONFIG_CHANGED.",
+      "type": "string",
+      "enum": [
+        "HANDOFF_SETTING"
+      ]
+    },
+    "capability_id": {
+      "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/Scope"
+    },
+    "changed_by": {
+      "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/OperatorPrincipal"
+    },
+    "before": {
+      "type": "object",
+      "properties": {
+        "config_version": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/ConfigVersion"
+        },
+        "destination": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/Destination"
+        },
+        "connector_id": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/ConnectorId"
+        },
+        "channel_ref": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/ChannelRef"
+        },
+        "label": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/Label"
+        }
+      },
+      "required": [
+        "config_version",
+        "destination",
+        "label"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "destination": {
+            "const": "CONNECTOR"
+          }
+        },
+        "required": [
+          "destination"
+        ]
+      },
+      "then": {
+        "required": [
+          "connector_id",
+          "channel_ref"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "connector_id"
+              ]
+            },
+            {
+              "required": [
+                "channel_ref"
+              ]
+            }
+          ]
+        }
+      },
+      "description": "The setting before the change. Absent for the first."
+    },
+    "after": {
+      "type": "object",
+      "properties": {
+        "config_version": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/ConfigVersion"
+        },
+        "destination": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/Destination"
+        },
+        "connector_id": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/ConnectorId"
+        },
+        "channel_ref": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/ChannelRef"
+        },
+        "label": {
+          "$ref": "https://contracts.noema.invalid/handoff-setting.v1.json#/$defs/Label"
+        }
+      },
+      "required": [
+        "config_version",
+        "destination",
+        "label"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "destination": {
+            "const": "CONNECTOR"
+          }
+        },
+        "required": [
+          "destination"
+        ]
+      },
+      "then": {
+        "required": [
+          "connector_id",
+          "channel_ref"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "connector_id"
+              ]
+            },
+            {
+              "required": [
+                "channel_ref"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "config",
+    "capability_id",
+    "changed_by",
+    "after"
+  ],
+  "additionalProperties": false
+}
