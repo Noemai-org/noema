@@ -73,6 +73,8 @@ type Components struct {
 	// than the single one (GW1, A1359). Nil without a pack set.
 	packRoutes *packRouter
 	packFacts  map[string]intakeadapters.FactSource
+	// PolicyDocuments are the policy versions of the loaded packs, for the control references the reconstruction shows beside an applied rule (PCK-06, A1958). Not a component; nil without a pack.
+	PolicyDocuments []reconstruct.PolicyDocument
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
 	AccessLog *slog.Logger
 	// TrustUnbuilt names the Trust adapters that are not yet built when Trust is configured but cannot be plugged (the named, expected gaps of UnbuiltAdaptersError). It is not a

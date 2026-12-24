@@ -52,6 +52,8 @@ func Build(ctx context.Context, db TxBeginner, tenantID, correlationID string) (
 // audit principal only.
 type Options struct {
 	Payloads bool
+	// Policies are the policy documents the core holds: the control references of a rule are shown from the one the Record proves was published (PCK-06, A1958), and from no other.
+	Policies []PolicyDocument
 }
 
 // Result is the body and, when payloads were asked for, the counts of what was not served: the stored members dropped because their value is not of the contract's shape, and the payloads
