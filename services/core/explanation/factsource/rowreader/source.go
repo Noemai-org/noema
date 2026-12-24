@@ -33,6 +33,7 @@ type Config struct {
 	Facts          factsource.Config
 	Label          string
 	CaseCapability string
+	OpensNoTarget  bool
 	QueueParam     string
 	NoWriteOutcome string
 	// Advice maps a sealed classification to the advice codes the explanation facts carry for it (REQ-RES-003: DO_NOT_RESEND for the classes the pack lists). It is pack data and has no

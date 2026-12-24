@@ -510,6 +510,9 @@ func TestTheSourceRefusesAnIncompleteConfiguration(t *testing.T) {
 		"no capability": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.CaseCapability = ""
 		},
+		"a capability of a pack that opens no target": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
+			c.OpensNoTarget = true
+		},
 		"no zone": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Zone = nil
 		},

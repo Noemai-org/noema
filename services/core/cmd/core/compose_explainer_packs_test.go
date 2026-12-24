@@ -118,3 +118,40 @@ func TestTheAcctPacksOwnFactKindsExplainItsOutcomeAndTheRouterAsksTheSourceThatO
 		t.Errorf("no source: %v, %v; want false", yes, err)
 	}
 }
+
+// A1949 (INV-14): the capability whose receipt acknowledges an opened target is the one each pack binds, whatever the base configuration says, and a pack that binds none shows no target.
+func TestEachPacksSourceTakesTheOpeningCapabilityFromItsOwnArchetypes(t *testing.T) {
+	zone, err := time.LoadLocation("Africa/Lagos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ack := "TGT-SYNTHETIC-01"
+	clk := clock.NewManual(time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC))
+	sets := map[string]packset.Set{"ten_aa": explainerRealSet(t)}
+	shipped := wpPackBytes(t)
+	opens := packCap(t, shipped, opensTarget)
+	o, err := newPackOutcomes(shipped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for capability, want := range map[string]bool{opens: true, packCap(t, shipped, addsEvidence): false, "": false} {
+		rows := rowreader.Rows{DecisionID: "dec_01", CorrelationID: "corr_01", Classification: "REJECTED_CONFIRMED", SubjectRef: acctSubject, DecisionOutcome: string(contracts.EnumsV1DecisionOutcomeALLOW),
+			Executions: []rowreader.Execution{{GrantID: "grt_01", CapabilityID: capability, OwnGrant: true, ReceiptID: "rcp_01", State: "ACKNOWLEDGED", Verdict: "ACHIEVED", OutcomeID: o.bindings[opens].OutcomeID, ExternalAck: &ack}}}
+		base := rowreader.Config{Label: "SYNTHETIC", CaseCapability: "syn.cap.other", Locales: []string{"en-NG"}, ExplainsByVerdict: map[string]bool{o.bindings[opens].OutcomeID: true}}
+		srcs, err := extraSources(sets, "syn", "en-NG", zone, base, rowsFake{rows: rows}, localeFake{}, clk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := routedFacts(srcs).Facts(context.Background(), explanation.Subject{TenantID: "ten_aa", PrincipalID: "usr_01"}, "dec_01")
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := false
+		for _, x := range f.Facts {
+			shown = shown || (x.FactStatus == contracts.ExplanationFactsV3FactsItemFactStatusKNOWN && x.ValueMasked == ack)
+		}
+		if shown != want {
+			t.Errorf("a receipt of %q: the target is shown %v, want %v (%+v)", capability, shown, want, f.Facts)
+		}
+	}
+}

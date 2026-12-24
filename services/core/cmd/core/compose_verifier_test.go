@@ -36,7 +36,7 @@ func vEnv(t *testing.T, over map[string]string) Env {
 	}
 	m := map[string]string{
 		"NOEMA_CASE_URL": "http://case.invalid:8080", "NOEMA_CASE_READ_TOKEN_FILE": tok,
-		EnvExplainerCaseCapability: firstPackID("cap.create_escalation_case"), EnvVerifierRecordCapability: firstPackID("cap.record_investigation_evidence"), EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
+		EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	for k, v := range over {
 		if v == "" {
@@ -257,9 +257,9 @@ func wpPackBytes(t *testing.T) []byte {
 	return p.PackBytes()
 }
 
-// A1125, OUT-07: the entity the case reader serves is the one the outcome bound to the case capability reads, and only when it reads exactly one. A capability with no bound outcome, an unset
-// capability, and an outcome that reads no entity or several are a typed refusal (ErrTargetEntity or a named gap); the first binding is never taken.
-func TestTheTargetEntityIsTheOneEntityOfTheCaseCapabilitysBoundOutcome(t *testing.T) {
+// A1125, OUT-07: the entity the case reader serves is the one the outcome bound to the capability that opens a target reads, and only when it reads exactly one. A capability with no bound outcome
+// and an outcome that reads no entity or several are a typed refusal (ErrTargetEntity); the first binding is never taken.
+func TestTheTargetEntityIsTheOneEntityOfTheCapabilitysBoundOutcome(t *testing.T) {
 	p, err := wpPack(t)(Env{})
 	if err != nil {
 		t.Fatal(err)
@@ -268,11 +268,11 @@ func TestTheTargetEntityIsTheOneEntityOfTheCaseCapabilitysBoundOutcome(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := o.targetEntityOf(firstPackID("cap.create_escalation_case"))
+	got, err := o.targetEntityOf(packCap(t, p.PackBytes(), opensTarget))
 	if err != nil || got != "case" {
 		t.Fatalf("entity %q, err %v; want case", got, err)
 	}
-	if other, err := o.targetEntityOf(firstPackID("cap.record_investigation_evidence")); err != nil || other == got {
+	if other, err := o.targetEntityOf(packCap(t, p.PackBytes(), addsEvidence)); err != nil || other == got {
 		t.Errorf("another capability's outcome gave %q (%v); the entity follows the capability, not the first binding", other, err)
 	}
 	for _, c := range []string{"", firstPackID("cap.not_bound")} {
@@ -286,29 +286,12 @@ func TestTheTargetEntityIsTheOneEntityOfTheCaseCapabilitysBoundOutcome(t *testin
 	}
 }
 
-func TestAnUnsetCaseCapabilityIsANamedGapAndAnUnboundOneIsTheTypedRefusal(t *testing.T) {
-	_, gaps, err := completeVerifierSeam(vOver(vEnv(t, nil), EnvExplainerCaseCapability, ""), vIn(t, "ten_aa"), writePathSeams{})
-	if err != nil || len(gaps) != 1 || !strings.Contains(gaps[0], EnvExplainerCaseCapability) {
-		t.Fatalf("gaps %v, err %v; want the capability setting named", gaps, err)
-	}
-	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvExplainerCaseCapability, firstPackID("cap.not_bound")), vIn(t, "ten_aa"), writePathSeams{})
-	if !errors.Is(err, ErrTargetEntity) {
-		t.Fatalf("err %v; want ErrTargetEntity", err)
-	}
-}
-
-// A1316: the capability whose outcome reads the record entity is a required setting with no default, and one that reads the case entity is refused: two entities, two readers, never one for both.
-func TestTheRecordCapabilitySettingIsRequiredAndMustNameADifferentEntityFromTheCaseCapabilitys(t *testing.T) {
-	_, gaps, err := completeVerifierSeam(vOver(vEnv(t, nil), EnvVerifierRecordCapability, ""), vIn(t, "ten_aa"), writePathSeams{})
-	if err != nil || len(gaps) != 1 || !strings.Contains(gaps[0], EnvVerifierRecordCapability) {
-		t.Fatalf("gaps %v, err %v; want only the record capability named", gaps, err)
-	}
-	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvVerifierRecordCapability, firstPackID("cap.create_escalation_case")), vIn(t, "ten_aa"), writePathSeams{})
-	if !errors.Is(err, ErrTargetEntity) {
-		t.Fatalf("err %v; want ErrTargetEntity: one reader cannot serve two entities", err)
-	}
-	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvVerifierRecordCapability, firstPackID("cap.not_bound")), vIn(t, "ten_aa"), writePathSeams{})
-	if !errors.Is(err, ErrTargetEntity) {
-		t.Fatalf("err %v; want ErrTargetEntity for a capability with no bound outcome", err)
+// The two capability settings are gone (A1949): what their tests refused (an unbound capability, two kinds of action on one entity, an outcome that names no entity) is refused from the pack's
+// archetypes in compose_archetypes_test.go. A stack that still sets the old names is served as if it did not: the pack alone decides.
+func TestTheOldCapabilitySettingsDecideNothing(t *testing.T) {
+	e := vOver(vOver(vEnv(t, nil), "NOEMA_EXPLAINER_CASE_CAPABILITY", firstPackID("cap.not_bound")), "NOEMA_VERIFIER_RECORD_CAPABILITY", firstPackID("cap.not_bound"))
+	s, gaps, err := completeVerifierSeam(e, vIn(t, "ten_aa"), writePathSeams{})
+	if err != nil || len(gaps) != 0 || s.Verifier == nil {
+		t.Fatalf("verifier %v, gaps %v, err %v; want the verifier the pack describes", s.Verifier, gaps, err)
 	}
 }
