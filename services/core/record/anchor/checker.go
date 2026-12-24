@@ -84,6 +84,10 @@ func (c Checker) Check(ctx context.Context, tenantID string, rows []chain.Row) (
 		byHash[r.Seq] = r.Hash
 	}
 	var res Result
+	var now time.Time
+	if c.Clock != nil {
+		now = c.Clock.Now()
+	}
 	for _, v := range versions {
 		body, err := c.Reader.Get(ctx, v.Key, v.VersionID)
 		if err != nil {
@@ -104,7 +108,21 @@ func (c Checker) Check(ctx context.Context, tenantID string, rows []chain.Row) (
 			finding(FindingTruncated, doc.Seq)
 		case have != doc.HeadHash:
 			finding(FindingMismatch, doc.Seq)
+		default:
+			c.noteMatch(&res, doc, now)
 		}
 	}
 	return res, nil
+}
+
+// noteMatch keeps the matching anchor with the latest stamp (the higher sequence on a tie). A stamp after the checker's clock is skipped: a clock that jumped, or a store that lies, must never make a Record
+// look recently witnessed. Without a clock the bound is not applied.
+func (c Checker) noteMatch(res *Result, doc Document, now time.Time) {
+	at, err := time.Parse(stampLayout, doc.AnchoredAt)
+	if err != nil || (c.Clock != nil && at.After(now)) {
+		return
+	}
+	if res.Newest == nil || at.After(res.Newest.At) || (at.Equal(res.Newest.At) && doc.Seq > res.Newest.Seq) {
+		res.Newest = &Newest{Seq: doc.Seq, At: at}
+	}
 }

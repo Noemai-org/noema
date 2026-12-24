@@ -348,22 +348,44 @@ func TestWithoutAnAnchorCheckerTheResultSaysNotCheckedAndNothingIsStoredWithoutA
 	}
 }
 
-// Replay: every run appends its own row (the table is append-only); the newest is the latest by order, and the clock stored is the verifier's, also when it jumps back.
+// jumpClock is a clock a test can set to any instant, back as well as forward (clock.Manual refuses to run backwards).
+type jumpClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *jumpClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+func (c *jumpClock) After(time.Duration) <-chan time.Time { return nil }
+func (c *jumpClock) set(t time.Time)                      { c.mu.Lock(); c.t = t; c.mu.Unlock() }
+
+// Replay: every run appends its own row (the table is append-only); the newest is the latest by order, and the clock stored is the verifier's, also when it jumps back. An anchor stamped after a
+// clock that jumped back is not named as the newest.
 func TestEveryRunAppendsItsOwnRowAndAClockThatJumpsBackIsStoredAsItWas(t *testing.T) {
 	w := newWorld(t, "ten_aa")
 	store := &memStore{}
 	w.withAnchors(store)
 	w.appendN(t, "ten_aa", 2)
 	w.anchorHead(t, store, "ten_aa")
-	for _, step := range []time.Duration{0, time.Hour, -48 * time.Hour} {
-		w.clk.Advance(step)
+	start := w.clk.Now()
+	jc := &jumpClock{t: start}
+	w.v.Clock = jc
+	w.v.Anchors = anchor.Checker{Reader: store, Clock: jc}
+	for _, at := range []time.Time{start, start.Add(time.Hour), start.Add(-48 * time.Hour)} {
+		jc.set(at)
 		if _, err := w.v.Run(ctx(t)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	rows := w.rows(t, "ten_aa")
-	if len(rows) != 3 || !rows[1].verifiedAt.After(*rows[0].verifiedAt) || !rows[2].verifiedAt.Before(*rows[0].verifiedAt) {
+	if len(rows) != 3 || !rows[0].verifiedAt.Equal(start) || !rows[1].verifiedAt.Equal(start.Add(time.Hour)) || !rows[2].verifiedAt.Equal(start.Add(-48*time.Hour)) {
 		t.Fatalf("rows = %+v, want three appended rows in run order with the clock as it was", rows)
+	}
+	if rows[0].newestAt == nil || rows[1].newestAt == nil || rows[2].newestAt != nil || rows[2].anchor != "OK" || rows[2].anchors != 1 {
+		t.Fatalf("rows = %+v: the anchor stamped after the jumped-back clock must not be the newest", rows)
 	}
 }
 

@@ -27,8 +27,12 @@ func tctx(t *testing.T) context.Context {
 
 func plant(t *testing.T, admin *pgxpool.Pool, tenant string, verifiedAt time.Time, chainOutcome, anchorOutcome string, anchors int, newestSeq *int64, newestAt *time.Time) {
 	t.Helper()
+	findings := 0
+	if anchorOutcome == "FINDINGS" {
+		findings = 1
+	}
 	if _, err := admin.Exec(tctx(t), `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, newest_anchor_seq, newest_anchor_at)
-		VALUES ($1, $2, $3, 5, $4, $5, 0, $6, $7)`, tenant, verifiedAt, chainOutcome, anchorOutcome, anchors, newestSeq, newestAt); err != nil {
+		VALUES ($1, $2, $3, 5, $4, $5, $6, $7, $8)`, tenant, verifiedAt, chainOutcome, anchorOutcome, anchors, findings, newestSeq, newestAt); err != nil {
 		t.Fatal(err)
 	}
 }

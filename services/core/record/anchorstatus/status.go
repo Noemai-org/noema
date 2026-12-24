@@ -1,13 +1,23 @@
 // Package anchorstatus answers one question for a tenant: when was the Record last witnessed by the write-once store, what did the last verification find, and may the anchoring be called
-// current (REC-07, REQ-AUD-007; A1894, A2020). STUB: red commit.
+// current (REC-07, REQ-AUD-007; A1894, A2020). It reads the stored verification results (record_verification_result) and nothing else: it never reads the store, so it holds no store credential,
+// and it never writes. The console and Trust's key-and-anchoring check read it; it decides nothing about a write.
+//
+// CURRENT means every one of these holds: a result is stored; the chain verified; the anchor check found anchors, none of which disagreed; the newest matching anchor is named; and both that anchor
+// and the verification that saw it are no older than the tolerance, which is a required setting with no default, and neither is stamped after the reader's clock. Anything that is not known is
+// UNKNOWN (no result, no tolerance, an unreadable chain or store, a stamp from the future, a source that failed); anything known to be short of that is STALE. Nothing here claims more than the
+// Record being tamper-evident against the anchors.
 package anchorstatus
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 // State is the anchoring state of one tenant.
@@ -58,9 +68,17 @@ const (
 // EnvTolerance names the required setting that holds the anchor-currency tolerance, in whole seconds. It has no default.
 const EnvTolerance = "NOEMA_ANCHOR_CURRENCY_TOLERANCE_S"
 
+// maxToleranceS bounds the setting at ten years, so the product with a second can never overflow a duration. It is a bound on the value, not a default.
+const maxToleranceS = 10 * 365 * 24 * 3600
+
 // ToleranceFromEnv reads the anchor-currency tolerance. An absent, empty, non-numeric, zero, negative or oversized value is an error: there is no default.
 func ToleranceFromEnv(getenv func(string) string) (time.Duration, error) {
-	return 0, errors.New("anchorstatus: not built")
+	raw := strings.TrimSpace(getenv(EnvTolerance))
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if raw == "" || err != nil || n < 1 || n > maxToleranceS || strconv.FormatInt(n, 10) != raw {
+		return 0, fmt.Errorf("anchorstatus: %s is required and must be a whole number of seconds, at least 1", EnvTolerance)
+	}
+	return time.Duration(n) * time.Second, nil
 }
 
 // Record is the newest stored verification result of a tenant.
@@ -98,7 +116,73 @@ type Reader struct {
 	Tolerance time.Duration
 }
 
-// Read returns the tenant's status.
+// Read returns the tenant's status. A failed source, an unusable reader and a bad tenant ID are errors, and the status returned with them is UNKNOWN, so a caller that ignores the error still
+// never reads CURRENT.
 func (r Reader) Read(ctx context.Context, tenantID string) (Status, error) {
-	return Status{TenantID: tenantID, State: Current}, nil
+	st := Status{TenantID: tenantID, State: Unknown, Reason: ReasonNoResult, LastResult: ResultNone}
+	if _, ok := ctx.Deadline(); !ok {
+		return st, errors.New("anchorstatus: the context needs a deadline")
+	}
+	if r.Source == nil || r.Clock == nil {
+		return st, errors.New("anchorstatus: the reader needs a source and a clock")
+	}
+	if !chain.ValidTenantID(tenantID) {
+		return st, errors.New("anchorstatus: the tenant ID is not valid")
+	}
+	rec, ok, err := r.Source.Latest(ctx, tenantID)
+	if err != nil {
+		st.Reason = ReasonSourceError
+		return st, fmt.Errorf("anchorstatus: read the result of %s: %w", tenantID, err)
+	}
+	if !ok {
+		return st, nil
+	}
+	verified := rec.VerifiedAt
+	st.LastVerifiedAt, st.LastAnchorAt, st.LastAnchorSeq = &verified, rec.NewestAt, rec.NewestSeq
+	st.LastResult, st.State, st.Reason = classify(rec)
+	if st.State == Current {
+		st.State, st.Reason = r.age(rec)
+	}
+	return st, nil
+}
+
+// classify says what the stored result found, without looking at the clock: the last result, and the state it allows. A result that allows CURRENT has an empty reason.
+func classify(rec Record) (LastResult, State, Reason) {
+	switch {
+	case rec.ChainOutcome == "BREAK":
+		return ResultChainBreak, Stale, ReasonChainBreak
+	case rec.ChainOutcome != "OK":
+		return ResultChainError, Unknown, ReasonChainError
+	}
+	switch rec.AnchorOutcome {
+	case "FINDINGS":
+		return ResultAnchorFinding, Stale, ReasonAnchorFindings
+	case "ERROR":
+		return ResultAnchorError, Unknown, ReasonAnchorError
+	case "NO_ANCHORS":
+		return ResultNoAnchors, Stale, ReasonNoAnchors
+	case "OK":
+		if rec.NewestAt == nil || rec.NewestSeq == nil {
+			return ResultOK, Unknown, ReasonNoNewestAnchor
+		}
+		return ResultOK, Current, ""
+	}
+	return ResultNotChecked, Unknown, ReasonAnchorNotChecked
+}
+
+// age is the only way to CURRENT, and it is reached only by a result that allows it. The tolerance must be set, neither stamp may be after the reader's clock, and the verification and the newest
+// anchor must each be no older than the tolerance (exactly the tolerance still counts).
+func (r Reader) age(rec Record) (State, Reason) {
+	now := r.Clock.Now()
+	switch {
+	case r.Tolerance <= 0:
+		return Unknown, ReasonToleranceNotSet
+	case rec.VerifiedAt.After(now) || rec.NewestAt.After(now):
+		return Unknown, ReasonClockAhead
+	case now.Sub(rec.VerifiedAt) > r.Tolerance:
+		return Stale, ReasonVerificationTooOld
+	case now.Sub(*rec.NewestAt) > r.Tolerance:
+		return Stale, ReasonAnchorTooOld
+	}
+	return Current, ""
 }
