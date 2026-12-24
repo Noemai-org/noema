@@ -48,7 +48,7 @@
 - One assertion changed because the right moved: `function_privileges_test.go` wanted EXECUTE on `policy_version_key` for `trust_rw`; it now wants it for `record_append` and refuses `trust_rw` and `record_emitter`.
 - Hand mutants of the migration, 6 of 6 killed: Trust keeps INSERT; the function does not compare the tenant; EXECUTE for everybody; EXECUTE for Trust as well; Trust keeps `policy_version_key`; the operator's read open to every emitter. The fourth and the last survived the first run (the function itself still refused, or returned nothing), so the catalogue check and the matrix gained a row each.
 - Bench: `docker compose config` of every profile and overlay passes `netcheck/profiles.py`; its self-test catches 496 of 496 mutations; `init.sh` and `provision-tenants.sh` ran against a real PostgreSQL (`test_init.sh`) and the publisher's login against the recording stand-in. No container was started: Docker was not used, so a live `make bench-up` is still to be seen.
-- Not run: the full CI, gitleaks.
+- gitleaks: clean over the range. Not run: the full CI.
 
 ## Pre-work for the next agent
 - Exact next step: merge the harness branch, then push this one and watch one bench run.
