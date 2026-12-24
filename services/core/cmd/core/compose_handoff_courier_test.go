@@ -36,7 +36,7 @@ var errChc = errors.New("synthetic failure")
 type chcSessions struct{ err error }
 
 func (s chcSessions) SessionByCorrelation(context.Context, string, string) (investigations.RecordedSession, error) {
-	return investigations.RecordedSession{PrincipalID: "usr_01", PrincipalRole: "customer"}, s.err
+	return investigations.RecordedSession{PrincipalID: "usr_01", PrincipalRole: "ops"}, s.err
 }
 
 type chcScopes struct {
@@ -298,7 +298,7 @@ func TestTheChoiceIsReadAgainBeforeTheSend(t *testing.T) {
 		"another connector":                 {chrPins{pins: handoffPins{HandoffRef: ref, ConnectorID: "synthetic_other"}}, step, endTenant, changed, nil},
 		"another handoff":                   {chrPins{pins: handoffPins{HandoffRef: "hof_synth02", ConnectorID: whdConnector}}, step, endTenant, changed, nil},
 		"no connector at all":               {chrPins{pins: handoffPins{HandoffRef: ref}}, controller.PlanStep{CapabilityID: chcDelivery, Params: step.Params}, endTenant, changed, nil},
-		"no handoff at all":                 {chrPins{pins: handoffPins{ConnectorID: whdConnector}}, controller.PlanStep{CapabilityID: chcDelivery, ConnectorRef: whdConnector}, endTenant, changed, nil},
+		"no handoff at all":                 {chrPins{pins: handoffPins{ConnectorID: whdConnector}}, controller.PlanStep{CapabilityID: chcDelivery, ConnectorRef: whdConnector, Params: map[string]any{handoffRefParam: ""}}, endTenant, changed, nil},
 		"a destination that cannot be read": {chrPins{pins: good}, step, "ten_bb", controller.Revalidation{}, handoffconn.ErrNoVersion},
 	} {
 		t.Run(name, func(t *testing.T) {

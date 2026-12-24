@@ -157,6 +157,11 @@
    "package": "services/core/execution/casesource",
    "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
    "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/execution/handoffsource",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/handoffs",
+   "reason": "A949, A1225, A1900: the builder of the handoff connectors lives in execution, which may import the connector layer; cmd/core calls it, imports no adapter and names no kind"
   }
  ]
 }

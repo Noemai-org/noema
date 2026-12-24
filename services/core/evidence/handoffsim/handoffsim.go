@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters/handoffs"
+	"github.com/Noemai-org/noema/services/core/execution/handoffsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -49,7 +49,7 @@ func Cleanup() {
 // Kinds is every kind of connector this build has, in order.
 func Kinds() []string {
 	var out []string
-	for k := range handoffs.Builders() {
+	for k := range handoffsource.Builders() {
 		out = append(out, k)
 	}
 	sort.Strings(out)
@@ -95,7 +95,7 @@ func Start(t *testing.T, root, kind, tenant string, at time.Time) *Destination {
 			"read_token_file": file("READ_TOKEN"), "page_limit": 100, "max_pages": 10, "lookback_seconds": 86400}),
 	}
 	for face, config := range faces { // a kind takes its own closed configuration and no other: that tells which face is its own, with no name of a kind here
-		if c, err := handoffs.Builders()[kind](config, contracts.CommonV1TenantId(tenant), clock.NewManual(at)); err == nil && c != nil {
+		if c, err := handoffsource.Builders()[kind](config, contracts.CommonV1TenantId(tenant), clock.NewManual(at)); err == nil && c != nil {
 			d.face, d.Config = face, config
 		}
 	}

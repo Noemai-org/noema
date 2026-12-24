@@ -9,7 +9,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
+// Builders is every kind of handoff connector this build has, by the name a deployment's targets file gives it.
+func Builders() map[string]handoffconn.Builder { return handoffs.Builders() }
+
 // FromEnv is the registry of the targets file the setting names. An unset setting is an empty registry, through which nothing can be sent, and is named in missing.
 func FromEnv(getenv func(string) string, clk clock.Clock) (r *handoffconn.Registry, missing []string, err error) {
-	return handoffconn.Load(getenv, handoffs.Builders(), clk)
+	return handoffconn.Load(getenv, Builders(), clk)
 }
