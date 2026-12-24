@@ -2,6 +2,7 @@
 export { ContractError } from "./_runtime.js";
 import { parseApprovalPacketViewV1 } from "./approval_packet_view_v1.js";
 import { parseApprovalPacketV1 } from "./approval_packet_v1.js";
+import { parseClarificationViewV1 } from "./clarification_view_v1.js";
 import { parseClarificationV1 } from "./clarification_v1.js";
 import { parseConfirmationAnswerV1 } from "./confirmation_answer_v1.js";
 import { parseConfirmationRequestV1 } from "./confirmation_request_v1.js";
@@ -16,11 +17,13 @@ import { parseOverlayCardV1 } from "./overlay_card_v1.js";
 import { parseReconstructionV3 } from "./reconstruction_v3.js";
 import { parseRecordEventV3 } from "./record_event_v3.js";
 import { parseSseEventV1 } from "./sse_event_v1.js";
+import { parseSseEventV2 } from "./sse_event_v2.js";
 
 /** The parser of each contract the UI reads, by contract name (the root object of the schema). */
 export const PARSERS: Record<string, (v: unknown) => unknown> = {
   "approval-packet-view.v1": parseApprovalPacketViewV1,
   "approval-packet.v1": parseApprovalPacketV1,
+  "clarification-view.v1": parseClarificationViewV1,
   "clarification.v1": parseClarificationV1,
   "confirmation-answer.v1": parseConfirmationAnswerV1,
   "confirmation-request.v1": parseConfirmationRequestV1,
@@ -35,9 +38,11 @@ export const PARSERS: Record<string, (v: unknown) => unknown> = {
   "reconstruction.v3": parseReconstructionV3,
   "record-event.v3": parseRecordEventV3,
   "sse-event.v1": parseSseEventV1,
+  "sse-event.v2": parseSseEventV2,
 };
 export * from "./approval_packet_view_v1.js";
 export * from "./approval_packet_v1.js";
+export * from "./clarification_view_v1.js";
 export * from "./clarification_v1.js";
 export * from "./confirmation_answer_v1.js";
 export * from "./confirmation_request_v1.js";
@@ -52,3 +57,4 @@ export * from "./overlay_card_v1.js";
 export * from "./reconstruction_v3.js";
 export * from "./record_event_v3.js";
 export * from "./sse_event_v1.js";
+export * from "./sse_event_v2.js";

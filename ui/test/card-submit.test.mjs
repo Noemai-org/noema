@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { readFile } from "node:fs/promises";
 import { once } from "node:events";
-import { isSecureTarget, submitClarification, submitConfirmation } from "../build/js/card-submit.js";
+import { isSecureTarget, submitClarification, submitConfirmation, submitTextClarification } from "../build/js/card-submit.js";
 import { parseMessageRequestV1 } from "../build/js/contract_types/customer.js";
 
 // Local contract server, not the core. All identifiers, tokens and clock values are SYNTHETIC.
@@ -45,6 +45,33 @@ async function bodyOf(request) {
   for await (const chunk of request) chunks.push(chunk);
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
+
+test("A786: SLOT text goes to the existing conversation message route with the clarification id", async () => {
+  const seen = [];
+  await withServer(async (request, response) => {
+    seen.push({ path: request.url, method: request.method, auth: request.headers.authorization, cookie: request.headers.cookie, body: await bodyOf(request) });
+    response.writeHead(202).end();
+  }, async (baseUrl) => {
+    const result = await submitTextClarification({ baseUrl, sessionToken: bearer, conversationRef: conversation, clarificationId: "clr_SyntheticA", text: "Yesterday afternoon", requestId: cardRequestId });
+    assert.equal(result, "accepted");
+  });
+  assert.deepEqual(seen, [{ path: `/v1/conversations/${conversation}/messages`, method: "POST", auth: `Bearer ${bearer}`, cookie: undefined, body: { request_id: cardRequestId, clarification_id: "clr_SyntheticA", text: "Yesterday afternoon" } }]);
+  assert.doesNotThrow(() => parseMessageRequestV1(seen[0].body));
+});
+
+test("A786: malformed text or IDs fail before any request, and a 503 is not success or automatically retried", async () => {
+  let calls = 0;
+  const envelope = await readFile(new URL("../../contracts/fixtures/valid/errors.v3/dependency_unavailable_retryable.json", import.meta.url));
+  await withServer((request, response) => { calls++; request.resume(); response.writeHead(503, { "content-type": "application/json" }).end(envelope); }, async (baseUrl) => {
+    const input = { baseUrl, sessionToken: bearer, conversationRef: conversation, clarificationId: "clr_SyntheticA", text: "Yesterday", requestId: cardRequestId };
+    for (const bad of [{ clarificationId: "bad" }, { conversationRef: "bad" }, { text: "" }, { text: "x".repeat(2001) }, { requestId: "bad" }]) {
+      assert.equal(await submitTextClarification({ ...input, ...bad }), "unavailable");
+    }
+    assert.equal(calls, 0);
+    assert.equal(await submitTextClarification(input), "unavailable");
+    assert.equal(calls, 1);
+  });
+});
 
 test("REQ-UI-002 US-02: a clarification submits the bound card and selected server option", async () => {
   const card = await currentCard("clarification_four_options");
