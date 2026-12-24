@@ -59,7 +59,7 @@ Overlap: all paths are new. noema#1689 refuses the product name in core paths ex
 - Regression cases added: none. Debt entries: none. Conflicts raised: none.
 
 ## Red, green and QA
-- Red: `045720ea9`, the tests with a stub; first failure `TestTheConformanceSuiteAgainstTheSimulator: slack: not built`. The connector had been drafted before the tests were committed.
+- Red: `045720ea9`, the tests with a stub. Seen failing in CI (job `tests (0)`): `config_test.go:36: slack: not built`, in `TestBindRefusesACredentialThatIsNotTheConfiguredAuthor`, and the same in the others. The connector had been drafted before the tests were committed.
 - Conformance, tested against a simulator: all 23 safety checks pass, tier C. Missing: NO_ATOMIC_APPLY, NO_DEDUP_WINDOW, NO_PER_ORIGINAL_RULE, UNFENCED_OTHER_WRITERS, NO_AUTHORITATIVE_ABSENCE, FINALITY_UNKNOWN.
 - Hand mutants: 29, all compiled, all killed at the end. Four survived the first pass and gave new assertions: links unfurled, the reader's workspace, an over-long answer, a missing parameter.
 
