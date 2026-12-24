@@ -81,17 +81,41 @@ Built from EXE-18's branch at `2d7c988e3` (first at `bda787bdf`, before the allo
 
 This run is not in CI: the route is not on `main`, and `services/core` is not on this card.
 
+# Session 2026-12-24 17:00 UTC · BEN-42, the GW1 workflow (HO's order; `.github/` and `deploy/`: a Founder must approve those paths)
+
+## Session summary
+- What changed (PR links): noema#1754. `bench-gw1-stack.yml` has the input `suite`: `gw1-v1` (the default) or `gw1-v2`. `tools/ci/gw1_suite.sh` holds what `gw1-v2` adds to the calls; `deploy/compose/bench-gw1-handoffs.yml` lets the runner reach the ops route.
+- `gw1-v1`: every call to the generator, the runner and the scorer is today's, word for word. The calls were written down from the workflow as it was and are compared in CI (`tools/ci/testdata/gw1_workflow_calls.json`). **The cases it plays are still those of gw1-v2**: `benchmark.generator gw1` has written gw1-v2 since NEU-12, and gw1-v1 itself is a frozen record that the runner refuses. The option is a way of running and scoring, not a suite id. The run's own manifest names the suite it played.
+- `gw1-v2`: `--open-handoffs` with its six settings in both legs, and `--escalate-rule 2 --reconstructions` in all four scorer calls (each leg, and each leg after the watch window). Nothing else in the calls changes (test).
+- The runner does not join `data_net`, where the database is. A new internal network, `ops_net`, holds the runner and the ops listener only. The runner holds the three operator files the A1346 post presents, read-only, and no other secret.
+- The console handoff setting comes from `make bench-up` with `NOEMA_BENCH_MODES=1`, which runs `modeinit` for each tenant (noema#1738). No SQL. A checkout without that overlay stops at the first step, NOT RUN.
+- Three numbers have no approved value, so the person who dispatches gives them: the runner's wait for the route, the longest life of an operator token, and its clock leeway. [OPEN]
+- Red: `18b43b07e`, 6 of 8 tests failing; the two that pass are today's calls and today's networks. Hand mutants 25 of 25 caught; one survived first (an empty key directory made by Compose) and got a test with the green.
+
+## Checked against a throwaway local merge of noema#1738 (`620d8356c`), not committed
+- The composition resolves with the modes overlay and the new one together, and `make bench-up` then runs the provisioning command for the three tenants.
+- The ops service's settings, as Compose resolves them, are accepted by `cmd/ops`'s own loader (all of its operator settings, the pack and a public key).
+- No container was started: there is no Docker daemon in this environment.
+- **The provisioning command refuses the GW1 tenants.** `bench-gw1.yml` binds each to two packs, and A1792 (e) refuses GOVERNED for a tenant with several packs. With two packs `modeinit` records the console setting, then exits 1 on the first capability with GOVERNED_EVIDENCE_REQUIRED and seeds no mode. `make bench-up` fails there, so the run fails and nothing counts.
+
+## Does the wait cover Outcome's sweep?
+The runner waits `settle_timeout_s`, 30 seconds, for the verdict on an opening. The bench sweeps every 5 seconds with a 5 second deadline for each tenant, three tenants in turn. A normal round ends well inside 30 seconds. If every tenant's sweep used its whole deadline twice in a row the wait would be 35 seconds and the case would be an ERROR, never a pass. No limit was changed.
+
 ## What is not done
-- The bench has no issuer of operator tokens. `cmd/synthetic-idp` cannot make one (audience `operator`, permission `handoff.open`, the action's hash). Until one exists, no benchmark run can open a handoff.
-- `deploy/compose/bench-ops.yml` does not give the ops service the operator settings, nor the runner a client certificate. Neither `deploy/` nor `.github/` is on this card.
+- **gw1-v2 cannot pass yet.** Four things are missing, none of them in this pull request:
+  1. An issuer of operator tokens for the bench. The A1346 post presents a certificate only; the stack makes no token program. The overlay expects `idp/operator-token` (the program) and `idp/operator-keys/<kid>.pem` (its public key) under the bench output, issuer `bench-operator-idp`. Those three names are this pull request's proposal. An issuer needs a signing key, which is a new secret, so it was not built here.
+  2. The modes of a tenant bound to two packs (above).
+  3. `mode` in the served facts of DECISION_MADE: without it rule 2 answers MODE_NOT_KNOWN for every handoff.
+  4. Release A on `main`: the route, the event type, `modeinit`.
+- On a tree with release A, `gw1-v1` sets no mode either, as today's workflow does not. The core dispatches no write for a capability with no mode, so that run would fail too. It was left as it is, as ordered; TRU-22's finding 3 names the one line.
+- The workflow was not dispatched.
 - The route's answer has no JSON contract; the client reads the closed set in the listener's README.
-- No run under rule 2: `HANDOFF_OPENED` is in the contracts of release A only. The tests add the type to a copy of the contracts (`handoff_testdata.contracts()`). It changes nothing once `record-event.v4.json`, `record-event.v5.json` and `reconstruction.v4.json` list it, as release A's branch does at `a42e0f55d`; the helper can then go.
-- The GW1 workflow still scores by rule 1. It needs `--escalate-rule 2 --reconstructions ...` in the scoring step and `--open-handoffs` with its settings in the run step.
-- The served Record leaves out the decision's `mode` (above), so rule 2 fails every governed ESCALATE until the core serves it. Until then the runner also asks the route for a SHADOW handoff, the route refuses it, and the case is an ERROR.
+- `HANDOFF_OPENED` is in the contracts of release A only. The tests add the type to a copy of the contracts (`handoff_testdata.contracts()`). It changes nothing once `record-event.v4.json`, `record-event.v5.json` and `reconstruction.v4.json` list it, as release A's branch does at `a42e0f55d`; the helper can then go.
+- Until the mode is served, the runner also asks the route for a SHADOW handoff, the route refuses it, and the case is an ERROR.
 - No run records are committed in this repository, so rule 1 is pinned on generated results.
 
 ## Pre-work for the next agent
-- Exact next step: `mode` in the served facts (Record's owner); once EXE-18 is on `main`, an issuer for the bench and the compose wiring; then a run.
+- Exact next step: `mode` in the served facts (Record's owner), the operator token issuer of the bench, and the modes of a tenant with two packs; then a run of gw1-v2.
 - Open questions (owner): whether a superseded first handoff may be counted out (HO); who issues operator tokens in the bench (HO).
 - Files to read first: `benchmark/governed/handoff.py`, `benchmark/runner/operator_route.py`.
 - Do not touch: rule 1, held-out and oracle material.

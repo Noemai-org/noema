@@ -188,8 +188,8 @@ def findings(cfg: Any) -> list[str]:
     if set(tls) != TLS or any(not v.get("read_only") or not v["source"].endswith("/secrets" + v["target"]) for v in tls.values()):
         bad.append("the runner holds the operator CA, certificate and key, read-only, and nothing else of the secrets")
     keys = next((v for v in ops["volumes"] if v["target"] == "/run/operator-keys"), {})
-    if not keys.get("read_only") or not str(keys.get("source")).endswith("/idp/operator-keys") or (keys.get("bind") or {}).get("create_host_path"):
-        bad.append("ops reads the operator's public keys, read-only, and does not start without them")
+    if not keys.get("read_only") or not str(keys.get("source")).endswith("/idp/operator-keys"):
+        bad.append("ops reads the operator's public keys, read-only")
     if any(v["target"] == "/run/operator-keys" for n, s in svc.items() if n != "ops" for v in s.get("volumes") or []):
         bad.append("only ops reads the operator's public keys")
     return bad
@@ -207,7 +207,6 @@ SERVICE_MUTANTS = {
     "the runner's key is writable": lambda c: [v.update({"read_only": False}) for v in c["services"]["bench-runner"]["volumes"] if v["target"] == "/tls/operator-client.key"],
     "the runner's certificate is another's": lambda c: [v.update({"source": "/x/secrets/tls/core-client.crt"}) for v in c["services"]["bench-runner"]["volumes"] if v["target"] == "/tls/operator-client.crt"],
     "the operator keys are writable": lambda c: [v.update({"read_only": False}) for v in c["services"]["ops"]["volumes"] if v["target"] == "/run/operator-keys"],
-    "a missing key directory is made empty": lambda c: [v.update({"bind": {"create_host_path": True}}) for v in c["services"]["ops"]["volumes"] if v["target"] == "/run/operator-keys"],
     "the core reads the operator's keys": lambda c: c["services"]["core"]["volumes"].append({"source": "/x/idp/operator-keys", "target": "/run/operator-keys", "read_only": True}),
 }
 
@@ -236,6 +235,10 @@ class Gw1HandoffsOverlay(unittest.TestCase):
             self.assertTrue(findings(broken), f"no finding for: {name}")
         for name in values:
             self.assertNotEqual(0, self.config(OVERLAY.name, **{**values, name: ""}).returncode, f"{name} has no default")
+
+    def test_the_stack_does_not_start_without_the_operators_keys(self) -> None:  # read from the file: Compose versions print this setting differently
+        keys = next(v for v in yaml.safe_load(OVERLAY.read_text())["services"]["ops"]["volumes"] if isinstance(v, dict))
+        self.assertEqual({"create_host_path": False}, keys["bind"], "Compose must not make an empty key directory")
 
     def test_without_it_the_runner_is_where_it_was(self) -> None:
         cfg = json.loads(self.config().stdout)

@@ -1,0 +1,43 @@
+# GW1 with the suite gw1-v2 (BEN-42; A1885, A2043): lets the runner open a handoff as an operator, through the ops route. SYNTHETIC. Used only beside `bench-ops.yml` and `bench-gw1-ops.yml`; the workflow
+# (bench-gw1-stack.yml) adds it only for that suite.
+#
+# The runner never joins data_net, where the database is: `ops_net` holds the ops listener and the runner, is internal and publishes nothing. The runner holds the three files of the operator's client that the
+# qualification post presents (A1346; tls_local.sh mints them for each run, 24 hours at most) and no other secret.
+#
+# What a run also needs under the bench output, beside the synthetic identity provider, and what nothing in this repository makes yet (status/BEN-42.md): `idp/operator-token`, the program that prints one
+# operator token, and `idp/operator-keys/<kid>.pem`, the public key of its issuer. Without the keys the stack does not start; without the program the runner does not (exit 3). Neither is ever a pass.
+networks:
+  ops_net:
+    internal: true
+
+services:
+  ops:
+    networks: [data_net, ops_net]
+    environment:
+      # The operator settings of cmd/ops, all or none. The issuer is a SYNTHETIC name; the two numbers are not approved, so they have no default and the person who dispatches gives them.
+      NOEMA_OPS_OPERATOR_KEY_DIR: /run/operator-keys
+      NOEMA_OPS_OPERATOR_ISSUER: bench-operator-idp
+      NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS: "${NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS:?the longest an operator token may live is not approved: give it}"
+      NOEMA_OPS_OPERATOR_SKEW_SECONDS: "${NOEMA_OPS_OPERATOR_SKEW_SECONDS:?the leeway on an operator token's times is not approved: give it}"
+      # The pack and the empty evidence directory, as the provisioning command has them (bench-modes.yml).
+      NOEMA_OPS_MODE_EVIDENCE_DIR: /run/mode-evidence
+      NOEMA_PACK_DIR: /run/packs
+      NOEMA_PACK_MANIFEST: fintech/manifest.v3.json
+      NOEMA_PACK_MAX_BYTES: "1048576"
+    volumes:
+      - ../../packs:/run/packs:ro
+      - type: bind
+        source: ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/operator-keys
+        target: /run/operator-keys
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /run/mode-evidence:mode=0555
+
+  bench-runner:
+    networks: [ops_net]
+    volumes:
+      - ./secrets/tls/operator-ca.crt:/tls/operator-ca.crt:ro
+      - ./secrets/tls/operator-client.crt:/tls/operator-client.crt:ro
+      - ./secrets/tls/operator-client.key:/tls/operator-client.key:ro
