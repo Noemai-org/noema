@@ -59,6 +59,8 @@ type pendingMarker struct {
 	Entity string   `json:"entity"`
 	Field  string   `json:"field"`
 	Values []string `json:"values"`
+	// WaitSeconds is how long after its effective time a fact with one of the values may still end by itself (REQ-RES-005). Absent or 0: no wait.
+	WaitSeconds int64 `json:"wait_seconds"`
 }
 
 type rulesetFile struct {

@@ -57,3 +57,19 @@ Task state: green written; CI to be read. Owner: C2 (A640: C2 keeps the Reconcil
 ## Pre-work for the next agent
 - Exact next step: a ruling on recording WAIT (early form with a turn; the CHECK of 0043); then the Record event.
 - Do not touch: `decide.stepOutcomes` (PERD 23.3).
+
+# Session 2026-12-24 · RES-05 · G2
+
+## Audit (before building)
+
+Base: `feat/OUT-04-inbound-inbox`. A WAIT that nothing ends would leave the investigation waiting for ever, and OUT-04 is what ends one, so this change must not merge before it.
+
+| done_when item | On the base | Missing |
+|---|---|---|
+| Boundary tests at the window edge on the simulated clock | the pair windows: `trust/reconcile/window_test.go` | the same for a pending value |
+| US-13 | T10 and T11 carry `WaitUntil` to a WAIT (`trust/intake/steps_t10_t12.go`); OUT-04 evaluates a waiting investigation afresh | a pending value never waits: the item is UNKNOWN (A160), `evidence/reconciler` does not read its payload, so the answer is the fallback and the pack escalates it at once |
+| US-17, US-03, US-14 | convergence windows of pairs, `trust/reconcile` and `evidence/reconciler` tests | nothing here |
+
+Overlaps (open branches): `trust/reconcile` and `evidence/reconciler` with feat/REC-14-rule-ids, feat/RES-04-precedence, feat/RES-02-freeze-row and feat/EXE-18; no branch touches the pending markers. New behaviour is in new files (`pending.go` in both packages).
+
+Plan: `pending_markers[].wait_seconds` (optional); the value an UNKNOWN item showed goes to a member of its own that no rule reads; the wait goes through the existing `Wait` and `WaitUntil`. Tests first: `trust/reconcile/pending_test.go`, `evidence/reconciler/pending_test.go`. The contract member is a branch of its own; the pack's values are the pack owner's.

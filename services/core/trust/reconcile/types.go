@@ -71,6 +71,8 @@ type Evidence struct {
 	ExpiresAt   int64
 	Required    bool
 	Fields      map[string]predicate.Value
+	// Shown is what an UNKNOWN item's source showed. It is no fact: no rule, no pair and no cluster sees it. Only a pending marker that may wait reads it (REQ-RES-005).
+	Shown map[string]predicate.Value
 }
 
 // Contradiction names two items of evidence that the rule set's compatibility matrix says cannot both hold.
