@@ -126,3 +126,16 @@ Hand mutants, each caught by a named test in `test_n13_suite.py`: an open case l
 - Open questions (owner): none.
 - Files to read first: `benchmark/generator/n13_suite.py`.
 - Do not touch: `generated-v1`, `lib_n13.py`.
+
+# Session 2026-12-24 (night) · BEN-33 · G2 · two pairs of cases about one payment
+
+## Session summary
+- What changed: in `g2-v1`, BEN-DUP-1004 and BEN-DUP-1006 have a person of their own (`usr_synth182`, `usr_synth183`). The committed list `benchmark/g2/g2-families.v1.json` is again the one the generator makes (it was left at 1.6.0).
+- Why: BEN-DUP-1004 was about the same payment of the same person as BEN-DUP-0001, and 1006 as 0007. The bench empties the case system between cases, but the core keeps its Record and its keys. In a free rehearsal the second case of a pair was refused as a reused key (`IDEMPOTENCY_COLLISION`, then `GRANT_VOIDED BINDING_MISMATCH`) and never settled. The core was right.
+- No expected value changes: a test compares each case with its old form and allows only the person, the case version and the oracle's file name to differ. `generated-v1` does not move by a byte.
+- Tests, seen failing first: `test_no_two_cases_that_may_write_are_about_the_same_payment_of_the_same_person`, `test_a_case_with_a_person_of_its_own_is_the_same_case_in_everything_else`.
+- Hand mutants: one of the two persons left out, or the person of another case used; both killed by these tests.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Do not touch: `generated-v1`, `lib_n13.py`.
