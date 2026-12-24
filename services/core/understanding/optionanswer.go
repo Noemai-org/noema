@@ -10,7 +10,7 @@ import (
 // SupersedeWithReference builds the raw document of the next version of an admitted intent in which one Resource slot names ref, or, with an empty ref ("none of these"), names no target. Unlike
 // SupersedeWithSlot it replaces the slot: the question was asked because the slot was not settled. The person's own words (`surface_form`) stay; the model's confidence does not, because the value
 // is no longer the model's. setID is the candidate set the question was about. A slot of another type is ErrSlotAnswer.
-func SupersedeWithReference(prev AdmittedIntent, slot, setID, ref string, now time.Time) ([]byte, error) {
+func SupersedeWithReference(prev AdmittedIntent, slot, setID, ref string, now time.Time, settled ...string) ([]byte, error) {
 	doc, err := objectOf(prev.JSON())
 	if err != nil {
 		return nil, err

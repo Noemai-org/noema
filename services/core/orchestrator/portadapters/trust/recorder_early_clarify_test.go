@@ -169,6 +169,11 @@ func TestA803AHistoryThatCannotBeReadIsAnErrorNeverZero(t *testing.T) { // INV-1
 // appendEvent appends one event of Trust's own identity (core-trust) in a transaction of its own, as the caller of the ranker does for CANDIDATES_RESOLVED.
 func (w *recWorld) appendEvent(t *testing.T, eventType, correlationID, objectRef string, payload any) error {
 	t.Helper()
+	return w.appendAs(t, eventType, correlationID, objectRef, "core-trust", payload)
+}
+
+func (w *recWorld) appendAs(t *testing.T, eventType, correlationID, objectRef, actor string, payload any) error {
+	t.Helper()
 	clk := clock.NewManual(recEpoch)
 	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, w.admin, "recorder", nil, "core-trust")}
 	tx, err := recPool{w.trust}.Begin(recCtx(t), recTenant)
@@ -176,7 +181,7 @@ func (w *recWorld) appendEvent(t *testing.T, eventType, correlationID, objectRef
 		return err
 	}
 	defer func() { _ = tx.Rollback(recCtx(t)) }()
-	if _, err := app.Append(recCtx(t), tx, chain.Event{TenantID: recTenant, CorrelationID: correlationID, WrittenBy: "core-trust", Actor: "core-trust", EventType: eventType, ObjectRef: objectRef, Payload: payload}); err != nil {
+	if _, err := app.Append(recCtx(t), tx, chain.Event{TenantID: recTenant, CorrelationID: correlationID, WrittenBy: "core-trust", Actor: actor, EventType: eventType, ObjectRef: objectRef, Payload: payload}); err != nil {
 		return err
 	}
 	return tx.Commit(recCtx(t))

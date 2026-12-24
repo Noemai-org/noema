@@ -130,6 +130,7 @@ func newClzWorldOver(t *testing.T, stored func(map[string]*pgxpool.Pool) trustpo
 	node, _ := tiOwnedNode(t)
 	source := ccWorld()
 	in := ccIn(t, source, nil)
+	in.Clock = clock.NewManual(clzNow)
 	g := &clzGates{}
 	in.CandidateIntents = clzIntents{gates: g, doc: intentstore.Admitted{TenantID: clzTenant, IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: []byte(
 		`{"principal":{"principal_id":"` + clzUser + `"},"slots":{"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
