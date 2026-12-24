@@ -399,3 +399,37 @@ func TestA1434AnEndOfAnotherCaseOrOfAnInvestigationNotEscalatingMovesNothing(t *
 		}
 	}
 }
+
+// A process that stops between any two of the four steps (the opening, its verdict, the row that says it was verified, the move) goes on from there after a restart, and nothing is written twice (REQ-TRU-010, INV-30).
+func TestA1891AStopBetweenTheStepsOfAnArrivalDoublesNothing(t *testing.T) {
+	w := newEndWorld(t)
+	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
+	ref := w.decide(t, endCorrelation, "arr0001", toConsole, nil)
+	count := func(where string) (opened, verdicts, moves int) {
+		t.Helper()
+		if err := w.admin.QueryRow(endCtx(t), `SELECT count(*) FILTER (WHERE event_type = 'HANDOFF_OPENED'), count(*) FILTER (WHERE event_type = 'VERDICT' AND payload ->> 'handoff_ref' = $1),
+			count(*) FILTER (WHERE event_type = 'INVESTIGATION_STATE_CHANGED') FROM record_event`, ref).Scan(&opened, &verdicts, &moves); err != nil {
+			t.Fatalf("%s: %v", where, err)
+		}
+		return opened, verdicts, moves
+	}
+	want := func(where string, o, v, m int) {
+		t.Helper()
+		if go1, gv, gm := count(where); go1 != o || gv != v || gm != m {
+			t.Errorf("%s: %d openings, %d verdicts, %d moves; want %d, %d, %d", where, go1, gv, gm, o, v, m)
+		}
+	}
+	w.sweep(t, 10)
+	want("nobody opened it", 0, 0, 0)
+	w.open(t, ref) // and the process stops
+	want("opened, no verdict yet", 1, 0, 0)
+	w.verify(t, 1) // and it stops before the move
+	w.mustBe(t, "inv_esc0001", "ESCALATING", 0)
+	want("verified, not moved", 1, 1, 0)
+	for range 3 {
+		w.open(t, ref)
+		w.sweep(t, 10)
+	}
+	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
+	want("after three more rounds", 1, 1, 1)
+}

@@ -104,7 +104,7 @@ func TestEveryEscalateSaysWhetherItsTargetIsConfirmed(t *testing.T) {
 			m.f.rec = Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true, EscalateReason: tPackCode}
 		}, tPackCode, true},
 		"T10: the target is frozen": {func(m rig) { m.f.rec.Frozen = true; m.ev.withCapability(tWriteCap) }, "TARGET_FROZEN", true},
-		"T11: the policy":           {func(m rig) { m.f.pol = decided(policy.Escalate, "fin.reason.synthetic") }, "fin.reason.synthetic", true},
+		"T11: the policy":           {func(m rig) { m.f.pol = decided(policy.Escalate, "syn.reason.synthetic") }, "syn.reason.synthetic", true},
 		"T11: the governed gate":    {func(m rig) { m.governed() }, gHandoffReason, true},
 		"T12: a clock is routed": {func(m rig) {
 			m.ev.now = tNow
@@ -205,8 +205,8 @@ func TestAMaskedTargetNeverShowsAWholeIdentifier(t *testing.T) {
 		"TX88213": "", "two words:TX88213": "", "Syn.item:TX88213": "", "": ""} {
 		m := newMatterRig(t)
 		m.ev.intent.TargetRef = ref
-		m.f.pol = decided(policy.Escalate, "fin.reason.synthetic")
-		if got := m.matter("fin.reason.synthetic"); got.TargetMasked != want || !got.TargetConfirmed {
+		m.f.pol = decided(policy.Escalate, "syn.reason.synthetic")
+		if got := m.matter("syn.reason.synthetic"); got.TargetMasked != want || !got.TargetConfirmed {
 			t.Errorf("%q: %+v, want %q", ref, got, want)
 		}
 	}
