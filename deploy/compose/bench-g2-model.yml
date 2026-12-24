@@ -1,0 +1,19 @@
+# The model service of the G2 run (BEN-12). SYNTHETIC; bench profile only. Added after bench-model.yml and bench-stack.yml, never with bench-rehearsal.yml.
+# It answers from the recordings of the one g2 run of bench-live-compile.yml, reduced into services/model/tests/fixtures/replay/g2-compile. That folder does not exist until the Founders order the run: until then this overlay does not
+# start, because create_host_path is false. The provider profile stays `replay` (bench-model.yml), so no provider is called and no key is in the stack.
+services:
+  model:
+    volumes:
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/g2-compile
+        target: /run/replay
+        read_only: true
+        bind:
+          create_host_path: false
+      # The whole pack, which the recordings are made with. The base file names the pack of the G1 recordings, reduced to two intents.
+      - type: bind
+        source: ./bench-g2-model-compile.json
+        target: /run/compile/compile.json
+        read_only: true
+        bind:
+          create_host_path: false

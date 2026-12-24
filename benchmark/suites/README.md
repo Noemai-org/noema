@@ -13,9 +13,19 @@ A suite is a named selection of generated cases. This tool selects the cases of 
 - INV-22, REQ-AGT-004 (refuses any argument or environment value naming the held-out set).
 
 ## What is done
-`select.py`, `subset.py`, `archive.py`, `capture.py`, `g1.py`, `g1_package.py`, `run_recordings.py`, `g2_readiness.py`, `suites.json` (data), `__main__.py`; tests for each. Selection is a pure function of the manifest. A selector nobody knows, an empty cell or a suite below `min_cases` is an error. Output folders from earlier runs are moved aside, never deleted. `G1-EVIDENCE-PACKAGE.md` is the template for the G1 evidence package. The rendered package prints the label and run of the recordings the bench model mounted at the dispatch SHA (`run_recordings.py` reads that commit with git, never the checkout's files), read from their manifest; a manifest without them, or a dispatch whose model was not the replay one, is refused (UND-15). `g2_readiness.py` reads `g2-v1` and prints, for each of the fifteen stories, the cases a run can start; `--evil` also counts the cases of the hostile model provider, which need one stack per mode.
+`select.py`, `subset.py`, `archive.py`, `capture.py`, `g1.py`, `g1_package.py`, `run_recordings.py`, `g2_readiness.py`, `suites.json` (data), `__main__.py`; tests for each. Selection is a pure function of the manifest. A selector nobody knows, an empty cell or a suite below `min_cases` is an error. Output folders from earlier runs are moved aside, never deleted. `G1-EVIDENCE-PACKAGE.md` is the template for the G1 evidence package. The rendered package prints the label and run of the recordings the bench model mounted at the dispatch SHA (`run_recordings.py` reads that commit with git, never the checkout's files), read from their manifest; a manifest without them, or a dispatch whose model was not the replay one, is refused (UND-15). `g2_readiness.py` reads `g2-v1` and prints, for each of the fifteen stories, the cases a run can start; `--evil` also counts the cases of the hostile model provider, which need one stack per mode. `g2.py` selects the cases of the G2 run by story (all, or one a story with `--smoke`) and refuses a run while a model request has no recorded answer.
+
+## The G2 run, in order
+1. `sh benchmark/g2_run.sh rehearsal --smoke`: free; the answers were written by a person. SYNTHETIC REHEARSAL, never evidence. `BENCH_MAX_BODY_BYTES` must be set. `BENCH_PYTHON` names a Python with the model service's packages; only step 5 needs them.
+2. `python -m benchmark.compile_acceptance.requests hashes --suite g2 --out FILE`, then `cost FILE --prior-spent-micros N`: what the recording can cost at most, and the room under the stop. No provider is called.
+3. A Founder approves the `g2` choice of `bench-live-compile.yml`. An agent never starts it.
+4. `python -m benchmark.compile_acceptance.fixtures reduce RUN services/model/tests/fixtures/replay/g2-compile --head-sha SHA --g2`.
+5. `sh benchmark/g2_run.sh recorded --smoke`, then without `--smoke`. It refuses to start while any request is unanswered.
+
+After a change to the core, the model service or a pack: `requests hashes` before and after, then `requests compare`. It names each case and question whose request changed; those recordings no longer count.
 
 ## What is not done
+- The two hostile-provider cases of US-10 need a stack each (`deploy/compose/bench-evil-model.yml`), so `g2_run.sh` reports them as errors with a code, never as passes.
 - No live result is recorded in this folder. The old README says all four suites exited 3 (not run, no access) when tried on 3 Nov 2026; no later result is recorded here. Whether `.github/workflows/bench-suites.yml` has been dispatched successfully is not recorded.
 - The `chaos` suite does not include the dependency-down matrix of SEC-10 (Backlog, blocked = true per tasks.csv).
 - `smoke` "on every merge" needs the stack up in CI and a workflow change, which needs a founder's approval (A776); it is hand-dispatched for now.
