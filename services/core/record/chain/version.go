@@ -54,8 +54,8 @@ func versionOf(ev Event) string {
 	return SchemaVersionV4
 }
 
-// checkVersion refuses an event whose version is not "3.0", a v4 minor or a v6 minor, whose type the version does not admit, whose SECURITY_EVENT kind the
-// version does not list, or whose actor is not a principal of the version.
+// checkVersion refuses an event whose version is not "3.0", a v4 minor or a v6 minor, whose type the version does not admit, whose SECURITY_EVENT kind or
+// GRANT_VOIDED reason the version does not list, or whose actor is not a principal of the version.
 func checkVersion(ev Event) error {
 	v := versionOf(ev)
 	types, ok := typesOf(v)
@@ -68,18 +68,32 @@ func checkVersion(ev Event) error {
 	if ev.Kind != "" && !kindsOf(v)[ev.Kind] {
 		return fmt.Errorf("%skind %q is not a security kind of schema_version %s", errPrefix, ev.Kind, v)
 	}
+	if ev.EventType == "GRANT_VOIDED" && !voidReasonsOf(v)[ev.Reason] {
+		return fmt.Errorf("%sreason %q is not a grant-void reason of schema_version %s", errPrefix, ev.Reason, v)
+	}
 	if !validActorFor(ev.Actor, ev.WrittenBy, v) {
 		return fmt.Errorf("%sactor %q is not a principal of schema_version %s", errPrefix, ev.Actor, v)
 	}
 	return nil
 }
 
-// kindsOf is the SecurityKind set of a version: v6 lists three more (BEN-39 P1d), every other version the v3 set.
+// kindsOf is the SecurityKind set of a version: v4 lists one more than v3 (minor 4.14, A1960), and v6 three more than v4 (BEN-39 P1d).
 func kindsOf(version string) map[string]bool {
-	if isV6(version) {
+	switch {
+	case isV6(version):
 		return securityKindsV6
+	case v4VersionRe.MatchString(version):
+		return securityKindsV4
 	}
 	return securityKinds
+}
+
+// voidReasonsOf is the grant-void reason set of a version: v4 and v6 list one more than v3 (minor 4.14, CAP-01).
+func voidReasonsOf(version string) map[string]bool {
+	if version == SchemaVersion {
+		return grantVoidReasons
+	}
+	return grantVoidReasonsV4
 }
 
 // validActorFor is validActor read with the principal kinds of the version. record-event.v5 and v6 spell an end user's kind end_user (A1072); v1 to v4
