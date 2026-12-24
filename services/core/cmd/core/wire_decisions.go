@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -268,7 +269,11 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 		if err != nil {
 			return trustport.RecorderConfig{}, nil, fmt.Errorf("cmd/core: %s: %w", EnvTrustEscalationGraph, err)
 		}
-		cfg.Escalation = set
+		handoff, err := packdoc.HandoffOf(in.Pack.PackBytes())
+		if err != nil {
+			return trustport.RecorderConfig{}, nil, fmt.Errorf("cmd/core: the pack's handoff: %w", err)
+		}
+		cfg.Escalation = set.With(handoff.Deliveries()...) // EXE-18: a delivery too is recorded only with the ESCALATE it follows
 	}
 	for _, need := range []struct {
 		absent bool

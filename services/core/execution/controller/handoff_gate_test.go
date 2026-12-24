@@ -198,3 +198,26 @@ func TestTheRecordOfAnotherConnectorCommandOrTenantDoesNotServe(t *testing.T) { 
 		nothingWritten(t, w, key)
 	}
 }
+
+// sentTo keeps the requests that reach the target.
+type sentTo struct {
+	next controller.Dispatcher
+	got  []controller.DispatchRequest
+}
+
+func (s *sentTo) Dispatch(ctx context.Context, r controller.DispatchRequest) controller.TransportResult {
+	s.got = append(s.got, r)
+	return s.next.Dispatch(ctx, r)
+}
+
+func TestTheSendNamesTheConnectorWhoseRecordWasRead(t *testing.T) { // REQ-EXE-010, REQ-SEC-004: never another one
+	w, c, g := handoffWorld(t, nil)
+	out := &sentTo{next: c.Out}
+	c.Out = out
+	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.got) != 1 || len(w.QualReads) == 0 || out.got[0].ConnectorRef != w.QualReads[0].Connector {
+		t.Errorf("sent %+v after reading %+v; want one send to the same connector", out.got, w.QualReads)
+	}
+}

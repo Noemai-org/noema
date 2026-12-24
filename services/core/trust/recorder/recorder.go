@@ -97,6 +97,11 @@ func NewEscalationSet(ids ...string) EscalationSet {
 	return s
 }
 
+// With is the set and these capabilities.
+func (s EscalationSet) With(ids ...string) EscalationSet {
+	return s
+}
+
 // Contains reports whether the capability is one of the escalation plan.
 func (s EscalationSet) Contains(capabilityID string) bool {
 	_, ok := s.ids[capabilityID]

@@ -200,8 +200,10 @@ type DispatchRequest struct {
 	Params         map[string]any
 	ExpectedFrom   []TargetVersion // empty unless the step is conditional
 	// SlotKey is the grant's effect slot of a governed write (A890, A943); empty on any other write.
-	SlotKey   string
-	TimeoutMS int64
+	SlotKey string
+	// ConnectorRef is the plan step's own connector: the one whose qualification the tier gate read (REQ-EXE-010). A handoff goes to this connector and to no other.
+	ConnectorRef string
+	TimeoutMS    int64
 }
 
 // Dispatcher makes the write. It never retries: a second call is a second write attempt and needs a second
