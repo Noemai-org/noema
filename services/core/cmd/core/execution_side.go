@@ -70,6 +70,9 @@ type executionSeams struct {
 // executionSide is what was built: a Controller for each tenant, the Executor over them, the two pass-through ports, and the gap lines of what is missing.
 type executionSide struct {
 	Controllers map[string]*controller.Controller
+	// ExecuteTimeout is the required bound of one Execute (EnvExecutionExecuteTimeout), set once the side is built. A live Execute cannot hold an attempt longer, so it is the minimum age of
+	// the sweeper (A2030).
+	ExecuteTimeout time.Duration
 	Executor    orchestrator.Executor
 	Verifier    orchestrator.Verifier
 	Bindings    orchestrator.Bindings
@@ -171,7 +174,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}
-	side.Controllers, side.Executor, side.Slots = ctls, &tenantExecutor{byTenant: byTenant}, slots
+	side.Controllers, side.Executor, side.Slots, side.ExecuteTimeout = ctls, &tenantExecutor{byTenant: byTenant}, slots, execute
 	return side, nil
 }
 
