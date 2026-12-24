@@ -284,6 +284,12 @@ var payloadTable = map[string][]payloadForm{
 			cond:     &conditional{when: "phase", value: "NOT_STARTED", members: []string{"deadline_at", "remaining", "started_at"}, unless: true, zero: "elapsed"},
 		},
 	},
+	"HANDOFF_OPENED": {
+		{def: "HandoffOpenedPayload",
+			members:  map[string]shape{"handoff_ref": {kind: "string", pats: []string{`^hof_[0-9A-Za-z]{2,32}$`}}},
+			required: []string{"handoff_ref"},
+		},
+	},
 	"TRUST_REFUSED": {
 		{def: "TrustRefusedPayload",
 			members: map[string]shape{

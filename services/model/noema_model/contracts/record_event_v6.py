@@ -248,6 +248,10 @@ class RecordEventV6GrantVoidedPayloadFromStatus(StrEnum):
     SPENT = 'SPENT'
 
 
+# RecordEventV6HandoffRef. Source: record-event.v6.json#$defs/HandoffRef
+RecordEventV6HandoffRef: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ahof_[0-9A-Za-z]{2,32}\\Z')]
+
+
 # RecordEventV6IncidentId. Source: record-event.v6.json#$defs/IncidentId
 RecordEventV6IncidentId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ainc_[0-9A-Za-z]{2,32}\\Z')]
 
@@ -432,6 +436,7 @@ class RecordEventV6RecordEventType(StrEnum):
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
     TRIPWIRE_FIRED = 'TRIPWIRE_FIRED'
     TRUST_REFUSED = 'TRUST_REFUSED'
+    HANDOFF_OPENED = 'HANDOFF_OPENED'
     PROPOSAL_RECEIVED = 'PROPOSAL_RECEIVED'
     PROPOSAL_DEDUPLICATED = 'PROPOSAL_DEDUPLICATED'
     AGENT_KEY_LIST_STATE_CHANGED = 'AGENT_KEY_LIST_STATE_CHANGED'
@@ -690,6 +695,13 @@ class RecordEventV6GrantVoidedPayload(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'principal_ref', 'receipt_id', 'refusal_reason'])
 
 
+class RecordEventV6HandoffOpenedPayload(ContractModel):
+    """The payload of a HANDOFF_OPENED event: an authorised operator opened a handoff (EXE-18; REQ-TRU-010, REQ-AUD-001; A1879, A1891, Interim). Minor 4.13 of record-event.v4 (AGENT-15). Written by the operator service (admi... Source: record-event.v6.json#$defs/HandoffOpenedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    handoff_ref: RecordEventV6HandoffRef
+
+
 class RecordEventV6IncidentOpenedPayload(ContractModel):
     """The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision... Source: record-event.v6.json#$defs/IncidentOpenedPayload"""
 
@@ -905,6 +917,7 @@ RecordEventV6ExposureReleasedPayload.model_rebuild()
 RecordEventV6ExposureReservedPayload.model_rebuild()
 RecordEventV6GrantSpentServedPayload.model_rebuild()
 RecordEventV6GrantVoidedPayload.model_rebuild()
+RecordEventV6HandoffOpenedPayload.model_rebuild()
 RecordEventV6IncidentOpenedPayload.model_rebuild()
 RecordEventV6PlanCreatedPayload.model_rebuild()
 RecordEventV6PlanCreatedPayloadAdmittingEdgesItem.model_rebuild()

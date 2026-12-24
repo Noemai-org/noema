@@ -278,6 +278,10 @@
     "TRUST_REFUSED": {
       "schema_version": "4.11",
       "payload": "TrustRefusedPayload"
+    },
+    "HANDOFF_OPENED": {
+      "schema_version": "4.13",
+      "payload": "HandoffOpenedPayload"
     }
   }
 }
