@@ -1,0 +1,7 @@
+{
+  "rule_id": "synth.stale_burst",
+  "signal": "STALE_VERSION_REJECTIONS",
+  "scope_kind": "TENANT",
+  "scope_ref": "synth.cap.apply_effect",
+  "rules_hash": "sha256:abababababababababababababababababababababababababababababababab"
+}

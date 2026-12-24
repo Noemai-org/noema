@@ -1,0 +1,19 @@
+{
+  "plan_id": "pln_synth0001",
+  "decision_id": "dec_synth0001",
+  "plan_hash": "sha256:abababababababababababababababababababababababababababababababab",
+  "graph_version": "1.0.0",
+  "intent_node": "synth.item.check",
+  "steps": [
+    {
+      "step": 0,
+      "node_id": "read_item",
+      "capability_id": "synth.cap.read_item"
+    },
+    {
+      "step": 1,
+      "node_id": "apply_effect",
+      "capability_id": "synth.cap.apply_effect"
+    }
+  ]
+}

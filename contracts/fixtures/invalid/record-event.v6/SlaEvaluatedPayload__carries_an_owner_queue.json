@@ -1,0 +1,10 @@
+{
+  "clock_id": "syn.clock.test_72h",
+  "label": "SYNTHETIC",
+  "phase": "RUNNING",
+  "started_at": 1000,
+  "deadline_at": 260200,
+  "elapsed": 100,
+  "remaining": 259100,
+  "owner_queue": "SYNTHETIC_QUEUE"
+}
