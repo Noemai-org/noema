@@ -57,7 +57,7 @@ def parts() -> dict[str, str]:
 
 def declines() -> dict[str, str]:
     """The sentences for a refusal the core says without a fact: outside the scope, a prohibited capability, and a confirmation that no longer matches, one for each class (UND-07, A1967)."""
-    return {k: v for k, v in texts().items() if re.fullmatch(r"[^/]+/REJECT_(OUT_OF_SCOPE|PROHIBITED_CAPABILITY|CONFIRMATION_BINDING_MISMATCH_[A-Z_]+)", k)}
+    return {k: v for k, v in texts().items() if re.fullmatch(r"[^/]+/REJECT_(OUT_OF_SCOPE|PROHIBITED_CAPABILITY|NOT_FOUND_OR_NOT_AUTHORIZED|CONFIRMATION_BINDING_MISMATCH_[A-Z_]+)", k)}
 
 
 def questions() -> dict[str, str]:
@@ -159,6 +159,16 @@ class EnNgTemplates(unittest.TestCase):
         prefix = "fin.outcome.exception.status_explained/"
         classes = {k.removeprefix(prefix) for k in templates() if k.startswith(prefix) and "REJECT_" not in k}
         self.assertEqual({f"{prefix}REJECT_CONFIRMATION_BINDING_MISMATCH_{c}" for c in classes}, {k for k in declines() if "MISMATCH_" in k})
+
+    def test_a_sentence_kept_as_a_claim_names_a_fact_it_states(self) -> None:
+        """A1641, REQ-RES-003, INV-13: the answer and its advice are claims in the Record, and a claim that names no KNOWN fact is a FALSE_CERTAINTY finding. A refusal made before anything is read has no fact to name (OD-P-312)."""
+        read = {k: v for k, v in {**declines(), **parts()}.items() if "MISMATCH_" in k or k.endswith("/advice_do_not")}
+        for key, text in read.items():
+            outcome, is_advice = key.split("/")[0], key.endswith("/advice_do_not")
+            if outcome in VERDICT_OUTCOMES or (not is_advice and key.count("/") == 2):
+                continue  # an outcome explained by its verdict never shows its classification texts (A1649); the other parts are kept in the structured answer, not as claims
+            slots = SLOT.findall(text)
+            self.assertEqual(GROUP_SLOTS[outcome][:1] if is_advice else GROUP_SLOTS[outcome], slots, key)
 
     def test_a_confirmed_classification_names_the_confirmed_state(self) -> None:
         got = templates()
