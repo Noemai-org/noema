@@ -138,8 +138,8 @@ func (s *Sources) Governed(ctx context.Context, tenantID, capabilityID string) (
 	return b, nil
 }
 
-// handsOverTo is whether the tenant's choice for the capability, its own or else the tenant's default, is one the pack hands over to. No choice is false. A choice is never taken back (migration 0091 keeps every
-// version), so what is read here still holds when the mode is written.
+// handsOverTo is whether the tenant's choice for the capability, its own or else the tenant's default, is one the pack hands over to. No choice is false. A choice may
+// change after this read; a delivery to a destination the pack does not hand over to is refused when it is planned, so nothing is sent.
 func (s *Sources) handsOverTo(ctx context.Context, tenantID, capabilityID string, h packdoc.Handoff) (bool, error) {
 	var chosen string
 	for _, scope := range []string{capabilityID, ""} {
