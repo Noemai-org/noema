@@ -518,6 +518,17 @@ func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, i
 	if e.svc.Rates == nil || !e.late.needsWrite {
 		return decide.Decision{}, false, nil
 	}
+	// A handoff never counts against a rate (BEN-39 release 2): the verified step of the escalation plan an ESCALATE hands off to (A1257) is not rate checked, for a person's
+	// intent or an agent's. Anything the Record does not verify is not a handoff step and is checked as before.
+	if e.step != nil {
+		v, err := e.verifiedDisposition(ctx)
+		if err != nil {
+			return decide.Decision{}, false, err
+		}
+		if v != nil {
+			return decide.Decision{}, false, nil
+		}
+	}
 	for _, id := range ids {
 		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id,
 			ProposedByAgent: e.intent != nil && e.intent.Agent != nil})
