@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "tenant_id": "ten_synthetic",
+  "capability_id": "tst.cap.example_write",
+  "segment": "",
+  "config_version": 1,
+  "read_enabled": true,
+  "write_mode": "GOVERNED",
+  "changed_by": "operator:op_synthetic_1",
+  "changed_at": "2026-12-22T09:00:00Z",
+  "not_before": null
+}

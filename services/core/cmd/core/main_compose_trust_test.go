@@ -22,7 +22,8 @@ type mcCalls struct{ adapters int }
 
 func mcDeps(l *loaded, c *mcCalls) composeDeps {
 	return composeDeps{
-		LoadKeys: l.load,
+		StandingStart: noStandingStart, // the pools of these tests are lazy and cannot answer; the real check is tested against a real database in compose_standing_test.go
+		LoadKeys:      l.load,
 		TrustAdapters: func(Env, reconstruct.TenantDBs, clock.Clock) (TrustAdapters, error) {
 			c.adapters++
 			return fullAdapters(), nil

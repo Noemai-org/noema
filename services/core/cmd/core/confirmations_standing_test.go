@@ -75,15 +75,24 @@ type stRig struct {
 
 func newStRig(t *testing.T, requirement string, src *stFake) *stRig {
 	t.Helper()
-	r := &stRig{iss: edgetest.NewIssuer(t), rq: confRequest(requirement), rc: &confAnswers{}, src: src, log: &bytes.Buffer{}}
+	if src == nil {
+		return newStRigSource(t, requirement, nil)
+	}
+	r := newStRigSource(t, requirement, src)
+	r.src = src
+	return r
+}
+
+// newStRigSource is the rig over any standing source; nil composes none (which the route refuses, A1787).
+func newStRigSource(t *testing.T, requirement string, src confirm.StandingSource) *stRig {
+	t.Helper()
+	r := &stRig{iss: edgetest.NewIssuer(t), rq: confRequest(requirement), rc: &confAnswers{}, log: &bytes.Buffer{}}
 	clk := clock.NewManual(apiEpoch)
 	e := sessionEnv(t, r.iss)
 	e[edge.EnvTenants] = confTenant
 	cfg := confirmationRouteConfig{Requests: r.rq, Answers: r.rc, Clock: clk, Timeout: time.Second, Evidence: confGate(r.rq), Logger: slog.New(slog.NewJSONHandler(r.log, nil)),
 		Continue: func(_, requestID string) { r.continued = append(r.continued, requestID) }}
-	if src != nil {
-		cfg.Standing = src
-	}
+	cfg.Standing = src
 	h, err := edge.Load(e.get, os.ReadFile, clk, ids.New(clk, nil), []edge.Route{confirmationRoute(cfg)})
 	if err != nil || h == nil {
 		t.Fatalf("edge: %v, %v", h, err)

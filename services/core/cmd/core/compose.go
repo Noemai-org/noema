@@ -412,7 +412,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeLogins)
 			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
-			if err := buildConfirmationRoute(env, clk, ids, logins, logger, &c); err != nil {
+			if err := buildConfirmationRoute(ctx, env, clk, ids, logins, logger, d.StandingStart, &c); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
@@ -494,7 +494,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
 			c.TrustLogins = parts.Logins
 			if len(parts.Logins) > 0 {
-				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
+				if cerr := buildConfirmationRoute(ctx, env, clk, ids, parts.Logins, logger, d.StandingStart, &c); cerr != nil {
 					closeAll()
 					return Components{}, TrustParts{}, closeAll, cerr
 				}
@@ -532,7 +532,10 @@ func trustRequested(env Env) bool {
 
 // composeDeps are the seams of the process composition (STM-01 main): what the production build gets from adapter packages and the real loaders, and what a test replaces.
 type composeDeps struct {
-	LoadKeys KeyLoader
+	// StandingStart is the start-up check of A1787 (a real tenant in ASSISTED or GOVERNED and no real standing source stops the core). nil is the real check, checkStandingAtStart; only a test whose pools
+	// cannot answer replaces it.
+	StandingStart standingStartCheck
+	LoadKeys      KeyLoader
 	// LoadQualKeys loads the connector qualification key ring's verifying half (A1024); nil is the write path's named gap.
 	LoadQualKeys     QualKeyLoader
 	TrustAdapters    func(env Env, records reconstruct.TenantDBs, clk clock.Clock) (TrustAdapters, error)
@@ -828,6 +831,9 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeExec()
 		closeComponents()
 		return p, err
+	}
+	if wpath != nil && wpath.side != nil {
+		plugGovernedSlots(parts.Service, wpath.side.Slots) // A1437: the governed gate reads the action's effect slot over the tenant's own execution login
 	}
 	surfSeams := surfaceSeamsWith(d.Surfaces, wpath)
 	explainer, explainerGaps, closeExplainer, err := composeExplainer(ctx, env, clk, ids, c, d)

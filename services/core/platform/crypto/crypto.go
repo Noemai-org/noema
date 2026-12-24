@@ -19,6 +19,9 @@ import (
 // maxSafeInt is 2^53-1, the integer ceiling of every Noema contract.
 const maxSafeInt = 9007199254740991
 
+// MaxSafeInt is that ceiling for a caller that checks a contract integer against it (the bound of mode-change-request.v1 `expected_version`).
+const MaxSafeInt = maxSafeInt
+
 // CanonicalJSON returns the RFC 8785 form of v for the value types Noema contracts use: objects, arrays,
 // strings, integers within 2^53-1, booleans and null. A fractional or exponent number is refused, so a float
 // can never reach a hash or a signature.

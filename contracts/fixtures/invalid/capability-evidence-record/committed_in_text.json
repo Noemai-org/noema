@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "label": "SYNTHETIC",
+  "capability_id": "tst.cap.example_write",
+  "pack_version": null,
+  "connector_id": null,
+  "connector_qualification_tier": null,
+  "evidence_to_enter_governed": {
+    "independent_case_count": null,
+    "selection_method": null,
+    "bound_method": null,
+    "blocking_failure_classes": []
+  },
+  "evidence_to_raise_autonomy_or_exposure": {
+    "independent_case_count": null,
+    "selection_method": null,
+    "bound_method": null,
+    "blocking_failure_classes": []
+  },
+  "founder_waiver": null,
+  "record_committed_in": "yesterday"
+}
