@@ -65,7 +65,7 @@ services:
       NOEMA_POLICY_PUBLISHER_PACK_DIR: /run/policies
       # A805: the bench-only 3.2 document of C1 (noema#1109): the production pack with only the policy version changed. Its name and hash are pinned here, not supplied by the caller.
       NOEMA_POLICY_PUBLISHER_PACK_FILE: fintech_v1_policy_3_2.json
-      NOEMA_POLICY_PUBLISHER_PACK_SHA256: "714139f8b7e0364a505256426327c20ce2636f1a63d4594eccfb180f4c6f82cc"
+      NOEMA_POLICY_PUBLISHER_PACK_SHA256: "6348422255ce0909a38d50a8182b155b43d35c6606d538113f2c79081b860cce"
       NOEMA_POLICY_PUBLISHER_DSN_FILE: "/run/policy-publisher-dsn/${STANDIN_TENANT_ID:-ten_alpha}"
       NOEMA_POLICY_PUBLISHER_KEY_DIR: /run/core-trust-keys
       NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE: "1"
