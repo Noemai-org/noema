@@ -368,3 +368,30 @@ func TestDecidePassesTheGovernedMarkOfAnEscalateOn(t *testing.T) {
 		}
 	}
 }
+
+// TRU-RELEASE-2b (A2026; INV-03, INV-16): a SHADOW decision (an ALLOW or a CONFIRM the Recorder marked) is never handed to the orchestrator as an ALLOW with no grant, which it reads as a read and answers, or as a
+// CONFIRM, which it asks a person about: it is UNKNOWN with its decision ID, the orchestrator's own end with no action. A mark on any other outcome, or with a grant, or with no decision ID, is an error.
+func TestAShadowDecisionIsHandedOnAsUnknownWithItsIDAndNeverAsARead(t *testing.T) {
+	i := &intentsStub{a: intake.AdmittedIntent{CorrelationID: "c"}}
+	for _, out := range []decide.Outcome{decide.Allow, decide.Confirm} {
+		d, err := port(&evalSpy{res: intake.Result{Decision: decisionOf(t, out), DecisionID: "dec_9", Shadow: true}}, i, &recordsStub{}).Decide(ctx(t), sess, "int_ab@1", orchestrator.EvidenceRef{})
+		if err != nil || d.ID != "dec_9" || d.Outcome != contracts.EnumsV1DecisionOutcomeUNKNOWN || d.Read || len(d.GrantIDs) != 0 {
+			t.Fatalf("%s: %+v %v", out, d, err)
+		}
+	}
+}
+
+func TestAShadowMarkThatIsNotOneIsAnError(t *testing.T) {
+	i := &intentsStub{a: intake.AdmittedIntent{CorrelationID: "c"}}
+	for name, res := range map[string]intake.Result{
+		"a reject":       {Decision: decisionOf(t, decide.Reject), DecisionID: "dec_9", Shadow: true},
+		"with a grant":   {Decision: decisionOf(t, decide.Allow), DecisionID: "dec_9", GrantIDs: []string{"gr_1"}, Shadow: true},
+		"no decision":    {Decision: decisionOf(t, decide.Allow), Shadow: true},
+		"with a request": {Decision: decisionOf(t, decide.Confirm), DecisionID: "dec_9", ConfirmationRequestID: "cfr_1", Shadow: true},
+	} {
+		d, err := port(&evalSpy{res: res}, i, &recordsStub{}).Decide(ctx(t), sess, "int_ab@1", orchestrator.EvidenceRef{})
+		if !errors.Is(err, trustport.ErrBadAnswer) || d.ID != "" {
+			t.Errorf("%s: %+v %v", name, d, err)
+		}
+	}
+}
