@@ -88,6 +88,20 @@ func TestOnlyAnEscalateOfItsOwnIsListed(t *testing.T) {
 	}
 }
 
+// Two investigations of one matter: the list names neither, because it cannot tell whose handoff it is.
+func TestAHandoffOfTwoInvestigationsNamesNeither(t *testing.T) {
+	w := newWorld(t)
+	w.escalating(tenantA, "two1", 0, "")
+	if got := w.row(tenantA, "hof_two1").InvestigationID; got != "inv_two1" {
+		t.Fatalf("one investigation: %q, want it named", got)
+	}
+	w.exec(`WITH off AS (SELECT set_config('session_replication_role', 'replica', true)) INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref)
+		SELECT $1, 'inv_two2', 'recev_two2', 'corr_two1', 'RECEIVED', 0, 'usr_100', 'ops', 'ses_two2' FROM off`, tenantA)
+	if got := w.row(tenantA, "hof_two1").InvestigationID; got != "" {
+		t.Errorf("two investigations: %q is named, want none", got)
+	}
+}
+
 // The console and the courier follow one rule: each row below is what the courier's own rounds left on the Record.
 func TestTheStatusFollowsTheDelivery(t *testing.T) {
 	w := newWorld(t)
