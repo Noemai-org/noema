@@ -51,7 +51,7 @@ The audit of all 74 tasks is #1641: 27 complete, 30 with a gap, 4 in flight with
 | EXE-13 | none; C1's stack | the owner's composition |
 | RCV-02 | #1659 | the alert (OD-P-263); US-16 end to end, for want of a fault that acknowledges and creates nothing |
 | OUT-02 | #1645 | nothing known |
-| TRU-06 | #1674 | the priority reaching the case (OD-P-276) |
+| TRU-06 | #1688, #1674 | #1674 is held until SR2 reads its final green head (A1887); the priority reaching the case (OD-P-276) |
 | TRU-07 | #1655 | two defects, shown by #1656, which fails on purpose and must not merge (OD-P-266) |
 | TRU-08 | #1668, #1658, #1673 | a ruling on evaluations that match no rule |
 | TRU-11 | #1671 | IL's free replay of the ten GW1 cases, before the merge (A1726) |
@@ -83,21 +83,21 @@ ENV-16 waits for Tushe's load endpoint or a ruling. SEC-04 waits for a ruling (r
 
 ## Merge order
 
-**docs#426 first:** it commits A1828, which allows the event minors of #1668, #1677 and #1678 to be copied into v5 and v6. Each chain merges from the left. After each merge, the next pull request retargets to `main`.
+**docs#426 first:** it commits A1828, which allows the event minors of #1668, #1677 and #1688 to be copied into v5 and v6. Each chain merges from the left. After each merge, the next pull request retargets to `main`.
 
 - #1640, #1642, #1643, #1675, #1683
 - #1630, then #1684, and #1648 with #1652 after it
-- #1607, #1668, then #1658 and #1677; after #1658: #1673 and #1674; after #1674 and #1677: #1678
+- #1607, #1668, then #1658 and #1677; after #1658: #1673; after #1677: #1688; after #1658 and #1688: #1674; after #1674: #1678
 - #1666, #1670, then #1676 and #1679; after #1679: #1680
 - #1601, #1667
 - #1590, #1671 (after IL's replay)
 - docs#429, docs#431
 
-Held: #1656 (must not merge), #1672 (after the wording), and #1669 or #1680, whichever comes second (after the ruling in risk 6). The other pull requests target `main` and depend on none of these.
+Held: #1656 (must not merge), #1674 (A1887, until SR2 has read its final green head; #1658 and #1668 are not held by it), #1672 (after the wording), and #1669 or #1680, whichever comes second (after the ruling in risk 6). The other pull requests target `main` and depend on none of these.
 
 ## The pull requests merged together
 
-On 23 Dec 2026 all the code pull requests above were merged in a local scratch copy at `main` 78a91b24, with the bases they need. #1656 and #1671 were left out, and #1682, #1683 and #1684 were opened later, so none of them was in the copy. The copy was never pushed. It builds, and `go vet`, the lint and the neutrality guard pass. This was a local run, not CI.
+On 23 Dec 2026 all the code pull requests above were merged in a local scratch copy at `main` 78a91b24, with the bases they need. #1656 and #1671 were left out, and #1682, #1683 and #1684 were opened later, so none of them was in the copy. On 24 Dec 2026 #1688 was opened and #1674 and #1678 changed (`SLA_EVALUATED` no longer holds a queue or a priority), so the copy holds their older form. The copy was never pushed. It builds, and `go vet`, the lint and the neutrality guard pass. This was a local run, not CI.
 
 **Conflicts, for whichever pull request merges second:**
 
@@ -121,7 +121,7 @@ On 23 Dec 2026 all the code pull requests above were merged in a local scratch c
 
 1. No G2 story has a benchmark result. Unit, database and composed tests are not a smoke run.
 2. #1630, #1607, #1601 and #1590 belong to other owners. Eleven of the pull requests above wait on them.
-3. The parts passed together only in a local copy (section above). #1671, #1682, #1683 and #1684 were not part of it, and nor were the other owners' open pull requests that these do not stack on.
+3. The parts passed together only in a local copy (section above). #1671, #1682, #1683, #1684 and #1688 were not part of it, and nor were the other owners' open pull requests that these do not stack on.
 4. "Mutual TLS" is not met on the bench (DEBT-46).
 5. Three conflicts between sources are open: #1653 (STM-05 against A1434), #1659 (PERD 30.2 against TST-09) and #1678 (TRU-14 against A680).
 6. **With #1669 and #1680 both merged, every clear spoken request is blocked.** SR2 found this and I repeated it on a local merge of the two heads. Typed, the message is read and Trust decides. Spoken, with every part resolved, it ends in `BLOCKED_UNKNOWN`, with no evidence read and no question. The combined run above did not show it, because no test ran a spoken turn through both. It is safe, but it stops the voice demo. OD-P-270 and OD-P-277 need one ruling together.
