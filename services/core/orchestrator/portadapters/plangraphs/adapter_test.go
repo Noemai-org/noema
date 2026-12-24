@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/execution/planner"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -68,7 +69,7 @@ var nodeSlots = map[string]plangraphs.SlotDecl{
 }
 
 func packGraph(params ...plangraphs.ParamSpec) plangraphs.PackGraph {
-	return plangraphs.PackGraph{IntentNode: node, GraphVersion: "1.0.0", Slots: nodeSlots, Steps: []plangraphs.PackStep{
+	return plangraphs.PackGraph{IntentNode: node, GraphVersion: "1.0.0", Slots: nodeSlots, Roots: []string{"create_case"}, Edges: []planner.Edge{{NodeID: "route_case", DependsOn: "create_case"}}, Steps: []plangraphs.PackStep{
 		{NodeID: "create_case", CapabilityID: capCreate, Params: params, Preconditions: []string{"p"}, Postconditions: []string{"q"}},
 		{NodeID: "route_case", CapabilityID: capRoute},
 	}}
