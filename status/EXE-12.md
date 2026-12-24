@@ -248,7 +248,7 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - `newWorldDSN` in `execution/ledger/world_test.go` is the same helper noema#1168 adds, byte for byte, so the two merge without a conflict.
 
 ## Adversarial QA
-- Hand mutants, 6, each killed by a named test: the stamp on a repeat, the mark lost at a clear, a hand-written mark kept, the upgrade's stamp removed, the tenant's mark left out of the spend, the epoch read without its tenant.
+- Hand mutants, 6: the stamp on a repeat, the mark lost at a clear, a hand-written mark kept, the upgrade's stamp removed, the tenant's mark left out of the spend are each killed by a named test; the epoch read without its tenant survives because row security (0030) already hides every other tenant's row from the login.
 - Wrong tenant: another tenant's stop and clear leaves this one's grants alone. Wrong identity: trust, execution, outcome and the Record verifier cannot write the mark; a superuser's plain UPDATE of it is undone by the trigger.
 - Upgrade: a tenant stopped when 0076 runs takes the clock then. A tenant stopped and cleared before 0076 is not remembered; the grants of that time have expired or are open to a spend as before.
 - `TestEveryTenantTable` passes. Overlap: the open pull requests noema#1584 to noema#1597 and noema#1625 also edit `execution/ledger/spend.go` (other lines; it merges textually) and the two test files (a conflict of added text); noema#1168 adds the same test helper.
