@@ -59,6 +59,8 @@
   "source_id_starts_with_digit.json": "pattern",
   "source_id_upper_case.json": "pattern",
   "unknown_new_type.json": "enum",
+  "GrantVoidedPayload__principal_ref_is_a_service.json": "pattern",
+  "GrantVoidedPayload__principal_ref_is_a_session.json": "pattern",
   "TripwireFiredPayload__carries_a_threshold.json": "additionalProperties",
   "TripwireFiredPayload__tenant_scope.json": "enum",
   "TripwireFiredPayload__unverified_signal.json": "enum",

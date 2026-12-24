@@ -30,3 +30,34 @@ Updated 2026-11-28. All data is SYNTHETIC. Owner: C2 (plan row UND-08; order A77
 - Exact next step: the Architect rules item 1 (the failovers member) and item 3; then EL composes INP-01 and the EC-E15 story is run.
 - Files to read first: `services/core/understanding/interpreter/interpreter.go` (`providerUnavailable`), `services/model/noema_model/harness/core.py` (failover accounting).
 - Do not touch: the model service's failover order or timeouts (AGENT-28).
+
+# Session 2026-12-23 · UND-08 · G2
+
+## Audit
+| Done-when item | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| PUS-04: failover, then a safe "try again", no guessed intent | The failover order and the metric in the model service; the outage refusal in the Interpreter (`provider_outage_test.go`); the recording of failovers in the Interpreter (`failover_record_test.go`, `record_test.go`). **But `cmd/core` never set `interpreter.Config.Failovers`, so the real core never wrote PROVIDER_FAILOVER** | `cmd/core` sets it at both places it makes an Interpreter; tests through `buildUnderstanding` | A stack run that really fails over: the bench harness file has one provider, and it is a recorded decision that this change does not touch (A1232) |
+| EC-E15: another reading is a new intent version; old decisions and grants are void | The E3 check (`execution/controller`, `execution/ledger`) | Nothing | The end-to-end story. It needs the follow-up path (INP-01), which nothing calls yet |
+
+## Session summary
+- What changed (PR links): `services/core/cmd/core/wire_understanding.go` (two settings of the same member), a new test file, the Interpreter's README, this file.
+- Why: a requirement that was built and tested was switched off in the real core.
+- Risks, and how they are contained: a turn with a failover now writes one more Record event for each failover, and a Record that refuses one stops the turn with nothing saved (EC-E16, the rule the Interpreter already had). Nothing is decided on a failover (INV-02). No new setting, contract, event type or migration: the event, its writer and its reasons were already in the contract.
+- Tests added (REQ-INT-002, PUS-04, REQ-AUD-001, INV-02, INV-12), `cmd/core/wire_understanding_failovers_test.go`, each for the one pack and for a pack of a tenant's set: `TestTheComposedCoreRecordsTheFailoversOfAnAdmittedTurn`, `TestTheComposedCoreRecordsTheFailoversOfAnOutageBeforeTheRefusal`, `TestTheComposedCoreRecordsNoFailoverWhenNoneHappened`. They assert the order, the reason, the two providers, the turn's correlation, the actor, the emitter, and that another tenant's Record holds nothing.
+- Red: commit `898af9d38`, seen failing locally: `the Record holds [INTENT_ADMITTED]; want [PROVIDER_FAILOVER alpha>beta TIMEOUT PROVIDER_FAILOVER beta>gamma REFUSED_REPLY INTENT_ADMITTED]`. The "none happened" test passes on both sides; it is a guard.
+- Regression cases added: the tests above. Debt entries: none. Conflicts raised: none.
+
+## Overlap
+- noema#1630 (draft, OBS-06) changes the `Compiler:` line of the same two settings blocks. A trial merge of the two branches has no conflict (`git merge-tree`).
+
+## Adversarial QA
+- (a) Hand mutants, each restored: the one-pack place not wired, killed; the pack-set place not wired, killed; a nil recorder at the one-pack place, killed (all by the first two tests above).
+- (b) Boundary and fault cases. Empty: no failover gives no event. Huge or malformed: the client refuses more than 32 failovers and any other shape (`understanding/client_failovers_test.go`, unchanged). The Record refuses a failover: `TestAFailoverThatCannotBeRecordedStopsTheCompileAndSavesNothing` (Interpreter level, unchanged). Wrong tenant: the second tenant's Record is asserted empty; each event goes through the tenant's own login. Crash between two events: each event is its own transaction, so the Record may hold some failovers and no result for that try; a new try records its own. That is a true log of what happened, and nothing is decided on it. Concurrent turns: each has its own correlation; nothing is shared. Clock skew: not applicable.
+- (c) Try to break it. A model service that invents failovers can add at most 32 log events of provider names and one of three reasons to its own turn; it cannot change the intent, a decision or another tenant's Record.
+- (d) `git diff --stat origin/main...HEAD`: the four files above. (e) gitleaks, (f) CI and (g) `check_pr_trace.py`: see the PR body.
+
+## Pre-work for the next agent
+- Exact next step: the EC-E15 story end to end, once INP-01's follow-up path is composed (`UnderstandingParts.ResumeResolver` has no caller).
+- Open questions (owner): should a missing `Failovers` stop the build of an Interpreter, so that this cannot happen again (Security Reviewer)? `failover_record_test.go` says today that it is allowed. How should a run end on UNAVAILABLE, MALFORMED or INPUT_INVALID from the model service (Architect; asked above)?
+- Files to read first: `services/core/cmd/core/wire_understanding.go`, `services/core/understanding/interpreter/interpreter.go` (`recordFailovers`).
+- Do not touch: the failover order, the timeouts and the harness's provider file.
