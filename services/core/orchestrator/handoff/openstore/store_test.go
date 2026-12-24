@@ -94,6 +94,16 @@ func (w *world) decided(tenant, suffix, outcome, mode string) string {
 	if mode != "" {
 		p["mode"] = mode
 	}
+	return w.decision(tenant, suffix, p)
+}
+
+// decidedStep is Trust's own ESCALATE on one step of a handoff: it names the disposition it follows, so it is no handoff of its own.
+func (w *world) decidedStep(tenant, suffix, disposition string) string {
+	return w.decision(tenant, suffix, map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "ESCALATE", "disposition_decision_id": disposition})
+}
+
+func (w *world) decision(tenant, suffix string, p map[string]any) string {
+	w.t.Helper()
 	w.tx(w.trust[tenant], func(tx pgx.Tx) error {
 		_, err := w.app.Append(ctx(w.t), tx, chain.Event{TenantID: tenant, CorrelationID: corr, WrittenBy: "core-trust", Actor: "core-trust", EventType: "DECISION_MADE", ObjectRef: "dec_" + suffix, Payload: p})
 		return err
@@ -223,6 +233,7 @@ func TestWhatCannotBeOpened(t *testing.T) {
 		_, err := w.app.Append(ctx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: corr, WrittenBy: "admin", Actor: "admin", EventType: "DECISION_MADE", ObjectRef: "dec_01FORGED", Payload: map[string]any{"decision_id": "dec_01FORGED", "decision_outcome": "ESCALATE"}})
 		return err
 	})
+	step := w.decidedStep(tenantA, "01STEP", "dec_01MINE")
 	for name, c := range map[string]struct {
 		login, tenant, operator, ref string
 		want                         error
@@ -232,6 +243,7 @@ func TestWhatCannotBeOpened(t *testing.T) {
 		"a login that names another tenant":   {tenantA, tenantB, opOne, ref, openstore.ErrNotFound},
 		"an unknown handoff":                  {tenantA, tenantA, opOne, "hof_01NONE", openstore.ErrNotFound},
 		"a decision that is no ESCALATE":      {tenantA, tenantA, opOne, reject, openstore.ErrNotFound},
+		"a step of a handoff Trust escalated": {tenantA, tenantA, opOne, step, openstore.ErrNotFound},
 		"a decision Trust did not write":      {tenantA, tenantA, opOne, "hof_01FORGED", openstore.ErrNotFound},
 		"a SHADOW handoff":                    {tenantA, tenantA, opOne, shadow, openstore.ErrShadow},
 		"no reference":                        {tenantA, tenantA, opOne, "", openstore.ErrInvalid},
