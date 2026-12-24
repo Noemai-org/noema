@@ -172,3 +172,24 @@ Totals: the author's table lists 36 distinct mutants (14 store, 5 migration S17-
 - `go test -race -count=1 ./outcome/... ./cmd/core/ ./platform/db/` (shim): every outcome package ok (outcome/store 47 s, outcome/request, verifier, postremedy, ...), cmd/core ok (227 s). platform/db FAIL on exactly six tests (TestAForgedReceiptIsRefusedByEveryPath, TestAReplayedReceiptIsRefused, TestWhenVerificationIsUnavailableTheInsertFailsClosed, TestNoRuntimeRoleCanTouchTheControl, TestAForgedReceiptCannotVoidASpentGrantOnTheHeldGuard, TestMigrateRefusesWhileAnExtensionEventTriggerIsEnabled): identical six on the base `ef305b191` with the shim (known environment set). `-run 'TestEveryTenantTable|TestEveryMigration' ./platform/db`: both PASS.
 ### Findings
 None blocking. Note: S11 as the pure reorder is an equivalent mutant (see S11a). Not run: CI itself, Compose/Playwright, gitleaks.
+
+# Session 2026-12-24 · OBS-06b (IO, slice 3a of A2003): SR conditions of noema#1636
+
+## Session summary
+- Condition 1 (silent refusal before the signature check): DECIDED and built. The receipt's signature covers `logical_action` (`receiptsig.go:117`), so a stored `logical_action` changed after signing is a forgery the check sees. `GrantRequests.For` now checks the signature right after the tenant and grant comparison and compares the receipt's `logical_action` and the grant and decision intent hashes only afterwards, when the check is not INVALID. An INVALID receipt raises the alarm whatever else is wrong with the facts. The tenant and grant comparison stays first and silent, by design and for a stated reason: a receipt of another tenant or grant is not this tenant's evidence, the alarm writes under the caller's tenant, and it must never name another tenant's receipt (INV-12); counted separately as a refusal with `ErrMismatch`, no event. Red `b726bc77c` (`TestATamperedLogicalActionColumnRaisesTheAlarmAndIsRefused`, `TestAnInvalidReceiptWithAnIntentHashMismatchStillRaisesTheAlarm`: both FAIL with 0 alarms), green `54a8975b0`; plus `TestAMismatchWithAValidSignatureRaisesNothing` and the real-path test `TestATamperedLogicalActionOfAStoredReceiptRaisesOneEventThroughTheRealPath` (real checker, reader and store, a really tampered row; it FAILS on the pre-fix `reader.go`: `call 0: got (...)` with no event, run by restoring that file).
+- Condition 2 (independent migration read): V's read of 0102 at `a2041fcae` is READY (comment of 23 Dec); C1 reads migrations (A1982). The number is a placeholder and takes the next free one at merge (A2008). The migration SQL is not changed by this session.
+- Condition 3 (A1981 re-run of the reds): re-run on 24 Dec 2026 (Go 1.24.13, local pgsodium shim never committed).
+  - `8434bb068`: `go test ./outcome/request/` FAIL: `TestAForgedStoredReceiptRaisesTheAlarmOnceAndIsStillRefused` (`the alarm was raised 0 times; want once`), `TestAStoredReceiptWithItsSignatureBlankedRaisesTheAlarm`, `TestAFailedAlarmKeepsTheRefusalAndIsReturned`, `TestAForgedReceiptRaisesTheAlarmEvenWhenTheRestOfTheBuildFails`, `TestASourceWithNoAlarmIsUnusable`; `go test ./outcome/store/` FAIL: `TestAForgedStoredReceiptWritesOneSignatureInvalidEvent` (`events = []`), `TestTheSameReceiptRefusedAgainAppendsNothingMore` (`events = 0 after four refusals; want 1`), `TestConcurrentRefusalsOfOneReceiptWriteExactlyOneEvent`, `TestTheDedupKeyIsTheTenantAndTheReceipt` (`relation "outcome_receipt_refusal" does not exist`).
+  - `a97bc7fed`: does not build, by design: `cmd/core/obs06b_alarm_test.go:43:5: s.Alarms undefined (type outcomeRequestSeams has no field or method Alarms)`, `undefined: outcomeAlarms`.
+- Condition 4 (exclusivity of the two paths): kept by `TestAForgedStoredReceiptRaisesTheAlarmOnceAndIsStillRefused` (an INVALID receipt returns no request, so it never reaches the verifier). Dedup across the verifier path stays stated, not built.
+- Condition 5 (cause text case) is EL's one-line choice, unchanged. Condition 6 and 7: noted.
+
+## Hand mutants of this change
+| # | Mutant | Killed by |
+|---|---|---|
+| X1 | the logical_action/intent-hash comparison put back before the signature check | `TestATamperedLogicalActionColumnRaisesTheAlarmAndIsRefused`, `TestAnInvalidReceiptWithAnIntentHashMismatchStillRaisesTheAlarm` |
+| X2 | the later comparison removed (`if false`) | `TestFactsOfAnotherTenantGrantOrCapabilityAreRefused`, `TestAMismatchWithAValidSignatureRaisesNothing` |
+| X3 | the tenant/grant comparison removed | `TestFactsOfAnotherTenantGrantOrCapabilityAreRefused`, `TestARefusalBeforeTheSignatureCheckRaisesNothing` |
+
+## Run
+`GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./outcome/request/... ./outcome/store/...` ok (store with the local shim), `-run 'Alarm|OutcomeRequest|TheRouter|NoPartsOr' ./cmd/core` ok; gofmt and `go vet ./outcome/...` clean. Not run locally: the whole of `cmd/core` (about 290 s) and the wide database suites; CI at the head is read on the PR.
