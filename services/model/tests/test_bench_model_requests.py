@@ -32,11 +32,15 @@ def _no_network(*_: Any, **__: Any) -> Any:
 
 
 class Requests(unittest.TestCase):
+    tmp: Path
+    made: tuple[int, str, str]
+    doc: Any
+
     @classmethod
     def setUpClass(cls) -> None:
-        cls.folder = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(cls.folder.cleanup)
-        cls.tmp = Path(cls.folder.name)
+        folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(folder.cleanup)
+        cls.tmp = Path(folder.name)
         connect, socket.create_connection = socket.create_connection, _no_network
         try:
             cls.made = invoke("hashes", "--suite", "g2", "--out", str(cls.tmp / "g2.json"))

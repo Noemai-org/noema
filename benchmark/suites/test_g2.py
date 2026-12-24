@@ -7,13 +7,16 @@ from pathlib import Path
 
 from benchmark.generator.g2_families import G2_STORIES
 from benchmark.generator.g2_suite import generate_g2
-from benchmark.generator.generate import generate, write
+from benchmark.generator.generate import Suite, generate, write
 from benchmark.suites import g2
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class Selection(unittest.TestCase):
+    tmp: Path
+    suite: Suite
+
     @classmethod
     def setUpClass(cls) -> None:
         folder = tempfile.TemporaryDirectory()

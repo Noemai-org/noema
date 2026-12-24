@@ -2,16 +2,23 @@
 import json
 import unittest
 from pathlib import Path
+from typing import Any
 
 from benchmark.compile_acceptance.fixtures import g2_inputs as regenerated
 from benchmark.compile_acceptance.record_only import MAX_CASES, RecordOnlyRefused, load_g2, load_inputs
 from benchmark.generator.g2_suite import generate_g2
+from benchmark.generator.generate import Suite
 from benchmark.replay import g2_inputs
+from benchmark.replay.gw1_inputs import canonical
 
 HERE = Path(__file__).resolve().parent
 
 
 class G2Inputs(unittest.TestCase):
+    suite: Suite
+    first: dict[str, Any]
+    second: dict[str, Any]
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.suite = generate_g2(g2_inputs.SEED)
@@ -20,7 +27,7 @@ class G2Inputs(unittest.TestCase):
 
     def test_the_committed_files_equal_a_fresh_export(self) -> None:
         for path, turn in ((g2_inputs.PATH, 1), (g2_inputs.SECOND_PATH, 2)):
-            self.assertEqual(path.read_bytes(), g2_inputs.canonical(g2_inputs.build(self.suite, turn)) + b"\n", path.name)
+            self.assertEqual(path.read_bytes(), canonical(g2_inputs.build(self.suite, turn)) + b"\n", path.name)
 
     def test_every_case_whose_text_reaches_the_model_is_there_and_no_other(self) -> None:
         refused = {i for i, c in self.suite.cases.items() if any(e["event"].startswith(("edge_refusal:", "principal:non_human")) for e in c["events_timeline"])}

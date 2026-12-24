@@ -33,7 +33,7 @@ def by_story(suite: Path) -> dict[str, list[str]]:
 def unanswered(suite: Path, cases: list[str], covered: Callable[[], dict[str, bool]]) -> list[str]:
     """The selected cases whose text reaches the model service and whose requests are not all recorded."""
     answered = covered()
-    asks = [i for i in cases if reaches_the_model(json.loads(next((suite / "cases").rglob(f"{i.lower().replace('-', '_')}*.json")).read_text(encoding="utf-8")))]
+    asks = [i for i in cases if reaches_the_model(json.loads((suite / "cases" / f"{i}.json").read_text(encoding="utf-8")))]
     return [i for i in asks if not answered.get(i, False)]
 
 
@@ -56,14 +56,18 @@ def main(argv: list[str], covered: Callable[[list[Path]], dict[str, bool]] = _re
     try:
         stories = {s: (cases[:1] if args.smoke else cases) for s, cases in by_story(args.suite).items() if not args.story or s in args.story}
         chosen = sorted({i for cases in stories.values() for i in cases})
+        others = [] if args.smoke or args.story else sorted(e["case_id"] for e in json.loads((args.suite / "manifest.json").read_text(encoding="utf-8"))["cases"] if e["case_id"] not in chosen)
+        chosen = sorted([*chosen, *others])
         missing = [] if args.rehearsal else unanswered(args.suite, chosen, lambda: covered(args.recordings))
-    except (ValueError, OSError, KeyError, StopIteration) as error:
-        print(f"error: {error or 'a case file is missing'}", file=sys.stderr)
+    except (ValueError, OSError, KeyError) as error:
+        print(f"error: {error}", file=sys.stderr)
         return 2
     if args.rehearsal:
         print(LABEL)
     for story, cases in stories.items():
         print(f"{story}: {', '.join(cases)}")
+    if others:
+        print(f"no G2 story of its own: {', '.join(others)}")
     if missing:
         print(f"error: {len(missing)} of {len(chosen)} cases have a model request with no recorded answer: {', '.join(missing)}", file=sys.stderr)
         return 1

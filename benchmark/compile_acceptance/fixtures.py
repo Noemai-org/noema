@@ -220,10 +220,11 @@ def g2_inputs() -> dict[str, list[str]]:
     """The regenerated inputs of the G2 run, case id to its texts, both turns. The two committed files must equal a fresh export, or this is refused."""
     from benchmark.generator.g2_suite import generate_g2
     from benchmark.replay import g2_inputs as g2
+    from benchmark.replay.gw1_inputs import canonical
 
     suite, texts = generate_g2(g2.SEED), dict[str, list[str]]()
     for path, turn in ((g2.PATH, 1), (g2.SECOND_PATH, 2)):
-        fresh = g2.canonical(g2.build(suite, turn)) + b"\n"
+        fresh = canonical(g2.build(suite, turn)) + b"\n"
         if not path.is_file() or path.read_bytes() != fresh:
             raise RecordingsRefused("INPUTS_MISMATCH", f"benchmark/replay/{path.name} is not equal to a fresh export of the G2 inputs")
         for case in json.loads(fresh)["cases"]:

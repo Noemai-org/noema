@@ -17,14 +17,15 @@ import json
 import re
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from importlib import import_module
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from benchmark.bakeoff.budget import MICRO, BudgetGuard
+from benchmark.bakeoff.budget import MICRO, BudgetGuard, projected_micros
+from benchmark.compile_acceptance import __main__ as cli
 from benchmark.compile_acceptance import build
 from benchmark.compile_acceptance.record_only import DEFAULT_PATH, RecordOnlyInput, RecordOnlyRefused, load_g2, load_inputs
 from benchmark.compile_acceptance.recording import Recorder
@@ -34,8 +35,8 @@ from benchmark.rehearsal.label import LABEL
 from benchmark.rehearsal.server import response
 
 Json = dict[str, Any]
-SUITES = {"g1": lambda: load_inputs(DEFAULT_PATH), "gw1": lambda: load_inputs(DEFAULT_PATH.with_name("gw1_inputs.json")), "g2": load_g2}
-HARNESS = "benchmark/decisions/harness-gpt-6-luna.json"  # the frozen configuration (AGENT-16); its model and rate card are the run's
+SUITES: dict[str, Callable[[], tuple[RecordOnlyInput, ...]]] = {"g1": lambda: load_inputs(DEFAULT_PATH), "gw1": lambda: load_inputs(DEFAULT_PATH.with_name("gw1_inputs.json")), "g2": load_g2}
+HARNESS = str(cli.parser().get_default("harness_config"))  # the frozen configuration (AGENT-16); its model and rate card are the run's
 PACK_REF = "fin@1.0.0"
 PRIOR_FLOOR = 326_693  # noema#338: at least this is spent; the workflow refuses less too
 NO_SPEND_LIMIT = 10**15  # nothing is spent here: the budget guard only sits on the path
@@ -57,7 +58,7 @@ class Watching:
     async def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout_s: float, max_bytes: int) -> Any:
         asked = json.loads(body)["input"].partition("<<<DATA")[0].replace("\\", "")
         row: Json = {"request_sha256": "sha256:" + hashlib.sha256(body).hexdigest(), "asks": ",".join(_QUESTIONS.findall(asked)) or "slots",
-                     "projected_micros": build.projected_micros(len(body), self._rates["max_output_tokens"], self._rates["input_micro_per_mtok"], self._rates["output_micro_per_mtok"]), "answered": False}
+                     "projected_micros": projected_micros(len(body), self._rates["max_output_tokens"], self._rates["input_micro_per_mtok"], self._rates["output_micro_per_mtok"]), "answered": False}
         self.rows.append(row)
         reply = await self._inner.post(url, headers, body, timeout_s, max_bytes)
         row["answered"] = True
