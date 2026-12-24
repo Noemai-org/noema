@@ -234,6 +234,41 @@ func TestAHandoffThatALaterOneReplacedIsNotUnderWay(t *testing.T) {
 	w.is("hof_gone2", delivery.Sending, w.clk.Now())
 }
 
+// A later handoff does not turn a proof that is on its way into a doubt.
+func TestAHandoffThatArrivedIsNotDoubtedWhenALaterOneFollows(t *testing.T) {
+	w := newWorld(t)
+	v := w.setting(tenantA, connector, 0)
+	x := w.target()
+	x.verdict = "ACHIEVED"
+	ref := w.escalating(tenantA, "there1", v, "GOVERNED")
+	for range 2 { // the send, then the look for it
+		round(t, w.courier(tenantA, x), tenantA)
+	}
+	at := w.clk.Now()
+	w.clk.Advance(time.Second)
+	w.say(tenantA, "core-trust", "corr_there1", "DECISION_MADE", "dec_there2", map[string]any{"decision_id": "dec_there2", "decision_outcome": "ESCALATE", "handoff_setting": map[string]any{"capability_id": "", "config_version": v}})
+	w.is(ref, delivery.Sending, at)
+}
+
+// The list says what became of this message alone, under the choice this handoff was bound to.
+func TestAHandoffShowsItsOwnVerdictAndTheSettingItWasBoundTo(t *testing.T) {
+	w := newWorld(t)
+	v := w.setting(tenantA, connector, 0)
+	ref := w.escalating(tenantA, "own1", v, "GOVERNED")
+	round(t, w.courier(tenantA, w.target()), tenantA)
+	sent, before := w.clk.Now(), w.row(tenantA, ref)
+	w.clk.Advance(time.Second)
+	w.say(tenantA, "core-outcome", "corr_own1", "VERDICT", "ver_other1", map[string]any{"verdict": map[string]any{"receipt_id": "rcp_other1", "verdict": "NOT_ACHIEVED"}})
+	w.setting(tenantA, console, v)
+	w.is(ref, delivery.Sending, sent)
+	if n := len(w.list(tenantA, false, 0, 100).Rows); n != 1 {
+		t.Errorf("the handoff is listed %d times", n)
+	}
+	if after := w.row(tenantA, ref); after.Destination != before.Destination || after.Label != before.Label {
+		t.Errorf("a later choice changed what the handoff says: %+v, was %+v", after, before)
+	}
+}
+
 func TestThePagesHoldEveryHandoffOnceNewestFirst(t *testing.T) {
 	w := newWorld(t)
 	v := w.setting(tenantA, console, 0)

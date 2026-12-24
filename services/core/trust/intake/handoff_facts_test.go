@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -64,6 +65,20 @@ func TestTheRecordOfAnEscalateSaysWhatItIsAbout(t *testing.T) {
 		if len(f.recReqs) != 1 || f.recReqs[0].HandoffMatter != tc.want {
 			t.Errorf("%s: %+v, want %+v", name, f.recReqs, tc.want)
 		}
+	}
+}
+
+// An ESCALATE reached before any evidence was read points at none, even when the request names a snapshot: the message would otherwise cite what this decision never looked at (AGENT-21).
+func TestAnEscalateReachedBeforeTheEvidenceWasReadPointsAtNone(t *testing.T) {
+	cf := newClarFacts()
+	cf.asked = ceilings.MaxClarificationRounds
+	e, rec := clarEval(t, cf, []string{"counterparty"})
+	e.req.EvidenceSnapshotID = "ctx_01"
+	if res := runT7(t, e); res.Decision.Outcome() != decide.Escalate || res.Decision.HasCompleteBasis() {
+		t.Fatalf("%s; want an early ESCALATE", res.Decision.Outcome())
+	}
+	if len(rec.reqs) != 1 || rec.reqs[0].HandoffMatter.EvidenceRef != "" {
+		t.Errorf("%+v; want no evidence named", rec.reqs)
 	}
 }
 
