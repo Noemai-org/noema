@@ -22,6 +22,14 @@ kind than its baseline (a new hit), and also when it has fewer (the baseline is 
   pack_namespace_literal a string literal shaped <pack>.cap., <pack>.pol. or <pack>.src. in core or model code, whatever the pack
   pack_id_compared       a pack id compared with ==, != or `case` in core or model code
 
+NEU-11 (A1900) adds one rule with its own scope. No channel product is named in the core, the contracts, the migrations, the Trust rules or the packs:
+
+  channel_product        a product of the config (`channel_products`) named in any text file under `channel_product_roots`, comments, data and schemas included: a lower-case name at a word
+                         start, a capitalised name or the name in capitals anywhere (so camelCase and SNAKE_CASE are caught), never followed by more of the same case (so a longer word is not)
+
+The name is allowed in test files and test data, in generated files (their contract is scanned), and in that product's own connector (a directory below a connector root whose name holds
+the product's name). The tenant settings, the deployment allowlist and the simulator are outside the roots. The ratchet counts the findings like every other kind.
+
 
 A1189 adds two narrow mechanisms, neither of which can hide new code:
 
@@ -154,6 +162,43 @@ def _term_regex(config: dict):
         else:
             parts.append(r"(?<![A-Za-z0-9_])(?i:" + re.escape(term) + r")")
     return re.compile("|".join(parts)) if parts else None
+
+
+CHANNEL_SUFFIXES = {".go", ".py", ".sql", ".json", ".yaml", ".yml", ".md", ".txt", ".ts", ".tsx", ".js", ".toml", ".sh"}
+
+
+def _channel_regex(product: str):
+    """A1900: the product's name as a word: lower case at a word start, capitalised or in capitals anywhere; never followed by a letter of the same case, so a longer word is not a hit."""
+    low, cap, up = product.lower(), product[:1].upper() + product[1:].lower(), product.upper()
+    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(low) + r"(?![a-z])|" + re.escape(cap) + r"(?![a-z])|" + re.escape(up) + r"(?![A-Z])")
+
+
+def _own_connector(rel: str, product: str, config: dict) -> bool:
+    """True for a file below a connector root, in a directory whose name holds the product's name: that product's own connector (A1900)."""
+    for root in config.get("connector_roots", []):
+        root = root.strip("/") + "/"
+        rest = rel[len(root):] if rel.startswith(root) else ""
+        if "/" in rest and product.lower() in rest.split("/", 1)[0].lower():
+            return True
+    return False
+
+
+def _channel_findings(root: Path, config: dict) -> list:
+    out = []
+    for product in config.get("channel_products", []):
+        rx = _channel_regex(product)
+        for b in config.get("channel_product_roots", []):
+            base = root / b
+            if not base.is_dir():
+                continue
+            for p in sorted(base.rglob("*")):
+                rel = p.relative_to(root).as_posix()
+                if not p.is_file() or p.suffix.lower() not in CHANNEL_SUFFIXES or not _is_code_path(rel) or _own_connector(rel, product, config):
+                    continue
+                for n, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                    if rx.search(line):
+                        out.append(Finding("channel_product", rel, n, product))
+    return out
 
 
 def _term_findings(text: str, rel: str, rx):
@@ -420,6 +465,7 @@ def _raw_scan(root: Path, config: dict) -> list:
         for m in re.finditer(r"\bIN\s*\(([^)]*)\)", p.read_text(encoding="utf-8", errors="replace"), re.I):
             if sum(1 for s in re.findall(r"'([^']*)'", m.group(1)) if vocab.has(s)) >= 2:
                 findings.append(Finding("domain_enum", rel, 1, "an IN list of pack identifiers"))
+    findings += _channel_findings(root, config)
     packs = root / "packs"
     if packs.is_dir():
         for p in sorted(packs.rglob("*")):

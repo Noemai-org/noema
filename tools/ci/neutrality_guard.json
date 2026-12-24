@@ -158,5 +158,13 @@
    "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
    "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
   }
+ ],
+ "channel_products": [
+  "Slack"
+ ],
+ "channel_product_roots": [
+  "services/core",
+  "contracts",
+  "packs"
  ]
 }
