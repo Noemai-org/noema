@@ -155,7 +155,7 @@ Built from the governing documents only (A682); stop and list what they do not s
 
 ## Session summary
 - What changed: branch `feat/ENV-05-recipient-suffix`, from `origin/main` (ac3e6da5c). `derive()` adds `counterparty_account_last4` to a candidate from the transaction's payee id; the Go stand-in loads and serves it, the stand-in client reads it into `adapters.Candidate.CounterpartySuffix`.
-- Why: SoT section 30 shows the recipient's account in the clarification options. No source gave it, so options of one amount and one name all showed the person's own account.
+- Why: the example of SoT section 43.2 shows the recipient's account in the clarification options. No source gave it, so options of one amount and one name all showed the person's own account.
 - Absent stays absent: no payee, or a payee the fixture does not hold, gives no member. It is never taken from a name or from the principal's own account. More than four digits is a refused load and a MALFORMED read (AGENT-13).
 - Tests added: `RecipientSuffix` (Python, 3), `TestAMB03TheOtherPartysAccountSuffixIsServedOnlyWhereTheLoadStatesIt`, `TestAMB03TheOtherPartysAccountSuffixIsTakenOnlyWhenItIsStated`, `TestAMB03ACandidatesOtherAccountIsFourDigitsOrNotStated`; the parity test counts the suffixes and compares every other fact as before.
 - Hand mutants, each killed: client drops it; client fills it from the principal's own account; no shape check in the core; length only; digits only; keyed by name; empty member instead of none; served empty; load not checked; load checks length only; load checks digits only.
