@@ -1,4 +1,4 @@
-# The model service of the G2 run (BEN-12). SYNTHETIC; bench profile only. Added after bench-model.yml and bench-stack.yml, never with bench-rehearsal.yml.
+# The model service of the G2 run (BEN-12). SYNTHETIC; bench profile only. Added after bench-model.yml and bench-stack.yml, never with the overlay whose answers a person wrote.
 # It answers from the recordings of the one g2 run of bench-live-compile.yml, reduced into services/model/tests/fixtures/replay/g2-compile. That folder does not exist until the Founders order the run: until then this overlay does not
 # start, because create_host_path is false. The provider profile stays `replay` (bench-model.yml), so no provider is called and no key is in the stack.
 services:
