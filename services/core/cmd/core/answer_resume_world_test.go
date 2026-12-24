@@ -110,9 +110,9 @@ type resWorld struct {
 }
 
 // newResWorld is an investigation that asked its first question a moment ago, behind the composed route.
-func newResWorld(t *testing.T) *resWorld {
+func newResWorld(t *testing.T, edits ...func(pack string) string) *resWorld {
 	t.Helper()
-	w := &resWorld{ansWorld: newAnsWorld(t), warned: &bytes.Buffer{}}
+	w := &resWorld{ansWorld: newAnsWorld(t, edits...), warned: &bytes.Buffer{}}
 	gen := ids.New(w.clk, nil)
 	w.ev = &resEvidence{w: w, build: &layer.Builder{Pool: testpg.TenantLogin(t, w.admin, w.dsn, "evidence_rw", clzTenant), Clock: w.clk, IDs: gen, RollbackTimeout: 5 * time.Second,
 		Rec: &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.For(t, w.admin, "amb05", nil, "core-evidence")}}}

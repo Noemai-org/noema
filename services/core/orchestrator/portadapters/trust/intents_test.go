@@ -6,6 +6,7 @@ package trustport_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -200,6 +201,7 @@ func TestVerifyRefusesAnAdmittedIntentThatIsNotTheStoredOne(t *testing.T) {
 	for name, mutate := range map[string]func(a *intake.AdmittedIntent){
 		"another hash":        func(a *intake.AdmittedIntent) { a.IntentHash = "sha256:" + strings.Repeat("1", 64) },
 		"another target":      func(a *intake.AdmittedIntent) { a.TargetRef = "fin.transaction:TX00001" },
+		"a named resource":    func(a *intake.AdmittedIntent) { a.NamedRef = a.TargetRef },
 		"no target":           func(a *intake.AdmittedIntent) { a.TargetRef = "" },
 		"another principal":   func(a *intake.AdmittedIntent) { a.PrincipalID = "usr_99999" },
 		"another node":        func(a *intake.AdmittedIntent) { a.IntentNode = "fin.meta.out_of_scope" },
@@ -313,6 +315,9 @@ func TestAStoredIntentTheLoadedPackDoesNotDescribeIsNotUsable(t *testing.T) {
 }
 
 // miniPack is a pack with one node whose two Resource slots are required, and a trust profile that names the given slots as owned.
+// miniProfile is the profile of miniPack, as the node names it.
+const miniProfile = `"fin.trust.test"`
+
 func miniPack(profile string, owned ...string) []byte {
 	names := `["` + strings.Join(owned, `","`) + `"]`
 	if len(owned) == 0 {
@@ -341,7 +346,7 @@ func miniProposal(second map[string]any) func(m map[string]any) {
 // that one, and a slot the profile names that is not resolved names no target.
 func TestTheTargetIsTheOneTargetTheOwnedSlotsResolveTo(t *testing.T) {
 	w := newWorld(t)
-	pack := miniPack(`"fin.trust.test"`, "first_resource", "second_resource")
+	pack := miniPack(miniProfile, "first_resource", "second_resource")
 	s := w.intents(w.trustPools(), pack)
 	w.save(pack, tenantA, proposal(tenantA, "int_two", 1, miniProposal(map[string]any{"type": "Resource", "status": "RESOLVED", "resolved_ref": "fin.transaction:TX2"})))
 	if _, err := s.Get(tctx(t), tenantA, "int_two", 1); !errors.Is(err, trustport.ErrStoredIntent) {
@@ -548,5 +553,35 @@ func TestAStoredDocumentThatNamesNoPrincipalIsNotUsable(t *testing.T) {
 	}
 	if _, err := w.intents(w.trustPools(), pack).Get(tctx(t), tenantA, "int_nobody", 1); !errors.Is(err, trustport.ErrStoredIntent) {
 		t.Errorf("got %v, want ErrStoredIntent", err)
+	}
+}
+
+// AMB-01 (US-07, EC-A13; INV-02): the resource a stored intent names by its reference is read from the words the core wrote in the searched slot, resolved or not, and from no other words.
+func TestAMB01TheNamedResourceIsReadFromTheCoresOwnWords(t *testing.T) {
+	w := newWorld(t)
+	first := map[string]any{}
+	miniProposal(nil)(first)
+	kind, _, _ := strings.Cut(first["slots"].(map[string]any)["first_resource"].(map[string]any)["resolved_ref"].(string), ":")
+	pack := []byte(strings.Replace(strings.Replace(string(miniPack(miniProfile, "first_resource")), `"name":"first_resource","type":"Resource"`, `"name":"first_resource","type":"Resource","resource_kind":"`+kind+`","resolution":"candidate_search"`, 1),
+		`"pack_version":"1.0.0",`, `"pack_version":"1.0.0","resource_kinds":{"`+kind+`":{"reference_format":{"prefix":"TX","min_digits":1,"max_digits":12}}},`, 1))
+	s := w.intents(w.trustPools(), pack)
+	for i, c := range []struct {
+		slot         map[string]any
+		named, where string
+	}{
+		{map[string]any{"type": "Resource", "status": "UNRESOLVED", "surface_form": "TX2077"}, kind + ":TX2077", ""},
+		{map[string]any{"type": "Resource", "status": "RESOLVED", "surface_form": "TX2077", "resolved_ref": kind + ":TX2077"}, kind + ":TX2077", kind + ":TX2077"},
+		{map[string]any{"type": "Resource", "status": "RESOLVED", "surface_form": "my TX2077", "resolved_ref": kind + ":TX2077"}, "", kind + ":TX2077"},
+		{map[string]any{"type": "Resource", "status": "UNRESOLVED", "surface_form": "tx2077"}, "", ""},
+		{map[string]any{"type": "Resource", "status": "UNRESOLVED"}, "", ""},
+	} {
+		id := fmt.Sprintf("int_named%d", i)
+		w.save(pack, tenantA, proposal(tenantA, id, 1, func(m map[string]any) { miniProposal(nil)(m); m["slots"].(map[string]any)["first_resource"] = c.slot }))
+		if got, err := s.Get(tctx(t), tenantA, id, 1); err != nil || got.NamedRef != c.named || got.TargetRef != c.where {
+			t.Errorf("%v: named %q, target %q, %v; want %q and %q", c.slot, got.NamedRef, got.TargetRef, err, c.named, c.where)
+		}
+	}
+	if _, err := trustport.NewStoredIntents(w.trustPools(), []byte(strings.Replace(string(pack), `"min_digits":1`, `"min_digits":13`, 1)), time.Second); err == nil {
+		t.Error("a pack whose format is not sound was taken")
 	}
 }

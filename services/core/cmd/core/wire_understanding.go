@@ -234,6 +234,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("contradiction flag", err)
 	}
+	owner := &namedOwner{} // set once Trust is composed
 	instances := make(map[string]*interpreter.Interpreter, len(recorder.stores))
 	resolvers := make(map[string]resume.Resolver, len(recorder.stores))
 	table, err := orchestrator.LoadTable()
@@ -245,7 +246,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 		if !ok || pool == nil || store.Appender == nil {
 			return UnderstandingParts{}, refused("Interpreter", ErrNoInterpreterForTenant)
 		}
-		in, err := interpreter.New(interpreter.Config{
+		cfg, err := withNamed(interpreter.Config{
 			Compiler: boundedCompiler{inner: client, timeout: compileTimeout},
 			Gate:     gate,
 			Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
@@ -258,7 +259,11 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 
 			// PUS-04 (A790, A798): the provider failovers of a turn are on the Record, through the tenant's own login.
 			Failovers: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
-		})
+		}, pack.Pack, owner)
+		if err != nil {
+			return UnderstandingParts{}, refused("reference formats", err)
+		}
+		in, err := interpreter.New(cfg)
 		if err != nil {
 			return UnderstandingParts{}, refused("Interpreter", err)
 		}
@@ -276,7 +281,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	id, version := view.Ref()
 	packRef := id + "@" + version
 	registry := newPackRegistry(packParts{Ref: packRef, Pack: pack.Pack, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: evidenceMapping, Limits: pack.Limits})
-	registry.legacyI = instances
+	registry.legacyI, registry.owner = instances, owner
 	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions, Priors: tenantPriors(resolvers), Reresolved: contradictsPriorTurn})
 	if err != nil {
 		return UnderstandingParts{}, refused("Interpreter port", err)
@@ -310,6 +315,9 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			}
 			cfg.Failovers = &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}
 			cfg.Pack, cfg.Held = p.View, heldLister{src: held} // with no source a held slot stops the turn (ErrHeld) and never keeps the model's value; every other node is untouched
+			if cfg, err = withNamed(cfg, p.Pack, owner); err != nil {
+				return tenantPack{}, refused("reference formats", err)
+			}
 			in, err := interpreter.New(cfg)
 			if err != nil {
 				return tenantPack{}, refused("Interpreter", err)

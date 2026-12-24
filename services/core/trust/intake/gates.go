@@ -41,7 +41,9 @@ type evaluation struct {
 	failedErr error
 	// slaPhase is the most severe phase of the clocks T12 evaluated (empty when none applied), kept for the plan inputs the decision stores (A1009).
 	slaPhase string
-	late     lateState // what T3 and T13 to T15 learn
+	// notTheirs is what T7 read about a resource the person named by its reference (AMB-01): it is not theirs, or there is none. T8 then refuses.
+	notTheirs bool
+	late      lateState // what T3 and T13 to T15 learn
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
 	frozen bool
 	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.

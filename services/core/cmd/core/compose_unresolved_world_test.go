@@ -102,9 +102,9 @@ func newUnrWorld(t *testing.T, change func(doc map[string]any)) *unrWorld {
 }
 
 // newUnrWorldHeard is newUnrWorld for a message that was typed or spoken. The threshold is read from the pack's trust limits, to which the adopted 8500 (A1970) is added when the shipped file does not state it.
-func newUnrWorldHeard(t *testing.T, change func(doc map[string]any), spoken bool) *unrWorld {
+func newUnrWorldHeard(t *testing.T, change func(doc map[string]any), spoken bool, edits ...func(pack string) string) *unrWorld {
 	t.Helper()
-	w := &unrWorld{resWorld: newResWorld(t), model: &unrModel{}}
+	w := &unrWorld{resWorld: newResWorld(t, edits...), model: &unrModel{}}
 	w.model.proposal = w.proposal(change)
 	w.asks(nil)
 	parts, ok := w.c.Understanding.Packs.PartsOf(clzTenant, w.node())
@@ -125,8 +125,12 @@ func newUnrWorldHeard(t *testing.T, change func(doc map[string]any), spoken bool
 	if err != nil || speech != 8500 {
 		t.Fatalf("threshold %d, %v", speech, err)
 	}
-	in, err := interpreter.New(interpreter.Config{KeySlotThresholdBP: speech, Compiler: w.model, Gate: parts.Gate, Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second},
-		Saver: &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}})
+	cfg, err := withNamed(interpreter.Config{KeySlotThresholdBP: speech, Compiler: w.model, Gate: parts.Gate, Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second},
+		Saver: &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}}, w.pack.Pack, w.owner())
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := interpreter.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

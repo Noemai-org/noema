@@ -18,6 +18,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/namedref"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
@@ -180,6 +181,7 @@ type StoredIntents struct {
 	packID      string
 	packVersion string
 	nodes       map[string]nodeInfo
+	named       map[string]namedref.Slot // the slot of each node a person can name by its written reference (AMB-01)
 	own         func(node string) string // GW1 (A1390): the write a node asks for by being that node; none unless the composition sets it
 }
 
@@ -204,7 +206,11 @@ func NewStoredIntents(pools TenantPools, pack []byte, timeout time.Duration) (*S
 	if err != nil {
 		return nil, err
 	}
-	return &StoredIntents{pools: pools, timeout: timeout, packID: id, packVersion: version, nodes: nodes}, nil
+	named, err := namedref.Parse(pack)
+	if err != nil {
+		return nil, packErr("the reference formats are not usable")
+	}
+	return &StoredIntents{pools: pools, timeout: timeout, packID: id, packVersion: version, nodes: nodes, named: named}, nil
 }
 
 // WithOwnCapability returns the adapter with the answer to "which write does this node ask for by being the node it is" set (GW1, A1390): the pack's own reading of the one write that roots the
@@ -358,7 +364,7 @@ func (s *StoredIntents) Verify(ctx context.Context, a intake.AdmittedIntent) err
 
 func sameIntent(a, b intake.AdmittedIntent) bool {
 	return a.TenantID == b.TenantID && a.IntentID == b.IntentID && a.Version == b.Version && a.IntentNode == b.IntentNode && a.IntentHash == b.IntentHash &&
-		a.CorrelationID == b.CorrelationID && a.PrincipalID == b.PrincipalID && a.TargetRef == b.TargetRef && a.RequestedCapability == b.RequestedCapability && a.View.Version == b.View.Version &&
+		a.CorrelationID == b.CorrelationID && a.PrincipalID == b.PrincipalID && a.TargetRef == b.TargetRef && a.NamedRef == b.NamedRef && a.RequestedCapability == b.RequestedCapability && a.View.Version == b.View.Version &&
 		slices.Equal(a.View.MaterialFlags, b.View.MaterialFlags) && maps.Equal(a.View.RequiredSlots, b.View.RequiredSlots)
 }
 
@@ -420,7 +426,12 @@ func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObject
 		requested = s.own(a.IntentNode)
 	}
 	return intake.AdmittedIntent{TenantID: a.TenantID, IntentID: a.IntentID, Version: a.Version, IntentNode: a.IntentNode, IntentHash: a.IntentHash, CorrelationID: a.CorrelationID,
-		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, Slots: resolvedSlotText(obj), SlotOrder: slices.Clone(node.order), LogicalResolutionEpoch: a.LogicalResolutionEpoch, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required}}, nil
+		PrincipalID: principal, TargetRef: target, NamedRef: s.namedIn(a.IntentNode, obj), RequestedCapability: requested, Slots: resolvedSlotText(obj), SlotOrder: slices.Clone(node.order), LogicalResolutionEpoch: a.LogicalResolutionEpoch, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required}}, nil
+}
+
+// namedIn is the resource the words of the node's searched slot are the written reference of, or none.
+func (s *StoredIntents) namedIn(node string, obj contracts.IntentObjectV3) string {
+	return "" // stub
 }
 
 // statusOf reads a slot's status as the Interpreter port does (EL's read of noema#661): a `status` that is the string RESOLVED is resolved, another of the three words is that, and
