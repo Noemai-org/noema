@@ -7,6 +7,7 @@ package opslistener_test
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -123,6 +124,22 @@ func TestAnEngageWithoutACertificateCallsNothing(t *testing.T) { // REQ-SEC-006,
 	}
 	if n := len(w.br.got()); n != 0 {
 		t.Fatalf("%d calls", n)
+	}
+}
+
+func TestTheBrakeRouteItselfRefusesARequestWithNoVerifiedCertificate(t *testing.T) { // REQ-SEC-006, INV-12: the handler checks, whatever the TLS layer did
+	w := newWorld(t)
+	w.start()
+	for _, action := range []string{":engage", ":clear"} {
+		r := httptest.NewRequest(http.MethodPost, "/v1/ops/tenants/"+tenant+"/brakes/principal/usr_p1"+action, nil)
+		rec := httptest.NewRecorder()
+		w.l.Handler().ServeHTTP(rec, r)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s: status %d, want 401", action, rec.Code)
+		}
+	}
+	if n := len(w.br.got()) + len(w.br.gotCleared()); n != 0 {
+		t.Fatalf("%d calls, want none", n)
 	}
 }
 
