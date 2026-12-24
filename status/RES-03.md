@@ -101,3 +101,24 @@ Overlap: noema#1672 edits this status file, not `check_templates`.
 - Open questions (owner): the sentences (Founder).
 - Files to read first: `tools/packcheck/README.md`, `check_templates`.
 - Do not touch: `packs/*/templates` in the same pull request as core.
+
+# Session 2026-12-24 18:10 WAT · RES-03 (the texts of the OPTIONS and ATTRIBUTE questions; AMB-02, AMB-03, A1971)
+
+| Item | On the branch before | Added here |
+|---|---|---|
+| The text of a SLOT question (`slots[].question_key`) | allowed and required | nothing |
+| The text of an OPTIONS question (`disambiguation.options_key`) and of each ATTRIBUTE question (`attribute_order[].question_key`) | refused: "not an outcome/classification" | allowed, exactly the keys the pack names |
+
+## Session summary
+- What changed (PR links): noema#1747. `choice_question_keys` and `check_templates` in `tools/packcheck/checks.py`, one test, the README. No pack file and no sentence.
+- Why: the core asks with these texts, and no pack could hold them.
+- Risks, and how they are contained: the keys are allowed, not required, because the shipped pack has none today; the core hands off a question with no text (A1971). A key the pack does not name, a near miss and a part of a question stay refused, and an empty text is refused.
+- Tests added (REQ-EXP-002, INV-14): `test_the_options_and_attribute_questions_the_pack_names_may_have_a_text`. Red: `8438a2ad1`, "template key fin.clarify.options is not an outcome/classification (or one of its parts) of this pack".
+- Hand mutants, five, each killed: the keys not allowed; the keys required; a question given parts; the attribute questions left out; the options question left out.
+- Regression cases, debt, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: the wording of the five texts (Founder and a native speaker); then packcheck may require them, in a change of its own.
+- Open questions (owner): the sentences (Founder).
+- Files to read first: `choice_question_keys` in `tools/packcheck/checks.py`.
+- Do not touch: `packs/*/templates` in the same pull request as core.
