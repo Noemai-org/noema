@@ -114,6 +114,8 @@ type RecorderConfig struct {
 	Escalation             recorder.EscalationSet
 	// Reserver is the exposure meter on Trust's own login (trust/exposure.Meter): a request that carries a reservation is refused without one (A1130). Nil for a deployment that governs no write.
 	Reserver recorder.Reserver
+	// Handoffs is the handoff setting an ESCALATE is bound to (EXE-18; handoffbind.Binder). The production composition always sets it.
+	Handoffs recorder.HandoffSettings
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration

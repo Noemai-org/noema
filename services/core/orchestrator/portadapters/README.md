@@ -19,6 +19,7 @@ Each subfolder fills one port that the orchestrator or the Trust intake defines,
 - [`journal`](journal/README.md): Record-backed `Journal`.
 - [`explainer`](explainer/README.md): template explainer to `Explainer`.
 - [`interpreter`](interpreter/README.md): core Interpreter to `Interpreter`.
+- [`handoffbind`](handoffbind/README.md): which handoff setting an ESCALATE is bound to.
 - [`resumestate`](resumestate/README.md): has the investigation ended.
 - [`recoverypg`](recoverypg/README.md): idle investigations for recovery.
 - [`slotanswer`](slotanswer/README.md): answer to a SLOT question.

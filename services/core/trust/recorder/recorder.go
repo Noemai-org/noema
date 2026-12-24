@@ -121,6 +121,8 @@ type Writer struct {
 	RecordLifetime         time.Duration // how long a record is usable after issued_at (ruling A13); from configuration, never a literal here
 	// Reserver is the exposure meter (trust/exposure.Meter on Trust's own login). A request that carries a reservation is refused with ErrReservationNotWired when it is nil.
 	Reserver Reserver
+	// Handoffs answers which handoff setting an ESCALATE is bound to (EXE-18, TRU-25). The composition always sets it; a Writer built without one writes no binding, so nothing of that ESCALATE can be delivered.
+	Handoffs HandoffSettings
 }
 
 // Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
@@ -181,6 +183,10 @@ type Request struct {
 	PlanInputs *PlanInputs
 	// Resolution is the candidate ranking of this evaluation (T7 to T9), when the evaluation ranked candidates; nil when it did not (A1290). The Writer appends CANDIDATES_RESOLVED with the decision.
 	Resolution *ResolutionRequest
+	// HandoffCapabilityID is the capability an ESCALATE is about, when the intent or the step names one (EXE-18): the setting of that capability, else the tenant's default, is the one the handoff is bound to.
+	HandoffCapabilityID string
+	// HandoffStepOf is the ESCALATE disposition whose step this ESCALATE was reached on: such an ESCALATE is not a handoff of its own. Empty for every other decision.
+	HandoffStepOf string
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
 	Reconciliation *ReconciliationRequest
 }
