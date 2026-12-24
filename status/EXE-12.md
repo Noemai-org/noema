@@ -226,3 +226,35 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `migrations/0073_kill_switch_scope_epoch.sql`, `migrations/0074_kill_switch_scope_repeat_keeps_attribution.sql`.
 - Do not touch: migrations 0055 and 0073.
+
+# Session 2026-12-24 · EXE-12 · G2 (the whole-tenant switch keeps its epoch; stacked on noema#1177)
+
+## Audit (done_when against `main`, for this card)
+| done_when | What `main` satisfied | What this adds | Missing |
+|---|---|---|---|
+| a scoped engage voids open grants | 0073 and `execution/brake/epoch.go`: a grant issued at or before the engage is not spent, also after the clear (`TestAGrantIssuedBeforeAnEngageIsStillStoppedAfterTheClear`) | the same for the whole tenant (0076; A1959) | nothing |
+| refuses new ones | `trust/recorder/scopebrake.go` for a scope, the tenant's switch in `trust/recorder/recorder.go` | nothing | nothing |
+| cancels queued work | an unspent grant is the only thing a write waits as; it is dead by the epoch | the tenant-wide case of it | nothing |
+| fences in-flight work, reconciled, never re-dispatched | `execution/controller/inflight_engage_test.go` on a simulated store | nothing here | the same on the real store, with the Outcome verifier (the next pull requests) |
+| the Record names the scope and the operator | `KILL_SWITCH_CHANGED` with `scope_kind` and `scope_key` | nothing | the clear of a scope (the next pull request) |
+| the documentation states the limit | `cmd/ops/SCOPED_BRAKE.md`, one sentence | nothing | corrected in the next pull request |
+
+## Session summary
+- What changed (branch `feat/EXE-12-tenant-epoch`): migration 0076 (`tenant.kill_switch_engaged_at` and the trigger `tenant_kill_switch_epoch`); `execution/ledger/spend.go` reads it with the switch and gives it to `brake.Stopped` as the tenant's mark.
+- Why: A1959; REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-17. Clearing the whole-tenant switch brought back every grant that was open when the tenant was stopped, by the Record verifier after a chain break or by an operator.
+- Risks, and how they are contained: Tier 1 migration (SR and one independent read, A685). The guard on who may clear (0017, 0042) is another trigger and is not touched; no privilege changes. The stamp is the trigger's, so every path that engages is covered, also the verifier's plain UPDATE. A database clock that jumps back cannot move the mark back.
+- Red: `cab6c1618`: "the old grant after the clear: {Spent:true ...}, err <nil>; want WritesDisabled", for both ways of stopping the tenant.
+- Tests added: `platform/db/kill_switch_tenant_epoch_test.go` (four), and in `execution/ledger/scope_spend_test.go` `TestAGrantIssuedBeforeATenantWideStopStaysDeadAfterTheOperatorClears` and `TestAnotherTenantsStopIsNotThisTenants`. Regression cases added: the first of the two. Debt entries: none. Conflicts raised: none.
+- `newWorldDSN` in `execution/ledger/world_test.go` is the same helper noema#1168 adds, byte for byte, so the two merge without a conflict.
+
+## Adversarial QA
+- Hand mutants, 6, each killed by a named test: the stamp on a repeat, the mark lost at a clear, a hand-written mark kept, the upgrade's stamp removed, the tenant's mark left out of the spend, the epoch read without its tenant.
+- Wrong tenant: another tenant's stop and clear leaves this one's grants alone. Wrong identity: trust, execution, outcome and the Record verifier cannot write the mark; a superuser's plain UPDATE of it is undone by the trigger.
+- Upgrade: a tenant stopped when 0076 runs takes the clock then. A tenant stopped and cleared before 0076 is not remembered; the grants of that time have expired or are open to a spend as before.
+- `TestEveryTenantTable` passes. Overlap: the open pull requests noema#1584 to noema#1597 and noema#1625 also edit `execution/ledger/spend.go` (other lines; it merges textually) and the two test files (a conflict of added text); noema#1168 adds the same test helper.
+
+## Pre-work for the next agent
+- Exact next step: SR and one independent read of 0076 after noema#1177 merges.
+- Open questions (owner): none.
+- Files to read first: `migrations/0076_tenant_kill_switch_epoch.sql`, `execution/ledger/spend.go`.
+- Do not touch: migrations 0006, 0017, 0042, 0073, 0074.
