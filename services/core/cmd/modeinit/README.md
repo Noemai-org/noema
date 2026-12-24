@@ -10,10 +10,13 @@ Gives a tenant its initial capability modes without a code change (SoT v1.18 §3
 
 ```
 modeinit --tenant ID --operator NAME --dsn-file FILE --key-dir DIR --key-max-active N \
-         --pack-dir DIR --pack-manifest FILE --pack-max-bytes N --evidence-dir DIR --modes-file FILE
+         --pack-dir DIR --pack-manifest FILE --pack-max-bytes N --evidence-dir DIR \
+         --handoffs-file FILE --modes-file FILE
 ```
 
 Every argument is required and none has a default. Nothing secret is an argument: the tenant's admin emitter login (DSN file, mode 0400) and the admin signing keys are files. `--modes-file` is a JSON array of `mode-change-request.v1`, one for each capability to set, with `expected_version` 0 and the default segment; it names every setting. Example: `synthetic/modes/bench_modes.synthetic.json`.
+
+`--handoffs-file` is a JSON array of `handoff-setting-change-request.v1`: where the tenant's handoffs go, for all its capabilities (`capability_id` empty) or for one. The choices are made before the modes, because `GOVERNED` is refused without one (REQ-TRU-017, A1855). A choice that is already there is left as it is; `[]` chooses nothing. Example: `synthetic/modes/bench_handoffs.synthetic.json`, the operator console alone.
 
 Output: one JSON line, `{"seeded":N,"already_set":M}`. Exit codes: 0 done (or already done), 1 refused by the rules (the sentence names the capability and the closed refusal code), 2 usage or a file that cannot be used, 3 the command could not run.
 

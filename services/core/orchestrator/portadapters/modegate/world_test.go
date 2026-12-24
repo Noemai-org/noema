@@ -56,7 +56,7 @@ type caps struct{ c modes.Caps }
 
 func (s *caps) Caps(context.Context, string, string) (modes.Caps, error) { return s.c, nil }
 func (s *caps) Governed(context.Context, string, string) (modes.GovernedBasis, error) {
-	return modes.GovernedBasis{}, nil
+	return modes.GovernedBasis{HandoffStep: true, HandoffDestination: true}, nil
 }
 func (s *caps) SyntheticTenant(context.Context, string) (bool, error) { return true, nil }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 )
 
@@ -28,6 +29,7 @@ type trustPack struct {
 	reg   *registry.Registry
 	bound map[string][2]string
 	ref   string
+	hands *packdoc.Handoff
 }
 
 // FromTrustPack builds the Pack from the loaded Trust pack, the way the grant path builds its own caps (cmd/core). A pack that cannot give its registry is an error: nothing is composed without it
@@ -41,7 +43,11 @@ func FromTrustPack(p *trustpack.Pack) (Pack, error) {
 	if ref == "" {
 		return nil, fmt.Errorf("modesource: the pack has no reference")
 	}
-	t := &trustPack{reg: reg, bound: map[string][2]string{}, ref: ref}
+	handoff, err := packdoc.HandoffOf(p.PackBytes())
+	if err != nil {
+		return nil, fmt.Errorf("modesource: the pack's handoff cannot be read: %w", err)
+	}
+	t := &trustPack{reg: reg, bound: map[string][2]string{}, ref: ref, hands: handoff}
 	if descs, ok := p.DescriptorsV3(); ok {
 		for _, d := range descs {
 			if d.GovernedWrite != nil && d.AdapterBinding != nil {
@@ -55,6 +61,7 @@ func FromTrustPack(p *trustpack.Pack) (Pack, error) {
 func (t *trustPack) Registered(id string) bool   { return t.reg.Registered(id) }
 func (t *trustPack) IsProhibited(id string) bool { return t.reg.IsProhibited(id) }
 func (t *trustPack) Ref() string                 { return t.ref }
+func (t *trustPack) Handoff() *packdoc.Handoff   { return t.hands }
 func (t *trustPack) Governed(id string) (string, string, bool) {
 	b, ok := t.bound[id]
 	return b[0], b[1], ok

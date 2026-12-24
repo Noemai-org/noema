@@ -15,6 +15,8 @@ A capability is inactive until an operator sets a mode for it (SoT v1.18 §39, T
 
 `GOVERNED` takes no evidence record here because the bench tenants are SYNTHETIC: their class is written by `deploy/compose/postgres/provision-tenants.sh` (`NOEMA_TENANT_CLASSES`, migration 0083) as the migrating role, which the operator cannot do. On a real tenant `GOVERNED` is refused until a committed capability evidence record or a Founder waiver exists. The effective mode is still the lowest of the request and the pack, connector-tier and policy caps: a governed write stays at SHADOW until its connector's qualification record is posted.
 
+`bench_handoffs.synthetic.json` is where those tenants' handoffs go: the operator console alone, so nothing leaves the bench. The command makes this choice before it sets a mode, because `GOVERNED` is refused for a tenant with no chosen destination, and for a pack with no handoff step (REQ-TRU-017, A1855). **The `fin` pack declares no handoff step yet, so today the seven `GOVERNED` settings of this folder are refused for it (`HANDOFF_STEP_REQUIRED`).**
+
 ## What it is not
 
 - Not a default. A capability the file does not name has no setting. Loading a pack, starting a stack or running the command with an empty file sets nothing.

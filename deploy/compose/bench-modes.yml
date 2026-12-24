@@ -47,6 +47,8 @@ services:
       - "1048576"
       - --evidence-dir
       - /run/mode-evidence
+      - --handoffs-file
+      - /run/modes/bench_handoffs.synthetic.json
       - --modes-file
       - /run/modes/bench_modes.synthetic.json
     volumes:

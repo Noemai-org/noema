@@ -10,6 +10,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/modegate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/modes"
 	"github.com/Noemai-org/noema/services/core/trust/modes/modestore"
 )
@@ -25,6 +26,8 @@ type Pack interface {
 	Governed(capabilityID string) (connectorRef, command string, ok bool)
 	// Ref is the pack's reference as a grant carries it: `<pack id>@<version>`.
 	Ref() string
+	// Handoff is the handoff the pack declares, or nil.
+	Handoff() *packdoc.Handoff
 }
 
 // Config is everything a Sources needs.
