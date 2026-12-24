@@ -13,8 +13,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
-// handoffDeliverers are the capabilities whose achieved verdict is the delivery of a handoff. Today the escalation case is what is delivered; the pack's DELIVER_HANDOFF binding replaces this list
-// when the old escalation path is retired (A1893).
+// handoffDeliverers are the capabilities whose achieved verdict proves a handoff with nobody opening it (A2048): today the escalation case. The pack's own binding replaces this list when the old
+// escalation path is retired (A1893).
 var handoffDeliverers = []string{bridge.CapCreateEscalationCase}
 
 // handoffArrivals is one round of the handoffs that arrived (EXE-18; REQ-TRU-010, REQ-VER-004; INV-04, INV-12, INV-30; A1869, A1879, A1891), on the cadence, deadline and page of the Outcome watch:

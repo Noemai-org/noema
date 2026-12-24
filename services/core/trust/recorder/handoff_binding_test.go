@@ -214,7 +214,26 @@ func TestAnEscalateNamesTheModeOfTheCapabilityItIsAbout(t *testing.T) {
 	}
 }
 
-func TestOnlyAHandoffAboutACapabilityNamesAMode(t *testing.T) {
+// A1855, A1891: a handoff about no capability (an unclear target, an outage before a plan) names a mode too, or nobody could ever open it. The mode of no capability is asked for with an empty name.
+func TestAnEscalateAboutNoCapabilityNamesAMode(t *testing.T) {
+	w := escalationWorld(t)
+	for i, m := range []modes.Mode{modes.Shadow, modes.Assisted} {
+		f := &fakeHandoffModes{m: m}
+		w.w.HandoffModes = f
+		for n, r := range map[string]recorder.Request{"a complete basis": escalateRequest(t, 40+i), "an early one": earlyRequest(t, []string{turnA, turnB}[i], principalA)} {
+			f.asked = nil
+			res, err := w.writeAndCommit(t, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p := w.madeOf(t, string(res.Record.DecisionId)); p["mode"] != m.String() || len(f.asked) != 1 || f.asked[0] != r.TenantID+" " || f.noTx {
+				t.Errorf("%s: the event says %v (asked %q), want %s", n, p["mode"], f.asked, m)
+			}
+		}
+	}
+}
+
+func TestOnlyAHandoffNamesAMode(t *testing.T) {
 	w := escalationWorld(t)
 	disp := w.disposition(t, 1)
 	f := &fakeHandoffModes{m: modes.Governed}
@@ -224,7 +243,7 @@ func TestOnlyAHandoffAboutACapabilityNamesAMode(t *testing.T) {
 	stepOf.HandoffStepOf, stepOf.HandoffCapabilityID = disp, capability
 	allowed := w.action(t, decide.Allow, "")
 	allowed.HandoffCapabilityID = capability
-	for name, r := range map[string]recorder.Request{"an ESCALATE about no capability": escalateRequest(t, 40), "an ESCALATE of a step": stepOf, "an ALLOW": allowed} {
+	for name, r := range map[string]recorder.Request{"an ESCALATE of a step": stepOf, "an ALLOW": allowed} {
 		res, err := w.writeAndCommit(t, r)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
@@ -254,6 +273,64 @@ func TestAnEscalateWhoseModeCannotBeReadWritesNothing(t *testing.T) {
 	}
 	if err := tx.Rollback(ctx(t)); err != nil {
 		t.Fatal(err)
+	}
+	if after := w.counts(t); after != before {
+		t.Errorf("rows went from %+v to %+v", before, after)
+	}
+}
+
+// The Record says what an ESCALATE is about with its target masked, for the console to show, or that the target is not confirmed (A2044). What is not known is not named, and a step's ESCALATE, which is no handoff, says nothing.
+func TestAnEscalateSaysWhatItsHandoffIsAbout(t *testing.T) {
+	w := escalationWorld(t)
+	disp := w.disposition(t, 30)
+	full := recorder.HandoffMatter{Unresolved: capability, TargetConfirmed: true, TargetMasked: "syn.item:****8213", EvidenceRef: "ctx_01"}
+	step := w.action(t, decide.Escalate, "")
+	step.IntentHash, step.IntentID, _ = w.intentOf(t, disp)
+	step.HandoffStepOf, step.HandoffMatter = disp, full
+	part, none := escalateRequest(t, 32), escalateRequest(t, 33)
+	part.HandoffMatter = recorder.HandoffMatter{Unresolved: capability}
+	whole := escalateRequest(t, 31)
+	whole.HandoffMatter = full
+	for name, c := range map[string]struct {
+		r    recorder.Request
+		want string
+	}{
+		"everything known": {whole, fmt.Sprint(map[string]any{"unresolved": capability, "target_confirmed": true, "target_masked": "syn.item:****8213", "evidence_ref": "ctx_01"})},
+		"a part known":     {part, fmt.Sprint(map[string]any{"unresolved": capability, "target_confirmed": false})},
+		"nothing known":    {none, fmt.Sprint(map[string]any{"target_confirmed": false})},
+		"a step":           {step, "<nil>"},
+	} {
+		res, err := w.writeAndCommit(t, c.r)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := fmt.Sprint(w.madeOf(t, string(res.Record.DecisionId))["handoff"]); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+	}
+}
+
+// AGENT-13: the Writer is the last door before a Record nobody can change, so it takes no target that is not masked, and no free text.
+func TestAnUnmaskedTargetIsNeverWritten(t *testing.T) {
+	w := escalationWorld(t)
+	before := w.counts(t)
+	for name, m := range map[string]recorder.HandoffMatter{
+		"a raw target": {TargetConfirmed: true, TargetMasked: "syn.item:TX88213"}, "five characters": {TargetConfirmed: true, TargetMasked: "syn.item:****88213"}, "no mask": {TargetConfirmed: true, TargetMasked: "syn.item:8213"},
+		"a second line": {TargetConfirmed: true, TargetMasked: "syn.item:****8213\n"}, "a target nobody confirmed": {TargetMasked: "syn.item:****8213"}, "evidence of one nobody confirmed": {EvidenceRef: "ctx_01"},
+		"text": {Unresolved: "please call me"}, "two references": {TargetConfirmed: true, EvidenceRef: "ctx_01,ctx_02"},
+	} {
+		r := escalateRequest(t, 40)
+		r.HandoffMatter = m
+		tx, err := w.trust.Begin(ctx(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.w.Write(ctx(t), tx, r); !errors.Is(err, recorder.ErrRequest) {
+			t.Errorf("%s: %v, want ErrRequest", name, err)
+		}
+		if err := tx.Rollback(ctx(t)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if after := w.counts(t); after != before {
 		t.Errorf("rows went from %+v to %+v", before, after)

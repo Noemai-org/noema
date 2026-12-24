@@ -52,9 +52,17 @@ func (l logins) For(tenant string) (modestore.Beginner, error) {
 }
 
 // caps are the caps the store is told, and the caps the Trust gate reads; the test sets them.
-type caps struct{ c modes.Caps }
+type caps struct {
+	c    modes.Caps
+	fail string // the capability whose caps cannot be read
+}
 
-func (s *caps) Caps(context.Context, string, string) (modes.Caps, error) { return s.c, nil }
+func (s *caps) Caps(_ context.Context, _, capabilityID string) (modes.Caps, error) {
+	if s.fail != "" && s.fail == capabilityID {
+		return modes.Caps{}, errors.New("synthetic: the caps could not be read")
+	}
+	return s.c, nil
+}
 func (s *caps) Governed(context.Context, string, string) (modes.GovernedBasis, error) {
 	return modes.GovernedBasis{}, nil
 }

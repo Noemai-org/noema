@@ -37,7 +37,7 @@ class HandoffVerdictPayloadV1Verdict(ContractModel):
 
 
 class HandoffVerdictPayloadV1(ContractModel):
-    """The payload of the VERDICT Record event that Outcome writes when an operator opened a handoff whose destination is the console (EXE-18; REQ-TRU-010, REQ-AUD-001; PERD §28.2, §32.2; A1879, A1891; INV-04). No event type... Source: handoff-verdict-payload.v1.json"""
+    """The payload of the VERDICT Record event that Outcome writes when an operator opened a handoff in the console (EXE-18; REQ-TRU-010, REQ-AUD-001; PERD §28.2, §32.2; A1879, A1891; INV-04). No event type is invented: the ... Source: handoff-verdict-payload.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
     schema_version: HandoffVerdictPayloadV1SchemaVersion

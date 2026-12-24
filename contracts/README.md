@@ -947,3 +947,10 @@ Four new schemas; no existing file is edited.
 
 - **Migration note.** Nothing to do for a pack with no handoff. A pack that declares one raises `schema_version` to `3.1` (then its manifest pin), and its readers must be at 3.1 first. No pack is changed here.
 - **Tests.** `tools/contracts/test_exe18_pack_v3_handoff.py`, `tools/packcheck/test_exe18_handoff.py`, `services/core/platform/packdoc/handoff_test.go`; fixtures `synthetic_handoff*.json` (valid) and eleven invalid ones.
+
+## handoff-setting.v1, handoff-setting-change-request.v1 and handoff-setting-changed-payload.v1: console only (TRU-25; A1867, A2043, A2046; REQ-TRU-010, REQ-TRU-017; AGENT-15; 24 Dec 2026)
+
+- **What they are.** One version of a tenant's choice of where its handoffs go, what an operator asks for, and the payload of the existing `CONFIG_CHANGED` event. Three new files, so no existing contract changes.
+- **One destination.** `destination` is `CONSOLE_ONLY` and nothing else. No connector, channel, address or credential is a member.
+- **Migration note.** Nothing published reads or writes these contracts before this release, so there is nothing to migrate. A tenant set up earlier has no setting until `modeinit` runs for it again; until then its handoffs wait in the console and an opening verifies none of them.
+- **When a destination is added.** It is minor 1.1 of all three: the new value, the members it needs, and a rule that ties them together. A 1.0 reader refuses the new value rather than guess.

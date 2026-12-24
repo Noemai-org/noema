@@ -99,10 +99,10 @@ func inTx(t *testing.T, p *pgxpool.Pool, f func(pgx.Tx) error) {
 	}
 }
 
-// appendHandoffDecision is Trust's ESCALATE disposition of a correlation, bound to one version of the tenant's default setting (0 for none), and returns the handoff's reference.
+// appendHandoffDecision is Trust's ESCALATE disposition of a correlation, made in ASSISTED unless extra says otherwise, bound to one version of the tenant's default setting (0 for none), and returns the handoff's reference.
 func appendHandoffDecision(t *testing.T, p *pgxpool.Pool, rec *chain.Appender, tenant, corr, suffix string, version int64, extra map[string]any) string {
 	t.Helper()
-	payload := map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "ESCALATE"}
+	payload := map[string]any{"decision_id": "dec_" + suffix, "decision_outcome": "ESCALATE", "mode": "ASSISTED"}
 	if version > 0 {
 		payload["handoff_setting"] = map[string]any{"capability_id": "", "config_version": version}
 	}
@@ -134,7 +134,6 @@ func setHandoff(t *testing.T, p *pgxpool.Pool, rec *chain.Appender, tenant, corr
 const (
 	endOperator    = "operator:op_synthetic_1"
 	toConsole      = `"destination":"CONSOLE_ONLY"`
-	toChannel      = `"destination":"CONNECTOR","connector_id":"synthetic_channel","channel_ref":"ops"`
 	endCorrelation = "corr_esc0001"
 )
 
@@ -261,7 +260,6 @@ func TestA1869WithoutAVerifiedHandoffTheInvestigationStaysEscalating(t *testing.
 			w.open(t, appendHandoffDecision(t, w.tr, w.rec, endTenant, endCorrelation, "arr0001", 0, nil))
 		},
 		"a console item nobody opened":       func(t *testing.T, w *endWorld) { w.decide(t, endCorrelation, "arr0001", toConsole, nil) },
-		"a channel handoff only opened":      func(t *testing.T, w *endWorld) { w.open(t, w.decide(t, endCorrelation, "arr0001", toChannel, nil)) },
 		"another correlation's was verified": func(t *testing.T, w *endWorld) { w.open(t, w.decide(t, "corr_other001", "arr0001", toConsole, nil)) },
 		"an earlier handoff was verified, the latest was not": func(t *testing.T, w *endWorld) {
 			w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
@@ -400,4 +398,38 @@ func TestA1434AnEndOfAnotherCaseOrOfAnInvestigationNotEscalatingMovesNothing(t *
 			t.Errorf("%s is %s with %d changes; want %s and none", inv, s, len(w.changes(t, inv)), st)
 		}
 	}
+}
+
+// A process that stops between any two of the four steps (the opening, its verdict, the row that says it was verified, the move) goes on from there after a restart, and nothing is written twice (REQ-TRU-010, INV-30).
+func TestA1891AStopBetweenTheStepsOfAnArrivalDoublesNothing(t *testing.T) {
+	w := newEndWorld(t)
+	w.seed(t, "inv_esc0001", endCorrelation, "ESCALATING")
+	ref := w.decide(t, endCorrelation, "arr0001", toConsole, nil)
+	count := func(where string) (opened, verdicts, moves int) {
+		t.Helper()
+		if err := w.admin.QueryRow(endCtx(t), `SELECT count(*) FILTER (WHERE event_type = 'HANDOFF_OPENED'), count(*) FILTER (WHERE event_type = 'VERDICT' AND payload ->> 'handoff_ref' = $1),
+			count(*) FILTER (WHERE event_type = 'INVESTIGATION_STATE_CHANGED') FROM record_event`, ref).Scan(&opened, &verdicts, &moves); err != nil {
+			t.Fatalf("%s: %v", where, err)
+		}
+		return opened, verdicts, moves
+	}
+	want := func(where string, o, v, m int) {
+		t.Helper()
+		if go1, gv, gm := count(where); go1 != o || gv != v || gm != m {
+			t.Errorf("%s: %d openings, %d verdicts, %d moves; want %d, %d, %d", where, go1, gv, gm, o, v, m)
+		}
+	}
+	w.sweep(t, 10)
+	want("nobody opened it", 0, 0, 0)
+	w.open(t, ref) // and the process stops
+	want("opened, no verdict yet", 1, 0, 0)
+	w.verify(t, 1) // and it stops before the move
+	w.mustBe(t, "inv_esc0001", "ESCALATING", 0)
+	want("verified, not moved", 1, 1, 0)
+	for range 3 {
+		w.open(t, ref)
+		w.sweep(t, 10)
+	}
+	w.mustBe(t, "inv_esc0001", "ESCALATED", 1)
+	want("after three more rounds", 1, 1, 1)
 }

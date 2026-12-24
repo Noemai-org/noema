@@ -5,7 +5,7 @@
   "config_version": 2,
   "changed_by": "operator:op_synthetic_1",
   "changed_at": "2026-12-24T09:00:00Z",
-  "destination": "CONNECTOR",
-  "connector_id": "synthetic_channel",
-  "label": "Operations desk (SYNTHETIC)"
+  "destination": "CONSOLE_ONLY",
+  "label": "Operator console",
+  "channel_ref": "ops_desk"
 }

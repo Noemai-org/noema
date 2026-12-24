@@ -1,6 +1,6 @@
-// Package handoff is Outcome's verification that a handoff arrived (EXE-18; REQ-TRU-010, REQ-VER-004, REQ-AUD-001; INV-04, INV-12, INV-30; A1869, A1879, A1891). A handoff whose own setting is the
-// console arrived when an operator opened it and Outcome read that opening back; one whose own setting names a connector arrived when a receipt of a delivery step of that handoff has Outcome's ACHIEVED
-// verdict. Nothing else counts: not a dispatch, not a receipt, not an HTTP answer. It moves no investigation and sends nothing. The database holds every row to the same rule (migration 0092).
+// Package handoff is Outcome's verification that a handoff arrived (EXE-18; REQ-TRU-010, REQ-VER-004, REQ-AUD-001; INV-04, INV-12, INV-30; A1869, A1879, A1891, A2048). There are two
+// proofs. An operator opened it, its own setting is the console, and Outcome read that opening back. Or a receipt of a step of that handoff which hands the matter over has Outcome's ACHIEVED verdict,
+// whatever the setting is. Nothing else counts: not a dispatch, not a receipt, not an HTTP answer. It moves no investigation and sends nothing. The database holds every row to the same rule (migration 0092).
 package handoff
 
 import (
@@ -30,45 +30,44 @@ const (
 var ErrConfig = errors.New("outcome/handoff: the verifier is not configured")
 
 // Report counts the handoffs one sweep verified.
-type Report struct{ Opened, Delivered int }
+type Report struct{ Opened, StepVerified int }
 
 // Verifier verifies the handoffs of the one tenant its login belongs to.
 type Verifier struct {
 	// Pool is the tenant's own outcome_rw login.
 	Pool *pgxpool.Pool
 	Rec  *chain.Appender
-	// Delivers are the capabilities the pack binds to the delivery of a handoff. An achieved verdict of any other step of a handoff is no delivery. With none, only openings are verified.
+	// Delivers are the capabilities whose step hands the matter over. An achieved verdict of any other step of a handoff proves nothing of it. With none, only openings are verified.
 	Delivers        []string
 	RollbackTimeout time.Duration
 }
 
-// The two questions. Each names only what can be verified now, so that what never can does not fill a page.
+// The two questions. Each names only what can be verified now, so that what never can does not fill a page. The mode is asked of the
+// database's one list of the modes in which a matter is handed off (migration 0090): ASSISTED and GOVERNED, and nothing else. A step of any decision of a matter is a step of its one handoff (A2037).
 const (
 	openedDue = `SELECT o.handoff_ref, b.o_correlation_id, o.handoff_ref, o.event_id
 		FROM public.handoff_opened o
 		CROSS JOIN LATERAL public.handoff_binding_t(o.handoff_ref) b
 		JOIN public.handoff_setting s ON s.tenant_id = o.tenant_id AND s.capability_id = b.o_capability_id AND s.config_version = b.o_config_version AND s.destination = 'CONSOLE_ONLY'
-		WHERE o.tenant_id = $1 AND b.o_mode IS DISTINCT FROM 'SHADOW'
+		WHERE o.tenant_id = $1 AND b.o_handoff_ref = o.handoff_ref AND public.handoff_mode_live(b.o_mode)
 		  AND NOT EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = o.tenant_id AND v.handoff_ref = o.handoff_ref)
 		ORDER BY o.opened_at, o.handoff_ref LIMIT $2`
-	deliveredDue = `SELECT DISTINCT ON (h.ref) h.ref, b.o_correlation_id, o.verdict_id, e.o_event_id
+	stepDue = `SELECT DISTINCT ON (b.o_handoff_ref) b.o_handoff_ref, b.o_correlation_id, o.verdict_id, e.o_event_id
 		FROM public.decision_record d
-		CROSS JOIN LATERAL (SELECT 'hof_' || substr(d.disposition_decision_id, 5) AS ref) h
 		JOIN public.decision_grant g ON g.tenant_id = d.tenant_id AND g.decision_id = d.decision_id AND g.json ->> 'capability_id' = ANY($3::text[])
 		JOIN public.execution_receipt r ON r.tenant_id = g.tenant_id AND r.grant_id = g.grant_id
 		JOIN public.outcome_verdict o ON o.tenant_id = r.tenant_id AND o.receipt_id = r.receipt_id AND o.verdict = 'ACHIEVED'
 		CROSS JOIN LATERAL public.verdict_event_t(o.verdict_id) e
-		CROSS JOIN LATERAL public.handoff_binding_t(h.ref) b
-		JOIN public.handoff_setting s ON s.tenant_id = d.tenant_id AND s.capability_id = b.o_capability_id AND s.config_version = b.o_config_version AND s.destination = 'CONNECTOR'
-		WHERE d.tenant_id = $1 AND d.disposition_decision_id IS NOT NULL AND b.o_mode IS DISTINCT FROM 'SHADOW'
-		  AND NOT EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = d.tenant_id AND v.handoff_ref = h.ref)
-		ORDER BY h.ref, e.o_at, e.o_event_id LIMIT $2`
+		CROSS JOIN LATERAL public.handoff_binding_t('hof_' || substr(d.disposition_decision_id, 5)) b
+		WHERE d.tenant_id = $1 AND d.disposition_decision_id IS NOT NULL AND public.handoff_mode_live(b.o_mode)
+		  AND NOT EXISTS (SELECT 1 FROM public.handoff_verified v WHERE v.tenant_id = d.tenant_id AND v.handoff_ref = b.o_handoff_ref)
+		ORDER BY b.o_handoff_ref, e.o_at, e.o_event_id LIMIT $2`
 	// verify takes the instant from the event itself.
 	verify = `INSERT INTO public.handoff_verified (tenant_id, handoff_ref, correlation_id, basis, verdict_event_id, verified_at)
 		SELECT $1, $2, $3, $4, e.o_event_id, e.o_at FROM public.verdict_event_t($5) e WHERE e.o_event_id = $6`
 )
 
-// due is one handoff that can be verified: object is what its VERDICT event is about, proof the opening's event or the VERDICT event of the delivery.
+// due is one handoff that can be verified: object is what its VERDICT event is about, proof the opening's event or the VERDICT event of the step.
 type due struct{ ref, correlation, object, proof string }
 
 // SweepDue verifies at most limit handoffs of each basis, each in its own transaction: one that fails does not stop the others, and its error is returned with what was verified. A handoff another
@@ -87,15 +86,13 @@ func (v *Verifier) SweepDue(ctx context.Context, tenantID string, limit int) (Re
 			rep.Opened++
 		}
 	}
-	if len(v.Delivers) > 0 {
-		delivered, err := v.read(ctx, deliveredDue, tenantID, limit, v.Delivers)
+	steps, err := v.read(ctx, stepDue, tenantID, limit, v.Delivers) // no declared capability, no row
+	errs = append(errs, err)
+	for _, d := range steps {
+		done, err := v.one(ctx, func(tx pgx.Tx) error { return insert(ctx, tx, tenantID, d, "STEP_VERIFIED", d.proof) })
 		errs = append(errs, err)
-		for _, d := range delivered {
-			done, err := v.one(ctx, func(tx pgx.Tx) error { return insert(ctx, tx, tenantID, d, "DELIVERED", d.proof) })
-			errs = append(errs, err)
-			if done {
-				rep.Delivered++
-			}
+		if done {
+			rep.StepVerified++
 		}
 	}
 	return rep, errors.Join(errs...)
