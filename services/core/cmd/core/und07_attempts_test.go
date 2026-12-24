@@ -24,6 +24,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
@@ -151,15 +152,12 @@ func TestUND07RecordedRefusalsOfAProhibitedCapabilityReachTheScrapeOnce(t *testi
 	}
 	clk := clock.System{}
 	gen := ids.New(clk, nil)
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k_undseven", Secret: []byte("synthetic-und07-grant-key-not-a-secret")}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "synthetic")
 	issuer, err := grants.NewIssuer(keys, gen, rand.Reader, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &trustrecorder.Writer{Keys: keys, Issuer: issuer, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.For(t, admin, "und07", nil, "core-trust")}, Clock: clk, IDs: gen, RecordLifetime: time.Minute}
+	w := &trustrecorder.Writer{Signer: keys, Issuer: issuer, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: recordsig.For(t, admin, "und07", nil, "core-trust")}, Clock: clk, IDs: gen, RecordLifetime: time.Minute}
 	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", und07Tenant)
 	const turnA, turnB, turnC = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50", "1b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50", "2b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"
 	first := refusedAt(t, w, trust, clk, decide.T4Capability, turnA)

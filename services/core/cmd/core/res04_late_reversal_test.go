@@ -41,7 +41,6 @@ func TestAReferenceGoesOutWhileTheStateIsInDoubtOnlyWhenThePackListsIt(t *testin
 func (w *r4World) verdictOf(t *testing.T, grantID string) string {
 	t.Helper()
 	settings := envMap{casesource.EnvURL: w.tg.URL, casesource.EnvExecutionTokenFile: w.tg.TokenFile, "NOEMA_CASE_READ_TOKEN_FILE": w.tg.TokenFile, "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3",
-		EnvExplainerCaseCapability: r4Capability(t, "CREATE_WORK_ITEM"), EnvVerifierRecordCapability: r4Capability(t, "APPEND_EVIDENCE"),
 		EnvOutcomeKeyDir: w.outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000"}
 	clk := &g2pClock{now: w.clk.Now().Add(time.Hour)}
 	seams, gaps, err := completeVerifierSeam(Env{Getenv: settings.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, verifierIn{Parts: w.parts, Clock: clk, IDs: ids.New(clk, nil), Pack: wpPack(t)}, writePathSeams{})

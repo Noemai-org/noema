@@ -25,6 +25,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 )
 
 const (
@@ -96,7 +97,7 @@ func (l *twLog) String() string              { l.mu.Lock(); defer l.mu.Unlock();
 type twWorld struct {
 	admin *pgxpool.Pool
 	pools map[string]*pgxpool.Pool // role|tenant
-	keys  *crypto.KeyRing
+	keys  *sigtest.Ring
 	side  *executionSide
 	log   *twLog
 	// verifier is the Record verifier's own login.
@@ -165,7 +166,7 @@ func newTwWorld(t *testing.T, rules map[string]tripwireRules) *twWorld {
 		t.Fatal(err)
 	}
 	w := &twWorld{admin: admin, pools: map[string]*pgxpool.Pool{}, plans: map[string]controller.PlanStep{}, stale: map[string]bool{}, log: &twLog{},
-		keys: crypto.NewKeyRing(map[string][]byte{twKey: []byte("synthetic-tripwire-grant-key-not-a-secret")})}
+		keys: sigtest.Synthetic("tripwire", twKey)}
 	ring := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, ring)
 	w.parts = &executionParts{Receipts: ring, ExecutionPools: map[string]*pgxpool.Pool{}, OutcomePools: map[string]*pgxpool.Pool{}}
@@ -184,7 +185,7 @@ func newTwWorld(t *testing.T, rules map[string]tripwireRules) *twWorld {
 	}
 	w.verifier = testpg.VerifierLogin(t, admin, dsn)
 	_, qv := rcvQualKeys(t)
-	w.seams = executionSeams{Clock: twClock{}, IDs: ids.New(twClock{}, nil), Keys: w.keys, QualKeys: qv, Dispatcher: w, Revalidator: w, Intents: w, Plans: w, StepParams: w,
+	w.seams = executionSeams{Clock: twClock{}, IDs: ids.New(twClock{}, nil), Keys: w.keys.Authoriser(), QualKeys: qv, Dispatcher: w, Revalidator: w, Intents: w, Plans: w, StepParams: w,
 		Tripwires: rules, Log: slog.New(slog.NewJSONHandler(w.log, nil))}
 	w.build(t)
 	stop := w.side.startTripwires(context.Background())

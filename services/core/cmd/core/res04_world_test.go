@@ -32,9 +32,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
-	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
@@ -349,7 +349,7 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 	evidence := r4Evidence(t, r4EvidenceIn{src: w.src, clk: clk, gen: gen, signers: signers, pools: pools, pack: v.Pack}, func() (*reconcile.RuleSet, *mapping.Mapping) { return tiParts(t, v) })
 
 	// The Execution side over the case target's own Site, with the revalidator as the write path wraps it.
-	keys := crypto.NewKeyRing(map[string][]byte{g2pKeyID: []byte("synthetic-res04-grant-key-not-a-secret")})
+	keys := sigtest.Synthetic("res04", g2pKeyID)
 	_, qv := rcvQualKeys(t)
 	w.trust = &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: clk, plans: map[string]controller.PlanStep{}}
 	envm := envMap{casesource.EnvURL: w.tg.URL, casesource.EnvExecutionTokenFile: w.tg.TokenFile, EnvExecutionRollbackTimeout: "5000", EnvExecutionExecuteTimeout: "30000", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3"}
@@ -375,7 +375,7 @@ func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World
 		t.Fatal(err)
 	}
 	parts := &executionParts{Receipts: ring, ExecutionPools: map[string]*pgxpool.Pool{g2pTenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{g2pTenant: pools["outcome_rw"]}}
-	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: gen, Keys: keys, QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: w.trust, Plans: w.trust, StepParams: params})
+	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: gen, Keys: keys.Authoriser(), QualKeys: qv, Dispatcher: disp, Revalidator: reval, Intents: w.trust, Plans: w.trust, StepParams: params})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
 	}
