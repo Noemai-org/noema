@@ -51,11 +51,19 @@ type handoffGraphs struct {
 var _ trustport.PlanGraphs = handoffGraphs{}
 
 func (g handoffGraphs) Graph(ctx context.Context, r intake.PlanRequest) (trustport.PlanGraph, error) {
+	if len(r.Capabilities) == 1 && slices.Contains(g.deliveries, r.Capabilities[0]) {
+		return g.handoff.Graph(ctx, r)
+	}
 	return g.next.Graph(ctx, r)
 }
 
 // withHandoffGraph puts the handoff's graph beside the matter's own. Trust and Execution both form the plan through it, or the two plans would not have one hash. A pack that declares no delivery keeps
 // the graphs it had.
 func withHandoffGraph(next plangraphs.Adapter, deliveries []string) trustport.PlanGraphs {
-	return next
+	if len(deliveries) == 0 {
+		return next
+	}
+	own := next
+	own.Pack = handoffPackGraph{deliveries: deliveries}
+	return handoffGraphs{deliveries: deliveries, handoff: own, next: next}
 }
