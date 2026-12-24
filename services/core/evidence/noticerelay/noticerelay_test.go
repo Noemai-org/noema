@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters/noticerelay"
+	"github.com/Noemai-org/noema/services/core/evidence/noticerelay"
 )
 
 const token = "synthetic-token"

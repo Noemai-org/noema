@@ -47,7 +47,7 @@ type clarificationLapses struct {
 	tenants map[string]tenantLapses
 	clock   clock.Clock
 	log     *slog.Logger
-	waits   *waitContinuation // the waits for a time (OUT-04)
+	waits   *waitContinuation // the waits for a time (wait_timer.go); nil when they are not built
 
 	mu     sync.Mutex
 	client workflowClient
@@ -137,8 +137,8 @@ func dormancyOf(v packload.Pack) (time.Duration, error) {
 	return time.Duration(ms) * time.Millisecond, nil
 }
 
-// NextLapse implements workflows.LapseReader.
-func (l *clarificationLapses) NextLapse(ctx context.Context, tenantID, investigationID string) (workflows.LapseDue, error) {
+// nextQuestionLapse is the next lapse of a question that waits.
+func (l *clarificationLapses) nextQuestionLapse(ctx context.Context, tenantID, investigationID string) (workflows.LapseDue, error) {
 	t, ok := l.tenants[tenantID]
 	if !ok {
 		return workflows.LapseDue{}, errNoLapses
@@ -146,8 +146,8 @@ func (l *clarificationLapses) NextLapse(ctx context.Context, tenantID, investiga
 	return t.reader.NextLapse(ctx, tenantID, investigationID)
 }
 
-// ApplyLapse implements workflows.LapseApplier.
-func (l *clarificationLapses) ApplyLapse(ctx context.Context, tenantID, investigationID, action string) (workflows.LapseApplied, error) {
+// applyQuestionLapse applies one.
+func (l *clarificationLapses) applyQuestionLapse(ctx context.Context, tenantID, investigationID, action string) (workflows.LapseApplied, error) {
 	t, ok := l.tenants[tenantID]
 	if !ok {
 		return workflows.LapseApplied{}, errNoLapses
@@ -159,14 +159,14 @@ func (l *clarificationLapses) ApplyLapse(ctx context.Context, tenantID, investig
 // CatchUp applies every lapse of the investigation that is due now, in order. An answer calls it first, so what the answer finds is the same whether the timer ran, is late or was lost.
 func (l *clarificationLapses) CatchUp(ctx context.Context, tenantID, investigationID string) error {
 	for range lapseKinds + 1 {
-		due, err := l.NextLapse(ctx, tenantID, investigationID)
+		due, err := l.nextQuestionLapse(ctx, tenantID, investigationID)
 		if err != nil {
 			return err
 		}
 		if due.Action == "" || due.DueAt.After(l.clock.Now()) {
 			return nil
 		}
-		if _, err := l.ApplyLapse(ctx, tenantID, investigationID, due.Action); err != nil {
+		if _, err := l.applyQuestionLapse(ctx, tenantID, investigationID, due.Action); err != nil {
 			return err
 		}
 	}
@@ -248,6 +248,7 @@ func (l *clarificationLapses) rearm(ctx context.Context, done chan struct{}) {
 			l.Waits(ctx, tenant, r.InvestigationID, r.Version)
 		}
 	}
+	l.rearmWaits(ctx)
 }
 
 // Stop ends the start-up pass and waits for it, so no pool closes under it. It is safe on nil, with no start, and more than once.

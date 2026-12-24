@@ -40,6 +40,8 @@ type orchestratorRecorder struct {
 	pools map[string]*pgxpool.Pool
 	// waits is told of each investigation that begins to wait for an answer, after its move is committed (AMB-05, compose_lapses.go); nil tells nobody.
 	waits func(ctx context.Context, tenantID, investigationID string, version int64)
+	// waitsTime is told of each investigation that begins to wait for a time (OUT-04, wait_continuation.go); nil tells nobody.
+	waitsTime func(ctx context.Context, tenantID, investigationID string, version int64)
 }
 
 var _ orchestrator.Recorder = (*orchestratorRecorder)(nil)
@@ -67,6 +69,9 @@ func (r *orchestratorRecorder) AppendChange(ctx context.Context, s orchestrator.
 	}
 	if c.To == "AWAITING_CLARIFICATION" && r.waits != nil {
 		r.waits(ctx, s.TenantID, c.ID, c.ToVersion)
+	}
+	if c.To == "WAITING" && r.waitsTime != nil {
+		r.waitsTime(ctx, s.TenantID, c.ID, c.ToVersion)
 	}
 	return nil
 }

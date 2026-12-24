@@ -22,7 +22,7 @@ func inboundWorld(t *testing.T) (admin *pgxpool.Pool, dsn string, own *pgxpool.P
 	admin, dsn = migratedDSN(t)
 	for _, q := range []string{`INSERT INTO tenant (tenant_id, name) VALUES ('ten_aa', 'Synthetic A'), ('ten_bb', 'Synthetic B')`,
 		`INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref, asserted_by)
-		VALUES ('ten_aa', 'inv_01', 'recev_01', 'corr_01', 'RECEIVED', 0, 'usr_a', 'customer', 'ses_' || repeat('a', 32), 'synthetic_idp')`} {
+		VALUES ('ten_aa', 'inv_01', 'recev_01', 'corr_01', 'RECEIVED', 0, 'usr_a', 'approver', 'ses_' || repeat('a', 32), 'synthetic_idp')`} {
 		if _, err := admin.Exec(ctx(t), q); err != nil {
 			t.Fatal(err)
 		}
