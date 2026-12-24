@@ -23,6 +23,7 @@ Output: one JSON line, `{"seeded":N,"already_set":M}`. Exit codes: 0 done (or al
 - A capability that already has a setting is left exactly as it is (`ALREADY_SET`): provisioning never overrides an operator.
 - Every rule of a mode change holds: the caps, no raise while the kill switch is on, and no `GOVERNED` on a real tenant without a committed capability evidence record (no waiver path, A1792 (d)), and none for a tenant bound to several packs (A1792 (e)). The tenant's class (real or synthetic) is **not** set here: it is provisioning data only the migrating role writes (`provision-tenants.sh`, migration 0083), so a run cannot make its own tenant synthetic.
 - The whole file is read and checked before the database is opened.
+- Before the modes it records, once, that the tenant's handoffs stay in the operator console (TRU-25, A2046; `handoffs.go`): version 1 of the tenant's default handoff setting with its CONFIG_CHANGED event, by the same operator. A tenant that has a setting keeps it. If it cannot be recorded, no mode is set.
 
 ## Who may run it, and the limit
 

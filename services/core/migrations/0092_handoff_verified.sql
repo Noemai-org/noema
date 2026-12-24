@@ -3,9 +3,10 @@
 --
 -- handoff_verified: one row for a handoff that Outcome verified, on one of two bases and no other:
 --   OPENED     the handoff's own setting says console only, an operator opened it (0090), and Outcome read that opening back and said so in a VERDICT event about the handoff;
---   DELIVERED  the handoff's own setting names a connector, and a receipt of a step of that handoff has an ACHIEVED verdict of Outcome, whose VERDICT event the row names.
+--   STEP_VERIFIED  a receipt of a step of that handoff has an ACHIEVED verdict of Outcome, whose VERDICT event the row names (A2048). It needs no setting: the step itself was verified.
 -- A trigger holds every row to that, for every writer, against the Record and Outcome's own tables. "Its own setting" is the version its decision was bound to (DECISION_MADE handoff_setting), never the current
--- one. A handoff with no setting, or whose decision was made in SHADOW, is never verified. Which capability delivers is the pack's to say; the verifier asks for those alone (INV-14).
+-- one. With no setting an opening proves
+-- nothing, and a handoff whose decision was made in SHADOW is never verified. Which step hands a matter over is not the database's to know; the verifier asks for those alone (INV-14).
 --
 -- Who writes it: Outcome's own tenant login. Trust, Execution and the orchestrator read their tenant's rows. Insert-only.
 
@@ -13,7 +14,7 @@ CREATE TABLE public.handoff_verified (
   tenant_id        text        NOT NULL REFERENCES public.tenant (tenant_id),
   handoff_ref      text        NOT NULL CHECK (handoff_ref ~ '^hof_[0-9A-Za-z]{2,32}$'),
   correlation_id   text        NOT NULL,
-  basis            text        NOT NULL CHECK (basis IN ('OPENED', 'DELIVERED')),
+  basis            text        NOT NULL CHECK (basis IN ('OPENED', 'STEP_VERIFIED')),
   verdict_event_id text        NOT NULL,
   verified_at      timestamptz NOT NULL,
   -- the primary key is the one index of the one query path (is this handoff verified?) and makes the fact once-only
@@ -68,7 +69,7 @@ BEGIN
   IF NEW.basis = 'OPENED' AND v_destination = 'CONSOLE_ONLY' THEN
     SELECT EXISTS (SELECT 1 FROM public.handoff_opened o JOIN public.verdict_event_t(NEW.handoff_ref) v ON v.o_event_id = NEW.verdict_event_id
                     WHERE o.tenant_id = NEW.tenant_id AND o.handoff_ref = NEW.handoff_ref AND v.o_verdict = 'ACHIEVED' AND v.o_evidence = jsonb_build_array(o.event_id) AND v.o_at = NEW.verified_at) INTO v_true;
-  ELSIF NEW.basis = 'DELIVERED' AND v_destination = 'CONNECTOR' THEN
+  ELSIF NEW.basis = 'STEP_VERIFIED' THEN
     SELECT EXISTS (SELECT 1 FROM public.decision_record d
                     JOIN public.decision_grant g ON g.tenant_id = d.tenant_id AND g.decision_id = d.decision_id
                     JOIN public.execution_receipt r ON r.tenant_id = g.tenant_id AND r.grant_id = g.grant_id

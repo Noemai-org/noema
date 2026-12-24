@@ -153,6 +153,9 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, g2pTenant, g.DecisionID, g.Nonce, string(canon), g2pPolicy, g.ExpiresAt, g2pKeyID, sig); err != nil {
 		return "", fmt.Errorf("store grant: %w", err)
 	}
+	if err := bindGrantToMode(ctx, s.pool, g2pTenant, g.GrantID, capability); err != nil { // TRU-21: without it nothing dispatches (E6b)
+		return "", err
+	}
 	s.mu.Lock()
 	s.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: capability, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
 		Conditional: conditional, KeyFields: controller.KeyFields{SubjectRef: g2pKeySubject, LogicalAction: action, ReasonCode: packReasons[0], PolicyScope: g2pPolicy, LogicalResolutionEpoch: "1"}}
@@ -267,6 +270,12 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		EnvOutcomeKeyDir: outDir, EnvOutcomeKeyMaxActive: "1", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
+	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
+	for _, capability := range []string{bridge.CapCreateEscalationCase, bridge.CapRecordInvestigationEvidence, bridge.CapRouteToInternalOwner} {
+		if _, err := adminLogin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
+			t.Fatalf("seed the mode setting: %v", err)
+		}
+	}
 	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
 
 	// The Execution side, as the composition builds it, over the case Site casesource builds.
@@ -316,7 +325,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	}
 	// Trust's ESCALATE disposition, bound to the console as every tenant's is (A2043). Nobody opens it here: the case step of the pack hands the matter over, and its ACHIEVED verdict is the proof (A2048).
 	trustRec := &chain.Appender{Clock: execClk, IDs: execGen, Signers: signers}
-	version := setHandoff(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin"), trustRec, g2pTenant, g2pCorr, 0, toConsole)
+	version := setHandoff(t, adminLogin, trustRec, g2pTenant, g2pCorr, 0, toConsole)
 	appendHandoffDecision(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "core-trust"), trustRec, g2pTenant, g2pCorr, strings.TrimPrefix(g2pDisposition, "dec_"), version, nil)
 	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		VALUES ($1, $2, jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
