@@ -79,17 +79,18 @@ type us18State struct {
 // us18Pack is the pack-bound half of the story, read from testdata so that no pack name is written in Go (INV-14, A1051): the names, the evidence before the change and the evidence after it, which
 // marks the original entry as undone and adds the entry that undoes it.
 var us18Pack = func() (s struct {
-	PackVersion    string    `json:"pack_version"`
-	Capability     string    `json:"capability"`
-	Financial      string    `json:"financial"` // a write with a financial consequence that is not a governed one
-	Target         string    `json:"target"`
-	IntentNode     string    `json:"intent_node"`
-	Policy         string    `json:"policy"`
-	NoWriteOutcome string    `json:"no_write_outcome"`
-	VersionSource  string    `json:"version_source"`
-	AuthorityClass string    `json:"authority_class"`
-	Before         us18State `json:"before"`
-	After          us18State `json:"after"`
+	PackVersion    string                        `json:"pack_version"`
+	Capability     string                        `json:"capability"`
+	Financial      string                        `json:"financial"` // a write with a financial consequence that is not a governed one
+	Target         string                        `json:"target"`
+	Unit           contracts.MoneyV1CurrencyCode `json:"unit"`
+	IntentNode     string                        `json:"intent_node"`
+	Policy         string                        `json:"policy"`
+	NoWriteOutcome string                        `json:"no_write_outcome"`
+	VersionSource  string                        `json:"version_source"`
+	AuthorityClass string                        `json:"authority_class"`
+	Before         us18State                     `json:"before"`
+	After          us18State                     `json:"after"`
 }) {
 	raw, err := os.ReadFile("testdata/us18_scenario.json")
 	if err != nil {
@@ -329,14 +330,14 @@ func us18ExplainerDSN(t *testing.T, admin *pgxpool.Pool, dsn string) string {
 	return testpg.EmitterLogin(t, admin, dsn, confTenant, explainerIdentity).Config().ConnString()
 }
 
-// us18Payment answers the read of the story's payment, so that a sentence of the pack that names it has its facts (A1641). SYNTHETIC values.
-type us18Payment struct{}
+// us18Subject answers the read of the story's target, so that a sentence of the pack that names it has its facts (A1641). SYNTHETIC values.
+type us18Subject struct{}
 
-func (us18Payment) Resolved(_ context.Context, tenant string, ref contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
+func (us18Subject) Resolved(_ context.Context, tenant string, ref contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
 	if string(ref) != us18Pack.Target {
 		return factsource.CandidateItem{}, false, nil
 	}
-	c := fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: "cand_us18", ResourceRef: ref, AmountMinor: 2000000, Currency: "NGN", OccurredAt: "2026-12-01T09:42:00Z", CounterpartyRef: "cp_1", AccountLast4: "4321",
+	c := fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: "cand_us18", ResourceRef: ref, AmountMinor: 2000000, Currency: us18Pack.Unit, OccurredAt: "2026-12-01T09:42:00Z", CounterpartyRef: "cp_1", AccountLast4: "4321",
 		Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING})
 	return factsource.CandidateItem{TenantID: tenant, Candidate: c, Status: contracts.EnumsV1FactStatusKNOWN, ReadAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), SourceLabel: "SYNTHETIC"}, true, nil
 }
@@ -355,7 +356,7 @@ func (w *us18World) explainer() orchestrator.Explainer {
 	in.IDs = ids.New(w.clk, rand.New(rand.NewSource(19)))
 	in.TrustLogins = map[string]*pgxpool.Pool{confTenant: w.trust}
 	if !w.packTextsOnly {
-		in.Seams.Candidates, in.Seams.Facts = us18Payment{}, factsFromVerified(func(Env) (packload.Pack, error) { return tiVerified(w.t), nil }) // the pack's own facts
+		in.Seams.Candidates, in.Seams.Facts = us18Subject{}, factsFromVerified(func(Env) (packload.Pack, error) { return tiVerified(w.t), nil }) // the pack's own facts
 		in.Seams.Templates = us18Templates(tiVerified(w.t).Limits)
 	}
 	ex, gaps, closer, err := buildExplainer(context.Background(), in)
