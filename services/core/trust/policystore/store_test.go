@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -41,6 +42,7 @@ func ctx(t testing.TB) context.Context {
 
 type world struct {
 	admin          *pgxpool.Pool
+	opA, opB       *pgxpool.Pool // the tenants' admin emitter logins: the only logins that publish (SEC-04, A1963)
 	trustA, trustB *pgxpool.Pool
 	execA          *pgxpool.Pool
 	outcomeA       *pgxpool.Pool
@@ -61,10 +63,10 @@ func newWorld(t *testing.T) *world {
 	}
 	clk := clock.NewManual(epoch)
 	idg := ids.New(clk, rand.New(rand.NewSource(1)))
-	return &world{admin: admin, dsn: dsn,
+	return &world{admin: admin, dsn: dsn, opA: testpg.OperatorLogin(t, admin, tenantA), opB: testpg.OperatorLogin(t, admin, tenantB),
 		trustA: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenantA), trustB: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenantB),
 		execA: testpg.TenantLogin(t, admin, dsn, "execution_rw", tenantA), outcomeA: testpg.TenantLogin(t, admin, dsn, "outcome_rw", tenantA),
-		store: &policystore.Store{Appender: &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "policystore", nil, "core-trust")}}}
+		store: &policystore.Store{Appender: &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "policystore", nil, "admin")}}}
 }
 
 // testDocHash is a well-formed SYNTHETIC document hash for the tests that are not about the hash.
@@ -92,6 +94,32 @@ func (w *world) publishHashed(t *testing.T, p *pgxpool.Pool, tenant, policyID, v
 	return nil
 }
 
+// direct runs a statement on the table itself on behalf of tenant A's admin login, as the role that owns policy_publish_t: a caller that skips the function's own INSERT still meets the guard,
+// the CHECKs and the insert-only trigger. No runtime login can do this; the administrator gives this one the owner's role for the test.
+func (w *world) direct(t *testing.T, sql string, args ...any) error {
+	t.Helper()
+	return w.directAs(t, w.opA, sql, args...)
+}
+
+func (w *world) directAs(t *testing.T, p *pgxpool.Pool, sql string, args ...any) error {
+	t.Helper()
+	if _, err := w.admin.Exec(ctx(t), `GRANT record_append TO `+pgx.Identifier{p.Config().ConnConfig.User}.Sanitize()); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := p.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	if _, err := tx.Exec(ctx(t), `SET LOCAL ROLE record_append`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx(t), sql, args...); err != nil {
+		return err
+	}
+	return tx.Commit(ctx(t))
+}
+
 func active(t *testing.T, q policystore.Queryer, tenant, policyID string) string {
 	t.Helper()
 	v, err := policystore.Active(ctx(t), q, tenant, policyID)
@@ -108,7 +136,7 @@ func TestTheActiveVersionIsTheNewestPublishedAndEmptyWhenThereIsNone(t *testing.
 		t.Fatalf("active %q before any publication, want none", v)
 	}
 	for _, v := range []string{"1.0", "1.9", "1.10", "2.0.1"} {
-		if err := w.publish(t, w.trustA, tenantA, "fin.pol", v); err != nil {
+		if err := w.publish(t, w.opA, tenantA, "fin.pol", v); err != nil {
 			t.Fatalf("publishing %s: %v", v, err)
 		}
 	}
@@ -121,12 +149,12 @@ func TestTheActiveVersionIsTheNewestPublishedAndEmptyWhenThereIsNone(t *testing.
 func TestVersionsCompareAsNumbersAndNotAsText(t *testing.T) {
 	w := newWorld(t)
 	for _, v := range []string{"1.9", "1.10"} {
-		if err := w.publish(t, w.trustA, tenantA, "fin.pol", v); err != nil {
+		if err := w.publish(t, w.opA, tenantA, "fin.pol", v); err != nil {
 			t.Fatalf("publishing %s after a lower number: %v", v, err)
 		}
 	}
 	// SR on noema#259 (note 2): 01.010 is not a second spelling of 1.10. A version has one spelling, so E4's exact-string compare and the numeric key agree.
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "01.010"); !errors.Is(err, policystore.ErrRequest) {
+	if err := w.publish(t, w.opA, tenantA, "fin.pol", "01.010"); !errors.Is(err, policystore.ErrRequest) {
 		t.Fatalf("01.010 is not the canonical spelling of 1.10: err %v, want ErrRequest", err)
 	}
 	if v := active(t, w.execA, tenantA, "fin.pol"); v != "fin.pol@1.10" {
@@ -138,11 +166,11 @@ func TestVersionsCompareAsNumbersAndNotAsText(t *testing.T) {
 // does not change, and nothing is written to the Record for a refused publication.
 func TestARepublishOrADowngradeIsRefusedAndWritesNothing(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "3.1"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "fin.pol", "3.1"); err != nil {
 		t.Fatal(err)
 	}
 	for _, v := range []string{"3.1", "3.0", "2.9.9"} { // 3.1.0 is not a second spelling of 3.1: it is refused as malformed (SR on noema#259)
-		if err := w.publish(t, w.trustA, tenantA, "fin.pol", v); !errors.Is(err, policystore.ErrNotNewer) {
+		if err := w.publish(t, w.opA, tenantA, "fin.pol", v); !errors.Is(err, policystore.ErrNotNewer) {
 			t.Errorf("publishing %s over 3.1: err %v, want ErrNotNewer", v, err)
 		}
 	}
@@ -158,10 +186,10 @@ func TestARepublishOrADowngradeIsRefusedAndWritesNothing(t *testing.T) {
 // Versions are never compared across policy IDs: a high version of one policy does not block, or stand in for, another's.
 func TestVersionsAreComparedOnlyWithinOnePolicyID(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "9.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "fin.pol", "9.0"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.publish(t, w.trustA, tenantA, "fin.other", "1.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "fin.other", "1.0"); err != nil {
 		t.Fatalf("1.0 of another policy after 9.0 of fin.pol: %v", err)
 	}
 	if a, b := active(t, w.execA, tenantA, "fin.pol"), active(t, w.execA, tenantA, "fin.other"); a != "fin.pol@9.0" || b != "fin.other@1.0" {
@@ -179,7 +207,7 @@ func TestAMalformedPolicyIDOrVersionIsRefused(t *testing.T) {
 		"a leading zero": {"fin.pol", "01.0"}, "a leading zero in the second component": {"fin.pol", "1.01"}, "a trailing zero component": {"fin.pol", "3.1.0"},
 		"a component over nine digits": {"fin.pol", "99999999999.0"}, "a ten-digit component that fits no integer key": {"fin.pol", "2147483647.0"},
 	} {
-		if err := w.publish(t, w.trustA, tenantA, c[0], c[1]); !errors.Is(err, policystore.ErrRequest) {
+		if err := w.publish(t, w.opA, tenantA, c[0], c[1]); !errors.Is(err, policystore.ErrRequest) {
 			t.Errorf("%s: err %v, want ErrRequest", name, err)
 		}
 	}
@@ -188,17 +216,17 @@ func TestAMalformedPolicyIDOrVersionIsRefused(t *testing.T) {
 	}
 }
 
-// Tenant isolation (REQ-SEC-004): each tenant has its own versions, a login sees only its tenant's, and a Trust login cannot publish for another tenant.
+// Tenant isolation (REQ-SEC-004): each tenant has its own versions, a login sees only its tenant's, and an admin login cannot publish for another tenant.
 func TestPublicationsAreTenantScoped(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "5.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "fin.pol", "5.0"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.publish(t, w.trustB, tenantB, "fin.pol", "1.0"); err != nil {
+	if err := w.publish(t, w.opB, tenantB, "fin.pol", "1.0"); err != nil {
 		t.Fatalf("tenant B's own first version: %v", err)
 	}
-	if err := w.publish(t, w.trustB, tenantA, "fin.pol", "6.0"); err == nil {
-		t.Fatal("tenant B's Trust login published for tenant A")
+	if err := w.publish(t, w.opB, tenantA, "fin.pol", "6.0"); err == nil {
+		t.Fatal("tenant B's admin login published for tenant A")
 	}
 	if a, b := active(t, w.execA, tenantA, "fin.pol"), active(t, w.trustB, tenantB, "fin.pol"); a != "fin.pol@5.0" || b != "fin.pol@1.0" {
 		t.Fatalf("active A %q, B %q", a, b)
@@ -209,30 +237,36 @@ func TestPublicationsAreTenantScoped(t *testing.T) {
 	}
 }
 
-// Only Trust publishes. Execution reads the active version (E4); Outcome has no business with it.
-func TestOnlyTrustPublishesAndExecutionReads(t *testing.T) {
+// Only the operations path publishes (SEC-04, A1963): the tenant's Trust login, which the core's runtime process holds, is refused. Execution reads the active version (E4); Outcome has no
+// business with it.
+func TestOnlyTheOperatorPublishesAndExecutionReads(t *testing.T) {
 	w := newWorld(t)
+	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "1.0"); err == nil {
+		t.Fatal("a Trust login published a policy version")
+	}
 	if err := w.publish(t, w.execA, tenantA, "fin.pol", "1.0"); err == nil {
 		t.Fatal("an Execution login published a policy version")
 	}
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "1.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "syn.pol", "1.0"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := policystore.Active(ctx(t), w.outcomeA, tenantA, "fin.pol"); err == nil {
 		t.Fatal("an Outcome login read the policy publications")
 	}
-	// the table is insert-only: even Trust cannot edit or delete a publication
+	// the table is insert-only: even the publisher cannot edit or delete a publication
 	for _, q := range []string{`UPDATE policy_publication SET version = '9.9'`, `DELETE FROM policy_publication`} {
-		if _, err := w.trustA.Exec(ctx(t), q); err == nil {
-			t.Errorf("%s was allowed", q)
+		for name, p := range map[string]*pgxpool.Pool{"trust": w.trustA, "operator": w.opA} {
+			if _, err := p.Exec(ctx(t), q); err == nil {
+				t.Errorf("%s: %s was allowed", name, q)
+			}
 		}
 	}
 }
 
-// A publication is on the Record: POLICY_PUBLISHED, emitted by Trust, naming the authenticated database role that published and the version (REQ-AUD-001, INV-09, INV-12; A474).
+// A publication is on the Record: POLICY_PUBLISHED, emitted by the operations path, naming the authenticated database role that published and the version (REQ-AUD-001, INV-09, INV-12; A474).
 func TestAPublicationIsOnTheRecordWithItsPublisher(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "3.1"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "fin.pol", "3.1"); err != nil {
 		t.Fatal(err)
 	}
 	var typ, by, actor, ref, payload string
@@ -240,8 +274,8 @@ func TestAPublicationIsOnTheRecordWithItsPublisher(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	role := sessionUser(t, w.trustA)
-	if typ != "POLICY_PUBLISHED" || by != "core-trust" || actor != "admin:"+role || ref != "pol_fin_pol_3_1" {
+	role := sessionUser(t, w.opA)
+	if typ != "POLICY_PUBLISHED" || by != "admin" || actor != "admin:"+role || ref != "pol_fin_pol_3_1" {
 		t.Fatalf("event %s by %s actor %s ref %s, want actor admin:%s", typ, by, actor, ref, role)
 	}
 	for _, want := range []string{`"policy_id": "fin.pol"`, `"version": "3.1"`} {
@@ -273,11 +307,10 @@ func TestTheGuardsOwnerCanReadThePublicationsItCompares(t *testing.T) {
 // insert-only rule is exercised as a role that holds the privilege, with the SQLSTATE asserted, so the trigger is what refuses and not a missing grant.
 func TestTheDatabaseRefusesANonCanonicalOrOversizedVersionAndTheTriggerRefusesEdits(t *testing.T) {
 	w := newWorld(t)
-	// a Trust login, so the guard passes and the CHECK is what refuses; the key is given so that the key CHECK does not fire first
+	// on behalf of the admin login, so the guard passes and the CHECK is what refuses; the key is given so that the key CHECK does not fire first
 	direct := func(version, key string) error {
-		_, err := w.trustA.Exec(ctx(t), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash)
+		return w.direct(t, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash)
 			VALUES ($1, 'fin.pol', $2, `+key+`, 'adm_synth01', $3)`, tenantA, version, testDocHash)
-		return err
 	}
 	for v, key := range map[string]string{"01.0": "ARRAY[1,0,0]", "1.01": "ARRAY[1,1,0]", "3.1.0": "ARRAY[3,1,0]", "99999999999.0": "ARRAY[1,0,0]", "2147483647.0": "ARRAY[2147483647,0,0]"} {
 		var pe *pgconn.PgError
@@ -292,7 +325,7 @@ func TestTheDatabaseRefusesANonCanonicalOrOversizedVersionAndTheTriggerRefusesEd
 			t.Errorf("version %q refused by %q, want policy_publication_version_check", v, pe.ConstraintName)
 		}
 	}
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "1.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "fin.pol", "1.0"); err != nil {
 		t.Fatal(err)
 	}
 	// as Trust: no privilege to edit or delete (42501)
@@ -308,5 +341,33 @@ func TestTheDatabaseRefusesANonCanonicalOrOversizedVersionAndTheTriggerRefusesEd
 		if _, err := w.admin.Exec(ctx(t), q); !errors.As(err, &pe) || pe.Code != "23000" {
 			t.Errorf("%s as the owner: %v, want the insert-only trigger (23000)", q, err)
 		}
+	}
+}
+
+// ActiveForOperator is the publish command's read: the operator's own tenant only, the newest version with its hash, nothing when there is none, and refused for a runtime login.
+func TestTheOperatorsReadAnswersForItsOwnTenantOnly(t *testing.T) { // SEC-04, REQ-SEC-004
+	w := newWorld(t)
+	if err := w.publishHashed(t, w.opA, tenantA, "syn.pol", "1.9", otherDocHash); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.publish(t, w.opA, tenantA, "syn.pol", "1.10"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := policystore.ActiveForOperator(ctx(t), w.opA, "syn.pol"); err != nil || got != (policystore.Offered{Policy: "syn.pol@1.10", DocumentHash: testDocHash}) {
+		t.Fatalf("operator A: %+v, %v", got, err)
+	}
+	if got, err := policystore.ActiveForOperator(ctx(t), w.opB, "syn.pol"); err != nil || got != (policystore.Offered{}) {
+		t.Fatalf("operator B: %+v, %v; want nothing", got, err)
+	}
+	for name, p := range map[string]*pgxpool.Pool{"trust": w.trustA, "execution": w.execA} {
+		if _, err := policystore.ActiveForOperator(ctx(t), p, "syn.pol"); err == nil || pgCode(err) == "" || !strings.HasPrefix(pgCode(err), "42501") {
+			t.Errorf("%s: %v, want a refusal", name, err)
+		}
+	}
+	if _, err := policystore.ActiveForOperator(ctx(t), w.opA, "Not A Policy"); !errors.Is(err, policystore.ErrRequest) {
+		t.Errorf("a policy ID outside its pattern: %v", err)
+	}
+	if _, err := policystore.ActiveForOperator(context.Background(), w.opA, "syn.pol"); err == nil {
+		t.Error("a context without a deadline was accepted")
 	}
 }

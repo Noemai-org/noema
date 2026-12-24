@@ -300,22 +300,24 @@ services:
       - --pack-file
       - acct_v1.json
       - --dsn-file
-      - /run/trust-dsn/ten_alpha
+      - /run/ops-dsn/ten_alpha
       - --key-dir
-      - /run/core-trust-keys
+      - /run/admin-keys
       - --key-max-active
       - "1"
     depends_on:
       postgres:
         condition: service_healthy
-      trust-dsn-init:
+      ops-dsn-init:
         condition: service_completed_successfully
       tenant-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     volumes:
       - ../../packs:/run/packs:ro
-      - trust_dsns:/run/trust-dsn:ro
-      - core_trust_keys:/run/core-trust-keys:ro
+      - ops_admin_emitter_dsns:/run/ops-dsn:ro
+      - ops_admin_keys:/run/admin-keys:ro
   policy-publish-acct-beta:
     image: noema-core:dev
     profiles: [bench]
@@ -334,22 +336,24 @@ services:
       - --pack-file
       - acct_v1.json
       - --dsn-file
-      - /run/trust-dsn/ten_beta
+      - /run/ops-dsn/ten_beta
       - --key-dir
-      - /run/core-trust-keys
+      - /run/admin-keys
       - --key-max-active
       - "1"
     depends_on:
       postgres:
         condition: service_healthy
-      trust-dsn-init:
+      ops-dsn-init:
         condition: service_completed_successfully
       tenant-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     volumes:
       - ../../packs:/run/packs:ro
-      - trust_dsns:/run/trust-dsn:ro
-      - core_trust_keys:/run/core-trust-keys:ro
+      - ops_admin_emitter_dsns:/run/ops-dsn:ro
+      - ops_admin_keys:/run/admin-keys:ro
   policy-publish-acct-gamma:
     image: noema-core:dev
     profiles: [bench]
@@ -368,22 +372,24 @@ services:
       - --pack-file
       - acct_v1.json
       - --dsn-file
-      - /run/trust-dsn/ten_gamma
+      - /run/ops-dsn/ten_gamma
       - --key-dir
-      - /run/core-trust-keys
+      - /run/admin-keys
       - --key-max-active
       - "1"
     depends_on:
       postgres:
         condition: service_healthy
-      trust-dsn-init:
+      ops-dsn-init:
         condition: service_completed_successfully
       tenant-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     volumes:
       - ../../packs:/run/packs:ro
-      - trust_dsns:/run/trust-dsn:ro
-      - core_trust_keys:/run/core-trust-keys:ro
+      - ops_admin_emitter_dsns:/run/ops-dsn:ro
+      - ops_admin_keys:/run/admin-keys:ro
   # A1442 (BEN-STATE-0953): the same one-shot as `policy-publish` of bench-stack.yml, for another tenant of the stack. A tenant with no published policy version has no rule in force, so Trust answers REJECT
   # NO_PERMITTING_RULE for it; the base one-shot publishes for the stand-in tenant only. Same image, pack file, key directory and bounds; its own tenant and its own Trust login file (trust-dsn-init makes one per
   # tenant of NOEMA_TENANTS). SYNTHETIC.
@@ -405,22 +411,24 @@ services:
       - --pack-file
       - fintech_v1.json
       - --dsn-file
-      - /run/trust-dsn/ten_beta
+      - /run/ops-dsn/ten_beta
       - --key-dir
-      - /run/core-trust-keys
+      - /run/admin-keys
       - --key-max-active
       - "1"
     depends_on:
       postgres:
         condition: service_healthy
-      trust-dsn-init:
+      ops-dsn-init:
         condition: service_completed_successfully
       tenant-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     volumes:
       - ../../packs:/run/packs:ro
-      - trust_dsns:/run/trust-dsn:ro
-      - core_trust_keys:/run/core-trust-keys:ro
+      - ops_admin_emitter_dsns:/run/ops-dsn:ro
+      - ops_admin_keys:/run/admin-keys:ro
   policy-publish-gamma:
     image: noema-core:dev
     profiles: [bench]
@@ -439,22 +447,24 @@ services:
       - --pack-file
       - fintech_v1.json
       - --dsn-file
-      - /run/trust-dsn/ten_gamma
+      - /run/ops-dsn/ten_gamma
       - --key-dir
-      - /run/core-trust-keys
+      - /run/admin-keys
       - --key-max-active
       - "1"
     depends_on:
       postgres:
         condition: service_healthy
-      trust-dsn-init:
+      ops-dsn-init:
         condition: service_completed_successfully
       tenant-init:
         condition: service_completed_successfully
+      tenant-init-admin:
+        condition: service_completed_successfully
     volumes:
       - ../../packs:/run/packs:ro
-      - trust_dsns:/run/trust-dsn:ro
-      - core_trust_keys:/run/core-trust-keys:ro
+      - ops_admin_emitter_dsns:/run/ops-dsn:ro
+      - ops_admin_keys:/run/admin-keys:ro
   core:
     environment:
       NOEMA_PACK_SET_MANIFESTS: "fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"  # the pack sets above (A1469)

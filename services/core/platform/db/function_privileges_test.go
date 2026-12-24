@@ -2,8 +2,8 @@ package db_test
 
 // A165 / noema#462 (EL condition 3 on the evidence_verify exception, noema#282): no function in the public schema is executable by PUBLIC. A function created without a REVOKE
 // is executable by every role, so a login that should hold "EXECUTE on no function" would hold it. Trigger functions are skipped: they cannot be called directly. Migration
-// 0015's policy_version_key(text) was the one function that had no REVOKE; trust_rw keeps EXECUTE on it because the CHECK constraint policy_publication_key_is_the_version is
-// evaluated by the inserting role. REQ-SEC-004, AGENT-15 (forward-only migrations). All data is SYNTHETIC.
+// 0015's policy_version_key(text) was the one function that had no REVOKE; the CHECK constraint policy_publication_key_is_the_version is evaluated by the inserting
+// role, which is the owner of the publish function since migration 0078 (SEC-04, A1963) and was trust_rw before it. REQ-SEC-004, AGENT-15 (forward-only migrations). All data is SYNTHETIC.
 
 import "testing"
 
@@ -28,10 +28,11 @@ func TestNoNonTriggerFunctionInPublicIsExecutableByPublic(t *testing.T) {
 	}
 }
 
-// The revoke must not take away what the CHECK needs: the Trust role that inserts a publication still evaluates policy_version_key; no other application role can call it.
-func TestOnlyTheTrustRoleCanExecutePolicyVersionKey(t *testing.T) {
+// The revoke must not take away what the CHECK needs: the role that inserts a publication evaluates policy_version_key (record_append, the owner of the publish function, migration 0078); no application role can
+// call it, Trust's included.
+func TestOnlyThePublishingRoleCanExecutePolicyVersionKey(t *testing.T) {
 	pool := migrated(t)
-	for role, want := range map[string]bool{"trust_rw": true, "execution_rw": false, "outcome_rw": false, "record_read": false} {
+	for role, want := range map[string]bool{"record_append": true, "trust_rw": false, "record_emitter": false, "execution_rw": false, "outcome_rw": false, "record_read": false} {
 		var can bool
 		if err := pool.QueryRow(ctx(t), `SELECT has_function_privilege($1, 'public.policy_version_key(text)', 'EXECUTE')`, role).Scan(&can); err != nil {
 			t.Fatalf("%s: %v", role, err)

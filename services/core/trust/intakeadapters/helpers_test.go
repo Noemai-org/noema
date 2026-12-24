@@ -185,7 +185,7 @@ func (w *world) For(tenantID string) (policystore.Querier, error) {
 	return p, nil
 }
 
-// publish writes a publication with a time of its own as the tenant's Trust login; the guard still decides who may write and which version is higher.
+// publish writes a publication with a time of its own through the operations path; the guard still decides who may write and which version is higher.
 func (w *world) publish(t *testing.T, tenant, version string, at int64) {
 	t.Helper()
 	w.t = t
@@ -204,8 +204,7 @@ func (w *world) flush() {
 	}
 }
 
-// publishHashed writes a publication with the hash a test names (nil is a NULL hash: the guard is switched off for that one insert, as the administrator, the way a row from
-// before migration 0035 exists).
+// publishHashed writes a publication with the hash a test names (nil is a NULL hash: the way a row from before migration 0035 exists).
 func (w *world) publishHashed(t *testing.T, tenant, version string, at int64, hash *string) {
 	t.Helper()
 	w.t = t
@@ -215,16 +214,7 @@ func (w *world) publishHashed(t *testing.T, tenant, version string, at int64, ha
 	}
 	w.named[tenant+"@"+version] = true
 	if hash == nil {
-		if _, err := w.admin.Exec(context.Background(), `ALTER TABLE policy_publication DISABLE TRIGGER policy_publication_guard_document_hash`); err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			if _, err := w.admin.Exec(context.Background(), `ALTER TABLE policy_publication ENABLE TRIGGER policy_publication_guard_document_hash`); err != nil {
-				t.Fatal(err)
-			}
-		}()
-		if _, err := w.logins[tenant].Exec(context.Background(), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at)
-			VALUES ($1, $2, $3, policy_version_key($3), 'adm_synth01', to_timestamp($4))`, tenant, policyID, version, at); err != nil {
+		if err := testpg.PublishPolicyAt(t, w.admin, tenant, policyID, version, nil, time.Unix(at, 0)); err != nil {
 			t.Fatalf("publish %s@%s with no hash: %v", policyID, version, err)
 		}
 		return
@@ -235,9 +225,7 @@ func (w *world) publishHashed(t *testing.T, tenant, version string, at int64, ha
 }
 
 func (w *world) tryPublishHashed(tenant, version string, at int64, hash string) error {
-	_, err := w.logins[tenant].Exec(context.Background(), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash)
-		VALUES ($1, $2, $3, policy_version_key($3), 'adm_synth01', to_timestamp($4), $5)`, tenant, policyID, version, at, hash)
-	return err
+	return testpg.PublishPolicyAt(w.t, w.admin, tenant, policyID, version, &hash, time.Unix(at, 0))
 }
 
 // adm answers one admission time for every intent, or an error.

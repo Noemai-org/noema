@@ -1,7 +1,7 @@
 package main
 
-// TRU-02: the world the tests of the policy publication command share: a throwaway PostgreSQL database with the real migrations, two tenants, their Trust logins, an Execution login,
-// a registered SYNTHETIC core-trust signing key, and the command's own run function. All data is SYNTHETIC.
+// TRU-02: the world the tests of the policy publication command share: a throwaway PostgreSQL database with the real migrations, two tenants, their admin emitter logins, their Trust logins, an Execution login,
+// a registered SYNTHETIC admin signing key, and the command's own run function. All data is SYNTHETIC.
 
 import (
 	"bytes"
@@ -56,21 +56,22 @@ type world struct {
 	t                    *testing.T
 	admin                *pgxpool.Pool
 	adminDSN             string
+	opA, opB             *pgxpool.Pool // the tenants' admin emitter logins, the only ones that publish (SEC-04, A1963)
 	trustA, trustB, exeA *pgxpool.Pool
 	keyDir               string
 	files                string
 }
 
-// writeKey writes a SYNTHETIC core-trust signing key as the deploy step does (0400, the seed in hex) and returns the loaded ring.
+// writeKey writes a SYNTHETIC admin signing key as the deploy step does (0400, the seed in hex) and returns the loaded ring.
 func writeKey(t *testing.T, dir, label string) *signing.Ring {
 	t.Helper()
 	seed := make([]byte, 32)
 	copy(seed, label)
-	path := filepath.Join(dir, "core-trust.ed25519.1.key")
+	path := filepath.Join(dir, "admin.ed25519.1.key")
 	if err := os.WriteFile(path, []byte(hex.EncodeToString(seed)+"\n"), 0o400); err != nil {
 		t.Fatal(err)
 	}
-	ring, err := signing.LoadRing("core-trust", dir, signing.Options{MaxActive: 1})
+	ring, err := signing.LoadRing("admin", dir, signing.Options{MaxActive: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +131,7 @@ func buildWorld(t *testing.T, legacyVersion string) *world {
 			t.Fatal(err)
 		}
 	}
-	w := &world{t: t, admin: admin, adminDSN: dsn, keyDir: t.TempDir(), files: t.TempDir(),
+	w := &world{t: t, admin: admin, adminDSN: dsn, keyDir: t.TempDir(), files: t.TempDir(), opA: testpg.OperatorLogin(t, admin, tenantA), opB: testpg.OperatorLogin(t, admin, tenantB),
 		trustA: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenantA), trustB: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenantB),
 		exeA: testpg.TenantLogin(t, admin, dsn, "execution_rw", tenantA)}
 	if legacyVersion != "" {
@@ -144,10 +145,10 @@ func buildWorld(t *testing.T, legacyVersion string) *world {
 	}
 	ring := writeKey(t, w.keyDir, "policypublish registered")
 	for id, pub := range ring.PublicKeys() {
-		if id != "core-trust.ed25519.1" {
+		if id != "admin.ed25519.1" {
 			t.Fatalf("unexpected key %s", id)
 		}
-		if _, err := admin.Exec(ctx(t), `SELECT key_register('core-trust', 1, $1)`, []byte(pub)); err != nil {
+		if _, err := admin.Exec(ctx(t), `SELECT key_register('admin', 1, $1)`, []byte(pub)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -210,7 +211,7 @@ func (w *world) run(args ...string) outcome {
 
 func (w *world) publish(tenant string, login *pgxpool.Pool) outcome {
 	w.t.Helper()
-	return w.run(w.args(tenant, w.login("trust-"+tenant, login), packRoot)...)
+	return w.run(w.args(tenant, w.login("operator-"+tenant, login), packRoot)...)
 }
 
 // sessionUser is the login a pool authenticated as, read as the database reads it.

@@ -82,10 +82,10 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 			}},
 		{name: "a version that is not higher: ErrNotNewer, with no policy and no version in the text",
 			run: func(t *testing.T, w *world) error {
-				if err := w.publish(t, w.trustA, tenantA, "sim.pol", "3.1"); err != nil {
+				if err := w.publish(t, w.opA, tenantA, "sim.pol", "3.1"); err != nil {
 					t.Fatal(err)
 				}
-				return w.publish(t, w.trustA, tenantA, "sim.pol", "3.1")
+				return w.publish(t, w.opA, tenantA, "sim.pol", "3.1")
 			},
 			check: func(t *testing.T, err error) {
 				if !errors.Is(err, policystore.ErrNotNewer) {
@@ -103,7 +103,7 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 			}},
 		{name: "insert: the session is terminated",
 			run: func(t *testing.T, w *world) error {
-				tx, err := w.trustA.Begin(ctx(t))
+				tx, err := w.opA.Begin(ctx(t))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -122,7 +122,7 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 					t.Errorf("the cause is not kept: %v", err)
 				}
 			}},
-		{name: "append: there is no signer for core-trust",
+		{name: "append: there is no signer for admin",
 			run: func(t *testing.T, w *world) error {
 				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: map[string]chain.Signer{}}})
 			},
@@ -134,7 +134,7 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 		{name: "append: the signer fails with a leaky text",
 			extra: []string{"boom"},
 			run: func(t *testing.T, w *world) error {
-				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: map[string]chain.Signer{"core-trust": leakySigner{}}}})
+				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: map[string]chain.Signer{"admin": leakySigner{}}}})
 			},
 			check: func(t *testing.T, err error) {
 				if !errors.Is(err, errLeaky) {
@@ -143,7 +143,7 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 			}},
 		{name: "append: the database refuses the signature",
 			run: func(t *testing.T, w *world) error {
-				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: recordsig.Local("another world", nil, "core-trust")}})
+				return w.publishWith(t, &policystore.Store{Appender: &chain.Appender{Clock: w.store.Appender.Clock, IDs: w.store.Appender.IDs, Signers: recordsig.Local("another world", nil, "admin")}})
 			},
 			check: func(t *testing.T, err error) {
 				pgCause(t, err, "")
@@ -162,10 +162,10 @@ func TestEveryErrorOfPublishHasAFixedPublicTextAndKeepsItsCause(t *testing.T) {
 	}
 }
 
-// publishWith publishes the request with another store, in a transaction of the tenant's Trust login that is rolled back.
+// publishWith publishes the request with another store, in a transaction of the tenant's admin login that is rolled back.
 func (w *world) publishWith(t *testing.T, s *policystore.Store) error {
 	t.Helper()
-	tx, err := w.trustA.Begin(ctx(t))
+	tx, err := w.opA.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
 	}

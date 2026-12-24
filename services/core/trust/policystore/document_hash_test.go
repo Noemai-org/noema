@@ -53,7 +53,7 @@ func publicationCount(t *testing.T, w *world) int {
 // REQ-TRU-005: a publication stores the document's hash, byte for byte.
 func TestAPublicationStoresTheDocumentHash(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
 		t.Fatal(err)
 	}
 	if got := storedHash(t, w, tenantA, "sim.pol", "3.1"); got == nil || *got != otherDocHash {
@@ -69,7 +69,7 @@ func TestARequestWithAMissingOrMalformedHashIsRefusedAndWritesNothing(t *testing
 		"long": "sha256:" + strings.Repeat("a", 65), "another algorithm": "sha512:" + strings.Repeat("a", 64), "not hex": "sha256:" + strings.Repeat("g", 64),
 		"trailing newline": "sha256:" + strings.Repeat("a", 64) + "\n", "leading space": " sha256:" + strings.Repeat("a", 64),
 	} {
-		err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", h)
+		err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", h)
 		if !errors.Is(err, policystore.ErrRequest) {
 			t.Errorf("%s: err %v, want ErrRequest", name, err)
 			continue
@@ -95,20 +95,19 @@ func pgCode(err error) string {
 	return ""
 }
 
-// REQ-TRU-005, INV-09: the database requires the hash even when the caller is not this package: a direct INSERT as the tenant's own Trust login with no hash is refused (the trigger),
+// REQ-TRU-005, INV-09: the database requires the hash even when the caller is not this package: a direct INSERT on behalf of the tenant's own admin login with no hash is refused (the trigger),
 // and one with a hash outside the form is refused (the CHECK).
 func TestTheDatabaseRefusesAPublicationWithNoHashOrAMalformedOne(t *testing.T) {
 	w := newWorld(t)
 	insert := func(hash any) error {
-		_, err := w.trustA.Exec(ctx(t), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash)
+		return w.direct(t, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, document_hash)
 			VALUES ($1, 'sim.pol', '1.0', policy_version_key('1.0'), 'adm_synth01', $2)`, tenantA, hash)
-		return err
 	}
 	err := insert(nil)
 	if err == nil || !strings.HasPrefix(pgCode(err), "23502") {
 		t.Fatalf("a NULL hash: err %v (%s), want SQLSTATE 23502 from the trigger", err, pgCode(err))
 	}
-	if _, err := w.trustA.Exec(ctx(t), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by)
+	if err := w.direct(t, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by)
 		VALUES ($1, 'sim.pol', '1.0', policy_version_key('1.0'), 'adm_synth01')`, tenantA); err == nil || !strings.HasPrefix(pgCode(err), "23502") {
 		t.Fatalf("no hash column in the INSERT: err %v (%s), want SQLSTATE 23502 from the trigger", err, pgCode(err))
 	}
@@ -129,10 +128,10 @@ func TestTheDatabaseRefusesAPublicationWithNoHashOrAMalformedOne(t *testing.T) {
 // REQ-SEC-004: a tenant's login reads its own publication hashes and no other tenant's (the row-level security of 0015 covers the new column).
 func TestADocumentHashIsReadableOnlyByItsOwnTenant(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publishHashed(t, w.trustA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.1", otherDocHash); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.publishHashed(t, w.trustB, tenantB, "sim.pol", "3.1", testDocHash); err != nil {
+	if err := w.publishHashed(t, w.opB, tenantB, "sim.pol", "3.1", testDocHash); err != nil {
 		t.Fatal(err)
 	}
 	read := func(p *pgxpool.Pool) []string {
@@ -207,8 +206,8 @@ func TestAPublicationMadeBeforeTheHashKeepsANullHashAndStaysReadable(t *testing.
 		t.Fatal(err)
 	}
 	clk := clock.NewManual(epoch)
-	w := &world{admin: admin, trustA: trustA, execA: execA, trustB: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenantB),
-		store: &policystore.Store{Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))), Signers: recordsig.For(t, admin, "policystore", nil, "core-trust")}}}
+	w := &world{admin: admin, opA: testpg.OperatorLogin(t, admin, tenantA), trustA: trustA, execA: execA, trustB: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenantB),
+		store: &policystore.Store{Appender: &chain.Appender{Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))), Signers: recordsig.For(t, admin, "policystore", nil, "admin")}}}
 	if got := storedHash(t, w, tenantA, "sim.pol", "3.1"); got != nil {
 		t.Fatalf("the legacy row has hash %v, want NULL", *got)
 	}
@@ -218,7 +217,7 @@ func TestAPublicationMadeBeforeTheHashKeepsANullHashAndStaysReadable(t *testing.
 	if _, err := admin.Exec(ctx(t), `UPDATE policy_publication SET document_hash = $1`, otherDocHash); err == nil {
 		t.Fatal("a publication was edited into having a hash")
 	}
-	if err := w.publishHashed(t, trustA, tenantA, "sim.pol", "3.2", otherDocHash); err != nil {
+	if err := w.publishHashed(t, w.opA, tenantA, "sim.pol", "3.2", otherDocHash); err != nil {
 		t.Fatalf("a newer version over a legacy one: %v", err)
 	}
 	if got := storedHash(t, w, tenantA, "sim.pol", "3.2"); got == nil || *got != otherDocHash {

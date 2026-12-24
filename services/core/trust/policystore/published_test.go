@@ -16,10 +16,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/policystore"
 )
 
-// publishAt inserts a publication with a time of its own, as the tenant's Trust login (the guard still decides who may write and which version is higher).
+// publishAt inserts a publication with a time of its own, on behalf of the tenant's admin login p (the guard still decides who may write and which version is higher).
 func (w *world) publishAt(t *testing.T, p *pgxpool.Pool, tenant, policyID, version, at string) {
 	t.Helper()
-	_, err := p.Exec(ctx(t), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash)
+	err := w.directAs(t, p, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash)
 		VALUES ($1, $2, $3, policy_version_key($3), 'adm_synth01', $4::timestamptz, $5)`, tenant, policyID, version, at, testDocHash)
 	if err != nil {
 		t.Fatalf("publish %s@%s at %s: %v", policyID, version, at, err)
@@ -39,9 +39,9 @@ func published(t *testing.T, q policystore.Querier, tenant, policyID string) []p
 // a version is not in force before the database recorded it).
 func TestPublishedIsEveryVersionOldestFirstAsNumbersWithItsTimeInWholeSeconds(t *testing.T) {
 	w := newWorld(t)
-	w.publishAt(t, w.trustA, tenantA, "sim.pol", "1.9", "2026-11-01 10:00:00.900+00")
-	w.publishAt(t, w.trustA, tenantA, "sim.pol", "1.10", "2026-11-02 10:00:00.100+00")
-	w.publishAt(t, w.trustA, tenantA, "sim.pol", "2.0", "2026-11-03 10:00:59.999+00")
+	w.publishAt(t, w.opA, tenantA, "sim.pol", "1.9", "2026-11-01 10:00:00.900+00")
+	w.publishAt(t, w.opA, tenantA, "sim.pol", "1.10", "2026-11-02 10:00:00.100+00")
+	w.publishAt(t, w.opA, tenantA, "sim.pol", "2.0", "2026-11-03 10:00:59.999+00")
 	want := []policystore.Publication{
 		{Version: "1.9", PublishedAt: time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC).Unix(), DocumentHash: testDocHash},
 		{Version: "1.10", PublishedAt: time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC).Unix(), DocumentHash: testDocHash},
@@ -62,7 +62,7 @@ func TestPublishedIsEmptyForAPolicyWithNoPublicationAndHoldsOnlyThatPolicy(t *te
 	if got := published(t, w.trustA, tenantA, "sim.pol"); len(got) != 0 {
 		t.Fatalf("published %v before any publication", got)
 	}
-	if err := w.publish(t, w.trustA, tenantA, "sim.other", "7.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "sim.other", "7.0"); err != nil {
 		t.Fatal(err)
 	}
 	if got := published(t, w.trustA, tenantA, "sim.pol"); len(got) != 0 {
@@ -76,10 +76,10 @@ func TestPublishedIsEmptyForAPolicyWithNoPublicationAndHoldsOnlyThatPolicy(t *te
 // Tenant isolation (REQ-SEC-004): a login reads its own tenant's publications, and a read of another tenant's policy through one's own login finds nothing.
 func TestPublishedIsTenantScoped(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "sim.pol", "5.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "sim.pol", "5.0"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.publish(t, w.trustB, tenantB, "sim.pol", "1.0"); err != nil {
+	if err := w.publish(t, w.opB, tenantB, "sim.pol", "1.0"); err != nil {
 		t.Fatal(err)
 	}
 	if a, b := published(t, w.trustA, tenantA, "sim.pol"), published(t, w.trustB, tenantB, "sim.pol"); len(a) != 1 || a[0].Version != "5.0" || len(b) != 1 || b[0].Version != "1.0" {
@@ -109,7 +109,7 @@ func TestPublishedRefusesAMalformedRequestAndAContextWithNoDeadline(t *testing.T
 // A database error is an error, never an empty list: an unreadable history must not read as "nothing published".
 func TestPublishedAnUnreadableTableIsAnErrorAndNeverAnEmptyList(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "sim.pol", "1.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "sim.pol", "1.0"); err != nil {
 		t.Fatal(err)
 	}
 	// an Outcome login has no privilege on the table (the same login Active refuses)
@@ -121,7 +121,7 @@ func TestPublishedAnUnreadableTableIsAnErrorAndNeverAnEmptyList(t *testing.T) {
 // A query that cannot even start (a context already cancelled, a closed pool) is an error and never an empty list.
 func TestPublishedAQueryThatCannotStartIsAnErrorAndNeverAnEmptyList(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "sim.pol", "1.0"); err != nil {
+	if err := w.publish(t, w.opA, tenantA, "sim.pol", "1.0"); err != nil {
 		t.Fatal(err)
 	}
 	cancelled, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -139,11 +139,11 @@ func TestPublishedAQueryThatCannotStartIsAnErrorAndNeverAnEmptyList(t *testing.T
 // loader of the pack can tell a document that drifted from one that was never hashed. The NULL row is made by switching the hash guard off for the fixture, as the administrator.
 func TestPublishedCarriesTheDocumentHashOfEachRowAndNothingForANullOne(t *testing.T) {
 	w := newWorld(t)
-	w.publishAt(t, w.trustA, tenantA, "sim.pol", "3.1", "2026-11-01 10:00:00+00")
+	w.publishAt(t, w.opA, tenantA, "sim.pol", "3.1", "2026-11-01 10:00:00+00")
 	if _, err := w.admin.Exec(ctx(t), `ALTER TABLE policy_publication DISABLE TRIGGER policy_publication_guard_document_hash`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.trustA.Exec(ctx(t), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at)
+	if err := w.direct(t, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at)
 		VALUES ($1, 'sim.pol', '3.2', policy_version_key('3.2'), 'adm_synth01', '2026-11-02 10:00:00+00'::timestamptz)`, tenantA); err != nil {
 		t.Fatalf("a publication with no hash, guard off: %v", err)
 	}
