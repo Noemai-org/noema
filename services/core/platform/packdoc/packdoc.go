@@ -311,6 +311,7 @@ func viewNode(n object) error {
 		dis["matcher_ref"] = matcher.MatcherRef
 	}
 	delete(dis, answerWords)
+	delete(dis, fallbackTemplate)
 	out, err := json.Marshal(dis)
 	if err != nil {
 		return refusal{err.Error()}
@@ -321,6 +322,9 @@ func viewNode(n object) error {
 
 // answerWords is a member the view does not know (AMB-03); whoever matches a person's words reads them from the pack's own bytes.
 const answerWords = "answer_words"
+
+// fallbackTemplate is another (AMB-03); whoever labels candidates reads it from the pack's own bytes.
+const fallbackTemplate = "display_template_fallback"
 
 // heldResolution is the slot resolution that reads what the principal holds (A1396). The pack.v1 view knows only candidate search, so the view carries no resolution for such a slot;
 // whoever resolves it reads the word from the pack's own bytes.

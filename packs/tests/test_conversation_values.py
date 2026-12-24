@@ -29,6 +29,15 @@ class ConversationValues(unittest.TestCase):
         self.assertIsNotNone(form)
         self.assertTrue(form["prefix"].isalpha() and 0 < form["min_digits"] <= form["max_digits"])
 
+    def test_an_option_shows_the_account_a_payment_went_to_and_has_words_without_it(self) -> None:
+        keys = [f["key"] for f in PACK["candidate_features"] if f.get("source_role") == "PARTY_CONTAINER_SUFFIX"]
+        self.assertEqual(len(keys), 1)
+        slot = "{attr:" + keys[0] + "}"
+        for node in (n for n in asking(PACK) if "attribute_order" in n):
+            self.assertIn(slot, node["display_template"])
+            self.assertNotIn(slot, node["display_template_fallback"])
+            self.assertIn(keys[0], [a["name"] for a in node["attribute_order"]])
+
 
 if __name__ == "__main__":
     unittest.main()

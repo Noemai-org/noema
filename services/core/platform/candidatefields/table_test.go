@@ -157,3 +157,29 @@ func TestATableReadsNoGeneratedMoneyType(t *testing.T) {
 		}
 	}
 }
+
+// AMB-03 (AGENT-13): the other party's last four digits are allowed on a candidate and never required, because a source may not state them. Their shape is held as the container suffix's is.
+func TestAMB03TheOtherPartysSuffixMayBeAbsentAndIsHeldToItsShape(t *testing.T) {
+	bound := strings.Replace(strings.ReplaceAll(pack, "@UNIT", currency(t)), `"candidate_features":[`, `"candidate_features":[{"key":"xz","value_type":"STRING","source_role":"PARTY_CONTAINER_SUFFIX"},`, 1)
+	tb, err := candidatefields.Parse([]byte(bound))
+	if err != nil {
+		t.Fatalf("a pack that binds the role: %v", err)
+	}
+	if _, err := candidatefields.Parse([]byte(strings.Replace(bound, `"key":"xz","value_type":"STRING"`, `"key":"xz","value_type":"INTEGER"`, 1))); err == nil {
+		t.Error("the role on a number was taken")
+	}
+	c := good(t)
+	if !tb.Check(c) {
+		t.Error("a candidate without the value was refused")
+	}
+	for raw, ok := range map[string]bool{`"3334"`: true, `"334"`: false, `"33340"`: false, `""`: false, `"33a4"`: false} {
+		with := c
+		with.Attributes = append(append([]contracts.CandidatesResponseV3Attribute{}, c.Attributes...), contracts.CandidatesResponseV3Attribute{Key: "xz", ValueType: "STRING", Value: contracts.CandidatesResponseV3AttributeValue(raw)})
+		if tb.Check(with) != ok {
+			t.Errorf("%s: want %v", raw, ok)
+		}
+		if ok && table(t).Check(with) {
+			t.Error("the value was taken under a pack that does not bind it")
+		}
+	}
+}
