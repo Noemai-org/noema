@@ -14,3 +14,14 @@ Updated 2026-12-07. All data is SYNTHETIC. Owner: EL. Order: A998 and A1004 (`DE
 ## Pre-work for the next agent
 - Exact next step: a Feed that maps the resolver's output to `SseEventV2ClarificationView`.
 - Do not touch: `sse-event.v1` bytes; the contract (C2's #1376).
+
+# Session 2026-12-24 · STM-01 · G2
+
+## Session summary
+- What changed: `main` is merged, so this pull request holds only its own work: `edge/events/events.go`, `edge/events/events_view_test.go` and this file. It targets `main` now; #1376 (the contract) is already there.
+- Why the frozen-core check is red on the pushed head: that run compared the branch with its old base, which did not have the same frozen files. The base was changed later and the check was not run again. Against `main` it passes locally: `core_frozen_diff.py scope --base origin/main` says "scope ok".
+- Tests: the package's own, unchanged. Conflicts raised: none. Debt entries: none.
+
+## Pre-work for the next agent
+- Exact next step: the feed that fills the view is noema#1676 (EDG-02), which has this branch merged in. Merge this one first.
+- Do not touch: the bytes of `sse-event.v1`.
