@@ -262,7 +262,8 @@ func TestT10GoesOnWhenThePackMapsNothingToASettledClassification(t *testing.T) {
 // SR blocking finding on noema#570 (INV-16, REQ-RES-001, "unknown means refuse or hand to the team"): a classification that says the state is contradictory, the outcome
 // is unknown, a duplicate is possible, the event order is uncertain or the evidence is insufficient, or a value that is not a classification at all, never goes on just
 // because the pack mapped nothing. The pack may add escalations; it is not the only thing between a contradiction and an ALLOW. The step fails closed (UNKNOWN).
-// The split into the two sets is accepted by ruling A218 (relayed: not on docs main yet).
+// The split into the two sets is accepted by ruling A218 (relayed: not on docs main yet). A1974 (24 Dec 2026): the five unclear states are handed to a person, with Trust's own reason when the pack
+// has none; a partial state and a value that is not a classification still fail closed.
 func TestT10AClassificationThatMustNotGoOnFailsClosedWhenThePackMapsNothing(t *testing.T) {
 	for _, c := range []reconcile.Classification{reconcile.ContradictoryState, reconcile.ExecutionOutcomeUnknown, reconcile.PossibleDuplicate, reconcile.EventOrderUncertain,
 		reconcile.InsufficientEvidence, reconcile.Partial, "MADE_UP_BY_AN_ADAPTER", "success_confirmed"} {
@@ -273,7 +274,12 @@ func TestT10AClassificationThatMustNotGoOnFailsClosedWhenThePackMapsNothing(t *t
 		} {
 			f := &fake{rec: Reconciliation{Classification: c}}
 			d, trace := run(t, ev(newEv(t, f)), decide.T10Reconciliation)
-			failedClosed(t, string(c)+", "+name, d, trace, decide.T10Reconciliation)
+			switch c {
+			case reconcile.ContradictoryState, reconcile.ExecutionOutcomeUnknown, reconcile.PossibleDuplicate, reconcile.EventOrderUncertain, reconcile.InsufficientEvidence:
+				stopped(t, string(c)+", "+name, d, trace, decide.T10Reconciliation, decide.Escalate, []string{"INSUFFICIENT_EVIDENCE"}, escalateAtT10)
+			default:
+				failedClosed(t, string(c)+", "+name, d, trace, decide.T10Reconciliation)
+			}
 		}
 	}
 }

@@ -371,3 +371,22 @@ func TestARecorderWithoutAPoolAnAppenderOrATimeoutWritesNothing(t *testing.T) {
 		t.Errorf("%d events stored", n)
 	}
 }
+
+// REQ-RES-003, REQ-AUD-003: the reconstruction serves the advice as a claim of its own, next to the summary. SYNTHETIC text.
+func TestRESTheReconstructionServesTheAdviceClaim(t *testing.T) {
+	w := newWorld(t)
+	ev := rendered("Synthetic summary.")
+	ev.Advice = &explanation.AdviceText{Text: "Synthetic advice.", TemplateID: ev.TemplateID + "/advice_do_not"}
+	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, ev); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := reconstruct.Build(ctx(t), w.read[tenantA], tenantA, corr)
+	if err != nil {
+		t.Fatalf("the Record the recorder wrote does not reconstruct: %v", err)
+	}
+	for _, text := range []string{"Synthetic summary.", "Synthetic advice."} {
+		if strings.Count(string(raw), text) != 1 {
+			t.Errorf("the reconstruction holds %q %d times, want once", text, strings.Count(string(raw), text))
+		}
+	}
+}
