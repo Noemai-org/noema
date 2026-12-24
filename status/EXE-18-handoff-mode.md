@@ -19,3 +19,9 @@ Found while building the delivery. Until this change a matter in SHADOW was reco
 
 ## Pre-work for the next agent
 - Exact next step: the delivery (`feat/EXE-18-handoff-delivery`), which sends nothing for OFF, READ or SHADOW.
+
+## Adversarial QA
+- Red, run locally: five tests failed for the missing behaviour, in three packages.
+- Hand mutants: eight. In the first run one survived: the adapter could drop the mode source on its way to the writer and no test failed. `TestTheAdapterGivesTheWriterBothSourcesOfAHandoff` was added. The table of the runs is in the pull request.
+- Boundary cases: no setting, each of the five modes, a cap below the setting, no cap, another tenant, another capability, a closed transaction, a gate that was not built, an ESCALATE about no capability, an ESCALATE of a step, an ALLOW.
+- Local database runs used PostgreSQL 16.16; the 17.11 result is CI's.
