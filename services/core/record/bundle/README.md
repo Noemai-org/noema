@@ -1,6 +1,6 @@
 # services/core/record/bundle
 
-Date: 2026-12-06 · Status: built and tested library; offline verifier and the anchor check (`VerifyAnchored`, `ExportAnchors`) work; no command runs them yet
+Date: 2026-12-24 · Status: built and tested library; offline verifier and the anchor check (`VerifyAnchored`, `ExportAnchors`) work; no command runs them yet
 
 ## What this is for
 
@@ -20,6 +20,23 @@ An auditor can verify one tenant's Record offline from two files only: the bundl
 - `VerifyAnchored(bundle, keys, anchors)` is `Verify` and then the anchor check, made by `anchor.Checker` over an in-memory view of the anchor set, so it cannot disagree with the live check. The anchor set (`noema/record-anchors/v1`) is every stored anchor version of the tenant (key, version ID, document as stored). It is a third input, taken by the auditor from the write-once store with the read-only credential, like the key set: an anchor inside the bundle would come from the place the chain comes from. Findings: `ANCHOR_MISMATCH`, `ANCHOR_TRUNCATED` (a chain cut at the tail with its head rewritten), `ANCHOR_MALFORMED` (also another tenant's key), `ANCHORS` (the set is not the format or not this tenant's). A chain finding comes first. The result says `CHECKED` with a count, `NONE` for an empty set (nothing was compared) or, from `Verify`, `NOT_CHECKED`.
 - `ExportAnchors(ctx, reader, tenant)` writes that set from the store's read-only view, in key order; an unreadable store is an error with no document.
 - Tests: 42 in-memory cases in `bundle_test.go`, six real-database tests in `export_test.go` (per `status/REC-12.md`).
+
+## What a caller must check
+
+A nil error is not enough. **A caller treats a Record as anchor-checked only when `err == nil` and `Result.Anchors == AnchorsChecked` (`CHECKED`).** With `NONE` or `NOT_CHECKED` the chain and the signatures verified, and nothing was compared with a store outside Postgres:
+
+```go
+res, err := bundle.VerifyAnchored(bundleJSON, keysJSON, anchorsJSON)
+if err != nil {
+	return err // a finding, or an input that is not the format
+}
+if res.Anchors != bundle.AnchorsChecked {
+	return errNotAnchored // NONE: the set held no anchor. Say so; never report it as checked
+}
+```
+
+- An anchor covers the chain up to its own sequence. Events after the newest anchor are covered by the chain and the signatures only: a rewrite of that tail is not detected until the next anchor is made. `AnchorCount` says how many anchors were compared, not how recent they are.
+- This package's own files import no database, network or file API, and a test holds that for direct imports only. `anchors.go` imports `record/anchor`, whose `s3.go` imports `net/http`, so a program that links this package also links an HTTP client. `Verify` and `VerifyAnchored` open no connection.
 
 ## What is not done
 

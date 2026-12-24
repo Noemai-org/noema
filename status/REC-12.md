@@ -59,3 +59,21 @@ Overlap with #1516 (`git diff origin/main...origin/integ/gw1`): none of `record/
 - Open questions (owner): third input or bundle member (Architect).
 - Files to read first: `record/bundle/anchors.go`, `record/anchor/checker.go`.
 - Do not touch: `record/chain` (#1516's diff), `record/anchor` (REC-07).
+
+# Session 2026-12-24 WAT · REC-12 (evidence stream): the review conditions of noema#1540
+
+| condition or `done_when` item | state | evidence |
+|---|---|---|
+| Callers test `Result.Anchors == CHECKED`, not only `err` | done | `record/bundle/README.md`, "What a caller must check"; the comment of `VerifyAnchored`; the behaviour: `TestAnEmptyAnchorSetIsNotAnAnchorCheck`, `TestVerifyAloneStillSaysNotChecked` |
+| `bundle` links `net/http` through `record/anchor/s3.go`; the offline test reads direct imports only | stated in the README | `TestTheOfflineVerifierImportsNoDatabaseNetworkOrFileAccess` is unchanged |
+| An anchor does not cover what follows it | stated in the README | - |
+| Offline from the public keys alone; a tampered bundle fails | shown | `TestACleanBundleVerifiesFromPublicKeysAlone`, `TestAnExportedBundleVerifiesOffline` (PostgreSQL), `TestEveryTamperingIsAFindingAtTheEvent`, `TestAnExportAlteredAfterwardsFails` (PostgreSQL) |
+| The anchor check | shown | `TestACutChainWithItsHeadRewrittenFailsTheAnchorCheck`, `TestAnAnchorOfAnotherHeadIsAMismatch`, `TestExportAnchorsRoundTripsAndKeepsToTheTenant` |
+
+- What changed: words only (a README section and one comment). No behaviour, so no new test and no red commit. Overlaps: no other open branch edits `record/bundle`.
+- Risks: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: a command that publishes anchors and one that runs the auditor's export and check. Until then a real tenant has no anchor and the result is `NONE`.
+- Open questions (owner): whether a bundle with an `UNTRUSTED_KEY` finding may be exported (Founders); a size limit of the anchor set (Architect).
+- Do not touch: `record/chain`, `record/anchor`.

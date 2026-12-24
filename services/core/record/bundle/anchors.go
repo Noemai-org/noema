@@ -59,6 +59,7 @@ var anchorFindingDetail = map[Kind]string{
 
 // VerifyAnchored is Verify and then the anchor check. The chain is checked first and a chain finding is returned before the anchors are read. A clean result
 // is AnchorsChecked with the number of anchors read, or AnchorsNone when the set held none: an empty set compares nothing and is never reported as a check.
+// A caller therefore tests Result.Anchors == AnchorsChecked, not only err: a nil error with AnchorsNone is a chain that no anchor was compared with.
 // The first anchor finding is returned as a *Error whose Seq is the anchored sequence (0 for a malformed document) and whose detail is fixed text: no hash,
 // key or document is in it (AGENT-13).
 func VerifyAnchored(bundleJSON, keysJSON, anchorsJSON []byte) (Result, error) {
