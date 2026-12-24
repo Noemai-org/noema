@@ -20,6 +20,7 @@ A pack is the data file set that tells the core what a domain's intents, policie
 
 ## What is done
 
+- Template keys (A1974, UND-07; 2026-12-24). Beside the required `<outcome_id>/<classification>` keys and their parts, a locale file may hold `<outcome_id>/<state>` for each state the pack's `explanation_advice` names, even when no reconciliation rule produces it yet, and `<node_id>/REJECT_<REASON>` for an intent node that has no outcome. Both are allowed and neither is required. Example: `pack.meta.out_of_scope/REJECT_OUT_OF_SCOPE/advice_do`.
 - `python tools/packcheck validate [--conformance] [--templates-required] <pack.json>`: exit 1 on any problem. Checks include: schema, references, capabilities, predicates (parse and type-check), graphs, routing, reason-code namespaces, the `understanding` block and `matcher_ref`, write-when, slot questions, disambiguation, and the conformance caps.
 - Graphs load as `action-graph.v2.json` and must be a graph, never a list of endpoints (PCK-04; DEC-2026-10-31 D9): every root names a node; every non-root node has an incoming edge; every node has a postcondition; every WRITE node has a precondition; a graph of more than one node is connected.
 - Roles (A377, interim): `ROLE:<role>` in an approver requirement or trust profile must name one of the four roles (customer, ops, approver, audit); check name `roles`.

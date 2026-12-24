@@ -35,3 +35,29 @@ Updated 2026-11-28. All data is SYNTHETIC. Owner: C2 (plan row RES-03; order of 
 - Open questions (owner): where the map lives (Architect); the wording (Founders, native speaker).
 - Files to read first: `services/core/explanation/factsource/rowreader/source.go`, `status/EXP-01-parts.md`.
 - Do not touch: `explanation-facts.v2.json` (it already has `advice`).
+
+# Session 2026-12-24 15:40 WAT · RES-03 (template keys for the unclear states and the decline; A1974, A1957, UND-07)
+
+| Item | On `main` | Added here |
+|---|---|---|
+| The parts of the answer (found, not known, advice, next) and its `done` sentence | keys exist: `<outcome>/<classification>` and `/<part>` | nothing |
+| The fallback text of the five unclear states | four can be keyed; `EVENT_ORDER_UNCERTAIN` was refused by packcheck, because no reconciliation rule produces it | `<outcome>/<state>` for each state `explanation_advice` names |
+| The decline text of an out-of-scope request (US-10, PUS-03) | refused: the node has no outcome to key it by | `<node_id>/REJECT_<REASON>` for a node with no outcome |
+
+Overlap: noema#1672 edits this status file, not `check_templates`.
+
+## Session summary
+- What changed (PR links): none open yet. `tools/packcheck/checks.py` (`check_templates`), its test and its README. No pack file and no sentence.
+- Why: the wording pull request could not hold these two texts.
+- Risks, and how they are contained: both keys are allowed and never required, so no pack becomes invalid; a key of an outcome, a node, a state or a part the pack does not have is still refused.
+- Tests added (REQ-RES-003, REQ-EXP-002, US-10, PUS-03): two in `TemplateCoverage`.
+- Red: the first commit of the branch: `template key fin.meta.out_of_scope/REJECT_SYN_REASON is not an outcome/classification (or one of its parts) of this pack`.
+- A correction to my own red test, disclosed: it asked that a decline's part be allowed with no decline sentence beside it. The rule for an outcome's refusal (A1650) refuses that, so the test now asks for the same here and checks the part beside its sentence.
+- Hand mutants, each killed by those two tests: the advice not read; any node may decline; any suffix is a decline; no parts for the new keys; an advised state required.
+- Regression cases, debt, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: the wording (Founder and a native speaker), then the renderer path that looks a decline up by the node's id.
+- Open questions (owner): the sentences (Founder).
+- Files to read first: `tools/packcheck/README.md`, `check_templates`.
+- Do not touch: `packs/*/templates` in the same pull request as core.

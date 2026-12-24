@@ -308,6 +308,49 @@ class TemplateCoverage(unittest.TestCase):
                 problems = checks.check_templates(pack, Path(tmp))
                 self.assertEqual(len(problems), 1, (key, problems))
 
+    def test_a_state_the_pack_advises_on_may_have_a_text_and_a_state_it_does_not_name_may_not(self):
+        """RES-03 (A1974, REQ-RES-003): the fallback text of an unclear state may exist before a reconciliation rule can produce the state. The states are the keys of the pack's own
+        `explanation_advice`: allowed, never required, with the parts of the answer."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        outcome = pack["outcome_definitions"][0]["outcome_id"]
+        produced = {k.split("/", 1)[1] for k in checks.required_template_keys(pack, PACKS)}
+        advised = sorted(set(pack["explanation_advice"]) - produced)
+        self.assertIn("EVENT_ORDER_UNCERTAIN", advised)
+        for state in advised:
+            for key in (f"{outcome}/{state}", f"{outcome}/{state}/advice_do_not"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    self.pack_dir(Path(tmp), extra=("en-NG", key))
+                    self.assertEqual(checks.check_templates(pack, Path(tmp)), [], key)
+                    unadvised = {k: v for k, v in pack.items() if k != "explanation_advice"}
+                    self.assertEqual(len(checks.check_templates(unadvised, Path(tmp))), 1, key)
+        with tempfile.TemporaryDirectory() as tmp:  # allowed is not required: a pack without the texts is not refused for them
+            self.pack_dir(Path(tmp))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in (f"{outcome}/SYN_STATE", f"fin.outcome.nowhere/{advised[0]}", f"{outcome}/{advised[0]}/syn_part"):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), extra=("en-NG", key))
+                self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1, key)
+
+    def test_a_node_with_no_outcome_may_have_a_decline_text(self):
+        """UND-07 (US-10, PUS-03, A1650): a request refused at a node that has no outcome has nowhere to key its decline text, so the node's own id is the key's first part. A node with an
+        outcome keeps the outcome's key, so one refusal never has two texts."""
+        pack = json.loads((PACKS / "fintech_v1.json").read_text())
+        bare = [n["node_id"] for n in pack["intent_nodes"] if not n["outcome_definitions"]]
+        bound = [n["node_id"] for n in pack["intent_nodes"] if n["outcome_definitions"]]
+        self.assertTrue(bare and bound)
+        decline = f"{bare[0]}/REJECT_SYN_REASON"
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", decline))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+            path = Path(tmp) / "fintech/templates/en-NG.json"
+            path.write_text(json.dumps(json.loads(path.read_text()) | {f"{decline}/advice_do": "SYNTHETIC alternative"}))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in (f"{decline}/advice_do",  # a part with no summary beside it, as for an outcome's own refusal
+                    f"{bound[0]}/REJECT_SYN_REASON", f"{bare[0]}/SYN_REASON", f"{bare[0]}/REJECT_syn", f"{bare[0]}/EVENT_ORDER_UNCERTAIN"):
+            with tempfile.TemporaryDirectory() as tmp:
+                self.pack_dir(Path(tmp), extra=("en-NG", key))
+                self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1, key)
+
     def test_a_complete_set_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             pack = self.pack_dir(Path(tmp))
