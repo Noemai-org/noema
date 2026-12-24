@@ -147,8 +147,9 @@ func (s *SealedSteps) StepFacts(ctx context.Context, snap SealedSnapshot, st int
 		return RecordStepFacts{}, wrapped(ErrStepPermission, nil)
 	}
 	derived, allowed := reconcile.WriteFreeze(rec.Classification, rec.Frozen, rec.AllowedUnderFreeze) // after a confirmed compensation nothing is permitted (A1965)
-	frozen := reconcile.EffectiveFrozen(derived, reconcile.ReadFreeze(ctx, s.freeze, snap.TenantID, st.TargetRef))
-	perm, err := reconcile.NewFreezeGate(allowed).PermitTarget(frozen, st.CapabilityID, st.TargetRef)
+	recorded := reconcile.ReadFreeze(ctx, s.freeze, snap.TenantID, st.TargetRef)
+	frozen := reconcile.EffectiveFrozen(derived, recorded)
+	perm, err := reconcile.NewFreezeGate(reconcile.RecordedAllowance(recorded, allowed)).PermitTarget(frozen, st.CapabilityID, st.TargetRef)
 	if err != nil {
 		return RecordStepFacts{}, wrapped(ErrStepPermission, err)
 	}

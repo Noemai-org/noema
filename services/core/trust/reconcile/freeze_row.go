@@ -168,9 +168,18 @@ func EffectiveFrozen(derived bool, rec RecordedFreeze) bool {
 	switch rec {
 	case FreezeNone, FreezeCleared:
 		return derived
-	default: // FreezeRecorded, FreezeUnknown and any value out of range
+	default: // FreezeRecorded, FreezeCompensated, FreezeUnknown and any value out of range
 		return true
 	}
+}
+
+// RecordedAllowance is the capabilities that may still write to a target once the Record has been asked: none while a confirmed compensation is on it, whatever is read now (A1965, REQ-RES-004). A
+// compensation does not stop being true because a later reading is older or contradicts it.
+func RecordedAllowance(rec RecordedFreeze, allowed []string) []string {
+	if rec == FreezeCompensated {
+		return nil
+	}
+	return allowed
 }
 
 // FreezeRecorder is the Recorder's side of the freeze row, a consumer-side port: it appends CONTRADICTION_FREEZE_SET and CONTRADICTION_FREEZE_CLEARED, Record first, in the same transaction as the
@@ -196,7 +205,7 @@ func ReadFreeze(ctx context.Context, r FreezeReader, tenantID, target string) Re
 		return FreezeUnknown
 	}
 	switch rec {
-	case FreezeNone, FreezeRecorded, FreezeCleared:
+	case FreezeNone, FreezeRecorded, FreezeCleared, FreezeCompensated:
 		return rec
 	}
 	return FreezeUnknown
