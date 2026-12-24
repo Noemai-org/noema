@@ -33,7 +33,10 @@ type TrustGate struct {
 	clock clock.Clock
 }
 
-var _ recorder.ModeGate = (*TrustGate)(nil)
+var (
+	_ recorder.ModeGate   = (*TrustGate)(nil)
+	_ recorder.ModeReader = (*TrustGate)(nil)
+)
 
 // NewTrustGate builds the gate with the database's own account of how a step was confirmed (SQLConfirmations).
 func NewTrustGate(caps CapSource, clk clock.Clock) (*TrustGate, error) {
@@ -88,6 +91,27 @@ func (g *TrustGate) Authorize(ctx context.Context, tx pgx.Tx, s recorder.ModeSte
 		return modes.Binding{}, err
 	}
 	return modes.AuthorizeStep(cfg, caps, path, g.clock.Now())
+}
+
+// Mode implements recorder.ModeReader (A2026): the mode in force for the capability, the setting after the caps and the window, on the caller's transaction (the tenant's own read). configured is false
+// when the capability has no setting, which is inactive: there is no mode to record, and nothing here defaults one.
+func (g *TrustGate) Mode(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, bool, error) {
+	if g == nil || g.caps == nil || g.clock == nil {
+		return modes.Off, false, ErrConfig
+	}
+	cfg, err := currentConfig(ctx, tx, tenantID, capabilityID, "")
+	if err != nil {
+		return modes.Off, false, err
+	}
+	if cfg == nil {
+		return modes.Off, false, nil
+	}
+	caps, err := g.caps.Caps(ctx, tx, tenantID, capabilityID)
+	if err != nil {
+		return modes.Off, false, fmt.Errorf("modegate: the caps could not be read: %w", err)
+	}
+	eff, _ := modes.Effective(cfg.Active(g.clock.Now()), caps)
+	return eff, true, nil
 }
 
 // Bind implements recorder.ModeGate: the binding of one grant, in the grant's own transaction. The database refuses a version that does not exist for the tenant and capability, and a second binding.

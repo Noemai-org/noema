@@ -130,6 +130,14 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 	if err != nil {
 		return orchestrator.Decision{}, err
 	}
+	if res.Shadow {
+		// A2026: the Record holds the decision Trust would have made, and nothing may act on it: not as an ALLOW with no grant (the orchestrator answers that as a read), not as a CONFIRM (it would ask a
+		// person). Only an ALLOW or a CONFIRM with a recorded decision, no grant and no request is one; it goes on as UNKNOWN with its decision ID, the orchestrator's end with no action (INV-16).
+		if (outcome != contracts.EnumsV1DecisionOutcomeALLOW && outcome != contracts.EnumsV1DecisionOutcomeCONFIRM) || res.DecisionID == "" || len(res.GrantIDs) != 0 || res.ConfirmationRequestID != "" {
+			return orchestrator.Decision{}, fmt.Errorf("%w: a SHADOW mark on a %s decision that is not one", ErrBadAnswer, outcome)
+		}
+		return orchestrator.Decision{ID: res.DecisionID, Outcome: contracts.EnumsV1DecisionOutcomeUNKNOWN}, nil
+	}
 	if outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		if len(res.GrantIDs) != 0 {
 			return orchestrator.Decision{}, fmt.Errorf("%w: a grant on a %s decision", ErrBadAnswer, outcome)
