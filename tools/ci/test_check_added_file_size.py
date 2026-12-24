@@ -67,13 +67,58 @@ class AddedFileSize(unittest.TestCase):
         self.commit("rename")
         self.assertEqual(self.run_check(), 1)
 
-    def test_a_file_added_and_removed_again_inside_the_change_passes(self):
-        # The change is read as base against head. A1106 squash-merges the pull requests whose history holds such a file.
+    def test_a_file_added_and_removed_again_inside_the_change_is_refused(self):  # A1144: it stays in the history
         self.write("tmp.bin", BIG)
-        self.commit("add")
+        added = self.commit("add")
         (self.repo / "tmp.bin").unlink()
         self.commit("remove")
+        found = check.violations(self.repo, self.base, "HEAD")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("tmp.bin", found[0])
+        self.assertIn(added[:12], found[0])  # the commit that holds it
+        self.assertEqual(self.run_check(), 1)
+
+    def test_a_new_file_that_grew_past_the_limit_in_a_middle_commit_is_refused(self):
+        self.write("grows", 1)
+        self.commit("small")
+        self.write("grows", BIG)
+        self.commit("grown")
+        self.write("grows", 1)
+        self.commit("shrunk again")
+        self.assertEqual(self.run_check(), 1)
+
+    def test_a_large_file_of_the_base_edited_in_a_middle_commit_passes(self):
+        self.write("old.bin", BIG + 5)
+        self.commit("edit")
+        self.write("old.bin", BIG)
+        self.commit("edit back")
         self.assertEqual(self.run_check(), 0)
+
+    def test_merging_the_base_in_brings_none_of_its_files_into_the_change(self):
+        self.git("switch", "-q", "-c", "work")
+        self.write("small", 1)
+        self.commit("work")
+        self.git("switch", "-q", "-c", "moved", self.base)
+        self.write("theirs.bin", BIG)
+        moved = self.commit("their file")
+        self.git("switch", "-q", "work")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "moved")
+        self.assertEqual(self.run_check(base=moved), 0)
+        self.assertEqual(self.run_check(base=self.base, head="HEAD"), 1)  # against the old base the file is new to the change
+
+    def test_a_large_file_a_merge_commit_itself_adds_is_refused_even_if_removed_later(self):
+        self.git("switch", "-q", "-c", "side")
+        self.write("side", 1)
+        self.commit("side")
+        self.git("switch", "-q", "-c", "work", self.base)
+        self.write("small", 1)
+        self.commit("work")
+        self.git("merge", "-q", "--no-ff", "--no-commit", "side")
+        self.write("in_the_merge.bin", BIG)
+        self.commit("merge with an extra file")
+        (self.repo / "in_the_merge.bin").unlink()
+        self.commit("remove")
+        self.assertEqual(self.run_check(), 1)
 
     def test_what_the_base_gained_since_the_branch_point_is_not_this_change(self):
         self.git("switch", "-q", "-c", "work")

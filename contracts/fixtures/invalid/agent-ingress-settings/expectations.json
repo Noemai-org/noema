@@ -1,0 +1,6 @@
+{
+  "missing_retention.json": "required",
+  "zero_max_keys.json": "minimum",
+  "skew_a_string.json": "type",
+  "unknown_member.json": "additionalProperties"
+}

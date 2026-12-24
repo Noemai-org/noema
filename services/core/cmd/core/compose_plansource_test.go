@@ -102,7 +102,7 @@ func plsWorldOf(t *testing.T) *plsWorld {
 	if capID == "" {
 		t.Fatal("the pack registers no allowed capability")
 	}
-	graph := trustport.PlanGraph{GraphVersion: "1.0.0", Steps: []trustport.PlanGraphStep{{NodeID: "step_a", CapabilityID: capID, TargetRef: "synthetic.kind:txn_synth1",
+	graph := trustport.PlanGraph{GraphVersion: "1.0.0", Roots: []string{"step_a"}, Steps: []trustport.PlanGraphStep{{NodeID: "step_a", CapabilityID: capID, TargetRef: "synthetic.kind:txn_synth1",
 		Params: plsStepParams()}}}
 	built, err := planner.New(reg, graph.GraphVersion, plsNode, []planner.StepSpec{{NodeID: "step_a", CapabilityID: capID, Params: graph.Steps[0].Params}})
 	if err != nil {
@@ -309,7 +309,7 @@ func TestThePlannerIsAskedForAllTheStoredCapabilitiesInTheirOrderAndTheGrantIsAt
 		t.Skip("the pack registers one allowed capability only")
 	}
 	params := w.graphs.g.Steps[0].Params
-	w.graphs.g = trustport.PlanGraph{GraphVersion: "1.0.0", Steps: []trustport.PlanGraphStep{
+	w.graphs.g = trustport.PlanGraph{GraphVersion: "1.0.0", Roots: []string{"step_a"}, Edges: []planner.Edge{{NodeID: "step_b", DependsOn: "step_a"}}, Steps: []trustport.PlanGraphStep{
 		{NodeID: "step_a", CapabilityID: other, TargetRef: "synthetic.kind:txn_synth1", Params: params},
 		{NodeID: "step_b", CapabilityID: w.capID, TargetRef: "synthetic.kind:txn_synth1", Params: params}}}
 	built, err := planner.New(reg, "1.0.0", plsNode, []planner.StepSpec{{NodeID: "step_a", CapabilityID: other, Params: params}, {NodeID: "step_b", CapabilityID: w.capID, Params: params}})
