@@ -31,8 +31,8 @@ func TestAMB02AMessageWithAnOpenSubjectIsAskedAboutOnTheRecordAndItsAnswerIsTake
 	if ev := w.since(n); ev != "INVESTIGATION_STATE_CHANGED "+unrAsked {
 		t.Fatalf("events %s; want the question recorded and then the wait", ev)
 	}
-	if len(w.model.texts) != 1 || len(w.ev.reads) != 0 || w.read.refused != 0 || w.source.calls == 0 {
-		t.Errorf("model asked %v, %d evidence reads, %d refused, %d candidate reads; want one message and candidates alone", w.model.texts, len(w.ev.reads), w.read.refused, w.source.calls)
+	if len(w.model.texts) != 1 || len(w.ev.reads) != 0 || w.read.refused != 0 || w.source.calls.Load() == 0 {
+		t.Errorf("model asked %v, %d evidence reads, %d refused, %d candidate reads; want one message and candidates alone", w.model.texts, len(w.ev.reads), w.read.refused, w.source.calls.Load())
 	}
 	q := w.lastQuestion()
 	if q.Round != 1 || q.Options == nil || len(*q.Options) != 2 || q.NoneOptionId == nil {
@@ -155,15 +155,15 @@ func TestAMB02AnotherPersonsOpenIntentIsNeverAskedAbout(t *testing.T) {
 	if _, err := w.say(unrSession); err != nil {
 		t.Fatal(err)
 	}
-	reads := w.source.calls
+	reads := w.source.calls.Load()
 	for name, s := range map[string]orchestrator.Session{"another person": bob, "another tenant": other} {
 		d, err := w.c.Ports.Trust.Decide(orchestrator.WithTurnID(clzCtx(t), w.nextTurn()), s, unrIntent+"@1", orchestrator.EvidenceRef{})
 		if err == nil && d.Outcome != contracts.EnumsV1DecisionOutcomeREJECT {
 			t.Errorf("%s: %+v; want a refusal", name, d)
 		}
 	}
-	if w.source.calls != reads || strings.Count(strings.Join(w.events(), " "), "CLARIFICATION_REQUESTED") != 1 {
-		t.Errorf("%d candidate reads after %d, events %s", w.source.calls, reads, strings.Join(w.events(), " "))
+	if w.source.calls.Load() != reads || strings.Count(strings.Join(w.events(), " "), "CLARIFICATION_REQUESTED") != 1 {
+		t.Errorf("%d candidate reads after %d, events %s", w.source.calls.Load(), reads, strings.Join(w.events(), " "))
 	}
 }
 
@@ -301,7 +301,7 @@ func TestAMB04AClearSpokenMessageRunsAsATypedOneAndAnUnclearOneIsAskedAbout(t *t
 		t.Errorf("clear speech: %s, %s; typed: %s, %s", clearEvents, clear.state(), typedEvents, typed.state())
 	}
 	unclear, events := say(8499)
-	if q := unclear.lastQuestion(); events != "INVESTIGATION_STATE_CHANGED INTENT_ADMITTED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED" || unclear.state() != "AWAITING_CLARIFICATION" || string(q.Slot) != firstAskable(t, unclear.pack.Pack, unclear.node()) || len(unclear.ev.reads) != 0 || unclear.source.calls != 0 {
+	if q := unclear.lastQuestion(); events != "INVESTIGATION_STATE_CHANGED INTENT_ADMITTED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED" || unclear.state() != "AWAITING_CLARIFICATION" || string(q.Slot) != firstAskable(t, unclear.pack.Pack, unclear.node()) || len(unclear.ev.reads) != 0 || unclear.source.calls.Load() != 0 {
 		t.Errorf("unclear speech: %s, %s, question %+v, %d reads", events, unclear.state(), q, len(unclear.ev.reads))
 	}
 }
