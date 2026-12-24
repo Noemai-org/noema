@@ -22,3 +22,7 @@ A third thing holds the merge in any case: the escalations of this pack move fro
 - Five tests of `tools/packcheck`, one of `benchmark/policies` and the pins above.
 - With a destination that has no status, a closed case no longer opens a new epoch for this pack's other writes (A1858 read strictly: no declared status, no new epoch). It can never cause a second write; it can stop a rightful new one after a closure. The Architect should say whether the case system's own statuses still count.
 - The generated benchmark suite, which changes with the pack: six tests of `benchmark/generator` (the pinned manifest digest, two pinned suites, the committed journeys manifest, the coverage of the new capability by a case, and `reproduce`) and one of `benchmark/scoring` (seven allowed writes). Regenerating the suite is the benchmark owner's (BEN), and I did not touch it. `hypothesis` is not installed in the environment I used, so two scoring test files were not run.
+
+## Read from CI at `13d2fa7f5` (24 Dec 2026)
+- `toolfacade` fails: the tool façade of the comparison arms offers every permitted capability of the pack, so this pack gives them a 16th tool, the handoff delivery. Its test pins 15. The owner of the façade (BEN) decides whether an arm may call it; a delivery that a model can ask for is not what A1857 means. Nothing in the façade is changed here.
+- `tests (1)`, `tests (2)` and `contracts` fail in the core, in packcheck and in `tools/contracts`, because their fixtures and pins describe the pack without a handoff.
