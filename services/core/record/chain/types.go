@@ -79,11 +79,15 @@ var (
 	// eventTypesV6 are the Record event types of contracts/schemas/record-event.v6.json (BEN-39 P1d): the v4 set (which v5 carries unchanged) and the three
 	// Mode 2 types. A test (v6_test.go) requires this set to equal the schema's enum.
 	eventTypesV6 = setOf(append(sorted(eventTypesV4), "PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED")...)
-	// securityKindsV6 are the SecurityKinds of record-event.v6: the v3 set and the three Mode 2 kinds, written only after a valid agent session (A1490).
-	securityKindsV6 = setOf(append(sorted(securityKinds), "DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED")...)
+	// securityKindsV4 are the SecurityKinds of record-event.v4: the v3 set and TRIPWIRE_RULES_REFUSED (minor 4.14, A1960), which a "3.0" event never carries.
+	securityKindsV4 = setOf(append(sorted(securityKinds), "TRIPWIRE_RULES_REFUSED")...)
+	// securityKindsV6 are the SecurityKinds of record-event.v6: the v4 set and the three Mode 2 kinds, written only after a valid agent session (A1490).
+	securityKindsV6 = setOf(append(sorted(securityKindsV4), "DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED")...)
 	// grantVoidReasons are the nine reasons PERD 27.1 and REQ-EXE-003 name for a void grant, kept distinct.
 	grantVoidReasons = setOf("INTENT_SUPERSEDED", "STATE_CHANGED", "POLICY_SUPERSEDED", "SIGNATURE_INVALID", "EXPIRED", "BINDING_MISMATCH", "WRITES_DISABLED",
 		"REVALIDATION_UNAVAILABLE", "REJECTED_STALE_VERSION")
+	// grantVoidReasonsV4 are the reasons of record-event.v4 and v6: the nine and CIRCUIT_OPEN (minor 4.14, CAP-01), which a "3.0" event never carries.
+	grantVoidReasonsV4      = setOf(append(sorted(grantVoidReasons), "CIRCUIT_OPEN")...)
 	providerFailoverReasons = setOf("PROVIDER_ERROR", "TIMEOUT", "REFUSED_REPLY")
 )
 
@@ -174,10 +178,16 @@ func ContractEmitters() []string { return sorted(actors.contractSet) }
 // PrincipalKinds lists the accepted kinds of a person's principal, sorted.
 func PrincipalKinds() []string { return sorted(actors.principalKinds) }
 
-// GrantVoidReasons lists the accepted GRANT_VOIDED reasons, sorted.
+// GrantVoidReasons lists the GRANT_VOIDED reasons of record-event.v3, sorted.
 func GrantVoidReasons() []string { return sorted(grantVoidReasons) }
 
-// SecurityKinds lists the accepted SECURITY_EVENT kinds, sorted.
+// GrantVoidReasonsV4 lists the GRANT_VOIDED reasons of record-event.v4 and v6, sorted.
+func GrantVoidReasonsV4() []string { return sorted(grantVoidReasonsV4) }
+
+// SecurityKindsV4 lists the SecurityKinds of record-event.v4, sorted.
+func SecurityKindsV4() []string { return sorted(securityKindsV4) }
+
+// SecurityKinds lists the SECURITY_EVENT kinds of record-event.v3, sorted.
 func SecurityKinds() []string { return sorted(securityKinds) }
 
 // EventTypes lists the accepted Record event types, sorted.

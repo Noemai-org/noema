@@ -745,7 +745,10 @@
             "WORK_ORDER_ISSUED",
             "TRIPWIRE_FIRED",
             "TRUST_REFUSED",
-            "SLA_EVALUATED"
+            "SLA_EVALUATED",
+            "PLAN_CREATED",
+            "CONFIRMATION_RECEIVED",
+            "EXPLANATION_RENDERED"
           ]
         },
         "payload": {
@@ -1286,6 +1289,63 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/HandoffOpenedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "PLAN_CREATED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/PlanCreatedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "CONFIRMATION_RECEIVED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ConfirmationReceivedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "EXPLANATION_RENDERED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/ExplanationRenderedPayload"
               }
             }
           }
