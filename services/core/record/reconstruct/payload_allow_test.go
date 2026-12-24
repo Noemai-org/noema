@@ -317,8 +317,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 26 { // 22 to 23: TRIPWIRE_FIRED joined at record-event 4.9 (A1768); 23 to 24: POLICY_EVALUATED at 4.10 (A1593); 24 to 25: TRUST_REFUSED at 4.11 (A205); 25 to 26: SLA_EVALUATED at 4.12 (A1862)
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 26", n)
+	if n := len(payloadAllow); n != 27 { // 22 to 23: TRIPWIRE_FIRED joined at record-event 4.9 (A1768); 23 to 24: POLICY_EVALUATED at 4.10 (A1593); 24 to 25: TRUST_REFUSED at 4.11 (A205); 25 to 26: SLA_EVALUATED at 4.12 (A1862); 26 to 27: HANDOFF_OPENED at 4.13 (A1891)
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 27", n)
 	}
 }
 
@@ -384,8 +384,9 @@ func validPayloads() map[string]map[string]any {
 		"TRIPWIRE_FIRED":      {"rule_id": "synth.stale_burst", "signal": "STALE_VERSION_REJECTIONS", "scope_kind": "CAPABILITY", "scope_ref": capA, "rules_hash": digestA},
 		"POLICY_EVALUATED": {"policy_id": "synth.pol", "policy_version": "synth.pol@3.1", "rule_ids": []any{"synth.pol.default.permit_reads", "synth.pol.tenant.hold"},
 			"reason_codes": []any{"NOT_AUTHORIZED", "synth.reason.hold"}},
-		"SLA_EVALUATED": {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
-		"TRUST_REFUSED": {"decision_id": "dec_synth0001", "reason_codes": []any{"NOT_AUTHORIZED"}},
+		"SLA_EVALUATED":  {"clock_id": "synth.clock.window", "label": "SYNTHETIC", "phase": "AT_RISK", "started_at": jn("1000"), "deadline_at": jn("260200"), "elapsed": jn("259000"), "remaining": jn("200")},
+		"HANDOFF_OPENED": {"handoff_ref": "hof_synth0001"},
+		"TRUST_REFUSED":  {"decision_id": "dec_synth0001", "reason_codes": []any{"NOT_AUTHORIZED"}},
 		"WORK_ORDER_ISSUED": {"grant_id": "grt_synth0002", "capability_id": capA, "connector_id": "synth-core", "tier": "C", "slot_key": slotKeyA,
 			"slot_epoch": jn("1")},
 		"EXPOSURE_RESERVED": meter,

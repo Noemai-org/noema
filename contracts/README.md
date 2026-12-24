@@ -653,6 +653,33 @@ Date: 2026-12-24. Status: ruled by A1862 (the queue and the priority leave the p
 - **What the schema cannot say.** That the deadline is after the start, that the elapsed and remaining time agree with them, and that one decision records a clock once: the evaluation and the writer do, and their tests check it.
 - **Tests.** `tools/contracts/test_tru06_record_event_v412.py` (no version of the payload admits a queue, a priority or a re-route); `record/reconstruct/payload_sla_test.go`; `trust/recorder/sla_event_test.go` (no stored event holds a queue or a priority) and `trust/clocks/routing_test.go`; fixtures `fixtures/{valid,invalid}/sla-evaluated-payload.v2/` and `fixtures/{valid,invalid}/record-event.v{4,6}/SlaEvaluatedPayload__*.json`. The pins that list the definitions follow in `test_ben39_p1d.py`, `test_con10_record_event_v41.py`, `test_rec18_record_event_v44.py`, `test_rec18_record_event_versions.py`, `test_rec19_reconstruction_v4.py`, `internal/contracts/record_event_versions_test.go` and the reconstruction tests; the goldens gain the one event. No assertion is weakened.
 
+## record-event.v4, minor 4.13: HANDOFF_OPENED, an operator opened a handoff (EXE-18; A1879, A1891, A1828, A1863; AGENT-15)
+
+Date: 2026-12-24. Status: the event is ruled by A1891 and is in PERD v1.42 §32.2, **Interim** until one Founder approves this pull request (A111). The minor is the next free one: 4.12 is held by noema#1688, on which this is stacked. If an earlier one is dropped, this one is renumbered (A1226).
+
+- **What changed.** A minor change in place (the file keeps its name). `schemas/record-event.v4.json` and `record-event.v5.json` (byte for byte, A1062):
+  - `RecordEventType` gains one value, `HANDOFF_OPENED`, last (76 types). It is not a type of `record-event.v3`.
+  - Two definitions: `HandoffOpenedPayload`, a closed object with one required member, `handoff_ref`; and `HandoffRef`, `hof_` and a ULID-compatible body.
+  - `record-event-versions.json` gives the type the minor 4.13 and names the payload. `record-event.v6.json` carries both definitions and the type, after the v5 types (A1828). The writer writes 4.13, not 6.0. `V5_ADDITIVE_MINORS` names every added text, item and member.
+- **The three facts of A1891, each stored once.** The handoff is the payload's `handoff_ref` (and the event's `object_ref`). The operator is the event's `actor`, `operator:<sub>` of the verified session. The time is the event's `at`. The last two are in the hashed event body, so the payload does not repeat them: a second copy could disagree with the first.
+- **Who may write it.** `admin`, the operator service's identity, for an `operator:` actor. The chain writer refuses any other pair before any statement: an event that named a service would let the core move an investigation to ESCALATED with no person. The schema does not say this, as it does not for any type (the rule is the writing code's and its tests').
+- **What the schema cannot say.** That the first opening counts, that a repeat writes nothing, that loading or listing writes nothing, and that a SHADOW handoff has no event. The once-only store does, and its tests check it (EXE-18, the next pull request).
+- **Compatibility matrix (A1863).**
+
+  | Writer or stored event | Reader | Result |
+  |---|---|---|
+  | New event, 4.13 | A reader of `record-event.v4`, `v5` or `v6` at 4.13 | Read in full |
+  | New event, 4.13 | A `record-event.v4`, `v5` or `v6` reader at an earlier minor | **Refused**: the type is not in its list. It fails closed; the core, the model service and the tools are generated from one commit, so none runs at an earlier minor |
+  | New event, 4.13 | A `record-event.v3` or `reconstruction.v3` reader | **Refused**, as for every type only v4 has |
+  | New event, 4.13 | The chain verifier | Verifies: it hashes the stored body and compares the payload's hash, and knows no type list |
+  | Any stored event, any version | A reader at 4.13 | Unchanged: no type, definition or hash rule is altered, and no stored event is rewritten (A1859) |
+
+- **Migration note.** Additive. The writer refused the type before, so no event of it exists. The Go and Python types are regenerated (`make codegen`); no TypeScript changes.
+- **Reconstruction and export.** `reconstruction.v4.json` binds the payload and `record/reconstruct/payload_allow.go` serves it to the audit principal (A1110). `record/export/table.go` gives the type the verdict's step, `VERIFY`: PERD §32.2 puts it in the Outcome group.
+- **The PERD table.** `perd-32-2-event-types.md` is a copy of the table's text as of its own date and does not list the types added by a minor; the type joins `MINOR_EVENT_TYPES` in `drift.py`.
+- **Writers.** None in this change.
+- **Tests.** `tools/contracts/test_exe18_record_event_v413.py`; `record/chain/handoff_opened_test.go`; `record/export/handoff_opened_test.go`; `record/reconstruct/payload_handoff_opened_test.go`; fixtures `HandoffOpenedPayload__*.json` for v4 and v6. The pins that count the types (75 to 76) or list the definitions follow. One assertion of `test_tru14_record_event_v411.py` said that TRUST_REFUSED is the last type; it now says which place it has, because a later minor adds its type after it.
+
 ## Governed-write gates in the benchmark contracts (A871, A898, A912, A923, A957)
 
 - **Migration note (AGENT-15).** `benchmark-case.v3` (v1 plus the five gates: the lineage the runner and the scorer read, not the v2 draft), `benchmark-case-result.v3` and `benchmark-scorecard.v4` sit beside the previous versions, which are not edited (a test pins them). The case may name the five `enums.v2` gates; the result and scorecard require `gate_trips` with all five counters, so a missing counter never reads as zero. No producer writes the new versions yet: the runner, the judge and the scorecard stay on the previous ones until BEN-35 moves them. `benchmark-arm-case.v1` is not changed: it is the only view an arm is shown, and a gate name there would leak the expectation. A counter is an integer (evaluated) or `null` (not evaluated, A957); a scorecard with any `null` must have `release_result: false`. Trip rules: A898, A912, A923 (strict by A945).

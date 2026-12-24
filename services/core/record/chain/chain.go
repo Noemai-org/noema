@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -231,6 +232,8 @@ func validate(ev Event) error {
 		return Invalid("actor", fmt.Errorf("%sactor %q is neither <kind>:<id> with a principal kind nor the emitter's own identity %q (PERD v1.17 section 32.1)", errPrefix, ev.Actor, ev.WrittenBy))
 	case !eventTypesV6[ev.EventType]:
 		return Invalid("event_type", fmt.Errorf("%sevent_type %q is not a Record event type (PERD 32.2)", errPrefix, ev.EventType))
+	case ev.EventType == "HANDOFF_OPENED" && (ev.WrittenBy != "admin" || !strings.HasPrefix(ev.Actor, "operator:")):
+		return Invalid("actor", errors.New(errPrefix+"HANDOFF_OPENED is written by admin for an authenticated operator and for nobody else (A1891, INV-12)"))
 	case ev.Kind != "" && !securityKindsV6[ev.Kind]:
 		return Invalid("kind", fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind))
 	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasons[ev.Reason]:
