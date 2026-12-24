@@ -390,5 +390,65 @@ class SeededRoots(unittest.TestCase):
         self.assertTrue(config["seeded_roots"]["packs/schemas"].strip())
 
 
+CHANNEL_CONFIG = {**TERM_CONFIG, "channel_products": ["Slack"], "channel_product_roots": ["services/core", "contracts", "packs"]}
+
+
+def channel_hits(files: dict[str, str]) -> list[str]:
+    return sorted(path for kind, path in found(tree(files), CHANNEL_CONFIG) if kind == "channel_product")
+
+
+class ChannelProducts(unittest.TestCase):
+    """NEU-11, A1900: no channel product is named in the core, contracts, migrations, Trust rules or packs. A product's name appears only in that product's connector, simulator, tests, tenant
+    settings and deployment allowlist. SYNTHETIC trees; the planted name is the first product A1900 names."""
+
+    def test_a_planted_product_name_is_refused_in_every_refused_place(self) -> None:
+        planted = {
+            "core go code": "services/core/x/x.go", "core go comment": "services/core/y/y.go", "core camelCase": "services/core/z/z.go", "a migration": "services/core/migrations/0001_a.sql",
+            "a trust rule": "services/core/trust/rules/r.go", "a contract": "contracts/schemas/a.v1.json", "a pack's data": "packs/zed/rules.json", "a pack's schema": "packs/schemas/p.v1.json",
+            "capitals": "services/core/w/w.go", "snake_case in python under the core": "services/core/tools/t.py",
+        }
+        text = {
+            "services/core/x/x.go": 'package x\n\nvar dest = "slack"\n', "services/core/y/y.go": "package y\n\n// post the handoff to Slack\nfunc F() {}\n",
+            "services/core/z/z.go": "package z\n\nfunc postToSlack() {}\n", "services/core/migrations/0001_a.sql": "-- a slack_channel column\nSELECT 1;\n",
+            "services/core/trust/rules/r.go": "package rules\n\nvar SlackOnly = true\n", "contracts/schemas/a.v1.json": json.dumps({"description": "the Slack channel id"}),
+            "packs/zed/rules.json": json.dumps({"destination": "slack"}), "packs/schemas/p.v1.json": json.dumps({"enum": ["SLACK", "WEBHOOK"]}),
+            "services/core/w/w.go": 'package w\n\nconst k = "SLACK_TOKEN"\n', "services/core/tools/t.py": "slack_channel = 1\n",
+        }
+        for name, path in planted.items():
+            with self.subTest(name):
+                self.assertEqual(channel_hits({path: text[path]}), [path])
+
+    def test_the_name_is_allowed_in_tests_its_own_connector_and_the_trees_the_rule_does_not_refuse(self) -> None:
+        allowed = {
+            "services/core/x/x_test.go": 'package x\n\nvar dest = "Slack"\n', "services/core/x/testdata/a.json": json.dumps({"to": "Slack"}), "packs/tests/test_a.py": "SLACK = 1\n",
+            "services/core/adapters/slack/client.go": "package slack\n\n// chat.postMessage on Slack\n", "services/core/adapters/slackhandoff/c.go": "package slackhandoff\n\nvar Slack = 1\n",
+            "deploy/compose/allowlist.txt": "slack.com\n", "synthetic/slack_sim/sim.py": "SLACK = 1\n", "adapters/slack/a.go": "package slack\n",
+            "services/core/internal/contracts/a_gen.go": "package contracts\n\n// Slack\n",
+        }
+        self.assertEqual(channel_hits(allowed), [])
+
+    def test_another_products_connector_may_not_name_it(self) -> None:
+        self.assertEqual(channel_hits({"services/core/adapters/acme/a.go": "package acme\n\n// forward to Slack\n"}), ["services/core/adapters/acme/a.go"])
+
+    def test_a_word_that_only_contains_the_name_is_not_a_finding(self) -> None:
+        self.assertEqual(channel_hits({"services/core/x/x.go": "package x\n\n// the slackness of the rope; Slackware is a distribution\nvar slacker = 1\n"}), [])
+
+    def test_with_no_product_listed_the_rule_finds_nothing(self) -> None:
+        cfg = {k: v for k, v in CHANNEL_CONFIG.items() if k != "channel_products"}
+        self.assertEqual([p for k, p in found(tree({"services/core/x/x.go": "package x\n\n// Slack\n"}), cfg) if k == "channel_product"], [])
+
+    def test_a_hit_is_new_against_an_empty_baseline_so_a_blocking_run_fails(self) -> None:
+        now = ng.baseline_of(ng.scan(tree({"services/core/x/x.go": "package x\n\n// Slack\n"}), CHANNEL_CONFIG))
+        new, _ = ng.ratchet(now, {})
+        self.assertEqual(new, ["services/core/x/x.go: channel_product 1 > baseline 0"])
+
+    def test_the_committed_config_refuses_slack_in_the_core_the_contracts_and_the_packs(self) -> None:
+        config = json.loads((Path(__file__).resolve().parent / "neutrality_guard.json").read_text(encoding="utf-8"))
+        self.assertEqual(config["channel_products"], ["Slack"])
+        self.assertEqual(config["channel_product_roots"], ["services/core", "contracts", "packs"])
+        baseline = json.loads((Path(__file__).resolve().parent / "neutrality_baseline.json").read_text(encoding="utf-8"))
+        self.assertEqual([p for p, kinds in baseline.items() if "channel_product" in kinds], [])
+
+
 if __name__ == "__main__":
     unittest.main()
