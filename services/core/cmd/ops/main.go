@@ -230,13 +230,18 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		closePools()
 		return nil, nil, err
 	}
+	handoffRoute, err := handoffRouteOf(env, clk, s, ps, app)
+	if err != nil {
+		closePools()
+		return nil, nil, err
+	}
 	l, err := opslistener.New(opslistener.Config{
 		ServerCertFile: s.cert, ServerKeyFile: s.key, ClientCAFile: s.ca,
 		ReadFile: os.ReadFile, ReadSecret: func(p string) ([]byte, error) { return keyfiles.ReadFile(p, secretFileMaxBytes) },
 		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout},
 		Qualifications: &qualificationProvisioner{Logins: ps, Signer: qualSigner, Clock: clk, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
-		Modes: modeRoute,
+		Modes: modeRoute, Handoffs: handoffRoute,
 	})
 	if err != nil {
 		closePools()

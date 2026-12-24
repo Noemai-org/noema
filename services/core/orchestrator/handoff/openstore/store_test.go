@@ -189,7 +189,7 @@ func TestAHandoffIsOpenedOnce(t *testing.T) {
 // Many operators at once: one opening wins, everybody reads it, one event is on the Record.
 func TestOpenedAtOnceIsStillOneOpening(t *testing.T) {
 	w := newWorld(t)
-	ref := w.decided(tenantA, "01RACE", "ESCALATE", "")
+	ref := w.decided(tenantA, "01RACE", "ESCALATE", "ASSISTED")
 	const n = 8
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -267,7 +267,7 @@ func TestWhatCannotBeOpened(t *testing.T) {
 // EC-E16: when the Record refuses the event, nothing is stored; the next try opens it.
 func TestNoEventNoOpening(t *testing.T) {
 	w := newWorld(t)
-	ref := w.decided(tenantA, "01RECORD", "ESCALATE", "")
+	ref := w.decided(tenantA, "01RECORD", "ESCALATE", "ASSISTED")
 	w.ids.mu.Lock()
 	w.ids.fail = true
 	w.ids.mu.Unlock()
@@ -287,7 +287,7 @@ func TestNoEventNoOpening(t *testing.T) {
 // The caller owns the transaction (the open route spends its token in it): a rollback after Open leaves nothing.
 func TestARolledBackOpeningNeverHappened(t *testing.T) {
 	w := newWorld(t)
-	ref := w.decided(tenantA, "01ROLL", "ESCALATE", "")
+	ref := w.decided(tenantA, "01ROLL", "ESCALATE", "ASSISTED")
 	boom := errors.New("synthetic: the token was spent already")
 	err := inTx(ctx(t), w.adm[tenantA], func(tx pgx.Tx) error {
 		if _, _, err := w.store.Open(ctx(t), tx, tenantA, opOne, ref); err != nil {
@@ -304,8 +304,8 @@ func TestARolledBackOpeningNeverHappened(t *testing.T) {
 // The database holds the rules on its own: no other login calls the functions, nobody writes the table directly, a row that disagrees with its event is refused for the owner too, and no row is edited or removed.
 func TestTheDatabaseKeepsTheOpening(t *testing.T) {
 	w := newWorld(t)
-	ref := w.decided(tenantA, "01ROW", "ESCALATE", "")
-	other := w.decided(tenantA, "01OTHER", "ESCALATE", "")
+	ref := w.decided(tenantA, "01ROW", "ESCALATE", "ASSISTED")
+	other := w.decided(tenantA, "01OTHER", "ESCALATE", "ASSISTED")
 	shadow := w.decided(tenantA, "01SHADE", "ESCALATE", "SHADOW")
 	o, _, err := w.open(tenantA, tenantA, opOne, ref)
 	if err != nil {

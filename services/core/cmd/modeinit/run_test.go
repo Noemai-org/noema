@@ -107,13 +107,13 @@ func TestTheInitialModesAreSetAsTheNamedOperatorAndAreOnTheRecord(t *testing.T) 
 		}
 	}
 	var actor, by string
-	if err := w.admin.QueryRow(context.Background(), `SELECT actor, written_by FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' ORDER BY seq LIMIT 1`).Scan(&actor, &by); err != nil {
+	if err := w.admin.QueryRow(context.Background(), `SELECT actor, written_by FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' AND payload ->> 'config' IS DISTINCT FROM 'HANDOFF_SETTING' ORDER BY seq LIMIT 1`).Scan(&actor, &by); err != nil {
 		t.Fatal(err)
 	}
 	if actor != "operator:provisioner_1" || by != "admin" {
 		t.Errorf("actor %q written_by %q", actor, by)
 	}
-	if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED'`); n != 2 {
+	if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' AND payload ->> 'config' IS DISTINCT FROM 'HANDOFF_SETTING'`); n != 2 {
 		t.Errorf("%d events: a setting without its Record event, or the reverse", n)
 	}
 	if n := w.count(`SELECT count(*) FROM capability_mode_config WHERE tenant_id = 'ten_bb'`); n != 0 {
@@ -131,7 +131,7 @@ func TestARunAgainChangesNothingAndNeverOverridesAnOperator(t *testing.T) { // R
 	if _, err := w.store.Set(context.Background(), "corr_modeinit01", op, modes.Request{CapabilityID: "tst.cap.example_write", ExpectedVersion: 1, WriteMode: modes.WriteOff}); err != nil {
 		t.Fatal(err)
 	}
-	events := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED'`)
+	events := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' AND payload ->> 'config' IS DISTINCT FROM 'HANDOFF_SETTING'`)
 	code, out, _ := w.runWith(`[`+seedA+`,`+seedB+`]`, goodArgs(), opens(w))
 	if code != exitDone || out != `{"seeded":1,"already_set":1}`+"\n" {
 		t.Fatalf("exit %d out %q", code, out)
@@ -140,8 +140,48 @@ func TestARunAgainChangesNothingAndNeverOverridesAnOperator(t *testing.T) { // R
 	if err := w.admin.QueryRow(context.Background(), `SELECT write_mode FROM capability_mode_config WHERE tenant_id = 'ten_aa' AND capability_id = 'tst.cap.example_write' ORDER BY config_version DESC LIMIT 1`).Scan(&write); err != nil || write != "OFF" {
 		t.Fatalf("the operator's setting is now %q (%v)", write, err)
 	}
-	if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED'`); n != events+1 {
+	if n := w.count(`SELECT count(*) FROM record_event WHERE tenant_id = 'ten_aa' AND event_type = 'CONFIG_CHANGED' AND payload ->> 'config' IS DISTINCT FROM 'HANDOFF_SETTING'`); n != events+1 {
 		t.Errorf("%d events, want %d: only the new seed is on the Record", n, events+1)
+	}
+}
+
+// A2046: the same run records that the tenant's handoffs stay in the console, once, as the same named operator; a refused mode does not undo it, and a later run leaves what an operator chose.
+func TestTheRunSetsTheTenantUpForTheConsole(t *testing.T) { // REQ-TRU-010, REQ-AUD-001
+	w := newWorld(t, false)
+	governed := `{"schema_version":"1.0","capability_id":"tst.cap.example_write","segment":"","expected_version":0,"read_enabled":true,"write_mode":"GOVERNED"}`
+	if code, _, _ := w.runWith(`[`+governed+`]`, goodArgs(), opens(w)); code != exitRefused {
+		t.Fatalf("exit %d; want a refused mode", code)
+	}
+	for i := 0; i < 2; i++ {
+		if code, _, e := w.runWith(`[]`, goodArgs(), opens(w)); code != exitDone {
+			t.Fatalf("exit %d %q", code, e)
+		}
+	}
+	var capability, destination, by, actor, writer string
+	if err := w.admin.QueryRow(context.Background(), `SELECT s.capability_id, s.destination, s.changed_by, e.actor, e.written_by FROM handoff_setting s JOIN record_event e ON e.tenant_id = s.tenant_id AND e.event_id = s.event_id
+		WHERE s.tenant_id = 'ten_aa' AND s.config_version = 1 AND e.event_type = 'CONFIG_CHANGED'`).Scan(&capability, &destination, &by, &actor, &writer); err != nil {
+		t.Fatal(err)
+	}
+	if capability != "" || destination != "CONSOLE_ONLY" || by != "operator:provisioner_1" || actor != by || writer != "admin" {
+		t.Errorf("%q %s by %s; event of %s written by %s", capability, destination, by, actor, writer)
+	}
+	if n := w.count(`SELECT count(*) FROM handoff_setting`); n != 1 {
+		t.Errorf("%d settings; want one, of the tenant named", n)
+	}
+}
+
+// A set-up that cannot record where handoffs stay is a failed run, and it sets no mode.
+func TestARunThatCannotSetTheConsoleSetsNoMode(t *testing.T) {
+	w := newWorld(t, true)
+	if _, err := w.admin.Exec(context.Background(), `REVOKE EXECUTE ON FUNCTION handoff_setting_lock_t(text) FROM record_emitter`); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := w.runWith(`[`+seedA+`]`, goodArgs(), opens(w))
+	if code != exitFailure || out != "" || !strings.Contains(errOut, "handoff") {
+		t.Fatalf("exit %d out %q err %q", code, out, errOut)
+	}
+	if n := w.count(`SELECT count(*) FROM capability_mode_config`); n != 0 {
+		t.Errorf("%d modes", n)
 	}
 }
 

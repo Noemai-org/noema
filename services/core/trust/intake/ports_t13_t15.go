@@ -246,6 +246,7 @@ type RecordRequest struct {
 	// reached on, when it was reached on one. The first picks the tenant's handoff setting; the second says that this ESCALATE is no handoff of its own.
 	HandoffCapabilityID string
 	HandoffStepOf       string
+	HandoffMatter       HandoffMatter
 }
 
 // RecordResolution is the candidate ranking of T7: the candidate set the Candidates adapter named (empty: the Recorder mints one) and the ranking itself.
