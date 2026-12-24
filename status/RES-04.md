@@ -87,3 +87,56 @@ Updated 2026-11-28. All data is SYNTHETIC. Owner: C2 (plan row RES-04; order A77
 - Open questions (owner): the two decisions above (Architect).
 - Files to read first: `cmd/core/compose_compensation.go`, `evidence/readseal/fresh.go`.
 - Do not touch: the controller's E-steps; the pack's allow-list.
+
+# Session 2026-12-24 · RES-04 · G2 (A1965)
+
+This section replaces what the section above says about the pack's list after a compensation. A1965: the pack may allow LOG_REFERENCE as a handoff step during a contradiction or an unknown outcome; after a confirmed reversal, no further write is made.
+
+## Audit (what the branch already had)
+
+| Done-when item | Already on the branch | What this adds | Still missing |
+|---|---|---|---|
+| "US-13 passes": a reversal between the decision and the dispatch | the read at E7 (`cmd/core/res04_compensation_test.go`), skipped for a listed capability | the read is made for every capability; a listed one is stopped too (`TestACapabilityThePackListsIsStoppedByACompensationToo`) | the benchmark run |
+| "US-13 passes": a reversal between the dispatch and the verification | nothing | `TestACompensationBetweenTheDispatchAndTheVerificationStopsEveryLaterWrite` (`cmd/core/res04_late_reversal_test.go`) | the benchmark run |
+| A listed step goes out while the state is in doubt | the reference was void in every doubt state | `TestAReferenceGoesOutWhileTheStateIsInDoubtOnlyWhenThePackListsIt` (composed), `TestA1965AListedStepGoesOnDuringAContradictionAndNeverAfterACompensation` (T10) | the pack does not list it (pack value) |
+| The core reads a reversal through a pack row | the reader takes whatever the mapping gives; the tests use SYNTHETIC rows | nothing: no schema change is needed | the rows in the shipped mapping (pack value) |
+
+## Session summary
+
+- What changed: `controller.Precedence` reads the compensation first for every capability; `reconcile.WriteFreeze` derives the freeze and leaves no allowed capability after a confirmed compensation (T10, T14 and the step's Permission use it); a continuation of the handoff plan passes T10 during a contradiction when the pack lists its capability. `origin/main` (6b290025f) is merged in.
+- Why: A1965, REQ-RES-004.
+- Risks, and how they are contained:
+  - **An unreadable source counts as doubt.** So a listed step still goes out when the target cannot be read again; only a compensation that a source shows stops it. The inner revalidation (evidence age, permissions, freeze) still runs. For the Architect to confirm.
+  - Every write, listed ones included, now costs one more read of its target. A fault plan that counts calls (`nth_call`) sees them.
+  - A reversal that posts after the read and before the target commits is not seen. This narrows the gap; the target's own conditional write closes it.
+- Tests added (REQ-RES-004, US-13, INV-03, INV-07, INV-20): those above, `trust/reconcile` and `portadapters/trust/stepfacts_test.go` (`TestAConfirmedCompensationPermitsNothing`), and `TestACompensationThatOneSourceShowsStopsTheWriteWhenAnotherFails`, added for a mutant that survived.
+- Tests whose expectation changed, openly: the cases that pinned "a listed capability is not read again" and "a listed capability passes after a compensation" state the rule A1965 replaced; each has the opposite assertion now.
+- Debt entries: none.
+- Conflict raised: PERD REQ-RES-004 still allows "escalation or evidence actions required by policy" after a reversal. A1965 is the later recorded decision and is followed; the PERD needs a new version.
+
+## Pack values this needs (not in this change: A1053)
+
+| File | Path | Why | If absent |
+|---|---|---|---|
+| `packs/fintech/limits/trust_limits.json` | `/allowed_under_freeze` | the logged reference goes out while the state is in doubt | the reference is stopped then |
+| `packs/fintech/evidence_mapping/mapping.v1.json` | `/rows` | a posted ledger entry of the reversing type is read as the compensation | no read is classified as COMPENSATION_CONFIRMED; the write still stops, and the Record names `target_version` |
+
+## Overlaps with open branches
+
+- The handoff delivery branches (EXE-18) edit `trust/intake/steps_t10_t12.go` and `gates_t13_t15.go`. Their T10 lets a handoff step through after a confirmed compensation; the read at E7 here stops it. The two need one reading before both merge.
+- RES-02 (freeze row) edits `trust/reconcile` and the Recorder; no shared line.
+
+## Adversarial QA
+
+- Red `003e38c68`, seen failing locally on assertions; not seen in CI, the branch is not pushed from here.
+- Hand mutants of this change: 17 run, 17 killed. One survived a first run (an observed compensation ignored when another source fails) and got its own test.
+- Replayed: a void grant presented again reaches nothing. Concurrent: the readers are copied for each read; run under `-race`. Crash at each step: nothing is spent before the read; the controller's crash tests cover the boundaries. Wrong tenant, wrong target: refused by the reader (INV-12). Late reversal: the two composed tests. Lying target: a source that shows no compensation and another that does gives the compensation.
+- Not applicable: huge payloads (the readers' bounds are unchanged).
+- Not run: the benchmark stack, and US-13 on it.
+
+## Pre-work for the next agent
+
+- Exact next step: the two pack values, then US-13 on the benchmark stack.
+- Open questions (Architect): is an unreadable source a doubt in which a listed step may go out; does a new request on a compensated target still end in a handoff that is delivered (OD-P-264(c)), since its handoff write is now stopped too.
+- Files to read first: `services/core/execution/controller/precedence.go`, `services/core/trust/reconcile/freeze.go`, `services/core/cmd/core/compose_compensation.go`.
+- Do not touch: the controller's E-steps.

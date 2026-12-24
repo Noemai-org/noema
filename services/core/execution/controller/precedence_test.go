@@ -61,6 +61,16 @@ func TestATargetThatIsNotCompensatedRunsAsBefore(t *testing.T) {
 	}
 }
 
+// One source shows the compensation and another fails: it is shown, so the write is void as a changed fact and not as a check that could not be made, for a listed capability too.
+func TestACompensationThatOneSourceShowsStopsTheWriteWhenAnotherFails(t *testing.T) {
+	for _, allowed := range [][]string{nil, {Capability}} {
+		s, _, _, id := precedenceRun(t, &compensationFake{compensated: true, err: errors.New("synthetic: the other source is unreachable")}, allowed, nil)
+		if s.Voids[id] != controller.VoidStateChanged || len(s.Dispatches) != 0 {
+			t.Errorf("listed %v: void %q, %d dispatches; want STATE_CHANGED and nothing reached", allowed, s.Voids[id], len(s.Dispatches))
+		}
+	}
+}
+
 // A1965: after a confirmed compensation no further write is made, the listed ones included.
 func TestACapabilityThePackListsIsStoppedByACompensationToo(t *testing.T) {
 	s, _, _, id := precedenceRun(t, &compensationFake{compensated: true}, []string{Capability}, nil)
