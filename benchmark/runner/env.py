@@ -5,7 +5,7 @@ import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Protocol, runtime_checkable
 
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.transport import read_secret
@@ -28,6 +28,13 @@ class EnvironmentUnavailable(Exception):
 
 class FixtureLoader(Protocol):
     def load(self, fixture: Json) -> None: ...
+
+
+@runtime_checkable
+class ReversalLander(Protocol):
+    """A fixture loader that can also make a reversal land during the case, and reads the source back to see that it did (US-18, BEN-12). A loader without it leaves the fault unsupported."""
+
+    def land_reversal(self, ref: str) -> None: ...
 
 
 class SessionProvider(Protocol):
@@ -197,6 +204,7 @@ class RunEnv:
     correlations: dict[str, str] = field(default_factory=dict)  # case id -> the correlation id of its conversation; written to correlations.json for the evidence probes (noema#436)
     target_reports: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> attempts beside the targets' effects; written to target-effects.json (A966)
     refused: list[Json] = field(default_factory=list)  # every refused call of the run, redacted, by case; written to refused-calls.jsonl (A1001)
+    held_states: dict[str, list[str]] = field(default_factory=dict)  # case id -> the plan's faults that its loaded world already holds as states, so none was loaded for them; written to held-states.json (BEN-12)
     command_notes: dict[str, str] = field(default_factory=dict)  # case id -> the target's command rows as command_tags prints them (A1298)
     expected_targets: dict[str, list[str]] = field(default_factory=dict)  # case id -> the targets its case file's expected writes name, for the RECORD line's ranking (A1305)
     reconstructions: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> {"initial": the reconstruction body read when the case ended}; written to reconstructions.json for the G1 package (A444)

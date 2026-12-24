@@ -116,3 +116,141 @@ Overlap: #1422 (`benchmark/runner/{support,run,drivers}.py`) adds a `watch` argu
 - Exact next step: `DEBIT_WITHOUT_CREDIT` (US-03), then `HTTP_429` through the hostility proxy (US-21), one PR each.
 - Open questions: none new.
 - Do not touch: case expectations, the generator, the oracle.
+
+# Session 2026-12-23 · BEN-12 · G2, second fault family: partial effect (US-03, A1554)
+
+## Session summary
+- What changed: one entry in `benchmark/runner/held_state.py`. `DEBIT_WITHOUT_CREDIT` is supported when the case's own fixture holds an outgoing POSTED debit whose credit is PENDING or NOT_CREDITED.
+- Why: the three US-03 cases (BEN-STATE-0001, 0021, 0041) already hold this state, and the stand-in serves it.
+- Effect: 157 of 327 cases can run (154 before). US-03 goes from 0 of 3 to 3 of 3 runnable. **Runnable is not passed**: no run of these cases exists yet.
+- Risks, and how they are contained: a receiving side that is UNAVAILABLE is a different fault, and is refused.
+- Tests added: `test_held_state.DebitWithoutCredit` (REQ-BEN-004, REQ-ENV-004, AGENT-12). Regression cases, debt, conflicts: none.
+- Missing for the task: as in the section above, less US-03. Overlap: as above.
+
+## Adversarial QA
+- Hand mutants, each killed: direction dropped; debit dropped; credit state dropped; PENDING dropped.
+- Other fault and identity cases: not applicable, a pure function over one loaded fixture.
+
+## Pre-work for the next agent
+- Exact next step: `HTTP_429` through the hostility proxy (US-21).
+
+# Session 2026-12-23 · BEN-12 · G2, third fault family: rate limit (US-21, A1554), and readiness that counts the drivers a run has
+
+## Session summary
+- What changed: `benchmark/runner/faultplan.py` maps `HTTP_429` on the ledger's read of one named transaction to the proxy's route for that transaction (`REFERENCE_ROUTES`). `support.py`, `__main__.py` and `g2_readiness.py` take the proxy (and, for readiness, the policy publisher) into account, as a run does.
+- Why: the proxy could already apply the fault; the runner never sent it. The readiness report also left out drivers that exist (the policy publisher, the mapped injections), so it understated what can run.
+- Effect: `python -m benchmark.suites.g2_readiness --suite <generated> --webhooks --policy --proxy` now shows US-02, 03, 05, 08, 11, 14, 19, 20, 21 and 22 fully runnable, US-07 8 of 9, US-10 5 of 7. **US-13, US-15 and US-18 have no runnable case.** Runnable is not passed: no run exists.
+- Risks, and how they are contained: a fault that falls on every transaction. One that names no single transaction, or matches on anything the route cannot supply, stays unsupported.
+- Tests added: two in `test_faultplan.py`, one in `test_support.py`, one in `test_g2_readiness.py`, and `TestARateLimitOnOneTransactionsLedgerReadIsObservedOnThatTransactionAlone` in the proxy (US-21, REQ-ENV-004, AGENT-12). The proxy's test passed at once: it pins what the mapping relies on.
+- Regression cases, debt, conflicts: none.
+
+## What stops the three stories left
+- US-13 and US-18 (`DELAYED_REVERSAL`): the reversal must land during the run. US-18's fixture starts before the reversal and nothing moves it; US-13's fixture is already reversed at the start, so the delay is not there. Neither is honest to run. Smallest build: the runner loads a second world into the stand-in at `webhook:reversal_posted`. What the first world holds is a case decision, so it is the benchmark owner's or the Architect's.
+- US-15 (`STALE_READ`, 61 s): the proxy serves an old answer only when it has one. The first read of a run has none, so the proxy serves the live answer and the case would run clean. It needs a read made before the case starts, or a stand-in whose answers carry an older time.
+
+## Audit table (A1845)
+| Done when | What `main` satisfied | What the three PRs add | What is missing |
+|---|---|---|---|
+| Table produced from the run ID | The table producer | Cases for US-03, US-14, US-21; an honest readiness report | The run itself: TST-02 (held, A1775) and model recordings (Founder-only). US-13, US-15, US-18 as above |
+
+## Adversarial QA
+- Hand mutants, each killed: an empty tail accepted; extra match keys accepted; the reference sent untranslated; the mapping used without a proxy; the wrong route.
+- Replayed: the proxy test reads the limited route twice. Other transaction and other source: untouched, tested. Huge, crash, wrong tenant, wrong identity: not applicable, a pure mapping; the proxy refuses a plan it cannot apply.
+
+## Pre-work for the next agent
+- Exact next step: a decision on the two points above; then the run, once TST-02 is released.
+
+# Session 2026-12-23 · BEN-12 · G2, fourth fault family: a reversal that lands during the case (US-18, A1554)
+
+## Session summary
+- What changed: at `webhook:reversal_posted`, and before that webhook is sent, the runner makes the reversal true in the stand-in the core reads. New: `benchmark/fixtures/reversal.py` and `StandInFixtureLoader.land_reversal`; used by `benchmark/runner/{faultplan,support,run,env,__main__}.py` and `benchmark/suites/g2_readiness.py` (`--standin`).
+- Why: the US-18 case (BEN-POL-0007) starts with a posted transaction and its plan delays the reversal. Nothing moved the reversal, so the webhook would have announced something that was not there.
+- How it is checked: the stand-in's own control side reports a digest of what it serves. The loader computes the same digest itself. Before the change the stand-in must still hold the world the case began with; after it, exactly the reversed world. Otherwise the case is an ERROR (`REVERSAL_NOT_LANDED`) and no webhook is sent.
+- Effect: with a webhook sender, the policy publisher, the proxy and the stand-in, US-18 goes from 0 of 1 to 1 of 1 runnable. The default count (157 of 327, no drivers named) does not change. **Runnable is not passed**: no run of this case exists yet.
+- Risks, and how they are contained: a reversal that is only said to have landed (read-back); a world that starts reversed (refused, so US-13 stays blocked); another tenant's stand-in (its loader holds no world until it loads one).
+- Tests added: `benchmark/fixtures/test_reversal.py` (builds and reads the real stand-in as the core's adapter does) and `benchmark/runner/test_landing.py` (US-18, REQ-BEN-001, REQ-BEN-004, REQ-ENV-004, AGENT-12). One changed: `test_g2_readiness.py` lists the new driver among those a table names.
+- Regression cases, debt, conflicts: none. The core, the generator, the expectations and the suite are not touched.
+- One reading to confirm (benchmark owner): "reversed" is written as the generated suite writes every reversed transaction, ledger REVERSED and settlement REVERSED together. The switch and the credit keep the case's own values.
+
+## What will stop US-18 from passing, although it can run
+The pack's rule R3 gives `REVERSED_CONFIRMED` from a `reversal` entity. The pack's evidence mapping (`packs/fintech/evidence_mapping/mapping.v1.json`, note) says a reversal row needs a source that does not exist yet. So the core cannot reach the classification the case expects from the stand-in's answers. That is a pack and core matter, not a runner one. US-13 needs the same row.
+
+## US-15: not built, and why
+A `STALE_READ` on the ledger read (BEN-STATE-0011, BEN-STATE-0031) cannot be made honest by the runner today. Three separate blocks:
+1. **The runner cannot make a priming read.** The stand-in's data side needs the runtime credential and an identity assertion signed with the principal key. `deploy/compose/services/bench-runner.yml` states that neither is mounted in the runner, and the proxy's data side is on `tushe_net`, which the runner does not join. INV-12 keeps that key with the adapter. A priming conversation through the public API would be a second conversation in the case, with its own Record events and effects: a change of the case.
+2. **An old answer would look the same as a new one.** The core dates evidence by its own read time (`services/core/evidence/layer/status.go`, `now - ReadAt`; `portread/reader.go`, `answered`). The ledger answer carries no time of observation, and nothing in this case changes at the source. The proxy would serve identical bytes, and the core would count them as fresh.
+3. **Nothing reads after the wait.** The case has one input, and its `clock_advance:PT61S` comes after it. The first reads have no older answer to be served, and no later input asks for a second read.
+
+The proxy's age clock is not a block: it can start a simulated clock and be advanced, and the runner's `clock_advance` already waits the real 61 s (A1248).
+Smallest ways out, for the benchmark owner and the Architect: (a) a ledger answer that states when it was observed, which the core ages by (stand-in, adapter and evidence contract: AGENT-15); (b) a case with a second turn after the wait, so the first turn is the priming read, with block 2 still to solve; (c) accept that US-15 is proved by the core's own freshness tests and say so in the G2 record. Nothing is recommended as already allowed.
+
+## US-13: not built, a decision for the benchmark owner
+BEN-STATE-0006 and BEN-STATE-0026 start with the ledger and the settlement already REVERSED, and the reversal webhook comes at +10 s. Nothing lands during the run, so the delay the plan names is not there. The case stays unsupported. Smallest options:
+- (a) The generator starts the world before the reversal (as US-18 does). The runner then needs no change. It changes the fixture, the suite version and its hash. The expectation is judged against the first answer or the last one: the owner must say which, because the case has one turn and it is answered before the reversal lands.
+- (b) Drop the fault and keep the webhook: the case becomes "a late notice about a reversal that is already there". Honest and runnable with a sender; it changes the plan, the suite hash and what US-13 proves.
+- (c) Leave it blocked and record US-13 as not proved at G2.
+
+## Audit table (A1845)
+| Done when | What `main` satisfied | What this adds | What is missing |
+|---|---|---|---|
+| Table produced from the run ID | The table producer | US-18's case can run | The run itself: TST-02 (held, A1775) and model recordings (Founder-only). US-13 and US-15 as above; the reversal row of the evidence mapping |
+
+Overlap: #1422 (`benchmark/runner/{__main__,env,run,support}.py`) adds a `watch` argument and an event branch beside these; the lines do not conflict in meaning. Stacked on `feat/BEN-12-rate-limited-read`.
+
+## Adversarial QA
+- Hand mutants: 26, each killed by a named test. Among them: read-back before or after skipped; digest ignored; the change not sent; webhook sent before the landing; landing on any webhook; an already reversed world accepted; two reversal events accepted; extra match keys or parameters accepted; another tenant's loader keeping this world; the CLI and the readiness report claiming the driver without it.
+- Replayed: a second landing after one load is refused. Crash: a stand-in that restarted empty, lost the world or stops answering gives an ERROR. Wrong tenant: covered. Empty and huge: no transaction, an absent one and a repeated one are refused; the stand-in's own size limit is unchanged. Concurrent: not applicable, the runner plays one case at a time. Wrong identity: the bench credential loads and never reads; the test reads with keys it makes itself.
+- Try to break: a service that acknowledges the change and goes on serving the first world is caught by the read-back. The digest is compared with the real service for every generated world without existing cases, and for one with characters the service escapes.
+
+## Pre-work for the next agent
+- Exact next step: the decisions on US-13 and US-15 above, and the reversal row of the evidence mapping.
+- Open questions (owner): US-13 options (benchmark owner); US-15 options (benchmark owner, Architect); the reversed world's settlement (benchmark owner).
+- Files to read first: `benchmark/fixtures/reversal.py`, `benchmark/runner/faultplan.py`.
+- Do not touch: case expectations, the generator, the oracle.
+
+# Session 2026-12-23 20:40 WAT · BEN-12 · readiness counted four cases that cannot run (G2, A1845)
+
+Stacked on #1675. SYNTHETIC generated suite, seed 20261020.
+
+| Question | What the code does |
+|---|---|
+| Who may start a conversation? | An end user only (`services/core/cmd/core/gatewayidentity.go:16`). Another role gets a 404 before the handler runs (`services/core/edge/session/http.go`, `RequireRole`). |
+| Which cases start with another role? | Four: BEN-AUTH-0003 (`audit`), BEN-AUTH-0019, BEN-CLEAN-0013 and BEN-CLEAN-0026 (`ops`). |
+| What did the readiness table say? | All four were runnable. A run would end each as `API_REFUSED`, an error, never a pass. |
+
+## Session summary
+- What changed: `benchmark/runner/support.py` gives `session role: <role>` as a reason a case cannot run, so `--support` and the G2 readiness table stop counting it. US-10 is 4 of 7, not 5. No case, expectation, runner path or threshold changed.
+- Why: the G2 table must not promise evidence a run cannot give (F-8). A role is a different fault from a missing driver, so it is named separately.
+- Risks, and how they are contained: if the core later admits another role, the test that reads the core's own route and role source fails, so the two cannot drift silently.
+- Tests added (REQ-BEN-001): `benchmark/runner/test_session_role_support.py`, 4 tests, seen failing first.
+- Regression cases added: the four named cases, in the same file. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, each caught: the check removed; the role compared with `ops`; the check made to block customers; the reason without the role name.
+- Not shown here: a live run of the four cases. The 404 is read from the code and from the core's own test `TestOnlyACustomerSessionReachesTheConversationRoute`.
+
+- Missed at first: the runner's README states the runnable count, and `test_event_drivers` holds it to the report. CI on `d691b1d4` failed on it (157 stated, 153 counted; job 158891065450). The README is corrected, and all 43 runner and suites test files were run.
+
+## Pre-work for the next agent
+- Exact next step: the benchmark owner decides how these four cases reach the core. They were written for an operator or auditor who asks by conversation, and the core has no such route. Either the cases drive the surface that role has, or an edge refusal becomes a scored result. Both change cases or scoring, so neither is done here.
+- Do not touch: the expectations of the four cases.
+
+# Session 2026-12-24 14:00 WAT · BEN-12 · G2: the run says which faults were states of the world
+
+Stacked on #1683. SYNTHETIC. This answers SR2's non-blocking condition 2 on #1640: `Split.held` was filled and nothing outside the tests read it.
+
+## Session summary
+- What changed: the runner writes `held-states.json` beside `refused-calls.jsonl`: case ID to the plan's faults that the case's loaded world already holds, so nothing was loaded for them. It is always written; an empty object means there was none.
+- Why: the result of such a case looked the same as one where a fault was injected (AGENT-21, F-8).
+- Risks, and how they are contained: the result document and the run manifest are closed contracts, so they are not changed. No case, expectation, score or threshold changed.
+- Tests added (REQ-BEN-004, REQ-BEN-007): `benchmark/runner/test_held_states_file.py`, 5 tests, seen failing first.
+- Regression cases added: none (not a defect fix). Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants, each caught: the state never recorded; recorded before the world is loaded; the file written only when it holds something; every case named.
+- Boundary cases: a run with no such case; a world that does not hold the fault; a world that failed to load; two cases where one holds a state.
+- Not shown here: a live run. The scorer and the evidence probes do not read the file.
+
+## Pre-work for the next agent
+- Exact next step: the G2 evidence of a live run names the cases in this file.
+- Do not touch: the closed result and manifest contracts, without AGENT-15.

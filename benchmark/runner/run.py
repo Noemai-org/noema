@@ -35,10 +35,10 @@ from . import governed_world
 from .governed_world import GovernedError
 from .drivers import driven, misplaced_at_start, split_events
 from .caseclock import CaseClockError
-from .env import EnvironmentUnavailable, RunEnv
+from .env import EnvironmentUnavailable, ReversalLander, RunEnv
 from benchmark.fixtures.standin import host_start
 
-from .faultplan import TRIGGER_EVENT, split_plan
+from .faultplan import LANDING_EVENT, TRIGGER_EVENT, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
@@ -133,6 +133,15 @@ def _webhook(env: RunEnv, case: Json, argument: str) -> None:
         raise CaseError("WEBHOOK_FORGERY_ACCEPTED", f"webhook:{argument}: the receiver accepted a forged signature") from None
     except Exception as error:  # noqa: BLE001 (every failure of a delivery is a failed case, never a skipped event)
         raise CaseError("WEBHOOK_DELIVERY_FAILED", f"webhook:{argument} was not delivered ({error.__class__.__name__})") from None
+
+
+def _land_reversal(env: RunEnv, ref: str) -> None:
+    """US-18 (BEN-12): the source itself changes, and is read back, before the webhook that announces it is sent. A reversal that did not land is the case's ERROR and no webhook is sent."""
+    assert isinstance(env.fixtures, ReversalLander)  # `split_plan` admitted the fault only because the loader can land it
+    try:
+        env.fixtures.land_reversal(ref)
+    except EnvironmentUnavailable as error:
+        raise CaseError("REVERSAL_NOT_LANDED", str(error)[:290]) from None
 
 
 def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -> None:
@@ -231,10 +240,12 @@ def record_is_settled(body: Any, plan: tuple[str, ...] | None) -> bool:
     return all(c in verdicts for c in plan) or any(d.get("decision_outcome") != "ALLOW" for d in actions) or any(v != "ACHIEVED" for v in verdicts.values())
 
 
-def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any) -> str:
-    """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one)."""
+def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any, lands: str | None = None) -> str:
+    """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one). `lands` is the transaction whose reversal lands at LANDING_EVENT."""
     for kind, argument in events:
         if kind == "webhook":
+            if lands is not None and f"{kind}:{argument}" == LANDING_EVENT:
+                _land_reversal(env, lands)
             _webhook(env, case, argument)
         elif kind == "session_resume":
             principal = case["principal"]
@@ -331,7 +342,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     misplaced = misplaced_at_start(case)
     if misplaced:
         raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{', '.join(misplaced)} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
-    split = split_plan(case, lc.plan, proxy=env.proxy is not None, start=_case_start(env), ledger=env.governed is not None, fixture=lc.fixture)
+    split = split_plan(case, lc.plan, proxy=env.proxy is not None, start=_case_start(env), ledger=env.governed is not None, fixture=lc.fixture, landing=isinstance(env.fixtures, ReversalLander))
     if split.unsupported:
         raise CaseError("FAULT_UNSUPPORTED", "; ".join(split.unsupported)[:290])
     principal = case["principal"]
@@ -345,6 +356,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     except GovernedError as error:
         raise CaseError(error.code, str(error)[:290]) from error
     env.fixtures.load(fixture)
+    if split.held:
+        env.held_states[case["case_id"]] = split.held
     if split.mock_case:
         env.control.load_plan(split.mock_case)
     if split.proxy is not None and env.proxy is not None:
@@ -396,7 +409,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             env.governed.swap(case)  # A1657: the outside writer replaces the pending contact between the card and the ACCEPT, so the confirmation's binding is refused with no grant and no dispatch
         _approve(env, case, token, conv)
         _settle(env, token, case, conv)
-    token = _drive(env, token, case, after, conv)
+    token = _drive(env, token, case, after, conv, split.lands)
     for a in later:
         turns.sent += 1
         follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale, pack_ref=governed_events.pack_of(a, _case_pack(case)))
@@ -680,6 +693,7 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
         recorder.write(out / "requests.jsonl")  # the runner's own per-request record (A444); noema#730 derives the expected RECORD_ACCESSED count from it
     (out / "refused-calls.jsonl").parent.mkdir(parents=True, exist_ok=True)
     (out / "refused-calls.jsonl").write_bytes("".join(json.dumps(entry, sort_keys=True) + "\n" for entry in env.refused).encode("utf-8"))  # A1001: which call was refused, so each refusal can be mapped to the composition
+    _write(out / "held-states.json", dict(sorted(env.held_states.items())))  # BEN-12: which faults were states of a case's own world, so nothing was loaded for them; always written, so its absence means an older runner
     if env.target_reports:
         _write(out / "target-effects.json", dict(sorted(env.target_reports.items())))  # A966: attempts (proxy) beside effects (targets); a mismatch is reported, never reconciled
     _write(out / "correlations.json", dict(sorted(env.correlations.items())))  # the evidence probes read each case's reconstruction by its correlation id
