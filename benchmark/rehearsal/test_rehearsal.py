@@ -144,6 +144,12 @@ class NeverEvidence(unittest.TestCase):
         code, said = self.quiet(run_suite_command, "--suite", "/absent", "--out", "/absent", "--run-id", "rehearsal-1")
         self.assertEqual((code, "needs --cost-dir" in said), (2, True), said)
 
+    def test_the_rehearsal_asks_the_questions_of_the_whole_pack_as_the_g2_run_will(self) -> None:
+        overlay = (ROOT / "deploy" / "compose" / "bench-rehearsal.yml").read_text(encoding="utf-8")
+        self.assertIn("source: ./bench-g2-model-compile.json\n        target: /run/compile/compile.json\n        read_only: true", overlay)
+        g1, g2 = (json.loads((ROOT / "deploy" / "compose" / name).read_text(encoding="utf-8")) for name in ("bench-model-compile.json", "bench-g2-model-compile.json"))
+        self.assertEqual(g2, {**g1, "pack_file": "/run/pack/fintech_v1.json"}, "the G1 stack's file names a pack reduced to two intents; nothing else differs")
+
 
 if __name__ == "__main__":
     unittest.main()

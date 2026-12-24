@@ -53,3 +53,10 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      # The base file's compile configuration names the pack the G1 recordings were made with, which has two intents only. The G2 run, and so its rehearsal, asks the whole pack's.
+      - type: bind
+        source: ./bench-g2-model-compile.json
+        target: /run/compile/compile.json
+        read_only: true
+        bind:
+          create_host_path: false
