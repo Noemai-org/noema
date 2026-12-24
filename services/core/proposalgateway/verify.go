@@ -26,6 +26,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/record/payloadguard"
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
@@ -132,9 +133,15 @@ func (v verifier) verify(ctx context.Context, in Inbound, proposal bool) (Verifi
 	if len(auth) != 1 || !ok || token == "" {
 		return Verified{}, &failure{r: refusedCredentials}
 	}
+	if longRun(a.AgentID, a.DelegationRef, a.KeyID, a.ID) { // A2052: refused before anything is recorded, so the reference is never stored
+		return Verified{}, &failure{r: refusedCredentials}
+	}
 	params, err := proposalsig.ParseHeader(in.Header.Values(proposalsig.Header))
 	if err != nil { // after the session: recorded (A1510 item 2), with no signature to name
 		return Verified{}, refusedAs(refusedCredentials, kindSignatureInvalid)
+	}
+	if longRun(params.Kid) { // A2052, as above: the header's kid is the agent's
+		return Verified{}, &failure{r: refusedCredentials}
 	}
 	out := Verified{Kid: params.Kid, SignatureSHA256: sigHash(params.Signature), Body: in.Body}
 	list, err := v.keys.Current(ctx, a.Tenant)
@@ -240,7 +247,8 @@ var (
 )
 
 func checkShape(p contracts.ActionProposalV1) error {
-	if !requestIDRe.MatchString(string(p.RequestId)) || !packIDRe.MatchString(string(p.CapabilityId)) || !resourceRe.MatchString(string(p.TargetRef)) || p.Params == nil {
+	if !requestIDRe.MatchString(string(p.RequestId)) || !packIDRe.MatchString(string(p.CapabilityId)) || !resourceRe.MatchString(string(p.TargetRef)) || p.Params == nil ||
+		longRun(string(p.TargetRef)) {
 		return errShape
 	}
 	if p.StatedReasoning != nil {
@@ -318,4 +326,16 @@ func walk(dec *json.Decoder) bool {
 	}
 	_, err = dec.Token()
 	return err == nil
+}
+
+// longRun reports whether any of the references holds a run of more than payloadguard.Limit digits, by the Record guard's own definition of a run (A2052): the guard's
+// Mask changes a string exactly when it holds such a run. The guard itself is unchanged; its exemption of core-minted ID shapes does not apply here, because these
+// references are the agent's, not the core's (A1835). The request ID is not checked here: it is the client's UUID, which the guard exempts by its own rule.
+func longRun(refs ...string) bool {
+	for _, r := range refs {
+		if payloadguard.Mask(r) != r {
+			return true
+		}
+	}
+	return false
 }

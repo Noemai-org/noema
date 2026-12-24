@@ -1,0 +1,13 @@
+{
+  "note": "SYNTHETIC. The evaluation cases of this pack's outcomes (OUT-02, REQ-VER-002): true when the target holds the postcondition, false when it does not. Values: ref, enum, int.",
+  "variables": {"subject_resource": {"ref": "obj_1"}},
+  "outcomes": {
+    "acct.outcome.contact_channel.updated": [
+      {"name": "this subject's change is made", "want": true, "entities": {"profile": [{"id": {"ref": "obj_1"}, "contact_updated": {"enum": "YES"}}]}},
+      {"name": "this subject's change is not made", "want": false, "entities": {"profile": [{"id": {"ref": "obj_1"}, "contact_updated": {"enum": "NO"}}]}},
+      {"name": "the change is made on another subject", "want": false, "entities": {"profile": [{"id": {"ref": "obj_2"}, "contact_updated": {"enum": "YES"}}]}},
+      {"name": "another subject's is made and this one's is not", "want": false, "entities": {"profile": [{"id": {"ref": "obj_1"}, "contact_updated": {"enum": "NO"}}, {"id": {"ref": "obj_2"}, "contact_updated": {"enum": "YES"}}]}},
+      {"name": "nothing on the target", "want": false, "entities": {"profile": []}}
+    ]
+  }
+}

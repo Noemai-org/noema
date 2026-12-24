@@ -92,7 +92,8 @@ var errNothingWritten = errors.New(errPrefix + "nothing written")
 func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendCommand) (controller.SpendResult, error) {
 	g := cmd.Grant
 	var status, nonce string
-	err := tx.QueryRow(ctx, `SELECT status, nonce FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID).Scan(&status, &nonce)
+	var issuedAt time.Time
+	err := tx.QueryRow(ctx, `SELECT status, nonce, created_at FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID).Scan(&status, &nonce, &issuedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return controller.SpendResult{}, fixed("the grant does not exist", err)
 	}
@@ -114,11 +115,12 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	// The scoped brake, in the fixed lock order: the tenant's switch above, then the capability's scope, then the principal's (A835, A866). It is read in this serializable transaction, so an engage that
 	// commits between this read and the commit makes one of the two fail with 40001 and the retry sees it.
-	scopes, err := engagedScopes(ctx, tx, g.TenantID)
+	// An engage voids the grants that were open (migration 0073): a scope that was engaged and cleared since this grant was issued still stops it.
+	marks, err := scopeMarks(ctx, tx, g.TenantID)
 	if err != nil {
 		return controller.SpendResult{}, fixed("the scoped brake could not be read", err)
 	}
-	if _, hit := brake.Engaged(scopes, g.CapabilityID, g.PrincipalID); hit {
+	if _, hit := brake.Stopped(marks, g.CapabilityID, g.PrincipalID, issuedAt); hit {
 		return controller.SpendResult{WritesDisabled: true}, nil
 	}
 	superseded, err := policySuperseded(ctx, tx, g)
@@ -148,6 +150,11 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	if _, err := tx.Exec(ctx, `UPDATE decision_grant SET status = 'SPENT' WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID); err != nil {
 		return controller.SpendResult{}, fixed("the grant could not be marked spent", err)
+	}
+	// SR condition (3) on noema#1584: an agent's grant is checked before its slot is reserved, so a revoked agent is voided whatever the slot answers; the same check
+	// runs again below as the last read before the commit. DelegationStatus has no side effect (A1674), so reading it twice changes nothing but the answer's freshness.
+	if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
+		return refused, nil
 	}
 	if cmd.GovernedWrite || g.SlotKey != "" {
 		// A1005: a decision-grant.v2 grant that names a slot key needs its slot whatever the plan step says. A943, A888: the slot of a governed write is reserved in the transaction that spends the grant (the database checks that the grant_spend row above is this transaction's own).
@@ -283,21 +290,23 @@ func policySuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool,
 	return id+"@"+newest != g.PolicyVersion, nil
 }
 
-// engagedScopes reads the tenant's engaged scopes, capability scopes before principal scopes (the lock order of A835).
-func engagedScopes(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Scope, error) {
-	rows, err := tx.Query(ctx, `SELECT scope_kind, scope_key FROM kill_switch_scope WHERE tenant_id = $1 AND engaged
+// scopeMarks reads the tenant's scopes that are engaged, or were engaged at some time, capability scopes before principal scopes (the lock order of A835).
+func scopeMarks(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Mark, error) {
+	rows, err := tx.Query(ctx, `SELECT scope_kind, scope_key, engaged, last_engaged_at FROM kill_switch_scope WHERE tenant_id = $1 AND (engaged OR last_engaged_at > 'epoch')
 		ORDER BY CASE scope_kind WHEN 'CAPABILITY' THEN 1 ELSE 2 END, scope_key`, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []brake.Scope
+	var out []brake.Mark
 	for rows.Next() {
 		var kind, key string
-		if err := rows.Scan(&kind, &key); err != nil {
+		var m brake.Mark
+		if err := rows.Scan(&kind, &key, &m.Engaged, &m.LastEngagedAt); err != nil {
 			return nil, err
 		}
-		out = append(out, brake.Scope{Kind: brake.Kind(kind), Key: key})
+		m.Scope = brake.Scope{Kind: brake.Kind(kind), Key: key}
+		out = append(out, m)
 	}
 	return out, rows.Err()
 }

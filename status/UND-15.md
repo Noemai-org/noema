@@ -241,3 +241,29 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 - No re-record: the compile ceiling is nearly spent.
 - Scorecard line of that run: `Cases: 5; complete: True; correct terminal handling: 5 of 5` (both legs).
 - A669 case 2 applies to this push: every changed file is under `status/`.
+
+# Session 2026-12-23 · UND-15 · G2, the evidence carries the replay label
+
+## Session summary
+- What changed: `benchmark/suites/g1_package.py` prints the label and the run id of the recordings the bench model answered from, read from their manifest.
+- Why: the task's "Done when" asks for evidence labelled "Understanding: recorded replay of live output". The label was in the recordings and in the service, and in no evidence of a run.
+- Risks, and how they are contained: a retyped or stale label. It is read from the manifest that `deploy/compose/bench-model.yml` mounts, and a test ties the path, the manifest and the service's constant together. No label or no run id: refused, nothing is written.
+- Tests added: `test_g1_package.UnderstandingLabel`, 4 (UND-15, REQ-INT-002, A188, A261). Regression cases, debt, conflicts: none.
+- Limit: the label names the committed recordings of the checkout the package is rendered from. Render at the dispatch SHA, as `tools/ci/g1_render_package.sh` expects.
+
+## Audit table (A1845)
+| Done when | What `main` satisfies | What is missing |
+|---|---|---|
+| Two G1 runs give identical decisions | bench-g1-stack run 50454479770 at `5848e8d7`: 5 identical, 0 different, of 5 | A run on current `main`, after GW1. Runs of `bench-*` are held (A1775), so none was started |
+| The evidence is labelled | Label in recordings and service only | This PR |
+| The service refuses this provider in the demo profile | `services/model/tests/test_provider_profile.py:119,223,232` | Nothing |
+| A request with no recording fails closed | `test_replay_transport.py:133`, `test_provider_profile.py:166` | Nothing |
+
+Overlap: no open pull request touches these files (file lists read on 23 Dec 2026).
+
+## Adversarial QA
+- Hand mutants, each killed: the label retyped as a constant; the run id not checked; an empty label accepted; a line break accepted; the outer label read; the refusal dropped.
+- Empty, wrong type, missing file: tested. Concurrent, replayed, crash, wrong tenant, wrong identity: not applicable, a pure renderer of files.
+
+## Pre-work for the next agent
+- Exact next step: when the hold on bench runs is lifted, dispatch bench-g1-stack (replay, no paid call) on current `main` and render the package.
