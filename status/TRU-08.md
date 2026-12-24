@@ -62,3 +62,33 @@ State: slice 1 in review (Draft, stacked on noema#163). Owner per tasks.csv: C1;
 - Tests added (REQ-TRU-005, REQ-EXE-001; INV-03, INV-17): `TestAGrantWithNoPolicyVersionIsRefusedAtTheSpendAndNothingIsWritten` (empty, no `@`, no policy id, no version: no `grant_spend`, no idempotency record, grant still ISSUED, no `GRANT_SPENT` or `DISPATCH_ATTEMPTED`). Regression cases: the red at `69a3762d7`. Debt entries: none. Conflicts raised: none.
 - Hand mutant: dropping the new check (the old `!ok` return) fails three of the four cases. The "no version" case (`<policy>@`) already refused through the publication comparison before this change, so a mutant that keeps only `id == ""` survives that one case by design.
 - This is a code push after a possible READY: it needs a fresh SR READY at the new head.
+
+# Session 2026-12-25 01:40 WAT · TRU-08 · G2 (a version published while the core runs)
+
+## Audit
+| Done when | On `main` | Missing |
+|---|---|---|
+| US-08 and US-20 pass, with an end-to-end test over two policy versions (A297) | the spend refuses a superseded grant (migration 0015, `execution/ledger`); `adapters/outcome_e2e/policy_superseded_redecided_test.go` | the running core held the document of its own pack's version only, so after a publication every decision of the tenant failed with `ErrNoDocument` (found by the free rehearsal of BEN-POL-0002) |
+| The Record shows both versions per rule | the Decision Record's policy versions; `trust/intakeadapters` | nothing here |
+
+Overlap: `compose_trust_wiring.go` and `compose_trustinputs.go` are also touched by HO's and G2's open branches, in other lines; a trial merge into the combined copy is clean.
+
+## Session summary
+- What changed: an optional setting, `NOEMA_POLICY_PACK_FILES`, gives the core the pack files of other versions of a loaded pack's policy; each goes into the policy book of the pack whose policy it is. The bench policy-publisher overlay sets it to the one approved document. `benchmark/policies/README.md` says so.
+- Why: US-08 says the policy changes during an investigation. Trust failed closed, which is safe, but nothing could be decided for the tenant again until a restart with another pack.
+- Risks, and how they are contained: a file here publishes nothing. Trust evaluates a version only when the operator's path published it and the document's hash is the published one (A413, `ErrDrift`). A file that is missing, too large, relative, repeated, of no loaded policy or of another vocabulary stops the core.
+- Tests added (REQ-TRU-004; INV-16, INV-26): four in `services/core/cmd/core/compose_policyversions_test.go`.
+- Hand mutants, eight, each caught. One survived at first (the setting read but not used) and got its own case.
+- Regression cases added: the same file. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: run BEN-POL-0002 and BEN-POL-0011 on a bench stack with the publisher overlay.
+- Open questions (owner): none.
+- Files to read first: `compose_policyversions.go`.
+- Do not touch: `trust/intakeadapters/policies.go`, `inForce`.
+
+# Session 2026-12-25 02:10 WAT · TRU-08 · G2 (the bench document must load)
+
+- What changed: this branch now stacks on noema#1800. The rehearsal on the combined copy found that the core did not start with `bench-policy-publisher.yml`: the bench copy of version 3.2 named a capability the pack no longer registers. noema#1800 corrects the copy, and its own test (`benchmark/policies/test_policy_3_2.py`) holds the copy to the pack. A Go test that did the same was written here and taken out again: the lint rule `benchmark-branch` keeps every word of the benchmark out of the core, tests included.
+- Red: `7ec17bb5b`, seen failing locally with the stale copy ("the policy document is not valid"). Green: the merge of noema#1800.
+- Merge order: noema#1800 first, then this pull request, never the other way.
