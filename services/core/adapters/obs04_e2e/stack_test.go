@@ -40,7 +40,7 @@ const (
 	txRef       = "TX1"
 	reasonCode  = "CUSTOMER_DISPUTE_UNRECOGNIZED"
 	intentRef   = "int_demo01"
-	execKeyID   = "k_synthetic"
+	execKeyID   = "trust.ed25519.1"
 	// receiptKeyID is core-execution's Ed25519 key (DEC-2026-11-01-receipt-and-record-signing D4). The signer behind it is a
 	// SYNTHETIC stand-in for EXE-07; the key is generated for each run and is never mounted anywhere else.
 	receiptKeyID = "core-execution.ed25519.1"

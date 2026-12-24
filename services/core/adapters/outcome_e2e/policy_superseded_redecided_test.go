@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
@@ -107,11 +108,11 @@ func newPolicyWorld(t *testing.T) *policyWorld {
 	return w
 }
 
-// publishDoc publishes a version with its own document's hash, as the tenant's Trust login, at the stack's own time: the store takes the database's clock, which the stack's SYNTHETIC clock is not.
+// publishDoc publishes a version with its own document's hash, as the policy administrator, at the stack's own time: the store takes the database's clock, which the stack's SYNTHETIC clock is not.
 func (w *policyWorld) publishDoc(t *testing.T, version string) {
 	t.Helper()
-	if _, err := w.pools["trust_rw"].Exec(bg(t), `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash)
-		VALUES ($1, $2, $3, policy_version_key($3), 'adm_synth01', $4, $5)`, tenant, docPolicy, version, w.clk.Now(), w.hashes[version]); err != nil {
+	hash := w.hashes[version]
+	if err := testpg.PublishPolicyAt(t, w.admin, tenant, docPolicy, version, &hash, w.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
 }

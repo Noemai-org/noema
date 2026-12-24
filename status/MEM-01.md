@@ -126,3 +126,5 @@ The disposition (ESCALATE), then the escalation case (ALLOW, one grant, dispatch
 - Open questions (owner): the writer's operating limits (time-outs, body size), which the overlay sets (Architect).
 - Files to read first: `benchmark/runner/memory.py`.
 - Do not touch: migration 0021.
+
+Later the same day: the SQL of the write path moved from `cmd/memoryrecorder` to `record/memory/record.go`, because the lint rule `memory-authority` of noema#1773 lets no other package name the operational memory (found by running that lint on the merged copy). The behaviour is the same; `cmd/memoryrecorder/main_test.go` covers it against a real Postgres.

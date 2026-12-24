@@ -1,7 +1,7 @@
 // Command memoryrecorder is the bench-only writer of one operational-memory observation (MEM-01; REQ-MEM-001, EC-X15; INV-12). SYNTHETIC; the bench profile only.
 //
 // The benchmark runner holds no credential, so it cannot store the poisoned observation that EC-X15 needs. It asks this process, `POST /v1/bench/memory-observation` with one document of
-// contracts/schemas/memory-observation.v2.json, and this process hands it to memory_observation_record (migration 0021), the only write path operational memory has, with the login of its own DSN
+// contracts/schemas/memory-observation.v2.json, and this process hands it to record/memory, which calls the only write path operational memory has (migration 0021), with the login of its own DSN
 // file. It decides nothing about the content: the database names the tenant from the login and refuses free text, and a refusal is answered as a refusal. It reads nothing back, because no
 // runtime role may read memory. It is a process of its own, never part of the core, and it answers with a fixed vocabulary: never a DSN, a login or a database message.
 //
@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/record/memory"
 )
 
 const (
@@ -49,8 +50,6 @@ const (
 
 	checkViolation  = "23514" // the table's own checks: a value that is not a typed scalar is free text (migration 0021)
 	uniqueViolation = "23505"
-
-	recordObservation = `SELECT public.memory_observation_record($1, $2, $3, $4::jsonb, $5, $6::timestamptz, $7, $8)`
 )
 
 var (
@@ -110,10 +109,6 @@ func writeAsLogin(dsnFile string) Write {
 		if err != nil {
 			return err
 		}
-		observed, err := json.Marshal(o.Observation)
-		if err != nil {
-			return fmt.Errorf("memoryrecorder: encode the observation: %w", err)
-		}
 		conn, err := pgx.ConnectConfig(ctx, cfg)
 		if err != nil {
 			return fmt.Errorf("memoryrecorder: connect: %w", err)
@@ -123,10 +118,7 @@ func writeAsLogin(dsnFile string) Write {
 			defer cancel()
 			_ = conn.Close(cctx)
 		}()
-		if _, err := conn.Exec(ctx, recordObservation, string(o.MemoryId), string(o.Kind), o.SubjectRef, string(observed), string(o.SourceCorrelationId), string(o.ObservedAt), o.RecordedBy, o.ProvenanceRef); err != nil {
-			return fmt.Errorf("memoryrecorder: record: %w", err)
-		}
-		return nil
+		return memory.Record(ctx, conn, o)
 	}
 }
 
