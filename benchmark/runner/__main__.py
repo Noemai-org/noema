@@ -32,6 +32,8 @@ from .drivers import FORGED, PROVIDER_MODES
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 from .governed_world import VARIANTS, GovernedWorld
+from . import operator_route
+from .handoffs import RouteNotAvailable
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
@@ -140,6 +142,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--governed-limits-file", type=Path, help="the pack's governed_write_limits.json: the confirm figure is read from it, never held here")
     p.add_argument("--governed-lattice-file", type=Path, help="the pack's effect_lattice.json: the finality a case names is checked against it")
     p.add_argument("--case-clock", type=Path, help="GW1 (A1668): the directory shared with the host's clock keeper; each case's world starts at its fixed instant of the suite, which the host is asked to move its clock forward to first. Without it a case starts at the host's time")
+    operator_route.add_arguments(p)
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
     args = p.parse_args(argv)
 
@@ -198,6 +201,14 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
         return 0
+    if not args.open_handoffs and any(getattr(args, s[2:].replace("-", "_")) is not None for s in operator_route.SETTINGS):
+        print(f"refused: {', '.join(operator_route.SETTINGS)} need --open-handoffs: without it no handoff would be opened")
+        return 2
+    try:
+        handoffs = operator_route.opener(args) if args.open_handoffs else None
+    except RouteNotAvailable as error:
+        print(f"NOT RUN: {error}")
+        return 3
     if payloads is not None and not args.bench_credential_file:
         print("--webhook-payloads needs --bench-credential-file: the webhook routes of mock-case take the bench credential")
         return 2
@@ -242,6 +253,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
     env.case_clock = case_clock
     env.adversary = attacks
+    env.handoffs = handoffs
     env.approver = args.approver_principal
     env.approver_amr = list(args.approver_amr)
     for given in args.variant_tenant:

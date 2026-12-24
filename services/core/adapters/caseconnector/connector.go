@@ -96,8 +96,11 @@ var errRead = errors.New("caseconnector: the state of this write cannot be read"
 // ErrNotTheSubjects is a case, or a case list, that is not of the grant's tenant, principal and subject.
 var ErrNotTheSubjects = errors.New("caseconnector: the case is not a case of this grant's tenant, principal and subject")
 
-// ErrIncomplete is a page that says it is not complete: absence cannot be concluded from it.
+// ErrIncomplete is a page that is not whole: absence cannot be concluded from it.
 var ErrIncomplete = errors.New("caseconnector: the list is incomplete, so absence cannot be concluded")
+
+// whole says that a page may prove an absence or an "exactly one" (INV-19): the target says it is complete and names no next page. The two together contradict each other and prove nothing.
+func whole(complete bool, next string) bool { return complete && next == "" }
 
 // Describe gives the description the composition stated, once it names exactly the commands served.
 func (c *Connector) Describe(context.Context) (contracts.ActionConnectorV1DescribeResponse, error) {
@@ -176,7 +179,7 @@ func (c *Connector) noOpenCase(ctx context.Context, tenant, subject string) (boo
 	if err != nil {
 		return false, err
 	}
-	if !page.Complete {
+	if !whole(page.Complete, page.NextCursor) {
 		return false, ErrIncomplete
 	}
 	none := true
@@ -219,7 +222,7 @@ func (c *Connector) noComplaint(ctx context.Context, tenant, caseID string) (boo
 	if err != nil {
 		return false, err
 	}
-	if !page.Complete {
+	if !whole(page.Complete, page.NextCursor) {
 		return false, ErrIncomplete
 	}
 	return len(page.Items) == 0, nil

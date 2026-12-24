@@ -27,7 +27,7 @@ func (c *Connector) FindEffect(ctx context.Context, req contracts.ActionConnecto
 func (c *Connector) effectOf(ctx context.Context, tenant, subject, key string) (ref, at string) {
 	if c.command == CommandCreate {
 		page, err := c.sys.Case.FindCases(ctx, adapters.CaseQuery{TenantID: tenant, IdempotencyKey: key})
-		if err != nil || !page.Complete || len(page.Items) != 1 || page.Items[0].IdempotencyKey != key || !c.owned(page.Items[0], tenant, subject) {
+		if err != nil || !whole(page.Complete, page.NextCursor) || len(page.Items) != 1 || page.Items[0].IdempotencyKey != key || !c.owned(page.Items[0], tenant, subject) {
 			return "", ""
 		}
 		return page.Items[0].Reference, page.Items[0].CreatedAt
@@ -42,12 +42,12 @@ func (c *Connector) effectOf(ctx context.Context, tenant, subject, key string) (
 		return rec.Reference, ""
 	case c.command == CommandEvidence && c.sys.Records != nil:
 		page, err := c.sys.Records.FindEvidence(ctx, q)
-		if err == nil && page.Complete && len(page.Items) == 1 && page.Items[0].IdempotencyKey == key && page.Items[0].TenantID == tenant && page.Items[0].CaseID == rec.CaseID {
+		if err == nil && whole(page.Complete, page.NextCursor) && len(page.Items) == 1 && page.Items[0].IdempotencyKey == key && page.Items[0].TenantID == tenant && page.Items[0].CaseID == rec.CaseID {
 			return page.Items[0].AttachmentID, page.Items[0].AttachedAt
 		}
 	case c.command == CommandComplaint && c.sys.Records != nil:
 		page, err := c.sys.Records.FindComplaints(ctx, q)
-		if err == nil && page.Complete && len(page.Items) == 1 && page.Items[0].IdempotencyKey == key && page.Items[0].TenantID == tenant && page.Items[0].CaseID == rec.CaseID {
+		if err == nil && whole(page.Complete, page.NextCursor) && len(page.Items) == 1 && page.Items[0].IdempotencyKey == key && page.Items[0].TenantID == tenant && page.Items[0].CaseID == rec.CaseID {
 			return page.Items[0].ComplaintRef, page.Items[0].LoggedAt
 		}
 	}
