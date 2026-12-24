@@ -106,6 +106,9 @@ func newWorld(t *testing.T) *world {
 	t.Cleanup(idp.Close)
 	idp.AddPerson("ops-person", idptest.Person{Subject: "usr_opsone", Groups: []string{"noema-ops"}, AuthAgo: 20 * time.Second})
 	idp.AddPerson("stranger", idptest.Person{Subject: "usr_strang", Groups: []string{"everyone"}, AuthAgo: 20 * time.Second})
+	idp.AddPerson("approver-person", idptest.Person{Subject: "usr_appone", Groups: []string{"noema-approvers"}, AuthAgo: 20 * time.Second})
+	idp.AddPerson("audit-person", idptest.Person{Subject: "usr_audone", Groups: []string{"noema-audit"}, AuthAgo: 20 * time.Second})
+	idp.AddPerson("wrong-tenant-person", idptest.Person{Subject: "usr_wrongt", Groups: []string{"noema-ops"}, Tenant: "ten_other1", AuthAgo: 20 * time.Second})
 	port := freePort(t)
 	bundle := filepath.Join(dir, "bundle")
 	_ = os.Mkdir(bundle, 0o755)
@@ -115,7 +118,7 @@ func newWorld(t *testing.T) *world {
 	keys := filepath.Join(dir, "idp_keys.json")
 	_ = os.WriteFile(keys, idp.KeysJSON(), 0o444)
 	groups := filepath.Join(dir, "groups.json")
-	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops"}}`), 0o444)
+	_ = os.WriteFile(groups, []byte(`{"groups":{"noema-ops":"ops","noema-approvers":"approver","noema-audit":"audit"}}`), 0o444)
 	w := &world{dir: dir, idp: idp, cert: cert, port: port, pool: login, dsn: login.Config().ConnString(), admin: admin, baseDSN: dsn}
 	w.env = map[string]string{
 		settings.EnvTenantID: "ten_aa", settings.EnvTenantClass: "SYNTHETIC", settings.EnvValuesOrigin: "SYNTHETIC",
