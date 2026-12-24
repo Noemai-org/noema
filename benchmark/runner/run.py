@@ -31,6 +31,7 @@ from .api import NotSettled
 from .settle import SettleError
 from .control import PlanRejected
 from . import governed_events
+from benchmark.rehearsal import label as rehearsal
 from . import governed_world
 from .governed_world import GovernedError
 from .drivers import EDGE_REFUSAL, driven, expects_edge_refusal, misplaced_at_start, split_events
@@ -642,7 +643,17 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     problems = _contracts.errors("benchmark-case-result.v5" if env.governed_writes else "benchmark-case-result.v2", shaped)
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
-    return result
+    answered_by = _wrong_model_side(env, lc.case["case_id"])
+    return _errored(env, lc.case, "MODEL_SIDE_REFUSED", answered_by, turns.sent) if answered_by else result
+
+
+def _wrong_model_side(env: RunEnv, case_id: str) -> str | None:
+    """A rehearsal answered by a real provider, or a run answered by the rehearsal's sheet (benchmark/rehearsal/label.py), read from the model service's own cost records of the case's conversations. None when neither, or when
+    the run has no cost directory; a rehearsal without one is refused before it starts."""
+    if env.costs.directory is None:
+        return None
+    mine = [c for name, c in env.correlations.items() if name.split(".")[0] == case_id]
+    return rehearsal.mismatch(rehearsal.is_rehearsal(env.run_id), set().union(*(rehearsal.providers_of(env.costs.directory, c) for c in mine)))
 
 
 def _keep_record(env: RunEnv, case_id: str) -> None:

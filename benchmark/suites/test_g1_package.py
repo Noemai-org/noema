@@ -206,6 +206,15 @@ class UnderstandingLabel(unittest.TestCase):
                 self.assertEqual(main([*args, "--recordings", str(Path(tmp) / "absent.json")]), 2)
             self.assertFalse((Path(tmp) / "out/G1-EVIDENCE-PACKAGE.md").exists())
 
+    def test_a_rehearsal_is_never_packaged_as_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            args = self.files(Path(tmp)) + ["--graph", str(Path(__file__).resolve().parents[2] / "packs/fintech/graph/g2_escalate.json")]
+            (Path(tmp) / "b-score").write_text(json.dumps(leg(card(), "rehearsal-1")), encoding="utf-8")
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                self.assertEqual(main(args), 2)
+            self.assertEqual((True, False), ("SYNTHETIC REHEARSAL" in err.getvalue(), (Path(tmp) / "out/G1-EVIDENCE-PACKAGE.md").exists()))
+
     @staticmethod
     def files(tmp: Path) -> list[str]:
         """The run's files as the command takes them; no artifact list, so the package is NOT MET and still rendered."""

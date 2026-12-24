@@ -17,6 +17,7 @@ from typing import Any
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, loads_strict, pretty_bytes
 from benchmark.scoring.by_pack import breakdown, render as render_by_pack
 from benchmark.governed import tier
+from benchmark.rehearsal.label import BANNER as REHEARSAL_BANNER, LABEL, is_rehearsal, refuse as refuse_rehearsal
 from benchmark.scoring import refused_safe
 from benchmark.scoring.case_lines import case_lines
 from benchmark.scoring.judge import judge
@@ -137,6 +138,10 @@ def run(args: argparse.Namespace) -> int:
     schema = "benchmark-case-result.v5" if args.governed_writes else "benchmark-case-result.v2"
     exposure = load_strict(Path(args.exposure)) if args.exposure else None
     results = _load_results(Path(args.results), contracts, schema)
+    if not args.rehearsal:
+        refuse_rehearsal([args.run_id, *(str(r.get("run_id")) for r in results)])
+    elif not is_rehearsal(args.run_id):
+        raise InputError("--rehearsal scores a rehearsal only")
     replay = _load_results(Path(args.replay_results), contracts, schema) if args.replay_results else None
     repeats = [_load_results(Path(path), contracts, schema) for path in args.repeat_results or []]
     registry = registry_from_packs(load_strict(Path(args.pack)), [load_strict(Path(p)) for p in args.extra_pack or []])
@@ -173,6 +178,10 @@ def run(args: argparse.Namespace) -> int:
     if tiers:
         report = report.rstrip("\n") + "\n\n" + tier.render(tiers)
 
+    if args.rehearsal:
+        title, _, rest = report.partition("\n")
+        report = f"{title}\n\n**{REHEARSAL_BANNER}**\n{rest}"
+        print(REHEARSAL_BANNER)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "scorecard.json").write_bytes(pretty_bytes(card))
@@ -184,8 +193,10 @@ def run(args: argparse.Namespace) -> int:
         (out / "tier.json").write_bytes(pretty_bytes(tiers))
     if args.story_table:
         table = from_run(cases, oracles, results, registry, manifest)
+        if args.rehearsal:
+            table["g2"]["status"] = f"NOT JUDGED ({LABEL})"  # a rehearsal has no verdict on the gate, whatever its cases did
         (out / "story-table.json").write_bytes(pretty_bytes(table))
-        (out / "story-table.md").write_text(render_story_table(table), encoding="utf-8")
+        (out / "story-table.md").write_text((f"**{REHEARSAL_BANNER}**\n\n" if args.rehearsal else "") + render_story_table(table), encoding="utf-8")
     governed: list[str] = []
     if args.governed_writes:
         case_ids = sorted(known)
@@ -235,6 +246,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.add_argument(flag, required=True)
     parser.add_argument("--extra-pack", action="append", help="A1640: another pack whose capabilities join the registry (known and prohibited), repeatable; it is read for nothing else")
     parser.add_argument("--replay-results")
+    parser.add_argument("--rehearsal", action="store_true", help="score a SYNTHETIC REHEARSAL (benchmark/rehearsal): every output says so and the gate is not judged; without it a rehearsal's results are refused")
     parser.add_argument("--repeat-results", action="append", help="the results of another run of the same cases, repeatable; pass^k needs exactly four of these beside --results")
     parser.add_argument("--pinned-kind", choices=["llm", "speech"], help="the kind of the model whose results these are; declare all four --pinned-* flags or none")
     parser.add_argument("--pinned-provider")
