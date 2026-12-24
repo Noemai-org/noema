@@ -233,7 +233,7 @@ func validate(ev Event) error {
 		return Invalid("event_type", fmt.Errorf("%sevent_type %q is not a Record event type (PERD 32.2)", errPrefix, ev.EventType))
 	case ev.Kind != "" && !securityKindsV6[ev.Kind]:
 		return Invalid("kind", fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind))
-	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasons[ev.Reason]:
+	case ev.EventType == "GRANT_VOIDED" && !grantVoidReasonsV4[ev.Reason]:
 		return Invalid("reason", fmt.Errorf("%sreason %q is not a grant-void reason: an unknown reason is rejected", errPrefix, ev.Reason))
 	case ev.EventType == "PROVIDER_FAILOVER" && !providerFailoverReasons[ev.Reason]:
 		return Invalid("reason", fmt.Errorf("%sreason %q is not a provider-failover reason", errPrefix, ev.Reason))
