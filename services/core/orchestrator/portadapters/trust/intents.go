@@ -431,7 +431,18 @@ func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObject
 
 // namedIn is the resource the words of the node's searched slot are the written reference of, or none.
 func (s *StoredIntents) namedIn(node string, obj contracts.IntentObjectV3) string {
-	return "" // stub
+	slot, ok := s.named[node]
+	if !ok {
+		return ""
+	}
+	var head struct {
+		Words string `json:"surface_form"`
+	}
+	if json.Unmarshal(obj.Slots[slot.Name], &head) != nil {
+		return ""
+	}
+	ref, _ := slot.Of(head.Words)
+	return ref
 }
 
 // statusOf reads a slot's status as the Interpreter port does (EL's read of noema#661): a `status` that is the string RESOLVED is resolved, another of the three words is that, and

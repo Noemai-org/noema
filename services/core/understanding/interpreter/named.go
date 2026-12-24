@@ -30,7 +30,47 @@ var ErrNamed = errors.New(prefix + "the owner of the named resource could not be
 // with it. When they do not, or there is no such resource, the slot names nothing but keeps the reference as its words, and Trust answers. A turn that names none, or more than one, or that was
 // spoken (digits can be misheard) is left as it was compiled, except that the words of its slot are never a bare reference: only this code writes those, so Trust can rely on them.
 func (i *Interpreter) resolveNamed(ctx context.Context, in Input, doc []byte) ([]byte, error) {
-	return doc, nil // stub
+	if len(i.c.Named) == 0 {
+		return doc, nil
+	}
+	var top map[string]json.RawMessage
+	var node string
+	if json.Unmarshal(doc, &top) != nil || json.Unmarshal(top["intent_node"], &node) != nil {
+		return doc, nil // the gate refuses it
+	}
+	named, ok := i.c.Named[node]
+	if !ok {
+		return doc, nil
+	}
+	var slots map[string]json.RawMessage
+	if json.Unmarshal(top["slots"], &slots) != nil || slots == nil {
+		slots = map[string]json.RawMessage{}
+	}
+	ref, owned, err := i.nameIn(ctx, in, node, named)
+	if err != nil {
+		return nil, err
+	}
+	switch value, has := slots[named.Name]; {
+	case ref != "":
+		slot := map[string]string{"type": "Resource", "status": "UNRESOLVED", "surface_form": named.ID(ref)}
+		if owned {
+			slot["status"], slot["resolved_ref"] = "RESOLVED", ref
+			if err := settle(top, i.c.SettledFlags); err != nil {
+				return nil, wrap(ErrCompile, err)
+			}
+		}
+		if slots[named.Name], err = json.Marshal(slot); err != nil {
+			return nil, wrap(ErrNamed, err)
+		}
+	case has:
+		slots[named.Name] = named.Unnamed(value)
+	default:
+		return doc, nil
+	}
+	if top["slots"], err = json.Marshal(slots); err != nil {
+		return nil, wrap(ErrNamed, err)
+	}
+	return json.Marshal(top)
 }
 
 // nameIn is the one resource of the slot the person typed the reference of, and whether it is theirs. It is empty when the turn names none, when it was spoken, and when the owner cannot be told.

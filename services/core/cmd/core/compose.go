@@ -515,6 +515,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 		}
+		c.Understanding.Packs.judgeNamesBy(adapters.Ownership) // AMB-01: whichever way Trust was composed
 	}
 	if err := composeEvidenceAdapters(env, clk, ids, evRec, ev, &c); err != nil {
 		closeAll()

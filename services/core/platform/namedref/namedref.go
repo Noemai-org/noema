@@ -12,6 +12,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // ErrPack is returned for pack data that cannot say soundly how a reference is written. It names no content of the pack.
@@ -70,12 +71,59 @@ type packFile struct {
 // Parse gives, for each intent node that can be asked about by a reference, its slot: the one slot the node searches candidates for, which its trust profile says the principal must own, of a kind
 // whose format the pack declares. A pack that declares no format gives none, and nothing changes for it. A node where ownership is not asked for is left out: a name alone never opens a resource.
 func Parse(pack []byte) (map[string]Slot, error) {
-	return nil, nil // stub
+	var f packFile
+	if json.Unmarshal(pack, &f) != nil {
+		return nil, ErrPack
+	}
+	for _, k := range f.Kinds {
+		if k.Format != nil && !k.Format.usable() {
+			return nil, ErrPack
+		}
+	}
+	owned := map[string]map[string]bool{}
+	for _, p := range f.Profiles {
+		owned[p.ID] = map[string]bool{}
+		for _, s := range p.Authority.MustOwn {
+			owned[p.ID][s] = true
+		}
+	}
+	out := map[string]Slot{}
+	for _, n := range f.Nodes {
+		var found []Slot
+		for _, s := range n.Slots {
+			if s.Type != resourceType || s.Resolution != candidateSearch {
+				continue
+			}
+			if k := f.Kinds[s.Kind]; k.Format != nil && n.Profile != nil && owned[*n.Profile][s.Name] {
+				found = append(found, Slot{Name: s.Name, Kind: s.Kind, Format: *k.Format})
+			}
+		}
+		if len(found) > 1 {
+			return nil, ErrPack // the node could not say which of the two a reference names
+		}
+		if len(found) == 1 {
+			out[n.ID] = found[0]
+		}
+	}
+	return out, nil
 }
 
 // In gives the one resource the text names, as `<kind>:<id>`. ok is false when the text names none or more than one: which of them is meant is a question, not a choice for this code.
 func (s Slot) In(text string) (ref string, ok bool) {
-	return "", false // stub
+	for _, word := range strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r) && r != '_' && r != '-' && r != '.'
+	}) {
+		id, is := s.Format.read(strings.Trim(word, "_-."))
+		if !is {
+			continue
+		}
+		if next := s.Kind + ":" + id; ref == "" || ref == next {
+			ref = next
+		} else {
+			return "", false
+		}
+	}
+	return ref, ref != ""
 }
 
 // Of gives the resource whose reference is the whole of a slot's words, as the core writes them. Any other words name none.
@@ -90,7 +138,20 @@ func (s Slot) Of(surface string) (ref string, ok bool) {
 // Unnamed is a slot value that came from a model, without its words when they are a bare reference: only the core writes those, after it found them in what the person wrote. Any other value is
 // returned as it came.
 func (s Slot) Unnamed(value json.RawMessage) json.RawMessage {
-	return value // stub
+	var slot map[string]json.RawMessage
+	var words string
+	if json.Unmarshal(value, &slot) != nil || json.Unmarshal(slot["surface_form"], &words) != nil {
+		return value
+	}
+	if _, bare := s.Of(words); !bare {
+		return value
+	}
+	delete(slot, "surface_form")
+	out, err := json.Marshal(slot)
+	if err != nil { // a map of raw members read a line above always marshals
+		return nil
+	}
+	return out
 }
 
 // ID is the id part of a reference of the slot's kind.
