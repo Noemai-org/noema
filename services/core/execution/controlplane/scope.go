@@ -19,7 +19,7 @@ func (s *Switch) Engage(ctx context.Context, tenantID, correlationID string, sc 
 	if err := s.checkScope(sc, c); err != nil {
 		return err
 	}
-	return s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
+	return s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
 		return s.applyScope(ctx, tx, tenantID, correlationID, sc, c, true)
 	})
 }
@@ -32,12 +32,12 @@ func (s *Switch) Disengage(ctx context.Context, tenantID, correlationID string, 
 		return err
 	}
 	if c.Role != RoleAdmin {
-		werr := s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
+		werr := s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
 			return s.record(ctx, tx, tenantID, correlationID, c, eventSecurity, kindRefused, scopePayload(sc, c, map[string]any{"requested": "clear"}))
 		})
 		return errors.Join(ErrForbidden, werr)
 	}
-	return s.inTx(ctx, tenantID, func(tx pgx.Tx) error {
+	return s.inTx(ctx, tenantID, func(ctx context.Context, tx pgx.Tx) error {
 		return s.applyScope(ctx, tx, tenantID, correlationID, sc, c, false)
 	})
 }
