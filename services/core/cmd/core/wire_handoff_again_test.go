@@ -81,3 +81,20 @@ func TestANewInvestigationSendsItsOwn(t *testing.T) { // A1883: the first one's 
 		w.mustBe(t, inv, "ESCALATED", 1)
 	})
 }
+
+// The delivery has a mode of its own. In ASSISTED each action needs its named approver (REQ-TRU-017), and nobody has approved this one: Trust grants nothing, and someone is told.
+func TestADeliveryWhoseOwnModeIsAssistedIsNotSentWithoutItsApprover(t *testing.T) {
+	whdRotated(t, []string{"ASSISTED", "SHADOW"}, func(t *testing.T, mode string, w *whdWorld, d whdDestination) {
+		w.qualify(t, whdConnector, true, time.Hour)
+		w.whrSeal(t, "the source did not answer")
+		w.realTrust(t, "usr_01")
+		w.mode(t, 1, mode)
+		ref := w.handOff(t, whdInv, "whr0004")
+		w.rounds(t, 4)
+		whdArrived(t, d, 0)
+		w.mustBe(t, whdInv, "ESCALATING", 0)
+		if a, n := w.alert(t, ref), w.events(t, "GRANT_ISSUED"); a != "FAILED" || n != 0 {
+			t.Errorf("alert %q and %d grants; want FAILED and none", a, n)
+		}
+	})
+}

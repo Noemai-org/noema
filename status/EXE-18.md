@@ -45,7 +45,7 @@ Deploy the core, with its migrations, before a pack at 3.1 is served and before 
 | A second start after the engine's retention (A1861) | `TestASecondRunOfTheSameInvestigationSendsNoSecondMessage`: the delivery is driven by the Record, and a second decision meets the first one's key |
 | A new investigation sends its own (A1883) | `TestANewInvestigationSendsItsOwn` |
 | Absence not proven: nothing is resent, and it is shown | `TestADeliveryThatCannotBeProvenIsNeverResentAndStaysEscalating`, `TestWhatCannotBeFoundStaysUnknownAndIsNotResent` |
-| SHADOW sends nothing | `TestShadowAndConsoleHandoffsAreLeftAlone`, `TestWhatStopsADeliverySendsNothing` |
+| SHADOW sends nothing, and ASSISTED nothing without its approver | `TestADeliveryWhoseOwnModeIsAssistedIsNotSentWithoutItsApprover`, `TestShadowAndConsoleHandoffsAreLeftAlone`, `TestWhatStopsADeliverySendsNothing` |
 | The kill switch stops the send, not the console; clearing it sends nothing | `TestTheKillSwitchStopsAGrantedSendAndClearingItSendsNothing` |
 | A freeze allows the declared handoff alone | `TestUnderAFreezeTrustItselfGrantsTheDeliveryAlone` |
 | One tenant's handoff never reaches another's channel | `TestAHandoffNeverGoesThroughAnotherTenantsConnector`, `TestOneTenantsHandoffIsNeverAnothers`, `TestATargetsFileGivesEachTenantItsOwnConnectors` |
