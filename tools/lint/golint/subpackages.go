@@ -55,6 +55,9 @@ func (l *linter) subpackageRules() {
 			l.constructRule(f, dir)
 		}
 		l.signingKeyRules(f, dir)
+		if !f.test {
+			l.signingRingLoadRule(f, dir)
+		}
 	}
 }
 
@@ -212,6 +215,34 @@ func (l *linter) constructRule(f *srcFile, dir string) {
 		case *ast.CallExpr:
 			if identName(v.Fun) == "new" && len(v.Args) == 1 {
 				check(typeName(v.Args[0]), v)
+			}
+		}
+		return true
+	})
+}
+
+// Each power loads only its own private key (SEC-21-3; SoT §47.4, F-5; INV-29). signing.LoadRing opens the private keys of one identity (core-execution, core-outcome, core-trust and the other
+// emitters), so only a composition root (a command under cmd/) may call it: it names the identity it loads and passes the ring to the one power that owns it. No service package (execution,
+// outcome, trust, record, orchestrator and the rest) opens a key file, so none can open another power's. A test-support package under execution/signing may, to make SYNTHETIC rings.
+const signingRingLoader = "LoadRing"
+
+func (l *linter) signingRingLoadRule(f *srcFile, dir string) {
+	if underDir(dir, "cmd") || underDir(dir, "execution/signing") {
+		return
+	}
+	imported := false
+	for _, spec := range f.file.Imports {
+		if target, local := l.inModuleDir(unquote(spec.Path)); local && underDir(target, "execution/signing") {
+			imported = true
+		}
+	}
+	if !imported {
+		return
+	}
+	ast.Inspect(f.file, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == signingRingLoader && identName(sel.X) == "signing" {
+				l.add("signing-ring-load", f, call.Pos(), "%s calls signing.LoadRing; only a composition root under cmd/ opens the private keys of an identity", dir)
 			}
 		}
 		return true
