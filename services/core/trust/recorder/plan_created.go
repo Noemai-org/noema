@@ -72,7 +72,7 @@ func checkPlanCreated(r Request) error {
 // appendPlanCreated appends the event in the decision's own transaction, after DECISION_MADE and before the first GRANT_ISSUED, as Trust (PERD 32.2). If the append fails the caller rolls
 // back, so no grant exists without the plan it belongs to (EC-E16). A decision that carries no plan writes none.
 func (w *Writer) appendPlanCreated(ctx context.Context, tx pgx.Tx, r Request, decisionID string) error {
-	if r.PlanCreated == nil || eventPlanCreated != "" { // the red commit: nothing is written yet
+	if r.PlanCreated == nil {
 		return nil
 	}
 	planID, err := w.IDs.ID("pln")
