@@ -107,9 +107,13 @@ func (d ConnectorDispatcher) dispatchScoped(ctx context.Context, req controller.
 		slot = req.IdempotencyKey
 	}
 	for _, v := range req.ExpectedFrom {
-		if v.ResourceRef == req.TargetRef && v.VersionToken != "" {
-			expected = v.VersionToken
+		if v.ResourceRef != req.TargetRef || v.VersionToken == "" {
+			continue
 		}
+		if expected != NoVersion {
+			return defect("TWO_EXPECTED_VERSIONS") // which one the write is conditional on would be a guess
+		}
+		expected = v.VersionToken
 	}
 	answer, class, raw, collision := conn.ApplyReport(ctx, contracts.ActionConnectorV1ApplyRequest{SchemaVersion: "1.0", Operation: "apply", Kind: "request", TenantId: contracts.CommonV1TenantId(req.TenantID),
 		SubjectRef: contracts.CommonV1ResourceRef(req.TargetRef), Command: op.Name, IdempotencyKey: contracts.CommonV1IdempotencyKeyId(req.IdempotencyKey), ExpectedVersion: expected, SlotKey: slot, Params: params})

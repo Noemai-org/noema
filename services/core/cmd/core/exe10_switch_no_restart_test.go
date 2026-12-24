@@ -19,7 +19,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
@@ -102,7 +101,7 @@ func newSwtWorld(t *testing.T) *swtWorld {
 	}
 	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Keys: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
-		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
+		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(tstCreate), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)
 	}
 	w.sw = &controlplane.Switch{Logins: swtLogins{w.control},
@@ -180,8 +179,8 @@ func (w *swtWorld) newWrite(t *testing.T) swtWrite {
 	}
 	req := w.request(t, fmt.Sprintf("evs_swt%d", w.n), allow)
 	req.PlanHash, req.DispositionDecisionID = g2pHash(3), w.disposition
-	req.Steps = []intake.RecordStep{{PlanStep: 0, CapabilityID: bridge.CapCreateEscalationCase, TargetRef: target, ParamsHash: ph}}
-	return swtWrite{req: req, plan: controller.PlanStep{PlanHash: g2pHash(3), Step: 0, CapabilityID: bridge.CapCreateEscalationCase, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
+	req.Steps = []intake.RecordStep{{PlanStep: 0, CapabilityID: tstCreate, TargetRef: target, ParamsHash: ph}}
+	return swtWrite{req: req, plan: controller.PlanStep{PlanHash: g2pHash(3), Step: 0, CapabilityID: tstCreate, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
 		KeyFields: controller.KeyFields{SubjectRef: subject, LogicalAction: "ESCALATE_CASE", ReasonCode: packReasons[0], PolicyScope: g2pPolicy, LogicalResolutionEpoch: "1"}}}
 }
 

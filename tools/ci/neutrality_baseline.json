@@ -396,12 +396,8 @@
   "term:fin": 10,
   "term:payment": 1
  },
- "services/core/cmd/core/wire_worker_ports.go": {
-  "term:ledger": 7
- },
  "services/core/cmd/core/wire_worker_ports_test.go": {
-  "term:dispute": 2,
-  "term:ledger": 6
+  "term:dispute": 2
  },
  "services/core/cmd/core/worker_start_test.go": {
   "term:customer": 1,
@@ -578,19 +574,7 @@
   "term:dispute": 2,
   "term:fin": 2
  },
- "services/core/execution/bridge/dispatch.go": {
-  "classification_set": 1,
-  "forbidden_import": 1,
-  "term:fin": 4
- },
  "services/core/execution/bridge/orchestration.go": {
-  "forbidden_import": 1
- },
- "services/core/execution/bridge/revalidate.go": {
-  "forbidden_import": 1,
-  "term:ledger": 2
- },
- "services/core/execution/bridge/site.go": {
   "forbidden_import": 1
  },
  "services/core/execution/controller/collision_test.go": {

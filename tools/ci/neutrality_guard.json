@@ -157,6 +157,11 @@
    "package": "services/core/execution/casesource",
    "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
    "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/execution/casesource",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/caseconnector",
+   "reason": "A949, A1893: the case source builder joins the case system's client to its connector for the generic dispatcher and revalidator; the per-capability switch that imported the connector layer is retired (EXE-16)"
   }
  ]
 }

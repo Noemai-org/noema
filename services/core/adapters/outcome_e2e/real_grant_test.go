@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
@@ -61,7 +60,7 @@ func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *rea
 	}
 	s.ctl.Keys = crypto.NewKeyRing(map[string][]byte{realGrantKeyID: secret})
 	w := &recorder.Writer{Keys: keys, Issuer: issuer, Appender: &chain.Appender{Clock: s.clk, IDs: gen, Signers: recordsig.Local("outcome-e2e", nil, "core-trust")}, Clock: s.clk, IDs: gen,
-		RecordLifetime: time.Hour, Escalation: recorder.NewEscalationSet(bridge.CapCreateEscalationCase)}
+		RecordLifetime: time.Hour, Escalation: recorder.NewEscalationSet(capCreate)}
 
 	now := s.clk.Now().Unix()
 	bb, err := decide.NewBasisBuilder("fintech@1.0", now)
@@ -86,17 +85,17 @@ func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *rea
 	if d, err = bb.Attach(d); err != nil {
 		t.Fatal(err)
 	}
-	params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
+	const target = "fin.transaction:TX1" // the grant's target and the case's transaction are one reference, as in a stored plan (EXE-16: any other is refused at E7)
+	params := map[string]any{"transaction_ref": target, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
 	paramsHash, err := crypto.HashOf(params)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const target = "fin.transaction:TX1"
-	perm, err := reconcile.NewFreezeGate(nil).PermitTarget(false, bridge.CapCreateEscalationCase, target)
+	perm, err := reconcile.NewFreezeGate(nil).PermitTarget(false, capCreate, target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := grants.Step{PrincipalID: principal, CapabilityID: bridge.CapCreateEscalationCase, TargetRef: target, ParamsHash: contracts.CommonV1Hash(paramsHash),
+	step := grants.Step{PrincipalID: principal, CapabilityID: capCreate, TargetRef: target, ParamsHash: contracts.CommonV1Hash(paramsHash),
 		EvidenceSetHash: contracts.CommonV1Hash(hash(2)), PlanHash: contracts.CommonV1Hash(hash(3)), PlanStep: 1, Permission: perm}
 	// the ESCALATE disposition of the action decision: its own Trust decision with no step and no grant, recorded first through the real writer (A503, steps if and only if a
 	// disposition); the action decision names it
@@ -131,7 +130,7 @@ func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *rea
 	rw.disp = recorder.Request{TenantID: tenant, CorrelationID: correlation, IntentID: "int_realgrant", IntentHash: contracts.CommonV1Hash(hash(1)), PolicyID: policyScope, Decision: escalate, Evaluated: dsp}
 	rw.req = recorder.Request{TenantID: tenant, CorrelationID: correlation, IntentID: "int_realgrant", IntentHash: contracts.CommonV1Hash(hash(1)), PolicyID: policyScope, Decision: d,
 		Evaluated: bb, Steps: rw.steps}
-	rw.plan = controller.PlanStep{PlanHash: hash(3), Step: 1, CapabilityID: bridge.CapCreateEscalationCase, Registered: true, AdapterExists: true, Params: params,
+	rw.plan = controller.PlanStep{PlanHash: hash(3), Step: 1, CapabilityID: capCreate, Registered: true, AdapterExists: true, Params: params,
 		KeyFields: controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, TimeoutMS: dispatchMS}
 	return rw
 }
