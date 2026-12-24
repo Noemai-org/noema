@@ -70,3 +70,14 @@ Overlap with #1516 (`git diff origin/main...origin/integ/gw1`): `services/core/r
 ## Pre-work for the next agent
 - Exact next step: when C1's `POLICY_EVALUATED` producer carries `rule_ids`, add the key to its projection (red first), then PCK-06's `control_refs` fact as a pointer, never a claim (A896).
 - Do not touch: `transitions.yaml`.
+
+# Session 2026-12-24 21:00 WAT · REC-14 · G2 (the rehearsal: a digest fact broke the reconstruction's own contract)
+
+## Session summary
+- What changed (PR noema#1601): `record/reconstruct/project.go`. A digest was served as written, but `reconstruction.v3` and `v4` refuse a fact with five digits in a row (A278), so a body with a sealed snapshot was refused by its reader. `approval_packet_hash` and `qualification_hash` had the same defect on `main`. The three are now masked after the digest check, like every other string (A331).
+- Why this and not a wider contract: `reconstruction.v3` is pinned, and A278 is a security ruling. The change makes the served body obey both. The whole digest stays in the Record and in the exported bundle (REQ-AUD-007).
+- Evidence: of 3000 SHA-256 digests, 115 meet the contract's own pattern as written and 3000 meet it masked.
+- Tests added (REQ-AUD-003, REQ-AUD-001): `TestNoDigestFactHoldsARunOfDigitsTheContractRefuses` (five events, 200 digests). Two tests that asserted a digest "as written" now assert the form the contract admits: they asserted a body the contract refuses, so this is a correction, not a weaker check.
+- Seen in the free rehearsal of the fifteen stories (SYNTHETIC REHEARSAL, not gate evidence).
+- Regression cases added: the test above. Debt entries: none. Conflicts raised: none.
+- Open question (Architect, Security Reviewer): whether a later version of the reconstruction contract should admit a whole digest as a fact.

@@ -153,7 +153,7 @@ var (
 	packIDRe    = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
 	resourceRe  = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$`)
 	upperCodeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
-	// digestRe is a SHA-256 digest as the Record writes it (common.v1 Hash). A digest is served as written: masking it as a run of digits would make it useless to the reader that compares it.
+	// digestRe is a SHA-256 digest as the Record writes it (common.v1 Hash). It is masked like any other string when it holds a long run of digits, because reconstruction.v3 and v4 refuse such a fact (A278); the whole digest is in the Record and in the exported bundle (REQ-AUD-007).
 	digestRe    = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	objectRefRe = regexp.MustCompile(`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`)
 	// mintedBody is the body of an ID the core minted: 26 Crockford base32 characters, the first 0 to 7 (a ULID).
@@ -245,7 +245,11 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 	case "classification":
 		return patternFact(key, v, upperCodeRe)
 	case "approval_packet_hash", "qualification_hash", "evidence_set_hash":
-		return patternFact(key, v, digestRe)
+		digest, err := patternFact(key, v, digestRe)
+		if err != nil {
+			return nil, err
+		}
+		return mask(digest.(string)), nil // the contract refuses a fact with five digits in a row (A278), and most digests hold one: masked like any other string (A331)
 	case "tier":
 		return enumFact(key, v, connectorTiers)
 	case "top_bp", "second_bp", "margin_bp":
