@@ -201,6 +201,7 @@ type target struct {
 	verdict string // what Outcome finds; empty while the settle window is open
 	ended   delivery.Status
 	err     error
+	during  func(delivery.Handoff) // what happens elsewhere while Trust decides
 }
 
 func (x *target) Ask(_ context.Context, h delivery.Handoff) (delivery.Answer, error) {
@@ -208,6 +209,9 @@ func (x *target) Ask(_ context.Context, h delivery.Handoff) (delivery.Answer, er
 	x.asked++
 	ended, err := x.ended, x.err
 	x.mu.Unlock()
+	if x.during != nil {
+		x.during(h)
+	}
 	if err != nil || ended != "" {
 		return delivery.Answer{Ended: ended}, err
 	}

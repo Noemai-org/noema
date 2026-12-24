@@ -30,3 +30,9 @@ Overlap: none of the edited files is in another open pull request's diff in the 
 ## Pre-work for the next agent
 - Exact next step: compose the courier in `cmd/core` beside the arrivals sweep.
 - Files to read first: `orchestrator/handoff/delivery/next.go`, `migrations/0095_handoff_delivery.sql`.
+
+## Adversarial QA
+- Red, run locally: 13 of the 14 tests of the package and the recovery test failed on stubs. The one that passed then says that nothing is done for another setting, which a stub also satisfies.
+- Hand mutants: the list and the result of each run are in the pull request.
+- Boundary and fault cases: a crash after the send, a second start, four workers, a grant after the end, an end after a grant, an append that fails, a page of one, another tenant's login, another matter's grant, another receipt's verdict, a SHADOW item, a console item, a changed setting, rows changed or deleted by a superuser.
+- Local database runs used PostgreSQL 16.16; the 17.11 result is CI's.

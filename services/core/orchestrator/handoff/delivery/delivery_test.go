@@ -360,3 +360,58 @@ func TestACourierWithoutAPartDoesNothing(t *testing.T) {
 		}
 	}
 }
+
+// Another worker told the end of the handoff while Trust was deciding here: the grant that came back is never executed.
+func TestAGrantThatComesAfterTheEndIsNotExecuted(t *testing.T) {
+	w := newWorld(t)
+	w.escalating(tenantA, "lat1", w.setting(tenantA, connector, 0), "")
+	x := w.target()
+	x.during = func(h delivery.Handoff) {
+		if raised, err := w.store(tenantA).End(ctx(t), h, delivery.Held); !raised || err != nil {
+			t.Errorf("the other worker's end: %v, %v", raised, err)
+		}
+	}
+	if rep := round(t, w.courier(tenantA, x), tenantA); rep != (delivery.Report{Asked: 1}) || x.messages() != 0 {
+		t.Fatalf("%+v with %d messages", rep, x.messages())
+	}
+	if due, err := w.store(tenantA).Due(ctx(t), tenantA, "", 10); err != nil || len(due) != 0 {
+		t.Fatalf("a handoff whose delivery ended is due again: %+v, %v", due, err)
+	}
+}
+
+// The verdict that counts is the one of the receipt of the handoff's own grant. The correlation may hold others.
+func TestAnotherReceiptsVerdictSaysNothingOfTheHandoff(t *testing.T) {
+	w := newWorld(t)
+	ref := w.escalating(tenantA, "ver1", w.setting(tenantA, connector, 0), "")
+	x := w.target()
+	c := w.courier(tenantA, x)
+	round(t, c, tenantA)
+	w.say(tenantA, "core-outcome", "corr_ver1", "VERDICT", "ver_other1", map[string]any{"verdict": map[string]any{"receipt_id": "rcp_other1", "verdict": "NOT_ACHIEVED"}})
+	if rep := round(t, c, tenantA); rep != (delivery.Report{Verified: 1}) {
+		t.Fatalf("%+v, want its own write to be verified", rep)
+	}
+	if s, n := w.alerts(ref); s != "" || n != 0 {
+		t.Fatalf("raised %q", s)
+	}
+}
+
+// The database refuses an alert about a SHADOW item, and one whose event is about another handoff of the same matter.
+func TestTheDatabaseRefusesAnAlertAboutAnotherHandoff(t *testing.T) {
+	w := newWorld(t)
+	v := w.setting(tenantA, connector, 0)
+	w.escalating(tenantA, "sh1", v, "SHADOW")
+	if _, err := w.store(tenantA).End(ctx(t), delivery.Handoff{TenantID: tenantA, InvestigationID: "inv_sh1", CorrelationID: "corr_sh1", Ref: "hof_sh1"}, delivery.Failed); err == nil {
+		t.Error("an alert about a SHADOW item was stored")
+	}
+	w.escalating(tenantA, "sm1", v, "")
+	w.say(tenantA, "core-trust", "corr_sm1", "DECISION_MADE", "dec_sm2", map[string]any{"decision_id": "dec_sm2", "decision_outcome": "ESCALATE"})
+	for name, e := range map[string][2]string{"the event's object": {"hof_sm2", "hof_sm1"}, "the event's payload": {"hof_sm1", "hof_sm2"}} {
+		event := w.say(tenantA, "core-workflows", "corr_sm1", "OPS_ALERT_RAISED", e[0], map[string]any{"handoff_ref": e[1], "status": "FAILED"})
+		if err := w.tx(w.logins["core-workflows "+tenantA], func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx(t), `INSERT INTO handoff_alert (tenant_id, handoff_ref, status, event_id) VALUES ('ten_aa', 'hof_sm1', 'FAILED', $1)`, event)
+			return err
+		}); err == nil {
+			t.Errorf("%s names another handoff and the alert was stored", name)
+		}
+	}
+}
