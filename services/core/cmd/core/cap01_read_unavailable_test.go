@@ -109,9 +109,9 @@ func newCruWorld(t *testing.T) cruWorld {
 	in := eaIn(t)
 	in.Settings = &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: kind, PrimarySource: firstPackID("src.core_ledger"), SwitchSource: firstPackID("src.switch"),
 		DestinationSource: firstPackID("src.destination"), FinalitySource: firstPackID("src.core_ledger"), CaseSource: firstPackID("src.case_system"), ComplaintSource: firstPackID("src.case_system"),
-		CaseKind: firstPackID("case"), ComplaintKind: firstPackID("complaint_ref"), MaxListBytes: 65536,
-		PrimaryRead: firstPackID("cap.lookup_transaction"), SwitchRead: firstPackID("cap.query_switch_status"), DestinationRead: firstPackID("cap.lookup_beneficiary")}
-	in.Source, in.Pack, in.Clock, in.IDs, in.Trust, in.Signer, in.Classifier, in.Circuits = src, p.Verified.Pack, clk, gen, pools, signers[trustRecordIdentity], us18ItemFacts(t, p).(readseal.Reconciler), capLimits(t)
+		CaseKind: firstPackID("case"), ComplaintKind: firstPackID("complaint_ref"), MaxListBytes: 65536}
+	in.Source, in.Pack, in.Clock, in.IDs, in.Trust, in.Signer, in.Classifier, in.Circuits = src, packReading(t, p.Verified.Pack, map[string]string{firstPackID("src.core_ledger"): firstPackID("cap.lookup_transaction"), firstPackID("src.switch"): firstPackID("cap.query_switch_status"),
+		firstPackID("src.destination"): firstPackID("cap.lookup_beneficiary")}), clk, gen, pools, signers[trustRecordIdentity], us18ItemFacts(t, p).(readseal.Reconciler), capLimits(t)
 	in.Evidence = tenantInjectionRecorder{capTenant: &injection.RecordRecorder{Pool: evidence, Appender: &chain.Appender{Clock: clk, IDs: gen,
 		Signers: map[string]chain.Signer{evidenceIdentity: signers[evidenceIdentity]}}, Timeout: 30 * time.Second}}
 	in.DBTimeout, in.ReadTimeout, in.SealTimeout, in.RecordTimeout = 10*time.Second, 10*time.Second, 30*time.Second, 30*time.Second

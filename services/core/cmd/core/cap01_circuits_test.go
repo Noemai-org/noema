@@ -1,7 +1,7 @@
 package main
 
 // CAP-01 part 5b (REQ-CAP-003; EC-E08; INV-11, INV-12, INV-30, AGENT-16; rulings A1548, A1580): the composition builds the circuits from the served packs' own descriptor limits and
-// execution-limits file, gates every Execution Controller at E6 with them, guards the three evidence roles' reads with the read capabilities the deployment names, and records each change of
+// execution-limits file, gates every Execution Controller at E6 with them, guards the three evidence roles' reads with the read capabilities the pack names, and records each change of
 // a circuit's state on the tenant's Record as CIRCUIT_STATE_CHANGED at record-event 4.8, over the tenant's own login, before the change lets a call through. All data is SYNTHETIC (AGENT-25).
 
 import (
@@ -9,7 +9,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -262,7 +265,7 @@ func TestCAP01AnOpenedWriteCircuitIsRecordedOnceAsCoreExecution(t *testing.T) {
 	checkOpenedEvent(t, w, executionWriter, capability, l.policy)
 }
 
-// The read side: the read capabilities the settings name guard the three roles' reads; a circuit that opens appends one CIRCUIT_STATE_CHANGED as core-evidence over the tenant's evidence
+// The read side: the read capabilities the pack's evidence sources name (A1949) guard the three roles' reads; a circuit that opens appends one CIRCUIT_STATE_CHANGED as core-evidence over the tenant's evidence
 // login, and the next read is refused.
 func TestCAP01AnOpenedReadCircuitIsRecordedOnceAsCoreEvidence(t *testing.T) {
 	w := newCapRecordWorld(t)
@@ -271,11 +274,11 @@ func TestCAP01AnOpenedReadCircuitIsRecordedOnceAsCoreEvidence(t *testing.T) {
 	in := eaIn(t)
 	in.Clock = w.clk
 	in.Circuits = l
-	in.Settings.PrimaryRead, in.Settings.SwitchRead, in.Settings.DestinationRead = capability, firstPackID("cap.query_switch_status"), firstPackID("cap.lookup_beneficiary")
+	in.Pack = packReading(t, in.Pack, map[string]string{"acme.src.primary": capability, "acme.src.switch": firstPackID("cap.query_switch_status"), "acme.src.destination": firstPackID("cap.lookup_beneficiary")})
 	in.Evidence = tenantInjectionRecorder{capTenant: &injection.RecordRecorder{Pool: w.logins["evidence_rw"], Appender: &chain.Appender{Clock: w.clk, IDs: ids.New(w.clk, nil),
 		Signers: map[string]chain.Signer{evidenceIdentity: w.signers[evidenceIdentity]}}, Timeout: 30 * time.Second}}
 	in.RecordTimeout = 30 * time.Second
-	gate, gaps := in.readCircuits()
+	gate, _, gaps := in.readCircuits()
 	if gate == nil || len(gaps) != 0 {
 		t.Fatalf("gate %v, gaps %v; want the read circuits", gate, gaps)
 	}
@@ -287,7 +290,7 @@ func TestCAP01AnOpenedReadCircuitIsRecordedOnceAsCoreEvidence(t *testing.T) {
 }
 
 // The adapter's reader carries the read circuits and each role's read capability; with no read capability named the reads consult no circuit, as before. A named capability the pack gives no
-// limits for, or no circuit limits at all, names the three settings and builds nothing (never a default circuit).
+// limits for, or no circuit limits at all, names the pack's member and builds nothing (never a default circuit).
 func TestCAP01TheStandInReaderIsGuardedByTheNamedReadCapabilities(t *testing.T) {
 	in := eaIn(t)
 	in.Circuits = &circuitLimits{params: map[string]breaker.Params{}, policy: breaker.Policy{MinSamples: 1, Cooldown: time.Second}}
@@ -298,7 +301,8 @@ func TestCAP01TheStandInReaderIsGuardedByTheNamedReadCapabilities(t *testing.T) 
 		}
 		in.Circuits.params[c] = p
 	}
-	in.Settings.PrimaryRead, in.Settings.SwitchRead, in.Settings.DestinationRead = "acme.cap.read_a", "acme.cap.read_b", "acme.cap.read_c"
+	bare := in.Pack
+	in.Pack = packReading(t, bare, map[string]string{"acme.src.primary": "acme.cap.read_a", "acme.src.switch": "acme.cap.read_b", "acme.src.destination": "acme.cap.read_c"})
 	router, gaps := buildEvidenceAdapters(in)
 	if len(gaps) != 0 || router["ten_aa"] == nil {
 		t.Fatalf("router %v, gaps %v", router, gaps)
@@ -311,25 +315,70 @@ func TestCAP01TheStandInReaderIsGuardedByTheNamedReadCapabilities(t *testing.T) 
 		t.Errorf("sources %+v; want each role's read capability", r.Sources)
 	}
 
-	bare := eaIn(t)
-	router, _ = buildEvidenceAdapters(bare)
+	none := eaIn(t)
+	router, _ = buildEvidenceAdapters(none)
 	if r, ok := capReader(t, router); !ok || r.Circuits != nil {
 		t.Errorf("no read capability named, yet the reader has circuits")
 	}
 
-	names := []string{EnvEvidenceReadCapabilityPrimary, EnvEvidenceReadCapabilitySwitch, EnvEvidenceReadCapabilityDestination}
-	unknown := in
-	settings := *in.Settings
-	settings.SwitchRead = "acme.cap.unknown"
-	unknown.Settings = &settings
-	if router, gaps := buildEvidenceAdapters(unknown); router != nil || !slices.Equal(gaps, names) {
-		t.Errorf("unknown read capability: router %v, gaps %v; want the three settings named", router, gaps)
+	for name, change := range map[string]func(*evidenceAdapterIn){
+		"a capability with no limits": func(in *evidenceAdapterIn) {
+			in.Pack = packReading(t, bare, map[string]string{"acme.src.primary": "acme.cap.read_a", "acme.src.switch": "acme.cap.unknown", "acme.src.destination": "acme.cap.read_c"})
+		},
+		"one source that names none": func(in *evidenceAdapterIn) {
+			in.Pack = packReading(t, bare, map[string]string{"acme.src.primary": "acme.cap.read_a", "acme.src.destination": "acme.cap.read_c"})
+		},
+		"a name that is not a string": func(in *evidenceAdapterIn) {
+			in.Pack = []byte(strings.Replace(string(in.Pack), `"acme.cap.read_b"`, `7`, 1))
+		},
+		"one source listed twice": func(in *evidenceAdapterIn) {
+			in.Pack = []byte(strings.Replace(string(in.Pack), `"evidence_sources":[`, `"evidence_sources":[{"source_id":"acme.src.switch","read_capability":"acme.cap.read_a"},`, 1))
+		},
+		"no circuit limits": func(in *evidenceAdapterIn) { in.Circuits = nil },
+	} {
+		broken := in
+		change(&broken)
+		if router, gaps := buildEvidenceAdapters(broken); router != nil || !slices.Equal(gaps, []string{gapReadCapability}) {
+			t.Errorf("%s: router %v, gaps %v; want the pack's member named", name, router, gaps)
+		}
 	}
-	nolimits := in
-	nolimits.Circuits = nil
-	if router, gaps := buildEvidenceAdapters(nolimits); router != nil || !slices.Equal(gaps, names) {
-		t.Errorf("no circuit limits: router %v, gaps %v; want the three settings named", router, gaps)
+}
+
+// packReading is the pack with a read capability named for each given evidence source; a source it does not list yet is added.
+func packReading(t *testing.T, pack []byte, reads map[string]string) []byte {
+	t.Helper()
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(pack, &doc); err != nil {
+		t.Fatal(err)
 	}
+	var sources []map[string]json.RawMessage
+	if err := json.Unmarshal(doc["evidence_sources"], &sources); err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, src := range sources {
+		var id string
+		if err := json.Unmarshal(src["source_id"], &id); err != nil {
+			t.Fatal(err)
+		}
+		if c, ok := reads[id]; ok {
+			src["read_capability"] = json.RawMessage(strconv.Quote(c))
+			found++
+		}
+	}
+	if found != len(reads) {
+		t.Fatalf("%d of %d sources are in the pack", found, len(reads))
+	}
+	raw, err := json.Marshal(sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc["evidence_sources"] = raw
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // capReader is the stand-in tenant's reader inside its adapter.
@@ -343,36 +392,13 @@ func capReader(t *testing.T, router tenantEvidence) (*portread.Reader, bool) {
 	return r.Reader, ok
 }
 
-// The three read capability settings are optional together: none leaves them empty; some names the missing ones; a wrong shape is an error that names the setting.
-func TestCAP01TheReadCapabilitySettingsAreAllOrNone(t *testing.T) {
-	base := envMap{EnvEvidenceTransactionSlot: "subject_resource", EnvEvidenceResourceKind: "acme.thing", EnvEvidenceSourcePrimary: "acme.src.primary", EnvEvidenceSourceSwitch: "acme.src.switch",
-		EnvEvidenceSourceDestination: "acme.src.destination", EnvEvidenceSourceFinality: "acme.src.final", EnvEvidenceSourceCase: "acme.src.case", EnvEvidenceSourceComplaint: "acme.src.case",
-		EnvEvidenceCaseKind: "acme.case", EnvEvidenceComplaintKind: "acme.complaint", EnvEvidenceMaxListBytes: "65536"}
-	with := func(extra envMap) envMap {
-		e := envMap{}
-		for k, v := range base {
-			e[k] = v
-		}
-		for k, v := range extra {
-			e[k] = v
-		}
-		return e
+// A1949: no evidence setting of the deployment names a capability; which read capability guards a source is the pack's to say. The verifier's and the explainer's settings go with noema#1764.
+func TestCAP01NoEvidenceSettingNamesACapability(t *testing.T) {
+	raw, err := os.ReadFile("compose_evidence_settings.go")
+	if err != nil {
+		t.Fatal(err)
 	}
-	s, gaps, err := buildEvidenceAdapterSettings(base.get)
-	if err != nil || len(gaps) != 0 || s == nil || s.PrimaryRead != "" || s.SwitchRead != "" || s.DestinationRead != "" {
-		t.Fatalf("none: %+v %v %v", s, gaps, err)
-	}
-	all := with(envMap{EnvEvidenceReadCapabilityPrimary: "acme.cap.read_a", EnvEvidenceReadCapabilitySwitch: "acme.cap.read_b", EnvEvidenceReadCapabilityDestination: "acme.cap.read_c"})
-	s, gaps, err = buildEvidenceAdapterSettings(all.get)
-	if err != nil || len(gaps) != 0 || s == nil || s.PrimaryRead != "acme.cap.read_a" || s.SwitchRead != "acme.cap.read_b" || s.DestinationRead != "acme.cap.read_c" {
-		t.Fatalf("all: %+v %v %v", s, gaps, err)
-	}
-	some := with(envMap{EnvEvidenceReadCapabilityPrimary: "acme.cap.read_a"})
-	if s, gaps, err := buildEvidenceAdapterSettings(some.get); s != nil || err != nil || !slices.Equal(gaps, []string{EnvEvidenceReadCapabilitySwitch, EnvEvidenceReadCapabilityDestination}) {
-		t.Errorf("some: %+v %v %v; want the two missing named", s, gaps, err)
-	}
-	bad := with(envMap{EnvEvidenceReadCapabilityPrimary: "Not A Capability", EnvEvidenceReadCapabilitySwitch: "acme.cap.read_b", EnvEvidenceReadCapabilityDestination: "acme.cap.read_c"})
-	if _, _, err := buildEvidenceAdapterSettings(bad.get); err == nil || !strings.Contains(err.Error(), EnvEvidenceReadCapabilityPrimary) || strings.Contains(err.Error(), "Not A Capability") {
-		t.Errorf("bad shape: %v; want an error naming the setting and not its value", err)
+	if m := regexp.MustCompile(`"NOEMA_[A-Z_]*CAPABILITY`).Find(raw); m != nil {
+		t.Errorf("the settings read %s", m)
 	}
 }
