@@ -267,6 +267,7 @@ func TestAResumeAndAnAnswerAreActivityAndAnAnswerClosesTheOptions(t *testing.T) 
 		"a resume":       {"INVESTIGATION_RESUMED", nil, lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute), OptionsIssued: epoch.Add(time.Minute)}},
 		"a late answer":  {"INVESTIGATION_STATE_CHANGED", move("AWAITING_CLARIFICATION", "INTERPRETING"), lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute), OptionsIssued: epoch.Add(time.Minute)}},
 		"another move":   {"INVESTIGATION_STATE_CHANGED", move("EVALUATING", "AWAITING_CLARIFICATION"), lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch, OptionsIssued: epoch.Add(time.Minute)}},
+		"a run again":    {"INVESTIGATION_STATE_CHANGED", move("EVALUATING", "INTERPRETING"), lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch, OptionsIssued: epoch.Add(time.Minute)}},
 		"a saved answer": {"CLARIFICATION_ANSWERED", nil, lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: epoch.Add(5 * time.Minute)}},
 	} {
 		w := newWorld(t)
@@ -317,5 +318,16 @@ func TestTheTimesAreAskedForTheNodeOfTheLatestAdmittedIntent(t *testing.T) {
 	}
 	if got, err := w.reader.NextLapse(cx(t), tenantA, invA); err == nil || got.Action != "" {
 		t.Errorf("no times: %+v, %v; want an error, never nothing due", got, err)
+	}
+}
+
+// A1972, INV-16: an admission that names no intent node is an error, never the times of an intent no pack declares.
+func TestAnAdmissionThatNamesNoNodeIsAnError(t *testing.T) {
+	w := newWorld(t)
+	w.investigate(t, tenantA, invA, corrA, "AWAITING_CLARIFICATION")
+	w.event(t, w.orchA, tenantA, corrA, "INPUT_RECEIVED", 0)
+	w.eventWith(t, "INTENT_ADMITTED", "int_synth01", map[string]any{"version": 1}, 0)
+	if in, err := w.reader.Facts(cx(t), tenantA, invA); err == nil || in != (lapse.Investigation{}) {
+		t.Errorf("facts %+v, %v; want an error and no facts", in, err)
 	}
 }

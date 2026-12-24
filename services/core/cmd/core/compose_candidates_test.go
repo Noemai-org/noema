@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,7 +31,7 @@ import (
 // MAC: the real stand-in does), answers only that principal's rows inside the window, and marks the page complete.
 type ccStandIn struct {
 	rows  map[string][]map[string]any // principal -> rows
-	calls int
+	calls atomic.Int64                // two turns may read at once
 }
 
 func ccRow(ref, at string) map[string]any {
@@ -45,7 +46,7 @@ func ccWorld() *ccStandIn {
 }
 
 func (s *ccStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.calls++
+	s.calls.Add(1)
 	parts := strings.Split(r.Header.Get("X-Principal-Assertion"), ".")
 	if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/transactions") || len(parts) != 5 {
 		http.Error(w, "synthetic: not a candidate read", http.StatusBadRequest)
@@ -284,16 +285,16 @@ func TestOneStandInPerTenantEachTenantReadsOnlyItsOwn(t *testing.T) {
 		}
 		return refs
 	}
-	if got := ranked("ten_aa"); len(got) != 2 || a.calls == 0 || b.calls != 0 {
-		t.Errorf("tenant A: %d candidates, calls A %d B %d; want two, A's only", len(got), a.calls, b.calls)
+	if got := ranked("ten_aa"); len(got) != 2 || a.calls.Load() == 0 || b.calls.Load() != 0 {
+		t.Errorf("tenant A: %d candidates, calls A %d B %d; want two, A's only", len(got), a.calls.Load(), b.calls.Load())
 	}
-	callsA := a.calls
+	callsA := a.calls.Load()
 	byTenant, ok := read.candidates.(candidatesByTenant)
 	if !ok || len(byTenant) != 2 || !hasKeys(byTenant, "ten_aa", "ten_bb") {
 		t.Fatalf("one Candidates per served tenant: %T %v", read.candidates, byTenant)
 	}
-	if _, err := read.candidates.ScopedCandidates(tiDeadline(t), "ten_cc", "usr_alice", tiIntent("ten_cc", "usr_alice", node, "")); err == nil || a.calls != callsA || b.calls != 0 {
-		t.Errorf("a tenant with no stand-in: err %v, calls %d %d", err, a.calls, b.calls)
+	if _, err := read.candidates.ScopedCandidates(tiDeadline(t), "ten_cc", "usr_alice", tiIntent("ten_cc", "usr_alice", node, "")); err == nil || a.calls.Load() != callsA || b.calls.Load() != 0 {
+		t.Errorf("a tenant with no stand-in: err %v, calls %d %d", err, a.calls.Load(), b.calls.Load())
 	}
 }
 
@@ -309,12 +310,12 @@ func TestTheEvidenceLinkReadRoutesByTheRequestsTenantAndRefusesAnyOther(t *testi
 	req := func(tenant string) contracts.CandidatesRequestV2 {
 		return contracts.CandidatesRequestV2{TenantId: contracts.CommonV1TenantId(tenant)}
 	}
-	if _, err := read.reader.Read(tiDeadline(t), req("ten_cc")); !errors.Is(err, errReadTenant) || a.calls != 0 || b.calls != 0 {
-		t.Errorf("a tenant with no stand-in: err %v, calls %d %d", err, a.calls, b.calls)
+	if _, err := read.reader.Read(tiDeadline(t), req("ten_cc")); !errors.Is(err, errReadTenant) || a.calls.Load() != 0 || b.calls.Load() != 0 {
+		t.Errorf("a tenant with no stand-in: err %v, calls %d %d", err, a.calls.Load(), b.calls.Load())
 	}
 	_, _ = read.reader.Read(tiDeadline(t), req("ten_bb"))
-	if a.calls != 0 {
-		t.Errorf("a request for B reached A's stand-in: %d calls", a.calls)
+	if a.calls.Load() != 0 {
+		t.Errorf("a request for B reached A's stand-in: %d calls", a.calls.Load())
 	}
 }
 

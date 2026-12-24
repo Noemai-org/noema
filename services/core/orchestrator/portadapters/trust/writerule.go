@@ -8,6 +8,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -15,8 +16,8 @@ import (
 // pack's predicate language over the node's own slots, evaluated on the admitted intent's resolved slot VALUES. True means the intent needs write evaluation.
 //
 //   - A node with no write_when never writes: false, no error. This is the fail-closed reading (a node the pack does not classify as a write is not one).
-//   - A predicate that cannot be evaluated is not a write: false and ErrWriteUnevaluable, never true. That is: a required slot with no value (an absent entry or an empty one is an
-//     unresolved slot), a value outside a slot's closed vocabulary (the wrong kind), or a null operand where the language needs a value. An absent OPTIONAL slot is null, as A364
+//   - A required slot the stored intent holds as open (ambiguous, unresolved or absent) is null, so the evaluation goes on to the question about it (REQ-AMB-001, A1971).
+//   - A predicate that cannot be evaluated is not a write: false and ErrWriteUnevaluable, never true. That is: a required slot with no value that the intent does not say is open, a value outside a slot's closed vocabulary (the wrong kind), or a null operand where the language needs a value. An absent OPTIONAL slot is null, as A364
 //     says, and the predicate is evaluated over it.
 //   - A node the rule does not hold is ErrNoWriteAnswer.
 //
@@ -121,7 +122,7 @@ func (r *PackWriteRule) MayWrite(ctx context.Context, a intake.AdmittedIntent) (
 	if !ok {
 		return false, fmt.Errorf("%w: the pack does not have the intent node", ErrNoWriteAnswer)
 	}
-	env, err := n.env(a.Slots)
+	env, err := n.env(a.Slots, a.View.RequiredSlots)
 	if err != nil {
 		return false, err
 	}
@@ -136,11 +137,14 @@ func (r *PackWriteRule) MayWrite(ctx context.Context, a intake.AdmittedIntent) (
 }
 
 // env reads the node's declared slots from the values and nothing else: an entry for a slot the node does not declare is ignored. An absent or empty value is null for an optional
-// slot and an error for a required one.
-func (n writeRuleNode) env(values map[string]string) (predicate.Env, error) {
+// slot and for a required one whose status says it is open (its value is not read, whatever is given), and an error for any other required one.
+func (n writeRuleNode) env(values map[string]string, status map[string]decide.SlotStatus) (predicate.Env, error) {
 	env := predicate.Env{Variables: make(map[string]predicate.Value, len(n.slots))}
 	for name, slot := range n.slots {
 		v := values[name]
+		if st, said := status[name]; slot.required && said && st != decide.SlotResolved {
+			continue // an open slot is null (REQ-AMB-001): T7 asks about it, and an intent with one can only be asked about or handed off
+		}
 		if v == "" {
 			if slot.required {
 				return predicate.Env{}, fmt.Errorf("%w: a required slot has no value", ErrWriteUnevaluable)

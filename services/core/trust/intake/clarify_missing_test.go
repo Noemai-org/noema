@@ -101,6 +101,26 @@ func TestA1971AnUnclearMessageGetsThePacksQuestionForTheMissingPart(t *testing.T
 	}
 }
 
+// A757: the slot the message gave a value for is the one in doubt, so it is asked about first, wherever the pack lists it; a slot the pack cannot ask about is passed over.
+func TestA1971TheUnclearValueThatWasGivenIsAskedAboutFirst(t *testing.T) {
+	for name, c := range map[string]struct {
+		given map[string]string
+		texts map[string]string
+		want  string
+	}{
+		"the later slot was given":            {map[string]string{"when": "yesterday"}, map[string]string{"amount": "v.ask.amount", "when": "v.ask.when"}, "when"},
+		"nothing was given":                   {nil, map[string]string{"amount": "v.ask.amount", "when": "v.ask.when"}, "amount"},
+		"the given slot has no question text": {map[string]string{"when": "yesterday"}, map[string]string{"amount": "v.ask.amount"}, "amount"},
+	} {
+		e, rec, _ := askEval(t, &askPack{slots: c.texts, keys: []string{"amount", "when"}}, newClarFacts(), []string{"amount", "when"}, func(v *decide.IntentView) { v.MaterialFlags = []string{"KEY_SLOT_LOW_ASR_CONFIDENCE"} })
+		e.intent.Slots = c.given
+		res := runT7(t, e)
+		if len(rec.reqs) != 1 || rec.reqs[0].Clarification == nil || rec.reqs[0].Clarification.Slot != c.want {
+			t.Errorf("%s: %s %+v; want a question about %s", name, res.Decision.Outcome(), rec.reqs, c.want)
+		}
+	}
+}
+
 // A person never waits on a candidates question that has no text.
 func TestA1971AQuestionAboutCandidatesWithNoTextIsAHandoff(t *testing.T) {
 	for worded, want := range map[bool]decide.Outcome{true: decide.Clarify, false: decide.Escalate} {
