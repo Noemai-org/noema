@@ -73,3 +73,27 @@ Base: `feat/OUT-04-inbound-inbox`. A WAIT that nothing ends would leave the inve
 Overlaps (open branches): `trust/reconcile` and `evidence/reconciler` with feat/REC-14-rule-ids, feat/RES-04-precedence, feat/RES-02-freeze-row and feat/EXE-18; no branch touches the pending markers. New behaviour is in new files (`pending.go` in both packages).
 
 Plan: `pending_markers[].wait_seconds` (optional); the value an UNKNOWN item showed goes to a member of its own that no rule reads; the wait goes through the existing `Wait` and `WaitUntil`. Tests first: `trust/reconcile/pending_test.go`, `evidence/reconciler/pending_test.go`. The contract member is a branch of its own; the pack's values are the pack owner's.
+
+## Session summary
+- What changed: a pending marker of the rule set may carry `wait_seconds`. When no rule speaks, nothing disagrees and every required source answered, an item that shows a marked value makes the answer wait until the item's own time plus those seconds, through the existing `Wait` and `WaitUntil` (T10, T11). With no seconds, or at that time, the answer is the one of today. What a source showed on an item that is not KNOWN goes to a member no rule reads, so it can only make the answer wait and never decide it (A160). The composed US-13 runs on PostgreSQL and the stand-in's own process.
+- Why: REQ-RES-005 and A31 ("a decision on REVERSAL_PENDING is wait or escalate"); US-13 could only escalate.
+- Risks, and how they are contained: a wait is never a verdict, a freeze or a permission; T10 refuses one that names any other classification. A marked value with no seconds ends the wait of the others (fail closed).
+- Tests added: `trust/reconcile/pending_test.go`, `evidence/reconciler/pending_test.go`, `cmd/core/us13_pending_wait_test.go` (REQ-RES-005, US-13; INV-03, INV-19, INV-20, INV-21, INV-25).
+- Debt entries: none. Conflicts raised: none new (a WAIT has no Decision Record: status/OUT-04.md).
+
+## QA (the author's evidence, not acceptance)
+- US-13: the first answer waits and nothing is said; the change lands and its notice comes twice; one fresh evaluation ends in a confirmed answer that names it; one INBOUND_EVENT_RECEIVED, no grant, no dispatch, a Record that verifies. A notice ahead of its source leaves the wait to the same time. With nothing landed the time ends the wait in an escalation, after a restart too. With no seconds the first answer escalates.
+- In that test the policy, the plan and the interpreter are doubles; the sources, the evidence, the Reconciler, the recorder, the runner, the inbox and the explainer are the real ones.
+- Hand mutants: 23. 21 are killed by a named test. Two survived and showed code that was not needed or was the less safe reading: both conditions were removed.
+
+## Limits
+- US-17, US-03 and US-14 are not re-run here: nothing of theirs changes. RES-05 is not Done by this change.
+- The time runs from what the source calls the item's own time. In the stand-in that is the time of the transaction, so the seconds must cover its age and the lag. A source that moves that time at each read would lengthen the wait at each reading.
+- A snapshot sealed before the time and evaluated after it fails closed at T10, as before.
+- Without the pack's rows (the mapping of the source's pending value, `wait_seconds`, and an escalation reason for INSUFFICIENT_EVIDENCE) nothing changes for a person.
+
+## Pre-work for the next agent
+- Exact next step: merge the contract member (feat/RES-05-wait-contract), then the pack owner decides the values, on a branch of their own.
+- Open questions: the seconds (Founders, AGENT-16); a sentence for a person whose answer waits (there is none).
+- Files to read first: `trust/reconcile/pending.go`, `cmd/core/us13_pending_wait_test.go`.
+- Do not touch: `packs/` values.
