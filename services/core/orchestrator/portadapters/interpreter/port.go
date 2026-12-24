@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -92,6 +93,11 @@ type Packs interface {
 	Select(tenantID, declared string) (Pack, error)
 }
 
+// Priors gives the latest admitted version of an investigation, read as the session's tenant. The Interpreter itself checks that it is this principal's and this chain's.
+type Priors interface {
+	PriorOf(ctx context.Context, s orchestrator.Session, correlationID string) (intentstore.Admitted, error)
+}
+
 // Config is what New needs. Every part is required; there are no defaults. The packs are given one way: Packs (a tenant with several packs), or PackRef and Required (one pack for every tenant).
 type Config struct {
 	Sessions    Sessions
@@ -100,10 +106,11 @@ type Config struct {
 	PackRef     string // `<vertical>@<x.y.z>`; with Required, instead of Packs
 	Required    Required
 	Packs       Packs
-	Priors      interface { // not read yet (INP-01)
-		PriorOf(ctx context.Context, s orchestrator.Session, correlationID string) (intentstore.Admitted, error)
-	}
-	Reresolved string                  // not read yet (INP-01)
+	// Priors reads the version a follow-up follows (INP-01; REQ-INP-004). Without it a follow-up is refused: it is never compiled as a first turn.
+	Priors Priors
+	// Reresolved is the flag of a contradiction with an earlier turn (INP-01; PERD 20.3): alone, it does not hold the intent back here, because Trust answers it by ranking the candidates again. Empty: every
+	// flag holds the intent back.
+	Reresolved string
 	Admissions orchestrator.Admissions // confirms the turn's INPUT_RECEIVED and gives its object_ref (A219)
 	// Stalled, when set, is told which required slots of which node are not resolved and how many ambiguity flags the intent carries, whenever a turn needs the user (A1401, AGENT-13). Names and a
 	// count only, never a value. It changes no answer.
@@ -178,7 +185,18 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	if err != nil {
 		return orchestrator.Interpretation{}, ErrTurn
 	}
-	res, err := p.c.Interpreter.Interpret(ctx, interpreter.Input{Session: r.Session, Actor: r.ActorKind + ":" + r.Session.PrincipalID, CorrelationID: t.CorrelationID, RawRef: a.ObjectRef, Spoken: a.Spoken,
+	var prior *intentstore.Admitted
+	if t.Follows {
+		if p.c.Priors == nil {
+			return orchestrator.Interpretation{}, ErrNotUsable
+		}
+		a, err := p.c.Priors.PriorOf(ctx, s, t.CorrelationID)
+		if err != nil {
+			return orchestrator.Interpretation{}, fmt.Errorf("%w: the version it follows: %w", ErrInput, err)
+		}
+		prior = &a
+	}
+	res, err := p.c.Interpreter.Interpret(ctx, interpreter.Input{Prior: prior, Session: r.Session, Actor: r.ActorKind + ":" + r.Session.PrincipalID, CorrelationID: t.CorrelationID, RawRef: a.ObjectRef, Spoken: a.Spoken,
 		Request: understanding.CompileRequest{CanonicalInput: ci, PackRef: chosen.Ref}})
 	if err != nil {
 		var rej *understanding.Rejection
@@ -193,7 +211,7 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	if !ok {
 		return orchestrator.Interpretation{}, ErrPack
 	}
-	if open := unresolved(o.Slots, required); len(o.AmbiguityFlags) > 0 || len(open) > 0 {
+	if open := unresolved(o.Slots, required); len(open) > 0 || slices.ContainsFunc(o.AmbiguityFlags, func(f string) bool { return f == "" || f != p.c.Reresolved }) {
 		if p.c.Stalled != nil {
 			p.c.Stalled(string(o.IntentNode), stallNames(o.Slots, open, o.AmbiguityFlags), len(o.AmbiguityFlags))
 		}

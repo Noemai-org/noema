@@ -138,6 +138,7 @@ type startJob struct {
 	key     string
 	session orchestrator.Session
 	turn    orchestrator.Turn
+	follow  *followJob // set for a follow-up (INP-01)
 }
 
 // turnStarter is the Start of the gateway over one bounded pool. It holds no state that outlives the process: what has run is read from the investigation's own row.
@@ -146,6 +147,7 @@ type turnStarter struct {
 	stores startStores
 	runner turnRunner
 	failed func(investigationID string, err error)
+	follow *followUps // the follow-up path (INP-01), set once by the composition before the route is served
 
 	mu       sync.Mutex
 	closed   bool
@@ -190,6 +192,12 @@ func (s *turnStarter) run(base context.Context, j startJob) {
 	}()
 	ctx, cancel := context.WithTimeout(base, s.cfg.Run)
 	defer cancel()
+	if j.follow != nil {
+		if err := s.runFollowUp(ctx, j); err != nil {
+			s.failed(j.turn.InvestigationID, err)
+		}
+		return
+	}
 	if _, err := s.runner.RunWrite(ctx, j.session, j.turn); err != nil {
 		s.failed(j.turn.InvestigationID, err)
 	}
@@ -226,6 +234,10 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	sess := orchestrator.Session{TenantID: t.TenantID, PrincipalID: t.PrincipalID, Role: string(session.RoleEndUser), AuthnRef: t.SessionID, PrincipalType: principalType, AssertedBy: t.AssertedBy}
 	// t.SessionID is the authenticated session's reference, put on the identity by the edge's session middleware (gatewayIdentity): the store writes it with the role as the investigation's
 	// recorded session (A441, INV-12). It is never read from the request body.
+	turn := orchestrator.Turn{InvestigationID: invID, CorrelationID: t.CorrelationID, Text: t.Text, InputReceivedRef: t.Input.EventID, RequestID: t.RequestID, PackRef: t.PackRef}
+	if t.ConversationRef == invID {
+		return s.startFollowUp(ctx, sess, t, turn) // the gateway recorded it in the conversation it names (INP-01)
+	}
 	sctx, cancel := context.WithTimeout(ctx, s.cfg.Start)
 	defer cancel()
 	inv, _, err := store.Start(sctx, sess, investigations.StartRequest{InvestigationID: invID, CorrelationID: t.CorrelationID, InputReceivedRef: t.Input.EventID})
@@ -235,21 +247,26 @@ func (s *turnStarter) Start(ctx context.Context, t inputgateway.Turn) error {
 	if inv.Version > 0 {
 		return nil // it has moved: it was run, or is being run, and a run is never made twice
 	}
-	job := startJob{key: t.TenantID + "/" + t.Input.EventID, session: sess, turn: orchestrator.Turn{InvestigationID: invID, CorrelationID: t.CorrelationID, Text: t.Text, InputReceivedRef: t.Input.EventID, RequestID: t.RequestID, PackRef: t.PackRef}}
+	_, err = s.enqueue(startJob{key: t.TenantID + "/" + t.Input.EventID, session: sess, turn: turn})
+	return err
+}
+
+// enqueue gives the job to the pool. queued is false, with no error, when the same input is already in this process.
+func (s *turnStarter) enqueue(job startJob) (queued bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return ErrStartClosed
+		return false, ErrStartClosed
 	}
 	if _, running := s.inflight[job.key]; running {
-		return nil
+		return false, nil
 	}
 	select {
 	case s.queue <- job:
 		s.inflight[job.key] = struct{}{}
-		return nil
+		return true, nil
 	default:
-		return ErrStartBusy
+		return false, ErrStartBusy
 	}
 }
 
@@ -287,7 +304,7 @@ type gatewayService struct {
 	Gateway *inputgateway.Gateway
 	closeFn func()
 	open    atomic.Bool
-	starter *turnStarter // not used yet (INP-01)
+	starter *turnStarter // the workers, for the follow-up path (INP-01); nil without them
 }
 
 // Close stops reporting ready, then closes in reverse of opening: the gateway's per-tenant pools, then the workers (drained). Safe to call more than once.
@@ -343,7 +360,7 @@ func buildGatewayService(ctx context.Context, env Env, clk clock.Clock, ids chai
 		}
 		return nil, nil
 	}
-	svc := &gatewayService{Gateway: g, closeFn: closeInReverse(starter.Shutdown, closePools)}
+	svc := &gatewayService{Gateway: g, starter: starter, closeFn: closeInReverse(starter.Shutdown, closePools)}
 	svc.open.Store(true)
 	return svc, nil
 }

@@ -101,6 +101,8 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 		return c, nil, closeAll, err
 	}
 	s.Gaps = append(s.Gaps, gaps...)
+	c, gaps = buildFollowUps(c, s.Gateway, runner) // INP-01: a plain message continues its conversation
+	s.Gaps = append(s.Gaps, gaps...)
 
 	s.Recovery, gaps, err = buildRecoverySurface(env, c, seams, rec, wp, c.ServedTenants, logger)
 	if err != nil {

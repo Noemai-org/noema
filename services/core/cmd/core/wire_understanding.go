@@ -229,6 +229,10 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("speech threshold", err)
 	}
+	contradiction, err := contradictionFlagOf(pack.Pack)
+	if err != nil {
+		return UnderstandingParts{}, refused("contradiction flag", err)
+	}
 	instances := make(map[string]*interpreter.Interpreter, len(recorder.stores))
 	resolvers := make(map[string]resume.Resolver, len(recorder.stores))
 	table, err := orchestrator.LoadTable()
@@ -249,6 +253,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			Epochs:   epochs,
 
 			KeySlotThresholdBP: speech,
+			ContradictionFlag:  contradiction,
 
 			// PUS-04 (A790, A798): the provider failovers of a turn are on the Record, through the tenant's own login.
 			Failovers: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
@@ -271,7 +276,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	packRef := id + "@" + version
 	registry := newPackRegistry(packParts{Ref: packRef, Pack: pack.Pack, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: evidenceMapping, Limits: pack.Limits})
 	registry.legacyI = instances
-	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions})
+	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions, Priors: tenantPriors(resolvers), Reresolved: contradictsPriorTurn})
 	if err != nil {
 		return UnderstandingParts{}, refused("Interpreter port", err)
 	}
@@ -291,8 +296,13 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			if err != nil {
 				return tenantPack{}, refused("speech threshold", err)
 			}
+			contradiction, err := contradictionFlagOf(p.Pack)
+			if err != nil {
+				return tenantPack{}, refused("contradiction flag", err)
+			}
 			cfg := interpreter.Config{
 				KeySlotThresholdBP: speech,
+				ContradictionFlag:  contradiction,
 				Compiler:           boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
 				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,

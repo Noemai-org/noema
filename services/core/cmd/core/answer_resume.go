@@ -13,6 +13,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/understanding"
+	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
 // answer_resume.go: what an answer does to the investigation that waits for it (AMB-05; REQ-AMB-006, US-11, EC-T06; INV-06, INV-12, INV-30). The option handler (AMB-03) binds the answer, saves
@@ -99,7 +100,39 @@ func (a *answerContinuation) Answer(ctx context.Context, s understanding.Session
 		return slotanswer.Result{}, slotanswer.ErrSuperseded // the investigation went on without this answer, or ended
 	}
 	h.Intake = answerIntake{a: a, correlation: q.CorrelationID, found: w}
-	return h.Answer(ctx, s, clarificationID, optionID)
+	if h.Intents, err = heldAt(h.Intents, w.Investigation.Version); err != nil {
+		return slotanswer.Result{}, err
+	}
+	res, err := h.Answer(ctx, s, clarificationID, optionID)
+	if errors.Is(err, intentstore.ErrMoved) {
+		return slotanswer.Result{}, slotanswer.ErrSuperseded // a message or a lapse took the investigation first (INP-01)
+	}
+	return res, err
+}
+
+// heldSaver saves an answer only while the investigation is where the answer found it.
+type heldSaver struct {
+	*intentstore.Store
+	version int64
+}
+
+func (h heldSaver) SaveAnswering(ctx context.Context, actor string, a intentstore.Admitted, ans intentstore.Answered) (intentstore.Ref, error) {
+	ans.StateVersion = h.version
+	return h.Store.SaveAnswering(ctx, actor, a, ans)
+}
+
+// heldAt binds the handler's saver to the version of the investigation that was read.
+func heldAt(in slotanswer.Intents, version int64) (slotanswer.Intents, error) {
+	stored, ok := in.(slotanswer.StoredIntents)
+	if !ok {
+		return nil, slotanswer.ErrIncomplete
+	}
+	saver, ok := stored.Saver.(*intentstore.Store)
+	if !ok || version < 1 {
+		return nil, slotanswer.ErrIncomplete
+	}
+	stored.Saver = heldSaver{saver, version}
+	return stored, nil
 }
 
 // stopped is nil when the evaluation that has the investigation has ended without a result (a crash), so the same answer may run it again. One that may still run is errAnswerInFlight, and one that

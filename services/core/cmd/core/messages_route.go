@@ -33,6 +33,8 @@ type messagesRouteConfig struct {
 	Options OptionAnswerer
 	Clock   clock.Clock
 	Timeout time.Duration
+	// FollowUps takes a plain message with no clarification_id (INP-01): the Input Gateway, which records it before anything runs. A route without it refuses such a message.
+	FollowUps messageAccepter
 	// lapses is the timer of the questions this route answers (AMB-05); the route itself does not call it.
 	lapses *clarificationLapses
 }
@@ -55,6 +57,10 @@ func messagesRoute(c messagesRouteConfig) edge.Route {
 		}
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMessageBody))
 		var msg contracts.MessageRequestV1
+		if err == nil && msg.UnmarshalJSON(raw) == nil && msg.ClarificationId == nil && msg.Text != nil && msg.OptionId == nil && c.FollowUps != nil {
+			followUp(w, r, c, msg)
+			return
+		}
 		if err != nil || msg.UnmarshalJSON(raw) != nil || msg.ClarificationId == nil || (msg.Text == nil) == (msg.OptionId == nil) || (msg.OptionId != nil && c.Options == nil) {
 			publicError(w, http.StatusBadRequest, contracts.ErrorsV3ErrorCodeINPUTINVALID, "The request is not acceptable.", corr)
 			return
