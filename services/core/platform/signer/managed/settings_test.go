@@ -4,6 +4,7 @@ package managed
 // trailing data refuses the document, and so the core does not start with a managed signer. The values below are SYNTHETIC test values, not proposals.
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -22,11 +23,28 @@ func TestSettingsLoadFromAnExplicitDocument(t *testing.T) {
 }
 
 func TestEverySettingIsRequiredAndHasNoDefault(t *testing.T) {
-	for _, m := range []string{"schema_version", "label", "call_timeout_ms", "attempts", "backoff_ms", "max_message_bytes", "credential_max_age_s"} {
-		doc := strings.Replace(goodSettings, `"`+m+`":`, `"x_`+m+`":`, 1)
-		if _, err := LoadSettings([]byte(doc)); err == nil {
-			t.Errorf("a document without %s was accepted", m)
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(goodSettings), &members); err != nil {
+		t.Fatal(err)
+	}
+	for m := range members {
+		without := map[string]json.RawMessage{}
+		for k, v := range members {
+			if k != m {
+				without[k] = v
+			}
 		}
+		doc, _ := json.Marshal(without)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("a document without %s made the loader panic", m)
+				}
+			}()
+			if _, err := LoadSettings(doc); err == nil {
+				t.Errorf("a document without %s was accepted", m)
+			}
+		}()
 	}
 	for _, m := range []string{"call_timeout_ms", "attempts", "backoff_ms", "max_message_bytes", "credential_max_age_s"} {
 		for _, bad := range []string{"0", "-1"} {

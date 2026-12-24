@@ -7,14 +7,17 @@ package chain_test
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/signer"
 	"github.com/Noemai-org/noema/services/core/platform/signer/keyservicetest"
 	"github.com/Noemai-org/noema/services/core/platform/signer/managed"
 )
@@ -27,7 +30,7 @@ func (m measureCreds) Credentials(context.Context) (managed.Credentials, error) 
 
 func appendOnce(t *testing.T, w *world, tenant string) time.Duration {
 	t.Helper()
-	start := time.Now()
+	start := clock.System{}.Now()
 	tx, err := w.writer(t, tenant, "core-execution").Begin(ctx(t))
 	if err != nil {
 		t.Error(err)
@@ -41,13 +44,13 @@ func appendOnce(t *testing.T, w *world, tenant string) time.Duration {
 	if err := tx.Commit(ctx(t)); err != nil {
 		t.Error(err)
 	}
-	return time.Since(start)
+	return clock.System{}.Now().Sub(start)
 }
 
-func pct(d []time.Duration, p float64) time.Duration {
+func pct(d []time.Duration, percent int) time.Duration {
 	s := append([]time.Duration(nil), d...)
 	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
-	return s[int(float64(len(s)-1)*p)]
+	return s[(len(s)-1)*percent/100]
 }
 
 func TestASlowKeyServiceSerialisesOneTenantsAppendsAndNotAnotherTenants(t *testing.T) {
@@ -60,11 +63,11 @@ func TestASlowKeyServiceSerialisesOneTenantsAppendsAndNotAnotherTenants(t *testi
 	}
 	ms, err := managed.NewForTest(managed.Config{KeyID: "core-execution.ed25519.2", ProviderKey: ref, Public: svc.Public(ref), Region: "eu-west-1",
 		Settings: managed.Settings{Label: "SYNTHETIC", CallTimeout: 5 * time.Second, Attempts: 1, Backoff: time.Millisecond, MaxMessageBytes: 4096, CredentialMaxAge: time.Minute},
-		Creds:    measureCreds{svc.AccessKeyID(), svc.SecretAccessKey()}, Clock: clock.NewManual(time.Now()), HTTP: svc.Client()}, svc.URL())
+		Creds:    measureCreds{svc.AccessKeyID(), svc.SecretAccessKey()}, Clock: clock.NewManual(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)), HTTP: svc.Client()}, svc.URL())
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.app.Signers["core-execution"] = signing.ServiceSigner{S: ms}
+	w.app.Signers["core-execution"] = serviceSigner{s: ms}
 
 	var table []string
 	table = append(table, fmt.Sprintf("%-10s %-22s %-22s %-30s %-30s", "latency", "1 tenant, 1 writer", "1 tenant, 4 writers", "2 tenants, 4 writers each", "sign latency per append p50/p99"))
@@ -72,17 +75,17 @@ func TestASlowKeyServiceSerialisesOneTenantsAppendsAndNotAnotherTenants(t *testi
 		svc.SetLatency(lat)
 		// one writer, n appends
 		var seq []time.Duration
-		start := time.Now()
+		start := clock.System{}.Now()
 		for i := 0; i < n; i++ {
 			seq = append(seq, appendOnce(t, w, "ten_aa"))
 		}
-		one := time.Since(start)
+		one := clock.System{}.Now().Sub(start)
 
 		run := func(tenants []string, writers int) (time.Duration, []time.Duration) {
 			var wg sync.WaitGroup
 			var mu sync.Mutex
 			var all []time.Duration
-			start := time.Now()
+			start := clock.System{}.Now()
 			for _, tn := range tenants {
 				for k := 0; k < writers; k++ {
 					wg.Add(1)
@@ -98,12 +101,12 @@ func TestASlowKeyServiceSerialisesOneTenantsAppendsAndNotAnotherTenants(t *testi
 				}
 			}
 			wg.Wait()
-			return time.Since(start), all
+			return clock.System{}.Now().Sub(start), all
 		}
 		four, lat4 := run([]string{"ten_aa"}, 4)
 		two, _ := run([]string{"ten_aa", "ten_bb"}, 4)
 		table = append(table, fmt.Sprintf("%-10v %-22v %-22v %-30v %v / %v", lat, one.Round(time.Millisecond), four.Round(time.Millisecond), two.Round(time.Millisecond),
-			pct(lat4, .5).Round(time.Millisecond), pct(lat4, .99).Round(time.Millisecond)))
+			pct(lat4, 50).Round(time.Millisecond), pct(lat4, 99).Round(time.Millisecond)))
 
 		if lat > 0 {
 			// the lock serialises one tenant: n*2 appends cannot finish faster than n*2 signing delays, however many writers.
@@ -111,7 +114,7 @@ func TestASlowKeyServiceSerialisesOneTenantsAppendsAndNotAnotherTenants(t *testi
 				t.Errorf("latency %v: 4 writers on one tenant finished %d appends in %v, faster than the %v the lock allows", lat, n*2, four, min)
 			}
 			// tenants are independent: two tenants doing the same work do not take twice as long.
-			if lat >= 25*time.Millisecond && two > time.Duration(float64(four)*1.7) {
+			if lat >= 25*time.Millisecond && two > four*17/10 {
 				t.Errorf("latency %v: two tenants took %v against %v for one: a tenant's slow signing slowed another's chain", lat, two, four)
 			}
 		}
@@ -125,4 +128,27 @@ func joinLines(s []string) string {
 		out += l + "\n"
 	}
 	return out
+}
+
+// serviceSigner is the chain.Signer over a key-service Signer: the body is canonicalised, the domain tag of its schema_version is put in front (the record-event tag, or the v6 tag for major 6), and the
+// service signs the bytes. It is the test's own copy of what execution/signing.ServiceSigner does for the composition; the chain package's tests do not import Execution (the import boundary).
+type serviceSigner struct{ s signer.Signer }
+
+func (a serviceSigner) SignRecordEvent(ctx context.Context, body map[string]any) (string, string, []byte, error) {
+	jcs, err := crypto.CanonicalJSON(body)
+	if err != nil {
+		return "", "", nil, err
+	}
+	tag := "noema/record-event/v1\n"
+	if v, _ := body["schema_version"].(string); strings.HasPrefix(v, "6.") {
+		tag = "noema/record-event/v6\n"
+	}
+	sig, err := a.s.Sign(ctx, append([]byte(tag), jcs...))
+	if err != nil {
+		return "", "", nil, err
+	}
+	if _, err := hex.DecodeString(sig); err != nil {
+		return "", "", nil, err
+	}
+	return a.s.KeyID(), sig, jcs, nil
 }

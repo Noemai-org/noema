@@ -228,12 +228,12 @@ func TestACancelledContextSendsNothing(t *testing.T) {
 func TestASlowServiceEndsAtTheCallDeadlineNotLater(t *testing.T) {
 	r := newRig(t, func(c *Config, _ *keyservicetest.Service) { c.Settings.Attempts = 1 })
 	r.svc.SetFault(keyservicetest.FaultSlow)
-	start := time.Now()
+	start := clock.System{}.Now()
 	_, err := r.s.Sign(ctx5(t), []byte("m"))
 	if signer.KindOf(err) != signer.FailureTimeout {
 		t.Fatalf("err=%v", err)
 	}
-	if d := time.Since(start); d > 2*time.Second {
+	if d := (clock.System{}).Now().Sub(start); d > 2*time.Second {
 		t.Fatalf("a slow service held the call for %v", d)
 	}
 }

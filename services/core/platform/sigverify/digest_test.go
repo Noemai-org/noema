@@ -96,3 +96,25 @@ func TestADigestKindKeepsItsIdentityRule(t *testing.T) {
 		t.Errorf("Execution's own digest-form receipt: %v", err)
 	}
 }
+
+// The exact bytes of each digest message, written out independently of the code that builds them: the label, the suffix, a 0x00 byte (a line feed for a receipt and a verdict, which are tagged) and the
+// SHA-256 of the canonical bytes. A change to a label, the suffix or the separator fails here.
+func TestTheDigestMessagesAreExactlyTheirSpecification(t *testing.T) {
+	canon := []byte(`{"tenant_id":"ten_aa"}`)
+	sum := sha256.Sum256(canon)
+	want := map[sigverify.Kind][]byte{
+		sigverify.GrantV1Digest:               append([]byte("noema/decision-grant/v1+sha256\x00"), sum[:]...),
+		sigverify.GrantV2Digest:               append([]byte("noema/decision-grant/v2+sha256\x00"), sum[:]...),
+		sigverify.ConfirmationRequestV1Digest: append([]byte("noema/confirmation-request/v1+sha256\x00"), sum[:]...),
+		sigverify.DecisionRecordV2Digest:      append([]byte("noema/decision-record/v2+sha256\x00"), sum[:]...),
+		sigverify.DecisionRecordV3Digest:      append([]byte("noema/decision-record/v3+sha256\x00"), sum[:]...),
+		sigverify.ReceiptV1Digest:             append([]byte("noema/receipt/v1+sha256\n"), sum[:]...),
+		sigverify.OutcomeVerdictV1Digest:      append([]byte("noema/outcome-verdict/v1+sha256\n"), sum[:]...),
+	}
+	for k, w := range want {
+		got, err := sigverify.SigningMessage(k, canon)
+		if err != nil || !bytes.Equal(got, w) {
+			t.Errorf("%s: message %q, want %q (%v)", k, got, w, err)
+		}
+	}
+}

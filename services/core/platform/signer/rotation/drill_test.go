@@ -140,7 +140,7 @@ func TestTheRotationDrillForEveryIdentity(t *testing.T) {
 		results = append(results, d.evidence)
 	}
 	t.Logf("ROTATION DRILL %s clock=SYNTHETIC backend=synthetic-double provider=NOT RUN (no real provider was called)\n%s\nTOTAL valid_verified=%d valid_rejected=%d forgeries=%d forged_accepted=%d",
-		time.Now().UTC().Format("2006-01-02"), strings.Join(results, "\n"), total.validVerified, total.validRejected, total.forgeriesTried, total.forgedAccepted)
+		clock.System{}.Now().UTC().Format("2006-01-02"), strings.Join(results, "\n"), total.validVerified, total.validRejected, total.forgeriesTried, total.forgedAccepted)
 	if total.validRejected != 0 || total.forgedAccepted != 0 {
 		t.Fatalf("D1/D2 failed: valid_rejected=%d forged_accepted=%d", total.validRejected, total.forgedAccepted)
 	}
