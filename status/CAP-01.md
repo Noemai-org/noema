@@ -252,3 +252,22 @@ Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` 
 - Exact next step: merge noema#1745, then the stacked branch.
 - Files to read first: `cmd/core/cap01_read_unavailable_test.go`, `cmd/core/compose_circuits_report.go`.
 - Do not touch: the packs' limits.
+
+# Session 2026-12-24 17:10 WAT · CAP-01 (a void reason of its own for an open circuit)
+
+## Session summary
+- What changed: branch `feat/CAP-01-void-reason`, stacked on noema#1548 with noema#1745 (record-event minor 4.14) merged in. `execution/controller`: a write its circuit refuses voids the grant with `CIRCUIT_OPEN`.
+- Why: condition 1 of the review of noema#1548. `WRITES_DISABLED` says a person turned writing off; an open circuit says the target is failing. An operator must not read one as the other.
+- `WRITES_DISABLED` stays for the switch (asked first, so it is the reason when both hold) and for a capability that has no circuit or a gate that cannot answer: no circuit is open then.
+- Risks, and how they are contained: only the reason changes. Nothing is dispatched, spent or written in either case, and Trust gets the RecoveryRequest as before. No stored constraint lists the reasons; no migration.
+- Tests (REQ-CAP-003, EC-E08): `TestAnOpenCircuitVoidsTheGrantAtE6AndNothingIsDispatched`, `TestTheSwitchAndTheCircuitVoidForTheirOwnReason`, `TestAGateThatHasNoCircuitForTheCapabilityAlsoVoids`, and the reason in the Record and in `recovery_request` in `TestCAP01ECE08TheCaseSystemIsDown...` (PostgreSQL). Three assertions that named `WRITES_DISABLED` for an open circuit now name `CIRCUIT_OPEN`: the rule changed, no check was loosened.
+- Regression cases, debt, conflicts: none.
+
+## QA
+- Red: `6860e1940`: `circuit_test.go:59: outcome {Void:WRITES_DISABLED ...}, <nil>; want the grant voided at E6 (CIRCUIT_OPEN)`; `cap01_ec_e08_test.go:304`, `:307`, `:310`.
+- Hand mutants, killed: the reason of the switch for an open circuit; `CIRCUIT_OPEN` for a missing circuit; the call allowed when the gate errs.
+- Not run: CI.
+
+## Pre-work for the next agent
+- Exact next step: merge noema#1745 and noema#1548 first.
+- Do not touch: the contract files; they come from noema#1745.

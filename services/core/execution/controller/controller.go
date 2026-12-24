@@ -150,9 +150,9 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if on, err := c.Bind.WritesEnabled(ctx, tenantID); err != nil || !on {
 		return c.void(ctx, g, VoidWritesDisabled)
 	}
-	permit, open := c.circuitAllow(tenantID, step.CapabilityID)
-	if open {
-		return c.void(ctx, g, VoidWritesDisabled)
+	permit, refused := c.circuitAllow(tenantID, step.CapabilityID)
+	if refused != "" {
+		return c.void(ctx, g, refused)
 	}
 	defer permit.release() // a grant voided before the dispatch gives its call back unsettled; after the dispatch this does nothing
 	if err := c.at(PointAfterE6); err != nil {
