@@ -6,6 +6,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -110,9 +113,9 @@ type resWorld struct {
 }
 
 // newResWorld is an investigation that asked its first question a moment ago, behind the composed route.
-func newResWorld(t *testing.T) *resWorld {
+func newResWorld(t *testing.T, edits ...func(pack string) string) *resWorld {
 	t.Helper()
-	w := &resWorld{ansWorld: newAnsWorld(t), warned: &bytes.Buffer{}}
+	w := &resWorld{ansWorld: newAnsWorld(t, edits...), warned: &bytes.Buffer{}}
 	gen := ids.New(w.clk, nil)
 	w.ev = &resEvidence{w: w, build: &layer.Builder{Pool: testpg.TenantLogin(t, w.admin, w.dsn, "evidence_rw", clzTenant), Clock: w.clk, IDs: gen, RollbackTimeout: 5 * time.Second,
 		Rec: &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.For(t, w.admin, "amb05", nil, "core-evidence")}}}
@@ -139,11 +142,22 @@ func newResWorld(t *testing.T) *resWorld {
 	w.mount()
 
 	if _, err := w.admin.Exec(clzCtx(t), `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref, asserted_by)
-		VALUES ($1, $2, $3, $4, 'RECEIVED', 0, $5, $6, $7, 'synthetic_idp')`, clzTenant, resInv, resInput, ansCorr, clzUser, string(session.RoleEndUser), "ses_"+strings.Repeat("a", 32)); err != nil {
+		VALUES ($1, $2, $3, $4, 'RECEIVED', 0, $5, $6, $7, 'synthetic_idp')`, clzTenant, resInv, resInput, ansCorr, clzUser, string(session.RoleEndUser), resSession(t, clzUser, apiEpoch.Unix())); err != nil {
 		t.Fatal(err)
 	}
 	w.append("INPUT_RECEIVED", "obj_input", nil)
 	return w
+}
+
+// resSession is the reference of a session as the edge makes it (session.authnRef): of the key, the person and the time of the token.
+func resSession(t *testing.T, user string, issued int64) string {
+	t.Helper()
+	raw, err := json.Marshal([]any{apiKid, user, issued})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return "ses_" + hex.EncodeToString(sum[:])[:32]
 }
 
 type clzInputs struct{}

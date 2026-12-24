@@ -50,6 +50,8 @@ type Disambiguation struct {
 	AttributeOrder []decide.AttributeSpec
 	// OptionsKey is the pack's question key for OPTIONS mode.
 	OptionsKey string
+	// AnswerWords is not filled yet.
+	AnswerWords []string
 }
 
 // TargetCandidates is what the Candidates port answers for one intent.

@@ -40,3 +40,6 @@ func SupersedeWithReference(prev AdmittedIntent, slot, setID, ref string, now ti
 	slots[slot] = next
 	return nextVersion(prev, doc, now)
 }
+
+// FromInput is a stub: the version keeps the input of the version before.
+func FromInput(doc []byte, _ string) ([]byte, error) { return doc, nil }

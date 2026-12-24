@@ -158,6 +158,8 @@ type Answered struct {
 	ClarificationID string // `clr_<id>`, common.v1 ClarificationId
 	// StateVersion, when above zero, is the version of the investigation's row the answer was accepted at: if the investigation has moved since, for a message or a lapse, nothing is saved (ErrMoved).
 	StateVersion int64
+	// Resumed is not read yet.
+	Resumed bool
 }
 
 // ErrMoved is an answer whose investigation moved between its reading and its saving. Neither the events nor the row stand.

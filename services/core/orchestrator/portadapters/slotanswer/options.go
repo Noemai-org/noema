@@ -61,6 +61,8 @@ type OptionHandler struct {
 	OptionsLife func(ctx context.Context, tenantID, intentNode string) (time.Duration, error)
 	// Settled gives the ambiguity flags of the pack that say which reference is meant is not settled; a selection settles them (A1969). Nil: none, and every flag stays.
 	Settled func(tenantID, intentNode string) []string
+	// Labels is not read yet.
+	Labels Labels
 }
 
 func (h OptionHandler) ready() bool {

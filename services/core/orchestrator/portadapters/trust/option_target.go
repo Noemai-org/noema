@@ -54,3 +54,8 @@ func (t OptionTargets) TargetOf(ctx context.Context, s understanding.Session, in
 	}
 	return "", false, nil
 }
+
+// Described is a stub: nothing is read yet.
+func (o OptionTargets) Described(context.Context, understanding.Session, string, int, string, []string) ([]decide.Described, []string, bool, error) {
+	return nil, nil, false, nil
+}
