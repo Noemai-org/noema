@@ -854,6 +854,36 @@ class CandidateLabels(unittest.TestCase):
             d["display_template"] = "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}"
         self.assertEqual(self.problems(good), [])
 
+    def suffix_problems(self, mutate, role="PARTY_CONTAINER_SUFFIX"):
+        """AMB-03: the pack with a field of the role a source may leave out, shown in the label and asked by, and the wording for a set that lacks it."""
+        base, graphs = real()
+        base["candidate_features"].append({"key": "other_last4", "value_type": "STRING", "source_role": role})
+        for n in base["intent_nodes"]:
+            if "disambiguation" in n:
+                d = n["disambiguation"]
+                d["display_template_fallback"], d["display_template"] = d["display_template"], "{attr:amount_minor}, to the one ending {attr:other_last4}"
+                d["attribute_order"].append({"name": "other_last4", "question_key": "fin.clarify.by_other_account", "label_template": "the one ending {attr:other_last4}"})
+                mutate(d)
+        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c in ("disambiguation", "schema")]
+
+    def test_a_label_may_show_the_other_partys_suffix_when_the_pack_says_how_a_set_without_it_reads(self):
+        self.assertEqual(self.suffix_problems(lambda d: None), [])
+        cases = {
+            "no wording for a set without it": lambda d: d.pop("display_template_fallback"),
+            "that wording needs it too": lambda d: d.__setitem__("display_template_fallback", "the one ending {attr:other_last4}"),
+            "that wording names no field": lambda d: d.__setitem__("display_template_fallback", "a transfer"),
+            "that wording names an unknown field": lambda d: d.__setitem__("display_template_fallback", "{attr:nope}"),
+            "that wording holds a digit": lambda d: d.__setitem__("display_template_fallback", "{attr:amount_minor} on day 5"),
+        }
+        for name, mutate in cases.items():
+            self.assertTrue(self.suffix_problems(mutate), name)
+
+    def test_a_field_of_another_role_is_not_made_labelable_by_its_name(self):
+        self.assertTrue(any("other_last4" in m for m in self.suffix_problems(lambda d: None, role="PARTY_KNOWN")))
+
+    def test_wording_for_a_set_without_a_value_the_display_never_shows_is_refused(self):
+        self.assertTrue(self.problems(lambda d: d.__setitem__("display_template_fallback", "{attr:amount_minor}")))
+
     def test_an_attribute_that_is_not_a_labelable_candidate_field_is_refused(self):
         for name in ("candidate_id", "resource_ref", "beneficiary_alias_match", "currency", "nope", "schema_version"):
             def bad(d, name=name):

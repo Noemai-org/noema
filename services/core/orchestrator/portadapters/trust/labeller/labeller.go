@@ -35,10 +35,12 @@ var (
 // and the candidate field table.
 type Config struct {
 	DisplayTemplate string
-	AttributeLabels map[string]string
-	Exponents       map[string]int
-	Fields          candidatefields.Table
-	Local           Local
+	// FallbackTemplate is the display of a candidate that lacks a value DisplayTemplate shows and a source may leave out (AMB-03). It is the pack's own wording too: there is no default.
+	FallbackTemplate string
+	AttributeLabels  map[string]string
+	Exponents        map[string]int
+	Fields           candidatefields.Table
+	Local            Local
 }
 
 // Local is how the pack writes a time and an amount (A1972): its zone, the Go layouts of its day (without the year for a day of the reader's own year, and with it for any other) and of its

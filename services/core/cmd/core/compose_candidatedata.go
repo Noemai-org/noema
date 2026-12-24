@@ -19,7 +19,9 @@ type candidateData struct {
 	nodes           map[string]trustport.CandidateNode
 	resourceKind    string
 	displayTemplate string
-	attributeLabels map[string]string
+	// fallbackTemplate is the display of a set in which some candidate lacks a value the display shows ("" when the pack gives none).
+	fallbackTemplate string
+	attributeLabels  map[string]string
 }
 
 type packCandidateDoc struct {
