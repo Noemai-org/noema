@@ -7,6 +7,9 @@ import (
 	"sort"
 	"strings"
 
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -42,10 +45,22 @@ type Finding struct {
 type Result struct {
 	Anchors  int
 	Findings []Finding
+	// Newest is the anchor with the latest stamp among those that match the live chain, or nil when none does (or none is stamped at or before the checker's clock).
+	Newest *Newest
+}
+
+// Newest names the latest matching anchor: its sequence number and the time the publisher stamped on it.
+type Newest struct {
+	Seq int64
+	At  time.Time
 }
 
 // Checker compares the live chain with every anchor of a tenant.
-type Checker struct{ Reader Reader }
+type Checker struct {
+	Reader Reader
+	// Clock is optional. When set, an anchor stamped after it is never the newest: a stamp from the future is a clock jump or a lying store, not evidence of currency.
+	Clock clock.Clock
+}
 
 // Check compares rows (the tenant's whole chain, already verified from genesis) with every stored anchor version. A grown chain still matches an older
 // anchor. An unreadable store is an error, never a pass; a tenant with no anchor returns Anchors 0 and the caller decides what that means.

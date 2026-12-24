@@ -75,6 +75,10 @@ type Verifier struct {
 	Alerts  Alerts
 	Metrics Metrics
 	Clock   clock.Clock
+	// Anchors is optional. When set, each tenant's chain is also compared with every stored anchor (REC-07).
+	Anchors AnchorChecker
+	// Results is optional. When set, each tenant's result is stored, append-only (REC-07).
+	Results ResultStore
 }
 
 // TenantResult is the outcome for one tenant.
@@ -83,7 +87,8 @@ type TenantResult struct {
 	Checked  int64    // events whose hashes were recomputed
 	Status   Status   // OK, BREAK or ERROR
 	Finding  *Finding // set when Status is BREAK
-	Err      error    // set when Status is ERROR, or when the alert or the kill switch failed
+	Anchor   AnchorReport
+	Err      error // set when Status is ERROR, or when the alert or the kill switch failed
 }
 
 // Report is the outcome of one run.
