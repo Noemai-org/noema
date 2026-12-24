@@ -173,7 +173,7 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	if err != nil {
 		return orchestrator.Interpretation{}, ErrTurn
 	}
-	res, err := p.c.Interpreter.Interpret(ctx, interpreter.Input{Session: r.Session, Actor: r.ActorKind + ":" + r.Session.PrincipalID, CorrelationID: t.CorrelationID, RawRef: a.ObjectRef,
+	res, err := p.c.Interpreter.Interpret(ctx, interpreter.Input{Session: r.Session, Actor: r.ActorKind + ":" + r.Session.PrincipalID, CorrelationID: t.CorrelationID, RawRef: a.ObjectRef, Spoken: a.Spoken,
 		Request: understanding.CompileRequest{CanonicalInput: ci, PackRef: chosen.Ref}})
 	if err != nil {
 		var rej *understanding.Rejection

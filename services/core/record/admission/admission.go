@@ -24,6 +24,7 @@ import (
 
 const (
 	errPrefix       = "admission: "
+	inputReceived   = "INPUT_RECEIVED"
 	rollbackTimeout = 5 * time.Second // the bound of a rollback after the read, on its own deadline
 )
 
@@ -49,6 +50,7 @@ type Found struct {
 	CorrelationID string
 	RequestID     string // the payload's request_id; empty when the event carries none
 	ObjectRef     string // the event's object_ref (for INPUT_RECEIVED, the req_ ID the core minted for the input, A184)
+	Spoken        bool   // an INPUT_RECEIVED whose recorded channel is anything but text: a missing or unreadable channel is not taken for typed input (REQ-AMB-007)
 }
 
 // Reader reads through one pool per tenant, each logged in as that tenant's record_read.
@@ -91,7 +93,8 @@ func (r *Reader) Lookup(ctx context.Context, tenantID, eventID string) (Found, e
 		if row.EventID != eventID {
 			continue
 		}
-		return Found{EventType: row.EventType, TenantID: tenantID, PrincipalID: principalOf(row.Actor), CorrelationID: row.CorrelationID, RequestID: requestOf(row.Payload), ObjectRef: row.ObjectRef}, nil
+		return Found{EventType: row.EventType, TenantID: tenantID, PrincipalID: principalOf(row.Actor), CorrelationID: row.CorrelationID, RequestID: payloadText(row.Payload, "request_id"), ObjectRef: row.ObjectRef,
+			Spoken: row.EventType == inputReceived && payloadText(row.Payload, "channel") != "text"}, nil
 	}
 	return Found{}, ErrNotFound
 }
@@ -105,17 +108,15 @@ func principalOf(actor string) string {
 	return id
 }
 
-// requestOf is the string request_id of a payload, or empty.
-func requestOf(payload *string) string {
+// payloadText is the string member of a payload with this name, or empty.
+func payloadText(payload *string, name string) string {
 	if payload == nil {
 		return ""
 	}
-	var p struct {
-		RequestID any `json:"request_id"`
-	}
+	var p map[string]any
 	if json.Unmarshal([]byte(*payload), &p) != nil {
 		return ""
 	}
-	s, _ := p.RequestID.(string)
+	s, _ := p[name].(string)
 	return s
 }

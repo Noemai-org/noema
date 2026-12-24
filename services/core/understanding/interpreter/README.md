@@ -23,11 +23,13 @@ The step between the model service's proposal and the admitted intent. `Interpre
 4. A real identity override is appended as `SECURITY_EVENT PRINCIPAL_OVERRIDE_ATTEMPT` with field names only; the saved intent is the session's.
 5. `intentstore.Store.Save` appends `INTENT_ADMITTED` and stores the row in one transaction (A177). A failed save is `ErrSave`.
 6. Optional epoch port (A520): with `Config.Subject` and `Config.Epochs`, the epoch of the subject is read before the save; an unanswerable port is `ErrEpoch` and nothing is saved.
+7. Speech confidence (AMB-04, REQ-AMB-007, REQ-VOI-003, `keyslot.go`): for a turn the caller marks `Input.Spoken`, the core adds `KEY_SLOT_LOW_ASR_CONFIDENCE` before the gate unless a threshold is configured (`Config.KeySlotThresholdBP`), the proposal agrees that the turn was spoken, and the utterance's confidence and that of every key slot (Quantity, Party, TimeRef) reach it. Missing, unreadable or contradictory reads as low. Example: threshold 8500 and an amount at 8499 gives the flag, so the turn needs the user; a typed turn is never touched.
 
 No error message prints the input, proposal or document. `record.go` has `RecordRecorder` (events as `core-workflows`, one transaction per event, through the tenant's orchestrator login). Tests: `interpreter_test.go` (spies, real gate over the real pack), contradiction, follow-up, resumed and failover tests; `record_test.go` needs PostgreSQL with pgsodium.
 
 ## What is not done
 
+- No threshold is configured in `cmd/core`: the pack contract has no member for the adopted value (DEC-2026-10-17, OD-P-30), so every spoken turn reads as low confidence until one exists (`status/AMB-04.md`).
 - `INTENT_PROPOSED` is not recorded (the compile answer carries no provider or model version yet, per the old README).
 - `Interpret` is not idempotent per input (the store's unique key refuses a second save of one intent version); a retrying caller decides what a retry means.
 
