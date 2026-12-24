@@ -103,11 +103,14 @@ func TestEveryEscalateSaysWhetherItsTargetIsConfirmed(t *testing.T) {
 		"T10: the record contradicts": {func(m rig) {
 			m.f.rec = Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true, EscalateReason: tPackCode}
 		}, tPackCode, true},
-		"T10: the target is frozen":        {func(m rig) { m.f.rec.Frozen = true; m.ev.withCapability(tWriteCap) }, "TARGET_FROZEN", true},
-		"T11: the policy":                  {func(m rig) { m.f.pol = decided(policy.Escalate, "fin.reason.synthetic") }, "fin.reason.synthetic", true},
-		"T11: the governed gate":           {func(m rig) { m.governed() }, gHandoffReason, true},
-		"T12: a clock is routed":           {func(m rig) { m.f.set, m.f.routing = due, ClockRouting{Escalate: true, ReasonCode: tPackCode} }, tPackCode, true},
-		"T12: a breached clock is not":     {func(m rig) { m.f.set = due }, "CLOCK_BREACHED_UNROUTED", true},
+		"T10: the target is frozen": {func(m rig) { m.f.rec.Frozen = true; m.ev.withCapability(tWriteCap) }, "TARGET_FROZEN", true},
+		"T11: the policy":           {func(m rig) { m.f.pol = decided(policy.Escalate, "fin.reason.synthetic") }, "fin.reason.synthetic", true},
+		"T11: the governed gate":    {func(m rig) { m.governed() }, gHandoffReason, true},
+		"T12: a clock is routed": {func(m rig) {
+			m.ev.now = tNow
+			m.f.set, m.f.routing = due, ClockRouting{Escalate: true, ReasonCode: tPackCode}
+		}, tPackCode, true},
+		"T12: a breached clock is not":     {func(m rig) { m.ev.now = tNow; m.f.set = due }, "CLOCK_BREACHED_UNROUTED", true},
 		"T12: nothing is runnable":         {func(m rig) { m.nothingRunnable() }, reasonNoRunnable, true},
 		"T12: the dispatch budget is used": {func(m rig) { m.ev.withCapability(tWriteCap); m.f.dispatch.Used = 1 }, "DISPATCH_BUDGET_EXHAUSTED", true},
 	} {
@@ -135,11 +138,17 @@ func (r *rankFake) RankResolved(context.Context, string, string, AdmittedIntent)
 	return r.tc, nil
 }
 
+// governedPlan plans the one governed step on the rig's target.
+type governedPlan struct{}
+
+func (governedPlan) Plan(context.Context, PlanRequest) (Plan, error) {
+	return Plan{Hash: gPlanHash, Steps: []PlanStep{{CapabilityID: gCap, TargetRef: mTarget, ParamsHash: gParams, Magnitude: &PlanMagnitude{Value: 250000, Unit: "UNIT"}}}}, nil
+}
+
 func (m *matterRig) governed() {
-	m.f.authorized = []string{capCase}
+	m.f.authorized, m.ev.first, m.ev.firstRead = []string{gCap}, []string{gCap}, true
 	m.ev.late.needsWrite = true
-	f := newFake13()
-	m.ev.svc.Ports.Planner = f
+	m.ev.svc.Ports.Planner, m.ev.svc.Ports.Capabilities = governedPlan{}, permitCaps{m.f}
 	m.ev.svc.Governed = &governedFake{ans: GovernedAnswer{Governed: true, Disposition: finality.Escalate, ReasonCode: gHandoffReason}}
 }
 

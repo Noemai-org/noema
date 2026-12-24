@@ -265,7 +265,8 @@ func TestAnEscalateSaysWhatItsHandoffIsAbout(t *testing.T) {
 	w := escalationWorld(t)
 	disp := w.disposition(t, 30)
 	full := recorder.HandoffMatter{Unresolved: capability, TargetConfirmed: true, TargetMasked: "syn.item:****8213", EvidenceRef: "ctx_01"}
-	step := escalateRequest(t, 30)
+	step := w.action(t, decide.Escalate, "")
+	step.IntentHash, step.IntentID, _ = w.intentOf(t, disp)
 	step.HandoffStepOf, step.HandoffMatter = disp, full
 	part, none := escalateRequest(t, 32), escalateRequest(t, 33)
 	part.HandoffMatter = recorder.HandoffMatter{Unresolved: capability}

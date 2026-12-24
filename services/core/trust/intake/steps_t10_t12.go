@@ -65,6 +65,9 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		return decide.FailStep(errAnswer)
 	}
 	e.classification = rec.Classification
+	if rec.Classification == reconcile.InsufficientEvidence { // the record is unclear: a handoff says so and names no target (A2044)
+		e.targetConfirmed = false
+	}
 	e.original = clonePlanMagnitude(rec.OriginalMagnitude)
 	e.sealedFacts = cloneStrings(rec.SealedFacts)
 	if rec.FactStatus != "" { // an adapter that names no fact status gives the Record nothing to say, so no event is made up

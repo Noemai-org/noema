@@ -570,6 +570,7 @@ func (e *evaluation) recordEscalate(ctx context.Context, d decide.Decision, trac
 	req := RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest}
 	req.HandoffCapabilityID, req.HandoffStepOf = e.handoffFacts()
+	req.HandoffMatter = e.handoffMatter()
 	if !d.HasCompleteBasis() {
 		// A663, A581, A590 (interim, relayed): an ESCALATE reached before the evidence and the policy were evaluated is recorded with its basis null, keyed by the turn. A request that names no
 		// well-formed turn cannot be keyed, so nothing is recorded and the evaluation ends in UNKNOWN INTERNAL_ERROR (A578), never an ESCALATE nobody recorded.
