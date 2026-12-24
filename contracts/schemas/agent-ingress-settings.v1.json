@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/agent-ingress-settings.v1.json",
+  "title": "Agent ingress settings",
+  "description": "BEN-39 P2 (A1518; AGENT-16; OD-P-228): the deployment configuration of the Mode 2 agent routes. Every value is the Founders' and lives only in DEC-2026-12-19-rulings-a1518-a1521 and the deployment's copy of this document; this contract states none, has no default and no ceiling of its own. The loader (services/core/edge/agentkeys) refuses to start when a value is missing or when an invariant of A1518 fails: 0 < proposal_signature_skew_s < proposal_signature_freshness_window_s < agent_token_lifetime_max_s < the human session ceiling (ruling A1); replay_retention_s > proposal_signature_freshness_window_s + 2 * proposal_signature_skew_s (the acceptance span of one signed proposal); max_delegation_depth is 1 in the POC. Durations are whole seconds, sizes whole bytes. SYNTHETIC or VALIDATED as in session-limits.v1 (AGENT-25).",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "label": {
+      "type": "string",
+      "enum": [
+        "SYNTHETIC",
+        "VALIDATED"
+      ]
+    },
+    "agent_token_lifetime_max_s": {
+      "description": "The longest an agent session token may live (exp - iat). The token's iat and exp are checked with the existing session skew (ruling A21).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "proposal_signature_freshness_window_s": {
+      "description": "The longest expires - created of one proposal signature.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "proposal_signature_skew_s": {
+      "description": "The leeway on created (at most now + skew) and on expires (now at most expires + skew); separate from the session skew.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "key_file_size_cap_bytes": {
+      "description": "The largest key-list file read; enforced by reading at most the cap plus one byte, never by stat.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_keys": {
+      "description": "The most keys one tenant's list may hold.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_delegations": {
+      "description": "The most delegations one tenant's list may hold.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_delegation_depth": {
+      "description": "The delegation depth: principal to one calling agent. The loader accepts only 1 in the POC.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "replay_retention_s": {
+      "description": "How long, from the first acceptance of a signature, a second arrival of it returns the original recorded result.",
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "label",
+    "agent_token_lifetime_max_s",
+    "proposal_signature_freshness_window_s",
+    "proposal_signature_skew_s",
+    "key_file_size_cap_bytes",
+    "max_keys",
+    "max_delegations",
+    "max_delegation_depth",
+    "replay_retention_s"
+  ],
+  "additionalProperties": false
+}

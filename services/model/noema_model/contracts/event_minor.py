@@ -5,6 +5,7 @@ from __future__ import annotations
 
 # Event type to the version that defines its payload, then the earlier versions still written for an earlier payload form of the same type.
 EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
+    "AGENT_KEY_LIST_STATE_CHANGED": ("6.0",),
     "APPROVAL_EXPIRED": ("4.0",),
     "APPROVAL_GRANTED": ("4.0",),
     "APPROVAL_PACKET_ISSUED": ("4.0",),
@@ -41,7 +42,7 @@ EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
     "EXPOSURE_RESERVED": ("4.4",),
     "GRANT_ISSUED": ("3.0",),
     "GRANT_SPENT": ("3.0",),
-    "GRANT_VOIDED": ("4.5",),
+    "GRANT_VOIDED": ("4.7",),
     "INBOUND_EVENT_RECEIVED": ("3.0",),
     "INCIDENT_OPENED": ("4.4",),
     "INPUT_DEDUPLICATED": ("3.0",),
@@ -62,6 +63,8 @@ EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
     "POLICY_PUBLISHED": ("3.0",),
     "POST_REMEDY_WATCH_CLOSED": ("4.4",),
     "POST_REMEDY_WATCH_OPENED": ("4.4",),
+    "PROPOSAL_DEDUPLICATED": ("6.0",),
+    "PROPOSAL_RECEIVED": ("6.0",),
     "PROVIDER_FAILOVER": ("3.0",),
     "RECEIPT": ("3.0",),
     "RECOVERY_REQUESTED": ("3.0",),
