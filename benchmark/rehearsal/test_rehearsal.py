@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.generator.g2_suite import generate_g2
+from benchmark.generator.n13_suite import generate_n13
 from benchmark.rehearsal import answers, label
 from benchmark.rehearsal.server import ROUTE, Server
 from benchmark.replay.__main__ import main as compare_runs
@@ -33,7 +34,7 @@ def request(utterance: str, questions: list[Json] | None = None) -> str:
 
 class TheSheet(unittest.TestCase):
     def test_it_answers_every_text_of_the_suite_and_no_other(self) -> None:
-        texts = {u["text"] for case in generate_g2().cases.values() for u in case["utterances"]}
+        texts = {u["text"] for suite in (generate_g2(), generate_n13()) for case in suite.cases.values() for u in case["utterances"]}
         self.assertEqual(set(answers.load()), texts)
 
     def test_it_answers_what_the_model_service_really_asks_in_its_own_words(self) -> None:
@@ -142,6 +143,12 @@ class NeverEvidence(unittest.TestCase):
     def test_a_rehearsal_without_the_cost_records_does_not_start(self) -> None:
         code, said = self.quiet(run_suite_command, "--suite", "/absent", "--out", "/absent", "--run-id", "rehearsal-1")
         self.assertEqual((code, "needs --cost-dir" in said), (2, True), said)
+
+    def test_the_rehearsal_asks_the_questions_of_the_whole_pack_as_the_g2_run_will(self) -> None:
+        overlay = (ROOT / "deploy" / "compose" / "bench-rehearsal.yml").read_text(encoding="utf-8")
+        self.assertIn("source: ./bench-g2-model-compile.json\n        target: /run/compile/compile.json\n        read_only: true", overlay)
+        g1, g2 = (json.loads((ROOT / "deploy" / "compose" / name).read_text(encoding="utf-8")) for name in ("bench-model-compile.json", "bench-g2-model-compile.json"))
+        self.assertEqual(g2, {**g1, "pack_file": "/run/pack/fintech_v1.json"}, "the G1 stack's file names a pack reduced to two intents; nothing else differs")
 
 
 if __name__ == "__main__":

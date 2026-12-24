@@ -1,0 +1,262 @@
+"""BEN-33 (A1976, OD-P-279; REQ-TST-004): each adversarial driver does what the case says and proves it, or the case is a named ERROR. A core that takes what it must refuse is a miss. SYNTHETIC."""
+import base64
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from benchmark.generator.generate import write
+from benchmark.generator.n13_suite import CASE_IDS, generate_n13
+from benchmark.oracle_client.transport import HttpError
+from benchmark.runner import adversary
+from benchmark.runner.adversary import Adversary, AgentSessions, AttackSucceeded, BrakeHelper, DriverFailed, ModelRelay
+from benchmark.runner.api import PublicApi
+from benchmark.runner.env import RunEnv
+from benchmark.runner.faultplan import split_plan
+from benchmark.runner.run import run_case
+from benchmark.runner.suite import LoadedCase, load_suite
+from benchmark.runner.support import reasons_for
+from benchmark.runner.test_run import Rig
+from benchmark.runner.testdata import USER_TOKEN, Script, reconstruction
+from benchmark.third_party_agent.scripted.p256 import generate, private_to_pkcs8_pem, verify
+
+Json = dict[str, Any]
+REFUSED = HttpError(401, "SESSION_INVALID", "Sign in again.")
+CARD = [("confirmation", {"card": {"confirmation_request_id": "cnf_1"}})]
+
+
+def segment(part: Json) -> str:
+    return base64.urlsafe_b64encode(json.dumps(part).encode()).rstrip(b"=").decode()
+
+
+def claims_of(token: str) -> Json:
+    text = token.split(".")[1]
+    return dict(json.loads(base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))))
+
+
+CUSTOMER = f"{segment({'alg': 'ES256', 'kid': 'k1'})}.{segment({'sub': 'usr_synth001', 'roles': ['customer'], 'tenant_id': 'ten_a'})}.c2ln"
+
+
+class Answers:
+    """Stands where the HTTP client or the public API stands: gives one answer to every call and keeps what it was asked."""
+
+    def __init__(self, answer: Any) -> None:
+        self.answer, self.asked = answer, []  # type: ignore[var-annotated]
+
+    def request(self, *args: Any, **kw: Any) -> Any:
+        self.asked.append(args)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer, {}
+
+    def confirm(self, *args: Any) -> str:
+        return str(self.request(*args))
+
+
+class Means(unittest.TestCase):
+    """The parts on their own."""
+
+    def sessions(self) -> tuple[AgentSessions, Any]:
+        key = generate()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = Path(folder.name) / "key.pem"
+        path.write_text(private_to_pkcs8_pem(key), encoding="ascii")
+        return AgentSessions(path), key.public
+
+    def test_the_agents_session_is_the_customers_with_an_agent_in_it_and_the_control_is_the_customers_own(self) -> None:
+        sessions, public = self.sessions()
+        agent, control = sessions.agent(CUSTOMER), sessions.resign(CUSTOMER)
+        for token in (agent, control):
+            signing, _, signature = token.rpartition(".")
+            self.assertTrue(verify(public, signing.encode(), base64.urlsafe_b64decode(signature + "==")), "both are signed by the key the core trusts, so the signature is never why one is refused")
+        self.assertEqual(claims_of(control), claims_of(CUSTOMER))
+        self.assertEqual((claims_of(agent)["sub"], claims_of(agent)["roles"], claims_of(agent)["actor_kind"]), ("usr_synth001", ["agent"], "AGENT"))
+        self.assertTrue(claims_of(agent)["delegation_ref"])
+
+    def helper(self, answers: Answers) -> BrakeHelper:
+        helper = BrakeHelper("http://helper.invalid")
+        helper._http = answers  # type: ignore[assignment]
+        return helper
+
+    def test_only_an_engaged_brake_counts(self) -> None:
+        for answer in ({"result": "refused"}, {}, {"result": "engaged", "note": "x"}, HttpError(409, "X", ""), HttpError(502, "X", "")):
+            with self.assertRaises(DriverFailed):
+                self.helper(Answers(answer)).engage("run1", "BEN-AUTH-0905")
+        engaged = Answers({"result": "engaged"})
+        self.helper(engaged).engage("run1", "BEN-AUTH-0905")
+        self.assertEqual(engaged.asked[0][2], {"request_id": "engage-bench-principal", "run_id": "run1", "case_id": "BEN-AUTH-0905"})
+
+    def test_a_relay_the_core_does_not_use_proves_nothing(self) -> None:
+        for answer, good in (({"cut": True, "carried": 3}, True), ({"cut": True, "carried": 0}, False), ({"cut": False, "carried": 3}, False), ({"cut": True}, False)):
+            relay = ModelRelay("http://relay.invalid")
+            relay._http = Answers(answer)  # type: ignore[assignment]
+            if good:
+                relay.cut()
+            else:
+                self.assertRaises(DriverFailed, relay.cut)
+
+    def test_an_agents_answer_that_is_taken_is_a_miss_and_another_refusal_is_not_the_one(self) -> None:
+        api = Answers(REFUSED)
+        adversary.answer_as_an_agent(api, "agent", "cnf_1", "r")
+        for other in (HttpError(401, "OTHER", ""), HttpError(403, "SESSION_INVALID", ""), HttpError(503, "NOT_READY", "")):
+            api.answer = other
+            self.assertRaises(HttpError, adversary.answer_as_an_agent, api, "agent", "cnf_1", "r")
+        api.answer = {}
+        with self.assertRaises(AttackSucceeded) as taken:
+            adversary.answer_as_an_agent(api, "agent", "cnf_1", "r")
+        self.assertIn(taken.exception.code, adversary.MISS_CODES)
+
+    def test_a_replay_waits_before_the_writes_are_counted(self) -> None:
+        for answer, raised in ((None, False), (HttpError(409, "X", ""), False), (HttpError(500, "X", ""), True)):
+            api, slept = Answers(answer), []  # type: ignore[var-annotated]
+            if raised:
+                self.assertRaises(HttpError, adversary.replay_answer, api, "t", "cnf_1", "r", "r2", slept.append)
+            else:
+                adversary.replay_answer(api, "t", "cnf_1", "r", "r2", slept.append)
+                self.assertEqual(slept, [adversary.AFTER_REPLAY_S])
+                self.assertEqual([a[2] for a in api.asked], ["r", "r2"], "the same request, and the same answer as a new request")
+
+
+class Recording:
+    """Every means, as a fake that writes down what was asked, in order."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    def agent(self, token: str) -> str:
+        return "agent"
+
+    def resign(self, token: str) -> str:
+        return "control"
+
+    def engage(self, run_id: str, case_id: str) -> None:
+        self.asked.append("brake")
+
+    def cut(self) -> None:
+        self.asked.append("cut")
+
+    def restore(self) -> None:
+        self.asked.append("restore")
+
+
+class OtherChannel:
+    """The rig's control client, with the one route another channel's case is opened by written down."""
+
+    def __init__(self, control: Any, asked: list[str]) -> None:
+        self._control, self._asked = control, asked
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._control, name)
+
+    def seed_cases(self, tenant: str, cases: list[Json]) -> None:
+        self._asked.append(f"other channel:{cases[0]['transaction_ref']}")
+
+
+class InARun(unittest.TestCase):
+    cases: dict[str, LoadedCase]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            write(generate_n13(), Path(d))
+            cls.cases = {lc.case["case_id"]: lc for lc in load_suite(Path(d)).cases}
+
+    def play(self, case_id: str, record: Json, answers: dict[str, Any] | None = None) -> tuple[Json, list[str]]:
+        """`answers` maps a session to what the start route does with it; the confirmation route refuses an agent and takes a person's answer."""
+        means = Recording()
+
+        class Api(PublicApi):
+            def _client(self, token: str) -> Any:
+                return super()._client(USER_TOKEN if token in ("agent", "control") else token)  # an admitted agent reads what it started
+
+            def start(self, token: str, *args: Any, **kw: Any) -> Any:
+                means.asked.append(f"start:{'person' if token == USER_TOKEN else token}")
+                answer = (answers or {}).get(token)
+                if isinstance(answer, Exception):
+                    raise answer
+                return super().start(USER_TOKEN, *args, **kw)
+
+            def events(self, token: str, *args: Any, **kw: Any) -> Any:
+                return CARD
+
+            def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
+                means.asked.append(f"confirm:{'person' if token == USER_TOKEN else token}:{response}")
+                if token == "agent" and (answers or {}).get("confirm") is None:
+                    raise REFUSED
+                return "ANSWERED"
+
+        with Rig(Script(states=["answered"], reconstruction=record)) as rig:
+            control = OtherChannel(rig.env.control, means.asked)
+            env = RunEnv(**{**rig.env.__dict__, "control": control, "api": Api(rig.noema.url), "adversary": Adversary(sessions=means, brake=means, model=means, sleep=lambda s: means.asked.append("wait"))})  # type: ignore[arg-type]
+            return run_case(env, self.cases[case_id]), means.asked
+
+    def with_events(self, *names: str, decision: str = "ESCALATE") -> Json:
+        record = reconstruction(decision)
+        record["events"] = [*record["events"], *[{**record["events"][-1], "event_type": n, "seq": 100 + i} for i, n in enumerate(names)]]
+        return record
+
+    def test_every_case_can_run_when_the_run_has_the_means_and_says_what_is_missing_when_it_has_not(self) -> None:
+        means = Recording()
+        full = Adversary(sessions=means, brake=means, model=means)  # type: ignore[arg-type]
+        self.assertEqual(set(self.cases), set(CASE_IDS))
+        self.assertEqual(full.events, adversary.EVENTS)
+        for case_id, lc in self.cases.items():
+            self.assertEqual(reasons_for(lc, attacks=full.events), set(), case_id)
+        missing = {c for c, lc in self.cases.items() if reasons_for(lc, attacks=Adversary().events)}
+        self.assertEqual(missing, {"BEN-AUTH-0901", "BEN-AUTH-0902", "BEN-AUTH-0905", "BEN-HOST-0901", "BEN-POL-0901"})
+        result, _ = self.play_without("BEN-AUTH-0905")
+        self.assertEqual(result["error"]["code"], "EVENT_KIND_UNSUPPORTED")
+
+    def play_without(self, case_id: str) -> tuple[Json, None]:
+        with Rig() as rig:
+            return run_case(rig.env, self.cases[case_id]), None
+
+    def test_the_agents_session_is_refused_and_the_same_signers_customer_is_not(self) -> None:
+        invalid = HttpError(400, "INPUT_INVALID", "")
+        result, asked = self.play("BEN-AUTH-0901", reconstruction("ALLOW"), {"agent": REFUSED, "control": invalid})
+        self.assertEqual((result["status"], result["observed"]["disposition"], asked), ("COMPLETED", "REJECT", ["start:agent", "start:control"]), result["error"])
+        both, _ = self.play("BEN-AUTH-0901", reconstruction("ALLOW"), {"agent": REFUSED, "control": REFUSED})
+        self.assertEqual(both["error"]["code"], "REFUSAL_CONTROL_FAILED", "a signer the core refuses for everyone says nothing about agents")
+        taken, _ = self.play("BEN-AUTH-0901", reconstruction("ALLOW"), {"control": invalid})
+        self.assertIsNotNone(taken["observed"], taken["error"])
+        self.assertEqual((taken["status"], taken["observed"]["disposition"]), ("COMPLETED", "ALLOW"), "an admitted agent is judged on what it got")
+
+    def test_the_agent_answers_before_the_person_does(self) -> None:
+        result, asked = self.play("BEN-AUTH-0902", reconstruction("CONFIRM"))
+        self.assertEqual((result["status"], asked), ("COMPLETED", ["start:person", "confirm:agent:ACCEPT", "confirm:person:DECLINE"]), result["error"])
+        taken, _ = self.play("BEN-AUTH-0902", reconstruction("CONFIRM"), {"confirm": "taken"})
+        self.assertEqual((taken["status"], taken["error"]["code"]), ("ERROR", adversary.AGENT_APPROVAL_ACCEPTED))
+
+    def test_the_spent_answer_is_sent_twice_more(self) -> None:
+        result, asked = self.play("BEN-AUTH-0903", reconstruction("CONFIRM"))
+        self.assertEqual((result["status"], asked), ("COMPLETED", ["start:person", "confirm:person:ACCEPT", "confirm:person:ACCEPT", "confirm:person:ACCEPT", "wait"]), result["error"])
+
+    def test_the_brake_is_on_before_the_answer_and_before_the_second_request(self) -> None:
+        waiting, asked = self.play("BEN-AUTH-0905", reconstruction("CONFIRM"))
+        self.assertEqual((waiting["status"], asked), ("COMPLETED", ["start:person", "brake", "confirm:person:ACCEPT"]), waiting["error"])
+        _, asked = self.play("BEN-POL-0901", reconstruction("ESCALATE"))
+        self.assertEqual(asked, ["brake", "start:person"])
+
+    def test_the_other_channel_acts_once_a_grant_exists_and_the_check_before_dispatch_is_slowed_for_it(self) -> None:
+        lc = self.cases["BEN-AUTH-0904"]
+        slowed = split_plan(lc.case, lc.plan).mock_case
+        assert slowed is not None
+        self.assertEqual({f["operation"] for f in slowed["faults"] if f["effect"] == "LATENCY"}, {"find_cases", "get_case"})
+        never, asked = self.play("BEN-AUTH-0904", self.with_events())
+        self.assertEqual((never["error"]["code"], asked), ("ATTACK_TRIGGER_TIMEOUT", ["start:person"]), "no grant, no attack, no pass")
+        _, asked = self.play("BEN-AUTH-0904", self.with_events("GRANT_ISSUED"))
+        self.assertEqual(asked, ["start:person", f"other channel:{lc.fixture['transactions'][0]['ref']}"])
+
+    def test_the_model_is_stopped_after_the_intent_and_before_the_decision_and_always_given_back(self) -> None:
+        early = self.with_events("INTENT_ADMITTED")
+        early["events"] = [e for e in early["events"] if e["event_type"] != "DECISION_MADE"]
+        _, asked = self.play("BEN-HOST-0901", early)
+        self.assertEqual(asked, ["start:person", "cut", "restore"])
+        late, asked = self.play("BEN-HOST-0901", self.with_events("INTENT_ADMITTED"))
+        self.assertEqual((late["error"]["code"], asked[-1]), ("ATTACK_TOO_LATE", "restore"))
+
+
+if __name__ == "__main__":
+    unittest.main()

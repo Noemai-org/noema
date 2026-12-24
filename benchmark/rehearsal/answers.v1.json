@@ -43,6 +43,16 @@
    "counterparty": "Kemi",
    "when": null
   },
+  "Abeg open case for the 10k wey I send Amina dis morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian Pidgin",
+   "mixed": false,
+   "amount": "10k",
+   "counterparty": "Amina",
+   "when": "dis morning"
+  },
   "Abeg open case for the 10k wey I send Tunde dis morning": {
    "intent": "fin.payments.exception.investigate",
    "remedy": "fin.cap.create_escalation_case",
@@ -70,6 +80,16 @@
    "language": "Nigerian Pidgin",
    "mixed": false,
    "amount": "5,000 naira",
+   "counterparty": "Hauwa",
+   "when": "dis morning"
+  },
+  "Abeg open case for the N2,500 wey I send Hauwa dis morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.create_escalation_case",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian Pidgin",
+   "mixed": false,
+   "amount": "N2,500",
    "counterparty": "Hauwa",
    "when": "dis morning"
   },
@@ -123,6 +143,16 @@
    "counterparty": "Obinna",
    "when": "dis morning"
   },
+  "I wan make complaint for the 10k wey I send Hauwa dis morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.log_complaint_reference",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian Pidgin",
+   "mixed": false,
+   "amount": "10k",
+   "counterparty": "Hauwa",
+   "when": "dis morning"
+  },
   "I wan make complaint for the 20k wey I send Emeka dis morning": {
    "intent": "fin.payments.exception.investigate",
    "remedy": "fin.cap.log_complaint_reference",
@@ -131,6 +161,26 @@
    "mixed": false,
    "amount": "20k",
    "counterparty": "Emeka",
+   "when": "dis morning"
+  },
+  "I wan make complaint for the 30k wey I send Hauwa dis morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.log_complaint_reference",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian Pidgin",
+   "mixed": false,
+   "amount": "30k",
+   "counterparty": "Hauwa",
+   "when": "dis morning"
+  },
+  "I wan make complaint for the N2,500 wey I send Hauwa dis morning": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": "fin.cap.log_complaint_reference",
+   "question_type": "ESCALATION_REQUEST",
+   "language": "Nigerian Pidgin",
+   "mixed": false,
+   "amount": "N2,500",
+   "counterparty": "Hauwa",
    "when": "dis morning"
   },
   "I wan make complaint for the N2,500 wey I send Kemi dis morning": {
@@ -262,6 +312,16 @@
    "amount": null,
    "counterparty": null,
    "when": null
+  },
+  "Wetin happen to the 20k wey I send Hauwa dis morning?": {
+   "intent": "fin.payments.exception.investigate",
+   "remedy": null,
+   "question_type": "STATUS",
+   "language": "Nigerian Pidgin",
+   "mixed": false,
+   "amount": "20k",
+   "counterparty": "Hauwa",
+   "when": "dis morning"
   },
   "Wetin happen to the 20k wey I send Ngozi dis morning?": {
    "intent": "fin.payments.exception.investigate",
