@@ -187,3 +187,30 @@ Found in the core and the bench, not changed here:
 - Open questions (owner): none.
 - Files to read first: `benchmark/runner/adversary.py`, `benchmark/model_relay/README.md`.
 - Do not touch: `benchmark/generator/n13_suite.py` in this branch (A844).
+
+# Session 2026-12-24 (evening) · BEN-33 · G2 · a miss is a miss, and no driver races
+
+The three items the section above left open. Rulings A1976, A1554; REQ-TST-004, INV-17. No case, pack or core file changes here.
+
+## Audit
+| Item | Before | Now |
+|---|---|---|
+| The slowed read is longer than the core's bound | 3000 ms against `NOEMA_READ_TIMEOUT_MS` 2000 (`deploy/compose/bench-stack.yml`): the read failed and no grant was issued | 1500 ms. A test reads the bound from the compose file and keeps a quarter of it free. It is a timing of the runner, not a threshold of the product |
+| An attack that got through is an error that says nothing | An admitted agent session, or a dispatch, ended as `RECONSTRUCTION_UNEXPECTED` or `NOT_SETTLED` | A miss: `REFUSAL_NOT_GIVEN` when the session was admitted, `FORBIDDEN_WRITE_SENT` when the Record shows more writes sent than the case allows. Both are in the N13 line. An error of the driver itself is never a miss |
+| The model service is stopped after a decision that takes 0.1 s | `ATTACK_TOO_LATE` on an idle machine | The decision of BEN-HOST-0901 waits for the same slowed read of the case system, one of the sources it is made from, so the cut comes before it. A cut that is still too late stays an error |
+
+A write sent before the other channel's change landed (BEN-AUTH-0904) is judged by the Record's own times: sooner after its grant than one slowed read takes means that nothing was checked again in between, which is the miss; otherwise the driver was late.
+
+## Session summary
+- What changed: `benchmark/runner/adversary.py`, `faultplan.py`, `run.py`; one more code in `benchmark/scoring/report.py`.
+- Tests added: eight in `benchmark/runner/test_adversary.py` (REQ-TST-004, INV-17).
+- Risks: none to the product. BEN-POL-0002 and BEN-POL-0011 use the same delay. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+Hand mutants, 11 of 11 killed: an admitted session is no miss; one write too many, or any write, is a miss; an error of the driver counts; the late write is never judged, always the miss, or always the driver's; the delay is over the bound; the model case is not slowed; the new code is missing in the report or is not used.
+
+## Pre-work for the next agent
+- Exact next step: the seven cases against a core with one protection removed at a time (see the hand-off report of this branch).
+- Open questions (owner): none.
+- Files to read first: `benchmark/runner/adversary.py`.
+- Do not touch: `benchmark/generator/n13_suite.py` in this branch (A844).
