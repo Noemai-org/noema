@@ -50,7 +50,7 @@ func TestADeliveryIsPlannedForAnyKindOfMatterFromTrustsFactsAlone(t *testing.T) 
 	p := chsPack(t)
 	withGraph, _ := cplEscalationPlan(t, p)
 	facts := chgFacts()
-	facts["customer_note"] = "SYNTHETIC text that must not travel" // a fact no param names goes nowhere
+	facts["free_note"] = "SYNTHETIC text that must not travel" // a fact no param names goes nowhere
 	want, err := crypto.HashOf(map[string]any{"handoff_ref": "hof_synth01", "decision_ref": "dec_synth01", "reason": "TARGET_FROZEN", "unresolved": "syn.act.fix", "evidence_refs": "evs_synth01",
 		"target_ref": "synthetic.kind:****nth1"})
 	if err != nil {
