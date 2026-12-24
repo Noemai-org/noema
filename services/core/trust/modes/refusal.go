@@ -27,10 +27,12 @@ const (
 // ErrRefused is what every Refusal wraps: errors.Is(err, ErrRefused) tells a refusal from a fault.
 var ErrRefused = errors.New("modes: refused")
 
-// Refusal is a typed refusal with a plain reason.
+// Refusal is a typed refusal with a plain reason. InForce is the mode that was in force when a step was refused for its mode (MODE_INSUFFICIENT); it is Off, the zero value, for every other refusal, which
+// names none (TRU-RELEASE-2b, A2026).
 type Refusal struct {
-	Code   Code
-	Reason string
+	Code    Code
+	Reason  string
+	InForce Mode
 }
 
 // Error is the reason, in words that name no tenant, person or value.
@@ -40,6 +42,14 @@ func (r *Refusal) Error() string { return "modes: " + string(r.Code) + ": " + r.
 func (r *Refusal) Is(target error) bool { return target == ErrRefused }
 
 func refuse(c Code, reason string) error { return &Refusal{Code: c, Reason: reason} }
+
+// IsShadow reports that err is a step refused because its capability is in SHADOW (after the caps): MODE_INSUFFICIENT with SHADOW in force, and nothing else. SHADOW decides and records the decision it
+// would have made and issues no grant (SoT v1.18 §39), so a caller that records decisions treats this refusal, and no other, as the mode and not as a failure (A2026). A refusal that names SHADOW under
+// another code, a nil error and an error that is not a Refusal are not it.
+func IsShadow(err error) bool {
+	var r *Refusal
+	return errors.As(err, &r) && r.Code == CodeModeInsufficient && r.InForce == Shadow
+}
 
 // CodeOf is the code of a refusal, and "" for any other error and for nil.
 func CodeOf(err error) Code {
