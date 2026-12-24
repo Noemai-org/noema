@@ -270,10 +270,10 @@ func (r *Reloader) transition(ctx context.Context, tenant string, s *tenantSlot,
 // DelegationStatus is the check at the E8 spend, immediately before the commit (A1509 as amended; A1513, S4). It runs inside the spend transaction, which
 // holds the Record's chain head, so it has no side effect (A1674, SR B1): it appends nothing and takes no transition lock. It answers from the recorded VALID
 // list the tenant holds and the file as it is now. listValid is false when no recorded VALID list is held (never loaded, INVALID or held back), or when the file
-// changed to bytes that are unreadable, invalid or not higher than the held generation. authorized is true only when the delegation is in the held list and,
+// changed to bytes that are unreadable, invalid or not higher than the held generation. authorized is true only when the delegation is in the held list, is principalID's (A1831) and,
 // when the file changed, in the new list too: an unrecorded list can revoke at the spend but never authorise alone (Record first). The transition itself is
 // recorded by the next check outside the transaction (Settle).
-func (r *Reloader) DelegationStatus(_ context.Context, tenant, delegationRef, capability string, now time.Time) (listValid, authorized bool) {
+func (r *Reloader) DelegationStatus(_ context.Context, tenant, delegationRef, principalID, capability string, now time.Time) (listValid, authorized bool) {
 	s, ok := r.tenants[tenant]
 	if !ok {
 		return false, false
@@ -287,20 +287,27 @@ func (r *Reloader) DelegationStatus(_ context.Context, tenant, delegationRef, ca
 		return false, false
 	}
 	if crypto.Hash(raw) == cur.list.Digest() {
-		return true, Authorizes(cur.list, delegationRef, capability, now)
+		return true, authorizesFor(cur.list, delegationRef, principalID, capability, now)
 	}
 	// The held VALID list is the highest generation this process holds (a seed comes before the first check), so other bytes must be higher.
 	l, err := Parse(raw, tenantOf(s), r.bounds)
 	if err != nil || l.Generation() <= cur.list.Generation() {
 		return false, false
 	}
-	return true, Authorizes(cur.list, delegationRef, capability, now) && Authorizes(l, delegationRef, capability, now)
+	return true, authorizesFor(cur.list, delegationRef, principalID, capability, now) && authorizesFor(l, delegationRef, principalID, capability, now)
 }
 
 // Settle is the check after the spend transaction has ended: it records the transition the spend's check saw and could not record (A1674, SR B1). Its answer
 // is not used; a failure is already counted and logged by the transition.
 func (r *Reloader) Settle(ctx context.Context, tenant string) {
 	_, _ = r.Current(ctx, tenant)
+}
+
+// authorizesFor is the spend's rule (A1831): Authorizes, and the delegation is the grant's own principal's. A grant of another principal, or of none, is never
+// authorised on a delegation, whatever its scope.
+func authorizesFor(l *List, delegationRef, principalID, capability string, now time.Time) bool {
+	d, ok := l.Delegation(delegationRef)
+	return ok && principalID != "" && d.PrincipalID == principalID && Authorizes(l, delegationRef, capability, now)
 }
 
 // Authorizes is the delegation rule every check point applies to a VALID list: present, unexpired at now, the capability inside its ceiling, and its key present.
