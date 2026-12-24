@@ -27,6 +27,9 @@ func (o oneRecord) FindCases(_ context.Context, q adapters.CaseQuery) (adapters.
 	return adapters.CasePage{Complete: true, Items: []adapters.CaseRecord{{CaseID: "c1", TenantID: q.TenantID, PrincipalID: q.PrincipalID, TransactionRef: q.TransactionRef, Status: o.status, Epoch: 1}}}, nil
 }
 
+// caseSource is the system the fixture's delivery is read back from, and here the one the case list is read from too.
+const caseSource = "syn.src.destination"
+
 func terminalPack(t *testing.T, change func(map[string]any)) []byte {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../contracts/fixtures/valid/pack.v3/synthetic_handoff.json")
@@ -47,7 +50,7 @@ func terminalPack(t *testing.T, change func(map[string]any)) []byte {
 
 func epochFor(t *testing.T, pack []byte, status string) int {
 	t.Helper()
-	mine, err := epochport.ForPack(&epochport.Setup{Cases: &portread.Reader{Cases: oneRecord{status: status}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second}, pack)
+	mine, err := epochport.ForPack(&epochport.Setup{Cases: &portread.Reader{Cases: oneRecord{status: status}, ReadTimeout: time.Second, SubjectKind: "syn.thing"}, Kind: "syn.thing", Timeout: time.Second, Source: caseSource}, pack)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +81,8 @@ func TestEachPacksEpochFollowsItsOwnTerminalStatuses(t *testing.T) { // A1858
 	}{
 		{"declared", "Done", declares("Done"), 2},
 		{"not declared", "CLOSED", declares("Done"), 1},
-		{"a destination with no status", "CLOSED", silent, 1},
+		{"a destination with no status changes nothing: today's word", "CLOSED", silent, 2}, // A2035
+		{"a destination with no status changes nothing: any other word", "Done", silent, 1},
 	} {
 		if got := epochFor(t, tc.pack, tc.status); got != tc.want {
 			t.Errorf("%s: epoch %d, want %d", tc.name, got, tc.want)
@@ -86,7 +90,7 @@ func TestEachPacksEpochFollowsItsOwnTerminalStatuses(t *testing.T) { // A1858
 	}
 }
 
-func TestThePacksInUseKeepTheEpochTheyHaveToday(t *testing.T) { // no shipped pack declares a handoff yet
+func TestThePacksInUseKeepTheEpochTheyHaveToday(t *testing.T) { // no shipped pack declares a finished status
 	paths, err := filepath.Glob("../../../../packs/*_v1.json")
 	if err != nil || len(paths) < 2 {
 		t.Fatalf("shipped packs %v, err %v; want at least two", paths, err)
@@ -109,11 +113,11 @@ func TestThePacksInUseKeepTheEpochTheyHaveToday(t *testing.T) { // no shipped pa
 
 func TestAPackEpochThatCannotBeSetStopsTheBuild(t *testing.T) { // INV-19: never the shared reader's answer for a pack that declares its own
 	pack := terminalPack(t, func(map[string]any) {})
-	other := &epochport.Setup{Cases: epochport.Cases(nil), Kind: "syn.thing", Timeout: time.Second}
+	other := &epochport.Setup{Cases: epochport.Cases(nil), Kind: "syn.thing", Timeout: time.Second, Source: caseSource}
 	if got, err := epochport.ForPack(other, pack); got != nil || !errors.Is(err, epochport.ErrRefused) {
 		t.Errorf("a case list that cannot take the pack's statuses: %v %v, want it refused", got, err)
 	}
-	whole := &epochport.Setup{Cases: &portread.Reader{}, Kind: "syn.thing", Timeout: time.Second}
+	whole := &epochport.Setup{Cases: &portread.Reader{}, Kind: "syn.thing", Timeout: time.Second, Source: caseSource}
 	if got, err := epochport.ForPack(whole, []byte(`{"schema_version":"3.1"}`)); got != nil || err == nil {
 		t.Errorf("a pack that does not decode: %v %v, want it refused", got, err)
 	}
