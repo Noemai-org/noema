@@ -44,3 +44,12 @@ Commit `57fa99bb` is the red: a stub refusing nothing, 3 tests failing on assert
 
 - Boundary: empty set and one key unaffected; all 9 standing pairs; either order of the pair; three keys with only two equal (message names only those two); compromised_since set.
 - Try to break: an attacker listing a revoked key's public bytes under a fresh ACTIVE ID is refused at load; the message is deterministic (sorted) and carries no key bytes. Not covered: the same key presented under two IDs across two separate registries (out of scope of one registry).
+
+# Session 2026-12-24 · SEC-18b (IO, slice 3a of A2003)
+
+## Session summary
+- State found: #1639 is a draft with CI green at `629f0ad13` (30 of 30 completed, success) and no reviewer comment or condition posted (checked with `gh api` on `issues/1639/comments`, `pulls/1639/reviews`, `pulls/1639/comments`: all empty).
+- Done: merged `origin/main` (60 commits, none touching `platform/sigverify`; merge without conflict) and re-ran `GOTOOLCHAIN=go1.24.13 go test -race -count=1 ./platform/sigverify/...`: ok; gofmt clean.
+- A1981 re-run of the red `57fa99bb` (24 Dec 2026, local): `go test ./platform/sigverify/` FAIL, 3 tests; first failing assertion `registry_duplicates_test.go:27: ACTIVE then ACTIVE: got <nil>, want ErrDuplicatePublicKey wrapping ErrRegistry`.
+- IO re-run of mutants: Y1 call removed from `NewRegistry` (3 tests fail), Y2 comparison restricted to no key (3 tests fail), Y3 inner loop skips the last ID (`TestTheSamePublicKeyUnderTwoIDsIsRefusedForEveryStanding` fails). All killed.
+- Overlap with SEC-20 (#1625): the same refusal may exist in `keydir`; both are fail-closed, so keeping both is defence in depth.
