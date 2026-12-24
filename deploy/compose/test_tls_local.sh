@@ -83,10 +83,14 @@ sh "$here/tls_local.sh" "$t" >/dev/null || fail "a run on a fresh Temporal set f
 rm "$t/temporal-cli.key"
 sh "$here/tls_local.sh" "$t" >/dev/null || fail "a run on an incomplete Temporal set failed"
 [ -s "$t/temporal-cli.key" ] && [ "$before" != "$(client_sum)" ] || fail "an incomplete Temporal client side was not made again as a whole"
-( cd "$work" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" openssl req -x509 -newkey rsa:2048 -nodes -keyout old.key -out old.crt -days 0 -subj "/CN=old" >/dev/null 2>&1 ) || fail "could not make an expired certificate"
-cp "$work/old.crt" "$t/temporal-core.crt"
-sh "$here/tls_local.sh" "$t" >/dev/null || fail "a run on an expired Temporal set failed"
-fresh || fail "an expired Temporal certificate was kept"
+# An openssl that says "less than 12 hours left" for every certificate stands in for a set that is half a day old.
+mkdir -p "$work/late"
+printf '#!/bin/sh\ncase " $* " in *" -checkend 43200 "*) exit 1;; esac\nexec "%s" "$@"\n' "$(command -v openssl)" > "$work/late/openssl"
+chmod +x "$work/late/openssl"
+before="$(client_sum)"
+PATH="$work/late:$PATH" sh "$here/tls_local.sh" "$t" >/dev/null || fail "a run on an old Temporal set failed"
+[ "$before" != "$(client_sum)" ] || fail "a Temporal client side with less than 12 hours left was kept"
+fresh || fail "the new Temporal client side is not fresh"
 # A service set from before STM-04 holds a Temporal certificate that is a server's only: it is made again.
 ( cd "$work" && printf 'extendedKeyUsage=serverAuth\n' > only.ext && openssl x509 -in "$t/temporal.crt" -signkey "$t/temporal.key" -days 1 -clrext -extfile only.ext -out only.crt >/dev/null 2>&1 ) || fail "could not make a server-only certificate"
 cp "$work/only.crt" "$t/temporal.crt"

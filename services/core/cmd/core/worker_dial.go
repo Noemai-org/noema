@@ -21,8 +21,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/grants/keyfiles"
 )
 
-// worker_dial.go: the real connection to Temporal (STM-04 slice 2). Always TLS with the server verified; the client certificate is sent only when configured (A310, DEBT-46: the bench
-// Temporal does not authenticate clients for now). There is no plain connection to fall back to.
+// worker_dial.go: the real connection to Temporal (STM-04 slice 2). Always mutual TLS: the server is verified and the core shows its own certificate (PERD 36.1,
+// INV-29). There is no plain or one-sided connection to fall back to.
 
 type sdkConnection struct {
 	c client.Client
@@ -99,24 +99,20 @@ func dialTemporal(_ context.Context, cfg *WorkerConfig) (Connection, error) {
 	return sdkConnection{c: c, f: newFatalState()}, nil
 }
 
-// temporalTLS builds the client's TLS configuration from the CA that signs the server and, when configured, the client certificate and key. TLS 1.3 at least, the server name is the host
+// temporalTLS builds the client's TLS configuration from the CA that signs the server and the core's client certificate and key, all three required. TLS 1.3 at least, the server name is the host
 // of the address, and a CA file with no certificate in it is refused. Errors name the setting and never a path or file content.
 func temporalTLS(cfg *WorkerConfig) (*tls.Config, error) {
-	var certs []tls.Certificate
-	if cfg.TLS.CertFile != "" || cfg.TLS.KeyFile != "" {
-		certPEM, err := os.ReadFile(cfg.TLS.CertFile)
-		if err != nil {
-			return nil, fmt.Errorf("%s and %s: the client certificate and key cannot be loaded", EnvTemporalTLSCert, EnvTemporalTLSKey)
-		}
-		keyPEM, err := keyfiles.ReadFile(cfg.TLS.KeyFile, privateKeyMaxBytes) // a private key is a secret: the shared checked reader (SEC-09, REQ-SEC-009, INV-29)
-		if err != nil {
-			return nil, fmt.Errorf("%s: the file cannot be used as a secret (a regular file you own, mode 0400, no link)", EnvTemporalTLSKey)
-		}
-		cert, err := tls.X509KeyPair(certPEM, keyPEM)
-		if err != nil {
-			return nil, fmt.Errorf("%s and %s: the client certificate and key cannot be loaded", EnvTemporalTLSCert, EnvTemporalTLSKey)
-		}
-		certs = []tls.Certificate{cert}
+	certPEM, err := os.ReadFile(cfg.TLS.CertFile) // an unset name is not a file: no client certificate, no configuration
+	if err != nil {
+		return nil, fmt.Errorf("%s and %s: the client certificate and key cannot be loaded", EnvTemporalTLSCert, EnvTemporalTLSKey)
+	}
+	keyPEM, err := keyfiles.ReadFile(cfg.TLS.KeyFile, privateKeyMaxBytes) // a private key is a secret: the shared checked reader (SEC-09, REQ-SEC-009, INV-29)
+	if err != nil {
+		return nil, fmt.Errorf("%s: the file cannot be used as a secret (a regular file you own, mode 0400, no link)", EnvTemporalTLSKey)
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("%s and %s: the client certificate and key cannot be loaded", EnvTemporalTLSCert, EnvTemporalTLSKey)
 	}
 	pem, err := os.ReadFile(cfg.TLS.CAFile)
 	if err != nil {
@@ -130,5 +126,5 @@ func temporalTLS(cfg *WorkerConfig) (*tls.Config, error) {
 	if err != nil || host == "" {
 		return nil, errors.New(EnvTemporalAddress + ": must be host:port")
 	}
-	return &tls.Config{Certificates: certs, RootCAs: pool, ServerName: host, MinVersion: tls.VersionTLS13}, nil
+	return &tls.Config{Certificates: []tls.Certificate{cert}, RootCAs: pool, ServerName: host, MinVersion: tls.VersionTLS13}, nil
 }

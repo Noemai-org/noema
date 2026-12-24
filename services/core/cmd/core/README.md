@@ -17,7 +17,7 @@ This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz
 ## What is done
 
 - Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (slot answer, A786), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
-- Composition: pack loading and Trust limits, Trust adapters from the verified pack, injection screen, recorder, write path, surfaces, Temporal worker settings (a missing worker setting is a named gap, not fatal, A486).
+- Composition: pack loading and Trust limits, Trust adapters from the verified pack, injection screen, recorder, write path, surfaces, Temporal worker settings (a missing worker setting is a named gap, not fatal, A486; the CA, client certificate and key are one set and mutual TLS is the only connection, STM-04).
 - 101 test files in this folder, including `main_compose_*` and route tests.
 
 ## What is not done
