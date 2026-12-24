@@ -80,5 +80,5 @@ Updated 2026-12-22. Task TRU-15; REQ-TRU-009; ruling A1774 (the two defaults acc
 - Known limit: the gate is composed over the one verified pack (`Deps.Verified`). In a process that serves several packs, that pack's policy judges every request. It never loosens to no policy; per-pack policies are a follow-up.
 
 ## Pre-work for the next agent
-- Exact next step: the independent read of migration 0077 (its SQL has not changed since 0075).
+- Exact next step: SR's read. C2 read the migration (READY, 23 December 2026) as 0075; the SQL is unchanged, and a renumber needs no second read (AGENTS section 11).
 - Open questions (owner): the policy values and the channel id (Founder).
