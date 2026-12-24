@@ -119,3 +119,32 @@ A1754 asks for the pack's `control_refs` at the recorded policy version, labelle
 - Open questions (owner): the open point and the `control_refs` source and contract (Architect).
 - Files to read first: `record/reconstruct/rule_ids.go`, `trust/recorder/policy_evaluated.go`.
 - Do not touch: `transitions.yaml`.
+
+# Session 2026-12-24 · REC-14 · G2 (A1974; the parts together)
+
+## Audit (`done_when`)
+
+| done_when item | Shown by | What is missing |
+|---|---|---|
+| The reconstruction shows the five parts together | `record/reconstruct/five_parts_test.go` `TestOneReconstructionShowsTheStatesTheSnapshotAndTheRuleTogetherAndAnUnknownVerdictStaysUnknown`: one body, real PostgreSQL, each part citing its own event | the delegation: no event carries one yet (Mode 2, BEN-39). The test holds that the body does not make one up. The rule's producer is noema#1658 |
+| The mapping table adds no state and points to the SoT | noema#1171, unchanged | nothing |
+| UNKNOWN and CONTRADICTORY never become success | the tests of 23 Dec, and `trust/reconcile/contradictory_test.go`: a required CONTRADICTORY fact beside KNOWN ones stops a settled answer | nothing |
+
+## Session summary
+- What changed: the open point of 23 Dec is closed by A1974. `trust/reconcile/contradicted.go`: a required fact whose status is CONTRADICTORY turns a settled answer into the rule set's fallback, INSUFFICIENT_EVIDENCE, and the answer cites that fact.
+- Two readings, both the safer one (AGENT-20), for the Architect to confirm. (1) "Settled" covers the three terminal classifications and the three pending ones, because the intake lets a pending one go on (the reading A659 made for a disagreement inside its window). (2) The answer is INSUFFICIENT_EVIDENCE and not CONTRADICTORY_STATE, because a freeze names a pair of facts and one fact names none. An answer that already says the state is open stays as it is.
+- No threshold, rule set or pack changes. No evidence layer assigns CONTRADICTORY today, so no live answer changes.
+- Regression cases added: the red test. Debt entries: none. Conflicts raised: none.
+
+## Overlap
+- No other branch edits `trust/reconcile`. noema#1594 as before.
+
+## QA
+- Red `87367fc20`, failing locally: `contradictory_test.go:72: set 29: COMPENSATION_CONFIRMED, and with a required CONTRADICTORY fact beside it {Classification:COMPENSATION_CONFIRMED ...}; want INSUFFICIENT_EVIDENCE that cites the fact`.
+- Hand mutants, 6 of 6 caught: a fact that is not required stops too; nothing stops; a duplicate hidden; a contradiction hidden; a pending correction counted as open; the fact not cited.
+- Order of arrival: the permutation test covers the new path. Tenant, identity, replay and crash do not apply to a pure function.
+- Runs: `./trust/... ./evidence/... ./record/reconstruct`.
+
+## Pre-work for the next agent
+- `ruleIDsFact` refuses an empty list. When the contract admits one for "no rule matched", this function and its test change with it, or such a decision's reconstruction is refused whole.
+- The control references are PCK-06's own pull request, stacked on this one.
