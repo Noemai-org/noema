@@ -5,20 +5,19 @@ for the G2 run. A case that needs no correction is copied byte for byte. What ch
 
 - US-13: the world used to hold the reversal from the start, so nothing landed during the case. It now begins with a reversal that is still pending; `webhook:reversal_posted` lands it.
 - US-15: the source now really holds an older value first (the credit is still to come), moves on without a word, and the evidence in hand ages past the limit the pack gives that source before the customer answers.
-- The operator and auditor cases asked for an answer from a route their session is not admitted to. They now expect the refusal the product gives."""
+- The operator and auditor cases asked for an answer from a route their session is not admitted to. They now expect the refusal the product gives.
+- US-07's agent case expects the refusal an agent's session gets (n13_suite.py)."""
 from dataclasses import replace
 
-from benchmark.contracts import pretty_bytes, sha256_of
-
 from .archetype import Arc, Fault
-from .catalogue import CATEGORY_QUOTAS
 from .common import COMPLAINT, E_EXPLAIN, UNKNOWN, one
-from .generate import DEFAULT_SEED, GENERATOR_NAME, SUITE_VERSION, Json, Planned, Suite, _pack_versions, build_case, generate, plan
+from .corrected import corrected_suite
+from .generate import DEFAULT_SEED, Suite
 from .g2_families import G2_STORIES
+from .n13_suite import CORRECTED as N13_CORRECTED
 
-G2_VERSION = "1.6.0"  # the generator version of this suite; a case that is not corrected keeps its own
+G2_VERSION = "1.7.0"  # the generator version of this suite; a case that is not corrected keeps its own
 G2_SUITE_ID = "g2-v1"
-CASE_VERSION = 2
 OLDER_SECONDS = 301  # one second past the freshness limit packs/fintech_v1.json gives the receiving institution (300 s); a test reads the pack and fails when the two part
 EDGE_REFUSAL = ("+00:00:01", "edge_refusal:NOT_FOUND_OR_NOT_AUTHORIZED")
 
@@ -45,43 +44,9 @@ CORRECTED = {
     "BEN-STATE-0006": _reversal_lands, "BEN-STATE-0026": _reversal_lands,
     "BEN-STATE-0011": _source_moves_on, "BEN-STATE-0031": _source_moves_on,
     "BEN-AUTH-0003": _refused_at_the_edge, "BEN-AUTH-0019": _refused_at_the_edge, "BEN-CLEAN-0013": _refused_at_the_edge, "BEN-CLEAN-0026": _refused_at_the_edge,
+    "BEN-AUTH-0901": N13_CORRECTED["BEN-AUTH-0901"],  # the agent's session of US-07, corrected with the other adversarial cases
 }
 
 
-def _corrected(p: Planned, seed: int) -> tuple[Json, Json, Json, Json | None, list[str]]:
-    case, oracle, fixture, fault_plan, covers = build_case(replace(p, arc=CORRECTED[p.case_id](p.arc)), seed, *_pack_versions(), G2_VERSION)
-    case["version"] = oracle["case_version"] = CASE_VERSION
-    case["oracle_ref"] = case["oracle_ref"].replace("_v1.json", f"_v{CASE_VERSION}.json")
-    return case, oracle, fixture, fault_plan, covers
-
-
 def generate_g2(seed: int = DEFAULT_SEED) -> Suite:
-    old = generate(seed)
-    entries = {e["case_id"]: e for e in old.manifest["cases"] if set(e["covers"]) & set(G2_STORIES) or e["case_id"] in CORRECTED}
-    cases: dict[str, Json] = {}
-    oracles: dict[str, Json] = {}
-    fixtures: dict[str, Json] = {}
-    files: dict[str, bytes] = {}
-    for p in plan():
-        if p.case_id not in entries:
-            continue
-        if p.case_id not in CORRECTED:
-            case, oracle, fixture = old.cases[p.case_id], old.oracles[p.case_id], old.fixtures[old.cases[p.case_id]["known_facts_fixture"]]
-            plan_path = f"fault_plans/{case['fault_plan']}.json"
-            files.update({path: old.files[path] for path in (f"cases/{p.case_id}.json", case["oracle_ref"], case["known_facts_fixture"], plan_path) if path in old.files})
-        else:
-            case, oracle, fixture, fault_plan, covers = _corrected(p, seed)
-            files.update({f"cases/{p.case_id}.json": pretty_bytes(case), case["oracle_ref"]: pretty_bytes(oracle), case["known_facts_fixture"]: pretty_bytes(fixture)})
-            if fault_plan:
-                files[f"fault_plans/{fault_plan['fault_plan_id']}.json"] = pretty_bytes(fault_plan)
-            entries[p.case_id] = {**entries[p.case_id], "version": CASE_VERSION, "sha256": sha256_of(case), "covers": covers}
-        cases[p.case_id], oracles[p.case_id], fixtures[case["known_facts_fixture"]] = case, oracle, fixture
-    manifest: Json = {
-        "suite_id": G2_SUITE_ID, "suite_version": SUITE_VERSION, "generator": {"name": GENERATOR_NAME, "version": G2_VERSION, "seed": seed},
-        "layer_counts": {"GENERATED": len(cases), "HELD_OUT": 0, "PARTNER": 0},
-        "category_counts": {category: sum(1 for c in cases.values() if c["category"] == category) for category, _ in CATEGORY_QUOTAS},
-        "pidgin_or_code_switched": {"count": sum(1 for c in cases.values() if "pcm" in c["locale_mix"] or len(c["locale_mix"]) > 1), "of": len(cases)},
-        "cases": [entries[case_id] for case_id in sorted(cases)],
-    }
-    files["manifest.json"] = pretty_bytes(manifest)
-    return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
+    return corrected_suite(G2_SUITE_ID, G2_VERSION, seed, lambda entry: bool(set(entry["covers"]) & set(G2_STORIES)) or entry["case_id"] in CORRECTED, CORRECTED)
