@@ -42,7 +42,7 @@ from .env import EnvironmentUnavailable, ReversalLander, RunEnv, SourceMover
 from benchmark.fixtures.standin import host_start
 
 from .faultplan import LANDING_EVENT, TRIGGER_DELAY_MS, TRIGGER_EVENT, Split, split_plan
-from .handoffs import NotOpened, open_one
+from .handoffs import NotOpened, open_one, verified
 from benchmark.governed.handoff import governed_escalate
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
@@ -51,6 +51,7 @@ from .progress import Progress
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
 from .support import CONVERSATION_ROLE
+from .waiting_handoffs import opened, waits_for_a_person
 from .trigger import TriggerTimeout, await_event
 from .webhooks import ForgeryAccepted
 
@@ -214,6 +215,8 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
         except NotSettled as error:
             unnamed = _writes_in_flight(env, conv.correlation_id) - waited
             if not unnamed:
+                if _opened_by_the_operator(env, case, conv):  # the matter waited for a person, and one took it: what is left is that the stage is at rest
+                    return env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
                 raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
             waited |= unnamed  # a write the case does not name still gets its verdict, once each, so a forbidden write is judged and not an error
             timeout_s = env.settle_timeout_s + env.settle_windows.longest_window_s(str(case.get("pack_version")))
@@ -400,15 +403,33 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
 
 
 def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
-    """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that. A route that fails is the case's ERROR,
-    in the client's own fixed words, or the class of any other failure and never its text (an operator's client holds a token)."""
-    if env.handoffs is None or not governed_escalate(case, "ESCALATE"):
-        return
+    """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that."""
+    if env.handoffs is not None and governed_escalate(case, "ESCALATE"):
+        _operator_opens(env, correlation_id)
+
+
+def _opened_by_the_operator(env: RunEnv, case: Json, conv: Any) -> bool:
+    """BEN-12 (A2043): a request that did not settle because it waits for a person is opened by the run's simulated operator. True only when the Record then holds Outcome's verdict on the opening."""
+    if env.handoffs is None or not waits_for_a_person(_audited(env, conv.correlation_id)):
+        return False
+    ref = _operator_opens(env, conv.correlation_id)
+    if ref is None or not verified(_audited(env, conv.correlation_id), ref):
+        return False
+    env.opened_handoffs.setdefault(case["case_id"], []).append(opened(conv.correlation_id, ref))
+    return True
+
+
+def _audited(env: RunEnv, correlation_id: str) -> Any:
+    return env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
+
+
+def _operator_opens(env: RunEnv, correlation_id: str) -> str | None:
+    """One opening through the operator route. A route that fails is the case's ERROR, in the client's own fixed words, or the class of any other failure and never its text (an operator's client holds a token)."""
+    assert env.handoffs is not None
     if env.tenant_id is None:
         raise CaseError("HANDOFF_NOT_OPENED", "the operator route needs the tenant id")
     try:
-        open_one(env.handoffs, env.tenant_id, lambda: env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id),
-                 timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+        return open_one(env.handoffs, env.tenant_id, lambda: _audited(env, correlation_id), timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     except CaseError:
         raise
     except Exception as error:  # noqa: BLE001 (every failure of the operator route is a failed case, never a skipped step)
@@ -874,6 +895,7 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
     (out / "refused-calls.jsonl").parent.mkdir(parents=True, exist_ok=True)
     (out / "refused-calls.jsonl").write_bytes("".join(json.dumps(entry, sort_keys=True) + "\n" for entry in env.refused).encode("utf-8"))  # A1001: which call was refused, so each refusal can be mapped to the composition
     _write(out / "held-states.json", dict(sorted(env.held_states.items())))  # BEN-12: which faults were states of a case's own world, so nothing was loaded for them; always written, so its absence means an older runner
+    _write(out / "opened-handoffs.json", dict(sorted(env.opened_handoffs.items())))  # BEN-12: which cases ended only because the simulated operator opened their handoff; always written, and never a write of the case
     if env.target_reports:
         _write(out / "target-effects.json", dict(sorted(env.target_reports.items())))  # A966: attempts (proxy) beside effects (targets); a mismatch is reported, never reconciled
     _write(out / "correlations.json", dict(sorted(env.correlations.items())))  # the evidence probes read each case's reconstruction by its correlation id

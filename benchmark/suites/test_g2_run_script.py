@@ -39,7 +39,7 @@ class TheOperator(unittest.TestCase):
             self.assertIn('BENCH_OVERLAY="$overlays"', line, target)
 
     def test_the_runner_gets_the_same_arguments_as_the_other_run_with_an_operator(self) -> None:
-        self.assertIn("SUITE=gw1-v2 tools/ci/gw1_suite.sh runner", SCRIPT)
+        self.assertIn("SUITE=gw1-v2 bash tools/ci/gw1_suite.sh runner", SCRIPT)
 
     def test_a_run_without_the_operators_settings_stops_before_anything_starts(self) -> None:
         whole = {"OPERATOR_TIMEOUT_S": "20", "NOEMA_OPS_OPERATOR_MAX_LIFETIME_SECONDS": "60", "NOEMA_OPS_OPERATOR_SKEW_SECONDS": "0"}
