@@ -163,7 +163,7 @@ func TestAFatalErrorStillExitsNonZeroAndReadyzRefusesBeforeTheServerStops(t *tes
 		} else {
 			srv.listen = errors.New("synthetic: address in use")
 		}
-		if code := serve(t.Context(), stopper.stopFirst(srv), mergeFatal(t.Context(), proc.fatalChans()...), time.Second, proc.Logger); code != 1 || !asked {
+		if code := serve(t.Context(), stopper.stopFirst(srv), mergeFatal(t.Context(), proc.fatalChans()...), time.Minute, proc.Logger); code != 1 || !asked {
 			t.Errorf("%s: code %d, server asked to stop %v; want 1 and true", dies, code, asked)
 		}
 	}
@@ -213,7 +213,7 @@ func TestReadyzNeverComesBackUnderConcurrentStops(t *testing.T) {
 // EXE-19's audit: buildWorker's TestEveryActivityPortIsBoundedByTheConfiguredTimeout also proved that a port's error reaches the caller. On the live path, for every port (AGENT-07: a
 // failure is never read as success).
 func TestEveryLiveActivityPassesItsPortsErrorOn(t *testing.T) {
-	b := activityBound{&activityGate{drain: time.Second}, time.Second}
+	b := activityBound{&activityGate{drain: spDrain}, time.Minute}
 	want := errors.New("synthetic port failure")
 	f := spFailing{want}
 	ctx := t.Context()

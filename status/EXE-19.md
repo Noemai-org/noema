@@ -172,7 +172,7 @@ A1981: EXE-19's red commit `f4433fb62` was run again alone. All 8 tests fail; th
 
 | Requirement | Where | Proof |
 |---|---|---|
-| A drain that ends by its limit is logged once, through the redactor, naming the setting and no value | `worker_run.go` `reportDrain`, called by `Stop`; `compose.go` gives the worker the process's logger, so every path that stops it reports | TestADrainThatEndsByItsTimeLimitIsLoggedOnce |
+| A drain that ends by its limit is logged once, through the redactor, naming the setting and no value | `worker_run.go` `reportDrain`, called by `Stop`; `compose.go` gives the worker the process's clock and logger (`plug`), so every path that stops it reports | TestADrainThatEndsByItsTimeLimitIsLoggedOnce |
 | A drain that finishes logs nothing | the same | TestADrainThatFinishesInTimeLogsNothing |
 | `/readyz` refuses from the moment shutdown begins, before the drain, and never goes back | `stopping.go`; `compose.go` (the handler and Close) | TestReadyzRefusesFromTheSignalOn, TestReadyzRefusesWhileTheDrainRunsAndAfterIt, TestReadyzNeverComesBackUnderConcurrentStops, TestACheckInFlightWhenTheStopBeginsDoesNotReportReady |
 | The same with no signal: a dead worker, a failed listener | `stopping.go` `server`; `main.go` | TestAFatalErrorStillExitsNonZeroAndReadyzRefusesBeforeTheServerStops, TestTheProcessesOwnServerBeginsTheStop |
@@ -181,24 +181,27 @@ A1981: EXE-19's red commit `f4433fb62` was run again alone. All 8 tests fail; th
 | `/healthz` unchanged | not edited | asserted in every `spWantStopping` |
 
 ## Red, then green
-- **Red:** `e8a7c91b8`, `stopping_test.go` alone. Locally 6 of its 8 tests fail; first failing assertion `stopping_test.go:138: drain lines []; want exactly one`. TestADrainThatFinishesInTimeLogsNothing and TestEveryLiveActivityPassesItsPortsErrorOn pass on the base: they are guards.
+- **Red:** `e8a7c91b8`, `stopping_test.go` alone. 6 of its 8 tests fail, locally and in CI (job `tests (2)`, check run 159495361352); first failing assertion `stopping_test.go:138: drain lines []; want exactly one`. TestADrainThatFinishesInTimeLogsNothing and TestEveryLiveActivityPassesItsPortsErrorOn pass on the base: they are guards.
 - **Green:** `924160a4a`. It also adds two tests that name new code and so could not be in the red: TestACheckInFlightWhenTheStopBeginsDoesNotReportReady and TestTheProcessesOwnServerBeginsTheStop.
+- **Second red and green (SR's note: the tests waited on real time):** `ed6c6221d`, then `9f815b3c2`. The drain now takes its limit from the process's clock. Three tests fail on the red with "the drain never waited on the process's clock". The tests hold no sleep and no poll: a drain announces itself through the simulated clock, and its limit passes when the test advances that clock. The one real timer left is a one-minute guard that ends a test which would otherwise hang.
 
-## Hand mutants (17, all built, all caught)
-No log; a log on every stop; the logger not plugged; the line without the setting; the drain error dropped; a full drain reported as a timeout; Close that does not begin the stop; Close that begins it last; the signal ignored; the flag ignored; no look after the inner check; no look before it; the server stopped before the flag; a fatal error that exits zero; `/readyz` not wrapped; the executor's error swallowed; the server not wrapped.
+## Hand mutants (20, all built, all caught)
+No log; a log on every stop; the logger not plugged; the line without the setting; the drain error dropped; a full drain reported as a timeout; Close that does not begin the stop; Close that begins it last; the signal ignored; the flag ignored; no look after the inner check; no look before it; the server stopped before the flag; a fatal error that exits zero; `/readyz` not wrapped; the executor's error swallowed; the server not wrapped; the clock not passed to the drain; half the drain's limit; no wait at all.
 
 A first idea, wrapping the server in `main.go`, could not be tested, so the server is now made by `Process.server`.
 
 ## Boundary cases and try-to-break
-- Close twice and four at once with a signal and eight readers (race detector, three runs): one stop, one line, no return to ready.
+- Close twice and four at once with a signal and eight readers (race detector): one stop, one line, no return to ready.
 - A readiness check already running when the stop begins refuses; it is asked again after it answers.
 - While stopping, the inner check is not asked, so no closed pool and no dependency is touched.
-- Clock: the new code reads no time. The drain's bound is the monotonic context timeout of #1694, so a clock jump does not move it.
+- Clock: the drain's limit is `clock.After`. The system clock's `After` is a monotonic timer, so a jump of the wall clock does not move it.
+- Load: the six tests of the first red and TestADrainThatFinishesInTimeLogsNothing, 20 times each with `-race` and six busy loops on four cores (load average 11 to 15): 140 runs, 0 failures, 0 data races.
 - Wrong tenant and wrong identity are not reachable: the flag holds neither, and the test's tenant, grant and address do not reach the line.
 
 ## Overlaps
 - **#1621 (OBS-05, IO).** It conflicts with this stack in `compose.go` already without this pull request (#1679 changed the line next to it). The resolution is one line: `newMux(p.stopping.readiness(ctx, withLiveDependencies(withSurfaceReadiness(...), d, c, rw)), api)`, with `stopping` outermost. A trial merge with that line builds and passes the stopping, readiness and dependency tests of `cmd/core`; the trial was thrown away.
 - **#1630 (OBS-06)** changes the `serve` call in `main.go`, which this pull request does not touch, and the `p.Close` line of `compose.go`, which it does.
+- **`main` at `ac3e6da5c`.** The stack conflicts with it in one file, `services/core/workflows/README.md`, which only #1679 changes. No EXE-19 pull request touches it, so `main` is not merged here: that would put all of `main` in this pull request's diff. A trial merge (thrown away) builds, and the worker, stopping and readiness tests of `cmd/core` pass.
 
 ## Not done, and limits
 - The public listener closes before the worker drains, as before. From outside, a probe sees 503 only until the listener closes, then no connection. Keeping it open for a while would need a new time limit, which nobody has given.

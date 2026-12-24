@@ -10,6 +10,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -29,6 +30,7 @@ type workerPorts struct {
 // waits for the calls inside for at most the drain bound (NOEMA_TEMPORAL_SHUTDOWN_DRAIN_MS, no default, AGENT-16). The live worker (buildComposedWorkerWith) holds it.
 type activityGate struct {
 	drain time.Duration
+	clk   clock.Clock // times the drain
 
 	mu       sync.Mutex
 	stopping bool // guarded by mu: no activity starts once set
@@ -53,12 +55,10 @@ func (g *activityGate) shut() error {
 	g.mu.Unlock()
 	idle := make(chan struct{})
 	go func() { g.inflight.Wait(); close(idle) }()
-	ctx, cancel := context.WithTimeout(context.Background(), g.drain)
-	defer cancel()
 	select {
 	case <-idle:
 		return nil
-	case <-ctx.Done():
+	case <-g.clk.After(g.drain):
 		return ErrWorkerDrainTimeout
 	}
 }
