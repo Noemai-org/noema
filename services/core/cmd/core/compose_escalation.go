@@ -156,7 +156,7 @@ func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r or
 	case res.DecisionID == "" || len(res.GrantIDs) != 1 || !strings.HasPrefix(res.GrantIDs[0], "grt_") || len(res.GrantIDs[0]) == len("grt_"):
 		return fmt.Errorf("%w: an ALLOW for the create must carry a decision and exactly one grant", ErrEscalationStart)
 	}
-	_, err = e.starter.Start(ctx, EscalationStart{Session: s, CorrelationID: corr, DispositionDecisionID: r.DispositionDecisionID, CreateGrantID: res.GrantIDs[0], PlannedQueue: r.Queue})
+	_, err = e.starter.Start(ctx, EscalationStart{Session: s, CorrelationID: corr, DispositionDecisionID: r.DispositionDecisionID, CreateGrantID: res.GrantIDs[0], PlannedQueue: r.Queue, InvestigationID: r.InvestigationID})
 	var already *serviceerror.WorkflowExecutionAlreadyStarted
 	if errors.As(err, &already) {
 		return nil // the escalation of this disposition was started before: nothing is started twice
