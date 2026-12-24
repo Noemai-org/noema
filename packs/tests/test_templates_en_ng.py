@@ -149,7 +149,11 @@ class EnNgTemplates(unittest.TestCase):
     def test_every_state_of_the_answer_says_what_happens_next(self) -> None:  # A1957: customer-answer.v1 asks for it, so without it no structured answer is stored
         prefix = "fin.outcome.exception.status_explained/"
         states = {k.removeprefix(prefix) for k in templates() if k.startswith(prefix) and "REJECT_" not in k}
-        self.assertEqual({f"{prefix}{c}/next_what" for c in states}, {k for k in parts() if k.endswith("/next_what")})
+        late = {f"REJECT_CONFIRMATION_BINDING_MISMATCH_{c}" for c in states}  # A1967: a confirmation that came too late is answered with the same parts
+        self.assertEqual({f"{prefix}{c}/next_what" for c in states | late}, {k for k in parts() if k.endswith("/next_what")})
+        unclear = {k for k in parts() if k.startswith(prefix) and k.endswith("/advice_do_not") and "REJECT_" not in k}
+        refused = {k for k in parts() if k.startswith(f"{prefix}REJECT_") and k.endswith("/advice_do_not")}
+        self.assertEqual({k.replace(prefix, f"{prefix}REJECT_CONFIRMATION_BINDING_MISMATCH_") for k in unclear}, refused)
 
     def test_a_confirmation_that_no_longer_matches_has_a_sentence_for_every_class(self) -> None:  # A1967: the plain reason and the new state
         prefix = "fin.outcome.exception.status_explained/"

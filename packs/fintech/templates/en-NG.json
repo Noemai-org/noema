@@ -175,5 +175,20 @@
   "fin.outcome.exception.status_explained/SETTLEMENT_PENDING/next_what": "You can ask again later to see if it is confirmed.",
   "fin.outcome.exception.status_explained/SUCCESS_CONFIRMED/next_what": "You can ask again if something does not look right.",
   "fin.outcome.exception.status_explained/REVERSED_CONFIRMED/next_what": "You can ask again if something does not look right.",
-  "fin.outcome.exception.status_explained/REJECTED_CONFIRMED/next_what": "You can ask again if something does not look right."
+  "fin.outcome.exception.status_explained/REJECTED_CONFIRMED/next_what": "You can ask again if something does not look right.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_CONTRADICTORY_STATE/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_EXECUTION_OUTCOME_UNKNOWN/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_INSUFFICIENT_EVIDENCE/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_POSSIBLE_DUPLICATE/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_EVENT_ORDER_UNCERTAIN/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_SETTLEMENT_PENDING/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_SUCCESS_CONFIRMED/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_REVERSED_CONFIRMED/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_REJECTED_CONFIRMED/next_what": "You can ask again to see what we can confirm now.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_CONTRADICTORY_STATE/advice_do_not": "Please do not send it again until we confirm what happened.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_EXECUTION_OUTCOME_UNKNOWN/advice_do_not": "Please do not send it again until we confirm what happened.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_INSUFFICIENT_EVIDENCE/advice_do_not": "Please do not send it again until we confirm what happened.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_POSSIBLE_DUPLICATE/advice_do_not": "Please do not send it again until we confirm what happened.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_EVENT_ORDER_UNCERTAIN/advice_do_not": "Please do not send it again until we confirm what happened.",
+  "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_SETTLEMENT_PENDING/advice_do_not": "Please do not send it again until we confirm what happened."
 }
