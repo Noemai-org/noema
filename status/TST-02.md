@@ -90,6 +90,19 @@ Next step (needs the card or change request to list `.github/workflows/`, Tier 1
 - Exact next step: none in this PR can make the smoke complete. Decisions needed: (1) the post-GW1 request-byte check of the two recorded cases (A1603), (2) recordings for the other cases (the Founders' spend decision after GW1), (3) DEBT-102 (route wiring and the follow-up-turn design). Until then #1566 stays Draft and held (A1583).
 - Do not touch: the cases, the scorer, the selection, `smoke_blocked.json` to make the job pass.
 
+# Session 2026-12-22 14:30 WAT · TST-02 · EL hand-off of #1572 (worker wtst02)
+
+## Session summary
+- What changed (PR links): noema#1572: #1566's branch merged in (no rebase, clean). A defect in this PR's own A1602 scrub fixed, red first: red `6cac85605` (pushed alone), green `212ed383e`.
+- Why: A1602's rule is that the contract error prints a value only when it matches `^[A-Z][A-Z0-9_]{2,63}$`, anything else `<non-enum value>`. Two cases broke it: (1) `benchmark/contracts.py` cuts each error message at 160 characters, so a long value lost its closing quote and its words were printed (e.g. a 200-character value printed about 130 of its characters); (2) Python prints a value holding both quote marks with backslash escapes (`'x\'y"…'`), and the old pattern ended the quote at the escaped mark, letting the rest through. The pattern now honours backslash escapes and runs an unterminated quote to the end of the message.
+- CONFLICT block: the PR body says "CONFLICT DETECTED: None"; there is no open CONFLICT block on #1572.
+- Tests added (A1602, AGENT-13): `test_a_contract_error_never_echoes_a_free_text_value_cut_short_or_with_both_quotes` (five sub-cases). Regression cases added: that test. Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA
+- Hand mutants of the new pattern, each run against the test file: single-quote unterminated end removed: caught; single-quote escape handling removed: caught; double-quote unterminated end removed: caught; the optional trailing backslash before the end removed: caught; double-quote escape handling removed: survives, an equivalent mutant (a double-quoted Python repr never holds `\"`, so the two patterns match the same strings). The pre-fix code fails five sub-cases.
+- Boundary: a value cut exactly after a backslash; an enum-shaped value cut short stays enum-shaped (harmless); jsonschema fixed text with an apostrophe would be over-scrubbed, never under (fail safe).
+- Not covered: a free-text object key in the location path (the scrub keeps the path); on v3/v4 the `facts` keys are limited by `propertyNames`, and the sorted first error is the `propertyNames` one in the case tried, so no leak was shown; not changed.
+- Local: `benchmark.runner.test_reconstruction` passes; `mypy -p benchmark` clean; gitleaks over `origin/main..HEAD` clean. `git diff --name-only origin/feat/TST-02-per-pr-smoke...HEAD`: `benchmark/runner/reconstruction.py`, `benchmark/runner/test_reconstruction.py`, `status/TST-02.md`.
 # Session 2026-12-24 · TST-02 · G2 · the smoke runs what can complete and names the rest
 
 Rulings A1951 (the hold of A1775 on this job is lifted for G2), A1485, A1454.
