@@ -7,7 +7,8 @@
 #   facade.crt/.key        the facade listener's server certificate (DNS mcp-facade, localhost; IP 127.0.0.1), server use only. Mounted into the facade only
 #                          (NOEMA_MCP_LISTEN_TLS_CERT_FILE, NOEMA_MCP_LISTEN_TLS_KEY_FILE).
 #   agent-client.crt/.key  the agent's client certificate (CN agent_synthetic), client use only. Mounted into the agent only.
-#   facade-ca.crt          the CA certificate: the facade's client CA (NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE) and the agent's CA for verifying the facade.
+#   facade-ca.crt          the CA certificate, as the facade's client CA (NOEMA_MCP_LISTEN_TLS_CLIENT_CA_FILE). Mounted into the facade only.
+#   agent-ca.crt           the same CA certificate, as the agent's CA for verifying the facade. Mounted into the agent only. Two files, so each goes into one container.
 # The CA's private key exists only while this script runs and is deleted before it ends: nothing can mint a further certificate afterwards. This CA is not the service CA or the operator CA of
 # tls_local.sh and signs nothing of theirs. EVERY run mints a fresh set, valid for at most 24 hours (as the operator side, A831): a longer one is refused and nothing is installed. The facade must be
 # restarted to trust a new CA. Keys are written with mode 600 (the bench containers run as the invoking user, NOEMA_BENCH_UID) and are never printed or committed. Values are never printed.
@@ -18,7 +19,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 dir="${1:-$here/secrets/mode2-tls}"
 mkdir -p "$dir"
 dir="$(cd "$dir" && pwd)"
-files="facade-ca.crt facade.crt facade.key agent-client.crt agent-client.key"
+files="facade-ca.crt agent-ca.crt facade.crt facade.key agent-client.crt agent-client.key"
 command -v openssl >/dev/null || { echo "mode2_tls_local.sh: openssl is required to make the Mode 2 mTLS material" >&2; exit 2; }
 umask 077
 chmod 700 "$dir"
@@ -48,10 +49,17 @@ issue agent-client agent_synthetic clientAuth ""
 for n in ca facade agent-client; do
   if openssl x509 -in "$n.crt" -noout -checkend 86401 >/dev/null 2>&1; then echo "mode2_tls_local.sh: a certificate longer than 24 hours was issued; refused" >&2; exit 1; fi
 done
-cp ca.crt "$dir/facade-ca.crt"
-for n in facade agent-client; do
-  cp "$n.crt" "$dir/$n.crt"
-  cp "$n.key" "$dir/$n.key"
+# Install all or nothing (the prompt of 24 Dec 2026, item 8). Every file is made ready, with its mode, in the work area, which is inside the target folder, so each install is a
+# rename on one file system. Each key goes in before its certificate, so no certificate is ever without its key, and if any step fails every file installed so far is removed.
+# The CA certificate is installed twice, as facade-ca.crt (the facade's client CA) and agent-ca.crt (the agent's, to verify the facade), so each file goes into one container.
+cp ca.crt agent-ca.crt
+mv ca.crt facade-ca.crt
+chmod 644 facade-ca.crt agent-ca.crt facade.crt agent-client.crt
+chmod 600 facade.key agent-client.key
+installed=""
+trap 'rc=$?; if [ "$rc" -ne 0 ]; then for f in $installed; do rm -f "$dir/$f"; done; fi; cd "$dir"; rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM
+for f in facade.key facade.crt agent-client.key agent-client.crt facade-ca.crt agent-ca.crt; do
+  installed="$installed $f"
+  mv "$f" "$dir/$f"
 done
-chmod 644 "$dir/facade-ca.crt" "$dir/facade.crt" "$dir/agent-client.crt"
-chmod 600 "$dir/facade.key" "$dir/agent-client.key"

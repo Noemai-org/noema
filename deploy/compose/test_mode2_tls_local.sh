@@ -90,6 +90,18 @@ for f in facade.key facade.crt agent-client.key agent-client.crt facade-ca.crt a
   left="$(ls -A "$out" 2>/dev/null)"
   [ -z "$left" ] || fail "an install that failed at $f left: $(echo $left)"
 done
+# a crash during the install (the script killed, so no trap runs) still leaves no certificate without its key: each key goes in before its certificate
+for tool in cp mv; do
+  realtool="$(command -v $tool)"
+  printf '#!/bin/sh\nfor last; do :; done\ncase "$last" in "$CRASH_INSTALL") kill -9 $PPID; exit 1;; esac\nexec "%s" "$@"\n' "$realtool" > "$work/failbin/$tool"
+done
+for f in facade.key facade.crt agent-client.key agent-client.crt facade-ca.crt agent-ca.crt; do
+  out="$work/crashed-$f"
+  CRASH_INSTALL="$out/$f" PATH="$work/failbin:$PATH" sh "$here/mode2_tls_local.sh" "$out" >/dev/null 2>&1 || true
+  for c in facade agent-client; do
+    [ -e "$out/$c.crt" ] && [ ! -e "$out/$c.key" ] && fail "a crash at $f left $c.crt without its key"
+  done
+done
 # nothing of this is committed: the default folder is git-ignored
 git -C "$here" check-ignore -q "$here/secrets/mode2-tls/facade.key" || fail "the default output folder is not git-ignored"
 echo "test_mode2_tls_local.sh: ok"
