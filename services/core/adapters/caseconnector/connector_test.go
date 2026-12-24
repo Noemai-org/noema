@@ -100,8 +100,8 @@ func encoded(t *testing.T, params map[string]any) map[string]caseconnector.Param
 	return out
 }
 
-var commandOf = map[string]string{bridge.CapCreateEscalationCase: caseconnector.CommandCreate, bridge.CapRouteToInternalOwner: caseconnector.CommandRoute,
-	bridge.CapRecordInvestigationEvidence: caseconnector.CommandEvidence, bridge.CapLogComplaintReference: caseconnector.CommandComplaint}
+var commandOf = map[string]string{CapCreateEscalationCase: caseconnector.CommandCreate, CapRouteToInternalOwner: caseconnector.CommandRoute,
+	CapRecordInvestigationEvidence: caseconnector.CommandEvidence, CapLogComplaintReference: caseconnector.CommandComplaint}
 
 func find(t *testing.T, h *held, capability, asPrincipal, onSubject, withKey string) (string, string) {
 	t.Helper()
@@ -126,7 +126,7 @@ func find(t *testing.T, h *held, capability, asPrincipal, onSubject, withKey str
 
 // INV-37, INV-12 (REQ-CAP-007): an effect is found only by its key, on the grant's own tenant, principal and subject; everything else is not yet known, and no answer is ever an absence.
 func TestFindEffectFindsTheKeyAndNeverProvesAnAbsence(t *testing.T) {
-	refs := map[string]string{bridge.CapCreateEscalationCase: "CMP-1", bridge.CapRouteToInternalOwner: "CMP-1", bridge.CapRecordInvestigationEvidence: "att_1", bridge.CapLogComplaintReference: "cmp_1"}
+	refs := map[string]string{CapCreateEscalationCase: "CMP-1", CapRouteToInternalOwner: "CMP-1", CapRecordInvestigationEvidence: "att_1", CapLogComplaintReference: "cmp_1"}
 	for _, capability := range capabilities {
 		if result, ref := find(t, wholeHeld(), capability, principal, subject, key); result != "FOUND" || ref != refs[capability] {
 			t.Errorf("%s: %s %q", capability, result, ref)
@@ -239,17 +239,17 @@ func TestARequestTheConnectorWasNotMadeForIsRefused(t *testing.T) {
 		edit       func(*contracts.ActionConnectorV1ApplyRequest)
 		raw        string
 	}{
-		"no clock":          {func(s *caseconnector.System) { s.Clock = nil }, bridge.CapCreateEscalationCase, keep, "CONNECTOR_NOT_CONFIGURED"},
-		"no case system":    {func(s *caseconnector.System) { s.Case = nil }, bridge.CapCreateEscalationCase, keep, "NO_ADAPTER_FOR_CAPABILITY"},
-		"no evidence half":  {func(s *caseconnector.System) { s.Records = nil }, bridge.CapRecordInvestigationEvidence, keep, "NO_ADAPTER_FOR_CAPABILITY"},
-		"no complaint half": {func(s *caseconnector.System) { s.Records = nil }, bridge.CapLogComplaintReference, keep, "NO_ADAPTER_FOR_CAPABILITY"},
-		"another command": {nil, bridge.CapCreateEscalationCase, func(r *contracts.ActionConnectorV1ApplyRequest) {
-			r.Command, r.Params = caseconnector.CommandComplaint, encoded(t, paramsOf(bridge.CapLogComplaintReference))
+		"no clock":          {func(s *caseconnector.System) { s.Clock = nil }, CapCreateEscalationCase, keep, "CONNECTOR_NOT_CONFIGURED"},
+		"no case system":    {func(s *caseconnector.System) { s.Case = nil }, CapCreateEscalationCase, keep, "NO_ADAPTER_FOR_CAPABILITY"},
+		"no evidence half":  {func(s *caseconnector.System) { s.Records = nil }, CapRecordInvestigationEvidence, keep, "NO_ADAPTER_FOR_CAPABILITY"},
+		"no complaint half": {func(s *caseconnector.System) { s.Records = nil }, CapLogComplaintReference, keep, "NO_ADAPTER_FOR_CAPABILITY"},
+		"another command": {nil, CapCreateEscalationCase, func(r *contracts.ActionConnectorV1ApplyRequest) {
+			r.Command, r.Params = caseconnector.CommandComplaint, encoded(t, paramsOf(CapLogComplaintReference))
 		}, "NO_ADAPTER_FOR_CAPABILITY"},
-		"another major version": {nil, bridge.CapCreateEscalationCase, func(r *contracts.ActionConnectorV1ApplyRequest) { r.SchemaVersion = "2.0" }, "UNSUPPORTED_CONTRACT_VERSION"},
-		"no version to route":   {nil, bridge.CapRouteToInternalOwner, func(r *contracts.ActionConnectorV1ApplyRequest) { r.ExpectedVersion = "none" }, "CONDITIONAL_WRITE_WITHOUT_EXPECTED_VERSION"},
-		"an empty version":      {nil, bridge.CapRouteToInternalOwner, func(r *contracts.ActionConnectorV1ApplyRequest) { r.ExpectedVersion = "" }, "CONDITIONAL_WRITE_WITHOUT_EXPECTED_VERSION"},
-		"another subject":       {nil, bridge.CapCreateEscalationCase, func(r *contracts.ActionConnectorV1ApplyRequest) { r.SubjectRef = "sim.transaction:TX2" }, "SUBJECT_MISMATCH"},
+		"another major version": {nil, CapCreateEscalationCase, func(r *contracts.ActionConnectorV1ApplyRequest) { r.SchemaVersion = "2.0" }, "UNSUPPORTED_CONTRACT_VERSION"},
+		"no version to route":   {nil, CapRouteToInternalOwner, func(r *contracts.ActionConnectorV1ApplyRequest) { r.ExpectedVersion = "none" }, "CONDITIONAL_WRITE_WITHOUT_EXPECTED_VERSION"},
+		"an empty version":      {nil, CapRouteToInternalOwner, func(r *contracts.ActionConnectorV1ApplyRequest) { r.ExpectedVersion = "" }, "CONDITIONAL_WRITE_WITHOUT_EXPECTED_VERSION"},
+		"another subject":       {nil, CapCreateEscalationCase, func(r *contracts.ActionConnectorV1ApplyRequest) { r.SubjectRef = "sim.transaction:TX2" }, "SUBJECT_MISMATCH"},
 	} {
 		h := wholeHeld()
 		h.answer = adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "CMP-1", RawCode: "201"}
@@ -263,17 +263,17 @@ func TestARequestTheConnectorWasNotMadeForIsRefused(t *testing.T) {
 	}
 }
 
-// A case of the planned epoch that is neither open nor routed does not stop a new one, on the old path and on the generic one. The client of the case system knows no such status today, so this one is
-// proved over the port.
+// A finished case of the planned epoch does not stop a new one, on the old path and on the generic one, and passes no version. Every other status: status_words_test.go. The client of the case
+// system knows no such status today, so this one is proved over the port.
 func TestParityOfACaseThatIsNoLongerActive(t *testing.T) {
 	h := wholeHeld()
 	h.cases.Items[0].Status = "CLOSED"
 	sys := system(h)
-	params := paramsOf(bridge.CapCreateEscalationCase)
+	params := paramsOf(CapCreateEscalationCase)
 	params["epoch"] = int64(2)
 	grant := controller.Grant{TenantID: tenant, PrincipalID: principal, TargetRef: subject}
-	step := controller.PlanStep{CapabilityID: bridge.CapCreateEscalationCase, Params: params}
-	for name, r := range map[string]controller.Revalidator{"old": bridge.CaseRevalidator{Case: h, Records: h},
+	step := controller.PlanStep{CapabilityID: CapCreateEscalationCase, Params: params}
+	for name, r := range map[string]controller.Revalidator{"old": CaseRevalidator{Case: h, Records: h},
 		"generic": bridge.ConnectorRevalidator{Table: packTable(t), Scope: scopeOf(t, sys), Unread: caseconnector.Unread()}} {
 		if got, err := r.Revalidate(context.Background(), grant, step); err != nil || !got.Passed || got.ExpectedFrom != nil {
 			t.Errorf("%s: %+v, %v; want a pass with no version", name, got, err)
@@ -300,7 +300,7 @@ func TestTheStateIsTheSubjectsOwnOrAnError(t *testing.T) {
 			"another principal": read(system(wholeHeld()), capability, "usr_200", tenant, subject), "another tenant": read(system(wholeHeld()), capability, principal, "ten_bb", subject),
 			"another subject": read(system(wholeHeld()), capability, principal, tenant, "sim.transaction:TX2"), "no case system": read(noCase, capability, principal, tenant, subject), "no clock": read(noClock, capability, principal, tenant, subject),
 		}
-		if capability != bridge.CapCreateEscalationCase {
+		if capability != CapCreateEscalationCase {
 			cases["a version that reads as none"] = read(system(noToken), capability, principal, tenant, subject)
 		}
 		for name, err := range cases {
@@ -311,12 +311,12 @@ func TestTheStateIsTheSubjectsOwnOrAnError(t *testing.T) {
 	}
 	empty := wholeHeld()
 	empty.cases.Items = nil
-	if read(system(empty), bridge.CapCreateEscalationCase, "", tenant, subject) == nil {
+	if read(system(empty), CapCreateEscalationCase, "", tenant, subject) == nil {
 		t.Error("no principal and an empty list: want an error, not an absence")
 	}
 	noRecords := system(wholeHeld())
 	noRecords.Records = nil
-	if read(noRecords, bridge.CapLogComplaintReference, principal, tenant, subject) == nil {
+	if read(noRecords, CapLogComplaintReference, principal, tenant, subject) == nil {
 		t.Error("a complaint with no complaint half: want an error")
 	}
 	if _, err := system(wholeHeld()).For(principal, "resend", nil, 0).ReadState(context.Background(), contracts.ActionConnectorV1ReadStateRequest{TenantId: tenant, SubjectRef: subject}); err == nil {

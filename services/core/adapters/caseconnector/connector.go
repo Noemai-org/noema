@@ -6,7 +6,7 @@
 //
 // A connector is made for one planned write (System.For): the principal comes from the grant (INV-12), and a write is refused when its parameters lead to another subject than the grant's.
 //
-// May import: the standard library, adapters, platform/clock and internal/contracts.
+// May import: the standard library, adapters, platform/clock, platform/packdoc (the finished statuses) and internal/contracts.
 package caseconnector
 
 import (
@@ -19,6 +19,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // The commands this connector serves (a descriptor's adapter_binding.command).
@@ -66,6 +67,8 @@ type System struct {
 	Records     adapters.CaseRecords
 	Clock       clock.Clock
 	Description contracts.ActionConnectorV1DescribeResponse
+	// Finished is the statuses of this system that mean a case is over, by the pack that declares the capability (A2035). Every other status counts as open (A2036).
+	Finished packdoc.FinishedStatuses
 }
 
 // Unread is the declared revalidation reads this connector does not make, by command. A read of the subject itself belongs to the subject's own system, not to the case system, and the queue of a
@@ -130,8 +133,8 @@ func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnector
 		if rec, err = c.subjectsCase(ctx, tenant, subject); err != nil {
 			break
 		}
-		facts[factCaseStatus] = active(rec)
-		if c.command == CommandRoute { // the one write conditional on a version: the case's own, read now (A1315)
+		facts[factCaseStatus] = rec.Status != "" && !c.sys.Finished.Has(rec.Status) // a follow-up goes on unless the case is finished, or has no status at all
+		if c.command == CommandRoute {                                              // the one write conditional on a version: the case's own, read now (A1315)
 			version = rec.VersionToken
 		}
 		if c.command == CommandComplaint {
@@ -153,9 +156,6 @@ func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnector
 	return contracts.ActionConnectorV1ReadStateResponse{SchemaVersion: schema, Operation: "read_state", Kind: "response", AsOf: stamp(c.sys.Clock.Now()), VersionToken: version, State: state,
 		Corrections: []contracts.ActionConnectorV1ReadStateResponseCorrectionsItem{}}, nil
 }
-
-// active reports whether a case can still be acted on.
-func active(c adapters.CaseRecord) bool { return c.Status == "OPEN" || c.Status == "ROUTED" }
 
 // owned reports whether a case is of the grant's tenant, principal and subject, by the whole reference (A1313).
 func (c *Connector) owned(rec adapters.CaseRecord, tenant, subject string) bool {
@@ -184,7 +184,7 @@ func (c *Connector) noOpenCase(ctx context.Context, tenant, subject string) (boo
 		if !c.owned(rec, tenant, subject) {
 			return false, ErrNotTheSubjects
 		}
-		if active(rec) && rec.Epoch == epoch {
+		if !c.sys.Finished.Has(rec.Status) && rec.Epoch == epoch { // an unknown status, and no status, count as open (A2036)
 			none = false
 		}
 	}

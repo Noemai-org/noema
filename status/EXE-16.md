@@ -79,7 +79,21 @@ Overlap: noema#1464 edits the same bridge files and has a case connector over ot
 
 ## Pre-work for the next agent
 - Exact next step (EL, the retirement PR): in `bridge.CaseSite` (or a new `Site`) take the pack's binding table, a `Scope` and `Unread`, and return `ConnectorDispatcher{Table, Scope}` and `ConnectorRevalidator{Table, Scope, Unread}`. `execution/casesource` builds `caseconnector.System{Case: c, Records: c, Clock: clk}` and wraps `System.For` as the `Scope`; `cmd/core/compose_execution_site.go` passes the table from the loaded pack and the clock. Then switch `execution/e2e/stack_test.go`, run the golden and G1 tests, delete `dispatch.go` and `revalidate.go`, and empty the ratchet's pin.
-- Before that switch, the pack needs an `adapter_binding` for the complaint capability, or the complaint is no longer dispatched.
+- The complaint capability has no `adapter_binding` and gets none in any release (HO's ruling, relayed 24 Dec 2026; it is an irreversible regulatory write that Outcome cannot read back, DEBT-UND-15-1). It is refused today already: the plan step says that no adapter exists for it and the binding check refuses it (`cmd/core/compose_plansource_facts.go:47`, `compose_writepacks.go:168`). The switch keeps that refusal; the bridge's hard-coded mapping for it goes away with the old path. (Corrected: this line said that the switch would stop a dispatch.)
 - Open questions (owner): (a) the contract has no principal, raw code or planned write in its messages (CON-10 owner); (b) its text parameters are at most 512 characters and an evidence payload may be 1 MiB (CON-10 owner); (c) `subject_resource.status` and `current_queue` are declared as reads and nobody makes them, on either path (EL, Architect); (d) the in-flight horizon and the deduplication window of the case system have no value: `Describe` needs them as configuration (Architect).
 - Files to read first: `services/core/execution/bridge/scoped_connector.go`, `services/core/adapters/caseconnector/README.md`.
 - Do not touch: the golden files, the controller's E7 semantics.
+
+# Session 2026-12-24 17:00 WAT · EXE-16 (HO's builder, noema#1704: the connector's finished statuses, and a parity proof that outlives the old path)
+
+## Session summary
+- What changed (PR links): noema#1704, with release A's branch merged in at `306c24d39` and the pull request's base moved to `release/EXE-18-handoff-core` (noema#1709 is part of it).
+- Why: `caseconnector` still read "OPEN or ROUTED" as the only open statuses. After noema#1742 (A2035, A2036) the old path counts every status that is not declared finished as open, so on the generic path a create would have passed beside a case in an unknown status: a second case for one matter (INV-19).
+- The fix: `System.Finished` (`packdoc.FinishedStatuses`), the words of the pack that declares the capability; the zero value is today's one word. No status word is left in the connector.
+- The parity proof no longer needs the old path to exist: `oldpath_dispatch_test.go` and `oldpath_revalidate_test.go` are `execution/bridge/dispatch.go` and `revalidate.go` of release A, byte for byte after the package name (compared with `diff`). The full parity run passed first against the bridge's own old path, then against the frozen copy.
+- The epoch is now given to both paths as the plan carries it (text), and as an integer: they read the same (noema#1698 is in release A).
+- The harness gives the complaint a synthetic binding, in these tests only: the pack gives it none (HO's ruling above). It proves that the connector's command would behave as the old path's does, not that anything reaches it.
+- Risks, and how they are contained: not wired here. Every listed difference of the earlier session stands; none was added.
+- Tests added (REQ-EXE-003, REQ-EXE-011; INV-03, INV-19): `TestEveryStatusIsJudgedByThePacksWordsOnBothPaths` (11 statuses, 3 declarations, 4 capabilities), `TestAnUnknownStatusBesideAFinishedOneStillStopsTheCreate`. Red `873c016e3`, first failing assertion `status_words_test.go:44`.
+- Hand mutants: 5 of 5 caught (`TestEveryStatus...`, `TestAnUnknownStatus...`, `TestParityOfTheRevalidation...`).
+- Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
