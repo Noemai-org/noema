@@ -24,8 +24,7 @@ import (
 // wire_events.go builds the events route of EDG-02 (REQ-API-001; INV-12, INV-21): GET /v1/conversations/{conversation_ref}/events as a stream of sse-event.v1 payloads, read from
 // the Record directly, in chain order, as the tenant's own record_read login (forced row-level security, DEBT-04; the outbox of noema#693 is not needed). The mount line is the final
 // main.go PR's. A conversation is an investigation (inv_...). The feed emits `progress` events with the public stage (publicstage.Of), the card of a requested confirmation (A1573) and the open
-// question (wire_events_clarification.go). It emits no `answer`: no Record payload carries the content of an end-user answer (see status/EDG-02-wire-events.md), and the feed never builds one from
-// anything else. It never emits an internal state, an event payload, or an event of another principal or tenant.
+// question (wire_events_clarification.go) and the answer recorded with an explanation (A1957, wire_events_answer.go): the feed never builds one from anything else. It never emits an internal state, an event payload, or an event of another principal or tenant.
 
 // The settings of the route. Every one is required once the Record reader is configured and none has a default: they are policy numbers of the Architect and the Founders (AGENT-16).
 const (
@@ -284,12 +283,14 @@ func (f *recordFeed) derive(ctx context.Context, rows []chain.Row, p session.Pri
 			}
 			asked.node = node
 			steps = append(steps, feedStep{asked: asked})
+		case r.EventType == evtRendered:
+			_ = r // red: the recorded answer is not told
 		}
 	}
 	if inputs == 0 {
 		return events.Batch{}, events.ErrNotFound
 	}
-	return f.batch(ctx, steps, openQuestion(rows, corr, ref), p.Tenant, corr, after)
+	return f.batch(ctx, steps, openQuestion(rows, corr, ref), currentAnswer(rows, corr), p.Tenant, corr, after)
 }
 
 // readChange reads the target state and the instant of one INVESTIGATION_STATE_CHANGED row. A row that does not have them is an error, never a guess.
