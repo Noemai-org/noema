@@ -135,7 +135,7 @@ Overlap with open pull requests: noema#1397 changes `edge/events/events.go`, whi
 - Stacked on feat/INP-01-plain-text-follow-up; feat/RES-03-stored-answer is merged in.
 
 ## QA
-- Red, local: `wire_events_answer_test.go:73: ... want understanding, working, the answer, answered`; `wire_events_answer_pg_test.go: the stream: 200` with no `event: answer`. CI has not run.
+- Red, local: the first red commit, `a7bbd548d`, did not build (an unused variable in the stub), so it proves nothing. The red that counts is the commit named "RED again": `wire_events_answer_test.go:73: ... want understanding, working, the answer, answered`, the reload without `last_answer`, and `wire_events_answer_pg_test.go: the stream: 200` with no answer. CI has not run.
 - Hand mutants: 16 killed by named tests; the one that left the reader uncomposed survived at first and `TestTheReadBoundIsRequiredWhenTheOrchestratorSettingsAreGiven` now asks for it.
 
 ## Pre-work for the next agent

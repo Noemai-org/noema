@@ -284,7 +284,13 @@ func (f *recordFeed) derive(ctx context.Context, rows []chain.Row, p session.Pri
 			asked.node = node
 			steps = append(steps, feedStep{asked: asked})
 		case r.EventType == evtRendered:
-			_ = r // red: the recorded answer is not told
+			answer, err := readAnswer(r)
+			if err != nil {
+				return events.Batch{}, err
+			}
+			if answer != nil {
+				steps = append(steps, feedStep{answer: answer})
+			}
 		}
 	}
 	if inputs == 0 {
