@@ -44,3 +44,7 @@ The operator CA file, server certificate and key (required settings).
 ## Sources and gaps
 
 Read: `doc.go`, route registrations. Not run: tests.
+
+## The mode route (TRU-22)
+
+`POST /v1/ops/tenants/{tenant}/modes` (`modes.go`) is served only when `Config.Modes` is set. It checks the client certificate (the console's backend), then the `Authorization: Bearer` operator token, and hands both to the `ModeChanger` with the tenant of the path and the decoded `mode-change-request.v1`; the changer verifies the token against that tenant and that exact request, so the tenant and the person are the token's, never the body's or the path's. The answers are a closed set: `200 {"mode_change":"applied",...}`; `401 not_authenticated` (no or bad token, no certificate); `403`/`409`/`422 {"error":"refused","code":"...","reason":"..."}` for a refusal of the rules (`NOT_PERMITTED`, `CROSS_TENANT`, `STEP_UP_REQUIRED`, `STALE_VERSION`, `KILL_SWITCH_ON`, `GOVERNED_EVIDENCE_REQUIRED`, `TOKEN_REPLAYED`, `UNCHANGED`, `INVALID_CONFIG`, `SEGMENT_UNSUPPORTED`, `TOKEN_NOT_FOR_REQUEST`); `400 bad_request`; `500 internal`. A refusal whose code is not in the set is `500`. A reason names no tenant, person or value.

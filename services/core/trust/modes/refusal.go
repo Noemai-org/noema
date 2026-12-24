@@ -13,13 +13,15 @@ const (
 	CodeStaleVersion       Code = "STALE_VERSION"              // the operator did not see the current version
 	CodeStepUpRequired     Code = "STEP_UP_REQUIRED"           // a raise without a strong login
 	CodeKillSwitchOn       Code = "KILL_SWITCH_ON"             // a raise while the tenant's kill switch is on
-	CodeGovernedEvidence   Code = "GOVERNED_EVIDENCE_REQUIRED" // GOVERNED on a real tenant without a committed capability evidence record
+	CodeGovernedEvidence   Code = "GOVERNED_EVIDENCE_REQUIRED" // GOVERNED on a real tenant without a committed evidence record (no waiver path, A1792 (d))
 	CodeSegmentUnsupported Code = "SEGMENT_UNSUPPORTED"        // a non-default segment, which nothing can enforce yet
 	CodeUnchanged          Code = "UNCHANGED"                  // the request changes nothing
 	CodeNoConfig           Code = "NO_CONFIG"                  // the capability has no setting: inactive
 	CodeModeInsufficient   Code = "MODE_INSUFFICIENT"          // the mode in force allows no write
 	CodeApprovalRequired   Code = "APPROVAL_REQUIRED"          // ASSISTED and no named approver's approval
 	CodeConfigChanged      Code = "CONFIG_CHANGED"             // the setting is not the one the grant was bound to
+	CodeTokenReplayed      Code = "TOKEN_REPLAYED"             // the operator token's once-only id was spent by an earlier change (TRU-22)
+	CodeAlreadySet         Code = "ALREADY_SET"                // a provisioning seed found a setting: provisioning never overwrites one (TRU-22)
 )
 
 // ErrRefused is what every Refusal wraps: errors.Is(err, ErrRefused) tells a refusal from a fault.
