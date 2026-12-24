@@ -44,7 +44,22 @@ func govGate(t *testing.T, m ExposureReader) *governedGate {
 	if err != nil || g == nil {
 		t.Fatalf("gate %v %v", g, err)
 	}
+	g.slots = slotStub{} // A1437: the slot view the composition plugs in; here no earlier dispatch is held
 	return g
+}
+
+// slotStub stands for the Execution side's slot view (tested over the database with the Execution package's own tests). It answers held and err, and keeps the keys it was asked.
+type slotStub struct {
+	held bool
+	err  error
+	keys *[]string
+}
+
+func (s slotStub) Unresolved(_ context.Context, tenantID, key string) (bool, error) {
+	if s.keys != nil {
+		*s.keys = append(*s.keys, tenantID+"|"+key)
+	}
+	return s.held, s.err
 }
 
 // govGateDeclaring is govGate over a lattice that declares where the sealed original names its write (A1338), as a pack that supports a remedy would.
@@ -92,7 +107,7 @@ func govGateUndeclaring(t *testing.T, m ExposureReader) *governedGate {
 }
 
 func govQuery(class string, value int64, unit string) intake.GovernedQuery {
-	return intake.GovernedQuery{TenantID: "ten_aa", CapabilityID: govCap, Classification: class, Step: intake.PlanStep{CapabilityID: govCap, Magnitude: &intake.PlanMagnitude{Value: value, Unit: unit}},
+	return intake.GovernedQuery{TenantID: "ten_aa", CapabilityID: govCap, Classification: class, Step: intake.PlanStep{CapabilityID: govCap, TargetRef: "TX1", Magnitude: &intake.PlanMagnitude{Value: value, Unit: unit}},
 		Original: &intake.PlanMagnitude{Value: value, Unit: unit, Ref: &intake.OriginalRef{Key: "key", CorrelationID: "corr", Capability: "cap", TargetRef: "ref", Finality: "IRREVOCABLE"}}} // the fixture states its finality (A1353): unset would be UNDECLARED
 }
 
@@ -252,5 +267,76 @@ func TestTheStatedFinalityDecidesTheVariantAndUnsetIsNeverIrrevocable(t *testing
 				t.Errorf("revocable, %s: %+v", meterName, rev)
 			}
 		}
+	}
+}
+
+// RCV-06, A1437 (REQ-TRU-014, REQ-RCV-003; INV-07, INV-17, AGENT-08): when the action's effect slot already holds an earlier dispatch whose outcome is not resolved, the gate answers "not
+// established" by its existing branch: a governed ESCALATE with the pack's existing absence code, no reservation and no new ALLOW, whatever the classification says. The slot asked is the one the
+// grant would name: the tenant's, with the capability's family and the step's target.
+func TestA1437AnUnresolvedEarlierDispatchIsNotEstablished(t *testing.T) {
+	for _, class := range []string{"REJECTED_CONFIRMED", "SUCCESS_CONFIRMED", "NO_SUCH_CLASS"} {
+		var asked []string
+		g := govGateDeclaring(t, fakeMeter{used: 0, limit: 500000000, declared: true})
+		g.slots = slotStub{held: true, keys: &asked}
+		a, err := g.Evaluate(context.Background(), govQuery(class, 250000, g.limits.Limits.Unit))
+		if err != nil || !a.Governed || a.Disposition != finality.Escalate || a.ReasonCode != g.table.Reasons().NotEstablished || a.Reserve != 0 || a.Confirm {
+			t.Errorf("%s: %+v %v; want a governed ESCALATE with the absence code and no reservation", class, a, err)
+		}
+		if want := "ten_aa|" + g.families[govCap] + ":TX1"; len(asked) != 1 || asked[0] != want || g.families[govCap] == "" {
+			t.Errorf("%s: slots asked %v; want [%s]", class, asked, want)
+		}
+	}
+}
+
+// A1437: a slot that holds nothing changes no answer (the cases of TestGovernedGateAnswersFromThePackAndTheMeter run with it); a slot that cannot be read, no slot view, or a target that forms
+// no key fails closed, never as a free slot.
+func TestA1437ASlotThatCannotBeReadClosesTheGate(t *testing.T) {
+	for name, fix := range map[string]func(*governedGate, *intake.GovernedQuery){
+		"the read fails": func(g *governedGate, _ *intake.GovernedQuery) {
+			g.slots = slotStub{err: errors.New("synthetic slot read failure")}
+		},
+		"no slot view":         func(g *governedGate, _ *intake.GovernedQuery) { g.slots = nil },
+		"no target":            func(_ *governedGate, q *intake.GovernedQuery) { q.Step.TargetRef = "" },
+		"a family of no write": func(g *governedGate, _ *intake.GovernedQuery) { g.families = map[string]string{} },
+	} {
+		g := govGateDeclaring(t, fakeMeter{used: 0, limit: 500000000, declared: true})
+		q := govQuery("REJECTED_CONFIRMED", 250000, g.limits.Limits.Unit)
+		fix(g, &q)
+		if a, err := g.Evaluate(context.Background(), q); !errors.Is(err, ErrGovernedGate) || a.Governed {
+			t.Errorf("%s: %+v %v; want ErrGovernedGate", name, a, err)
+		}
+	}
+}
+
+// rsView answers a fixed slot reading and records the tenant it was asked for.
+type rsView struct {
+	held  bool
+	asked []string
+}
+
+func (v *rsView) SlotUnresolved(_ context.Context, tenantID, _ string) (bool, error) {
+	v.asked = append(v.asked, tenantID)
+	return v.held, nil
+}
+
+// A1437, INV-12: a tenant with no slot view (absent or nil) closes the gate; it never borrows another tenant's view and never reads as "nothing held".
+func TestA1437ATenantWithNoSlotViewClosesTheGateAndNeverBorrowsAnother(t *testing.T) {
+	other := &rsView{held: false}
+	for name, views := range map[string]map[string]slotReader{
+		"absent": {"ten_other": other},
+		"nil":    {"ten_mine": nil, "ten_other": other},
+	} {
+		held, err := tenantSlots{views: views, timeout: time.Second}.Unresolved(context.Background(), "ten_mine", "slot_key")
+		if !errors.Is(err, ErrGovernedGate) || held {
+			t.Errorf("%s: %v, %v; want ErrGovernedGate", name, held, err)
+		}
+	}
+	if len(other.asked) != 0 {
+		t.Fatalf("another tenant's view was asked: %v", other.asked)
+	}
+	mine := &rsView{held: true}
+	held, err := tenantSlots{views: map[string]slotReader{"ten_mine": mine, "ten_other": other}, timeout: time.Second}.Unresolved(context.Background(), "ten_mine", "slot_key")
+	if err != nil || !held || len(mine.asked) != 1 || mine.asked[0] != "ten_mine" || len(other.asked) != 0 {
+		t.Fatalf("%v, %v, mine asked %v, other asked %v; want the tenant's own view only", held, err, mine.asked, other.asked)
 	}
 }

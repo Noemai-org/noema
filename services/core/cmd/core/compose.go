@@ -817,6 +817,9 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	if wpath != nil && wpath.side != nil {
+		plugGovernedSlots(parts.Service, wpath.side.Slots) // A1437: the governed gate reads the action's effect slot over the tenant's own execution login
+	}
 	surfSeams := surfaceSeamsWith(d.Surfaces, wpath)
 	explainer, explainerGaps, closeExplainer, err := composeExplainer(ctx, env, clk, ids, c, d)
 	if err != nil {

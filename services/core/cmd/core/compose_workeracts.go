@@ -148,6 +148,11 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	if rec != nil && side.Verifier != nil {
 		acts.Verifier = loggedVerifier{inner: grantVerifier{sessions: tenantSessions{rec}, verifier: side.Verifier}, log: c.AccessLog}
 	}
+	ends, err := newEscalationEnds(rec) // RCV-06 gap 4 (A1434): every end of a case hands its investigation off
+	if err != nil {
+		return nil, nil, err
+	}
+	acts.Ends = ends
 	return acts, decider, nil
 }
 

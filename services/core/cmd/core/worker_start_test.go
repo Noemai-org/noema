@@ -51,7 +51,7 @@ func escStartCfg() *WorkerConfig {
 
 func escStartReq() EscalationStart {
 	return EscalationStart{Session: orchestrator.Session{TenantID: "ten_a", PrincipalID: "prn_1", Role: "customer", AuthnRef: "ses_1"}, CorrelationID: "corr_1",
-		DispositionDecisionID: "dec_disposition1", CreateGrantID: "grt_create", PlannedQueue: "disputes_l2"}
+		DispositionDecisionID: "dec_disposition1", CreateGrantID: "grt_create", PlannedQueue: "disputes_l2", InvestigationID: "inv_esc0001"}
 }
 
 func escStartCtx(t *testing.T) context.Context {
@@ -85,7 +85,7 @@ func TestTheEscalationStartsWithTheDispositionAsInputUnderTheSessionsTenant(t *t
 		t.Errorf("started %v on %q, want %s on noema-core", c.name, c.opts.TaskQueue, workflows.EscalateWorkflowName)
 	}
 	want := workflows.EscalateInput{TenantID: "ten_a", CorrelationID: "corr_1", CreateGrantID: "grt_create", PlannedQueue: "disputes_l2", DispositionDecisionID: "dec_disposition1",
-		RecordEvidence: true, ActivityTimeout: 30 * time.Second}
+		RecordEvidence: true, ActivityTimeout: 30 * time.Second, InvestigationID: "inv_esc0001"} // RCV-06 gap 4 (A1434): the case names the investigation it hands off
 	if len(c.args) != 1 || c.args[0] != want {
 		t.Errorf("input %+v, want %+v", c.args, want)
 	}
@@ -130,12 +130,13 @@ func TestTheWorkflowIDIsOnePerTenantAndDispositionDecision(t *testing.T) {
 // INV-12, AGENT-16: what the start cannot trust is refused before the client is called: no verified tenant or principal, an incomplete case, no deadline.
 func TestAnIncompleteStartIsRefusedWithoutCallingTemporal(t *testing.T) {
 	cuts := map[string]func(*EscalationStart){
-		"tenant":      func(r *EscalationStart) { r.Session.TenantID = "" },
-		"principal":   func(r *EscalationStart) { r.Session.PrincipalID = "" },
-		"correlation": func(r *EscalationStart) { r.CorrelationID = "" },
-		"disposition": func(r *EscalationStart) { r.DispositionDecisionID = "" },
-		"create":      func(r *EscalationStart) { r.CreateGrantID = "" },
-		"queue":       func(r *EscalationStart) { r.PlannedQueue = "" },
+		"tenant":        func(r *EscalationStart) { r.Session.TenantID = "" },
+		"principal":     func(r *EscalationStart) { r.Session.PrincipalID = "" },
+		"correlation":   func(r *EscalationStart) { r.CorrelationID = "" },
+		"disposition":   func(r *EscalationStart) { r.DispositionDecisionID = "" },
+		"create":        func(r *EscalationStart) { r.CreateGrantID = "" },
+		"queue":         func(r *EscalationStart) { r.PlannedQueue = "" },
+		"investigation": func(r *EscalationStart) { r.InvestigationID = "" }, // RCV-06 gap 4 (A1434): a case that could not hand its investigation off is never started
 	}
 	for name, cut := range cuts {
 		rec := &escStartRecorder{}

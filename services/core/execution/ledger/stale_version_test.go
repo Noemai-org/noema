@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
@@ -149,4 +150,72 @@ func tail(s []string, n int) []string {
 		return s
 	}
 	return s[len(s)-n:]
+}
+
+// EXE-13 (INV-03, A1590): the tripwire observer is told only after the receipt and the void were committed, never inside the transaction. It reads the committed rows as the admin login while it
+// is called, and it is told the grant's own principal.
+type staleWatcher struct {
+	principals []string
+	hook       func()
+	panics     bool
+}
+
+func (o *staleWatcher) ObserveStaleVersion(principal string, _ time.Time) {
+	if o.hook != nil {
+		o.hook()
+	}
+	o.principals = append(o.principals, principal)
+	if o.panics {
+		panic("synthetic observer panic")
+	}
+}
+
+func TestTheObserverIsToldOnlyAfterTheReceiptAndTheVoidAreCommitted(t *testing.T) {
+	w := newWorld(t)
+	w.target.answer = staleAnswer()
+	g := w.issue(t, 1)
+	var receipts, voids int
+	o := &staleWatcher{hook: func() {
+		receipts = w.count(t, `SELECT count(*) FROM execution_receipt WHERE grant_id = $1`, g.GrantID)
+		voids = w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND object_ref = $1`, g.GrantID)
+	}}
+	w.led.Observe, w.led.ObserveTimeout = o, 5*time.Second
+	out := mustExecute(t, w, g.GrantID)
+	if out.Receipt == nil || out.Receipt.State != controller.StateRejectedStaleVersion {
+		t.Fatalf("outcome %+v", out)
+	}
+	if len(o.principals) != 1 || o.principals[0] != principal {
+		t.Fatalf("observed %v, want one event with the grant's principal %q", o.principals, principal)
+	}
+	if receipts != 1 || voids != 1 {
+		t.Fatalf("at the call the committed rows were %d receipts and %d voids, want 1 and 1", receipts, voids)
+	}
+}
+
+func TestAnObserverThatPanicsDoesNotChangeTheResultOrTheRecord(t *testing.T) {
+	w := newWorld(t)
+	w.target.answer = staleAnswer()
+	g := w.issue(t, 1)
+	failures := 0
+	w.led.Observe, w.led.ObserveTimeout, w.led.OnObserveFailure = &staleWatcher{panics: true}, 5*time.Second, func() { failures++ }
+	out := mustExecute(t, w, g.GrantID)
+	if out.Receipt == nil || out.Receipt.State != controller.StateRejectedStaleVersion || failures != 1 {
+		t.Fatalf("outcome %+v, failures %d", out, failures)
+	}
+	if n := w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND object_ref = $1`, g.GrantID); n != 1 {
+		t.Fatalf("%d voids", n)
+	}
+}
+
+func TestOnlyAStaleVersionReceiptIsObserved(t *testing.T) {
+	w := newWorld(t)
+	g := w.issue(t, 1)
+	o := &staleWatcher{}
+	w.led.Observe, w.led.ObserveTimeout = o, 5*time.Second
+	if out := mustExecute(t, w, g.GrantID); out.Receipt == nil || out.Receipt.State == controller.StateRejectedStaleVersion {
+		t.Fatalf("outcome %+v", out)
+	}
+	if len(o.principals) != 0 {
+		t.Fatalf("observed %v for a receipt that is not a stale-version refusal", o.principals)
+	}
 }

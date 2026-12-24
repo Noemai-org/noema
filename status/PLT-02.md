@@ -112,3 +112,28 @@ None sent or accepted for this task.
 ## Pre-work for the next agent
 - Exact next step: SR reads (`.github/`), then the Founder merges; `main`'s `checks` job goes green.
 - Do not touch: the guard; it is the regression check.
+
+# Session 2026-12-11 · PLT-02 (A1144)
+
+## Session summary
+- What changed (PR links): the PR of `chore/PLT-02-added-file-size-history`, stacked on #1479. The size check reads every commit of the range.
+- Why: A1144 (SR's follow-up).
+- Risks: a branch whose history already holds an oversized file stays red until it is rebuilt; on 10 Dec that was every pull request holding commit `22198efd` (A1106).
+- Tests added: `tools/ci/test_check_added_file_size.py` (history, growth, merge cases).
+
+## Pre-work for the next agent
+- Exact next step: SR reads it (Tier 1).
+
+
+# Session 2026-12-22 12:00 WAT · PLT-02 (docs-drift)
+
+## Session summary
+- What changed: the vendored copies re-pointed to docs `a3da20598b8d95089d90190d9a0fd66fbd97d8ea` with `python3 -I tools/vendor/repoint_docs.py --docs <docs checkout at a3da205>`. Content changed only in `AGENTS.md` (the §6 speech-provider row, docs#415); `CLAUDE.md`, `contracts/state-registry.md`, `contracts/perd-32-2-event-types.md` and `services/core/orchestrator/perd-28-2-state-machine.md` change their header commit only. Nothing hand-edited.
+- Why: red on `main` at `12d73a1a3` (run 51043721113, job `drift`): "AGENTS.md: differs from docs a3da205". docs#415 changed the row and merged first.
+- Green: `--check --ignore-commit` against the same docs commit passes locally ("all vendored copies already match docs a3da205"). Local only, not CI evidence.
+- Risks: `AGENTS.md` and `CLAUDE.md` are Tier 1 (SR re-reads them, A1224); the change is the docs original's, copied.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads `AGENTS.md`, then a non-author Founder merges; `docs-drift` goes green.
+- Do not touch: the copies by hand; the docs original wins.

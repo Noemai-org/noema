@@ -32,6 +32,12 @@ type GrantVerifier interface {
 	VerifyGrant(ctx context.Context, req VerifyRequest) (verdict string, err error)
 }
 
+// InvestigationEnds moves the case's investigation from ESCALATING to ESCALATED by the existing arrow (gap 4, A1434). moved is false when the investigation is no longer ESCALATING (an end
+// already made it): nothing is written then.
+type InvestigationEnds interface {
+	EndEscalation(ctx context.Context, req EndRequest) (moved bool, err error)
+}
+
 // EscalateActivities holds the ports the activities call. Register it with a Temporal worker: its methods are the
 // activities named in the Activities table.
 type EscalateActivities struct {
@@ -41,6 +47,8 @@ type EscalateActivities struct {
 	// Evidence and Verifier serve the case that records the investigation evidence (EscalateInput.RecordEvidence). Without them that case stops at the first activity that needs one.
 	Evidence EvidenceGrantIssuer
 	Verifier GrantVerifier
+	// Ends serves a case whose input names its investigation (EscalateInput.InvestigationID). Without it such a case fails at its end.
+	Ends InvestigationEnds
 }
 
 // ExecuteGrant is the write activity of E1 to E11 for one grant. It never retries (D8).
@@ -81,4 +89,12 @@ func (a *EscalateActivities) VerifyRead(ctx context.Context, req VerifyRequest) 
 		return "", errors.New("workflows: no verifier")
 	}
 	return a.Verifier.VerifyGrant(ctx, req)
+}
+
+// EndEscalation is the write activity that hands the case's investigation off. It never retries (D8).
+func (a *EscalateActivities) EndEscalation(ctx context.Context, req EndRequest) (bool, error) {
+	if a.Ends == nil {
+		return false, errors.New("workflows: no investigation ends")
+	}
+	return a.Ends.EndEscalation(ctx, req)
 }

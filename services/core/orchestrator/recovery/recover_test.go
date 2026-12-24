@@ -85,11 +85,22 @@ func TestRecoverUnknownOrCompensatedStopsForAPerson(t *testing.T) {
 				}
 			}
 			_, execute, verify := w.counts()
-			if execute != 1 || verify != 2 { // 1 from the first process's spend; the verify by key of the first pass (the crashed ask is counted) only
-				t.Fatalf("executes %d, verifies %d: a stopped investigation must not be verified or dispatched again", execute, verify)
+			// 1 from the first process's spend; the verify by key of the first pass (the crashed ask is counted). A1434 (gap 3): a later pass resumes a COMPENSATED run from RECOVERING
+			// and reads its verdict once more by key (a read, never a write) to keep its stop; an UNKNOWN run is in EVALUATING by then and is not verified again.
+			wantVerify := 2
+			if v == contracts.EnumsV1VerdictCOMPENSATED {
+				wantVerify = 3
 			}
-			if w.state() != "RECOVERING" {
-				t.Fatalf("state %s, want RECOVERING", w.state())
+			if execute != 1 || verify != wantVerify {
+				t.Fatalf("executes %d, verifies %d (want 1, %d): a stopped investigation must not be dispatched again", execute, verify, wantVerify)
+			}
+			// A1432: UNKNOWN goes on to EVALUATING and Trust is asked again; the new ALLOW is never executed, by the pass or by a later one. COMPENSATED stays RECOVERING (A1435).
+			want := orchestrator.State("RECOVERING")
+			if v == contracts.EnumsV1VerdictUNKNOWN {
+				want = "EVALUATING"
+			}
+			if w.state() != want {
+				t.Fatalf("state %s, want %s", w.state(), want)
 			}
 		})
 	}
