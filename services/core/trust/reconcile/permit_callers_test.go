@@ -15,10 +15,11 @@ import (
 
 // allowed lists the production files that may call Permit or PermitTarget, and why. Paths are relative to services/core.
 var allowed = map[string]string{
-	"trust/intake/steps_t10_t12.go":                "T10 asks the freeze gate for one capability on the sealed reconciliation; a waiting result is sealed as INSUFFICIENT_EVIDENCE, which T10 never lets go on",
-	"orchestrator/portadapters/trust/stepfacts.go": "the Recorder's step source builds one permission on the sealed reconciliation; a waiting result is sealed as INSUFFICIENT_EVIDENCE, which the step source refuses itself (TestAnAnswerThatIsInsufficientEvidenceOrWaitingPermitsNothing), so a waiting answer permits nothing",
-	"cmd/grantdrill/drill.go":                      "the grant drill builds one permission for a synthetic target that is not frozen; it reconciles nothing",
-	"trust/reconcile/freeze.go":                    "PermitResult and PermitTarget are the gate itself",
+	"trust/intake/steps_t10_t12.go":                       "T10 asks the freeze gate for one capability on the sealed reconciliation; a waiting result is sealed as INSUFFICIENT_EVIDENCE, which T10 never lets go on",
+	"orchestrator/portadapters/trust/stepfacts.go":        "the Recorder's step source builds one permission on the sealed reconciliation; a waiting result is sealed as INSUFFICIENT_EVIDENCE, which the step source refuses itself (TestAnAnswerThatIsInsufficientEvidenceOrWaitingPermitsNothing), so a waiting answer permits nothing",
+	"orchestrator/portadapters/trust/handoffstepfacts.go": "the delivery of a handoff writes nothing to its target, so its permission names the target as frozen, whatever the reconciliation says, and is built for that one capability alone",
+	"cmd/grantdrill/drill.go":                             "the grant drill builds one permission for a synthetic target that is not frozen; it reconciles nothing",
+	"trust/reconcile/freeze.go":                           "PermitResult and PermitTarget are the gate itself",
 }
 
 func TestA659EveryProductionCallerOfPermitIsAccountedFor(t *testing.T) {

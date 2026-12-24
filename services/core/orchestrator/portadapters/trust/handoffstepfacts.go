@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 // HandoffStepFacts is the StepFactSource in front of another one (EXE-18; REQ-TRU-010, REQ-RES-002; INV-17, INV-20; A1853). A step that delivers a handoff does not touch the target it is about: what it
@@ -23,5 +24,19 @@ func (s HandoffStepFacts) StepFacts(ctx context.Context, snap SealedSnapshot, st
 	if s.Inner == nil || s.Delivers == nil {
 		return RecordStepFacts{}, ErrConfig
 	}
-	return s.Inner.StepFacts(ctx, snap, st)
+	delivers, err := s.Delivers(snap.TenantID, st.CapabilityID)
+	if err != nil {
+		return RecordStepFacts{}, wrapped(ErrStepPermission, err)
+	}
+	if !delivers {
+		return s.Inner.StepFacts(ctx, snap, st)
+	}
+	if snap.TenantID == "" || !targetRefRe.MatchString(st.TargetRef) {
+		return RecordStepFacts{}, wrapped(ErrStepVersion, ErrStepTargetRef)
+	}
+	perm, err := reconcile.NewFreezeGate([]string{st.CapabilityID}).PermitTarget(true, st.CapabilityID, st.TargetRef)
+	if err != nil {
+		return RecordStepFacts{}, wrapped(ErrStepPermission, err)
+	}
+	return RecordStepFacts{Permission: perm}, nil
 }
