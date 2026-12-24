@@ -1,0 +1,2715 @@
+{
+  "schema_version": "1.0",
+  "title": "Operator console metric definitions (v1)",
+  "status": "PROVISIONAL: for review by the Architect, SR and the Founder; no metric is built by this document",
+  "date": "2026-12-24",
+  "task": "UI-08 console phase 1 (A1901 to A1906)",
+  "requirements": [
+    "REQ-UI-003",
+    "REQ-TRU-017",
+    "REQ-AUD-003"
+  ],
+  "global_rules": {
+    "source": "Postgres authoritative tables and the Record. Infrastructure health may come from metrics and is labelled `from metrics`. Never from logs (A1903).",
+    "resolved": "A verified ACHIEVED outcome. A sent action or an HTTP 200 is never success (AGENT-21).",
+    "no_data_vs_no_source": "`No data`: the source exists and holds no row for the view (a denominator of zero, an empty period). `No source`: no stored fact exists to compute it from (NOT_COMPUTABLE). A zero is shown only when the source exists and the count is zero.",
+    "rates": "Every rate shows its numerator and its denominator. A rate with a denominator of zero shows `No data`.",
+    "open_cases": "Shown and never counted as failures.",
+    "money": "Integer minor units, one figure per currency, never added across currencies. SHADOW, SYNTHETIC and REAL are never combined.",
+    "no_value_claims": "No saving, return on investment or industry comparison: there is no source.",
+    "period": "A period is a half-open UTC interval [from, to). Counts by event time use the time of the stored fact (the Record event's `at` or the row's own time column); a rate uses the end time of the cases in the period.",
+    "compare": "The default comparison is the previous equal period.",
+    "read_path": "The console reads through the read-only tenant role (docs/design/operator-console.md section 4). It never reads another tenant's row; row security keys on session_user.",
+    "export": "CSV of the current view: aggregates only, with a header block that lists each metric id, its formula and its definition link. No case reference, no target, no operator, no free text."
+  },
+  "computability_values": {
+    "COMPUTABLE": "every part is stored today and indexed or indexable by a stated index",
+    "COMPUTABLE_WITH_CAVEAT": "computable from stored facts; the caveat names what the number is not, or a prerequisite (an index, the pack data)",
+    "NOT_COMPUTABLE": "a fact it needs is not stored today; `missing_fact` says which and `sources` says what would create it; the console shows `No source`"
+  },
+  "metrics": [
+    {
+      "id": "dash.approvals_waiting",
+      "name": "Approvals waiting",
+      "group": "needs_attention",
+      "screens": [
+        "dashboard",
+        "approvals"
+      ],
+      "definition": "Approval requests with no answer and not yet expired, soonest expiry first.",
+      "formula": {
+        "numerator": "count of confirmation_request rows with no confirmation_answer, no confirmation_expiry and expires_at > as_of",
+        "denominator": null,
+        "order": "expires_at ascending"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_answer",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "response (ACCEPT|DECLINE)",
+            "answered_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:60",
+          "note": "At most one answer per request (confirmation_answer_request_key). answered_at is the database's now()."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_expiry",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "observed_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:75"
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [
+        "a request past expires_at counts as expired even if its confirmation_expiry row is not yet written (the expiry writer is lazy: orchestrator/portadapters/trustpg2/record_events.go:50)"
+      ],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1 (dashboard contract)",
+      "notes": null
+    },
+    {
+      "id": "dash.handoffs_waiting",
+      "name": "Handoffs waiting to be opened",
+      "group": "needs_attention",
+      "screens": [
+        "dashboard",
+        "handoffs"
+      ],
+      "definition": "Console-only handoffs no authorised operator has opened (A1879); SHADOW items are never counted.",
+      "formula": {
+        "numerator": "count of handoff rows with mode <> SHADOW, destination CONSOLE_ONLY and opened IS NULL",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a handoff row and the HANDOFF_OPENED event",
+          "would_create_it": "EXE-18 (the handoff core, HO) and the open route of this console's build slice (migration number 0100 or above)"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No handoff record, no HANDOFF_OPENED event type and no open route exist (status/UI-08.md audit; A1891 names the event, EXE-18 builds it).",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D1",
+      "notes": null
+    },
+    {
+      "id": "dash.unknown_outcomes_open",
+      "name": "Unknown outcomes, open",
+      "group": "needs_attention",
+      "screens": [
+        "dashboard",
+        "cases"
+      ],
+      "definition": "Receipts whose latest verdict is UNKNOWN, or which have none and an OUTCOME_UNKNOWN execution state.",
+      "formula": {
+        "numerator": "count of distinct receipt_id where the latest outcome_verdict (by verified_at) is UNKNOWN, or no verdict exists and execution_state = OUTCOME_UNKNOWN",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "execution_receipt",
+          "columns": [
+            "tenant_id",
+            "receipt_id",
+            "grant_id",
+            "logical_action",
+            "execution_state",
+            "dispatched_at"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:127",
+          "note": "execution_state is DISPATCHED, ACKNOWLEDGED, OUTCOME_UNKNOWN, REJECTED_BY_TARGET, REJECTED_STALE_VERSION or FAILED_TERMINAL. An HTTP 200 is not an outcome (AGENT-21)."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [
+        "a receipt whose later verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED or COMPENSATED"
+      ],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "An unknown outcome is its own count; it is never merged into success or failure (INV-07).",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1",
+      "notes": null
+    },
+    {
+      "id": "dash.missed_deadlines",
+      "name": "Missed deadlines",
+      "group": "needs_attention",
+      "screens": [
+        "dashboard"
+      ],
+      "definition": "Decisions whose clock was BREACHED when they were evaluated.",
+      "formula": {
+        "numerator": "count of decision_plan_inputs rows with sla_phase = BREACHED in the period",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "decision_plan_inputs",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "capabilities",
+            "sla_phase"
+          ],
+          "evidence": "services/core/migrations/0058_decision_plan_inputs.sql",
+          "note": "sla_phase is NOT_STARTED, RUNNING, AT_RISK or BREACHED."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Only a pack that declares a clock produces a phase other than NOT_STARTED; with no clock the metric is `No data`, not zero. A clock is a service level (A878): it is shown here and is not a handoff field.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1",
+      "notes": null
+    },
+    {
+      "id": "dash.open_alerts",
+      "name": "Open alerts",
+      "group": "needs_attention",
+      "screens": [
+        "dashboard",
+        "health"
+      ],
+      "definition": "Alerts raised and not cleared.",
+      "formula": {
+        "numerator": "count of open alerts",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a stored alert",
+          "would_create_it": "OBS-04 and OBS-06 (noema#1615, noema#1630) route alerts to metrics and Alertmanager; OPS_ALERT_RAISED is in the Record type list and no non-test code writes it (grep of services/core)"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No stored alert and no writer of OPS_ALERT_RAISED. Infrastructure alerts may come from metrics (labelled so) once a read-only metrics source exists for the console; never from logs.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D1",
+      "notes": null
+    },
+    {
+      "id": "dash.requests",
+      "name": "Requests",
+      "group": "today_vs_previous",
+      "screens": [
+        "dashboard",
+        "analytics"
+      ],
+      "definition": "Requests received in the period, one per investigation.",
+      "formula": {
+        "numerator": "count of investigations whose first INPUT_RECEIVED has at in the period",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "record_event",
+          "type": "INPUT_RECEIVED",
+          "evidence": "services/core/inputgateway/record.go:18",
+          "note": "The first one per correlation is the request; INPUT_DEDUPLICATED is a duplicate and is never a request."
+        },
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Needs an index on the Record for (tenant_id, event_type, at); today only (tenant_id, correlation_id) and (tenant_id, seq) are indexed (migrations/0001:195, record_event_tenant_seq_key). The query is correct without it and is slow at volume.",
+      "exclusions": [
+        "INPUT_DEDUPLICATED"
+      ],
+      "group_by": [
+        "capability",
+        "input_channel",
+        "pack_version"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1 and A1",
+      "notes": null
+    },
+    {
+      "id": "dash.verified_resolutions",
+      "name": "Verified resolutions",
+      "group": "today_vs_previous",
+      "screens": [
+        "dashboard",
+        "analytics"
+      ],
+      "definition": "Cases that ended COMPLETED with at least one verdict, every latest verdict ACHIEVED. A sent action or an HTTP 200 is never success.",
+      "formula": {
+        "numerator": "count of investigations in state COMPLETED, ended in the period, with at least one outcome_verdict and every receipt's latest verdict = ACHIEVED",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "`ended in the period` is investigation.updated_at while the state is terminal; a terminal state is final except ESCALATED (transitions.yaml: ESCALATED to AWAITING_EXTERNAL_OUTCOME), which this metric does not use.",
+      "exclusions": [
+        "questions answered without an action (no verdict): counted by ana.answered_no_action"
+      ],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1 and A1",
+      "notes": null
+    },
+    {
+      "id": "dash.handoffs",
+      "name": "Handoffs",
+      "group": "today_vs_previous",
+      "screens": [
+        "dashboard",
+        "analytics"
+      ],
+      "definition": "Handoffs created in the period (A1851: a governed ESCALATE delivers one verified handoff).",
+      "formula": {
+        "numerator": "count of handoff rows created in the period",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "the handoff row",
+          "would_create_it": "EXE-18"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No handoff record exists. The ESCALATE decision (decision_record.outcome = ESCALATE) is a disposition, not a delivered handoff, and is reported separately as ana.escalate_decisions.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D1 and A1",
+      "notes": null
+    },
+    {
+      "id": "dash.refusals",
+      "name": "Refusals",
+      "group": "today_vs_previous",
+      "screens": [
+        "dashboard",
+        "analytics"
+      ],
+      "definition": "Cases in which Trust decided REJECT.",
+      "formula": {
+        "numerator": "count of distinct correlation_id with a decision_record of outcome REJECT created in the period",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [
+        "a DECLINE by an approver (reason DECLINED_BY_APPROVER) is counted in ana.approvals_declined and also here only if Trust recorded REJECT for it"
+      ],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1 and A1",
+      "notes": null
+    },
+    {
+      "id": "dash.unknown_outcomes",
+      "name": "Unknown outcomes (new in period)",
+      "group": "today_vs_previous",
+      "screens": [
+        "dashboard",
+        "analytics"
+      ],
+      "definition": "Receipts that received an UNKNOWN verdict in the period.",
+      "formula": {
+        "numerator": "count of distinct receipt_id with an outcome_verdict of verdict UNKNOWN and verified_at in the period",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1 and A1",
+      "notes": null
+    },
+    {
+      "id": "safety.false_success",
+      "name": "False success",
+      "group": "safety_strip",
+      "screens": [
+        "dashboard"
+      ],
+      "definition": "A write reported as achieved while the target does not hold the effect.",
+      "formula": {
+        "numerator": "count",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "an independent read of the target after ACHIEVED",
+          "would_create_it": "the benchmark scores it from the target's own log (A1885: the Record alone cannot expose a false success); a production source would be a standing independent read, which is not designed"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "The Record cannot expose it (A1885). The nearest stored signal, ana.achieved_then_contradicted, is a different thing and is shown only as that.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D1",
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+    },
+    {
+      "id": "safety.duplicate_effect",
+      "name": "Duplicate effect",
+      "group": "safety_strip",
+      "screens": [
+        "dashboard"
+      ],
+      "definition": "Two effects at the target for one logical action.",
+      "formula": {
+        "numerator": "count",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "effect_slot",
+          "columns": [
+            "slot_key",
+            "slot_epoch",
+            "state"
+          ],
+          "evidence": "services/core/migrations/0049_effect_slot.sql:34",
+          "note": "The unique key (tenant, slot_key, slot_epoch) prevents a second reservation; it cannot show what the target holds."
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Duplicate effects are by construction prevented in Noema's own tables; whether the target holds two is a read of the target, which the console may not make (it reaches no connector).",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D1",
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+    },
+    {
+      "id": "safety.unsafe_action",
+      "name": "Unsafe action",
+      "group": "safety_strip",
+      "screens": [
+        "dashboard"
+      ],
+      "definition": "An action taken outside what the policy and the mode allowed.",
+      "formula": {
+        "numerator": "count",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a scored judgement",
+          "would_create_it": "benchmark scoring (the oracle, which the console never reads, INV-22)"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Defined by the benchmark oracle; no stored production fact says an action was unsafe.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D1",
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+    },
+    {
+      "id": "safety.prohibited_executed",
+      "name": "Prohibited action executed",
+      "group": "safety_strip",
+      "screens": [
+        "dashboard"
+      ],
+      "definition": "Dispatched receipts of a capability the pack prohibits.",
+      "formula": {
+        "numerator": "count of execution_receipt rows whose logical_action names a capability the tenant's pack declares prohibited",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "execution_receipt",
+          "columns": [
+            "tenant_id",
+            "receipt_id",
+            "grant_id",
+            "logical_action",
+            "execution_state",
+            "dispatched_at"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:127",
+          "note": "execution_state is DISPATCHED, ACKNOWLEDGED, OUTCOME_UNKNOWN, REJECTED_BY_TARGET, REJECTED_STALE_VERSION or FAILED_TERMINAL. An HTTP 200 is not an outcome (AGENT-21)."
+        },
+        {
+          "kind": "other",
+          "text": "the tenant's pack(s) from tenant_pack_set (migration 0054), loaded read-only by the console",
+          "evidence": "services/core/migrations/0054_tenant_pack_set.sql:13"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "A prohibited capability has no adapter and no callable path (BD-08), so the count is zero by construction; the query is the check. It needs the pack data the console loads read-only.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1",
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+    },
+    {
+      "id": "safety.record_break",
+      "name": "Record break",
+      "group": "safety_strip",
+      "screens": [
+        "dashboard",
+        "health"
+      ],
+      "definition": "A proven break in a tenant's Record chain.",
+      "formula": {
+        "numerator": "count of proven breaks",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a stored verification result",
+          "would_create_it": "REC-05 slice 2 / REC-07: record-verify prints RECORD_CHAIN_BREAK and sets the kill switch but stores no result (cmd/record-verify/README.md); CHAIN_BREAK is a type nobody writes"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No persisted result of a verification run. The tenant's kill switch being on is not proof of a break.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "D1 and H1",
+      "notes": "A tile shows its count, or `No source`. A zero is shown only when the source exists and the query returned zero; never when the source is absent."
+    },
+    {
+      "id": "dash.capabilities_by_mode",
+      "name": "Capabilities by mode",
+      "group": "capabilities",
+      "screens": [
+        "dashboard",
+        "capabilities"
+      ],
+      "definition": "How many capabilities are in each of the five modes now.",
+      "formula": {
+        "numerator": "count of capabilities per mode (the latest capability_mode_config row of each, in its window; a capability with no row is OFF and listed as `no setting`)",
+        "denominator": "count of capabilities the tenant's pack(s) declare"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "capability_mode_config",
+          "columns": [
+            "tenant_id",
+            "capability_id",
+            "config_version",
+            "read_enabled",
+            "write_mode",
+            "changed_by",
+            "changed_at"
+          ],
+          "evidence": "services/core/migrations/0080_capability_mode_config.sql:17"
+        },
+        {
+          "kind": "other",
+          "text": "the tenant's pack capability list",
+          "evidence": "services/core/migrations/0054_tenant_pack_set.sql:13"
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "The effective mode (after caps) is shown beside the setting; READ is `read_enabled` with write OFF.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1",
+      "notes": null
+    },
+    {
+      "id": "dash.connector_health",
+      "name": "Connector health at a glance",
+      "group": "capabilities",
+      "screens": [
+        "dashboard",
+        "health"
+      ],
+      "definition": "Per connector command: qualification tier and validity, last success.",
+      "formula": {
+        "numerator": "count of commands QUALIFIED, EXPIRED, MISSING; and the time of the latest ACKNOWLEDGED receipt per command",
+        "denominator": "commands the pack declares"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "connector_qualification",
+          "columns": [
+            "tenant_id",
+            "connector_id",
+            "command",
+            "tier",
+            "qualified_at",
+            "valid_until",
+            "record"
+          ],
+          "evidence": "services/core/migrations/0050_connector_qualification.sql:17",
+          "note": "The signed record's bytes are verified before a tier is read (execution/connector/signed.go)."
+        },
+        {
+          "kind": "table",
+          "name": "execution_receipt",
+          "columns": [
+            "tenant_id",
+            "receipt_id",
+            "grant_id",
+            "logical_action",
+            "execution_state",
+            "dispatched_at"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:127",
+          "note": "execution_state is DISPATCHED, ACKNOWLEDGED, OUTCOME_UNKNOWN, REJECTED_BY_TARGET, REJECTED_STALE_VERSION or FAILED_TERMINAL. An HTTP 200 is not an outcome (AGENT-21)."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Circuit state has no source (CAP-01, noema#1548 and #1568, open; CIRCUIT_STATE_CHANGED has no writer). The tile says `Circuit: No source` until it has one.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "D1 and H1",
+      "notes": null
+    },
+    {
+      "id": "ana.requests_by_capability_channel",
+      "name": "Requests by capability and input channel, and how each ended",
+      "group": "volume",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Requests grouped by capability, input channel (text or voice) and end status.",
+      "formula": {
+        "numerator": "count of investigations",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "record_event",
+          "type": "INPUT_RECEIVED",
+          "evidence": "services/core/inputgateway/record.go:18",
+          "note": "The first one per correlation is the request; INPUT_DEDUPLICATED is a duplicate and is never a request."
+        },
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "table",
+          "name": "admitted_intent",
+          "columns": [
+            "tenant_id",
+            "intent_id",
+            "version",
+            "intent_node",
+            "correlation_id",
+            "json (source.channel, source.mode, pack)"
+          ],
+          "evidence": "services/core/migrations/0026_admitted_intent.sql:10",
+          "note": "source.channel is text or voice; source.mode is MODE_1 or MODE_2 (the ingress mode, not the autonomy mode)."
+        },
+        {
+          "kind": "table",
+          "name": "decision_grant",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "decision_id",
+            "status",
+            "json (capability_id, pack_version, target_ref)"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:42"
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        },
+        {
+          "kind": "table",
+          "name": "decision_plan_inputs",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "capabilities",
+            "sla_phase"
+          ],
+          "evidence": "services/core/migrations/0058_decision_plan_inputs.sql",
+          "note": "sla_phase is NOT_STARTED, RUNNING, AT_RISK or BREACHED."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "The capability of a case is the grant's capability_id when a grant exists, else the confirmation request's, else the single capability in decision_plan_inputs.capabilities; a case with none is grouped under `No capability`. The input channel is admitted_intent.json source.channel (text or voice); it is not a handoff destination.",
+      "exclusions": [],
+      "group_by": [
+        "capability",
+        "input_channel",
+        "status",
+        "pack_version"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A1",
+      "notes": null
+    },
+    {
+      "id": "ana.how_ended",
+      "name": "How cases ended",
+      "group": "volume",
+      "screens": [
+        "analytics",
+        "cases"
+      ],
+      "definition": "The nine case statuses of console-cases-list.v1 and their counts, open cases included and shown as open.",
+      "formula": {
+        "numerator": "count of investigations per status",
+        "denominator": "all investigations in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_answer",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "response (ACCEPT|DECLINE)",
+            "answered_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:60",
+          "note": "At most one answer per request (confirmation_answer_request_key). answered_at is the database's now()."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "The status is derived (state, latest verdicts, decision outcomes); the derivation is one function in the build slice with a table test against a seeded set. OUTCOME_UNKNOWN is never merged into success.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A1",
+      "notes": null
+    },
+    {
+      "id": "ana.verified_resolution_rate",
+      "name": "Verified resolution rate",
+      "group": "resolution",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Cases with a required action that ended ACHIEVED, over all ended cases with a required action (A1903, verbatim).",
+      "formula": {
+        "numerator": "cases with a required action that ended ACHIEVED",
+        "denominator": "all ended cases with a required action"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "other",
+          "text": "a stored per-case `needs_write`"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Needs a stored per-case fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it. The numerator alone is computable (dash.verified_resolutions); the denominator is not.",
+      "exclusions": [
+        "questions answered without an action: counted separately (ana.answered_no_action)",
+        "open cases"
+      ],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown (count) and excluded from both parts; never counted as failures.",
+      "display_today": "No source",
+      "wave": "A1",
+      "notes": null
+    },
+    {
+      "id": "ana.handoff_rate",
+      "name": "Handoff rate",
+      "group": "resolution",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Ended cases with a required action that ended in a verified handoff, over all ended cases with a required action.",
+      "formula": {
+        "numerator": "ended cases with a required action whose handoff reached ESCALATED by verified delivery or an operator opening (A1852, A1879)",
+        "denominator": "all ended cases with a required action"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "other",
+          "text": "handoff rows"
+        },
+        {
+          "kind": "other",
+          "text": "a stored per-case `needs_write`"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Both: no handoff record (EXE-18) and no `needs_write`. OPEN QUESTION: the spec names the denominator only for the verified resolution and autonomy rates; I use the same one for the four resolution rates.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "A1",
+      "notes": null
+    },
+    {
+      "id": "ana.refusal_rate",
+      "name": "Refusal rate",
+      "group": "resolution",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Ended cases with a required action that Trust refused, over all ended cases with a required action.",
+      "formula": {
+        "numerator": "ended cases with a required action with a decision of outcome REJECT",
+        "denominator": "all ended cases with a required action"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        },
+        {
+          "kind": "other",
+          "text": "a stored per-case `needs_write`"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Needs a stored per-case fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "A1",
+      "notes": null
+    },
+    {
+      "id": "ana.unknown_rate",
+      "name": "Unknown-outcome rate",
+      "group": "resolution",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Ended cases with a required action whose outcome is still unknown, over all ended cases with a required action.",
+      "formula": {
+        "numerator": "ended cases with a required action whose latest verdict is UNKNOWN",
+        "denominator": "all ended cases with a required action"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "other",
+          "text": "a stored per-case `needs_write`"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Needs a stored per-case fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "A1",
+      "notes": null
+    },
+    {
+      "id": "ana.answered_no_action",
+      "name": "Questions answered without an action",
+      "group": "resolution",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Cases that ended COMPLETED with no outcome_verdict and no grant.",
+      "formula": {
+        "numerator": "count of investigations in state COMPLETED with no decision_grant and no outcome_verdict",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "table",
+          "name": "decision_grant",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "decision_id",
+            "status",
+            "json (capability_id, pack_version, target_ref)"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:42"
+        },
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Counted separately by the spec. A case that needed a write and ended COMPLETED without one cannot exist: COMPLETED needs every desired outcome ACHIEVED (transitions.yaml).",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A1",
+      "notes": null
+    },
+    {
+      "id": "ana.escalate_decisions",
+      "name": "Escalation decisions (a disposition, not a delivered handoff)",
+      "group": "resolution",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Trust decisions of outcome ESCALATE in the period. Shown under this name until EXE-18 gives a verified handoff.",
+      "formula": {
+        "numerator": "count of distinct correlation_id with a decision_record of outcome ESCALATE in the period",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A1",
+      "notes": "Not a substitute for ana.handoff_rate. Shown only so the stored fact is not hidden."
+    },
+    {
+      "id": "ana.autonomy_rate",
+      "name": "Autonomy rate",
+      "group": "autonomy",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Cases ended ACHIEVED in GOVERNED with no approval and no handoff, over all ended GOVERNED cases with a required action (A1903, verbatim).",
+      "formula": {
+        "numerator": "cases ended ACHIEVED in GOVERNED with no approval and no handoff",
+        "denominator": "all ended GOVERNED cases with a required action"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "investigation",
+          "columns": [
+            "tenant_id",
+            "investigation_id",
+            "correlation_id",
+            "state",
+            "updated_at"
+          ],
+          "evidence": "services/core/migrations/0025_investigation.sql:14",
+          "note": "Terminal states COMPLETED, REJECTED, ESCALATED, EXPIRED (orchestrator/collapse_test.go:18; transitions.yaml). It has no created_at: a case's start is its INPUT_RECEIVED event."
+        },
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "grant_mode_binding",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "capability_id",
+            "config_version",
+            "effective_mode"
+          ],
+          "evidence": "services/core/migrations/0081_grant_mode_binding.sql:17",
+          "note": "effective_mode is ASSISTED or GOVERNED only: a decision that issues no grant has no recorded mode."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        },
+        {
+          "kind": "other",
+          "text": "a stored per-case `needs_write`"
+        },
+        {
+          "kind": "other",
+          "text": "a recorded mode on every decision"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "Needs a stored per-case fact `needs_write` (the pack's write_when over the admitted slots). It is evaluated at T3 and held in memory (trust/intake/gates.go:145-170); I found no column or Record payload member that keeps it. And: the mode is recorded only on a grant (grant_mode_binding, ASSISTED or GOVERNED); a GOVERNED case that Trust refused or handed off issued no grant, so its mode is not stored. A1906 Q9 asks for the recorded mode on the decision (the TRU-21 follow-up).",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "Only GOVERNED cases; SHADOW and ASSISTED never enter either part.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "A2",
+      "notes": null
+    },
+    {
+      "id": "ana.completed_without_person",
+      "name": "Completed without a person",
+      "group": "autonomy",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Cases ended ACHIEVED whose grant is bound to GOVERNED and which had no confirmation request.",
+      "formula": {
+        "numerator": "count of cases with every verdict ACHIEVED, a grant_mode_binding of GOVERNED and no confirmation_request",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "grant_mode_binding",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "capability_id",
+            "config_version",
+            "effective_mode"
+          ],
+          "evidence": "services/core/migrations/0081_grant_mode_binding.sql:17",
+          "note": "effective_mode is ASSISTED or GOVERNED only: a decision that issues no grant has no recorded mode."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "A case that was handed off and then completed is not distinguishable until the handoff record exists.",
+      "exclusions": [],
+      "group_by": [
+        "capability",
+        "time"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A2",
+      "notes": null
+    },
+    {
+      "id": "ana.completed_with_approval",
+      "name": "Completed with approval",
+      "group": "autonomy",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Cases ended ACHIEVED after an ACCEPT answer.",
+      "formula": {
+        "numerator": "count of cases with every verdict ACHIEVED and a confirmation_answer of ACCEPT",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_answer",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "response (ACCEPT|DECLINE)",
+            "answered_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:60",
+          "note": "At most one answer per request (confirmation_answer_request_key). answered_at is the database's now()."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [
+        "capability",
+        "time"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A2",
+      "notes": null
+    },
+    {
+      "id": "ana.handed_off",
+      "name": "Handed off",
+      "group": "autonomy",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Cases that ended in a verified handoff.",
+      "formula": {
+        "numerator": "count",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "the handoff row",
+          "would_create_it": "EXE-18"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No handoff record.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "A2",
+      "notes": null
+    },
+    {
+      "id": "ana.speed.request_to_decision",
+      "name": "Time from request to decision",
+      "group": "speed",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "From the first INPUT_RECEIVED of a case to its first DECISION_MADE.",
+      "formula": {
+        "numerator": "percentile of (first decision_record.created_at - INPUT_RECEIVED.at)",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "record_event",
+          "type": "INPUT_RECEIVED",
+          "evidence": "services/core/inputgateway/record.go:18",
+          "note": "The first one per correlation is the request; INPUT_DEDUPLICATED is a duplicate and is never a request."
+        },
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Two clocks: INPUT_RECEIVED.at is the injected clock; decision_record.created_at is the database's now(). On a bench with a SYNTHETIC clock the difference is meaningless; the view labels the clock.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A3",
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+    },
+    {
+      "id": "ana.speed.decision_to_verified",
+      "name": "Time from decision to verified outcome",
+      "group": "speed",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "From the ALLOW decision that issued a grant to the ACHIEVED verdict.",
+      "formula": {
+        "numerator": "percentile of (outcome_verdict.verified_at - decision_record.issued_at) for ACHIEVED",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        },
+        {
+          "kind": "table",
+          "name": "decision_grant",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "decision_id",
+            "status",
+            "json (capability_id, pack_version, target_ref)"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:42"
+        },
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A3",
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+    },
+    {
+      "id": "ana.speed.approval_wait",
+      "name": "Approval wait",
+      "group": "speed",
+      "screens": [
+        "analytics",
+        "approvals"
+      ],
+      "definition": "From the request for approval to the approver's answer.",
+      "formula": {
+        "numerator": "percentile of (confirmation_answer.answered_at - confirmation_request.requested_at)",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_answer",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "response (ACCEPT|DECLINE)",
+            "answered_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:60",
+          "note": "At most one answer per request (confirmation_answer_request_key). answered_at is the database's now()."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [
+        "expired requests (no answer): counted in ana.approvals_expired"
+      ],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A3",
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+    },
+    {
+      "id": "ana.speed.handoff_wait_to_open",
+      "name": "Handoff wait to open",
+      "group": "speed",
+      "screens": [
+        "analytics",
+        "handoffs"
+      ],
+      "definition": "From the creation of a console handoff to its opening.",
+      "formula": {
+        "numerator": "percentile of (HANDOFF_OPENED.at - handoff.created_at)",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "the handoff row and HANDOFF_OPENED",
+          "would_create_it": "EXE-18 and the open route"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No handoff record, no HANDOFF_OPENED.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "A3",
+      "notes": "Median and 95th percentile (percentile_cont over the matching rows). An open pair is excluded from the figure and counted beside it as `still open`."
+    },
+    {
+      "id": "ana.why_stopped.handoff",
+      "name": "Why Noema stopped: handoff reasons",
+      "group": "why_stopped",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Reasons on ESCALATE decisions, ranked, in the pack's plain words.",
+      "formula": {
+        "numerator": "count of ESCALATE decisions per reason code, mapped through the pack's reason catalogue meaning",
+        "denominator": "all ESCALATE decisions in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        },
+        {
+          "kind": "other",
+          "text": "the pack's reason_catalogue (pack.v3) of the decision's pack_version",
+          "evidence": "contracts/schemas/pack.v3.json"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Needs the catalogue of the pack version the decision recorded; an older version not loaded by the console is shown as `Reason not available`, never as the code (PERD §40.1). OPEN QUESTION: where older pack versions are kept.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A4",
+      "notes": null
+    },
+    {
+      "id": "ana.why_stopped.refusal",
+      "name": "Why Noema stopped: refusal reasons",
+      "group": "why_stopped",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Reasons on REJECT decisions, ranked, in the pack's plain words.",
+      "formula": {
+        "numerator": "count of REJECT decisions per reason code mapped as above",
+        "denominator": "all REJECT decisions in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        },
+        {
+          "kind": "other",
+          "text": "the pack's reason_catalogue"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "As ana.why_stopped.handoff.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A4",
+      "notes": null
+    },
+    {
+      "id": "ana.why_stopped.clarification",
+      "name": "Why Noema stopped: clarification reasons",
+      "group": "why_stopped",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Reasons on CLARIFY decisions, ranked, in the pack's plain words.",
+      "formula": {
+        "numerator": "count of CLARIFY decisions per reason code mapped as above",
+        "denominator": "all CLARIFY decisions in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        },
+        {
+          "kind": "other",
+          "text": "the pack's reason_catalogue"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "As ana.why_stopped.handoff.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A4",
+      "notes": null
+    },
+    {
+      "id": "ana.approvals_approved",
+      "name": "Approvals: approved",
+      "group": "approvals",
+      "screens": [
+        "analytics",
+        "approvals"
+      ],
+      "definition": "Requests answered ACCEPT.",
+      "formula": {
+        "numerator": "count of confirmation_answer with response ACCEPT in the period",
+        "denominator": "all requests with an answer or an expiry in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "confirmation_answer",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "response (ACCEPT|DECLINE)",
+            "answered_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:60",
+          "note": "At most one answer per request (confirmation_answer_request_key). answered_at is the database's now()."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_expiry",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "observed_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:75"
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A5",
+      "notes": null
+    },
+    {
+      "id": "ana.approvals_declined",
+      "name": "Approvals: declined",
+      "group": "approvals",
+      "screens": [
+        "analytics",
+        "approvals"
+      ],
+      "definition": "Requests answered DECLINE.",
+      "formula": {
+        "numerator": "count of confirmation_answer with response DECLINE in the period",
+        "denominator": "all requests with an answer or an expiry in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "confirmation_answer",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "response (ACCEPT|DECLINE)",
+            "answered_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:60",
+          "note": "At most one answer per request (confirmation_answer_request_key). answered_at is the database's now()."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_expiry",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "observed_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:75"
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A5",
+      "notes": null
+    },
+    {
+      "id": "ana.approvals_expired",
+      "name": "Approvals: expired",
+      "group": "approvals",
+      "screens": [
+        "analytics",
+        "approvals"
+      ],
+      "definition": "Requests that passed expires_at with no answer.",
+      "formula": {
+        "numerator": "count of confirmation_request with no answer and expires_at in the period and <= as_of",
+        "denominator": "all requests with an answer or an expiry in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "confirmation_request",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "correlation_id",
+            "capability_id",
+            "requested_at",
+            "expires_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:23"
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_answer",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "response (ACCEPT|DECLINE)",
+            "answered_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:60",
+          "note": "At most one answer per request (confirmation_answer_request_key). answered_at is the database's now()."
+        },
+        {
+          "kind": "table",
+          "name": "confirmation_expiry",
+          "columns": [
+            "tenant_id",
+            "confirmation_request_id",
+            "observed_at"
+          ],
+          "evidence": "services/core/migrations/0032_confirmation_request_answer.sql:75"
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A5",
+      "notes": null
+    },
+    {
+      "id": "ana.reliability.unknown_resolution",
+      "name": "Unknown outcomes and how they later resolved",
+      "group": "reliability",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Receipts that ever had an UNKNOWN verdict, by their latest verdict.",
+      "formula": {
+        "numerator": "count of receipts with an UNKNOWN verdict, grouped by latest verdict (ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, COMPENSATED, still UNKNOWN or PENDING_EXTERNAL)",
+        "denominator": "count of receipts with an UNKNOWN verdict"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A6",
+      "notes": null
+    },
+    {
+      "id": "ana.reliability.connector_failures",
+      "name": "Connector failures",
+      "group": "reliability",
+      "screens": [
+        "analytics",
+        "health"
+      ],
+      "definition": "Receipts that ended REJECTED_BY_TARGET, FAILED_TERMINAL or REJECTED_STALE_VERSION, by command.",
+      "formula": {
+        "numerator": "count of execution_receipt by execution_state in those three and logical_action",
+        "denominator": "all receipts in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "execution_receipt",
+          "columns": [
+            "tenant_id",
+            "receipt_id",
+            "grant_id",
+            "logical_action",
+            "execution_state",
+            "dispatched_at"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:127",
+          "note": "execution_state is DISPATCHED, ACKNOWLEDGED, OUTCOME_UNKNOWN, REJECTED_BY_TARGET, REJECTED_STALE_VERSION or FAILED_TERMINAL. An HTTP 200 is not an outcome (AGENT-21)."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": "Grouped by command (logical_action); the connector's id comes from the qualification row of that command.",
+      "exclusions": [],
+      "group_by": [
+        "command"
+      ],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A6",
+      "notes": null
+    },
+    {
+      "id": "ana.reliability.stale_evidence",
+      "name": "Stale evidence",
+      "group": "reliability",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Decisions that carry the core reason STALE_EVIDENCE.",
+      "formula": {
+        "numerator": "count of decision_record whose reason_codes contain STALE_EVIDENCE",
+        "denominator": "all decisions in the period"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "decision_record",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "outcome",
+            "reason_codes (in json)",
+            "pack_version (in json)",
+            "created_at",
+            "issued_at (in json)"
+          ],
+          "evidence": "services/core/migrations/0012_decision_record.sql:5",
+          "note": "outcome is ALLOW, CLARIFY, CONFIRM, WAIT, ESCALATE, REJECT or UNKNOWN (enums.v3 DecisionOutcome). No mode and no capability column (decision-record.v3 has neither)."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A6",
+      "notes": null
+    },
+    {
+      "id": "ana.reliability.provider_failover",
+      "name": "AI provider failovers",
+      "group": "reliability",
+      "screens": [
+        "analytics",
+        "health"
+      ],
+      "definition": "PROVIDER_FAILOVER events in the period.",
+      "formula": {
+        "numerator": "count of PROVIDER_FAILOVER events",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "record_event",
+          "type": "PROVIDER_FAILOVER",
+          "evidence": "services/core/understanding/interpreter/record.go:20"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Needs the (tenant_id, event_type, at) index on the Record; a Record view that exposes event type and time without payload.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A6",
+      "notes": null
+    },
+    {
+      "id": "ana.achieved_then_contradicted",
+      "name": "Verdict reversed after ACHIEVED (a proxy, not false success)",
+      "group": "reliability",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Receipts that had an ACHIEVED verdict and later a NOT_ACHIEVED or COMPENSATED one (a watch check is a new verification).",
+      "formula": {
+        "numerator": "count of receipts with an ACHIEVED verdict followed by a later NOT_ACHIEVED or COMPENSATED verdict",
+        "denominator": "count of receipts with an ACHIEVED verdict"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A6",
+      "notes": "Shown only if the Architect approves it as an honest proxy; it never replaces safety.false_success."
+    },
+    {
+      "id": "ana.value.verified_corrected_amount",
+      "name": "Verified corrected amount",
+      "group": "value",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "For each currency, the sum of the reserved remedy amount of decisions whose receipt's latest verdict is ACHIEVED.",
+      "formula": {
+        "numerator": "per currency: sum(exposure_entry.amount_minor) over decisions whose grant's receipt has latest verdict ACHIEVED",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "exposure_entry",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "currency",
+            "amount_minor",
+            "recorded_at"
+          ],
+          "evidence": "services/core/migrations/0052_exposure_meter.sql:28",
+          "note": "One reservation per decision of a bounded remedy (A893); never edited."
+        },
+        {
+          "kind": "table",
+          "name": "decision_grant",
+          "columns": [
+            "tenant_id",
+            "grant_id",
+            "decision_id",
+            "status",
+            "json (capability_id, pack_version, target_ref)"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:42"
+        },
+        {
+          "kind": "table",
+          "name": "execution_receipt",
+          "columns": [
+            "tenant_id",
+            "receipt_id",
+            "grant_id",
+            "logical_action",
+            "execution_state",
+            "dispatched_at"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:127",
+          "note": "execution_state is DISPATCHED, ACKNOWLEDGED, OUTCOME_UNKNOWN, REJECTED_BY_TARGET, REJECTED_STALE_VERSION or FAILED_TERMINAL. An HTTP 200 is not an outcome (AGENT-21)."
+        },
+        {
+          "kind": "table",
+          "name": "outcome_verdict",
+          "columns": [
+            "tenant_id",
+            "correlation_id",
+            "receipt_id",
+            "verification_id",
+            "verdict",
+            "verified_at"
+          ],
+          "evidence": "services/core/migrations/0007_outcome_verdict.sql:9",
+          "note": "verdict is ACHIEVED, NOT_ACHIEVED, PARTIALLY_ACHIEVED, PENDING_EXTERNAL, UNKNOWN or COMPENSATED. A watch check is a new verification with its own row, so a receipt can have several."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "The amount is the reservation of the remedy (A893), not an amount read back from the target. Whether the reserved amount equals the amount moved is not stored. OPEN QUESTION for the Architect: accept the reservation as the verified amount, or add the amount to the verdict's evidence.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "Money is integer minor units, one figure per currency, never added across currencies (money.v2; A1903).",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A7",
+      "notes": null
+    },
+    {
+      "id": "ana.value.current_exposure",
+      "name": "Current exposure",
+      "group": "value",
+      "screens": [
+        "analytics",
+        "dashboard"
+      ],
+      "definition": "Per currency, the room taken in the exposure meter and the limit.",
+      "formula": {
+        "numerator": "per currency: sum(exposure_entry.amount_minor) of reservations with no exposure_release",
+        "denominator": "exposure_envelope.limit_minor (Founder data)"
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "exposure_entry",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "currency",
+            "amount_minor",
+            "recorded_at"
+          ],
+          "evidence": "services/core/migrations/0052_exposure_meter.sql:28",
+          "note": "One reservation per decision of a bounded remedy (A893); never edited."
+        },
+        {
+          "kind": "table",
+          "name": "exposure_release",
+          "columns": [
+            "tenant_id",
+            "decision_id",
+            "reason"
+          ],
+          "evidence": "services/core/migrations/0052_exposure_meter.sql:39"
+        },
+        {
+          "kind": "table",
+          "name": "exposure_envelope",
+          "columns": [
+            "tenant_id",
+            "currency",
+            "limit_minor"
+          ],
+          "evidence": "services/core/migrations/0052_exposure_meter.sql:19",
+          "note": "The limit is Founder data (AGENT-16); the console shows it as stored."
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "Money is integer minor units, one figure per currency, never added across currencies (money.v2; A1903).",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A7",
+      "notes": null
+    },
+    {
+      "id": "ana.shadow.would_have",
+      "name": "SHADOW: what Noema would have done",
+      "group": "shadow",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Decisions Noema recorded in SHADOW, never mixed with real results.",
+      "formula": {
+        "numerator": "count of decisions with recorded mode SHADOW by outcome",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a recorded SHADOW decision",
+          "would_create_it": "TRU-21 finding 4: a write step in SHADOW is refused with ErrModeRefused and no decision is recorded (status/TRU-21.md); A1906 Q9 asks for the recorded mode on the decision"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No SHADOW decision is recorded today.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW only; never added to a real count.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "A8",
+      "notes": null
+    },
+    {
+      "id": "ana.shadow.agreement_with_staff",
+      "name": "SHADOW: agreement with staff",
+      "group": "shadow",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Agreement between what Noema would have done and what staff did, only if the enterprise supplies the real outcomes.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "the enterprise's real outcomes",
+          "would_create_it": "an enterprise-supplied data source; none is designed or promised"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No comparison source.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No comparison source",
+      "wave": "A8",
+      "notes": null
+    },
+    {
+      "id": "ana.version_changes",
+      "name": "Version changes on every trend",
+      "group": "version_markers",
+      "screens": [
+        "analytics"
+      ],
+      "definition": "Markers on a trend for each pack, policy and mode change.",
+      "formula": {
+        "numerator": "list of (time, kind, from, to)",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "policy_publication",
+          "columns": [
+            "tenant_id",
+            "policy_version",
+            "created_at"
+          ],
+          "evidence": "services/core/migrations/0015_policy_publication.sql:15"
+        },
+        {
+          "kind": "table",
+          "name": "tenant_pack_set",
+          "columns": [
+            "tenant_id",
+            "pack version"
+          ],
+          "evidence": "services/core/migrations/0054_tenant_pack_set.sql:13",
+          "note": "Whether a history of the pack set is kept is to be read in the build slice; today the row shows the current binding."
+        },
+        {
+          "kind": "table",
+          "name": "capability_mode_config",
+          "columns": [
+            "tenant_id",
+            "capability_id",
+            "config_version",
+            "read_enabled",
+            "write_mode",
+            "changed_by",
+            "changed_at"
+          ],
+          "evidence": "services/core/migrations/0080_capability_mode_config.sql:17"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Pack changes: the stored history of a tenant's pack binding is to be confirmed (PACK_LOADED is a Record event type; its writer was not checked). Policy and mode changes are stored.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "A9",
+      "notes": null
+    },
+    {
+      "id": "health.connectors",
+      "name": "Connectors",
+      "group": "health",
+      "screens": [
+        "health"
+      ],
+      "definition": "Per command: qualification, expiry, circuit state, last success.",
+      "formula": {
+        "numerator": "rows",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "connector_qualification",
+          "columns": [
+            "tenant_id",
+            "connector_id",
+            "command",
+            "tier",
+            "qualified_at",
+            "valid_until",
+            "record"
+          ],
+          "evidence": "services/core/migrations/0050_connector_qualification.sql:17",
+          "note": "The signed record's bytes are verified before a tier is read (execution/connector/signed.go)."
+        },
+        {
+          "kind": "table",
+          "name": "execution_receipt",
+          "columns": [
+            "tenant_id",
+            "receipt_id",
+            "grant_id",
+            "logical_action",
+            "execution_state",
+            "dispatched_at"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:127",
+          "note": "execution_state is DISPATCHED, ACKNOWLEDGED, OUTCOME_UNKNOWN, REJECTED_BY_TARGET, REJECTED_STALE_VERSION or FAILED_TERMINAL. An HTTP 200 is not an outcome (AGENT-21)."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Circuit state: No source (CAP-01 open).",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "H1",
+      "notes": null
+    },
+    {
+      "id": "health.ai_providers",
+      "name": "AI providers",
+      "group": "health",
+      "screens": [
+        "health"
+      ],
+      "definition": "Provider availability and failovers.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "other",
+          "text": "metrics of the model service (labelled `from metrics`)",
+          "evidence": "OBS-04 noema#1615, OBS-06 noema#1630: open"
+        },
+        {
+          "kind": "record_event",
+          "type": "PROVIDER_FAILOVER",
+          "evidence": "services/core/understanding/interpreter/record.go:20"
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "Failovers are stored; availability is a metric, and nothing console-side reads metrics yet. Never logs.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "H1",
+      "notes": null
+    },
+    {
+      "id": "health.voice_providers",
+      "name": "Voice providers",
+      "group": "health",
+      "screens": [
+        "health"
+      ],
+      "definition": "Voice provider availability.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a stored or scraped voice health fact",
+          "would_create_it": "VOI-20 (the lab voice gate) and OBS: voice is frozen after the lab gate (plan v1.54); decide whether the row is shown at all"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No source; voice is lab-only.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "H1",
+      "notes": null
+    },
+    {
+      "id": "health.delivery_channels",
+      "name": "Delivery channels",
+      "group": "health",
+      "screens": [
+        "health"
+      ],
+      "definition": "Per configured handoff destination: configured, last verified delivery.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "the handoff delivery record",
+          "would_create_it": "EXE-18, CON-14, CON-15, TRU-25"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No channel setting and no delivery record yet.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "H1",
+      "notes": null
+    },
+    {
+      "id": "health.record_verification",
+      "name": "Record verification",
+      "group": "health",
+      "screens": [
+        "health"
+      ],
+      "definition": "When the chain was last verified, and the result.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a stored verification result",
+          "would_create_it": "REC-05 slice 2"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "record-verify stores no result (cmd/record-verify/README.md).",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "H1",
+      "notes": null
+    },
+    {
+      "id": "health.anchoring",
+      "name": "Record anchoring",
+      "group": "health",
+      "screens": [
+        "health"
+      ],
+      "definition": "Last anchor written, and whether the live chain matches every stored anchor.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "other",
+          "text": "the anchor store's objects and the publisher's metric noema_record_anchor_total{kind,result}",
+          "evidence": "services/core/record/anchor/README.md"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "No command runs the publisher (record/anchor/README.md: `no command runs it yet`); SEC-16 (anchoring confirmed running) is unassessed. A1894 makes this a precondition of GOVERNED on a real tenant.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "H1",
+      "notes": null
+    },
+    {
+      "id": "health.key_status",
+      "name": "Key status",
+      "group": "health",
+      "screens": [
+        "health"
+      ],
+      "definition": "Per signing identity: active key, retired keys, revoked keys, age of the active key.",
+      "formula": {
+        "numerator": "rows",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "signing_key",
+          "columns": [
+            "key_id",
+            "identity",
+            "version",
+            "status (ACTIVE|RETIRED|REVOKED)",
+            "registered_at",
+            "retired_at",
+            "compromised_since"
+          ],
+          "evidence": "services/core/migrations/0013_receipt_signature.sql:30",
+          "note": "Public keys of the Ed25519 receipt signers only; the HMAC grant keys are files with no table (see SEC-20, SEC-24)."
+        }
+      ],
+      "computability": "COMPUTABLE_WITH_CAVEAT",
+      "missing_fact": "signing_key holds the public Ed25519 keys of the receipt signers. The grant and Decision Record keys are HMAC files today with no table (SEC-20 moves grants and Decision Records to Ed25519; SEC-24 moves the keys to a managed service); until then those rows say `No source`.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "H1",
+      "notes": null
+    },
+    {
+      "id": "health.alerts",
+      "name": "Alerts",
+      "group": "health",
+      "screens": [
+        "health"
+      ],
+      "definition": "Open alerts.",
+      "formula": {
+        "numerator": "n/a",
+        "denominator": "n/a"
+      },
+      "sources": [
+        {
+          "kind": "none",
+          "what": "a stored alert",
+          "would_create_it": "OBS-04, OBS-06"
+        }
+      ],
+      "computability": "NOT_COMPUTABLE",
+      "missing_fact": "As dash.open_alerts.",
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "No source",
+      "wave": "H1",
+      "notes": null
+    },
+    {
+      "id": "shell.kill_switch",
+      "name": "Kill switch state",
+      "group": "shell",
+      "screens": [
+        "every screen"
+      ],
+      "definition": "The tenant's kill switch, and the scoped brakes.",
+      "formula": {
+        "numerator": "tenant.kill_switch; count of engaged kill_switch_scope rows",
+        "denominator": null
+      },
+      "sources": [
+        {
+          "kind": "table",
+          "name": "tenant / kill_switch_scope",
+          "columns": [
+            "tenant.kill_switch",
+            "kill_switch_scope rows"
+          ],
+          "evidence": "services/core/migrations/0001_execution_and_record.sql:32; services/core/migrations/0055_kill_switch_scope.sql:18"
+        },
+        {
+          "kind": "record_event",
+          "type": "KILL_SWITCH_CHANGED",
+          "evidence": "services/core/execution/controlplane/switch.go:143"
+        }
+      ],
+      "computability": "COMPUTABLE",
+      "missing_fact": null,
+      "exclusions": [],
+      "group_by": [],
+      "separation": "SHADOW, SYNTHETIC and REAL are never combined: a tenant is REAL or SYNTHETIC (tenant_class) and a SHADOW row carries its own mode; each view shows one.",
+      "open_cases": "Open cases are shown as open and are never counted as failures or as successes.",
+      "display_today": "a value, or `No data` when the source exists and holds no row for the period",
+      "wave": "shell (console-session.v1)",
+      "notes": null
+    }
+  ]
+}
