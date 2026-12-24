@@ -365,7 +365,7 @@
         "channel": "text",
         "correlation_id": "corr_horcqnnwuimjdqjoahfc",
         "mode": "MODE_1",
-        "principal_ref": "usr_synth116",
+        "principal_ref": "usr_synth182",
         "received_at": "2026-11-16T12:30:00Z",
         "request_id": "35c471f6-822b-4a94-9a7e-e64656acbac3",
         "schema_version": "2.0",
@@ -380,7 +380,7 @@
         "channel": "text",
         "correlation_id": "corr_pgqmzkvwwezbouybqnbq",
         "mode": "MODE_1",
-        "principal_ref": "usr_synth111",
+        "principal_ref": "usr_synth183",
         "received_at": "2026-11-16T12:30:00Z",
         "request_id": "c3ee3291-1c87-4ef3-8a00-f15d3c3fe28e",
         "schema_version": "2.0",
@@ -676,7 +676,7 @@
       "case_id": "BEN-STATE-0042"
     }
   ],
-  "inputs_sha256": "sha256:a98f97494e0f82aaeb71a64d873ea42aadc984f53a6aeca2ff745edfa5d4c667",
+  "inputs_sha256": "sha256:e2c9fe0d82ae7227f5adc51d04e026fe71c1a3502c842ccc4ccd195c5d7d116f",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }
