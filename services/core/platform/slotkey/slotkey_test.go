@@ -129,3 +129,28 @@ func TestNoTwoResourceAndOccurrencePairsMeetAtOneKey(t *testing.T) {
 		t.Fatalf("two pairs meet at %q", a)
 	}
 }
+
+// An occurrence key never meets a key of Derive (the family is followed by `|` here and by `:` there), and an occurrence key past MaxLen forms no key.
+func TestAnOccurrenceKeyNeverMeetsADeriveKeyAndIsBounded(t *testing.T) {
+	for _, c := range [][3]string{{"synth.slot.f", "R1", "Q1"}, {"synth.slot.f", "synth.record:R1", "Q1"}} {
+		o, errO := slotkey.ForOccurrence(c[0], c[1], c[2])
+		for _, subject := range []string{c[1] + "|" + c[2], "|" + c[1] + "|" + c[2], c[1]} {
+			if d, errD := slotkey.Derive(c[0], subject); errO == nil && errD == nil && d == o {
+				t.Errorf("the occurrence key %q meets Derive(%q, %q)", o, c[0], subject)
+			}
+		}
+	}
+	long := strings.Repeat("Q", slotkey.MaxLen)
+	if k, err := slotkey.ForOccurrence("synth.slot.f", "R1", long); err == nil || k != "" {
+		t.Errorf("a key past MaxLen: %q, %v", k, err)
+	}
+}
+
+// A resource or an occurrence holding the separator forms no key, each on its own, so the three parts are always recovered from the key.
+func TestAResourceOrAnOccurrenceHoldingTheSeparatorFormsNoKey(t *testing.T) {
+	for name, c := range map[string][2]string{"resource": {"synth.record:R1|Q1", "Q2"}, "occurrence": {"synth.record:R1", "Q1|Q2"}} {
+		if k, err := slotkey.ForOccurrence("synth.slot.f", c[0], c[1]); err == nil || k != "" {
+			t.Errorf("a separator in the %s: %q, %v; want ErrKey", name, k, err)
+		}
+	}
+}
