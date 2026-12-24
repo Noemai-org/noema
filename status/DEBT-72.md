@@ -169,6 +169,7 @@ The GW1 workflow was not dispatched.
 A new `CONTEXT_SNAPSHOT_SEALED` payload says `2.0`, so its payload hash and the chain hashes after it differ from a run before the switch. No comparison across the switch may claim IDENTICAL. `DECISION_MADE`, `STATE_RECONCILED` and `evidence_set_hash` do not change.
 
 ## Red and green
+- The green was pushed 25 minutes after the red (A770); see the pull request for what CI had read of the red by then.
 - Red `10f7def92` (tests alone, with a stub `ParseSealed` that refuses every document). First local failures: `TestTheSealerWritesVersionTwoUnderTheNeutralName`; `TestTheFactsAreTheSameUnderTheStoredOldAndNeutralName`, "the facts differ"; `TestATemplateIsFoundUnderEitherNameOfARenamedClass`, "no template"; `TestADecisionReplaysTheSame...`, "UNKNOWN"; `TestARenamedClassIsStoredUnderItsNeutralName`, `stored as "SETTLEMENT_PENDING", want "FINALITY_PENDING"`. The Trust and freeze-row tests passed on the red: those readers read both names already.
 - Tests changed with the behaviour, none weakened: `seal_test.go` and `input_key_test.go` sealed `CONSISTENT`, a word in no contract, and now seal `SUCCESS_CONFIRMED`; the test of an INSERT refused after the append now uses a reconciliation id the database refuses, because a wrong class is now refused before the append; the tests of `StoredName` went with it; the Reconciler's test now expects the neutral name, for both spellings of the rule set.
 
@@ -177,6 +178,7 @@ Reader: any major; version not anchored; version 2 not read; each version read a
 
 ## Boundary and try-to-break
 Empty, truncated, doubled and list documents; a repeated or differently cased key; `10.0`, `20.0`, `2`, `2.0-x`, a trailing newline; a neutral name under version 1; an old name under version 2; a failed append; another tenant's login; one class listed under both names. A word outside the twelve in an old row passes to the explainer as before and is blocked with no template. A replay over an unknown version is UNKNOWN, never SAME.
+The neutrality guard (INV-14) refused the first form of the tests, which spelled old names out; they now use the generated `enums.v1` constants. The guard, its baseline and its exemptions are unchanged. The red commit fails that guard too.
 A core from before this change blocks the explanation of a new row in the four classes: it must not run beside the new writer.
 
 ## Session summary
