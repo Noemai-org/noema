@@ -164,6 +164,14 @@ func servedPacks(env Env, src PackSource, sets map[string]packset.Set) ([]*trust
 	return out, nil
 }
 
+// packsOfTenant is the packs that serve one tenant: the packs of its own set, or the pack source's pack when it has none. A set is never widened by another tenant's pack (INV-12).
+func packsOfTenant(env Env, src PackSource, sets map[string]packset.Set, tenantID string) ([]*trustpack.Pack, error) {
+	if set, own := sets[tenantID]; own {
+		return servedPacks(env, nil, map[string]packset.Set{tenantID: set})
+	}
+	return servedPacks(env, src, nil)
+}
+
 // writePathDispatcherOf (A1047, REQ-EXE-011) is the binding check of the write path over the union of the served packs' descriptors: a capability whose binding is in no served pack is refused before the adapter.
 func writePathDispatcherOf(next controller.Dispatcher, packs []*trustpack.Pack) (controller.Dispatcher, error) {
 	if absent(next) || len(packs) == 0 {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/execution/handoffsource"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 	"io"
 	"log/slog"
@@ -536,6 +537,8 @@ type composeDeps struct {
 	Surfaces SurfaceSeams
 	// WritePath are the parts of the write path that other lanes still build (A707's Dispatcher and Revalidator, the intent and plan sources, the Outcome verifier); the zero value names each as a gap.
 	WritePath writePathSeams
+	// HandoffConnectors builds the deployment's handoff connectors (EXE-18); nil is a named gap when a served pack may send a handoff.
+	HandoffConnectors HandoffConnectors
 	// Explainer is what the template explainer needs that no merged code supplies yet (compose_explainer.go); the zero value names each as a gap.
 	Explainer explainerSeams
 }
@@ -555,7 +558,9 @@ func productionDeps() composeDeps {
 		Pack:             pack,
 		Verified:         verified,
 		WireTrust:        wireTrustInputs,
-		Explainer:        explainerSeams{Templates: templatesFromVerified(verified), TemplatesOfSets: templatesFromSets, Facts: factsFromVerified(verified)},
+
+		HandoffConnectors: handoffsource.FromEnv,
+		Explainer:         explainerSeams{Templates: templatesFromVerified(verified), TemplatesOfSets: templatesFromSets, Facts: factsFromVerified(verified)},
 	}
 }
 
@@ -769,7 +774,13 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	orch, _ := c.Ports.Recorder.(*orchestratorRecorder)
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, logger) // A1191, A1323: the Outcome watch from its seven settings
+	delivers, err := servedDeliveries(env, d.Pack, c.PackSets) // the deliveries the served packs declare (EXE-18)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, orch, deliveryIDs(delivers), logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -792,7 +803,19 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, Log: c.AccessLog}, seams) // the Outcome verifier from its required settings (A1046, A1047)
+	seams, handoffEffects, handoffGaps, err := completeHandoffSeams(handoffSeamsIn{Env: env, Clock: clk, Parts: execParts, Deliveries: delivers, Connectors: d.HandoffConnectors}, seams) // a handoff's own send, fresh read and read-back (EXE-18)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	readBack, err := joinedEffects(effects, handoffEffects)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: readBack, Log: c.AccessLog}, seams) // the Outcome verifier from its required settings (A1046, A1047)
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -825,6 +848,12 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if wpath != nil && wpath.side != nil {
 		plugGovernedSlots(parts.Service, wpath.side.Slots) // A1437: the governed gate reads the action's effect slot over the tenant's own execution login
 	}
+	courierGaps, err := plugCouriers(watch, couriersIn{Env: env, Clock: clk, Deps: d, C: c, Parts: parts, Side: wpath.side})
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
 	surfSeams := surfaceSeamsWith(d.Surfaces, wpath)
 	explainer, explainerGaps, closeExplainer, err := composeExplainer(ctx, env, clk, ids, c, d)
 	if err != nil {
@@ -848,7 +877,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, governedGaps, verifierGaps, outcomeGaps)
+	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, governedGaps, handoffGaps, verifierGaps, outcomeGaps, courierGaps)
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
 	surf.Gaps = append(surf.Gaps, explainerGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)

@@ -335,7 +335,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 		g2pDisposition, g2pTenant, testpg.DecisionDocJSON(g2pDisposition, g2pTenant, g2pHash(1), g2pPolicy+"@1.0", g2pCorr), g2pHash(1)); err != nil {
 		t.Fatalf("store the disposition: %v", err)
 	}
-	arrivals, err := newHandoffArrivals(rec, parts.OutcomePools, &chain.Appender{Clock: outClk, IDs: outGen, Signers: signers}, 5*time.Second)
+	arrivals, err := newHandoffArrivals(rec, parts.OutcomePools, &chain.Appender{Clock: outClk, IDs: outGen, Signers: signers}, 5*time.Second, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

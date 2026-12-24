@@ -201,3 +201,27 @@ func TestTheSourceNeverTurnsNotKnownIntoAbsent(t *testing.T) {
 		t.Error("a source that cannot look a connector up answered")
 	}
 }
+
+// The version of a handoff is read from the tenant's own connector, after it is bound, and nothing is sent. Whatever cannot be read is one refusal that repeats nothing of the destination's.
+func TestTheVersionOfAHandoffIsReadAndNothingIsSent(t *testing.T) {
+	for name, c := range map[string]struct {
+		s                       scripted
+		tenant, connector, hand string
+		want                    string
+	}{
+		"what it holds now":              {scripted{version: "v7"}, "ten_synthetic01", "main-desk", "hof_A1", "v7"},
+		"another tenant":                 {scripted{version: "v7"}, "ten_synthetic02", "main-desk", "hof_A1", ""},
+		"another connector":              {scripted{version: "v7"}, "ten_synthetic01", "other-desk", "hof_A1", ""},
+		"not a handoff":                  {scripted{version: "v7"}, "ten_synthetic01", "main-desk", "hof_", ""},
+		"a connector that does not bind": {scripted{version: "v7", bindErr: errors.New("SYNTHETIC-detail")}, "ten_synthetic01", "main-desk", "hof_A1", ""},
+		"a state that cannot be read":    {scripted{version: "v7", readErr: errors.New("SYNTHETIC-detail")}, "ten_synthetic01", "main-desk", "hof_A1", ""},
+		"a state with no version":        {scripted{}, "ten_synthetic01", "main-desk", "hof_A1", ""},
+	} {
+		subject, token, err := handoffconn.Dispatcher{Registry: with(t, &c.s)}.Version(t.Context(), c.tenant, c.connector, c.hand)
+		ok := c.want != "" && err == nil && subject == "noema.handoff:hof_A1" && token == c.want
+		refused := c.want == "" && err == handoffconn.ErrNoVersion && subject == "" && token == "" //nolint:errorlint // the very error, with nothing wrapped in it
+		if !ok && !refused || len(c.s.applied) != 0 {
+			t.Errorf("%s: %q, %q, %v, %d applies; want %q", name, subject, token, err, len(c.s.applied), c.want)
+		}
+	}
+}

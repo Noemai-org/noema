@@ -33,7 +33,7 @@ type Source struct {
 // EffectRows asks the handoff's own connector for the effect under the key. ref is the subject noema.handoff:<handoff_ref>. FOUND is one row of what find_effect gave. A connector that cannot be
 // looked up, that this deployment does not name or that does not know is NOT_YET_KNOWN: never an absence, which only the connector's own proof gives.
 func (s Source) EffectRows(ctx context.Context, tenant contracts.CommonV1TenantId, entity, ref, key string) (class, id string, rows []map[string]any, err error) {
-	handoff, ok := strings.CutPrefix(ref, subjectPrefix)
+	handoff, ok := strings.CutPrefix(ref, SubjectPrefix)
 	if !ok || !params[handoffParam].MatchString(handoff) || s.Entity == "" || entity != s.Entity || s.ConnectorOf == nil {
 		return notYet, idField, nil, ErrNotHandoff
 	}

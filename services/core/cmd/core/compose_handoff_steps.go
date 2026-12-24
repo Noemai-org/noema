@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
-	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	trustrecorder "github.com/Noemai-org/noema/services/core/trust/recorder"
 )
 
@@ -15,18 +14,11 @@ func plugHandoffSteps(d composeDeps, env Env, c Components, parts TrustParts) er
 	if parts.Service == nil || len(c.TrustLogins) == 0 {
 		return nil
 	}
-	packs, err := servedPacks(env, d.Pack, c.PackSets)
+	served, err := servedDeliveries(env, d.Pack, c.PackSets)
 	if err != nil {
 		return err
 	}
-	var ids []string
-	for _, p := range packs {
-		h, err := packdoc.HandoffOf(p.PackBytes())
-		if err != nil {
-			return fmt.Errorf("cmd/core: a served pack's handoff: %w", err)
-		}
-		ids = append(ids, h.Deliveries()...)
-	}
+	ids := deliveryIDs(served)
 	timeout, err := recorderSettingMS(env, EnvTrustDBTimeout)
 	if len(ids) == 0 || err != nil {
 		return nil // the setting's own reader names a missing timeout
