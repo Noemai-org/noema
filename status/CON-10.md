@@ -133,3 +133,32 @@ Overlaps: the base is `feat/TRU-06-sla-payload-v2` (4.12), which edits the same 
 - Open questions (owner): the label `noema/confirmation-approval/v1` is a new one (SR).
 - Files to read first: the README section above.
 - Do not touch: `plan.v1` and its hash; `record-event.v3.json`.
+
+# Session 2026-12-24 17:00 WAT · CON-10 (minor 4.14, an empty rule list: TRU-08)
+
+## Audit
+
+| Item | On the branch before | Added here |
+|---|---|---|
+| TRU-08, "If no rule matched, record an empty rule list" | `PolicyEvaluatedPayload.rule_ids` asked for at least one rule (minor 4.10, A1593) | `rule_ids` may be empty in v4, v5 and v6; POLICY_EVALUATED is written at 4.14 and stays readable as 4.10 |
+
+## Session summary
+- What changed (PR links): none open yet; same branch as the section above. `contracts/README.md`, minor 4.14, "An empty rule list".
+- Why: an empty list says "evaluated, no rule matched"; an absent event does not say it.
+- Risks, and how they are contained: a payload valid at 4.10 stays valid; the member stays required; a repeated, null or text rule stays refused; `reason_codes` keeps its bound.
+- Tests added (REQ-TRU-005, REQ-AUD-001, REQ-AUD-003, INV-09, AGENT-15): `test_no_rule_matched_is_an_empty_list`, `test_each_description_says_what_an_empty_list_means`, `test_a_relaxed_member_differs_by_a_dropped_lower_bound_only`, `TestAnEvaluationThatMatchedNoRuleIsServedWithItsEmptyList`; the fixtures `PolicyEvaluatedPayload__no_rule_matched.json` (valid) and `__null_rule_ids.json` (invalid).
+- Tests changed: the assertions that an empty `rule_ids` is refused now assert that it is admitted, because the requirement changed; the fixture `empty_rule_ids` moved from invalid to valid. The pin of v5's bytes keeps its hash; its list gains the kind `relaxed` and is undone newest first.
+- Red: `8d345bca8` ("'[] should be non-empty'" in v4, v5 and v6; `EventMinor("POLICY_EVALUATED") = "4.10"`; the view omits the payload).
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
+- Golden: `governed_body.v4.json` is regenerated; one `schema_version` (4.10 to 4.14) and the hashes that follow from it differ, and nothing else.
+
+## QA
+- Hand mutants, each killed: in v4, v5 and v6 the bound put back, a repeated rule, the member not required; the bound of `reason_codes` dropped in v5; the table and `drift.py` left at 4.10; 3.0 in place of 4.10 in `also_written_as`; the strip's `relaxed` kind without the compare of the present form, with any key dropped, with nothing dropped, and with the minors undone oldest first.
+- Boundary and fault cases: an empty list, null, an object, text, a null rule, a rule twice, no member at all, an empty list with no reason, and an event of 3.0, 4.10 and 4.14.
+- Try to break: a writer that leaves the member out to say "no rule matched" is refused, and the view omits that payload and counts it; an empty list is served as `[]`, not dropped.
+
+## Pre-work for the next agent
+- Exact next step: Trust's writer of POLICY_EVALUATED (TRU-08) records the evaluated version with `"rule_ids": []` when no rule matched, no `reason_codes`, at the version the table gives.
+- Open questions (owner): none.
+- Files to read first: `contracts/README.md`, minors 4.10 and 4.14.
+- Do not touch: the bound on `reason_codes`.

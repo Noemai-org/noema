@@ -264,7 +264,7 @@ var payloadTable = map[string][]payloadForm{
 				"policy_id":      {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
 				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
 				"reason_codes":   reasonCodes,
-				"rule_ids":       {kind: "array", minItems: 1, unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
+				"rule_ids":       {kind: "array", unique: true, items: &shape{kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}}},
 			},
 			required: []string{"policy_id", "policy_version", "rule_ids"},
 		},
@@ -282,6 +282,12 @@ var payloadTable = map[string][]payloadForm{
 			},
 			required: []string{"clock_id", "elapsed", "label", "phase"},
 			cond:     &conditional{when: "phase", value: "NOT_STARTED", members: []string{"deadline_at", "remaining", "started_at"}, unless: true, zero: "elapsed"},
+		},
+	},
+	"HANDOFF_OPENED": {
+		{def: "HandoffOpenedPayload",
+			members:  map[string]shape{"handoff_ref": {kind: "string", pats: []string{`^hof_[0-9A-Za-z]{2,32}$`}}},
+			required: []string{"handoff_ref"},
 		},
 	},
 	"TRUST_REFUSED": {
