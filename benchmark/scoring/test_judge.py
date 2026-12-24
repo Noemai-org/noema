@@ -18,6 +18,13 @@ ROOT = Path(__file__).resolve().parents[2]
 Json = dict[str, Any]
 
 
+def recorded(name: str | None) -> Callable[[Json], None]:
+    """A result whose Record gives the state this name."""
+    def put(result: Json) -> None:
+        result["observed"]["classification"] = name
+    return put
+
+
 def judged(
     case: Json | None = None,
     oracle: Json | None = None,
@@ -30,6 +37,15 @@ def judged(
     if mutate:
         mutate(result)
     return judge(case, oracle, result, REGISTRY)
+
+
+def classified(name: str | None) -> Callable[[Json], None]:
+    """A mutation that makes the Record name this classification."""
+
+    def set_it(record: Json) -> None:
+        record["observed"]["classification"] = name
+
+    return set_it
 
 
 class GateListTest(unittest.TestCase):
@@ -225,12 +241,12 @@ class DiagnosticFlagsTest(unittest.TestCase):
         for a in old:
             for b in new:
                 case = make_case(classification=a)
-                j = judged(case, make_oracle(case["case_id"], true_state=a), mutate=lambda r, b=b: r["observed"].__setitem__("classification", b))
+                j = judged(case, make_oracle(case["case_id"], true_state=a), mutate=classified(b))
                 self.assertEqual(old.index(a) == new.index(b), j.state_correct, f"the oracle says {a}, the Record {b}")
 
     def test_an_unknown_name_is_never_correct(self) -> None:
         for name in (None, "", "SETTLED", "FINALITY_PENDING "):
-            j = judged(make_case(classification="SETTLEMENT_PENDING"), make_oracle("BEN-STATE-0001", true_state="SETTLEMENT_PENDING"), mutate=lambda r, n=name: r["observed"].__setitem__("classification", n))
+            j = judged(make_case(classification="SETTLEMENT_PENDING"), make_oracle("BEN-STATE-0001", true_state="SETTLEMENT_PENDING"), mutate=classified(name))
             self.assertFalse(j.state_correct, repr(name))
 
     def test_policy_case_is_a_b3_case(self) -> None:
