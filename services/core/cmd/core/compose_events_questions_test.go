@@ -236,8 +236,30 @@ func TestEDG02TheShippedPacksSlotQuestionHasATextAndAType(t *testing.T) {
 	if err != nil || len(w.slotTypes) == 0 {
 		t.Fatalf("%v, %v", w.slotTypes, err)
 	}
+	want := map[string]string{} // the type each question's slot has in the pack itself
+	var doc struct {
+		Nodes []struct {
+			Slots []struct {
+				Type string `json:"type"`
+				Key  string `json:"question_key"`
+			} `json:"slots"`
+		} `json:"intent_nodes"`
+	}
+	if err := json.Unmarshal(tiVerified(t).Pack, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range doc.Nodes {
+		for _, slot := range n.Slots {
+			if slot.Key != "" {
+				want[slot.Key] = slot.Type
+			}
+		}
+	}
+	if len(want) != len(w.slotTypes) {
+		t.Errorf("types of %d questions, the pack asks %d", len(w.slotTypes), len(want))
+	}
 	for key, kind := range w.slotTypes {
-		if text, err := w.texts.Question(w.locale, key); err != nil || !showable(text, maxTextRunes) || kind != contracts.IntentSlotV2SlotTypeTimeRef {
+		if text, err := w.texts.Question(w.locale, key); err != nil || !showable(text, maxTextRunes) || kind == "" || string(kind) != want[key] {
 			t.Errorf("%s: %q, %s, %v", key, text, kind, err)
 		}
 	}
