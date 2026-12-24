@@ -224,3 +224,9 @@ Overlap: `compose_trust_wiring.go` and `compose_trustinputs.go` are also touched
 - Open questions (owner): none.
 - Files to read first: `compose_policyversions.go`.
 - Do not touch: `trust/intakeadapters/policies.go`, `inForce`.
+
+# Session 2026-12-25 02:10 WAT · TRU-08 · G2 (the bench document must load)
+
+- What changed: this branch now stacks on noema#1800. The rehearsal on the combined copy found that the core did not start with `bench-policy-publisher.yml`: the bench copy of version 3.2 named a capability the pack no longer registers. noema#1800 corrects the copy; `TestTheBenchDocumentOfAPublishedVersionLoadsWithThePack` now holds every bench document to the pack.
+- Red: `7ec17bb5b`, seen failing locally with the stale copy ("the policy document is not valid"). Green: the merge of noema#1800.
+- Merge order: noema#1800 first, then this pull request, never the other way.

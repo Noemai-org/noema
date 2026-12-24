@@ -55,6 +55,8 @@ From the repository root: `python3 -m unittest benchmark.policies.test_policy_3_
 
 - **3.2 (29 Nov 2026, A796):** only the version changed from 3.1; the same rules (eight since A1255), the same conditions, effects and reason codes. The cases that publish it (`pol_publish_before_decision`, `pol_publish_after_grant`, `pol_outage_during_publish`, event `policy_publish:fin.pol.v3.2`) prove "void and revalidate", not a behaviour change: publishing a version voids every unspent grant of an earlier one (INV-26) and the execution re-reads. An explanation of such a case says nothing about an "old" or "stricter" policy.
 
+- **24 Dec 2026:** the document is again a full copy of the pack but for the version. Its rules had followed the pack and its lists of capabilities and intent nodes had not, so `cmd/policypublish` refused it and no case ever met a policy that changed. A test now holds the rules to the document's own lists. The pinned SHA-256 moved with it (`deploy/compose/bench-policy-publisher.yml`, `netcheck/profiles.py`).
+
 ## Keeping it equal
 
 `test_policy_3_2.py` loads `packs/fintech_v1.json` and this document and fails if they differ in anything but `policy.version`. When the production policy changes, this document is re-derived from it in the same change (a new version number for both). It is published for a run only by the bench-only policy-publisher helper, which allows exactly `fin.pol@3.2` (IL's, A796), and never by the runner.

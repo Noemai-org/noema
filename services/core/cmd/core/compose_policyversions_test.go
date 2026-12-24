@@ -193,3 +193,24 @@ func TestTheTrustWiringTakesThePolicyVersionFiles(t *testing.T) {
 		}
 	}
 }
+
+// The document the bench overlay gives the core (deploy/compose/bench-policy-publisher.yml) loads beside the pack as it is now: a stale copy stops the process at its start.
+func TestTheBenchDocumentOfAPublishedVersionLoadsWithThePack(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "benchmark", "policies", "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no bench policy document: %v", err)
+	}
+	own := tiInWithLists(t).Verified.Pack
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if policyOfPack(raw) != policyOfPack(own) {
+			continue // another pack's policy
+		}
+		if _, err := policyBook(own, [][]byte{raw}); err != nil {
+			t.Errorf("%s does not load with the pack: %v", filepath.Base(f), err)
+		}
+	}
+}

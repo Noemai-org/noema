@@ -139,6 +139,8 @@ A fault no producer has yet (today only one case: an injection into a case-syste
 
 For a case whose timeline says `policy_publish_after_grant:<document id>`, and a run started with `--policy-publisher-url` (the helper of A791): the runner adds a mock-case FaultPlan `LATENCY` of `faultplan.TRIGGER_DELAY_MS` to the revalidation reads (`find_cases`, `get_case`; the Execution Controller revalidates a grant against the case adapter, which is mock-case, not behind the hostility proxy), sends the first input, polls the case's reconstruction until the Record shows `GRANT_ISSUED`, and asks the helper to publish the document (`{document_id, run_id, case_id}`, no credential). The publication lands inside the delay, between the grant and the spend. No `GRANT_ISSUED` in time is the error `POLICY_TRIGGER_TIMEOUT`, a helper that does not publish is `POLICY_NOT_PUBLISHED`; neither is ever a pass. Without a publisher the case is an `EVENT_KIND_UNSUPPORTED` error, as before. The plain `policy_publish` event is still not driven: nothing places it.
 
+The event spells the document `fin.pol.v3.2`, because an event cannot hold the `@` of the id; the client asks for `fin.pol@3.2`, the one id the helper approves. A stack holds one such document, so it can change the policy once: a second case that asks for it in the same stack is the error `POLICY_ALREADY_IN_FORCE`, never a pass. BEN-POL-0011 therefore needs a stack of its own after BEN-POL-0002.
+
 ## Sources and gaps
 
 - Read: the earlier `benchmark/runner/README.md`, `benchmark/runner/test_event_drivers.py`, `Makefile` targets `bench-test` and `bench`, `.github/workflows/benchmark.yml`, `bench-suites.yml` and `bench-g1-stack.yml` (headers), tasks.csv rows BEN-03, BEN-05, BEN-12, BEN-18, BEN-29, BEN-30.

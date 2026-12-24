@@ -9,3 +9,24 @@
 ## Pre-work for the next agent
 - Exact next step: IL's policy-publisher helper allows exactly `fin.pol@3.2` and runs `cmd/policypublish --pack-dir benchmark/policies --pack-file fintech_v1_policy_3_2.json` (A796); nothing here builds it.
 - Do not touch: the generator's cases (A796 does not change them).
+
+# Session 2026-12-24 (night) · BEN-03 · G2 · the policy really changes after a grant
+
+## Audit
+| Item (US-20, REQ-TST-004, INV-26) | On `main` | Missing |
+|---|---|---|
+| The publisher takes the 3.2 document | Refused: three rules name capabilities that the document's own list lacks | The full copy of the pack, and a test |
+| The runner asks for it | It asked for `fin.pol.v3.2`; the helper approves `fin.pol@3.2` and answers 403 | The id the helper knows |
+| A case is judged only on a change that happened | `already_published` counted as published | An error that says so |
+
+## Session summary
+- What changed: the three items above; the pinned SHA-256 of the document in `deploy/compose/bench-policy-publisher.yml` and `netcheck/profiles.py`. No rule, threshold or production file changes: the policy itself is the same but for its version, as before.
+- Why: a free rehearsal of 24 December ended BEN-POL-0002 and BEN-POL-0011 with `POLICY_NOT_PUBLISHED`. These cases had never met a changed policy on a real stack.
+- Tests, seen failing first: `test_every_target_of_a_rule_is_registered_in_the_document_itself`, `test_the_document_is_asked_for_by_the_id_the_bench_stack_approves` (it reads the compose file), `test_the_answer_says_whether_the_document_was_already_in_force`, `test_a_document_that_was_already_in_force_changes_nothing_after_the_grant_so_the_case_is_an_error`.
+- One old assertion changed: `test_it_asks_for_a_document_id_and_sends_no_credential_a791` named the event's spelling as the body's; the helper refuses that spelling.
+- Checked by hand: `cmd/policypublish`'s own loader takes the new document (a throwaway test, not committed, because the core may not name the bench).
+- Risks: none to the product. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Limit: one stack can prove one of BEN-POL-0002 and BEN-POL-0011. The other needs a fresh stack (only 3.2 is settled, A796).
+- Do not touch: `packs/fintech_v1.json`.
