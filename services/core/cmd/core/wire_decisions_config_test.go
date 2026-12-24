@@ -76,6 +76,9 @@ func TestTheRecorderBindsHandoffsToTheTenantsSetting(t *testing.T) {
 	if err != nil || len(missing) > 0 {
 		t.Fatalf("config: %v, %v", err, missing)
 	}
+	if cfg.HandoffModes == nil { // EXE-18 (A1855): an ESCALATE names the mode in force
+		t.Error("no Recorder may be built without the reader of the mode a handoff names")
+	}
 	if cfg.Handoffs == nil {
 		t.Fatal("the Recorder is composed without the handoff binder")
 	}
