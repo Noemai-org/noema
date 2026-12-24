@@ -53,6 +53,18 @@ if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
     seen="$(printf '%s\n%s\n' "$seen" "$pw")"
   done
 fi
+# UI-08 (A2028): with NOEMA_CONSOLE_LOGINS set, each tenant gets the console's OWN login, console_read__<tenant>, with its own secret file $secrets/console_logins/<tenant>, checked like the publisher's:
+# present, non-empty, different from every other secret. The console's process holds this login and no other; it is a member of console_read and of nothing else, so it is NOT a member of any power
+# group and the shared tenant-login password never opens it (a console that knew that password could log in as a power).
+if [ -n "${NOEMA_CONSOLE_LOGINS:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    f="$secrets/console_logins/${tenant}"
+    [ -f "$f" ] && [ -s "$f" ] || { echo "init: the console login for ${tenant} has no secret file of its own ($f)" >&2; exit 1; }
+    pw="$(cat "$f")"
+    if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the console login for ${tenant} equals another secret ($f)" >&2; exit 1; fi
+    seen="$(printf '%s\n%s\n' "$seen" "$pw")"
+  done
+fi
 psql -v ON_ERROR_STOP=1 -v core_pw="$core_pw" -v temporal_pw="$temporal_pw" -v migrator_pw="$migrator_pw" -v verify_pw="$verify_pw" -v evidence_verify_pw="$evidence_verify_pw" \
   --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 -- The migration role owns the database and, from migration W4 on, the signed tables. It cannot log in; its one login can.
@@ -77,6 +89,8 @@ CREATE ROLE record_read NOLOGIN;
 CREATE ROLE record_verify NOLOGIN;
 -- The Record-only role of a login bound to an emitter that is not a power (DEBT-07): migration 0004 grants it the append functions and nothing else.
 CREATE ROLE record_emitter NOLOGIN;
+-- The operator console's read-only group (UI-08, migration 0100): it holds no table privilege and executes two functions. NOLOGIN; one login per tenant is a member of it (below, with its own secret).
+CREATE ROLE console_read NOLOGIN;
 -- The verification job logs in as this; migration 0006 grants record_verify its privileges.
 CREATE ROLE noema_verify LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'verify_pw' IN ROLE record_verify;
 -- The nightly evidence recompute's login (EVD-03, D9): a member of no role, so it holds only what migration 0020 grants it directly (SELECT on
@@ -89,7 +103,7 @@ REVOKE ALL ON DATABASE noema FROM PUBLIC;
 REVOKE ALL ON DATABASE temporal FROM PUBLIC;
 REVOKE ALL ON DATABASE temporal_visibility FROM PUBLIC;
 -- The core may connect and nothing more: no CREATE, no TEMPORARY. Rights on tables come from the per-power roles (migrations).
-GRANT CONNECT ON DATABASE noema TO noema_core, trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, record_read, record_verify, record_emitter, evidence_verify;
+GRANT CONNECT ON DATABASE noema TO noema_core, trust_rw, execution_rw, outcome_rw, evidence_rw, orchestrator_rw, record_read, record_verify, record_emitter, evidence_verify, console_read;
 \connect noema
 -- DEC-2026-11-01 D10, D10a (EXE-08 slice B, ruling A2): pgsodium verifies Ed25519 signatures in the database; the private keys never are in it. The extension
 -- is created without shared_preload_libraries (no server key management). Its event trigger reads a setting that exists only when the library is preloaded,
@@ -157,6 +171,17 @@ if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
     publisher_pw="$(cat "$secrets/policy_publisher_logins/${tenant}")"
     psql -v ON_ERROR_STOP=1 -v role="policy_publisher__${tenant}" -v pw="$publisher_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE trust_rw;
+SQL
+  done
+fi
+
+# The console's login per tenant (UI-08, A2028; see the check above): console_read__<tenant>, a member of console_read only, with its own password. The mapping row is added after migration by
+# provision-tenants.sh (power console_read).
+if [ -n "${NOEMA_CONSOLE_LOGINS:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    console_pw="$(cat "$secrets/console_logins/${tenant}")"
+    psql -v ON_ERROR_STOP=1 -v role="console_read__${tenant}" -v pw="$console_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE console_read;
 SQL
   done
 fi
