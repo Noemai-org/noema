@@ -1,8 +1,7 @@
 package db_test
 
-// EXE-12 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-12; A866, A1769, A1826; SYNTHETIC): after the whole chain of migrations (0055, 0073, 0074) kill_switch_scope_apply_t keeps both
-// properties its replacements added. 0073 stamps `last_engaged_at` at an engage that finds the scope clear; 0074 runs after it and replaces the same function, so 0074 must carry the
-// stamping forward as well as its own guard (a repeat that changes no state writes nothing).
+// EXE-12 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-12; A866, A1769, A1826; SYNTHETIC): after the whole chain of migrations kill_switch_scope_apply_t has both properties 0073 gave it: it
+// stamps `last_engaged_at` at an engage that finds the scope clear, and a repeat that changes no state writes nothing. A later migration that replaces the function must keep both.
 
 import (
 	"testing"
@@ -52,7 +51,7 @@ func TestAfterTheWholeChainAnEngageStampsTheEpochAndARepeatKeepsTheAttribution(t
 		t.Fatalf("repeat engage: previous %v, %v; want true", prev, err)
 	}
 	if after := read(); !same(after, before) {
-		t.Fatalf("a repeat engage moved the row: %+v, want %+v (0074's guard)", after, before)
+		t.Fatalf("a repeat engage moved the row: %+v, want %+v (0073's guard)", after, before)
 	}
 
 	if _, err := apply(t, ctl, "PRINCIPAL", "prn_chain", false); err != nil {
@@ -68,6 +67,6 @@ func TestAfterTheWholeChainAnEngageStampsTheEpochAndARepeatKeepsTheAttribution(t
 		t.Fatalf("repeat clear: previous %v, %v; want false", prev, err)
 	}
 	if after := read(); !same(after, before) {
-		t.Fatalf("a repeat clear moved the row: %+v, want %+v (0074's guard)", after, before)
+		t.Fatalf("a repeat clear moved the row: %+v, want %+v (0073's guard)", after, before)
 	}
 }

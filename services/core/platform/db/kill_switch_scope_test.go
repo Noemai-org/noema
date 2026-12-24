@@ -1,6 +1,6 @@
 package db_test
 
-// EXE-12 slice 1, migrations 0055 and 0074 (0074 replaces the apply function so a repeat changes nothing, A1707): the scoped emergency brake, database half (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A829, A835, A837, committed in DEC-2026-12-02-architect-rulings-a826-a831 and DEC-2026-12-03-architect-rulings-a835-a842). The tenant switch of migration 0042
+// EXE-12 slice 1, migrations 0055 and 0073 (0073 replaces the apply function so a repeat changes nothing, A1707): the scoped emergency brake, database half (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A829, A835, A837, committed in DEC-2026-12-02-architect-rulings-a826-a831 and DEC-2026-12-03-architect-rulings-a835-a842). The tenant switch of migration 0042
 // stays; the brake adds scopes narrower than the tenant: one capability or one principal (A866). The tenant's admin emitter login engages and clears a scope through
 // kill_switch_scope_apply_t, which takes the tenant from the login and returns the previous state; Execution reads the scopes of its own tenant. Synthetic tenants.
 
@@ -267,7 +267,7 @@ func TestARepeatThatChangesNothingLeavesTheAttributionAlone(t *testing.T) {
 	}
 }
 
-// REQ-EXE-008, INV-12 (A1707): migration 0074 replaces kill_switch_scope_apply_t and keeps what 0055 gave it. The function is still SECURITY DEFINER with the fixed search_path, owned by
+// REQ-EXE-008, INV-12 (A1707): migration 0073 replaces kill_switch_scope_apply_t and keeps what 0055 gave it. The function is still SECURITY DEFINER with the fixed search_path, owned by
 // record_append, and executable by record_emitter alone (no PUBLIC); a replacement that dropped SECURITY DEFINER would run as the caller, who holds no privilege on the table.
 func TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants(t *testing.T) {
 	admin, _ := scopeDB(t)
