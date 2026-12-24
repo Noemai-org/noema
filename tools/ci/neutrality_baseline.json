@@ -779,7 +779,7 @@
  },
  "services/core/evidence/reconciler/internal_test.go": {
   "term:DEBIT": 1,
-  "term:fin": 6
+  "term:fin": 5
  },
  "services/core/evidence/reconciler/reconciler_review_test.go": {
   "term:CREDIT": 5
@@ -789,7 +789,7 @@
   "term:DEBIT": 2,
   "term:credit": 2,
   "term:debit": 1,
-  "term:fin": 9,
+  "term:fin": 8,
   "term:ledger": 12
  },
  "services/core/evidence/snapshot/db_test.go": {
@@ -1339,7 +1339,7 @@
  },
  "services/core/orchestrator/portadapters/trust/intakesources/lists_helpers_test.go": {
   "term:PAYMENT": 1,
-  "term:fin": 7,
+  "term:fin": 6,
   "term:ledger": 2
  },
  "services/core/orchestrator/portadapters/trust/intakesources/lists_test.go": {
@@ -1397,7 +1397,7 @@
   "term:CREDIT": 5,
   "term:DEBIT": 1,
   "term:credit": 2,
-  "term:fin": 21,
+  "term:fin": 20,
   "term:ledger": 10
  },
  "services/core/orchestrator/portadapters/trust/reconciler/store_db_test.go": {
@@ -1454,7 +1454,7 @@
   "term:fin": 2
  },
  "services/core/orchestrator/portadapters/trust/stepfacts_test.go": {
-  "term:fin": 15,
+  "term:fin": 14,
   "term:ledger": 10
  },
  "services/core/orchestrator/portadapters/trust/world_test.go": {
@@ -1925,7 +1925,7 @@
   "term:CREDIT": 1,
   "term:DEBIT": 1,
   "term:credit": 1,
-  "term:fin": 28,
+  "term:fin": 25,
   "term:ledger": 1,
   "term:payment": 2
  },
@@ -1935,9 +1935,8 @@
   "term:NGN": 1,
   "term:credit": 12,
   "term:debit": 14,
-  "term:fin": 19,
+  "term:fin": 15,
   "term:ledger": 7,
-  "term:reversal": 2,
   "term:settlement": 3
  },
  "services/core/trust/reconcile/mapping/target_versions_test.go": {

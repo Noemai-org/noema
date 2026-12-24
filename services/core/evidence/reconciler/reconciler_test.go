@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -32,13 +33,15 @@ import (
 )
 
 const (
-	tenant   = "ten_demo"
-	ledger   = "fin.src.core_ledger"
-	sw       = "fin.src.switch"
-	dest     = "fin.src.destination"
-	caseSys  = "fin.src.case_system"
-	expected = "fin.map.v1@5"
+	tenant  = "ten_demo"
+	ledger  = "fin.src.core_ledger"
+	sw      = "fin.src.switch"
+	dest    = "fin.src.destination"
+	caseSys = "fin.src.case_system"
 )
+
+// expected is the identity the pack's manifest expects of its mapping.
+var expected = packpin.Mapping("fintech")
 
 var (
 	packDir = filepath.Join("..", "..", "..", "..", "packs", "fintech")
