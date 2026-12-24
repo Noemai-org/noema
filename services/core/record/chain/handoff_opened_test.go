@@ -26,7 +26,7 @@ func TestAnOpenedHandoffIsAppendedAsItsOwnEventType(t *testing.T) {
 // core move an investigation to ESCALATED with no person, so the writer refuses it before any statement.
 func TestOnlyAnOperatorOpensAHandoff(t *testing.T) {
 	for name, mutate := range map[string]func(*Event){
-		"a service": func(e *Event) { e.Actor = "admin" }, "an operator with no name": func(e *Event) { e.Actor = "operator:" }, "an auditor": func(e *Event) { e.Actor = "auditor:u_synth_1" }, "an approver": func(e *Event) { e.Actor = "approver:a_synth_1" },
+		"a service": func(e *Event) { e.Actor = "admin" }, "an operator with no name": func(e *Event) { e.Actor = "operator:" }, "an approver": func(e *Event) { e.Actor = "approver:a_synth_1" },
 		"an auditor": func(e *Event) { e.Actor = "auditor:a_synth_1" }, "outcome": func(e *Event) { e.WrittenBy = "core-outcome" }, "trust": func(e *Event) { e.WrittenBy = "core-trust" },
 		"execution": func(e *Event) { e.WrittenBy = "core-execution" },
 	} {
