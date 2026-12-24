@@ -718,6 +718,7 @@
         },
         "event_type": {
           "enum": [
+            "CIRCUIT_STATE_CHANGED",
             "CONNECTOR_QUALIFIED",
             "DISPATCH_ATTEMPTED",
             "EFFECT_SLOT_APPLIED",
@@ -737,11 +738,11 @@
             "RECEIPT",
             "RECOVERY_REQUESTED",
             "REVALIDATION_FAILED",
-            "TRIPWIRE_FIRED",
             "VERDICT",
             "VERIFICATION_READ",
             "WATCH_CREATED",
-            "WORK_ORDER_ISSUED"
+            "WORK_ORDER_ISSUED",
+            "TRIPWIRE_FIRED"
           ]
         },
         "payload": {
@@ -1168,6 +1169,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/WorkOrderIssuedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "CIRCUIT_STATE_CHANGED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/CircuitStateChangedPayload"
               }
             }
           }
