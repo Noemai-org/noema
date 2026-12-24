@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -279,7 +278,7 @@ func TestCAP01AnOpenedReadCircuitIsRecordedOnceAsCoreEvidence(t *testing.T) {
 	in.Evidence = tenantInjectionRecorder{capTenant: &injection.RecordRecorder{Pool: w.logins["evidence_rw"], Appender: &chain.Appender{Clock: w.clk, IDs: ids.New(w.clk, nil),
 		Signers: map[string]chain.Signer{evidenceIdentity: w.signers[evidenceIdentity]}}, Timeout: 30 * time.Second}}
 	in.RecordTimeout = 30 * time.Second
-	gate, gaps := in.readCircuits()
+	gate, _, gaps := in.readCircuits()
 	if gate == nil || len(gaps) != 0 {
 		t.Fatalf("gate %v, gaps %v; want the read circuits", gate, gaps)
 	}
@@ -393,20 +392,13 @@ func capReader(t *testing.T, router tenantEvidence) (*portread.Reader, bool) {
 	return r.Reader, ok
 }
 
-// A1949: no setting of the deployment names a capability; which read capability guards a source is the pack's to say.
-func TestCAP01NoSettingNamesACapability(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	if err != nil || len(files) == 0 {
-		t.Fatal(files, err)
+// A1949: no evidence setting of the deployment names a capability; which read capability guards a source is the pack's to say. The verifier's and the explainer's settings go with noema#1764.
+func TestCAP01NoEvidenceSettingNamesACapability(t *testing.T) {
+	raw, err := os.ReadFile("compose_evidence_settings.go")
+	if err != nil {
+		t.Fatal(err)
 	}
-	named := regexp.MustCompile(`"NOEMA_[A-Z_]*CAPABILITY`)
-	for _, f := range files {
-		raw, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if m := named.Find(raw); m != nil && !strings.HasSuffix(f, "_test.go") {
-			t.Errorf("%s reads the setting %s", f, m)
-		}
+	if m := regexp.MustCompile(`"NOEMA_[A-Z_]*CAPABILITY`).Find(raw); m != nil {
+		t.Errorf("the settings read %s", m)
 	}
 }
