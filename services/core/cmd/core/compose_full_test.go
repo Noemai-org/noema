@@ -20,6 +20,9 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
@@ -186,9 +189,26 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if rec.Code != http.StatusOK {
 		t.Fatalf("/readyz is %d, the G1 work list (each gap is one line, in the order /readyz names them):\n  %s", rec.Code, strings.ReplaceAll(rec.Body.String(), ", ", "\n  "))
 	}
+	if router, ok := composedReads(p.Components.Ports.Evidence); !ok || !isGenericRead(router[fullTenant].(*readseal.Adapter).Transactions) { // EVD-07: /readyz 200 is of a core whose evidence is read through the generic reader
+		t.Fatalf("the composed core does not read the tenant's transactions through the generic reader (%T)", p.Components.Ports.Evidence)
+	}
 	if p.Components.OutcomeWatch.Arrivals.Verifiers[fullTenant] == nil { // /readyz cannot see it: without the orchestrator's recorder the round verifies nothing and every handoff stays ESCALATING (A1869)
 		t.Fatal("the composed watch does not verify the tenant's handoffs")
 	}
+}
+
+// composedReads is the process's own Evidence, with or without the held reads in front of it (A1396).
+func composedReads(e orchestrator.Evidence) (tenantEvidence, bool) {
+	if held, ok := e.(routedEvidence); ok {
+		e = held.base
+	}
+	router, ok := e.(tenantEvidence)
+	return router, ok && router[fullTenant] != nil
+}
+
+func isGenericRead(r readseal.Transactions) bool {
+	g, ok := r.(*portread.TransactionReader)
+	return ok && g.Source != nil
 }
 
 // An error from the Execution side's build still hands back a closer that can be called: newProcess calls it on the way out, and a nil one panicked the process instead of naming the setting.

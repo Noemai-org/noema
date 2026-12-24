@@ -515,17 +515,11 @@
   "term:ledger": 1,
   "term:payment": 2
  },
- "services/core/evidence/portread/doc.go": {
-  "term:ledger": 1
- },
  "services/core/evidence/portread/epoch.go": {
   "forbidden_import": 1
  },
  "services/core/evidence/portread/reader.go": {
-  "forbidden_import": 1,
-  "term:credit": 9,
-  "term:ledger": 8,
-  "term:settlement": 3
+  "forbidden_import": 1
  },
  "services/core/evidence/portread/reader_test.go": {
   "term:NGN": 1,
