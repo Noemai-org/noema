@@ -209,9 +209,14 @@ func (e *evaluation) t9(ctx context.Context) decide.StepResult {
 	}
 	e.confirmationBindingEvidenceHash = ev.ConfirmationBindingEvidenceHash
 	unavailable, stale, err := classify(ev)
+	if err != nil {
+		return decide.FailStep(err)
+	}
+	handoff, err := e.handoffStep(ctx)
 	switch {
 	case err != nil:
 		return decide.FailStep(err)
+	case handoff != nil: // a handoff says that Noema cannot act: its evidence is recorded as it is, and its age stops nothing (EXE-18)
 	case unavailable:
 		return e.escalateEvidence(r, "INSUFFICIENT_EVIDENCE")
 	case stale:
