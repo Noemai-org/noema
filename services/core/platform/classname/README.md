@@ -1,6 +1,6 @@
 # services/core/platform/classname
 
-Date: 2026-12-19 · Status: built, tested (slice A of DEBT-72); not yet read by the explanation code
+Date: 2026-12-24 · Status: built, tested; read by Trust and by the explanation code
 
 ## What this is for
 
@@ -10,15 +10,15 @@ Example (SYNTHETIC names are the contract's own): `Current` of the old name of t
 
 ## Tasks and requirements
 
-- DEBT-72 slice A; rulings A1067, A1099, A1487, A1544. PERD REQ-CTX-004, REQ-STM-002. SoT INV-14, INV-21, AGENT-15.
+- NEU-10 (DEBT-72 slices A and B); rulings A1067, A1099, A1487, A1544. PERD REQ-CTX-004, REQ-STM-002. SoT INV-14, INV-21, AGENT-15.
 
 ## What is done
 
-`classname.go`, `classname_test.go`. `trust/reconcile/legacy_names.go` reads it (`ParseClassification`, `StoredName`), with the same answers as before.
+`classname.go`, `classname_test.go`. `trust/reconcile/legacy_names.go` (`ParseClassification`), `explanation/explanation.go` (template keys) and `explanation/factsource/rowreader` (the facts and the advice keys) read it.
 
 ## What is not done
 
-The explanation code (`explanation/factsource/rowreader`, `explanation/explanation.go`) does not import it yet (slice B, red first). Nothing writes `context-snapshot.v2` yet.
+The packs' keys keep the old names (DEBT-77), so the table stays.
 
 ## Blockers and constraints
 
