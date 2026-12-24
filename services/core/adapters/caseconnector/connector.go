@@ -6,7 +6,7 @@
 //
 // A connector is made for one planned write (System.For): the principal comes from the grant (INV-12), and a write is refused when its parameters lead to another subject than the grant's.
 //
-// May import: the standard library, adapters, platform/clock and internal/contracts.
+// May import: the standard library, adapters, platform/clock, platform/packdoc (the finished statuses) and internal/contracts.
 package caseconnector
 
 import (
@@ -19,6 +19,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // The commands this connector serves (a descriptor's adapter_binding.command).
@@ -66,6 +67,8 @@ type System struct {
 	Records     adapters.CaseRecords
 	Clock       clock.Clock
 	Description contracts.ActionConnectorV1DescribeResponse
+	// Finished is the statuses of this system that mean a case is over, by the pack that declares the capability (A2035). Every other status counts as open (A2036).
+	Finished packdoc.FinishedStatuses
 }
 
 // Unread is the declared revalidation reads this connector does not make, by command. A read of the subject itself belongs to the subject's own system, not to the case system, and the queue of a
