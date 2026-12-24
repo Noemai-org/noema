@@ -5,15 +5,20 @@ package mapping_test
 // negative fact, INV-19). An enum field keeps its `value`; a Boolean field takes `bool_value` and nothing else; a Boolean field has no lookup form.
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 )
 
+// quantified is the entity whose Boolean field these tests read; the rule set gives it no other row to compare with.
+const quantified = "reversal"
+
 func reversalRow(fields map[string]any) func(m map[string]any) {
 	return func(m map[string]any) {
-		m["rows"] = append(rowsOf(m), map[string]any{"entity": "reversal", "source": ledger, "fields": fields})
+		rows := slices.DeleteFunc(rowsOf(m), func(r any) bool { return r.(map[string]any)["entity"] == quantified }) // the shipped file may carry its own row of this entity; the test's stands for it
+		m["rows"] = append(rows, map[string]any{"entity": quantified, "source": ledger, "fields": fields})
 	}
 }
 

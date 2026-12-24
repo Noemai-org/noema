@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/internal/packpin"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,7 +55,7 @@ func svfMapping(t *testing.T) *mapping.Mapping {
 		t.Fatal(err)
 	}
 	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
-	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), "fin.map.v1@5",
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{svfLedger, svfSwitch, "fin.src.destination", "fin.src.case_system"}), packpin.Mapping("fintech"),
 		mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(scope))
 	if err != nil {
 		t.Fatal(err)
