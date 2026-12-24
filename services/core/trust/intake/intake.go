@@ -37,6 +37,9 @@ type Service struct {
 	// Governed is optional (GW1, A1320): the finality and exposure gate of a governed write, asked once at the end of T11 for the plan's one write step. Nil means no capability is governed. The
 	// composition builds it whenever the pack declares a governed capability, and /readyz names the gap when it is missing, so a governed write never goes ungated.
 	Governed Governed
+	// HandoffSteps are the capabilities the pack declares as the delivery of a handoff (EXE-18; A1853, A1865). A continuation of one that follows a verified ESCALATE of the Record is the only step a
+	// contradiction freeze, an unsettled target, stale evidence or a breached clock does not stop. Nil means the pack declares none, and nothing passes.
+	HandoffSteps EscalationSteps
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
