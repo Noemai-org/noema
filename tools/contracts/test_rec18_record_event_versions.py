@@ -54,7 +54,7 @@ DEFINED = {
     "EXPLANATION_RENDERED": ("4.14", "ExplanationRenderedPayload"),  # A1957
     "CIRCUIT_STATE_CHANGED": ("4.8", "CircuitStateChangedPayload"),  # A1548
     "TRIPWIRE_FIRED": ("4.9", "TripwireFiredPayload"),  # A1768, a new type of minor 4.9
-    "POLICY_EVALUATED": ("4.10", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines
+    "POLICY_EVALUATED": ("4.14", "PolicyEvaluatedPayload"),  # A1593: a v3 type whose payload 4.10 defines; 4.14 admits an empty rule_ids (TRU-08)
     "SLA_EVALUATED": ("4.12", "SlaEvaluatedPayload"),  # A1862, A1887: a v3 type whose payload 4.12 defines
     "HANDOFF_OPENED": ("4.13", "HandoffOpenedPayload"),  # A1891, a new type of minor 4.13
     "TRUST_REFUSED": ("4.11", "TrustRefusedPayload"),  # A205 (Q4), a new type of minor 4.11
@@ -69,6 +69,7 @@ SERVED = {  # Part B of 4.4: the served subset, by event
     "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
 }
 ALSO = {"VERIFICATION_READ": ["3.0"], "CONFIRMATION_RECEIVED": ["3.0"], "EXPLANATION_RENDERED": ["3.0"],  # 4.14 defines the payload their writers store at 3.0
+        "POLICY_EVALUATED": ["4.10"],  # TRU-08: 4.14 admits an empty rule_ids; an event of 4.10 has at least one
         "SECURITY_EVENT": ["4.14"]}  # A1960: the kind TRIPWIRE_RULES_REFUSED is not one of record-event.v3, so its writer names 4.14
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 

@@ -3,6 +3,7 @@
 The event type is in the record-event enum since v1 and no minor defined what it carries. A1546, A1752 and A1754 say the event names the rule IDs; A1593 says the contract comes before the
 producer. One event stands for one policy version: `policy_id`, `policy_version` (written "<policy_id>@<version>"), the IDs of that version's rules that applied, and the reasons those rules
 state. PRODUCER_PAYLOADS are the payloads the producer's own tests expect (trust/recorder policy_evaluated_test.go, TRU-08), so that the contract and the producer cannot part unseen.
+Minor 4.14 admits an empty `rule_ids`: the version was evaluated and no rule of it matched (TRU-08, "if no rule matched, record an empty rule list"), which an absent event does not say.
 The definition goes into v5 byte for byte (A1062) and into v6 with its references read from common.v3 (A1828). SYNTHETIC data only (AGENT-25)."""
 import copy
 import json
@@ -65,15 +66,16 @@ class PolicyEvaluated(unittest.TestCase):
 
 
 class TheMinor(PolicyEvaluated):
-    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts 4.10 on it
-        self.assertEqual(TABLE[TYPE], {"schema_version": "4.10", "payload": PAYLOAD})
-        self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.10")
+    def test_the_table_names_the_minor_and_the_payload(self):  # A1136: a writer of the type puts 4.14 on it, the minor that admits an empty rule_ids; an event of 4.10 stays readable
+        self.assertEqual(TABLE[TYPE], {"schema_version": "4.14", "payload": PAYLOAD, "also_written_as": ["4.10"]})
+        self.assertEqual(drift.PAYLOAD_MINOR[PAYLOAD], "4.14")
 
     def test_a_two_digit_minor_is_a_version_of_every_pattern_that_reads_it(self):  # 4.10 is the first; a pattern of one digit would refuse the event
         for name in ("record-event-versions.v1.json", "record-event-versions.v2.json"):
             pattern = SCHEMAS[name]["$defs"]["Entry"]["properties"]["schema_version"]["pattern"]
             self.assertTrue(re.fullmatch(pattern, "4.10"), name)
-        self.assertEqual(list(validator_for("record-event.v4", SCHEMAS, REGISTRY).iter_errors(event("v4", "4.10"))), [])
+        for written in ("4.10", "4.14"):
+            self.assertEqual(list(validator_for("record-event.v4", SCHEMAS, REGISTRY).iter_errors(event("v4", written))), [])
 
     def test_it_adds_no_event_type(self):  # the type is of v3 already
         self.assertIn(TYPE, SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"])
@@ -89,6 +91,17 @@ class TheMinor(PolicyEvaluated):
                 with self.subTest(version=version, needle=needle):
                     self.assertIn(needle, text)
             self.assertIn("Written by Trust", defs(version)[PAYLOAD]["description"])
+
+    def test_each_description_says_what_an_empty_list_means(self):  # 4.14, TRU-08
+        for version in VERSIONS:
+            minor = SCHEMAS[f"record-event.{version}.json"]["description"].split("Minor 4.14", 1)[1]
+            d = defs(version)[PAYLOAD]
+            for text in (minor, d["description"], d["properties"]["rule_ids"]["description"]):
+                with self.subTest(version=version, text=text[:40]):
+                    self.assertIn("evaluated, no rule matched", text)
+            self.assertIn("which an absent event does not say", d["description"])
+            for old in ("a decision that applied no rule has none", "at least one"):  # what 4.10 said ends at 4.14
+                self.assertEqual(d["description"].count(old), d["description"].count(old + " until minor 4.14"), old)
 
 
 class TheDefinition(PolicyEvaluated):
@@ -109,8 +122,9 @@ class TheDefinition(PolicyEvaluated):
         decision = SCHEMAS["decision-record.v3.json"]["properties"]["reason_codes"]
         self.assertEqual(json.dumps(props["reason_codes"]["items"]["oneOf"]), json.dumps(decision["items"]["oneOf"]).replace("/enums.v1.json", "/enums.v3.json"))  # A1383: v1 is legacy
         self.assertEqual(SCHEMAS["enums.v3.json"]["$defs"]["CoreReasonCode"]["enum"], SCHEMAS["enums.v1.json"]["$defs"]["CoreReasonCode"]["enum"])
+        self.assertEqual((props["reason_codes"]["type"], props["reason_codes"]["minItems"], props["reason_codes"]["uniqueItems"]), ("array", 1, True))
+        self.assertEqual({k: v for k, v in props["rule_ids"].items() if k != "description"}, {"type": "array", "items": {"$ref": pack_id}, "uniqueItems": True})  # 4.14: no minItems
         for name in ("rule_ids", "reason_codes"):
-            self.assertEqual((props[name]["type"], props[name]["minItems"], props[name]["uniqueItems"]), ("array", 1, True))
             self.assertNotIn("maxItems", props[name], "no record-event definition bounds a list of rules or reasons, so none is invented")
 
 
@@ -128,8 +142,13 @@ class ThePayload(PolicyEvaluated):
                 del doc[member]
                 self.refused(doc)
 
-    def test_the_rules_are_at_least_one_and_each_once(self):  # a set with no rule writes no event
-        for rules in ([], None, "fin.pol.rule", ["fin.pol.rule", "fin.pol.rule"], [""], ["Fin.pol.rule"], ["a rule"], ["rule"], [1], [["fin.pol.rule"]]):
+    def test_no_rule_matched_is_an_empty_list(self):  # 4.14, TRU-08: recorded, and never a member left out
+        for version in VERSIONS:
+            with self.subTest(version):
+                self.assertEqual(self.errs({"policy_id": "fin.pol", "policy_version": "fin.pol@3.1", "rule_ids": []}, version), [])
+
+    def test_each_rule_is_an_id_and_once(self):
+        for rules in (None, {}, "", [None], "fin.pol.rule", ["fin.pol.rule", "fin.pol.rule"], [""], ["Fin.pol.rule"], ["a rule"], ["rule"], [1], [["fin.pol.rule"]]):
             with self.subTest(rules):
                 self.refused(self.payload(rule_ids=rules))
 

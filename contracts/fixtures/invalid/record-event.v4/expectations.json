@@ -176,7 +176,7 @@
   "TripwireFiredPayload__principal_scope_without_principal_ref.json": "required",
   "TripwireFiredPayload__capability_scope_with_principal_ref.json": "not",
   "PolicyEvaluatedPayload__no_rule_ids.json": "required",
-  "PolicyEvaluatedPayload__empty_rule_ids.json": "minItems",
+  "PolicyEvaluatedPayload__null_rule_ids.json": "type",
   "PolicyEvaluatedPayload__a_rule_twice.json": "uniqueItems",
   "PolicyEvaluatedPayload__a_rule_id_that_is_text.json": "pattern",
   "PolicyEvaluatedPayload__a_version_without_its_policy.json": "pattern",
