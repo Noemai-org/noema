@@ -105,6 +105,12 @@ func TestWhatIsSentIsTheClosedRequestUnderTheKeyAsGiven(t *testing.T) {
 		t.Errorf("%+v, deadline %v", r, s.deadline)
 	}
 	req := request()
+	req.SlotKey = "" // a handoff takes no slot: the key is the handoff itself
+	s = &scripted{version: "v1", apply: connectorsdk.Applied(effect)}
+	if got := dispatch(t, s, req); controller.Classify(got) != controller.StateAcknowledged || len(s.applied) != 1 || s.applied[0].SlotKey != "handoff:hof_A1" {
+		t.Errorf("a request with no slot key: %+v, applies %+v", got, s.applied)
+	}
+	req = request()
 	req.ExpectedFrom = []controller.TargetVersion{{ResourceRef: "x.record:1", VersionToken: "other"}, {ResourceRef: "noema.handoff:hof_A1", VersionToken: "granted"}}
 	s = &scripted{version: "v1", apply: connectorsdk.Applied(effect)}
 	if dispatch(t, s, req); s.reads != 0 || s.applied[0].ExpectedVersion != "granted" {
@@ -122,7 +128,6 @@ func TestARequestThatCannotBeSentSendsNothing(t *testing.T) {
 		"a state that cannot be read":    {scripted{version: "v1", readErr: errors.New("no")}, func(*controller.DispatchRequest) {}, controller.StateRejectedByTarget},
 		"a state with no version":        {scripted{}, func(*controller.DispatchRequest) {}, controller.StateRejectedByTarget},
 		"no key":                         {scripted{version: "v1"}, func(r *controller.DispatchRequest) { r.IdempotencyKey = "" }, controller.StateFailedTerminal},
-		"no slot":                        {scripted{version: "v1"}, func(r *controller.DispatchRequest) { r.SlotKey = "" }, controller.StateFailedTerminal},
 		"no timeout":                     {scripted{version: "v1"}, func(r *controller.DispatchRequest) { r.TimeoutMS = 0 }, controller.StateFailedTerminal},
 		"the target of another handoff":  {scripted{version: "v1"}, func(r *controller.DispatchRequest) { r.TargetRef = "noema.handoff:hof_B2" }, controller.StateFailedTerminal},
 		"an empty version of the handoff": {scripted{version: "v1"}, func(r *controller.DispatchRequest) {
@@ -187,7 +192,7 @@ func TestTheSourceNeverTurnsNotKnownIntoAbsent(t *testing.T) {
 			t.Errorf("%s: %s %v", name, class, err)
 		}
 	}
-	for name, in := range map[string][2]string{"another entity": {"record", ref}, "another subject": {"handoff", "x.record:1"}, "no shape": {"handoff", "noema.handoff:x"}} {
+	for name, in := range map[string][2]string{"another entity": {"record", ref}, "another subject": {"handoff", "x.record:1"}, "no shape": {"handoff", "noema.handoff:x"}, "no subject": {"handoff", "hof_A1"}} {
 		if class, _, err := ask(&scripted{}, mine, in[0], in[1]); !errors.Is(err, handoffconn.ErrNotHandoff) || class != "NOT_YET_KNOWN" {
 			t.Errorf("%s: %s %v", name, class, err)
 		}

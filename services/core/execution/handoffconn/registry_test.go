@@ -100,10 +100,33 @@ func TestATargetsFileThatIsNotExactlyRightIsRefusedWithoutAValueInTheError(t *te
 	if _, err := handoffconn.New([]byte(head+"]}"), nil, nil); err == nil {
 		t.Error("a registry with no clock was built")
 	}
-	none := map[string]handoffconn.Builder{"notebook": func(json.RawMessage, contracts.CommonV1TenantId, clock.Clock) (connectorsdk.Connector, error) {
-		return nil, nil
+	// The registry's own rules, with a kind that takes any tenant and any configuration.
+	lax := map[string]handoffconn.Builder{"notebook": func(json.RawMessage, contracts.CommonV1TenantId, clock.Clock) (connectorsdk.Connector, error) {
+		return &scripted{}, nil
 	}}
-	if _, err := handoffconn.New([]byte(head+good+"]}"), none, clock.NewManual(start)); err == nil {
-		t.Error("a builder that gave no connector was accepted")
+	if _, err := handoffconn.New([]byte(head+good+"]}"), lax, clock.NewManual(start)); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{
+		"a tenant of no shape":         strings.Replace(good, "ten_synthetic01", "tenant", 1),
+		"no config":                    strings.Replace(good, `,"config":{"page":"one"}`, "", 1),
+		"another member for config":    strings.Replace(good, `"config"`, `"note"`, 1),
+		"one member more than allowed": strings.Replace(good, `"kind"`, `"note":"x","kind"`, 1),
+	} {
+		if _, err := handoffconn.New([]byte(head+target+"]}"), lax, clock.NewManual(start)); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	for name, b := range map[string]handoffconn.Builder{
+		"no connector": func(json.RawMessage, contracts.CommonV1TenantId, clock.Clock) (connectorsdk.Connector, error) {
+			return nil, nil
+		},
+		"a connector and an error": func(json.RawMessage, contracts.CommonV1TenantId, clock.Clock) (connectorsdk.Connector, error) {
+			return &scripted{}, errors.New("no")
+		},
+	} {
+		if _, err := handoffconn.New([]byte(head+good+"]}"), map[string]handoffconn.Builder{"notebook": b}, clock.NewManual(start)); err == nil {
+			t.Errorf("a builder that gave %s was accepted", name)
+		}
 	}
 }

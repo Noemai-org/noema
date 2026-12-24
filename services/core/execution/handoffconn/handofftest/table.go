@@ -72,14 +72,14 @@ func key(c string) string {
 	return "idk_v1_" + strings.Repeat(c, len("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"))
 }
 
-// send dispatches a handoff. In this table the test puts the connector reference in the capability field.
+// send dispatches a handoff, with no slot key, as the controller does: a handoff takes no slot. In this table the test puts the connector reference in the capability field.
 func (p process) send(target Target, tenant, connector, handoff, k string, change func(map[string]any)) controller.TransportResult {
 	p.t.Helper()
 	in := params(handoff)
 	if change != nil {
 		change(in)
 	}
-	return p.d.Dispatch(p.t.Context(), controller.DispatchRequest{TenantID: tenant, CapabilityID: connector, IdempotencyKey: k, SlotKey: "slot-1", Params: in, TimeoutMS: target.TimeoutMS()})
+	return p.d.Dispatch(p.t.Context(), controller.DispatchRequest{TenantID: tenant, CapabilityID: connector, IdempotencyKey: k, Params: in, TimeoutMS: target.TimeoutMS()})
 }
 
 func (p process) read(tenant, handoff, k string) (string, []map[string]any) {
@@ -125,6 +125,7 @@ func Run(t *testing.T, start func(t *testing.T) Target) {
 	}{
 		{"a handoff is sent once and read back", sentOnce},
 		{"a lost reply is found and never sent again", lostReply},
+		{"the same handoff sent at once is one delivery", atOnce},
 		{"what cannot be found stays unknown and is not resent", notFound},
 		{"only the tenant's own connector is selected", ownConnector},
 		{"only the closed parameters are sent", closedSet},
@@ -169,6 +170,29 @@ func lostReply(t *testing.T, target Target) {
 			t.Errorf("%s: the read-back says %s", name, class)
 		}
 		check(t, name+": the send replayed", p.send(target, mine, main, h, key("a"), nil), acknowledged)
+	}
+	counts(t, target, h, 1, 1)
+}
+
+func atOnce(t *testing.T, target Target) {
+	p := boot(t, target)
+	const h = "hof_ATONCE"
+	answers := make(chan controller.TransportResult, len(h))
+	for range h {
+		go func() { answers <- p.send(target, mine, main, h, key("a"), nil) }()
+	}
+	arrived := false
+	for range h {
+		switch got := <-answers; controller.Classify(got) {
+		case acknowledged:
+			arrived = true
+		case unknown: // another send of it was still in flight
+		default:
+			t.Errorf("one of the sends: %+v", got)
+		}
+	}
+	if !arrived {
+		t.Error("no send was acknowledged")
 	}
 	counts(t, target, h, 1, 1)
 }
