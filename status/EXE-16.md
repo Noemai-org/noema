@@ -97,3 +97,15 @@ Overlap: noema#1464 edits the same bridge files and has a case connector over ot
 - Tests added (REQ-EXE-003, REQ-EXE-011; INV-03, INV-19): `TestEveryStatusIsJudgedByThePacksWordsOnBothPaths` (11 statuses, 3 declarations, 4 capabilities), `TestAnUnknownStatusBesideAFinishedOneStillStopsTheCreate`. Red `873c016e3`, first failing assertion `status_words_test.go:44`.
 - Hand mutants: 5 of 5 caught (`TestEveryStatus...`, `TestAnUnknownStatus...`, `TestParityOfTheRevalidation...`).
 - Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
+
+# Session 2026-12-24 18:30 WAT · EXE-16 (HO's builder, noema#1704: a list that contradicts itself)
+
+## Session summary
+- What changed (PR links): noema#1704. noema#1744 (EVD-07) taught the old path that a list which says it is whole and also names a next page proves no absence and no "exactly one". The connector accepted such a list in five places, so on the generic path a second case could have been opened. It now has the same rule (`whole`, `connector.go`).
+- The frozen copy of the old path is today's again (`e00916268`), with `wholeList` beside it. It is brought up to date for as long as the old path is alive, and not after.
+- Tests added (INV-17, INV-19, INV-37; REQ-EXE-003, REQ-CAP-007): `TestAWholeListThatNamesANextPageProvesNothingOnBothPaths`; red `e516f863d`, first failing assertion `whole_list_test.go:27` (local; A770). 6 hand mutants, all caught.
+- Risks: none new; the change refuses more. Regression cases added: the test above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1785 merges this branch. A rule that is added to `execution/bridge/revalidate.go` or `dispatch.go` before noema#1785 merges must be added to the connector too: the text merge of the retired files can be clean.
+- Open questions (owner): none. Files to read first: `whole_list_test.go`. Do not touch: the frozen files.

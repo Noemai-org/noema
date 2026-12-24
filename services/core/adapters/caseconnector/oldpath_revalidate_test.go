@@ -1,6 +1,6 @@
 package caseconnector_test
 
-// THE OLD PATH, FROZEN (EXE-16; A1860, A1893). This is execution/bridge/revalidate.go as it was at 306c24d39 (release A), with the package name changed and nothing else: the reference the parity proof compares
+// THE OLD PATH, FROZEN (EXE-16; A1860, A1893). This is execution/bridge/revalidate.go as it was at e00916268 (release A), with the package name changed and nothing else: the reference the parity proof compares
 // the generic path with, so that the proof outlives the retirement of the old path. It is a test file: no process can run it. It is never edited; a rule that changes is a listed difference.
 
 import (
@@ -123,7 +123,7 @@ func (r CaseRevalidator) create(ctx context.Context, g controller.Grant, step co
 	if err != nil {
 		return controller.Revalidation{}, err
 	}
-	if !page.Complete {
+	if !wholeList(page.Complete, page.NextCursor) {
 		return controller.Revalidation{}, errors.New("bridge: the case list is incomplete, so absence cannot be concluded")
 	}
 	finished := r.finished(step.CapabilityID)
@@ -167,7 +167,7 @@ func (r CaseRevalidator) complaint(ctx context.Context, g controller.Grant, step
 	if err != nil {
 		return controller.Revalidation{}, err
 	}
-	if !page.Complete {
+	if !wholeList(page.Complete, page.NextCursor) {
 		return controller.Revalidation{}, errors.New("bridge: the complaint list is incomplete, so absence cannot be concluded")
 	}
 	changed := base.ChangedFacts

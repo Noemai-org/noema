@@ -18,7 +18,7 @@ from .handoffs import NotOpened, RouteNotAvailable
 
 SETTINGS = ("--ops-url", "--ops-ca", "--operator-cert", "--operator-key", "--operator-token-program", "--operator-timeout-s")
 # The refusals the route states (services/core/cmd/ops/opslistener/README.md). Any other word in an answer is not repeated.
-CODES = frozenset(("TOKEN_NOT_FOR_REQUEST", "NOT_PERMITTED", "TOKEN_REPLAYED", "HANDOFF_IN_SHADOW", "bad_request", "not_authenticated", "not_found", "internal"))
+CODES = frozenset(("TOKEN_NOT_FOR_REQUEST", "NOT_PERMITTED", "TOKEN_REPLAYED", "HANDOFF_IN_SHADOW", "HANDOFF_NOT_OPENABLE", "bad_request", "not_authenticated", "not_found", "internal"))
 _TENANT = re.compile(r"ten_[0-9A-Za-z]{2,32}")
 _REF = re.compile(r"hof_[0-9A-Za-z]{2,32}")
 _TOKEN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
@@ -76,8 +76,8 @@ class OperatorRoute:
         finally:
             conn.close()
 
-    def open(self, tenant_id: str, handoff_ref: str) -> None:
-        """Returns only for an answer that says this handoff is opened, by this call or an earlier one: who opened it and when is the Record's to say."""
+    def open(self, tenant_id: str, handoff_ref: str) -> str:
+        """Returns only for an answer that says the handoff is opened, by this call or an earlier one, and then the reference it is known by (A2037): who opened it and when is the Record's to say."""
         if not _TENANT.fullmatch(tenant_id) or not _REF.fullmatch(handoff_ref):
             raise NotOpened("the tenant or the handoff reference is not in the form the route takes")
         status, raw = self._post(f"/v1/ops/tenants/{tenant_id}/handoffs/{handoff_ref}/open", self._token(tenant_id, handoff_ref))
@@ -87,8 +87,10 @@ class OperatorRoute:
             body: Any = json.loads(raw)
         except ValueError:
             body = None
-        if not isinstance(body, dict) or body.get("handoff") != "opened" or body.get("handoff_ref") != handoff_ref:
-            raise NotOpened("the route's answer does not say that this handoff is opened")
+        stands = body.get("handoff_ref") if isinstance(body, dict) else None
+        if not isinstance(body, dict) or body.get("handoff") != "opened" or not isinstance(stands, str) or not _REF.fullmatch(stands):
+            raise NotOpened("the route's answer does not say that the handoff is opened")
+        return stands
 
 
 def _address(url: str) -> tuple[str, int | None]:

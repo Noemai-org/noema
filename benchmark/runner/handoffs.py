@@ -3,7 +3,7 @@ database. Here are the steps around the call: which handoff is opened, once, and
 from collections.abc import Callable
 from typing import Any, Protocol
 
-from benchmark.governed.handoff import RecordError, handoffs
+from benchmark.governed.handoff import RecordError, handoffs, matters, mode_problem, stands
 
 Json = dict[str, Any]
 
@@ -17,9 +17,10 @@ class NotOpened(Exception):
 
 
 class Opener(Protocol):
-    """One authenticated operator. `open` asks the route once for one handoff of the tenant, and raises on any answer that is not an opening; the opening itself is read from the Record, never from the answer."""
+    """One authenticated operator. `open` asks the route once for one handoff of the tenant, and raises on any answer that is not an opening. It returns the reference the route knows the handoff by, which is another one when the matter was decided
+    more than once; the opening itself is read from the Record, never from the answer."""
 
-    def open(self, tenant_id: str, handoff_ref: str) -> None: ...
+    def open(self, tenant_id: str, handoff_ref: str) -> str: ...
 
 
 def verified(body: Any, ref: str) -> bool:
@@ -29,16 +30,18 @@ def verified(body: Any, ref: str) -> bool:
 
 
 def open_one(via: Opener, tenant_id: str, read: Callable[[], Any], *, timeout_s: float, poll_s: float, sleep: Callable[[float], None], now: Callable[[], float]) -> str | None:
-    """Opens the case's one handoff and waits, at most `timeout_s`, for Outcome's verdict on it. Returns its reference, or None when there is nothing to open: no handoff, more than one, one made in SHADOW, or a
-    Record that cannot be read. The rule then fails the case by the same reading; nothing is decided here, and a verdict that does not come is the rule's to see as well."""
+    """Opens the case's one handoff and waits, at most `timeout_s`, for Outcome's verdict on it. Returns the reference it is known by, which must be one of the case's own decisions, or None when there is nothing to open: no handoff, more than one, one served with a mode that hands nothing off, or a
+    Record that cannot be read. The rule then fails the case by the same reading; nothing is decided here: a decision served with no mode is asked for, because the route reads the mode itself, and a verdict that does not come is the rule's to see as well."""
     try:
         found = handoffs(read())
     except RecordError:
         return None
-    if len(found) != 1 or found[0][2].get("mode") == "SHADOW":
+    counted = matters(found)
+    if len(counted) != 1 or all("mode" in facts and mode_problem(facts) for _, _, facts in counted[0]):
         return None
-    ref = found[0][0]
-    via.open(tenant_id, ref)
+    ref = via.open(tenant_id, stands(counted[0])[0])
+    if ref not in [own for own, _, _ in counted[0]]:
+        raise NotOpened("the route opened a handoff that is not of the case's own decisions")
     until = now() + timeout_s
     while not verified(read(), ref) and now() < until:
         sleep(poll_s)

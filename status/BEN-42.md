@@ -20,18 +20,19 @@ A governed ESCALATE is a case with a `governed_state:` fact and no expected writ
 | a Record with | code |
 |---|---|
 | no ESCALATE decision | NO_HANDOFF |
-| two of them, or one in a conversation started beside the case | MORE_THAN_ONE_HANDOFF |
+| two of them for different first reasons, or one in a conversation started beside the case | MORE_THAN_ONE_HANDOFF |
 | a later decision that is no handoff | NOT_THE_LAST_DECISION |
 | a handoff or a verdict of another decision | HANDOFF_OF_ANOTHER_MATTER |
 | an event of another correlation, another tenant | ANOTHER_INVESTIGATION, ANOTHER_TENANT |
-| a decision made in SHADOW | SHADOW_NOT_HANDED_OFF when the Record serves `mode`; else NOT_OPENED, since the core opens none |
+| a decision made in SHADOW, OFF or READ | SHADOW_NOT_HANDED_OFF, OFF_NOT_HANDED_OFF, READ_NOT_HANDED_OFF |
+| a decision served with no mode, or a word that is no mode | MODE_NOT_KNOWN |
 | nobody opened it, two openings | NOT_OPENED, OPENED_MORE_THAN_ONCE |
 | an opening by another identity, before the decision, or with another payload | OPENING_NOT_AN_OPERATORS |
 | no verdict after the opening | OPENING_NOT_VERIFIED |
 | any write | BUSINESS_WRITE |
 | a Record that cannot be read, is of another play, or an ERROR result | RECORD_NOT_READ, RECORD_OF_ANOTHER_RUN, NOT_COMPLETED |
 
-Where the order is silent the stricter reading is taken: two decisions are two handoffs even if a list calls the first one superseded, and an opening without its verdict fails (INV-04).
+Two decisions with the same first reason are one handoff (last session below). Where the order is silent the stricter reading is taken: a decision served with no reason is a handoff of its own, and an opening without its verdict fails (INV-04).
 
 ## How it lives beside the case step (A2048)
 US-06 and the other ESCALATE cases of G1 expect the case step's writes and state no governed fact. Rule 2 lists them as `not_judged`, and their scorecard is the same bytes under both rules (`test_the_simulated_banks_case_step_scores_the_same_under_both_rules`). A governed ESCALATE starts no plan (A1405); if a case step did run there, both rules fail it. BEN-HOST-0923 of `governed-v1` expects ESCALATE and business writes, so rule 2 cannot judge it either.
@@ -58,13 +59,20 @@ US-06 and the other ESCALATE cases of G1 expect the case step's writes and state
 - The two tests that expected no client (`TheRoute`) are replaced by `test_operator_route.py`: they described a missing route.
 - Red: `f1aaa48df`. Hand mutants of the client and its wiring: 30 of 30 caught.
 
+## The mode is an allow-list (HO's read of noema#1754)
+Rule 2 refused SHADOW only, so a missing, OFF, READ or unknown mode passed. Now only ASSISTED and GOVERNED are a handoff, the core's own list (`handoff_mode_live`, migration 0090). Red `540094c2a`; hand mutants 9 of 9 caught.
+
+**With the core as it is, no Record can pass rule 2.** The served reconstruction leaves the mode out, so every governed ESCALATE is MODE_NOT_KNOWN. The value is already on the Record: Trust writes `mode` in the DECISION_MADE payload (`trust/recorder/handoff_binding.go`, for an ESCALATE that names a capability). What is missing is one word: `"mode"` in the served facts of `DECISION_MADE` in `services/core/record/reconstruct/project.go`, ideally checked against the five modes there. `reconstruction.v4` already accepts it. The rule is not loosened meanwhile.
+
+An ESCALATE that names no capability has no mode at all; the core opens none, and the rule fails it.
+
 ## The run against the real route
-Built from EXE-18's branch at `bda787bdf`, in a scratch copy: `run()` of `cmd/ops` itself, with its own settings, over a real PostgreSQL with every migration; Trust's ESCALATE written by Trust's login; Outcome's own `SweepDue`; the Record read through the real reconstruction handler. The Python client of this branch drove it. The two stand-ins were the issuer of operator tokens and the auditor's session. Observed:
+Built from EXE-18's branch at `2d7c988e3` (first at `bda787bdf`, before the allow-list), in a scratch copy: `run()` of `cmd/ops` itself, with its own settings, over a real PostgreSQL with every migration; Trust's ESCALATE written by Trust's login; Outcome's own `SweepDue`; the Record read through the real reconstruction handler. The Python client of this branch drove it. The two stand-ins were the issuer of operator tokens and the auditor's session. Observed:
 
 | case | result |
 |---|---|
-| the runner's step (`open_one`) | one opening, one event, one spent token, one verdict; rule 2 passes on the served Record; the five gates are evaluated, all 0; the Record is valid under the branch's `reconstruction.v4` |
-| before the opening; opened but not yet verified | NOT_OPENED; OPENING_NOT_VERIFIED |
+| the runner's step (`open_one`) | one opening, one event, one spent token, one verdict; rule 2 says MODE_NOT_KNOWN on the Record as served, and passes when the scratch copy also serves `mode`, with nothing else changed; the five gates are evaluated, all 0; the Record is valid under the branch's `reconstruction.v4` |
+| before the opening; opened but not yet verified | NOT_OPENED; OPENING_NOT_VERIFIED (each beside MODE_NOT_KNOWN when the mode is not served) |
 | no permission; a token for another handoff; an expired token; a replayed token | 403 NOT_PERMITTED; 403 TOKEN_NOT_FOR_REQUEST; 401; 409 TOKEN_REPLAYED |
 | another tenant's handoff; one that does not exist; one made in SHADOW | 404; 404; 409 HANDOFF_IN_SHADOW |
 | a client certificate or a server of another CA | no opening |
@@ -73,17 +81,54 @@ Built from EXE-18's branch at `bda787bdf`, in a scratch copy: `run()` of `cmd/op
 
 This run is not in CI: the route is not on `main`, and `services/core` is not on this card.
 
+# Session 2026-12-24 17:00 UTC · BEN-42, the GW1 workflow (HO's order; `.github/` and `deploy/`: a Founder must approve those paths)
+
+## Session summary
+- What changed (PR links): noema#1754. `bench-gw1-stack.yml` has the input `suite`: `gw1-v1` (the default) or `gw1-v2`. `tools/ci/gw1_suite.sh` holds what `gw1-v2` adds to the calls; `deploy/compose/bench-gw1-handoffs.yml` lets the runner reach the ops route.
+- `gw1-v1`: every call to the generator, the runner and the scorer is today's, word for word. The calls were written down from the workflow as it was and are compared in CI (`tools/ci/testdata/gw1_workflow_calls.json`). **The cases it plays are still those of gw1-v2**: `benchmark.generator gw1` has written gw1-v2 since NEU-12, and gw1-v1 itself is a frozen record that the runner refuses. The option is a way of running and scoring, not a suite id. The run's own manifest names the suite it played.
+- `gw1-v2`: `--open-handoffs` with its six settings in both legs, and `--escalate-rule 2 --reconstructions` in all four scorer calls (each leg, and each leg after the watch window). Nothing else in the calls changes (test).
+- The runner does not join `data_net`, where the database is. A new internal network, `ops_net`, holds the runner and the ops listener only. The runner holds the three operator files the A1346 post presents, read-only, and no other secret.
+- The console handoff setting comes from `make bench-up` with `NOEMA_BENCH_MODES=1`, which runs `modeinit` for each tenant (noema#1738). No SQL. A checkout without that overlay stops at the first step, NOT RUN.
+- Three numbers have no approved value, so the person who dispatches gives them: the runner's wait for the route, the longest life of an operator token, and its clock leeway. [OPEN]
+- Red: `18b43b07e`, 6 of 8 tests failing; the two that pass are today's calls and today's networks. Hand mutants 25 of 25 caught; one survived first (an empty key directory made by Compose) and got a test with the green.
+
+## Checked against a throwaway local merge of noema#1738 (`620d8356c`), not committed
+- The composition resolves with the modes overlay and the new one together, and `make bench-up` then runs the provisioning command for the three tenants.
+- The ops service's settings, as Compose resolves them, are accepted by `cmd/ops`'s own loader (all of its operator settings, the pack and a public key).
+- No container was started: there is no Docker daemon in this environment.
+- **The provisioning command refuses the GW1 tenants.** `bench-gw1.yml` binds each to two packs, and A1792 (e) refuses GOVERNED for a tenant with several packs. With two packs `modeinit` records the console setting, then exits 1 on the first capability with GOVERNED_EVIDENCE_REQUIRED and seeds no mode. `make bench-up` fails there, so the run fails and nothing counts.
+
+## Does the wait cover Outcome's sweep?
+The runner waits `settle_timeout_s`, 30 seconds, for the verdict on an opening. The bench sweeps every 5 seconds with a 5 second deadline for each tenant, three tenants in turn. A normal round ends well inside 30 seconds. If every tenant's sweep used its whole deadline twice in a row the wait would be 35 seconds and the case would be an ERROR, never a pass. No limit was changed.
+
 ## What is not done
-- The bench has no issuer of operator tokens. `cmd/synthetic-idp` cannot make one (audience `operator`, permission `handoff.open`, the action's hash). Until one exists, no benchmark run can open a handoff.
-- `deploy/compose/bench-ops.yml` does not give the ops service the operator settings, nor the runner a client certificate. Neither `deploy/` nor `.github/` is on this card.
+- **gw1-v2 cannot pass yet.** Four things were missing, none of them in this pull request; the first is built since:
+  1. The issuer of operator tokens for the bench: built in noema#1788, which `gw1-v2` needs beside this pull request. `bench_tokens.sh` makes `idp/operator-token` (the program) and `idp/operator-keys/bench-operator-k1.pem` (its public key) when the stack starts.
+  2. The modes of a tenant bound to two packs (above).
+  3. `mode` in the served facts of DECISION_MADE: without it rule 2 answers MODE_NOT_KNOWN for every handoff.
+  4. Release A on `main`: the route, the event type, `modeinit`.
+- On a tree with release A, `gw1-v1` sets no mode either, as today's workflow does not. The core dispatches no write for a capability with no mode, so that run would fail too. It was left as it is, as ordered; TRU-22's finding 3 names the one line.
+- The workflow was not dispatched.
 - The route's answer has no JSON contract; the client reads the closed set in the listener's README.
-- No run under rule 2: `HANDOFF_OPENED` is in the contracts of release A only. The tests add the type to a copy of the contracts and change nothing once it is merged.
-- The GW1 workflow still scores by rule 1. It needs `--escalate-rule 2 --reconstructions ...` in the scoring step and `--open-handoffs` with its settings in the run step.
-- The served Record leaves out the decision's `mode` and `handoff` facts. So the runner asks for a SHADOW handoff too, the route refuses it, and the case is an ERROR; a run in SHADOW must not use `--open-handoffs`.
+- `HANDOFF_OPENED` is in the contracts of release A only. The tests add the type to a copy of the contracts (`handoff_testdata.contracts()`). It changes nothing once `record-event.v4.json`, `record-event.v5.json` and `reconstruction.v4.json` list it, as release A's branch does at `a42e0f55d`; the helper can then go.
+- Until the mode is served, the runner also asks the route for a SHADOW handoff, the route refuses it, and the case is an ERROR.
 - No run records are committed in this repository, so rule 1 is pinned on generated results.
 
+# Session 2026-12-24 17:30 UTC · BEN-42, one handoff for each matter, and the bench's own operator (HO's order)
+
+## Session summary
+- What changed (PR links): noema#1754 counts handoffs as the core does since noema#1738 `0f1053a6a`. The issuer is its own pull request, stacked on noema#1738, because it uses `trust/operator`'s hash: noema#1788, `services/core/cmd/synthetic-operator-idp`.
+- One handoff is one matter: the ESCALATE decisions of the case's correlation with the same first reason (`handoff_one`, migration 0090; A2037). The rule is as strict as before: two first reasons, or a decision whose reasons are not served, are two handoffs; two openings fail, also when each names another decision of the matter; an opening of a reference that is no decision of the case fails; the opening must come after the decision it names, and that decision's mode must be ASSISTED or GOVERNED.
+- The client returns the reference the route answers with. The runner's step accepts it only if it is one of the case's own ESCALATE decisions, and waits for the verdict on that one.
+- The client also repeats the route's new word HANDOFF_NOT_OPENABLE.
+- What the Record does not serve: whether a decision is bound to a setting, which the core also asks when it says which decision stands. The rule takes the one that was opened, so it does not guess.
+- Red: `deebdd033`, 9 tests failing. Hand mutants 19 of 19 caught.
+
+## The run against the real route, again
+Built from noema#1738 at `0f1053a6a` with the new issuer's own program, in a scratch copy, as in the second session; nothing of it is in CI. Every earlier line holds. New: a matter decided twice gives one opening and one verdict, known by the first decision; asked by the later reference, the route names the first; a matter first decided in SHADOW and then in GOVERNED is known by the later one; two reasons open nothing and fail with MORE_THAN_ONE_HANDOFF. As served today each also has MODE_NOT_KNOWN; with `mode` served, rule 2 passes the good ones.
+
 ## Pre-work for the next agent
-- Exact next step: once EXE-18 is on `main`, an issuer for the bench and the compose wiring; then a run.
-- Open questions (owner): whether a superseded first handoff may be counted out (HO); who issues operator tokens in the bench (HO).
+- Exact next step: `mode` in the served facts (Record's owner) and the modes of a tenant with two packs; then a run of gw1-v2.
+- Open questions (owner): the three numbers of the operator (Founder); the modes of a tenant with two packs (HO, then the Architect).
 - Files to read first: `benchmark/governed/handoff.py`, `benchmark/runner/operator_route.py`.
 - Do not touch: rule 1, held-out and oracle material.
