@@ -6,11 +6,6 @@ Both pins moved once under the unchanged label, on 24 Dec 2026, by ruling A2047 
 reviewed content change." The change is the `handoff` object (console only, A2043, A2046) and the minor it needs, `schema_version` 3.1 (EXE-18). No model request carries either: every request of the
 recorded G1 and GW1 cases is byte-identical before and after, and nothing was re-recorded (status/EXE-18-fintech-handoff.md). A second change under this label still fails here.
 
-The manifest pin moves in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and only if a Founder merges it. The pack file itself, which is what the compile request carries,
-does not change: PACK_SHA256 stays, so every recording is still served.
-
-Both pins move in the pull request of the DRAFT wording, and only if a Founder merges it: two slots gain the key of the question that asks for them. No model request carries a question key, and the tests of the
-recorded G1 and GW1 requests find every request served as before."""
 Both pins move in the pull request of the proposed SYNTHETIC values (A1947 to A1977, relayed), and again in the one of the DRAFT wording, each only if a Founder merges it: three evidence sources gain
 `read_capability` (A1949), and two slots gain the key of the question that asks for them. No model request carries a source or a question key, and the tests of the recorded G1 and GW1 requests find every
 request served as before."""

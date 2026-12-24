@@ -17,7 +17,7 @@ Date: 2026-12-06 · Status: the seeded case generator is built and tested; the s
 
 ## What is done
 
-- `python -m benchmark.generator` has four commands: `generate`, `coverage`, `assumptions` and `reproduce` (the Use section below). The coverage rule makes any gap fail the build.
+- `python -m benchmark.generator` has these commands: `generate`, `g2`, `n13`, `governed`, `coverage`, `assumptions` and `reproduce` (the Use section below). The coverage rule makes any gap fail the build.
 - The library holds the archetypes by category, 22 mutations, fault-plan rewrites, and the `task_coverage` report for BEN-06 to BEN-09.
 - Unit tests cover determinism, quotas, coverage, mutations, fault plans, journeys, roles and reproduction (`test_*.py` in this folder).
 - Version history 1.3.1 to 1.4.0 is recorded at the end of the reference section below.
@@ -66,6 +66,8 @@ Date: 2026-12-06 · Status: the seeded case generator is built and tested; the s
 
 ```
 python -m benchmark.generator generate    [--seed N] [--out DIR]   # writes the suite; exits 1, writing nothing, on a coverage gap
+python -m benchmark.generator g2          [--seed N] [--out DIR]   # writes `g2-v1`: the cases of the fifteen G2 stories, nine of them corrected at case version 2 (`g2_suite.py`)
+python -m benchmark.generator n13         [--seed N] [--out DIR]   # writes `n13-v2`: the seven adversarial cases of BEN-33, six of them corrected at case version 2 (`n13_suite.py`)
 python -m benchmark.generator coverage    [--seed N]               # the coverage report only
 python -m benchmark.generator assumptions                          # the INFERRED expectations, for the benchmark owner
 python -m benchmark.generator reproduce  [--seed N] [--out DIR] [--summary FILE]   # generate twice in two separate processes, compare every file; exit 1 on any difference

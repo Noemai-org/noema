@@ -1,0 +1,62 @@
+# The free rehearsal of the G2 run (BEN-12). SYNTHETIC REHEARSAL: the model service asks a provider on the bench network that answers from a sheet a person wrote (benchmark/rehearsal/answers.v1.json). No provider key, no
+# outbound call, no cost, and never evidence: the run's ID must begin with `rehearsal-`, and scoring, the replay comparison and the evidence package refuse such a run.
+# NOT included by docker-compose.yml and by no make target of a real run: it is added after bench-model.yml and bench-stack.yml, in the bench profile only (benchmark/rehearsal/README.md).
+# The model's provider profile is `live` here because the rehearsal's provider is reached over HTTP like a real one; the harness accepts a plain-http endpoint with a SYNTHETIC credential in the bench and test profiles only (A812).
+services:
+  rehearsal-provider:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [bench]
+    networks: [provider_egress]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+    environment:
+      NOEMA_PROFILE: bench
+      REHEARSAL_PROVIDER_ADDR: "0.0.0.0:8091"
+      PYTHONDONTWRITEBYTECODE: "1"
+    working_dir: /app
+    command: ["python3", "-m", "rehearsal.server"]
+    volumes:
+      - type: bind
+        source: ../../benchmark/rehearsal
+        target: /app/rehearsal
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8091/healthz', timeout=2).status == 200 else 1)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  model:
+    # bench-model.yml's own start line, without its replay directory: the live profile refuses one that is also set, and Compose cannot unset a variable of an earlier file.
+    entrypoint: ["env", "-u", "NOEMA_MODEL_REPLAY_FIXTURES_DIR", "python", "-m", "uvicorn", "model_cost.model_app:app", "--host", "0.0.0.0", "--port", "8081", "--no-access-log"]
+    depends_on:
+      rehearsal-provider:
+        condition: service_healthy
+    environment:
+      NOEMA_MODEL_PROVIDER_PROFILE: "live"
+      NOEMA_MODEL_HARNESS_CONFIG: /run/rehearsal/harness.json
+    volumes:
+      - type: bind
+        source: ../../benchmark/rehearsal/harness.json
+        target: /run/rehearsal/harness.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../benchmark/rehearsal/key.synthetic
+        target: /run/rehearsal/key
+        read_only: true
+        bind:
+          create_host_path: false
+      # The base file's compile configuration names the pack the G1 recordings were made with, which has two intents only. The G2 run, and so its rehearsal, asks the whole pack's.
+      - type: bind
+        source: ./bench-g2-model-compile.json
+        target: /run/compile/compile.json
+        read_only: true
+        bind:
+          create_host_path: false

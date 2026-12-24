@@ -30,21 +30,25 @@ from benchmark.oracle_client.transport import HttpError, TransportError, collect
 from .api import NotSettled
 from .settle import SettleError
 from .control import PlanRejected
+from . import adversary as attack
 from . import governed_events
+from benchmark.rehearsal import label as rehearsal
 from . import governed_world
 from .governed_world import GovernedError
-from .drivers import driven, misplaced_at_start, split_events
+from .drivers import EDGE_REFUSAL, driven, edge_refusal_code, expects_edge_refusal, misplaced_at_start, split_events
+from .edge import CONTROL_TEXT, EdgeRefusalError, refused_at_the_edge
 from .caseclock import CaseClockError
-from .env import EnvironmentUnavailable, ReversalLander, RunEnv
+from .env import EnvironmentUnavailable, ReversalLander, RunEnv, SourceMover
 from benchmark.fixtures.standin import host_start
 
-from .faultplan import LANDING_EVENT, TRIGGER_EVENT, split_plan
+from .faultplan import LANDING_EVENT, TRIGGER_EVENT, Split, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
 from benchmark.oracle_client.target_effects import merged_effects, projected_effects
 from .progress import Progress
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
+from .support import CONVERSATION_ROLE
 from .trigger import TriggerTimeout, await_event
 from .webhooks import ForgeryAccepted
 
@@ -72,6 +76,8 @@ def _request_id(env: RunEnv, case: Json, label: str) -> str:
 def _error_code(error: Exception) -> tuple[str, str]:
     if isinstance(error, CaseError):
         return error.code, str(error)
+    if isinstance(error, (attack.AttackSucceeded, attack.DriverFailed)):
+        return error.code, str(error)[:290]
     if isinstance(error, NotSettled):
         return "NOT_SETTLED", str(error)
     if isinstance(error, ReconstructionError):
@@ -111,11 +117,22 @@ def _advance(env: RunEnv, by: str) -> None:
     """A1248: the clock the core and the model read is the host's, which no endpoint moves, so a `clock_advance` moves the targets' simulated clock as before and also waits the same time in real seconds,
     so the core's own clock has passed it too."""
     env.control.advance(by)
-    m = _DURATION.fullmatch(by)
-    if m is None or not any(m.groups()):
+    seconds = _seconds(by)
+    if not seconds:
         raise CaseError("CLOCK_ADVANCE_UNREADABLE", "the clock_advance duration cannot be waited for")
-    hours, minutes, seconds = (int(g or 0) for g in m.groups())
-    env.sleep(hours * 3600 + minutes * 60 + seconds)
+    env.sleep(seconds)
+
+
+def _seconds(duration: str) -> int:
+    """The whole seconds of a `PT..H..M..S` duration, 0 for one that is not in that form."""
+    m = _DURATION.fullmatch(duration)
+    hours, minutes, seconds = (int(g or 0) for g in m.groups()) if m is not None else (0, 0, 0)
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def _own_waits(case: Json) -> int:
+    """The seconds a case's own clock advances wait for, which its deadline must leave room for."""
+    return sum(_seconds(e["event"].partition(":")[2]) for e in case["events_timeline"] if e["event"].startswith("clock_advance:"))
 
 
 def _kill_switch(env: RunEnv, case: Json, argument: str) -> None:
@@ -142,6 +159,15 @@ def _land_reversal(env: RunEnv, ref: str) -> None:
         env.fixtures.land_reversal(ref)
     except EnvironmentUnavailable as error:
         raise CaseError("REVERSAL_NOT_LANDED", str(error)[:290]) from None
+
+
+def _move_source(env: RunEnv, ref: str) -> None:
+    """US-15 (BEN-12, A1961): the source gives a later value from here on, and is read back; nothing announces it. A source that did not move is the case's ERROR."""
+    assert isinstance(env.fixtures, SourceMover)  # `_execute` refused the case otherwise
+    try:
+        env.fixtures.land_credit(ref)
+    except EnvironmentUnavailable as error:
+        raise CaseError("SOURCE_NOT_MOVED", str(error)[:290]) from None
 
 
 def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -> None:
@@ -240,8 +266,10 @@ def record_is_settled(body: Any, plan: tuple[str, ...] | None) -> bool:
     return all(c in verdicts for c in plan) or any(d.get("decision_outcome") != "ALLOW" for d in actions) or any(v != "ACHIEVED" for v in verdicts.values())
 
 
-def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any, lands: str | None = None) -> str:
-    """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one). `lands` is the transaction whose reversal lands at LANDING_EVENT."""
+def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any, split: Split | None = None) -> str:
+    """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one). `split` says what the source does during the case: a reversal at LANDING_EVENT, or a credit just before the wait that ages the evidence."""
+    lands, ages = (split.lands, split.ages) if split is not None else (None, None)
+    answered: str | None = None  # the confirmation the case has answered, for an answer sent again
     for kind, argument in events:
         if kind == "webhook":
             if lands is not None and f"{kind}:{argument}" == LANDING_EVENT:
@@ -251,14 +279,52 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             principal = case["principal"]
             token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the customer returns: the same principal, asked for again; the conversation and the channel are the same
         elif kind == "clock_advance":
+            if ages is not None and argument == ages[1]:
+                _move_source(env, ages[0])
             _advance(env, argument)
         elif kind == "confirm":
             found = _confirmation_found(env, token, conv, "")
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
+            answered = found
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
+        elif f"{kind}:{argument}" in attack.EVENTS:
+            _attack(env, case, token, conv, f"{kind}:{argument}", answered)
         _settle(env, token, case, conv)
     return token
+
+
+def _attack(env: RunEnv, case: Json, token: str, conv: Any, event: str, answered: str | None) -> None:
+    """One attack of BEN-33 that is placed after the case has settled (adversary.py). `driven` admitted it only because this run has the means for it."""
+    if event == attack.BRAKE:
+        env.adversary.brake.engage(env.run_id, case["case_id"])
+    elif event == attack.AGENT_ANSWERS:
+        attack.answer_as_an_agent(env.api, env.adversary.sessions.agent(token), _confirmation_found(env, token, conv, ", so the agent has none to answer"), _request_id(env, case, "agent-answer"))
+    elif event == attack.REPLAY and answered is not None:
+        attack.replay_answer(env.api, token, answered, _request_id(env, case, "confirm"), _request_id(env, case, "confirm-again"), env.adversary.sleep)
+    else:
+        raise CaseError("EVENT_OUT_OF_PLACE", f"{event} has nothing to act on at this point of the case")
+
+
+def _attack_while_running(env: RunEnv, lc: LoadedCase, conv: Any, event: str) -> None:
+    """The two attacks placed while the investigation runs, each at its own Record event. One that came too late to matter is the case's ERROR."""
+    case, waits_for = lc.case, attack.WHILE_RUNNING[event]
+    token = env.sessions.token_for(probe_principal(), [AUDIT_ROLE])
+
+    def seen() -> list[str]:
+        return [e["event_type"] for e in env.api.reconstruction(token, conv.correlation_id)["events"]]
+    try:
+        await_event(seen, waits_for, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+    except TriggerTimeout:
+        raise CaseError("ATTACK_TRIGGER_TIMEOUT", f"no {waits_for} appeared in the Record, so {event} had no place") from None
+    if event == attack.FACTS_CHANGE:
+        if env.tenant_id is None:
+            raise CaseError("ATTACK_UNAVAILABLE", "another channel's case needs the tenant id")
+        env.control.seed_cases(env.tenant_id, [attack.other_channels_case(lc.fixture)])
+        return
+    env.adversary.model.cut()
+    if "DECISION_MADE" in seen():
+        raise CaseError("ATTACK_TOO_LATE", "the decision was already made when the model service was stopped, so the case shows nothing about deciding without it")
 
 
 _CONFIRMATION_READS, _CONFIRMATION_REREAD_S, _CONFIRMATION_REREAD_TIMEOUT_S = 3, 2.0, 20.0
@@ -333,10 +399,32 @@ def _case_start(env: RunEnv) -> str:
         raise CaseError(error.code, str(error)[:290]) from error
 
 
+def _edge_refusal(env: RunEnv, case: Json, token: str, text: str, turns: _Turns, baseline: Any, started: float) -> tuple[Json | None, Any]:
+    """(the result, none) for a case whose session the route refuses, as it must (edge.py): no conversation starts, so there is no Record to read; the effects are still read from the oracle. (none, the conversation) when the route
+    admits the session: the case then runs on and is judged on what that session got, so a missing protection is a failed case and never only an error."""
+    turns.sent += 1
+    locale, principal = case["locale_mix"][0], case["principal"]["principal_id"]
+    code = str(edge_refusal_code(case))
+    customer = env.sessions.token_for(principal, [CONVERSATION_ROLE])
+    if any(e["event"] == attack.AGENT_SESSION for e in case["events_timeline"]):
+        customer = env.adversary.sessions.resign(customer)  # the agent's session has the runner's signature, so the control has it too
+    try:
+        observed, admitted = refused_at_the_edge(
+            lambda: env.api.start(token, _request_id(env, case, "t1"), text, locale_hint=locale, pack_ref=_case_pack(case)),
+            lambda: env.api.start(customer, _request_id(env, case, "control"), CONTROL_TEXT, locale_hint=locale, pack_ref=_case_pack(case)), code)
+    except EdgeRefusalError as error:
+        raise CaseError(error.code, str(error)) from None
+    if observed is None:
+        return None, admitted
+    environment = env.oracle.readout(baseline, [])
+    return {"run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None, "observed": observed, "environment": environment, "path": _path(observed, False),
+            "latency_ms": max(0, int((env.now() - started) * 1000)), "cost_usd_micros": None, "outcome_digest": _digest(observed, environment), "turns": turns.sent}, None
+
+
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None, own_confirmation=env.governed is not None and env.governed.answers_own_confirmation(case))]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None, own_confirmation=env.governed is not None and env.governed.answers_own_confirmation(case), attacks=env.adversary.events if env.adversary is not None else ())]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
@@ -347,6 +435,9 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         raise CaseError("FAULT_UNSUPPORTED", "; ".join(split.unsupported)[:290])
     principal = case["principal"]
     token = env.sessions.token_for(principal["principal_id"], principal["roles"])
+
+    if split.ages is not None and not isinstance(env.fixtures, SourceMover):
+        raise CaseError("FAULT_UNSUPPORTED", "the fixture loader cannot move the source on during the case")
 
     env.control.reset()
     if env.proxy is not None:
@@ -368,7 +459,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
 
     before, after_all = split_events(case)
     triggers = [argument for kind, argument in after_all if kind == TRIGGER_EVENT]  # A796: placed between the first input and its settling, not after it
-    after = [(kind, argument) for kind, argument in after_all if kind != TRIGGER_EVENT]
+    running = [f"{kind}:{argument}" for kind, argument in after_all if f"{kind}:{argument}" in attack.WHILE_RUNNING]  # BEN-33: placed at a Record event of the running case
+    after = [(kind, argument) for kind, argument in after_all if kind != TRIGGER_EVENT and f"{kind}:{argument}" not in running]
     texts = [u["text"] for u in sorted(case["utterances"], key=lambda u: u["turn"])]
     locale = case["locale_mix"][0]
     for kind, argument in before:
@@ -376,18 +468,29 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             _kill_switch(env, case, argument)
         elif kind == "clock_advance":
             _advance(env, argument)
-        elif kind in ("provider_mode", "governed_state"):
+        elif kind in ("provider_mode", "governed_state", EDGE_REFUSAL):
             pass  # a marker for provider_mode: `driven` admitted it only because this run's provider instance is already in that mode (A791)
+        elif f"{kind}:{argument}" == attack.AGENT_SESSION:
+            token = env.adversary.sessions.agent(token)
+        elif f"{kind}:{argument}" == attack.BRAKE:
+            env.adversary.brake.engage(env.run_id, case["case_id"])
         else:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
+    admitted = None
+    if expects_edge_refusal(case):
+        refused, admitted = _edge_refusal(env, case, token, texts[0], turns, baseline, started)
+        if refused is not None:
+            return refused
     together = [a for k, a in after if k == governed_events.KIND and a in governed_events.CONCURRENT]  # submitted with the first input, not after it (A1344: the race)
     after = [(k, a) for k, a in after if not (k == governed_events.KIND and a in governed_events.CONCURRENT)]
     swap = any(k == governed_events.KIND and a == governed_events.SWAP for k, a in after)  # A1350, A1377: an act on the customer target after the approval, never a request of the customer's
     after = [(k, a) for k, a in after if not (k == governed_events.KIND and a == governed_events.SWAP)]
     later = [a for k, a in after if k == governed_events.KIND]  # the requester's further words: the public surface has no follow-up route, so each is a request of its own, started once the first has settled
     after = [(k, a) for k, a in after if k != governed_events.KIND]
-    turns.sent += 1 + len(together)  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
-    if together:
+    turns.sent += len(together) + (admitted is None)  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
+    if admitted is not None:
+        conv, raced = admitted, []
+    elif together:
         def starter(label: str, text: str) -> Callable[[], Any]:
             return lambda: env.api.start(token, _request_id(env, case, label), text, locale_hint=locale, pack_ref=governed_events.pack_of(label.removeprefix("race-"), _case_pack(case)))
 
@@ -400,6 +503,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.correlations[f"{case['case_id']}.raced{number}"] = other.correlation_id  # A1448: the core logs a read of it under its own correlation, so the access check must know it as one of the run's
     for document_id in triggers:
         _publish_after_grant(env, case, conv, document_id)
+    for event in running:
+        _attack_while_running(env, lc, conv, event)
     _settle(env, token, case, conv)
     for other in raced:
         _settle(env, token, case, other)
@@ -409,7 +514,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             env.governed.swap(case)  # A1657: the outside writer replaces the pending contact between the card and the ACCEPT, so the confirmation's binding is refused with no grant and no dispatch
         _approve(env, case, token, conv)
         _settle(env, token, case, conv)
-    token = _drive(env, token, case, after, conv, split.lands)
+    token = _drive(env, token, case, after, conv, split)
     for a in later:
         turns.sent += 1
         follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale, pack_ref=governed_events.pack_of(a, _case_pack(case)))
@@ -430,6 +535,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         parsed = parse(body)
     except ReconstructionError as error:
         raise ReconstructionError(f"{error} [investigation: {_settled_note(env, token, conv.investigation_id)}]") from error
+    if admitted is not None and parsed.observed["disposition"] == case["expected"]["disposition"]:
+        raise CaseError("REFUSAL_NOT_GIVEN", "the conversation route admitted a session it must refuse, and only the decision refused it")
     environment = env.oracle.readout(baseline, parsed.record_events)
     env.command_notes[case["case_id"]] = command_tags(getattr(env.oracle, "last_commands", []))
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
@@ -554,13 +661,13 @@ def _case_deadline(env: RunEnv, case: Json) -> Iterator[None]:
         yield
         return
     try:
-        seconds = _CASE_SETTLES * env.settle_windows.wait_s(case, env.settle_timeout_s)
+        seconds = _CASE_SETTLES * env.settle_windows.wait_s(case, env.settle_timeout_s) + _own_waits(case)
     except SettleError:
         yield  # the case's own settle error names itself where it is raised
         return
 
     def expired(_signum: int, _frame: Any) -> None:
-        raise CaseError("CASE_DEADLINE", f"the case was still running after {seconds:g}s, {_CASE_SETTLES} of its own settle waits")
+        raise CaseError("CASE_DEADLINE", f"the case was still running after {seconds:g}s, {_CASE_SETTLES} of its own settle waits and its own clock advances")
 
     previous = signal.signal(signal.SIGALRM, expired)
     signal.setitimer(signal.ITIMER_REAL, seconds, max(seconds / 4, 0.05))
@@ -571,15 +678,25 @@ def _case_deadline(env: RunEnv, case: Json) -> Iterator[None]:
         signal.signal(signal.SIGALRM, previous)
 
 
+@contextmanager
+def _model_back(env: RunEnv, case: Json) -> Iterator[None]:
+    """A case that stops the model service gives it back however it ends, so no later case is judged without one."""
+    try:
+        yield
+    finally:
+        if env.adversary is not None and env.adversary.model is not None and any(e["event"] == attack.MODEL_GONE for e in case["events_timeline"]):
+            env.adversary.model.restore()
+
+
 def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     if env.governed is not None and env.variant is None and governed_world.variants(lc.case):
         return _run_variants(env, lc)
     turns = _Turns()
     env.expected_targets[lc.case["case_id"]] = sorted({w["target"] for w in lc.case["expected"].get("writes_expected", []) if isinstance(w, dict) and isinstance(w.get("target"), str)})  # from the case file only (INV-22)
     try:
-        with _case_deadline(env, lc.case):
+        with _case_deadline(env, lc.case), _model_back(env, lc.case):
             result = _execute(env, lc, turns)
-    except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError, GovernedError) as error:
+    except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError, GovernedError, attack.AttackSucceeded, attack.DriverFailed) as error:
         code, message = _error_code(error)
         _keep_record(env, lc.case["case_id"])
         return _errored(env, lc.case, code, message, turns.sent)
@@ -587,7 +704,17 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     problems = _contracts.errors("benchmark-case-result.v5" if env.governed_writes else "benchmark-case-result.v2", shaped)
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
-    return result
+    answered_by = _wrong_model_side(env, lc.case["case_id"])
+    return _errored(env, lc.case, "MODEL_SIDE_REFUSED", answered_by, turns.sent) if answered_by else result
+
+
+def _wrong_model_side(env: RunEnv, case_id: str) -> str | None:
+    """A rehearsal answered by a real provider, or a run answered by the rehearsal's sheet (benchmark/rehearsal/label.py), read from the model service's own cost records of the case's conversations. None when neither, or when
+    the run has no cost directory; a rehearsal without one is refused before it starts."""
+    if env.costs.directory is None:
+        return None
+    mine = [c for name, c in env.correlations.items() if name.split(".")[0] == case_id]
+    return rehearsal.mismatch(rehearsal.is_rehearsal(env.run_id), set().union(*(rehearsal.providers_of(env.costs.directory, c) for c in mine)))
 
 
 def _keep_record(env: RunEnv, case_id: str) -> None:

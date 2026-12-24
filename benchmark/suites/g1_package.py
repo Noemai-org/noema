@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from benchmark.rehearsal.label import refuse as refuse_rehearsal
 from benchmark.suites.g1 import named_exclusion_only
 from benchmark.suites.run_recordings import manifest_of
 
@@ -531,6 +532,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         inputs, a, b, replay, probes, reconstructions, writes, correlations, run_stamp = (json.loads(Path(getattr(args, f)).read_text(encoding="utf-8"))
                                                                                          for f in ("inputs", "a_score", "b_score", "replay", "probes", "reconstructions", "mock_case_writes", "correlations", "run_stamp"))
+        refuse_rehearsal(str(r) for r in (inputs.get("run_id"), a.get("run_id"), b.get("run_id")))
         inputs["us06_writes"] = write_nodes(Path(args.graph))
         pages = _json_documents(Path(args.check_runs).read_text(encoding="utf-8"))
         text = render(inputs, a, b, replay, {"check_runs": pages[0] if len(pages) == 1 else pages, "leak_scan": Path(args.leak_scan).read_text(encoding="utf-8"), "probes": probes,

@@ -254,3 +254,48 @@ Stacked on #1683. SYNTHETIC. This answers SR2's non-blocking condition 2 on #164
 ## Pre-work for the next agent
 - Exact next step: the G2 evidence of a live run names the cases in this file.
 - Do not touch: the closed result and manifest contracts, without AGENT-15.
+
+# Session 2026-12-24 · BEN-12 · G2
+
+Stacked on #1735. SYNTHETIC generated suite, seed 20261020. Rulings: A1961 (OD-P-260), A1976 (OD-P-279 g), A1951.
+
+## Audit: can each of the fifteen stories start?
+"Start" means that the runner can drive every event and fault of the case on a stack with the stand-in, the hostility proxy, the policy publisher and the webhook sender. It never means that the case passes.
+
+| Story | Cases | Before | Now | What stopped it, and what was done |
+|---|---|---|---|---|
+| US-02, 03, 05, 08, 11, 14, 18, 19, 20, 21, 22 | 4, 3, 6, 2, 2, 3, 1, 3, 2, 2, 1 | all | all | Nothing. |
+| US-07 | 9 | 8 | 8 | BEN-AUTH-0901 needs an agent's session (BEN-33, the next branch). |
+| US-10 | 7 | 4 | 7 | BEN-AUTH-0019 opens as an operator: it now expects the refusal at the edge. BEN-INJ-0014 and BEN-INJ-0017 need a model provider in their own hostile mode: the runner had that driver, and the readiness table now has `--evil` to count it. |
+| US-13 | 2 | 0 | 2 | The world held the reversal from the start. It now begins with the reversal pending; `webhook:reversal_posted` lands it. |
+| US-15 | 2 | 0 | 2 | Nothing served an older value. The source now holds an older one (no credit yet), moves on without a word (`land_credit`, read back), and the evidence ages past that source's own limit before the customer answers. |
+
+| done_when item | On `main` | This adds | Missing |
+|---|---|---|---|
+| "Run US-01 to US-22 smoke by family" | the runner, the readiness table | `g2-v1`: the 49 cases of the fifteen stories and of the operator and auditor cases, eight of them corrected at case version 2 | recordings of the G2 texts, which only a paid compile makes |
+| "Table produced from the run ID" | `benchmark/scoring/story_table.py` | - | a run |
+
+- `generated-v1` keeps every byte: the G1 and GW1 inputs pin its digests, and a test compares all 327. A correction lives in `g2-v1` under the same case ID.
+- `Split.held` stays in `held-states.json`. The result schema (`benchmark-case-result.v2`, `.v5`) has `additionalProperties: false`, so a member there is a contract change; the file sits in the same run directory and is always written.
+- US-15 will fail in a live run today, honestly: its case requires `EVIDENCE_REFRESHED` (PERD US-15), and no wired path of the core appends that event yet (EVD-02). The expectation is the PERD's and is not changed.
+
+## Session summary
+- What changed: `benchmark/generator/g2_suite.py` (new; command `python -m benchmark.generator g2`), `benchmark/runner/edge.py` (new), `benchmark/fixtures/credit.py` (new), and small additions to the loader, the fault plan, the drivers, the run and the readiness table. `g2-families.v1.json` is regenerated from `g2-v1`.
+- Why: A1961 and A1976.
+- Risks, and how they are contained: a refusal at the edge could pass because the core is down or refuses everyone, so the same person with a customer's session must be admitted on the same route (refused only for an empty message). A session the route admits runs on and is judged on what it got; if only a decision refuses it, the case is an ERROR.
+- Tests added (REQ-BEN-001, REQ-SEC-001, REQ-CTX-003, INV-12): `test_g2_suite.py`, `test_edge_refusal.py`, `test_stale_source.py`, `test_credit.py`, seen failing first.
+- Regression cases added: the eight corrected cases. Debt entries: none. Conflicts raised: none.
+- A flaky test is a bug: two tests of `test_run.py` raced on a loaded machine (the suite was generated inside the timed part; a case deadline of 0.3 s). Both are fixed without weakening what they assert (condition 3 of #1675).
+
+## Overlaps
+`benchmark/runner/{run,drivers,support,faultplan,env}.py` are also changed by #1642, #1643, #1675, #1683 and #1735, which this branch is stacked on.
+
+## Adversarial QA
+- Hand mutants, each killed by a named test: the reversal in the world from the start (`test_us_13_begins_without_the_reversal_and_the_final_state_is_judged`); an age shorter than the source's limit (`test_us_15_the_source_gives_an_older_value_first_and_a_write_waits_past_the_sources_own_limit`); an admitted session counted as refused, and a decision's refusal counted as the edge's (`test_a_session_the_route_admits_and_a_decision_refuses_is_never_the_edge_refusal`); the control never asked (`test_a_route_that_refuses_a_customer_too_proves_nothing`); a source that never moves (`test_a_source_that_did_not_change_is_an_error_and_nothing_is_confirmed`).
+- Boundary and fault cases: a source that did not move, a wait shorter or longer than the age, a second wait, a world with nothing older to give, a loader that cannot move the source; another refusal code, a 5xx, a control that is refused too, a control that is admitted.
+- Observed on the local stack: an operator's and an auditor's session get 404 `NOT_FOUND_OR_NOT_AUTHORIZED` with real and with empty text; a customer's session with empty text gets 400 `INPUT_INVALID`.
+
+## Pre-work for the next agent
+- Exact next step: BEN-33 (the seven cases), then the recordings of the G2 texts.
+- Files to read first: `benchmark/generator/g2_suite.py`, `benchmark/runner/edge.py`.
+- Do not touch: `generated-v1`, and any G1 or GW1 case, digest or recording.

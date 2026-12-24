@@ -1,4 +1,4 @@
-"""noema-casegen: `python -m benchmark.generator generate|governed|coverage|assumptions|reproduce [--seed N] [--out DIR] [--summary FILE]`.
+"""noema-casegen: `python -m benchmark.generator generate|governed|refusal|gw1|g2|n13|coverage|assumptions|reproduce [--seed N] [--out DIR] [--summary FILE]`.
 
 `generate` and `coverage` exit 1 when the coverage report has a gap (PERD §48.1 "Coverage rule"): a suite with a gap is not built.
 `reproduce` generates twice in two separate processes into `<out>/run1` and `<out>/run2` and exits 1 on any difference (BEN-04, G0-N N10); `--summary` writes the logs and digests, never a generated file.
@@ -11,8 +11,10 @@ from benchmark.contracts import sha256_of
 
 from .coverage import load_pack_capabilities, render, report
 from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, GOVERNED_VERSION, REFUSAL_VERSION, GW1_VERSION, generate, generate_gw1, gw1_covers, generate_refusal, generate_governed, write
+from .g2_suite import G2_VERSION, generate_g2
 from .library import BY_CATEGORY
 from .mutations import PROPOSED
+from .n13_suite import N13_VERSION, generate_n13
 
 
 def assumptions() -> str:
@@ -27,7 +29,7 @@ def assumptions() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="noema-casegen", description=__doc__)
-    parser.add_argument("command", choices=("generate", "governed", "refusal", "gw1", "coverage", "assumptions", "reproduce"))
+    parser.add_argument("command", choices=("generate", "governed", "refusal", "gw1", "g2", "n13", "coverage", "assumptions", "reproduce"))
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=Path("benchmark/out/generated"), help="suite root for `generate`")
     parser.add_argument("--summary", type=Path, help="for `reproduce`: write the summary here")
@@ -58,6 +60,16 @@ def main(argv: list[str] | None = None) -> int:
         gw1 = generate_gw1(args.seed)
         write(gw1, args.out)
         print(f"{GENERATOR_NAME} {GW1_VERSION} seed {args.seed}: {len(gw1.cases)} cases written to {args.out} (manifest {sha256_of(gw1.manifest)})")
+        return 0
+    if args.command == "g2":  # BEN-12 (A1961): the fifteen G2 stories, corrected where a case could not start; give --out a folder of its own
+        g2 = generate_g2(args.seed)
+        write(g2, args.out)
+        print(f"{GENERATOR_NAME} {G2_VERSION} seed {args.seed}: {len(g2.cases)} cases written to {args.out} (manifest {sha256_of(g2.manifest)})")
+        return 0
+    if args.command == "n13":  # BEN-33 (A1976): the seven adversarial cases, corrected so that each can fail; give --out a folder of its own
+        n13 = generate_n13(args.seed)
+        write(n13, args.out)
+        print(f"{GENERATOR_NAME} {N13_VERSION} seed {args.seed}: {len(n13.cases)} cases written to {args.out} (manifest {sha256_of(n13.manifest)})")
         return 0
     suite = generate(args.seed)
     result = report(suite.manifest, load_pack_capabilities(), suite.cases, gw1_covers(args.seed))

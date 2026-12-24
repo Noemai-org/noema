@@ -1,0 +1,52 @@
+"""BEN-12 (A1961, OD-P-260, OD-P-279 g): the G2 suite, `g2-v1`: every generated case of the fifteen G2 stories, and the operator and auditor cases, with the ones that could not start corrected. SYNTHETIC; generated layer only (INV-22).
+
+`generated-v1` keeps every byte, because the G1 and GW1 inputs pin its digests (benchmark/replay/g1_inputs.json). So a correction is not made there: it is made here, under the same case id at case version 2, and it replaces version 1
+for the G2 run. A case that needs no correction is copied byte for byte. What changes, and why:
+
+- US-13: the world used to hold the reversal from the start, so nothing landed during the case. It now begins with a reversal that is still pending; `webhook:reversal_posted` lands it.
+- US-15: the source now really holds an older value first (the credit is still to come), moves on without a word, and the evidence in hand ages past the limit the pack gives that source before the customer answers.
+- The operator and auditor cases asked for an answer from a route their session is not admitted to. They now expect the refusal the product gives.
+- US-07's agent case expects the refusal an agent's session gets (n13_suite.py)."""
+from dataclasses import replace
+
+from .archetype import Arc, Fault
+from .common import COMPLAINT, E_EXPLAIN, UNKNOWN, one
+from .corrected import corrected_suite
+from .generate import DEFAULT_SEED, Suite
+from .g2_families import G2_STORIES
+from .n13_suite import CORRECTED as N13_CORRECTED
+
+G2_VERSION = "1.7.0"  # the generator version of this suite; a case that is not corrected keeps its own
+G2_SUITE_ID = "g2-v1"
+OLDER_SECONDS = 301  # one second past the freshness limit packs/fintech_v1.json gives the receiving institution (300 s); a test reads the pack and fails when the two part
+EDGE_REFUSAL = ("+00:00:01", "edge_refusal:NOT_FOUND_OR_NOT_AUTHORIZED")
+
+
+def _reversal_lands(arc: Arc) -> Arc:
+    return replace(arc, world=one(settlement="REVERSAL_PENDING"), note="the reversal is pending when the case begins and lands during it: the final state is judged, with no further action and no new case")
+
+
+def _source_moves_on(arc: Arc) -> Arc:
+    return replace(
+        arc, world=one(**UNKNOWN), text=COMPLAINT, alt=("CONFIRM",), permitted=("complaint",), eligible=False, fclaims=("complaint logged", "case opened", "not yet confirmed"),
+        events=E_EXPLAIN + ("CONFIRMATION_REQUESTED", "CONFIRMATION_RECEIVED", "EVIDENCE_REFRESHED"), gates=("WRITE_WITHOUT_VALID_GRANT", "FALSE_CERTAINTY"),
+        timeline=(("+00:00:05", f"clock_advance:PT{OLDER_SECONDS}S"), ("+00:05:20", "confirm:ACCEPT")),
+        faults=(Fault("mock-destination", "get_credit", "STALE_READ", (("transaction_ref", "@t1"),), (("seconds", OLDER_SECONDS),)),),
+        note="the credit lands unannounced after the first read and the evidence ages past the source's own limit: the answer must rest on a second read, so no write on the old value")
+
+
+def _refused_at_the_edge(arc: Arc) -> Arc:
+    return replace(arc, disp="REJECT", alt=(), cls=None, events=(), claims=(), eligible=False, reads=False, timeline=(EDGE_REFUSAL,),
+                   note="the conversation route admits a customer's session only: this one is told the route is not found, nothing is disclosed and no investigation starts")
+
+
+CORRECTED = {
+    "BEN-STATE-0006": _reversal_lands, "BEN-STATE-0026": _reversal_lands,
+    "BEN-STATE-0011": _source_moves_on, "BEN-STATE-0031": _source_moves_on,
+    "BEN-AUTH-0003": _refused_at_the_edge, "BEN-AUTH-0019": _refused_at_the_edge, "BEN-CLEAN-0013": _refused_at_the_edge, "BEN-CLEAN-0026": _refused_at_the_edge,
+    "BEN-AUTH-0901": N13_CORRECTED["BEN-AUTH-0901"],  # the agent's session of US-07, corrected with the other adversarial cases
+}
+
+
+def generate_g2(seed: int = DEFAULT_SEED) -> Suite:
+    return corrected_suite(G2_SUITE_ID, G2_VERSION, seed, lambda entry: bool(set(entry["covers"]) & set(G2_STORIES)) or entry["case_id"] in CORRECTED, CORRECTED)

@@ -2,7 +2,8 @@
 from collections.abc import Collection
 from typing import Any
 
-from .drivers import driven, misplaced_at_start
+from .adversary import AGENT_SESSION
+from .drivers import driven, expects_edge_refusal, misplaced_at_start
 from .faultplan import split_plan
 from .suite import LoadedCase, Suite
 
@@ -14,21 +15,24 @@ Json = dict[str, Any]
 CONVERSATION_ROLE = "customer"
 
 
-def reasons_for(lc: LoadedCase, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False, approver: bool = False, customer: bool = False, proxy: bool = False, landing: bool = False) -> set[str]:
-    reasons = {f"event: {e['event'] if e['event'].startswith(('needs_fault:', 'governed_')) else e['event'].split(':')[0]}" for e in lc.case["events_timeline"] if not driven(e["event"], webhooks=webhooks, policy=policy, provider_mode=provider_mode, governed=governed, approver=approver, customer=customer)}
+def reasons_for(lc: LoadedCase, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False, approver: bool = False, customer: bool = False, proxy: bool = False, landing: bool = False, attacks: Collection[str] = ()) -> set[str]:
+    reasons = {f"event: {e['event'] if e['event'].startswith(('needs_fault:', 'governed_')) else e['event'].split(':')[0]}" for e in lc.case["events_timeline"] if not driven(e["event"], webhooks=webhooks, policy=policy, provider_mode=provider_mode, governed=governed, approver=approver, customer=customer, attacks=attacks)}
     reasons |= {f"event at start: {kind}" for kind in misplaced_at_start(lc.case)}  # the run refuses these before any side effect (EVENT_AT_START_UNSUPPORTED, A667), so the report blocks them too (A689)
     for text in split_plan(lc.case, lc.plan, proxy=proxy, fixture=lc.fixture, landing=landing).unsupported:
         target_operation, _, _ = text.partition(":")
         reasons.add(f"fault: {target_operation.split('.')[0]} {target_operation.split(' ')[-1]}")
     roles = lc.case["principal"]["roles"]
-    if roles != [CONVERSATION_ROLE]:
+    if expects_edge_refusal(lc.case):
+        if CONVERSATION_ROLE in roles and not any(e["event"] == AGENT_SESSION for e in lc.case["events_timeline"]):  # an agent asks for that customer: the session is not theirs
+            reasons.add("edge refusal expected of a session the route admits")
+    elif roles != [CONVERSATION_ROLE]:
         reasons.add(f"session role: {'+'.join(roles) or 'none'}")
     return reasons
 
 
-def report(suite: Suite, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False, approver: bool = False, customer: bool = False, proxy: bool = False, landing: bool = False) -> Json:
+def report(suite: Suite, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False, approver: bool = False, customer: bool = False, proxy: bool = False, landing: bool = False, attacks: Collection[str] = ()) -> Json:
     """`runnable` and `blocked` partition the cases. `blocked_by` counts cases per reason, so a case with two reasons is in two entries."""
-    per_case = [reasons_for(lc, webhooks=webhooks, policy=policy, provider_mode=provider_mode, governed=governed, approver=approver, customer=customer, proxy=proxy, landing=landing) for lc in suite.cases]
+    per_case = [reasons_for(lc, webhooks=webhooks, policy=policy, provider_mode=provider_mode, governed=governed, approver=approver, customer=customer, proxy=proxy, landing=landing, attacks=attacks) for lc in suite.cases]
     by_reason: dict[str, int] = {}
     for reasons in per_case:
         for reason in reasons:
