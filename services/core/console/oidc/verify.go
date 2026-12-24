@@ -68,7 +68,7 @@ func (c *Client) VerifyIDToken(token, nonce string) (Identity, error) {
 		return Identity{}, refuse(ReasonFormat)
 	}
 	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	switch alg {
+	switch c.cfg.Alg { // the configured algorithm chooses the check, never the header
 	case "ES256":
 		pub, ok := c.keys.ec[kid]
 		if !ok {

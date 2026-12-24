@@ -341,3 +341,30 @@ func dupKid(doc []byte) string {
 	out, _ := json.Marshal(d)
 	return string(out)
 }
+
+// The kind of key is checked against the configured algorithm even when the file does not declare an algorithm (key confusion at load).
+func TestAKeyWithNoDeclaredAlgorithmIsStillOfTheRightKind(t *testing.T) {
+	es := idptest.New(idptest.Options{Alg: "ES256"})
+	defer es.Close()
+	rs := idptest.New(idptest.Options{Alg: "RS256"})
+	defer rs.Close()
+	strip := func(doc []byte) []byte {
+		var d map[string][]map[string]any
+		_ = json.Unmarshal(doc, &d)
+		for _, k := range d["keys"] {
+			delete(k, "alg")
+			delete(k, "use")
+		}
+		out, _ := json.Marshal(d)
+		return out
+	}
+	if _, err := oidc.ParseKeys(strip(es.KeysJSON()), "ES256"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := oidc.ParseKeys(strip(es.KeysJSON()), "RS256"); err == nil {
+		t.Error("an EC key with no declared algorithm accepted for RS256")
+	}
+	if _, err := oidc.ParseKeys(strip(rs.KeysJSON()), "ES256"); err == nil {
+		t.Error("an RSA key with no declared algorithm accepted for ES256")
+	}
+}
