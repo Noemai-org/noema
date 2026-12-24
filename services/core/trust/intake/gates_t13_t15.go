@@ -500,7 +500,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 		bindingEvidence = e.confirmationBindingEvidenceHash
 	}
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
-		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, PlanPath: plan.Path, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
 		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep, Agent: agentOf(a, len(steps))})
 	if err != nil {

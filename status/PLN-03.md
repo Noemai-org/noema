@@ -55,3 +55,43 @@ Where the admitting edge is stored. `plan.v1` is closed, and a new member change
 - Open questions (owner): the open decision above (Architect). Whether a refused graph should end in ESCALATE: REQ-AG-003 says Trust receives ESCALATE input when no path satisfies the preconditions. That case is A531 and is unchanged; steps that are not a path end in UNKNOWN PLAN_INVALID, as every invalid plan does (Architect).
 - Files to read first: `services/core/execution/planner/path.go`, `services/core/execution/planner/README.md`.
 - Do not touch: `contracts/schemas/plan.v1.json`.
+
+# Session 2026-12-24 · PLN-03 · G2 (the admitting edge is stored)
+
+A1956 answers the open decision of the section above: the event that records the plan carries the admitting edges; `plan.v1` and its hash do not change.
+
+## Session summary
+- What changed: an ALLOW's plan is on the Record. Trust writes `PLAN_CREATED` (record-event 4.14, noema#1745; PERD 32.2 names Trust) in the decision's own transaction, after `DECISION_MADE` and before the first `GRANT_ISSUED`. It names the graph, the intent node, each step's node and capability, and the declared edges that admitted the steps. Nothing wrote this event before, although completeness asks for it.
+- Path of the data: the planner's `Admissions` → `PlannerAdapter` (`intake.PlanPath`) → T15 → `RecorderAdapter` → `recorder.Request.PlanCreated`.
+- Risks, and how they are contained:
+  - A plan that cannot be recorded stops the write: no decision, no grant (EC-E16). A composition whose planner gives no path refuses every ALLOW with a write step, which is the safe side.
+  - The payload is checked against the contract's forms before anything is written, and the Record's payload guard reads it too. It holds no parameter of a step.
+- Tests added (REQ-AG-003, REQ-PLN-001, REQ-AUD-001, REQ-AUD-002, INV-17, EC-E16): `trust/recorder/plan_created_test.go`, `trust/intake/plan_path_test.go`, `portadapters/trust/planner_path_test.go` (with a rapid property: the recorded edges are exactly the declared edges into the steps, from earlier steps), `plan_path_test.go`, `cmd/core/pln03_plan_created_test.go`.
+- Tests changed, openly: four row counts in `portadapters/trust/recorder_test.go` are four events, not three, because the plan is one more event; the synthetic plan hashes of two rigs have letters now, because the payload guard refuses a text with a long run of digits.
+- Debt entries: none. Conflicts raised: none.
+
+## Audit
+| Done-when item | On `main` | What this adds | Missing |
+|---|---|---|---|
+| Property test: every emitted plan is a valid path in the graph | `execution/planner/path_test.go`, `plangraphs/path_property_test.go` | the same property over what is recorded (`TestEveryPlanTheAdapterGivesNamesExactlyTheDeclaredEdgesIntoItsSteps`) | none |
+| The plan records the node and the admitting edge (REQ-AG-003) | `Plan.Admissions`, not stored | the event | none |
+| Completeness and reconstruction accept the event | the 4.14 contract branch | `TestTheRecordedPlanSatisfiesCompletenessAndReconstruction` over a really written event | none |
+
+## Overlaps with open branches
+- `portadapters/trust/recorder.go`: noema#1622, #1625, #1629, #1637, #1657, #1658, #1674, #1678 and the TRU-11 branch. `trust/recorder/recorder.go`: noema#1657. `trust/intake/gates_t13_t15.go` (one member of one literal here): the EXE-18 branches and the TRU-11 branch.
+
+- With TRU-11 (`feat/TRU-11-person-hourly-rate`) there is no text conflict, but four of its tests use a planner double with no `Path`; the later of the two to merge adds it (seen on a trial merge).
+
+## Adversarial QA
+- Red `2a81b7e3d`: seen failing locally on assertions; not in CI, the branch is not pushed from here.
+- Hand mutants: 19 run, 19 killed. One survived a first run (an edge into a third node) and got its own case.
+- Two at once: six records of one decision write one plan (`TestConcurrentRecordsOfTheSameDecisionWriteOneSet`). Replayed: a stored decision returned again writes no second plan. Crash: a failure after the plan rolls it back with the decision. Wrong tenant: the event is written as the session's tenant under row security, as every event of the Writer.
+- Try to break: a plan of other steps, another order, an edge to a node that is not the step's, an edge given twice, a node name with a value in it: refused, nothing written.
+- Not applicable: clock jump (the event takes the transaction's time).
+- Not run: the benchmark stack.
+
+## Pre-work for the next agent
+- Exact next step: merge noema#1745 first, then this.
+- Open questions: none.
+- Files to read first: `services/core/trust/recorder/plan_created.go`.
+- Do not touch: `contracts/schemas/plan.v1.json`.

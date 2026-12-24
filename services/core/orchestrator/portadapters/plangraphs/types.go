@@ -93,6 +93,7 @@ type SlotDecl struct {
 // PackGraph is the action graph the pack declares for one intent node.
 type PackGraph struct {
 	IntentNode   string
+	GraphID      string // the pack's id of the graph, for the Record (A1956)
 	GraphVersion string
 	// Slots is the node's slot declarations by slot name; a slot param's slot must be declared here.
 	Slots map[string]SlotDecl

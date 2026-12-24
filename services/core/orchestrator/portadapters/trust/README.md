@@ -198,3 +198,9 @@ No Record event (the intake records the decision). No ranking, no labelling, no 
 #### Tests
 
 `go test -race ./orchestrator/portadapters/trust/` from `services/core/`. No database. The test world is a candidate reader that scopes its rows by the request's tenant and principal; its faults are a context that really expires and answers that really are out of contract.
+
+### The plan's path (PLN-03)
+
+`PlannerAdapter.Plan` returns, beside the plan and its hash, the path it took (`intake.PlanPath`): the graph's ID and version, the intent node, each step's node and the declared edges that admitted it. A root has no edge; a continuation's step names the edge from the step that has run. The path is not part of `plan.v1`, so the plan hash is unchanged. T15 passes it on, and `RecorderAdapter` gives it to the Writer, which records it as `PLAN_CREATED` (REQ-AG-003, A1956). An ALLOW with a write step and no path is `ErrRecordRequest`: nothing is recorded and nothing is granted.
+
+Example: a plan of two steps, `a` then `b`, with the declared edge `b` depends on `a`, gives `Nodes: [a, b]` and one edge `{Step: 1, DependsOn: a, Node: b}`.

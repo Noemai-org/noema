@@ -20,6 +20,7 @@ Record-first: before any grant exists, the decision that justifies it must be in
 ## What is done
 
 - `recorder.go` (`Write`), `clarification.go`, `confirmrequest.go`, `confirmation.go`, `inputkey.go` (one decision per input and confirmation state), `sla_event.go`.
+- `plan_created.go`: the plan of an ALLOW (PLN-03, REQ-AG-003, REQ-AUD-002, A1956). `Request.PlanCreated` names the graph, the intent node, one node for each step and the declared edges that admitted the steps. The event `PLAN_CREATED` is written in the decision's own transaction, after `DECISION_MADE` and before the first `GRANT_ISSUED`; if it cannot be written, there is no decision and no grant. A plan that is not the plan of the steps is `ErrRequest`. Its values are never a step's parameters.
 - An agent's step (BEN-39 P5b): a step with `Agent` is issued a decision-grant.v2 through `Issuer.IssueStepV2`, signed with the actor kind AGENT and the delegation, governed or not (`slot_grant_test.go`).
 - Disposition linkage: an ALLOW with steps must name an ESCALATE decision, and its steps must be in the pack's escalation set injected as `Writer.Escalation`.
 - Kill switch read inside the write: a request with steps is refused while the switch is on.
