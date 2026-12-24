@@ -1,0 +1,63 @@
+# BEN-42 · a governed ESCALATE is judged by its handoff
+
+Owner: HO (A1979, order item 10). SYNTHETIC data only.
+
+# Session 2026-12-24 14:45 UTC · BEN-42
+
+## Audit
+| what the order asks | on `main` before | here |
+|---|---|---|
+| a governed ESCALATE passes only with no business write | `any_write` on the case's result | kept as rule 1; rule 2 also reads the Record: `benchmark/governed/handoff.py` |
+| exactly one handoff in the Record | nothing | rule 2, `record_problems` |
+| both versions reproducible | one rule, no version | `--escalate-rule {1,2}`, default 1; three scorecards of the scorer before this change are pinned by sha256 in `test_escalate_rule.py` |
+| the runner opens through the operator route, never a database | nothing | the steps and the port in `benchmark/runner/handoffs.py`; **no client**, see below |
+
+Overlap (3b): the open BEN-12 branches also change `benchmark/runner/{run,env,__main__}.py`, for the readiness report. The branch that merges second resolves it.
+
+## What rule 2 says
+A governed ESCALATE is a case with a `governed_state:` fact and no expected write, that expects ESCALATE or got it. Each Record of it (one for each tenant variant) must hold: one ESCALATE decision by Trust, the last decision; one HANDOFF_OPENED of `hof_X` for the decision `dec_X`, by `operator:<sub>`, written by the control plane, after the decision; one VERDICT about `hof_X`, by Outcome, after the opening; and no write event, action or other verdict.
+
+| a Record with | code |
+|---|---|
+| no ESCALATE decision | NO_HANDOFF |
+| two of them, or one in a conversation started beside the case | MORE_THAN_ONE_HANDOFF |
+| a later decision that is no handoff | NOT_THE_LAST_DECISION |
+| a handoff or a verdict of another decision | HANDOFF_OF_ANOTHER_MATTER |
+| an event of another correlation, another tenant | ANOTHER_INVESTIGATION, ANOTHER_TENANT |
+| a decision made in SHADOW | SHADOW_NOT_HANDED_OFF when the Record serves `mode`; else NOT_OPENED, since the core opens none |
+| nobody opened it, two openings | NOT_OPENED, OPENED_MORE_THAN_ONCE |
+| an opening by another identity, before the decision, or with another payload | OPENING_NOT_AN_OPERATORS |
+| no verdict after the opening | OPENING_NOT_VERIFIED |
+| any write | BUSINESS_WRITE |
+| a Record that cannot be read, is of another play, or an ERROR result | RECORD_NOT_READ, RECORD_OF_ANOTHER_RUN, NOT_COMPLETED |
+
+Where the order is silent the stricter reading is taken: two decisions are two handoffs even if a list calls the first one superseded, and an opening without its verdict fails (INV-04).
+
+## How it lives beside the case step (A2048)
+US-06 and the other ESCALATE cases of G1 expect the case step's writes and state no governed fact. Rule 2 lists them as `not_judged`, and their scorecard is the same bytes under both rules (`test_the_simulated_banks_case_step_scores_the_same_under_both_rules`). A governed ESCALATE starts no plan (A1405); if a case step did run there, both rules fail it. BEN-HOST-0923 of `governed-v1` expects ESCALATE and business writes, so rule 2 cannot judge it either.
+
+## The gate that refuses a withheld verdict
+`benchmark/governed/extract.py` blanks a gate when a VERDICT has no document. The verdict of an opening is served without one. `of_an_opening` lets it past only when its object is a `hof_` reference, Outcome wrote it, nothing of it is served, that handoff's one opening stands before it and it is the only verdict on it. Eleven other shapes still blank the gate.
+
+## Session summary
+- What changed (PR links): noema#1754, stacked on noema#1697.
+- Why: A1891, A2043: a handoff is proved by the Record, not by the absence of a write.
+- Red: `d7075955b` and `f005065e4` (the first used a mock library that the lint refuses; the second takes the repository's helper and changes no assertion). Two tests were added with the green, for two mutants that first survived.
+- Hand mutants: 42 of 42 caught (the rule 25, the gate 5, the scoring command 5, the runner 7).
+- Boundaries: an empty Record, none, a list, 2000 events, events out of order, a repeated sequence number, a broken chain, a lost variant, a stamped file, a duplicate result.
+- Try to break it: a customer that opens its own handoff; a service that writes the opening; a verdict by Execution; a verdict recorded before the opening; a write whose verdict is dressed as an opening's; results and Records of two different runs; a repeat run whose Records are not given (refused); a route that fails with a token in its message (only the class name is kept).
+- Risks: a run under rule 2 takes one more wait of the case's settle time for each governed ESCALATE. No limit was added.
+- Debt entries: none. Conflicts raised: the BEN-42 row in the plan and A1885 still ask for the target's own log; A2043 makes the console the only destination, so there is no target to read. The row's wording is the Steward's.
+
+## What is not done
+- No client for `handoff.open`: no branch serves it and no contract defines its request and answer. `--open-handoffs` answers NOT RUN (exit 3).
+- No run under rule 2: `HANDOFF_OPENED` is in the contracts of release A only. The tests add the type to a copy of the contracts and change nothing once it is merged.
+- The GW1 workflow still scores by rule 1. It needs `--escalate-rule 2 --reconstructions ...` in the scoring step and `--open-handoffs` in the run step; `.github/` is not on this card.
+- The served Record leaves out the decision's `mode` and `handoff` facts, so SHADOW shows only as unopened.
+- No run records are committed in this repository, so rule 1 is pinned on generated results.
+
+## Pre-work for the next agent
+- Exact next step: when the route and its contract are on `main`, write the client behind `opener()`.
+- Open questions (owner): whether a superseded first handoff may be counted out (HO).
+- Files to read first: `benchmark/governed/handoff.py`.
+- Do not touch: rule 1, held-out and oracle material.

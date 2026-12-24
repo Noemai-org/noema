@@ -190,6 +190,12 @@ class TheWithheldVerdict(unittest.TestCase):
             with self.subTest(name):
                 self.assertIsNone(self.gate(doc))
 
+    def test_a_write_that_was_opened_like_a_handoff_is_still_a_write(self) -> None:
+        doc = handled()
+        for event_type in ("HANDOFF_OPENED", "VERDICT"):
+            of_type(doc, event_type).update(object_ref="ver_SYNTH0001")
+        self.assertIsNone(self.gate(doc))
+
     def test_one_whose_document_is_served_is_read_like_any_other(self) -> None:
         doc = handled()
         doc["payloads"].append({"record_event_id": of_type(doc, "VERDICT")["event_id"], "event_type": "VERDICT", "payload": {"verdict": {"verdict": "ACHIEVED", "evidence_reads": []}}})

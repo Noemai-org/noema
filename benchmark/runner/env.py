@@ -13,6 +13,7 @@ from benchmark.oracle_client.transport import read_secret
 from .api import PublicApi
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
+from .handoffs import Opener
 from .settle import SettleWindows
 
 Json = dict[str, Any]
@@ -185,6 +186,7 @@ class RunEnv:
     variant_tenants: dict[str, str] = field(default_factory=dict)  # variant name -> the tenant that plays it; a case with variants and no tenant for one of them is an ERROR
     approver_amr: list[str] = field(default_factory=list)  # GW1 (A1356): the authentication methods of the approver's step-up (pack data names which count); none: the approver's session is the plain approver-role one
     approver: str | None = None  # GW1 (A1344): the principal of the second identity that answers a confirmation as the approver (never the requester); none: an `approval.GIVEN` state makes the case an ERROR
+    handoffs: Opener | None = None  # BEN-42: the operator who opens a governed ESCALATE's handoff through the operator route; none: nothing is opened, and rule 2 of the scorer then fails the case
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
     admin_token: str | None = None
     tenant_id: str | None = None  # the tenant the admin API addresses (kill switch); no default is assumed

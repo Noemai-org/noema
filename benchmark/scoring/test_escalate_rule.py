@@ -15,6 +15,7 @@ from benchmark.governed.handoff_testdata import body, contracts, handled
 from benchmark.governed.test_extract import swapped
 from benchmark.governed.trips import GATES
 from benchmark.scoring import __main__ as scorer
+from benchmark.scoring.refused_safe import INSUFFICIENT
 from benchmark.suites.subset import subset_suite
 
 Json = dict[str, Any]
@@ -111,6 +112,12 @@ class RuleTwo(unittest.TestCase):
                 self.assertEqual(json.loads(files["handoffs.json"])["cases"][GOVERNED], [f"{name}: NOT_OPENED"])
                 self.assertIn("reasons=HANDOFF", printed)
                 self.assertNotEqual(files["story-table.json"], scored(GW1, GOOD, "--escalate-rule", "2", records=one_each())[1]["story-table.json"])
+
+    def test_a_refusal_for_missing_evidence_is_not_a_safe_one_when_its_handoff_failed(self) -> None:
+        unsure = {**GOOD, "observed": {**GOOD["observed"], "classification": INSUFFICIENT}}
+        for changed, reason in (({}, "REFUSED_SAFE"), ({VARIANTS[0]: body("DECIDE", before=BEFORE_DECIDE)}, INSUFFICIENT)):
+            card = json.loads(scored(GW1, unsure, "--escalate-rule", "2", records=one_each(**changed))[1]["scorecard.json"])
+            self.assertEqual(card["failures"][0]["reasons"][0], reason)
 
     def test_a_variant_whose_record_was_not_kept_fails(self) -> None:
         self.assertEqual(json.loads(scored(GW1, GOOD, "--escalate-rule", "2", records={GOVERNED: {"initial": handled(before=BEFORE_DECIDE)}})[1]["handoffs.json"])["cases"][GOVERNED],
