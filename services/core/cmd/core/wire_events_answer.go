@@ -114,7 +114,7 @@ var _ interface {
 
 // withAnswers lets the investigation route serve the recorded answer. With no Record reader the route answers the stage alone, as before.
 func withAnswers(env Env, r InvestigationReader, records reconstruct.TenantDBs) (InvestigationReader, error) {
-	if records != nil {
+	if records == nil {
 		return r, nil
 	}
 	timeout, err := parseReadTimeout(env)
@@ -130,7 +130,7 @@ func lastAnswer(ctx context.Context, r InvestigationReader, tenant, id string, s
 	if !ok || !answerStates[state] {
 		return nil, nil
 	}
-	return nil, nil
+	return with.LastAnswer(ctx, tenant, id)
 }
 
 // answerStates are the states in which an explanation may have been given: it was completed, refused or handed to a person (A1974).

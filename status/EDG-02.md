@@ -115,3 +115,30 @@ Overlap with open pull requests: noema#1397 changes `edge/events/events.go`, whi
 - Exact next step: the wording of the candidate questions in the pack.
 - Files to read first: `cmd/core/wire_events_clarification.go`.
 - Do not touch: the cursor rule in `wire_events_batch.go` without the reconnect tests.
+
+# Session 2026-12-24 (later) · EDG-02 · G2 (A1957: the answer, live and after a reload)
+
+## Audit
+| Done-when item | On `main` | This session | Missing |
+|---|---|---|---|
+| The stream serves an answer | the frame only | the feed sends the answer recorded with the explanation (`cmd/core/wire_events_answer.go`) | the pack's `next_what` parts; without them no answer is stored |
+| A reload shows it | `GET /v1/investigations/{id}` gives the stage alone | `last_answer`, read from the Record | the same pack text |
+
+## Session summary
+- What changed: `readAnswer`, `currentAnswer` and `answeringReader` in `wire_events_answer.go`; one step kind in `wire_events_batch.go`; `last_answer` in `investigation.go`; `withAnswers` in `compose.go`.
+- How it behaves: the last explanation of the conversation stands until a newer version of the request, a later explanation or a blocked one. A withdrawn answer keeps its cursor and is not shown. The reload looks in the Record only in COMPLETED, REJECTED, ESCALATING and ESCALATED.
+- Why: A1957, REQ-API-001, REQ-UI-002; INV-11, INV-12, INV-21.
+- Risks, and how they are contained: an answer that is not the explainer's or not of the contract's shape is an error, never a part of an answer; a Record that cannot be read is 503, never "no answer"; ownership is decided before the Record is read. The reload reads the tenant's whole chain, as the stream does (DEBT-60).
+- Tests added: `wire_events_answer_test.go`, and `wire_events_answer_pg_test.go`: Trust's refusal of a late confirmation, the composed explainer with its own login and key, the Record, the stream and the reload, over a real PostgreSQL, for the owner and another person.
+- Found by it: a pack that gave a refusal a part (`REJECT_<REASON>/next_what`) stopped the explainer from starting. Fixed in feat/RES-03-stored-answer with the same line as feat/UND-07-decline-text.
+- Debt entries, conflicts: none.
+- Stacked on feat/INP-01-plain-text-follow-up; feat/RES-03-stored-answer is merged in.
+
+## QA
+- Red, local: `wire_events_answer_test.go:73: ... want understanding, working, the answer, answered`; `wire_events_answer_pg_test.go: the stream: 200` with no `event: answer`. CI has not run.
+- Hand mutants: 16 killed by named tests; the one that left the reader uncomposed survived at first and `TestTheReadBoundIsRequiredWhenTheOrchestratorSettingsAreGiven` now asks for it.
+
+## Pre-work for the next agent
+- Exact next step: the pack's `next_what` text for each class and each refusal; a refusal whose class has advice also needs `/advice_do_not`, or the explanation is blocked.
+- Files to read first: `cmd/core/wire_events_answer.go`.
+- Do not touch: the cursor rule in `wire_events_batch.go` without the reconnect tests.
