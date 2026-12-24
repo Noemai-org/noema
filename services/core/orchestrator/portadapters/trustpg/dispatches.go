@@ -89,17 +89,26 @@ func (k *KeyDispatches) rows(ctx context.Context, key intake.DispatchKey) ([]cha
 
 // countsAgainst is the rule of dispatch_budget_count (migration 0023): the payload names this key's capability and target, or it is not an object with both.
 func countsAgainst(payload *string, key intake.DispatchKey) bool {
+	c, t := namedKey(payload)
+	return c == "" || t == "" || c == key.CapabilityID && t == key.TargetRef
+}
+
+// names reports a payload that names this key's capability and target, and never one that cannot be read.
+func names(payload *string, key intake.DispatchKey) bool {
+	c, t := namedKey(payload)
+	return c == key.CapabilityID && t == key.TargetRef
+}
+
+// namedKey is the capability and the target a DISPATCH_ATTEMPTED payload names, each empty when it cannot be read.
+func namedKey(payload *string) (capability, target string) {
 	if payload == nil {
-		return true
+		return "", ""
 	}
 	var p map[string]any
-	if err := json.Unmarshal([]byte(*payload), &p); err != nil || p == nil {
-		return true
+	if json.Unmarshal([]byte(*payload), &p) != nil {
+		return "", ""
 	}
-	c, _ := p["capability"].(string)
-	t, _ := p["target_ref"].(string)
-	if c == "" || t == "" {
-		return true
-	}
-	return c == key.CapabilityID && t == key.TargetRef
+	capability, _ = p["capability"].(string)
+	target, _ = p["target_ref"].(string)
+	return capability, target
 }
