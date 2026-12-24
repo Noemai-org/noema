@@ -59,7 +59,7 @@ class FinAdapterBinding(unittest.TestCase):
 
     def test_no_other_capability_is_bound(self) -> None:
         bound = sorted(c for c, d in capabilities().items() if "adapter_binding" in d)
-        self.assertEqual(bound, sorted([*BOUND, *GOVERNED]))
+        self.assertEqual(bound, sorted([*BOUND, *GOVERNED, "fin.cap.deliver_handoff"]))  # EXE-18: the handoff goes to the connector the tenant chose
 
     def test_the_governed_capabilities_are_bound_to_the_core_ledger(self) -> None:
         caps = capabilities()

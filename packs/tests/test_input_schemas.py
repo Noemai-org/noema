@@ -39,7 +39,7 @@ def capabilities(prohibited):
 class InputSchemas(unittest.TestCase):
     def test_every_permitted_capability_has_its_schema_file(self):
         caps = capabilities(False)
-        self.assertEqual(len(caps), 15, "the pack has 15 permitted capabilities")
+        self.assertEqual(len(caps), 16, "the pack has 16 permitted capabilities")
         for c in caps:
             with self.subTest(c["capability_id"]):
                 path = PACKS / c["input_schema"]
