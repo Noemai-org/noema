@@ -49,7 +49,7 @@ func TestAConfiguredWorkerWhoseActivitiesAreNotBuiltIsAGap(t *testing.T) {
 // A486 (interim, relayed, recorded in docs#216; it replaces the earlier reading that a companion missing from a configured worker is fatal): a worker setting that is missing is a gap,
 // not a reason to stop. There is no worker, nothing is dialled, and /readyz names each missing setting by name and never a value.
 func TestAMissingWorkerSettingIsAGapNamedByReadyzAndNotFatal(t *testing.T) {
-	for _, drop := range []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCA, EnvInvestigationStartTimeout} {
+	for _, drop := range []string{EnvTemporalAddress, EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCA, EnvTemporalTLSCert, EnvTemporalTLSKey, EnvInvestigationStartTimeout} {
 		e := mcWorkerEnv()
 		delete(e, drop)
 		var log []string
@@ -222,7 +222,6 @@ func TestNoConstantHoldsTheWorkerStartDeadline(t *testing.T) {
 // A486: each worker setting given with the address alone asks for a worker that is incomplete: the process starts, there is no worker, and /readyz names what is missing.
 func TestEachWorkerSettingBeyondTheAddressAloneIsAnIncompleteWorkerGap(t *testing.T) {
 	full := mcWorkerEnv()
-	full[EnvTemporalTLSCert], full[EnvTemporalTLSKey] = "/synthetic/c.pem", "/synthetic/k.pem"
 	for _, n := range []string{EnvTemporalNamespace, EnvTemporalTaskQueue, EnvTemporalActivityTimeout, EnvTemporalTLSCert, EnvTemporalTLSKey, EnvTemporalTLSCA, EnvInvestigationStartTimeout} {
 		e := envMap{EnvTemporalAddress: "temporal.synthetic:7233", n: full[n]}
 		var log []string
