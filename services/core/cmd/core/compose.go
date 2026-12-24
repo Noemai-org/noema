@@ -707,7 +707,9 @@ type Process struct {
 	Handler     http.Handler
 	Worker      *RunningWorker
 	Surfaces    *Surfaces
-	Close       func()
+	// ExecutionRecovery is the loop that calls the Execution sweeper (A2030); nil until the Execution side is built and both its settings are given.
+	ExecutionRecovery *executionRecovery
+	Close             func()
 }
 
 // newProcessLogger makes the one logger of the process: JSON to w through the redactor (SEC-03; REQ-SEC-003, AGENT-13). No message or attribute reaches w with a secret-looking
@@ -851,6 +853,14 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if wpath != nil {
 		side = wpath.side
 	}
+	execRec, recGaps, closeExecRec, err := buildExecutionRecovery(ctx, env, clk, side, logger) // A2030: the Execution sweeper's caller, from its two required settings
+	if err != nil {
+		closeSurfaces()
+		closeComponents()
+		return p, err
+	}
+	surf.Gaps = append(surf.Gaps, recGaps...)
+	closeSurfaces = closeBoth(closeSurfaces, closeExecRec)
 	workerActs, steps, err := composeWorkerActivities(env, d, c, parts, side)
 	if err != nil {
 		closeSurfaces()
@@ -875,6 +885,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
+	p.ExecutionRecovery = execRec
 	p.Handler = newMux(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), api)
 	p.Close = processCloser(rw, surf.Recovery, closeSurfaces, closeComponents)
 	if surf.Recovery != nil {
