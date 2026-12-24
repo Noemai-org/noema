@@ -41,6 +41,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 )
@@ -80,7 +81,7 @@ type e08Trust struct {
 	mu    sync.Mutex
 	admin *pgxpool.Pool
 	pool  *pgxpool.Pool // trust_rw
-	keys  *crypto.KeyRing
+	keys  *sigtest.Ring
 	clk   *e08Clock
 	node  string
 	plans map[string]controller.PlanStep
@@ -178,7 +179,7 @@ func newE08World(t *testing.T) *e08World {
 	clk := &e08Clock{now: time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)}
 	execRing := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, execRing)
-	keys := crypto.NewKeyRing(map[string][]byte{e08KeyID: []byte("synthetic-cap01-e08-grant-key-not-a-secret")})
+	keys := sigtest.Synthetic("cap01-e08", e08KeyID)
 	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_e08', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`,
 		e08Tenant, e08Policy); err != nil {
 		t.Fatal(err)
@@ -221,7 +222,7 @@ func newE08World(t *testing.T) *e08World {
 	}
 	trust := &e08Trust{admin: admin, pool: pools["trust_rw"], keys: keys, clk: clk, node: head.IntentNodes[0].NodeID, plans: map[string]controller.PlanStep{}}
 	parts := &executionParts{Receipts: execRing, ExecutionPools: map[string]*pgxpool.Pool{e08Tenant: pools["execution_rw"]}, OutcomePools: map[string]*pgxpool.Pool{e08Tenant: pools["outcome_rw"]}}
-	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: ids.New(clk, nil), Keys: keys, QualKeys: sideQuals{}, Dispatcher: disp, Revalidator: reval, Intents: trust,
+	side, err := buildExecutionSide(env, parts, executionSeams{Clock: clk, IDs: ids.New(clk, nil), Keys: keys.Authoriser(), QualKeys: sideQuals{}, Dispatcher: disp, Revalidator: reval, Intents: trust,
 		Plans: trust, StepParams: stepParams, Circuits: limit})
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)

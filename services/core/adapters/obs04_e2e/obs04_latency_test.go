@@ -39,6 +39,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
@@ -88,12 +89,9 @@ func (l *lap) report() {
 var obsEpoch = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC) // SYNTHETIC
 
 // issuerFixture is the real Trust issuer over an ALLOW decision, with SYNTHETIC keys.
-func issuerFixture(tb testing.TB) (*grants.Keys, *grants.Issuer, decide.Decision, grants.Step) {
+func issuerFixture(tb testing.TB) (*granttest.Keys, *grants.Issuer, decide.Decision, grants.Step) {
 	tb.Helper()
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k1", Secret: bytes.Repeat([]byte{1}, 32)}})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	keys := granttest.New(tb, "synthetic")
 	iss, err := grants.NewIssuer(keys, ids.New(clock.NewManual(obsEpoch), rand.New(rand.NewSource(1))), rand.New(rand.NewSource(2)), 10*time.Minute)
 	if err != nil {
 		tb.Fatal(err)

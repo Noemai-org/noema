@@ -6,7 +6,6 @@ package trustport
 // capability does not wait on it. The tests use testpg and run in CI.
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -20,7 +19,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/grants"
+	"github.com/Noemai-org/noema/services/core/trust/grants/granttest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -151,12 +150,9 @@ func TestTheRateIsCountedUnderTheLockOfThePrincipalAndTheCapability(t *testing.T
 
 // A1675: the Recorder is never built without the rates it counts again in the grant-issue transaction (no database is read).
 func TestARecorderWithoutRateLimitsIsNotBuilt(t *testing.T) {
-	keys, err := grants.NewKeys([]grants.Key{{ID: "k2", Secret: bytes.Repeat([]byte{7}, 32)}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := granttest.New(t, "synthetic")
 	clk := clock.NewManual(recEpoch)
-	cfg := RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Keys: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
+	cfg := RecorderConfig{Begin: &recBegin{}, Facts: newRecFacts(), Signer: keys, Appender: &chain.Appender{}, Clock: clk, IDs: ids.New(clk, rand.New(rand.NewSource(1))),
 		Entropy: rand.New(rand.NewSource(2)), GrantLifetime: time.Minute, RecordLifetime: time.Minute, TxTimeout: time.Second}
 	if _, err := NewRecorderAdapter(cfg); !errors.Is(err, ErrConfig) {
 		t.Fatalf("no RateLimits: %v; want ErrConfig", err)
