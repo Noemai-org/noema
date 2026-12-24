@@ -10,7 +10,7 @@ from benchmark.runner.drivers import driven
 from benchmark.runner.env import RunEnv
 from benchmark.runner.run import run_case
 from benchmark.runner.test_run import Rig, errors, plain_case, with_timeline
-from benchmark.runner.testdata import Script, reconstruction
+from benchmark.runner.testdata import ADMIN_TOKEN, USER_TOKEN, Script, reconstruction
 
 Json = dict[str, Any]
 
@@ -69,6 +69,32 @@ class WatchDeadline(unittest.TestCase):
             self.assertEqual("WATCH_DEADLINE_NOT_OBSERVED", result["error"]["code"])
             self.assertEqual(12.0, time.at)  # never waits past what the operator gave
             self.assertEqual(4 + 2, reads(rig))  # the driver at 0, 5, 10 and 12 seconds; the settle wait before it one (A1293), and the failed case's Record is kept once
+
+
+class ShortSessions:
+    """A session provider whose customer tokens live 600 s, as the synthetic IdP's do: asked again after that, it gives another one."""
+
+    def __init__(self, time: Time) -> None:
+        self.time = time
+
+    def token_for(self, principal_id: str, roles: list[str]) -> str:
+        return USER_TOKEN if self.time.at < 600 else ADMIN_TOKEN  # the stand-in core takes both, so what tells them apart is which one is sent
+
+
+class LongWatch(unittest.TestCase):
+    def test_after_a_watch_longer_than_a_session_the_customer_is_asked_for_a_new_token(self) -> None:
+        closes_at = 900.0
+        time = Time()
+        script = Script(reconstruction_for=lambda _text: reconstruction(events=["INPUT_RECEIVED", "DECISION_MADE", "WATCH_CREATED", *(["WATCH_CLOSED"] if time.at >= closes_at else [])]))
+        with Rig(script) as rig:
+            env = watching(rig.env, 1200.0, time)
+            env.sessions = ShortSessions(time)
+            env.watch_poll_s = 300.0
+            result = run_case(env, case())
+            self.assertEqual("COMPLETED", result["status"], errors(result))
+            asked = [token for _, path, token, _ in rig.noema.requests if path.startswith("/v1/investigations/")]
+            self.assertEqual(f"Bearer {USER_TOKEN}", asked[0])
+            self.assertEqual(f"Bearer {ADMIN_TOKEN}", asked[-1], "the settle wait after the watch used a session that had ended")
 
 
 class CommandLine(unittest.TestCase):
