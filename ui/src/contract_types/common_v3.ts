@@ -9,14 +9,15 @@ const PATTERN_4 = new RegExp("^sha256:[0-9a-f]{64}$", "u");
 const PATTERN_5 = new RegExp("^[a-z]{2,6}_[0-9A-Za-z]{2,32}$", "u");
 const PATTERN_6 = new RegExp("^idk_v1_[0-9a-f]{64}$", "u");
 const PATTERN_7 = new RegExp("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$", "u");
-const PATTERN_8 = new RegExp("^rcp_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_9 = new RegExp("^recev_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_10 = new RegExp("^rrq_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_11 = new RegExp("^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$", "u");
-const PATTERN_12 = new RegExp("^ten_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_13 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$", "u");
-const PATTERN_14 = new RegExp("^ver_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_15 = new RegExp("^wat_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_8 = new RegExp("^usr_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_9 = new RegExp("^rcp_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_10 = new RegExp("^recev_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_11 = new RegExp("^rrq_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_12 = new RegExp("^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$", "u");
+const PATTERN_13 = new RegExp("^ten_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_14 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$", "u");
+const PATTERN_15 = new RegExp("^ver_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_16 = new RegExp("^wat_[0-9A-Za-z]{2,32}$", "u");
 
 /** CommonV3CorrelationId, generated from common.v3.json#$defs/CorrelationId. */
 export type CommonV3CorrelationId = string;
@@ -81,58 +82,65 @@ export function parseCommonV3PositiveInt(v: unknown, p: string = "$"): CommonV3P
   return int(v, p, {minimum: 1, maximum: 9007199254740991});
 }
 
+/** CommonV3PrincipalId, generated from common.v3.json#$defs/PrincipalId. Principal ID as asserted by the enterprise IdP session (SoT §43.1 example: usr_88213). */
+export type CommonV3PrincipalId = string;
+
+export function parseCommonV3PrincipalId(v: unknown, p: string = "$"): CommonV3PrincipalId {
+  return str(v, p, {pattern: PATTERN_8});
+}
+
 /** CommonV3ReceiptId, generated from common.v3.json#$defs/ReceiptId. */
 export type CommonV3ReceiptId = string;
 
 export function parseCommonV3ReceiptId(v: unknown, p: string = "$"): CommonV3ReceiptId {
-  return str(v, p, {pattern: PATTERN_8});
+  return str(v, p, {pattern: PATTERN_9});
 }
 
 /** CommonV3RecordEventId, generated from common.v3.json#$defs/RecordEventId. Record event ID. PERD §32.3 uses recev (rec is the state-reconciliation prefix); the SoT §43.6 example was corrected to recev_1001 in SoT v1.9 (DEC-2026-10-18). */
 export type CommonV3RecordEventId = string;
 
 export function parseCommonV3RecordEventId(v: unknown, p: string = "$"): CommonV3RecordEventId {
-  return str(v, p, {pattern: PATTERN_9});
+  return str(v, p, {pattern: PATTERN_10});
 }
 
 /** CommonV3RecoveryRequestId, generated from common.v3.json#$defs/RecoveryRequestId. */
 export type CommonV3RecoveryRequestId = string;
 
 export function parseCommonV3RecoveryRequestId(v: unknown, p: string = "$"): CommonV3RecoveryRequestId {
-  return str(v, p, {pattern: PATTERN_10});
+  return str(v, p, {pattern: PATTERN_11});
 }
 
 /** CommonV3ResourceRef, generated from common.v3.json#$defs/ResourceRef. A pack resource reference, <vertical>.<kind>:<id> (for example work.item:ITEM001). */
 export type CommonV3ResourceRef = string;
 
 export function parseCommonV3ResourceRef(v: unknown, p: string = "$"): CommonV3ResourceRef {
-  return str(v, p, {pattern: PATTERN_11});
+  return str(v, p, {pattern: PATTERN_12});
 }
 
 /** CommonV3TenantId, generated from common.v3.json#$defs/TenantId. */
 export type CommonV3TenantId = string;
 
 export function parseCommonV3TenantId(v: unknown, p: string = "$"): CommonV3TenantId {
-  return str(v, p, {pattern: PATTERN_12});
+  return str(v, p, {pattern: PATTERN_13});
 }
 
 /** CommonV3Timestamp, generated from common.v3.json#$defs/Timestamp. RFC 3339 instant in UTC with a Z suffix. */
 export type CommonV3Timestamp = string;
 
 export function parseCommonV3Timestamp(v: unknown, p: string = "$"): CommonV3Timestamp {
-  return str(v, p, {pattern: PATTERN_13});
+  return str(v, p, {pattern: PATTERN_14});
 }
 
 /** CommonV3VerdictId, generated from common.v3.json#$defs/VerdictId. */
 export type CommonV3VerdictId = string;
 
 export function parseCommonV3VerdictId(v: unknown, p: string = "$"): CommonV3VerdictId {
-  return str(v, p, {pattern: PATTERN_14});
+  return str(v, p, {pattern: PATTERN_15});
 }
 
 /** CommonV3WatchId, generated from common.v3.json#$defs/WatchId. */
 export type CommonV3WatchId = string;
 
 export function parseCommonV3WatchId(v: unknown, p: string = "$"): CommonV3WatchId {
-  return str(v, p, {pattern: PATTERN_15});
+  return str(v, p, {pattern: PATTERN_16});
 }
