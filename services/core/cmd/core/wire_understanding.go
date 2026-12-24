@@ -116,6 +116,7 @@ type UnderstandingParts struct {
 	Mapping     *mapping.Mapping
 	PackRef     string
 	SealTimeout time.Duration
+	compile     interpreter.Compiler       // not used yet (INP-01)
 	resolvers   map[string]resume.Resolver // the follow-up resolver of each tenant with an orchestrator login (INP-01 slice 6)
 	// Packs holds the packs each tenant with a pack set is bound to (A1361). Until BindPacks gives it the sets it knows only the one pack above, for every tenant.
 	Packs *packRegistry

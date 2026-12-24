@@ -165,7 +165,7 @@ func newUnrWorldHeard(t *testing.T, change func(doc map[string]any), spoken bool
 }
 
 // asks gives Trust the shipped pack's own questions with SYNTHETIC texts for the ones about candidates, which the pack does not word yet, and for the keys a test adds; edit changes the pack.
-func (w *unrWorld) asks(edit func(pack string) string, more ...string) {
+func (w *clzWorld) asks(edit func(pack string) string, more ...string) {
 	w.t.Helper()
 	members := membersOf(w.pack)
 	raw := string(members["pack"])

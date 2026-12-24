@@ -137,6 +137,7 @@ func newFupWorld(t *testing.T) *fupWorld {
 	p["principal_type"], p["asserted_by"], p["authn_ref"] = "unset", "unset", "unset"
 	w.model.base, _ = json.Marshal(doc)
 
+	w.asks(nil)
 	w.understand()
 	never := resNever{t}
 	var err error
@@ -200,6 +201,7 @@ func (w *fupWorld) understand() {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	w.c.Understanding.compile = w.model
 	w.c.Ports.Interpreter, w.c.Ports.Admissions = fupPort{port, w.model}, inputs
 }
 

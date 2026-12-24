@@ -3,13 +3,17 @@ package main
 // INP-01 (A1973; REQ-INP-004, REQ-INT-004, US-11, PUS-08, EC-C01, EC-C03; INV-03, INV-06, INV-07, INV-12): a plain message on a conversation that already exists, through the mounted route.
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 const fupText = "No, I made a mistake, it was the other one"
@@ -295,3 +299,80 @@ func (w *fupWorld) notFound(res *http.Response) string {
 }
 
 var corrMember = regexp.MustCompile(`"correlation_id":"[^"]*"`)
+
+// partQuestion has the person write a message without its time, or one that was not heard well, and gives the question the pack asks about the time.
+func (w *fupWorld) partQuestion(change func(doc map[string]any)) contracts.ClarificationV1 {
+	w.t.Helper()
+	w.ask()
+	w.apart()
+	w.says(change)
+	w.conversationOf(w.write(clzTenant, clzUser, w.nextTurn(), "it did not arrive"))
+	w.idle()
+	q := w.lastQuestion()
+	if w.state() != "AWAITING_CLARIFICATION" || q.Slot != "when" || q.Mode == nil || *q.Mode != contracts.ClarificationV1ModeSLOT {
+		w.t.Fatalf("state %s, question %+v, failed %q; want the pack's question about the time", w.state(), q, w.failed.all())
+	}
+	return q
+}
+
+func (w *fupWorld) reply(user, request string, q contracts.ClarificationV1, text string) *httptest.ResponseRecorder {
+	w.t.Helper()
+	body, _ := json.Marshal(map[string]string{"request_id": request, "clarification_id": string(q.ClarificationId), "text": text})
+	return confPost(w.api, w.token(clzTenant, user), msgPath, string(body))
+}
+
+func fupTimeless(doc map[string]any) {
+	delete(docSlots(doc), "when")
+	docSlots(doc)["amount"] = map[string]any{"type": "Quantity", "value": 500_000, "unit": packUnit, "surface_form": "that much"}
+}
+
+// A1971, A563, REQ-AMB-001: "When did it happen?" answered in words. Only the asked part is taken from the text; the rest of what was said stays, the version answers the question on the Record, and a
+// second answer is refused.
+func TestINP01ATextAnswersTheQuestionAboutAMissingPart(t *testing.T) {
+	w := newFupWorld(t)
+	q := w.partQuestion(fupTimeless)
+	w.says(func(doc map[string]any) { // the model proposes more than was asked: none of it is taken
+		docSlots(doc)["amount"] = map[string]any{"type": "Quantity", "value": 99, "unit": packUnit, "surface_form": "99"}
+	})
+	n, turn := len(w.events()), w.nextTurn()
+	if rec := w.reply("usr_77412", w.nextTurn(), q, "this morning"); rec.Code != http.StatusNotFound || w.since(n) != "" {
+		t.Fatalf("another person: %d %s, events %s", rec.Code, rec.Body.String(), w.since(n))
+	}
+	if rec := w.reply(clzUser, turn, q, "this morning"); rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d %s, events %s", rec.Code, rec.Body.String(), w.since(n))
+	}
+	var amount, when string
+	if err := w.admin.QueryRow(clzCtx(t), `SELECT json #>> '{slots,amount,value}', json #>> '{slots,when,surface_form}' FROM admitted_intent WHERE intent_id = $1 AND version = 3`, ansIntent).Scan(&amount, &when); err != nil {
+		t.Fatalf("version 3: %v; events %s", err, w.since(n))
+	}
+	if ev := w.since(n); amount != "500000" || when != "this morning" || !strings.HasPrefix(ev, "CLARIFICATION_ANSWERED INTENT_ADMITTED INVESTIGATION_STATE_CHANGED") || w.decidedOn(3) != 1 {
+		t.Errorf("amount %s, time %q, %d decisions, events %s", amount, when, w.decidedOn(3), ev)
+	}
+	if rec := w.reply(clzUser, w.nextTurn(), q, "yesterday"); rec.Code != http.StatusConflict || w.latest().Version != 3 {
+		t.Errorf("a second answer: %d %s, version %d", rec.Code, rec.Body.String(), w.latest().Version)
+	}
+}
+
+// A text that gives no value for the part is refused, nothing is saved and the question stays open.
+func TestINP01ATextWithoutTheAskedPartIsRefusedAndTheQuestionStays(t *testing.T) {
+	w := newFupWorld(t)
+	q := w.partQuestion(fupTimeless)
+	n := len(w.events())
+	if rec := w.reply(clzUser, w.nextTurn(), q, "no idea"); rec.Code != http.StatusBadRequest || w.since(n) != "" || w.state() != "AWAITING_CLARIFICATION" {
+		t.Errorf("status %d %s, events %s, state %s", rec.Code, rec.Body.String(), w.since(n), w.state())
+	}
+}
+
+// A1970: a question about something that was heard badly is about a value the intent holds. The words typed for it change what was said, so they are the next message, compiled alone and as typed text.
+func TestINP01TheTypedAnswerToWhatWasNotHeardWellIsTheNextMessage(t *testing.T) {
+	w := newFupWorld(t)
+	q := w.partQuestion(func(doc map[string]any) { doc["ambiguity_flags"] = []any{"KEY_SLOT_LOW_ASR_CONFIDENCE"} })
+	w.says(fupOther(w.kind))
+	if ref := w.conversationOf(w.reply(clzUser, w.nextTurn(), q, "the transfer of 5,000 this morning")); ref != resInv {
+		t.Fatalf("conversation %s", ref)
+	}
+	w.idle()
+	if w.latest().Version != 3 || w.decidedOn(3) != 1 || w.state() != "REJECTED" {
+		t.Errorf("version %d, state %s, failed %q", w.latest().Version, w.state(), w.failed.all())
+	}
+}
