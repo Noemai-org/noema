@@ -390,7 +390,7 @@ class SeededRoots(unittest.TestCase):
         self.assertTrue(config["seeded_roots"]["packs/schemas"].strip())
 
 
-CHANNEL_CONFIG = {**TERM_CONFIG, "channel_products": ["Slack"], "channel_product_roots": ["services/core", "contracts", "packs"]}
+CHANNEL_CONFIG = {**TERM_CONFIG, "channel_products": ["Slack"], "channel_product_roots": ["services/core", "services/model", "contracts", "packs"]}
 
 
 def channel_hits(files: dict[str, str]) -> list[str]:
@@ -433,6 +433,11 @@ class ChannelProducts(unittest.TestCase):
     def test_a_word_that_only_contains_the_name_is_not_a_finding(self) -> None:
         self.assertEqual(channel_hits({"services/core/x/x.go": "package x\n\n// the slackness of the rope; Slackware is a distribution\nvar slacker = 1\nvar unslack = 2\n"}), [])
 
+    def test_the_model_service_is_scanned_too_and_its_generated_models_are_not(self) -> None:
+        """A1988 answers status/NEU-11.md stop 4. The generated models are skipped because the contract they come from is scanned."""
+        files = {"services/model/noema_model/a.py": "# hand it to Slack\n", "services/model/prompts/p.md": "Post it in slack\n", "services/model/noema_model/contracts/c.py": "SLACK = 1\n", "services/model/tests/test_a.py": "SLACK = 1\n"}
+        self.assertEqual(channel_hits(files), ["services/model/noema_model/a.py", "services/model/prompts/p.md"])
+
     def test_with_no_product_listed_the_rule_finds_nothing(self) -> None:
         cfg = {k: v for k, v in CHANNEL_CONFIG.items() if k != "channel_products"}
         self.assertEqual([p for k, p in found(tree({"services/core/x/x.go": "package x\n\n// Slack\n"}), cfg) if k == "channel_product"], [])
@@ -442,10 +447,10 @@ class ChannelProducts(unittest.TestCase):
         new, _ = ng.ratchet(now, {})
         self.assertEqual(new, ["services/core/x/x.go: channel_product 1 > baseline 0"])
 
-    def test_the_committed_config_refuses_slack_in_the_core_the_contracts_and_the_packs(self) -> None:
+    def test_the_committed_config_refuses_slack_in_the_core_the_model_service_the_contracts_and_the_packs(self) -> None:
         config = json.loads((Path(__file__).resolve().parent / "neutrality_guard.json").read_text(encoding="utf-8"))
         self.assertEqual(config["channel_products"], ["Slack"])
-        self.assertEqual(config["channel_product_roots"], ["services/core", "contracts", "packs"])
+        self.assertEqual(config["channel_product_roots"], ["services/core", "services/model", "contracts", "packs"])
         baseline = json.loads((Path(__file__).resolve().parent / "neutrality_baseline.json").read_text(encoding="utf-8"))
         self.assertEqual([p for p, kinds in baseline.items() if "channel_product" in kinds], [])
 
