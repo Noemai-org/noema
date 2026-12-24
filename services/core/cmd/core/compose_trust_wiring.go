@@ -180,6 +180,9 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if timeoutGiven && boundGiven && len(in.Pools) > 0 {
 		ti.Payloads = &trustPayloads{pools: in.Pools, maxBytes: bound} // over the shared logins: no second set
 	}
+	if ti.PolicyVersions, err = policyVersions(in.Env); err != nil {
+		return trustWired{}, err
+	}
 	inputs, err := buildTrustInputs(ti)
 	if err != nil {
 		return trustWired{}, err
@@ -199,6 +202,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	var routedIns *routedInputs
 	var routedDec *routedDecisions
+	loaded := [][]byte{ti.Verified.Pack}
 	var heldCands map[string]heldRanker
 	var heldSrc ownedSource
 	var heldClass map[string]readseal.Reconciler
@@ -206,6 +210,9 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		var own map[string]trustInputsIn
 		if routedIns, own, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
 			return trustWired{}, err
+		}
+		for _, o := range own {
+			loaded = append(loaded, o.Verified.Pack)
 		}
 		pd := packDecisionsIn{In: in, Base: ti, Inputs: routedIns.byRef, Own: own, Routed: routed}
 		if planGiven {
@@ -226,6 +233,9 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		if routedDec, err = buildRoutedDecisions(pd, routed.router); err != nil {
 			return trustWired{}, err
 		}
+	}
+	if err := servesAPolicy(ti.PolicyVersions, loaded); err != nil {
+		return trustWired{}, err
 	}
 	di, err := decisionInputsFrom(in)
 	if err != nil {

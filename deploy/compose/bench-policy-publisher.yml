@@ -88,3 +88,11 @@ services:
       - ../../benchmark/policies:/run/policies:ro
       - policy_publisher_dsns:/run/policy-publisher-dsn:ro
       - ops_admin_keys:/run/admin-keys:ro
+
+  # The core holds the document of the version the publisher may publish (TRU-08, US-08), read-only. Holding it changes nothing: it is evaluated only once the operator's path has published that
+  # version for the tenant, with this document's hash. Without it every decision after the publication is refused, because the version in force has no document.
+  core:
+    environment:
+      NOEMA_POLICY_PACK_FILES: /run/policies/fintech_v1_policy_3_2.json
+    volumes:
+      - ../../benchmark/policies/fintech_v1_policy_3_2.json:/run/policies/fintech_v1_policy_3_2.json:ro
