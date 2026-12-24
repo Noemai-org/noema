@@ -218,7 +218,7 @@ type readerFake struct{ workflows.CaseReader }
 
 func goodDeps() escalateDeps {
 	return escalateDeps{Clock: clockFake{}, Receipts: receiptsFake{}, Grants: grantsFake{}, Bind: bindFake{}, Reval: revalFake{}, Ledger: ledgerFake{}, Out: outFake{}, IDs: idsFake{},
-		Reader: readerFake{}, Decider: &deciderFake{result: allowOne()}}
+		Reader: readerFake{}, Decider: &deciderFake{result: allowOne()}, Metrics: &controller.Metrics{}}
 }
 
 // REQ-EXE-006, INV-03: the executor is the bridge's over a Controller that verifies grants under the loaded ring; the reader is the supplied case read-back; the issuer is Trust's.
@@ -271,6 +271,7 @@ func TestEscalatePortsRefuseAMissingPieceOrBadKeys(t *testing.T) {
 		"IDs":      func(d *escalateDeps) { d.IDs = nil },
 		"Reader":   func(d *escalateDeps) { d.Reader = nil },
 		"Decider":  func(d *escalateDeps) { d.Decider = nil },
+		"Metrics":  func(d *escalateDeps) { d.Metrics = nil },
 	}
 	for name, cut := range cuts {
 		d := goodDeps()
@@ -444,5 +445,21 @@ func TestAWorkerThatDiesOnItsOwnIsNotReady(t *testing.T) {
 	}
 	if err := h.Stop(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A1734, A2053 (SR condition 1 on noema#1584): the worker's Controller counts into the counters the composition passes in, and the ports hand the same handle
+// back, so noema_agent_key_list_spend_refusals_total of the worker can be read; a fresh counter nobody keeps cannot.
+func TestTheWorkersRefusalCountIsReadable(t *testing.T) {
+	dir := t.TempDir()
+	putGrantKey(t, dir, "grant.hmac.1.key", syntheticSecret(7))
+	d := goodDeps()
+	ports, err := buildEscalatePorts(keyEnv(dir, "2"), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := ports.Executor.(bridge.GrantExecutor)
+	if ex.Controller.Metrics != d.Metrics || ports.Metrics != d.Metrics {
+		t.Fatalf("the Controller counts into %p and the ports hand back %p; want the composition's %p", ex.Controller.Metrics, ports.Metrics, d.Metrics)
 	}
 }

@@ -132,6 +132,7 @@ type escalateDeps struct {
 	IDs      controller.IDs
 	Reader   workflows.CaseReader
 	Decider  RouteDecider
+	Metrics  *controller.Metrics // A1734, A2053: the counters the worker's Controller shares, kept by the caller so its refusal count can be read
 }
 
 // buildEscalatePorts builds the three activity ports: the bridge's executor over a Controller whose grant keys come from the key files, the supplied case read-back, and the route
