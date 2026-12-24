@@ -783,6 +783,7 @@ TYPES: dict[str, Any] = {
     "reconstruction.v4": reconstruction_v4.ReconstructionV4,
     "reconstruction.v4#Item": reconstruction_v4.ReconstructionV4Item,
     "reconstruction.v4#Item/properties/basis": reconstruction_v4.ReconstructionV4ItemBasis,
+    "reconstruction.v4#Item/properties/facts": reconstruction_v4.ReconstructionV4ItemFacts,
     "reconstruction.v4#Item/properties/facts/additionalProperties": reconstruction_v4.ReconstructionV4ItemFactsValue,
     "reconstruction.v4#PayloadEntry": reconstruction_v4.ReconstructionV4PayloadEntry,
     "reconstruction.v4#PayloadEntry/properties/event_type": reconstruction_v4.ReconstructionV4PayloadEntryEventType,

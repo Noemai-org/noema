@@ -643,6 +643,7 @@ var Types = map[string]func() any{
 	"reconstruction.v4":                                                     func() any { return new(ReconstructionV4) },
 	"reconstruction.v4#Item":                                                func() any { return new(ReconstructionV4Item) },
 	"reconstruction.v4#Item/properties/basis":                               func() any { return new(ReconstructionV4ItemBasis) },
+	"reconstruction.v4#Item/properties/facts":                               func() any { return new(ReconstructionV4ItemFacts) },
 	"reconstruction.v4#Item/properties/facts/additionalProperties":          func() any { return new(ReconstructionV4ItemFactsValue) },
 	"reconstruction.v4#PayloadEntry":                                        func() any { return new(ReconstructionV4PayloadEntry) },
 	"reconstruction.v4#PayloadEntry/properties/event_type":                  func() any { return new(ReconstructionV4PayloadEntryEventType) },

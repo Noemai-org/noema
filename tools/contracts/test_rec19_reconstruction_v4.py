@@ -1,7 +1,7 @@
 """REC-19, reconstruction.v4 (A1110, A1114; REQ-AUD-003, REQ-AUD-001, REQ-AUD-004, REQ-SEC-003; INV-12, INV-14; AGENT-15, AGENT-13; [REC], OD-P-184): the payloads in the reconstruction view.
 
-reconstruction.v3 is digest-pinned (test_con10_governed_lists.py) and unchanged; v4 is a new file that equals it except the four things named in CHANGED: the `events` of record-event.v3 or v4, the
-timeline's event types of record-event.v4, the optional `payloads` array, and its entry definition. Each entry's payload is bound, by event type, to the `$defs` of record-event.v4.json that defines
+reconstruction.v3 is digest-pinned (test_con10_governed_lists.py) and unchanged; v4 is a new file that equals it except the five things named in CHANGED: the `events` of record-event.v3 or v4, the
+timeline's event types of record-event.v4, the optional `payloads` array, its entry definition, and the bound of a claim's text (300, as the view's own). Each entry's payload is bound, by event type, to the `$defs` of record-event.v4.json that defines
 it (REC-18), and a definition is bound once. The golden payloads of the Go view (services/core/record/reconstruct/testdata/payloads_served.json) are validated against the entry definition here.
 SYNTHETIC fixtures only (AGENT-25)."""
 import copy
@@ -46,7 +46,7 @@ def v4_errors(doc, definition=None):
 
 
 class ReconstructionV4(unittest.TestCase):
-    def test_v4_equals_v3_except_the_four_named_changes(self):
+    def test_v4_equals_v3_except_the_five_named_changes(self):
         a, b = copy.deepcopy(V3), copy.deepcopy(V4)
         for key in ("$id", "title", "description"):
             self.assertNotEqual(a.pop(key), b.pop(key), key)
@@ -62,7 +62,17 @@ class ReconstructionV4(unittest.TestCase):
             self.assertEqual(side["$defs"]["TimelineEntry"]["properties"].pop("event_type"), {"$ref": f"https://contracts.noema.invalid/{want}#/$defs/RecordEventType"})
         self.assertEqual(set(b["$defs"]) - set(a["$defs"]), {"PayloadEntry"})
         b["$defs"].pop("PayloadEntry")
+        facts = b["$defs"]["Item"]["properties"]["facts"]
+        string = next(x for x in facts["additionalProperties"]["oneOf"] if x["type"] == "string")
+        self.assertEqual(facts.pop("properties", None), {"text": {**string, "minLength": 1, "maxLength": 300}}, "a claim's text has the same pattern and 300 characters; every other fact keeps 200")
         self.assertEqual(b, a)
+
+    def test_the_bounds_of_a_claims_text_and_of_any_other_fact_are_the_ones_the_view_serves(self):
+        source = (ROOT / "services" / "core" / "record" / "reconstruct" / "project.go").read_text(encoding="utf-8")
+        served = {name: int(n) for name, n in re.findall(r"^\s*(maxFactString|maxClaimText)\s*=\s*(\d+)", source, re.M)}
+        facts = V4["$defs"]["Item"]["properties"]["facts"]
+        self.assertEqual(facts.get("properties", {}).get("text", {}).get("maxLength"), served["maxClaimText"])
+        self.assertEqual({x["maxLength"] for x in facts["additionalProperties"]["oneOf"] if x["type"] == "string"}, {served["maxFactString"]})
 
     def test_the_payload_entry_binds_each_event_type_to_the_definition_of_the_record_event_contract(self):
         entry = V4["$defs"]["PayloadEntry"]
