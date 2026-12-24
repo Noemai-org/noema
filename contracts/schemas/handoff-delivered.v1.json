@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/handoff-delivered.v1.json",
+  "title": "Handoff delivered event",
+  "description": "The payload of the signed outbound event `handoff.delivered` (PERD §39.7; SoT §39, §43.4a; REQ-API-006; A1852, A1859, A1869, A1900): one handoff was delivered to the tenant's channel and Outcome's verdict on its arrival is ACHIEVED. It replaces `case.created`. It is a closed list: no owner, queue, priority, service level or deadline (A1854, A1862, A1878), no evidence, no personal data and no text of a person or a model. A send that was accepted is not this event. It is delivered at least once, and event_id is the same on every retry.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0"
+      ]
+    },
+    "event_id": {
+      "description": "The event's own id, stable across retries: the listener deduplicates by it.",
+      "type": "string",
+      "pattern": "^evt_[0-9A-Za-z]{2,32}$"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v3.json#/$defs/CorrelationId"
+    },
+    "target_ref": {
+      "description": "The enterprise's own reference of the record or message that holds the handoff. Never a run of nine or more digits, so no account number.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^(?![\\s\\S]*[0-9]{9})[A-Za-z0-9_.:/-]+$"
+    },
+    "target_label": {
+      "description": "Plain words for what target_ref names, for example \"case\" or \"message\". Letters, spaces and hyphens only: no number, no markup, no link.",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z -]{0,63}$"
+    },
+    "channel": {
+      "description": "The tenant's own name for the channel, as in its handoff setting (handoff-setting.v1 channel_ref). It is not a list of products (A1900).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "event_id",
+    "correlation_id",
+    "target_ref",
+    "target_label",
+    "channel"
+  ],
+  "additionalProperties": false
+}

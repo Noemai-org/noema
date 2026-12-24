@@ -925,3 +925,18 @@ Four new schemas; no existing file is edited.
 
 - **Migration note.** Nothing to do for a pack with no handoff. A pack that declares one raises `schema_version` to `3.1` (then its manifest pin), and its readers must be at 3.1 first. No pack is changed here.
 - **Tests.** `tools/contracts/test_exe18_pack_v3_handoff.py`, `tools/packcheck/test_exe18_handoff.py`, `services/core/platform/packdoc/handoff_test.go`; fixtures `synthetic_handoff*.json` (valid) and eleven invalid ones.
+
+## `handoff.delivered` and integration-contract.v3 (EXE-18; A1854, A1859, A1862, A1863, A1878, A1900; REQ-API-006; 24 Dec 2026)
+
+- **What changed.** One new version beside the old ones, which are not edited (a test pins their bytes), and one new file. `integration-contract.v3` is v2 with the signed event `handoff.delivered` in place of `case.created`, on the current shared definitions. `handoff-delivered.v1` is that event's payload: six members and nothing else, so no owner, queue, priority, clock or evidence. It says `target_ref` where the old wording said `case_ref`.
+- **Compatibility matrix (A1863).**
+
+| Document | Who writes it today | Who reads it today | Old reader, new document | New reader, old document |
+|---|---|---|---|---|
+| `integration-contract` 3.0 | nobody: fixtures only | nobody | refused | refused |
+| `handoff-delivered` 1.0 | nobody: OUT-05 sends the outbound events and is not built | the partner's listener (none exists) | not applicable, a new event name | not applicable |
+
+- **Migration note (AGENT-15).** Nothing stored has either shape, so nothing is migrated and no history is rewritten (A1859). OUT-05 emits `handoff.delivered` and never `case.created`. A partner that has agreed to v2 of the integration contract is told before its event name changes; none has.
+- **What keeps the old name for now.** `noema-resolution.v1` (`case_ref`, `owner_queue`): its next version needs a ruling, because PERD §39.5 names the member `customer_message` and the neutrality guard refuses that word in a new contract (INV-14, A1051). `customer-answer.v1`, `investigation-response.v1` and the three `explanation-facts` versions (`case_ref_masked`): the core serves the first two and the overlay reads them, with `conversation-response` and `sse-event`, so they change in one step on both sides; the value is still the reference of a case, because the shipped pack still opens cases; the third is input of the explanation model.
+- **Not decided here.** How the event's name travels with its payload (a member or a header) is not in PERD §39.7; OUT-05 needs it for all three events. A handoff that an operator opened in the console has no channel, and `channel` is required, so it has no such event.
+- **Tests.** `tools/contracts/test_exe18_handoff_wording.py`; fixtures under `handoff-delivered` and `integration-contract.v3`.
