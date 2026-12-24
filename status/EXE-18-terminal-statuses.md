@@ -36,6 +36,7 @@ A pack with no `handoff` keeps the word `CLOSED`, now `undeclaredTerminal` in `e
 
 ## QA
 - Red: does not compile, for the missing names (`WithTerminalStatuses`, `EpochField`, `packEpoch`). The two tests that build whole packs were added with the green.
+- `make arch-lint` caught a test in `cmd/core` that imported the adapters; its case list moved to `evidence/portread/portreadtest`.
 - Hand mutants: 19, each built and killed. One first failed to build and was written again.
 - Boundaries: no list, an empty list, two statuses, another letter case, a word that contains a listed one, today's word when the pack lists others, an epoch that is missing or below zero, an investigation id that is missing or of another kind.
 - Try to break: two packs share one reader and one of them declares; the other keeps its epochs. A list changed after the reader was made changes nothing.
