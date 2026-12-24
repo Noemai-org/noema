@@ -319,3 +319,33 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Exact next step: the independent read of 0075, then the merge order noema#1177, noema#1168, noema#1555, noema#1571.
 - Files to read first: `migrations/0075_kill_switch_scope_engage.sql`, the last test of `execution/ledger/scope_spend_test.go`.
 - Do not touch: migrations 0055 and 0073; noema#1177's 0074.
+
+# Session 2026-12-24 · EXE-13 · G2 (noema#1555: a hostile rule file, and a decision on every named signal)
+
+## Session summary
+- What changed (PR noema#1555): `main` and noema#1168 merged in (0074 is gone in favour of 0075, also in the engager's comment). New `execution/tripwire/bounds.go` (what a document may say) and `signals.go` (a decision on each of the five signals the task names); `packrules.go` and `tripwire.go` use them; new `hostile_rules_test.go`.
+- Why: REQ-EXE-008, REQ-OPS-002, INV-16, AGENT-15, AGENT-16. Defects the tests found in the loader: a member named twice, or in another case, silently replaced the first (`"threshold":5,"THRESHOLD":900000` loaded as 900000); a window of 9223372036854775807 ms wrapped; an id outside the grammar loaded; a closing bracket after the object was accepted. In `Evaluate`, a negative count lowered a real one, and two huge counts wrapped below the threshold.
+- `Set.Evaluate` now returns an error too: an observation that cannot be a count (a negative number, more principals than events) is refused with `ErrObservation` and moves no count; the rules the other observations meet still fire. This is the review's condition 3 (`Principals` was trusted).
+- Red: `bce71bf92` (tests and a compile stub), seen failing locally: "a repeated threshold in capitals: accepted" and 24 more lines.
+
+## The five signals (done_when "the chain-verification trigger", and the row's list)
+| Signal | Decision today | Why | What would change it |
+|---|---|---|---|
+| chain-verification failure | engages the switch with no rule | the Record verifier sets the tenant's switch on every break (A1529); a rule is refused at load, since it could only weaken that | nothing: it is the wanted end state |
+| repeated stale-version rejections | can fire a pack rule | the void's event names the grant's verified principal (A1530, minor 4.7) | values in the pack |
+| spike in UNKNOWN verdicts | a rule refuses to load | the verdict's event names no verified principal (A1721) | a contract minor that adds `principal_ref` to the verdict's event, and the signal in TRIPWIRE_FIRED's list and in the pack schema |
+| injection surge | a rule refuses to load | the injection event names no verified principal (DEBT-101) | the same, on the SECURITY_EVENT of an injection |
+| tenant-wide velocity | a rule refuses to load | it is a count over the whole tenant, and a rule never engages the whole tenant (A1529) | a ruling: which scope a tenant's pace may engage |
+
+## Adversarial QA
+- Hand mutants, 18, each killed by a named test of `hostile_rules_test.go` or `packrules_test.go`: the repeat check, the case check, the UTF-8 check, the trailing-content check, the id grammar, both halves of the window check, the overflow guard, the saturation, each part of the observation check, two signal decisions flipped. Two checks that no test could tell apart from an existing one were removed.
+- Boundary and fault cases: a million open brackets, text that is not UTF-8, an empty source, `int64` limits, a number past an integer.
+- The largest threshold, window, id length and number of rules stay the pack schema's, which packcheck holds before a file is pinned: the repository's own lint (`threshold-literal`) refuses any number in this package, and repeating them here would be a second source. So a pinned file that skipped packcheck could still carry a threshold nothing reaches.
+- The id grammar and the signals that can fire are held equal to `packs/schemas/tripwires.v1.json` by a test, so neither moves alone. No pack file changed.
+- Not covered: the memory an observer holds is bounded by the rule's own window, not by a number.
+- Regression cases added: the cases above. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: noema#1571 follows this branch. A signal gains "can fire" only with its contract minor, the pack schema and `signals.go` together.
+- Files to read first: `execution/tripwire/signals.go`, `bounds.go`.
+- Do not touch: the pack schema in a core pull request (A1053).

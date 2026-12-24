@@ -155,7 +155,7 @@ func (o *Observer) firingsLocked() (firings []Firing, newest map[string]uint64, 
 				top = h.seq
 			}
 		}
-		got := w.set.Evaluate([]Observation{{Signal: w.rule.Signal, Count: count, Principals: len(seen)}})
+		got, _ := w.set.Evaluate([]Observation{{Signal: w.rule.Signal, Count: count, Principals: len(seen)}}) // the counts are lengths, so none is refused
 		if len(got) == 0 {
 			continue
 		}
