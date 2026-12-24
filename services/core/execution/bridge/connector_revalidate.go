@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Noemai-org/noema/services/core/execution/binding"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -17,14 +18,23 @@ type StateReader interface {
 // against is the version now. A version is the target's own account of "nothing changed under this subject", so a changed version names every read the descriptor declares, in the pack's
 // order (A1207 (5)); the first of them is the one the failure names. A read that cannot be made, a grant with no version for its target and a target that gives none are errors: the grant
 // is void, never passed.
+//
+// With Table and Scope it revalidates the writes that are not governed by their declared reads (scoped_connector.go) and Connector is not used. Unread is the declared reads the connector does not
+// make, by connector command: data of the connector, so that a read nobody makes is listed and never silently passed.
 type ConnectorRevalidator struct {
 	Connector StateReader
+	Table     *binding.Table
+	Scope     Scope
+	Unread    map[string][]string
 }
 
 var _ controller.Revalidator = ConnectorRevalidator{}
 
 // Revalidate implements controller.Revalidator.
 func (r ConnectorRevalidator) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
+	if r.Scope != nil {
+		return r.revalidateScoped(ctx, g, step)
+	}
 	if r.Connector == nil {
 		return controller.Revalidation{}, errors.New("bridge: there is no connector to revalidate through")
 	}
