@@ -23,6 +23,7 @@ const (
 )
 
 var (
+	tsKey   = "idk_v1_" + strings.Repeat("0a", 32)
 	tsHash  = "sha256:" + strings.Repeat("ab", 32)
 	tsProv  = adapters.Provenance{RawHash: tsHash, DataSource: "stand-in", Synthetic: true}
 	tsScope = sourceread.Scope{TenantID: "ten_aa", PrincipalID: "usr_ab12"}
@@ -60,11 +61,11 @@ func tsEntry(id, posted string, version int64, status adapters.PostingStatus) ad
 
 func sound() *tsPorts {
 	second := tsEntry("e2", "2026-11-11T08:00:05+01:00", 11, adapters.PostingPosted)
-	second.OriginalKey, second.OriginalCorrelation, second.OriginalCapability, second.OriginalTarget, second.Finality = "k<1>", "corr_1", "acme.cap.x", "acme.transaction:TX0", adapters.FinalityIrrevocable
+	second.OriginalKey, second.OriginalCorrelation, second.OriginalCapability, second.OriginalTarget, second.Finality = tsKey, "corr_11", "acme.cap.x", "acme.transaction:TX0", adapters.FinalityIrrevocable
 	first := tsEntry("e1", "2026-11-11T08:00:00Z", 9, adapters.PostingPosted)
 	first.Finality = "SOMETHING_ELSE" // not one of the three words: the same as none (A1353)
 	return &tsPorts{ledger: adapters.LedgerRead{Entries: []adapters.LedgerEntry{second, first}, Provenance: tsProv},
-		sw: adapters.SwitchRead{Record: adapters.SwitchRecord{SwitchRef: "sw_1", TransactionRef: "TX1", RawCode: "00", RawCodeLabel: adapters.LabelSynthetic, SemanticStatus: adapters.SwitchSuccess,
+		sw: adapters.SwitchRead{Record: adapters.SwitchRecord{SwitchRef: "sw_1", TransactionRef: "TX1", RawCode: "0<0>&", RawCodeLabel: adapters.LabelSynthetic, SemanticStatus: adapters.SwitchSuccess,
 			IsTerminal: true, DestinationAck: true, ReceivedAt: "2026-11-11T08:00:05Z", RawPayloadHash: tsHash}, Provenance: tsProv},
 		dest: adapters.DestinationRead{Status: adapters.DestinationStatus{TransactionRef: "TX1", CreditState: adapters.CreditCredited, SettlementState: adapters.SettlementSettled,
 			EffectiveAt: "2026-11-11T08:00:10Z", ObservedAt: "2026-11-11T08:59:00Z"}, Provenance: tsProv}}
@@ -88,9 +89,9 @@ func TestTheTransactionSourceGivesTheSameBytesAsBeforeThePort(t *testing.T) {
 	}{
 		{`{"complete":true,"entries":[{"account_ref":"acc_1","amount_minor":9007199254740991,"currency":"NGN","entry_id":"e1","entry_type":"DEBIT","posted_at":"2026-11-11T08:00:00Z",` +
 			`"posting_status":"POSTED","version":9},{"account_ref":"acc_1","amount_minor":9007199254740991,"currency":"NGN","entry_id":"e2","entry_type":"DEBIT","finality":"IRREVOCABLE",` +
-			`"original_capability":"acme.cap.x","original_correlation":"corr_1","original_key":"k<1>","original_target":"acme.transaction:TX0","posted_at":"2026-11-11T08:00:05+01:00",` +
+			`"original_capability":"acme.cap.x","original_correlation":"corr_11","original_key":"` + tsKey + `","original_target":"acme.transaction:TX0","posted_at":"2026-11-11T08:00:05+01:00",` +
 			`"posting_status":"POSTED","version":11}],"transaction_ref":"TX1","version_token":"11"}`, time.Date(2026, 11, 11, 8, 0, 0, 0, time.UTC)},
-		{`{"destination_ack":true,"is_terminal":true,"raw_code":"00","raw_code_label":"SYNTHETIC","raw_payload_hash":"` + tsHash +
+		{`{"destination_ack":true,"is_terminal":true,"raw_code":"0<0>&","raw_code_label":"SYNTHETIC","raw_payload_hash":"` + tsHash +
 			`","received_at":"2026-11-11T08:00:05Z","semantic_status":"SUCCESS","switch_ref":"sw_1","transaction_ref":"TX1"}`, time.Date(2026, 11, 11, 8, 0, 5, 0, time.UTC)},
 		{`{"credit_state":"CREDITED","effective_at":"2026-11-11T08:00:10Z","observed_at":"2026-11-11T08:59:00Z","settlement_state":"SETTLED","transaction_ref":"TX1"}`,
 			time.Date(2026, 11, 11, 8, 0, 10, 0, time.UTC)},
@@ -206,8 +207,8 @@ func TestAnAnswerThatCannotBeUsedIsAFailureWithTheHashOfItsBytes(t *testing.T) {
 		}
 	}
 	p := sound()
-	p.sw.Record.TransactionRef, p.dest.Status.TransactionRef = "TX2", "TX2"
-	for _, fills := range tsReads[1:] {
+	p.ledger.Entries[1].TransactionRef, p.sw.Record.TransactionRef, p.dest.Status.TransactionRef = "TX2", "TX2", "TX2"
+	for _, fills := range tsReads {
 		if _, err := tsSource(p).Read(t.Context(), tsScope, tsReq(fills...)); sourceread.ErrorOf(err) == nil || sourceread.ErrorOf(err).Failure != sourceread.FailureMalformed {
 			t.Errorf("another transaction's record, %v: %v", fills, err)
 		}
