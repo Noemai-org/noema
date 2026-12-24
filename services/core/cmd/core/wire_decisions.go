@@ -312,7 +312,7 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	if err != nil { // TRU-21: no Recorder is built without the mode gate
 		return trustport.RecorderConfig{}, nil, err
 	}
-	cfg.Modes = gate
+	cfg.Modes, cfg.HandoffModes = gate, gate // EXE-18: an ESCALATE names the mode in force, by the same rules
 	return cfg, nil, nil
 }
 

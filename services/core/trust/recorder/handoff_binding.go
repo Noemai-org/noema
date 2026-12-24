@@ -47,6 +47,13 @@ func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload 
 		payload["disposition_decision_id"] = r.HandoffStepOf
 		return nil
 	}
+	if w.HandoffModes != nil && r.HandoffCapabilityID != "" {
+		m, err := w.HandoffModes.ModeInForce(ctx, tx, r.TenantID, r.HandoffCapabilityID)
+		if err != nil {
+			return fmt.Errorf("%sread the mode of the handoff: %w", errPrefix, err)
+		}
+		payload["mode"] = m.String()
+	}
 	if w.Handoffs == nil {
 		return nil
 	}

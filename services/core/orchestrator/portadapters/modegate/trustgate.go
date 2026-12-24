@@ -94,7 +94,19 @@ var _ recorder.HandoffModes = (*TrustGate)(nil)
 
 // ModeInForce implements recorder.HandoffModes: the lowest of the setting now and the caps, by the same rules as Authorize. A capability with no setting is inactive: OFF. It allows nothing.
 func (g *TrustGate) ModeInForce(ctx context.Context, tx pgx.Tx, tenantID, capabilityID string) (modes.Mode, error) {
-	return modes.Off, nil
+	if g == nil || g.caps == nil || g.clock == nil {
+		return modes.Off, ErrConfig
+	}
+	caps, err := g.caps.Caps(ctx, tx, tenantID, capabilityID)
+	if err != nil {
+		return modes.Off, fmt.Errorf("modegate: the caps could not be read: %w", err)
+	}
+	cfg, err := currentConfig(ctx, tx, tenantID, capabilityID, "")
+	if err != nil || cfg == nil {
+		return modes.Off, err
+	}
+	m, _ := modes.Effective(cfg.Active(g.clock.Now()), caps)
+	return m, nil
 }
 
 // Bind implements recorder.ModeGate: the binding of one grant, in the grant's own transaction. The database refuses a version that does not exist for the tenant and capability, and a second binding.
