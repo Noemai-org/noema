@@ -1,8 +1,9 @@
 package main
 
-// compose_compensation.go puts compensation precedence in front of E7's revalidator (RES-04; A789, A794; REQ-RES-004, US-13; INV-03, INV-12, INV-16, INV-17, INV-19). For a write the pack does
-// not allow after a compensation, the grant's target is read again and reconciled just before the spend, through the tenant's own Evidence adapter: never the sealed snapshot, never a model. An
-// observed compensation voids the grant as a changed state. Anything that leaves the state in doubt is an error, and the Controller then voids the grant as a revalidation that could not be made.
+// compose_compensation.go puts compensation precedence in front of E7's revalidator (RES-04; A794, A1965; REQ-RES-004, US-13; INV-03, INV-12, INV-16, INV-17, INV-19). The grant's
+// target is read again and reconciled just before the spend, through the tenant's own Evidence adapter: never the sealed snapshot, never a model. An observed compensation voids the grant as a changed
+// state, whatever the pack lists. Anything that leaves the state in doubt is an error, and the Controller then voids the grant as a revalidation that could not be made, except for a step the pack
+// lists for a frozen target.
 
 import (
 	"context"
@@ -51,7 +52,7 @@ type compensationRevalidator struct {
 var _ controller.Revalidator = compensationRevalidator{}
 
 // writePathRevalidatorOf puts the compensation read in front of next. An absent revalidator stays the named gap it is, and with no served pack there is no write path to protect. A tenant whose
-// target nothing can read keeps the check: its writes are refused at E7, except those its pack allows.
+// target nothing can read keeps the check: its writes are refused at E7, except the steps its pack lists.
 func writePathRevalidatorOf(next controller.Revalidator, evidence orchestrator.Evidence, packs []*trustpack.Pack) (controller.Revalidator, error) {
 	if absent(next) || len(packs) == 0 {
 		return next, nil
@@ -70,7 +71,7 @@ func writePathRevalidatorOf(next controller.Revalidator, evidence orchestrator.E
 	return compensationRevalidator{inner: next, targets: freshTargetsOf(evidence), allowed: allowed}, nil
 }
 
-// allowedInDoubt is the pack's one allow-list for a frozen target (`allowed_under_freeze`, A794). A pack with no limits files, or whose limits name no list, allows nothing.
+// allowedInDoubt is the pack's one list of steps for a frozen target (`allowed_under_freeze`, A794); the same list holds while the state is not known (A1965). A pack with no limits files, or whose limits name no list, allows nothing.
 func allowedInDoubt(p *trustpack.Pack) ([]string, error) {
 	files := p.LimitsFiles()
 	if len(files) == 0 {
@@ -122,7 +123,7 @@ func (r compensationRevalidator) Revalidate(ctx context.Context, g controller.Gr
 		return controller.Revalidation{}, errCompensationPack
 	}
 	read := &targetRead{grant: g, from: r.targets[g.TenantID]}
-	return controller.Precedence{Inner: movedTarget{read: read, inner: r.inner}, Compensations: read, AllowedInDoubt: allowed}.Revalidate(ctx, g, step)
+	return controller.Precedence{Inner: movedTarget{read: read, listed: slices.Contains(allowed, step.CapabilityID), inner: r.inner}, Compensations: read, AllowedInDoubt: allowed}.Revalidate(ctx, g, step)
 }
 
 // targetRead is the fresh read of one grant's target.
@@ -212,14 +213,15 @@ func settledState(c reconcile.Classification) bool {
 }
 
 // movedTarget refuses a write whose target has moved since the seal, and asks the inner revalidator otherwise. A governed write's own revalidator compares that version itself and names the
-// pack's facts for it, so it is left to answer. An allow-listed write reads nothing here and always goes on to the inner one.
+// pack's facts for it, so it is left to answer; a step the pack lists for a frozen target does not rest on the target's state, so a move does not stop it.
 type movedTarget struct {
-	read  *targetRead
-	inner controller.Revalidator
+	read   *targetRead
+	listed bool
+	inner  controller.Revalidator
 }
 
 func (m movedTarget) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
-	if m.read.moved && !step.GovernedWrite {
+	if m.read.moved && !m.listed && !step.GovernedWrite {
 		return controller.Revalidation{ChangedFacts: []string{factTargetVersion}}, nil
 	}
 	return m.inner.Revalidate(ctx, g, step)
