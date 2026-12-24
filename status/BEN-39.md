@@ -609,6 +609,24 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - **Tier note:** this touches `edge/session` (identity, an SR path).
 - **P10's finding (b), not fixed here:** a request refused after a valid agent session writes no `SECURITY_EVENT`. The design (`status/BEN-39.md`, the Mode 2 refusal row) asks for one, rate-limited per agent; that rate is a Founder value not in the committed records, so it is an [OPEN] (listed in the final report), not a guess.
 
+## P11: a Mode 2 correlation's reconstruction (Tier 1: record; contracts part stopped on a conflict; stacked on P6b; branch `claude/ben-39-p11-reconstruct`; 2026-12-20)
+
+- **The defect (BO2's finding).** `reconstruction.v4.json` `events` items are record-event.v3 or v4, and its timeline's `event_type` is record-event.v4's enum. A Mode 2 correlation's Record holds `PROPOSAL_RECEIVED` (and may hold `PROPOSAL_DEDUPLICATED`) written at "6.0", so the reconstruction served for it does not validate against its own contract. And `project.go` had no projection for `PROPOSAL_RECEIVED`, so the REQUEST section of a Mode 2 reconstruction was empty (REQ-AUD-003).
+- **Red** `32cdf5cf5`: `record/reconstruct/project_mode2_test.go` (a SYNTHETIC Mode 2 span built by the chain's own Body and Hash and verified by `chain.VerifyRows`, no database): the span's majors; REQUEST holds the one `PROPOSAL_RECEIVED` with basis PRINCIPAL_ACTION; its facts are exactly `proposal_id, request_id, agent_id, kid, delegation_ref, capability_id`, even when the stored payload is stuffed with reasoning, signature and token members; the caller's `request_id` is masked and the minted, Record-cited `proposal_id` is served as written; `PROPOSAL_DEDUPLICATED` and `AGENT_KEY_LIST_STATE_CHANGED` are in no section. `project_test.go`'s projection-table name check reads record-event.v6 (every v4 type plus the Mode 2 types) instead of v4. Red for the right reason: REQUEST held 0 items.
+- **Green** `20fe0eea8`: `project.go` adds the `PROPOSAL_RECEIVED` projection and `proposal_id` to `idShapes` (common.v3 ProposalId). Facts left out on purpose: every `*_sha256` (the reconstruction's fact pattern refuses a string with a run of five digits, which a hex digest usually holds, and a masked digest is useless; the signature's replay key and the reasoning hash are never served anyway), `key_list_digest`, `key_list_generation`, `assurance`, `agent_verification` (an object; facts are scalars or lists) and `target_ref` (the task card's list did not name it; see the [OPEN] below).
+- **My reading of the other two types.** `PROPOSAL_DEDUPLICATED` is timeline-only, as `INPUT_DEDUPLICATED` is; `AGENT_KEY_LIST_STATE_CHANGED` is a control-plane transition written by the core as itself, timeline-only as `KEY_ROTATED` and `CONFIG_CHANGED` are. Nothing in record-event.v6 or reconstruction.v4 asks otherwise.
+- **Hand mutants: 12 of 12 killed**, run with `-run 'Mode2|Proposal|TimelineOnly|ProjectionTable'`, a selection that holds no Postgres-backed test and passed unmutated before the first mutant and after the last (script `scratchpad/p11mut/run.py`): no projection; basis RULE; section ACTION; `body_sha256`, `stated_reasoning` or `signature_sha256` served; `kid` dropped; no `proposal_id` shape; the shape's prefix wrong; the deduplication projected into REQUEST; the key-list change projected into AUTHORITY; the type misspelt.
+- **Local test baseline.** In `record/reconstruct` 33 Postgres-backed tests fail locally on the base (`schema "pgsodium" does not exist`) and the same 33 by name after the change; with them skipped the package passes. CI runs them.
+- **Checks.** gofmt and vet clean; lint OK; `tools.packcheck.test_manifest -k hard_code` OK; codegen `--check` OK (no contract changed). The neutrality guard is rc 1 on the base and after: its one finding over baseline is `services/core/cmd/core/wire_proposals_run_test.go` (`customer`, from P6b), not this change.
+- **CONFLICT (the contract part is stopped, not built).** `reconstruction.v5.json` as the card asks (events anyOf record-event.v3, v4 and v6) would add new `$ref`s from a non-legacy schema to `record-event.v3.json` and `record-event.v4.json`, which `contracts/legacy-versions.json` marks legacy (A1383). `contracts/LEGACY.md` lines 15 and 24: a new reference fails, and an `allowed_references` entry "is not a way round it, because the list only shrinks"; "if a legacy version is the only place a definition exists, add the definition to a new version instead". A v3 event's definition (major 3, which the chain still signs for every Mode 1 type) exists only in record-event.v3. So the task card and A1383 conflict. Not built, therefore: `reconstruction.v5.json`, its fixtures, inventory row, legacy entry, regenerated models, and the payload allow-table entries for the three v6 payloads (serving them under reconstruction.v4 would serve `payloads` entries its `PayloadEntry` enum does not define). Alternatives for the Architect: (1) a ruling that a reconstruction contract may reference the record-event majors the chain still signs, recorded as an exception in `legacy-versions.json` and LEGACY.md, then reconstruction.v5 as the card says (common and enums refs moved to common.v3 and enums.v4 where the definitions are the same); (2) a record-event version that restates the v3 and v4 event majors as non-legacy definitions, then reconstruction.v5 references only non-legacy files (a larger contract change); (3) un-mark record-event.v3 and v4 as legacy in `not_legacy` while the chain signs them (their reasons already say the writer still signs v3). Safer reading meanwhile (AGENT-20): no new contract; the served Mode 2 reconstruction still does not validate against reconstruction.v4, as before this change.
+- **Not done (file:line).**
+  - The contract part above (Architect; then the P11 owner).
+  - The UI evidence panel parses `reconstruction.v3` (`ui/src/evidence-panel.ts:34`, `parseReconstructionV3`): its event parser is record-event.v3 (`ui/src/contract_types/reconstruction_v3.ts:134`) and its timeline type is v3's enum (`:93`), so a Mode 2 reconstruction (a "6.0" event, a `PROPOSAL_RECEIVED` timeline line) is refused there. The file is generated (`tools/codegen/ts.json`); owner FE, after the contract.
+  - The served body still announces `schema_version` "1.0" (`record/reconstruct/build.go:24`); which reconstruction major a body is was never announced in it, and nothing here changes that.
+- **[OPEN] for the Architect.**
+  - The basis of a Mode 2 REQUEST item: PRINCIPAL_ACTION (the event's actor is the represented principal; the agent acts under a verified delegation). PERD 32.2's three bases predate Mode 2.
+  - Whether `target_ref` (a resource reference, masked like `resolved_target`) belongs in a Mode 2 REQUEST item. Left out here.
+  - Mode 2 has no RESOLUTION source: the target is named by the agent, not resolved from candidates.
 ### 2026-12-20: the history of the unpublished BEN-39 branches was rewritten (before any of them was pushed)
 
 - **Why:** P6's first red (`proposalgateway/gateway_test.go:205`) held a synthetic session reference, `ses_` plus 32 hex digits. The secret scanner's generic-api-key rule reads it as a key, the same trap as the 2026-11-26 lesson in AGENTS §15. Adding the finding to the scanner's ignore file was refused, and is not done.
@@ -762,6 +780,13 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 - Do not touch: integ/gw1, noema#1516.
 - P6b's pull request: https://github.com/Noemai-org/noema/pull/1589 (draft, stacked on #1588). In CI, the first red push (`081eebbe1`) failed in `static` for the right reason (the greens' symbols undefined, e.g. `orchestrator.ProposalTurn`, `investigations.ConfirmProposalWith`, `RunRequest`). The STEP_UP red (`81d6e0507`) failed in `static` for the right reason (`ConfirmationTerms` has no `StepUpKinds`). The head's CI result is in the PR body.
 
+# Session 2026-12-20 06:45 WAT · BEN-39 (P11: the hand-mutant audit)
+
+## Session summary
+- What changed: an independent re-run of P11's hand mutants, where a kill counts only on a test failure. Result: 12 of 12 killed, each by a test failure; the script's classifier would have counted a build failure as a kill, and none occurred.
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
 # Session 2026-12-20 07:15 WAT · BEN-39 (P6b: one parser of the intent reference)
 
 ## Session summary
@@ -777,4 +802,13 @@ The harness names the branch `claude/…`; the AGENTS §11 form would be `feat/B
 
 ## Pre-work for the next agent
 - Exact next step: run `go test ./...` in `services/core` before a push, not only the task's own selection.
+- Do not touch: integ/gw1, noema#1516.
+
+# Session 2026-12-20 10:00 WAT · BEN-39 (P11: the pull request)
+
+## Session summary
+- What changed: P11's pull request is https://github.com/Noemai-org/noema/pull/1594 (draft, stacked on #1589), with the red `4b55af08e` pushed alone before the green; its link and the CI results are in the PR body. P6b's later changes (the STEP_UP wiring and the one intent-reference parser) are merged in. The CONFLICT on reconstruction.v5 against A1383 stands and is in the PR body.
+- Tests added: none in this session. Debt entries: none. Conflicts raised: none new.
+
+## Pre-work for the next agent
 - Do not touch: integ/gw1, noema#1516.

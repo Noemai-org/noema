@@ -198,9 +198,9 @@
    "superseded_by": "contracts/schemas/reconstruction.v4.json",
    "reason": "Superseded by reconstruction.v4.json; no new schema, record or code may depend on it (A1383)."
   },
-  "contracts/schemas/record-event-versions.v1.json": {
-   "superseded_by": "contracts/schemas/record-event-versions.v2.json",
-   "reason": "Superseded by record-event-versions.v2.json, which admits major 6 for the three types only record-event.v6 has (A1732, A1680); no new schema, record or code may depend on it (A1383)."
+  "contracts/schemas/reconstruction.v4.json": {
+   "superseded_by": "contracts/schemas/reconstruction.v5.json",
+   "reason": "Superseded by reconstruction.v5.json (BEN-39 P11, A1681): the core serves major 5 for a correlation of either mode, and the evidence panel reads v5; no new schema, record or code may depend on it (A1383). The benchmark runner still validates a served body against v3 or v4 (benchmark/runner/reconstruction.py). Stored and served bodies stay readable."
   },
   "contracts/schemas/record-event.v1.json": {
    "superseded_by": "contracts/schemas/record-event.v5.json",
@@ -237,6 +237,10 @@
   "packs/schemas/manifest.v2.json": {
    "superseded_by": "packs/schemas/manifest.v3.json",
    "reason": "Superseded by manifest.v3.json; no new schema, record or code may depend on it (A1383). manifest.v1 carries the const fin.manifest, a pack id literal (guard kind pack_id_literal); packs/tests/test_manifest_schema.py validates a fin manifest against it, so the const stays. packcheck reads manifest.v2 and v3."
+  },
+  "contracts/schemas/record-event-versions.v1.json": {
+   "superseded_by": "contracts/schemas/record-event-versions.v2.json",
+   "reason": "Superseded by record-event-versions.v2.json, which admits major 6 for the three types only record-event.v6 has (A1732, A1680); no new schema, record or code may depend on it (A1383)."
   }
  },
  "not_legacy": {
@@ -449,9 +453,7 @@
   "contracts/schemas/recon-rule-set.v1.json": [
    "contracts/schemas/enums.v1.json"
   ],
-  "contracts/schemas/reconstruction.v4.json": [
-   "contracts/schemas/common.v1.json",
-   "contracts/schemas/enums.v1.json",
+  "contracts/schemas/reconstruction.v5.json": [
    "contracts/schemas/record-event.v3.json",
    "contracts/schemas/record-event.v4.json"
   ],

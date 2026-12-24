@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
-import { ContractError, parseReconstructionV3, type ReconstructionV3SectionKind } from "./contract_types/operator.js";
+import { ContractError, parseReconstructionV5, type ReconstructionV5SectionKind } from "./contract_types/operator.js";
 
-const headings: Record<ReconstructionV3SectionKind, string> = {
+const headings: Record<ReconstructionV5SectionKind, string> = {
   WHO: "Who", REQUEST: "Request", AMBIGUITY: "Clarification", RESOLUTION: "Resolution",
   OBSERVED_STATE: "Observed state", POLICY: "Policy", AUTHORITY: "Authority", DECISION: "Decision",
   ACTION: "Action", DOWNSTREAM_RESULT: "Downstream result", VERIFICATION: "Verification", EXPLANATION: "Explanation",
@@ -17,7 +17,7 @@ function mapped(facts: Record<string, unknown>, field: string, labels: Record<st
   return typeof input === "string" && Object.hasOwn(labels, input) ? `${title}: ${labels[input]}` : null;
 }
 
-function details(kind: ReconstructionV3SectionKind, facts: Record<string, unknown>): string[] {
+function details(kind: ReconstructionV5SectionKind, facts: Record<string, unknown>): string[] {
   const out: (string | null)[] = [];
   if (kind === "RESOLUTION" && Number.isInteger(facts.candidate_count) && typeof facts.candidate_count === "number" && facts.candidate_count >= 0 && facts.candidate_count <= 20) out.push(`Candidates: ${facts.candidate_count}`);
   if (kind === "DECISION") out.push(mapped(facts, "decision_outcome", decision, "Decision"));
@@ -31,7 +31,7 @@ function details(kind: ReconstructionV3SectionKind, facts: Record<string, unknow
 export function EvidencePanel({ reconstruction }: { reconstruction: unknown }) {
   let value;
   try {
-    value = parseReconstructionV3(reconstruction);
+    value = parseReconstructionV5(reconstruction); // A1681: the panel reads reconstruction.v5 (either mode)
   } catch (error) {
     if (!(error instanceof ContractError)) throw error;
     return h("p", { role: "status" }, "This evidence is unavailable.");

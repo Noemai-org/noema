@@ -2,6 +2,7 @@
 import { arr, bool, closed, has, int, lit, mapOf, num, obj, oneOfLit, req, str, union } from "./_runtime.js";
 
 const PATTERN_0 = new RegExp("^[A-Z]{3}$", "u");
+const PATTERN_1 = new RegExp("^[a-z][a-z0-9]*\\.unit\\.[a-z][a-z0-9_]*$", "u");
 
 /** MoneyV2CurrencyCode, generated from money.v2.json#$defs/CurrencyCode. A currency code: three upper-case letters (ISO 4217 form). The schema holds no list; the pack's `units[]` says which codes the deployment uses (A905). */
 export type MoneyV2CurrencyCode = string;
@@ -30,4 +31,11 @@ export function parseMoneyV2Money(v: unknown, p: string = "$"): MoneyV2Money {
     amount_minor: parseMoneyV2MinorAmount(req(o, "amount_minor", p), p + ".amount_minor"),
     currency: parseMoneyV2CurrencyCode(req(o, "currency", p), p + ".currency"),
   };
+}
+
+/** MoneyV2PackUnit, generated from money.v2.json#$defs/PackUnit. A non-currency unit declared by a pack, with its own integer scale (M8). Core never assumes a Quantity is money. */
+export type MoneyV2PackUnit = string;
+
+export function parseMoneyV2PackUnit(v: unknown, p: string = "$"): MoneyV2PackUnit {
+  return str(v, p, {pattern: PATTERN_1});
 }

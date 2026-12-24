@@ -122,6 +122,10 @@ var projections = map[string]projection{
 	"EFFECT_SLOT_RELEASED":         {secAuthority, basisRule, slotKeys, nil},
 	"WORK_ORDER_ISSUED":            {secAuthority, basisRule, []string{"grant_id", "capability_id", "connector_id", "tier", "slot_key", "slot_epoch"}, nil},
 	evExplanation:                  {secExplain, basisRule, []string{"fact_id", "text", "bound_fact_status", "disclosed_refs"}, []string{"text", "bound_fact_status"}},
+	// The request of a Mode 2 correlation (BEN-39 P11): the PROPOSAL_RECEIVED the edge appended Record-first (record-event.v6 ProposalReceivedPayload). Identifiers only: never a hash
+	// of the body, the params or the stated reasoning, never the signature's replay key and never the key list (AGENT-13). The basis is the represented principal's action, the
+	// event's actor ([OPEN] for the Architect: PERD 32.2's three bases predate Mode 2). PROPOSAL_DEDUPLICATED and AGENT_KEY_LIST_STATE_CHANGED stay timeline-only.
+	"PROPOSAL_RECEIVED": {secRequest, basisPrincipal, []string{"proposal_id", "request_id", "agent_id", "kid", "delegation_ref", "capability_id"}, nil},
 }
 
 // grant_state values (reconstruction.v3.json, ACTION facts).
@@ -160,6 +164,7 @@ var (
 	// only when its value has the shape of its own key; any other value, and any `_id` key not listed, is masked like every scalar (Codex P1 on noema#492, A154).
 	idShapes = map[string]*regexp.Regexp{
 		"request_id":              regexp.MustCompile(`^req_[0-9A-Za-z]{2,32}$`),
+		"proposal_id":             regexp.MustCompile(`^prp_[0-9A-Za-z]{2,32}$`), // common.v3 ProposalId, minted by the core (BEN-39)
 		"intent_id":               regexp.MustCompile(`^int_[0-9A-Za-z]{2,32}$`),
 		"clarification_id":        regexp.MustCompile(`^clr_[0-9A-Za-z]{2,32}$`),
 		"confirmation_id":         regexp.MustCompile(`^cf[re]_[0-9A-Za-z]{2,32}$`),
@@ -171,6 +176,11 @@ var (
 		"verdict_id":              regexp.MustCompile(`^ver_[0-9A-Za-z]{2,32}$`),
 		"watch_id":                regexp.MustCompile(`^wat_[0-9A-Za-z]{2,32}$`),
 		"recovery_request_id":     regexp.MustCompile(`^rrq_[0-9A-Za-z]{2,32}$`),
+		// The identifiers of a Mode 2 REQUEST (A1681: IDs are not masked), common.v3 AgentId, AgentKeyId and DelegationId. Each is exempt only as every key here is: in its own shape,
+		// and either holding no run of five digits or minted and cited by the Record; any other value is masked.
+		"agent_id":       regexp.MustCompile(`^agt_[0-9A-Za-z]{2,32}$`),
+		"kid":            regexp.MustCompile(`^agk_[0-9A-Za-z]{2,32}$`),
+		"delegation_ref": regexp.MustCompile(`^dlg_[0-9A-Za-z]{2,32}$`),
 	}
 )
 

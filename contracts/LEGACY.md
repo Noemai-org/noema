@@ -21,7 +21,7 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 - **No schema file changed.** No version bump, no regenerated model, no change to a stored value.
 - **Producers and consumers:** no action. A legacy version keeps validating what it validated.
-- **Authors of a new schema or record:** reference the latest version. If a legacy version is the only place a definition exists, add the definition to a new version instead. The check fails a new `$ref` to a legacy version; the entry to `allowed_references` is not a way round it, because the list only shrinks.
+- **Authors of a new schema or record:** reference the latest version. If a legacy version is the only place a definition exists, add the definition to a new version instead. The check fails a new `$ref` to a legacy version; the entry to `allowed_references` is not a way round it, because the list only shrinks. The one exception is the entry moved from `reconstruction.v4.json` to `reconstruction.v5.json` by ruling A1681 (below).
 - **Authors of a new version of a name:** mark the version below it in `legacy-versions.json` in the same pull request (or excuse it in `not_legacy` with a reason). The check fails otherwise.
 - **To retire a legacy version later:** that is a contract change with its own pull request, decision record and migration note. This file does not retire anything.
 
@@ -36,6 +36,10 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 ## Excused: `record-event.v5.json` (BEN-39 P1d)
 
 `record-event.v6` is v5 plus only the three Mode 2 event types, the three Mode 2 SecurityKinds and their payloads (A1490, A1507, A1518). The chain writes major 6 for those three types only; every other type is still written as v3 or v4, and the signing label of v5 is not decided (`contracts/README.md`). v5 becomes legacy when the chain writer moves its other types to v5 or v6.
+
+## Moved, not added: the legacy references of `reconstruction.v5.json` (BEN-39 P11, A1681)
+
+`reconstruction.v5` describes the body of a correlation of either mode, so its `events` are the majors the chain writes: record-event.v3 and v4 for every Mode 1 type, and v6 for the three Mode 2 types (A1680). Those two legacy majors are the only place the definition of a v3 or v4 event exists, and the chain still signs them, so there is no later version to reference instead. The Architect's ruling A1681 removes the conflict by this narrow edit of the policy, not by bypassing the check: the `allowed_references` entry of `reconstruction.v4.json` (common.v1, enums.v1, record-event.v3 and record-event.v4) moves to `reconstruction.v5.json`, which keeps only record-event.v3 and record-event.v4, and `reconstruction.v4.json` is marked legacy. No other schema gains a legacy reference, and the list is shorter than before. The check itself is unchanged; `tools/contracts/test_ben39_p11.py` pins the two entries.
 
 ## Excused: `contracts/schemas/candidates-request.v2.json`
 
@@ -76,7 +80,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `money.v1.json` | `money.v2.json` | money.v2 carries `CurrencyCode` as the ISO 4217 pattern (ruling A905, N18), not an enum; money.v1 is the NGN-only enum and is still referenced by candidates-request.v1, candidates-response.v1 and v2, and intent-slot.v1 and v2. |
 | contracts/schemas | `pack.v1.json`, `pack.v2.json` | `pack.v3.json` |  |
 | contracts/schemas | `policy-rule.v1.json` | `policy-rule.v2.json` |  |
-| contracts/schemas | `reconstruction.v1.json`, `reconstruction.v2.json`, `reconstruction.v3.json` | `reconstruction.v4.json` |  |
+| contracts/schemas | `reconstruction.v1.json`, `reconstruction.v2.json`, `reconstruction.v3.json`, `reconstruction.v4.json` | `reconstruction.v5.json` | The benchmark runner still validates a served body against v3 or v4 (`benchmark/runner/reconstruction.py`); the core serves major 5 and the evidence panel reads v5 (A1681). |
 | contracts/schemas | `record-event.v1.json`, `record-event.v2.json`, `record-event.v3.json`, `record-event.v4.json` | `record-event.v5.json` | The chain writer still signs record-event.v3 and record-event.v4 is referenced by 22 non-generated core source files (grep, 17 Dec 2026); the signing label of record-event.v5 is not decided (contracts/README.md). Stored events stay readable. |
 | contracts/schemas | `record-event-versions.v1.json` | `record-event-versions.v2.json` | The table `record-event-versions.json` is a v2 document from BEN-39 P1d (A1732): v2 admits major 6 for the three types only record-event.v6 has. No code reads the v1 schema; its generated types stay. |
 | contracts/schemas | `scorecard-view.v1.json` | `scorecard-view.v2.json` |  |

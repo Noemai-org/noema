@@ -1,0 +1,172 @@
+{
+  "chain": {
+    "head_event_id": "recev_m20003",
+    "head_hash": "sha256:660b170ef3360e36f49ffe99dad4e0fcaa88282159d873092a4ffa229db00a76",
+    "verified": true
+  },
+  "correlation_id": "corr_m2synth01",
+  "events": [
+    {
+      "actor": "end_user:usr_SYNTH01",
+      "at": "2026-12-20T09:00:00.000Z",
+      "correlation_id": "corr_m2synth01",
+      "event_id": "recev_m20000",
+      "event_type": "PROPOSAL_RECEIVED",
+      "hash": "sha256:3ed8874e434ac4524afec903fadb525b158fdf1dc5f301854e8e99827abbf602",
+      "object_ref": "prp_01JF00000ABCDEFGHJKMNPQRST",
+      "payload_hash": "sha256:4ab442a555ae4a257937000d7750ca7620cde9869c183ef96b05369486c177fc",
+      "prev_hash": "sha256:607c63615e0561ee9c898f8e2591ef2af272c4fa7c6cad8f133245f5b66a8e13",
+      "schema_version": "6.0",
+      "seq": 1,
+      "tenant_id": "ten_synth01",
+      "written_by": "core-edge"
+    },
+    {
+      "actor": "end_user:usr_SYNTH01",
+      "at": "2026-12-20T09:00:01.000Z",
+      "correlation_id": "corr_m2synth01",
+      "event_id": "recev_m20001",
+      "event_type": "PROPOSAL_DEDUPLICATED",
+      "hash": "sha256:6f2edc8ec3d35e90a21ff276df71a4cb29d4313151cf218e1c6fe45364dbc534",
+      "object_ref": "prp_01JF00000ABCDEFGHJKMNPQRST",
+      "payload_hash": "sha256:71b3215a9b12f0901e1be9a03d5204304fd92684ff15fbc7c8c3c077f80ad8cc",
+      "prev_hash": "sha256:3ed8874e434ac4524afec903fadb525b158fdf1dc5f301854e8e99827abbf602",
+      "schema_version": "6.0",
+      "seq": 2,
+      "tenant_id": "ten_synth01",
+      "written_by": "core-edge"
+    },
+    {
+      "actor": "core-trust",
+      "at": "2026-12-20T09:00:02.000Z",
+      "correlation_id": "corr_m2synth01",
+      "event_id": "recev_m20002",
+      "event_type": "DECISION_MADE",
+      "hash": "sha256:e1383e63e09d4a325d02f83dbba0227e3922fb67d9a805ee472933c141f2e02a",
+      "object_ref": "dec_synth0001",
+      "payload_hash": "sha256:e5ed761ea1114ff7a5bac63ede46a5867b7cd48e7e5646140575c90767add83b",
+      "prev_hash": "sha256:6f2edc8ec3d35e90a21ff276df71a4cb29d4313151cf218e1c6fe45364dbc534",
+      "schema_version": "3.0",
+      "seq": 3,
+      "tenant_id": "ten_synth01",
+      "written_by": "core-trust"
+    },
+    {
+      "actor": "core-edge",
+      "at": "2026-12-20T09:00:03.000Z",
+      "correlation_id": "corr_m2synth01",
+      "event_id": "recev_m20003",
+      "event_type": "AGENT_KEY_LIST_STATE_CHANGED",
+      "hash": "sha256:660b170ef3360e36f49ffe99dad4e0fcaa88282159d873092a4ffa229db00a76",
+      "object_ref": "agk_SYNTH01",
+      "payload_hash": "sha256:3858803e29bbefd8e1ae4bf437b906625a21a48a715e02ae4050146fed3e3c83",
+      "prev_hash": "sha256:e1383e63e09d4a325d02f83dbba0227e3922fb67d9a805ee472933c141f2e02a",
+      "schema_version": "6.0",
+      "seq": 4,
+      "tenant_id": "ten_synth01",
+      "written_by": "core-edge"
+    }
+  ],
+  "schema_version": "5.0",
+  "sections": [
+    {
+      "items": [],
+      "kind": "WHO"
+    },
+    {
+      "items": [
+        {
+          "basis": "PRINCIPAL_ACTION",
+          "facts": {
+            "agent_id": "agt_SYNTH01",
+            "capability_id": "synth.cap.move_to_review",
+            "delegation_ref": "dlg_SYNTH01",
+            "kid": "agk_SYNTH01",
+            "proposal_id": "prp_01JF00000ABCDEFGHJKMNPQRST",
+            "request_id": "0f6b2c3e-1a2b-4c3d-8e9f-0a1b2c3d4e5f"
+          },
+          "object_ref": "prp_01JF00000ABCDEFGHJKMNPQRST",
+          "record_event_id": "recev_m20000"
+        }
+      ],
+      "kind": "REQUEST"
+    },
+    {
+      "items": [],
+      "kind": "AMBIGUITY"
+    },
+    {
+      "items": [],
+      "kind": "RESOLUTION"
+    },
+    {
+      "items": [],
+      "kind": "OBSERVED_STATE"
+    },
+    {
+      "items": [],
+      "kind": "POLICY"
+    },
+    {
+      "items": [],
+      "kind": "AUTHORITY"
+    },
+    {
+      "items": [
+        {
+          "basis": "RULE",
+          "facts": {
+            "decision_id": "dec_synth0001",
+            "decision_outcome": "ALLOW"
+          },
+          "object_ref": "dec_synth0001",
+          "record_event_id": "recev_m20002"
+        }
+      ],
+      "kind": "DECISION"
+    },
+    {
+      "items": [],
+      "kind": "ACTION"
+    },
+    {
+      "items": [],
+      "kind": "DOWNSTREAM_RESULT"
+    },
+    {
+      "items": [],
+      "kind": "VERIFICATION"
+    },
+    {
+      "items": [],
+      "kind": "EXPLANATION"
+    }
+  ],
+  "tenant_id": "ten_synth01",
+  "timeline": [
+    {
+      "at": "2026-12-20T09:00:00.000Z",
+      "event_type": "PROPOSAL_RECEIVED",
+      "record_event_id": "recev_m20000",
+      "text": "Proposal received (core-edge)"
+    },
+    {
+      "at": "2026-12-20T09:00:01.000Z",
+      "event_type": "PROPOSAL_DEDUPLICATED",
+      "record_event_id": "recev_m20001",
+      "text": "Proposal deduplicated (core-edge)"
+    },
+    {
+      "at": "2026-12-20T09:00:02.000Z",
+      "event_type": "DECISION_MADE",
+      "record_event_id": "recev_m20002",
+      "text": "Decision made (core-trust)"
+    },
+    {
+      "at": "2026-12-20T09:00:03.000Z",
+      "event_type": "AGENT_KEY_LIST_STATE_CHANGED",
+      "record_event_id": "recev_m20003",
+      "text": "Agent key list state changed (core-edge)"
+    }
+  ]
+}

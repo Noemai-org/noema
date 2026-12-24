@@ -19,9 +19,9 @@ import (
 // after its answer has been decided (review of noema#107).
 const rollbackTimeout = 5 * time.Second
 
-// SchemaVersion is the version of the reconstruction envelope, as in the contract's approved fixtures
-// (contracts/fixtures/valid/reconstruction.v3/); the events inside carry record-event "3.0".
-const SchemaVersion = "1.0"
+// SchemaVersion is the version of the reconstruction body: reconstruction.v5, whose schema_version is major 5 (A1681), so a body says which reconstruction major it is. The events
+// inside carry their own record-event majors (3, 4 or 6, as the chain wrote them).
+const SchemaVersion = "5.0"
 
 // Errors Build returns. The handler maps each to one code of contracts/schemas/errors.v2.json.
 var (

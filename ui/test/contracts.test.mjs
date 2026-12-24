@@ -176,7 +176,7 @@ test("the customer entry point parses the public contracts only and imports no o
     seen.add(f);
     for (const m of readFileSync(join(dir, f), "utf8").matchAll(/from "\.\/([a-z0-9_]+\.js)"/g)) todo.push(m[1]);
   }
-  for (const operator of ["reconstruction_v3.js", "record_event_v3.js", "operator.js"]) assert.ok(!seen.has(operator), `${operator} is reachable from the customer entry point`);
+  for (const operator of ["reconstruction_v3.js", "reconstruction_v5.js", "record_event_v3.js", "record_event_v6.js", "operator.js"]) assert.ok(!seen.has(operator), `${operator} is reachable from the customer entry point`);
   assert.ok(Object.keys(PARSERS).includes("reconstruction.v3") && Object.keys(PARSERS).includes("record-event.v3"));
 });
 

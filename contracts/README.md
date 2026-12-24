@@ -626,6 +626,16 @@ Date: 2026-12-19. Status: [REC] until a decision record adopts it (PERD P.2). Ba
 - **Migration note.** Additive. The configuration file with the Founders' values is added after the GW1 pass is committed, in a PR the Founders approve (A1518). It is not in this change.
 - **Tests.** `tools/contracts/test_ben39_p2.py`; fixtures `{valid,invalid}/agent-ingress-settings`; `services/core/edge/agentkeys/settings_test.go`.
 
+## reconstruction.v5: the reconstruction of either mode (BEN-39 P11; ruling A1681; REQ-AUD-003, REQ-AUD-001; AGENT-15, AGENT-13)
+
+`schemas/reconstruction.v5.json` sits beside `reconstruction.v1` to `v4`, none of which is edited (`tools/contracts/test_ben39_p11.py` pins the SHA-256 of v4 and checks that v5 differs from it only as listed here).
+
+- **What changed.** The `events` are record-event.v3, v4 or v6 events, the majors the chain writes (v6 for `PROPOSAL_RECEIVED`, `PROPOSAL_DEDUPLICATED` and `AGENT_KEY_LIST_STATE_CHANGED` only, A1680). The timeline names any type of record-event.v6, and the payload definitions are read from record-event.v6, which carries record-event.v4's byte for byte. `schema_version` is major 5 (`^5\.[0-9]+$`), so a body says which reconstruction major it is; v1 to v4 left it free. The common and enums definitions are read from `common.v3` and `enums.v4`: the same definitions, except that the outcome classification names are those of enums.v3 (A1067).
+- **The REQUEST of a Mode 2 correlation** is its `PROPOSAL_RECEIVED`, by identifiers only: `proposal_id`, `request_id`, `agent_id`, `kid`, `delegation_ref` and `capability_id`. An identifier is served as written when it has the shape of its key (common.v3 `ProposalId`, `AgentId`, `AgentKeyId`, `DelegationId`) and holds no run of five digits, or is minted and cited by the Record; any other value is masked as before (A1681).
+- **Legacy references.** The `allowed_references` entry of v4 moves to v5 and keeps only record-event.v3 and v4 (A1681; `LEGACY.md`); v4 is marked legacy.
+- **Migration note.** Breaking (the pinned major and the wider event set), hence a new major. The core (`services/core/record/reconstruct`) serves major 5 for every correlation; the evidence panel (`ui/src/evidence-panel.ts`) parses v5. A body of v4 stays a v4 body. The benchmark runner (`benchmark/runner/reconstruction.py`) still validates against v3 or v4, which accept the major 5 string, but a Mode 2 body is not a v3 or v4 body: moving the runner is the reader's own follow-up. The core's golden bodies are updated to `5.0` (identifiers only). Generated Go, Pydantic and TypeScript models are regenerated (`make codegen`).
+- **Tests.** `tools/contracts/test_ben39_p11.py`, `services/core/record/reconstruct/project_mode2_v5_test.go`, `project_mode2_ids_test.go`, `ui/test/evidence-panel.test.mjs`; fixtures `{valid,invalid}/reconstruction.v5`.
+
 ## record-event.v6: the Mode 2 event types and SecurityKinds (BEN-39 P1d; A1490 D3, D7, D13, D14; OD-P-228, A1507, A1518, A1556; A1089; AGENT-15)
 
 `schemas/record-event.v6.json` sits beside `record-event.v1` to `v5`, none of which is edited (`tools/contracts/test_ben39_p1d.py` pins the SHA-256 of `record-event.v5` and checks that every v5 definition is carried into v6 unchanged, apart from `common.v1` references read from `common.v3`).
