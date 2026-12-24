@@ -33,8 +33,8 @@ func NewWriteRunner(m *Machine, p Ports, w WritePorts, cfg WriteConfig) (*WriteR
 }
 
 // RunWrite runs a turn whose decision may write. It takes the same path as RunRead to EVALUATING; an ALLOW that writes then walks PLANNED, EXECUTING and
-// AWAITING_VERIFICATION. A verdict of ACHIEVED explains and completes; PENDING_EXTERNAL waits for the outcome; UNKNOWN and COMPENSATED are recorded as RECOVERING and the run stops
-// with ErrOutcomeUnknown or ErrCompensated (a new grant could apply the same write twice, INV-07, A224); any other verdict goes to RECOVERING and back to EVALUATING, where Trust decides
+// AWAITING_VERIFICATION. A verdict of ACHIEVED explains and completes; PENDING_EXTERNAL waits for the outcome; COMPENSATED is recorded as RECOVERING and the run stops
+// with ErrCompensated (a new grant could apply the same write twice, INV-07, A224); any other verdict, UNKNOWN included (A1432), goes to RECOVERING and back to EVALUATING, where Trust decides
 // again on a fresh evidence snapshot and issues a new grant (INV-17, AGENT-08). Before Trust is asked again the runner counts the dispatches of the logical key from the Record (the Journal) and stops with
 // ErrRecoveryBudgetSpent at the configured limit, PERD's 2 per key (A216); a limit it was not given is no limit at all, so there is none by default. A grant is never dispatched
 // twice. Every move is recorded before the run goes on (PERD 32.4, EC-E16).
@@ -91,8 +91,8 @@ func (w *WriteRunner) admit(ctx context.Context, s Session, t Turn) error {
 
 // ResumeWrite continues an investigation from its stored projection after a crash (A204). inv is what the store holds (state and version), d is the recorded
 // decision. The recovery count is derived from the Record, so a resume cannot reset it. From PLANNED it asks the Journal: a grant that is not spent is executed, and a grant the
-// Record shows as spent is never spent or dispatched again; the run verifies it by key. From EXECUTING and AWAITING_VERIFICATION it verifies by key. Any other
-// state is ErrNotResumable. A Journal that cannot be read stops the run before anything is dispatched.
+// Record shows as spent is never spent or dispatched again; the run verifies it by key. From EXECUTING and AWAITING_VERIFICATION it verifies by key. From RECOVERING
+// and EVALUATING it asks Trust again (A1434) and takes only a handoff or a hold, never executing the recorded grant or a new one. Any other state is ErrNotResumable. A Journal that cannot be read stops the run before anything is dispatched.
 func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv Investigation, d Decision) (Result, error) {
 	// The caller's inputs are not trusted: the turn must be this tenant's recorded input, the stored projection this turn's investigation, and the decision must name
 	// one plain grant and the intent it was made on. Bindings then proves the decision, grant and intent against what Trust recorded.
@@ -132,6 +132,26 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 		return u.awaitVerification(d)
 	case "AWAITING_VERIFICATION":
 		return u.verify(d)
+	case "RECOVERING":
+		// A1434 (gap 3): the verdict was stored and RECOVERING recorded, then the run stopped. Unless the verdict is COMPENSATED, the existing arrow RECOVERING to EVALUATING is taken and Trust decides again; the
+		// recorded grant is never executed again, and no new write is taken on a resume (holdOnly): a handoff or a hold ends it, anything else stops for a person with the new
+		// grant unspent. Its dispatches are counted from the Record (u.lastGrant), so a resume cannot reset the budget.
+		// The verdict that put the run in RECOVERING is read again by the grant's key (a read, never a write): COMPENSATED keeps its stop (A1435); any other goes on.
+		u.lastGrant, u.holdOnly = d.GrantIDs[0], true
+		v, err := u.w.w.Verifier.Verify(u.ctx, u.s, d.ID, d.GrantIDs[0])
+		if err != nil {
+			return u.result(""), fmt.Errorf("orchestrator: verify: %w", err)
+		}
+		if v == contracts.EnumsV1VerdictCOMPENSATED {
+			return u.result(""), ErrCompensated
+		}
+		if err := u.move("EVALUATING"); err != nil {
+			return u.result(""), err
+		}
+		return u.evaluate(d.IntentRef)
+	case "EVALUATING":
+		u.lastGrant, u.holdOnly = d.GrantIDs[0], true
+		return u.evaluate(d.IntentRef)
 	}
 	return u.result(""), fmt.Errorf("%w: %s", ErrNotResumable, inv.State)
 }
@@ -166,6 +186,17 @@ type wrun struct {
 	w         *WriteRunner
 	lastGrant string // the grant of the round that just ended; the recovery count is derived from the Record by it
 	voids     int    // grants voided before they were spent: they leave no GRANT_SPENT on the Record, so this run counts them
+	// holdOnly is set by an UNKNOWN verdict in this run, and by a resume from RECOVERING or EVALUATING (the resumed run does not know the verdict it recovers from, so it takes the
+	// safer reading): from then on only the decisions of holdOnlyArrow are taken.
+	holdOnly bool
+}
+
+// holdOnlyArrow is what the runner takes after an UNKNOWN verdict: a handoff (ESCALATE, A1437's governed ESCALATE among them) or a hold (WAIT, UNKNOWN). None of them dispatches or
+// closes the investigation on an outcome that is not known (REQ-STM-002, BD-10).
+var holdOnlyArrow = map[contracts.EnumsV1DecisionOutcome]bool{
+	contracts.EnumsV1DecisionOutcomeESCALATE: true,
+	contracts.EnumsV1DecisionOutcomeWAIT:     true,
+	contracts.EnumsV1DecisionOutcomeUNKNOWN:  true,
 }
 
 // evaluate is EVALUATING: read evidence, ask Trust, take the arrow. Each return here is a fresh evaluation on a fresh snapshot.
@@ -184,6 +215,12 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 	}
 	if d.IntentRef == "" {
 		d.IntentRef = intentRef
+	}
+	if u.holdOnly && !holdOnlyArrow[d.Outcome] {
+		// A1432 with REQ-STM-002 and AGENT-08 (the safer reading, AGENT-20): after an UNKNOWN verdict, or on a resume from RECOVERING or EVALUATING, the earlier write may have taken effect. The runner takes only a handoff or a hold;
+		// a new write, a read that would complete, a confirmation or a rejection would apply the write twice or close an unknown outcome. It stops here, with the decision's grant
+		// never handed to the Executor (it expires by TTL), and the unknown outcome stays for a person.
+		return u.result(""), ErrOutcomeUnknown
 	}
 	if d.Outcome == contracts.EnumsV1DecisionOutcomeREJECT {
 		if res, done, err := u.run.explainReject(d); done {
@@ -275,17 +312,19 @@ func (u *wrun) verify(d Decision) (Result, error) {
 		return u.explain(d)
 	case contracts.EnumsV1VerdictPENDINGEXTERNAL:
 		return u.finish("AWAITING_EXTERNAL_OUTCOME")
-	case contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictCOMPENSATED:
-		// UNKNOWN: the check by key could not tell whether the write happened. COMPENSATED (A224, relayed): the write happened and was then undone. In both a new grant
-		// could apply the write a second time, so the run is recorded as RECOVERING and stops here.
+	case contracts.EnumsV1VerdictCOMPENSATED:
+		// COMPENSATED (A224, relayed): the write happened and was then undone; a new grant could apply it a second time, so the run is recorded as RECOVERING and stops here.
+		// The verifier never produces it (A1435): no rule is added for it.
 		if err := u.move("RECOVERING"); err != nil {
 			return u.result(""), err
 		}
-		if v == contracts.EnumsV1VerdictCOMPENSATED {
-			return u.result(""), ErrCompensated
+		return u.result(""), ErrCompensated
+	case contracts.EnumsV1VerdictUNKNOWN, contracts.EnumsV1VerdictNOTACHIEVED, contracts.EnumsV1VerdictPARTIALLYACHIEVED:
+		// A1432: UNKNOWN continues like NOT_ACHIEVED. Trust decides again on a fresh snapshot; the first grant is never executed again (AGENT-08). For a governed write the gate
+		// reads the action's effect slot: an earlier dispatch whose outcome is unresolved is "not established", a governed ESCALATE with no new grant (A1437).
+		if v == contracts.EnumsV1VerdictUNKNOWN {
+			u.holdOnly = true
 		}
-		return u.result(""), ErrOutcomeUnknown
-	case contracts.EnumsV1VerdictNOTACHIEVED, contracts.EnumsV1VerdictPARTIALLYACHIEVED:
 		if err := u.move("RECOVERING"); err != nil {
 			return u.result(""), err
 		}

@@ -5,6 +5,7 @@ package contracts
 // recordEventVersions maps a Record event type to the schema_version a writer puts on an event of that type, then the earlier versions a writer still puts on an earlier
 // payload form of the same type (contracts/record-event-versions.json, A1136). It is never modified.
 var recordEventVersions = map[string][]string{
+	"AGENT_KEY_LIST_STATE_CHANGED": {"6.0"},
 	"APPROVAL_EXPIRED":             {"4.0"},
 	"APPROVAL_GRANTED":             {"4.0"},
 	"APPROVAL_PACKET_ISSUED":       {"4.0"},
@@ -41,7 +42,7 @@ var recordEventVersions = map[string][]string{
 	"EXPOSURE_RESERVED":            {"4.4"},
 	"GRANT_ISSUED":                 {"3.0"},
 	"GRANT_SPENT":                  {"3.0"},
-	"GRANT_VOIDED":                 {"4.5"},
+	"GRANT_VOIDED":                 {"4.7"},
 	"INBOUND_EVENT_RECEIVED":       {"3.0"},
 	"INCIDENT_OPENED":              {"4.4"},
 	"INPUT_DEDUPLICATED":           {"3.0"},
@@ -62,6 +63,8 @@ var recordEventVersions = map[string][]string{
 	"POLICY_PUBLISHED":             {"3.0"},
 	"POST_REMEDY_WATCH_CLOSED":     {"4.4"},
 	"POST_REMEDY_WATCH_OPENED":     {"4.4"},
+	"PROPOSAL_DEDUPLICATED":        {"6.0"},
+	"PROPOSAL_RECEIVED":            {"6.0"},
 	"PROVIDER_FAILOVER":            {"3.0"},
 	"RECEIPT":                      {"3.0"},
 	"RECOVERY_REQUESTED":           {"3.0"},
