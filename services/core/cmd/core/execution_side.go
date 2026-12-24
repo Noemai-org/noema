@@ -73,9 +73,9 @@ type executionSide struct {
 	// ExecuteTimeout is the required bound of one Execute (EnvExecutionExecuteTimeout), set once the side is built. A live Execute cannot hold an attempt longer, so it is the minimum age of
 	// the sweeper (A2030).
 	ExecuteTimeout time.Duration
-	Executor    orchestrator.Executor
-	Verifier    orchestrator.Verifier
-	Bindings    orchestrator.Bindings
+	Executor       orchestrator.Executor
+	Verifier       orchestrator.Verifier
+	Bindings       orchestrator.Bindings
 	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
 	Slots map[string]slotReader
 	Gaps  []string

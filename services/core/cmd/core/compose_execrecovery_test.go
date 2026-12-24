@@ -33,7 +33,7 @@ func (f *recoverFake) RecoverAged(ctx context.Context, tenant string, minAge tim
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, tenant)
 	f.minAges = append(f.minAges, minAge)
-	f.left = append(f.left, time.Until(d))
+	f.left = append(f.left, d.Sub(clock.System{}.Now()))
 	return f.written, f.err
 }
 
@@ -199,5 +199,17 @@ func TestAStartWithoutARequiredPartIsRefused(t *testing.T) {
 		if rec != nil || err == nil {
 			t.Errorf("%s: (%v, %v); want a refusal", name, rec, err)
 		}
+	}
+}
+
+// INV-07: the minimum age of the sweeper is the side's own Execute timeout, whatever the interval and the deadline are; no other number is invented.
+func TestTheMinimumAgeIsTheSidesExecuteTimeout(t *testing.T) {
+	env := recEnv(map[string]string{EnvExecutionRecoverIntervalMS: "60000", EnvExecutionRecoverTimeoutMS: "5000"})
+	plan, gaps, err := executionRecoveryPlan(env, sideWith(17*time.Second, "ten_aa"))
+	if err != nil || len(gaps) != 0 || plan == nil {
+		t.Fatalf("(%v, %q, %v)", plan, gaps, err)
+	}
+	if plan.minAge != 17*time.Second || plan.every != time.Minute || plan.timeout != 5*time.Second {
+		t.Errorf("plan %+v; want minimum age 17s, interval 1m, deadline 5s", *plan)
 	}
 }
