@@ -64,6 +64,7 @@ type executionSeams struct {
 	StepParams  controller.StepParamPolicy // the pack's outcome_bindings read by stepParamPolicyFromPack (A774)
 	Verifier    orchestrator.Verifier      // verifierport.Port, which needs slice 4's request reader
 	Bindings    orchestrator.Bindings      // the Trust adapter
+	Tripwires   map[string]tripwireRules   // what each tenant's packs say of the tripwire (EXE-13); a tenant with no entry has none
 	Log         *slog.Logger               // optional; must run through the redactor
 }
 
@@ -75,7 +76,9 @@ type executionSide struct {
 	Bindings    orchestrator.Bindings
 	// Slots is each tenant's read-only view of its effect slots, over the tenant's own execution login (RCV-06, A1437): the governed gate asks it whether an earlier dispatch is unresolved.
 	Slots map[string]slotReader
-	Gaps  []string
+	// Tripwires is the tripwire of each tenant that has rules, or refused ones (EXE-13); startTripwires starts them.
+	Tripwires []*tenantTripwire
+	Gaps      []string
 }
 
 // slotReader is the read-only slot view the Execution side's binder gives (A1437). It writes nothing.
