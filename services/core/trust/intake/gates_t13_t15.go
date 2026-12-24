@@ -43,6 +43,7 @@ type lateState struct {
 	recorded             RecordResult       // T13 (a CONFIRM) and T15 (an ALLOW): what the Recorder wrote
 	reservation          *RecordReservation // T11: the room the governed write step takes in the exposure meter
 	reservationStep      int
+	overRate             bool   // T15: the Recorder rolled back because its own count would pass the hourly rate (A1675)
 	policyConfirmReason  string // T11 went on past a policy CONFIRM: the rule's reason code, which the CONFIRM T13 records carries (A1573)
 	noPolicyConfirm      bool   // T11 ran and the winning effect was a PERMIT: no policy rule asked for a confirmation (A1565)
 	confirmRequired      bool   // the governed gate found the write step above the approval threshold (A1337)
@@ -504,6 +505,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
 		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep, Agent: agentOf(a, len(steps))})
 	if err != nil {
+		e.late.overRate = errors.Is(err, ErrOverRate) // A1675: run ends such an evaluation in REJECT RATE_LIMITED
 		return decide.FailStep(err)
 	}
 	if !decisionIDRe.MatchString(res.DecisionID) || len(res.GrantIDs) != len(steps) {

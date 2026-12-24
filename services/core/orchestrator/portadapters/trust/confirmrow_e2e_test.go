@@ -59,6 +59,12 @@ type a519World struct {
 // newA519World is newRecWorld with a second tenant and the real adapter serving both.
 func newA519World(t *testing.T) *a519World {
 	t.Helper()
+	return newA519WorldLimits(t, noRateLimits)
+}
+
+// newA519WorldLimits is newA519World over the rates the pack would declare (TRU-11, A1726).
+func newA519WorldLimits(t *testing.T, limits TenantRateLimits) *a519World {
+	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(recCtx(t), admin, migrations.FS); err != nil {
 		t.Fatal(err)
@@ -75,7 +81,7 @@ func newA519World(t *testing.T) *a519World {
 	other := testpg.TenantLogin(t, admin, dsn, "trust_rw", a519OtherTenant)
 	a, err := NewRecorderAdapter(RecorderConfig{Begin: a519Pools{recTenant: trust, a519OtherTenant: other}, Facts: newRecFacts(), Signer: keys,
 		Appender: &chain.Appender{Clock: clk, IDs: idg, Signers: recordsig.For(t, admin, "recorder", nil, "core-trust")},
-		Clock:    clk, IDs: idg, Entropy: &recLockedReader{r: rand.New(rand.NewSource(2))}, GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: recTxTimeout})
+		Clock:    clk, IDs: idg, Entropy: &recLockedReader{r: rand.New(rand.NewSource(2))}, GrantLifetime: 10 * time.Minute, RecordLifetime: 15 * time.Minute, ConfirmationTTLCeiling: 10 * time.Minute, TxTimeout: recTxTimeout, RateLimits: limits})
 	if err != nil {
 		t.Fatal(err)
 	}

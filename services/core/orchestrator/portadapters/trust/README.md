@@ -62,6 +62,16 @@ From `services/core/`: `go test ./orchestrator/portadapters/trust/`. Also `make 
 
 The adapters between the orchestrator and Trust (package `trustport`). Each adapter of the Trust intake (T7 to T15) is its own pull request in this package (ruling A329, interim). Add a section for yours below; do not rewrite another's.
 
+### Rates: a person's hourly rate for a write (TRU-11, 24 Dec 2026; REQ-TRU-012; A648, A1675, A1726, A1968)
+
+- **What it does.** Every write is held to the hourly rate that its capability's descriptor declares (`limits.rate_per_principal_per_hour`, pack data). Example: the pack declares five an hour, so a person's sixth write of that capability in the hour is REJECT `RATE_LIMITED`, with no grant. A read is never limited. A capability that declares no rate is not limited.
+- **T11's check.** `Rates.Exceeded` counts the grants Trust issued to the principal for the capability in the last hour, on the database clock, as the tenant's own `trust_rw` login. The limit comes from the pack of the session's tenant (`TenantRateLimits.RateOf`, A1161). `cmd/core` passes its pack router, and `OnePackLimits` serves a single-pack composition. A limit or a count that cannot be read ends T11 in UNKNOWN; it is never "not over the rate".
+- **The hard limit (A1675).** `RecorderAdapter.Record` takes `pg_advisory_xact_lock`, keyed by the tenant, the principal and the capability (`rateLockName`), in the transaction that issues the grants, before the Writer runs. It counts again after the Writer (`holdRates`, `withinRates`). Past the rate it rolls everything back with `ErrRateLimited`, and the intake answers the same REJECT `RATE_LIMITED` (`trust/intake/over_rate.go`). `RecorderConfig.RateLimits` is required.
+- **A handoff is never blocked (A1968).** A step of the pack's handoff plan is not asked about at T11 and is neither locked nor counted at the grant issue. The Writer issues no grant for such a step without the ESCALATE disposition it follows. The same step recorded twice at once is one decision and one grant.
+- **A retry is not a new write (A662, DEBT-59).** T11's count leaves out the grants of the decision stored for the asking evaluation's own input (the intent, its hash and the evidence snapshot, A186), so a retry of a stored ALLOW returns that ALLOW. The grant issue counts them all, so another grant of the same input is still refused past the rate.
+- There is no tenant-wide limit (A648; OD-P-104 is open). The rate of an agent is BEN-39's (noema#1590).
+- Tests: `recorder_rate_test.go` and `rates_tenant_test.go` (no database); `rates_test.go`, `recorder_rate_db_test.go` and `person_rate_db_test.go` (PostgreSQL); `trust/intake/rate_limited_test.go`; `cmd/core/wire_trust_rates_test.go`.
+
 ### PackProfiles (the `SourceProfiles` of the Evidence adapter; TRU-07, C2)
 
 `PackProfiles` implements `SourceProfiles` over the pack's data. REQ-TRU-001, REQ-CTX-003, REQ-NFR-002; INV-14, INV-16, INV-23; AGENT-13, AGENT-16.

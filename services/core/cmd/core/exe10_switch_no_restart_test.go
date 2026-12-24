@@ -97,7 +97,7 @@ func newSwtWorld(t *testing.T) *swtWorld {
 		t.Fatalf("T3's Writes: %v %v", w.writes, err)
 	}
 	keys := w.trust.keys // the ring newG2PWorld's Execution side verifies
-	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
+	if w.record, err = trustport.NewRecorderAdapter(trustport.RecorderConfig{RateLimits: &rateLimitsStub{}, Begin: swtBegin{w.trust.pool}, Facts: swtFacts{}, Signer: keys,
 		Appender: &chain.Appender{Clock: w.trust.clk, IDs: gen, Signers: signers}, Clock: w.trust.clk, IDs: gen, Entropy: bytes.NewReader(bytes.Repeat([]byte("synthetic entropy, not a secret; "), 64)),
 		GrantLifetime: swtLifetime, RecordLifetime: swtLifetime, Escalation: trustrecorder.NewEscalationSet(bridge.CapCreateEscalationCase), TxTimeout: 10 * time.Second}); err != nil {
 		t.Fatal(err)

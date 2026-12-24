@@ -303,6 +303,7 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	}
 	cfg.Begin, cfg.Facts, cfg.Signer, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Signer, in.Clock, ids.New(in.Clock, entropy), entropy
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
+	cfg.RateLimits = trustport.OnePackLimits{Pack: in.Pack} // T11's limit counted again in the grant-issue transaction (TRU-11, A1675): this decisions instance's own pack, the tenant's under routing
 	cfg.Appender = in.Obs.appender(&chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}})
 	cfg.Reserver = &exposure.Meter{Rec: cfg.Appender}              // the exposure meter inside the Recorder's own transaction (A1130): ReserveIn needs the appender and the caller's deadline only
 	if cfg.Handoffs, err = handoffbind.New(in.Clock); err != nil { // EXE-18: each ESCALATE is bound to the tenant's handoff setting

@@ -143,14 +143,6 @@ func goesOnUnmapped(c reconcile.Classification) bool {
 	return false
 }
 
-// freezesTarget reports that the target is frozen for the writes of this evaluation: the reconciler says so (a contradiction, INV-20), or the classification is a confirmed reversal.
-// A789 (interim, relayed; REQ-RES-004; SOT-C-37 read as the fail-closed reading): a confirmed reversal freezes the target the way a contradiction does; the only writes that pass are the
-// capabilities the pack allows under the freeze, an allow-list that is pack data and empty by default (FreezeGate). Each writes a freeze row of its own cause
-// (A794, freeze_set.go): this is the derived freeze, which holds while the classification does.
-func freezesTarget(rec Reconciliation) bool {
-	return rec.Frozen || rec.Classification == reconcile.CompensationConfirmed
-}
-
 // freezeBlocks reports that the target is frozen and the pack does not allow the requested capability under the freeze. It needs a capability: the caller refuses a frozen
 // target that names none.
 func freezeBlocks(rec Reconciliation, c *Capability) bool {
@@ -532,13 +524,18 @@ func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string
 
 // rateLimited is the per-principal rate check of T11 (REQ-TRU-012): a write whose principal has used up the hourly rate of any capability the plan may use is REJECT RATE_LIMITED,
 // before the policy is asked and before any grant. The tenant and the principal are the authenticated session's (INV-12). It asks only for a request that leads to a write (T3), and
-// only when the Rates port is composed: a nil port limits nothing. An error from the port is an error, never "not over the rate".
+// only when the Rates port is composed: a nil port limits nothing. It never asks about a step of the handoff plan, which the hourly limit never blocks (A1968): the Recorder issues no
+// grant for such a step without the ESCALATE disposition it follows, and one handoff per investigation is held by the workflow and the conditional create. An error from the port is an error, never "not over the rate".
 func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, ids []string) (d decide.Decision, stop bool, err error) {
 	if e.svc.Rates == nil || !e.late.needsWrite {
 		return decide.Decision{}, false, nil
 	}
 	for _, id := range ids {
-		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id})
+		if e.svc.Escalation != nil && e.svc.Escalation.Contains(id) {
+			continue
+		}
+		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id,
+			IntentID: e.intent.IntentID, IntentHash: e.intent.IntentHash, SnapshotID: e.snapshotID})
 		if err != nil {
 			return decide.Decision{}, false, err
 		}

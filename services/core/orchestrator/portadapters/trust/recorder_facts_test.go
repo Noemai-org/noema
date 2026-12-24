@@ -144,7 +144,7 @@ func TestNoValueOfTheRequestReachesTheEvidenceHashOrTheVersions(t *testing.T) {
 func TestTheRecorderAdapterBindsEveryGrantToTheSealedSnapshotsHash(t *testing.T) {
 	rd, st := &sfxReader{snap: sfxSnapshot(t)}, &sfxSteps{}
 	w := &recWriter{res: recGrants(2)}
-	a := &RecorderAdapter{begin: &recBegin{tx: &recTx{}}, facts: sfxFacts(t, rd, st), writer: w, txTimeout: recTxTimeout}
+	a := &RecorderAdapter{begin: &recBegin{tx: &recTx{}}, facts: sfxFacts(t, rd, st), writer: w, txTimeout: recTxTimeout, rates: noRateLimits}
 	if _, err := a.Record(recCtx(t), recRequest(t, 2)); err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"time"
@@ -126,6 +127,9 @@ type RecorderConfig struct {
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
+	// RateLimits is the hourly rate each capability's descriptor declares, in the pack of the request's tenant (REQ-TRU-012; TRU-11, A1675): the transaction that issues the
+	// grants holds the lock of the tenant, the principal and each limited capability, and counts the principal's grants again before it commits. Required: without it nothing is built.
+	RateLimits TenantRateLimits
 }
 
 // RecorderAdapter implements intake.Recorder (T15): it writes the Decision Record, the grants and their events with recorder.Writer inside one transaction it opens and commits,
@@ -138,13 +142,15 @@ type RecorderAdapter struct {
 	escalation recorder.EscalationSet
 
 	txTimeout time.Duration
+	// rates is RecorderConfig.RateLimits.
+	rates TenantRateLimits
 }
 
 var _ intake.Recorder = (*RecorderAdapter)(nil)
 
 // NewRecorderAdapter builds the adapter and its recorder.Writer. A missing port, key, clock, ID source, entropy or lifetime is ErrConfig.
 func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
-	if c.Begin == nil || c.Facts == nil || c.Signer == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 {
+	if c.Begin == nil || c.Facts == nil || c.Signer == nil || c.Appender == nil || c.Clock == nil || c.IDs == nil || c.Entropy == nil || c.GrantLifetime <= 0 || c.RecordLifetime <= 0 || c.TxTimeout <= 0 || isNilLimits(c.RateLimits) {
 		return nil, ErrConfig
 	}
 	issuer, err := grants.NewIssuer(c.Signer, c.IDs, c.Entropy, c.GrantLifetime)
@@ -152,7 +158,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
 	w := &recorder.Writer{Signer: c.Signer, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling, Reserver: c.Reserver, Handoffs: c.Handoffs, HandoffModes: c.HandoffModes, Modes: c.Modes, Freezes: c.Freezes}
-	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
+	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout, rates: c.RateLimits}, nil
 }
 
 // Record writes the decision and its grants in one transaction. The checks that need no database run first, so a refused request opens no transaction. If the context ends
@@ -173,6 +179,11 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	if err != nil {
 		return intake.RecordResult{}, fmt.Errorf("trustport: begin: %w", err)
 	}
+	held, err := a.holdRates(ctx, tx, r)
+	if err != nil {
+		rollback(ctx, tx)
+		return intake.RecordResult{}, err
+	}
 	res, err := a.writer.Write(ctx, tx, req)
 	if errors.Is(err, recorder.ErrDecisionConflict) {
 		err = fmt.Errorf("%w: %w", ErrRecordConflict, err)
@@ -182,6 +193,9 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	}
 	if err == nil {
 		err = answerShape(res, len(r.Steps))
+	}
+	if err == nil {
+		err = withinRates(ctx, tx, r.TenantID, r.PrincipalID, held) // A1675: the hard limit, counted again under the locks before the commit
 	}
 	if err != nil {
 		rollback(ctx, tx)
@@ -201,6 +215,33 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
 	return out, nil
+}
+
+// holdRates takes the rate locks of the request's write steps in tx (TRU-11, A1675, A1726) before anything is written. A request with no step (a read, a refusal) takes none. A
+// step of the handoff plan is left out: the hourly limit never blocks a handoff (A1968), and the Writer issues no grant for one without its ESCALATE disposition (INV-25).
+func (a *RecorderAdapter) holdRates(ctx context.Context, tx pgx.Tx, r intake.RecordRequest) ([]heldRate, error) {
+	if len(r.Steps) == 0 {
+		return nil, nil
+	}
+	if isNilLimits(a.rates) {
+		return nil, ErrConfig
+	}
+	caps := make([]string, 0, len(r.Steps))
+	for _, s := range r.Steps {
+		if !a.escalation.Contains(s.CapabilityID) {
+			caps = append(caps, s.CapabilityID)
+		}
+	}
+	return holdRates(ctx, tx, a.rates, r.TenantID, r.PrincipalID, caps)
+}
+
+// isNilLimits is true for a missing TenantRateLimits, a typed nil included.
+func isNilLimits(l TenantRateLimits) bool {
+	if l == nil {
+		return true
+	}
+	v := reflect.ValueOf(l)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).

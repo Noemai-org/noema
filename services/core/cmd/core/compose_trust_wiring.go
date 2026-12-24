@@ -316,6 +316,7 @@ func (w trustWired) fill(a TrustAdapters) TrustAdapters {
 	}
 	if w.Routed != nil { // the tenant's own set answers; the single pack's adapters are dropped, never mixed with it (A1161)
 		a.Capabilities, a.Scope, a.Authority, a.Writes = w.Routed, w.Routed, w.Routed, w.Routed
+		a.RateLimits = w.Routed.router // T11's limit too (REQ-TRU-012): the descriptor of the tenant's own pack, never the single pack's
 	}
 	if w.RoutedDecisions != nil { // an adapter the single pack built is replaced by the routed one; one it could not build stays a named gap
 		if w.Decisions.Intents != nil {
