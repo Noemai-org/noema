@@ -11,6 +11,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
+// stampOf is a fixed SYNTHETIC instant: tests read no wall clock.
+func stampOf() time.Time { return time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC) }
+
 const insertResult = `INSERT INTO record_verification_result (tenant_id, verified_at, chain_outcome, events_checked, anchor_outcome, anchors_checked, anchor_findings, newest_anchor_seq, newest_anchor_at)
 	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
 
@@ -52,7 +55,7 @@ func TestATenantsTrustLoginReadsItsOwnResultsOnlyAndWritesNone(t *testing.T) {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, id); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := admin.Exec(ctx(t), insertResult, id, time.Now(), "OK", 1, "OK", 1, 0, int64(1), time.Now()); err != nil {
+		if _, err := admin.Exec(ctx(t), insertResult, id, stampOf(), "OK", 1, "OK", 1, 0, int64(1), stampOf()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -73,7 +76,7 @@ func TestATenantsTrustLoginReadsItsOwnResultsOnlyAndWritesNone(t *testing.T) {
 	if len(seen) != 1 || seen[0] != "ten_a" {
 		t.Fatalf("ten_a's trust login sees %v", seen)
 	}
-	if _, err := trust.Exec(ctx(t), insertResult, "ten_a", time.Now(), "OK", 1, "OK", 1, 0, int64(1), time.Now()); err == nil {
+	if _, err := trust.Exec(ctx(t), insertResult, "ten_a", stampOf(), "OK", 1, "OK", 1, 0, int64(1), stampOf()); err == nil {
 		t.Fatal("a trust login wrote a verification result")
 	}
 }
