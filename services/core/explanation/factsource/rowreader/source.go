@@ -49,6 +49,8 @@ type Config struct {
 	// whose reason codes are all in the set is explained by that template, with the sealed snapshot's facts; any other REJECT has no explanation (ErrNoVerdict). Pack data with no default; it
 	// needs NoWriteOutcome.
 	ExplainsRejects map[string]bool
+	// Declines is, for each intent node the pack explains no outcome for, the set of reason codes of a Trust REJECT the pack words (US-10, PUS-03).
+	Declines map[string]map[string]bool
 	// Outcomes is the set of outcome ids this source answers for (A1649): the outcomes of the pack whose fact kinds Facts holds. A decision whose outcome is another's is ErrOtherOutcome, and the
 	// caller asks the source of that pack. Pack data with no default; empty means this source answers for every outcome.
 	Outcomes map[string]bool

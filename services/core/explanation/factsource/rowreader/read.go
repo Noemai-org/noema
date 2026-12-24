@@ -54,6 +54,7 @@ type Rows struct {
 	CorrelationID   string   // the decision's: every other row below names it
 	Classification  string   // the sealed snapshot's reconciliation classification
 	Detected        []string // the locales detected in the conversation, from the same admitted intent (its source.locale_detected), in the order it gives them
+	IntentNode      string   // the node of the decision's admitted intent
 	SubjectRef      string   // the resolved subject of the decision's admitted intent, or empty
 	Executions      []Execution
 }

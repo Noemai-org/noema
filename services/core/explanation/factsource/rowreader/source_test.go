@@ -828,3 +828,51 @@ func TestASourceAnswersOnlyTheOutcomesOfItsOwnPack(t *testing.T) {
 		t.Errorf("a malformed outcome id: %v; want ErrConfig", err)
 	}
 }
+
+// UND-07 (US-10, US-22, PUS-03; REQ-INT-005, REQ-EXP-002): a REJECT made before any evidence was read is explained by the pack's own words and by nothing else: no fact, and no read of a movement.
+func TestAnEarlyRejectIsExplainedByThePacksDeclineAndNoFactIsRead(t *testing.T) {
+	const bare = "syn.node.uncovered"
+	declared := func(c *rowreader.Config) {
+		c.NoWriteOutcome, c.ExplainsRejects = noWriteOut, map[string]bool{"SYN_PROHIBITED": true}
+		c.Declines = map[string]map[string]bool{bare: {"SYN_REASON": true}}
+		c.Outcomes = map[string]bool{noWriteOut: true}
+	}
+	early := func(node string, reasons ...string) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.ReasonCodes, r.Classification, r.SubjectRef, r.IntentNode = string(contracts.EnumsV1DecisionOutcomeREJECT), reasons, "", "", node
+		return r
+	}
+	for name, c := range map[string]struct {
+		rows             rowreader.Rows
+		outcome, variant string
+	}{
+		"a node with no outcome":           {early(bare, "SYN_REASON"), bare, "REJECT_SYN_REASON"},
+		"a prohibited request of any node": {early("syn.node.other", "SYN_PROHIBITED"), noWriteOut, "REJECT_SYN_PROHIBITED"},
+		"another reason at the node":       {early(bare, "SYN_OTHER"), "", ""},
+		"the reason at another node":       {early("syn.node.other", "SYN_REASON"), "", ""},
+		"two reasons":                      {early(bare, "SYN_REASON", "SYN_OTHER"), "", ""},
+	} {
+		w := newWorld(t, c.rows, declared)
+		yes, err := w.s.ExplainsReject(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
+		if err != nil || yes != (c.outcome != "") {
+			t.Errorf("%s: ExplainsReject %v, %v; want %v", name, yes, err, c.outcome != "")
+		}
+		f, err := askFacts(t, w)
+		if c.outcome == "" {
+			if !errors.Is(err, rowreader.ErrNoClassification) {
+				t.Errorf("%s: %v; want ErrNoClassification", name, err)
+			}
+			continue
+		}
+		if err != nil || string(f.OutcomeId) != c.outcome || f.Classification != c.variant || len(f.Facts)+len(f.Unknowns)+len(f.Advice) != 0 || f.Locale == "" {
+			t.Errorf("%s: %+v, %v; want %s/%s in the conversation's locale and no fact", name, f, err, c.outcome, c.variant)
+		}
+	}
+	for name, d := range map[string]map[string]map[string]bool{"not a node": {"Syn Node": {"SYN_REASON": true}}, "not a reason": {bare: {"syn": true}}} {
+		c := cfg()
+		c.Declines = d
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{loc: "en-NG"}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+			t.Errorf("%s: %v; want ErrConfig", name, err)
+		}
+	}
+}
