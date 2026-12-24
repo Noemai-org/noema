@@ -33,7 +33,7 @@ const (
 	opOne   = "operator:op_synthetic_1"
 	capA    = "tst.cap.example_write"
 	console = `"destination":"CONSOLE_ONLY","label":"Operator console"`
-	channel = `"destination":"CONNECTOR","connector_id":"synthetic_channel","channel_ref":"ops_desk","label":"Operations desk"`
+	second  = `"destination":"CONSOLE_ONLY","label":"Second desk"`
 )
 
 func ctx(t testing.TB) context.Context {
@@ -122,69 +122,41 @@ func (w *world) want(rows int, why string) {
 	}
 }
 
-// A1867: each change is a new version with its own Record event that says who, before and after. The capability's own setting wins over the default, and an instant reads the version that held then.
+// A1867: each change is a new version with its own Record event that says who, before and after. The capability's own setting wins over the default, and the newest version is the one in force.
 func TestEachChangeIsAVersionOnTheRecord(t *testing.T) {
 	w := newWorld(t)
-	read := func(capability string, at time.Time) settings.Setting {
+	want := func(why, tenant, capability string, want settings.Setting, wantErr error) {
 		t.Helper()
-		var got [2]settings.Setting
-		for i, p := range []*pgxpool.Pool{w.trust[tenantA], w.exec[tenantA]} {
-			s, err := settings.At(ctx(t), p, capability, at)
-			if err != nil {
-				t.Fatal(err)
+		for role, p := range map[string]*pgxpool.Pool{"Trust": w.trust[tenant], "Execution": w.exec[tenant]} {
+			if got, err := settings.InForce(ctx(t), p, capability); got != want || !errors.Is(err, wantErr) {
+				t.Errorf("%s: %s reads %+v, %v; want %+v, %v", why, role, got, err, want, wantErr)
 			}
-			got[i] = s
-		}
-		if got[0] != got[1] {
-			t.Fatalf("Trust reads %+v, Execution %+v", got[0], got[1])
-		}
-		return got[0]
-	}
-	start := w.clk.Now()
-	if _, err := settings.At(ctx(t), w.exec[tenantA], capA, start); !errors.Is(err, settings.ErrNone) {
-		t.Fatalf("a tenant that chose nothing: %v; want ErrNone", err)
-	}
-	first, err := w.set(tenantA, tenantA, opOne, request(t, "", 0, console))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.clk.Advance(time.Hour)
-	second, err := w.set(tenantA, tenantA, opOne, request(t, "", 1, channel))
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.clk.Advance(time.Hour)
-	own, err := w.set(tenantA, tenantA, opOne, request(t, capA, 0, console))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := (settings.Setting{Version: 2, Destination: settings.Connector, ConnectorID: "synthetic_channel", ChannelRef: "ops_desk", Label: "Operations desk"}); second != want {
-		t.Fatalf("stored %+v, want %+v", second, want)
-	}
-	if first.Version != 1 || own.Version != 1 || own.CapabilityID != capA {
-		t.Fatalf("versions: %+v, %+v", first, own)
-	}
-	now := w.clk.Now()
-	for name, c := range map[string]struct {
-		capability string
-		at         time.Time
-		want       settings.Setting
-	}{
-		"the first hour":                      {capA, start.Add(59 * time.Minute), first},
-		"the instant of the change":           {capA, start.Add(time.Hour), second},
-		"another capability, now":             {"tst.cap.other_write", now, second},
-		"the capability with its own setting": {capA, now, own},
-	} {
-		if got := read(c.capability, c.at); got != c.want {
-			t.Errorf("%s: %+v, want %+v", name, got, c.want)
 		}
 	}
-	if _, err := settings.At(ctx(t), w.exec[tenantA], capA, start.Add(-time.Second)); !errors.Is(err, settings.ErrNone) {
-		t.Errorf("before the first setting: %v; want ErrNone", err)
+	change := func(capability string, expected int64, choice string) settings.Setting {
+		t.Helper()
+		s, err := w.set(tenantA, tenantA, opOne, request(t, capability, expected, choice))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
 	}
-	if _, err := settings.At(ctx(t), w.exec[tenantB], capA, now); !errors.Is(err, settings.ErrNone) {
-		t.Errorf("another tenant reads the setting: %v; want ErrNone", err)
+	want("a tenant that chose nothing", tenantA, capA, settings.Setting{}, settings.ErrNone)
+	first := change("", 0, console)
+	if first != (settings.Setting{Version: 1, Destination: settings.ConsoleOnly, Label: "Operator console"}) {
+		t.Fatalf("stored %+v", first)
 	}
+	want("the default", tenantA, capA, first, nil)
+	w.store.Appender.Clock = clock.NewManual(w.clk.Now().Add(-time.Hour)) // a clock that jumps back moves no version: the newest one is in force
+	other := change("", 1, second)
+	if other != (settings.Setting{Version: 2, Destination: settings.ConsoleOnly, Label: "Second desk"}) {
+		t.Fatalf("stored %+v", other)
+	}
+	want("the second version, made on a clock that jumped back", tenantA, capA, other, nil)
+	own := change(capA, 0, console)
+	want("the capability with its own setting", tenantA, capA, own, nil)
+	want("another capability", tenantA, "tst.cap.other_write", other, nil)
+	want("another tenant", tenantB, capA, settings.Setting{}, settings.ErrNone)
 	var actor, payload string
 	if err := w.admin.QueryRow(ctx(t), `SELECT actor, payload::text FROM record_event WHERE event_type = 'CONFIG_CHANGED' ORDER BY seq OFFSET 1 LIMIT 1`).Scan(&actor, &payload); err != nil {
 		t.Fatal(err)
@@ -193,10 +165,72 @@ func TestEachChangeIsAVersionOnTheRecord(t *testing.T) {
 	if err := p.UnmarshalJSON([]byte(payload)); err != nil {
 		t.Fatalf("the event is not handoff-setting-changed-payload.v1: %v\n%s", err, payload)
 	}
-	if actor != opOne || string(p.ChangedBy) != opOne || p.Before == nil || string(p.Before.Destination) != "CONSOLE_ONLY" || string(p.After.Destination) != "CONNECTOR" {
+	if actor != opOne || string(p.ChangedBy) != opOne || p.Before == nil || string(p.Before.Label) != "Operator console" || string(p.After.Label) != "Second desk" {
 		t.Fatalf("event of %s: %s", actor, payload)
 	}
 	w.want(3, "after three changes")
+}
+
+func (w *world) provision(login, tenant, operator string) (s settings.Setting, made bool, err error) {
+	c := ctx(w.t)
+	tx, err := w.adm[login].Begin(c)
+	if err != nil {
+		return s, false, err
+	}
+	defer tx.Rollback(c) //nolint:errcheck // a commit makes it a no-op
+	if s, made, err = w.store.Provision(c, tx, tenant, operator, corr); err != nil {
+		return s, made, err
+	}
+	return s, made, tx.Commit(c)
+}
+
+// A2046: setting a tenant up stores console only as its default, once, with its Record event and the operator's name. A later set-up leaves what an operator chose since.
+func TestATenantIsSetUpForTheConsoleOnce(t *testing.T) {
+	w := newWorld(t)
+	atOnce := make(chan bool, 4)
+	for i := 0; i < cap(atOnce); i++ {
+		go func() {
+			_, made, err := w.provision(tenantA, tenantA, opOne)
+			if err != nil {
+				t.Error(err)
+			}
+			atOnce <- made
+		}()
+	}
+	n := 0
+	for i := 0; i < cap(atOnce); i++ {
+		if <-atOnce {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d of %d runs at the same time set it, want 1", n, cap(atOnce))
+	}
+	if s, err := settings.InForce(ctx(t), w.trust[tenantA], capA); err != nil || s != (settings.Setting{Version: 1, Destination: settings.ConsoleOnly, Label: "Operator console"}) {
+		t.Fatalf("in force: %+v, %v", s, err)
+	}
+	w.want(1, "after the set-up")
+	chosen, err := w.set(tenantA, tenantA, "operator:op_synthetic_2", request(t, "", 1, second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, made, err := w.provision(tenantA, tenantA, opOne); err != nil || made || s != chosen {
+		t.Errorf("a later set-up: %+v %v %v; want the operator's own %+v", s, made, err, chosen)
+	}
+	w.want(2, "after a later set-up")
+	for name, c := range map[string]struct {
+		login, operator string
+		want            error
+	}{"another tenant's login": {tenantB, opOne, settings.ErrNotTenant}, "a service": {tenantA, "admin", settings.ErrInvalid}} {
+		if _, made, err := w.provision(c.login, tenantA, c.operator); !errors.Is(err, c.want) || made {
+			t.Errorf("%s: %v %v; want %v", name, made, err, c.want)
+		}
+	}
+	w.ids.set(true)
+	if _, made, err := w.provision(tenantB, tenantB, opOne); err == nil || made {
+		t.Errorf("set up with no Record event: %v %v", made, err)
+	}
+	w.want(2, "after what was refused")
 }
 
 // Two operators who read the same version: one change is stored, the other is told that it is stale.
@@ -234,10 +268,9 @@ func TestTwoOperatorsNeverOverwriteEachOther(t *testing.T) {
 func TestWhatIsNoRequest(t *testing.T) {
 	const head = `{"schema_version":"1.0","capability_id":"","expected_version":0,`
 	for name, body := range map[string]string{
-		"empty": ``, "a list": `[]`, "names a tenant": head + console + `,"tenant_id":"ten_bb"}`, "names a person": head + console + `,"changed_by":"operator:x"}`, "carries a credential": head + channel + `,"token":"x"}`,
-		"a connector with no channel": head + `"destination":"CONNECTOR","connector_id":"synthetic_channel","label":"x"}`, "a connector with no id": head + `"destination":"CONNECTOR","channel_ref":"ops","label":"x"}`,
-		"the console with a connector": head + console + `,"connector_id":"synthetic_channel"}`, "the console with a channel": head + console + `,"channel_ref":"ops"}`, "an unknown destination": head + `"destination":"EMAIL","label":"x"}`,
-		"a mention in the label": head + `"destination":"CONSOLE_ONLY","label":"<!channel>"}`, "no version": `{"schema_version":"1.0","capability_id":"",` + console + `}`, "a connector id with a dot": head + `"destination":"CONNECTOR","connector_id":"a.b","channel_ref":"ops","label":"x"}`, "a capability with a space": `{"schema_version":"1.0","capability_id":"tst cap","expected_version":0,` + console + `}`, "a negative version": `{"schema_version":"1.0","capability_id":"","expected_version":-1,` + console + `}`,
+		"empty": ``, "a list": `[]`, "names a tenant": head + console + `,"tenant_id":"ten_bb"}`, "names a person": head + console + `,"changed_by":"operator:x"}`, "carries a credential": head + console + `,"token":"x"}`,
+		"names a connector": head + console + `,"connector_id":"synthetic_channel"}`, "names a channel": head + console + `,"channel_ref":"ops"}`, "another destination": head + `"destination":"CONNECTOR","label":"x"}`,
+		"a mention in the label": head + `"destination":"CONSOLE_ONLY","label":"<!channel>"}`, "no version": `{"schema_version":"1.0","capability_id":"",` + console + `}`, "a capability with a space": `{"schema_version":"1.0","capability_id":"tst cap","expected_version":0,` + console + `}`, "a negative version": `{"schema_version":"1.0","capability_id":"","expected_version":-1,` + console + `}`,
 	} {
 		if _, err := settings.Parse([]byte(body)); !errors.Is(err, settings.ErrInvalid) {
 			t.Errorf("%s: %v; want ErrInvalid", name, err)
@@ -248,22 +281,21 @@ func TestWhatIsNoRequest(t *testing.T) {
 // REQ-SEC-004, INV-12, EC-E16: what is refused writes nothing.
 func TestARefusedChangeWritesNothing(t *testing.T) {
 	w := newWorld(t)
-	good := request(t, "", 0, channel)
-	halved := good
-	halved.ChannelRef = nil
+	good := request(t, "", 0, console)
+	elsewhere := good
+	elsewhere.Destination = "CONNECTOR"
 	for name, c := range map[string]struct {
 		login, tenant, operator string
 		r                       contracts.HandoffSettingChangeRequestV1
 		want                    error
 	}{
-		"another tenant's login":  {tenantB, tenantA, opOne, good, settings.ErrNotTenant},
-		"another tenant named":    {tenantA, tenantB, opOne, good, settings.ErrNotTenant},
-		"a stale version":         {tenantA, tenantA, opOne, request(t, "", 1, console), settings.ErrStale},
-		"a service":               {tenantA, tenantA, "admin", good, settings.ErrInvalid},
-		"no operator":             {tenantA, tenantA, "", good, settings.ErrInvalid},
-		"a half-named connector":  {tenantA, tenantA, opOne, halved, settings.ErrInvalid},
-		"the zero request":        {tenantA, tenantA, opOne, contracts.HandoffSettingChangeRequestV1{}, settings.ErrInvalid},
-		"an address as a channel": {tenantA, tenantA, opOne, withChannel(good, "https://example.invalid"), settings.ErrInvalid},
+		"another tenant's login": {tenantB, tenantA, opOne, good, settings.ErrNotTenant},
+		"another tenant named":   {tenantA, tenantB, opOne, good, settings.ErrNotTenant},
+		"a stale version":        {tenantA, tenantA, opOne, request(t, "", 1, console), settings.ErrStale},
+		"a service":              {tenantA, tenantA, "admin", good, settings.ErrInvalid},
+		"no operator":            {tenantA, tenantA, "", good, settings.ErrInvalid},
+		"another destination":    {tenantA, tenantA, opOne, elsewhere, settings.ErrInvalid},
+		"the zero request":       {tenantA, tenantA, opOne, contracts.HandoffSettingChangeRequestV1{}, settings.ErrInvalid},
 	} {
 		if _, err := w.set(c.login, c.tenant, c.operator, c.r); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v; want %v", name, err, c.want)
@@ -280,16 +312,10 @@ func TestARefusedChangeWritesNothing(t *testing.T) {
 	w.want(0, "after every refusal")
 }
 
-func withChannel(r contracts.HandoffSettingChangeRequestV1, ref string) contracts.HandoffSettingChangeRequestV1 {
-	c := contracts.HandoffSettingV1ChannelRef(ref)
-	r.ChannelRef = &c
-	return r
-}
-
 // The database keeps the rules on its own.
 func TestTheDatabaseKeepsTheSetting(t *testing.T) {
 	w := newWorld(t)
-	if _, err := w.set(tenantA, tenantA, opOne, request(t, "", 0, channel)); err != nil {
+	if _, err := w.set(tenantA, tenantA, opOne, request(t, "", 0, console)); err != nil {
 		t.Fatal(err)
 	}
 	var event string
@@ -299,7 +325,7 @@ func TestTheDatabaseKeepsTheSetting(t *testing.T) {
 	}
 	if _, err := w.admin.Exec(ctx(t), `GRANT CREATE ON SCHEMA public TO record_append;
 		CREATE FUNCTION test_setting_insert(v bigint, c text, l text, b text, a timestamptz, e text) RETURNS void LANGUAGE sql SECURITY DEFINER AS $$
-		  INSERT INTO handoff_setting (tenant_id, capability_id, config_version, destination, connector_id, channel_ref, label, changed_by, changed_at, event_id) VALUES ('ten_aa', '', v, 'CONNECTOR', 'synthetic_channel', c, l, b, a, e) $$;
+		  INSERT INTO handoff_setting (tenant_id, capability_id, config_version, destination, label, changed_by, changed_at, event_id) VALUES ('ten_aa', c, v, 'CONSOLE_ONLY', l, b, a, e) $$;
 		ALTER FUNCTION test_setting_insert(bigint, text, text, text, timestamptz, text) OWNER TO record_append; REVOKE CREATE ON SCHEMA public FROM record_append;
 		GRANT EXECUTE ON FUNCTION test_setting_insert(bigint, text, text, text, timestamptz, text) TO record_emitter`); err != nil {
 		t.Fatal(err)
@@ -311,7 +337,7 @@ func TestTheDatabaseKeepsTheSetting(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev, err := w.store.Appender.Append(c, tx, chain.Event{TenantID: tenantA, CorrelationID: corr, WrittenBy: "admin", Actor: opOne, EventType: "CONFIG_CHANGED", ObjectRef: tenantA, Payload: map[string]any{"schema_version": "1.0",
-		"config": "HANDOFF_SETTING", "capability_id": "", "changed_by": opOne, "after": map[string]any{"config_version": 2, "destination": "CONNECTOR", "connector_id": "synthetic_channel", "channel_ref": "ops_desk", "label": "Operations desk"}}})
+		"config": "HANDOFF_SETTING", "capability_id": "", "changed_by": opOne, "after": map[string]any{"config_version": 2, "destination": "CONSOLE_ONLY", "label": "Operations desk"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,12 +364,12 @@ func TestTheDatabaseKeepsTheSetting(t *testing.T) {
 		"another tenant applies the event": {code(w.adm[tenantB], `SELECT handoff_setting_apply_t($1)`, event), "23000"},
 		"the event is applied twice":       {code(w.adm[tenantA], `SELECT handoff_setting_apply_t($1)`, event), "23000"},
 		"the admin login writes the table": {code(w.adm[tenantA], `INSERT INTO handoff_setting SELECT * FROM handoff_setting`), "42501"},
-		"a row with another channel":       {code(w.adm[tenantA], insert, 2, "elsewhere", "Operations desk", opOne, at, next), "23000"},
-		"a row with another label":         {code(w.adm[tenantA], insert, 2, "ops_desk", "Elsewhere", opOne, at, next), "23000"},
-		"a row with another version":       {code(w.adm[tenantA], insert, 1, "ops_desk", "Operations desk", opOne, at, next), "23000"},
-		"a row by another operator":        {code(w.adm[tenantA], insert, 2, "ops_desk", "Operations desk", "operator:x", at, next), "23000"},
-		"a row at another time":            {code(w.adm[tenantA], insert, 2, "ops_desk", "Operations desk", opOne, at.Add(time.Second), next), "23000"},
-		"the row is edited":                {code(w.admin, `UPDATE handoff_setting SET channel_ref = 'elsewhere'`), "23000"},
+		"a row for another capability":     {code(w.adm[tenantA], insert, 2, capA, "Operations desk", opOne, at, next), "23000"},
+		"a row with another label":         {code(w.adm[tenantA], insert, 2, "", "Elsewhere", opOne, at, next), "23000"},
+		"a row with another version":       {code(w.adm[tenantA], insert, 1, "", "Operations desk", opOne, at, next), "23000"},
+		"a row by another operator":        {code(w.adm[tenantA], insert, 2, "", "Operations desk", "operator:x", at, next), "23000"},
+		"a row at another time":            {code(w.adm[tenantA], insert, 2, "", "Operations desk", opOne, at.Add(time.Second), next), "23000"},
+		"the row is edited":                {code(w.admin, `UPDATE handoff_setting SET label = 'elsewhere'`), "23000"},
 		"the row is deleted":               {code(w.admin, `DELETE FROM handoff_setting`), "23000"},
 		"the table is truncated":           {code(w.admin, `TRUNCATE handoff_setting`), "23000"},
 	} {
@@ -354,6 +380,7 @@ func TestTheDatabaseKeepsTheSetting(t *testing.T) {
 	// An event written past the store that skips a version, or that another CONFIG_CHANGED would use, stores nothing.
 	for name, p := range map[string]map[string]any{
 		"a skipped version": {"schema_version": "1.0", "config": "HANDOFF_SETTING", "capability_id": "", "changed_by": opOne, "after": map[string]any{"config_version": 3, "destination": "CONSOLE_ONLY", "label": "x"}},
+		"another place":     {"schema_version": "1.0", "config": "HANDOFF_SETTING", "capability_id": "", "changed_by": opOne, "after": map[string]any{"config_version": 2, "destination": "CONNECTOR", "label": "x"}},
 		"another config":    {"schema_version": "1.0", "config": "OTHER", "capability_id": "", "changed_by": opOne, "after": map[string]any{"config_version": 2, "destination": "CONSOLE_ONLY", "label": "x"}},
 	} {
 		c := ctx(t)
@@ -367,12 +394,12 @@ func TestTheDatabaseKeepsTheSetting(t *testing.T) {
 		}
 		_, err = tx.Exec(c, `SELECT handoff_setting_apply_t($1)`, ev.EventID)
 		var pg *pgconn.PgError
-		if !errors.As(err, &pg) || pg.Code != "23000" {
-			t.Errorf("%s: %v; want 23000", name, err)
+		if want := map[bool]string{true: "23514", false: "23000"}[name == "another place"]; !errors.As(err, &pg) || pg.Code != want {
+			t.Errorf("%s: %v; want %s", name, err, want)
 		}
 		tx.Rollback(c) //nolint:errcheck // the case is over
 	}
-	if got := code(w.adm[tenantA], insert, 2, "ops_desk", "Operations desk", opOne, at, next); got != "ok" {
+	if got := code(w.adm[tenantA], insert, 2, "", "Operations desk", opOne, at, next); got != "ok" {
 		t.Errorf("a row that says what its event says: %s, want ok (the cases above were refused for another reason)", got)
 	}
 	w.want(2, "after every attempt")

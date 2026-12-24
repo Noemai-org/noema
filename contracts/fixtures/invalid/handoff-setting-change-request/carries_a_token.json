@@ -2,9 +2,7 @@
   "schema_version": "1.0",
   "capability_id": "",
   "expected_version": 0,
-  "destination": "CONNECTOR",
-  "connector_id": "synthetic_channel",
-  "channel_ref": "ops_desk",
-  "label": "Operations desk (SYNTHETIC)",
+  "destination": "CONSOLE_ONLY",
+  "label": "Operator console",
   "token": "SYNTHETIC"
 }

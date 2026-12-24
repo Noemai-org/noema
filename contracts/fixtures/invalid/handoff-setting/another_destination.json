@@ -5,6 +5,6 @@
   "config_version": 2,
   "changed_by": "operator:op_synthetic_1",
   "changed_at": "2026-12-24T09:00:00Z",
-  "destination": "EMAIL",
+  "destination": "CONNECTOR",
   "label": "Operator console"
 }

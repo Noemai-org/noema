@@ -1,10 +1,9 @@
 {
-  "connector_without_id.json": "required",
-  "connector_without_channel.json": "required",
-  "console_with_connector.json": "not",
-  "unknown_destination.json": "enum",
   "carries_an_address.json": "additionalProperties",
   "label_with_a_link.json": "pattern",
   "changed_by_a_service.json": "pattern",
-  "version_zero.json": "minimum"
+  "version_zero.json": "minimum",
+  "another_destination.json": "enum",
+  "names_a_connector.json": "additionalProperties",
+  "names_a_channel.json": "additionalProperties"
 }

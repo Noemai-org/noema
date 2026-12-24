@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "capability_id": "tst.cap.example_write",
+  "expected_version": 3,
+  "destination": "CONSOLE_ONLY",
+  "label": "Second desk (SYNTHETIC)"
+}

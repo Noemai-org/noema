@@ -5,8 +5,7 @@
   "changed_by": "operator:op_synthetic_1",
   "after": {
     "destination": "CONNECTOR",
-    "connector_id": "synthetic_channel",
-    "label": "Operations desk (SYNTHETIC)",
+    "label": "Operator console",
     "config_version": 1
   }
 }

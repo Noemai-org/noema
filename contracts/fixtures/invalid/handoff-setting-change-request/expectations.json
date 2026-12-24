@@ -4,5 +4,6 @@
   "carries_a_token.json": "additionalProperties",
   "no_expected_version.json": "required",
   "negative_expected_version.json": "minimum",
-  "connector_without_channel.json": "required"
+  "another_destination.json": "enum",
+  "names_a_connector.json": "additionalProperties"
 }
