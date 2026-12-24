@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/evidence/handoffsim"
 	"github.com/Noemai-org/noema/services/core/execution/handoffconn"
 	"github.com/Noemai-org/noema/services/core/execution/handoffsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -30,7 +29,8 @@ type whdDestination interface {
 }
 
 // whdKinds gives, for each kind, a fresh destination and the loader of the connectors that reach it.
-func whdKinds() map[string]func(*testing.T) (whdDestination, HandoffConnectors) {
+func whdKinds(t *testing.T) map[string]func(*testing.T) (whdDestination, HandoffConnectors) {
+	t.Helper()
 	out := map[string]func(*testing.T) (whdDestination, HandoffConnectors){"a kind only this test has": func(*testing.T) (whdDestination, HandoffConnectors) {
 		page := &whdPage{}
 		return page, func(_ func(string) string, clk clock.Clock) (*handoffconn.Registry, []string, error) {
@@ -38,9 +38,10 @@ func whdKinds() map[string]func(*testing.T) (whdDestination, HandoffConnectors) 
 			return r, nil, err
 		}
 	}}
-	for i, kind := range handoffsim.Kinds() {
+	binary := simBinary(t, rcvRepoRoot())
+	for i, kind := range simKinds() {
 		out["build kind "+string(rune('A'+i))] = func(t *testing.T) (whdDestination, HandoffConnectors) {
-			d := handoffsim.Start(t, rcvRepoRoot(), kind, endTenant, clock.System{}.Now())
+			d := simStart(t, binary, kind, endTenant, clock.System{}.Now())
 			file := filepath.Join(t.TempDir(), "targets.json")
 			if err := os.WriteFile(file, whdTargets(kind, d.Config), 0o600); err != nil {
 				t.Fatal(err)
@@ -64,7 +65,7 @@ func whdTargetsOf(tenant, kind string, config json.RawMessage) []byte {
 
 // whdEach runs the test over a fresh world of every kind.
 func whdEach(t *testing.T, test func(*testing.T, *whdWorld, whdDestination)) {
-	for name, start := range whdKinds() {
+	for name, start := range whdKinds(t) {
 		t.Run(name, func(t *testing.T) {
 			d, connectors := start(t)
 			test(t, newWhdWorld(t, connectors), d)

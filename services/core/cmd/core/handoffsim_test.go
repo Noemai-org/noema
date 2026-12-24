@@ -1,7 +1,7 @@
-// Package handoffsim starts the simulated handoff destinations for the tests of the composition (EXE-18; A1870, A1877; AGENT-12, AGENT-25). cmd/core imports no adapter and names no kind, so its tests ask
-// here for "one destination of every kind this build has". The target is synthetic/mock_channel, a separate module, built and run on loopback. Test support only: nothing outside a _test.go file
-// imports it. Everything proved with it is "tested against a simulator". SYNTHETIC.
-package handoffsim
+package main
+
+// Test support (EXE-18; A1870, A1877; AGENT-12, AGENT-25): the simulated handoff destinations. cmd/core imports no adapter and names no kind, so its tests ask here for one destination of every kind this
+// build has. The target is synthetic/mock_channel, a separate module, built and run on loopback. Everything proved with it is "tested against a simulator". SYNTHETIC.
 
 import (
 	"bytes"
@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -25,29 +24,16 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
-// Destination is one fresh simulator and the configuration one kind of connector needs for it.
-type Destination struct {
+// simDestination is one fresh simulator and the configuration one kind of connector needs for it.
+type simDestination struct {
 	Kind          string
 	Config        json.RawMessage
 	face          string
 	bench, secret string
 }
 
-var built struct {
-	once sync.Once
-	path string
-	err  error
-}
-
-// Cleanup removes the simulator's binary. A TestMain may call it.
-func Cleanup() {
-	if built.path != "" {
-		_ = os.RemoveAll(filepath.Dir(built.path))
-	}
-}
-
-// Kinds is every kind of connector this build has, in order.
-func Kinds() []string {
+// simKinds is every kind of connector this build has, in order.
+func simKinds() []string {
 	var out []string
 	for k := range handoffsource.Builders() {
 		out = append(out, k)
@@ -56,12 +42,12 @@ func Kinds() []string {
 	return out
 }
 
-// Start runs a simulator that starts at the given time and gives the destination of the kind for the tenant. root is the repository's root.
-func Start(t *testing.T, root, kind, tenant string, at time.Time) *Destination {
+// simStart runs a simulator that starts at the given time and gives the destination of the kind for the tenant.
+func simStart(t *testing.T, binary, kind, tenant string, at time.Time) *simDestination {
 	t.Helper()
 	dir := t.TempDir()
 	file := func(n string) string { return filepath.Join(dir, n) }
-	d := &Destination{Kind: kind}
+	d := &simDestination{Kind: kind}
 	env := []string{"MOCK_CHANNEL_CLOCK_START=" + at.UTC().Format(time.RFC3339), "MOCK_CHANNEL_REPLAY_WINDOW_SECONDS=300", "MOCK_CHANNEL_LOG_FILE=" + file("log"), "MOCK_CHANNEL_CHANNEL_ID=CSYNTHETIC",
 		"MOCK_CHANNEL_NOT_JOINED_ID=CNOTJOINED", "MOCK_CHANNEL_TEAM_ID=TSYNTHETIC", "MOCK_CHANNEL_SYSTEM=synthetic-desk", "MOCK_CHANNEL_TENANT=desk-one"}
 	for _, n := range []string{"POST_TOKEN", "READ_TOKEN", "HOOK_SECRET", "RECEIPT_SECRET", "STATUS_TOKEN", "BENCH_CREDENTIAL"} {
@@ -71,15 +57,15 @@ func Start(t *testing.T, root, kind, tenant string, at time.Time) *Destination {
 		}
 		env = append(env, "MOCK_CHANNEL_"+n+"_FILE="+file(n))
 	}
-	runtime, bench := free(t), free(t)
+	runtime, bench := simFree(t), simFree(t)
 	d.bench = "http://" + bench
-	cmd := exec.Command(binary(t, root))
+	cmd := exec.Command(binary)
 	cmd.Env = append(env, "MOCK_CHANNEL_ADDR="+runtime, "MOCK_CHANNEL_BENCH_ADDR="+bench)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	ready(t, runtime)
+	simReady(t, runtime)
 	shared := func(base string, own map[string]any) json.RawMessage {
 		own["base_url"], own["host"], own["synthetic"], own["timeout_ms"], own["max_answer_bytes"] = "http://"+runtime+base, runtime, true, 5000, 1<<20
 		raw, err := json.Marshal(own)
@@ -105,30 +91,21 @@ func Start(t *testing.T, root, kind, tenant string, at time.Time) *Destination {
 	return d
 }
 
-func binary(t *testing.T, root string) string {
+// simBinary builds the simulator into the test's own directory. root is the repository's root.
+func simBinary(t *testing.T, root string) string {
 	t.Helper()
-	built.once.Do(func() {
-		dir, err := os.MkdirTemp("", "mock-channel-")
-		if err != nil {
-			built.err = err
-			return
-		}
-		built.path = filepath.Join(dir, "mock-channel")
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, "go", "build", "-o", built.path, "./cmd/mock-channel")
-		cmd.Dir = filepath.Join(root, "synthetic", "mock_channel")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			built.err = errors.New(err.Error() + ": " + string(out))
-		}
-	})
-	if built.err != nil {
-		t.Fatal(built.err)
+	path := filepath.Join(t.TempDir(), "mock-channel")
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", path, "./cmd/mock-channel")
+	cmd.Dir = filepath.Join(root, "synthetic", "mock_channel")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
 	}
-	return built.path
+	return path
 }
 
-func ready(t *testing.T, addr string) {
+func simReady(t *testing.T, addr string) {
 	t.Helper()
 	for range 200 {
 		if res, err := http.Get("http://" + addr + "/healthz"); err == nil {
@@ -140,7 +117,7 @@ func ready(t *testing.T, addr string) {
 	t.Fatal("the simulator did not start")
 }
 
-func free(t *testing.T) string {
+func simFree(t *testing.T) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -151,19 +128,19 @@ func free(t *testing.T) string {
 }
 
 // LoseReply makes the next delivery of the handoff arrive with its answer lost.
-func (d *Destination) LoseReply(handoffRef string) error {
+func (d *simDestination) LoseReply(handoffRef string) error {
 	return d.arm("commit_then_drop", handoffRef)
 }
 
 // Vanish makes the next delivery of the handoff answered with a success and not kept.
-func (d *Destination) Vanish(handoffRef string) error { return d.arm("lying_ack", handoffRef) }
+func (d *simDestination) Vanish(handoffRef string) error { return d.arm("lying_ack", handoffRef) }
 
-func (d *Destination) arm(kind, match string) error {
+func (d *simDestination) arm(kind, match string) error {
 	return d.control("POST", "/control/v1/faults", map[string]any{"fault_id": kind, "kind": kind, "face": d.face, "match": match, "count": 1, "params": map[string]string{}}, nil)
 }
 
 // Arrived is the text of every message the target holds, by its own log.
-func (d *Destination) Arrived() ([]string, error) {
+func (d *simDestination) Arrived() ([]string, error) {
 	var v struct {
 		Arrivals []json.RawMessage
 	}
@@ -178,7 +155,7 @@ func (d *Destination) Arrived() ([]string, error) {
 }
 
 // control calls the bench listener with the bench credential, which no connector has.
-func (d *Destination) control(method, path string, body, into any) error {
+func (d *simDestination) control(method, path string, body, into any) error {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return err

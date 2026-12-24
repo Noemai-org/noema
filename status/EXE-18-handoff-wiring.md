@@ -43,3 +43,5 @@ Overlap: `cmd/core/compose.go` is also changed by noema#1621, #1625, #1630, #163
 - Fault cases, over the third kind: no, expired, failed or another connector's qualification; no independent read-back; the tenant's real kill switch, set between the grant and the send and then cleared; the delivery's own mode in SHADOW; a changed choice; another tenant's connector of the same name.
 - What an attacker would try: a text or a channel-wide mention in the message (the parameters are a closed set of references and codes), and another tenant's destination (the registry is keyed by tenant).
 - Local database runs used PostgreSQL 16.16; the 17.11 result is CI's.
+
+Found by CI on the red commit: the simulator helper stood in a non-test file (`evidence/handoffsim`), which two source guards refuse (`TestNoNonTestFileHoldsAControlOrTruthClient`, `TestTEN05TheSimulatedClockIsBuiltOnlyInTestFiles`). It is now `cmd/core/handoffsim_test.go`. The full run above had not covered those two packages.
