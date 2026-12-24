@@ -48,8 +48,8 @@ func TestAMB02AMessageWithAnOpenSubjectIsAskedAboutOnTheRecordAndItsAnswerIsTake
 	if err := w.admin.QueryRow(clzCtx(t), `SELECT json -> 'slots' -> 'subject_resource' ->> 'resolved_ref' FROM admitted_intent WHERE intent_id = $1 AND version = 2`, unrIntent).Scan(&ref); err != nil || ref != w.refOf((*q.Options)[0].Label) {
 		t.Errorf("version 2 names %q, %v; want what the label said", ref, err)
 	}
-	// Two equal candidates: T7 holds the answer to Trust's own ranking (A1297) and asks once more. That evaluation read its evidence, because version 2 names its subject.
-	if ev := w.since(n); ev != "CLARIFICATION_ANSWERED INTENT_ADMITTED INVESTIGATION_STATE_CHANGED "+resReasked || w.state() != "AWAITING_CLARIFICATION" || len(w.ev.reads) != 1 || w.read.refused != 0 {
+	// Two equal candidates: the person's choice settles which (A1969), and that evaluation read its evidence, because version 2 names its subject. This world's ownership says it is not theirs, so it ends.
+	if ev := w.since(n); ev != "CLARIFICATION_ANSWERED INTENT_ADMITTED INVESTIGATION_STATE_CHANGED "+resWentOn || w.state() != "REJECTED" || len(w.ev.reads) != 1 || w.read.refused != 0 {
 		t.Errorf("events %s, state %s, %d reads", ev, w.state(), len(w.ev.reads))
 	}
 }
@@ -94,10 +94,11 @@ func TestAMB02LapsedOptionsOfAnOpenSubjectAreAskedAboutAgain(t *testing.T) {
 	}
 }
 
-// What Trust answers for each other way an intent can be open. A handoff is recorded and taken; when Trust cannot decide, the investigation is blocked and nobody says a question was asked.
+// A1971: what Trust answers for each other way an intent can be open. What the pack has a question for is asked; everything else is a recorded handoff, and nobody is said to have been asked.
 func TestAMB02WhatTrustAnswersForEveryOpenIntent(t *testing.T) {
 	const handoff = "INTENT_ADMITTED CANDIDATES_RESOLVED DECISION_MADE INVESTIGATION_STATE_CHANGED INVESTIGATION_STATE_CHANGED"
-	const undecided = "INTENT_ADMITTED INVESTIGATION_STATE_CHANGED INVESTIGATION_STATE_CHANGED"
+	const handedOff = "INTENT_ADMITTED DECISION_MADE INVESTIGATION_STATE_CHANGED INVESTIGATION_STATE_CHANGED"
+	const askedSlot = "INTENT_ADMITTED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED"
 	resolve := func(kind string, doc map[string]any) {
 		docSlots(doc)["subject_resource"] = map[string]any{"type": "Resource", "status": "RESOLVED", "surface_form": "the transfer", "resolved_ref": kind + ":TX0001", "confidence": 9000}
 	}
@@ -115,12 +116,12 @@ func TestAMB02WhatTrustAnswersForEveryOpenIntent(t *testing.T) {
 				w.source.rows[clzUser] = append(w.source.rows[clzUser], ccRow(fmt.Sprintf("TX001%d", i), fmt.Sprintf("2026-11-18T0%d:20:00Z", i+6)))
 			}
 		}, events: handoff, state: "ESCALATING"},
-		"another required slot is missing": {change: func(d map[string]any) { resolve(kind, d); delete(docSlots(d), "question_type") }, events: undecided, state: "BLOCKED_UNKNOWN"},
+		"another required slot is missing": {change: func(d map[string]any) { resolve(kind, d); delete(docSlots(d), "question_type") }, events: handedOff, state: "ESCALATING"},
 		"a flag with every slot resolved": {change: func(d map[string]any) {
 			resolve(kind, d)
 			d["ambiguity_flags"] = []any{"COUNTERPARTY_MULTIPLE_MATCH"}
-		}, events: undecided, state: "BLOCKED_UNKNOWN"},
-		"no time to search in": {change: func(d map[string]any) { delete(docSlots(d), "when") }, events: undecided, state: "BLOCKED_UNKNOWN"},
+		}, events: handedOff, state: "ESCALATING"},
+		"no time to search in": {change: func(d map[string]any) { delete(docSlots(d), "when") }, events: askedSlot, state: "AWAITING_CLARIFICATION"},
 	} {
 		w := newUnrWorld(t, c.change)
 		if c.rows != nil {
@@ -241,5 +242,91 @@ func TestAMB02OnlyTheAdaptersRefusalSaysThereIsNoTarget(t *testing.T) {
 	}
 	if namesNoTarget(nil) != nil {
 		t.Error("a missing port must stay missing, so that no runner is built over it")
+	}
+}
+
+// A1971: with the shipped texts a question about candidates has no words, so the message is handed off; and a pack that has a question for the missing part has it asked.
+func TestAMB02TheTenantsWordsDecideBetweenAQuestionAndAHandoff(t *testing.T) {
+	w := newUnrWorld(t, nil)
+	words, err := questionWordsOf(clzTenant, evqSet(t, membersOf(w.pack), "en-NG"), templatesFromSets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.svc.Questions = packQuestions{clzTenant: words}
+	if res, err := w.say(unrSession); err != nil || res.Investigation.State != "ESCALATING" || strings.Contains(strings.Join(w.events(), " "), "CLARIFICATION_REQUESTED") {
+		t.Errorf("no words: %+v, %v; events %v", res.Investigation, err, w.events())
+	}
+
+	_, kind := tiOwnedNode(t)
+	w = newUnrWorld(t, func(d map[string]any) {
+		docSlots(d)["subject_resource"] = map[string]any{"type": "Resource", "status": "RESOLVED", "surface_form": "the transfer", "resolved_ref": kind + ":TX0001", "confidence": 9000}
+		delete(docSlots(d), "question_type")
+	})
+	w.asks(func(pack string) string { return withSlotKey(t, pack, "question_type", "pack.ask.topic") }, "pack.ask.topic")
+	if res, err := w.say(unrSession); err != nil || res.Investigation.State != "AWAITING_CLARIFICATION" {
+		t.Fatalf("a question for the part: %+v, %v", res.Investigation, err)
+	}
+	if q := w.lastQuestion(); q.Slot != "question_type" || q.QuestionKey != "pack.ask.topic" || *q.Mode != contracts.ClarificationV1ModeSLOT || q.CandidateSetId != nil {
+		t.Errorf("the question %+v", q)
+	}
+	w.ungranted()
+}
+
+// A1970 (REQ-AMB-007, REQ-VOI-003, INV-02): the same message, with every part resolved. Heard at or above the pack's threshold, it runs exactly as when it is typed; below it, the person is asked and
+// nothing is read or granted.
+func TestAMB04AClearSpokenMessageRunsAsATypedOneAndAnUnclearOneIsAskedAbout(t *testing.T) {
+	_, kind := tiOwnedNode(t)
+	say := func(heard int) (*unrWorld, string) {
+		w := newUnrWorldHeard(t, func(d map[string]any) {
+			docSlots(d)["subject_resource"] = map[string]any{"type": "Resource", "status": "RESOLVED", "surface_form": "the transfer", "resolved_ref": kind + ":TX0001", "confidence": 9000}
+			d["ambiguity_flags"] = []any{}
+			for _, slot := range docSlots(d) {
+				slot.(map[string]any)["confidence"] = 9900
+			}
+			if heard != 0 {
+				src := d["source"].(map[string]any)
+				src["channel"], src["asr_confidence"] = "voice", heard
+			}
+		}, heard != 0)
+		n := len(w.events())
+		if _, err := w.say(unrSession); err != nil {
+			t.Fatalf("heard at %d: %v; events %s", heard, err, w.since(n))
+		}
+		w.ungranted()
+		return w, w.since(n)
+	}
+	typed, typedEvents := say(0)
+	clear, clearEvents := say(8500)
+	if !strings.Contains(typedEvents, "EVIDENCE_READ") || clearEvents != typedEvents || clear.state() != typed.state() {
+		t.Errorf("clear speech: %s, %s; typed: %s, %s", clearEvents, clear.state(), typedEvents, typed.state())
+	}
+	unclear, events := say(8499)
+	if q := unclear.lastQuestion(); events != "INVESTIGATION_STATE_CHANGED INTENT_ADMITTED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED" || unclear.state() != "AWAITING_CLARIFICATION" || q.Slot != "when" || len(unclear.ev.reads) != 0 || unclear.source.calls != 0 {
+		t.Errorf("unclear speech: %s, %s, question %+v, %d reads", events, unclear.state(), q, len(unclear.ev.reads))
+	}
+}
+
+// Two processes run one received message at the same moment: one question is on the Record, once, and the investigation waits for its answer. The run that lost says so with an error.
+func TestAMB02TwoRunsOfOneMessageAskOnce(t *testing.T) {
+	for range 3 {
+		w := newUnrWorld(t, nil)
+		errs := make(chan error, 2)
+		for range 2 {
+			go func() {
+				_, err := w.say(unrSession)
+				errs <- err
+			}()
+		}
+		failed := 0
+		for range 2 {
+			if <-errs != nil {
+				failed++
+			}
+		}
+		asked := strings.Count(strings.Join(w.events(), " "), "CLARIFICATION_REQUESTED")
+		if failed != 1 || asked != 1 || w.state() != "AWAITING_CLARIFICATION" {
+			t.Errorf("%d runs failed, %d questions, state %s; events %v", failed, asked, w.state(), w.events())
+		}
+		w.ungranted()
 	}
 }

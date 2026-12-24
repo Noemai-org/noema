@@ -462,9 +462,12 @@ func candReadTerms(doc []byte, principalID string, n CandidateNode) (candTerms, 
 	}
 	var t candTerms
 	if !n.Unbounded {
-		ts, _, err := slot(n.TimeSlot) // an absent slot is the zero slot, whose type is not a time reference
+		ts, _, err := slot(n.TimeSlot) // an absent slot is the zero slot, which has no window
 		if err != nil {
 			return candTerms{}, err
+		}
+		if len(ts.Window) == 0 {
+			return candTerms{}, refuseCandidates(ErrCandidatesNoWindow, &intake.MissingPartError{Slot: n.TimeSlot}) // the person can be asked for it (A1971)
 		}
 		from, to, ok := candWindow(ts.Window)
 		if ts.Type != "TimeRef" || !ok {

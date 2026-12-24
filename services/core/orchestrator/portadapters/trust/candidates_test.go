@@ -434,6 +434,10 @@ func TestWithoutAUsableTimeWindowNothingIsRead(t *testing.T) {
 			if !errors.Is(err, trustport.ErrCandidatesNoWindow) {
 				t.Fatalf("err = %v, want ErrCandidatesNoWindow", err)
 			}
+			var part *intake.MissingPartError // A1971: a time nobody said can be asked for; one that cannot be read is not a part that is missing
+			if missing := errors.As(err, &part) && part.Slot == "when"; missing != (name == "no time slot" || name == "no window") {
+				t.Errorf("names the part to ask for: %v (%+v)", missing, part)
+			}
 			if len(r.world.reqs) != 0 || r.ranker.calls != 0 {
 				t.Errorf("reader calls %d, ranker calls %d, want none: nothing is read without a window", len(r.world.reqs), r.ranker.calls)
 			}

@@ -30,6 +30,8 @@ type clarificationsIn struct {
 	Router   *packRouter
 	IDs      chain.IDSource
 	Logger   *slog.Logger
+	// Questions is what the tenants' packs can ask a person (A1971). Nil leaves Trust asking only about candidates; the process always gives it.
+	Questions intake.PackQuestions
 }
 
 // composeClarifications sets the service's ClarificationFacts and names each candidate set the service is given without an id. A missing part is a start-up error, never a service that returns
@@ -50,6 +52,7 @@ func composeClarifications(in clarificationsIn, svc *intake.Service) error {
 		Expiry: questionLifetimes(in),
 	})
 	svc.Clarifications, svc.Choices = history, history // the same Record says what was asked and what the person chose (A1969)
+	svc.Questions = in.Questions
 	svc.Ports.Candidates = namedSets{base: svc.Ports.Candidates, ids: in.IDs}
 	return nil
 }

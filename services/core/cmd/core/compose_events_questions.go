@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -39,17 +40,24 @@ func newEventQuestions(in eventQuestionsIn) *eventQuestions {
 			q.stored[tenant] = trustpg2.Clarifications{Pool: pool}
 		}
 	}
-	for tenant, set := range in.Sets {
-		w, err := questionWordsOf(tenant, set, in.Texts)
+	maps.Copy(q.words, wordsOfTenants(in.Sets, in.Texts, in.Logger))
+	return q
+}
+
+// wordsOfTenants reads each tenant's words. A tenant whose packs give none is named by the log and left out.
+func wordsOfTenants(sets map[string]packset.Set, read func(map[string]packset.Set) (explanation.Templates, map[string][]string, error), logger *slog.Logger) map[string]questionWords {
+	out := map[string]questionWords{}
+	for tenant, set := range sets {
+		w, err := questionWordsOf(tenant, set, read)
 		if err != nil {
-			if in.Logger != nil {
-				in.Logger.Warn("a tenant's packs give no question text: its clarification events are withheld")
+			if logger != nil {
+				logger.Warn("a tenant's packs give no question text: its clarification events are withheld")
 			}
 			continue
 		}
-		q.words[tenant] = w
+		out[tenant] = w
 	}
-	return q
+	return out
 }
 
 // questionWordsOf reads one tenant's words from its own set alone, so no tenant is given the text of a pack it is not bound to.
@@ -65,7 +73,11 @@ func questionWordsOf(tenant string, set packset.Set, read func(map[string]packse
 	if err != nil {
 		return questionWords{}, err
 	}
-	return questionWords{locale: set.Locale(), texts: texts, slotTypes: types}, nil
+	asks, err := slotAsks(set)
+	if err != nil {
+		return questionWords{}, err
+	}
+	return questionWords{locale: set.Locale(), texts: texts, slotTypes: types, asks: asks}, nil
 }
 
 // questionSlotTypes is the type of the slot that declares each question key. A key declared by slots of two types is an error: which one a question means is not guessed.

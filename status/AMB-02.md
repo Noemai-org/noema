@@ -167,3 +167,33 @@ What Trust answers for an open intent, observed in the composed core:
 - Open questions (owner): OD-P-270 and OD-P-277 together (Architect).
 - Files to read first: `understanding/interpreter/keyslot.go` (#1669), `cmd/core/compose_unresolved_test.go`.
 - Do not touch: the speech threshold (AGENT-16).
+
+# Session 2026-12-24 · AMB-02 · G2 (ask through Trust: A1970, A1971)
+
+## Session summary
+- What changed (noema#1680, stacked on #1679, with #1669 and #1676 merged in): an unclear message gets the pack's question for the missing part; with no text for the question, or no round left, it is handed off.
+  - `trust/intake/clarify_missing.go`: the `PackQuestions` port, `MissingPartError` and the three ways T7 asks for a part (the part the candidates search needs, the first required slot that is not resolved, a key slot of a spoken turn that was not heard well).
+  - `cmd/core/compose_questions.go`: `packQuestions` answers that port from the same words, locale and text check as the events feed, so Trust never records a question the feed would withhold for its words.
+- Why: A1971 (OD-P-270) and A1970 (OD-P-277). Before, a message with a missing part ended BLOCKED_UNKNOWN.
+- Audit against done_when (US-02, EC-A01 to EC-A04, labels of at most four digits): the label and option tests of #1666 stand; new here are the open intents of A1971.
+
+| The message | Before | Now | Test |
+|---|---|---|---|
+| no time to search in | BLOCKED_UNKNOWN | asked with the pack's `when` question | `TestAMB02WhatTrustAnswersForEveryOpenIntent` |
+| a required part missing, no question in the pack | BLOCKED_UNKNOWN | handed off | the same |
+| a required part missing, the pack has a question | BLOCKED_UNKNOWN | asked | `TestAMB02TheTenantsWordsDecideBetweenAQuestionAndAHandoff` |
+| two candidates, no words for the question | a question that could not be shown | handed off | the same |
+| spoken, heard at the threshold | BLOCKED_UNKNOWN | the events and state of the typed message | `TestAMB04AClearSpokenMessageRunsAsATypedOneAndAnUnclearOneIsAskedAbout` |
+| spoken, heard below it | BLOCKED_UNKNOWN | asked; no evidence read, no search, no grant | the same |
+
+- **#1669 and #1680 may both merge, in this order: #1669, then #1680.** The warning of the earlier session is closed by the composed test above.
+- Risks, and how they are contained: **merge order with the pack.** The shipped pack has no text for its questions about candidates, so a message with several candidates is handed off, on the safe side, until the wording ships.
+- Tests changed: `TestAMB02WhatTrustAnswersForEveryOpenIntent` (three rows, by A1971) and `TestAMB02AMessageWithAnOpenSubject...` (by A1969, as in #1679). None is weaker.
+- Two runs of one message at once: `TestAMB02TwoRunsOfOneMessageAskOnce`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the wording of the five candidate questions and of the `amount` and `counterparty` questions, in the pack's own pull request.
+- Open questions (owner): none.
+- Files to read first: `trust/intake/clarify_missing.go`, `cmd/core/compose_questions.go`.
+- Do not touch: the speech threshold (AGENT-16).

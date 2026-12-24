@@ -103,6 +103,7 @@ type questionWords struct {
 	locale    string
 	texts     explanation.Templates
 	slotTypes map[string]contracts.IntentSlotV2SlotType // by question key
+	asks      map[string][]slotAsk                      // the slots of each intent node, in the pack's order
 }
 
 // eventQuestions turns the open question into its event.

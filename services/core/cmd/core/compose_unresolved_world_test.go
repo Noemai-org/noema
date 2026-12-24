@@ -52,13 +52,13 @@ func (m *unrModel) Compile(_ context.Context, r understanding.CompileRequest) (u
 }
 
 // unrInputs is the Record's answer about the message.
-type unrInputs struct{}
+type unrInputs struct{ spoken bool }
 
-func (unrInputs) Lookup(_ context.Context, s orchestrator.Session, ref string) (orchestrator.Admission, error) {
+func (i unrInputs) Lookup(_ context.Context, s orchestrator.Session, ref string) (orchestrator.Admission, error) {
 	if s.TenantID != clzTenant || ref != unrInput {
 		return orchestrator.Admission{}, errors.New("synthetic: no such input")
 	}
-	return orchestrator.Admission{EventType: "INPUT_RECEIVED", TenantID: clzTenant, PrincipalID: clzUser, CorrelationID: unrCorr, RequestID: resRequest, ObjectRef: "req_01J9X3A1B2C3D4E5F6G7H8J9K0"}, nil
+	return orchestrator.Admission{EventType: "INPUT_RECEIVED", TenantID: clzTenant, PrincipalID: clzUser, CorrelationID: unrCorr, RequestID: resRequest, ObjectRef: "req_01J9X3A1B2C3D4E5F6G7H8J9K0", Spoken: i.spoken}, nil
 }
 
 // unrEvidence is the Evidence port: the real adapter decides whether the intent names a subject to read. Only when it does, so that it goes on to its reader (which has no source here and
@@ -98,26 +98,41 @@ type unrWorld struct {
 // newUnrWorld is a message that was received and not yet run.
 func newUnrWorld(t *testing.T, change func(doc map[string]any)) *unrWorld {
 	t.Helper()
+	return newUnrWorldHeard(t, change, false)
+}
+
+// newUnrWorldHeard is newUnrWorld for a message that was typed or spoken. The threshold is read from the pack's trust limits, to which the adopted 8500 (A1970) is added: the shipped file has none yet.
+func newUnrWorldHeard(t *testing.T, change func(doc map[string]any), spoken bool) *unrWorld {
+	t.Helper()
 	w := &unrWorld{resWorld: newResWorld(t), model: &unrModel{}}
 	w.model.proposal = w.proposal(change)
+	w.asks(nil)
 	parts, ok := w.c.Understanding.Packs.PartsOf(clzTenant, w.node())
 	if !ok {
 		t.Fatal("the pack does not describe the node")
 	}
 	store := w.in.rec.stores[clzTenant]
 	pool := store.Pool.(*pgxpool.Pool)
-	in, err := interpreter.New(interpreter.Config{Compiler: w.model, Gate: parts.Gate, Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second},
+	limits := map[string][]byte{}
+	for path, raw := range w.pack.Limits {
+		limits[path] = []byte(strings.Replace(string(raw), `"ambiguity_absolute_floor_bp"`, `"speech_confidence_threshold_bp": 8500, "ambiguity_absolute_floor_bp"`, 1))
+	}
+	speech, err := speechThresholdOf(w.pack.Pack, limits)
+	if err != nil || speech != 8500 {
+		t.Fatalf("threshold %d, %v", speech, err)
+	}
+	in, err := interpreter.New(interpreter.Config{KeySlotThresholdBP: speech, Compiler: w.model, Gate: parts.Gate, Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second},
 		Saver: &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: 5 * time.Second}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: in, Clock: w.clk, PackRef: unrPack, Required: parts.Required, Admissions: unrInputs{}})
+	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: in, Clock: w.clk, PackRef: unrPack, Required: parts.Required, Admissions: unrInputs{spoken: spoken}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.read = &unrEvidence{rows: w.ev, adapter: &readseal.Adapter{TenantID: clzTenant, TransactionSlot: "subject_resource", ResourceKind: w.kind,
 		Intents: &intentstore.Reader{Pool: w.trust[clzTenant], Timeout: 5 * time.Second}, Transactions: readseal.EntityReads{Reader: &entityread.Reader{}}, Reconciler: unrNamed{}, Sealer: unrNamed{}, Tx: w.trust[clzTenant], Timeout: 5 * time.Second}}
-	w.c.Ports.Interpreter, w.c.Ports.Admissions, w.c.Ports.Evidence = port, unrInputs{}, w.read
+	w.c.Ports.Interpreter, w.c.Ports.Admissions, w.c.Ports.Evidence = port, unrInputs{spoken: spoken}, w.read
 	if w.c.Messages, err = buildMessagesRoute(w.in.env, w.clk, w.in.clar, w.in.parts, w.in.rec, w.c); err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +162,67 @@ func newUnrWorld(t *testing.T, change func(doc map[string]any)) *unrWorld {
 		t.Fatal(err)
 	}
 	return w
+}
+
+// asks gives Trust the shipped pack's own questions with SYNTHETIC texts for the ones about candidates, which the pack does not word yet, and for the keys a test adds; edit changes the pack.
+func (w *unrWorld) asks(edit func(pack string) string, more ...string) {
+	w.t.Helper()
+	members := membersOf(w.pack)
+	raw := string(members["pack"])
+	if edit != nil {
+		raw = edit(raw)
+		members["pack"] = []byte(raw)
+	}
+	for name, b := range members {
+		if !strings.HasPrefix(name, "explanation:") || !strings.HasSuffix(name, "/en-NG.json") {
+			continue
+		}
+		var texts map[string]any
+		if err := json.Unmarshal(b, &texts); err != nil {
+			w.t.Fatal(err)
+		}
+		for _, key := range append(more, questionKeysOf(w.t, raw)...) {
+			texts[key] = "Which one do you mean?"
+		}
+		out, err := json.Marshal(texts)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		members[name] = out
+	}
+	words, err := questionWordsOf(clzTenant, evqSet(w.t, members, "en-NG"), templatesFromSets)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.svc.Questions = packQuestions{clzTenant: words}
+}
+
+// questionKeysOf are the keys of the questions a pack asks about candidates.
+func questionKeysOf(t *testing.T, pack string) []string {
+	t.Helper()
+	var doc struct {
+		Nodes []struct {
+			D struct {
+				Options string `json:"options_key"`
+				Order   []struct {
+					Key string `json:"question_key"`
+				} `json:"attribute_order"`
+			} `json:"disambiguation"`
+		} `json:"intent_nodes"`
+	}
+	if err := json.Unmarshal([]byte(pack), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, n := range doc.Nodes {
+		if n.D.Options != "" {
+			out = append(out, n.D.Options)
+		}
+		for _, o := range n.D.Order {
+			out = append(out, o.Key)
+		}
+	}
+	return out
 }
 
 func (w *unrWorld) state() string {
@@ -219,3 +295,25 @@ func (w *unrWorld) ungranted() {
 }
 
 func docSlots(doc map[string]any) map[string]any { return doc["slots"].(map[string]any) }
+
+// withSlotKey gives one slot of every node a question key.
+func withSlotKey(t *testing.T, pack, slot, key string) string {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(pack), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range doc["intent_nodes"].([]any) {
+		slots, _ := n.(map[string]any)["slots"].([]any)
+		for _, s := range slots {
+			if m := s.(map[string]any); m["name"] == slot {
+				m["question_key"] = key
+			}
+		}
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
