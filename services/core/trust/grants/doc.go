@@ -10,8 +10,8 @@
 // hold a key outside platform/crypto.
 //
 // Slice 1 (TRU-05): Issuer.Issue builds, signs and returns the grant for one write plan step of an ALLOW decision with a complete basis;
-// Keys holds one or two active HMAC keys (the first signs, any verifies; a retired key is absent). The signature is HMAC-SHA-256 over the
-// JCS form of the grant without its sig, with the key_id. Not built here yet: persisting the Decision Record before any grant, the
+// the Issuer signs through a Signer (Trust's Ed25519 key, trust.ed25519.<N>; SEC-19, SEC-20). The signature is Ed25519 over the signing message of the
+// JCS form of the grant without its sig, with the key_id; the HMAC ring of this slice is gone. Not built here yet: persisting the Decision Record before any grant, the
 // grants in the same transaction as their GRANT_ISSUED events, the database trigger that forbids a grant on a non-ALLOW decision, and the
 // KEY_ROTATED event (they need the decision_record table and the Record writer; see status/TRU-05.md).
 //
