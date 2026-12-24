@@ -1,9 +1,9 @@
 package db_test
 
-// EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A866, A1002, A1769, A1826; SYNTHETIC): one test after the whole chain of kill-switch-scope migrations (0055, 0073, 0074 once
-// noema#1177 merges, 0075). It asserts the three properties together: (1) an engage stamps `last_engaged_at` from the database's clock and a clear keeps it (0073, carried by 0074 in
+// EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A866, A1002, A1769, A1826; SYNTHETIC): one test after the whole chain of kill-switch-scope migrations (0055, 0073,
+// 0075). It asserts the three properties together: (1) an engage stamps `last_engaged_at` from the database's clock and a clear keeps it (0073, in
 // kill_switch_scope_apply_t); (2) a repeat that changes no state leaves `changed_by`, `changed_at` and `last_engaged_at` alone, through the admin function and through the tripwire's
-// engage function (0073 and 0074 in apply, 0075 in engage); (3) kill_switch_scope_engage_t sets `last_engaged_at` when it engages a clear scope (0075).
+// engage function (0073 in apply, 0075 in engage); (3) kill_switch_scope_engage_t sets `last_engaged_at` when it engages a clear scope (0075).
 
 import (
 	"strings"
