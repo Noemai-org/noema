@@ -58,3 +58,27 @@ Updated 2026-12-22. Task TRU-15; REQ-TRU-009; ruling A1774 (the two defaults acc
 ## Pre-work for the next agent
 - Exact next step: C2 reads migration 0077; IL mints tokens (A1773) and sets the six settings; SR reads once.
 - Do not touch: the route's SELF path.
+
+# Session 2026-12-24 · TRU-15 (G2 completion, approval stream)
+
+## Session summary
+- What changed (PR noema#1610): (1) the base (noema#1556, with main) is merged; the only conflict was the migrations README; the migration is renumbered from 0075 to `0077_confirmation_answer_approval_jti.sql` (main holds 0075), its SQL is unchanged. (2) `cmd/core/approval_n13_test.go`: the two N13 cases refused by the composed product, over a migrated PostgreSQL with two tenants, the real edge, session check, route, gate, store and Record.
+- Why: the done_when names both N13 cases; the earlier tests proved each part, not the composed path.
+- Tests added (REQ-TRU-009, REQ-TRU-017, INV-11, INV-12, INV-25): `TestN13AnAgentCannotSelfApproveThroughAnOpenSession` (ten attempts with the approver's live session, and the requester with a token of their own), `TestN13AnOldApprovalCannotBeReplayed` (nine replays: the same once-only id on another request, decision, binding and tenant), `TestN13OneTokenIDPresentedTwiceAtOnceApprovesOneRequest` (`-race`).
+- They passed when written: the behaviour was already on this branch. The proof that they can fail is the mutants.
+- Regression cases added: none (no defect found). Debt entries: none. Conflicts raised: none.
+
+## done_when
+| Item | State |
+|---|---|
+| The N13 cases are refused | Met here, on PostgreSQL, by the two tests above |
+| A pack rule requires it | Met for the rule: a request whose requirement the pack sets to another person (not `SELF`) is accepted only with the token; the lifetime, freshness and factors are pack or environment values with no default. The shipped pack has no `limits/approval_evidence.json`, so every such approval is refused until the Founder gives the values |
+| The event records method, freshness and channel, signed over the binding hash | Not here: `feat/TRU-15-approval-signed`, stacked on this branch |
+
+## Adversarial QA
+- Hand mutants, each killed by an N13 test: the once-only id not passed to the store; the binding not compared; the token's tenant not compared; a login from before the request allowed; the decision not compared; the token's audience not checked; the gate asked only when one is composed. Two of them (the login time, the decision) survived the first version of the tests, which were then extended.
+- Known limit: the gate is composed over the one verified pack (`Deps.Verified`). In a process that serves several packs, that pack's policy judges every request. It never loosens to no policy; per-pack policies are a follow-up.
+
+## Pre-work for the next agent
+- Exact next step: the independent read of migration 0077 (its SQL has not changed since 0075).
+- Open questions (owner): the policy values and the channel id (Founder).
