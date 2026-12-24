@@ -120,6 +120,9 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	return out, nil
 }
 
+// gapReadCapability names, on /readyz, the pack member that says which read capability's circuit guards an evidence source.
+const gapReadCapability = "the pack's evidence_sources read_capability"
+
 // readCircuits is the circuits of the three roles' reads, or nil when no read capability is named. A named capability the pack gives no limits for, or names with no circuit limits in the
 // pack, is a gap naming the three settings: a read is never guarded by a default circuit (AGENT-16).
 func (in evidenceAdapterIn) readCircuits() (portread.Circuits, []string) {
