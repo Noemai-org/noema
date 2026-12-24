@@ -213,3 +213,13 @@ What Trust answers for an open intent, observed in the composed core:
 - Open questions (owner): what a person is told after a gate refusal (Architect).
 - Files to read first: `orchestrator/unresolved.go`.
 - Do not touch: the speech threshold (AGENT-16).
+
+# Session 2026-12-24 20:30 WAT · AMB-02 · G2 (the rehearsal: an open message ended with no decision)
+
+## Session summary
+- What changed (PR noema#1680): `orchestrator/portadapters/trust/writerule.go`. A required slot that the stored intent holds as ambiguous, unresolved or absent is now null to the pack's `write_when`. Before, the rule refused to answer, Trust stopped at T3 and the question of T7 was never asked.
+- Why: seen in the free rehearsal of the fifteen stories on the combined copy (SYNTHETIC REHEARSAL, not gate evidence): more than fifteen cases ended this way. `TestAMB02NoOpenMessageOfAnyIntentEndsInSilence` did not show it because its Trust read a double of the intent and of the write rule; it now reads the stored intent and the pack's own rule.
+- Risks, and how they are contained: an intent with an open required slot can only be asked about or handed off (`decide.Admit`), so a null can never lead to a write. A slot said to be resolved, or of which nothing is said, with no value is refused as before.
+- Tests added (REQ-AMB-001, REQ-AMB-004, INV-06): `TestWriteRuleReadsAnOpenRequiredSlotAsNull`; the composed test over every intent of the pack, both ways of running a turn.
+- Hand mutants: any status counts as open; only an ambiguous slot counts as open: both killed. Dropping "required" from the condition changes nothing a caller can see, because the status map holds required slots only (equivalent).
+- Regression cases added: the two tests above. Debt entries: none. Conflicts raised: none.
