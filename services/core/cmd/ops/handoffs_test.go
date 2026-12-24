@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
-	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -56,7 +55,7 @@ func newOpenWorld(t *testing.T) *openWorld {
 	for _, id := range []string{mTenantA, mTenantB} {
 		w.trust[id] = testpg.EmitterLogin(t, m.admin, dsn, id, "core-trust")
 	}
-	w.app = &chain.Appender{Clock: m.clk, IDs: w.ids, Signers: recordsig.All(t, m.admin, "ops-handoffs", nil)}
+	w.app = &chain.Appender{Clock: m.clk, IDs: w.ids, Signers: m.changer.store.Appender.Signers}
 	w.opener = &handoffOpener{verifier: m.changer.verifier, logins: m.logins, app: w.app, clock: m.clk, timeout: 5 * time.Second}
 	return w
 }
