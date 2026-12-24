@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator/handoff/settings"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -30,5 +31,15 @@ func New(clk clock.Clock) (*Binder, error) {
 
 // InForce implements recorder.HandoffSettings.
 func (b *Binder) InForce(ctx context.Context, tx pgx.Tx, capabilityID string) (recorder.HandoffSetting, bool, error) {
-	return recorder.HandoffSetting{}, false, errors.New("handoffbind: not built")
+	if b == nil || b.clock == nil {
+		return recorder.HandoffSetting{}, false, ErrConfig
+	}
+	s, err := settings.At(ctx, tx, capabilityID, b.clock.Now())
+	if errors.Is(err, settings.ErrNone) {
+		return recorder.HandoffSetting{}, false, nil
+	}
+	if err != nil {
+		return recorder.HandoffSetting{}, false, err
+	}
+	return recorder.HandoffSetting{CapabilityID: s.CapabilityID, Version: s.Version}, true, nil
 }

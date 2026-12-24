@@ -31,8 +31,28 @@ func checkHandoff(r Request) error {
 }
 
 // bindHandoff adds to the DECISION_MADE payload of an ESCALATE what makes it a handoff that can be delivered or not (REQ-TRU-010; A1867, A1879). An ESCALATE of its own names the setting in force, when there is
-// one: a send is bound to that version, so a later change of the setting moves nothing already decided. An ESCALATE reached on a step of a handoff is no handoff: it names the disposition it follows, which must
-// be an ESCALATE of the same tenant and intent, and carries no setting.
+// one: a send is bound to that version, so a later change of the setting moves nothing already decided. An ESCALATE reached on a step of a handoff is no handoff: it names the disposition it follows, which Write
+// has checked is an ESCALATE of the same tenant and intent, and carries no setting.
 func (w *Writer) bindHandoff(ctx context.Context, tx pgx.Tx, r Request, payload map[string]any) error {
-	return errors.New(errPrefix + "the handoff binding is not built")
+	if r.Decision.Outcome() != decide.Escalate {
+		return nil
+	}
+	if r.HandoffStepOf != "" {
+		payload["disposition_decision_id"] = r.HandoffStepOf
+		return nil
+	}
+	if w.Handoffs == nil {
+		return nil
+	}
+	s, found, err := w.Handoffs.InForce(ctx, tx, r.HandoffCapabilityID)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%sread the handoff setting: %w", errPrefix, err)
+	case !found:
+		return nil
+	case s.Version < 1:
+		return errors.New(errPrefix + "the handoff setting names no version")
+	}
+	payload["handoff_setting"] = map[string]any{"capability_id": s.CapabilityID, "config_version": s.Version}
+	return nil
 }

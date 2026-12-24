@@ -254,6 +254,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err := w.checkStateEvents(r); err != nil {
 		return Result{}, err
 	}
+	if err := checkHandoff(r); err != nil {
+		return Result{}, err
+	}
 	if w.Reserver == nil && slices.ContainsFunc(r.StepReservations, func(x *Reservation) bool { return x != nil }) {
 		return Result{}, ErrReservationNotWired
 	}
@@ -324,8 +327,11 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if found {
 		return stored, nil
 	}
-	if r.DispositionDecisionID != "" {
-		if err := requireEscalationDisposition(ctx, tx, r); err != nil {
+	for _, id := range []string{r.DispositionDecisionID, r.HandoffStepOf} {
+		if id == "" {
+			continue
+		}
+		if err := requireEscalationDisposition(ctx, tx, r, id); err != nil {
 			return Result{}, err
 		}
 	}
@@ -415,6 +421,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		decisionMade["confirmation_request_id"] = requestID
 	} else if state != "" {
 		decisionMade["confirmation_request_id"] = state // the request this decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined
+	}
+	if err := w.bindHandoff(ctx, tx, r, decisionMade); err != nil {
+		return Result{}, err
 	}
 	if err := w.appendStateEvents(ctx, tx, r); err != nil { // A1290: the steps' own events come first and commit with the decision, or not at all (EC-E16)
 		return Result{}, err
@@ -721,10 +730,10 @@ func (w *Writer) checkEarly(r Request) (decide.Basis, string, bool, error) {
 
 // requireEscalationDisposition checks, before anything is written, that the disposition a decision names is an existing ESCALATE decision of the same tenant (REQ-TRU-010). A
 // missing decision, another tenant's, one with another outcome and (A542) one of another intent or intent hash are one answer. The database's foreign key (migration 0012) says the first three behind it.
-func requireEscalationDisposition(ctx context.Context, tx pgx.Tx, r Request) error {
+func requireEscalationDisposition(ctx context.Context, tx pgx.Tx, r Request, id string) error {
 	var outcome, intentHash string
 	var intentID *string
-	err := tx.QueryRow(ctx, `SELECT outcome, intent_hash, json ->> 'intent_id' FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, r.TenantID, r.DispositionDecisionID).Scan(&outcome, &intentHash, &intentID)
+	err := tx.QueryRow(ctx, `SELECT outcome, intent_hash, json ->> 'intent_id' FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, r.TenantID, id).Scan(&outcome, &intentHash, &intentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrDispositionNotValid
 	}
