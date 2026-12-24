@@ -155,3 +155,32 @@ func TestTheRateAdapterNeedsItsPartsAndATimeout(t *testing.T) {
 		}
 	}
 }
+
+// A2037 (REQ-TRU-012, REQ-TRU-010): the grant of a step of a handoff does not use up the hour of its principal, for that capability or any other. The database holds that the disposition it names is an ESCALATE
+// (decision_record_disposition_fkey), so nothing else can be dressed as one.
+func TestTheGrantOfAHandoffStepDoesNotUseUpTheRate(t *testing.T) {
+	w := newWorld(t)
+	r := w.rates(limitsFake{rcap: 1})
+	w.grant(tenantA, "usr_a", rcap, 30)
+	if !ask(t, r, tenantA, "usr_a", rcap) {
+		t.Fatal("one grant of a limit of one: not over the rate")
+	}
+	w.exec(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		SELECT 'dec_rateesc', tenant_id, json || '{"decision_id": "dec_rateesc", "outcome": "ESCALATE", "evidence_snapshot_id": "evs_rateesc"}', 'ESCALATE', intent_hash, policy_versions_json, sig_key_id, sig_value FROM decision_record WHERE decision_id = 'dec_rate0'`)
+	w.exec(`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, disposition_decision_id, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		SELECT 'dec_ratestep', tenant_id, json || '{"decision_id": "dec_ratestep", "disposition_decision_id": "dec_rateesc", "evidence_snapshot_id": "evs_ratestep"}', 'ALLOW', 'dec_rateesc', intent_hash, policy_versions_json, sig_key_id, sig_value
+		FROM decision_record WHERE decision_id = 'dec_rate0'`)
+	w.exec(`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value, created_at)
+		SELECT 'grt_ratestep', tenant_id, 'dec_ratestep', 'n_ratestep', json || '{"decision_id": "dec_ratestep", "principal_id": "usr_handoff"}', policy_id, policy_version, expires_at, sig_key_id, sig_value, created_at
+		FROM decision_grant WHERE decision_id = 'dec_rate0'`)
+	if ask(t, r, tenantA, "usr_handoff", rcap) {
+		t.Error("the only grant of the principal is a step of a handoff: over the rate")
+	}
+}
+
+func (w *world) exec(sql string) {
+	w.t.Helper()
+	if _, err := w.admin.Exec(tctx(w.t), sql); err != nil {
+		w.t.Fatal(err)
+	}
+}
