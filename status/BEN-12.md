@@ -335,7 +335,7 @@ Every story started. What stopped the others, for the owners of the core and the
 3. A complaint is never put to the person to confirm (US-15, US-18): the pack's complaint action needs a case reference that a first evaluation does not have, and the pack has no words for the prompt. A switch that timed out escalates instead.
 4. After a grant is voided because the facts changed, the turn stays unavailable (DUP-0007/0008/0015/0016/1006, POL-0007, STATE-0011/0031).
 5. HOST-0001/0011 stop at `readseal: classify: no effective time`; AUTH-0012 is refused and then has no explanation; STATE-0002/0022/0042 stop at the reconciliation with an internal error; STATE-0006/0026 end with no decision.
-6. POL-0002/0011 timed out at the model call under load. They were not run again.
+6. POL-0002/0011 failed because of the runner, not the load: it delayed a read by 3,000 ms while the core waits 2,000 ms, and the script asked the policy publisher at the wrong port. Both are fixed (BEN-33's delay is now 1,500 ms; the port is 8444).
 
 ## Adversarial QA
 - Hand mutants, 10 of 10 killed: the run ID of a rehearsal not seen; a run answered by the sheet; a rehearsal answered by a provider; the sheet's label not checked; scoring takes a rehearsal as a run; a text that the sheet does not hold is answered; a run with no cost records accepted; the overlay keeps the reduced pack; a rehearsal compared as a run (`test_a_rehearsal_is_never_compared_as_a_run`); a rehearsal packaged as evidence (`test_a_rehearsal_is_never_packaged_as_evidence`).
