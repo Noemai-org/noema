@@ -269,6 +269,10 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 		}
 		steps = append(steps, gs)
 	}
+	created, err := planCreatedOf(r)
+	if err != nil {
+		return recorder.Request{}, err
+	}
 	reservations, err := reservationsOf(r)
 	if err != nil {
 		return recorder.Request{}, err
@@ -276,7 +280,24 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID, StepReservations: reservations,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
 		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, RefusedRequestID: r.RefusedRequestID, Clarification: newClarification(r.Clarification),
-		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
+		PlanInputs: planInputsOf(r.PlanInputs), PlanCreated: created, Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
+}
+
+// planCreatedOf is the plan of an ALLOW with write steps as the Writer records it (PLN-03, A1956). Such a decision whose plan does not say how the action graph admitted its steps is not a
+// request (fail closed, REQ-AUD-002); every other decision has none.
+func planCreatedOf(r intake.RecordRequest) (*recorder.PlanCreated, error) {
+	if len(r.Steps) == 0 {
+		return nil, nil
+	}
+	p := r.PlanPath
+	if p == nil || len(p.Nodes) != len(r.Steps) {
+		return nil, fmt.Errorf("%w: the plan does not say how the action graph admitted its steps", ErrRecordRequest)
+	}
+	out := &recorder.PlanCreated{GraphID: p.GraphID, GraphVersion: p.GraphVersion, IntentNode: p.IntentNode, Nodes: slices.Clone(p.Nodes)}
+	for _, e := range p.Edges {
+		out.Edges = append(out.Edges, recorder.PlanEdge{Step: e.Step, DependsOn: e.DependsOn, Node: e.Node})
+	}
+	return out, nil
 }
 
 // reservationsOf is the index-aligned reservation list of a request that carries one (A1130): the one entry sits at the step the intake names, and nothing else reserves. A reservation that names

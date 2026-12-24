@@ -167,6 +167,25 @@ type PlanStep struct {
 type Plan struct {
 	Hash  string
 	Steps []PlanStep
+	// Path is how the pack's action graph admitted the steps (REQ-AG-003, A1956). The Planner's adapter sets it for every plan that has a step. It is not hashed and decides nothing:
+	// it goes to the Record as PLAN_CREATED.
+	Path *PlanPath
+}
+
+// PlanPath is the graph a plan is a path of, the node of each step in step order, and the declared edges that admitted the steps.
+type PlanPath struct {
+	GraphID      string // optional: the pack's id of the graph
+	GraphVersion string
+	IntentNode   string
+	Nodes        []string
+	Edges        []PlanEdge
+}
+
+// PlanEdge is one declared edge that admitted a step: the step's own node depends on DependsOn. A step that is a declared root has none.
+type PlanEdge struct {
+	Step      int
+	DependsOn string
+	Node      string
 }
 
 // Planner answers T14. The adapter calls execution/planner and returns ErrPlanInvalid when the plan cannot be built or hashed; Trust imports no execution package.
@@ -204,6 +223,7 @@ type RecordRequest struct {
 	Evaluated           *decide.BasisBuilder
 	BasisDigest         string
 	PlanHash            string
+	PlanPath            *PlanPath // the plan's path of the action graph (A1956), for the PLAN_CREATED event of an ALLOW with write steps; nil for every other decision
 	Steps               []RecordStep
 	ConfirmationEventID string // empty when no confirmation was required
 	// ConfirmationPlanHash is the plan hash that confirmation was given for (A230), empty with no confirmation; the writer refuses an ALLOW whose steps carry another.

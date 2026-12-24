@@ -179,6 +179,8 @@ type Request struct {
 	// of the winning PERMIT rule of each, the facts a continuation learned and the SLA phase of the evaluation. The writer stores them in the decision's own transaction, as Trust's
 	// login; Execution's plan source reads them and refuses a decision with none. Required for an ALLOW with steps and for no other decision (anything else that carries them is ErrRequest).
 	PlanInputs *PlanInputs
+	// PlanCreated is the plan of an ALLOW with write steps, for its PLAN_CREATED event (PLN-03; plan_created.go). Any other decision that carries one is ErrRequest.
+	PlanCreated *PlanCreated
 	// Resolution is the candidate ranking of this evaluation (T7 to T9), when the evaluation ranked candidates; nil when it did not (A1290). The Writer appends CANDIDATES_RESOLVED with the decision.
 	Resolution *ResolutionRequest
 	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
@@ -521,6 +523,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			return Result{}, fmt.Errorf("%sinsert the plan inputs: %w", errPrefix, err)
 		}
 	}
+	if err := w.appendPlanCreated(ctx, tx, r, decisionID); err != nil {
+		return Result{}, err
+	}
 	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID}
 	reserved := false
 	for i, s := range r.Steps {
@@ -561,6 +566,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 func checkReservations(r Request) error {
 	if r.PlanInputs != nil && (len(r.Steps) == 0 || len(r.PlanInputs.Capabilities) == 0 || r.PlanInputs.SLAPhase == "") {
 		return fmt.Errorf("%w: plan inputs belong to a decision with write steps, and name a capability and an SLA phase", ErrRequest)
+	}
+	if err := checkPlanCreated(r); err != nil {
+		return err
 	}
 	if len(r.StepReservations) == 0 {
 		return nil

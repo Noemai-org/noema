@@ -21,15 +21,14 @@ A plan is the list of steps Noema will take for one decision. This package build
 - Tests: `planner_test.go`; `property_test.go` (rapid): same inputs give the same hash whatever the map order, and any field change changes it.
 - `NewPath(reg, PathRequest)` builds a plan that is a path of the graph (`path.go`, REQ-AG-003). Every step is a declared root or comes after every node it depends on; a step listed before one it depends on is moved after it, and otherwise the order given is kept. A gap, a missing edge, a cycle, a repeated or undeclared node gives `ErrNotAPath` and no plan. Example: for the graph a, b (depends on a), c (depends on b), the steps `c, a, b` plan as `a, b, c`; the steps `a, c` are refused.
 - `PathRequest.Continuation` is the one next step after a verified one (A1258): the step before it has run and is not in the plan. The planner has no execution history, so this is the caller's claim.
-- `Plan.Admissions()` says, for each step, whether it is a root or which declared edges admitted it, and whether the claim above was relied on. It is not in `plan.v1`, is not hashed and is not stored.
+- `Plan.Admissions()` says, for each step, whether it is a root or which declared edges admitted it, and whether the claim above was relied on. It is not in `plan.v1` and is not hashed. For an ALLOW it is stored in the `PLAN_CREATED` event (`admitting_edges`, A1956), which Trust writes.
 - Tests: `path_test.go` (a rapid property over random graphs, the refusals, and a check that no product code builds a plan with `New`, which does not see the graph).
 - Used by `orchestrator/portadapters/trust` (`planner.NewPath` is the default build function), by the plan source in `cmd/core`, and by `internal/vectors` (hashes only).
 
 ## What is not done
 
 - The signature `plan(intent_node, disposition, ...)` of REQ-PLN-001 and `PLAN_PRECONDITION_UNMET`: which steps may run is decided before the planner, by `portadapters/runnable`; the planner evaluates no predicate.
-- Storing the admitting edge (REQ-AG-003, "the plan records"): `plan.v1` has no member for it, and where it is stored is an open decision (`status/PLN-03.md`).
-- Storing the plan and the `PLAN_CREATED` event are Trust's (see `trust/recorder`).
+- The `PLAN_CREATED` event is Trust's (`trust/recorder/plan_created.go`). A decision that is not an ALLOW records no plan.
 
 ## Blockers and constraints
 
@@ -38,7 +37,7 @@ A plan is the list of steps Noema will take for one decision. This package build
 
 ## What it needs
 
-- A decision on where the admitting edge is stored.
+- Nothing open.
 
 ## Works with
 
