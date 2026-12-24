@@ -2,7 +2,8 @@
 -- merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0090 is free beside the blocks the open pull requests hold (0074, 0080 to 0084, 0100 to 0109); the later to merge renumbers (A34).
 --
 -- What a handoff is. There is no handoff table: a handoff is the ESCALATE disposition decision the Record already holds (A1906: no second handoff record). Its reference is the decision's own, with the prefix
--- changed: `hof_X` is the handoff of `dec_X`. So a reference names at most one decision, and one that names no ESCALATE decision of the login's tenant is no handoff.
+-- changed: `hof_X` is the handoff of `dec_X`. So a reference names at most one decision, and one that names no ESCALATE decision of the login's tenant is no handoff. Nor is a decision on one step of a handoff:
+-- it names the disposition it follows.
 --
 -- handoff_opened: one row for a handoff an authorised operator opened, keyed by (tenant, reference). The row says nothing of its own: a trigger compares who, when and which event with the HANDOFF_OPENED Record
 -- event it names, for every writer, the owner and a superuser included, so a row cannot exist without its event, nor name another person, time or handoff. A second opening finds the row and writes nothing.
@@ -32,7 +33,8 @@ DECLARE v_tenant text := public.record_login_tenant('write');
 BEGIN
   RETURN QUERY SELECT e.correlation_id, e.payload ->> 'mode' FROM public.record_event e
     WHERE e.tenant_id = v_tenant AND e.event_type = 'DECISION_MADE' AND e.object_ref = 'dec_' || substr(p_handoff_ref, 5)
-      AND p_handoff_ref ~ '^hof_[0-9A-Za-z]{2,32}$' AND e.written_by = 'core-trust' AND e.payload ->> 'decision_outcome' = 'ESCALATE';
+      AND p_handoff_ref ~ '^hof_[0-9A-Za-z]{2,32}$' AND e.written_by = 'core-trust' AND e.payload ->> 'decision_outcome' = 'ESCALATE'
+      AND NOT e.payload ? 'disposition_decision_id';
 END $$;
 ALTER FUNCTION public.handoff_disposition(text) OWNER TO record_append;
 REVOKE ALL ON FUNCTION public.handoff_disposition(text) FROM PUBLIC;
