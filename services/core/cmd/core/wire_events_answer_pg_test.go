@@ -22,6 +22,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/events"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/explanation"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -38,7 +39,7 @@ const (
 )
 
 // saExplainer is the composed explainer with its own Record login, its own registered key and a pack that words this refusal.
-func saExplainer(t *testing.T, w *us18World, reason string) func(ctx context.Context, s explanation.Subject, decisionID string) (explanation.Explanation, error) {
+func saExplainer(t *testing.T, w *us18World) func(ctx context.Context, s explanation.Subject, decisionID string) (explanation.Explanation, error) {
 	t.Helper()
 	settings := explainerSettingsFor(t)
 	settings[EnvExplainerNoWriteOutcome] = us18Pack.NoWriteOutcome
@@ -52,7 +53,7 @@ func saExplainer(t *testing.T, w *us18World, reason string) func(ctx context.Con
 	in := explainerInput(t, settings)
 	in.Clock, in.IDs, in.TrustLogins = w.clk, ids.New(w.clk, nil), map[string]*pgxpool.Pool{confTenant: w.trust}
 	in.Seams.Templates = func(Env) (explanation.Templates, map[string][]string, error) {
-		key := us18Pack.NoWriteOutcome + "/REJECT_" + reason + "_" + us18Pack.After.Classification // A1967: a late confirmation is worded by the new state
+		key := us18Pack.NoWriteOutcome + "/REJECT_" + string(contracts.ErrorsV3ErrorCodeCONFIRMATIONBINDINGMISMATCH) + "_" + us18Pack.After.Classification // A1967: a late confirmation is worded by the new state
 		raw, _ := json.Marshal(map[string]string{key: saSummary, key + "/next_what": saNext, key + "/advice_do_not": saAdvice})
 		tpl, err := explanation.ParseTemplates(map[string][]byte{"en-NG": raw})
 		return tpl.WithMaskingLimits(rqMasking(t)), map[string][]string{"en-NG": {"SYNTHETIC forbidden"}}, err
@@ -87,7 +88,7 @@ func TestEDG02TheAnswerOfAComposedExplanationIsReadOnTheStreamAndAfterAReload(t 
 	if err := w.admin.QueryRow(deadline(t), `SELECT decision_id, json -> 'reason_codes' ->> 0 FROM decision_record WHERE outcome = 'REJECT'`).Scan(&decision, &reason); err != nil {
 		t.Fatal(err)
 	}
-	got, err := saExplainer(t, w, reason)(deadline(t), explanation.Subject{TenantID: confTenant, PrincipalID: us18User}, decision)
+	got, err := saExplainer(t, w)(deadline(t), explanation.Subject{TenantID: confTenant, PrincipalID: us18User}, decision)
 	if err != nil || !strings.HasPrefix(got.Text, saSummary) || got.NoAnswer != "" {
 		t.Fatalf("explanation %+v, %v", got, err)
 	}
@@ -130,9 +131,10 @@ func TestEDG02TheAnswerOfAComposedExplanationIsReadOnTheStreamAndAfterAReload(t 
 		return rec.Code, rec.Body.String()
 	}
 	const conversation, investigation = "/v1/conversations/" + us18Inv + "/events", "/v1/investigations/" + us18Inv
+	// The pack lists no advice for the new state (a confirmed correction), so its advice text is not shown (REQ-RES-003).
 	for range 2 { // a second read, as a page that is loaded again makes, is told the same
 		code, body := read(us18User, conversation, "")
-		if code != 200 || strings.Count(body, "event: answer\n") != 1 || !strings.Contains(body, saSummary) || !strings.Contains(body, saNext) || !strings.Contains(body, saAdvice) || strings.Contains(body, reason) || strings.Contains(body, decision) {
+		if code != 200 || strings.Count(body, "event: answer\n") != 1 || !strings.Contains(body, saSummary) || !strings.Contains(body, saNext) || !strings.Contains(body, `"do_not":[]`) || strings.Contains(body, saAdvice) || strings.Contains(body, reason) || strings.Contains(body, decision) {
 			t.Fatalf("the stream: %d\n%s", code, body)
 		}
 		code, body = read(us18User, investigation, "")
