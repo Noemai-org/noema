@@ -9,8 +9,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
-
-	"github.com/Noemai-org/noema/services/core/record/payloadguard"
+	"unicode/utf8"
 )
 
 // shape is the contract's definition of one member, restated: the JSON type, the patterns (a value of a union matches one), the enum, the bounds of an integer, the item shape of a list,
@@ -19,22 +18,29 @@ type shape struct {
 	kind     string // "string", "integer", "boolean", "array" or "object"
 	pats     []string
 	maxLen   int // the contract's maxLength of a string member, 0 for none
+	minLen   int // the contract's minLength of a string member, 0 for none
+	text     textRule
 	enum     []string
 	lo, hi   int64
 	hasHi    bool
 	nullable bool
 	items    *shape
 	unique   bool
+	minItems int // the contract's minItems of a list, 0 for none
+	maxItems int // the contract's maxItems of a list, 0 for none
 	members  map[string]shape
 	required []string
 	res      []*regexp.Regexp // the compiled pats, filled once when the table is built
 }
 
 // conditional is the contract's one conditional rule (an if, a then and an else): when the member named by when holds value, the members are required, and when it does not they are refused
-// (PostRemedyWatchClosedPayload, A1133: with the result LATE_SUCCESS an incident and the verifier's evidence hash, and with none they are never served).
+// (PostRemedyWatchClosedPayload, A1133: with the result LATE_SUCCESS an incident and the verifier's evidence hash, and with none they are never served). With unless it is the other way round:
+// the members are refused when the value holds and required when it does not, and the integer member named by zero is 0 when it holds (SlaEvaluatedPayload, A1862: a clock not started has no times).
 type conditional struct {
 	when, value string
 	members     []string
+	unless      bool
+	zero        string
 }
 
 // payloadForm is one definition an event type is served from. A type with two forms (a verification read) names, in `when`, the member whose presence selects the form; the form with no
@@ -124,13 +130,15 @@ func (f payloadForm) serve(stored map[string]any) payloadOutcome {
 
 // serveMembers builds the members of a payload or of a nested document from the stored ones: only the members the contract lists, each only if its value fits. It returns the members
 // served, the number of stored members dropped (listed, present and not served) and whether a required member is missing or dropped. The members of the conditional rule are required when the
-// stored member it names holds its value and refused otherwise.
+// stored member it names holds its value and refused otherwise, or the other way round (unless).
 func serveMembers(stored map[string]any, members map[string]shape, required []string, cond *conditional) (map[string]any, int, bool) {
 	out := make(map[string]any, len(members))
 	dropped := 0
 	refused := map[string]bool{}
 	if cond != nil {
-		if v, ok := stored[cond.when].(string); ok && v == cond.value {
+		v, ok := stored[cond.when].(string)
+		holds := ok && v == cond.value
+		if holds != cond.unless {
 			required = append(append([]string(nil), required...), cond.members...)
 		} else {
 			for _, m := range cond.members {
@@ -159,7 +167,7 @@ func serveMembers(stored map[string]any, members map[string]shape, required []st
 		}
 		out[name] = served
 	}
-	lost := false
+	lost := cond != nil && cond.zero != "" && stored[cond.when] == cond.value && out[cond.zero] != int64(0)
 	for _, name := range required {
 		if _, ok := out[name]; !ok {
 			lost = true
@@ -214,28 +222,20 @@ func (sh shape) stringFits(s string) bool {
 			return true
 		}
 	}
-	if sh.maxLen > 0 && len(s) > sh.maxLen {
+	if n := utf8.RuneCountInString(s); n < sh.minLen || (sh.maxLen > 0 && n > sh.maxLen) { // the contract's lengths count characters
 		return false
 	}
-	for _, re := range sh.res {
-		if re.MatchString(s) {
-			return guardPasses(s)
-		}
+	if sh.text != textNone {
+		return sh.textFits(s)
 	}
-	return false
+	return sh.matches(s) && guardPasses(s)
 }
 
-func guardPasses(s string) bool {
-	raw, err := json.Marshal(map[string]string{"v": s})
-	if err != nil {
-		return false
-	}
-	return payloadguard.Check(raw) == nil
-}
+func guardPasses(s string) bool { return guardAdmits(map[string]any{"v": s}) }
 
 func (sh shape) serveList(v any) (any, bool) {
 	list, ok := v.([]any)
-	if !ok || sh.items == nil {
+	if !ok || sh.items == nil || len(list) < sh.minItems || (sh.maxItems > 0 && len(list) > sh.maxItems) {
 		return nil, false
 	}
 	out := make([]any, 0, len(list))
