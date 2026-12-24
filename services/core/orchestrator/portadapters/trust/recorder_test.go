@@ -96,7 +96,22 @@ func recRequest(t *testing.T, n int) intake.RecordRequest {
 		disposition = "dec_01DISP"
 	}
 	return intake.RecordRequest{TenantID: recTenant, CorrelationID: "corr_ABC123", PrincipalID: "usr_88213", IntentID: "int_01J9X3", IntentHash: recHash(1), IntentVersion: 2,
-		Decision: d, Evaluated: b.Sealed(), BasisDigest: digest, PlanHash: recHash(4), Steps: steps, DispositionDecisionID: disposition}
+		Decision: d, Evaluated: b.Sealed(), BasisDigest: digest, PlanHash: recHash(10), PlanPath: recPath(n), Steps: steps, DispositionDecisionID: disposition}
+}
+
+// recPath is the path of an n-step plan in a SYNTHETIC graph where each step depends on the one before it; a read has none.
+func recPath(n int) *intake.PlanPath {
+	if n == 0 {
+		return nil
+	}
+	p := &intake.PlanPath{GraphID: "work.graph.synthetic", GraphVersion: "1.0.0", IntentNode: "work.intent.synthetic", Edges: []intake.PlanEdge{}}
+	for i := 0; i < n; i++ {
+		p.Nodes = append(p.Nodes, "node_"+string(rune('a'+i)))
+		if i > 0 {
+			p.Edges = append(p.Edges, intake.PlanEdge{Step: i, DependsOn: p.Nodes[i-1], Node: p.Nodes[i]})
+		}
+	}
+	return p
 }
 
 type recFacts struct {
@@ -638,14 +653,14 @@ func (w *recWorld) rows(t *testing.T) (records, grantRows, events int) {
 	return w.count(t, `SELECT count(*) FROM decision_record`) - w.dispositions, w.count(t, `SELECT count(*) FROM decision_grant`), w.count(t, `SELECT count(*) FROM record_event`) - w.dispositions
 }
 
-// An ALLOW with two write steps writes the record, two grants and three events together, and the result names them, one grant per step in step order.
+// An ALLOW with two write steps writes the record, its plan, two grants and four events together, and the result names them, one grant per step in step order.
 func TestRecordWritesTheDecisionTheGrantsAndTheirEventsTogether(t *testing.T) {
 	w := newRecWorld(t)
 	got, err := w.a.Record(recCtx(t), w.action(t, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 3 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
 		t.Fatalf("rows: %d records, %d grants, %d events", rec, gr, ev)
 	}
 	if len(got.GrantIDs) != 2 {
@@ -694,7 +709,7 @@ func TestASecondRecordOfTheSameDecisionReturnsTheStoredOne(t *testing.T) {
 	if second.DecisionID != first.DecisionID || len(second.GrantIDs) != 2 || second.GrantIDs[0] != first.GrantIDs[0] || second.GrantIDs[1] != first.GrantIDs[1] {
 		t.Fatalf("first %+v second %+v", first, second)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 3 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
 		t.Fatalf("rows after a retry: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }
@@ -865,7 +880,7 @@ func TestConcurrentRecordsOfTheSameDecisionWriteOneSet(t *testing.T) {
 			t.Fatalf("record %d: %+v, record 0: %+v", i, got[i], got[0])
 		}
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 3 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
 		t.Fatalf("rows after %d concurrent records: %d records, %d grants, %d events", n, rec, gr, ev)
 	}
 	if v, err := chain.Verify(recCtx(t), w.admin, recTenant); err != nil || v != int64(3+w.dispositions) {
@@ -892,7 +907,7 @@ func TestAFailureAfterTheDecisionInsertRollsBackTheGrants(t *testing.T) {
 	if err != nil || len(got.GrantIDs) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 3 {
+	if rec, gr, ev := w.rows(t); rec != 1 || gr != 2 || ev != 4 {
 		t.Fatalf("rows after the retry: %d records, %d grants, %d events", rec, gr, ev)
 	}
 }

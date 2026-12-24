@@ -128,5 +128,6 @@ func (d *us18Trust) Runnable(context.Context, intake.RunnableQuery) ([]string, e
 	return []string{us18Pack.Capability}, nil
 }
 func (d *us18Trust) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
-	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: us18Pack.Capability, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params")}}}, nil
+	return intake.Plan{Hash: us18Hash("plan"), Steps: []intake.PlanStep{{CapabilityID: us18Pack.Capability, TargetRef: us18Pack.Target, ParamsHash: us18Hash("params")}},
+		Path: &intake.PlanPath{GraphVersion: "1.0.0", IntentNode: us18Pack.IntentNode, Nodes: []string{"synthetic_write"}}}, nil
 }
