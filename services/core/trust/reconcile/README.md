@@ -20,7 +20,7 @@ A required fact whose own status is CONTRADICTORY stops a settled answer, whatev
 ## What is done
 
 - `Reconcile(ruleSet, evidence, now)` in `reconcile.go`; `ParseRuleSet` in `ruleset.go`.
-- `FreezeGate`, `Permission` and `PermitTarget` (`freeze.go`): a grant needs a Permission, so a frozen target cannot get a grant for a capability the pack does not allow under a freeze.
+- `FreezeGate`, `Permission` and `PermitTarget` (`freeze.go`): a grant needs a Permission, so a frozen target cannot get a grant for a capability the pack does not allow under a freeze. `WriteFreeze` derives the freeze of a target: a confirmed compensation freezes it and allows no capability, whatever the pack lists (A1965).
 - Freeze rows and lifts (`freeze_row.go`): `NewFreezeSet`, `NewReversalFreeze`, `NewFreezeCleared`, `EffectiveFrozen`, `ReadFreeze`.
 - Tests: permutation, window, freeze row, enum and permit-caller tests.
 

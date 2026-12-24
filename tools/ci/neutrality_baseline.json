@@ -1839,9 +1839,7 @@
   "workflow_term:escalat": 2
  },
  "services/core/trust/intake/steps_t10_t12.go": {
-  "term:ledger": 2,
-  "term:reversal": 3,
-  "workflow_term:escalat": 21
+  "term:ledger": 2
  },
  "services/core/trust/intake/steps_t10_t12_test.go": {
   "term:customer": 1,

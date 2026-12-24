@@ -146,8 +146,9 @@ func (s *SealedSteps) StepFacts(ctx context.Context, snap SealedSnapshot, st int
 	if rec.Classification == "" || rec.Classification == reconcile.InsufficientEvidence { // a waiting answer is sealed as INSUFFICIENT_EVIDENCE (A659): nothing is permitted on it
 		return RecordStepFacts{}, wrapped(ErrStepPermission, nil)
 	}
-	frozen := reconcile.EffectiveFrozen(rec.Frozen, reconcile.ReadFreeze(ctx, s.freeze, snap.TenantID, st.TargetRef))
-	perm, err := reconcile.NewFreezeGate(rec.AllowedUnderFreeze).PermitTarget(frozen, st.CapabilityID, st.TargetRef)
+	derived, allowed := reconcile.WriteFreeze(rec.Classification, rec.Frozen, rec.AllowedUnderFreeze) // after a confirmed compensation nothing is permitted (A1965)
+	frozen := reconcile.EffectiveFrozen(derived, reconcile.ReadFreeze(ctx, s.freeze, snap.TenantID, st.TargetRef))
+	perm, err := reconcile.NewFreezeGate(allowed).PermitTarget(frozen, st.CapabilityID, st.TargetRef)
 	if err != nil {
 		return RecordStepFacts{}, wrapped(ErrStepPermission, err)
 	}

@@ -104,6 +104,37 @@ func TestA1256TheFirstEvaluationIsUnchanged(t *testing.T) {
 	}
 }
 
+// A1965, US-14 (REQ-RES-002): on a contradiction a step of the pack's handoff plan goes on when the pack lists its capability for a frozen target and the Record holds its ESCALATE. After a
+// confirmed compensation the same step is stopped, and so is one the pack does not list.
+func TestA1965AListedStepGoesOnDuringAContradictionAndNeverAfterACompensation(t *testing.T) {
+	contradiction := func(allowed ...string) Reconciliation {
+		return Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true, AllowedUnderFreeze: allowed, EscalateReason: tUnknownRsn}
+	}
+	step := func(rec Reconciliation, disp *dispFake) (decide.Decision, []decide.TraceEntry) { // T4 has asked for the step's own capability (A1257)
+		ev := newEv(t, &fake{rec: rec}).withCapability(tCreateCap)
+		ev.svc.Escalation, ev.svc.Dispositions = planSet{tCreateCap: true}, disp
+		ev.intent.CorrelationID, ev.step = tCorr, &stepScope{capabilityID: tCreateCap, disposition: tDisp}
+		return run(t, ev, decide.T10Reconciliation)
+	}
+	_, trace := step(contradiction(tCreateCap), goodDisposition())
+	wentOn(t, "a contradiction, a listed step", trace, decide.T10Reconciliation)
+	for name, c := range map[string]struct {
+		rec  Reconciliation
+		disp *dispFake
+	}{
+		"not listed":               {contradiction(tWriteCap), goodDisposition()},
+		"listed, no disposition":   {contradiction(tCreateCap), &dispFake{}},
+		"listed, and compensated":  {Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: []string{tCreateCap}, EscalateReason: tUnknownRsn}, goodDisposition()},
+		"compensated, no reason":   {Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: []string{tCreateCap}}, goodDisposition()},
+		"another reason on record": {Reconciliation{Classification: reconcile.ContradictoryState, Frozen: true, AllowedUnderFreeze: []string{tCreateCap}, EscalateReason: tPackCode + "_other"}, goodDisposition()},
+	} {
+		d, trace := step(c.rec, c.disp)
+		if d.Outcome() != decide.Escalate || trace[len(trace)-1].Step != decide.T10Reconciliation || trace[len(trace)-1].Result != decide.StepTerminal {
+			t.Errorf("%s: %s, trace %v; want ESCALATE at T10", name, d.Outcome(), trace)
+		}
+	}
+}
+
 // SR's note 6 on noema#1511 (A1256, INV-16): a hand mutant of each guard of the pass found two guards no case reached on its own: the frozen guard (the frozen case also said
 // "contradiction") and the contradiction guard (that case was also frozen). Each is now a case with only that one reason.
 func TestA1256AFrozenTargetAloneAndAContradictionAloneStillEscalateAtT10(t *testing.T) {

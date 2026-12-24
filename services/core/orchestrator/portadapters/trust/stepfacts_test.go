@@ -367,6 +367,16 @@ func TestAFrozenTargetPermitsOnlyACapabilityThePackAllowsUnderAFreeze(t *testing
 	}
 }
 
+// A1965: after a confirmed compensation no grant can be built, for no capability the pack allows under a freeze and whatever the freeze row says.
+func TestAConfirmedCompensationPermitsNothing(t *testing.T) {
+	for _, f := range []reconcile.RecordedFreeze{reconcile.FreezeNone, reconcile.FreezeCleared, reconcile.FreezeRecorded} {
+		r := &svfRecon{rec: intake.Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: []string{recCap}}}
+		if got, err := svfPermit(t, r, &svfFreeze{state: f}); !errors.Is(err, ErrStepPermission) || got.Permission.Valid() || got.TargetVersions != nil {
+			t.Errorf("freeze row %v: got %+v, %v; want ErrStepPermission and no facts", f, got, err)
+		}
+	}
+}
+
 // A freeze recorded and never cleared holds even when the classification is no longer contradictory (the safer reading, A642); a cleared freeze does not hold and does not hide a new contradiction.
 func TestARecordedFreezeHoldsUntilClearedAndAClearedOneDoesNotHideANewContradiction(t *testing.T) {
 	if got, err := svfPermit(t, svfOpen(), &svfFreeze{state: reconcile.FreezeRecorded}); !errors.Is(err, ErrStepPermission) || got.Permission.Valid() {

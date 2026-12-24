@@ -78,8 +78,8 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	if err := e.keepFreeze(rec); err != nil {
 		return decide.FailStep(err)
 	}
-	rec.Frozen = freezesTarget(rec)                                                               // a confirmed reversal freezes the target as a contradiction does (A789)
-	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...) // T14 checks the plan's capabilities against the freeze
+	rec.Frozen, rec.AllowedUnderFreeze = reconcile.WriteFreeze(rec.Classification, rec.Frozen, rec.AllowedUnderFreeze) // a confirmed compensation freezes the target and allows no write (A789, A1965)
+	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...)                      // T14 checks the plan's capabilities against the freeze
 	if rec.WaitUntil != 0 {
 		// REQ-RES-005 (interim, relayed): every disagreement is still inside its convergence window, so the answer waits: no write and no verdict until the end of the window. A waiting answer is
 		// neither a verdict nor a freeze (INV-20), so one that names a settled classification, a freeze or an end that is not in the future is a defect and fails closed (INV-16). PERD 23.3 lets
@@ -113,13 +113,14 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	return escalate(r, rec.EscalateReason, decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
 }
 
-// disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen and the
-// classification is not a contradiction (the freeze comes first); and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
+// disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen, or the
+// pack lists the step's capability for a frozen target (A1965: never after a confirmed compensation, for which WriteFreeze leaves no list), and a contradiction is always frozen; and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
 // intent and correlation whose reason codes hold the reason T10 finds now. The snapshot is not compared: the route step re-reads after the create. Anything else escalates as before; a Record
 // that cannot be read is an error and the step fails closed. The first evaluation (no step) never passes. T11 and everything after it still apply to the step.
 func (e *evaluation) disposedUnderA1256(ctx context.Context, rec Reconciliation) (bool, error) {
 	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
-		!e.svc.Escalation.Contains(e.step.capabilityID) || rec.Frozen || rec.Classification == reconcile.ContradictoryState {
+		!e.svc.Escalation.Contains(e.step.capabilityID) || (rec.Frozen && !slices.Contains(rec.AllowedUnderFreeze, e.step.capabilityID)) ||
+		(rec.Classification == reconcile.ContradictoryState && !rec.Frozen) {
 		return false, nil
 	}
 	d, err := e.verifiedDisposition(ctx)
