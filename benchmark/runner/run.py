@@ -356,6 +356,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     except GovernedError as error:
         raise CaseError(error.code, str(error)[:290]) from error
     env.fixtures.load(fixture)
+    if split.held:
+        env.held_states[case["case_id"]] = split.held
     if split.mock_case:
         env.control.load_plan(split.mock_case)
     if split.proxy is not None and env.proxy is not None:
@@ -691,6 +693,7 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
         recorder.write(out / "requests.jsonl")  # the runner's own per-request record (A444); noema#730 derives the expected RECORD_ACCESSED count from it
     (out / "refused-calls.jsonl").parent.mkdir(parents=True, exist_ok=True)
     (out / "refused-calls.jsonl").write_bytes("".join(json.dumps(entry, sort_keys=True) + "\n" for entry in env.refused).encode("utf-8"))  # A1001: which call was refused, so each refusal can be mapped to the composition
+    _write(out / "held-states.json", dict(sorted(env.held_states.items())))  # BEN-12: which faults were states of a case's own world, so nothing was loaded for them; always written, so its absence means an older runner
     if env.target_reports:
         _write(out / "target-effects.json", dict(sorted(env.target_reports.items())))  # A966: attempts (proxy) beside effects (targets); a mismatch is reported, never reconciled
     _write(out / "correlations.json", dict(sorted(env.correlations.items())))  # the evidence probes read each case's reconstruction by its correlation id
