@@ -465,11 +465,11 @@ class SlotQuestions(unittest.TestCase):
     def slot(pack, name, node=0):
         return next(s for s in pack["intent_nodes"][node]["slots"] if s["name"] == name)
 
-    def test_the_real_pack_asks_for_the_time_window_and_nothing_else(self):
+    def test_the_real_pack_asks_for_the_amount_the_other_party_and_the_time_and_nothing_else(self):
         base, _ = real()
-        # A1393: the three write nodes carry the investigate node's `when` slot and disambiguation exactly, so they ask the one question by the one key.
-        self.assertEqual(checks.slot_question_keys(base), [(n, "when", "fin.clarify.when") for n in (
-            "fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold")])
+        # A1393: the three write nodes carry the investigate node's `when` slot and disambiguation exactly, so they ask the same questions by the same keys. A1971: each missing part has its question.
+        self.assertEqual(checks.slot_question_keys(base), [(n, slot, f"fin.clarify.{slot}") for n in (
+            "fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold") for slot in ("amount", "counterparty", "when")])
         self.assertEqual(self.problems(lambda d: None), [])
 
     def test_the_english_text_is_plain_language_with_no_digit_no_placeholder_and_one_question(self):
