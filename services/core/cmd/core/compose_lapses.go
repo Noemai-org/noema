@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -74,7 +75,7 @@ func buildLapses(clk clock.Clock, clar clarificationsIn, rec *orchestratorRecord
 	l := &clarificationLapses{tenants: map[string]tenantLapses{}, clock: clk, log: clar.Logger}
 	without := 0
 	for tenant, store := range rec.stores {
-		if _, err := rules(context.Background(), tenant, ""); err != nil {
+		if !hasTimes(clar.Router, rules, tenant) {
 			without++
 			continue
 		}
@@ -95,17 +96,31 @@ func buildLapses(clk clock.Clock, clar clarificationsIn, rec *orchestratorRecord
 	return l, nil
 }
 
-// lapseRules gives the three times.
+// lapseRules gives the three times of the pack that declares the intent, and the shortest of the tenant's packs for an intent no pack declares (A1972).
 func lapseRules(options, dormancy, expiry lifetimeFor) lapse.Rules {
-	return func(ctx context.Context, tenantID, _ string) (lapse.Config, error) {
-		o, oerr := options(ctx, tenantID, "")
-		d, derr := dormancy(ctx, tenantID, "")
-		e, eerr := expiry(ctx, tenantID, "")
+	return func(ctx context.Context, tenantID, intentNode string) (lapse.Config, error) {
+		o, oerr := options(ctx, tenantID, intentNode)
+		d, derr := dormancy(ctx, tenantID, intentNode)
+		e, eerr := expiry(ctx, tenantID, intentNode)
 		if err := errors.Join(oerr, derr, eerr); err != nil {
 			return lapse.Config{}, err
 		}
 		return lapse.New(o, d, e)
 	}
+}
+
+// hasTimes says whether at least one pack of the tenant states usable times. A tenant with none has no timer. An intent whose own pack states none is refused when it is asked for.
+func hasTimes(router *packRouter, rules lapse.Rules, tenant string) bool {
+	nodes := []string{""}
+	if router != nil {
+		for node := range router.tenants[tenant].nodes {
+			nodes = append(nodes, node)
+		}
+	}
+	return slices.ContainsFunc(nodes, func(node string) bool {
+		_, err := rules(context.Background(), tenant, node)
+		return err == nil
+	})
 }
 
 // dormancyOf reads `clarification_dormancy_ms` of the pack's trust limits (REQ-AMB-006); no number is held here (AGENT-16).

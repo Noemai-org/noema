@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built, tested; not yet called by the core process
 
 ## What this is for
 
-Reads from Postgres what the clarification timer needs: the facts of one investigation (for `lapse.Config`), the next lapse that follows from them, and the list of waiting investigations for the pass after a restart. Postgres is the authority; after a restart timers are re-armed from these reads, never from Temporal history (INV-30).
+Reads from Postgres what the clarification timer needs: the facts of one investigation (for `lapse.Rules`, by the node of the latest admitted intent), the next lapse that follows from them, and the list of waiting investigations for the pass after a restart. Postgres is the authority; after a restart timers are re-armed from these reads, never from Temporal history (INV-30).
 
 ## Tasks and requirements
 

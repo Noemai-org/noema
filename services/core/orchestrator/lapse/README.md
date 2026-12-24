@@ -13,7 +13,7 @@ The pure rule of the clarification timers: given an investigation's facts and "n
 
 ## What is done
 
-- `lapse.go`: `Config.Next(Investigation, now)`; `due.go`: `NextDue`. Tests: `lapse_test.go`, `due_test.go`, `from_limits_test.go`.
+- `lapse.go`: `Config.Next(Investigation, now)`; `Rules` gives the Config of an investigation by its intent's node (A1972); `due.go`: `NextDue`. Tests: `lapse_test.go`, `due_test.go`, `from_limits_test.go`.
 - `pgread/` reads the facts from Postgres; `workflows/lapse.go` has the `ClarificationLapse` workflow.
 - `cmd/core/compose_lapses.go` registers and starts the timer, `orchestrator/investigations/lapse.go` applies a lapse, and `cmd/core/answer_resume.go` resumes an investigation when its person answers.
 
