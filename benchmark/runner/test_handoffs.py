@@ -5,7 +5,7 @@ import unittest
 from typing import Any
 
 from benchmark.governed.handoff import record_problems
-from benchmark.governed.handoff_testdata import REF, body, contracts, handled
+from benchmark.governed.handoff_testdata import LATER, REF, body, contracts, handled
 from benchmark.governed.test_extract import swapped
 from benchmark.runner import reconstruction, run
 from benchmark.runner.handoffs import NotOpened, open_one
@@ -22,21 +22,22 @@ SECRETLIKE = "text-of-the-operator-client"
 class Operator:
     """A stand-in for the operator route: what it was asked to open, and the Record as it is after that."""
 
-    def __init__(self, served: Script | None = None, after: Json | None = None, error: Exception | None = None) -> None:
+    def __init__(self, served: Script | None = None, after: Json | None = None, error: Exception | None = None, stands: str | None = None) -> None:
         self.asked: list[tuple[str, str]] = []
-        self.served, self.after, self.error = served, after, error
+        self.served, self.after, self.error, self.stands = served, after, error, stands
 
-    def open(self, tenant_id: str, handoff_ref: str) -> None:
+    def open(self, tenant_id: str, handoff_ref: str) -> str:
         self.asked.append((tenant_id, handoff_ref))
         if self.error:
             raise self.error
         if self.served and self.after:
             self.served.reconstruction = self.after
+        return self.stands or handoff_ref
 
 
 class OpenOne(unittest.TestCase):
-    def run_it(self, reads: list[Any], *, timeout_s: float = 3.0) -> tuple[str | None, Operator, int]:
-        via, seen, clock = Operator(), [0], [0.0]
+    def run_it(self, reads: list[Any], *, timeout_s: float = 3.0, stands: str | None = None) -> tuple[str | None, Operator, int]:
+        via, seen, clock = Operator(stands=stands), [0], [0.0]
 
         def read() -> Any:
             seen[0] += 1
@@ -55,10 +56,38 @@ class OpenOne(unittest.TestCase):
         self.assertEqual(record_problems(body("DECIDE", "OPEN")), ["OPENING_NOT_VERIFIED"])
 
     def test_it_opens_nothing_it_cannot_name_as_the_one_handoff(self) -> None:
-        for name, first in {"none": body("REJECT"), "two": body("DECIDE", "DECIDE_AGAIN"), "shadow": body("DECIDE", mode="SHADOW"), "unreadable": None}.items():
+        for name, first in {"none": body("REJECT"), "two": body("DECIDE", "DECIDE_AGAIN"), "shadow": body("DECIDE", mode="SHADOW"), "off": body("DECIDE", mode="OFF"), "no mode of the core": body("DECIDE", mode="assisted"), "unreadable": None}.items():
             with self.subTest(name):
                 ref, via, reads = self.run_it([first])
                 self.assertEqual((ref, via.asked, reads), (None, [], 1))
+
+    def test_a_matter_decided_twice_is_opened_once_and_the_reference_that_stands_is_waited_for(self) -> None:
+        same: list[Any] = [["ZZ_A"], ["ZZ_A"]]
+        for stands in (REF, LATER):
+            decided, opened, done = (body("DECIDE", "DECIDE_AGAIN", *more, reasons=same, stands=stands) for more in ([], ["OPEN"], ["OPEN", "VERIFY"]))
+            ref, via, reads = self.run_it([decided, opened, done], stands=stands)
+            self.assertEqual((ref, len(via.asked), reads, record_problems(done)), (stands, 1, 3, []))
+        ref, via, _ = self.run_it([body("DECIDE", "DECIDE_AGAIN", reasons=[["ZZ_A"], ["ZZ_B"]])])
+        self.assertEqual((ref, via.asked), (None, []), "two reasons are two handoffs")
+
+    def test_a_reference_that_is_none_of_the_cases_decisions_is_no_opening(self) -> None:
+        for reads, stands in (([body("DECIDE")], LATER), ([body("DECIDE", "DECIDE_AGAIN", reasons=[["ZZ_A"], ["ZZ_A"]])], "hof_SYNTH0003")):
+            with self.assertRaises(NotOpened) as raised:
+                self.run_it(reads, stands=stands)
+            self.assertNotIn("hof_", str(raised.exception))
+
+    def test_a_live_decision_of_the_matter_is_asked_for_before_one_in_shadow(self) -> None:
+        doc = body("DECIDE", "DECIDE_AGAIN", reasons=[["ZZ_A"], ["ZZ_A"]])
+        facts = [i["facts"] for s in doc["sections"] if s["kind"] == "DECISION" for i in s["items"]]
+        facts[0]["mode"] = "SHADOW"
+        self.assertEqual(self.run_it([doc])[1].asked, [("ten_synth", LATER)])
+        facts[1]["mode"] = "OFF"
+        self.assertEqual(self.run_it([doc])[1].asked, [])
+
+    def test_a_record_that_serves_no_mode_is_the_routes_to_refuse(self) -> None:
+        """The route reads the mode Trust wrote and opens in no other than ASSISTED and GOVERNED; the rule still fails such a Record."""
+        ref, via, _ = self.run_it([body("DECIDE", mode=None), handled(mode=None)])
+        self.assertEqual((ref, via.asked, record_problems(handled(mode=None))), (REF, [("ten_synth", REF)], ["MODE_NOT_KNOWN"]))
 
 
 class TheCase(unittest.TestCase):

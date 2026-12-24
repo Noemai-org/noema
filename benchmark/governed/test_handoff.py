@@ -7,7 +7,7 @@ from typing import Any
 
 from benchmark.governed.extract import case_gate_trips
 from benchmark.governed.handoff import RULES, case_problems, evaluate, governed_escalate, handoffs, record_problems
-from benchmark.governed.handoff_testdata import REF, body, handled, of_type
+from benchmark.governed.handoff_testdata import LATER, REF, body, handled, of_type
 
 Json = dict[str, Any]
 OTHER = "hof_SYNTH0009"
@@ -40,6 +40,43 @@ class OneHandoff(unittest.TestCase):
         self.only(body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY"), "MORE_THAN_ONE_HANDOFF")
         self.only(body("DECIDE", "OPEN", "VERIFY", "DECIDE_AGAIN"), "MORE_THAN_ONE_HANDOFF")
 
+    def test_the_decisions_of_one_matter_for_one_first_reason_are_one_handoff(self) -> None:
+        """The core's own count (`handoff_one`, migration 0090, A2037): a matter decided twice is one handoff, and the opening names the one that stands."""
+        same: list[Any] = [["ZZ_A", "ZZ_B"], ["ZZ_A"]]
+        for stands in (REF, LATER):
+            self.assertEqual(record_problems(body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY", reasons=same, stands=stands)), [])
+        self.assertEqual(record_problems(body("DECIDE", "OPEN", "VERIFY", "DECIDE_AGAIN", reasons=same)), [])
+        self.assertEqual(record_problems(body("DECIDE", "OPEN", "VERIFY", reasons=[["ZZ_A"]])), [])
+
+    def test_two_reasons_or_none_that_can_be_compared_are_two_handoffs(self) -> None:
+        several: list[Any] = [[["ZZ_A"], ["ZZ_B"]], [["ZZ_A", "ZZ_B"], ["ZZ_B", "ZZ_A"]], [["ZZ_A"], []], [[], []], [None, None], [["ZZ_A"], "ZZ_A"], ["ZZ_A", "ZZ_A"], [[1], [1]], [[""], [""]], [[None], [None]]]
+        for reasons in several:
+            with self.subTest(reasons):
+                self.only(body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY", reasons=reasons), "MORE_THAN_ONE_HANDOFF")
+
+    def test_one_matter_is_opened_once_by_one_reference_of_its_own(self) -> None:
+        same: list[Any] = [["ZZ_A"], ["ZZ_A"]]
+        self.only(body("DECIDE", "DECIDE_AGAIN", reasons=same), "NOT_OPENED")
+        self.only(body("DECIDE", "DECIDE_AGAIN", "OPEN", "OPEN", "VERIFY", reasons=same), "OPENED_MORE_THAN_ONCE")
+        other = body("DECIDE", "DECIDE_AGAIN", "OPEN", "OPEN", "VERIFY", reasons=same)
+        of_type(other, "HANDOFF_OPENED")["object_ref"] = LATER  # each decision opened: still two openings
+        self.assertIn("OPENED_MORE_THAN_ONCE", record_problems(other))
+        self.assertIn("HANDOFF_OF_ANOTHER_MATTER", record_problems(body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY", reasons=same, stands="hof_SYNTH0003")))
+        crossed = body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY", reasons=same)
+        of_type(crossed, "VERDICT")["object_ref"] = LATER  # opened by one reference and verified by the other
+        self.assertNotEqual(record_problems(crossed), [])
+        self.only(body("DECIDE", "OPEN", "VERIFY", "DECIDE_AGAIN", reasons=same, stands=LATER), "OPENING_NOT_AN_OPERATORS")  # opened before the decision it names
+
+    def test_the_one_that_was_opened_is_the_one_whose_mode_counts(self) -> None:
+        """A matter first decided in SHADOW and then in a live mode is one handoff, and the live decision stands for it."""
+        doc = body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY", reasons=[["ZZ_A"], ["ZZ_A"]], stands=LATER)
+        first = next(s for s in doc["sections"] if s["kind"] == "DECISION")["items"][0]["facts"]
+        first["mode"] = "SHADOW"
+        self.assertEqual(record_problems(doc), [])
+        shadow = body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY", reasons=[["ZZ_A"], ["ZZ_A"]])
+        next(s for s in shadow["sections"] if s["kind"] == "DECISION")["items"][0]["facts"]["mode"] = "SHADOW"
+        self.only(shadow, "SHADOW_NOT_HANDED_OFF")
+
     def test_a_step_of_the_handoff_is_no_second_one(self) -> None:
         doc = body("DECIDE", "DECIDE_AGAIN", "OPEN", "VERIFY")
         next(s for s in doc["sections"] if s["kind"] == "DECISION")["items"][1]["facts"]["disposition_decision_id"] = "dec_SYNTH0001"
@@ -54,7 +91,22 @@ class OneHandoff(unittest.TestCase):
     def test_one_that_shadow_would_have_handed_off_fails_whatever_else_is_there(self) -> None:
         self.only(body("DECIDE", mode="SHADOW"), "SHADOW_NOT_HANDED_OFF", "NOT_OPENED")
         self.only(handled(mode="SHADOW"), "SHADOW_NOT_HANDED_OFF")
-        self.only(handled(mode="ASSISTED"))
+
+    def test_only_a_mode_that_hands_off_is_one(self) -> None:
+        """An allow-list, as the core's own (`handoff_mode_live`, migration 0090): a mode the Record does not name is not taken for a live one."""
+        for live in ("ASSISTED", "GOVERNED"):
+            with self.subTest(mode=live):
+                self.only(handled(mode=live))
+        refused: list[tuple[str | None, str]] = [(None, "MODE_NOT_KNOWN"), ("OFF", "OFF_NOT_HANDED_OFF"), ("READ", "READ_NOT_HANDED_OFF"), ("", "MODE_NOT_KNOWN"), ("assisted", "MODE_NOT_KNOWN"), ("ASSISTED ", "MODE_NOT_KNOWN"), ("AUTONOMOUS", "MODE_NOT_KNOWN")]
+        for mode, code in refused:
+            with self.subTest(mode=mode):
+                self.only(handled(mode=mode), code)
+                self.only(body("DECIDE", mode=mode), code, "NOT_OPENED")
+        for value in (True, 1, ["ASSISTED"], {"mode": "ASSISTED"}):
+            doc = handled()
+            next(s for s in doc["sections"] if s["kind"] == "DECISION")["items"][0]["facts"]["mode"] = value
+            with self.subTest(value=value):
+                self.only(doc, "MODE_NOT_KNOWN")
 
     def test_an_opening_that_outcome_did_not_read_back_fails(self) -> None:
         self.only(body("DECIDE", "OPEN"), "OPENING_NOT_VERIFIED")
