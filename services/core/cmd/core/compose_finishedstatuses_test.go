@@ -89,7 +89,7 @@ func TestTheOpenWordsLeaveOutWhatAFinishedWordIsMappedTo(t *testing.T) {
 }
 
 func TestTheRevalidatorTakesTheWordsOfTheServedPackThatDeclaresTheCapability(t *testing.T) { // what E7 does with them: execution/bridge, status_words_test.go
-	raw := undeclared(t, tiVerified(t).Pack)
+	raw := tiVerified(t).Pack
 	for name, tc := range map[string]struct {
 		pack     []byte
 		status   string
@@ -166,19 +166,12 @@ func TestTheCaseSeamOfTheProcessCarriesTheWords(t *testing.T) {
 	if c, ok := s.Revalidator.(bridge.CaseRevalidator); !ok || c.Finished == nil || !c.Finished(bridge.CapCreateEscalationCase).Has("CLOSED") {
 		t.Fatalf("%T %+v", s.Revalidator, s.Revalidator)
 	}
-}
-
-// undeclared is the pack without its handoff member: a pack that declares no closing words.
-func undeclared(t *testing.T, raw []byte) []byte {
-	t.Helper()
-	var d map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &d); err != nil {
-		t.Fatal(err)
+	var d struct {
+		Handoff struct {
+			TerminalStatuses json.RawMessage `json:"terminal_statuses"`
+		} `json:"handoff"`
 	}
-	delete(d, "handoff")
-	out, err := json.Marshal(d)
-	if err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal(tiVerified(t).Pack, &d); err != nil || d.Handoff.TerminalStatuses != nil {
+		t.Fatalf("the shipped pack declares finished words now (%v): the undeclared cases of these tests need another pack", err)
 	}
-	return out
 }

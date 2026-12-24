@@ -86,6 +86,10 @@
    "superseded_by": "contracts/schemas/confirmation-event.v2.json",
    "reason": "Superseded by confirmation-event.v2.json; no new schema, record or code may depend on it (A1383)."
   },
+  "contracts/schemas/context-snapshot.v1.json": {
+   "superseded_by": "contracts/schemas/context-snapshot.v2.json",
+   "reason": "Superseded by context-snapshot.v2.json; no new schema, record or code may depend on it (A1383). The core writes only version 2 since NEU-10 (DEBT-72 slice B). A snapshot sealed before it stays version 1 in the Record, is never rewritten, and is still read (services/core/evidence/snapshot/document.go)."
+  },
   "contracts/schemas/decision-grant.v1.json": {
    "superseded_by": "contracts/schemas/decision-grant.v2.json",
    "reason": "Superseded by decision-grant.v2.json; no new schema, record or code may depend on it (A1383)."
@@ -349,10 +353,6 @@
   ],
   "contracts/schemas/connector-qualification-record.v1.json": [
    "contracts/schemas/common.v1.json"
-  ],
-  "contracts/schemas/context-snapshot.v1.json": [
-   "contracts/schemas/common.v1.json",
-   "contracts/schemas/enums.v1.json"
   ],
   "contracts/schemas/customer-answer.v1.json": [
    "contracts/schemas/common.v1.json"

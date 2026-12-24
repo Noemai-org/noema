@@ -65,6 +65,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 | contracts/schemas | `capability-descriptor.v1.json`, `capability-descriptor.v2.json` | `capability-descriptor.v3.json` | capability-descriptor.v2 is still the descriptor type that cmd/core/compose_plansource_build.go (stepFactsFromPackV2) reads. |
 | contracts/schemas | `common.v1.json` | `common.v2.json` | Still referenced by 103 schemas, every current one included, and only 7 use common.v2: the marker means no new reference, not retirement (NEU-01 Q3). Two example descriptions in it name the fin pack; they change only in a later version. |
 | contracts/schemas | `confirmation-event.v1.json` | `confirmation-event.v2.json` |  |
+| contracts/schemas | `context-snapshot.v1.json` | `context-snapshot.v2.json` | The core writes only version 2 (NEU-10). Snapshots sealed before it stay version 1 in the Record, are never rewritten and are still read (`services/core/evidence/snapshot/document.go`). |
 | contracts/schemas | `decision-grant.v1.json` | `decision-grant.v2.json` |  |
 | contracts/schemas | `decision-record.v1.json`, `decision-record.v2.json` | `decision-record.v3.json` |  |
 | contracts/schemas | `enums.v1.json`, `enums.v2.json` | `enums.v3.json` | The four classification values renamed in enums.v3 (A1067) stay in stored Record events and context-snapshot.v1 and stay readable; 126 core and model source files still reference the generated types of enums.v1 (grep, 17 Dec 2026). |
