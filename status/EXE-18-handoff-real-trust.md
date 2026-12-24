@@ -30,3 +30,10 @@ Overlap: noema#1625 (grant signing) changes how the test must sign. No open pull
 - Fault cases, over three kinds of connector: a source that did not answer, an incomplete read, sources that contradict each other.
 - Try to break: every other capability of the pack under a freeze (all refused), a principal who does not own the target (FAILED), the kill switch (held; clearing it sends nothing).
 - Stand-ins that remain: who owns the target, and the candidate list. Everything is tested against a simulator.
+
+## Session 2026-12-24, second entry: the tests were too slow for CI
+The first green head `def23a558` failed `tests (1)`: `cmd/core` passed Go's ten-minute limit for one package (https://github.com/Noemai-org/noema/actions/runs/51564127536/job/159366874086). No assertion failed. These tests build a whole composed core for each case and each kind of connector, one after the other.
+
+Changed, in tests only: the worlds run at the same time, their databases are copied from one migrated template, and each real-Trust case runs once with the kinds given to the cases in turn (each kind still meets the real Trust; Trust never sees the kind, and the delivery tests still run every case on every kind). No case and no assertion was dropped. On this container with the race detector the six tests took 63 seconds; before, they took more than 118.
+
+`cmd/core` needs 200 to 360 seconds of the 600 in CI without these tests. Whoever adds composed tests next should watch that figure (IL, EL).

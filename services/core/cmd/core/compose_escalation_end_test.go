@@ -53,10 +53,10 @@ func newEndWorld(t *testing.T) *endWorld { return newEndWorldWith(t, nil) }
 func newEndWorldWith(t *testing.T, outcome *signing.Ring) *endWorld {
 	t.Helper()
 	ctx := endCtx(t)
-	admin, dsn := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := testpg.NewMigratedDatabase(t, "all-migrations", func(c context.Context, pool *pgxpool.Pool) error {
+		_, err := db.Migrate(c, pool, migrations.FS)
+		return err
+	})
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'A')`, endTenant); err != nil {
 		t.Fatal(err)
 	}
