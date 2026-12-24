@@ -93,3 +93,13 @@ for (const [name, supplied, want] of [["longer than", 900_000, 60_000], ["equal 
     });
   });
 }
+
+test("REQ-UI-001 A654: the pause between two reads is 2,000 ms, neither shorter nor longer", async () => {
+  const start = await fixture("understanding");
+  const end = await fixture("completed_with_answer");
+  let calls = 0;
+  await withServer((_req, res) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(++calls < 3 ? start : end)), async (baseUrl) => {
+    const asked = await askedDelays(async () => assert.equal(await pollInvestigation(input(baseUrl, () => {})), undefined));
+    assert.equal(asked.filter((ms) => ms === 2_000).length, 2, `asked delays: ${asked}`); // one pause before each of the two further reads (the HTTP client asks for timers of its own)
+  });
+});
