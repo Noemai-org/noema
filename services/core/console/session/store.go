@@ -181,6 +181,26 @@ func (s *Store) Lookup(token string) (Session, bool) {
 	return e.Session, true
 }
 
+// Peek is Lookup without recording a use: a background poll of an open page is liveness, not a person using the console, so it does not slide the idle end.
+func (s *Store) Peek(token string) (Session, bool) {
+	if len(token) != 43 {
+		return Session{}, false
+	}
+	k := hashOf(token)
+	now := s.cfg.Clock.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.m[k]
+	if !ok {
+		return Session{}, false
+	}
+	if !s.alive(e, now) {
+		delete(s.m, k)
+		return Session{}, false
+	}
+	return e.Session, true
+}
+
 // End ends a session. Ending an unknown or ended session is harmless.
 func (s *Store) End(token string) {
 	k := hashOf(token)

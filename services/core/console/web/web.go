@@ -68,6 +68,7 @@ const (
 	sessionCookieName = "__Host-noema_console"
 	loginCookieName   = "__Host-noema_login"
 	csrfHeader        = "X-Noema-CSRF"
+	backgroundHeader  = "X-Noema-Background"
 	maxWriteBody      = 64 << 10
 	maxAsset          = 4 << 20
 
@@ -232,7 +233,11 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 func (h *handler) current(w http.ResponseWriter, r *http.Request) (session.Session, string, bool) {
 	c, err := r.Cookie(sessionCookieName)
 	if err == nil {
-		if s, ok := h.c.Sessions.Lookup(c.Value); ok {
+		look := h.c.Sessions.Lookup
+		if r.Header.Get(backgroundHeader) == "poll" {
+			look = h.c.Sessions.Peek // an open page's poll is liveness, not use
+		}
+		if s, ok := look(c.Value); ok {
 			return s, c.Value, true
 		}
 		h.clearCookie(w, sessionCookieName, http.SameSiteStrictMode)
