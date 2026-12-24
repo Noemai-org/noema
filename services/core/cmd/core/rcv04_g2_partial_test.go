@@ -101,33 +101,6 @@ type g2pTrust struct {
 	clk   *g2pClock
 	plans map[string]controller.PlanStep
 	n     int
-	// TRU-21 (E6b): the tenant's admin emitter login, which seeds one synthetic GOVERNED setting for each capability the world grants; each grant the stand-in issues is bound to it (bindToMode).
-	admin  *pgxpool.Pool
-	seeded map[string]bool
-}
-
-// bindToMode seeds the capability's synthetic setting on first use and binds the grant to version 1 of it, as the Writer does at issuance (migration 0081), so Execution's E6b finds the binding it asks for.
-// A world with no admin login binds nothing (the grant is then refused at E6b: fail closed).
-func (s *g2pTrust) bindToMode(ctx context.Context, capability, grantID string) error {
-	if s.admin == nil {
-		return nil
-	}
-	s.mu.Lock()
-	first := !s.seeded[capability]
-	if s.seeded == nil {
-		s.seeded = map[string]bool{}
-	}
-	s.seeded[capability] = true
-	s.mu.Unlock()
-	if first {
-		if _, err := s.admin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
-			return fmt.Errorf("seed the mode setting of %s: %w", capability, err)
-		}
-	}
-	if _, err := s.pool.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`, g2pTenant, grantID, capability); err != nil {
-		return fmt.Errorf("bind the grant to its mode setting: %w", err)
-	}
-	return nil
 }
 
 var (
@@ -301,11 +274,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	}
 	env := Env{Getenv: envm.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
 	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
-	for _, capability := range []string{bridge.CapCreateEscalationCase, bridge.CapRecordInvestigationEvidence, bridge.CapRouteToInternalOwner} {
-		if _, err := adminLogin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_g2p', now())`, capability); err != nil {
-			t.Fatalf("seed the mode setting: %v", err)
-		}
-	}
+	governedModes(t, adminLogin, packCapabilities(t)...)
 	trust := &g2pTrust{pool: pools["trust_rw"], keys: keys, clk: execClk, plans: map[string]controller.PlanStep{}}
 
 	// The Execution side, as the composition builds it, over the case Site casesource builds.

@@ -44,15 +44,15 @@ func TestAPolicyThatWasEvaluatedAndMatchedNoRuleIsRecordedWithAnEmptyRuleList(t 
 	}
 	sameJSON(t, w.policyPayloads(t), `{"policy_id":"test.policy","policy_version":"test.policy@3.1","rule_ids":[]}`, `{"policy_id":"test.policy","policy_version":"test.policy@3.2","rule_ids":[]}`)
 	dec := string(res.Record.DecisionId)
-	if got := w.events(t); len(got) != 3 || got[0] != "POLICY_EVALUATED:"+dec || got[1] != got[0] || got[2] != "DECISION_MADE:"+dec {
-		t.Fatalf("events %v, want one POLICY_EVALUATED for each version, then DECISION_MADE", got)
+	if got := w.events(t); len(got) != 4 || got[0] != "POLICY_EVALUATED:"+dec || got[1] != got[0] || got[2] != "DECISION_MADE:"+dec || got[3] != "TRUST_REFUSED:"+dec {
+		t.Fatalf("events %v, want one POLICY_EVALUATED for each version, then DECISION_MADE and its TRUST_REFUSED (A1955)", got)
 	}
 	for _, r := range w.eventsOf(t, "POLICY_EVALUATED") {
 		if faults := contractFaults(t, *r.Payload); r.SchemaVersion != "4.14" || len(faults) != 0 {
 			t.Errorf("schema_version %q, faults %v; want 4.14, the first minor with an empty list, and none", r.SchemaVersion, faults)
 		}
 	}
-	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 3 {
+	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 4 {
 		t.Errorf("chain verify: %d %v", n, err)
 	}
 }

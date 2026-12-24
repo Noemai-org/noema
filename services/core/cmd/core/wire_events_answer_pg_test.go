@@ -6,8 +6,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -44,22 +42,17 @@ func saExplainer(t *testing.T, w *us18World, reason string) func(ctx context.Con
 	t.Helper()
 	settings := explainerSettingsFor(t)
 	settings[EnvExplainerNoWriteOutcome] = us18Pack.NoWriteOutcome
-	login := testpg.EmitterLogin(t, w.admin, w.admin.Config().ConnString(), confTenant, explainerIdentity)
-	logins, keys := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(logins, confTenant), []byte(login.Config().ConnString()+"\n"), 0o400); err != nil {
+	dsn := filepath.Join(settings[EnvExplainerDSNDir], confTenant)
+	if err := os.Remove(dsn); err != nil {
 		t.Fatal(err)
 	}
-	seed, _ := hex.DecodeString(aSeed)
-	var id string
-	if err := w.admin.QueryRow(deadline(t), `SELECT key_register($1, 2, $2)`, explainerIdentity, []byte(ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey))).Scan(&id); err != nil {
+	if err := os.WriteFile(dsn, []byte(w.explainerDSN+"\n"), 0o400); err != nil {
 		t.Fatal(err)
 	}
-	writeKey(t, keys, "core-explainer.ed25519.2.key", aSeed, 0o400)
-	settings[EnvExplainerDSNDir], settings[EnvExplainerKeyFile] = logins, filepath.Join(keys, "core-explainer.ed25519.2.key")
 	in := explainerInput(t, settings)
 	in.Clock, in.IDs, in.TrustLogins = w.clk, ids.New(w.clk, nil), map[string]*pgxpool.Pool{confTenant: w.trust}
 	in.Seams.Templates = func(Env) (explanation.Templates, map[string][]string, error) {
-		key := us18Pack.NoWriteOutcome + "/REJECT_" + reason
+		key := us18Pack.NoWriteOutcome + "/REJECT_" + reason + "_" + us18Pack.After.Classification // A1967: a late confirmation is worded by the new state
 		raw, _ := json.Marshal(map[string]string{key: saSummary, key + "/next_what": saNext, key + "/advice_do_not": saAdvice})
 		tpl, err := explanation.ParseTemplates(map[string][]byte{"en-NG": raw})
 		return tpl.WithMaskingLimits(rqMasking(t)), map[string][]string{"en-NG": {"SYNTHETIC forbidden"}}, err

@@ -196,9 +196,6 @@ func (w *swtWorld) granted(t *testing.T, wr swtWrite) string {
 	if err != nil || len(res.GrantIDs) != 1 {
 		t.Fatalf("Trust's record: %+v, %v; want one grant", res, err)
 	}
-	if err := bindGrantToMode(g2pCtx(t), w.trust.pool, g2pTenant, res.GrantIDs[0], wr.plan.CapabilityID); err != nil { // TRU-21: this recorder is composed with no mode gate, and an unbound grant dispatches nothing
-		t.Fatal(err)
-	}
 	w.trust.mu.Lock()
 	defer w.trust.mu.Unlock()
 	w.trust.plans[res.GrantIDs[0]] = wr.plan
