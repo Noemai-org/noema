@@ -245,10 +245,10 @@ func TestAMB02OnlyTheAdaptersRefusalSaysThereIsNoTarget(t *testing.T) {
 	}
 }
 
-// A1971: with the shipped texts a question about candidates has no words, so the message is handed off; and a pack that has a question for the missing part has it asked.
+// A1971: when the pack has no words for a question about candidates the message is handed off (the test takes any such words out); and a pack that has a question for the missing part has it asked.
 func TestAMB02TheTenantsWordsDecideBetweenAQuestionAndAHandoff(t *testing.T) {
 	w := newUnrWorld(t, nil)
-	words, err := questionWordsOf(clzTenant, evqSet(t, membersOf(w.pack), "en-NG"), templatesFromSets)
+	words, err := questionWordsOf(clzTenant, evqSet(t, packWithoutTexts(t, membersOf(w.pack), questionKeysOf(t, string(w.pack.Pack))...), "en-NG"), templatesFromSets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestAMB04AClearSpokenMessageRunsAsATypedOneAndAnUnclearOneIsAskedAbout(t *t
 		t.Errorf("clear speech: %s, %s; typed: %s, %s", clearEvents, clear.state(), typedEvents, typed.state())
 	}
 	unclear, events := say(8499)
-	if q := unclear.lastQuestion(); events != "INVESTIGATION_STATE_CHANGED INTENT_ADMITTED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED" || unclear.state() != "AWAITING_CLARIFICATION" || q.Slot != "when" || len(unclear.ev.reads) != 0 || unclear.source.calls != 0 {
+	if q := unclear.lastQuestion(); events != "INVESTIGATION_STATE_CHANGED INTENT_ADMITTED DECISION_MADE CLARIFICATION_REQUESTED INVESTIGATION_STATE_CHANGED" || unclear.state() != "AWAITING_CLARIFICATION" || string(q.Slot) != firstAskable(t, unclear.pack.Pack, unclear.node()) || len(unclear.ev.reads) != 0 || unclear.source.calls != 0 {
 		t.Errorf("unclear speech: %s, %s, question %+v, %d reads", events, unclear.state(), q, len(unclear.ev.reads))
 	}
 }
