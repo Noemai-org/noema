@@ -43,6 +43,9 @@ func TestUS18ARefusedAcceptWithNoPackTextShowsNothingAndRecordsItsReasons(t *tes
 	if len(w.failures) != 0 || len(w.results) != 1 || w.results[0].Investigation.State != "REJECTED" || w.results[0].Answer != "" {
 		t.Fatalf("the continuation: %+v, failures %v; want one run that ends REJECTED with no text", w.results, w.failures)
 	}
+	if got := w.results[0].ReasonCodes; len(got) != 1 || got[0] != "NOT_AUTHORIZED" {
+		t.Errorf("the result gives the reasons %v, want NOT_AUTHORIZED", got)
+	}
 	if n := w.count(`SELECT count(*) FROM decision_record WHERE outcome = 'REJECT' AND confirmation_request_id = $1 AND json->'reason_codes' = '["NOT_AUTHORIZED"]'`, id); n != 1 {
 		t.Errorf("%d REJECT decisions with the reason NOT_AUTHORIZED, want 1", n)
 	}

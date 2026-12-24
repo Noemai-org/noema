@@ -2,6 +2,7 @@
   "note": "SYNTHETIC. The pack-bound half of the US-18 story (TRU-07): the names the rig asks the shipped pack for, and the evidence before and after the change with the classification its sealed snapshot carries.",
   "pack_version": "fin.pack@1.0.0",
   "capability": "fin.cap.log_complaint_reference",
+  "financial": "fin.cap.transfer_funds",
   "target": "fin.transaction:tx_us18",
   "intent_node": "fin.payments.exception.investigate",
   "policy": "fin.pol",

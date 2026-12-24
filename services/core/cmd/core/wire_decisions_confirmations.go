@@ -30,6 +30,8 @@ type packConfirmationPolicy struct {
 	ttl          time.Duration
 	// governed is the terms of the approval of each governed write the pack gives packet texts for (A1337); empty when the pack pins no packet labels or governs no write.
 	governed map[string]trustport.ConfirmationTerms
+	// confirmed is the packet of each write that is not governed and that a CONFIRM rule asks about, from the pack's own texts (A1967); a capability with none keeps a request with no packet.
+	confirmed map[string]*intake.PacketTerms
 }
 
 var _ trustport.ConfirmationPolicy = packConfirmationPolicy{}
@@ -48,7 +50,11 @@ func newPackConfirmationPolicy(p *trustpack.Pack, ceiling time.Duration) (packCo
 	if err != nil {
 		return packConfirmationPolicy{}, err
 	}
-	return packConfirmationPolicy{requirements: reqs, ttl: ceiling, governed: governed}, nil
+	confirmed, err := confirmedPackets(p, reqs)
+	if err != nil {
+		return packConfirmationPolicy{}, err
+	}
+	return packConfirmationPolicy{requirements: reqs, ttl: ceiling, governed: governed, confirmed: confirmed}, nil
 }
 
 // GovernedTerms is the terms of the approval of the governed write the stored intent asks for (A1337): the approver requirement, the expiry and the packet texts the pack gives that capability. A
@@ -69,7 +75,7 @@ func (c packConfirmationPolicy) Terms(ctx context.Context, a intake.AdmittedInte
 	if !ok || a.RequestedCapability == "" {
 		return trustport.ConfirmationTerms{}, nil
 	}
-	terms := trustport.ConfirmationTerms{Required: true, Requirement: req, ExpiresIn: c.ttl}
+	terms := trustport.ConfirmationTerms{Required: true, Requirement: req, ExpiresIn: c.ttl, Packet: c.confirmed[a.RequestedCapability]}
 	// A1597, A1598: a CONFIRM rule on a write that moves no money still asks for the requirement of its own rule (SELF stays SELF), and its request carries the pack's non-monetary packet, so the answer
 	// rests on a stored packet as the database requires (0071). Any other capability keeps a request with no packet, byte for byte as before.
 	if g, ok := c.governed[a.RequestedCapability]; ok && g.Packet != nil && g.Packet.NonMonetary {

@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,6 +16,8 @@ import (
 	"math/rand"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -75,6 +78,7 @@ type us18State struct {
 var us18Pack = func() (s struct {
 	PackVersion    string    `json:"pack_version"`
 	Capability     string    `json:"capability"`
+	Financial      string    `json:"financial"` // a write with a financial consequence that is not a governed one
 	Target         string    `json:"target"`
 	IntentNode     string    `json:"intent_node"`
 	Policy         string    `json:"policy"`
@@ -116,7 +120,8 @@ type us18World struct {
 	iss             *edgetest.Issuer
 	stores          confirmationStores
 	terms           trustport.ConfirmationPolicy
-	packTextsOnly   bool // the explainer holds the shipped pack's templates and nothing else
+	explainerDSN    string // the explainer's own login, with its key registered
+	packTextsOnly   bool   // the explainer holds the shipped pack's templates and nothing else
 
 	mu               sync.Mutex
 	snap             string
@@ -140,7 +145,7 @@ func newUS18WorldWith(t *testing.T, terms trustport.ConfirmationPolicy, packText
 	if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic bank')`, confTenant); err != nil {
 		t.Fatal(err)
 	}
-	w := &us18World{t: t, admin: admin, clk: clock.NewManual(apiEpoch), iss: edgetest.NewIssuer(t), terms: terms, packTextsOnly: packTextsOnly,
+	w := &us18World{t: t, admin: admin, explainerDSN: us18ExplainerDSN(t, admin, dsn), clk: clock.NewManual(apiEpoch), iss: edgetest.NewIssuer(t), terms: terms, packTextsOnly: packTextsOnly,
 		trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", confTenant), evidence: testpg.TenantLogin(t, admin, dsn, "evidence_rw", confTenant)}
 	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode + `"}`
 	if _, err := admin.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
@@ -148,7 +153,7 @@ func newUS18WorldWith(t *testing.T, terms trustport.ConfirmationPolicy, packText
 		t.Fatal(err)
 	}
 	gen := ids.New(w.clk, rand.New(rand.NewSource(18)))
-	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.All(t, admin, "us18", nil)}
+	app := &chain.Appender{Clock: w.clk, IDs: gen, Signers: recordsig.For(t, admin, "us18", nil, us18Signers()...)}
 	w.stores = confirmationStores{confTenant: trustpg2.Requests{Pool: w.trust, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}}
 	st := &investigations.Store{Pool: testpg.TenantLogin(t, admin, dsn, "orchestrator_rw", confTenant), Appender: app, Inputs: us18Inputs{}}
 	if _, _, err := st.Start(ctx, us18Session, investigations.StartRequest{InvestigationID: us18Inv, CorrelationID: us18Corr, InputReceivedRef: us18Input}); err != nil {
@@ -278,31 +283,63 @@ func us18Labels(t *testing.T) []byte {
 }
 
 // us18Templates is the pack's own templates with the test sentence of a refused late confirmation added.
-func us18Templates(env Env) (explanation.Templates, map[string][]string, error) {
-	own, forbidden, err := packTemplates(env)
-	if err != nil {
-		return own, nil, err
+func us18Templates(limits map[string][]byte) func(Env) (explanation.Templates, map[string][]string, error) {
+	return func(env Env) (explanation.Templates, map[string][]string, error) {
+		own, forbidden, err := packTemplates(env)
+		if err != nil {
+			return own, nil, err
+		}
+		limit, err := maskingLimitsOfFiles(limits)
+		if err != nil {
+			return own, nil, err
+		}
+		raw, err := json.Marshal(us18Texts.Templates)
+		if err != nil {
+			return own, nil, err
+		}
+		added, err := explanation.ParseTemplates(map[string][]byte{"en-NG": raw})
+		if err != nil {
+			return own, nil, err
+		}
+		all, err := own.WithMaskingLimits(limit).Merge(added)
+		return all, forbidden, err
 	}
-	raw, err := json.Marshal(us18Texts.Templates)
+}
+
+// us18Signers are the identities the test aid makes keys for: all but the explainer's, whose key the composed explainer loads from its own file.
+func us18Signers() []string {
+	return slices.DeleteFunc(slices.Clone(recordsig.Identities), func(id string) bool { return id == explainerIdentity })
+}
+
+// us18ExplainerDSN registers the public half of the explainer's synthetic key file and gives the connection text of a login that may only write that identity's events.
+func us18ExplainerDSN(t *testing.T, admin *pgxpool.Pool, dsn string) string {
+	t.Helper()
+	seed, err := hex.DecodeString(aSeed)
 	if err != nil {
-		return own, nil, err
+		t.Fatal(err)
 	}
-	added, err := explanation.ParseTemplates(map[string][]byte{"en-NG": raw})
-	if err != nil {
-		return own, nil, err
+	pub := ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey)
+	if _, err := admin.Exec(deadline(t), `SELECT key_register($1, 1, $2)`, explainerIdentity, []byte(pub)); err != nil {
+		t.Fatal(err)
 	}
-	all, err := own.Merge(added)
-	return all, forbidden, err
+	return testpg.EmitterLogin(t, admin, dsn, confTenant, explainerIdentity).Config().ConnString()
 }
 
 // explainer is the composed explainer over the pack's own templates and the tenant's real Trust rows.
 func (w *us18World) explainer() orchestrator.Explainer {
 	e := explainerSettingsFor(w.t)
 	e[EnvExplainerNoWriteOutcome] = us18Pack.NoWriteOutcome
+	if err := os.Remove(filepath.Join(e[EnvExplainerDSNDir], confTenant)); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e[EnvExplainerDSNDir], confTenant), []byte(w.explainerDSN+"\n"), 0o400); err != nil {
+		w.t.Fatal(err)
+	}
 	in := explainerInput(w.t, e)
+	in.IDs = ids.New(w.clk, rand.New(rand.NewSource(19)))
 	in.TrustLogins = map[string]*pgxpool.Pool{confTenant: w.trust}
 	if !w.packTextsOnly {
-		in.Seams.Templates = us18Templates
+		in.Seams.Templates = us18Templates(tiVerified(w.t).Limits)
 	}
 	ex, gaps, closer, err := buildExplainer(context.Background(), in)
 	if err != nil || ex == nil || len(gaps) > 0 {
