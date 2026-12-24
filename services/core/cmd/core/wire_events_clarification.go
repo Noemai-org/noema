@@ -27,6 +27,7 @@ import (
 
 const (
 	evtAsked       = "CLARIFICATION_REQUESTED"
+	evtAdmitted    = "INTENT_ADMITTED"
 	stateAwaiting  = orchestrator.State("AWAITING_CLARIFICATION")
 	maxCardOptions = 4   // overlay-card.v1: options maxItems
 	maxLabelRunes  = 160 // overlay-card.v1: label maxLength
@@ -36,7 +37,7 @@ const (
 
 // endsQuestion are the events after which a question asked before them is not the open one: it was answered or its options expired, a new version of the intent or a new candidate set replaced what it was
 // about, or Trust decided again. It is what the answer route refuses as used or stale (AMB-03), so no question is shown that the route would not take.
-var endsQuestion = map[string]bool{"CLARIFICATION_ANSWERED": true, "CLARIFICATION_EXPIRED": true, "INTENT_ADMITTED": true, "CANDIDATES_RESOLVED": true, evtDecision: true}
+var endsQuestion = map[string]bool{"CLARIFICATION_ANSWERED": true, "CLARIFICATION_EXPIRED": true, evtAdmitted: true, "CANDIDATES_RESOLVED": true, evtDecision: true}
 
 var (
 	errAskedRow     = errors.New("cmd/core: a recorded question cannot be read")
@@ -71,6 +72,17 @@ func readAsked(r chain.Row) (*askedRow, error) {
 		return nil, errAskedRow
 	}
 	return &askedRow{id: p.ID, decision: p.Decision, slot: p.Slot, mode: p.Mode, round: p.Round, at: body.At.UTC(), expires: p.Expires.UTC()}, nil
+}
+
+// admittedNode is the intent node of a recorded admission, or "" when the row names none: the options then stand for the shortest time the tenant's packs state (A1972).
+func admittedNode(r chain.Row) string {
+	var p struct {
+		Node string `json:"intent_node"`
+	}
+	if r.Payload == nil || json.Unmarshal([]byte(*r.Payload), &p) != nil {
+		return ""
+	}
+	return p.Node
 }
 
 // openQuestion is the id of the question the investigation is waiting on, as the Record alone tells it, or "" when there is none. Only the latest question can be open. Whether its time has passed is not
@@ -123,7 +135,6 @@ const (
 	withheldNoText    = "NO_TEXT"
 	withheldUnsafe    = "NOT_SHOWABLE"
 	withheldNoType    = "NO_SLOT_TYPE"
-	withheldNoFrame   = "VIEW_NOT_FRAMED"
 )
 
 // event is the event of an open question, without its cursor. ok is false when there is nothing to show: its time has passed, or it is withheld (counted). A store that cannot be read is an error, so the
@@ -177,11 +188,7 @@ func (q *eventQuestions) event(ctx context.Context, tenantID, corr string, a *as
 		if !ok {
 			return withhold(withheldNoType, s.QuestionKey)
 		}
-		e, ok := viewEvent(slotView(a, text, kind))
-		if !ok {
-			return withhold(withheldNoFrame, s.QuestionKey)
-		}
-		return e, true, nil
+		return events.Event{ClarificationView: slotView(a, text, kind)}, true, nil
 	}
 	card, ok := optionsCard(a, s, text, ends)
 	if !ok {
@@ -214,11 +221,6 @@ func optionsCard(a *askedRow, s trustpg2.Asked, text string, ends time.Time) (*c
 func slotView(a *askedRow, text string, kind contracts.IntentSlotV2SlotType) *contracts.SseEventV2ClarificationView {
 	return &contracts.SseEventV2ClarificationView{Event: "clarification", SchemaVersion: events.SchemaVersion, At: contracts.CommonV2Timestamp(eventInstant(a.at)), View: contracts.ClarificationViewV1{
 		SchemaVersion: events.SchemaVersion, ClarificationId: contracts.CommonV1ClarificationId(a.id), Question: text, SlotType: kind, AcceptedInput: contracts.ClarificationViewV1AcceptedInputTEXT}}
-}
-
-// viewEvent puts a view in the route's event. The route has no member for one yet: noema#1397 adds events.Event.ClarificationView, and this then returns events.Event{ClarificationView: v}, true.
-func viewEvent(_ *contracts.SseEventV2ClarificationView) (events.Event, bool) {
-	return events.Event{}, false
 }
 
 func eventInstant(t time.Time) contracts.CommonV1Timestamp {

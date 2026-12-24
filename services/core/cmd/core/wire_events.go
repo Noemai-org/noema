@@ -252,6 +252,7 @@ func (f *recordFeed) derive(ctx context.Context, rows []chain.Row, p session.Pri
 	inputs := 0
 	var steps []feedStep
 	var reasons []string
+	node := "" // of the latest admitted intent: the pack that declares it says how long a question's options stand
 	for _, r := range rows {
 		if r.CorrelationID != corr {
 			continue
@@ -268,6 +269,8 @@ func (f *recordFeed) derive(ctx context.Context, rows []chain.Row, p session.Pri
 				return events.Batch{}, err
 			}
 			steps = append(steps, feedStep{change: &c})
+		case r.EventType == evtAdmitted:
+			node = admittedNode(r)
 		case r.EventType == evtDecision:
 			reasons = readReasons(r)
 		case r.EventType == evtRequested:
@@ -279,6 +282,7 @@ func (f *recordFeed) derive(ctx context.Context, rows []chain.Row, p session.Pri
 			if err != nil {
 				return events.Batch{}, err
 			}
+			asked.node = node
 			steps = append(steps, feedStep{asked: asked})
 		}
 	}

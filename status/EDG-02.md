@@ -100,3 +100,18 @@ Overlap with open pull requests: noema#1397 changes `edge/events/events.go`, whi
 - Open questions (owner): the wording (Founder, native speaker); the form of a time and an amount label (Architect); whether `CLARIFICATION_EXPIRED` also closes a slot question on the stream, as it does here (Architect).
 - Files to read first: `cmd/core/wire_events_clarification.go`.
 - Do not touch: the cursor rule in `wire_events_batch.go` without the reconnect tests.
+
+# Session 2026-12-24 · EDG-02 · G2
+
+## Session summary
+- What changed: noema#1397 is merged into this branch, so a question for one slot's value is now sent as `clarification-view.v1` (A998). The life of the options is that of the pack that declares the intent the question was asked about; the feed reads the intent's node from the Record (A1972).
+- Findings 2 and 3 above are closed: the labels carry the pack's local form (AMB-02) and the route carries the view. Finding 1 stands: the pack has no text for the candidate questions.
+- Tests added or changed: `TestEDG02ASlotQuestionIsSentAsAView`, `TestEDG02TheOptionsLifeIsAskedForTheIntentTheQuestionIsAbout`, `TestEDG02AQuestionAboutTwoTimesIsShownInThePacksLocalForm` (replaces the test that named the label gap). The composed test answers "none of these", because a choice now settles the reference (A1969).
+- Risks, and how they are contained: a Record row that names no node gives the shortest time, never a longer one.
+- Regression cases, debt entries, conflicts: none.
+- Stacked on noema#1670 (AMB-03) and noema#1397 (STM-01).
+
+## Pre-work for the next agent
+- Exact next step: the wording of the candidate questions in the pack.
+- Files to read first: `cmd/core/wire_events_clarification.go`.
+- Do not touch: the cursor rule in `wire_events_batch.go` without the reconnect tests.
