@@ -76,9 +76,9 @@ def exact_feature(feature: Feature, candidate: Candidate) -> Fraction:
 
 
 def categorical_feature(feature: Feature, target: Target, candidate: Candidate) -> Fraction:
-    """1 when the value the intent expects for this field is the candidate's; no expectation is 0."""
+    """1 when the value the intent expects for this field is the candidate's; no expectation, or an empty one, is 0 (the shared comparator vectors, case empty_said)."""
     wanted = target.expected.get(feature.field)
-    return _ONE if wanted is not None and candidate.fields.get(feature.field) == wanted else _ZERO
+    return _ONE if wanted and candidate.fields.get(feature.field) == wanted else _ZERO
 
 
 def alias_feature(feature: Feature, target: Target, candidate: Candidate, matcher: PartyMatcher, *, phonetic: bool) -> Fraction:

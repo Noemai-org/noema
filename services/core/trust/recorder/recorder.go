@@ -293,6 +293,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		if killed {
 			return Result{}, ErrWritesDisabled
 		}
+		if err := refuseIfScopeEngaged(ctx, tx, r.TenantID, r.Steps); err != nil { // the scoped brake (EXE-12): a capability or a principal, narrower than the tenant
+			return Result{}, err
+		}
 	}
 	state, err := resolveState(ctx, tx, r)
 	if errors.Is(err, errUnresolved) {
