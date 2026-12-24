@@ -158,3 +158,9 @@ Overlap: noema#1747 and `feat/TRU-07-packet-labels-v3` edit other functions of `
 - Open questions (owner): none.
 - Files to read first: `contracts/README.md`, "evidence-source.v1 gains `read_capability`".
 - Do not touch: pack values in the same pull request as core (A1053).
+
+# Session 2026-12-24 (second) · AMB-04 · hand mutants
+
+- 13 hand mutants of the threshold and the key-slot rule: 11 were caught by the tests that stood.
+- One was not: a number of the core's own for a pack that pins no limits file. `TestAMB04APackWithNoLimitsGivesNoThreshold` now catches it. No non-test code changed.
+- One changes nothing that can be seen: without the upper bound in `reaches`, a confidence above 10,000 counts as heard well, but the gate refuses that intent anyway (`TestTheRuleNeverRepairsAnObjectTheGateRefuses`). The bound stays as a second guard.
