@@ -1,0 +1,7 @@
+{
+  "no_after.json": "required",
+  "no_who.json": "required",
+  "another_config.json": "enum",
+  "after_without_version.json": "required",
+  "after_connector_without_channel.json": "required"
+}

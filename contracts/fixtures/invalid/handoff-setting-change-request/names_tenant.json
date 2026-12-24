@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "capability_id": "",
+  "expected_version": 0,
+  "destination": "CONSOLE_ONLY",
+  "label": "Operator console",
+  "tenant_id": "ten_syntheticA"
+}
