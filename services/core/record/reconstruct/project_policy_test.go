@@ -73,14 +73,22 @@ func TestThePolicyItemServesTheRuleIDsAndNothingElseNew(t *testing.T) {
 	}
 }
 
-// REQ-AUD-003: a rule list the Record cannot mean is refused, never served: an empty one would claim that a version was applied with no rule.
+// TRU-08 (its done_when, REQ-AUD-003): "evaluated, no rule matched" is on the Record as an empty list, and is shown as one. Refusing it would refuse the whole reconstruction of a decision no rule matched.
+func TestAnEvaluationNoRuleMatchedShowsAnEmptyList(t *testing.T) {
+	f := factsOf(t, []stored{policyEvent("recev_01", policyPayload("3.1"))})
+	if got, ok := f["rule_ids"].([]string); !ok || got == nil || len(got) != 0 {
+		t.Errorf("facts %v, want rule_ids as an empty list", f)
+	}
+}
+
+// REQ-AUD-003: a rule list the Record cannot mean is refused, never served.
 func TestRuleIDsThatAreNotAListOfRuleIDsAreRefused(t *testing.T) {
 	tooMany := make([]any, maxFactList+1)
 	for i := range tooMany {
 		tooMany[i] = "test.pol.default.permit_case_writes"
 	}
 	for name, bad := range map[string]any{
-		"empty list": []any{}, "null": nil, "a string": "test.pol.default.permit_case_writes", "free text": []any{"they said yes"}, "an empty ID": []any{""},
+		"null": nil, "a string": "test.pol.default.permit_case_writes", "free text": []any{"they said yes"}, "an empty ID": []any{""},
 		"not a string": []any{true}, "one bad among good": []any{"test.pol.default.permit_case_writes", "Test.Pol"}, "a nested list": []any{[]any{"test.pol.a"}}, "too many": tooMany,
 	} {
 		if _, err := project([]stored{policyEvent("recev_01", map[string]any{"rule_ids": bad})}); err == nil {
@@ -102,14 +110,19 @@ func TestALongDigitRunInARuleIDIsMasked(t *testing.T) {
 	}
 }
 
-// A1110, A1752: the payloads the audit principal is served do not gain the event. No contract defines its payload, so the view holds none, and rule_ids is a fact of POLICY only.
+// A1110, A1752: showing rule_ids gives the audit principal no payload of its own. While no contract defines the event's payload the view holds none; once one does (TRU-08), it holds that payload once.
 func TestTheAuditPayloadsDoNotGainThePolicyEvent(t *testing.T) {
 	rows := memChain(t, "ten_synth01", "corr_policy", []memEvent{{"core-trust", "POLICY_EVALUATED", policyDecision, policyPayload("3.1", "test.pol.default.permit_case_writes")}})
 	raw := served(t, rows, "ten_synth01", "corr_policy", Options{Payloads: true}).Body
-	if n := len(decodeBody(t, raw).Payloads); n != 0 {
-		t.Errorf("%d payloads served, want none", n)
+	payloads := len(decodeBody(t, raw).Payloads)
+	want := 0
+	if len(payloadTable["POLICY_EVALUATED"]) > 0 {
+		want = 1
 	}
-	if n := strings.Count(string(raw), `"rule_ids"`); n != 1 {
-		t.Errorf("rule_ids is in the body %d times, want once, in the POLICY section", n)
+	if payloads != want {
+		t.Errorf("%d payloads served, want %d", payloads, want)
+	}
+	if n := strings.Count(string(raw), `"rule_ids"`); n != 1+want {
+		t.Errorf("rule_ids is in the body %d times, want %d: once in the POLICY section, and in the payload its contract defines", n, 1+want)
 	}
 }

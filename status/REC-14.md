@@ -146,5 +146,5 @@ A1754 asks for the pack's `control_refs` at the recorded policy version, labelle
 - Runs: `./trust/... ./evidence/... ./record/reconstruct`.
 
 ## Pre-work for the next agent
-- `ruleIDsFact` refuses an empty list. When the contract admits one for "no rule matched", this function and its test change with it, or such a decision's reconstruction is refused whole.
+- `ruleIDsFact` serves an empty list, "evaluated, no rule matched" (TRU-08). It refused one before, and such a decision's whole reconstruction with it; a run of all the gate's branches together showed it.
 - The control references are PCK-06's own pull request, stacked on this one.
