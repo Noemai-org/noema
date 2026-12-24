@@ -67,10 +67,10 @@
       }
     },
     "archetype_bindings": {
-      "description": "A1087 (A1071): which of the four neutral kinds of action each bound capability is, so the core asks for an action by what it does and names no capability. A capability with no entry has no archetype and the core runs none for it. At most one capability per archetype, and only a declared, non-prohibited write capability (checked by packcheck).",
+      "description": "A1087 (A1071): which of the neutral kinds of action each bound capability is, so the core asks for an action by what it does and names no capability. A capability with no entry has no archetype and the core runs none for it. At most one capability per archetype, and only a declared, non-prohibited write capability (checked by packcheck). Minor 3.1 (A1857) adds DELIVER_HANDOFF, which replaces CREATE_WORK_ITEM and ROUTE_WORK_ITEM; those two stay readable for stored packs. A DELIVER_HANDOFF capability is refused at load unless its `side_effect_class` is CREATES_RECORD, it has no `governed_write`, it is not prohibited and its financial and access consequences are NONE (A1890; checked by packcheck and by the core).",
       "type": "array",
       "minItems": 1,
-      "maxItems": 4,
+      "maxItems": 5,
       "items": {
         "type": "object",
         "properties": {
@@ -83,7 +83,8 @@
               "CREATE_WORK_ITEM",
               "ROUTE_WORK_ITEM",
               "APPEND_EVIDENCE",
-              "LOG_REFERENCE"
+              "LOG_REFERENCE",
+              "DELIVER_HANDOFF"
             ]
           }
         },
@@ -93,6 +94,9 @@
         ],
         "additionalProperties": false
       }
+    },
+    "handoff": {
+      "$ref": "#/$defs/Handoff"
     },
     "evidence_sources": {
       "type": "array",
@@ -472,7 +476,112 @@
     "reason_catalogue"
   ],
   "additionalProperties": false,
+  "if": {
+    "properties": {
+      "schema_version": {
+        "const": "3.0"
+      }
+    }
+  },
+  "then": {
+    "not": {
+      "required": [
+        "handoff"
+      ]
+    },
+    "properties": {
+      "archetype_bindings": {
+        "items": {
+          "properties": {
+            "archetype": {
+              "not": {
+                "const": "DELIVER_HANDOFF"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "$defs": {
+    "Handoff": {
+      "description": "Minor 3.1 (EXE-18; A1853, A1854, A1858, A1867, A1883, A1884): how this pack hands an investigation to the enterprise. It names no channel product, no owner, no queue, no priority and no service level: the tenant's settings choose the channel. That each step's capability is bound to DELIVER_HANDOFF, APPEND_EVIDENCE or LOG_REFERENCE, that no step moves money, changes access, is prohibited or is a governed write, and that there is exactly one DELIVER_HANDOFF step when CONNECTOR is a destination and none when it is not, are checked at load by packcheck and again by the core.",
+      "type": "object",
+      "properties": {
+        "steps": {
+          "description": "The handoff's steps, in order. Empty only for a handoff that goes to the console alone: the console item is built from the Record and needs no grant (A1868).",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": {
+              "capability_id": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+              }
+            },
+            "required": [
+              "capability_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "destinations": {
+          "description": "Where the handoff may go: the operator console, or a channel or system of the enterprise reached through a connector the tenant's settings name.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "CONSOLE",
+              "CONNECTOR"
+            ]
+          }
+        },
+        "destination_has_status": {
+          "description": "Whether the destination reports a status for what was handed off. When it does not, there is one handoff per investigation and reason (A1883).",
+          "type": "boolean"
+        },
+        "terminal_statuses": {
+          "description": "The destination's own words for a finished handoff, matched exactly. A status that is not listed is not terminal (A1858).",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "required": [
+        "steps",
+        "destinations",
+        "destination_has_status"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "destination_has_status": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "terminal_statuses"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "terminal_statuses"
+          ]
+        }
+      }
+    },
     "ExactNumber": {
       "description": "A non-negative decimal or fraction written as a string, such as \"0.35\" or \"7/20\". Never a JSON number: a float would let the same file mean different things on different machines (INV-21; the model service's ranking reader refuses floats).",
       "type": "string",
