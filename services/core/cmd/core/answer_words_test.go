@@ -27,7 +27,7 @@ const (
 	wrdTaken = "INPUT_RECEIVED CLARIFICATION_ANSWERED INTENT_ADMITTED INVESTIGATION_STATE_CHANGED " + resWentOn
 )
 
-// packWords gives every node that ranks candidates the filler words.
+// packWords gives every node that ranks candidates the filler words; with none, the pack has no such member.
 func packWords(t *testing.T, words ...string) func(string) string {
 	return func(pack string) string {
 		t.Helper()
@@ -37,7 +37,9 @@ func packWords(t *testing.T, words ...string) func(string) string {
 		}
 		for _, n := range doc["intent_nodes"].([]any) {
 			if d, ok := n.(map[string]any)["disambiguation"].(map[string]any); ok {
-				d["answer_words"] = words
+				if d["answer_words"] = words; len(words) == 0 {
+					delete(d, "answer_words")
+				}
 			}
 		}
 		out, err := json.Marshal(doc)
@@ -154,7 +156,7 @@ func TestAMB03WordsThatNameNoSingleOptionAreAMessage(t *testing.T) {
 
 // AGENT-16: with no filler words in the pack only the words of the labels are read.
 func TestAMB03APackWithNoFillerWordsReadsOnlyTheLabels(t *testing.T) {
-	w := newFupWorld(t)
+	w := newFupWorld(t, packWords(t))
 	w.source.rows[clzUser][1]["account_ref"] = "acct_00008372"
 	w.ask()
 	w.says(func(doc map[string]any) { delete(docSlots(doc), "when") })
