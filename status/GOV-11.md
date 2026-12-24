@@ -42,7 +42,7 @@ These two criteria are observed at one commit. The deciders need them again at t
 
 ## What was built for the gaps
 
-The audit of all 74 tasks is `status/G2.md` (#1641, merged on 24 Dec 2026): 27 complete, 30 with a gap, 4 in flight with an owner, 4 waiting for a decision, 9 not agent work. No task below is Done: none of these pull requests has merged.
+The audit of all 74 tasks is `status/G2.md` (#1641, merged on 24 Dec 2026): 27 complete, 30 with a gap, 4 in flight with an owner, 4 waiting for a decision, 9 not agent work. No task below is counted as Done. On 24 Dec 2026 the pull requests below began to merge (#1645 was the first); each pull request's own page shows whether it has. The table is to be checked again against `main` on the day of the review.
 
 | Task | Pull request | Still missing after it merges |
 |---|---|---|
