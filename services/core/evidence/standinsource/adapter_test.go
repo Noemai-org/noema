@@ -70,16 +70,17 @@ func TestTheAdapterIsWiredFromTheSourceThePackAndTheGivenParts(t *testing.T) { /
 	if a.Intents != p.Intents || a.Reconciler != p.Reconciler || a.Sealer != p.Sealer || a.Tx != p.Tx {
 		t.Error("a given part was replaced")
 	}
-	r, ok := a.Transactions.(*portread.Reader)
+	scoped, ok := a.Transactions.(portread.PortScoped) // the port's Scope over the reader (EVD-07 slice 1)
+	r := scoped.Reader
 	if !ok || r == nil {
-		t.Fatalf("Transactions is %T; want *portread.Reader", a.Transactions)
+		t.Fatalf("Transactions is %T; want portread.PortScoped over a *portread.Reader", a.Transactions)
 	}
 	want, _ := SourcesFor(p.Pack, p.Roles)
 	if r.Sources != want || r.ReadBy != "TRUST" || r.ReadTimeout != 2*time.Second || r.Rec != p.Rec || r.Clock != p.Clock || !r.Synthetic || r.DataSource != "stand-in" {
 		t.Errorf("reader %+v", r)
 	}
 	wantCases, _ := CaseSourcesFor(p.Pack, p.Roles)
-	if r.CaseSources != wantCases || r.MaxPayloadBytes != 1<<16 || r.Cases != p.Cases || r.CaseRecords != p.Cases || a.Cases != readseal.Cases(r) {
+	if r.CaseSources != wantCases || r.MaxPayloadBytes != 1<<16 || r.Cases != p.Cases || r.CaseRecords != p.Cases || a.Cases != readseal.Cases(portread.PortScoped{Reader: r}) {
 		t.Errorf("the case lists are not wired: %+v", r.CaseSources)
 	}
 	if r.Primary != src.Client || r.Switch != src.Client || r.Destination != src.Client {
@@ -128,12 +129,12 @@ func (versionStub) VersionToken(context.Context, adapters.Scope, string) (string
 func TestTheVersionPortIsGivenToTheReaderOnlyWhenPartsHaveOne(t *testing.T) { // A1425
 	src, p := theSource(), fullParts()
 	a, err := src.Adapter(p)
-	if err != nil || a.Transactions.(*portread.Reader).Versions != nil {
+	if err != nil || a.Transactions.(portread.PortScoped).Reader.Versions != nil {
 		t.Fatalf("no port was given, err %v", err)
 	}
 	p.Versions = versionStub{}
 	a, err = src.Adapter(p)
-	if err != nil || a.Transactions.(*portread.Reader).Versions != p.Versions {
+	if err != nil || a.Transactions.(portread.PortScoped).Reader.Versions != p.Versions {
 		t.Fatalf("the port was not handed to the reader, err %v", err)
 	}
 }
