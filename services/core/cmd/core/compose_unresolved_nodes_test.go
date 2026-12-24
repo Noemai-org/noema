@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 )
 
 func TestAMB02NoOpenMessageOfAnyIntentEndsInSilence(t *testing.T) {
@@ -55,6 +58,7 @@ func TestAMB02NoOpenMessageOfAnyIntentEndsInSilence(t *testing.T) {
 		for _, m := range messages {
 			for _, way := range []string{"RunWrite", "RunRead"} {
 				w := newUnrWorld(t, m.change)
+				w.storedGates()
 				before := len(w.events())
 				turn := orchestrator.Turn{InvestigationID: unrInv, CorrelationID: unrCorr, Text: "what happened to the one this morning", InputReceivedRef: unrInput, RequestID: resRequest}
 				run := w.runner.RunWrite
@@ -72,4 +76,29 @@ func TestAMB02NoOpenMessageOfAnyIntentEndsInSilence(t *testing.T) {
 			}
 		}
 	}
+}
+
+// storedGates gives Trust the production readers of the message: the intent as the store holds it, and the pack's own write rule over it. The kill switch stays on.
+func (w *unrWorld) storedGates() {
+	w.t.Helper()
+	intents, err := trustport.NewStoredIntents(trustport.PoolsOf(w.trust), w.pack.Pack, 5*time.Second)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	pack, err := trustpack.LoadVerifiedWithLimits(w.pack.Pack, w.pack.ActionGraphs, w.pack.Limits)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	whens, err := pack.WriteWhens()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	rule, err := trustport.NewPackWriteRule(whens)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if w.svc.Ports.Writes, err = trustport.NewWrites(w.gates, rule); err != nil {
+		w.t.Fatal(err)
+	}
+	w.svc.Ports.Intents = intents
 }
