@@ -5,7 +5,7 @@ not the archetype tables, so what is checked is what is shipped. Synthetic data 
 """
 import unittest
 
-from benchmark.generator.generate import ROOT, generate, generate_governed, generate_gw1, generate_refusal
+from benchmark.generator.generate import generate, generate_governed, generate_gw1, generate_refusal
 from benchmark.generator.invoke_check import UnknownCapability, check_suite, load_packs
 
 Json = dict
@@ -47,10 +47,10 @@ class InvokeCapabilities(unittest.TestCase):
         self.assertIn("not found", str(ctx.exception))
 
     def test_the_packs_on_disk_load(self) -> None:
-        self.assertTrue({"fin@1.0.0", "acct@1.0.0", "gwsyn@1.0.0"} <= set(load_packs(ROOT / "packs")))
+        self.assertTrue({"fin@1.0.0", "acct@1.0.0", "gwsyn@1.0.0"} <= set(load_packs()))
 
     def test_every_shipped_suite_names_only_capabilities_of_the_active_pack(self) -> None:
-        packs = load_packs(ROOT / "packs")
+        packs = load_packs()
         for build in (generate, generate_governed, generate_refusal, generate_gw1):
             with self.subTest(suite=build.__name__):
                 check_suite(build(), packs)
