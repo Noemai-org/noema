@@ -6,8 +6,10 @@ import io
 import json
 import tempfile
 import unittest
+from collections.abc import Callable
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from typing import Any
 
 from benchmark.runner.suite import load_suite
 from benchmark.runner.support import reasons_for
@@ -17,6 +19,9 @@ from benchmark.suites.select import load_events, load_families, load_suites, sel
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMITTED = ROOT / "benchmark" / "suites" / "smoke_blocked.json"
+UNRECORDED = ROOT / "benchmark" / "suites" / "smoke_unrecorded.json"
+RECORDED = ROOT / "benchmark" / "replay" / "g1_inputs.json"
+ON_RECORDINGS = ("--recorded", str(RECORDED), "--unrecorded", str(UNRECORDED))
 
 
 def invoke(*argv: str) -> tuple[int, str, str]:
@@ -94,6 +99,66 @@ class Runnable(unittest.TestCase):
         code, _, _ = invoke("runnable", "smoke", "--suite", str(suite_dir()), "--blocked", str(self.tmp / "absent.json"), "--out", str(out))
         self.assertEqual(2, code)
         self.assertFalse(out.exists())
+
+
+class OnRecordings(unittest.TestCase):
+    """The stack's model service answers from recordings (deploy/compose/bench-model.yml). A case with none cannot complete, and five in a row stop the model side for the cases after them, the recorded ones too."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.out = Path(self._tmp.name) / "selection.txt"
+
+    def select(self, *extra: str) -> tuple[int, str, str]:
+        return invoke("runnable", "smoke", "--suite", str(suite_dir()), "--blocked", str(COMMITTED), "--out", str(self.out), *extra)
+
+    def changed(self, source: Path, change: Callable[[Any], None]) -> str:
+        data = json.loads(source.read_text(encoding="utf-8"))
+        change(data)
+        path = Path(self._tmp.name) / "changed.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return str(path)
+
+    def test_only_the_recorded_cases_are_selected_and_every_other_is_named(self) -> None:
+        code, stdout, _ = self.select(*ON_RECORDINGS)
+        self.assertEqual(0, code)
+        self.assertEqual(["BEN-CLEAN-0001", "BEN-TMO-0001"], self.out.read_text().split())
+        listed = json.loads(UNRECORDED.read_text(encoding="utf-8"))["unrecorded"]
+        blocked = json.loads(COMMITTED.read_text(encoding="utf-8"))["blocked"]
+        self.assertEqual(sorted(smoke_ids()), sorted([*self.out.read_text().split(), *listed, *blocked]), "every smoke case is run, or is on one list with its reason")
+        for case_id in listed:
+            self.assertIn(case_id, stdout, "left out, and said so")
+        self.assertIn(f"2 of {len(smoke_ids())} smoke cases run", stdout)
+
+    def test_a_case_that_is_missing_from_the_list_or_has_a_recording_fails_the_check(self) -> None:
+        short = self.changed(UNRECORDED, lambda d: d["unrecorded"].pop(0))
+        code, _, err = self.select("--recorded", str(RECORDED), "--unrecorded", short)
+        self.assertEqual((1, True, False), (code, "has no recording and is not listed" in err, self.out.exists()))
+        long = self.changed(UNRECORDED, lambda d: d["unrecorded"].append("BEN-CLEAN-0001"))
+        code, _, err = self.select("--recorded", str(RECORDED), "--unrecorded", long)
+        self.assertEqual((1, True), (code, "listed as unrecorded but" in err))
+
+    def test_a_recording_of_another_version_of_the_case_is_not_one_of_this_case(self) -> None:
+        def reword(data: Any) -> None:
+            data["cases"][0]["case_sha256"] = "sha256:" + "0" * 64
+        code, _, err = self.select("--recorded", self.changed(RECORDED, reword), "--unrecorded", str(UNRECORDED))
+        self.assertEqual((1, True), (code, "BEN-CLEAN-0001" in err))
+
+    def test_an_empty_selection_fails(self) -> None:
+        def none(data: Any) -> None:
+            data["cases"] = []
+        everything = self.changed(UNRECORDED, lambda d: d["unrecorded"].extend(["BEN-CLEAN-0001", "BEN-TMO-0001"]))
+        everything = str(Path(everything).rename(Path(self._tmp.name) / "all.json"))
+        code, _, err = self.select("--recorded", self.changed(RECORDED, none), "--unrecorded", everything)
+        self.assertEqual((1, True, False), (code, "no case is selected" in err, self.out.exists()))
+
+    def test_one_list_without_the_other_is_bad_input(self) -> None:
+        self.assertEqual(2, self.select("--recorded", str(RECORDED))[0])
+
+    def test_the_job_selects_on_recordings_and_prints_what_it_leaves_out(self) -> None:
+        job = (ROOT / ".github" / "workflows" / "bench-smoke-pr.yml").read_text(encoding="utf-8")
+        self.assertIn("--recorded benchmark/replay/g1_inputs.json --unrecorded benchmark/suites/smoke_unrecorded.json", job)
+        self.assertIn("grep -E '^(not run here|[0-9]+ of)' benchmark/out/joblog/select.log", job)
 
 
 if __name__ == "__main__":
