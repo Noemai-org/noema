@@ -184,8 +184,9 @@ func TestAWriteThatLosesTheRaceForTheRateIsRejectedRateLimited(t *testing.T) {
 	defer cancel()
 	f = newFake13()
 	ev = newEval13(t, f)
+	ev.req.TurnID = turn
 	ev.svc.Ports.Recorder = overRateRecorder{f13: f, then: cancel}
-	if res := ev.run(ctx, ev.steps()); res.Decision.Outcome() != decide.Unknown || len(res.GrantIDs) != 0 {
-		t.Errorf("the time is up: %s, grants %v; want UNKNOWN", res.Decision.Outcome(), res.GrantIDs)
+	if res := ev.run(ctx, ev.steps()); res.Decision.Outcome() != decide.Unknown || len(res.GrantIDs) != 0 || f.called("Recorder.Refusal") != 0 {
+		t.Errorf("the time is up: %s, grants %v, %d refusals asked for; want UNKNOWN and none", res.Decision.Outcome(), res.GrantIDs, f.called("Recorder.Refusal"))
 	}
 }
