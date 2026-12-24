@@ -65,6 +65,8 @@ type Decision struct {
 	IntentRef string
 	// Governed is set by the Trust port for a decision that came from the governed gate (A1405): an ESCALATE of it is a Record-only handoff, never an escalation workflow.
 	Governed bool
+	// ReasonCodes are the machine reasons of a decision that is not an ALLOW, in Trust's order: codes, never a sentence for a person.
+	ReasonCodes []string
 }
 
 // Explanation is the rendered answer, or a block by the validator (REQ-EXP-002).

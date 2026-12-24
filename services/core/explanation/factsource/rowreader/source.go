@@ -47,7 +47,7 @@ type Config struct {
 	ExplainsByVerdict map[string]bool
 	// ExplainsRejects is the set of reason codes of a Trust REJECT the pack declares explainable (A1650, A1655): the pack keys a template `<NoWriteOutcome>/REJECT_<REASON>` for each. A REJECT
 	// whose reason codes are all in the set is explained by that template, with the sealed snapshot's facts; any other REJECT has no explanation (ErrNoVerdict). Pack data with no default; it
-	// needs NoWriteOutcome.
+	// needs NoWriteOutcome. The refusal of a late ACCEPT is keyed `REJECT_CONFIRMATION_BINDING_MISMATCH_<CLASSIFICATION>` (A1967; see lateConfirmation), never by its shared reason code.
 	ExplainsRejects map[string]bool
 	// Declines is, for each intent node the pack explains no outcome for, the set of reason codes of a Trust REJECT the pack words (US-10, PUS-03): its templates are keyed
 	// `<node>/REJECT_<REASON>`. Such a decision was made before any evidence was read, so the text carries no fact. Pack data with no default; a reason not listed is not explained.
@@ -62,6 +62,9 @@ var ErrOtherOutcome = errors.New("rowreader: the outcome is another pack's")
 
 // rejectPrefix starts the template variant of an explainable REJECT: `<outcome>/REJECT_<REASON>` (A1650).
 const rejectPrefix = "REJECT_"
+
+// notAuthorized is the reason code of the REJECT that refuses a late ACCEPT (A897), which it shares with other refusals. With the confirmation request the REJECT rests on, it is that refusal and no other.
+const notAuthorized = "NOT_AUTHORIZED"
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
 type RowsReader interface {
@@ -257,6 +260,9 @@ func (s *Source) explainableReject(rows Rows) (string, bool) {
 		return "", false
 	}
 	token := rejectToken(rows.ReasonCodes[0])
+	if token == notAuthorized && rows.ConfirmationRequestID != "" {
+		token = lateConfirmation(rows.Classification)
+	}
 	if !s.cfg.ExplainsRejects[token] {
 		return "", false
 	}
@@ -293,6 +299,12 @@ func (s *Source) declineFacts(ctx context.Context, sub explanation.Subject, rows
 	return contracts.ExplanationFactsV3{SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc, Facts: []contracts.ExplanationFactsV3FactsItem{},
 		Unknowns: []contracts.ExplanationFactsV3UnknownsItem{}, Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: []string{}, NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
 		OutcomeId: contracts.CommonV1PackId(key), Classification: variant}, nil
+}
+
+// lateConfirmation is the template token of a refused late ACCEPT (A1967): the contract's error code for it and the classification of the snapshot the refusal was decided on, which is the new state.
+// So the pack writes one sentence per state, and a state it wrote none for is not explained: a person is never told that something changed without being told what it is now.
+func lateConfirmation(classification string) string {
+	return string(contracts.ErrorsV3ErrorCodeCONFIRMATIONBINDINGMISMATCH) + "_" + classification
 }
 
 // rejectToken is the template token of a stored reason code: the text after its last dot, upper-cased (`<pack>.reason.already_corrected` is ALREADY_CORRECTED). A code that does not make a legal

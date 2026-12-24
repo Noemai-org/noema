@@ -47,3 +47,7 @@ The tenant's Trust login pool; the pack's no-write outcome ID; EL composition.
 ## Sources and gaps
 
 Read: `doc.go`, file list, grep of importers, old explanation README. This folder had no README before. Not recorded: the table list read by `read.go` in detail.
+
+## The refusal of a late confirmation (TRU-07, A1967)
+
+A REJECT for `NOT_AUTHORIZED` that rests on a confirmation request refuses an ACCEPT whose facts changed. It is explained by the pack's template `<no-write outcome>/REJECT_CONFIRMATION_BINDING_MISMATCH_<CLASSIFICATION>`, where the classification is the one the refusal was decided on: the new state. The pack writes one sentence for each state. A state with no sentence is not explained: the run ends REJECTED with no text, and the reason codes are in the Record and in the orchestrator's `Result.ReasonCodes`. Any later refusal that also names a request and gives `NOT_AUTHORIZED` for another cause must first store what tells them apart.

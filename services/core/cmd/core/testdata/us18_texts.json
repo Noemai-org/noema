@@ -1,0 +1,14 @@
+{
+  "note": "SYNTHETIC test texts, not approved wording: what a pack must hold before a person can accept the confirmation of its reference write and be told why a late one was refused (TRU-07, A1597, A1967). status/TRU-07.md names the keys the shipped pack lacks.",
+  "confirmed": {
+    "fin.cap.log_complaint_reference": {
+      "on_approve": "One reference is recorded for the item shown, once, and the result is checked.",
+      "on_decline": "Nothing is recorded and the request is closed.",
+      "reason_code": "fin.reason.complaint_needs_confirmation",
+      "connector_tier": "B"
+    }
+  },
+  "templates": {
+    "fin.outcome.exception.status_explained/REJECT_CONFIRMATION_BINDING_MISMATCH_REVERSED_CONFIRMED": "We did not act on your confirmation, because what we can see changed after we asked. A reversal of this transaction is confirmed."
+  }
+}
