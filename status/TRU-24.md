@@ -272,3 +272,6 @@ Overlap check (AGENTS §3b): `0100` is touched by no other open PR; `cmd/core/co
 
 ### Index rows to add
 - `services/core/migrations/README.md` ledger: `0100`'s entry now reads: `principal_suspend_t(principal)` takes no operator and no time; `suspended_by` is `session_user`, `suspended_at` is `now()` (TRU-25, A1836).
+
+## 2026-12-24 · waiver wording (A1895, interim)
+Free text only, no behaviour change: the merged #1622/#1628 wording changes, plus the evidence-record README, `synthetic/modes/README.md` and the comments of `evidence_test.go` now say the committed capability evidence record is the only route to GOVERNED on a real tenant and there is no waiver. Dated sections above (including the mutant M16 text, which quotes the old refusal message) are history and are not rewritten. The `founder_waiver` contract property is untouched.
