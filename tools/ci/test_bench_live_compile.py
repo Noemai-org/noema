@@ -54,16 +54,18 @@ class CompileWorkflow(unittest.TestCase):
             if "${{" in line and "inputs." in line:
                 self.assertRegex(line, r"^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$", f"an input is expanded outside env: {line.strip()}")
 
-    def test_the_suite_is_a_closed_choice_validated_in_both_jobs_and_only_probe_adds_the_flag(self) -> None:
-        """A772: `suite` (goldens or probe) picks what is run; a value outside the two is refused before anything is called, and the paid job's spend bounds are the same for both."""
+    def test_the_suite_is_a_closed_choice_validated_in_both_jobs_and_only_probe_g1_gw1_and_gw1_acct_add_a_flag(self) -> None:
+        """A772, A1233, A1331, A1362: `suite` (goldens, probe, g1, gw1 or gw1-acct) picks what is run; a value outside the five is refused before anything is called, and the paid job's spend bounds are the same for all."""
         suite = re.search(r"(?ms)^      suite:\n(.*?)(?=^      [a-z_]+:\n|^permissions:)", self.code)
         assert suite
         self.assertIn("type: choice", suite.group(1))
-        self.assertIn("options: [goldens, probe]", suite.group(1))
+        self.assertIn("options: [goldens, probe, g1, gw1, gw1-acct]", suite.group(1))
         self.assertEqual(self.code.count("SUITE: ${{ inputs.suite }}"), 2)  # the dry run and the paid step, through env only
-        self.assertEqual(self.code.count('case "${SUITE:-goldens}" in goldens) ;; probe) probe=(--probe) ;;'), 2)
-        self.assertEqual(self.code.count('"${probe[@]}"'), 2)
-        self.assertIn("suite must be goldens or probe", self.code)
+        self.assertEqual(self.code.count('case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;;'), 2)
+        self.assertEqual(self.code.count('"${flag[@]}"'), 2)
+        self.assertIn("suite must be goldens, probe, g1, gw1 or gw1-acct", self.code)
+        # A1362: the acct cases are recorded with the acct pack alone, never with the first pack's reference (their fixture names the acct pack), in both jobs.
+        self.assertEqual(self.code.count('[ "${SUITE:-goldens}" != gw1-acct ] || [ "$PACK_REF" = acct@1.0.0 ]'), 2)
 
     def test_the_spend_is_bounded_and_the_inputs_are_validated(self) -> None:
         for fragment in ("326693", "[[ \"$run_id\" =~ ^[A-Za-z0-9_.-]{1,64}$ ]]", "1|2|3|4|5", "openai", "--hard-stop-usd", "--prior-spent-micros"):
@@ -152,6 +154,20 @@ class CompileWorkflow(unittest.TestCase):
             self.assertEqual(self.run_bash(script, **env).returncode, 2, env)
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's validation text")
+    def test_the_acct_suite_runs_only_with_the_acct_pack_reference_in_both_jobs(self) -> None:
+        """A1362: the acct cases' fixture names the acct pack, so a gw1-acct run with another reference is refused before any call. (Written after the workflow line, so not seen red.)"""
+        for job, stop in (("dry-run", "mkdir -p out"), ("run", "code=2")):
+            script = self.validation(job, stop) + '\ncode=2\nif [ "${valid:-1}" = 1 ]; then echo VALID; fi\n'
+            ok = self.run_bash(script, SUITE="gw1-acct", PACK_REF="acct@1.0.0")
+            self.assertEqual(ok.returncode, 0, (job, ok.stderr))
+            self.assertIn("VALID" if job == "run" else "", ok.stdout)
+            wrong = self.run_bash(script, SUITE="gw1-acct", PACK_REF="fin@1.0.0")
+            if job == "dry-run":
+                self.assertEqual(wrong.returncode, 2, (job, wrong.stdout, wrong.stderr))
+            else:
+                self.assertNotIn("VALID", wrong.stdout, (job, wrong.stdout, wrong.stderr))
+
+    @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's validation text")
     def test_the_run_job_checks_the_same_way_and_never_writes_a_bad_run_id_to_the_output(self) -> None:
         script = self.validation("run", "code=2") + '\ncode=2\nif [ "$valid" = 1 ]; then echo VALID; else run_id=invalid; fi\necho "run_id=$run_id"\n'
         good = self.run_bash(script)
@@ -202,6 +218,20 @@ class CompileWorkflow(unittest.TestCase):
         self.assertNotIn("G-A", hidden)
         missing, _ = self.run_step("Summary", None, CODE="2", SCAN="0")
         self.assertEqual(missing.returncode, 0, missing.stderr)  # a run with no summary (bad input, no key) still gets its summary
+
+    G1_TABLE = "FAILING: none\n\n## G1 cases (every one must be recorded)\n\n| case | status | detail |\n| BEN-CLEAN-0001 | RECORDED |  |\n"
+
+    @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's text")
+    def test_a_g1_run_is_described_as_g1_and_never_as_five_golden_examples(self) -> None:
+        # A1233: the g1 suite runs no golden. Its exit 0 means every case was recorded; the summary says that, after a clean scan or not, and the goldens' sentence stays for the goldens.
+        r, shown = self.run_step("Summary", self.G1_TABLE, CODE="0", SCAN="0")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Every G1 case was recorded", shown)
+        self.assertNotIn("golden examples met", shown)
+        self.assertIn("not a G1 result", shown)  # a recording run decides nothing: the recordings feed the replay provider (A1232)
+        r, shown = self.run_step("Summary", self.TABLE, CODE="0", SCAN="0")
+        self.assertIn("All five golden examples met their golden check", shown)
+        self.assertNotIn("Every G1 case", shown)
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's text")
     def test_the_result_step_names_the_failing_goldens_in_its_error(self) -> None:

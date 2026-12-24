@@ -25,6 +25,8 @@ type workflowClient interface {
 type EscalationStart struct {
 	Session                                                           orchestrator.Session
 	CorrelationID, DispositionDecisionID, CreateGrantID, PlannedQueue string
+	// InvestigationID is the investigation the case hands off at its end (RCV-06 gap 4, A1434): the run's own, from the orchestrator's EscalationRequest.
+	InvestigationID string
 }
 
 // StartedEscalation names the workflow that runs the escalation.
@@ -50,10 +52,10 @@ func NewEscalationStarter(c workflowClient, w *WorkerConfig) (*EscalationStarter
 	return &EscalationStarter{c: c, w: w}, nil
 }
 
-// escalationWorkflowID is the one workflow id of a tenant's correlation: a second start of the same escalation names the same workflow and finds the first (idempotent start). It is
-// never shared by two tenants or two correlations.
-func escalationWorkflowID(tenantID, correlationID string) string {
-	return "escalate_" + tenantID + "_" + correlationID
+// escalationWorkflowID is the one workflow id of a tenant's disposition decision (A1255, item 2b): a second start of the same escalation names the same workflow and finds the first
+// (idempotent start). It is never shared by two tenants or two decisions.
+func escalationWorkflowID(tenantID, dispositionDecisionID string) string {
+	return "escalate_" + tenantID + "_" + dispositionDecisionID
 }
 
 // Start starts the escalation of the correlation once. The tenant is the verified session's (INV-12). A session with no tenant or principal, an incomplete case and a context with no
@@ -69,14 +71,14 @@ func (s *EscalationStarter) Start(ctx context.Context, r EscalationStart) (Start
 	if r.Session.TenantID == "" || r.Session.PrincipalID == "" {
 		return StartedEscalation{}, fmt.Errorf("%w: the session has no tenant or no principal", ErrEscalationStart)
 	}
-	for name, v := range map[string]string{"correlation": r.CorrelationID, "disposition": r.DispositionDecisionID, "create grant": r.CreateGrantID, "queue": r.PlannedQueue} {
+	for name, v := range map[string]string{"correlation": r.CorrelationID, "disposition": r.DispositionDecisionID, "create grant": r.CreateGrantID, "queue": r.PlannedQueue, "investigation": r.InvestigationID} {
 		if v == "" {
 			return StartedEscalation{}, fmt.Errorf("%w: no %s", ErrEscalationStart, name)
 		}
 	}
 	in := workflows.EscalateInput{TenantID: r.Session.TenantID, CorrelationID: r.CorrelationID, CreateGrantID: r.CreateGrantID, PlannedQueue: r.PlannedQueue,
-		DispositionDecisionID: r.DispositionDecisionID, ActivityTimeout: s.w.ActivityTimeout}
-	run, err := s.c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: escalationWorkflowID(r.Session.TenantID, r.CorrelationID), TaskQueue: s.w.TaskQueue,
+		DispositionDecisionID: r.DispositionDecisionID, RecordEvidence: true, ActivityTimeout: s.w.ActivityTimeout, InvestigationID: r.InvestigationID}
+	run, err := s.c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: escalationWorkflowID(r.Session.TenantID, r.DispositionDecisionID), TaskQueue: s.w.TaskQueue,
 		WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE},
 		workflows.EscalateWorkflowName, in)
 	if err != nil {

@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const doc = "fin.pol@3.2"
+const doc = "sim.pol@3.2"
 
 type fixture struct {
 	srv     *server
@@ -53,7 +53,7 @@ func newFixture(t *testing.T, reply func(call int) string) *fixture {
 	return f
 }
 
-const published = `{"level":"info","result":"published","policy":"fin.pol@3.2"}` + "\n"
+const published = `{"level":"info","result":"published","policy":"sim.pol@3.2"}` + "\n"
 
 func post(f *fixture, body string) (int, string) {
 	req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
@@ -163,7 +163,7 @@ func TestOnePublishPerRunID(t *testing.T) {
 
 // A799: a run whose one execution did not publish is never tried again.
 func TestAFailedRunIsNeverRetried(t *testing.T) {
-	f := newFixture(t, func(int) string { return `{"result":"refused","policy":"fin.pol@3.2"}` + "\n" })
+	f := newFixture(t, func(int) string { return `{"result":"refused","policy":"sim.pol@3.2"}` + "\n" })
 	if code, _ := post(f, body("run1", "c1", doc)); code != http.StatusBadGateway {
 		t.Fatalf("first: %d", code)
 	}
@@ -189,7 +189,7 @@ func TestOneRunIDIsOneExecutionUnderConcurrency(t *testing.T) {
 // A796: the allowlist is exactly one document; anything else is refused before anything runs.
 func TestAnyOtherDocumentIsRefusedAndRunsNothing(t *testing.T) {
 	f := newFixture(t, func(int) string { return published })
-	for _, other := range []string{"fin.pol@3.1", "fin.pol.v3.2", "fin.pol@3.20", "FIN.POL@3.2", "fin.pol@3.2 ", "../../etc/passwd"} {
+	for _, other := range []string{"sim.pol@3.1", "sim.pol.v3.2", "sim.pol@3.20", "FIN.POL@3.2", "sim.pol@3.2 ", "../../etc/passwd"} {
 		code, _ := post(f, body("run1", "c", other))
 		if code != http.StatusForbidden && code != http.StatusBadRequest {
 			t.Fatalf("%q: %d", other, code)
@@ -221,15 +221,15 @@ func TestAChangedPackFileIsNeverPublished(t *testing.T) {
 
 func TestOnlyAnExactPolicyAnswerCounts(t *testing.T) {
 	for name, out := range map[string]string{
-		"another policy": `{"result":"published","policy":"fin.pol@3.1"}` + "\n", "refused": `{"result":"refused","policy":"fin.pol@3.2"}` + "\n", "not json": "boom\n", "empty": "",
-		"unknown result": `{"result":"ok","policy":"fin.pol@3.2"}` + "\n",
+		"another policy": `{"result":"published","policy":"sim.pol@3.1"}` + "\n", "refused": `{"result":"refused","policy":"sim.pol@3.2"}` + "\n", "not json": "boom\n", "empty": "",
+		"unknown result": `{"result":"ok","policy":"sim.pol@3.2"}` + "\n",
 	} {
 		f := newFixture(t, func(int) string { return out })
 		if code, body := post(f, body("r", "c", doc)); code != http.StatusBadGateway || strings.Contains(body, `"result":"published"`) || strings.Contains(body, `"result":"already_published"`) {
 			t.Fatalf("%s: %d %s", name, code, body)
 		}
 	}
-	f := newFixture(t, func(int) string { return `{"result":"already_published","policy":"fin.pol@3.2"}` + "\n" })
+	f := newFixture(t, func(int) string { return `{"result":"already_published","policy":"sim.pol@3.2"}` + "\n" })
 	if code, out := post(f, body("r", "c", doc)); code != 200 || !strings.Contains(out, "already_published") {
 		t.Fatalf("%d %s", code, out)
 	}
@@ -238,7 +238,7 @@ func TestOnlyAnExactPolicyAnswerCounts(t *testing.T) {
 func TestMalformedRequestsAreRefusedBeforeAnythingRuns(t *testing.T) {
 	f := newFixture(t, func(int) string { return published })
 	for name, b := range map[string]string{
-		"empty": "", "not json": "x", "unknown field": `{"document_id":"fin.pol@3.2","run_id":"r","case_id":"c","path":"/etc"}`, "two documents": body("r", "c", doc) + body("r", "c", doc),
+		"empty": "", "not json": "x", "unknown field": `{"document_id":"sim.pol@3.2","run_id":"r","case_id":"c","path":"/etc"}`, "two documents": body("r", "c", doc) + body("r", "c", doc),
 		"bad run id": body("r r", "c", doc), "bad case id": body("r", "c/../x", doc), "empty run id": body("", "c", doc), "too big": body(strings.Repeat("r", 600), "c", doc),
 	} {
 		if code, _ := post(f, b); code != http.StatusBadRequest {
@@ -269,7 +269,7 @@ func TestOnlyOnePostRouteExists(t *testing.T) {
 func TestTheCommandRunsWithAnEmptyEnvironment(t *testing.T) {
 	t.Setenv("NOEMA_SECRET_PROBE", "must-not-reach-the-command")
 	script := filepath.Join(t.TempDir(), "fake.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"[$NOEMA_SECRET_PROBE]\"\nprintf '%s\\n' '{\"result\":\"published\",\"policy\":\"fin.pol@3.2\"}'\n"), 0o700); err != nil {
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho \"[$NOEMA_SECRET_PROBE]\"\nprintf '%s\\n' '{\"result\":\"published\",\"policy\":\"sim.pol@3.2\"}'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	out, err := execRunner(context.Background(), script, nil)

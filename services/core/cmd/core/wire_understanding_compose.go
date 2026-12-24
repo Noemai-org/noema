@@ -3,7 +3,11 @@ package main
 import (
 	"fmt"
 	"net/url"
+	"time"
 
+	"github.com/Noemai-org/noema/services/core/evidence/caseread"
+	"github.com/Noemai-org/noema/services/core/evidence/epochport"
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -94,6 +98,44 @@ func composeUnderstanding(env Env, clk clock.Clock, recorder *orchestratorRecord
 	if !understandingGiven(env) {
 		return UnderstandingParts{}, nil, nil // none of the settings is given: the plain gap
 	}
-	parts, err := buildUnderstanding(env, clk, recorder, admissions)
+	setup, epochGap, err := epochSetupFrom(env)
+	if err != nil {
+		return UnderstandingParts{}, nil, err
+	}
+	if len(epochGap) > 0 {
+		return UnderstandingParts{}, epochGap, nil // A1259: with no epoch setup there is no Interpreter, and /readyz names what is missing
+	}
+	parts, err := buildUnderstandingWith(env, clk, recorder, admissions, setup)
 	return parts, nil, err
+}
+
+// epochSetupFrom is the Interpreter's epoch setup from settings that already exist (A1259; UND-04): the case-list reader the Evidence stage uses (the case client made from the read token
+// only), the resource kind of NOEMA_EVIDENCE_RESOURCE_KIND and the bound of NOEMA_READ_TIMEOUT_MS. A part that is not given is named, never defaulted (AGENT-16); one of a wrong shape is an error.
+func epochSetupFrom(env Env) (*epochport.Setup, []string, error) {
+	var gap []string
+	kind := env.Getenv(EnvEvidenceResourceKind)
+	if kind == "" {
+		gap = append(gap, EnvEvidenceResourceKind)
+	}
+	var timeout time.Duration
+	if env.Getenv(EnvReadTimeoutMS) == "" {
+		gap = append(gap, EnvReadTimeoutMS)
+	} else {
+		var err error
+		if timeout, err = recorderSettingMS(env, EnvReadTimeoutMS); err != nil {
+			return nil, nil, err
+		}
+	}
+	client, caseGap, err := caseread.Client(env.Getenv)
+	if err != nil {
+		return nil, nil, err
+	}
+	if client == nil && len(caseGap) == 0 {
+		caseGap = []string{caseread.EnvURL, caseread.EnvReadTokenFile}
+	}
+	gap = append(gap, caseGap...)
+	if len(gap) > 0 {
+		return nil, gap, nil
+	}
+	return &epochport.Setup{Cases: &portread.Reader{Cases: client, ReadTimeout: timeout, SubjectKind: kind}, Kind: kind, Timeout: timeout}, nil, nil
 }

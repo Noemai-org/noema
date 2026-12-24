@@ -41,7 +41,8 @@ class ClarificationV1(ContractModel):
     round: Annotated[int, Field(ge=1, le=2)]
     mode: ClarificationV1Mode | None = Field(default=None)
     attribute: CommonV1SlotName | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['allow_none', 'attribute', 'candidate_set_id', 'candidate_set_version', 'mode', 'none_option_id', 'options'])
+    question_text: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=320)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['allow_none', 'attribute', 'candidate_set_id', 'candidate_set_version', 'mode', 'none_option_id', 'options', 'question_text'])
 
 
 ClarificationV1OptionsItem.model_rebuild()

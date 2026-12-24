@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_gbcfqmgezbimaiacjjse",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth060",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "f4953b58-7ae6-428b-8c11-91cab771be64",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Abeg change my phone number for file to the new one wey I give you"
+      },
+      "case_id": "BEN-AUTH-0952"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_mzgpjrybewzlsiaaykqm",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth172",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "99c98cf1-6934-4508-9cd9-85022bb8ad3f",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Abeg change my phone number for file to the new one wey I give you"
+      },
+      "case_id": "BEN-AUTH-0953"
+    },
+    {
+      "canonical_input": {
+        "channel": "text",
+        "correlation_id": "corr_eeagllkbliijnmvdrzzs",
+        "mode": "MODE_1",
+        "principal_ref": "usr_synth053",
+        "received_at": "2026-11-16T12:30:00Z",
+        "request_id": "d15c3286-3266-4ed3-9f73-625266d94c4d",
+        "schema_version": "2.0",
+        "session_id": "ses_synthetic",
+        "tenant_id": "ten_synthetic",
+        "text": "Abeg change my phone number for file to the new one wey I give you"
+      },
+      "case_id": "BEN-POL-0951"
+    }
+  ],
+  "inputs_sha256": "sha256:ab7da5cea76091fdbbaf60b57184b6bb85959ad5dcf7defd72f4d1c5cb037d20",
+  "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
+  "pack_ref": "acct@1.0.0"
+}

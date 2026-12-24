@@ -169,7 +169,7 @@ func TestAFreshItemIsUsedWithoutARefresh(t *testing.T) {
 	calls := 0
 	have := freshness.Item{EvidenceID: "evr_old", ReadAt: t0}
 	r.clk.Advance(2 * time.Minute) // exactly the effective limit (the profile's 2 minutes)
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, func(context.Context) (freshness.Item, error) { calls++; return freshness.Item{}, nil })
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, func(context.Context) (freshness.Item, error) { calls++; return freshness.Item{}, nil })
 	if res.Outcome != freshness.OutcomeFresh || res.Item != have || res.Err != nil || calls != 0 || r.sink.count() != 0 {
 		t.Fatalf("fresh: %+v calls=%d events=%d", res, calls, r.sink.count())
 	}
@@ -183,7 +183,7 @@ func TestAStaleItemIsReReadOnceAndTheRefreshIsRecorded(t *testing.T) {
 	have := freshness.Item{EvidenceID: "evr_old", ReadAt: t0}
 	r.clk.Advance(2*time.Minute + time.Millisecond)
 	calls := 0
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, func(context.Context) (freshness.Item, error) {
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, func(context.Context) (freshness.Item, error) {
 		calls++
 		return freshness.Item{EvidenceID: "evr_new", ReadAt: r.clk.Now()}, nil
 	})
@@ -194,7 +194,7 @@ func TestAStaleItemIsReReadOnceAndTheRefreshIsRecorded(t *testing.T) {
 		t.Fatalf("EVIDENCE_REFRESHED events = %d, want exactly 1", r.sink.count())
 	}
 	e := r.sink.events[0]
-	if e.Source != "fin.src.ledger" || e.PriorEvidenceID != "evr_old" || e.EvidenceID != "evr_new" || e.Limit != 2*time.Minute || e.LimitSetBy != byProfile || !e.RefreshedAt.Equal(r.clk.Now()) {
+	if e.Source != "sim.src.ledger" || e.PriorEvidenceID != "evr_old" || e.EvidenceID != "evr_new" || e.Limit != 2*time.Minute || e.LimitSetBy != byProfile || !e.RefreshedAt.Equal(r.clk.Now()) {
 		t.Errorf("event %+v does not name the source, both items, the limit that applied and the clock's instant", e)
 	}
 }
@@ -203,7 +203,7 @@ func TestAFailedRefreshMakesTheSourceUnavailableAndNeverReusesTheStaleItem(t *te
 	r := newRig(t)
 	have := freshness.Item{EvidenceID: "evr_old", ReadAt: t0}
 	r.clk.Advance(time.Hour)
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, func(context.Context) (freshness.Item, error) { return freshness.Item{}, errors.New("source down") })
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, func(context.Context) (freshness.Item, error) { return freshness.Item{}, errors.New("source down") })
 	if res.Outcome != freshness.OutcomeUnavailable || !errors.Is(res.Err, freshness.ErrRefreshFailed) || res.Item != (freshness.Item{}) {
 		t.Fatalf("a failed refresh: %+v; want UNAVAILABLE, ErrRefreshFailed and no item (the stale one is never returned)", res)
 	}
@@ -216,7 +216,7 @@ func TestARefreshThatIsStillStaleMakesTheSourceUnavailable(t *testing.T) {
 	r := newRig(t)
 	have := freshness.Item{EvidenceID: "evr_old", ReadAt: t0}
 	r.clk.Advance(time.Hour)
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, func(context.Context) (freshness.Item, error) {
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, func(context.Context) (freshness.Item, error) {
 		return freshness.Item{EvidenceID: "evr_new", ReadAt: t0.Add(time.Minute)}, nil // the source answered with an old read
 	})
 	if res.Outcome != freshness.OutcomeUnavailable || !errors.Is(res.Err, freshness.ErrRefreshStale) || res.Item != (freshness.Item{}) || r.sink.count() != 0 {
@@ -230,12 +230,12 @@ func TestASecondStaleResultForTheSameSourceIsNotRefreshedAgain(t *testing.T) {
 	r.clk.Advance(time.Hour)
 	calls := 0
 	reread := func(context.Context) (freshness.Item, error) { calls++; return freshness.Item{}, errors.New("down") }
-	_ = r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, reread)
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, reread)
+	_ = r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, reread)
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, reread)
 	if calls != 1 || res.Outcome != freshness.OutcomeUnavailable || !errors.Is(res.Err, freshness.ErrAlreadyRefreshed) {
 		t.Fatalf("second ask: calls=%d %+v; want one re-read in all and ErrAlreadyRefreshed", calls, res)
 	}
-	other := r.sess.Ensure(context.Background(), "fin.src.case", lim, have, func(context.Context) (freshness.Item, error) {
+	other := r.sess.Ensure(context.Background(), "sim.src.case", lim, have, func(context.Context) (freshness.Item, error) {
 		calls++
 		return freshness.Item{EvidenceID: "evr_c", ReadAt: r.clk.Now()}, nil
 	})
@@ -254,11 +254,11 @@ func TestARefreshIsCountedBeforeItRunsSoAPanicOrATimeoutIsNotRetried(t *testing.
 		<-ctx.Done() // blocks until the session's deadline
 		return freshness.Item{}, ctx.Err()
 	}
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, slow)
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, slow)
 	if res.Outcome != freshness.OutcomeUnavailable || !errors.Is(res.Err, freshness.ErrRefreshFailed) {
 		t.Fatalf("a re-read past the deadline: %+v", res)
 	}
-	_ = r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, slow)
+	_ = r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, slow)
 	if atomic.LoadInt32(&calls) != 1 {
 		t.Errorf("re-reads = %d, want 1: a timed-out refresh still counts", calls)
 	}
@@ -270,7 +270,7 @@ func TestARefreshThatCannotBeRecordedIsNotUsed(t *testing.T) {
 	r.sink.err = errors.New("append failed")
 	have := freshness.Item{EvidenceID: "evr_old", ReadAt: t0}
 	r.clk.Advance(time.Hour)
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, func(context.Context) (freshness.Item, error) {
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, func(context.Context) (freshness.Item, error) {
 		return freshness.Item{EvidenceID: "evr_new", ReadAt: r.clk.Now()}, nil
 	})
 	if res.Outcome != freshness.OutcomeUnavailable || !errors.Is(res.Err, freshness.ErrRecord) || res.Item != (freshness.Item{}) {
@@ -282,11 +282,11 @@ func TestNoUsableLimitOrAnUnusableReadAtIsUnavailableWithoutARead(t *testing.T) 
 	r := newRig(t)
 	calls := 0
 	reread := func(context.Context) (freshness.Item, error) { calls++; return freshness.Item{}, nil }
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", freshness.Limits{}, freshness.Item{EvidenceID: "e", ReadAt: t0}, reread)
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", freshness.Limits{}, freshness.Item{EvidenceID: "e", ReadAt: t0}, reread)
 	if res.Outcome != freshness.OutcomeUnavailable || !errors.Is(res.Err, freshness.ErrNoLimit) || calls != 0 {
 		t.Errorf("no limit: %+v calls=%d", res, calls)
 	}
-	res = r.sess.Ensure(context.Background(), "fin.src.case", lim, freshness.Item{EvidenceID: "e", ReadAt: t0.Add(time.Hour)}, reread) // a read from the future
+	res = r.sess.Ensure(context.Background(), "sim.src.case", lim, freshness.Item{EvidenceID: "e", ReadAt: t0.Add(time.Hour)}, reread) // a read from the future
 	if res.Outcome != freshness.OutcomeUnavailable || !errors.Is(res.Err, freshness.ErrUnusableReadAt) || calls != 0 {
 		t.Errorf("a read from the future: %+v calls=%d", res, calls)
 	}
@@ -302,7 +302,7 @@ func TestConcurrentAsksForOneSourceRefreshItOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, func(context.Context) (freshness.Item, error) {
+			r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, func(context.Context) (freshness.Item, error) {
 				atomic.AddInt32(&calls, 1)
 				return freshness.Item{EvidenceID: "evr_new", ReadAt: r.clk.Now()}, nil
 			})
@@ -334,14 +334,14 @@ func TestNewSessionRefusesAnUnsafeConfiguration(t *testing.T) {
 func refreshOnce(t *testing.T, r *rig, calls *int) freshness.Result {
 	t.Helper()
 	r.clk.Advance(time.Hour) // the first item is stale
-	return r.sess.Ensure(context.Background(), "fin.src.ledger", lim, freshness.Item{EvidenceID: "evr_old", ReadAt: t0}, func(context.Context) (freshness.Item, error) {
+	return r.sess.Ensure(context.Background(), "sim.src.ledger", lim, freshness.Item{EvidenceID: "evr_old", ReadAt: t0}, func(context.Context) (freshness.Item, error) {
 		*calls++
 		return freshness.Item{EvidenceID: "evr_new", ReadAt: r.clk.Now()}, nil
 	})
 }
 
 func again(r *rig, l freshness.Limits, calls *int) freshness.Result {
-	return r.sess.Ensure(context.Background(), "fin.src.ledger", l, freshness.Item{EvidenceID: "evr_old", ReadAt: t0}, func(context.Context) (freshness.Item, error) {
+	return r.sess.Ensure(context.Background(), "sim.src.ledger", l, freshness.Item{EvidenceID: "evr_old", ReadAt: t0}, func(context.Context) (freshness.Item, error) {
 		*calls++
 		return freshness.Item{EvidenceID: "evr_other", ReadAt: r.clk.Now()}, nil
 	})
@@ -401,11 +401,11 @@ func TestAFreshItemIsCheckedAgainstTheCurrentClockOnEveryAsk(t *testing.T) {
 		calls++
 		return freshness.Item{EvidenceID: "evr_new", ReadAt: r.clk.Now()}, nil
 	}
-	if res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, reread); res.Outcome != freshness.OutcomeFresh || calls != 0 {
+	if res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, reread); res.Outcome != freshness.OutcomeFresh || calls != 0 {
 		t.Fatalf("first ask: %+v calls=%d", res, calls)
 	}
 	r.clk.Advance(2*time.Minute + time.Nanosecond)
-	res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, have, reread)
+	res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, have, reread)
 	if res.Outcome != freshness.OutcomeRefreshed || res.Item.EvidenceID != "evr_new" || calls != 1 {
 		t.Fatalf("second ask after expiry: %+v calls=%d; want one refresh now (the first ask refreshed nothing)", res, calls)
 	}
@@ -416,10 +416,10 @@ func TestACachedUnavailableStaysUnavailableWhateverTheClockDoes(t *testing.T) {
 	calls := 0
 	r.clk.Advance(time.Hour)
 	reread := func(context.Context) (freshness.Item, error) { calls++; return freshness.Item{}, errors.New("down") }
-	_ = r.sess.Ensure(context.Background(), "fin.src.ledger", lim, freshness.Item{EvidenceID: "evr_old", ReadAt: t0}, reread)
+	_ = r.sess.Ensure(context.Background(), "sim.src.ledger", lim, freshness.Item{EvidenceID: "evr_old", ReadAt: t0}, reread)
 	for _, step := range []time.Duration{0, time.Minute, time.Hour} {
 		r.clk.Advance(step)
-		res := r.sess.Ensure(context.Background(), "fin.src.ledger", lim, freshness.Item{EvidenceID: "evr_old", ReadAt: t0}, reread)
+		res := r.sess.Ensure(context.Background(), "sim.src.ledger", lim, freshness.Item{EvidenceID: "evr_old", ReadAt: t0}, reread)
 		if res.Outcome != freshness.OutcomeUnavailable || res.Item != (freshness.Item{}) || calls != 1 {
 			t.Fatalf("step %v: %+v calls=%d", step, res, calls)
 		}

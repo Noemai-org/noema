@@ -1,4 +1,4 @@
-"""Voice simulation library (VOI-17, REQ-VOI-007): synthetic Lagos-style noise, low-quality microphones, 3G jitter and loss,
+"""Voice simulation library (VOI-17, REQ-VOI-007): synthetic ambient noise, low-quality microphones, 3G jitter and loss,
 and the per-locale report that must precede every field session.
 
 Everything is generated from a seed. No recording is used, so no contributor consent is involved (REQ-VOI-004), and no

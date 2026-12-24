@@ -127,7 +127,7 @@ class Payloads(unittest.TestCase):
         self.assertEqual(read_payloads(self.write(PAYLOADS)), PAYLOADS)
 
     def test_a_kind_the_runner_does_not_drive_an_empty_object_or_a_non_object_is_refused(self) -> None:
-        bad_files: list[Any] = [{"forged_signature": {"a": 1}}, {"settlement_updated": {}}, {"settlement_updated": [1]}, ["settlement_updated"], {}]
+        bad_files: list[Any] = [{"invented_kind": {"a": 1}}, {"settlement_updated": {}}, {"settlement_updated": [1]}, ["settlement_updated"], {}]
         for bad in bad_files:
             with self.assertRaises(ValueError, msg=str(bad)):
                 read_payloads(self.write(bad))
@@ -156,7 +156,7 @@ class Cli(unittest.TestCase):
             return int(text.split(" of ")[0])
 
         self.assertGreater(blocked(without), 0)
-        self.assertLess(blocked(with_flag), blocked(without))  # the other webhook kinds (destination_credited, forged_signature, replayed) stay undriven
+        self.assertLess(blocked(with_flag), blocked(without))  # the kinds the file does not name stay undriven
         self.assertGreaterEqual(runnable(with_flag), runnable(without))
 
 

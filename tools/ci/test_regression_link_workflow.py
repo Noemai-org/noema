@@ -30,7 +30,7 @@ class Shape(unittest.TestCase):
             self.assertRegex(on, rf"types:\s*\[[^\]]*\b{event}\b", event)
 
     def test_it_follows_the_workflow_concurrency_convention(self) -> None:
-        self.assertIn("group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}", text())
+        self.assertIn("group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}", text())
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", text())
 
     def test_it_holds_the_least_permissions_and_no_secret(self) -> None:

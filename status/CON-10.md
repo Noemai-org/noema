@@ -51,6 +51,22 @@ Updated 2026-12-06. All data is SYNTHETIC. State: first slice in progress (error
 ## Points for the Architect (added 2026-12-05 after Codex's two P2s on noema#1203)
 - `capability-descriptor.v3`: `revalidation_reads` names capped at 200 characters; `adapter_binding` at 32 entries with lowercase keys. Smallest defaults (AGENT-02); no ruling covers them; changed only on a ruling.
 
+# Session 2026-12-07 14:00 WAT · CON-10 (record-event.v4 minor 4.1, A983)
+
+## Session summary
+- What changed (PR links): `record-event.v4.json` gains the payload definitions of `EFFECT_SLOT_RESERVED` and `EFFECT_SLOT_DISPATCHED` (`slot_key`, `slot_epoch`, `grant_id`, `capability_id`), in place as minor 4.1; models regenerated; the PR link is in the PR body.
+- Why: ruling A983 (Architect, 7 Dec 2026; committed in `docs`, `DEC-2026-12-07-architect-rulings-a978-a999.md`). EXE-14 slice 2 (noema#1364) could not write the slot events: the contract had no payload for them.
+- Risks, and how they are contained: additive, no consumer; the 4.0 content is pinned by a canonical digest; the chain writer is not moved (after G1, owner V).
+- Tests added (REQ-EXE-009, REQ-AUD-001, INV-31, AGENT-15): `tools/contracts/test_con10_record_event_v41.py`; fixtures under `contracts/fixtures/{valid,invalid}/record-event.v4`.
+- Regression cases added: 22 invalid payload fixtures with their keyword. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- **EXE-14's "Record events asserted" stays open until the chain writer moves to v4 after G1 (A983, owner V).** The slot events are not appended by any code yet.
+- Exact next step: V moves the chain writer to v4 after G1 and appends the two events with these payloads; noema#1364 then asserts them.
+- Open questions (owner): none. The other fourteen v4 event types still have no payload contract (Architect).
+- Files to read first: `contracts/schemas/record-event.v4.json` (`$defs`), `tools/contracts/test_con10_record_event_v41.py`.
+- Do not touch: `record-event.v1` to `v3` (bytes pinned or unchanged).
+
 
 # Session 2026-12-06 06:10 WAT · CON-10 (A942: the v3 signing code)
 
@@ -67,3 +83,18 @@ Updated 2026-12-06. All data is SYNTHETIC. State: first slice in progress (error
 - Open questions (owner): none. The task card for this slice is `status/CON-10.md` (no card names the signing code); flagged for the Steward.
 - Files to read first: `services/core/trust/grants/record_v3.go`, `docs/decision-record-v3-signing.md`.
 - Do not touch: `trust/grants/record.go`, `decision_record_signing_vector.json` (v2 bytes).
+
+# Session 2026-12-06 04:00 WAT · CON-10 (fourth slice: A921, A929)
+
+## Session summary
+- What changed (PR links): noema#1290. `decision-record.v3` gains the optional tenth member `evidence_finding_ref`; fixtures, INVENTORY row and migration note, regenerated models.
+- Why: A921 (a release requires the decision's `evidence_finding_ref` to equal the stored finding ID; noema#1181 uses it). A929: `ABSENCE_NOT_PROVEN` is not added to `enums.v2` because noema#1226 (RCV-05 slice 1) puts no contract change; it is an internal constant until a slice crosses a contract.
+- Risks, and how they are contained: additive and optional on a v3 with no producer; the member's type (the slot-key set, 1 to 200) is my default, named as a point for the Architect.
+- Tests added (REQ-TRU-001, REQ-EXE-009, INV-37, AGENT-15): `tools/contracts/test_con10_part2a.py` (ten members, the new member's bounds, the old fixtures stay valid).
+- Regression cases added: `invalid/decision-record.v3/evidence_finding_ref_with_space.json`. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1181 reads the member in its release rule; if RCV-05 later puts `ABSENCE_NOT_PROVEN` in a contract, add it to `enums.v2` (coordinate with V).
+- Open questions (owner): the member's type (Architect).
+- Files to read first: `contracts/schemas/decision-record.v3.json`.
+- Do not touch: `common.v1`, `decision-record.v2` (bytes pinned).

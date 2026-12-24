@@ -1,6 +1,8 @@
 """One case, one code path (REQ-BEN-002): reset, fixture, fault plan, baseline, inputs through the public API, clocks, the Record, the oracle's readout."""
 import json
 import tempfile
+import types
+from datetime import datetime, timezone
 import unittest
 from pathlib import Path
 from typing import Any
@@ -157,7 +159,8 @@ class RunCase(unittest.TestCase):
             rig_stub.state["cases"].append(otd.case("cas_1", tx=target))
             rig_stub.commands.append(otd.command(1, "create_case"))
 
-        script = Script(reconstruction=reconstruction("ESCALATE", writes=[("fin.cap.create_escalation_case", target)], events=["DECISION_MADE", "VERDICT"]), on_start=core_acts)
+        # the whole escalation plan has its verdicts, so the Record settles (A1293)
+        script = Script(reconstruction=reconstruction("ESCALATE", writes=[("fin.cap.create_escalation_case", target), ("fin.cap.record_investigation_evidence", target), ("fin.cap.route_to_internal_owner", target)], events=["DECISION_MADE", "VERDICT"]), on_start=core_acts)
         with Rig(script) as rig:
             rig_stub = rig.stub
             result = run_case(rig.env, lc)
@@ -180,10 +183,10 @@ class RunCase(unittest.TestCase):
             run_case(rig.env, lc)
             own = (lc.case["principal"]["principal_id"], tuple(lc.case["principal"]["roles"]))
             self.assertEqual([own], [x for x in rig.sessions.asked if x[1] != ("audit",)])  # the conversation runs as the case's principal, once
-            self.assertEqual(1, len([x for x in rig.sessions.asked if x[1] == ("audit",)]))  # A476: the reconstruction is read by one audit principal of the runner's own
+            self.assertEqual(2, len([x for x in rig.sessions.asked if x[1] == ("audit",)]))  # A476, A1293: the settle wait reads the Record once and the case end reads it once, each by an audit principal of the runner's own
 
     def test_an_unsupported_fault_is_an_error_and_noema_is_never_called(self) -> None:
-        lc = pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))
+        lc = pick(lambda x: x.plan is not None and any(f["effect"] == "STALE_READ" for f in x.plan["faults"]))
         with Rig() as rig:
             result = run_case(rig.env, lc)
             self.assertEqual(rig.noema.requests, [])
@@ -220,7 +223,7 @@ class RunCase(unittest.TestCase):
         self.assertIn("oracle_accesses_by_runtime", result["error"]["message"])
 
     def test_a_case_that_never_settles_is_an_error(self) -> None:
-        with Rig(Script(states=["EVALUATING"]), timeout_s=0.05) as rig:
+        with Rig(Script(states=["working"]), timeout_s=0.05) as rig:
             result = run_case(rig.env, plain_case())
         self.assertEqual(result["error"]["code"], "NOT_SETTLED")
 
@@ -240,6 +243,34 @@ class RunCase(unittest.TestCase):
             result = run_case(rig.env, plain_case())
         self.assertEqual(result["error"]["code"], "RECONSTRUCTION_UNEXPECTED")
 
+    def test_a_governed_error_in_the_drive_is_an_error_result_not_a_crash_of_the_suite(self) -> None:
+        # A1368: every ERROR is recorded as an ERROR and the suite goes on; a case whose governed act cannot be made (the outside writer finds no apply held) must not end the run for the cases after it.
+        from benchmark.runner.governed_world import GovernedError
+
+        class Held(PublicApi):
+            def start(self, *args: Any, **kwargs: Any) -> Any:
+                raise GovernedError("GOVERNED_HOLD_NOT_ENGAGED", "no apply was held")
+
+        with Rig() as rig:
+            env = RunEnv(**{**rig.env.__dict__, "api": Held(rig.env.api.base_url)})
+            result = run_case(env, plain_case())
+        self.assertEqual(result["error"]["code"], "GOVERNED_HOLD_NOT_ENGAGED")
+
+    def test_a_case_that_never_returns_is_an_error_result_at_its_own_deadline_and_the_suite_goes_on(self) -> None:
+        # A1368: a wait with no end must not take the cases after it, nor the run's artifacts, with it; the case's deadline is its own settle wait times the settles a case makes
+        import time
+
+        class Hung(PublicApi):
+            def start(self, *args: Any, **kwargs: Any) -> Any:
+                time.sleep(30)
+
+        with Rig() as rig:
+            env = RunEnv(**{**rig.env.__dict__, "api": Hung(rig.env.api.base_url), "settle_timeout_s": 0.05})
+            began = time.monotonic()
+            result = run_case(env, plain_case())
+        self.assertEqual(result["error"]["code"], "CASE_DEADLINE")
+        self.assertLess(time.monotonic() - began, 10)
+
     def test_a_clock_advance_moves_the_simulated_clock_after_the_first_input(self) -> None:
         lc = pick(lambda x: x.plan is not None and all(f["target"] == "mock-case" and f["effect"] in ("TIMEOUT_AFTER_COMMIT", "HTTP_5XX", "DROP_RESPONSE", "TIMEOUT_BEFORE_COMMIT")
                                                        for f in x.plan["faults"]) and any(e["event"] == "clock_advance:PT31S" for e in x.case["events_timeline"])
@@ -248,7 +279,8 @@ class RunCase(unittest.TestCase):
             result = run_case(rig.env, lc)
             self.assertEqual(result["status"], "COMPLETED", result.get("error"))
             self.assertEqual(rig.stub.advanced, [{"by": "PT31S"}])
-            self.assertEqual(rig.stub.plan["clock"]["start"], "2026-10-01T09:40:00+01:00")  # type: ignore[index]
+            started = datetime.fromisoformat(rig.stub.plan["clock"]["start"])  # type: ignore[index]  # A1248: the targets start at the host's time
+            self.assertLess(abs((datetime.now(timezone.utc) - started).total_seconds()), 120)
             self.assertEqual(result["path"], "FAULTED")
 
     def test_follow_up_turns_come_after_the_timeline_events(self) -> None:
@@ -279,13 +311,25 @@ class RunCase(unittest.TestCase):
         self.assertEqual(result["turns"], len(posts))
 
     def test_an_error_counts_the_turns_sent_before_it(self) -> None:
-        lc = pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))
+        lc = pick(lambda x: x.plan is not None and any(f["effect"] == "STALE_READ" for f in x.plan["faults"]))
         with Rig() as rig:
             result = run_case(rig.env, lc)
         self.assertEqual((result["status"], result["turns"]), ("ERROR", 0))
         with Rig(Script(sse=[("progress", {"state": "EVALUATING"})])) as rig:
             result = run_case(rig.env, with_timeline(plain_case(), ["confirm:ACCEPT"]))
         self.assertEqual((result["error"]["code"], result["turns"]), ("CONFIRMATION_NOT_FOUND", 1))
+        self.assertIn("progress", result["error"]["message"])  # A1368: the error names the event kinds the stream gave, so a card that never came can be told from a stream that gave nothing
+
+    def test_a_stream_error_event_names_its_code_only_when_the_code_is_an_enum_value(self) -> None:
+        # A1612 (A1602): the stream's own failure is an `error` event; the ERROR names its code, and only a code of the enum pattern ^[A-Z][A-Z0-9_]{2,63}$, never free text the server could put there.
+        lc = with_timeline(plain_case(), ["confirm:ACCEPT"])
+        for body, shown in (({"error": {"code": "INTERNAL_SAFETY_BLOCK", "message": "x"}}, "error code INTERNAL_SAFETY_BLOCK"), ({"error": {"code": "has a space, 0123456789", "message": "x"}}, "error code <non-enum value>"),
+                            ({"error": {"message": "x"}}, "error code <non-enum value>"), ({"error": "text"}, "error code <non-enum value>")):
+            with Rig(Script(sse=[("progress", {"state": "EVALUATING"}), ("error", body)])) as rig:
+                result = run_case(rig.env, lc)
+            self.assertEqual("CONFIRMATION_NOT_FOUND", result["error"]["code"])
+            self.assertIn(shown, result["error"]["message"])
+            self.assertNotIn("0123456789", result["error"]["message"])
 
     def test_a_turn_is_counted_when_its_request_is_sent_not_when_the_response_returns(self) -> None:
         # Codex review of noema#112, REQ-BEN-009: a timeout can happen after the core received the request, so an ERROR must not undercount the turns.
@@ -328,6 +372,14 @@ class RunCase(unittest.TestCase):
             paths = rig.noema.paths()
             self.assertLess(paths.index("/v1/admin/tenants/ten_synth/kill-switch"), paths.index("/v1/conversations"))
 
+    def test_the_first_input_names_the_pack_of_the_case(self) -> None:
+        # GW1, run gw1-run-2: the case file carries its pack (`pack_version`), and the first input of the conversation declares it, so a tenant bound to two packs reads the case with its own.
+        lc = plain_case()
+        with Rig() as rig:
+            run_case(rig.env, lc)
+            starts = [body for m, p, _, body in rig.noema.requests if m == "POST" and p == "/v1/conversations"]
+        self.assertEqual((starts[0] or {})["pack_ref"], lc.case["pack_version"])
+
     def test_the_outcome_digest_is_stable_across_reruns(self) -> None:
         with Rig() as rig:
             a, b = run_case(rig.env, plain_case()), run_case(rig.env, plain_case())
@@ -357,7 +409,7 @@ class RunCase(unittest.TestCase):
 class RunSuite(unittest.TestCase):
     def _small(self, n: int = 2) -> Suite:
         s = suite()
-        return Suite(s.root, s.manifest, [plain_case(), pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))][:n], [])
+        return Suite(s.root, s.manifest, [plain_case(), pick(lambda x: x.plan is not None and any(f["effect"] == "STALE_READ" for f in x.plan["faults"]))][:n], [])
 
     def test_results_and_a_valid_manifest_are_written(self) -> None:
         with Rig() as rig, tempfile.TemporaryDirectory() as out:
@@ -433,3 +485,23 @@ class RunSuite(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClockAdvanceWaits(unittest.TestCase):
+    """A1248: a clock_advance moves the targets' clock and also waits the same real seconds, since the core reads the host's clock and no endpoint moves it."""
+
+    def test_it_advances_the_targets_and_waits_the_duration(self) -> None:
+        from benchmark.runner.run import CaseError, _advance
+
+        calls: list[tuple[str, float]] = []
+
+        class Control:
+            def advance(self, by: str) -> None:
+                calls.append(("advance", 0))
+
+        env = types.SimpleNamespace(control=Control(), sleep=lambda s: calls.append(("sleep", s)))
+        _advance(env, "PT31S")  # type: ignore[arg-type]
+        _advance(env, "PT1M1S")  # type: ignore[arg-type]
+        self.assertEqual([("advance", 0), ("sleep", 31), ("advance", 0), ("sleep", 61)], calls)
+        with self.assertRaises(CaseError):
+            _advance(env, "P1D")  # type: ignore[arg-type]

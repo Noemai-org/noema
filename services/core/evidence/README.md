@@ -11,7 +11,7 @@ The Evidence Layer is the core's only way to read facts about the world. It read
 - EVD-01 – Evidence items, immutable payloads, the FactStatus function – Done (tasks.csv)
 - EVD-02 – Effective freshness, one refresh per source – Ready
 - EVD-03 – Sealed context snapshots and evidence_set_hash – Done
-- EVD-04 – Principal-scoped candidates API – Backlog, blocked=true (code exists in `candidates_api/`, `recipientmatch/`)
+- EVD-04 – Principal-scoped candidates API – Backlog, blocked=true (code exists in `candidates_api/`, `partymatch/`)
 - EVD-05 – Read hostility – Backlog (tests exist in `readhostility/`)
 - EVD-06 – Event time, ingestion time, injection screen – Done
 - ENV-04 – Normalised adapter payloads (the reconciler, portread, readseal slices) – In review, blocked=true
@@ -19,7 +19,7 @@ The Evidence Layer is the core's only way to read facts about the world. It read
 
 ## What is done
 
-Packages, each with its own README: [layer](layer/) (status function, item builder), [freshness](freshness/), [snapshot](snapshot/), [injection](injection/), [payloadread](payloadread/), [portread](portread/), [reconciler](reconciler/), [readseal](readseal/), [epochport](epochport/), [candidates_api](candidates_api/), [recipientmatch](recipientmatch/), [readhostility](readhostility/) (tests only; its `testdata/` is recorded fault exchanges, data only). `cmd/core` composes `injection`, `payloadread`, `reconciler` and `epochport`.
+Packages, each with its own README: [layer](layer/) (status function, item builder), [freshness](freshness/), [snapshot](snapshot/), [injection](injection/), [payloadread](payloadread/), [portread](portread/), [reconciler](reconciler/), [readseal](readseal/), [epochport](epochport/), [candidates_api](candidates_api/), [partymatch](partymatch/), [readhostility](readhostility/) (tests only; its `testdata/` is recorded fault exchanges, data only). `cmd/core` composes `injection`, `payloadread`, `reconciler` and `epochport`.
 
 ## What is not done
 

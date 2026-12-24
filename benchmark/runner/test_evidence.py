@@ -183,6 +183,7 @@ class ProbePrincipals(unittest.TestCase):
                 self.assertNotIn(who, seen)
                 seen.add(who)
             self.assertRegex(row["unknown_correlation_id"], r"^corr_[0-9a-f]{26}$")
+            self.assertNotRegex(row["unknown_correlation_id"], r"[0-9]", "the core's log redactor masks a digit run, so a digit in the probe's id never matches its own access line (A1255)")
 
 
 def log_line(principal: str, corr: str, outcome: str, tenant: str = "ten_alpha") -> str:

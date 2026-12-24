@@ -7,11 +7,14 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 const prefix = "portread: "
@@ -35,17 +38,40 @@ type Source struct {
 	ResourceKind string          // the pack's resource kind for the thing read, <vertical>.<kind>
 }
 
-// Sources are the three sources one transaction is read from.
-type Sources struct{ Ledger, Switch, Destination Source }
+// Sources are the sources one transaction is read from. Finality is the source of the item made from the destination's answer, with no port of its own (A1250); with none the reader records
+// no such item, and the composition refuses to start without one.
+type Sources struct{ Primary, Switch, Destination, Finality Source }
 
 // Recorder is the part of layer.Builder the reader uses.
 type Recorder interface {
 	Record(ctx context.Context, o layer.Observation) (layer.Item, error)
 }
 
-// Reader reads the ports and records evidence. Every field is required.
+// Versions is the optional port that gives the version token of one subject in the target's own account (A1425): the connector's read_state, asked with the read credential. The token is
+// opaque to the core: it is taken as given, kept when it is non-empty text without a control character, and compared for equality only, later, by the revalidation.
+type Versions interface {
+	VersionToken(ctx context.Context, scope adapters.Scope, subjectRef string) (string, error)
+}
+
+// TenantVersions is the connector's version of one subject for a tenant (effectsource.Connector implements it).
+type TenantVersions interface {
+	VersionToken(ctx context.Context, tenant, subjectRef string) (string, error)
+}
+
+// ScopedVersions is Versions over a connector, asked as the session's tenant (INV-12).
+type ScopedVersions struct{ Connector TenantVersions }
+
+// VersionToken implements Versions.
+func (v ScopedVersions) VersionToken(ctx context.Context, scope adapters.Scope, subjectRef string) (string, error) {
+	if v.Connector == nil {
+		return "", errors.New(prefix + "there is no connector to ask for a version")
+	}
+	return v.Connector.VersionToken(ctx, scope.TenantID, subjectRef)
+}
+
+// Reader reads the ports and records evidence. Every field is required, except Versions.
 type Reader struct {
-	Ledger      adapters.Ledger
+	Primary     adapters.Ledger
 	Switch      adapters.Switch
 	Destination adapters.Destination
 	Sources     Sources
@@ -60,10 +86,14 @@ type Reader struct {
 
 	// The case lists (ReadCases only; ReadTransaction does not use them). Cases and CaseRecords are the stand-in's ports; CaseSources the pack's descriptors;
 	// MaxPayloadBytes the size limit of one list payload, from configuration: zero refuses ReadCases (no default, AGENT-16).
-	Cases           adapters.Case
-	CaseRecords     adapters.CaseRecords
-	CaseSources     CaseSources
+	Cases       adapters.Case
+	CaseRecords adapters.CaseRecords
+	CaseSources CaseSources
+	// SubjectKind is the resource kind a case names its subject by: a case is stored under `<kind>:<id>` (A1313), so the case lists are asked for and read under that reference. Empty: the id alone.
+	SubjectKind     string
 	MaxPayloadBytes int
+	// Versions, when set, gives the primary payload's version token from the target itself instead of the maximum entry version (A1425). Unset, the payload is as before.
+	Versions Versions
 }
 
 func (s Source) check() error {
@@ -91,17 +121,20 @@ func (s Source) check() error {
 
 func (r *Reader) configured() error {
 	switch {
-	case r.Ledger == nil || r.Switch == nil || r.Destination == nil || r.Rec == nil || r.Clock == nil:
+	case r.Primary == nil || r.Switch == nil || r.Destination == nil || r.Rec == nil || r.Clock == nil:
 		return errors.New(prefix + "the reader is not fully configured")
 	case r.ReadTimeout <= 0:
 		return errors.New(prefix + "the reader needs a positive read timeout from configuration")
 	case !readByAllowed[r.ReadBy]:
 		return fmt.Errorf("%sread_by %q is not allowed", prefix, r.ReadBy)
 	}
-	for _, s := range []Source{r.Sources.Ledger, r.Sources.Switch, r.Sources.Destination} {
+	for _, s := range []Source{r.Sources.Primary, r.Sources.Switch, r.Sources.Destination} {
 		if err := s.check(); err != nil {
 			return err
 		}
+	}
+	if r.Sources.Finality.ID != "" {
+		return r.Sources.Finality.check()
 	}
 	return nil
 }
@@ -135,22 +168,40 @@ func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, corr
 			AuthorityClass: authorityClass(s), ResourceScope: s.ResourceKind + ":" + transactionRef, PrincipalScope: scope.PrincipalID, Sensitivity: s.Sensitivity,
 			Src: layer.Source{Authority: s.Authority, SourceLimit: s.Limit}, DataSource: r.DataSource, Synthetic: r.Synthetic}
 	}
+	var finality layer.Observation // the destination's answer also gives the finality item (A1250)
 	steps := []func() layer.Observation{
-		func() layer.Observation { return r.ledger(ctx, scope, transactionRef, base(r.Sources.Ledger)) },
+		func() layer.Observation { return r.ledger(ctx, scope, transactionRef, base(r.Sources.Primary)) },
 		func() layer.Observation { return r.switchRead(ctx, scope, transactionRef, base(r.Sources.Switch)) },
 		func() layer.Observation {
-			return r.destination(ctx, scope, transactionRef, base(r.Sources.Destination))
+			var dest layer.Observation
+			dest, finality = r.destination(ctx, scope, transactionRef, base(r.Sources.Destination), base(r.Sources.Finality))
+			return dest
 		},
 	}
 	var items []layer.Item
-	for _, step := range steps {
+	for i, step := range steps {
 		item, err := r.Rec.Record(ctx, step())
 		if err != nil {
 			return items, fmt.Errorf("%srecord: %w", prefix, err)
 		}
 		items = append(items, item)
+		if i == len(steps)-1 && r.Sources.Finality.ID != "" {
+			item, err = r.Rec.Record(ctx, finality)
+			if err != nil {
+				return items, fmt.Errorf("%srecord: %w", prefix, err)
+			}
+			items = append(items, item)
+		}
 	}
 	return items, nil
+}
+
+// subjectKind is the resource kind the subject is named by: the one the case lists use, or else the primary source's.
+func (r *Reader) subjectKind() string {
+	if r.SubjectKind != "" {
+		return r.SubjectKind
+	}
+	return r.Sources.Primary.ResourceKind
 }
 
 func authorityClass(s Source) string {
@@ -205,7 +256,7 @@ func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective 
 func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
-	got, err := r.Ledger.LedgerEntries(cctx, scope, ref)
+	got, err := r.Primary.LedgerEntries(cctx, scope, ref)
 	switch {
 	case err != nil:
 		return r.failed(o, err)
@@ -232,14 +283,32 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 		if e.PostingStatus == adapters.PostingPending {
 			determinate = false // a pending posting can still change
 		}
-		rows = append(rows, map[string]any{"entry_id": e.EntryID, "account_ref": e.AccountRef, "entry_type": string(e.EntryType), "amount_minor": e.AmountMinor,
-			"currency": e.Currency, "posting_status": string(e.PostingStatus), "posted_at": e.PostedAt, "version": e.Version})
+		row := map[string]any{"entry_id": e.EntryID, "account_ref": e.AccountRef, "entry_type": string(e.EntryType), "amount_minor": e.AmountMinor,
+			"currency": e.Currency, "posting_status": string(e.PostingStatus), "posted_at": e.PostedAt, "version": e.Version}
+		// A1342: the original write of a failed attempt rides on its own entry, each member only when the source held it; every other row is byte-identical to before.
+		for name, value := range map[string]string{"original_key": e.OriginalKey, "original_correlation": e.OriginalCorrelation, "original_capability": e.OriginalCapability, "original_target": e.OriginalTarget, "finality": adapters.KnownFinality(e.Finality)} {
+			if value != "" {
+				row[name] = value
+			}
+		}
+		rows = append(rows, row)
 	}
 	if latest.IsZero() {
 		latest = r.Clock.Now()
 	}
 	payload := map[string]any{"transaction_ref": ref, "entries": rows, "complete": true} // the read answered and was not unavailable (A706)
-	if len(entries) > 0 {
+	switch {
+	case r.Versions != nil:
+		// A1425: the token is the target's own, for the subject the revalidation will read. No answer, an empty token or one with a control character is no token, and the read is not complete,
+		// so no grant can be issued from it (INV-19). The core assumes nothing else about the token.
+		subject := r.subjectKind() + ":" + ref
+		tok, verr := r.Versions.VersionToken(cctx, scope, subject)
+		if verr != nil || tok == "" || strings.ContainsFunc(tok, unicode.IsControl) {
+			payload["complete"] = false
+		} else {
+			payload["version_token"] = tok
+		}
+	case len(entries) > 0:
 		payload["version_token"] = strconv.FormatInt(maxVersion, 10) // the maximum entry version; an empty ledger has no token (A706, INV-19)
 	}
 	return r.answered(o, got.Provenance, latest, determinate, payload)
@@ -260,30 +329,38 @@ func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref strin
 		return r.malformed(o, got.Provenance)
 	}
 	rec := got.Record
-	determinate := rec.IsTerminal && rec.SemanticStatus != adapters.SwitchUnknown // a success that is not terminal is not a credited transfer
+	determinate := (rec.IsTerminal || rec.SemanticStatus == adapters.SwitchTimedOut) && rec.SemanticStatus != adapters.SwitchUnknown // a success that is not terminal is not a credited transfer; a timeout is itself the observation (A1254)
 	return r.answered(o, got.Provenance, at, determinate, map[string]any{"transaction_ref": ref, "switch_ref": rec.SwitchRef, "raw_code": rec.RawCode,
 		"raw_code_label": rec.RawCodeLabel, "semantic_status": string(rec.SemanticStatus), "is_terminal": rec.IsTerminal, "destination_ack": rec.DestinationAck,
 		"received_at": rec.ReceivedAt, "raw_payload_hash": rec.RawPayloadHash})
 }
 
-func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+// destination reads the destination once and returns two observations from the one answer: the destination's own and the finality item's (A1250). The finality item is KNOWN only when the
+// state the answer gives is terminal (the adapters' own IsTerminal, A148), and it fails exactly as the destination read does.
+func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o, fo layer.Observation) (dest, fin layer.Observation) {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Destination.DestinationStatus(cctx, scope, ref)
 	switch {
 	case err != nil:
-		return r.failed(o, err)
+		return r.failed(o, err), r.failed(fo, err)
 	case got.Unavailable:
-		return r.unavailable(o, got.Provenance)
+		return r.unavailable(o, got.Provenance), r.unavailable(fo, got.Provenance)
 	}
 	at, perr := time.Parse(time.RFC3339, got.Status.EffectiveAt)
 	if perr != nil || got.Status.Validate() != nil || got.Status.TransactionRef != ref {
-		return r.malformed(o, got.Provenance)
+		return r.malformed(o, got.Provenance), r.malformed(fo, got.Provenance)
 	}
 	s := got.Status
+	final := s.SettlementState.IsTerminal()
 	creditFinal := s.CreditState != adapters.CreditUnknown && s.CreditState != adapters.CreditPending
-	return r.answered(o, got.Provenance, at, creditFinal && s.SettlementState.IsTerminal(), map[string]any{"transaction_ref": ref, "credit_state": string(s.CreditState),
-		"settlement_state": string(s.SettlementState), "effective_at": s.EffectiveAt, "observed_at": s.ObservedAt})
+	payload := map[string]any{"transaction_ref": ref, "credit_state": string(s.CreditState),
+		"settlement_state": string(s.SettlementState), "effective_at": s.EffectiveAt, "observed_at": s.ObservedAt}
+	same := make(map[string]any, len(payload)) // the second item carries the same fields: it is the same answer
+	for k, v := range payload {
+		same[k] = v
+	}
+	return r.answered(o, got.Provenance, at, creditFinal && final, payload), r.answered(fo, got.Provenance, at, final, same)
 }
 
 func (r *Reader) unavailable(o layer.Observation, p adapters.Provenance) layer.Observation {
@@ -293,4 +370,38 @@ func (r *Reader) unavailable(o layer.Observation, p adapters.Provenance) layer.O
 // malformed is an answer the port returned but this reader cannot use (a field that does not parse, a reference for another transaction): UNKNOWN.
 func (r *Reader) malformed(o layer.Observation, p adapters.Provenance) layer.Observation {
 	return r.unusable(o, p, layer.ReadMalformed)
+}
+
+// observedVersions tells an observer what each version read returned, and passes the answer on unchanged (so it changes no answer and issues nothing; INV-19).
+type observedVersions struct {
+	inner   Versions
+	observe func(tenantID, token string, err error)
+}
+
+// Observed wraps inner so that observe sees the tenant, the token and the error of every read. A nil observe returns inner.
+func Observed(inner Versions, observe func(tenantID, token string, err error)) Versions {
+	if observe == nil {
+		return inner
+	}
+	return observedVersions{inner: inner, observe: observe}
+}
+
+func (o observedVersions) VersionToken(ctx context.Context, scope adapters.Scope, subjectRef string) (string, error) {
+	tok, err := o.inner.VersionToken(ctx, scope, subjectRef)
+	o.observe(scope.TenantID, tok, err)
+	return tok, err
+}
+
+// PortScoped gives the Reader's transaction and case-list reads the generic port's Scope (EVD-07 slice 1; A1766, A1800): readseal takes sourceread.Scope and imports nothing from the
+// connector layer, while this Reader stays adapter-typed until slice 2 (and its case lists until NEU-08 reports, A1800 answer 1). It copies the two members and changes nothing else.
+type PortScoped struct{ Reader *Reader }
+
+// ReadTransaction is Reader.ReadTransaction with the port's Scope.
+func (p PortScoped) ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+	return p.Reader.ReadTransaction(ctx, adapters.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}, correlationID, transactionRef)
+}
+
+// ReadCases is Reader.ReadCases with the port's Scope.
+func (p PortScoped) ReadCases(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+	return p.Reader.ReadCases(ctx, adapters.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}, correlationID, transactionRef)
 }

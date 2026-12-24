@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "operation": "apply",
+  "kind": "response",
+  "result": "REFUSED",
+  "code": "ORIGINAL_ALREADY_CORRECTED"
+}

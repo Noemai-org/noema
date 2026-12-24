@@ -10,6 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
@@ -17,9 +19,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 // compose_trust_wiring.go is the part of the final composition that does not need the events route (STM-01; A643, A550, A551, A612, A512, interim, relayed, not yet committed; REQ-STM-001,
@@ -30,9 +34,6 @@ import (
 // The fixed texts of the gaps that this file names itself (the decisions lane's are in wire_decisions.go). They say what an adapter lacks, never a value.
 const (
 	needWriteRule       = "the pack's write rule over the stored intent's slot values (not on main)"
-	needCandidatesRead  = "the principal-scoped candidates read (evidence/candidates_api is empty)"
-	needLabeller        = "the candidate labeller over the pack's disambiguation data (not built)"
-	needScopedRead      = "the principal-scoped enterprise read (the candidates read)"
 	needEvidenceMapping = "the evidence mapping and the rule set of the Understanding half"
 	needScreen          = "the injection screen of the payload reader (screen, correlation source, alert)"
 	needListEntities    = "the list entities of the evidence mapping (none is listed, or the pack and the mapping are absent)"
@@ -60,7 +61,17 @@ type trustWiringIn struct {
 	// Understanding is what buildUnderstanding made (the rule set and the one evidence mapping, A333): the Reconciler's own, never a second mapping.
 	Understanding   UnderstandingParts
 	OwnershipReader ownershipport.ScopedReader
-	Screen          ScreenDeps
+	// Read is the principal-scoped candidate search of the one tenant it serves (A935: the stand-in, for G1); Candidates and Ownership are built over it. Nil: a named gap.
+	Read *standinsource.Source
+	// MoreReads are the sources of the other tenants of a deployment with one stand-in per tenant (A1402); each is served by its own scoped read and never by another's. Empty: the one tenant of Read.
+	MoreReads []*standinsource.Source
+	// ReadReport, when set, is told what each candidate read asked and got, by names and counts only (A1401). Nil says nothing.
+	ReadReport func(kind string, filters []string, candidates int, err error)
+	// ReadMissing names the settings of the source that are absent when some are given.
+	ReadMissing []string
+	// CandidateIntents reads the stored intent. Nil: the intent store over the Read tenant's Trust login.
+	CandidateIntents trustport.CandidateIntents
+	Screen           ScreenDeps
 	// Verified is the one verified load the pack was built from, with the bytes of every file the manifest pins (A722): the Clocks adapter reads the limits file from it.
 	Verified packload.Pack
 	// RecordReads is the Record's per-tenant read login, through which the freeze row and the Recorder's facts read the chain. Nil: a named gap.
@@ -74,7 +85,28 @@ type trustWiringIn struct {
 type trustWired struct {
 	Inputs    trustInputs
 	Decisions decisionParts
-	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
+	// signer is the core-trust Record ring the freeze row signs under, read only through TrustSigner (A1022).
+	signer chain.Signer
+	// classifier is the Evidence reconciler built over the same rule set and mapping, read only through Classifier (A1022).
+	classifier readseal.Reconciler
+	// read is Candidates and what the one candidate read still lacks (compose_candidates.go).
+	read composedRead
+	// PackSets is the pack set of each tenant that has bindings (TRU-19, A1141), built and recorded (PACK_LOADED) when NOEMA_PACK_SET_ROOT is given; nil without it. The consumers still take the one pack.
+	PackSets map[string]packset.Set
+	// Locales gives an explanation the locale its tenant is bound to, and refuses a tenant with none (A1195); the explanation composition takes it as its rowreader.Locales.
+	Locales tenantLocales
+	// Routed answers the Trust ports that read a pack (Capabilities, Scope, Authority, Writes) from the pack of the session's tenant (A1174, A1161); nil without a pack set, and then the single pack answers.
+	Routed *routedTrust
+	// RoutedInputs answers Ownership, Evidence, Reconciler, Policies and Clocks from the pack of the session's tenant that declares the intent node (GW1, A1359); nil without a pack set, and then the single pack answers.
+	RoutedInputs *routedInputs
+	// RoutedDecisions answers Intents, Planner, Confirmations and Recorder the same way (GW1, A1359).
+	RoutedDecisions *routedDecisions
+	// HeldCandidates is, for each tenant with a node whose subject is the one the principal holds, the T7 read of that list (GW1, A1396); empty otherwise.
+	HeldCandidates map[string]heldRanker
+	// HeldSource and HeldClassifiers are what the held Evidence read needs from the Trust wiring (A1396): the enterprise's connector and the classifier of each pack by ref.
+	HeldSource      ownedSource
+	HeldClassifiers map[string]readseal.Reconciler
+	// HeldSource and HeldClassifiers are what the held Evidence read needs from the Trust wiring (A1396): the enterprise's connector and the classifier of each pack by ref.
 	Reasons map[string][]string
 }
 
@@ -122,6 +154,10 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	read, err := composeCandidates(&in, timeout) // before the Trust inputs: it gives Ownership its reader
+	if err != nil {
+		return trustWired{}, err
+	}
 	lists := in.ListEntities
 	if lists == nil && in.Pack != nil && in.Understanding.Mapping != nil {
 		if lists, err = listEntitiesFromDescriptors(in.Pack.PackBytes(), in.Understanding.Mapping); err != nil { // A545: from the mapping and the pack's descriptors
@@ -145,15 +181,60 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	sets, err := wirePackSets(in, timeout, timeoutGiven)
+	if err != nil {
+		return trustWired{}, err
+	}
+	if len(sets) > 0 && in.Understanding.BindPacks != nil { // A1361: each pack of each tenant's set gets its own Understanding parts and Interpreter, from the bytes the set verified
+		if err := in.Understanding.BindPacks(sets); err != nil {
+			return trustWired{}, err
+		}
+	}
+	routed, err := buildRoutedTrust(in, sets, timeout)
+	if err != nil {
+		return trustWired{}, err
+	}
+	var routedIns *routedInputs
+	var routedDec *routedDecisions
+	var heldCands map[string]heldRanker
+	var heldSrc ownedSource
+	var heldClass map[string]readseal.Reconciler
+	if routed != nil && in.Understanding.Packs != nil { // GW1, A1359: the inputs that read about a target are built per pack of each tenant's set and routed by the intent node
+		var own map[string]trustInputsIn
+		if routedIns, own, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
+			return trustWired{}, err
+		}
+		pd := packDecisionsIn{In: in, Base: ti, Inputs: routedIns.byRef, Own: own, Routed: routed}
+		if planGiven {
+			pd.PlanText = int(planBound)
+		}
+		var herr error
+		if heldSrc, herr = heldSourceFrom(in.Env); herr != nil {
+			return trustWired{}, herr
+		}
+		if heldCands, herr = applyHeld(heldSrc, routed.router, in.Understanding.Packs, routedIns.byRef); herr != nil {
+			return trustWired{}, herr
+		}
+		if !isNilValue(heldSrc) {
+			if heldClass, herr = heldClassifiers(own); herr != nil {
+				return trustWired{}, herr
+			}
+		}
+		if routedDec, err = buildRoutedDecisions(pd, routed.router); err != nil {
+			return trustWired{}, err
+		}
+	}
 	di, err := decisionInputsFrom(in)
 	if err != nil {
 		return trustWired{}, err
 	}
+	var ring chain.Signer
+	var classifier readseal.Reconciler
 	if isNilValue(in.Begin) && isNilValue(in.Facts) { // A788: the seams are built here from the Record reads; a caller that gives its own keeps them
-		if b, f, ferr := buildRecordFacts(in, ti, inputs); ferr != nil {
+		if b, f, r, cl, ferr := buildRecordFacts(in, ti, inputs, routed); ferr != nil {
 			return trustWired{}, ferr
 		} else if b != nil && f != nil {
-			di.Begin, di.Facts = b, f
+			di.Begin, di.Facts, ring, classifier = b, f, r, cl
 		}
 	}
 	if planGiven {
@@ -163,7 +244,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}}
+	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, RoutedDecisions: routedDec, HeldCandidates: heldCands, HeldSource: heldSrc, HeldClassifiers: heldClass, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
@@ -201,8 +282,8 @@ func (w *trustWired) reasons(in trustWiringIn, timeoutGiven, boundGiven, haveLis
 		read = append(read, EnvPayloadMaxBytes)
 	}
 	add("Writes", needWriteRule)
-	add("Candidates", needCandidatesRead, needLabeller)
-	add("Ownership", needScopedRead)
+	add("Candidates", w.read.missingForCandidate...)
+	add("Ownership", w.read.missingRead...)
 	add("Evidence", read...)
 	rec := []string{needReconcilerData}
 	if !reconcileGiven {
@@ -223,7 +304,48 @@ func screenGiven(d ScreenDeps) bool {
 
 // fill sets every adapter of the wiring that was built on a and leaves every other field as it was.
 func (w trustWired) fill(a TrustAdapters) TrustAdapters {
-	return w.Decisions.fill(w.Inputs.fill(a))
+	a = w.Decisions.fill(w.Inputs.fill(a))
+	if w.read.candidates != nil {
+		a.Candidates = w.read.candidates
+	}
+	if len(w.HeldCandidates) > 0 { // GW1, A1396: the held list is asked first for its own nodes; every other node is the process's own
+		a.Candidates = routedCandidates{base: w.read.candidates, held: w.HeldCandidates}
+	}
+	if w.Routed != nil { // the tenant's own set answers; the single pack's adapters are dropped, never mixed with it (A1161)
+		a.Capabilities, a.Scope, a.Authority, a.Writes = w.Routed, w.Routed, w.Routed, w.Routed
+	}
+	if w.RoutedDecisions != nil { // an adapter the single pack built is replaced by the routed one; one it could not build stays a named gap
+		if w.Decisions.Intents != nil {
+			a.Intents = w.RoutedDecisions
+		}
+		if w.Decisions.Planner != nil {
+			a.Planner = w.RoutedDecisions
+		}
+		if w.Decisions.Confirmations != nil {
+			a.Confirmations = w.RoutedDecisions
+		}
+		if w.Decisions.Recorder != nil {
+			a.Recorder = w.RoutedDecisions
+		}
+	}
+	if w.RoutedInputs != nil { // likewise for the inputs that read about a target: each pack's own, never the single pack's. An input the single pack could not build (a part it needs is absent) stays a named gap.
+		if w.Inputs.Ownership != nil || len(w.HeldCandidates) > 0 { // a held pack's Ownership is built by the routed inputs, not by the single pack
+			a.Ownership = w.RoutedInputs
+		}
+		if w.Inputs.Evidence != nil {
+			a.Evidence = w.RoutedInputs
+		}
+		if w.Inputs.Reconciler != nil {
+			a.Reconciler = w.RoutedInputs
+		}
+		if w.Inputs.Policies != nil {
+			a.Policies = w.RoutedInputs
+		}
+		if w.Inputs.Clocks != nil {
+			a.Clocks = w.RoutedInputs
+		}
+	}
+	return a
 }
 
 // Unbuilt names, in the order of TrustAdapters, the adapters of the wiring that are not built.

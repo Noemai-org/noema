@@ -9,7 +9,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "packs" / "fintech_v1.json"
-MANIFEST = ROOT / "packs" / "fintech" / "manifest.v1.json"
+MANIFEST = ROOT / "packs" / "fintech" / "manifest.v3.json"
 DOC = ROOT / "benchmark" / "policies" / "fintech_v1_policy_3_2.json"
 README = ROOT / "benchmark" / "policies" / "README.md"
 GENERATOR = ROOT / "benchmark" / "generator"
@@ -32,9 +32,9 @@ class Policy32(unittest.TestCase):
         # A811: only the policy fields must match the production pack. The rest of the document (the slots, their question keys) follows the pack as it changes, and the publisher needs the policy.
         self.assertEqual(doc["policy"], live["policy"], "the policy differs from the production pack's in something other than policy.version")
 
-    def test_the_document_has_the_same_seven_rules_as_3_1(self) -> None:
+    def test_the_document_has_the_same_rules_as_3_1(self) -> None:
         live, doc = load(PACK)["policy"]["rules"], load(DOC)["policy"]["rules"]
-        self.assertEqual(len(doc), 7)
+        self.assertEqual(len(doc), len(live), "the document carries every rule of the production policy, the three GW1 permit rules included")
         self.assertEqual([r["rule_id"] for r in doc], [r["rule_id"] for r in live])
         self.assertEqual(doc, live)
 

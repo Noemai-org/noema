@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "description": "SYNTHETIC: a table of three event types.",
+  "versions": {
+    "EXPOSURE_RESERVED": {
+      "payload": "ExposureReservedPayload"
+    }
+  }
+}

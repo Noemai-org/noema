@@ -59,7 +59,7 @@ func classificationConstants(t *testing.T) []string {
 // REQ-RES-001, REQ-API-001; OD-P-10, A272 (the transaction classification is its own closed list, so an Execution Receipt state such as OUTCOME_UNKNOWN cannot be assigned to it):
 // the classifications Trust's reconciliation produces are exactly the contract's TransactionClassification.
 func TestTheClassificationsOfTheReconcilerAreExactlyTheContractsTransactionClassification(t *testing.T) {
-	raw, err := os.ReadFile("../../../../contracts/schemas/enums.v1.json")
+	raw, err := os.ReadFile("../../../../contracts/schemas/enums.v3.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestTheClassificationsOfTheReconcilerAreExactlyTheContractsTransactionClass
 	}
 	listed := schema.Defs["TransactionClassification"].Enum
 	if len(listed) == 0 {
-		t.Fatal("enums.v1.json has no closed list TransactionClassification")
+		t.Fatal("enums.v3.json has no closed list TransactionClassification")
 	}
 	have := classificationConstants(t)
 	sort.Strings(have)

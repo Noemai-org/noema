@@ -13,6 +13,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 const fintechPack = "../../../../packs/fintech_v1.json"
@@ -36,8 +37,8 @@ func descriptors(t testing.TB) []contracts.CapabilityDescriptorV2 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p contracts.PackV1
-	if err := json.Unmarshal(b, &p); err != nil {
+	p, _, err := packdoc.DecodeGoverned(b) // GW1 (A1320): the pack carries governed writes; PCK-07: the pack declares its version; this is the core's view of it
+	if err != nil {
 		t.Fatal(err)
 	}
 	return p.Capabilities
@@ -94,8 +95,8 @@ func TestAllowedCapabilitiesGiveAHandleThatNamesThem(t *testing.T) {
 		}
 		n++
 	}
-	if n != 12 {
-		t.Fatalf("%d allowed capabilities, want 12", n)
+	if n != 15 {
+		t.Fatalf("%d allowed capabilities, want 15 (12 plain and the 3 governed writes of GW1)", n)
 	}
 }
 

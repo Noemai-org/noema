@@ -151,7 +151,7 @@ func TestAnAdmittedTurnRunsOnceAsTheIdentitysSession(t *testing.T) {
 	if r.turns[0] != want {
 		t.Fatalf("turn = %+v, want %+v", r.turns[0], want)
 	}
-	if r.sess[0] != (orchestrator.Session{TenantID: tenA, PrincipalID: "usr_synth1", Role: "customer", AuthnRef: tn.SessionID, PrincipalType: "customer", AssertedBy: "noema-poc-idp"}) { // A514: AssertedBy is the verified issuer
+	if r.sess[0] != (orchestrator.Session{TenantID: tenA, PrincipalID: "usr_synth1", Role: "customer", AuthnRef: tn.SessionID, PrincipalType: "end_user", AssertedBy: "noema-poc-idp"}) { // A514: AssertedBy is the verified issuer
 		t.Fatalf("session = %+v", r.sess[0])
 	}
 	if st.req.InvestigationID != invA || st.req.CorrelationID != corrA || st.req.InputReceivedRef != "recev_AAA1" {

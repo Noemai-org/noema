@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from tests.support_candidates import fin_candidate
 from noema_model.harness import Harness
 from noema_model.platform.telemetry import InMemoryTelemetry
 from noema_model.providers.llm.base import ProviderError, ProviderFailure
@@ -96,7 +97,7 @@ def through_service(compiler: PipelineCompiler, canonical: dict[str, Any] | None
 
 
 def row(cid: str, at: datetime = T0) -> Any:
-    return Candidate(cid, f"fin.transaction:TX{cid.upper()}", 2_000_000, "NGN", at, "Tunde Adeyemi", "0001", "OUTGOING", True)
+    return fin_candidate(cid, f"fin.transaction:TX{cid.upper()}", 2_000_000, "NGN", at, "Tunde Adeyemi", "0001", "OUTGOING", True)
 
 
 # --- the join: a real request in, a proposal the real gate accepts out (REQ-INT-001, INV-02) -----------------------------------------------------
@@ -129,6 +130,7 @@ def test_the_day_of_this_morning_is_the_local_day_of_the_core_clock() -> None:
     source = FakeSource((row("a", datetime(2026, 10, 22, 8, 0, tzinfo=UTC)),))
     compile_bytes(compiler_for(g_a(), source), late)
     start, end = source.queries[0].time_window  # type: ignore[misc]
+    assert CONFIG.ranking is not None  # the pack searches for candidates, so it configures a ranking (A1393)
     tolerance = timedelta(seconds=CONFIG.ranking.time_tolerance_seconds)
     assert (start + tolerance, end - tolerance) == (datetime(2026, 10, 22, 4, 0, tzinfo=UTC), datetime(2026, 10, 22, 11, 0, tzinfo=UTC))
 

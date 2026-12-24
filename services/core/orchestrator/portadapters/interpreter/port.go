@@ -42,6 +42,8 @@ var (
 	ErrTurn = errors.New(prefix + "the turn cannot be interpreted")
 	// ErrSession marks a resolved session that is not the verified session's (another principal or tenant) or is not valid.
 	ErrSession = errors.New(prefix + "the resolved session is not the verified session")
+	// ErrPackRef marks a turn whose declared pack is not one the session's tenant is bound to, or that names none where the tenant needs one. The text names neither (AGENT-13).
+	ErrPackRef = errors.New(prefix + "the declared pack is not one this tenant may use")
 	// ErrPack marks pack data the port cannot trust, or an admitted node the pack does not describe.
 	ErrPack = errors.New(prefix + "the pack does not describe the intent")
 	// ErrInput marks a turn whose INPUT_RECEIVED the Record does not confirm for this session and turn, or whose object_ref is not a minted input ID: nothing is compiled.
@@ -77,14 +79,30 @@ type Required interface {
 	RequiredSlots(node string) ([]string, bool)
 }
 
-// Config is what New needs. Every part is required; there are no defaults.
+// Pack is one pack a turn can be about: its reference `<vertical>@<x.y.z>` and the required slots of its intent nodes (A1361).
+type Pack struct {
+	Ref      string
+	Required Required
+}
+
+// Packs chooses the pack of a turn for the session's tenant. declared is the pack the conversation declared ("" when it declared none). It answers with a pack the tenant is bound to or with
+// ErrPackRef, the same error for a pack that does not exist and for one the tenant is not bound to. It reads nothing from the text or from the model (A1361, INV-02, AGENT-09).
+type Packs interface {
+	Select(tenantID, declared string) (Pack, error)
+}
+
+// Config is what New needs. Every part is required; there are no defaults. The packs are given one way: Packs (a tenant with several packs), or PackRef and Required (one pack for every tenant).
 type Config struct {
 	Sessions    Sessions
 	Interpreter Interpreter
 	Clock       clock.Clock
-	PackRef     string // `<vertical>@<x.y.z>`
+	PackRef     string // `<vertical>@<x.y.z>`; with Required, instead of Packs
 	Required    Required
+	Packs       Packs
 	Admissions  orchestrator.Admissions // confirms the turn's INPUT_RECEIVED and gives its object_ref (A219)
+	// Stalled, when set, is told which required slots of which node are not resolved and how many ambiguity flags the intent carries, whenever a turn needs the user (A1401, AGENT-13). Names and a
+	// count only, never a value. It changes no answer.
+	Stalled func(node string, unresolved []string, flags int)
 }
 
 // Port implements orchestrator.Interpreter.
@@ -94,10 +112,21 @@ var _ orchestrator.Interpreter = (*Port)(nil)
 
 // New refuses a configuration with a missing part or a malformed pack reference.
 func New(c Config) (*Port, error) {
-	if c.Sessions == nil || c.Interpreter == nil || c.Clock == nil || c.Required == nil || c.Admissions == nil || !packRefRe.MatchString(c.PackRef) {
+	single := c.Required != nil || c.PackRef != ""
+	if c.Sessions == nil || c.Interpreter == nil || c.Clock == nil || c.Admissions == nil || (c.Packs != nil) == single {
+		return nil, ErrNotUsable
+	}
+	if single && (c.Required == nil || !packRefRe.MatchString(c.PackRef)) {
 		return nil, ErrNotUsable
 	}
 	return &Port{c: c}, nil
+}
+
+// WithStalled is the port with its Stalled report set (A1401): the composition root sets it once its logger exists. The port itself is unchanged.
+func (p *Port) WithStalled(f func(node string, unresolved []string, flags int)) *Port {
+	c := p.c
+	c.Stalled = f
+	return &Port{c: c}
 }
 
 // canonicalInput is canonical-input.v2 as this port writes it: every required member, no optional one.
@@ -121,6 +150,10 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	if n := utf8.RuneCountInString(text); n < 1 || n > maxTextChars || !utf8.ValidString(text) || !uuidRe.MatchString(t.RequestID) || !corrRe.MatchString(t.CorrelationID) {
 		return orchestrator.Interpretation{}, ErrTurn
 	}
+	chosen, err := p.pack(s.TenantID, t.PackRef)
+	if err != nil {
+		return orchestrator.Interpretation{}, err
+	}
 	r, err := p.c.Sessions.Resolve(ctx, s)
 	if err != nil {
 		return orchestrator.Interpretation{}, err
@@ -141,7 +174,7 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 		return orchestrator.Interpretation{}, ErrTurn
 	}
 	res, err := p.c.Interpreter.Interpret(ctx, interpreter.Input{Session: r.Session, Actor: r.ActorKind + ":" + r.Session.PrincipalID, CorrelationID: t.CorrelationID, RawRef: a.ObjectRef,
-		Request: understanding.CompileRequest{CanonicalInput: ci, PackRef: p.c.PackRef}})
+		Request: understanding.CompileRequest{CanonicalInput: ci, PackRef: chosen.Ref}})
 	if err != nil {
 		var rej *understanding.Rejection
 		if errors.As(err, &rej) {
@@ -151,11 +184,14 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	}
 	o := res.Intent.Object()
 	ref := string(o.IntentId) + "@" + strconv.Itoa(int(o.Version))
-	required, ok := p.c.Required.RequiredSlots(string(o.IntentNode))
+	required, ok := chosen.Required.RequiredSlots(string(o.IntentNode))
 	if !ok {
 		return orchestrator.Interpretation{}, ErrPack
 	}
-	if len(o.AmbiguityFlags) > 0 || !satisfied(o.Slots, required) {
+	if open := unresolved(o.Slots, required); len(o.AmbiguityFlags) > 0 || len(open) > 0 {
+		if p.c.Stalled != nil {
+			p.c.Stalled(string(o.IntentNode), stallNames(o.Slots, open, o.AmbiguityFlags), len(o.AmbiguityFlags))
+		}
 		return orchestrator.Interpretation{Kind: orchestrator.NeedsClarification, IntentRef: ref}, nil
 	}
 	return orchestrator.Interpretation{Kind: orchestrator.Admitted, IntentRef: ref}, nil
@@ -165,27 +201,63 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 // else (null, a number, an empty string, another case) is unresolved, so the port does not rely on the gate to have kept such a value out (EL's read of noema#661). A slot with no `status`
 // member is resolved only when it is a Reference, the one slot type the intent-object contract gives no status; any other type without one is unresolved. Anything that cannot be read is unresolved.
 func satisfied(slots map[string]contracts.IntentSlotV2Slot, required []string) bool {
-	for _, name := range required {
-		raw, ok := slots[name]
-		if !ok {
-			return false
-		}
+	return len(unresolved(slots, required)) == 0
+}
+
+var stallWord = regexp.MustCompile(`^[A-Za-z_]{1,32}$`)
+
+// stallNames is what the Stalled report names (A1401): each open slot with its status word (`subject_resource:AMBIGUOUS`) and each ambiguity flag as `flag:<code>`. A word that is not a plain
+// code is said as `other`, so no value of a requester or a model is ever carried.
+func stallNames(slots map[string]contracts.IntentSlotV2Slot, open, flags []string) []string {
+	out := make([]string, 0, len(open)+len(flags))
+	for _, name := range open {
+		word := "none"
 		var head map[string]json.RawMessage
-		if json.Unmarshal(raw, &head) != nil || head == nil {
-			return false
-		}
-		var word string
-		if status, has := head["status"]; has {
-			if json.Unmarshal(status, &word) != nil || word != string(contracts.IntentSlotV2SlotStatusRESOLVED) {
-				return false
+		if raw, ok := slots[name]; ok && json.Unmarshal(raw, &head) == nil {
+			var w string
+			if json.Unmarshal(head["status"], &w) == nil && w != "" {
+				word = w
+				if !stallWord.MatchString(w) {
+					word = "other"
+				}
 			}
-			continue
 		}
-		if json.Unmarshal(head["type"], &word) != nil || word != string(contracts.IntentSlotV2SlotTypeReference) {
-			return false
+		out = append(out, name+":"+word)
+	}
+	for _, f := range flags {
+		if !stallWord.MatchString(f) {
+			f = "other"
+		}
+		out = append(out, "flag:"+f)
+	}
+	return out
+}
+
+// unresolved is the required slots that are not resolved by that rule, in the order given.
+func unresolved(slots map[string]contracts.IntentSlotV2Slot, required []string) []string {
+	var open []string
+	for _, name := range required {
+		if !resolved(slots, name) {
+			open = append(open, name)
 		}
 	}
-	return true
+	return open
+}
+
+func resolved(slots map[string]contracts.IntentSlotV2Slot, name string) bool {
+	raw, ok := slots[name]
+	if !ok {
+		return false
+	}
+	var head map[string]json.RawMessage
+	if json.Unmarshal(raw, &head) != nil || head == nil {
+		return false
+	}
+	var word string
+	if status, has := head["status"]; has {
+		return json.Unmarshal(status, &word) == nil && word == string(contracts.IntentSlotV2SlotStatusRESOLVED)
+	}
+	return json.Unmarshal(head["type"], &word) == nil && word == string(contracts.IntentSlotV2SlotTypeReference)
 }
 
 type packNodes struct {
@@ -243,4 +315,20 @@ func RequiredFromPack(raw []byte) (Required, error) {
 func (f fromPack) RequiredSlots(node string) ([]string, bool) {
 	r, ok := f[node]
 	return append([]string(nil), r...), ok
+}
+
+// pack chooses the pack of the turn. With Packs it is the tenant's own choice; with one pack it is that pack, and a conversation that declared another is refused (A1361: a declared pack the
+// process does not serve is never answered with the one it does).
+func (p *Port) pack(tenantID, declared string) (Pack, error) {
+	if p.c.Packs != nil {
+		chosen, err := p.c.Packs.Select(tenantID, declared)
+		if err != nil || chosen.Required == nil || !packRefRe.MatchString(chosen.Ref) {
+			return Pack{}, ErrPackRef
+		}
+		return chosen, nil
+	}
+	if declared != "" && declared != p.c.PackRef {
+		return Pack{}, ErrPackRef
+	}
+	return Pack{Ref: p.c.PackRef, Required: p.c.Required}, nil
 }

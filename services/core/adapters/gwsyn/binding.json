@@ -1,0 +1,20 @@
+{
+  "kinds": {"gwsyn.entry": "ledger", "gwsyn.record": "records"},
+  "commands": {
+    "gwsyn.cap.reverse_failed_entry": {"kind": "gwsyn.entry", "target_command": "fin.cap.reverse_failed_debit", "subject_param": "original_ref", "rename": {"quantity": "amount_minor"}},
+    "gwsyn.cap.place_hold": {"kind": "gwsyn.entry", "target_command": "fin.cap.place_dispute_hold", "subject_param": "original_ref"},
+    "gwsyn.cap.update_channel": {
+      "kind": "gwsyn.record", "target_command": "acct.cap.update_contact_channel", "subject_param": "record_ref", "rename": {"value_ref": "channel"}, "drop": ["expected_version"],
+      "lookup": {"from": "value_ref", "fact_prefix": "verified_", "to": "value"}
+    }
+  },
+  "entities": {
+    "entry": {
+      "kind": "gwsyn.entry", "id_field": "id",
+      "fields": {"status": {"fact": "status", "values": {"FAILED": "FAILED", "PENDING": "PENDING", "SETTLED": "APPLIED"}}},
+      "corrections": {"target_command": "fin.cap.reverse_failed_debit", "link_field": "corrects", "fields": {"status": "APPLIED"}}
+    },
+    "hold": {"kind": "gwsyn.entry", "id_field": "subject", "when": {"fact": "hold", "equals": true}, "fields": {"status": {"const": "ACTIVE"}}},
+    "record": {"kind": "gwsyn.record", "id_field": "id", "fields": {"channel_updated": {"fact": "contact_updated", "values": {"NO": "NO", "YES": "YES"}}}}
+  }
+}

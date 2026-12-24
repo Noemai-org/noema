@@ -85,7 +85,7 @@ func TestTheStageIsAnsweredToTheOwnersSession(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	fr := &fakeReader{state: "EVALUATING", found: true}
 	h := invAPI(t, iss, fr)
-	rec := getInv(h, bearer(iss, session.RoleCustomer, invTenant), invID)
+	rec := getInv(h, bearer(iss, session.RoleEndUser, invTenant), invID)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -114,7 +114,7 @@ func TestNoInternalStateNameLeavesTheRoute(t *testing.T) {
 	six := map[string]bool{"understanding": true, "needs_input": true, "needs_confirmation": true, "working": true, "answered": true, "unavailable": true}
 	for _, s := range tbl.States() {
 		h := invAPI(t, iss, &fakeReader{state: s, found: true})
-		rec := getInv(h, bearer(iss, session.RoleCustomer, invTenant), invID)
+		rec := getInv(h, bearer(iss, session.RoleEndUser, invTenant), invID)
 		var got struct {
 			State string `json:"state"`
 		}
@@ -129,7 +129,7 @@ func TestNotFoundIsOneShapeWhateverTheReason(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	fr := &fakeReader{found: false}
 	h := invAPI(t, iss, fr)
-	auth := bearer(iss, session.RoleCustomer, invTenant)
+	auth := bearer(iss, session.RoleEndUser, invTenant)
 	shape := func(rec *httptest.ResponseRecorder) string {
 		var env map[string]map[string]any
 		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
@@ -176,7 +176,7 @@ func TestOnlyACustomerReadsAnInvestigation(t *testing.T) {
 // INTERNAL_SAFETY_BLOCK and its name is not shown (fail closed, never a guess).
 func TestFailuresAreSafeAndCarryTheCorrelationID(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
-	auth := bearer(iss, session.RoleCustomer, invTenant)
+	auth := bearer(iss, session.RoleEndUser, invTenant)
 	down := getInv(invAPI(t, iss, &fakeReader{err: errors.New("pgx: connection refused to postgres://trust_rw:secret@db")}), auth, invID)
 	code, corr := errBody(t, down)
 	if down.Code != http.StatusServiceUnavailable || code != "DEPENDENCY_UNAVAILABLE" || corr == "corr_NONE" || corr != down.Header().Get(session.CorrelationHeader) ||
@@ -193,7 +193,7 @@ func TestFailuresAreSafeAndCarryTheCorrelationID(t *testing.T) {
 // With no reader the route refuses (503), it never answers a default stage.
 func TestWithNoReaderTheRouteRefuses(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
-	rec := getInv(invAPI(t, iss, nil), bearer(iss, session.RoleCustomer, invTenant), invID)
+	rec := getInv(invAPI(t, iss, nil), bearer(iss, session.RoleEndUser, invTenant), invID)
 	if code, _ := errBody(t, rec); rec.Code != http.StatusServiceUnavailable || code != "DEPENDENCY_UNAVAILABLE" {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -205,7 +205,7 @@ func TestTheInvestigationRouteIsMountedForACustomerAndOnlyWithAReader(t *testing
 	iss := edgetest.NewIssuer(t)
 	fr := &fakeReader{state: "AWAITING_CONFIRMATION", found: true}
 	with := conversationAPI(t, iss, Components{Investigations: fr})
-	rec := getInv(with, bearer(iss, session.RoleCustomer, invTenant), invID)
+	rec := getInv(with, bearer(iss, session.RoleEndUser, invTenant), invID)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"needs_confirmation"`) {
 		t.Fatalf("customer: %d %s", rec.Code, rec.Body.String())
 	}
@@ -218,7 +218,7 @@ func TestTheInvestigationRouteIsMountedForACustomerAndOnlyWithAReader(t *testing
 		t.Errorf("no session: %d", r.Code)
 	}
 	without := conversationAPI(t, iss, Components{Records: &failingDBs{}, AccessLog: discardLog()})
-	if r := getInv(without, bearer(iss, session.RoleCustomer, invTenant), invID); r.Code != http.StatusNotFound {
+	if r := getInv(without, bearer(iss, session.RoleEndUser, invTenant), invID); r.Code != http.StatusNotFound {
 		t.Errorf("no reader: %d, want 404 (no route)", r.Code)
 	}
 }
@@ -233,7 +233,7 @@ func TestTheBodyIsInvestigationResponseV1(t *testing.T) {
 	}
 	for _, s := range tbl.States() {
 		h := invAPI(t, iss, &fakeReader{state: s, found: true})
-		rec := getInv(h, bearer(iss, session.RoleCustomer, invTenant), invID)
+		rec := getInv(h, bearer(iss, session.RoleEndUser, invTenant), invID)
 		var got contracts.InvestigationResponseV1
 		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.SchemaVersion != "1.0" || got.LastAnswer != nil || got.CaseRefMasked != nil {
 			t.Errorf("%s: %d %s does not decode as investigation-response.v1 (or carries an answer it should not yet)", s, rec.Code, rec.Body.String())
@@ -244,7 +244,7 @@ func TestTheBodyIsInvestigationResponseV1(t *testing.T) {
 // C2's P3 on #646: one person's investigation state is never kept by a shared cache or the browser: Cache-Control: no-store on the 200 and on every error this route writes.
 func TestEveryAnswerOfTheRouteIsNoStore(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
-	auth := bearer(iss, session.RoleCustomer, invTenant)
+	auth := bearer(iss, session.RoleEndUser, invTenant)
 	cases := map[string]*httptest.ResponseRecorder{
 		"found":         getInv(invAPI(t, iss, &fakeReader{state: "EVALUATING", found: true}), auth, invID),
 		"absent":        getInv(invAPI(t, iss, &fakeReader{found: false}), auth, invID),

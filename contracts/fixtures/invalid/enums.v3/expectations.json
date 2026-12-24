@@ -1,0 +1,7 @@
+{
+  "TransactionClassification__rejects_debit_posted_credit_unconfirmed.json": "enum",
+  "TransactionClassification__rejects_receipt_state_outcome_unknown.json": "enum",
+  "TransactionClassification__rejects_reversal_pending.json": "enum",
+  "TransactionClassification__rejects_reversed_confirmed.json": "enum",
+  "TransactionClassification__rejects_settlement_pending.json": "enum"
+}

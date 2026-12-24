@@ -128,9 +128,9 @@ func TestATableThatIsNotExactlyRightIsRefusedWhole(t *testing.T) {
 	}
 }
 
-// INV-14, REQ-TRU-013: the core carries no domain classification name. Every upper-case string literal in this package's non-test source is one of the nine states or three finality kinds.
+// INV-14, REQ-TRU-013: the core carries no domain classification name. Every upper-case string literal in this package's non-test source is one of the nine states, the three finality kinds or the three finality statements of A1353.
 func TestNoSourceFileNamesAClassificationOfAPack(t *testing.T) {
-	allowed := map[string]bool{"UNDECLARED": true, "IRREVOCABLE": true, "REVOCABLE_WITHIN": true}
+	allowed := map[string]bool{"UNDECLARED": true, "IRREVOCABLE": true, "REVOCABLE_WITHIN": true, "REVOCABLE": true} // REVOCABLE: the third value a sealed original may state about its finality (A1353)
 	for _, s := range []string{"EFFECT_CONFIRMED", "EFFECT_ABSENT_CONFIRMED", "EFFECT_PENDING", "EFFECT_UNKNOWN", "CORRECTION_CONFIRMED", "CORRECTION_PENDING", "CONTRADICTORY", "ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE"} {
 		allowed[s] = true
 	}
@@ -171,6 +171,33 @@ func TestTheLargestWindowTheContractCarriesIsAcceptedAndOneMoreIsNot(t *testing.
 	for _, w := range []string{"9007199254740992", "10000000000000000", "99999999999999999999"} {
 		if _, err := lattice.Load(doc(w)); err == nil {
 			t.Fatalf("a window of %s was accepted", w)
+		}
+	}
+}
+
+// A1338 (INV-14): the table's `original` may name the fields that hold the original write's key, correlation, capability and target reference; all four or none, and each a member name.
+func TestTheOriginalNamesItsWriteWholeOrNotAtAll(t *testing.T) {
+	const head = `{"classifications":[{"classification":"c","state":"EFFECT_CONFIRMED","terminal":true,"freezes_target":false,"finality":{"kind":"IRREVOCABLE"}}],"original":{"source":"s.src","list":"entries","where":[{"field":"kind","equals":"X"}],"field":"amt"`
+	for _, c := range []struct {
+		name, watch string
+		ok, has     bool
+	}{
+		{"none", ``, true, false},
+		{"whole", `,"watch":{"key":"k","correlation":"c","capability":"p","target":"t"}`, true, true},
+		{"one missing", `,"watch":{"key":"k","correlation":"c","capability":"p"}`, false, false},
+		{"an unknown member", `,"watch":{"key":"k","correlation":"c","capability":"p","target":"t","extra":"x"}`, false, false},
+		{"a bad name", `,"watch":{"key":"K","correlation":"c","capability":"p","target":"t"}`, false, false},
+	} {
+		tb, err := lattice.Load([]byte(head + c.watch + `}}`))
+		if (err == nil) != c.ok {
+			t.Errorf("%s: error %v", c.name, err)
+			continue
+		}
+		if c.ok {
+			o, _ := tb.Original()
+			if (o.Watch != nil) != c.has || (c.has && *o.Watch != lattice.WatchFields{Key: "k", Correlation: "c", Capability: "p", Target: "t"}) {
+				t.Errorf("%s: %+v", c.name, o.Watch)
+			}
 		}
 	}
 }

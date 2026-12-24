@@ -772,3 +772,8 @@ func TestFiftyConcurrentSpendsOfFiveTenantsLeaveNoLockAndNoConnection(t *testing
 	t.Logf("%d of %d spends committed; the rest exhausted their attempts on a serialization failure between tenants and got the typed retryable error", spent, len(jobs))
 	requireReleased(t, w, "fifty concurrent spends of five tenants", 0, pools...)
 }
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (panicClock) After(time.Duration) <-chan time.Time {
+	panic("synthetic clock: After is not used here")
+}

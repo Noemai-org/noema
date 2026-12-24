@@ -179,7 +179,7 @@ func (w *world) seedIntent(t *testing.T, tenantID string, epoch int) {
 	t.Helper()
 	doc := `{"intent_id":"` + rdIntentID + `","tenant_id":"` + tenantID + `","correlation_id":"corr_synth01","version":1,"status":"VALIDATED","intent_node":"fin.payments.exception.investigate"}`
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, logical_resolution_epoch, subject_ref)
-		VALUES ($1, $2, 1, 'fin.payments.exception.investigate', $3, 'corr_synth01', $4::jsonb, $5, 'fin.transaction:TX1')`, tenantID, rdIntentID, testpg.FixtureIntentHash, doc, epoch); err != nil {
+		VALUES ($1, $2, 1, 'fin.payments.exception.investigate', $3, 'corr_synth01', $4::jsonb, $5, 'demo.item:A0001')`, tenantID, rdIntentID, testpg.FixtureIntentHash, doc, epoch); err != nil {
 		t.Fatalf("seed the intent: %v", err)
 	}
 }
@@ -191,6 +191,38 @@ func TestTheReaderGivesTheEpochStoredWithTheDecisionsIntent(t *testing.T) {
 	f, err := store.Reader{Pool: w.outcome(t)}.Load(ctx(t), tenant, rdGrant)
 	if err != nil || f.Epoch != 3 {
 		t.Fatalf("epoch %d, err %v; want 3", f.Epoch, err)
+	}
+}
+
+// A1260 (A783, A785): the reader gives the subject reference stored with the decision's intent, so the SUBJECT binding of a verification request has its value. No stored row, or a stored
+// value that is not a resource reference, leaves it empty (the binding refuses it).
+func TestTheReaderGivesTheSubjectReferenceStoredWithTheDecisionsIntent(t *testing.T) {
+	w := newWorld(t)
+	w.seedFacts(t, tenant, rdGrant, rdReceipt, map[string]any{"transaction_ref": "TX1"})
+	w.seedIntent(t, tenant, 3)
+	f, err := store.Reader{Pool: w.outcome(t)}.Load(ctx(t), tenant, rdGrant)
+	if err != nil || f.Subject != "demo.item:A0001" {
+		t.Fatalf("subject %q, err %v; want the stored reference", f.Subject, err)
+	}
+}
+
+func TestAGrantWhoseIntentHasNoStoredRowHasNoSubject(t *testing.T) {
+	w := newWorld(t)
+	w.seedFacts(t, tenant, rdGrant, rdReceipt, map[string]any{"transaction_ref": "TX1"})
+	f, err := store.Reader{Pool: w.outcome(t)}.Load(ctx(t), tenant, rdGrant)
+	if err != nil || f.Subject != "" {
+		t.Fatalf("subject %q, err %v; want empty", f.Subject, err)
+	}
+}
+
+func TestAnotherTenantsIntentGivesNoSubject(t *testing.T) {
+	w := newWorld(t)
+	w.seedFacts(t, tenant, rdGrant, rdReceipt, map[string]any{"transaction_ref": "TX1"})
+	w.seedFacts(t, other, "grt_rd02", "rcp_rd02", map[string]any{"transaction_ref": "TX2"})
+	w.seedIntent(t, other, 5)
+	f, err := store.Reader{Pool: w.outcome(t)}.Load(ctx(t), tenant, rdGrant)
+	if err != nil || f.Subject != "" {
+		t.Fatalf("subject %q, err %v; want empty: another tenant's intent is not this tenant's", f.Subject, err)
 	}
 }
 
@@ -214,9 +246,9 @@ func TestAnotherTenantsIntentGivesNoEpoch(t *testing.T) {
 	}
 }
 
-func TestTheOutcomeLoginReadsOnlyTheEpochColumnsOfAnAdmittedIntent(t *testing.T) {
+func TestTheOutcomeLoginReadsOnlyTheEpochAndSubjectColumnsOfAnAdmittedIntent(t *testing.T) {
 	w := newWorld(t)
-	for col, want := range map[string]bool{"tenant_id": true, "intent_id": true, "intent_hash": true, "logical_resolution_epoch": true, "json": false, "correlation_id": false, "subject_ref": false} {
+	for col, want := range map[string]bool{"tenant_id": true, "intent_id": true, "intent_hash": true, "logical_resolution_epoch": true, "json": false, "correlation_id": false, "subject_ref": true} {
 		var got bool
 		if err := w.admin.QueryRow(ctx(t), `SELECT has_column_privilege('outcome_rw', 'public.admitted_intent', $1, 'SELECT')`, col).Scan(&got); err != nil || got != want {
 			t.Errorf("outcome_rw SELECT on admitted_intent.%s = %v (err %v), want %v", col, got, err, want)

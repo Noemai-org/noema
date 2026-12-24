@@ -13,7 +13,7 @@ End-to-end tests of Outcome's verify-by-key. A create is dispatched through the 
 
 ## What is done
 
-- Tests (no production code): `us06_test.go`, `mockcase_test.go`, `crash_test.go` (SIGKILL at controller boundaries, Linux only), `runwrite_test.go`, `real_grant_test.go`, `records_test.go`, `complaint_conditional_test.go`, `policy_store_test.go`, `policy_between_e4_and_spend_test.go`, `audit_record_test.go`, `signature_test.go`, `no_probe_test.go`, `boundary_test.go`, `stack_test.go`, `bench_test.go`.
+- Tests (no production code): `us06_test.go`, `ec_e02_test.go`, `mockcase_test.go`, `crash_test.go` (SIGKILL at controller boundaries, Linux only), `runwrite_test.go`, `real_grant_test.go`, `records_test.go`, `complaint_conditional_test.go`, `policy_store_test.go`, `policy_between_e4_and_spend_test.go`, `audit_record_test.go`, `signature_test.go`, `no_probe_test.go`, `boundary_test.go`, `stack_test.go`, `bench_test.go`.
 - Kill-point table (built points) is in the earlier notes below.
 
 ## What is not done

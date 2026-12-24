@@ -1,0 +1,35 @@
+{
+  "fault_plan_id": "fp_v4_x",
+  "scenario_id": "SCN-FAM-001",
+  "seed": 7,
+  "deterministic": true,
+  "source": "PROXY",
+  "faults": [
+    {
+      "target": "mock-ledger",
+      "operation": "post_adjustment",
+      "family": "PARTIAL_EFFECT"
+    },
+    {
+      "target": "mock-ledger",
+      "operation": "post_adjustment",
+      "family": "DELAYED_COMPENSATION",
+      "params": {
+        "delay_ms": 30000
+      }
+    },
+    {
+      "target": "mock-ledger",
+      "operation": "post_adjustment",
+      "family": "DELAYED_FINALITY",
+      "params": {
+        "delay_ms": 0
+      }
+    },
+    {
+      "target": "mock-ledger",
+      "operation": "post_adjustment",
+      "family": "CONTRADICTORY_SOURCES"
+    }
+  ]
+}

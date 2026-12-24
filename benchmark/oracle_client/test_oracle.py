@@ -216,3 +216,16 @@ class Client(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CommandTags(unittest.TestCase):
+    """A1298: the target's command rows of a case, in a fixed vocabulary: operation, status, error code word, committed."""
+
+    def test_each_row_is_operation_status_error_and_committed_and_nothing_else(self) -> None:
+        from benchmark.oracle_client.effects import command_tags
+
+        rows = [{"operation": "create_case", "status_code": 400, "error_code": "invalid_priority", "committed": False, "case_id": "case_secret_1", "seq": 3},
+                {"operation": "route_case", "status_code": 200, "error_code": None, "committed": True},
+                {"operation": "free text 12345", "status_code": 99999, "error_code": "x y", "committed": True}]
+        self.assertEqual(command_tags(rows), "create_case:400:invalid_priority:N,route_case:200:NONE:Y,OTHER:OTHER:OTHER:Y")
+        self.assertEqual(command_tags([]), "NONE")

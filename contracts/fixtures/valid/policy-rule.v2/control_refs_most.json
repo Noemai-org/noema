@@ -1,0 +1,29 @@
+{
+  "rule_id": "fin.pol.case.dedupe",
+  "class": "WORKFLOW",
+  "evaluation_time": "AT_DECISION",
+  "applies_to": [
+    "fin.cap.create_escalation_case"
+  ],
+  "condition": "no_open_case(subject_resource, logical_resolution_epoch)",
+  "effect": "PERMIT",
+  "reason_code": "fin.reason.no_duplicate_case",
+  "control_refs": [
+    "ref 0",
+    "ref 1",
+    "ref 2",
+    "ref 3",
+    "ref 4",
+    "ref 5",
+    "ref 6",
+    "ref 7",
+    "ref 8",
+    "ref 9",
+    "ref 10",
+    "ref 11",
+    "ref 12",
+    "ref 13",
+    "ref 14",
+    "ref 15"
+  ]
+}

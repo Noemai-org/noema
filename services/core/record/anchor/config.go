@@ -28,9 +28,13 @@ type publisherLimits struct {
 }
 
 // LoadConfig reads the publisher's schedule and retry budget from the bytes of the pack's anchor_limits.json (REC-07, A838, A843). The values are
-// pack data (AGENT-16, REQ-OPS-003): the code carries no default. The document is strict: an unknown member, a missing member, a pack other than
-// the fintech pack's `fin`, a label other than SYNTHETIC, trailing data and any value Config.Validate refuses are all errors.
-func LoadConfig(data []byte) (Config, error) {
+// pack data (AGENT-16, REQ-OPS-003): the code carries no default. packID is the id of the pack the caller loaded the document from; it is required (an empty id is refused) and the
+// code names no pack (INV-14, A1050). The document is strict: an unknown member, a missing member, a pack other than packID, a label other than SYNTHETIC, trailing data and any value
+// Config.Validate refuses are all errors.
+func LoadConfig(data []byte, packID string) (Config, error) {
+	if packID == "" {
+		return Config{}, errors.New(errPrefix + "the anchor limits need the id of the pack they were loaded from")
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var doc limitsDocument
@@ -40,7 +44,7 @@ func LoadConfig(data []byte) (Config, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return Config{}, errors.New(errPrefix + "the anchor limits carry data after the document")
 	}
-	if doc.SchemaVersion != anchorLimitsSchemaVersion || doc.PackID != "fin" || doc.Label != "SYNTHETIC" {
+	if doc.SchemaVersion != anchorLimitsSchemaVersion || doc.PackID != packID || doc.Label != "SYNTHETIC" {
 		return Config{}, errors.New(errPrefix + "the anchor limits name another schema version, pack or label")
 	}
 	p := doc.AnchorPublisher

@@ -28,7 +28,17 @@ type plannerGraphs struct {
 
 func (f *plannerGraphs) Graph(_ context.Context, r intake.PlanRequest) (trustport.PlanGraph, error) {
 	f.got = append(f.got, r)
-	return f.g, f.err
+	g := f.g
+	if g.Roots == nil { // a test that says nothing of the graph's shape gets a graph that declares its steps as a chain
+		for i, s := range g.Steps {
+			if i == 0 {
+				g.Roots = []string{s.NodeID}
+				continue
+			}
+			g.Edges = append(g.Edges, planner.Edge{NodeID: s.NodeID, DependsOn: g.Steps[i-1].NodeID})
+		}
+	}
+	return g, f.err
 }
 
 func plannerRegistry(t *testing.T) *registry.Registry {
@@ -166,7 +176,7 @@ func TestPlannerGraphRefusalIsPlanInvalidAndOtherErrorsAreNot(t *testing.T) {
 func TestPlannerErrorThatIsNotARefusalIsADependencyFailure(t *testing.T) {
 	boom := errors.New("planner exploded")
 	a := plannerWith(t, &plannerGraphs{g: trustport.PlanGraph{GraphVersion: "1.0.0", Steps: plannerSteps()}})
-	a.Build = func(*registry.Registry, string, string, []planner.StepSpec) (planner.Plan, error) {
+	a.Build = func(*registry.Registry, planner.PathRequest) (planner.Plan, error) {
 		return planner.Plan{}, boom
 	}
 	_, err := a.Plan(context.Background(), plannerReq(true))
@@ -208,5 +218,73 @@ func TestPlannerHashCoversThePredicatesOfTheGraph(t *testing.T) {
 	pb, errB := plannerWith(t, &plannerGraphs{g: trustport.PlanGraph{GraphVersion: "1.0.0", Steps: b}}).Plan(context.Background(), plannerReq(true))
 	if errA != nil || errB != nil || pa.Hash == pb.Hash {
 		t.Fatalf("%q %q %v %v", pa.Hash, pb.Hash, errA, errB)
+	}
+}
+
+type priorityMagnitudes struct{ capability string }
+
+func (m priorityMagnitudes) MagnitudeOf(id string) (string, string, bool) {
+	return "priority", "UNIT", id == m.capability
+}
+
+// TestPlannerConvertsMagnitudeTextOnlyFromPlainDecimalDigits proves A1325 item 2 (REQ-CAP-006): a fact reaches the plan as text and the schema wants an integer; the planner converts
+// plain decimal digit text and refuses every other form, so the case is not planned.
+func TestPlannerConvertsMagnitudeTextOnlyFromPlainDecimalDigits(t *testing.T) {
+	steps := plannerSteps()
+	capability := steps[1].CapabilityID
+	plan := func(text any) (intake.Plan, error) {
+		s := plannerSteps()
+		s[1].Params["priority"] = text
+		a := trustport.PlannerAdapter{Registry: plannerRegistry(t), Graphs: &plannerGraphs{g: trustport.PlanGraph{GraphVersion: "1.0.0", Steps: s}}, Magnitudes: priorityMagnitudes{capability}}
+		return a.Plan(context.Background(), plannerReq(true))
+	}
+	got, err := plan("2")
+	if err != nil || got.Steps[1].Magnitude == nil || got.Steps[1].Magnitude.Value != 2 || got.Steps[1].Magnitude.Unit != "UNIT" {
+		t.Fatalf("plain digits: %+v %v", got.Steps, err)
+	}
+	same, err := plan(int64(2))
+	if err != nil || same.Hash != got.Hash {
+		t.Fatalf("a number and its digit text plan to one hash: %v", err)
+	}
+	for name, text := range map[string]string{
+		"sign": "+2", "negative": "-2", "point": "2.0", "separator": "2,000", "underscore": "2_0", "space": " 2", "trailing": "2 ", "leading zero": "02", "zero": "0",
+		"leading garbage": "x2", "overflow": "99999999999999999999999", "empty": "", "exponent": "2e3", "hex": "0x2", "non ascii digit": "٢",
+	} {
+		if _, err := plan(text); !errors.Is(err, intake.ErrPlanInvalid) {
+			t.Errorf("%s: %q must be refused as an invalid plan, got %v", name, text, err)
+		}
+	}
+}
+
+// PLN-03, REQ-AG-003: the planner refuses steps that are not a path of the graph as an invalid plan and names why; a step the pack lists before the one it depends on is planned after it, and
+// keeps its own target.
+func TestPlannerHoldsTheStepsToTheGraph(t *testing.T) {
+	s := plannerSteps()
+	s[1].TargetRef += "2"
+	edge := []planner.Edge{{NodeID: s[1].NodeID, DependsOn: s[0].NodeID}}
+	g := trustport.PlanGraph{GraphVersion: "1.0.0", Roots: []string{s[0].NodeID}, Edges: edge, Steps: s}
+	want, err := plannerWith(t, &plannerGraphs{g: g}).Plan(context.Background(), plannerReq(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Steps = []trustport.PlanGraphStep{s[1], s[0]}
+	got, err := plannerWith(t, &plannerGraphs{g: g}).Plan(context.Background(), plannerReq(true))
+	if err != nil || got.Hash != want.Hash || got.Steps[0].TargetRef != s[0].TargetRef || got.Steps[1].TargetRef != s[1].TargetRef {
+		t.Errorf("listed child first: %+v, %v; want the plan %+v", got, err, want)
+	}
+	noEdge, hole := g, g
+	noEdge.Edges = []planner.Edge{}
+	hole.Steps = s[1:]
+	for name, bad := range map[string]trustport.PlanGraph{"a missing edge": noEdge, "a dependency that is not planned": hole} {
+		p, err := plannerWith(t, &plannerGraphs{g: bad}).Plan(context.Background(), plannerReq(true))
+		var why interface{ PlanReason() string }
+		if !errors.Is(err, intake.ErrPlanInvalid) || !errors.Is(err, planner.ErrNotAPath) || !errors.As(err, &why) || why.PlanReason() != "not_a_path" || p.Hash != "" || len(p.Steps) != 0 {
+			t.Errorf("%s: plan %+v, %v; want ErrPlanInvalid named not_a_path", name, p, err)
+		}
+	}
+	r := plannerReq(true)
+	r.Continuation = true // A1258: the step before it has run
+	if p, err := plannerWith(t, &plannerGraphs{g: hole}).Plan(context.Background(), r); err != nil || len(p.Steps) != 1 {
+		t.Errorf("a continuation of the later step: %+v, %v; want one step", p, err)
 	}
 }

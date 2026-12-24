@@ -135,7 +135,7 @@ func TestARouteForOpsAndAuditRefusesEveryOtherRole(t *testing.T) {
 		calls++
 		w.WriteHeader(http.StatusNoContent)
 	})))
-	for _, r := range []session.Role{session.RoleOps, session.RoleAudit, session.RoleCustomer, session.RoleApprover} {
+	for _, r := range []session.Role{session.RoleOps, session.RoleAudit, session.RoleEndUser, session.RoleApprover} {
 		c := goodClaims(epoch)
 		c["roles"] = []string{string(r)}
 		rec := do(h, "Bearer "+mint(t, k.priv, goodHeader(), c), nil)
@@ -253,7 +253,7 @@ func TestOneRequestHasOneCorrelationIdThroughTheWholeChain(t *testing.T) {
 	if got := ok.Header().Get("Noema-Correlation-Id"); ok.Code != http.StatusNoContent || got == "" || inHandler != got {
 		t.Fatalf("handler saw %q, header %q (status %d)", inHandler, got, ok.Code)
 	}
-	c["roles"] = []string{string(session.RoleCustomer)}
+	c["roles"] = []string{string(session.RoleEndUser)}
 	denied := do(h, "Bearer "+mint(t, k.priv, goodHeader(), c), nil)
 	if got := denied.Header().Get("Noema-Correlation-Id"); denied.Code != http.StatusNotFound || got == "" || string(envelope(t, denied).CorrelationId) != got {
 		t.Fatalf("role refusal: header %q, body %q", got, denied.Body.String())

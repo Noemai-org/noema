@@ -17,6 +17,7 @@ import pytest
 
 from noema_model.platform.config import ConfigError
 from noema_model.providers.llm.base import AdapterSettings, ProviderError, ProviderFailure
+from noema_model.providers.speech.locales import LOCALES
 from noema_model.providers.speech.base import (
     AudioChunk,
     AudioCodec,
@@ -36,12 +37,12 @@ from tests.support import run
 
 SETTINGS = AdapterSettings(endpoint="https://vendor.example.invalid/", credential="CRED-VALUE", api_version=None,
                            timeout_ms=1500, max_response_bytes=65536)
-REQUEST = StreamRequest(model_version="pinned-model-2026-01-01", locale_hint=Locale.PCM)
+REQUEST = StreamRequest(model_version="pinned-model-2026-01-01", locale_hint=Locale("pcm"))
 
 
 def final(text: str = "send five thousand") -> FinalTranscript:
     return FinalTranscript(text=text, tokens=(TokenConfidence("send", 0.9),), utterance_confidence=0.9,
-                           detected_locale=Locale.EN_NG, model_version_reported=None)
+                           detected_locale=Locale("en-NG"), model_version_reported=None)
 
 
 def document() -> dict[str, Any]:
@@ -125,8 +126,8 @@ def test_the_committed_matrix_covers_the_three_providers_and_claims_nothing() ->
         assert caps.mode is PipelineMode.TRANSCRIBE_ONLY
         assert caps.streaming_asr is Support.UNVERIFIED
         assert caps.retention_terms is Support.UNVERIFIED
-        assert {locale for locale, _ in caps.asr_locales} == set(Locale)
-        assert {locale for locale, _ in caps.tts_locales} == set(Locale)
+        assert {locale for locale, _ in caps.asr_locales} == set(map(Locale, LOCALES))
+        assert {locale for locale, _ in caps.tts_locales} == set(map(Locale, LOCALES))
         assert all(support is Support.UNVERIFIED for _, support in caps.asr_locales + caps.tts_locales)
         assert caps.latency_ms_p95 is None
         assert caps.pinned_model_version is None

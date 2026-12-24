@@ -28,18 +28,45 @@ type RouteSessionHandoff struct {
 	Next     RouteRequestDecider
 }
 
+// StepRequestDecider is what a step request of the escalation graph is handed to: the RouteDecider's DecideStep.
+type StepRequestDecider interface {
+	DecideStep(ctx context.Context, r StepRequest) (RouteResult, error)
+}
+
 // DecideRoute hands the recorded session to Next.
 func (h RouteSessionHandoff) DecideRoute(ctx context.Context, r RouteRequest) (RouteResult, error) {
-	if h.Sessions == nil || h.Next == nil {
+	r, err := h.withSession(ctx, r)
+	if err != nil {
+		return RouteResult{}, err
+	}
+	return h.Next.DecideRoute(ctx, r)
+}
+
+// DecideStep hands the recorded session to Next for any step of the escalation graph (A1255, item 2c). A Next that decides only the route step is ErrConfig.
+func (h RouteSessionHandoff) DecideStep(ctx context.Context, r StepRequest) (RouteResult, error) {
+	next, ok := h.Next.(StepRequestDecider)
+	if !ok {
 		return RouteResult{}, ErrConfig
 	}
+	inner, err := h.withSession(ctx, r.RouteRequest)
+	if err != nil {
+		return RouteResult{}, err
+	}
+	r.RouteRequest = inner
+	return next.DecideStep(ctx, r)
+}
+
+func (h RouteSessionHandoff) withSession(ctx context.Context, r RouteRequest) (RouteRequest, error) {
+	if h.Sessions == nil || h.Next == nil {
+		return r, ErrConfig
+	}
 	if r.TenantID == "" || r.CorrelationID == "" {
-		return RouteResult{}, ErrRouteRequest
+		return r, ErrRouteRequest
 	}
 	rec, err := h.Sessions.SessionByCorrelation(ctx, r.TenantID, r.CorrelationID)
 	if err != nil {
-		return RouteResult{}, fmt.Errorf("trustport: read the recorded session: %w", err)
+		return r, fmt.Errorf("trustport: read the recorded session: %w", err)
 	}
 	r.Session = intake.Session{TenantID: r.TenantID, PrincipalID: rec.PrincipalID, Role: rec.PrincipalRole}
-	return h.Next.DecideRoute(ctx, r)
+	return r, nil
 }

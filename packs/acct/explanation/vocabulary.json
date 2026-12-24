@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "pack_id": "acct",
+  "label": "SYNTHETIC",
+  "fact_kinds": [
+    {"id": "profile.identifier", "grouping": "subject.identifier_suffix"},
+    {"id": "profile.changed_at", "grouping": "subject.time"},
+    {"id": "case.ref", "grouping": "case.reference"},
+    {"id": "case.team", "grouping": "case.team"},
+    {"id": "case.clock", "grouping": "case.committed_time"}
+  ],
+  "identifier_suffix_word": {
+    "en-NG": "ending"
+  }
+}

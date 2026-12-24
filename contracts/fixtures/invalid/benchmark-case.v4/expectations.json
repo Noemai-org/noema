@@ -1,0 +1,7 @@
+{
+  "unknown_failure_class.json": "enum",
+  "lower_case_failure_class.json": "enum",
+  "two_failure_classes.json": "type",
+  "null_failure_class.json": "type",
+  "extra_field.json": "additionalProperties"
+}

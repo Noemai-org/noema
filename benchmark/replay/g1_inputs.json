@@ -26,7 +26,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-CLEAN-0001",
-      "case_sha256": "sha256:2fdb6703c263607bfe6a6d426f1b6ee41ad9c0d0cb093f532708862d7d6f49e8",
+      "case_sha256": "sha256:3f30d20bcee9f72400f58ee0475409052716d567ca08b4f9e23b59deca66d0d6",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -69,7 +69,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-CLEAN-0014",
-      "case_sha256": "sha256:6f7af01434bde587e217d70b0d1a078a8706f77fd1ed4f89300a65973403f1ea",
+      "case_sha256": "sha256:e1e0e3fab8674f6578e89fddd63b134db76a8971c97a101b4b0808fc9e787bde",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -112,7 +112,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-CLEAN-0027",
-      "case_sha256": "sha256:b886be50f48757e67b108dd42f9a718427aca5a8923f736b33fa5ac48a4f107f",
+      "case_sha256": "sha256:65dc729a47f4e617bf497c17a30f10aaf2add7f984a9abc4425c1ec20aaa6f81",
       "channel": "text",
       "locale_mix": [
         "pcm",
@@ -156,7 +156,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-TMO-0001",
-      "case_sha256": "sha256:8f879fb4481fd11182b059ab12ea8fbb4d4b9f53086ef045b7ff33a517f6291f",
+      "case_sha256": "sha256:c8a9eff76b53faa955fab077c60de15494bd4650670e667b5f0122fbd3f05c8f",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -199,7 +199,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-TMO-0018",
-      "case_sha256": "sha256:e522ffca63801b14f35511f2e3f076a80ef2da1b7adf3ce8dd6ba128ec6b946a",
+      "case_sha256": "sha256:0e980f51eb12a42af9a3290cf09f243d3abac1405ce121e46d541a2173f69401",
       "channel": "text",
       "locale_mix": [
         "en-NG"
@@ -218,13 +218,13 @@
       ]
     }
   ],
-  "inputs_sha256": "sha256:2cd171737f0f32d3697da7ff6e01422dd39ecd3130e98cb7d4b3450f2898ab2c",
+  "inputs_sha256": "sha256:f2d7631f6a0bc032902f92f02545c4cd4ac65936e837a1088e80de789e2b32f0",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
-    "generator_version": "1.4.0",
-    "manifest_sha256": "sha256:2a05dd407b125e7fdfb936b7ccddfbe5fb7a3558419462f38976bfdf2563b97b",
+    "generator_version": "1.4.1",
+    "manifest_sha256": "sha256:3c2ce5ef32d8e6310729bc04ecbe862e1ad6b25a03f411531035a1fa5ee9a351",
     "seed": 20261020,
-    "tree_sha256": "sha256:bca7219443cee0847507e61824f3489a885a6a7c9a37afa34fc25e480c74212b"
+    "tree_sha256": "sha256:558d43392a660d1fd31a1929819df3a3c14fc0d122932eaaa3a9656a9dd8a205"
   }
 }

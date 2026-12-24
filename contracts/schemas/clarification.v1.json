@@ -77,6 +77,13 @@
     "attribute": {
       "description": "ATTRIBUTE mode only: the candidate attribute asked about. The option values are the options[] labels, each produced by core from the candidate's value for this attribute.",
       "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SlotName"
+    },
+    "question_text": {
+      "description": "A792 (additive, v1): the text of the question, rendered by core from the pack's template for question_key in the session's locale (A757), so the front end only displays it. Optional: an earlier document without it is valid, and a front end that gets none shows nothing of its own. Fixed pack text with no customer words, and no run of five digits.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 320,
+      "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
     }
   },
   "required": [

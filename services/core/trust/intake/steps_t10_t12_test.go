@@ -70,7 +70,9 @@ func (f *fake) Authorized(context.Context, AdmittedIntent) ([]string, error) {
 	return append([]string(nil), f.authorized...), f.authErr
 }
 
-func (f *fake) Check(context.Context, string, string) (Capability, error) { return Capability{}, nil }
+func (f *fake) Check(context.Context, string, string, string) (Capability, error) {
+	return Capability{}, nil
+}
 
 func (f *fake) Requested(context.Context, AdmittedIntent) (Capability, bool, error) {
 	return Capability{}, false, nil
@@ -151,7 +153,7 @@ func recordEvidence(t *testing.T, ev *evaluation) {
 }
 
 func stepOf(ev *evaluation, step decide.GateStep) decide.StepFunc {
-	return map[decide.GateStep]decide.StepFunc{decide.T10Reconciliation: ev.t10, decide.T11Policy: ev.t11, decide.T12Clocks: ev.t12}[step]
+	return map[decide.GateStep]decide.StepFunc{decide.T3WritesEnabled: ev.t3, decide.T4Capability: ev.t4, decide.T10Reconciliation: ev.t10, decide.T11Policy: ev.t11, decide.T12Clocks: ev.t12}[step]
 }
 
 // run runs one step through the decide runner (EvaluateBound, so a CONFIRM's basis is checked as in production). The steps before it pass; the steps after it fail
@@ -249,8 +251,8 @@ func TestT10AsksTheReconcilerAboutTheTenantAndTheSealedSnapshot(t *testing.T) {
 
 // A classification that names a settled, understood state and that the pack maps to nothing lets the evaluation go on.
 func TestT10GoesOnWhenThePackMapsNothingToASettledClassification(t *testing.T) {
-	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.ReversedConfirmed, reconcile.DebitPostedCreditUnconfirmed,
-		reconcile.SettlementPending, reconcile.ReversalPending} {
+	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.CompensationConfirmed, reconcile.OriginAppliedCounterpartUnconfirmed,
+		reconcile.FinalityPending, reconcile.CompensationPending} {
 		f := &fake{rec: Reconciliation{Classification: c}}
 		_, trace := run(t, newEv(t, f), decide.T10Reconciliation)
 		wentOn(t, string(c), trace, decide.T10Reconciliation)
@@ -475,6 +477,64 @@ func TestT11EachEffectIsItsOwnOutcomeWithTheRulesReasonCode(t *testing.T) {
 	}
 }
 
+// servingPolicyConfirm is a Confirmations port that says it records a policy CONFIRM and creates its request (A1565).
+type servingPolicyConfirm struct{}
+
+func (servingPolicyConfirm) Status(context.Context, AdmittedIntent, FreshBinding) (Confirmation, error) {
+	return Confirmation{}, errHit
+}
+func (servingPolicyConfirm) ServesPolicyConfirm() bool { return true }
+
+// A1565 (REQ-TRU-015; INV-17, EC-E16): when the Confirmations port records a policy CONFIRM at T13 (ServesPolicyConfirm), a CONFIRM whose PERMIT matched goes on to T13 instead of being returned
+// with nothing recorded; a port that does not say so keeps the CONFIRM terminal at T11. A PERMIT alone tells T13 that no policy rule asked for a confirmation (NoPolicyConfirm), so a capability
+// that has a CONFIRM rule is not asked to confirm when the rule's condition is false.
+func TestT11AConfirmGoesOnToT13WhenThePortRecordsItAndAPermitAloneTellsT13NoRuleAskedForOne(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		pol      PolicyEvaluation
+		noPolicy bool
+	}{
+		{"CONFIRM", decided(policy.Confirm, tPackCode), false},
+		{"PERMIT", decided(policy.Permit, ""), true},
+	} {
+		ev := newEv(t, &fake{pol: c.pol})
+		ev.svc.Ports.Confirmations = servingPolicyConfirm{}
+		_, trace := run(t, ev, decide.T11Policy)
+		wentOn(t, c.name, trace, decide.T11Policy)
+		if got := ev.freshBinding().NoPolicyConfirm; got != c.noPolicy {
+			t.Errorf("%s: NoPolicyConfirm %v, want %v", c.name, got, c.noPolicy)
+		}
+	}
+}
+
+// A1565 (REQ-CAP-006, INV-25): T13 gives the adapter the policy params T11 kept, so the plan hash it asks the Planner for is built from the same inputs as T14's plan.
+func TestT13FreshBindingCarriesThePolicyParamsOfT11(t *testing.T) {
+	ev := newEv(t, &fake{pol: decided(policy.Permit, "")})
+	ev.policyParams = map[string]map[string]string{"cap.synth": {"subject": "declared"}}
+	fb := ev.freshBinding()
+	if fb.PolicyParams == nil || fb.PolicyParams.ByCapability["cap.synth"]["subject"] != "declared" {
+		t.Fatalf("PolicyParams %+v, want the params of T11", fb.PolicyParams)
+	}
+	ev.policyParams["cap.synth"]["subject"] = "changed"
+	if fb.PolicyParams.ByCapability["cap.synth"]["subject"] != "declared" {
+		t.Error("the binding shares the evaluation's params; want a copy")
+	}
+}
+
+// A1565 (REQ-CAP-006, INV-25): T13 gives the adapter the capabilities T14 names to the Planner (a first evaluation of a write names the runnable ones), so the plan hash is asked for with a runnable set.
+func TestT13FreshBindingCarriesTheCapabilitiesT14NamesToThePlanner(t *testing.T) {
+	ev := newEv(t, &fake{pol: decided(policy.Permit, "")})
+	ev.firstRead, ev.first = true, []string{"cap.synth"}
+	fb := ev.freshBinding()
+	if fb.Capabilities == nil || len(fb.Capabilities.IDs) != 1 || fb.Capabilities.IDs[0] != "cap.synth" {
+		t.Fatalf("Capabilities %+v, want the one T14 names", fb.Capabilities)
+	}
+	ev.first[0] = "changed"
+	if fb.Capabilities.IDs[0] != "cap.synth" {
+		t.Error("the binding shares the evaluation's capabilities; want a copy")
+	}
+}
+
 func TestT11APermitGoesOn(t *testing.T) {
 	f := &fake{pol: decided(policy.Permit, "")}
 	_, trace := run(t, newEv(t, f), decide.T11Policy)
@@ -588,7 +648,7 @@ func TestT11AsksThePolicyAboutTheRequest(t *testing.T) {
 	f := &fake{pol: decided(policy.Permit, "")}
 	run(t, newEv(t, f).withCapability(tCreateCap), decide.T11Policy)
 	want := PolicyQuery{TenantID: tTenant, IntentID: tIntentID, IntentVersion: 2, IntentNode: tNode, CapabilityID: tCreateCap, SnapshotID: tSnapshot, Now: tNow}
-	if f.gotQuery != want {
+	if !reflect.DeepEqual(f.gotQuery, want) {
 		t.Fatalf("query %+v, want %+v", f.gotQuery, want)
 	}
 	f2 := &fake{pol: decided(policy.Permit, "")}
@@ -930,17 +990,19 @@ type noPorts struct{}
 func (noPorts) Get(context.Context, string, string, int) (AdmittedIntent, error) {
 	return AdmittedIntent{}, ErrNotFound
 }
-func (noPorts) LatestVersion(context.Context, string, string) (int, error)   { return 0, ErrNotFound }
-func (noPorts) Verify(context.Context, AdmittedIntent) error                 { return ErrInvalid }
-func (noPorts) NeedsWrite(context.Context, AdmittedIntent) (bool, error)     { return false, nil }
-func (noPorts) Enabled(context.Context, string) (bool, error)                { return false, nil }
-func (noPorts) Check(context.Context, string, string) (Capability, error)    { return Capability{}, nil }
+func (noPorts) LatestVersion(context.Context, string, string) (int, error) { return 0, ErrNotFound }
+func (noPorts) Verify(context.Context, AdmittedIntent) error               { return ErrInvalid }
+func (noPorts) NeedsWrite(context.Context, AdmittedIntent) (bool, error)   { return false, nil }
+func (noPorts) Enabled(context.Context, string) (bool, error)              { return false, nil }
+func (noPorts) Check(context.Context, string, string, string) (Capability, error) {
+	return Capability{}, nil
+}
 func (noPorts) Authorized(context.Context, AdmittedIntent) ([]string, error) { return nil, nil }
 func (noPorts) Requested(context.Context, AdmittedIntent) (Capability, bool, error) {
 	return Capability{}, false, nil
 }
-func (noPorts) InScope(context.Context, string, string) (bool, error)     { return false, nil }
-func (noPorts) RoleAllowed(context.Context, string, string) (bool, error) { return false, nil }
+func (noPorts) InScope(context.Context, string, string) (bool, error)             { return false, nil }
+func (noPorts) RoleAllowed(context.Context, string, string, string) (bool, error) { return false, nil }
 func (noPorts) Count(context.Context, DispatchKey) (DispatchCount, error) {
 	return DispatchCount{}, nil
 }
@@ -997,5 +1059,19 @@ func TestT10AWaitingAnswerThatIsNotAWaitFailsClosed(t *testing.T) {
 	} {
 		d, trace := run(t, newEv(t, &fake{rec: rec}), decide.T10Reconciliation)
 		failedClosed(t, name, d, trace, decide.T10Reconciliation)
+	}
+}
+
+// A1316, A1257: a continuation step's own facts reach the policy query, and an intent's own decision sends none.
+func TestT11SendsAContinuationStepsFactsToThePolicy(t *testing.T) {
+	f := &fake{pol: decided(policy.Permit, "")}
+	e := newEv(t, f).withCapability(tCreateCap)
+	run(t, e, decide.T11Policy)
+	if f.gotQuery.Facts != nil {
+		t.Fatalf("an intent's own decision sent facts %v", f.gotQuery.Facts)
+	}
+	ev := &evaluation{step: &stepScope{facts: map[string]string{"case_id": "cas_1"}}}
+	if got := ev.stepFacts(); !reflect.DeepEqual(got, map[string]string{"case_id": "cas_1"}) {
+		t.Fatalf("step facts %v", got)
 	}
 }

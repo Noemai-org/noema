@@ -224,8 +224,11 @@ func (r *run) holds(id, src string) bool {
 // answers some predicates over a null (for example not (x == 5)); a missing fact must stay unknown, never true.
 func (r *run) missing(src string) string {
 	for _, path := range paths(src) {
-		if _, declared := r.scope.Variables[path]; declared && r.env.Variables[path].IsNull() {
-			return path
+		if _, declared := r.scope.Variables[path]; declared {
+			if r.env.Variables[path].IsNull() {
+				return path
+			}
+			continue // a scalar the source gave: it does not need the rows of an entity of the same name
 		}
 		head := path
 		if i := strings.IndexByte(path, '.'); i >= 0 {

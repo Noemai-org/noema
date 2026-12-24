@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { ContractError, PARSERS } from "../build/js/contract_types/operator.js";
 import { PARSERS as CUSTOMER_PARSERS } from "../build/js/contract_types/customer.js";
 import { arr, bool, closed, int, lit, num, obj, oneOfLit, req, str, union } from "../build/js/contract_types/_runtime.js";
+import { parseApprovalPacketText, parseApprovalPacketViewText } from "../build/js/approval-packet-json.js";
 import { parseReconstructionV3 } from "../build/js/contract_types/reconstruction_v3.js";
 
 const FIXTURES = fileURLToPath(new URL("../../contracts/fixtures/", import.meta.url));
@@ -55,8 +56,9 @@ for (const name of names) {
     const expectations = JSON.parse(readFileSync(join(invalid, "expectations.json"), "utf8"));
     for (const [f, keyword] of Object.entries(expectations)) {
       if (f.includes("__") || NOT_VISIBLE_TO_JSON_PARSE.has(`${folder(name)}/${f}`)) continue;  // Def__case fixtures target a definition, not the root
-      const doc = JSON.parse(readFileSync(join(invalid, f), "utf8"));
-      assert.throws(() => PARSERS[name](doc), ContractError, `${name}/${f} (${keyword}) was accepted`);
+      const raw = readFileSync(join(invalid, f), "utf8");
+      const parse = () => name === "approval-packet.v1" ? parseApprovalPacketText(raw) : name === "approval-packet-view.v1" ? parseApprovalPacketViewText(raw) : PARSERS[name](JSON.parse(raw));
+      assert.throws(parse, ContractError, `${name}/${f} (${keyword}) was accepted`);
     }
   });
 }

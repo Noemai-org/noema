@@ -2,6 +2,7 @@ package reconstruct
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -61,8 +62,12 @@ type projection struct {
 }
 
 var (
-	observedKeys   = []string{"classification", "fact_status", "source"}
-	authorityKeys  = []string{"grant_id", "plan_id", "confirmation_id", "capability_id", "attempt", "reason", "policy_version"}
+	observedKeys  = []string{"classification", "fact_status", "source"}
+	authorityKeys = []string{"grant_id", "plan_id", "confirmation_id", "capability_id", "attempt", "reason", "policy_version"}
+	// packetKeys are what an approval event names: the grant and capability it is for and the hash of the packet the approver saw (A854); no packet text is in the Record.
+	packetKeys = []string{"grant_id", "capability_id", "approval_packet_hash"}
+	// slotKeys are what an effect slot event of the remedy names (record-event.v4 EffectSlotReservedPayload and EffectSlotDispatchedPayload, A983); the slot state is the event's own type.
+	slotKeys       = []string{"slot_key", "slot_epoch", "grant_id", "capability_id"}
 	downstreamKeys = []string{"capability_id", "fact_status", "source", "watch_id", "recovery_request_id", "delivery_status"}
 )
 
@@ -106,6 +111,16 @@ var projections = map[string]projection{
 	"CALLBACK_FAILED":              {secDownstream, basisRule, downstreamKeys, nil},
 	"RESOLUTION_POSTED":            {secDownstream, basisRule, downstreamKeys, nil},
 	"VERDICT":                      {secVerify, basisEvidence, []string{"capability_id", "verdict", "verdict_id"}, []string{"capability_id", "verdict"}},
+	"CONNECTOR_QUALIFIED":          {secAuthority, basisRule, []string{"connector_id", "command", "tier", "qualified_at", "valid_until", "qualification_hash"}, nil},
+	"APPROVAL_PACKET_ISSUED":       {secAuthority, basisRule, packetKeys, nil},
+	"APPROVAL_GRANTED":             {secAuthority, basisPrincipal, packetKeys, nil},
+	"APPROVAL_EXPIRED":             {secAuthority, basisRule, packetKeys, nil},
+	"EFFECT_SLOT_RESERVED":         {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_DISPATCHED":       {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_APPLIED":          {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_UNKNOWN":          {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_RELEASED":         {secAuthority, basisRule, slotKeys, nil},
+	"WORK_ORDER_ISSUED":            {secAuthority, basisRule, []string{"grant_id", "capability_id", "connector_id", "tier", "slot_key", "slot_epoch"}, nil},
 	evExplanation:                  {secExplain, basisRule, []string{"fact_id", "text", "bound_fact_status", "disclosed_refs"}, []string{"text", "bound_fact_status"}},
 }
 
@@ -121,7 +136,8 @@ const (
 // Limits and patterns of reconstruction.v3.json and common.v1.json. A fact outside them is an error, never served.
 const (
 	maxSafeInt      = 1<<53 - 1
-	maxServedInt    = 9999 // an integer fact has at most four digits (A154): a number cannot be masked, so a longer one is refused
+	maxServedInt    = 9999  // an integer fact has at most four digits (A154): a number cannot be masked, so a longer one is refused
+	maxServedScore  = 10000 // A1479: the ranking scores top_bp, second_bp and margin_bp are 0 to 10000 basis points, and 10000 is a full match; they alone may have five digits, and never more
 	maxFactString   = 200
 	maxFactList     = 50
 	maxClaimText    = 300
@@ -134,6 +150,8 @@ var (
 	packIDRe    = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
 	resourceRe  = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$`)
 	upperCodeRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	// digestRe is a SHA-256 digest as the Record writes it (common.v1 Hash). A digest is served as written: masking it as a run of digits would make it useless to the reader that compares it.
+	digestRe    = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	objectRefRe = regexp.MustCompile(`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`)
 	// mintedBody is the body of an ID the core minted: 26 Crockford base32 characters, the first 0 to 7 (a ULID).
 	mintedBody = regexp.MustCompile(`^[0-7][0-9A-HJKMNP-TV-Z]{25}$`)
@@ -166,11 +184,31 @@ func maskText(s string) string { return payloadguard.MaskText(s) }
 
 // errProjection marks a Record object that cannot be served under the contract. The endpoint refuses rather than serve
 // a partial or invalid narrative.
-type errProjection struct{ detail string }
+type errProjection struct{ detail, why string }
 
 func (e *errProjection) Error() string { return "reconstruct: cannot project the Record: " + e.detail }
 
-func projErr(format string, a ...any) error { return &errProjection{fmt.Sprintf(format, a...)} }
+func projErr(format string, a ...any) error {
+	why := format
+	if len(a) > 0 { // the fact key the rule names is one of the code's own (snake_case); any other value stays a placeholder
+		if k, ok := a[0].(string); ok && whyKeyRe.MatchString(k) {
+			why = strings.Replace(format, "%s", k, 1)
+		}
+	}
+	return &errProjection{detail: fmt.Sprintf(format, a...), why: why}
+}
+
+var whyKeyRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,40}$`)
+
+// Why is the fixed text of the rule that refused a reconstruction as unprojectable: the format of the refusal, with the fact key it names when that is one of the code's own, and never a value of the
+// Record (AGENT-13, A1310). It is empty for any other error. The access path logs it so a refusal says which rule it was.
+func Why(err error) string {
+	var pe *errProjection
+	if errors.As(err, &pe) {
+		return pe.why
+	}
+	return ""
+}
 
 // fact checks one value against the contract and returns it in the form it is served.
 func fact(key string, v any, known map[string]bool) (any, error) {
@@ -202,6 +240,14 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 		return mask(ref.(string)), nil // a reference is masked like any other string (A331): its body may hold a long run of digits and a letter
 	case "classification":
 		return patternFact(key, v, upperCodeRe)
+	case "approval_packet_hash", "qualification_hash":
+		return patternFact(key, v, digestRe)
+	case "tier":
+		return enumFact(key, v, connectorTiers)
+	case "top_bp", "second_bp", "margin_bp":
+		return intFact(key, v, 0, maxServedScore) // served as the Record holds it, never clamped (A1479)
+	case "slot_epoch":
+		return intFact(key, v, 1, maxServedInt)
 	case "candidate_count":
 		return intFact(key, v, 0, maxCandidates)
 	case "attempt":
@@ -421,6 +467,19 @@ func project(events []stored) ([]item, error) {
 			}
 			out = append(out, mk(f))
 			continue
+		case "EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_RELEASED":
+			// The state of the remedy's slot is the event's own type (enums.v2 SlotState), never a payload member.
+			f, err := facts(p, known, ev.payload, map[string]any{"slot_state": strings.TrimPrefix(ev.eventType, "EFFECT_SLOT_")})
+			if err != nil {
+				return nil, fmt.Errorf("event %s: %w", ev.id, err)
+			}
+			out = append(out, mk(f))
+			continue
+		case "WORK_ORDER_ISSUED":
+			// A tier-C command is the only one handed off as a work order (INV-34, REQ-EXE-010): any other tier is a record that cannot be served.
+			if ev.payload["tier"] != "C" {
+				return nil, projErr("event %s: a work order names a tier other than C", ev.id)
+			}
 		case evClarify:
 			f, err := facts(p, known, ev.payload, map[string]any{"clarification_asked": true})
 			if err != nil {

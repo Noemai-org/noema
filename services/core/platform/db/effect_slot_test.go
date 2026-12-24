@@ -29,6 +29,12 @@ type slotWorld struct {
 func newSlotWorld(t *testing.T) *slotWorld {
 	t.Helper()
 	admin, dsn := migratedDSN(t)
+	return newSlotWorldOn(t, admin, dsn)
+}
+
+// newSlotWorldOn seeds the slot world on a database that is already migrated, by whichever login migrated it (noema#1364, A1006: the non-superuser migration login).
+func newSlotWorldOn(t *testing.T, admin *pgxpool.Pool, dsn string) *slotWorld {
+	t.Helper()
 	for _, q := range []string{
 		`INSERT INTO tenant (tenant_id, name) VALUES ('ten_a', 'A'), ('ten_b', 'B')`,
 		`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
@@ -71,7 +77,7 @@ func (w *slotWorld) tenantOf(pool *pgxpool.Pool) string {
 func (w *slotWorld) newGrant(t testing.TB, tenant, decision, grant, slot string) {
 	t.Helper()
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
-		 SELECT $1, $2, d.decision_id, 'n_' || $1, jsonb_build_object('decision_id', d.decision_id, 'tenant_id', $2::text, 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1, 'correlation_id', 'cor_' || $1) || jsonb_strip_nulls(jsonb_build_object('slot_key', NULLIF($4::text, ''))) || `+testpg.GrantBoundSQL+`, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa'
+		 SELECT $1, $2, d.decision_id, 'n_' || $1, jsonb_build_object('decision_id', d.decision_id, 'tenant_id', $2::text, 'capability_id', 'sim.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1, 'correlation_id', 'cor_' || $1) || jsonb_strip_nulls(jsonb_build_object('slot_key', NULLIF($4::text, ''))) || `+testpg.GrantBoundSQL+`, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa'
 		 FROM decision_record d WHERE d.tenant_id = $2 AND d.decision_id = $3
 		 ON CONFLICT DO NOTHING`, grant, tenant, decision, slot); err != nil {
 		t.Fatalf("new grant %s: %v", grant, err)
@@ -136,7 +142,7 @@ func (w *slotWorld) newDecisionRef(t testing.TB, decision, grant, slot string, e
 		{`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		  VALUES ($1::text, 'ten_a', jsonb_build_object('decision_id', $1::text, 'tenant_id', 'ten_a', 'outcome', 'ALLOW', 'sig', jsonb_build_object('key_id', 'k1', 'value', 'aa')) || jsonb_strip_nulls(jsonb_build_object('evidence_finding_ref', NULLIF($2::text, ''))) || ` + testpg.BoundFieldsSQL + `, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa')`, []any{decision, finding}},
 		{`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
-		  VALUES ($1::text, 'ten_a', $2::text, 'n_' || $1::text, jsonb_build_object('decision_id', $2::text, 'tenant_id', 'ten_a', 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1::text, 'correlation_id', 'cor_' || $1::text) || jsonb_strip_nulls(jsonb_build_object('slot_key', NULLIF($3::text, ''), 'slot_epoch', NULLIF($4::int, 0))) || ` + testpg.GrantBoundSQL + `, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, []any{grant, decision, slot, epoch}},
+		  VALUES ($1::text, 'ten_a', $2::text, 'n_' || $1::text, jsonb_build_object('decision_id', $2::text, 'tenant_id', 'ten_a', 'capability_id', 'sim.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1::text, 'correlation_id', 'cor_' || $1::text) || jsonb_strip_nulls(jsonb_build_object('slot_key', NULLIF($3::text, ''), 'slot_epoch', NULLIF($4::int, 0))) || ` + testpg.GrantBoundSQL + `, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, []any{grant, decision, slot, epoch}},
 	} {
 		if _, err := w.admin.Exec(ctx(t), q.sql, q.args...); err != nil {
 			t.Fatalf("new decision %s: %v", decision, err)
@@ -207,8 +213,8 @@ func (w *slotWorld) rows(t testing.TB, slot string) int {
 }
 
 const (
-	revCap = "fin.cap.reverse_failed_debit"
-	refCap = "fin.cap.refund_unmatched_charge"
+	revCap = "sim.cap.reverse_failed_debit"
+	refCap = "sim.cap.refund_unmatched_charge"
 )
 
 // REQ-EXE-009, A851: the key is exactly (tenant_id, slot_key, slot_epoch); a second row with the same key is refused by the database, whatever the writer does.
@@ -496,7 +502,7 @@ func TestEffectSlotHasNoDirectWritePath(t *testing.T) {
 		wantCode(t, try(t, w.admin, role, `SELECT 1 FROM effect_slot`), "42", role+" reads the slot table")
 	}
 	for _, stmt := range []string{
-		`UPDATE effect_slot SET capability_id = 'fin.cap.other'`,
+		`UPDATE effect_slot SET capability_id = 'sim.cap.other'`,
 		`UPDATE effect_slot SET logical_key = 'other'`,
 		`UPDATE effect_slot SET slot_key = 'other'`,
 		`DELETE FROM effect_slot`,

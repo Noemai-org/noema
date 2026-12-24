@@ -126,7 +126,7 @@ func TestEvidenceFromARealFaultedReadIsNeverKnown(t *testing.T) {
 			t.Fatalf("%s: class = %s (err %v), want %s", s.name, class, readErr, s.wantClass)
 		}
 		rawHash, noBytes := layer.BodyOf(readErr) // the adapter's own record of the bytes it received (noema#262)
-		o := layer.Observation{TenantID: tenant, CorrelationID: "corr_synthetic01", Source: "fin.src.core_case", SourceRecordID: "cas_missing01", ReadBy: "TRUST", RawHash: rawHash, NoBytes: noBytes,
+		o := layer.Observation{TenantID: tenant, CorrelationID: "corr_synthetic01", Source: "sim.src.core_case", SourceRecordID: "cas_missing01", ReadBy: "TRUST", RawHash: rawHash, NoBytes: noBytes,
 			EffectiveAt: clk.Now(), AuthorityClass: "AUTHORITATIVE_FOR:case_status", ResourceScope: "res_synthetic", PrincipalScope: "prn_synthetic",
 			Sensitivity: "S2_internal", Synthetic: true, Read: layer.Read{Class: class, ReadAt: clk.Now()}, Src: layer.Source{Authority: layer.AuthAuthoritative, SourceLimit: 300 * time.Second}}
 		item, err := builder.Record(bg, o)
@@ -220,7 +220,7 @@ func TestEvidenceFromAHealthyRealReadIsKnownThenStale(t *testing.T) {
 		t.Fatalf("the healthy read's RawHash %q is not the SHA-256 of the response bytes on the wire %q", rec.RawHash, want)
 	}
 	obs := func(recordID string) layer.Observation {
-		return layer.Observation{TenantID: tenant, CorrelationID: "corr_synthetic01", Source: "fin.src.core_case", SourceRecordID: recordID, ReadBy: "TRUST",
+		return layer.Observation{TenantID: tenant, CorrelationID: "corr_synthetic01", Source: "sim.src.core_case", SourceRecordID: recordID, ReadBy: "TRUST",
 			EffectiveAt: readAt, AuthorityClass: "AUTHORITATIVE_FOR:case_status", ResourceScope: "res_synthetic", PrincipalScope: "prn_synthetic",
 			Sensitivity: "S2_internal", Synthetic: true, Read: layer.Read{Class: layer.ReadOK, Determinate: true, ReadAt: readAt},
 			Src:     layer.Source{Authority: layer.AuthAuthoritative, SourceLimit: 300 * time.Second},

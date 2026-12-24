@@ -10,12 +10,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/execution/planner"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -33,7 +35,7 @@ const (
 
 func cplPlans() map[string]trustpack.NodePlan {
 	return map[string]trustpack.NodePlan{cplNode: {
-		GraphID: "synthetic.graph", GraphVersion: "1.2.3",
+		GraphID: "synthetic.graph", GraphVersion: "1.2.3", Roots: []string{"step_a"}, Edges: []trustpack.PlanEdge{{NodeID: "step_b", DependsOn: "step_a", Condition: "cond_b"}},
 		Slots: []trustpack.PlanSlot{{Name: "target", Type: "Resource", ResourceKind: "synthetic.kind"}, {Name: "reason", Type: "Reference"}},
 		Steps: []trustpack.PlanStep{{NodeID: "step_a", CapabilityID: "synthetic.cap.a", Preconditions: []string{"pre_a"}, Postconditions: []string{"post_a"}, Params: []trustpack.PlanParam{
 			{Name: "p_slot", Slot: "target"},
@@ -50,7 +52,7 @@ func TestThePackGraphIsTheNodePlanWithSlotKindsFromTheNodesSlots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := plangraphs.PackGraph{IntentNode: cplNode, GraphVersion: "1.2.3",
+	want := plangraphs.PackGraph{IntentNode: cplNode, GraphVersion: "1.2.3", Roots: []string{"step_a"}, Edges: []planner.Edge{{NodeID: "step_b", DependsOn: "step_a", Condition: "cond_b"}},
 		Slots: map[string]plangraphs.SlotDecl{"target": {Kind: plangraphs.SlotKindResource, ResourceKind: "synthetic.kind"}, "reason": {Kind: plangraphs.SlotKindReference}},
 		Steps: []plangraphs.PackStep{{NodeID: "step_a", CapabilityID: "synthetic.cap.a", Preconditions: []string{"pre_a"}, Postconditions: []string{"post_a"}, Params: []plangraphs.ParamSpec{
 			{Name: "p_slot", Kind: plangraphs.KindSlot, Slot: "target", SlotKind: plangraphs.SlotKindResource, ResourceKind: "synthetic.kind"},
@@ -355,9 +357,20 @@ func cplEscalationPlan(t testing.TB, p *trustpack.Pack) (node string, np trustpa
 	if err != nil || len(plans) == 0 {
 		t.Fatalf("the real pack gives no node plan: %v", err)
 	}
-	for id, v := range plans {
-		return id, v
+	// The node of the graph whose first step maps a slot to a code (the escalation graph); the governed-write graphs of GW1 take their params from a slot and a fact, and are not this test's subject.
+	ids := make([]string, 0, len(plans))
+	for id := range plans {
+		ids = append(ids, id)
 	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		for _, q := range plans[id].Steps[0].Params {
+			if q.HasMap {
+				return id, plans[id]
+			}
+		}
+	}
+	t.Fatal("no node of the real pack plans a step that maps a slot to a code")
 	return "", trustpack.NodePlan{}
 }
 
@@ -437,11 +450,20 @@ func TestThePlannerPlansThePacksGraphFromTheStoredIntent(t *testing.T) {
 		t.Fatalf("buildPlanner = %v, %v, %v", pl, missing, err)
 	}
 	plan, err := pl.Plan(t.Context(), intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true,
-		Capabilities: []string{first.CapabilityID}})
+		Capabilities: []string{first.CapabilityID}, Facts: map[string]string{intake.IntentIDFact: cplIntent, intake.ResolutionEpochFact: "1"}}) // A1303: the create step's params are the intent's own facts
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantHash, err := crypto.HashOf(map[string]any{mapParamsFirst(first, target.Name): ref, mapParam.Name: code})
+	want := map[string]any{mapParamsFirst(first, target.Name): ref, mapParam.Name: code}
+	for _, q := range first.Params { // A1303: a fact param is the intent's own fact, as the plan request carries it
+		if q.Fact == intake.IntentIDFact {
+			want[q.Name] = cplIntent
+		}
+		if q.Fact == intake.ResolutionEpochFact {
+			want[q.Name] = "1"
+		}
+	}
+	wantHash, err := crypto.HashOf(want)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +548,8 @@ func TestTheTextBoundGivenIsTheOneThePlannerEnforces(t *testing.T) {
 	a := intentstore.Admitted{TenantID: cplTenant, IntentID: cplIntent, Version: 1, IntentNode: node, CorrelationID: "cor_synthetic1", JSON: canon, IntentHash: "sha256:" + hex.EncodeToString(sum[:])}
 	admitted := cplSlotsOf(a)
 	admitted.TargetRef = ref
-	req := intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true, Capabilities: []string{first.CapabilityID}}
+	req := intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true, Capabilities: []string{first.CapabilityID},
+		Facts: map[string]string{intake.IntentIDFact: cplIntent, intake.ResolutionEpochFact: "1"}} // A1303: the create step's params are the intent's own facts
 	bound := func(n int) intake.Planner {
 		pl, missing, err := buildPlanner(plannerInputs{Pack: p, Intents: cplIntentsFake{a: admitted}, Docs: cplDocsFake{a: a}, MaxTextBytes: n})
 		if err != nil || len(missing) != 0 || pl == nil {

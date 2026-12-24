@@ -293,6 +293,23 @@
         }
       }
     },
+    "/control/v1/cases/seed": {
+      "post": {
+        "operationId": "seedCases",
+        "summary": "Put the cases a scenario starts with into the case system (OPEN or ROUTED, epoch 0), all or none. Not in the command log. SYNTHETIC.",
+        "responses": {
+          "200": {
+            "description": "Seeded; the case IDs"
+          },
+          "400": {
+            "description": "A case this system cannot hold exactly; nothing was written"
+          },
+          "409": {
+            "description": "A repeated reference or subject; nothing was written"
+          }
+        }
+      }
+    },
     "/control/v1/reset": {
       "post": {
         "operationId": "reset",

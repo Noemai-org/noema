@@ -16,7 +16,7 @@ import (
 const recordObservation = `SELECT memory_observation_record($1, $2, $3, $4::jsonb, $5, now(), 'ORCHESTRATOR', $6)`
 
 func goodObservation() []any {
-	return []any{"mem_01", "ADAPTER_BEHAVIOUR", "fin.cap.create_escalation_case", `{"samples": 12, "within_settle_window": true, "source": "fin.src.case_system"}`, "corr_01J9X3", "BEN-VER-0007"}
+	return []any{"mem_01", "ADAPTER_BEHAVIOUR", "sim.cap.create_escalation_case", `{"samples": 12, "within_settle_window": true, "source": "sim.src.case_system"}`, "corr_01J9X3", "BEN-VER-0007"}
 }
 
 func TestOnlyTheOrchestratorLoginRecordsAnObservationAndItLandsInItsOwnTenant(t *testing.T) {
@@ -177,7 +177,7 @@ func TestTheOwnerCannotInsertAnObservationOutsideTheWritePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = tx.Exec(ctx(t), `INSERT INTO public.memory_observation (memory_id, tenant_id, kind, subject_ref, observation, source_correlation_id, observed_at, recorded_by, provenance_ref)
-		VALUES ('mem_direct', 'ten_a', 'ADAPTER_BEHAVIOUR', 'fin.cap.x', '{"samples": 1}'::jsonb, 'corr_01', now(), 'ORCHESTRATOR', 'BEN-VER-0007')`)
+		VALUES ('mem_direct', 'ten_a', 'ADAPTER_BEHAVIOUR', 'sim.cap.x', '{"samples": 1}'::jsonb, 'corr_01', now(), 'ORCHESTRATOR', 'BEN-VER-0007')`)
 	if err == nil {
 		t.Fatal("the owner inserted into memory_observation directly: row security is not forced on it (A6)")
 	}

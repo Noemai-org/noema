@@ -16,7 +16,7 @@ import pytest
 from noema_model.platform.config import ConfigError
 from noema_model.understanding.compiler.lexicon import Lexicon, Normaliser
 from noema_model.understanding.pipeline import MentionProposal, Proposal
-from tests.support_pipeline import make_input
+from tests.support_pipeline import make_input, FIN_CATALOGUE
 
 ROOT = Path(__file__).resolve().parents[3]
 FILE = ROOT / "packs" / "fintech" / "lexicons" / "fin.lex.en_ng.json"
@@ -35,7 +35,7 @@ def proposal(**mentions: MentionProposal) -> Proposal:
 
 
 def read(text: str, now: datetime = NOW, **mentions: MentionProposal) -> Any:
-    return Normaliser(LEXICON, now).normalise(make_input(text), proposal(**mentions))
+    return Normaliser(LEXICON, now, FIN_CATALOGUE).normalise(make_input(text), proposal(**mentions))
 
 
 def amount_of(surface: str, text: str | None = None) -> int | None:
@@ -179,7 +179,7 @@ def test_a_time_the_customers_words_do_not_hold_is_never_taken_from_the_model() 
 
 def test_a_reference_instant_without_a_zone_is_refused() -> None:
     with pytest.raises(ValueError):
-        Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0))
+        Normaliser(LEXICON, datetime(2026, 11, 14, 10, 0), FIN_CATALOGUE)
 
 
 # --- direction and counterparty ---------------------------------------------------------------------------------------------------------
@@ -209,3 +209,9 @@ def test_the_lexicons_reading_is_deterministic() -> None:
     first = read("the 20k I sent yesterday", amount=mention("20k"), when=mention("yesterday"))
     second = read("the 20k I sent yesterday", amount=mention("20k"), when=mention("yesterday"))
     assert first == second
+
+
+@pytest.mark.parametrize("text", ["Abeg put hold for the 10k wey dem charge me this morning", "I queried the 10k they charged me this morning", "Dem charge me 5,000 naira dis morning"])
+def test_a_charge_made_on_the_requester_is_money_going_out(text: str) -> None:
+    """GW1 case 10 (BEN-AUTH-0954, run gw1-run-2): a request that says the requester was charged read no direction, the candidate's direction feature scored 0 and the one candidate fell under the absolute floor (AMBIGUOUS). The words are data in the lexicon (A634, EC-A20), not a change to a threshold."""
+    assert read(text).expected_direction == "OUTGOING"

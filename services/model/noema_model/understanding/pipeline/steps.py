@@ -81,8 +81,8 @@ async def classify_node(
 
 
 def _slot_prompt(slot: SlotInfo) -> str:
-    """A required slot is asked for its value. An optional one is asked whether the customer EXPLICITLY asks for one (UND-16, run #6; A533): asked "which value does the message express", a model picked
-    a capability for a status question (rec-0006 of the earlier live run chose a lookup at p 0.78), so the slot is something the customer says, not something the model finds. The wording keys on the
+    """A required slot is asked for its value. An optional one is asked whether the user EXPLICITLY asks for one (UND-16, run #6; A533): asked "which value does the message express", a model picked
+    a capability for a status question (rec-0006 of the earlier live run chose a lookup at p 0.78), so the slot is something the user says, not something the model finds. The wording keys on the
     pack's `required` flag and names no value, no example and no node (INV-14)."""
     if slot.required:
         return f"Which value of '{slot.name}' does the customer's message express?"
@@ -151,7 +151,7 @@ def gate_asserted(answer: GateAnswer, threshold_bp: int) -> bool:
 async def gate_slots(
     harness: Harness, node: NodeInfo, inp: PipelineInput, gates: Mapping[str, int]
 ) -> tuple[tuple[str, ...], Mapping[str, Mapping[str, float]], Mapping[str, GateRecord], CallRecord | None]:
-    """Stage 1 of every gated slot: one yes/no question, in the one fixed sentence (`SLOT_GATE_V1`), whether the customer explicitly asks for an action to be taken. Returns the slots whose gate passed,
+    """Stage 1 of every gated slot: one yes/no question, in the one fixed sentence (`SLOT_GATE_V1`), whether the user explicitly asks for an action to be taken. Returns the slots whose gate passed,
     the probability of yes per gate (kept for the log, key `<slot>_gate`), what each gate decided (A772: the answer the model selected, the probability of yes and the pack's threshold) and the call."""
     slots = gated_slots(node, gates)
     if not slots:
@@ -227,7 +227,7 @@ async def propose_flags(
 async def detect_locale(
     harness: Harness, options: Sequence[LocaleOption], inp: PipelineInput
 ) -> tuple[str | None, bool | None, Mapping[str, float], CallRecord | None]:
-    """Task 4: the locale, and whether the customer switches languages mid-message."""
+    """Task 4: the locale, and whether the user switches languages mid-message."""
     if not options:
         return None, None, {}, None
     locale_q, ids = choice("locale", "Which language is the message mainly written in?", [(o.code, o.label) for o in options])

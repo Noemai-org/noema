@@ -136,3 +136,31 @@ func contains(xs []string, x string) bool {
 	}
 	return false
 }
+
+// GW1 (A1320; REQ-TRU-014, REQ-TRU-015): the approval packet's hash is a ninth bound value. With no packet the hash is the eight-value hash, byte for byte (every confirmation of G1 is unchanged); with a
+// packet, a different packet hash is a different binding, and an unsafe or malformed one is refused.
+func TestThePacketHashIsANinthBoundValueOnlyWhenThereIsAPacket(t *testing.T) {
+	withPacket := base
+	withPacket.PacketHash = "sha256:ee"
+	got, err := confirm.BindingHash(withPacket)
+	if err != nil || got == golden {
+		t.Fatalf("a packet did not change the binding: %s %v", got, err)
+	}
+	other := base
+	other.PacketHash = "sha256:ef"
+	if again, _ := confirm.BindingHash(other); again == got {
+		t.Fatal("two packets bound alike")
+	}
+	same := base
+	same.PacketHash = "sha256:ee"
+	if again, _ := confirm.BindingHash(same); again != got {
+		t.Fatal("one packet bound two ways")
+	}
+	for _, bad := range []string{"a b", "a\"b", "é", "a/b"} {
+		in := base
+		in.PacketHash = bad
+		if _, err := confirm.BindingHash(in); !errors.Is(err, confirm.ErrUnsafeValue) {
+			t.Fatalf("%q accepted", bad)
+		}
+	}
+}

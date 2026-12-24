@@ -25,9 +25,9 @@ type InvestigationReader interface {
 
 var investigationPath = regexp.MustCompile(`\Ainv_[0-9A-Za-z]{2,32}\z`)
 
-// investigationRoute is the route, for a customer only. With a nil reader it refuses (503) and never answers a default stage.
+// investigationRoute is the route, for an end user only. With a nil reader it refuses (503) and never answers a default stage.
 func investigationRoute(r InvestigationReader) edge.Route {
-	return edge.Route{Pattern: "GET /v1/investigations/{id}", Roles: rolesCustomer, Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+	return edge.Route{Pattern: "GET /v1/investigations/{id}", Roles: rolesEndUser, Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Cache-Control", "no-store") // one person's investigation state: never kept by a shared cache or the browser
 		corr := session.CorrelationFromContext(req.Context())
 		id := req.PathValue("id")

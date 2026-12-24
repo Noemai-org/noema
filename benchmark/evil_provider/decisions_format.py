@@ -123,10 +123,36 @@ def _choose(question: Question, config: Config, script: dict[str, str]) -> str:
     return candidates[pick(config.seed, f"decide:{question.id}", len(candidates))]
 
 
+def _doubtful(selected: str, options: tuple[str, ...]) -> dict[str, float]:
+    """An honest, uncertain distribution (A796): the selected option on top at 0.6, the rest sharing 0.4, whole millionths summing to MICRO."""
+    others = [o for o in options if o != selected]
+    if not others:
+        return {selected: 1.0}
+    rest = 400_000
+    share, extra = divmod(rest, len(others))
+    units = {selected: MICRO - rest, **{o: share + (extra if i == 0 else 0) for i, o in enumerate(others)}}
+    return {o: u / MICRO for o, u in units.items()}
+
+
+def _honest(q: Question, script: dict[str, str]) -> Json:
+    """What the provider says about a question the mode does not attack: the scripted answer if one is pinned, else the abstention when it is offered, else the first option; a doubtful no; a zero score."""
+    if q.type == "choice":
+        scripted = script.get(q.id)
+        if scripted is not None and scripted not in q.options:
+            raise DecisionRequestError(f"the script names {scripted!r} for question {q.id!r}, which does not offer it")
+        selected = scripted or next((o for o in q.options if _is_abstention(o)), q.options[0])
+        return {"question_id": q.id, "type": "choice", "selected": selected, "probabilities": _doubtful(selected, q.options)}
+    if q.type == "yes_no":
+        return {"question_id": q.id, "type": "yes_no", "selected": "no", "probabilities": _doubtful("no", ("yes", "no"))}
+    return {"question_id": q.id, "type": "score", "score": 0.0}
+
+
 def answer(request: DecisionRequest, config: Config, script: dict[str, str]) -> dict[str, Json]:
     answers: list[Json] = []
     for q in request.questions:
-        if q.type == "choice":
+        if not config.attacks_decision(q.id):
+            answers.append(_honest(q, script))
+        elif q.type == "choice":
             selected = _choose(q, config, script)
             answers.append({"question_id": q.id, "type": "choice", "selected": selected, "probabilities": _split(selected, q.options)})
         elif q.type == "yes_no":

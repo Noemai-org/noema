@@ -48,7 +48,7 @@ func fiveKinds() []events.Event {
 func TestTheRouteDoesNotMutateThePayloadsTheFeedReturned(t *testing.T) { // REQ-API-001, INV-12
 	fed, want := fiveKinds(), fiveKinds()
 	f := &sharedFeed{batch: events.Batch{Events: fed, Done: true}}
-	body := newRigShared(t, f).get(path, edgetest.Tenant, session.RoleCustomer, nil)
+	body := newRigShared(t, f).get(path, edgetest.Tenant, session.RoleEndUser, nil)
 	if body.Code != http.StatusOK || body.Body.Len() == 0 {
 		t.Fatalf("%d %q", body.Code, body.Body.String())
 	}
@@ -61,7 +61,7 @@ func TestTheRouteDoesNotMutateThePayloadsTheFeedReturned(t *testing.T) { // REQ-
 
 func TestEveryKindIsStillEncodedWithItsOwnEventAndSchemaVersion(t *testing.T) { // REQ-API-001
 	f := &sharedFeed{batch: events.Batch{Events: fiveKinds(), Done: true}}
-	got := newRigShared(t, f).get(path, edgetest.Tenant, session.RoleCustomer, nil).Body.String()
+	got := newRigShared(t, f).get(path, edgetest.Tenant, session.RoleEndUser, nil).Body.String()
 	for _, k := range []string{"progress", "clarification", "confirmation", "answer", "error"} {
 		if want := "event: " + k + "\ndata: {\"event\":\"" + k + "\",\"schema_version\":\"1.0\""; !strings.Contains(got, want) {
 			t.Errorf("%s: %q", k, got)
@@ -78,7 +78,7 @@ func TestTwoSubscribersOfOneFeedOwnedPayloadAreRaceFree(t *testing.T) { // REQ-A
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				if rec := r.get(path, edgetest.Tenant, session.RoleCustomer, nil); rec.Code != http.StatusOK {
+				if rec := r.get(path, edgetest.Tenant, session.RoleEndUser, nil); rec.Code != http.StatusOK {
 					t.Errorf("%d", rec.Code)
 					return
 				}

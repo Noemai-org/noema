@@ -1,0 +1,31 @@
+"""PLT-02 (REQ-AGT-001; AGENTS section 11): the trace check accepts every task-ID prefix of the plan. The NEU prefix (NEU-01 to NEU-09, plan v1.46) is one of them; a prefix the
+plan does not have, and a NEU number outside two digits, are still refused."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_pr_trace as trace  # noqa: E402
+
+
+def body(task: str) -> str:
+    return f"Task {task}, REQ-AGT-001, INV-14.\n"
+
+
+class TaskPrefixes(unittest.TestCase):
+    def test_a_body_naming_a_neu_task_passes_the_trace_check(self):
+        for n in range(1, 10):
+            with self.subTest(task=f"NEU-0{n}"):
+                self.assertEqual(trace.missing(body(f"NEU-0{n}")), [])
+
+    def test_a_prefix_the_plan_does_not_have_is_still_refused(self):
+        self.assertEqual(len(trace.missing(body("XYZ-03"))), 1)
+        self.assertEqual(len(trace.missing(body("NEU-3"))), 1)
+        self.assertEqual(len(trace.missing(body("NEU-003"))), 1)
+
+    def test_an_existing_prefix_still_passes(self):
+        self.assertEqual(trace.missing(body("PCK-07")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

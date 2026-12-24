@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://packs.noema.invalid/fintech/schemas/fin/create_escalation_case.v1.json",
   "title": "fin.cap.create_escalation_case",
-  "description": "Open one escalation case for an investigated transaction. Tenant, principal, epoch and created_by_intent are filled by Noema, never by the caller. Pack data (noema#362): only the fields a caller supplies; additionalProperties false. SYNTHETIC.",
+  "description": "Open one escalation case for an investigated transaction. Tenant and principal are filled by Noema, never by the caller. The created_by_intent and the epoch are filled from the admitted intent's own id and stored epoch (A1303), never from the caller or a model. Pack data (noema#362): additionalProperties false. SYNTHETIC.",
   "type": "object",
   "properties": {
     "transaction_ref": {
@@ -16,6 +16,18 @@
       "minLength": 1,
       "maxLength": 128,
       "description": "Why the case is opened (a code, not free text)."
+    },
+    "created_by_intent": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The admitted intent the case is opened for; the graph's fact intent_id (A1303)."
+    },
+    "epoch": {
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "description": "The intent's logical resolution epoch as a decimal string; the graph's fact logical_resolution_epoch (A1303)."
     },
     "owner_queue": {
       "type": "string",

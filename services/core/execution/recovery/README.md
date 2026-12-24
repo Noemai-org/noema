@@ -62,3 +62,16 @@ From `services/core/`: `go test -race ./execution/recovery/` (the command in the
 
 - Read: earlier README, `doc.go`, file list, importer grep, tasks.csv.
 - Not recorded: how `orchestrator/recovery` relates to `Handle` in detail.
+
+## Authoritative absence (RCV-05)
+
+**Implements:** REQ-VER-008 (the retry half). SoT IDs: INV-37, INV-07, AGENT-07, AGENT-08. Rulings A887, A888.
+
+- The `Findings` port gives the latest `find_effect` answer on record for the write of a request, with the instant of the read and of the latest dispatch, and the connector's `absence_conditions.in_flight_horizon_seconds` from its qualification record. The read must be strictly after the dispatch plus that horizon; a horizon that is not declared or is negative, or that the read has not passed, is no proof (A923, A945). The contract's range is checked where the record is read, not here. `ABSENCE_NOT_PROVEN` stays internal (A977).
+- `RETRY_AUTHORISED` needs the same `ABSENT_AUTHORITATIVE` finding, later than the latest dispatch, before Trust is asked and again after its `ALLOW`.
+- `FOUND`, `NOT_YET_KNOWN`, an unknown or missing answer, a failed read, a timeout, silence, a panic, a late answer or no port give `ESCALATE` with no decision ID and an ops alert `ABSENCE_NOT_PROVEN`.
+- Trust is asked about every request whatever the finding says (REQ-RCV-001).
+
+The `Findings` adapter over the Record is `RecordFindings` (`findings.go`, A1047): it reads the verified rows of the tenant's chain, takes the write from the latest `DISPATCH_ATTEMPTED` of the request's correlation (its `capability` and `target_ref`, the key of the budget gate) and the latest `VERIFICATION_READ` of that write whose payload is the `EffectFindingPayload` of `record-event.v3` (a minor addition, `contracts/README.md`), and the instant of the dispatch from its `at`. A finding the contract does not define is an error, never a proof. No writer produces the finding yet (OUT-06 slice 2), so until one does there is no absence on record and every retry escalates.
+
+Not built: the release of the effect slot (inside the spend transaction, ruling A888, EXE-14 slice 2), the decision citing the finding (Trust), and the workflow that calls `Handle` (OUT-03).

@@ -1,0 +1,8 @@
+{
+  "decision_id": "dec_synth0001",
+  "unit": "synth.unit.item_count",
+  "magnitude": 5,
+  "reason": "GRANT_VOIDED",
+  "used_magnitude": 0,
+  "limit_magnitude": 100
+}

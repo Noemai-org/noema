@@ -1,0 +1,16 @@
+{
+  "confidence_shown.json": "additionalProperties",
+  "question_key_shown.json": "additionalProperties",
+  "internal_slot_name_shown.json": "additionalProperties",
+  "candidate_set_shown.json": "additionalProperties",
+  "tenant_id_shown.json": "additionalProperties",
+  "question_with_digit_run.json": "pattern",
+  "question_empty.json": "minLength",
+  "question_too_long.json": "maxLength",
+  "slot_type_unknown.json": "enum",
+  "accepted_input_unknown.json": "enum",
+  "clarification_id_off_pattern.json": "pattern",
+  "missing_question.json": "required",
+  "request_id_shown.json": "additionalProperties",
+  "question_comma_grouped.json": "pattern"
+}

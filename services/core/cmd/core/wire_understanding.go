@@ -19,6 +19,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/resumestate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 	"github.com/Noemai-org/noema/services/core/understanding"
@@ -115,6 +117,18 @@ type UnderstandingParts struct {
 	PackRef     string
 	SealTimeout time.Duration
 	resolvers   map[string]resume.Resolver // the follow-up resolver of each tenant with an orchestrator login (INP-01 slice 6)
+	// Packs holds the packs each tenant with a pack set is bound to (A1361). Until BindPacks gives it the sets it knows only the one pack above, for every tenant.
+	Packs *packRegistry
+	// BindPacks builds, for every pack of every tenant's set, the Understanding parts and the Interpreter, and swaps them in whole (all or nothing). The composition calls it once the sets exist.
+	BindPacks func(sets map[string]packset.Set) error
+}
+
+// PackAdmission is the gateway's check of a declared pack: the pack must be one the session's tenant is bound to, or the one pack of a tenant with no set. It is nil when the half is not built.
+func (p UnderstandingParts) PackAdmission() func(tenantID, declared string) error {
+	if p.Packs == nil {
+		return nil
+	}
+	return func(tenantID, declared string) error { _, err := p.Packs.Select(tenantID, declared); return err }
 }
 
 // buildUnderstanding builds the half from the settings, the clock and the orchestrator's Recorder, whose per-tenant stores it reuses (the same login, the same signing ring). Every part is
@@ -211,7 +225,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("evidence mapping", err)
 	}
-	instances := make(tenantInterpreters, len(recorder.stores))
+	instances := make(map[string]*interpreter.Interpreter, len(recorder.stores))
 	resolvers := make(map[string]resume.Resolver, len(recorder.stores))
 	table, err := orchestrator.LoadTable()
 	if err != nil {
@@ -229,6 +243,9 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 			Subject:  subject,
 			Epochs:   epochs,
+
+			// PUS-04 (A790, A798): the provider failovers of a turn are on the Record, through the tenant's own login.
+			Failovers: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 		})
 		if err != nil {
 			return UnderstandingParts{}, refused("Interpreter", err)
@@ -246,11 +263,39 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	}
 	id, version := view.Ref()
 	packRef := id + "@" + version
-	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: instances, Clock: clk, PackRef: packRef, Required: required, Admissions: admissions})
+	registry := newPackRegistry(packParts{Ref: packRef, Pack: pack.Pack, Required: required, View: view, Gate: gate, Subject: subject, Epochs: epochs, RuleSet: ruleSet, Mapping: evidenceMapping, Limits: pack.Limits})
+	registry.legacyI = instances
+	port, err := interpreterport.New(interpreterport.Config{Sessions: edgeSessions{}, Interpreter: registry, Clock: clk, Packs: registry, Admissions: admissions})
 	if err != nil {
 		return UnderstandingParts{}, refused("Interpreter port", err)
 	}
-	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, resolvers: resolvers}, nil
+	lim := packBuildLimits{MaxBytes: int(maxBytes), MaxDepth: int(maxDepth), GateBytes: int(gateBytes)}
+	held, err := heldSourceFrom(env) // GW1, A1396: what a principal holds, for a pack whose slot Trust resolves from it
+	if err != nil {
+		return UnderstandingParts{}, refused("held list", err)
+	}
+	bind := func(sets map[string]packset.Set) error {
+		return registry.bind(sets, lim, epoch, func(tenant string, p packParts) (tenantPack, error) {
+			store, ok := recorder.stores[tenant]
+			pool, isPool := store.Pool.(*pgxpool.Pool)
+			if !ok || !isPool || pool == nil || store.Appender == nil {
+				return tenantPack{}, refused("Interpreter", ErrNoInterpreterForTenant)
+			}
+			cfg := interpreter.Config{
+				Compiler: boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
+				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
+				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,
+			}
+			cfg.Failovers = &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}
+			cfg.Pack, cfg.Held = p.View, heldLister{src: held} // with no source a held slot stops the turn (ErrHeld) and never keeps the model's value; every other node is untouched
+			in, err := interpreter.New(cfg)
+			if err != nil {
+				return tenantPack{}, refused("Interpreter", err)
+			}
+			return tenantPack{Parts: p, Interp: in, Resolver: resolvers[tenant]}, nil
+		})
+	}
+	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, resolvers: resolvers, Packs: registry, BindPacks: bind}, nil
 }
 
 // evidenceSources reads the ids of the pack's evidence sources, which the evidence mapping may name. A pack with none, an empty id or a repeated one cannot give the mapping its sources.
@@ -287,23 +332,12 @@ func (c boundedCompiler) Compile(ctx context.Context, req understanding.CompileR
 	return c.inner.Compile(ctx, req)
 }
 
-// tenantInterpreters is one Interpreter per tenant, each over that tenant's own orchestrator login. A tenant that has none is refused, never served by another's (A320, INV-12).
-type tenantInterpreters map[string]*interpreter.Interpreter
-
-func (t tenantInterpreters) Interpret(ctx context.Context, in interpreter.Input) (interpreter.Result, error) {
-	i, ok := t[in.Session.TenantID]
-	if !ok {
-		return interpreter.Result{}, ErrNoInterpreterForTenant
-	}
-	return i.Interpret(ctx, in)
-}
-
 // edgeSessions resolves the orchestrator's Session to the Interpreter's (INV-12, AGENT-10, A149, A333, A514). Since noema#882 every caller fills the Session from a verified source: the
 // gateway start from the verified token (its tenant, principal, session reference and principal type), a recovery from the stored investigation row. This adapter therefore builds the
 // Interpreter's session from the orchestrator Session alone and never reads the request's context (a recovery has no request, and nothing a client sent may reach the answer). It refuses,
 // with one fixed error that names none of the values, a Session that is not whole: no tenant or principal, a role outside the four of ruling A1, an authentication reference that is not a
 // session reference (`ses_` and 32 lower-case hex digits, the SessionId of contracts common.v1; never a token), or a principal type that is not the one the edge derives from the role. No
-// role or type is ever defaulted. The issuer (AssertedBy) is passed through as given: empty when it was not stored (A514). The actor the Record writes is of the session's principal type.
+// role or type is ever defaulted. The issuer (AssertedBy) is passed through as given: empty when it was not stored (A514). The actor the Record writes is of the session's principal type, as the Record stores that kind (chain.StoredKind, A1072).
 type edgeSessions struct{}
 
 var (
@@ -318,7 +352,7 @@ func (edgeSessions) Resolve(_ context.Context, s orchestrator.Session) (interpre
 	}
 	return interpreterport.Resolved{
 		Session:   understanding.Session{PrincipalID: s.PrincipalID, TenantID: s.TenantID, AuthnRef: s.AuthnRef, PrincipalType: s.PrincipalType, AssertedBy: s.AssertedBy},
-		ActorKind: s.PrincipalType,
+		ActorKind: chain.StoredKind(s.PrincipalType), // the kind a v1..v4 Record actor stores (A1072)
 	}, nil
 }
 

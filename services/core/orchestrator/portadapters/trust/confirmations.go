@@ -25,11 +25,20 @@ type ConfirmationTerms struct {
 	Required    bool
 	Requirement string // SELF, MAKER_CHECKER or ROLE:<role>
 	ExpiresIn   time.Duration
+	// Packet is the pack's texts for the approval packet of the capability (A1337); nil for a capability the pack governs no write of, whose request has no packet.
+	Packet *intake.PacketTerms
 }
 
 // ConfirmationPolicy reads the terms from the pack's policy.
 type ConfirmationPolicy interface {
 	Terms(ctx context.Context, a intake.AdmittedIntent) (ConfirmationTerms, error)
+}
+
+// GovernedConfirmationPolicy is the optional second question of a policy (A1337): the terms of the confirmation of a governed write that the governed gate found above the pack's approval
+// threshold, when no policy rule asked for one. Required false (or no such policy) means the pack gives no terms, and the evaluation ends in an error: a write that needs a person is never
+// allowed because the pack says nothing about who that person is.
+type GovernedConfirmationPolicy interface {
+	GovernedTerms(ctx context.Context, a intake.AdmittedIntent) (ConfirmationTerms, error)
 }
 
 // StoredAnswer is the approver's answer to a request, as the store holds it.
@@ -82,6 +91,9 @@ func validRequirement(r string) bool {
 	return false
 }
 
+// ServesPolicyConfirm says the path records a policy CONFIRM at T13 and creates its request (A1565), so T11 lets the evaluation go on instead of returning the CONFIRM unrecorded.
+func (ConfirmationPath) ServesPolicyConfirm() bool { return true }
+
 // Status answers T13 and writes nothing: no request, no resolution row, no event. A Pending answer with a NewRequest tells the Recorder to persist a request; a Given answer
 // tells whoever spends the confirmation to insert the immutable resolution row (trust/recorder.RecordConfirmation). Tenant, principal and intent are the admitted intent's
 // (INV-12). Given only for confirm.Proceed against the binding rebuilt from the stored request's six values and f (INV-25); every doubt is Pending, Declined or an error.
@@ -97,17 +109,32 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 	if err != nil {
 		return intake.Confirmation{}, fmt.Errorf("trustport: read the confirmation policy: %w", err)
 	}
+	if f.ConfirmRequired {
+		gp, ok := d.Policy.(GovernedConfirmationPolicy)
+		if !ok {
+			return intake.Confirmation{}, fmt.Errorf("%w: the policy gives no terms for a governed approval", ErrBadAnswer)
+		}
+		if terms, err = gp.GovernedTerms(ctx, a); err != nil {
+			return intake.Confirmation{}, fmt.Errorf("trustport: read the governed confirmation terms: %w", err)
+		}
+		if !terms.Required {
+			return intake.Confirmation{}, fmt.Errorf("%w: the pack gives no terms for a governed approval", ErrBadAnswer)
+		}
+	}
+	if terms.Required && f.NoPolicyConfirm && !f.ConfirmRequired { // A1565: T11 found no CONFIRM rule that applies to this intent, so the capability's terms are not asked for
+		terms.Required = false
+	}
 	if !terms.Required {
 		return intake.Confirmation{Status: intake.ConfirmationNotRequired}, nil
 	}
 	if !validRequirement(terms.Requirement) || terms.ExpiresIn <= 0 {
 		return intake.Confirmation{}, fmt.Errorf("%w: the policy names an unusable approver requirement or expiry", ErrBadAnswer)
 	}
-	planHash, err := c.planHash(ctx, a)
+	planHash, err := c.planHash(ctx, a, f.OriginalMagnitude, f.SealedFacts, f.PolicyParams, f.Capabilities)
 	if err != nil {
 		return intake.Confirmation{}, err
 	}
-	fresh := intake.Confirmation{Status: intake.ConfirmationPending, NewRequest: &intake.RequestSpec{Requirement: terms.Requirement, TTL: terms.ExpiresIn}}
+	fresh := intake.Confirmation{Status: intake.ConfirmationPending, NewRequest: &intake.RequestSpec{Requirement: terms.Requirement, TTL: terms.ExpiresIn, Packet: terms.Packet}}
 	stored, found, err := d.Store.Latest(ctx, a.TenantID, a.PrincipalID, a.IntentID, a.Version)
 	if err != nil {
 		return intake.Confirmation{}, fmt.Errorf("trustport: read the confirmation store: %w", err)
@@ -143,7 +170,9 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 		return intake.Confirmation{Status: intake.ConfirmationGiven, EventID: stored.Answer.EventID, PlanHash: planHash, RequestID: req.ID}, nil
 	case confirm.Declined:
 		return intake.Confirmation{Status: intake.ConfirmationDeclined, RequestID: req.ID}, nil
-	case confirm.Expired, confirm.BindingChanged, confirm.PolicyChanged:
+	case confirm.BindingChanged:
+		return intake.Confirmation{Status: intake.ConfirmationRefused, RequestID: req.ID}, nil // A897: an ACCEPT given for another binding is refused, never turned into a new request
+	case confirm.Expired, confirm.PolicyChanged:
 		return fresh, nil
 	case confirm.NotEligible:
 		return intake.Confirmation{}, ErrApproverNotEligible
@@ -170,9 +199,16 @@ type NewConfirmationRequest struct {
 
 // planHash asks the Planner for the plan of the admitted intent now (A369), built from the intent exactly as T14 builds its request: a confirmation is for one write. A refusal
 // stays recognisable as intake.ErrPlanInvalid; an empty hash is never usable.
-func (c ConfirmationPath) planHash(ctx context.Context, a intake.AdmittedIntent) (string, error) {
-	p, err := c.d.Planner.Plan(ctx, intake.PlanRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
-		IntentNode: a.IntentNode, WriteRequired: true})
+func (c ConfirmationPath) planHash(ctx context.Context, a intake.AdmittedIntent, m *intake.PlanMagnitude, sealed *intake.FactSet, params *intake.ParamSet, caps *intake.CapabilitySet) (string, error) {
+	req := intake.PlanRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
+		IntentNode: a.IntentNode, WriteRequired: true, Facts: intake.WithSealedFacts(intake.WithOriginalMagnitude(intake.WithIntentFacts(nil, a), m), sealedFactsOf(sealed))}
+	if params != nil {
+		req.PolicyParams = params.ByCapability
+	}
+	if caps != nil {
+		req.Capabilities = append([]string(nil), caps.IDs...)
+	}
+	p, err := c.d.Planner.Plan(ctx, req)
 	if err != nil {
 		return "", fmt.Errorf("trustport: ask the planner for the plan hash: %w", err)
 	}
@@ -187,10 +223,18 @@ func (c ConfirmationPath) NewRequestFor(ctx context.Context, a intake.AdmittedIn
 	if c.d.Planner == nil {
 		return NewConfirmationRequest{}, ErrConfig
 	}
-	h, err := c.planHash(ctx, a)
+	h, err := c.planHash(ctx, a, nil, nil, nil, nil)
 	if err != nil {
 		return NewConfirmationRequest{}, err
 	}
 	return NewConfirmationRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
 		RequesterID: a.PrincipalID, Requirement: s.Requirement, TTL: s.TTL, PlanHash: h}, nil
+}
+
+// sealedFactsOf is the facts of a FactSet; nil for none.
+func sealedFactsOf(s *intake.FactSet) map[string]string {
+	if s == nil {
+		return nil
+	}
+	return s.Facts
 }

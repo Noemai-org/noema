@@ -21,7 +21,7 @@ var ErrNoRouteScope = errors.New("trustport: the correlation has no sealed snaps
 const (
 	// selectNewestSnapshot takes the newest snapshot of the correlation by its seal time, and the greater snapshot id when two were sealed at the same instant (A625). The table holds one
 	// time, sealed_at, written with the row; there is no other clock to order by.
-	selectNewestSnapshot = `SELECT snapshot_id, sealed_at FROM context_snapshot WHERE tenant_id = $1 AND correlation_id = $2 ORDER BY sealed_at DESC, snapshot_id DESC LIMIT 1`
+	selectNewestSnapshot = `SELECT snapshot_id, sealed_at, evidence_set_hash FROM context_snapshot WHERE tenant_id = $1 AND correlation_id = $2 ORDER BY sealed_at DESC, snapshot_id DESC LIMIT 1`
 )
 
 // RouteScopeReader implements RouteScopes over the tenant's own Trust login. The database, not this code, binds every read to the tenant (row-level security through the login's own
@@ -72,9 +72,9 @@ func (r RouteScopeReader) ScopeFor(ctx context.Context, tenantID, correlationID 
 		defer stop()
 		_ = tx.Rollback(rctx) // a read-only transaction has nothing to lose
 	}()
-	var snapshotID string
+	var snapshotID, snapshotHash string
 	var sealed time.Time
-	switch err := tx.QueryRow(qctx, selectNewestSnapshot, tenantID, correlationID).Scan(&snapshotID, &sealed); {
+	switch err := tx.QueryRow(qctx, selectNewestSnapshot, tenantID, correlationID).Scan(&snapshotID, &sealed, &snapshotHash); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return RouteScope{}, ErrNoRouteScope
 	case err != nil:
@@ -95,5 +95,5 @@ func (r RouteScopeReader) ScopeFor(ctx context.Context, tenantID, correlationID 
 	if sealed.Before(admitted) {
 		return RouteScope{}, ErrNoRouteScope
 	}
-	return RouteScope{Session: session, IntentRef: fmt.Sprintf("%s@%d", intentID, version), EvidenceSnapshotID: snapshotID}, nil
+	return RouteScope{Session: session, IntentRef: fmt.Sprintf("%s@%d", intentID, version), IntentNode: node, EvidenceSnapshotID: snapshotID, EvidenceSetHash: snapshotHash}, nil
 }

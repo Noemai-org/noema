@@ -24,6 +24,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
@@ -109,6 +110,17 @@ type readingAt struct{ at time.Time }
 // Now returns the instant the clock was made for.
 func (r readingAt) Now() time.Time { return r.at }
 
+// OriginalReader reads, from the sealed items of a snapshot, the magnitude of the original effect a remedy would correct, where the pack says it is. Nil and no error when the items hold none.
+type OriginalReader interface {
+	OriginalOf(ctx context.Context, tenantID string, items []layer.Item) (*intake.PlanMagnitude, error)
+}
+
+// SealedFactsReader reads, from the sealed items of a snapshot, the facts the pack declares for a plan (A1377, N3): the text a write applies and its digest, by name. Nil and no error when the items
+// hold none. The facts are neither logged nor recorded.
+type SealedFactsReader interface {
+	SealedFactsOf(ctx context.Context, tenantID string, items []layer.Item) (map[string]string, error)
+}
+
 // Pack is the pack's routing of a classification, as data the composition loads (SoT 51): this package holds neither a reason code nor a capability ID.
 type Pack interface {
 	// EscalateReason is the reason code `<vertical>.reason.<name>` the pack maps the classification to when it maps it to ESCALATE; empty when it maps it to nothing.
@@ -119,6 +131,10 @@ type Pack interface {
 
 // Config is what New needs. Every part is required and none has a default (AGENT-16). Timeout bounds one call; the composition takes it from NOEMA_TRUST_RECONCILE_TIMEOUT_MS.
 type Config struct {
+	// Original reads the sealed original's magnitude for a governed remedy (GW1, OD-GW1-AMOUNT). Optional: nil means the reconciliation gives none and a governed write then escalates.
+	Original OriginalReader
+	// SealedFacts reads the facts the pack declares from the sealed items (A1377, N3). Optional: nil means the reconciliation gives none, and a param that names one is then not plannable.
+	SealedFacts SealedFactsReader
 	Snapshots   Snapshots
 	Classifiers ClassifierAt
 	Pack        Pack
@@ -147,13 +163,6 @@ var (
 	snapshotIDRe = regexp.MustCompile(`\Aevs_[0-9A-Za-z]{2,32}\z`) // the shape migration 0020 checks
 	reasonRe     = regexp.MustCompile(`\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\z`)
 )
-
-// classifications is the closed set of PERD 22.3.
-var classifications = map[reconcile.Classification]bool{
-	reconcile.SuccessConfirmed: true, reconcile.RejectedConfirmed: true, reconcile.DebitPostedCreditUnconfirmed: true, reconcile.SettlementPending: true, reconcile.ReversalPending: true,
-	reconcile.ReversedConfirmed: true, reconcile.PossibleDuplicate: true, reconcile.Partial: true, reconcile.ExecutionOutcomeUnknown: true, reconcile.ContradictoryState: true,
-	reconcile.EventOrderUncertain: true, reconcile.InsufficientEvidence: true,
-}
 
 // Reconcile answers T10 for the tenant's sealed snapshot. The classification returned is the sealed one, and only when the same items give it again; a target is frozen exactly when the
 // classification is CONTRADICTORY_STATE (REQ-RES-002); the escalation reason and the freeze allow-list are the pack's.
@@ -186,8 +195,8 @@ func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (i
 	if err := verify(s); err != nil {
 		return none, err
 	}
-	sealed := reconcile.Classification(s.Classification)
-	if !classifications[sealed] {
+	sealed, ok := reconcile.ParseClassification(s.Classification) // the closed set of PERD 22.3; a snapshot sealed under an old name is read as its new name (A1067)
+	if !ok {
 		return none, ErrBadAnswer
 	}
 	waitUntil, err := a.reclassify(ctx, tenantID, s, sealed)
@@ -198,8 +207,47 @@ func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (i
 	if reason != "" && !reasonRe.MatchString(reason) {
 		return none, ErrBadAnswer
 	}
+	var original *intake.PlanMagnitude
+	if a.c.Original != nil {
+		if original, err = a.c.Original.OriginalOf(ctx, tenantID, append([]layer.Item(nil), s.Items...)); err != nil {
+			return none, &opError{kind: ErrRead, cause: err}
+		}
+	}
+	var sealedFacts map[string]string
+	if a.c.SealedFacts != nil {
+		if sealedFacts, err = a.c.SealedFacts.SealedFactsOf(ctx, tenantID, append([]layer.Item(nil), s.Items...)); err != nil {
+			return none, &opError{kind: ErrRead, cause: err}
+		}
+	}
 	return intake.Reconciliation{Classification: sealed, Frozen: sealed == reconcile.ContradictoryState, AllowedUnderFreeze: append([]string(nil), a.c.Pack.AllowedUnderFreeze()...),
-		EscalateReason: reason, WaitUntil: waitUntil}, nil
+		EscalateReason: reason, WaitUntil: waitUntil, FactStatus: factStatusOf(s.Items), Source: sourceOf(s.Items), OriginalMagnitude: original, SealedFacts: sealedFacts}, nil
+}
+
+// factStatusOf is the fact status STATE_RECONCILED records (A1290): KNOWN when every sealed item is KNOWN, otherwise the status of the first item, in the sealed order, that is not; UNKNOWN for a
+// snapshot with no item. It is read from the items, never made up from the classification.
+func factStatusOf(items []layer.Item) string {
+	for _, it := range items {
+		if it.Status != contracts.EnumsV1FactStatusKNOWN {
+			return string(it.Status)
+		}
+	}
+	if len(items) == 0 {
+		return string(contracts.EnumsV1FactStatusUNKNOWN)
+	}
+	return string(contracts.EnumsV1FactStatusKNOWN)
+}
+
+// sourceOf is the one source every sealed item names; empty when they name more than one or none.
+func sourceOf(items []layer.Item) string {
+	if len(items) == 0 {
+		return ""
+	}
+	for _, it := range items {
+		if it.Source != items[0].Source {
+			return ""
+		}
+	}
+	return items[0].Source
 }
 
 // reclassify classifies the snapshot's items again, at the snapshot's own time, and fails with ErrDrift when the answer is not the sealed classification. The time is the later of the seal time
@@ -222,7 +270,7 @@ func (a *Adapter) reclassify(ctx context.Context, tenantID string, s Sealed, sea
 	if err != nil {
 		return 0, &opError{kind: ErrReclassify, cause: err}
 	}
-	if reconcile.Classification(fresh.Classification) != sealed {
+	if again, ok := reconcile.ParseClassification(fresh.Classification); !ok || again != sealed {
 		return 0, ErrDrift
 	}
 	return fresh.WaitUntil, nil
@@ -249,3 +297,6 @@ func verify(s Sealed) error {
 	}
 	return nil
 }
+
+// After never fires: this clock is pinned to one instant and nothing waits on it.
+func (r readingAt) After(time.Duration) <-chan time.Time { return nil }

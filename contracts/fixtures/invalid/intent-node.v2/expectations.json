@@ -1,0 +1,11 @@
+{
+  "party_matcher_empty_expected_values.json": "minProperties",
+  "party_matcher_extra_member.json": "additionalProperties",
+  "party_matcher_file_off_pattern.json": "pattern",
+  "party_matcher_key_upper_case.json": "pattern",
+  "party_matcher_nine_expected_values.json": "maxProperties",
+  "party_matcher_value_lower_case.json": "pattern",
+  "party_matcher_without_file.json": "required",
+  "v1_expected_direction.json": "additionalProperties",
+  "v1_matcher_ref.json": "additionalProperties"
+}

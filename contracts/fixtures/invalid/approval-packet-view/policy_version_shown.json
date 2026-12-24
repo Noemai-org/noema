@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "confirmation_request_id": "cfr_2Q8",
+  "decision_id": "dec_9F1",
+  "packet_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "action": {
+    "capability": {
+      "code": "fin.refund_correction",
+      "label": "Correct a refund"
+    },
+    "summary": "Correct the amount of a refund the enterprise already made",
+    "target": "refund ending 2144"
+  },
+  "value": {
+    "total": {
+      "amount_minor": 2000000,
+      "currency": "NGN"
+    },
+    "derivation": [
+      {
+        "label": "Refund recorded by the enterprise",
+        "op": "add",
+        "part": {
+          "amount_minor": 2500000,
+          "currency": "NGN"
+        }
+      },
+      {
+        "label": "Amount the customer was charged",
+        "op": "subtract",
+        "part": {
+          "amount_minor": 500000,
+          "currency": "NGN"
+        }
+      }
+    ]
+  },
+  "eligibility": {
+    "reason": {
+      "code": "fin.reason.charge_differs_from_refund",
+      "label": "The charge differs from the refund"
+    }
+  },
+  "safety": {
+    "slot_status": {
+      "code": "RESERVED",
+      "label": "Room is held for this correction"
+    },
+    "connector_tier": {
+      "code": "A",
+      "label": "Verified connector"
+    },
+    "risk_signals": [
+      {
+        "code": "new_payee",
+        "label": "The payee is new"
+      }
+    ],
+    "delegation": {
+      "actor_kind": {
+        "code": "AGENT",
+        "label": "An automated agent asked for this"
+      },
+      "delegation_id": "dlg_9K2"
+    }
+  },
+  "next_step": {
+    "on_approve": "The correction is sent once through the connector and the outcome is verified before it is reported.",
+    "on_decline": "Nothing is written and the case is escalated to a person."
+  },
+  "expires_at": "2026-10-01T09:58:00Z",
+  "policy": {
+    "policy_version": "fin.pol@3.2"
+  }
+}

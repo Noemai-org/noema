@@ -1948,6 +1948,17 @@
         "reason_code": "fin.reason.permitted"
       },
       {
+        "rule_id": "fin.pol.explicit.permit_investigation_read",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.payments.exception.investigate"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
         "rule_id": "fin.pol.default.permit_case_writes",
         "class": "DEFAULT",
         "evaluation_time": "AT_DECISION",
@@ -1958,6 +1969,50 @@
         "condition": "subject_resource.status == 'RESOLVED'",
         "effect": "PERMIT",
         "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.governed.permit_reverse",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.reverse_failed_debit"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.governed.permit_refund",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.refund_unmatched_charge"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.governed.permit_hold",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.place_dispute_hold"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.workflow.already_corrected",
+        "class": "WORKFLOW",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.reverse_failed_debit"
+        ],
+        "condition": "transaction.failed_debit_state != 'NOT_POSTED'",
+        "effect": "REJECT",
+        "reason_code": "fin.reason.already_corrected"
       }
     ]
   },

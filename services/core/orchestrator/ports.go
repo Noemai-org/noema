@@ -25,7 +25,10 @@ type Session struct{ TenantID, PrincipalID, Role, AuthnRef, PrincipalType, Asser
 // refuses a turn that does not name one.
 // RequestID is the client's request ID of this turn (a lower-case UUID, canonical-input.v2 request_id); the admitted event must carry the same one, so an older input of the same actor and
 // conversation cannot be paired with different text.
-type Turn struct{ InvestigationID, CorrelationID, Text, InputReceivedRef, RequestID string }
+//
+// PackRef is the pack the conversation declared (`<vertical>@<x.y.z>`), or "" when it declared none (A1361). It is the client's claim: the Interpreter's port checks it against the packs the
+// session's tenant is bound to, and nothing is read for a pack that is not one of them.
+type Turn struct{ InvestigationID, CorrelationID, Text, InputReceivedRef, RequestID, PackRef string }
 
 // InterpretationKind is what the model service's compiled intent amounts to after the schema gate.
 type InterpretationKind string
@@ -60,6 +63,8 @@ type Decision struct {
 	Read      bool
 	GrantIDs  []string
 	IntentRef string
+	// Governed is set by the Trust port for a decision that came from the governed gate (A1405): an ESCALATE of it is a Record-only handoff, never an escalation workflow.
+	Governed bool
 }
 
 // Explanation is the rendered answer, or a block by the validator (REQ-EXP-002).
@@ -86,6 +91,11 @@ type Trust interface {
 // Explainer renders the answer for a recorded decision.
 type Explainer interface {
 	Explain(ctx context.Context, s Session, decisionID string) (Explanation, error)
+}
+
+// RejectExplainer is the optional second face of an Explainer (A1650, A1655): whether a Trust REJECT is one the pack declares explainable. An Explainer without it explains no REJECT.
+type RejectExplainer interface {
+	ExplainsReject(ctx context.Context, s Session, decisionID string) (bool, error)
 }
 
 // Recorder appends one INVESTIGATION_STATE_CHANGED event to the Record (PERD 32.2). The runner calls it before it goes on, so if it fails nothing else happens.

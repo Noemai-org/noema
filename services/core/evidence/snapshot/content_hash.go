@@ -38,7 +38,7 @@ type ContentItem struct {
 //
 // No items, an empty source, record ID or status, or a facts digest outside the contract's form is ErrContentHashInput: a snapshot that cannot be bound by its content is not bound at all.
 //
-// Example: the one item (source "ledger.synth", record "rec-1", the digest of the fact debit.state=POSTED, status KNOWN) hashes to the value pinned in content_hash_test.go.
+// Example: the one item (source "intake.synth", record "rec-1", the digest of the fact item.state=POSTED, status KNOWN) hashes to the value pinned in content_hash_test.go.
 func ContentHash(items []ContentItem) (string, error) {
 	if len(items) == 0 {
 		return "", fmt.Errorf("%w: no item", ErrContentHashInput)

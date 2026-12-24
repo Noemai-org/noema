@@ -15,6 +15,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 const synthAuthnRef = "ses_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -36,8 +37,8 @@ func TestTheResolverBuildsTheInterpretersSessionFromTheOrchestratorSession(t *te
 		if got.Session.TenantID != s.TenantID || got.Session.PrincipalID != s.PrincipalID || got.Session.AuthnRef != s.AuthnRef || got.Session.PrincipalType != s.PrincipalType || got.Session.AssertedBy != "" {
 			t.Errorf("%s: the resolved session is %+v", role, got.Session)
 		}
-		if got.ActorKind != s.PrincipalType || got.ActorKind == "" {
-			t.Errorf("%s: the actor kind is %q; want the principal type %q", role, got.ActorKind, s.PrincipalType)
+		if got.ActorKind != chain.StoredKind(s.PrincipalType) || got.ActorKind == "" { // A1072: the Record still stores the v1..v4 kind
+			t.Errorf("%s: the actor kind is %q; want the stored kind of the principal type %q", role, got.ActorKind, s.PrincipalType)
 		}
 	}
 }

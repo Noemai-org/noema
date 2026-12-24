@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "operation": "apply",
+  "kind": "response",
+  "result": "TRANSPORT_UNKNOWN",
+  "transport_class": "TIMEOUT"
+}

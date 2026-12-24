@@ -14,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/recovery"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
@@ -21,7 +22,7 @@ import (
 // from the token, and the Interpreter is handed the same understanding.Session either way.
 func TestARecoverySessionEqualsTheSessionTheGatewayStartMadeFromTheToken(t *testing.T) {
 	w := newSeamWorld(t)
-	authz, p := seamToken(t, w.iss, session.RoleCustomer, seamTenantA, seamPrincipalA)
+	authz, p := seamToken(t, w.iss, session.RoleEndUser, seamTenantA, seamPrincipalA)
 	if rec := w.send(authz, startBody(aRequestID, "synthetic text"), nil, ""); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -49,7 +50,7 @@ func TestARecoverySessionEqualsTheSessionTheGatewayStartMadeFromTheToken(t *test
 // For each of the four roles the recovery session carries the row's own principal, role, reference and issuer, the principal type the edge derives from the role, and nothing else:
 // the issuer is the row's (a value of its own, not the process's provider) and the Interpreter is handed it, with the actor of that type.
 func TestARecoverySessionIsBuiltFromTheStoredRowAlone(t *testing.T) {
-	for role, pt := range map[string]string{"customer": "customer", "ops": "operator", "audit": "auditor", "approver": "approver"} {
+	for role, pt := range map[string]string{"customer": "end_user", "ops": "operator", "audit": "auditor", "approver": "approver"} {
 		row := investigations.RecordedSession{PrincipalID: seamPrincipalB, PrincipalRole: role, AuthnRef: "ses_dddddddddddddddddddddddddddddddd", AssertedBy: "idp_two-9"}
 		s, err := recovery.NewRecoverySession(recovery.Candidate{TenantID: seamTenantB, PrincipalRef: seamPrincipalB}, row)
 		want := orchestrator.Session{TenantID: seamTenantB, PrincipalID: seamPrincipalB, Role: role, AuthnRef: "ses_dddddddddddddddddddddddddddddddd", PrincipalType: pt, AssertedBy: "idp_two-9"}
@@ -65,7 +66,7 @@ func TestARecoverySessionIsBuiltFromTheStoredRowAlone(t *testing.T) {
 			continue
 		}
 		in := core.inputs()
-		if len(in) != 1 || in[0].Session != (understanding.Session{PrincipalID: seamPrincipalB, TenantID: seamTenantB, AuthnRef: want.AuthnRef, PrincipalType: pt, AssertedBy: "idp_two-9"}) || in[0].Actor != pt+":"+seamPrincipalB {
+		if len(in) != 1 || in[0].Session != (understanding.Session{PrincipalID: seamPrincipalB, TenantID: seamTenantB, AuthnRef: want.AuthnRef, PrincipalType: pt, AssertedBy: "idp_two-9"}) || in[0].Actor != chain.StoredKind(pt)+":"+seamPrincipalB {
 			t.Errorf("%s: the Interpreter was handed %+v; want the row's identity as %s", role, in, pt)
 		}
 	}

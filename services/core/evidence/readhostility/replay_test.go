@@ -168,7 +168,7 @@ func sources() portread.Sources {
 	mk := func(id, fact string) portread.Source {
 		return portread.Source{ID: id, Fact: fact, Authority: layer.AuthAuthoritative, Limit: 300 * time.Second, Sensitivity: "S3_financial_pii", ResourceKind: "fin.transaction"}
 	}
-	return portread.Sources{Ledger: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
+	return portread.Sources{Primary: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
 		Destination: mk("fin.src.destination", "beneficiary_credited")}
 }
 
@@ -177,7 +177,7 @@ func readOnce(t testing.TB, rp *replay, readTimeout time.Duration) []layer.Obser
 	t.Helper()
 	c := newClient(t, rp)
 	rec := &recorder{}
-	r := &portread.Reader{Ledger: c, Switch: c, Destination: c, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: readTimeout,
+	r := &portread.Reader{Primary: c, Switch: c, Destination: c, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: readTimeout,
 		DataSource: "stand-in", Synthetic: true}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

@@ -103,6 +103,7 @@ type wireCase struct {
 	OwnerQueue      string `json:"owner_queue"`
 	Priority        string `json:"priority"`
 	IdempotencyKey  string `json:"idempotency_key"`
+	RouteKey        string `json:"route_idempotency_key"`
 	VersionToken    string `json:"version_token"`
 	CreatedAt       string `json:"created_at"`
 	TenantID        string `json:"tenant_id"`
@@ -162,7 +163,7 @@ func strict(raw []byte, v any) error {
 func (w wireCase) record() (adapters.CaseRecord, bool) {
 	ok := w.CaseID != "" && w.Reference != "" && w.VersionToken != "" && (w.Status == "OPEN" || w.Status == "ROUTED")
 	return adapters.CaseRecord{CaseID: w.CaseID, Reference: w.Reference, Status: w.Status, OwnerQueue: w.OwnerQueue,
-		Priority: w.Priority, IdempotencyKey: w.IdempotencyKey, VersionToken: w.VersionToken, CreatedAt: w.CreatedAt,
+		Priority: w.Priority, IdempotencyKey: w.IdempotencyKey, RouteIdempotencyKey: w.RouteKey, VersionToken: w.VersionToken, CreatedAt: w.CreatedAt,
 		TenantID: w.TenantID, PrincipalID: w.PrincipalID, TransactionRef: w.TransactionRef, ReasonCode: w.ReasonCode,
 		CreatedByIntent: w.CreatedByIntent, Epoch: w.Epoch}, ok
 }
@@ -190,11 +191,11 @@ func (c *CaseClient) CreateCase(ctx context.Context, in adapters.CreateCaseInput
 
 // RouteCase implements adapters.Case.
 func (c *CaseClient) RouteCase(ctx context.Context, in adapters.RouteCaseInput) adapters.WriteResult {
-	if in.TenantID == "" || in.CaseID == "" || in.OwnerQueue == "" || in.ExpectedVersionToken == "" || in.Timeout <= 0 {
+	if in.TenantID == "" || in.CaseID == "" || in.OwnerQueue == "" || in.ExpectedVersionToken == "" || in.IdempotencyKey == "" || in.Timeout <= 0 {
 		return defect("INVALID_INPUT")
 	}
 	body := map[string]any{"tenant_id": in.TenantID, "owner_queue": in.OwnerQueue, "expected_version_token": in.ExpectedVersionToken}
-	status, hdr, raw, res := c.do(ctx, http.MethodPost, "/v1/cases/"+url.PathEscape(in.CaseID)+"/route", nil, nil, body, in.Timeout)
+	status, hdr, raw, res := c.do(ctx, http.MethodPost, "/v1/cases/"+url.PathEscape(in.CaseID)+"/route", nil, map[string]string{"Idempotency-Key": in.IdempotencyKey}, body, in.Timeout)
 	if res != nil {
 		return *res
 	}

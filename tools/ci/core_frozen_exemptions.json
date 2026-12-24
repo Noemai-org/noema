@@ -1,0 +1,34 @@
+{
+  "1185": {
+    "ruling": "A1177",
+    "reason": "its one connector file"
+  },
+  "1292": {
+    "ruling": "A1148",
+    "reason": "the manifest entries the core needs to load the pack"
+  },
+  "1464": {
+    "ruling": "A1148",
+    "reason": "the connector and the core code depend on each other"
+  },
+  "1466": {
+    "ruling": "A1148",
+    "reason": "the manifest entries the core needs to load the pack"
+  },
+  "1467": {
+    "ruling": "A1148",
+    "reason": "a pack schema migration; a legacy reader would put domain terms back into the core"
+  },
+  "1511": {
+    "ruling": "A1271",
+    "reason": "the G1 pack data (mapping v4, manifest, policy) and the core code that reads it depend on each other"
+  },
+  "1516": {
+    "ruling": "A1322",
+    "reason": "GW1: the governed-write packs, connectors, core composition, model fixtures and contracts depend on each other; this pull request only, not a precedent"
+  },
+  "1625": {
+    "ruling": "A1785",
+    "reason": "SEC-20 edits three test files in the outcome_e2e harness directory, which the check counts as a connector (A1169); this pull request only, not a precedent"
+  }
+}

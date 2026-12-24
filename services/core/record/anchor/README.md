@@ -17,7 +17,7 @@ A hash chain kept only in Postgres can be rewritten by someone with database pow
 
 - `Document` (tenant, sequence, head hash, kind `SCHEDULED` or `RUN_BOUNDARY`, optional run ID, time from the clock) is written as RFC 8785 bytes at `anchors/v1/<tenant>/<seq>-<kind>[-<run>].json`.
 - `Publisher.Publish` reads the head, writes with a put-only `Putter` and returns only when the store gives a version ID. It retries with doubling backoff; when spent it raises `Alerts.AnchorMissed`, counts `noema_record_anchor_total{kind,result}` and returns `ErrMissed`. `Tick` anchors every tenant as `SCHEDULED`; `Run` ticks on an interval.
-- `Config` has no defaults. The adopted values (A838: 1 hour, 5 attempts, 15 s per attempt, backoff 2 s doubling to 60 s) are pack data in `packs/fintech/limits/anchor_limits.json`; `LoadConfig` reads and validates them.
+- `Config` has no defaults. The adopted values (A838: 1 hour, 5 attempts, 15 s per attempt, backoff 2 s doubling to 60 s) are pack data in `packs/fintech/limits/anchor_limits.json`; `LoadConfig(data, packID)` reads and validates them; the caller passes the id of the pack it loaded, which has no default and is compared with the document's `pack_id` (A1050, INV-14).
 - `S3` speaks plain S3 with SigV4 from the standard library (no new dependency); the endpoint derives from the region. The writer credential is put-only, the verifier's is separate and read-only.
 - `Checker.Check(tenant, rows)` lists every anchor version, reads each by key and version ID and reports `ANCHOR_MISMATCH`, `ANCHOR_TRUNCATED` or `ANCHOR_MALFORMED`. An unreadable store is an error, never a pass.
 
