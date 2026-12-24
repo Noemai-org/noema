@@ -91,9 +91,9 @@ func TestEveryMissingOrBadTemporalSettingIsRefusedByName(t *testing.T) {
 	}
 }
 
-// A310 (relayed; DEBT-46): a configured worker always uses TLS and verifies the server with the CA, so the CA file is required and a plain connection is refused (Codex P2 on #676). The
-// bench Temporal does not authenticate its clients for now, so the client certificate and key are an optional PAIR: both or neither, never one without the other.
-func TestAConfiguredWorkerRequiresTheCAAndAClientCertificateOnlyAsAPair(t *testing.T) {
+// STM-04 (DEBT-46 closed on the bench): a configured worker always uses mutual TLS, so the CA, the client certificate and its key are all required and a plain connection is refused (Codex P2 on
+// #676). A310 let the CA stand alone while the bench Temporal asked for no client certificate; it asks for one now.
+func TestAConfiguredWorkerRequiresTheCAAndItsClientCertificate(t *testing.T) {
 	const cert, key, ca = "NOEMA_TEMPORAL_TLS_CERT_FILE", "NOEMA_TEMPORAL_TLS_KEY_FILE", "NOEMA_TEMPORAL_TLS_CA_FILE"
 	// no CA: a plain connection (or one that would trust nothing) is refused, with or without a client pair
 	for name, drop := range map[string][]string{"no TLS at all": {cert, key, ca}, "a pair and no CA": {ca}} {
@@ -105,13 +105,12 @@ func TestAConfiguredWorkerRequiresTheCAAndAClientCertificateOnlyAsAPair(t *testi
 			t.Errorf("%s: %+v, %v; want a refusal naming the CA file", name, cfg, err)
 		}
 	}
-	// the CA alone is allowed: server-verified TLS with no client authentication (the bench Temporal, A310)
+	// the CA alone would connect with no client certificate
 	set := goodWorker()
 	delete(set, cert)
 	delete(set, key)
-	cfg, err := LoadWorkerConfig(workerEnv(set))
-	if err != nil || cfg == nil || cfg.TLS.CAFile == "" || cfg.TLS.CertFile != "" || cfg.TLS.KeyFile != "" {
-		t.Fatalf("the CA alone: %+v, %v", cfg, err)
+	if cfg, err := LoadWorkerConfig(workerEnv(set)); cfg != nil || err == nil || !strings.Contains(err.Error(), cert) {
+		t.Errorf("the CA alone: %+v, %v; want a refusal naming the client certificate", cfg, err)
 	}
 	// a certificate without its key, or a key without its certificate, is refused naming the missing one
 	for _, missing := range []string{cert, key} {

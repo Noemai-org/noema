@@ -16,6 +16,8 @@ This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz
 
 ## What is done
 
+- Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (slot answer, A786), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
+- Composition: pack loading and Trust limits, Trust adapters from the verified pack, injection screen, recorder, write path, surfaces, Temporal worker settings (a missing worker setting is a named gap, not fatal, A486; the CA, client certificate and key are one set and mutual TLS is the only connection, STM-04).
 - Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (the answer to a question, A786, AMB-03), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
 - Composition: pack loading and Trust limits, Trust adapters from the verified pack, injection screen, recorder, write path, surfaces, Temporal worker settings (a missing worker setting is a named gap, not fatal, A486).
 - Clarifications: `compose_clarifications.go` gives Trust the per-tenant history, the pack's question lifetime and an id for each candidate set, so a CLARIFY of the composed core is recorded (AMB-02, A803, A814).
