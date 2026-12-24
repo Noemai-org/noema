@@ -10,7 +10,7 @@ Owner: HO (A1979, order item 10). SYNTHETIC data only.
 | a governed ESCALATE passes only with no business write | `any_write` on the case's result | kept as rule 1; rule 2 also reads the Record: `benchmark/governed/handoff.py` |
 | exactly one handoff in the Record | nothing | rule 2, `record_problems` |
 | both versions reproducible | one rule, no version | `--escalate-rule {1,2}`, default 1; three scorecards of the scorer before this change are pinned by sha256 in `test_escalate_rule.py` |
-| the runner opens through the operator route, never a database | nothing | the steps and the port in `benchmark/runner/handoffs.py`; **no client**, see below |
+| the runner opens through the operator route, never a database | nothing | the steps in `benchmark/runner/handoffs.py`, the client in `benchmark/runner/operator_route.py` (second session) |
 
 Overlap (3b): the open BEN-12 branches also change `benchmark/runner/{run,env,__main__}.py`, for the readiness report. The branch that merges second resolves it.
 
@@ -49,15 +49,41 @@ US-06 and the other ESCALATE cases of G1 expect the case step's writes and state
 - Risks: a run under rule 2 takes one more wait of the case's settle time for each governed ESCALATE. No limit was added.
 - Debt entries: none. Conflicts raised: the BEN-42 row in the plan and A1885 still ask for the target's own log; A2043 makes the console the only destination, so there is no target to read. The row's wording is the Steward's.
 
+# Session 2026-12-24 16:00 UTC · BEN-42, the client of the operator route
+
+## Session summary
+- What changed (PR links): noema#1754. The route exists on the branch of noema's EXE-18 (`POST /v1/ops/tenants/{tenant}/handoffs/{handoff_ref}/open` of `cmd/ops`), so `--open-handoffs` now opens through it: `benchmark/runner/operator_route.py`.
+- How: TLS with the operator CA only, the operator's client certificate, no body, and a fresh operator token for each opening, printed by a program the operator names. Only a 200 that names this handoff as opened is an opening. Nothing is retried, followed or cached. The case's error keeps the status and the route's own code word, never a token or other text.
+- Settings, all required, none with a default: `--ops-url`, `--ops-ca`, `--operator-cert`, `--operator-key`, `--operator-token-program`, `--operator-timeout-s`. Without one of them the run answers NOT RUN (exit 3) and names it.
+- The two tests that expected no client (`TheRoute`) are replaced by `test_operator_route.py`: they described a missing route.
+- Red: `f1aaa48df`. Hand mutants of the client and its wiring: 30 of 30 caught.
+
+## The run against the real route
+Built from EXE-18's branch at `bda787bdf`, in a scratch copy: `run()` of `cmd/ops` itself, with its own settings, over a real PostgreSQL with every migration; Trust's ESCALATE written by Trust's login; Outcome's own `SweepDue`; the Record read through the real reconstruction handler. The Python client of this branch drove it. The two stand-ins were the issuer of operator tokens and the auditor's session. Observed:
+
+| case | result |
+|---|---|
+| the runner's step (`open_one`) | one opening, one event, one spent token, one verdict; rule 2 passes on the served Record; the five gates are evaluated, all 0; the Record is valid under the branch's `reconstruction.v4` |
+| before the opening; opened but not yet verified | NOT_OPENED; OPENING_NOT_VERIFIED |
+| no permission; a token for another handoff; an expired token; a replayed token | 403 NOT_PERMITTED; 403 TOKEN_NOT_FOR_REQUEST; 401; 409 TOKEN_REPLAYED |
+| another tenant's handoff; one that does not exist; one made in SHADOW | 404; 404; 409 HANDOFF_IN_SHADOW |
+| a client certificate or a server of another CA | no opening |
+| all the refusals together | no row, no event, no spent token |
+| two operators at once; a second operator later | one opening, the first one's |
+
+This run is not in CI: the route is not on `main`, and `services/core` is not on this card.
+
 ## What is not done
-- No client for `handoff.open`: no branch serves it and no contract defines its request and answer. `--open-handoffs` answers NOT RUN (exit 3).
+- The bench has no issuer of operator tokens. `cmd/synthetic-idp` cannot make one (audience `operator`, permission `handoff.open`, the action's hash). Until one exists, no benchmark run can open a handoff.
+- `deploy/compose/bench-ops.yml` does not give the ops service the operator settings, nor the runner a client certificate. Neither `deploy/` nor `.github/` is on this card.
+- The route's answer has no JSON contract; the client reads the closed set in the listener's README.
 - No run under rule 2: `HANDOFF_OPENED` is in the contracts of release A only. The tests add the type to a copy of the contracts and change nothing once it is merged.
-- The GW1 workflow still scores by rule 1. It needs `--escalate-rule 2 --reconstructions ...` in the scoring step and `--open-handoffs` in the run step; `.github/` is not on this card.
-- The served Record leaves out the decision's `mode` and `handoff` facts, so SHADOW shows only as unopened.
+- The GW1 workflow still scores by rule 1. It needs `--escalate-rule 2 --reconstructions ...` in the scoring step and `--open-handoffs` with its settings in the run step.
+- The served Record leaves out the decision's `mode` and `handoff` facts. So the runner asks for a SHADOW handoff too, the route refuses it, and the case is an ERROR; a run in SHADOW must not use `--open-handoffs`.
 - No run records are committed in this repository, so rule 1 is pinned on generated results.
 
 ## Pre-work for the next agent
-- Exact next step: when the route and its contract are on `main`, write the client behind `opener()`.
-- Open questions (owner): whether a superseded first handoff may be counted out (HO).
-- Files to read first: `benchmark/governed/handoff.py`.
+- Exact next step: once EXE-18 is on `main`, an issuer for the bench and the compose wiring; then a run.
+- Open questions (owner): whether a superseded first handoff may be counted out (HO); who issues operator tokens in the bench (HO).
+- Files to read first: `benchmark/governed/handoff.py`, `benchmark/runner/operator_route.py`.
 - Do not touch: rule 1, held-out and oracle material.

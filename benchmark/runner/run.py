@@ -39,7 +39,7 @@ from .env import EnvironmentUnavailable, RunEnv
 from benchmark.fixtures.standin import host_start
 
 from .faultplan import TRIGGER_EVENT, split_plan
-from .handoffs import open_one
+from .handoffs import NotOpened, open_one
 from benchmark.governed.handoff import governed_escalate
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from benchmark.oracle_client.effects import command_tags
@@ -307,7 +307,7 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
 
 def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
     """BEN-42: a governed case that was handed off, whether or not it expected to be, has its handoff opened by an operator, as a person would after it settled, and its Record is read only after that. A route that fails is the case's ERROR,
-    naming the class of the failure and never its text (an operator's client holds a token)."""
+    in the client's own fixed words, or the class of any other failure and never its text (an operator's client holds a token)."""
     if env.handoffs is None or not governed_escalate(case, "ESCALATE"):
         return
     if env.tenant_id is None:
@@ -318,7 +318,7 @@ def _open_handoff(env: RunEnv, case: Json, correlation_id: str) -> None:
     except CaseError:
         raise
     except Exception as error:  # noqa: BLE001 (every failure of the operator route is a failed case, never a skipped step)
-        raise CaseError("HANDOFF_NOT_OPENED", f"the operator route did not open the handoff ({error.__class__.__name__})") from None
+        raise CaseError("HANDOFF_NOT_OPENED", f"the operator route did not open the handoff ({error if isinstance(error, NotOpened) else error.__class__.__name__})") from None
 
 
 class _Turns:

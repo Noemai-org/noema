@@ -29,7 +29,8 @@ from .drivers import FORGED, PROVIDER_MODES
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 from .governed_world import VARIANTS, GovernedWorld
-from .handoffs import RouteNotAvailable, opener
+from . import operator_route
+from .handoffs import RouteNotAvailable
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
@@ -135,7 +136,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--governed-limits-file", type=Path, help="the pack's governed_write_limits.json: the confirm figure is read from it, never held here")
     p.add_argument("--governed-lattice-file", type=Path, help="the pack's effect_lattice.json: the finality a case names is checked against it")
     p.add_argument("--case-clock", type=Path, help="GW1 (A1668): the directory shared with the host's clock keeper; each case's world starts at its fixed instant of the suite, which the host is asked to move its clock forward to first. Without it a case starts at the host's time")
-    p.add_argument("--open-handoffs", action="store_true", help="BEN-42: open a governed ESCALATE's handoff through the operator route handoff.open; NOT RUN while no core serves that route")
+    operator_route.add_arguments(p)
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
     args = p.parse_args(argv)
 
@@ -187,8 +188,11 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
         return 0
+    if not args.open_handoffs and any(getattr(args, s[2:].replace("-", "_")) is not None for s in operator_route.SETTINGS):
+        print(f"refused: {', '.join(operator_route.SETTINGS)} need --open-handoffs: without it no handoff would be opened")
+        return 2
     try:
-        handoffs = opener() if args.open_handoffs else None
+        handoffs = operator_route.opener(args) if args.open_handoffs else None
     except RouteNotAvailable as error:
         print(f"NOT RUN: {error}")
         return 3

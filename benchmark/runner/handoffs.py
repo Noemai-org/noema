@@ -1,29 +1,25 @@
 """BEN-42 (REQ-TRU-010, REQ-UI-003, REQ-BEN-002; INV-04, INV-12; A1891, A2043): the runner opens a governed ESCALATE's handoff the way an operator does, through the operator route `handoff.open`, never by writing to a
-database.
-
-No core serves that route yet, and no contract defines its request or its answer, so there is no client here: `opener()` refuses and says what is missing. The steps around the call are built and tested against
-the `Opener` port: which handoff is opened, once, and the wait until the Record holds Outcome's verdict on the opening. SYNTHETIC."""
+database. Here are the steps around the call: which handoff is opened, once, and the wait until the Record holds Outcome's verdict on the opening. The client of the route is `operator_route.py`. SYNTHETIC."""
 from collections.abc import Callable
 from typing import Any, Protocol
 
 from benchmark.governed.handoff import RecordError, handoffs
 
 Json = dict[str, Any]
-MISSING = ("the operator route handoff.open is not available: no core serves it and no contract defines its request and answer, so a handoff cannot be opened, and the runner never opens one by writing to a database")
 
 
 class RouteNotAvailable(Exception):
-    pass
+    """The run has no operator to open a handoff with: it does not start."""
+
+
+class NotOpened(Exception):
+    """The route did not say that the handoff is opened. Its text is fixed words and a status, never a token or an answer's own text."""
 
 
 class Opener(Protocol):
     """One authenticated operator. `open` asks the route once for one handoff of the tenant, and raises on any answer that is not an opening; the opening itself is read from the Record, never from the answer."""
 
     def open(self, tenant_id: str, handoff_ref: str) -> None: ...
-
-
-def opener() -> Opener:
-    raise RouteNotAvailable(MISSING)
 
 
 def verified(body: Any, ref: str) -> bool:
