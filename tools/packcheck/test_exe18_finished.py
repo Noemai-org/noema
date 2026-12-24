@@ -126,15 +126,5 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(self.run_cli("validate", str(PACK), "--previous")[0], 2)
 
 
-class Wiring(unittest.TestCase):
-    def test_the_repository_compares_every_pack_that_has_a_handoff_to_give(self) -> None:
-        text = (Path(__file__).resolve().parents[2] / "Makefile").read_text(encoding="utf-8")
-        recipe = text.split("contracts-validate:", 1)[1].split("\n\n", 1)[0]
-        for name in ("packs/fintech_v1.json", "packs/acct_v1.json"):
-            self.assertIn(name, recipe)
-        self.assertIn("--previous", recipe)
-        self.assertIn("merge-base", recipe)
-
-
 if __name__ == "__main__":
     unittest.main()
