@@ -134,7 +134,6 @@ func setHandoff(t *testing.T, p *pgxpool.Pool, rec *chain.Appender, tenant, corr
 const (
 	endOperator    = "operator:op_synthetic_1"
 	toConsole      = `"destination":"CONSOLE_ONLY"`
-	toChannel      = `"destination":"CONNECTOR","connector_id":"synthetic_channel","channel_ref":"ops"`
 	endCorrelation = "corr_esc0001"
 )
 
@@ -261,7 +260,6 @@ func TestA1869WithoutAVerifiedHandoffTheInvestigationStaysEscalating(t *testing.
 			w.open(t, appendHandoffDecision(t, w.tr, w.rec, endTenant, endCorrelation, "arr0001", 0, nil))
 		},
 		"a console item nobody opened":       func(t *testing.T, w *endWorld) { w.decide(t, endCorrelation, "arr0001", toConsole, nil) },
-		"a channel handoff only opened":      func(t *testing.T, w *endWorld) { w.open(t, w.decide(t, endCorrelation, "arr0001", toChannel, nil)) },
 		"another correlation's was verified": func(t *testing.T, w *endWorld) { w.open(t, w.decide(t, "corr_other001", "arr0001", toConsole, nil)) },
 		"an earlier handoff was verified, the latest was not": func(t *testing.T, w *endWorld) {
 			w.open(t, w.decide(t, endCorrelation, "arr0001", toConsole, nil))
