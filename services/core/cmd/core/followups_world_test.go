@@ -137,7 +137,7 @@ func newFupWorld(t *testing.T) *fupWorld {
 	p["principal_type"], p["asserted_by"], p["authn_ref"] = "unset", "unset", "unset"
 	w.model.base, _ = json.Marshal(doc)
 
-	w.asks(nil)
+	w.asks(func(pack string) string { return asksOnlyAbout(t, pack, "when") })
 	w.understand()
 	never := resNever{t}
 	var err error
@@ -291,4 +291,26 @@ func (w *fupWorld) count(sql string, args ...any) int {
 		w.t.Fatal(err)
 	}
 	return n
+}
+
+// asksOnlyAbout is the pack with a question for this slot alone, whatever other slots the shipped pack words.
+func asksOnlyAbout(t *testing.T, pack, slot string) string {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(pack), &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range doc["intent_nodes"].([]any) {
+		slots, _ := n.(map[string]any)["slots"].([]any)
+		for _, s := range slots {
+			if m := s.(map[string]any); m["name"] != slot {
+				delete(m, "question_key")
+			}
+		}
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
