@@ -106,21 +106,18 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if nonce != g.Nonce {
 		return controller.SpendResult{}, errNonceDiffers
 	}
-	var killed bool
-	if err := tx.QueryRow(ctx, `SELECT kill_switch FROM tenant WHERE tenant_id = $1`, g.TenantID).Scan(&killed); err != nil {
+	tenantWide := brake.Mark{Scope: brake.Scope{Kind: brake.Tenant}}
+	if err := tx.QueryRow(ctx, `SELECT kill_switch, kill_switch_engaged_at FROM tenant WHERE tenant_id = $1`, g.TenantID).Scan(&tenantWide.Engaged, &tenantWide.LastEngagedAt); err != nil {
 		return controller.SpendResult{}, fixed("the kill switch could not be read", err)
-	}
-	if killed {
-		return controller.SpendResult{WritesDisabled: true}, nil
 	}
 	// The scoped brake, in the fixed lock order: the tenant's switch above, then the capability's scope, then the principal's (A835, A866). It is read in this serializable transaction, so an engage that
 	// commits between this read and the commit makes one of the two fail with 40001 and the retry sees it.
-	// An engage voids the grants that were open (migration 0073): a scope that was engaged and cleared since this grant was issued still stops it.
+	// An engage voids the grants that were open (migration 0073 for a scope, 0076 for the whole tenant, A1959): a brake that was engaged and cleared since this grant was issued still stops it.
 	marks, err := scopeMarks(ctx, tx, g.TenantID)
 	if err != nil {
 		return controller.SpendResult{}, fixed("the scoped brake could not be read", err)
 	}
-	if _, hit := brake.Stopped(marks, g.CapabilityID, g.PrincipalID, issuedAt); hit {
+	if _, hit := brake.Stopped(append([]brake.Mark{tenantWide}, marks...), g.CapabilityID, g.PrincipalID, issuedAt); hit {
 		return controller.SpendResult{WritesDisabled: true}, nil
 	}
 	superseded, err := policySuperseded(ctx, tx, g)

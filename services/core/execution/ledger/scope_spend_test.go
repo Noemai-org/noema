@@ -452,3 +452,55 @@ func TestAnEpochOfAnotherTenantStopsNothing(t *testing.T) { // INV-12
 		t.Fatalf("result %+v, err %v; want the spend to go through", res, err)
 	}
 }
+
+// EXE-12, migration 0076 (A1959): the whole tenant's switch keeps its last engage as a scope does. A grant issued before a tenant-wide stop is not spent after an operator clears it, whoever stopped
+// the tenant; a grant issued after the clear is; another tenant's stop is not this tenant's.
+
+func TestAGrantIssuedBeforeATenantWideStopStaysDeadAfterTheOperatorClears(t *testing.T) { // REQ-EXE-008, REQ-OPS-002, INV-03, INV-17
+	for name, group := range map[string]string{"stopped by the Record verifier": "verifier", "stopped by an operator": "admin"} {
+		t.Run(name, func(t *testing.T) {
+			w, dsn := newWorldDSN(t)
+			operator := testpg.EmitterLogin(t, w.admin, dsn, tenant, "admin")
+			old := w.issue(t, 1)
+			var err error
+			if group == "verifier" {
+				_, err = testpg.VerifierLogin(t, w.admin, dsn).Exec(ctx(t), `UPDATE tenant SET kill_switch = true WHERE tenant_id = $1`, tenant)
+			} else {
+				_, err = operator.Exec(ctx(t), `SELECT kill_switch_apply_t(true)`)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res, err := w.led.Spend(ctx(t), cmdFor(old)); err != nil || !res.WritesDisabled {
+				t.Fatalf("while the tenant is stopped: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if _, err := operator.Exec(ctx(t), `SELECT kill_switch_apply_t(false)`); err != nil {
+				t.Fatal(err)
+			}
+			res, err := w.led.Spend(ctx(t), cmdFor(old))
+			if err != nil || !res.WritesDisabled || res.Spent {
+				t.Fatalf("the old grant after the clear: %+v, err %v; want WritesDisabled", res, err)
+			}
+			if n := w.count(t, `SELECT count(*) FROM grant_spend`); n != 0 {
+				t.Fatalf("%d spends written", n)
+			}
+			res, err = w.led.Spend(ctx(t), cmdFor(w.issue(t, 2)))
+			if err != nil || !res.Spent {
+				t.Fatalf("a grant issued after the clear: %+v, err %v; want Spent", res, err)
+			}
+		})
+	}
+}
+
+func TestAnotherTenantsStopIsNotThisTenants(t *testing.T) { // INV-12
+	w := newWorld(t)
+	g := w.issue(t, 1)
+	for _, q := range []string{`INSERT INTO tenant (tenant_id, name) VALUES ('ten_zz', 'Z')`, `UPDATE tenant SET kill_switch = true WHERE tenant_id = 'ten_zz'`, `UPDATE tenant SET kill_switch = false WHERE tenant_id = 'ten_zz'`} {
+		if _, err := w.admin.Exec(ctx(t), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res, err := w.led.Spend(ctx(t), cmdFor(g)); err != nil || !res.Spent {
+		t.Fatalf("result %+v, err %v; want the spend to go through", res, err)
+	}
+}

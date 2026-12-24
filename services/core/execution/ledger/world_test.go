@@ -145,6 +145,13 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
+	w, _ := newWorldDSN(t)
+	return w
+}
+
+// newWorldDSN is newWorld with the database's own address, for a test that opens another login of the tenant.
+func newWorldDSN(t *testing.T) (*world, string) {
+	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	if _, err := db.Migrate(ctx(t), admin, migrations.FS); err != nil {
 		t.Fatal(err)
@@ -167,7 +174,7 @@ func newWorld(t *testing.T) *world {
 	w.ring = ring
 	led.Rec.Signers = recordsig.All(t, admin, "ledger", map[string]chain.Signer{"core-execution": ring})
 	w.ctl = &controller.Controller{Clock: clk, Keys: keys.Authoriser(), Receipts: ring, Grants: led, Bind: b, Reval: reval{pass: true}, Ledger: led, Out: target, IDs: gen}
-	return w
+	return w, dsn
 }
 
 // issue plays Trust: it signs a grant for the plan in the binder and stores it, as trust_rw would.

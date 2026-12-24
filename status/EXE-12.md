@@ -75,6 +75,49 @@ State: In progress (first commit: the route and request list for IL and BO, A837
 - Files to read first: `services/core/execution/controlplane/switch.go`, `services/core/cmd/ops/SCOPED_BRAKE.md`.
 - Do not touch: migration 0055.
 
+# Session 2026-12-05 21:00 WAT · EXE-12 (SR finding: a repeat overwrote who changed the brake)
+
+(Restored from this branch by the session of 22 Dec: the merge of main resolved the file to main's text, and this section was this branch's own.)
+
+## Session summary
+- What changed (PR noema#1177): red `29a1f43c` (`TestARepeatThatChangesNothingLeavesTheAttributionAlone`: a repeat engage or clear moved `changed_by` and `changed_at`); the green `d6df8b00` made `kill_switch_scope_apply_t` update only when the state changes (`v_prev IS DISTINCT FROM p_on`), and the 0055 header, the migrations README line and the test comment cited the committed records.
+- Why: A866; SR's correction of 5 Dec.
+- Risks: the edit was made in 0055 itself while 0055 was unmerged. noema#1157 then merged 0055 at `9a04e51c` on 9 Dec, so the edit became an edit of a merged migration (SR's NOT READY of 11 Dec). Superseded by the session below.
+
+## Pre-work for the next agent
+- Do not touch: the tenant switch (0017, 0042).
+
+# Session 2026-12-22 11:30 WAT · EXE-12 (A1707: the repeat fix moves to forward migration 0073)
+
+## Session summary
+- What changed (PR noema#1177): main merged (merge commit `f082c58c`, no rebase); the conflicts in `migrations/README.md` and this file were resolved to main's text, and `0055_kill_switch_scope.sql` was restored to main's bytes (`git diff origin/main -- services/core/migrations/0055_kill_switch_scope.sql` is empty). At `f082c58c` the test `TestARepeatThatChangesNothingLeavesTheAttributionAlone` fails (the red for A770: main's function still updates on a repeat). The green adds `0073_kill_switch_scope_repeat_keeps_attribution.sql`: `CREATE OR REPLACE FUNCTION kill_switch_scope_apply_t` with the `IF v_prev IS DISTINCT FROM p_on` guard, everything else 0055's word for word, and the owner, REVOKE from PUBLIC and EXECUTE for `record_emitter` stated again. New structural test `TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants`. The README cites the committed records for 0055 and adds the 0073 line.
+- Why: A1707 (DEC-2026-12-22-rulings-a1689-a1716 §6: a new forward migration, never edit 0055); SR's NOT READY of 11 Dec; A866. Number 0073: 0071 is the highest on main and 0072 is claimed by noema#1541 and noema#1580 (A1733).
+- Risks, and how they are contained: Tier 1 migration path (Record-owned function). CREATE OR REPLACE keeps the owner and privileges; the new test pins owner, SECURITY DEFINER, search_path and the EXECUTE grants, so a replacement that dropped any of them fails. No table, policy, index or role changes. The function still writes no Record event; noema#1157's Engage records the change in the same transaction (SR's condition 1).
+- Tests added: `TestTheReplacedApplyFunctionKeepsItsOwnerDefinerAndGrants` (REQ-EXE-008, INV-12); `TestARepeatThatChangesNothingLeavesTheAttributionAlone` (REQ-EXE-008, INV-03) now proves 0073.
+- Adversarial QA (local, Postgres 16 with pgsodium through testpg): hand mutants of 0073, each caught: (1) guard replaced by `IF true` → the repeat test fails; (2) SECURITY DEFINER dropped → four apply tests fail (permission denied); (3) EXECUTE also to PUBLIC → the structural test fails; (4) search_path setting dropped → the structural test fails; (5) owner changed to `execution_rw` → four apply tests fail. Boundary and fault cases already covered by 0055's tests and still green: a never-seen scope (row created, previous false), a null state, a non-admin emitter login (42501), the other tenant, a held-open concurrent change. `git diff origin/main --stat`: the migration, its README, the test and this file only. gitleaks over `origin/main..HEAD`: no leaks. `TestEveryTenantTable` and `tools.packcheck.test_manifest -k hard_code` pass; `execution/controlplane` and `cmd/ops` tests pass.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step (EL): ask SR once for the Tier 1 read at the final head, and an independent role read of 0073 (A685; C2 read 0055).
+- Open questions (owner): none.
+- Files to read first: `migrations/0073_kill_switch_scope_repeat_keeps_attribution.sql`, `migrations/0055_kill_switch_scope.sql`.
+- Do not touch: migration 0055; the tenant switch (0017, 0042).
+
+# Session 2026-12-23 06:30 WAT · EXE-12 (noema#1177, renumber)
+
+## Session summary
+- What changed (PR links): noema#1177 merged `origin/main` at `ef305b191` (no rebase; the migrations README conflict keeps both entries, main's `0072_record_event_v6_signing_label.sql` first), then renamed `0073_kill_switch_scope_repeat_keeps_attribution.sql` to `0074_kill_switch_scope_repeat_keeps_attribution.sql`.
+- Why: noema#1580 merged with 0072 and noema#1541 now claims 0073 (A1733); a renumber needs no re-read (A1226).
+- Risks, and how they are contained: the number changes only in comments: the file's first line and its "The number" comment (now: 0072 is on main from noema#1580, 0073 is noema#1541's), the two README entries (0055's "replaced by" and this file's own), and two comments in `platform/db/kill_switch_scope_test.go`. The non-comment lines of the old and new file are identical (`diff` empty). Migration 0055 is not touched. Earlier sections that say 0073 are kept as written.
+- Ordering: the runner accepts a gap (main already lacks 0002, 0009, 0022, 0051, 0057), so on main alone 0074 runs after 0072.
+- Tests added: none (rename only). Regression cases added: none. Debt entries: none. Conflicts raised: none.
+- QA: `go vet ./...` clean; `go test -count=1 ./platform/db/...` passed against a local Postgres 16 with pgsodium (TestEveryTenantTable included); the hard_code packcheck passed; gitleaks over `origin/main..HEAD` found no leaks.
+
+## Pre-work for the next agent
+- Exact next step: A1769: after noema#1541 merges, merge main here and make 0074 carry forward 0073's epoch stamping (a SQL change: one more independent read).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0074_kill_switch_scope_repeat_keeps_attribution.sql`.
+- Do not touch: migration 0055.
 
 ---
 
@@ -167,3 +210,87 @@ Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0073_kill_switch_scope_epoch.sql`.
 - Do not touch: migration 0055 and 0072 (on main).
+
+# Session 2026-12-23 12:00 WAT · EXE-12 (noema#1177: 0074 carries 0073's epoch stamping; A1769, A1826)
+
+## Session summary
+- What changed (PR noema#1177): main merged after noema#1541 (merge `b6445410b`, no rebase; the conflicts in `migrations/README.md` and this file keep both sides, main's 0073 entry first). Red `ee9c3426a`: new `platform/db/kill_switch_scope_chain_test.go`, `TestAfterTheWholeChainAnEngageStampsTheEpochAndARepeatKeepsTheAttribution`; it fails at the red (an engage leaves `last_engaged_at` at the epoch), and so does 0073's own `TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat`, because 0074 ran after 0073 and replaced `kill_switch_scope_apply_t` without the stamping. Green: 0074's `UPDATE` now carries 0073's `last_engaged_at = CASE WHEN p_on THEN clock_timestamp() ELSE last_engaged_at END`; the header and the README entry say why.
+- Finding: 0073 already carries the same `IF v_prev IS DISTINCT FROM p_on` guard, so after the green 0074's function body is 0073's word for word (comments aside; checked with `diff`). 0074 adds only the restated OWNER, REVOKE and GRANT lines (no-ops) and the tests. No meaning conflict between 0073 and 0074. 0055 and 0073 are not touched.
+- Why: A1769, A1826 (interim rulings, relayed): "#1177 gets the epoch clause in 0074".
+- Risks, and how they are contained: Tier 1 migration SQL change after C2's read (A1836), so SR reads again and one more independent read of 0074 is needed. The structural test still pins owner, SECURITY DEFINER, search_path and grants.
+- Tests added: `TestAfterTheWholeChainAnEngageStampsTheEpochAndARepeatKeepsTheAttribution` (REQ-EXE-008, INV-03, INV-12). Regression cases: the same test. Debt entries: none. Conflicts raised: none.
+- Adversarial QA (local Postgres 16 with pgsodium through testpg): hand mutants of 0074, each caught: (1) guard to `IF true` → the chain test, 0073's epoch test and the repeat test fail; (2) stamping on every change (`last_engaged_at = clock_timestamp()`, a clear moves it) → the chain test and 0073's test fail; (3) stamping with a time an hour back → both fail; (4) the stamping removed (the red itself) → both fail. Boundary cases: a never-seen scope, a repeat engage, a repeat clear, a clear after an engage, the other tenant and concurrency stay covered by 0055's and 0073's tests, all green. `go vet ./...` clean; `go test -count=1 ./platform/db/... ./execution/... ./trust/... ./cmd/ops/...` pass (TestEveryTenantTable included); hard_code packcheck OK; gitleaks over `origin/main..HEAD`: no leaks. `git diff origin/main --stat`: 0074, the migrations README, the two `platform/db` test files and this file.
+
+## Pre-work for the next agent
+- Exact next step (EL): SR re-read (migration SQL change) and one more independent read of 0074 (C2, A1836); then noema#1168's 0075 carries both.
+- Open questions (owner): none.
+- Files to read first: `migrations/0073_kill_switch_scope_epoch.sql`, `migrations/0074_kill_switch_scope_repeat_keeps_attribution.sql`.
+- Do not touch: migrations 0055 and 0073.
+
+# Session 2026-12-24 17:00 WAT · EXE-12 (noema#1177: migration 0074 withdrawn)
+
+## Session summary
+- What changed (PR noema#1177): `0074_kill_switch_scope_repeat_keeps_attribution.sql` is removed; it was never on `main`. The body of its function equals 0073's (compared by script, comments and white space aside), its owner and its grants too, so it changed nothing and would only have cost a read (SR2's note; SoT §52). The two tests stay and now hold 0073 and every later replacement to both properties. The number 0074 is free and is left as a gap.
+- Why: A1826 asked for 0073's epoch clause to be carried into 0074 so that 0074 would not undo it. With no 0074 there is nothing to undo.
+- Tests added: none; none weakened. Regression cases, debt entries, conflicts: none.
+# Session 2026-12-24 · EXE-12 · G2 (the whole-tenant switch keeps its epoch; stacked on noema#1177)
+
+## Audit (done_when against `main`, for this card)
+| done_when | What `main` satisfied | What this adds | Missing |
+|---|---|---|---|
+| a scoped engage voids open grants | 0073 and `execution/brake/epoch.go`: a grant issued at or before the engage is not spent, also after the clear (`TestAGrantIssuedBeforeAnEngageIsStillStoppedAfterTheClear`) | the same for the whole tenant (0076; A1959) | nothing |
+| refuses new ones | `trust/recorder/scopebrake.go` for a scope, the tenant's switch in `trust/recorder/recorder.go` | nothing | nothing |
+| cancels queued work | an unspent grant is the only thing a write waits as; it is dead by the epoch | the tenant-wide case of it | nothing |
+| fences in-flight work, reconciled, never re-dispatched | `execution/controller/inflight_engage_test.go` on a simulated store | nothing here | the same on the real store, with the Outcome verifier (the next pull requests) |
+| the Record names the scope and the operator | `KILL_SWITCH_CHANGED` with `scope_kind` and `scope_key` | nothing | the clear of a scope (the next pull request) |
+| the documentation states the limit | `cmd/ops/SCOPED_BRAKE.md`, one sentence | nothing | corrected in the next pull request |
+
+## Session summary
+- What changed (branch `feat/EXE-12-tenant-epoch`): migration 0076 (`tenant.kill_switch_engaged_at` and the trigger `tenant_kill_switch_epoch`); `execution/ledger/spend.go` reads it with the switch and gives it to `brake.Stopped` as the tenant's mark.
+- Why: A1959; REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-17. Clearing the whole-tenant switch brought back every grant that was open when the tenant was stopped, by the Record verifier after a chain break or by an operator.
+- Risks, and how they are contained: Tier 1 migration (SR and one independent read, A685). The guard on who may clear (0017, 0042) is another trigger and is not touched; no privilege changes. The stamp is the trigger's, so every path that engages is covered, also the verifier's plain UPDATE. A database clock that jumps back cannot move the mark back.
+- Red: `cab6c1618`: "the old grant after the clear: {Spent:true ...}, err <nil>; want WritesDisabled", for both ways of stopping the tenant.
+- Tests added: `platform/db/kill_switch_tenant_epoch_test.go` (four), and in `execution/ledger/scope_spend_test.go` `TestAGrantIssuedBeforeATenantWideStopStaysDeadAfterTheOperatorClears` and `TestAnotherTenantsStopIsNotThisTenants`. Regression cases added: the first of the two. Debt entries: none. Conflicts raised: none.
+- `newWorldDSN` in `execution/ledger/world_test.go` is the same helper noema#1168 adds, byte for byte, so the two merge without a conflict.
+
+## Adversarial QA
+- Hand mutants, 6: the stamp on a repeat, the mark lost at a clear, a hand-written mark kept, the upgrade's stamp removed, the tenant's mark left out of the spend are each killed by a named test; the epoch read without its tenant survives because row security (0030) already hides every other tenant's row from the login.
+- Wrong tenant: another tenant's stop and clear leaves this one's grants alone. Wrong identity: trust, execution, outcome and the Record verifier cannot write the mark; a superuser's plain UPDATE of it is undone by the trigger.
+- Upgrade: a tenant stopped when 0076 runs takes the clock then. A tenant stopped and cleared before 0076 is not remembered; the grants of that time have expired or are open to a spend as before.
+- `TestEveryTenantTable` passes. Overlap: the open pull requests noema#1584 to noema#1597 and noema#1625 also edit `execution/ledger/spend.go` (other lines; it merges textually) and the two test files (a conflict of added text); noema#1168 adds the same test helper.
+
+## Pre-work for the next agent
+- Exact next step: SR and one independent read of 0076 after noema#1177 merges.
+- Open questions (owner): none.
+- Files to read first: `migrations/0076_tenant_kill_switch_epoch.sql`, `execution/ledger/spend.go`.
+- Do not touch: migrations 0006, 0017, 0042, 0073, 0074.
+
+# Session 2026-12-24 · EXE-12 · G2 (the operator clears a scope; queued and in-flight work; stacked on `feat/EXE-12-tenant-epoch`)
+
+## Audit (done_when against `main`, for this card)
+| done_when | What `main` satisfied | What this adds | Missing |
+|---|---|---|---|
+| a scoped engage voids open grants and refuses new ones | migration 0073, `trust/recorder/scopebrake.go`, the spend | the refusal of a grant issued under the brake, on the composed stack (`TestAnUnknownWriteUnderAnEngagedScopeHandsOffAndNoGrantOfTheScopeIsDispatched`) | nothing |
+| cancels queued work | nothing on the composed stack | `TestAWriteQueuedWhenItsScopeIsEngagedIsCancelledAndStaysCancelledAfterTheClear`: a decided write that waits is an open grant; it is voided `WRITES_DISABLED`, also after the clear | nothing: there is no other queue of writes |
+| fences in-flight work, which is reconciled and never re-dispatched | `execution/controller/inflight_engage_test.go`, on a simulated store and target | `TestAWriteInFlightWhenItsScopeIsEngagedIsReconciledByReadingAndNeverDispatchedAgain` (capability and principal): PostgreSQL, the target's own binary, the reply really lost, the scope engaged before the verification; receipt `OUTCOME_UNKNOWN`, verdict `ACHIEVED` by a read, one dispatch, no second one under the brake or after the clear. When the target cannot be read the verdict stays `UNKNOWN` and the run hands off | nothing |
+| the Record names the scope and the operator | the engage | the clear: `KILL_SWITCH_CHANGED` and `SECURITY_EVENT` `KILL_SWITCH_CLEARED` with `scope_kind`, `scope_key` and the actor `admin:<certificate name>` | nothing |
+| the documentation states the limit | one sentence | `cmd/ops/SCOPED_BRAKE.md`: the effect on open, queued, new and in-flight work, what the brake does not do, and who may clear | nothing |
+
+## Session summary
+- What changed (branch `feat/EXE-12-scope-clear`): `execution/controlplane/scope.go` (`Engage` moved, `Disengage` new), `cmd/ops/opslistener/brakes.go` (`:clear` on the scoped route), the runbook and its request file, three READMEs, the in-flight proof in `cmd/core/exe12_inflight_test.go`.
+- Why: A1959 replaces the "engage only" words of A866; REQ-EXE-008, REQ-OPS-002, REQ-SEC-006; INV-03, INV-07, INV-11, INV-12, INV-17.
+- Risks, and how they are contained: a clear is a wider act than an engage. It needs the ops listener's verified client certificate, a role that may clear, and the admin emitter login; the verification role is refused and the refusal is recorded; Trust and Execution have no privilege on `kill_switch_scope_apply_t`. A clear revives no grant (0073, 0076).
+- Red: `803c3b157`: `:clear` answered 400 `bad_request`, and the control plane had no clear. The in-flight tests passed on their first complete run: they prove what the code already did, so they have no red; their mutants are below.
+- One test case was replaced, not dropped: "a clear" stood in the list of refused actions; `:release` now stands there, and the refusals of a clear have their own tests.
+- Tests added: `cmd/ops/opslistener/brakes_test.go`, `execution/controlplane/disengage_test.go`, `cmd/core/exe12_inflight_test.go`. Debt entries: none. Conflicts raised: none (A1959 is the ruling on A866).
+
+## Adversarial QA
+- Hand mutants, 13: 10 in the clear (role check, repeat, engage for clear, tenant scope, event dropped, actor and scope dropped, body accepted, certificate not checked, any action read as a clear) and 3 for the in-flight proof (the epoch ignored, the engaged state ignored, a lost reply read as acknowledged), each killed by a named test.
+- Two clears at once record one change (`-race`). A crash between the change and its event leaves the scope engaged. Wrong tenant: the login serves one tenant.
+- A certificate names a machine-held key, so the operator is as strong as that key's custody; the signed operator identity is TRU-22's work.
+
+## Pre-work for the next agent
+- Exact next step: SR reads this after `feat/EXE-12-tenant-epoch` merges.
+- Open questions (owner): none.
+- Files to read first: `cmd/ops/SCOPED_BRAKE.md`, `execution/controlplane/scope.go`.
+- Do not touch: the database guard on who may clear (0017, 0042, 0073).

@@ -60,9 +60,10 @@ type brakeCall struct {
 }
 
 type fakeBrakes struct {
-	mu    sync.Mutex
-	calls []brakeCall
-	err   error
+	cleared []brakeCall
+	mu      sync.Mutex
+	calls   []brakeCall
+	err     error
 }
 
 func (f *fakeBrakes) Engage(_ context.Context, tenant, corr string, sc brake.Scope, c controlplane.Caller) error {
@@ -71,6 +72,19 @@ func (f *fakeBrakes) Engage(_ context.Context, tenant, corr string, sc brake.Sco
 	f.calls = append(f.calls, brakeCall{tenant, corr, sc, c})
 	return f.err
 }
+func (f *fakeBrakes) Disengage(_ context.Context, tenant, corr string, sc brake.Scope, c controlplane.Caller) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cleared = append(f.cleared, brakeCall{tenant, corr, sc, c})
+	return f.err
+}
+
+func (f *fakeBrakes) gotCleared() []brakeCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]brakeCall(nil), f.cleared...)
+}
+
 func (f *fakeBrakes) got() []brakeCall {
 	f.mu.Lock()
 	defer f.mu.Unlock()
