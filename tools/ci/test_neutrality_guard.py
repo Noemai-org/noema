@@ -431,7 +431,7 @@ class ChannelProducts(unittest.TestCase):
         self.assertEqual(channel_hits({"services/core/adapters/acme/a.go": "package acme\n\n// forward to Slack\n"}), ["services/core/adapters/acme/a.go"])
 
     def test_a_word_that_only_contains_the_name_is_not_a_finding(self) -> None:
-        self.assertEqual(channel_hits({"services/core/x/x.go": "package x\n\n// the slackness of the rope; Slackware is a distribution\nvar slacker = 1\n"}), [])
+        self.assertEqual(channel_hits({"services/core/x/x.go": "package x\n\n// the slackness of the rope; Slackware is a distribution\nvar slacker = 1\nvar unslack = 2\n"}), [])
 
     def test_with_no_product_listed_the_rule_finds_nothing(self) -> None:
         cfg = {k: v for k, v in CHANNEL_CONFIG.items() if k != "channel_products"}
