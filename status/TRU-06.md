@@ -88,3 +88,23 @@
 - Open questions: (Architect) how the priority reaches the case, and where the priority a case already has is read; (Architect) confirm that within one decision a later clock's event carries the higher priority reached before it; (Steward) OD-P-116 can be closed, its contract file has merged; (Founder) OD-P-218 is undecided, so v1 is kept.
 - Files to read first: `trust/intake/sla_evaluations.go`, `trust/recorder/sla_decision.go`.
 - Do not touch: the payload contract, the pack's clocks and its routing table.
+
+# Session 2026-12-24 13:00 WAT · TRU-06 · G2: SLA_EVALUATED without the queue and the priority (A1862, A1887)
+
+## Session summary
+- What changed: noema#1674 now writes `sla-evaluated-payload.v2` at record-event 4.12 and nothing else. The contract and the writer are in noema#1688, merged into this branch; the decision path here is unchanged. This section replaces what the section of 23 December says about payload v1 and OD-P-218: that decision is made (A1862).
+- Why: a Record event is permanent, and the queue and the priority are the pack's routing. They leave the payload before the first event is written.
+- Risks, and how they are contained: the routing could reach the Record by another event of the same decision. The new test reads every event the write appends, for an ALLOW and for an ESCALATE, and finds neither queue.
+- Tests added (REQ-TRU-006, REQ-AUD-001): `TestNothingADecisionRecordsHoldsTheRoutingOfItsClocks`; the two tests that compared the payload with version 1 now compare it with version 2.
+- Regression cases added: that test. Debt entries: none. Conflicts raised: none.
+- Not changed: T12 still derives each clock's priority and queue from the pack and still ends in UNKNOWN when the pack cannot route a phase (A640, A660). Nothing downstream reads that result now: it is not recorded, and the pack's plan graph has no priority parameter.
+
+## Adversarial QA
+- Hand mutants, each caught: the event payload given the priority again; the writer at 4.11; a clock dropped from the write.
+- Retry, four concurrent writers, a crash at each append, another tenant's or correlation's clock: the tests of 23 December run unchanged on the new payload.
+
+## Pre-work for the next agent
+- Exact next step: SR2 reads the final green head (A1887). noema#1658 and noema#1688 merge first.
+- Open questions (Architect): with the routing no longer recorded, does T12 keep deriving it, or does that wait for the change that carries a priority to the case? It is kept meanwhile (the safer reading: it fails closed and changes no behaviour).
+- Files to read first: `trust/recorder/sla_event.go`, `trust/clocks/routing.go`.
+- Do not touch: `sla-evaluated-payload.v1.json`.

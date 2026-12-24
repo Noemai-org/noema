@@ -67,9 +67,9 @@ func TestEachEvaluatedClockIsOneSLAEvaluatedOfTheDecisionInTheContractsForm(t *t
 			`{"clock_id":"syn.clock.idle","label":"SYNTHETIC","phase":"NOT_STARTED","elapsed":0}`,
 			`{"clock_id":"syn.clock.test_72h","label":"SYNTHETIC","phase":"BREACHED","started_at":1000,"deadline_at":260200,"elapsed":259300,"remaining":0}`)
 		for _, e := range w.eventsOf(t, "SLA_EVALUATED") {
-			var p contracts.SlaEvaluatedPayloadV1
+			var p contracts.SlaEvaluatedPayloadV2
 			if err := p.UnmarshalJSON([]byte(*e.Payload)); err != nil {
-				t.Errorf("%s: the payload is not sla-evaluated-payload.v1: %v", o, err)
+				t.Errorf("%s: the payload is not sla-evaluated-payload.v2: %v", o, err)
 			}
 			if p.Label != "SYNTHETIC" || e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.CorrelationID != "corr_ABC123" || e.ObjectRef != "corr_ABC123" {
 				t.Errorf("%s: the event is %+v with label %q", o, e, p.Label)
