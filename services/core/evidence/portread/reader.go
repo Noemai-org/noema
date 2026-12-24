@@ -14,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 const prefix = "portread: "
@@ -389,4 +390,18 @@ func (o observedVersions) VersionToken(ctx context.Context, scope adapters.Scope
 	tok, err := o.inner.VersionToken(ctx, scope, subjectRef)
 	o.observe(scope.TenantID, tok, err)
 	return tok, err
+}
+
+// PortScoped gives the Reader's transaction and case-list reads the generic port's Scope (EVD-07 slice 1; A1766, A1800): readseal takes sourceread.Scope and imports nothing from the
+// connector layer, while this Reader stays adapter-typed until slice 2 (and its case lists until NEU-08 reports, A1800 answer 1). It copies the two members and changes nothing else.
+type PortScoped struct{ Reader *Reader }
+
+// ReadTransaction is Reader.ReadTransaction with the port's Scope.
+func (p PortScoped) ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+	return p.Reader.ReadTransaction(ctx, adapters.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}, correlationID, transactionRef)
+}
+
+// ReadCases is Reader.ReadCases with the port's Scope.
+func (p PortScoped) ReadCases(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+	return p.Reader.ReadCases(ctx, adapters.Scope{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID}, correlationID, transactionRef)
 }
