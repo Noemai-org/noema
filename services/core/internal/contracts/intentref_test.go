@@ -128,7 +128,9 @@ func TestTheRecordsTypedIDCheckExemptsEveryReferenceTheParserAcceptsAndNothingIt
 			t.Errorf("the guard refuses the reference %q that the parser accepts: %v", ref, err)
 		}
 	}
-	for _, ref := range []string{"int_12345678a9@x", "int_1234567890a@", "int_12345678_a9@3", "int_" + strings.Repeat("7", 33) + "x@1", "int_12345678a9@3 4"} {
+	for _, ref := range []string{"int_12345678a9@x", "int_1234567890a@", "int_12345678_a9@3", "int_" + strings.Repeat("7", 33) + "x@1", "int_12345678a9@3 4",
+		// what the contract's looser pattern takes and the parser does not (A337): a zero, a leading zero, a version of ten digits and a huge one
+		"int_12345678a9@0", "int_12345678a9@007", "int_12345678a9@01", "int_12345678a9@1000000000", "int_12345678a9@99999999999999999999"} {
 		if _, _, err := contracts.ParseIntentRef(ref); err == nil {
 			t.Fatalf("%q must not be a reference", ref)
 		}
@@ -140,10 +142,15 @@ func TestTheRecordsTypedIDCheckExemptsEveryReferenceTheParserAcceptsAndNothingIt
 
 // CON-08 (A337, REQ-API-001): no second parser of the intent reference exists. No production Go file under services/core, other than intentref.go, holds a regular expression that
 // reads the whole form (the `int_` ID class, an at sign and a version): a consumer calls contracts.ParseIntentRef. A pattern for the ID alone is not a parser of the form and is not
-// refused here. Generated files and tests are not production code.
+// refused here. Generated files and tests are not production code. The ID class may stand in a group, capturing or not, which the first form of this scan missed.
 func TestNoSecondParserOfTheIntentReferenceExists(t *testing.T) {
 	root := filepath.Join("..", "..")
-	form := regexp.MustCompile("int_\\[[^\n]*@")
+	form := regexp.MustCompile("int_(?:\\((?:\\?(?::|P?<[A-Za-z_]+>))?)*\\[[^\n]*@")
+	for _, second := range []string{"int_[0-9A-Za-z]{2,32}@[0-9]+", "int_([0-9A-Za-z]{2,32})@[0-9]+", "int_(?:[0-9A-Za-z]{2,32})@", "int_(?P<id>[0-9A-Za-z]{2,32})@"} {
+		if !form.MatchString(second) {
+			t.Fatalf("the scan does not see %q, which is a parser of the form", second)
+		}
+	}
 	var offenders []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
