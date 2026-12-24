@@ -15,9 +15,9 @@ State: Draft PR stacked on #1790 (and carries the merge of #1745's branch, `feat
 | Completeness does not flag a SHADOW ALLOW as a lost write | done | `record/completeness/shadow_test.go` |
 | Reconstruction view serves the DECISION_MADE payload | done | allow-list, binding, goldens regenerated; 4 existing tests edited to the new fact that DECISION_MADE has a payload (no assertion weakened) |
 | A2029 adapter `edge/oidcidp` (ES256/RS256, mapping+directory behind interfaces, required `MaxAnswerAge` no default, fail closed) + bench provider `idptest` | done | `go test -race ./edge/oidcidp/...` incl. authtest conformance both algs |
-| Composition: `realStandingSource` reads `NOEMA_IDP_*` and mounts the adapter | see below | |
-| Adapter as the edge session Authenticator (`edge.Load`) | NOT done | the adapter implements it; mounting needs an env switch in `edge.Load` |
-| Route- and grant-path tests with the adapter-backed source | NOT done | `standing_test.go` in oidcidp covers `standing.Real` approval then grant |
+| Composition: `realStandingSource` reads `NOEMA_IDP_*` (all twelve required, none defaulted; some = the core does not start; none = as before, a real tenant has no real source) and mounts the adapter; SYNTHETIC tenants keep the synthetic source | done | `cmd/core/compose_idp.go`, `idp_compose_test.go` (each setting missing, bad durations, bad files, synthetic settings beside) |
+| Adapter as the edge session Authenticator | done | `edge.LoadWith`, `buildAPI`; `TestTheProviderIsTheSessionAuthenticatorOfTheEdge` (provider token passes authentication, forged is 401) |
+| Route- and grant-path tests with the adapter-backed source | done | route: `TestTheApprovalRouteAsksTheProviderAndFailsClosed`, `TestAnApproverWhoLeftCannotReplay...` (inactive, unknown, other tenant, provider 500/junk/lying: 403 or 503, nothing recorded); grant: `orchestrator/portadapters/trust/idp_grant_test.go` (inactive between approval and grant, initiating principal left, provider down/silent/redirect, other tenant) |
 | CONFIRM with no ModeReader / decisions with no capability record no mode | by design | mode only when a capability was asked about |
 | A2017 key custody wiring (needs #1777) | NOT done | write in RELEASE 4: grant issuance next to `authorizeSteps`; GOVERNED refusal only in `modes.CheckGoverned` |
 | Customer-facing silence in SHADOW (orchestrator has no "shadow" end; UNKNOWN today) | NOT done | needs an orchestrator slice; flag to Architect |
@@ -26,10 +26,21 @@ State: Draft PR stacked on #1790 (and carries the merge of #1745's branch, `feat
 #1745 stack (4.8 to 4.14) merged in; no open PR defines a DECISION_MADE payload. G2/HO also edit record-event versions: the next minor after theirs must renumber if they land another.
 
 ## Hand mutants (killed unless noted)
-A1 steps issued in SHADOW; A2 highest mode recorded; A4 CONFIRM in SHADOW still makes request; A5 unknown becomes false; A6 lying refusal code is shadow; A7 replay after downgrade returns grants; A8 spent confirmation behind SHADOW goes on; A10 step with write_needed false accepted; A11 completeness exempts any mode; A12 port hands shadow as read; A13/A14 intake grant/shadow checks; A15 gate ignores caps; A16 adapter drops flag. A9 equivalent (mode is only computed when a write was needed). Oidcidp mutants: see PR body.
+A1 steps issued in SHADOW; A2 highest mode recorded; A4 CONFIRM in SHADOW still makes request; A5 unknown becomes false; A6 lying refusal code is shadow; A7 replay after downgrade returns grants; A8 spent confirmation behind SHADOW goes on; A10 step with write_needed false accepted; A11 completeness exempts any mode; A12 port hands shadow as read; A13/A14 intake grant/shadow checks; A15 gate ignores caps; A16 adapter drops flag. A9 equivalent (mode is only computed when a write was needed). 
+
+OIDC adapter mutants (each by one edit, named test kills it): B1 wrong alg accepted; B3 ES256 signature unchecked; B4 header members open; B5 expiry ignored; B6 audience unchecked; B7 issuer unchecked; B8 answer reused past MaxAnswerAge; B9 backwards clock makes an answer young; B10 provider fault treated as active; B11 redirect followed (first SURVIVED: the bench redirect went to an unresolvable host; added `FaultRedirectToOpen`, now killed); B12 answer about someone else; B13 inactive answer cached; B14 unserved tenant asked; B15 two roles allowed; B16 http non-loopback; B17 lifetime over max; B18 key of other kind loaded (first SURVIVED: the declared alg caught it; added a test with no alg member). B19 alg=none and B20 HS256 accepted by the header check alone: equivalent, the signature check still refuses (conformance cases alg_none and key_confusion pass). Composition mutants C1 to C6 killed (C3 and C6 first passed vacuously because the test passed no clock; fixed and re-killed); C7 equivalent (LoadLimits refuses the empty file).
+
+## Settings question for the Architect
+NOEMA_IDP_* are not added to `deploy/compose` or `netcheck` profiles: no ruling names a SYNTHETIC bench placeholder for them, and values (issuer, directory URL, MaxAnswerAge, AnswerTimeout) are the enterprise's. Question: may the bench stack set them, and to what?
 
 ## Index rows to add
 `edge/oidcidp` (REQ-SEC-001, REQ-TRU-017; A2029); `edge/oidcidp/idptest` (test helper); contracts README/INVENTORY rows are in this PR.
 
 ## Pre-work for next agent
 Mount the adapter in `edge.Load`/`realStandingSource` behind all-or-none `NOEMA_IDP_*` (issuer, audience, alg, tenants, keys file, directory URL, credential file, claim names, group-role file, answer timeout, max answer age REQUIRED). Do not touch other agents' branches.
+
+## Full run (item 3)
+`go test -race -count=1 ./...` in `services/core` with the pgsodium shim (never committed): 179 packages ok, 7 failed packages, 17 failing tests. The base (`origin/feat/TRU-RELEASE-2-modes-approvals`, the same six packages with the same shim) fails 16 tests; the sorted lists are IDENTICAL. The 17th, `cmd/core` `TestTheServedBodyIsReconstructionV3...`, was mine: the audit read serves the DECISION_MADE payload now, so the body has a `payloads` member and the test decoded it as reconstruction.v3. It now decodes it as reconstruction.v4 (v3 plus payloads); re-run alone: ok. The rest of `cmd/core` passed in the full run before that edit.
+
+## Gates re-run
+gofmt, go vet, golint `[]`, neutrality guard, gitleaks (before the last commits), `check_pr_trace`, `core_frozen_diff.py scope` ok, `generate.py --check` ok.
