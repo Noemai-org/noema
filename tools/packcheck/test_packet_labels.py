@@ -43,7 +43,7 @@ class EveryCodeIsLabelled(unittest.TestCase):
         self.v = real()
 
     def test_the_header_names_the_pack_the_locale_and_the_synthetic_label(self):
-        self.assertEqual((self.v["schema_version"], self.v["pack_id"], self.v["label"], self.v["locale"]), ("2.0", "fin", "SYNTHETIC", "en-NG"))
+        self.assertEqual((self.v["schema_version"], self.v["pack_id"], self.v["label"], self.v["locale"]), ("3.0", "fin", "SYNTHETIC", "en-NG"))
 
     def test_every_capability_of_the_pack_has_a_label_and_no_other_code_does(self):
         self.assertEqual(sorted(self.v["capability"]), sorted(c["capability_id"] for c in pack()["capabilities"]))
