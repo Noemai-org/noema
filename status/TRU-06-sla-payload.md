@@ -35,7 +35,7 @@ Overlap: `record-event.v4`, `v5`, `v6`, `reconstruction.v4`, `record-event-versi
 - Kept on purpose: `started_at` and `elapsed`. The order lists what to keep as "clock, phase, deadline, remaining time and SYNTHETIC label" and lists what to remove; these two are in neither list, and nothing says to drop them.
 
 ## Adversarial QA
-- Hand mutants, ten, each caught: the v4 definition altered; version 2 left open; version 2 naming a priority; the v6 copy altered; the table at 4.11; the view's inverse rule ignored; the zero rule ignored; the view serving a priority; the table without the zero rule; an unknown phase admitted.
+- Hand mutants, thirteen, each caught: the v4 definition altered; version 2 left open; version 2 naming a priority; the v6 copy altered; the table at 4.11; the view's inverse rule ignored; the zero rule ignored; the view serving a priority; the table without the zero rule; an unknown phase admitted; the event payload with a priority; the writer at 4.11; a clock not started with an elapsed time.
 - Boundary cases: a negative, fractional, text, null, boolean and over-large time; each phase with each time missing; a clock not started with each time present and with a non-zero elapsed time; each required member missing.
 - Try to break it: an event of the older form with a queue and a priority is read by the audit view. Its chain still verifies, the clock is served and the routing is dropped and counted. A retry, two writers and a crash belong to the decision's writer (noema#1674).
 - Wrong tenant and wrong identity: no route, grant or role changes; the view's own checks are unchanged.
