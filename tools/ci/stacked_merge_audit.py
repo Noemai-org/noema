@@ -118,8 +118,38 @@ def commits_not_on(api: Api, default: str, sha: str) -> list:
 
 
 def evaluate(api: Api, number: int) -> dict:
-    """The red's stub: it reads nothing and finds nothing."""
-    return {"finding": False, "why": "not built"}
+    """{"finding": bool, "why": str} and, for a finding, `title` and `body`. Reads only."""
+    default = text(api.get("", dict), "default_branch")
+    pr = api.get(f"/pulls/{number}", dict)
+    base = text(pr, "base", "ref")
+    if not pr.get("merged_at"):
+        return {"finding": False, "why": f"#{number} is not merged"}
+    merged_at = text(pr, "merged_at")
+    if base == default:
+        return {"finding": False, "why": f"#{number} was merged into {shown(default)} itself"}
+    sha = text(pr, "merge_commit_sha")
+    if not SHA.match(sha):
+        raise ApiError("merge_commit_sha is not a commit id")
+    missing = commits_not_on(api, default, sha)
+    if not missing:
+        return {"finding": False, "why": f"the merge commit of #{number} is on {shown(default)}"}
+    carriers = pull_requests_from(api, base)
+    still_open = [p["number"] for p in carriers if text(p, "state") == "open"]
+    if still_open:
+        return {"finding": False, "why": f"the base {shown(base)} is the head of open pull request #{still_open[0]}, which carries the work up the stack"}
+    landed = [p for p in carriers if p.get("merged_at") and text(p, "merged_at") <= merged_at and text(p, "base", "ref") == default]  # both are UTC in one format, so text order is time order
+    if not landed:
+        return {"finding": False, "why": f"no pull request from the base {shown(base)} had been merged into {shown(default)} by then"}
+    last = max(landed, key=lambda p: text(p, "merged_at"))
+    listed = [f"- {c}" for c in missing[:SHOWN_COMMITS]] + ([f"- and {len(missing) - SHOWN_COMMITS} more"] if len(missing) > SHOWN_COMMITS else [])
+    body = "\n".join([
+        f"Pull request #{number} was merged into {shown(base)} at {merged_at}.",
+        f"The pull request of that branch, #{last['number']}, was merged into {shown(default)} at {last['merged_at']}, and no open pull request has the branch as its head.",
+        f"So the work of #{number} is not on {shown(default)} and nothing will carry it there.",
+        "", f"Commits that are not on {shown(default)} ({len(missing)}):", *listed, "",
+        f"To resolve: open a pull request that brings the work to {shown(default)}, link it here, and close this issue when it has merged. Resolve it before the next merge (AGENTS.md section 11, A941).",
+        "This audit reports after the fact and cannot stop a merge."])
+    return {"finding": True, "why": f"#{number} is stranded: its base's pull request #{last['number']} had already been merged", "title": f"{title_prefix(number)} {shown(base)}", "body": body}
 
 
 def title_prefix(number: int) -> str:

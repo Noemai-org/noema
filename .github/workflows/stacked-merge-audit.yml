@@ -1,0 +1,40 @@
+# stacked-merge-audit: raise an alarm when a stacked pull request is merged into a base that has already reached main (PLT-13; ruling A941; A2001).
+#
+# Such work never reaches main (noema#1163). The rule, its limits and why it fails closed are in tools/ci/stacked_merge_audit.py; the offline tests are tools/ci/test_stacked_merge_audit.py.
+# The script is checked out from the default branch, never from the pull request, so what runs with `issues: write` is reviewed code. It reads no secret.
+# A workflow_dispatch run is a dry run: it evaluates the pull request given as input and logs what it would do.
+name: stacked-merge-audit
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Dry run: a pull request number to evaluate (nothing is opened)"
+        required: true
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+jobs:
+  stacked-merge-audit:
+    name: stacked-merge-audit
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && github.event.pull_request.base.ref != github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Look for a stranded merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.inputs.pr }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && '--dry-run' || '' }}
+        run: python3 -I tools/ci/stacked_merge_audit.py --pr "$PR_NUMBER" $DRY_RUN

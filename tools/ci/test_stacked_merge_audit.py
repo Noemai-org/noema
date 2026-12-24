@@ -253,8 +253,9 @@ class FailsClosed(unittest.TestCase):
         import os
         from unittest import mock
         for env, pr in (({}, "11"), ({"GH_TOKEN": "x", "GITHUB_REPOSITORY": "a/b/../c"}, "11"), ({"GH_TOKEN": "x", "GITHUB_REPOSITORY": REPO}, "0"), ({"GITHUB_REPOSITORY": REPO}, "11")):
-            with self.subTest(env=sorted(env), pr=pr), mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            with self.subTest(env=sorted(env), pr=pr), mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()) as said:
                 self.assertEqual(audit.main(["--pr", pr]), 1)
+                self.assertIn("are required", said.getvalue(), "refused before any request")
 
 
 class NamesAreData(unittest.TestCase):
