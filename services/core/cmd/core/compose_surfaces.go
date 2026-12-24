@@ -30,6 +30,7 @@ type SurfaceSeams struct {
 type Surfaces struct {
 	Gateway  *gatewayService
 	Recovery *recoverySurface
+	Waits    *waitSurface // OUT-04
 	// Gaps is every extra line /readyz names after the plain component names, in a fixed order, as fixed text with no value.
 	Gaps []string
 }

@@ -47,6 +47,7 @@ type clarificationLapses struct {
 	tenants map[string]tenantLapses
 	clock   clock.Clock
 	log     *slog.Logger
+	waits   *waitContinuation // the waits for a time (OUT-04)
 
 	mu     sync.Mutex
 	client workflowClient
