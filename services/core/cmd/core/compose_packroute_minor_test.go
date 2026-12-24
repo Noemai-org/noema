@@ -52,10 +52,24 @@ func TestAPackOfEitherMinorOfVersion3IsRoutedWithItsTrustPack(t *testing.T) {
 
 // A minor the core does not know stops the router: it is not routed as a pack that merely has no trustpack.Pack.
 func TestAPackOfAnUnknownMinorStopsTheRouter(t *testing.T) {
-	for _, version := range []string{"3.9", "3.", "3"} {
+	for _, version := range []string{"3.9", "3.10", "3.1.1", "3.", "3"} {
 		_, err := newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{routeFinRef: routeFirstAt(t, version, false)})})
 		if !errors.Is(err, errPackRouteLoad) {
 			t.Errorf("version %q: got %v, want errPackRouteLoad", version, err)
 		}
 	}
+}
+
+func TestAPackOfVersion1IsStillRoutedWithItsTrustPack(t *testing.T) {
+	r, err := newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"p@1": threeOther(t)})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id := range r.tenants["ten_aa"].caps {
+		if rp, err := r.PackOfCapability("ten_aa", id); err != nil || rp.Pack == nil {
+			t.Fatalf("%s: %v; want a trustpack.Pack", id, err)
+		}
+		return
+	}
+	t.Fatal("the pack declares no capability")
 }
