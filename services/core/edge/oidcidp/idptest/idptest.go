@@ -43,18 +43,19 @@ type Fault int
 
 // The faults. FaultNone answers.
 const (
-	FaultNone          Fault = iota
-	FaultStatus500           // 500
-	FaultStatus403           // 403
-	FaultRedirect            // 302 to somewhere else
-	FaultHang                // never answers (until the request is cancelled)
-	FaultJunk                // 200 with a body that is not JSON
-	FaultNoActive            // 200 with no "active"
-	FaultActiveAString       // 200 with "active": "true"
-	FaultWrongSubject        // 200 for another subject than asked
-	FaultWrongTenant         // 200 for another tenant than asked
-	FaultHuge                // 200 with a body far over any sane size
-	FaultHTML                // 200 with a content type that is not JSON
+	FaultNone           Fault = iota
+	FaultStatus500            // 500
+	FaultStatus403            // 403
+	FaultRedirect             // 302 to somewhere else
+	FaultHang                 // never answers (until the request is cancelled)
+	FaultJunk                 // 200 with a body that is not JSON
+	FaultNoActive             // 200 with no "active"
+	FaultActiveAString        // 200 with "active": "true"
+	FaultWrongSubject         // 200 for another subject than asked
+	FaultWrongTenant          // 200 for another tenant than asked
+	FaultHuge                 // 200 with a body far over any sane size
+	FaultHTML                 // 200 with a content type that is not JSON
+	FaultRedirectToOpen       // 302 to a path of this server that answers 200 and "active": true for anyone
 )
 
 // Provider is the bench provider.
@@ -98,6 +99,7 @@ func New(t testing.TB, alg string) *Provider {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/jwks", p.serveKeys)
 	mux.HandleFunc("/directory/", p.serveDirectory)
+	mux.HandleFunc("/open/", p.serveOpen)
 	p.Server = httptest.NewServer(mux)
 	t.Cleanup(p.Server.Close)
 	return p
@@ -218,6 +220,8 @@ func (p *Provider) serveDirectory(w http.ResponseWriter, r *http.Request) {
 		reply(403, "application/json", `{"error":"forbidden"}`)
 	case FaultRedirect:
 		http.Redirect(w, r, "https://elsewhere.invalid/x", http.StatusFound)
+	case FaultRedirectToOpen:
+		http.Redirect(w, r, "/open/"+sub+"?tenant_id="+tenant, http.StatusFound)
 	case FaultHang:
 		<-r.Context().Done()
 	case FaultJunk:
@@ -316,4 +320,10 @@ func pad32(n *big.Int) []byte {
 	out := make([]byte, 32)
 	n.FillBytes(out)
 	return out
+}
+
+// serveOpen answers "active" for anyone: where FaultRedirectToOpen sends a client that follows redirects.
+func (p *Provider) serveOpen(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = fmt.Fprintf(w, `{"sub":%q,"tenant_id":%q,"active":true}`, strings.TrimPrefix(r.URL.Path, "/open/"), r.URL.Query().Get("tenant_id"))
 }

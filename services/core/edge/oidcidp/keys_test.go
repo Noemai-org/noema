@@ -101,3 +101,28 @@ func TestTheAdapterSaysWhetherItHoldsKeys(t *testing.T) {
 	}
 	_ = context.Background()
 }
+
+// A key of the other kind is refused for its kind and not only for the algorithm it declares: with no alg and no use member the document still does not load.
+func TestAKeyOfTheOtherKindWithNoDeclaredAlgorithmIsRefused(t *testing.T) {
+	strip := func(doc []byte) []byte {
+		var set struct {
+			Keys []map[string]any `json:"keys"`
+		}
+		if err := json.Unmarshal(doc, &set); err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range set.Keys {
+			delete(k, "alg")
+			delete(k, "use")
+		}
+		raw, _ := json.Marshal(set)
+		return raw
+	}
+	es, rs := newRig(t, options{alg: "ES256"}), newRig(t, options{alg: "RS256"})
+	if err := es.a.LoadKeys(strip(rs.p.Keys())); err == nil {
+		t.Error("an RSA key with no alg was loaded by an ES256 adapter")
+	}
+	if err := rs.a.LoadKeys(strip(es.p.Keys())); err == nil {
+		t.Error("an EC key with no alg was loaded by an RS256 adapter")
+	}
+}

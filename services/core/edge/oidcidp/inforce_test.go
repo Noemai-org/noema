@@ -50,7 +50,7 @@ func TestTheQuestionNamesTheTenantTheSubjectAndTheServiceCredentialOnly(t *testi
 // Whatever the provider does instead of an answer is an error and never "in force": a server fault, a refusal, a redirect, silence, junk, a missing or mistyped "active", an answer about another person or
 // tenant, a body far over any answer's size, and a reply that is not JSON.
 func TestAProviderThatCannotAnswerRefuses(t *testing.T) {
-	for name, f := range map[string]idptest.Fault{"500": idptest.FaultStatus500, "403": idptest.FaultStatus403, "a redirect": idptest.FaultRedirect, "silence": idptest.FaultHang, "junk": idptest.FaultJunk,
+	for name, f := range map[string]idptest.Fault{"500": idptest.FaultStatus500, "403": idptest.FaultStatus403, "a redirect": idptest.FaultRedirect, "a redirect to an open answer": idptest.FaultRedirectToOpen, "silence": idptest.FaultHang, "junk": idptest.FaultJunk,
 		"no active": idptest.FaultNoActive, "active as a string": idptest.FaultActiveAString, "another subject": idptest.FaultWrongSubject, "another tenant": idptest.FaultWrongTenant,
 		"a huge body": idptest.FaultHuge, "not JSON": idptest.FaultHTML} {
 		r := newRig(t, options{})
