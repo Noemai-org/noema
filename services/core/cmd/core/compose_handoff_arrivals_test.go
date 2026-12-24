@@ -54,7 +54,8 @@ func TestA1891TheComposedWatchMovesAnOpenedHandoffOnItsOwn(t *testing.T) {
 
 	stop = start(w.ends.rec)
 	defer stop()
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	for i := 0; i < 400; i++ { // at most 20 s of 50 ms waits
+		time.Sleep(50 * time.Millisecond)
 		if s, _ := w.state(t, "inv_esc0001"); s == "ESCALATED" {
 			break
 		}
