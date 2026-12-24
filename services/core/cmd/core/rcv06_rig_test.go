@@ -290,7 +290,7 @@ func newRCVRig(t *testing.T) *rcvRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requests, gaps := buildOutcomeRequests(parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: gen})
+	requests, gaps := buildOutcomeRequests(parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: gen, Alarms: outcomeAlarms(parts, r.clk, gen, outRec, 5*time.Second)})
 	if requests == nil {
 		t.Fatalf("requests: %v", gaps)
 	}
