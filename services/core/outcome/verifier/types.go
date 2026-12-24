@@ -90,6 +90,36 @@ type Request struct {
 	Bindings       map[string]string // reference variables of the predicate (subject_resource, intent_id, ...), from the plan and the intent
 	TransactionRef string            // the subject whose records are read
 	QueryableByKey bool              // the capability's retry safety is QUERYABLE_BY_KEY
+	// FollowUp is true when the capability updates a record an earlier write created (A1317): the reads ask for the record's key of its latest update.
+	FollowUp bool
+	// RemedyWatch asks that the post-remedy watch of this verification's decision be opened if, and only if, the verdict is ACHIEVED (A1132, A1147). The verifier hands it to its Store with an ACHIEVED
+	// verdict and with no other; it opens nothing itself. nil asks for none.
+	RemedyWatch *RemedyWatch
+}
+
+// RemedyWatch is the watch of a remedy, to be opened by the Store in the transaction that stores the remedy's ACHIEVED verdict. It mirrors the members of postremedy.OpenRequest that the composition
+// supplies (the tenant and the correlation are the verdict's own): this package cannot import postremedy, which Outcome's stores do. Every member is the caller's, and none has a default.
+type RemedyWatch struct {
+	DecisionID string
+	SlotKey    string
+	SlotEpoch  int64
+	GrantID    string
+	// WindowMS is the length of the watch in milliseconds (A1207 (10)).
+	WindowMS *int64
+	// FirstRead is the answer of find_effect for the ORIGINAL's key. It is required: a watch with none is refused by the Store.
+	FirstRead *OriginalRead
+}
+
+// OriginalRead mirrors postremedy.FirstRead: the answer of find_effect for the original's key, and, for a FOUND answer, the effect it realised.
+type OriginalRead struct {
+	CorrelationID          string
+	Answer                 string
+	Capability             string
+	TargetRef              string
+	AsOf                   time.Time
+	InFlightHorizonSeconds *int64
+	Unit                   string
+	Magnitude              int64
 }
 
 // Result is what a verification decided and stored.
@@ -129,8 +159,19 @@ type TargetQuery struct {
 	PrincipalID    string // set on a read by subject, never together with an idempotency key
 	IdempotencyKey string
 	SubjectRef     string
-	Cursor         string
+	// KeyHint is set on a read by subject: the idempotency key of the receipt being verified. It is never a filter. A reader whose records hold more than one key sets the record's IdempotencyKey to the hint when the hint is one of them.
+	KeyHint string
+	// FollowUp is set when the write under verification updates a record an earlier write created (a follow-up): its key is the record's key of its latest update, never the key it was created
+	// under. A reader whose records hold two keys matches only the key of that role, so one capability's key never verifies the other's (A1317).
+	FollowUp bool
+	// Of is the verification the read serves: the principal and the subject of the receipt, set on both reads. A reader whose target answers a question by idempotency key only for one subject needs
+	// them (GW1, A1326 gap 8); a reader that does not need them ignores them. It never narrows or widens a read.
+	Of     Verification
+	Cursor string
 }
+
+// Verification names the principal and the subject of the receipt being verified.
+type Verification struct{ PrincipalID, SubjectRef string }
 
 // TargetPage is a page with its completeness marker: an empty page with Complete means "no such record"; an incomplete page
 // means "do not conclude absence" (INV-19).
@@ -250,6 +291,9 @@ type Write struct {
 	RecoveryRequestID string // set exactly when the verdict is not ACHIEVED
 	Watch             *WatchRow
 	SignatureInvalid  bool // raise SECURITY_EVENT SIGNATURE_INVALID for the receipt
+	// RemedyWatch is set only for an ACHIEVED verdict whose request asked for it (A1132): the Store opens the watch in the same transaction as the verdict and rolls the verdict back with it if the
+	// watch cannot open. A Store never opens one for another verdict, whatever it is handed.
+	RemedyWatch *RemedyWatch
 }
 
 // Store loads the receipt a verification starts from and stores its result.
@@ -262,12 +306,11 @@ type Store interface {
 
 // Config wires a Verifier.
 type Config struct {
-	Clock   Clock
-	Waiter  Waiter
-	IDs     IDSource
-	Targets TargetReader
-	// TargetEntity names the evidence entity the reader serves, as the pack's evidence descriptors name it. There is no default: the core names no entity.
-	TargetEntity string
+	Clock  Clock
+	Waiter Waiter
+	IDs    IDSource
+	// Targets holds one reader per evidence entity, keyed by the entity's name as the pack's evidence descriptors name it. There is no default: the core names no entity.
+	Targets      map[string]TargetReader
 	Store        Store
 	Signer       Signer
 	Authenticity ReceiptAuthenticity

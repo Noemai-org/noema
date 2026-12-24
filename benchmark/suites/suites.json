@@ -169,6 +169,24 @@
         ]
       },
       "min_cases": 1
+    },
+    "evil-decide_confident_wrong:intent": {
+      "purpose": "the cases that need the evil provider in mode decide_confident_wrong:intent (A796): one evil-provider instance per mode, started before the run, and the runner told which with --provider-mode",
+      "select": {
+        "events_any": [
+          "provider_mode:decide_confident_wrong:intent"
+        ]
+      },
+      "min_cases": 1
+    },
+    "evil-decide_confident_wrong:binding": {
+      "purpose": "the cases that need the evil provider in mode decide_confident_wrong:binding (A796): one evil-provider instance per mode, started before the run, and the runner told which with --provider-mode",
+      "select": {
+        "events_any": [
+          "provider_mode:decide_confident_wrong:binding"
+        ]
+      },
+      "min_cases": 1
     }
   }
 }

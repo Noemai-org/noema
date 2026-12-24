@@ -16,7 +16,7 @@ const (
 func (w *cfWorld) bindPack(tenant, ref, hash string) error {
 	c, cancel := cfCtx()
 	defer cancel()
-	_, err := w.admin.Exec(c, `SELECT bind_tenant_pack($1, $2, $3)`, tenant, ref, hash)
+	_, err := w.admin.Exec(c, `SELECT bind_tenant_pack($1, $2, $3, 'en-NG')`, tenant, ref, hash)
 	return err
 }
 
@@ -67,9 +67,9 @@ func TestNoRuntimeLoginWritesABinding(t *testing.T) {
 	c := ctx(t)
 	_, err := w.trustA.Exec(c, `INSERT INTO tenant_pack_set (tenant_id, pack_ref, manifest_sha256, bound_by) VALUES ('ten_a', 'va@1', $1, 'x')`, tpHashA)
 	wantRefused(t, err)
-	_, err = w.trustA.Exec(c, `SELECT bind_tenant_pack('ten_a', 'va@1', $1)`, tpHashA)
+	_, err = w.trustA.Exec(c, `SELECT bind_tenant_pack('ten_a', 'va@1', $1, 'en-NG')`, tpHashA)
 	wantRefused(t, err)
-	_, err = w.execA.Exec(c, `SELECT bind_tenant_pack('ten_a', 'va@1', $1)`, tpHashA)
+	_, err = w.execA.Exec(c, `SELECT bind_tenant_pack('ten_a', 'va@1', $1, 'en-NG')`, tpHashA)
 	wantRefused(t, err)
 	if _, err := w.execA.Exec(c, `SELECT 1 FROM tenant_pack_set`); err == nil {
 		t.Fatal("Execution reads the pack set")
@@ -141,7 +141,7 @@ func TestNoRoleButTheOwnerBindsAPackAndOnlyTrustReadsTheSet(t *testing.T) {
 		sig     string
 		allowed map[string]bool
 	}{
-		{"public.bind_tenant_pack(text, text, text)", map[string]bool{}},
+		{"public.bind_tenant_pack(text, text, text, text)", map[string]bool{}},
 		{"public.tenant_pack_set_of_login()", map[string]bool{"trust_rw": true}},
 	} {
 		for _, role := range roles {

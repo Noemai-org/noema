@@ -44,7 +44,7 @@ func TestEachEventsSettingAcceptsBothEdgesOfItsRange(t *testing.T) {
 			if r.name == EnvEventsPollMS && v == r.max {
 				e[EnvEventsMaxStreamMS] = "300000"
 			}
-			if h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}); h == nil || len(gaps) != 0 || err != nil {
+			if h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}, nil); h == nil || len(gaps) != 0 || err != nil {
 				t.Errorf("%s=%d: handler %v, gaps %v, error %v; want a handler", r.name, v, h, gaps, err)
 			}
 		}
@@ -63,7 +63,7 @@ func TestEachEventsSettingOutsideItsRangeIsFatalAndNamesOnlyTheSetting(t *testin
 				if others {
 					e = sfWith(r.name, v, r.with)
 				}
-				h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{})
+				h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}, nil)
 				if h != nil || len(gaps) != 0 || err == nil || !strings.Contains(err.Error(), r.name) || strings.Contains(err.Error(), strconv.FormatInt(v, 10)) {
 					t.Errorf("%s=%d (others given %v): handler %v, gaps %v, error %v; want a fatal error naming the setting only", r.name, v, others, h, gaps, err)
 				}
@@ -76,7 +76,7 @@ func TestEachEventsSettingOutsideItsRangeIsFatalAndNamesOnlyTheSetting(t *testin
 func TestTheEventsLoaderEnforcesTheRangesToo(t *testing.T) {
 	for _, r := range sfRanges {
 		e := sfWith(r.name, r.max+1, r.with)
-		if h, err := buildEvents(osEnv(e), sfClock(), &failingDBs{}); h != nil || err == nil || !strings.Contains(err.Error(), r.name) {
+		if h, err := buildEvents(osEnv(e), sfClock(), &failingDBs{}, nil); h != nil || err == nil || !strings.Contains(err.Error(), r.name) {
 			t.Errorf("%s above its range: handler %v, error %v; want a fatal error naming it", r.name, h, err)
 		}
 	}
@@ -100,7 +100,7 @@ func TestTheEventsCrossChecksFailClosedAndNameBothSettings(t *testing.T) {
 		for k, v := range c.set {
 			e[k] = v
 		}
-		h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{})
+		h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}, nil)
 		if c.ok {
 			if h == nil || len(gaps) != 0 || err != nil {
 				t.Errorf("%s: handler %v, gaps %v, error %v; want a handler", name, h, gaps, err)
@@ -129,7 +129,7 @@ func TestAnAbsentEventsSettingStaysAGapNextToValuesAtTheEdges(t *testing.T) {
 	e := sfEventsEnv()
 	e[EnvEventsPollMS] = "60000"
 	delete(e, EnvEventsMaxStreamMS) // the cross-check cannot run without it, so it is a gap, not an error
-	h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{})
+	h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}, nil)
 	if want := "events route: " + EnvEventsMaxStreamMS + " missing"; h != nil || err != nil || len(gaps) != 1 || gaps[0] != want {
 		t.Fatalf("handler %v, gaps %v, error %v; want no handler and [%q]", h, gaps, err, want)
 	}
@@ -139,7 +139,7 @@ func TestAnAbsentEventsSettingStaysAGapNextToValuesAtTheEdges(t *testing.T) {
 func TestTheApprovedEventsValuesBuildTheRoute(t *testing.T) {
 	e := envMap{EnvEventsPollMS: "2000", EnvEventsMaxStreamMS: "300000", EnvEventsWriteTimeoutMS: "5000", EnvEventsReadTimeoutMS: "2000", EnvEventsMaxEventBytes: "65536",
 		EnvEventsMaxStreams: "100", EnvEventsMaxStreamsPerPrincipal: "3", EnvEventsMaxBatch: "100"}
-	if h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}); h == nil || len(gaps) != 0 || err != nil {
+	if h, gaps, err := buildEventsSurface(osEnv(e), sfClock(), &failingDBs{}, nil); h == nil || len(gaps) != 0 || err != nil {
 		t.Fatalf("handler %v, gaps %v, error %v; want a handler", h, gaps, err)
 	}
 }

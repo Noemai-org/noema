@@ -83,3 +83,18 @@ Updated 2026-12-06. All data is SYNTHETIC. State: first slice in progress (error
 - Open questions (owner): none. The task card for this slice is `status/CON-10.md` (no card names the signing code); flagged for the Steward.
 - Files to read first: `services/core/trust/grants/record_v3.go`, `docs/decision-record-v3-signing.md`.
 - Do not touch: `trust/grants/record.go`, `decision_record_signing_vector.json` (v2 bytes).
+
+# Session 2026-12-06 04:00 WAT · CON-10 (fourth slice: A921, A929)
+
+## Session summary
+- What changed (PR links): noema#1290. `decision-record.v3` gains the optional tenth member `evidence_finding_ref`; fixtures, INVENTORY row and migration note, regenerated models.
+- Why: A921 (a release requires the decision's `evidence_finding_ref` to equal the stored finding ID; noema#1181 uses it). A929: `ABSENCE_NOT_PROVEN` is not added to `enums.v2` because noema#1226 (RCV-05 slice 1) puts no contract change; it is an internal constant until a slice crosses a contract.
+- Risks, and how they are contained: additive and optional on a v3 with no producer; the member's type (the slot-key set, 1 to 200) is my default, named as a point for the Architect.
+- Tests added (REQ-TRU-001, REQ-EXE-009, INV-37, AGENT-15): `tools/contracts/test_con10_part2a.py` (ten members, the new member's bounds, the old fixtures stay valid).
+- Regression cases added: `invalid/decision-record.v3/evidence_finding_ref_with_space.json`. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1181 reads the member in its release rule; if RCV-05 later puts `ABSENCE_NOT_PROVEN` in a contract, add it to `enums.v2` (coordinate with V).
+- Open questions (owner): the member's type (Architect).
+- Files to read first: `contracts/schemas/decision-record.v3.json`.
+- Do not touch: `common.v1`, `decision-record.v2` (bytes pinned).

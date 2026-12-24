@@ -62,6 +62,7 @@ func TestAnswerAppendsConfirmationReceivedInTheStoresTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, id)
 	store := w.realStore(t, true)
 	event, err := store.Answer(reqCtx(t), trustpg2.AnswerInput{TenantID: "ten_aa", RequestID: id, ApproverID: "prn_2", ApproverKind: "approver", Roles: []string{"approver"}, Response: confirm.Accept})
 	if err != nil {
@@ -83,6 +84,7 @@ func TestAnAppendThatFailsStoresNoAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, id)                // so that the refusal is the Record's, not a missing packet's
 	store := w.realStore(t, false) // no signer for core-trust: the append fails before it writes
 	if _, err := store.Answer(reqCtx(t), trustpg2.AnswerInput{TenantID: "ten_aa", RequestID: id, ApproverID: "prn_2", ApproverKind: "approver", Roles: []string{"approver"}, Response: confirm.Accept}); err == nil {
 		t.Fatal("the answer was stored although the Record refused the event")

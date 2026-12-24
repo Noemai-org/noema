@@ -62,12 +62,12 @@ func (p *propDB) pool(tenant, emitter string) *pgxpool.Pool {
 
 func newPropDB(t *testing.T) *propDB {
 	t.Helper()
-	admin, dsn := testpg.NewDatabase(t)
 	c, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	t.Cleanup(cancel)
-	if _, err := db.Migrate(c, admin, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
+	admin, dsn := testpg.NewMigratedDatabase(t, "all-migrations", func(c context.Context, pool *pgxpool.Pool) error {
+		_, err := db.Migrate(c, pool, migrations.FS)
+		return err
+	})
 	clk := clock.NewManual(time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC))
 	return &propDB{t: t, ctx: c, admin: admin, dsn: dsn, pools: map[string]*pgxpool.Pool{}, clk: clk, app: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.All(t, admin, "property", nil)}}
 }

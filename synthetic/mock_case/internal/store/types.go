@@ -11,24 +11,27 @@ import (
 
 // Case is the fin.case payload of PERD §34.4 plus the keys the adapter filters by.
 type Case struct {
-	CaseID         string    `json:"case_id"`
-	Reference      string    `json:"reference"`
-	Status         string    `json:"status"`
-	OwnerQueue     string    `json:"owner_queue"`
-	Priority       string    `json:"priority"`
-	IdempotencyKey string    `json:"idempotency_key"`
-	VersionToken   string    `json:"version_token"`
-	CreatedAt      time.Time `json:"created_at"`
-	TenantID       string    `json:"tenant_id"`
-	PrincipalID    string    `json:"principal_id"`
-	TransactionRef string    `json:"transaction_ref"`
-	ReasonCode     string    `json:"reason_code"`
+	CaseID         string `json:"case_id"`
+	Reference      string `json:"reference"`
+	Status         string `json:"status"`
+	OwnerQueue     string `json:"owner_queue"`
+	Priority       string `json:"priority"`
+	IdempotencyKey string `json:"idempotency_key"`
+	// RouteIdempotencyKey is the key of the case's latest route (A1316), empty when it was never routed under one. A key is either a create key or a route key, never both.
+	RouteIdempotencyKey string    `json:"route_idempotency_key"`
+	VersionToken        string    `json:"version_token"`
+	CreatedAt           time.Time `json:"created_at"`
+	TenantID            string    `json:"tenant_id"`
+	PrincipalID         string    `json:"principal_id"`
+	TransactionRef      string    `json:"transaction_ref"`
+	ReasonCode          string    `json:"reason_code"`
 	// CreatedByIntent and Epoch are the fin.case fields the pack's success predicate reads (SoT 15.3).
 	CreatedByIntent string `json:"created_by_intent"`
 	Epoch           int64  `json:"epoch"`
 
-	Seq     int64 `json:"-"`
-	Version int64 `json:"-"`
+	Seq       int64 `json:"-"`
+	Version   int64 `json:"-"`
+	routeHash string
 }
 
 // Complaint is the fin.complaint_ref payload of PERD §34.4.

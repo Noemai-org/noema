@@ -26,13 +26,28 @@ const errPrefix = "signing: "
 // object from verifying as another.
 type Tag string
 
-// The tags core-execution signs under. Outcome's verdict tag is Outcome's own and is not here.
+// The tags the signing identities sign under (DEC-2026-11-01-receipt-and-record-signing D6): core-execution signs receipts and Record events, core-outcome signs verdicts and Record events.
+// RecordEventV6Tag is the label of record-event.v6, the new record major (A1680, BEN-39 P1d): the record-event tag with the major. Every Record event of another
+// version (3.x, 4.x, 5.x) keeps RecordEventTag byte for byte, so every stored row verifies unchanged; RecordEventTagFor chooses between the two.
 const (
-	ReceiptTag     Tag = "noema/receipt/v1\n"
-	RecordEventTag Tag = "noema/record-event/v1\n"
+	ReceiptTag        Tag = "noema/receipt/v1\n"
+	RecordEventTag    Tag = "noema/record-event/v1\n"
+	RecordEventV6Tag  Tag = "noema/record-event/v6\n"
+	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
 )
 
-func (t Tag) known() bool { return t == ReceiptTag || t == RecordEventTag }
+func (t Tag) known() bool {
+	return t == ReceiptTag || t == RecordEventTag || t == RecordEventV6Tag || t == OutcomeVerdictTag
+}
+
+// RecordEventTagFor is the label a Record event is signed and verified under, chosen by the schema_version inside its signed body (A1089, A1680): major 6
+// ("6." followed by anything) is RecordEventV6Tag, and every other version, or none, is RecordEventTag. Migration 0072 makes the same choice in the database.
+func RecordEventTagFor(schemaVersion string) Tag {
+	if strings.HasPrefix(schemaVersion, "6.") {
+		return RecordEventV6Tag
+	}
+	return RecordEventTag
+}
 
 var (
 	identityRe = regexp.MustCompile(`^[a-z][a-z-]*$`)
@@ -235,9 +250,11 @@ func (r *Ring) Sign(tag Tag, doc map[string]any) (Signed, error) {
 	return r.sign(tag, canon)
 }
 
-// SignRecordEvent signs a Record event body (the event without hash and without sig) for the Record appender (D6, REC-08).
+// SignRecordEvent signs a Record event body (the event without hash and without sig) for the Record appender (D6, REC-08), under the label of the body's
+// schema_version (RecordEventTagFor, A1680).
 func (r *Ring) SignRecordEvent(doc map[string]any) (keyID, sigHex string, signedJCS []byte, err error) {
-	s, err := r.Sign(RecordEventTag, doc)
+	version, _ := doc["schema_version"].(string)
+	s, err := r.Sign(RecordEventTagFor(version), doc)
 	if err != nil {
 		return "", "", nil, err
 	}

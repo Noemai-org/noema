@@ -15,9 +15,10 @@ import (
 // that declares it and to no other, and only to a pack the tenant is bound to. The router is built once from the sets and reads only the verified bytes the set holds (nothing is read
 // from a directory again, INV-16, INV-21). It holds no industry term and no capability or node name: it reads what the pack file declares (INV-14).
 //
-// What a route carries: the ref, the pack file's verified bytes (any pack version), and the trustpack.Pack when trustpack can decode the pack. trustpack decodes pack.v1 only, so a
-// pack.v2 pack (one with a governed write) is routed but carries no trustpack.Pack: a Trust adapter that needs one gets errPackRouteNoTrustPack and refuses, it never reads another
-// pack in its place (fail closed). Closing that gap is trustpack's own change, not this router's.
+// What a route carries: the ref, the pack file's verified bytes (any pack version), and the trustpack.Pack when trustpack can decode the pack. trustpack reads pack.v1 and the pack.v1
+// view of pack.v3 (platform/packdoc), and that view carries no governed write. So a pack.v2 pack, or a pack.v3 pack that declares a governed write (packdoc.ErrGovernedWrite), is routed
+// but carries no trustpack.Pack: a Trust adapter that needs one gets errPackRouteNoTrustPack and refuses, it never reads another pack in its place (fail closed). Any other pack.v3 or
+// pack.v1 pack that trustpack cannot load stops the router (errPackRouteLoad). Closing the governed-write gap is trustpack's own change, not this router's.
 //
 // Fail closed. A capability or a node that two packs of one tenant both declare is ambiguous and no router is built: nothing is read against a guess. A tenant with no set, a capability or
 // node no pack of the tenant's set declares, and an empty name all give errPackRouteUnknown. The same capability in the packs of two DIFFERENT tenants is not ambiguous: a route is
@@ -30,14 +31,17 @@ var (
 	errPackRouteNoTrustPack = errors.New("cmd/core: the pack that declares it is not one trustpack can decode")
 )
 
-// packSchemaV1 is the schema_version of the pack files trustpack decodes.
-const packSchemaV1 = "1.0"
+// The schema_versions of the pack files trustpack decodes (A1171: a pack is v1 or v3).
+const (
+	packSchemaV1 = "1.0"
+	packSchemaV3 = "3.0"
+)
 
 // routedPack is the answer of a route.
 type routedPack struct {
 	Ref string // the pack_ref of the tenant's set, the one PACK_LOADED names
 	Raw []byte // the verified bytes of the pack file, a copy
-	// Pack is the trustpack.Pack of a pack.v1 pack. It is nil for any other version; TrustPack says so with an error.
+	// Pack is the trustpack.Pack of a pack.v1 or pack.v3 pack. It is nil for any other version; TrustPack says so with an error.
 	Pack *trustpack.Pack
 }
 
@@ -84,8 +88,8 @@ func newPackRouter(sets map[string]packset.Set) (*packRouter, error) {
 				return nil, errPackRouteLoad
 			}
 			rp := routedPack{Ref: ref, Raw: raw}
-			if doc.Schema == packSchemaV1 {
-				p, err := trustPackOf(func(name string) ([]byte, bool) { return set.Member(ref, name) })
+			if doc.Schema == packSchemaV1 || doc.Schema == packSchemaV3 {
+				p, err := trustPackWithLimits(func(name string) ([]byte, bool) { return set.Member(ref, name) }, set.MemberNames(ref))
 				if err != nil {
 					return nil, errPackRouteLoad
 				}
@@ -106,30 +110,6 @@ func newPackRouter(sets map[string]packset.Set) (*packRouter, error) {
 		r.tenants[tenant] = tr
 	}
 	return r, nil
-}
-
-// trustPackOf builds the trustpack.Pack of a pack.v1 pack from its verified members: the pack file and the action graphs it names. The limits files are not read here: routing needs the
-// pack's capabilities and nodes, not its clocks.
-func trustPackOf(member func(name string) ([]byte, bool)) (*trustpack.Pack, error) {
-	raw, ok := member("pack")
-	if !ok {
-		return nil, errPackRouteLoad
-	}
-	var head struct {
-		Graphs []string `json:"action_graph_files"`
-	}
-	if err := json.Unmarshal(raw, &head); err != nil {
-		return nil, errPackRouteLoad
-	}
-	graphs := make(map[string][]byte, len(head.Graphs))
-	for _, path := range head.Graphs {
-		b, ok := member("graph:" + path)
-		if !ok {
-			return nil, errPackRouteLoad
-		}
-		graphs[path] = b
-	}
-	return trustpack.LoadVerified(raw, graphs)
 }
 
 // claim records that ref declares the name, and refuses a name another pack of the tenant already declared. An empty name is the pack's own error and is not recorded.

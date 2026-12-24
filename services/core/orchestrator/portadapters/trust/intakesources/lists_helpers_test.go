@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -191,8 +192,9 @@ func realMapping(t *testing.T) *mapping.Mapping {
 			}
 		}
 	}
-	m, err := mapping.Parse(read("fintech", "evidence_mapping", "mapping.v1.json"), rs,
-		[]string{ledgerSource, "fin.src.switch", "fin.src.destination", caseSource}, "fin.map.v1@3", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(sc))
+	mraw := read("fintech", "evidence_mapping", "mapping.v1.json")
+	m, err := mapping.Parse(mraw, rs,
+		withMappedSources(mraw, []string{ledgerSource, "fin.src.switch", "fin.src.destination", caseSource}), "fin.map.v1@5", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, mapping.WithScope(sc))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,4 +251,23 @@ type listAlerts struct{ flags []payloadread.Flag }
 
 func (a *listAlerts) ScreenFlagged(_ context.Context, f payloadread.Flag) {
 	a.flags = append(a.flags, f)
+}
+
+// withMappedSources is the sources the caller lists plus any other source a row of the mapping names: the mapping's own rows say what it reads from.
+func withMappedSources(raw []byte, base []string) []string {
+	var d struct {
+		Rows []struct {
+			Source string `json:"source"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return base
+	}
+	out := append([]string(nil), base...)
+	for _, r := range d.Rows {
+		if !slices.Contains(out, r.Source) {
+			out = append(out, r.Source)
+		}
+	}
+	return out
 }

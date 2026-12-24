@@ -21,7 +21,7 @@ RESERVED = {"copy", "dict", "json", "schema", "schema_json", "construct", "valid
 
 
 def module_name(schema_file: str) -> str:
-    m = re.match(r"^([a-z0-9-]+)\.v([0-9]+)\.json$", schema_file)
+    m = re.match(r"^([a-z0-9_-]+)\.v([0-9]+)\.json$", schema_file)
     return f"{m[1].replace('-', '_')}_v{m[2]}"
 
 

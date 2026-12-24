@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from benchmark.oracle_client.transport import HttpError, JsonClient
+from benchmark.oracle_client.transport import HttpError, JsonClient, TransportError
 from benchmark.runner.api import PublicApi
 from benchmark.runner.request_log import FIELDS, RequestRecorder
 from benchmark.runner.testdata import CORRELATION, USER_TOKEN, FakeNoema, Script
@@ -55,6 +55,28 @@ class Recorder(unittest.TestCase):
         r.end("BEN-A-0001", None)
         r.end("BEN-A-0002", "")  # a case that was never begun
         self.assertEqual([], lines(r))
+
+    def test_a_read_of_another_correlation_is_recorded_under_that_correlation(self) -> None:
+        """A1448 (EL), run 77: the core logs a RECORD_ACCESSED line for the correlation a read names; the record named the case's. The raced conversations and the variants of case 5 were read inside one case, so the count of
+        the case's own correlation was too high and the others had lines and no requests. A read that names its correlation is recorded under it."""
+        r = RequestRecorder()
+        r.begin("BEN-A-0001")
+        r.record("GET", "/v1/reconstructions/{correlation_id}", 200)
+        r.record("GET", "/v1/reconstructions/{correlation_id}", 200, correlation_id="corr_other")
+        r.end("BEN-A-0001", "corr_a")
+        self.assertEqual([("BEN-A-0001", "corr_a"), ("BEN-A-0001", "corr_other")], [(x["case_id"], x["correlation_id"]) for x in lines(r)])
+
+    def test_a_case_inside_a_case_keeps_the_requests_of_the_outer_one(self) -> None:
+        """A1448 (EL): case 5 runs its fills inside its own run; the fill's `begin` replaced the open case and the outer case's requests so far were never written."""
+        r = RequestRecorder()
+        r.begin("BEN-A-0001")
+        r.record("POST", "/v1/conversations", 202)
+        r.begin("BEN-A-0001.fill1")
+        r.record("POST", "/v1/conversations", 202)
+        r.end("BEN-A-0001.fill1", "corr_f")
+        r.record("GET", "/v1/investigations/{investigation_id}", 200)
+        r.end("BEN-A-0001", "corr_a")
+        self.assertEqual([("BEN-A-0001.fill1", "corr_f"), ("BEN-A-0001", "corr_a"), ("BEN-A-0001", "corr_a")], [(x["case_id"], x["correlation_id"]) for x in lines(r)])
 
     def test_ending_another_case_neither_records_nor_closes_the_one_in_progress(self) -> None:
         r = RequestRecorder()
@@ -115,6 +137,38 @@ class Transport(unittest.TestCase):
             client = JsonClient(fake.url, token=USER_TOKEN)
             self.assertIsNone(client.last_status)
             client.request("GET", "/v1/investigations/inv_0001")
+            self.assertEqual(200, client.last_status)
+
+
+class Unanswered(unittest.TestCase):
+    def test_a_request_that_got_no_answer_is_counted_by_route_and_not_recorded_as_answered(self) -> None:
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        r = RequestRecorder()
+        r.begin("BEN-A-0001")
+        api = PublicApi(f"http://127.0.0.1:{port}", timeout=1.0, recorder=r)
+        with self.assertRaises(TransportError):
+            api.reconstruction("tok", "corr_x")
+        self.assertEqual({"/v1/reconstructions/{correlation_id}": 1}, api.unanswered)
+        r.end("BEN-A-0001", "corr_x")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requests.jsonl"
+            r.write(path)
+            self.assertEqual("", path.read_text(encoding="utf-8"))
+
+    def test_an_answer_whose_body_fails_after_the_headers_is_still_an_answered_request(self) -> None:
+        import socketserver, threading
+        class Short(socketserver.BaseRequestHandler):
+            def handle(self) -> None:
+                self.request.recv(4096)
+                self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 500\r\nConnection: close\r\n\r\n{")
+        with socketserver.TCPServer(("127.0.0.1", 0), Short) as server:
+            threading.Thread(target=server.handle_request, daemon=True).start()
+            client = JsonClient(f"http://127.0.0.1:{server.server_address[1]}", token="tok", timeout=2.0)
+            with self.assertRaises(Exception):
+                client.request("GET", "/v1/x")
             self.assertEqual(200, client.last_status)
 
 

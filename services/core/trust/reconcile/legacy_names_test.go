@@ -11,17 +11,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
-// The four renames of A1067, typed here from the ruling (not read from the code under test).
+// The four renames of A1067: the new names typed here from the ruling, the old names from the generated enums.v1 constants (neither read from the code under test).
 var a1067Renames = []struct {
 	old string
 	new reconcile.Classification
 }{
-	{"DEBIT_POSTED_CREDIT_UNCONFIRMED", "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED"},
-	{"SETTLEMENT_PENDING", "FINALITY_PENDING"},
-	{"REVERSAL_PENDING", "COMPENSATION_PENDING"},
+	{string(contracts.EnumsV1TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED), "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED"},
+	{string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING), "FINALITY_PENDING"},
+	{string(contracts.EnumsV1TransactionClassificationREVERSALPENDING), "COMPENSATION_PENDING"},
 	{"REVERSED_CONFIRMED", "COMPENSATION_CONFIRMED"},
 }
 
@@ -69,7 +70,7 @@ func TestA1067TheOtherEightAreUnchangedAndTheSetStaysClosed(t *testing.T) {
 			t.Errorf("StoredName(%q) = %q; an unchanged name is stored as itself", c, got)
 		}
 	}
-	for _, bad := range []string{"", "OUTCOME_UNKNOWN", "success_confirmed", "REVERSED", "SETTLED", " FINALITY_PENDING", "DEBIT_POSTED_CREDIT_UNCONFIRMED ", "SUCCEEDED"} {
+	for _, bad := range []string{"", "OUTCOME_UNKNOWN", "success_confirmed", "REVERSED", "SETTLED", " FINALITY_PENDING", string(contracts.EnumsV1TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED) + " ", "SUCCEEDED"} {
 		if got, ok := reconcile.ParseClassification(bad); ok {
 			t.Errorf("ParseClassification(%q) = %q, true; it is not one of the twelve", bad, got)
 		}

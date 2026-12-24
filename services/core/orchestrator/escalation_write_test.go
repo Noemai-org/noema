@@ -179,3 +179,34 @@ func TestNothingStartsWithoutAQueueFromThePack(t *testing.T) {
 		}
 	}
 }
+
+// A1405 (REQ-TRU-014, INV-07, INV-21; AGENT-08): an ESCALATE from the governed gate is a Record-only handoff. The decision and the move to ESCALATING on the Record are the handoff record; the
+// run returns with no error, starts no escalation workflow even with a queue and a port wired (as when a clock is added to the governed profile), and dispatches nothing.
+func TestAGovernedEscalateOnTheWritePathIsARecordOnlyHandoff(t *testing.T) {
+	d := escalateOwn
+	d.Governed = true
+	w := escalatingWrite(d)
+	e := &escPort{}
+	q := &queuePort{queue: testQueue}
+	res, err := writeRunnerWith(t, w, e, q).RunWrite(context.Background(), sess, turn)
+	if err != nil || res.Investigation.State != "ESCALATING" {
+		t.Fatalf("err %v state %s; want ESCALATING and no error", err, res.Investigation.State)
+	}
+	if len(e.reqs) != 0 || len(q.asked) != 0 || w.nExec != 0 {
+		t.Errorf("starts %d, queue asked %v, executes %d; want none of them", len(e.reqs), q.asked, w.nExec)
+	}
+	// With no queue wired at all (the governed profiles have no clock) the run still returns cleanly.
+	w2 := escalatingWrite(d)
+	if res, err := writeRunnerWith(t, w2, &escPort{}, nil).RunWrite(context.Background(), sess, turn); err != nil || res.Investigation.State != "ESCALATING" {
+		t.Errorf("no queue: err %v state %s; want ESCALATING and no error", err, res.Investigation.State)
+	}
+}
+
+// A1405: the ordinary ESCALATE keeps its workflow exactly as it is (the test above this one's neighbour, restated for the governed flag being false).
+func TestAnOrdinaryEscalateStillStartsTheEscalationAfterTheGovernedRule(t *testing.T) {
+	w := escalatingWrite(escalateOwn)
+	e := &escPort{}
+	if _, err := writeRunnerWith(t, w, e, &queuePort{queue: testQueue}).RunWrite(context.Background(), sess, turn); err != nil || len(e.reqs) != 1 {
+		t.Fatalf("err %v starts %d; want one start", err, len(e.reqs))
+	}
+}

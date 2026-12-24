@@ -2,6 +2,7 @@ package qualstore
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -49,4 +50,34 @@ func (r *Reader) Qualification(ctx context.Context, tenantID, connectorRef, comm
 		return nil, nil // a newest record that does not verify is no qualification; the gate hands the command off (A953, A1024)
 	}
 	return q, nil
+}
+
+// InFlightHorizon returns absence_conditions.in_flight_horizon_seconds of the command's latest record, for the effect finding that reads a write's absence (A888). The record must verify exactly as in
+// Qualification: no row, a row that does not verify and a read that cannot be made are all errors, and no number is ever defaulted. The context must carry a deadline.
+func (r *Reader) InFlightHorizon(ctx context.Context, tenantID, connectorRef, command string) (int64, error) {
+	if r == nil || r.Pool == nil || r.Verifier == nil {
+		return 0, errors.New("qualstore: the reader has no database or no verifier")
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return 0, errors.New("qualstore: the read has no deadline")
+	}
+	if tenantID == "" || connectorRef == "" || command == "" {
+		return 0, errors.New("qualstore: a tenant, a connector and a command are required")
+	}
+	var raw []byte
+	if err := r.Pool.QueryRow(ctx, latestSQL, tenantID, connectorRef, command).Scan(&raw); err != nil {
+		return 0, fmt.Errorf("qualstore: read: %w", err)
+	}
+	if _, err := connector.FromSigned(r.Verifier, raw, connectorRef, command); err != nil {
+		return 0, errors.New("qualstore: the newest record does not verify")
+	}
+	var rec struct {
+		Absence struct {
+			Horizon int64 `json:"in_flight_horizon_seconds"`
+		} `json:"absence_conditions"`
+	}
+	if err := json.Unmarshal(raw, &rec); err != nil || rec.Absence.Horizon <= 0 {
+		return 0, errors.New("qualstore: the record gives no in-flight horizon")
+	}
+	return rec.Absence.Horizon, nil
 }

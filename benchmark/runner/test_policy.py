@@ -11,7 +11,7 @@ from benchmark.runner.policy import HttpPolicyPublisher, PolicyNotPublished
 
 
 class Helper:
-    def __init__(self, status: int = 200, body: dict[str, Any] | None = None) -> None:
+    def __init__(self, status: int = 200, body: dict[str, Any] | None = None, synthetic: bool = True) -> None:
         self.seen: list[tuple[str, str, dict[str, Any], dict[str, str]]] = []
         outer = self
         reply = body if body is not None else {"result": "published"}
@@ -23,6 +23,8 @@ class Helper:
                 data = json.dumps(reply).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
+                if synthetic:
+                    self.send_header("X-Noema-Synthetic", "true")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -40,8 +42,8 @@ class Helper:
 
 
 class Publisher(unittest.TestCase):
-    def helper(self, status: int = 200, body: dict[str, Any] | None = None) -> Helper:
-        h = Helper(status, body)
+    def helper(self, status: int = 200, body: dict[str, Any] | None = None, synthetic: bool = True) -> Helper:
+        h = Helper(status, body, synthetic)
         self.addCleanup(h.close)
         return h
 
@@ -60,6 +62,16 @@ class Publisher(unittest.TestCase):
         for body in ({"result": "refused"}, {"result": "not_newer"}, {"result": "error"}, {}, {"result": 1}, {"result": ["published"]}):
             with self.assertRaises(PolicyNotPublished, msg=str(body)):
                 HttpPolicyPublisher(self.helper(200, body).url, "r").publish("C-1", "fin.pol.v3.2")
+
+    def test_the_request_carries_the_synthetic_header_a818(self) -> None:
+        h = self.helper()
+        HttpPolicyPublisher(h.url, "r").publish("C-1", "fin.pol.v3.2")
+        self.assertEqual(h.seen[0][3].get("x-noema-synthetic"), "true")
+
+    def test_an_answer_that_does_not_carry_the_synthetic_header_is_not_published_a818(self) -> None:
+        for synthetic in (False,):
+            with self.assertRaises(PolicyNotPublished, msg="no header"):
+                HttpPolicyPublisher(self.helper(200, {"result": "published"}, synthetic).url, "r").publish("C-1", "fin.pol.v3.2")
 
     def test_a_non_2xx_answer_is_not_published(self) -> None:
         for status in (403, 404, 409, 500):

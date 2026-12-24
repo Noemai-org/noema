@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -113,8 +114,16 @@ func buildClocksInput(in trustInputsIn) (intake.Clocks, error) {
 	if err != nil {
 		return nil, err
 	}
-	if doc.AnchorEntities == nil || in.Mapping == nil || len(in.ListEntities) == 0 || !in.screened() {
+	noClocks := in.NoLists && doc.AnchorEntities == nil && packDeclaresNoClocks(in.Verified.Pack) // a pack that declares no clock and reads no list has no anchor to read (GW1, A1359)
+	if !noClocks && (doc.AnchorEntities == nil || in.Mapping == nil || len(in.ListEntities) == 0 || !in.screened()) {
 		return nil, nil
+	}
+	if noClocks {
+		atRisk, err := intakesources.AtRiskFromLimits(limits)
+		if err != nil {
+			return nil, inputsFail("the at-risk fraction of the pack's limits is not usable", err)
+		}
+		return noClocksAdapter{atRisk: atRisk}, nil
 	}
 	pools, err := in.pools()
 	if err != nil {
@@ -150,4 +159,36 @@ func checkPackLimits(env Env) error {
 	}
 	_, _, err = trustLimitsOf(v)
 	return err
+}
+
+// packDeclaresNoClocks is true when the pack declares no clock, neither in its clock book nor on any trust profile. A pack that cannot be read declares them.
+func packDeclaresNoClocks(pack []byte) bool {
+	var f struct {
+		Clocks   []json.RawMessage `json:"clocks"`
+		Profiles []struct {
+			Clocks []json.RawMessage `json:"clocks"`
+		} `json:"trust_profiles"`
+	}
+	if json.Unmarshal(pack, &f) != nil || len(f.Clocks) > 0 {
+		return false
+	}
+	for _, p := range f.Profiles {
+		if len(p.Clocks) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// noClocksAdapter is T12 for a pack that declares no clock: nothing is applicable, nothing is at risk and nothing is routed. It answers from the limits' at-risk fraction only.
+type noClocksAdapter struct{ atRisk clocks.Ratio }
+
+var _ intake.Clocks = noClocksAdapter{}
+
+func (n noClocksAdapter) Applicable(context.Context, intake.ClockQuery) (intake.ClockSet, error) {
+	return intake.ClockSet{AtRisk: n.atRisk}, nil
+}
+
+func (noClocksAdapter) Route(context.Context, intake.ClockQuery, []clocks.Status) (intake.ClockRouting, error) {
+	return intake.ClockRouting{}, nil
 }

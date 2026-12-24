@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -41,15 +42,18 @@ type Binding struct {
 	Entities map[string]Entity  `json:"entities"` // by evidence entity
 }
 
-// Command is what one pack command becomes on its target. Subject names the pack parameter that must hold the subject's own ID; Rename gives the target's name of each other parameter;
+// Command is what one pack command becomes on its target. Subject names the pack parameter that must hold the subject's own ID or reference; Rename gives the target's name of each other parameter;
 // Drop lists parameters the target takes another way; Lookup fills one target parameter from a fact of the subject. A parameter named by none of them refuses the apply.
 type Command struct {
-	Kind    string            `json:"kind"`
-	Target  string            `json:"target_command"`
-	Subject string            `json:"subject_param"`
-	Rename  map[string]string `json:"rename"`
-	Drop    []string          `json:"drop"`
-	Lookup  *Lookup           `json:"lookup"`
+	Kind    string `json:"kind"`
+	Target  string `json:"target_command"`
+	Subject string `json:"subject_param"`
+	// GrantSubject says the pack's command has no subject parameter: the subject is the grant's own (the request's subject_ref) and nothing else names it. Exactly one of Subject and GrantSubject is set.
+	GrantSubject bool              `json:"subject_from_grant"`
+	Rename       map[string]string `json:"rename"`
+	Lower        []string          `json:"lower"` // parameters whose value the target takes in lower case (a channel kind, for one); no other value is changed
+	Drop         []string          `json:"drop"`
+	Lookup       *Lookup           `json:"lookup"`
 }
 
 // Lookup sets the target parameter To to the subject's fact FactPrefix plus the value of the pack parameter From. A subject with no such fact is refused: the value is never taken from the caller.
@@ -66,6 +70,18 @@ type Entity struct {
 	When        *When            `json:"when"`
 	Fields      map[string]Field `json:"fields"`
 	Corrections *Corrections     `json:"corrections"`
+	// Effects is the row a find_effect answer makes of this entity, by the pack command that made the effect (GW1, A1326 gap 8): the verdict of a governed write is read from the target's own
+	// answer by idempotency key, never from a state read.
+	Effects []EffectRow `json:"effects"`
+}
+
+// EffectRow is the row of an entity that an effect of one pack command makes. ID says which value is the row's id: the effect's own reference ("effect") or the subject's ("subject"). Link, when
+// set, names the field that holds the subject; Fields are constants.
+type EffectRow struct {
+	Command string            `json:"command"`
+	ID      string            `json:"id"`
+	Link    string            `json:"link_field"`
+	Fields  map[string]string `json:"fields"`
 }
 
 // When is a fact and the value it must have.
@@ -74,11 +90,13 @@ type When struct {
 	Equals any    `json:"equals"`
 }
 
-// Field is a constant, or a fact read through Values. A fact that is absent or not listed leaves the field unset (INV-19).
+// Field is a constant, a fact read through Values, or a fact given as its own text (Text, A1377). A fact that is absent or not listed leaves the field unset, and a Text field is unset unless the
+// fact is non-empty text (INV-19). Text is exclusive with Const and Values.
 type Field struct {
 	Const  string            `json:"const"`
 	Fact   string            `json:"fact"`
 	Values map[string]string `json:"values"`
+	Text   bool              `json:"text"`
 }
 
 // Corrections is the rows made from the subject's corrections: the target command that makes one, the field that links it to the subject, and its constant fields.
@@ -156,13 +174,18 @@ func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]
 		c.targets[name] = out
 	}
 	for _, cmd := range binding.Commands {
-		if binding.Kinds[cmd.Kind] == "" || cmd.Target == "" || cmd.Subject == "" {
+		if binding.Kinds[cmd.Kind] == "" || cmd.Target == "" || (cmd.Subject == "") == !cmd.GrantSubject {
 			return nil, errConfig
 		}
 	}
 	for _, e := range binding.Entities {
 		if binding.Kinds[e.Kind] == "" || e.IDField == "" {
 			return nil, errConfig
+		}
+		for _, f := range e.Fields {
+			if f.Text && (f.Fact == "" || f.Const != "" || len(f.Values) > 0) {
+				return nil, errConfig
+			}
 		}
 	}
 	return c, nil
@@ -223,6 +246,17 @@ func (c *Connector) call(ctx context.Context, t target, method, path, token stri
 	return a, nil
 }
 
+// ErrSubjectNotHeld is a read of another tenant's subject, or of one the connector does not hold.
+var ErrSubjectNotHeld = errors.New("native: another tenant or a subject the connector does not hold")
+
+// ErrNotSynthetic is an answer the target did not label synthetic (AGENT-25).
+var ErrNotSynthetic = errors.New("native: the answer is not labelled synthetic")
+
+// ReadStatusError is a read the target answered with a status other than 200.
+type ReadStatusError struct{ Status int }
+
+func (e ReadStatusError) Error() string { return fmt.Sprintf("native: the read answered %d", e.Status) }
+
 // state reads a subject with the read credential. The state names the target's commands.
 func (c *Connector) state(ctx context.Context, t target, ref string) (contracts.ActionConnectorV1ReadStateResponse, answer, error) {
 	var s contracts.ActionConnectorV1ReadStateResponse
@@ -231,9 +265,9 @@ func (c *Connector) state(ctx context.Context, t target, ref string) (contracts.
 	case err != nil:
 		return s, a, fmt.Errorf("native: the target did not answer: %w", err)
 	case a.status != http.StatusOK:
-		return s, a, fmt.Errorf("native: the read answered %d", a.status)
+		return s, a, ReadStatusError{Status: a.status}
 	case !a.synthetic:
-		return s, a, errors.New("native: the answer is not labelled synthetic")
+		return s, a, ErrNotSynthetic
 	}
 	if err := json.Unmarshal(a.body, &s); err != nil {
 		return s, a, fmt.Errorf("native: the read does not match the contract: %w", err)
@@ -255,7 +289,7 @@ func (c *Connector) packCommand(kind, targetCommand string) string {
 func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
 	t, kind, _, ok := c.of(string(req.SubjectRef))
 	if req.TenantId != c.tenant || !ok {
-		return contracts.ActionConnectorV1ReadStateResponse{}, errors.New("native: another tenant or a subject the connector does not hold")
+		return contracts.ActionConnectorV1ReadStateResponse{}, ErrSubjectNotHeld
 	}
 	s, _, err := c.state(ctx, t, string(req.SubjectRef))
 	if err != nil {
@@ -295,6 +329,12 @@ func (c *Connector) Read(ctx context.Context, tenant contracts.CommonV1TenantId,
 				row[name] = f.Const
 				continue
 			}
+			if f.Text {
+				if said, ok := facts[f.Fact].(string); ok && said != "" {
+					row[name] = said
+				}
+				continue
+			}
 			if said, ok := facts[f.Fact].(string); ok {
 				if v, listed := f.Values[said]; listed {
 					row[name] = v
@@ -314,6 +354,49 @@ func (c *Connector) Read(ctx context.Context, tenant contracts.CommonV1TenantId,
 			}
 			out.Rows = append(out.Rows, row)
 		}
+	}
+	return out, nil
+}
+
+var (
+	principalIDRe = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+	holdRefRe     = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+)
+
+// Owned gives the references of the subjects of one kind that a principal holds, each as `<kind>:<id>`, from the target's own principal route with the read credential. An unknown principal holds
+// none; a read that fails, an answer that is not the route's shape or a member that is not a plain reference is an error, never an empty list (INV-19). The principal is the session's, given by the
+// caller; nothing here takes it from anywhere else (INV-12).
+func (c *Connector) Owned(ctx context.Context, tenant contracts.CommonV1TenantId, kind, principal string) ([]string, error) {
+	name, bound := c.binding.Kinds[kind]
+	if tenant != c.tenant || !bound || !principalIDRe.MatchString(principal) {
+		return nil, errors.New("native: another tenant, a kind the binding does not hold, or a principal that is not an ID")
+	}
+	t := c.targets[name]
+	a, err := c.call(ctx, t, http.MethodGet, "/v1/principals/"+url.PathEscape(principal)+"?tenant_id="+url.QueryEscape(string(c.tenant)), t.read, nil)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("native: the target did not answer: %w", err)
+	case a.status == http.StatusNotFound:
+		return []string{}, nil
+	case a.status != http.StatusOK:
+		return nil, fmt.Errorf("native: the principal read answered %d", a.status)
+	case !a.synthetic:
+		return nil, errors.New("native: the answer is not labelled synthetic")
+	}
+	var body struct {
+		Principal struct {
+			Refs []string `json:"account_refs"`
+		} `json:"principal"`
+	}
+	if err := json.Unmarshal(a.body, &body); err != nil || body.Principal.Refs == nil {
+		return nil, errors.New("native: the principal read does not match its shape")
+	}
+	out := make([]string, 0, len(body.Principal.Refs))
+	for _, ref := range body.Principal.Refs {
+		if !holdRefRe.MatchString(ref) || strings.Contains(ref, "..") {
+			return nil, errors.New("native: a held reference is not a plain reference")
+		}
+		out = append(out, kind+":"+ref)
 	}
 	return out, nil
 }
@@ -354,6 +437,9 @@ func (c *Connector) renamed(kind string, body []byte) ([]byte, error) {
 
 // Apply sends one governed write. A command, subject or parameter the binding does not hold is refused and nothing is sent.
 func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	if !strings.HasPrefix(string(req.SchemaVersion), "1.") { // this connector speaks action-connector.v1 only; a new major is another contract
+		return refused("UNSUPPORTED_CONTRACT_VERSION")
+	}
 	if req.TenantId != c.tenant {
 		return refused("TENANT_MISMATCH")
 	}
@@ -372,16 +458,18 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 	for name, v := range req.Params {
 		given[name] = json.RawMessage(v)
 	}
-	var subject string
-	if json.Unmarshal(given[cmd.Subject], &subject) != nil || subject != id {
-		return refused("SUBJECT_MISMATCH") // never apply to a subject the grant does not name (A886)
+	if !cmd.GrantSubject {
+		var subject string
+		if json.Unmarshal(given[cmd.Subject], &subject) != nil || (subject != id && subject != string(req.SubjectRef)) { // the parameter holds the subject's ID or its reference
+			return refused("SUBJECT_MISMATCH") // never apply to a subject the grant does not name (A886)
+		}
 	}
 	params := map[string]any{"subject": id}
 	for name, v := range given {
 		switch {
 		case name == cmd.Subject || slices.Contains(cmd.Drop, name):
 		case cmd.Rename[name] != "":
-			params[cmd.Rename[name]] = v
+			params[cmd.Rename[name]] = lowered(cmd, name, v)
 		default:
 			return refused("PARAMETER_INVALID")
 		}
@@ -420,10 +508,18 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 	}
 	out, err := c.renamed(kind, a.body)
 	var checked contracts.ActionConnectorV1ApplyResponse
-	if err != nil || !a.synthetic || json.Unmarshal(out, &checked) != nil {
+	if err != nil || !a.synthetic || !ofContractV1(out) || json.Unmarshal(out, &checked) != nil {
 		return unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE)
 	}
 	return checked
+}
+
+// ofContractV1 reports whether an answer says it is a message of action-connector.v1: an answer of another major version is not read, whatever else it holds.
+func ofContractV1(raw []byte) bool {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	return json.Unmarshal(raw, &head) == nil && strings.HasPrefix(head.SchemaVersion, "1.")
 }
 
 // FindEffect passes on the target's answer. Anything else, silence included, is NOT_YET_KNOWN (INV-37).
@@ -440,7 +536,7 @@ func (c *Connector) FindEffect(ctx context.Context, req contracts.ActionConnecto
 	}
 	out, err := c.renamed(kind, a.body)
 	var checked contracts.ActionConnectorV1FindEffectResponse
-	if err != nil || json.Unmarshal(out, &checked) != nil {
+	if err != nil || !ofContractV1(out) || json.Unmarshal(out, &checked) != nil {
 		return notYet
 	}
 	return checked
@@ -482,4 +578,65 @@ func (c *Connector) Describe(ctx context.Context) (contracts.ActionConnectorV1De
 		out.OtherWriters = []contracts.ActionConnectorV1DescribeResponseOtherWritersItem{}
 	}
 	return out, nil
+}
+
+// The three answers of find_effect, in the contract's words (INV-37): only an authoritative absence is an absence.
+const (
+	EffectFound  = "FOUND"
+	EffectAbsent = "ABSENT_AUTHORITATIVE"
+	EffectNotYet = "NOT_YET_KNOWN"
+)
+
+// EffectRows asks the target for the effect under key with the read credential (INV-38) and gives the class of its answer, the name of the id field of the entity, and the rows the entity has
+// when the effect was found (none otherwise). FOUND with a command the entity does not name is an error (the answer does not fit the entity), never an empty page; NOT_YET_KNOWN is an answer,
+// never an absence. It returns plain values only, so that a reader in another package can take it through its own interface without importing this one.
+func (c *Connector) EffectRows(ctx context.Context, tenant contracts.CommonV1TenantId, entity, ref, key string) (class, idField string, rows []map[string]any, err error) {
+	spec, known := c.binding.Entities[entity]
+	_, kind, _, ok := c.of(ref)
+	if tenant != c.tenant || !known || !ok || kind != spec.Kind {
+		return "", "", nil, errors.New("native: another tenant, or no such entity of that subject")
+	}
+	raw := c.FindEffect(ctx, contracts.ActionConnectorV1FindEffectRequest{SchemaVersion: schema, Operation: "find_effect", Kind: "request", TenantId: tenant,
+		SubjectRef: contracts.CommonV1ResourceRef(ref), IdempotencyKey: contracts.CommonV1IdempotencyKeyId(key)})
+	var found contracts.ActionConnectorV1FindEffectResponseOption1
+	var absent contracts.ActionConnectorV1FindEffectResponseOption2
+	switch {
+	case json.Unmarshal(raw, &found) == nil:
+		for _, e := range spec.Effects {
+			if e.Command != found.Effect.Command {
+				continue
+			}
+			row := map[string]any{spec.IDField: string(found.Effect.EffectRef)}
+			if e.ID == "subject" {
+				row[spec.IDField] = ref
+			}
+			if e.Link != "" {
+				row[e.Link] = ref
+			}
+			for name, v := range e.Fields {
+				row[name] = v
+			}
+			return EffectFound, spec.IDField, []map[string]any{row}, nil
+		}
+		return "", "", nil, errors.New("native: the effect is of a command the entity does not name")
+	case json.Unmarshal(raw, &absent) == nil:
+		return EffectAbsent, spec.IDField, []map[string]any{}, nil
+	}
+	return EffectNotYet, spec.IDField, []map[string]any{}, nil
+}
+
+// lowered is the value of a parameter as the target takes it: lower case when the binding lists the parameter, the value as it came otherwise. A value that is not a string is left as it is.
+func lowered(cmd Command, name string, v json.RawMessage) json.RawMessage {
+	if !slices.Contains(cmd.Lower, name) {
+		return v
+	}
+	var text string
+	if json.Unmarshal(v, &text) != nil {
+		return v
+	}
+	out, err := json.Marshal(strings.ToLower(text))
+	if err != nil {
+		return v
+	}
+	return out
 }

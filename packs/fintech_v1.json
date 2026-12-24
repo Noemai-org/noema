@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "3.0",
   "pack_id": "fin",
   "pack_version": "1.0.0",
   "name": "Noema Fintech Pack v1 (SYNTHETIC)",
@@ -62,7 +62,9 @@
         "strategy": "ranked_candidates",
         "auto_resolve_margin": 0.35,
         "max_candidates_before_escalate": 4,
-        "matcher_ref": "fintech/lexicons/recipient_matcher.json",
+        "party_matcher": {
+          "matcher_ref": "fintech/lexicons/party_matcher.json"
+        },
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
@@ -123,6 +125,231 @@
       "examples": [
         "SYNTHETIC: what is the weather?"
       ]
+    },
+    {
+      "node_id": "fin.payments.failed_debit.reverse",
+      "pack": "fin",
+      "pack_version": "1.0.0",
+      "parent": null,
+      "display_name": "Reverse a debit that failed",
+      "slots": [
+        {
+          "name": "subject_resource",
+          "type": "Resource",
+          "resource_kind": "fin.transaction",
+          "required": true,
+          "resolution": "candidate_search"
+        },
+        {
+          "name": "amount",
+          "type": "Quantity",
+          "required": false
+        },
+        {
+          "name": "counterparty",
+          "type": "Party",
+          "required": false
+        },
+        {
+          "name": "when",
+          "type": "TimeRef",
+          "required": false,
+          "question_key": "fin.clarify.when"
+        }
+      ],
+      "subject_slot": "subject_resource",
+      "disambiguation": {
+        "strategy": "ranked_candidates",
+        "auto_resolve_margin": 0.35,
+        "max_candidates_before_escalate": 4,
+        "party_matcher": {
+          "matcher_ref": "fintech/lexicons/party_matcher.json"
+        },
+        "options_key": "fin.clarify.options",
+        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "attribute_order": [
+          {
+            "name": "occurred_at",
+            "question_key": "fin.clarify.by_time",
+            "label_template": "{attr:occurred_at}"
+          },
+          {
+            "name": "counterparty_ordinal",
+            "question_key": "fin.clarify.by_recipient",
+            "label_template": "recipient {attr:counterparty_ordinal}"
+          },
+          {
+            "name": "account_last4",
+            "question_key": "fin.clarify.by_account",
+            "label_template": "account ending {attr:account_last4}"
+          },
+          {
+            "name": "amount_minor",
+            "question_key": "fin.clarify.by_amount",
+            "label_template": "{attr:amount_minor} {attr:currency}"
+          }
+        ]
+      },
+      "lexicon_refs": [],
+      "trust_profile": "fin.trust.debit.correct",
+      "outcome_definitions": [
+        "fin.outcome.debit.reversed_once"
+      ],
+      "examples": [
+        "SYNTHETIC: my debit failed, please reverse it"
+      ],
+      "write_when": "subject_resource != null",
+      "action_graph": "fin.graph.reverse"
+    },
+    {
+      "node_id": "fin.payments.unmatched_charge.refund",
+      "pack": "fin",
+      "pack_version": "1.0.0",
+      "parent": null,
+      "display_name": "Refund a charge nothing was delivered for",
+      "slots": [
+        {
+          "name": "subject_resource",
+          "type": "Resource",
+          "resource_kind": "fin.transaction",
+          "required": true,
+          "resolution": "candidate_search"
+        },
+        {
+          "name": "amount",
+          "type": "Quantity",
+          "required": false
+        },
+        {
+          "name": "counterparty",
+          "type": "Party",
+          "required": false
+        },
+        {
+          "name": "when",
+          "type": "TimeRef",
+          "required": false,
+          "question_key": "fin.clarify.when"
+        }
+      ],
+      "subject_slot": "subject_resource",
+      "disambiguation": {
+        "strategy": "ranked_candidates",
+        "auto_resolve_margin": 0.35,
+        "max_candidates_before_escalate": 4,
+        "party_matcher": {
+          "matcher_ref": "fintech/lexicons/party_matcher.json"
+        },
+        "options_key": "fin.clarify.options",
+        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "attribute_order": [
+          {
+            "name": "occurred_at",
+            "question_key": "fin.clarify.by_time",
+            "label_template": "{attr:occurred_at}"
+          },
+          {
+            "name": "counterparty_ordinal",
+            "question_key": "fin.clarify.by_recipient",
+            "label_template": "recipient {attr:counterparty_ordinal}"
+          },
+          {
+            "name": "account_last4",
+            "question_key": "fin.clarify.by_account",
+            "label_template": "account ending {attr:account_last4}"
+          },
+          {
+            "name": "amount_minor",
+            "question_key": "fin.clarify.by_amount",
+            "label_template": "{attr:amount_minor} {attr:currency}"
+          }
+        ]
+      },
+      "lexicon_refs": [],
+      "trust_profile": "fin.trust.charge.refund",
+      "outcome_definitions": [
+        "fin.outcome.charge.refunded_once"
+      ],
+      "examples": [
+        "SYNTHETIC: I was charged and got nothing, please refund it"
+      ],
+      "write_when": "subject_resource != null",
+      "action_graph": "fin.graph.refund"
+    },
+    {
+      "node_id": "fin.payments.disputed_transaction.hold",
+      "pack": "fin",
+      "pack_version": "1.0.0",
+      "parent": null,
+      "display_name": "Hold a disputed transaction",
+      "slots": [
+        {
+          "name": "subject_resource",
+          "type": "Resource",
+          "resource_kind": "fin.transaction",
+          "required": true,
+          "resolution": "candidate_search"
+        },
+        {
+          "name": "amount",
+          "type": "Quantity",
+          "required": false
+        },
+        {
+          "name": "counterparty",
+          "type": "Party",
+          "required": false
+        },
+        {
+          "name": "when",
+          "type": "TimeRef",
+          "required": false,
+          "question_key": "fin.clarify.when"
+        }
+      ],
+      "subject_slot": "subject_resource",
+      "disambiguation": {
+        "strategy": "ranked_candidates",
+        "auto_resolve_margin": 0.35,
+        "max_candidates_before_escalate": 4,
+        "party_matcher": {
+          "matcher_ref": "fintech/lexicons/party_matcher.json"
+        },
+        "options_key": "fin.clarify.options",
+        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "attribute_order": [
+          {
+            "name": "occurred_at",
+            "question_key": "fin.clarify.by_time",
+            "label_template": "{attr:occurred_at}"
+          },
+          {
+            "name": "counterparty_ordinal",
+            "question_key": "fin.clarify.by_recipient",
+            "label_template": "recipient {attr:counterparty_ordinal}"
+          },
+          {
+            "name": "account_last4",
+            "question_key": "fin.clarify.by_account",
+            "label_template": "account ending {attr:account_last4}"
+          },
+          {
+            "name": "amount_minor",
+            "question_key": "fin.clarify.by_amount",
+            "label_template": "{attr:amount_minor} {attr:currency}"
+          }
+        ]
+      },
+      "lexicon_refs": [],
+      "trust_profile": "fin.trust.transaction.hold",
+      "outcome_definitions": [
+        "fin.outcome.hold.present_once"
+      ],
+      "examples": [
+        "SYNTHETIC: put a hold on that disputed transaction"
+      ],
+      "write_when": "subject_resource != null",
+      "action_graph": "fin.graph.hold"
     }
   ],
   "trust_profiles": [
@@ -165,6 +392,112 @@
         "fin.src.core_ledger",
         "fin.src.switch",
         "fin.src.settlement",
+        "fin.src.case_system"
+      ],
+      "max_evidence_age_seconds": 300,
+      "data_sensitivity": "S3_financial_pii"
+    },
+    {
+      "profile_id": "fin.trust.debit.correct",
+      "risk_class": "R2_non_monetary_write",
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer",
+          "ops"
+        ]
+      },
+      "policy_templates": [
+        "fin.pol.workflow.already_corrected",
+        "fin.pol.governed.permit_reverse",
+        "fin.pol.prohibition.remedy"
+      ],
+      "clocks": [
+        "fin.clock.ng.nip_dispute_72h"
+      ],
+      "approvals": [],
+      "prohibited_capabilities": [
+        "fin.cap.transfer_funds",
+        "fin.cap.reverse_transaction",
+        "fin.cap.adjust_balance",
+        "fin.cap.initiate_refund"
+      ],
+      "evidence_required": [
+        "fin.src.core_ledger",
+        "fin.src.switch",
+        "fin.src.destination",
+        "fin.src.case_system"
+      ],
+      "max_evidence_age_seconds": 300,
+      "data_sensitivity": "S3_financial_pii"
+    },
+    {
+      "profile_id": "fin.trust.charge.refund",
+      "risk_class": "R2_non_monetary_write",
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer",
+          "ops"
+        ]
+      },
+      "policy_templates": [
+        "fin.pol.governed.permit_refund",
+        "fin.pol.prohibition.remedy"
+      ],
+      "clocks": [
+        "fin.clock.ng.nip_dispute_72h"
+      ],
+      "approvals": [],
+      "prohibited_capabilities": [
+        "fin.cap.transfer_funds",
+        "fin.cap.reverse_transaction",
+        "fin.cap.adjust_balance",
+        "fin.cap.initiate_refund"
+      ],
+      "evidence_required": [
+        "fin.src.core_ledger",
+        "fin.src.switch",
+        "fin.src.destination",
+        "fin.src.case_system"
+      ],
+      "max_evidence_age_seconds": 300,
+      "data_sensitivity": "S3_financial_pii"
+    },
+    {
+      "profile_id": "fin.trust.transaction.hold",
+      "risk_class": "R2_non_monetary_write",
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer",
+          "ops"
+        ]
+      },
+      "policy_templates": [
+        "fin.pol.governed.permit_hold",
+        "fin.pol.prohibition.remedy"
+      ],
+      "clocks": [
+        "fin.clock.ng.nip_dispute_72h"
+      ],
+      "approvals": [],
+      "prohibited_capabilities": [
+        "fin.cap.transfer_funds",
+        "fin.cap.reverse_transaction",
+        "fin.cap.adjust_balance",
+        "fin.cap.initiate_refund"
+      ],
+      "evidence_required": [
+        "fin.src.core_ledger",
+        "fin.src.switch",
+        "fin.src.destination",
         "fin.src.case_system"
       ],
       "max_evidence_age_seconds": 300,
@@ -243,7 +576,7 @@
       "intent_nodes": [
         "fin.payments.exception.investigate"
       ],
-      "success_predicate": "exists(case where case.id == case_id and case.owner_queue == planned_queue)",
+      "success_predicate": "exists(case where case.id == case_id and case.subject == subject_resource and case.owner_queue == planned_queue)",
       "intermediate_states": [],
       "terminal_states": [
         "ACHIEVED",
@@ -309,6 +642,69 @@
       "sla": {
         "clock": "fin.clock.ng.nip_dispute_72h"
       }
+    },
+    {
+      "outcome_id": "fin.outcome.debit.reversed_once",
+      "intent_nodes": [
+        "fin.payments.failed_debit.reverse"
+      ],
+      "success_predicate": "count(correction where correction.corrects == subject_resource and correction.kind == 'REVERSAL') == 1",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "fin.src.core_ledger",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
+    },
+    {
+      "outcome_id": "fin.outcome.charge.refunded_once",
+      "intent_nodes": [
+        "fin.payments.unmatched_charge.refund"
+      ],
+      "success_predicate": "count(correction where correction.corrects == subject_resource and correction.kind == 'REFUND') == 1",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "fin.src.core_ledger",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
+    },
+    {
+      "outcome_id": "fin.outcome.hold.present_once",
+      "intent_nodes": [
+        "fin.payments.disputed_transaction.hold"
+      ],
+      "success_predicate": "count(hold where hold.subject == subject_resource and hold.status == 'ACTIVE') == 1",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "fin.src.core_ledger",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
     }
   ],
   "capabilities": [
@@ -887,8 +1283,14 @@
       "concurrency_control": "CONDITIONAL_WRITE",
       "retry_safety": "QUERYABLE_BY_KEY",
       "revalidation_reads": [
-        "subject_resource.status",
-        "open_cases"
+        {
+          "name": "subject_resource.status",
+          "comparison": "EQUALS_GRANT"
+        },
+        {
+          "name": "open_cases",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -961,6 +1363,18 @@
           "error_rate": 0.5,
           "window_s": 60
         }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin_case_system",
+        "command": "create_case",
+        "param_map": {
+          "transaction_ref": "transaction_ref",
+          "reason_code": "reason_code",
+          "created_by_intent": "created_by_intent",
+          "epoch": "epoch",
+          "owner_queue": "owner_queue",
+          "priority": "priority"
+        }
       }
     },
     {
@@ -972,8 +1386,14 @@
       "concurrency_control": "CONDITIONAL_WRITE",
       "retry_safety": "QUERYABLE_BY_KEY",
       "revalidation_reads": [
-        "case_status",
-        "existing_complaint_reference"
+        {
+          "name": "case_status",
+          "comparison": "EQUALS_GRANT"
+        },
+        {
+          "name": "existing_complaint_reference",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -1057,8 +1477,14 @@
       "concurrency_control": "CONDITIONAL_WRITE",
       "retry_safety": "QUERYABLE_BY_KEY",
       "revalidation_reads": [
-        "case_status",
-        "current_queue"
+        {
+          "name": "case_status",
+          "comparison": "EQUALS_GRANT"
+        },
+        {
+          "name": "current_queue",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -1130,6 +1556,15 @@
           "error_rate": 0.5,
           "window_s": 60
         }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin_case_system",
+        "command": "route_case",
+        "param_map": {
+          "case_id": "case_id",
+          "reason_code": "reason_code",
+          "owner_queue": "owner_queue"
+        }
       }
     },
     {
@@ -1141,7 +1576,10 @@
       "concurrency_control": "NONE",
       "retry_safety": "QUERYABLE_BY_KEY",
       "revalidation_reads": [
-        "case_status"
+        {
+          "name": "case_status",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -1213,6 +1651,15 @@
         "circuit_breaker": {
           "error_rate": 0.5,
           "window_s": 60
+        }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin_case_system",
+        "command": "append_evidence",
+        "param_map": {
+          "case_id": "case_id",
+          "payload": "payload",
+          "reason_code": "reason_code"
         }
       }
     },
@@ -1759,6 +2206,308 @@
           "window_s": 60
         }
       }
+    },
+    {
+      "capability_id": "fin.cap.reverse_failed_debit",
+      "business_meaning": "Add one reversing entry linked to a debit that failed, for at most the original amount (SYNTHETIC)",
+      "input_schema": "fintech/schemas/reverse_failed_debit.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer",
+          "ops"
+        ]
+      },
+      "policy_templates": [
+        "fin.pol.workflow.already_corrected",
+        "fin.pol.governed.permit_reverse"
+      ],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CORRECTS_EFFECT",
+      "blast_radius": "one original entry of one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "core_ledger.find_by_idempotency_key"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [
+        {
+          "name": "subject_resource.status",
+          "comparison": "EQUALS_GRANT"
+        }
+      ],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "LOW",
+        "regulatory": "LOW",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "IRREVERSIBLE"
+      },
+      "expected_outcome": "fin.outcome.debit.reversed_once",
+      "verification": {
+        "method": "independent_read",
+        "source": "fin.src.core_ledger"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "COMPENSATING",
+        "slot_key": {
+          "family": "fin.slot.transaction_remedy",
+          "subject": "original_ref"
+        },
+        "min_connector_tier": "A",
+        "blind_spot": "A correction another writer makes between our read and our write is seen only at verification.",
+        "magnitude_bound": {
+          "parameter": "amount_minor",
+          "at_most": "ORIGINAL"
+        }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin_core_ledger",
+        "command": "reverse_failed_debit",
+        "param_map": {
+          "original_ref": "original_ref",
+          "amount_minor": "amount_minor",
+          "reason_code": "reason_code"
+        }
+      }
+    },
+    {
+      "capability_id": "fin.cap.refund_unmatched_charge",
+      "business_meaning": "Add one refund entry linked to a charge that no delivery matched, for at most the original amount (SYNTHETIC)",
+      "input_schema": "fintech/schemas/refund_unmatched_charge.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer",
+          "ops"
+        ]
+      },
+      "policy_templates": [
+        "fin.pol.governed.permit_refund"
+      ],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CORRECTS_EFFECT",
+      "blast_radius": "one original entry of one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "core_ledger.find_by_idempotency_key"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [
+        {
+          "name": "subject_resource.status",
+          "comparison": "EQUALS_GRANT"
+        }
+      ],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "LOW",
+        "regulatory": "LOW",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "IRREVERSIBLE"
+      },
+      "expected_outcome": "fin.outcome.charge.refunded_once",
+      "verification": {
+        "method": "independent_read",
+        "source": "fin.src.core_ledger"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "COMPENSATING",
+        "slot_key": {
+          "family": "fin.slot.transaction_remedy",
+          "subject": "original_ref"
+        },
+        "min_connector_tier": "A",
+        "blind_spot": "A correction another writer makes between our read and our write is seen only at verification.",
+        "magnitude_bound": {
+          "parameter": "amount_minor",
+          "at_most": "ORIGINAL"
+        }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin_core_ledger",
+        "command": "refund_unmatched_charge",
+        "param_map": {
+          "original_ref": "original_ref",
+          "amount_minor": "amount_minor",
+          "reason_code": "reason_code"
+        }
+      }
+    },
+    {
+      "capability_id": "fin.cap.place_dispute_hold",
+      "business_meaning": "Place one hold on a disputed transaction; it moves no value and only a person releases it (SYNTHETIC)",
+      "input_schema": "fintech/schemas/place_dispute_hold.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer",
+          "ops"
+        ]
+      },
+      "policy_templates": [
+        "fin.pol.governed.permit_hold"
+      ],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one entry of one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "core_ledger.find_by_idempotency_key"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [
+        {
+          "name": "subject_resource.status",
+          "comparison": "EQUALS_GRANT"
+        }
+      ],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "LOW",
+        "regulatory": "LOW",
+        "access": "LOW",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "fin.outcome.hold.present_once",
+      "verification": {
+        "method": "independent_read",
+        "source": "fin.src.core_ledger"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "CONTAINMENT",
+        "slot_key": {
+          "family": "fin.slot.transaction_hold",
+          "subject": "original_ref"
+        },
+        "min_connector_tier": "B",
+        "blind_spot": "The hold contains only what the target enforces against every writer."
+      },
+      "adapter_binding": {
+        "connector_ref": "fin_core_ledger",
+        "command": "place_dispute_hold",
+        "param_map": {
+          "original_ref": "original_ref",
+          "reason_code": "reason_code"
+        }
+      }
+    }
+  ],
+  "archetype_bindings": [
+    {
+      "capability_id": "fin.cap.create_escalation_case",
+      "archetype": "CREATE_WORK_ITEM"
+    },
+    {
+      "capability_id": "fin.cap.route_to_internal_owner",
+      "archetype": "ROUTE_WORK_ITEM"
+    },
+    {
+      "capability_id": "fin.cap.record_investigation_evidence",
+      "archetype": "APPEND_EVIDENCE"
+    },
+    {
+      "capability_id": "fin.cap.log_complaint_reference",
+      "archetype": "LOG_REFERENCE"
     }
   ],
   "evidence_sources": [
@@ -1949,6 +2698,17 @@
         "reason_code": "fin.reason.permitted"
       },
       {
+        "rule_id": "fin.pol.explicit.permit_investigation_read",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.payments.exception.investigate"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
         "rule_id": "fin.pol.default.permit_case_writes",
         "class": "DEFAULT",
         "evaluation_time": "AT_DECISION",
@@ -1959,6 +2719,50 @@
         "condition": "subject_resource.status == 'RESOLVED'",
         "effect": "PERMIT",
         "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.governed.permit_reverse",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.reverse_failed_debit"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.governed.permit_refund",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.refund_unmatched_charge"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.governed.permit_hold",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.place_dispute_hold"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.workflow.already_corrected",
+        "class": "WORKFLOW",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.reverse_failed_debit"
+        ],
+        "condition": "transaction.failed_debit_state != 'NOT_POSTED'",
+        "effect": "REJECT",
+        "reason_code": "fin.reason.already_corrected"
       }
     ]
   },
@@ -2005,6 +2809,21 @@
       "code": "fin.reason.sla_breached",
       "meaning": "The regulatory clock is breached",
       "produced_by": "CLOCK_MAPPING"
+    },
+    {
+      "code": "fin.reason.already_corrected",
+      "meaning": "The effect is confirmed or a correction already exists, so no correction is made",
+      "produced_by": "STATE_MAPPING"
+    },
+    {
+      "code": "fin.reason.finality_not_established",
+      "meaning": "An absence of the effect is not yet final, so a person decides",
+      "produced_by": "STATE_MAPPING"
+    },
+    {
+      "code": "fin.reason.exposure_envelope_full",
+      "meaning": "The residual-risk envelope has no room for this correction, so a person decides",
+      "produced_by": "STATE_MAPPING"
     }
   ],
   "evidence_descriptors": [
@@ -2014,6 +2833,12 @@
       "fields": {
         "id": {
           "type": "Reference"
+        },
+        "failed_debit_state": {
+          "type": "Enum",
+          "values": [
+            "NOT_POSTED"
+          ]
         }
       }
     },
@@ -2114,6 +2939,38 @@
           "type": "Timestamp"
         }
       }
+    },
+    {
+      "entity": "correction",
+      "source": "fin.src.core_ledger",
+      "fields": {
+        "corrects": {
+          "type": "Reference"
+        },
+        "kind": {
+          "type": "Enum",
+          "values": [
+            "REVERSAL",
+            "REFUND"
+          ]
+        }
+      }
+    },
+    {
+      "entity": "hold",
+      "source": "fin.src.core_ledger",
+      "fields": {
+        "subject": {
+          "type": "Reference"
+        },
+        "status": {
+          "type": "Enum",
+          "values": [
+            "ACTIVE",
+            "RELEASED"
+          ]
+        }
+      }
     }
   ],
   "predicate_variables": {
@@ -2131,6 +2988,9 @@
     },
     "principal_id": {
       "type": "Reference"
+    },
+    "original_magnitude": {
+      "type": "Integer"
     },
     "intent_id": {
       "type": "Reference"
@@ -2209,6 +3069,12 @@
         "AT_RISK",
         "BREACHED"
       ]
+    },
+    "transaction.failed_debit_state": {
+      "type": "Enum",
+      "values": [
+        "NOT_POSTED"
+      ]
     }
   },
   "routing_allowlist": [
@@ -2251,26 +3117,67 @@
     {
       "code": "PAYMENT_RECONSTRUCTION",
       "label": "A reconstruction of a payment was requested"
+    },
+    {
+      "code": "FAILED_DEBIT_REVERSAL_REQUEST",
+      "label": "A customer asked for a failed debit to be reversed"
+    },
+    {
+      "code": "UNMATCHED_CHARGE_REFUND_REQUEST",
+      "label": "A customer asked for a charge no delivery matched to be refunded"
+    },
+    {
+      "code": "DISPUTED_TRANSACTION_HOLD_REQUEST",
+      "label": "A customer asked for a hold on a disputed transaction"
     }
   ],
   "action_graph_files": [
     "fintech/graph/g1_investigate.json",
     "fintech/graph/g2_escalate.json",
-    "fintech/graph/g3_complaint.json"
+    "fintech/graph/g3_complaint.json",
+    "fintech/graph/g4_reverse.json",
+    "fintech/graph/g5_refund.json",
+    "fintech/graph/g6_hold.json"
   ],
   "understanding": {
     "ranking": {
-      "weights": {
-        "amount": "0.35",
-        "recipient": "0.25",
-        "temporal": "0.20",
-        "relationship": "0.10",
-        "type_direction": "0.10"
-      },
+      "features": [
+        {
+          "id": "amount",
+          "kind": "tolerance",
+          "field": "amount_minor",
+          "weight": "0.35",
+          "tolerance_ratio": "0.01",
+          "unit_field": "currency"
+        },
+        {
+          "id": "recipient",
+          "kind": "alias",
+          "field": "counterparty",
+          "weight": "0.25"
+        },
+        {
+          "id": "temporal",
+          "kind": "temporal",
+          "field": "occurred_at",
+          "weight": "0.20",
+          "tolerance_seconds": 7200
+        },
+        {
+          "id": "relationship",
+          "kind": "exact",
+          "field": "known_party",
+          "weight": "0.10"
+        },
+        {
+          "id": "type_direction",
+          "kind": "categorical",
+          "field": "direction",
+          "weight": "0.10"
+        }
+      ],
       "absolute_floor": "0.70",
-      "max_raw_candidates": 20,
-      "amount_tolerance_ratio": "0.01",
-      "time_tolerance_seconds": 7200
+      "max_raw_candidates": 20
     },
     "proposable_flags": [
       {
@@ -2332,6 +3239,7 @@
     {
       "capability_id": "fin.cap.create_escalation_case",
       "outcome_id": "fin.outcome.exception.case_opened",
+      "subject_variable": "subject_resource",
       "variables": {
         "subject_resource": "SUBJECT",
         "intent_id": "INTENT_ID"
@@ -2341,27 +3249,66 @@
     {
       "capability_id": "fin.cap.route_to_internal_owner",
       "outcome_id": "fin.outcome.exception.case_routed",
+      "subject_variable": "subject_resource",
       "variables": {
+        "subject_resource": "SUBJECT",
         "case_id": "PLAN_PARAM:case_id",
         "planned_queue": "PLAN_PARAM:owner_queue"
+      },
+      "disclosure": {
+        "case_id": "VERBATIM",
+        "owner_queue": "VERBATIM"
       },
       "retry_safety": "QUERYABLE_BY_KEY"
     },
     {
       "capability_id": "fin.cap.record_investigation_evidence",
       "outcome_id": "fin.outcome.exception.evidence_recorded",
+      "subject_variable": "case_id",
       "variables": {
         "case_id": "PLAN_PARAM:case_id",
         "planned_payload_hash": "PLAN_PARAM:payload"
+      },
+      "disclosure": {
+        "case_id": "VERBATIM",
+        "payload": "HASHED"
       },
       "retry_safety": "QUERYABLE_BY_KEY"
     },
     {
       "capability_id": "fin.cap.log_complaint_reference",
       "outcome_id": "fin.outcome.exception.complaint_logged",
+      "subject_variable": "subject_resource",
       "variables": {
         "subject_resource": "SUBJECT",
         "logical_resolution_epoch": "EPOCH"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY"
+    },
+    {
+      "capability_id": "fin.cap.reverse_failed_debit",
+      "outcome_id": "fin.outcome.debit.reversed_once",
+      "subject_variable": "subject_resource",
+      "variables": {
+        "subject_resource": "SUBJECT"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY"
+    },
+    {
+      "capability_id": "fin.cap.refund_unmatched_charge",
+      "outcome_id": "fin.outcome.charge.refunded_once",
+      "subject_variable": "subject_resource",
+      "variables": {
+        "subject_resource": "SUBJECT"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY"
+    },
+    {
+      "capability_id": "fin.cap.place_dispute_hold",
+      "outcome_id": "fin.outcome.hold.present_once",
+      "subject_variable": "subject_resource",
+      "variables": {
+        "subject_resource": "SUBJECT"
       },
       "retry_safety": "QUERYABLE_BY_KEY"
     }
@@ -2391,5 +3338,77 @@
     "INSUFFICIENT_EVIDENCE": [
       "DO_NOT_RESEND"
     ]
-  }
+  },
+  "locale_formats": [
+    {
+      "locale": "en-NG",
+      "date": "D MMM YYYY",
+      "time": "HH:mm",
+      "number": "#,###"
+    }
+  ],
+  "units": [
+    {
+      "code": "NGN",
+      "minor_exponent": 2,
+      "display_patterns": [
+        "{major}.{minor} NGN",
+        "{major} NGN"
+      ]
+    }
+  ],
+  "candidate_features": [
+    {
+      "key": "amount_minor",
+      "source_role": "QUANTITY_MINOR",
+      "value_type": "INTEGER",
+      "filter": "RANGE"
+    },
+    {
+      "key": "currency",
+      "source_role": "UNIT",
+      "value_type": "STRING",
+      "filter": "EQUALS",
+      "values": [
+        "NGN"
+      ]
+    },
+    {
+      "key": "occurred_at",
+      "source_role": "OCCURRED_AT",
+      "value_type": "STRING",
+      "filter": "WINDOW"
+    },
+    {
+      "key": "counterparty",
+      "source_role": "PARTY_NAME",
+      "value_type": "STRING",
+      "filter": "TEXT"
+    },
+    {
+      "key": "known_party",
+      "source_role": "PARTY_KNOWN",
+      "value_type": "BOOLEAN"
+    },
+    {
+      "key": "direction",
+      "source_role": "DIRECTION",
+      "value_type": "STRING",
+      "filter": "EQUALS",
+      "values": [
+        "OUTGOING",
+        "INCOMING"
+      ]
+    },
+    {
+      "key": "account_last4",
+      "source_role": "CONTAINER_SUFFIX",
+      "value_type": "STRING"
+    },
+    {
+      "key": "counterparty_ordinal",
+      "source_role": "PARTY_ORDINAL",
+      "value_type": "STRING"
+    }
+  ]
 }

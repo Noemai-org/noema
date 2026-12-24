@@ -63,6 +63,9 @@ type confirmationRouteConfig struct {
 	Timeout  time.Duration
 	Decode   ConfirmationAnswerDecoder
 	Logger   *slog.Logger // optional: nil logs nothing
+	// Continue is told, after the Record holds an ACCEPT, which request it was (the tenant is the session's). It starts the investigation's fresh evaluation and returns at once; it
+	// is not asked for a DECLINE, an expiry or a refused answer. Optional: nil continues nothing (the answer is still recorded).
+	Continue func(tenantID, requestID string)
 }
 
 // Refusal outcomes and their fixed log text: one line per refused answer, carrying the outcome, tenant, request ID (from the path) and the session's principal ID only. Never the body, the answer or a role.
@@ -207,6 +210,9 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 		case err != nil:
 			publicError(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The service is not available now.", corr)
 			return
+		}
+		if ans.Response == confirm.Accept && c.Continue != nil {
+			c.Continue(p.Tenant, pathID) // the Record holds the answer: a continuation that cannot run is the continuation's to report, the answer stands
 		}
 		out, err := crypto.CanonicalJSON(map[string]any{"schema_version": "1.0", "state": "received"})
 		if err != nil {

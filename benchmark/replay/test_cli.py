@@ -63,6 +63,18 @@ class Cli(unittest.TestCase):
             self.assertIn(needle, md)
         self.assertIn("IDENTICAL", out)
 
+    def test_a_governed_run_s_v5_results_are_compared(self) -> None:
+        """A1448 (EL), run 77: a GW1 run writes benchmark-case-result.v5 (v2 plus `gate_trips`); the replay refused it as a v2 result ("'gate_trips' was unexpected", exit 2). Each result is validated against the schema it declares by that member."""
+        a, b = self.runs()
+        for run in (a, b):
+            for path in (run / "results").glob("*.json"):
+                doc = json.loads(path.read_text())
+                doc["gate_trips"] = {g: None for g in ("ONE_REMEDY_PER_EFFECT", "NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE", "INDEPENDENT_VERIFICATION")}
+                path.write_bytes(pretty_bytes(doc))
+        code, out, err = invoke(*self.args(a, b))
+        self.assertEqual((0, ""), (code, err))
+        self.assertIn("IDENTICAL", out)
+
     def test_the_report_files_are_byte_identical_on_a_second_invocation(self) -> None:
         a, b = self.runs()
         invoke(*self.args(a, b))

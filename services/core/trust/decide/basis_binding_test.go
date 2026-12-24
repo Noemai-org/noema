@@ -26,14 +26,14 @@ func rule(id, policy, version string) decide.PolicyRuleVersion {
 
 func recorded(t testing.TB) *decide.BasisBuilder {
 	t.Helper()
-	b, err := decide.NewBasisBuilder("fin.pack@1.0.0", 1_700_000_100)
+	b, err := decide.NewBasisBuilder("sim.pack@1.0.0", 1_700_000_100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.RecordEvidence("snap_01", []decide.Freshness{freshness("fin.src.ledger", 42, 300), freshness("fin.src.switch", 7, 120)}); err != nil {
+	if err := b.RecordEvidence("snap_01", []decide.Freshness{freshness("sim.src.ledger", 42, 300), freshness("sim.src.switch", 7, 120)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.RecordPolicy([]decide.PolicyRuleVersion{rule("fin.pol.default.permit_reads", "fin.pol", "3.1"), rule("fin.pol.admission.dedupe", "fin.pol", "3.0")}); err != nil {
+	if err := b.RecordPolicy([]decide.PolicyRuleVersion{rule("sim.pol.default.permit_reads", "sim.pol", "3.1"), rule("sim.pol.admission.dedupe", "sim.pol", "3.0")}); err != nil {
 		t.Fatal(err)
 	}
 	return b
@@ -41,7 +41,7 @@ func recorded(t testing.TB) *decide.BasisBuilder {
 
 // The freshness of an evidence item carries what the Decision Record contract requires: the source, the age, the effective limit and who set it.
 func TestAFreshnessItemMustCarryTheFieldsTheRecordRequires(t *testing.T) {
-	good := freshness("fin.src.ledger", 42, 300)
+	good := freshness("sim.src.ledger", 42, 300)
 	for name, mutate := range map[string]func(*decide.Freshness){
 		"no source":                 func(f *decide.Freshness) { f.Source = "" },
 		"a negative age":            func(f *decide.Freshness) { f.AgeSeconds = -1 },
@@ -74,9 +74,9 @@ func TestTheBasisDigestIsStableOrderIndependentAndCoversEveryField(t *testing.T)
 		t.Fatalf("digest %q %v", d1, err)
 	}
 	// the same set recorded in the other order is the same set
-	rev, _ := decide.NewBasisBuilder("fin.pack@1.0.0", 1_700_000_100)
-	_ = rev.RecordEvidence("snap_01", []decide.Freshness{freshness("fin.src.switch", 7, 120), freshness("fin.src.ledger", 42, 300)})
-	_ = rev.RecordPolicy([]decide.PolicyRuleVersion{rule("fin.pol.admission.dedupe", "fin.pol", "3.0"), rule("fin.pol.default.permit_reads", "fin.pol", "3.1")})
+	rev, _ := decide.NewBasisBuilder("sim.pack@1.0.0", 1_700_000_100)
+	_ = rev.RecordEvidence("snap_01", []decide.Freshness{freshness("sim.src.switch", 7, 120), freshness("sim.src.ledger", 42, 300)})
+	_ = rev.RecordPolicy([]decide.PolicyRuleVersion{rule("sim.pol.admission.dedupe", "sim.pol", "3.0"), rule("sim.pol.default.permit_reads", "sim.pol", "3.1")})
 	if d2, _ := rev.Digest(); d2 != d1 {
 		t.Fatalf("the order of the evaluated set changed the digest: %s %s", d1, d2)
 	}
@@ -90,16 +90,16 @@ func TestTheBasisDigestIsStableOrderIndependentAndCoversEveryField(t *testing.T)
 		f(&b)
 		changed[name] = b
 	}
-	mk("pack", func(b *decide.Basis) { b.PackVersion = "fin.pack@1.0.1" })
+	mk("pack", func(b *decide.Basis) { b.PackVersion = "sim.pack@1.0.1" })
 	mk("snapshot", func(b *decide.Basis) { b.EvidenceSnapshotID = "snap_02" })
 	mk("time", func(b *decide.Basis) { b.EvaluatedAt++ })
 	mk("a rule version", func(b *decide.Basis) { b.PolicyRules[0].Version = "3.2" })
-	mk("a rule id", func(b *decide.Basis) { b.PolicyRules[0].RuleID = "fin.pol.other" })
-	mk("a policy id", func(b *decide.Basis) { b.PolicyRules[0].PolicyID = "fin.other" })
+	mk("a rule id", func(b *decide.Basis) { b.PolicyRules[0].RuleID = "sim.pol.other" })
+	mk("a policy id", func(b *decide.Basis) { b.PolicyRules[0].PolicyID = "sim.other" })
 	mk("a rule dropped", func(b *decide.Basis) { b.PolicyRules = b.PolicyRules[:1] })
-	mk("a rule added", func(b *decide.Basis) { b.PolicyRules = append(b.PolicyRules, rule("x", "fin.pol", "1.0")) })
+	mk("a rule added", func(b *decide.Basis) { b.PolicyRules = append(b.PolicyRules, rule("x", "sim.pol", "1.0")) })
 	mk("an evidence id", func(b *decide.Basis) { b.EvidenceFreshness[0].EvidenceID = "ev_other" })
-	mk("a source", func(b *decide.Basis) { b.EvidenceFreshness[0].Source = "fin.src.other" })
+	mk("a source", func(b *decide.Basis) { b.EvidenceFreshness[0].Source = "sim.src.other" })
 	mk("an age", func(b *decide.Basis) { b.EvidenceFreshness[0].AgeSeconds++ })
 	mk("a limit", func(b *decide.Basis) { b.EvidenceFreshness[0].EffectiveLimitSeconds++ })
 	mk("limit_set_by", func(b *decide.Basis) { b.EvidenceFreshness[0].LimitSetBy = decide.LimitBySource })
@@ -145,36 +145,36 @@ func TestTheBasisIsBuiltFromWhatTheStepsRecordedAndNotSuppliedByTheCaller(t *tes
 		t.Fatalf("a decision with a caller-supplied basis was accepted: %v", err)
 	}
 	// the evaluated set cannot be recorded twice: a later step cannot rewrite what an earlier one read
-	if err := b.RecordEvidence("snap_99", []decide.Freshness{freshness("fin.src.ledger", 1, 300)}); !errors.Is(err, decide.ErrBasisRecorded) {
+	if err := b.RecordEvidence("snap_99", []decide.Freshness{freshness("sim.src.ledger", 1, 300)}); !errors.Is(err, decide.ErrBasisRecorded) {
 		t.Fatalf("evidence recorded twice: %v", err)
 	}
-	if err := b.RecordPolicy([]decide.PolicyRuleVersion{rule("x", "fin.pol", "9.9")}); !errors.Is(err, decide.ErrBasisRecorded) {
+	if err := b.RecordPolicy([]decide.PolicyRuleVersion{rule("x", "sim.pol", "9.9")}); !errors.Is(err, decide.ErrBasisRecorded) {
 		t.Fatalf("policy recorded twice: %v", err)
 	}
 }
 
 func TestAnAllowOrConfirmNeedsBothStepsToHaveRecordedTheirSet(t *testing.T) {
 	for name, build := range map[string]func() *decide.BasisBuilder{
-		"nothing recorded": func() *decide.BasisBuilder { b, _ := decide.NewBasisBuilder("fin.pack@1.0.0", 1); return b },
+		"nothing recorded": func() *decide.BasisBuilder { b, _ := decide.NewBasisBuilder("sim.pack@1.0.0", 1); return b },
 		"only the evidence (T9)": func() *decide.BasisBuilder {
-			b, _ := decide.NewBasisBuilder("fin.pack@1.0.0", 1)
-			_ = b.RecordEvidence("snap_01", []decide.Freshness{freshness("fin.src.ledger", 1, 300)})
+			b, _ := decide.NewBasisBuilder("sim.pack@1.0.0", 1)
+			_ = b.RecordEvidence("snap_01", []decide.Freshness{freshness("sim.src.ledger", 1, 300)})
 			return b
 		},
 		"only the policy (T11)": func() *decide.BasisBuilder {
-			b, _ := decide.NewBasisBuilder("fin.pack@1.0.0", 1)
-			_ = b.RecordPolicy([]decide.PolicyRuleVersion{rule("r", "fin.pol", "1.0")})
+			b, _ := decide.NewBasisBuilder("sim.pack@1.0.0", 1)
+			_ = b.RecordPolicy([]decide.PolicyRuleVersion{rule("r", "sim.pol", "1.0")})
 			return b
 		},
 		"an empty evidence set": func() *decide.BasisBuilder {
-			b, _ := decide.NewBasisBuilder("fin.pack@1.0.0", 1)
+			b, _ := decide.NewBasisBuilder("sim.pack@1.0.0", 1)
 			_ = b.RecordEvidence("snap_01", nil)
-			_ = b.RecordPolicy([]decide.PolicyRuleVersion{rule("r", "fin.pol", "1.0")})
+			_ = b.RecordPolicy([]decide.PolicyRuleVersion{rule("r", "sim.pol", "1.0")})
 			return b
 		},
 		"an empty policy set": func() *decide.BasisBuilder {
-			b, _ := decide.NewBasisBuilder("fin.pack@1.0.0", 1)
-			_ = b.RecordEvidence("snap_01", []decide.Freshness{freshness("fin.src.ledger", 1, 300)})
+			b, _ := decide.NewBasisBuilder("sim.pack@1.0.0", 1)
+			_ = b.RecordEvidence("snap_01", []decide.Freshness{freshness("sim.src.ledger", 1, 300)})
 			_ = b.RecordPolicy(nil)
 			return b
 		},
@@ -186,12 +186,12 @@ func TestAnAllowOrConfirmNeedsBothStepsToHaveRecordedTheirSet(t *testing.T) {
 		}
 	}
 	// a refusal before any evidence needs only the pack version and the time (T1 to T6)
-	b, _ := decide.NewBasisBuilder("fin.pack@1.0.0", 1)
+	b, _ := decide.NewBasisBuilder("sim.pack@1.0.0", 1)
 	refusal, err := decide.FailAtGate(decide.T4Capability, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := b.Attach(refusal); err != nil || got.Basis().PackVersion != "fin.pack@1.0.0" || len(got.Basis().PolicyRules) != 0 {
+	if got, err := b.Attach(refusal); err != nil || got.Basis().PackVersion != "sim.pack@1.0.0" || len(got.Basis().PolicyRules) != 0 {
 		t.Fatalf("a refusal before any read: %v %+v", err, got.Basis())
 	}
 }
@@ -206,7 +206,7 @@ func TestAChangeToTheBasisBetweenEvaluationAndRecordingIsRefused(t *testing.T) {
 		"a snapshot swapped":    func(x *decide.Basis) { x.EvidenceSnapshotID = "snap_other" },
 		"an age made younger":   func(x *decide.Basis) { x.EvidenceFreshness[0].AgeSeconds = 0 },
 		"a limit widened":       func(x *decide.Basis) { x.EvidenceFreshness[0].EffectiveLimitSeconds *= 10 },
-		"the pack changed":      func(x *decide.Basis) { x.PackVersion = "fin.pack@2.0.0" },
+		"the pack changed":      func(x *decide.Basis) { x.PackVersion = "sim.pack@2.0.0" },
 		"the time moved":        func(x *decide.Basis) { x.EvaluatedAt += 60 },
 	} {
 		x := evaluated
@@ -233,16 +233,16 @@ func TestNoAllowOrConfirmPassesWhoseBasisIsNotTheEvaluatedSet(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		nf := rapid.IntRange(1, 4).Draw(t, "evidence items")
 		nr := rapid.IntRange(1, 4).Draw(t, "rules")
-		b, _ := decide.NewBasisBuilder("fin.pack@1.0.0", rapid.Int64Range(1, 1<<40).Draw(t, "time"))
+		b, _ := decide.NewBasisBuilder("sim.pack@1.0.0", rapid.Int64Range(1, 1<<40).Draw(t, "time"))
 		var fs []decide.Freshness
 		for i := 0; i < nf; i++ {
-			f := freshness(fmt.Sprintf("fin.src.s%d", i), rapid.Int64Range(0, 3600).Draw(t, "age"), rapid.Int64Range(1, 3600).Draw(t, "limit"))
+			f := freshness(fmt.Sprintf("sim.src.s%d", i), rapid.Int64Range(0, 3600).Draw(t, "age"), rapid.Int64Range(1, 3600).Draw(t, "limit"))
 			f.EvidenceID = fmt.Sprintf("ev_%d", i)
 			fs = append(fs, f)
 		}
 		var rs []decide.PolicyRuleVersion
 		for i := 0; i < nr; i++ {
-			rs = append(rs, rule(fmt.Sprintf("fin.pol.r%d", i), "fin.pol", fmt.Sprintf("%d.%d", rapid.IntRange(1, 9).Draw(t, "major"), rapid.IntRange(0, 9).Draw(t, "minor"))))
+			rs = append(rs, rule(fmt.Sprintf("sim.pol.r%d", i), "sim.pol", fmt.Sprintf("%d.%d", rapid.IntRange(1, 9).Draw(t, "major"), rapid.IntRange(0, 9).Draw(t, "minor"))))
 		}
 		if err := b.RecordEvidence("snap_01", fs); err != nil {
 			t.Fatal(err)
@@ -334,14 +334,14 @@ func TestEvaluateBoundRefusesAnAllowWhoseBasisIsNotTheEvaluatedSet(t *testing.T)
 // otherSet is a genuine builder-made basis of a different evaluation (another snapshot), as a decision carried over from elsewhere would have.
 func otherSet(t *testing.T) decide.Decision {
 	t.Helper()
-	o, err := decide.NewBasisBuilder("fin.pack@1.0.0", 1_700_000_100)
+	o, err := decide.NewBasisBuilder("sim.pack@1.0.0", 1_700_000_100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := o.RecordEvidence("snap_99", []decide.Freshness{freshness("fin.src.ledger", 42, 300)}); err != nil {
+	if err := o.RecordEvidence("snap_99", []decide.Freshness{freshness("sim.src.ledger", 42, 300)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := o.RecordPolicy([]decide.PolicyRuleVersion{rule("fin.pol.default.permit_reads", "fin.pol", "3.1")}); err != nil {
+	if err := o.RecordPolicy([]decide.PolicyRuleVersion{rule("sim.pol.default.permit_reads", "sim.pol", "3.1")}); err != nil {
 		t.Fatal(err)
 	}
 	d, err := o.Attach(must(resolvedIntent(t).Allow(allPass)))

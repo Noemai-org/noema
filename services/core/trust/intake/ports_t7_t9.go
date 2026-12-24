@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -58,6 +59,19 @@ type TargetCandidates struct {
 	Ranked []RankedCandidate
 	// SetID is the candidate set the adapter recorded (cns_..., the object of its CANDIDATES_RESOLVED event, A803 item 2) for this read; empty when the adapter recorded none.
 	SetID string
+	// Resolution is the ranking the adapter made of the candidates, for CANDIDATES_RESOLVED (A1290); nil when it made none.
+	Resolution *candidaterank.Resolution
+	// ReferenceSlot is the reference slot the ranking is about; set only by ResolvedRanker.RankResolved, which Trust uses to treat a model-resolved reference as unresolved when its own ranking disagrees (A1297).
+	ReferenceSlot string
+}
+
+// ErrCandidatesNotNeeded is returned by a ResolvedRanker for an intent it has nothing to check: the node has no candidate data, or the port cannot rank for a resolved slot (A1297). It is not a failure.
+var ErrCandidatesNotNeeded = errors.New("intake: the intent has no candidates to rank")
+
+// ResolvedRanker is what a Candidates port implements to hold the reference an intent names as RESOLVED to Trust's own ranking (A1297): it reads the scoped candidates and ranks them with the pack's
+// features, floor and margin, as for an unresolved slot. A port that does not implement it is not asked, and a resolved intent passes T7 without a read as before.
+type ResolvedRanker interface {
+	RankResolved(ctx context.Context, tenantID, principalID string, a AdmittedIntent) (TargetCandidates, error)
 }
 
 // Candidates is the T7 read: the candidates for the admitted intent's unresolved reference slot, scoped to the session's principal, and the pack's disambiguation data. It

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // pgDispatchBudget is the SQLSTATE of migration 0023: the key's dispatch budget is spent, or the event's key cannot be read.
@@ -17,6 +19,7 @@ const pgDispatchBudget = "NS002"
 const (
 	eventGrantSpent        = "GRANT_SPENT"
 	eventDispatchAttempted = "DISPATCH_ATTEMPTED"
+	eventSlotDispatched    = "EFFECT_SLOT_DISPATCHED"
 	eventSecurity          = "SECURITY_EVENT"
 	kindCollision          = "IDEMPOTENCY_COLLISION"
 )
@@ -72,7 +75,8 @@ var errNothingWritten = errors.New(errPrefix + "nothing written")
 func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendCommand) (controller.SpendResult, error) {
 	g := cmd.Grant
 	var status, nonce string
-	err := tx.QueryRow(ctx, `SELECT status, nonce FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID).Scan(&status, &nonce)
+	var issuedAt time.Time
+	err := tx.QueryRow(ctx, `SELECT status, nonce, created_at FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID).Scan(&status, &nonce, &issuedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return controller.SpendResult{}, fixed("the grant does not exist", err)
 	}
@@ -94,11 +98,12 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	// The scoped brake, in the fixed lock order: the tenant's switch above, then the capability's scope, then the principal's (A835, A866). It is read in this serializable transaction, so an engage that
 	// commits between this read and the commit makes one of the two fail with 40001 and the retry sees it.
-	scopes, err := engagedScopes(ctx, tx, g.TenantID)
+	// An engage voids the grants that were open (migration 0073): a scope that was engaged and cleared since this grant was issued still stops it.
+	marks, err := scopeMarks(ctx, tx, g.TenantID)
 	if err != nil {
 		return controller.SpendResult{}, fixed("the scoped brake could not be read", err)
 	}
-	if _, hit := brake.Engaged(scopes, g.CapabilityID, g.PrincipalID); hit {
+	if _, hit := brake.Stopped(marks, g.CapabilityID, g.PrincipalID, issuedAt); hit {
 		return controller.SpendResult{WritesDisabled: true}, nil
 	}
 	superseded, err := policySuperseded(ctx, tx, g)
@@ -139,6 +144,10 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		if answer != slotReserved {
 			return controller.SpendResult{SlotAnswer: answer}, nil
 		}
+		// A1662, PERD 32.4: the slot is DISPATCHED in this transaction, so the event that says so is appended here, before anything is sent; if it cannot be, nothing is spent or dispatched.
+		if err := l.record(ctx, tx, g.TenantID, g.CorrelationID, g.GrantID, eventSlotDispatched, "", "", slotDispatched(g, cmd.Facts)); err != nil {
+			return controller.SpendResult{}, fixed("the Record event EFFECT_SLOT_DISPATCHED could not be appended", err)
+		}
 	}
 	if err := l.record(ctx, tx, g.TenantID, g.CorrelationID, g.GrantID, eventGrantSpent, "", "",
 		map[string]any{"grant_id": g.GrantID, "nonce": g.Nonce, "idempotency_key": cmd.IdempotencyKey, "attempt": attempt}); err != nil {
@@ -151,6 +160,33 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	}
 	return controller.SpendResult{Spent: true, Attempt: attempt}, nil
 }
+
+// slotDispatched is the payload of EFFECT_SLOT_DISPATCHED (record-event.v4 minor 4.6, A1662), in the generated contract type. The slot, the grant, the capability and the decision are the grant's own;
+// rests_on_absence is true exactly when the reserved epoch is after the slot's first, which only a release on a recorded finding of absence opens (A921): the epoch is the one this spend reserved
+// (reserveSlot refuses any other). The mode, the tier, its currentness and the correction flag are what the tier gate read at E7 (controller.DispatchFacts), and are left out when the step is not a
+// governed write, so a reader finds them missing and never assumes them.
+func slotDispatched(g controller.Grant, facts *controller.DispatchFacts) contracts.RecordEventV4EffectSlotDispatchedPayload {
+	rests := restsOnAbsence(g.SlotEpoch)
+	p := contracts.RecordEventV4EffectSlotDispatchedPayload{SlotKey: contracts.CommonV2SlotKey(g.SlotKey), SlotEpoch: g.SlotEpoch, GrantId: contracts.CommonV1GrantId(g.GrantID),
+		CapabilityId: contracts.CommonV1PackId(g.CapabilityID), RestsOnAbsence: &rests}
+	if g.DecisionID != "" {
+		d := contracts.CommonV1DecisionId(g.DecisionID)
+		p.DecisionId = &d
+	}
+	if facts != nil {
+		mode := contracts.RecordEventV4EffectSlotDispatchedPayloadMode(facts.Mode)
+		tier := contracts.RecordEventV4EffectSlotDispatchedPayloadQualifiedTier(facts.QualifiedTier)
+		current, correction := facts.QualificationCurrent, facts.Correction
+		p.Mode, p.QualificationCurrent, p.Correction = &mode, &current, &correction
+		if facts.QualifiedTier != "" {
+			p.QualifiedTier = &tier
+		}
+	}
+	return p
+}
+
+// restsOnAbsence: a slot epoch after the first is opened only by a release on a recorded finding of absence (A921), so a dispatch at such an epoch rests on that absence.
+func restsOnAbsence(epoch int64) bool { return epoch > 1 }
 
 // slotReserved is the answer of effect_slot_reserve that permits a dispatch (INV-37); every other answer (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED) forbids it.
 const slotReserved = "RESERVED"
@@ -227,21 +263,23 @@ func policySuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool,
 	return id+"@"+newest != g.PolicyVersion, nil
 }
 
-// engagedScopes reads the tenant's engaged scopes, capability scopes before principal scopes (the lock order of A835).
-func engagedScopes(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Scope, error) {
-	rows, err := tx.Query(ctx, `SELECT scope_kind, scope_key FROM kill_switch_scope WHERE tenant_id = $1 AND engaged
+// scopeMarks reads the tenant's scopes that are engaged, or were engaged at some time, capability scopes before principal scopes (the lock order of A835).
+func scopeMarks(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Mark, error) {
+	rows, err := tx.Query(ctx, `SELECT scope_kind, scope_key, engaged, last_engaged_at FROM kill_switch_scope WHERE tenant_id = $1 AND (engaged OR last_engaged_at > 'epoch')
 		ORDER BY CASE scope_kind WHEN 'CAPABILITY' THEN 1 ELSE 2 END, scope_key`, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []brake.Scope
+	var out []brake.Mark
 	for rows.Next() {
 		var kind, key string
-		if err := rows.Scan(&kind, &key); err != nil {
+		var m brake.Mark
+		if err := rows.Scan(&kind, &key, &m.Engaged, &m.LastEngagedAt); err != nil {
 			return nil, err
 		}
-		out = append(out, brake.Scope{Kind: brake.Kind(kind), Key: key})
+		m.Scope = brake.Scope{Kind: brake.Kind(kind), Key: key}
+		out = append(out, m)
 	}
 	return out, rows.Err()
 }

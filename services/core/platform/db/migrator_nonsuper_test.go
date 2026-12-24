@@ -89,10 +89,10 @@ func TestBindTenantPackWorksForTheNonSuperuserMigrationLogin(t *testing.T) {
 	if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_a', 'A'), ('ten_b', 'B')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mig.Exec(ctx(t), `SELECT bind_tenant_pack('ten_a', 'va@1', $1)`, tpHashA); err != nil {
+	if _, err := mig.Exec(ctx(t), `SELECT bind_tenant_pack('ten_a', 'va@1', $1, 'en-NG')`, tpHashA); err != nil {
 		t.Fatalf("bind_tenant_pack as the non-superuser migration login: %v", err)
 	}
-	if _, err := mig.Exec(ctx(t), `SELECT bind_tenant_pack('ten_b', 'va@1', $1)`, tpHashB); err != nil {
+	if _, err := mig.Exec(ctx(t), `SELECT bind_tenant_pack('ten_b', 'va@1', $1, 'en-NG')`, tpHashB); err != nil {
 		t.Fatalf("bind_tenant_pack for a second tenant: %v", err)
 	}
 	var n int

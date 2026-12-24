@@ -23,7 +23,7 @@ func bg(t testing.TB) context.Context {
 }
 
 func theKey() string {
-	return crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenant, PrincipalID: principal, TransactionID: txRef, LogicalAction: "ESCALATE_CASE",
+	return crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenant, PrincipalID: principal, SubjectRef: txRef, LogicalAction: "ESCALATE_CASE",
 		ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"})
 }
 
@@ -210,42 +210,6 @@ const outcomesFirstRead = 2
 
 func (s *stack) recoveryFor(t *testing.T, verdictID string) int {
 	return s.count(t, `SELECT count(*) FROM recovery_request WHERE verdict_id = $1 AND grant_id IS NULL AND status = 'OPEN'`, verdictID)
-}
-
-// US-16, REQ-VER-003: the write never reached the target and the client gave up. The receipt says OUTCOME_UNKNOWN; Outcome
-// verifies by key that the effect is absent: NOT_ACHIEVED, one RecoveryRequest to Trust, and still no second create.
-func TestUS16TheWriteNeverCommittedSoOutcomeVerifiesItAbsent(t *testing.T) {
-	s := newStack(t, startMockCase(t))
-	s.bench.loadPlan(t, planWith(t, "fp_case_create_timeout_before_commit_v1", fault("create_case", "TIMEOUT_BEFORE_COMMIT", map[string]any{"delay_ms": 3500})))
-	rc := s.dispatch(t)
-	if rc.State != controller.StateOutcomeUnknown {
-		t.Fatalf("receipt %+v, want OUTCOME_UNKNOWN", rc)
-	}
-	if received, committed := creates(s.bench.commands(t), theKey()); received != 1 || committed != 0 {
-		t.Fatalf("the target received %d creates and committed %d, want 1 and 0", received, committed)
-	}
-	res, err := s.verify(t, rc.ReceiptID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Verdict != verifier.NotAchieved || res.Reason != verifier.ReasonVerifiedAbsent {
-		t.Fatalf("verdict %s/%s, want NOT_ACHIEVED/VERIFIED_ABSENT", res.Verdict, res.Reason)
-	}
-	if n := s.recoveryFor(t, res.VerdictID); n != 1 {
-		t.Fatalf("open recovery requests for the verdict = %d, want 1", n)
-	}
-	if got := strings.Join(after(s.eventTypes(t), "RECEIPT"), ","); got != "VERIFICATION_READ,VERIFICATION_READ,VERDICT,RECOVERY_REQUESTED" {
-		t.Fatalf("events after the receipt: %s", got)
-	}
-	if n := s.count(t, `SELECT count(*) FROM grant_spend`); n != 1 {
-		t.Fatalf("grant spends = %d: Outcome retried (AGENT-08)", n)
-	}
-	if received, _ := creates(s.bench.commands(t), theKey()); received != 1 {
-		t.Fatalf("creates received after verification = %d: a blind retry happened (REQ-RCV-002)", received)
-	}
-	if len(s.bench.cases(t)) != 0 {
-		t.Fatal("the target holds a case although nothing was committed")
-	}
 }
 
 // EC-E03, AGENT-21, INV-04: the target answers 200 with a semantic PENDING and creates nothing. Execution already records

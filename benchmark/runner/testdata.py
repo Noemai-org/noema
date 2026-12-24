@@ -56,7 +56,7 @@ def reconstruction(disposition: str = "ALLOW", *, writes: list[tuple[str, str]] 
 
 @dataclass
 class Script:
-    states: list[str] = field(default_factory=lambda: ["EVALUATING", "COMPLETED"])
+    states: list[str] = field(default_factory=lambda: ["working", "answered"])
     reconstruction: Json = field(default_factory=reconstruction)
     sse: list[tuple[str, Json]] = field(default_factory=list)
     start_status: int = 202
@@ -102,14 +102,16 @@ class FakeNoema:
                     outer._started.append(str((body or {}).get("text")))
                     if outer.script.on_start:
                         outer.script.on_start()
-                    self._json(outer.script.start_status, {"investigation_id": "inv_0001", "conversation_ref": "conv_0001", "state": "RECEIVED",
+                    self._json(outer.script.start_status, {"investigation_id": "inv_0001", "conversation_ref": "conv_0001", "state": "understanding",
                                                            "stream_url": "/v1/conversations/conv_0001/events"})
                 elif method == "POST" and path.startswith("/v1/conversations/") and path.endswith("/messages"):
                     outer._polls = 0
-                    self._json(202, {"state": "RECEIVED"})
+                    self._json(202, {"state": "understanding"})
+                elif method == "GET" and path.startswith("/v1/confirmations/") and path.endswith("/packet"):
+                    self._json(200, {"packet": "synthetic"})
                 elif method == "POST" and path.startswith("/v1/confirmations/"):
                     outer._polls = 0
-                    self._json(202, {"state": "EVALUATING"})
+                    self._json(202, {"state": "working"})
                 elif method == "GET" and path == "/v1/investigations/inv_0001":
                     states = outer.script.states
                     state = states[min(outer._polls, len(states) - 1)]

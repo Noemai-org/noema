@@ -335,7 +335,7 @@ def test_a_record_only_input_goes_through_the_real_pipeline_with_its_world_rows_
             await backend.record_one(RECORD_ONLY)
         assert seen == [CANONICAL]  # exactly the canonical input of the fixture: nothing added (no locale hint), nothing rebuilt
         rows = backend._candidates.rows
-        assert rows != golden_rows and [(r.candidate_id, r.resource_ref, r.amount_minor, r.counterparty_display, r.account_last4, r.beneficiary_alias_match) for r in rows] == [
+        assert rows != golden_rows and [(r.candidate_id, r.resource_ref, r.fields["amount_minor"], r.fields["counterparty"], r.fields["account_last4"], r.fields.get("known_party")) for r in rows] == [
             (w["candidate_id"], w["resource_ref"], w["amount_minor"], w["counterparty_display"], w["account_last4"], w["beneficiary_alias_match"]) for w in WORLD_ROWS]
         assert [r.occurred_at.isoformat() for r in rows] == ["2026-11-16T10:00:00+00:00", "2026-11-14T12:00:00+00:00"]  # the rows' own instants, not the goldens' CANDIDATES_AT
         docs = [json.loads(p.read_text()) for p in sorted((tmp_path / "out" / "recordings").glob("rec-*.json"))]
@@ -388,6 +388,21 @@ def test_the_lexicon_pin_is_the_digest_of_every_lexicon_the_pack_names_not_of_th
     merged = load_pack_lexicons(json.loads(PACK_FILE.read_text(encoding="utf-8")), LEXICON_DIR)
     english = hashlib.sha256((LEXICON_DIR / "fin.lex.en_ng.json").read_bytes()).hexdigest()
     assert pin["lexicon_sha256"] == merged.digest != english
+
+
+# --- GW1 (A1362, A1403): the acct pack's recordings are made with the acct pack, never with another pack's files -----------------------------------------
+
+def test_a_backend_for_the_acct_pack_reads_the_acct_pack_and_its_own_lexicon_and_refuses_a_pack_it_has_no_files_for(tmp_path: Path) -> None:
+    import hashlib
+    from benchmark.compile_acceptance.build import ROOT  # type: ignore[import-not-found,unused-ignore]
+    from noema_model.platform.config import ConfigError
+    pin = build_backend(True, {}, BudgetGuard(limit_micros=5_000_000), recorder(tmp_path), args(pack_ref="acct@1.0.0")).pin()
+    pack = ROOT / "packs" / "acct_v1.json"
+    assert pin["pack_ref"] == "acct@1.0.0" and pin["pack_sha256"] == hashlib.sha256(pack.read_bytes()).hexdigest()
+    assert pin["pack_sha256"] != build_backend(True, {}, BudgetGuard(limit_micros=5_000_000), recorder(tmp_path), args()).pin()["pack_sha256"]
+    for other in ("nope@1.0.0", "fin@2.0.0", "acct@9.9.9"):
+        with pytest.raises(ConfigError):
+            build_backend(True, {}, BudgetGuard(limit_micros=5_000_000), recorder(tmp_path), args(pack_ref=other))
 
 
 # --- run #7 (noema#338; A602): the choices of each example reach the log -----------------------------------------------------------------------------

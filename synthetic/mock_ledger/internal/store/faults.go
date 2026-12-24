@@ -42,6 +42,7 @@ const (
 	TargetDBUnavailable = "target_db_unavailable"
 	VerificationFlaps   = "verification_flaps"
 	CrashMidway         = "crash_midway"
+	CommitThenDrop      = "commit_then_drop" // A1395: the apply is made, then the connection ends with no answer
 )
 
 // Faults is the set of armed faults. It is safe for concurrent use.
@@ -63,7 +64,7 @@ func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unk
 	}
 	a := &Armed{Fault: f}
 	switch f.Kind {
-	case ApplyPartial, LyingAck, CrashMidway:
+	case ApplyPartial, LyingAck, CrashMidway, CommitThenDrop:
 		a.left = f.Count
 	case VerificationFlaps:
 		a.left = int(f.Params["count"])
@@ -87,12 +88,12 @@ func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unk
 	return false, false, nil
 }
 
-// TakeApply gives the kind that the next apply on ref suffers (apply_partial, lying_ack or crash_midway), or "".
+// TakeApply gives the kind that the next apply on ref suffers (apply_partial, lying_ack, crash_midway or commit_then_drop), or "".
 func (f *Faults) TakeApply(ref string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, a := range f.armed {
-		if (a.Kind == ApplyPartial || a.Kind == LyingAck || a.Kind == CrashMidway) && a.Match.Ref == ref && a.left > 0 {
+		if (a.Kind == ApplyPartial || a.Kind == LyingAck || a.Kind == CrashMidway || a.Kind == CommitThenDrop) && a.Match.Ref == ref && a.left > 0 {
 			a.left--
 			a.Fired++
 			return a.Kind

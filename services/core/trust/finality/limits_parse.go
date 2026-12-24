@@ -49,11 +49,11 @@ type limitsDoc struct {
 	ValuePerTenant *magnitudeDoc   `json:"value_per_tenant_per_day"`
 	Revocability   json.RawMessage `json:"revocability_window_ms"`
 	LateWatch      json.RawMessage `json:"late_arrival_watch_ms"`
-	StepUp         json.RawMessage `json:"step_up_max_age_ms"`
+	StepUp         json.RawMessage `json:"approver_step_up_max_age_ms"`
 	CoolingOff     json.RawMessage `json:"contact_cooling_off_ms"`
 	Approval       *struct {
 		ConfirmAbove *magnitudeDoc   `json:"confirm_strictly_above"`
-		ValidMs      json.RawMessage `json:"confirmation_valid_ms"`
+		ValidMs      json.RawMessage `json:"approval_validity_ms"`
 	} `json:"approval"`
 	Envelope *struct {
 		OpenExposure *magnitudeDoc `json:"open_exposure_per_tenant"`
@@ -64,8 +64,8 @@ type limitsDoc struct {
 var limitsMembers = map[string]bool{
 	"schema_version": true, "pack_id": true, "label": true, "owner": true, "values_version": true, "source": true,
 	"remedies_per_principal_per_day": true, "max_count": true, "max_value": true, "amount_minor": true, "currency": true,
-	"value_per_tenant_per_day": true, "revocability_window_ms": true, "late_arrival_watch_ms": true, "step_up_max_age_ms": true, "contact_cooling_off_ms": true,
-	"approval": true, "confirm_strictly_above": true, "confirmation_valid_ms": true, "residual_risk_envelope": true, "open_exposure_per_tenant": true,
+	"value_per_tenant_per_day": true, "revocability_window_ms": true, "late_arrival_watch_ms": true, "approver_step_up_max_age_ms": true, "contact_cooling_off_ms": true,
+	"approval": true, "confirm_strictly_above": true, "approval_validity_ms": true, "residual_risk_envelope": true, "open_exposure_per_tenant": true,
 }
 
 const (
@@ -127,7 +127,7 @@ func (d limitsDoc) build() (GovernedLimits, bool) {
 	}
 	return GovernedLimits{
 		Limits: Limits{Unit: unit, ApprovalAbove: above, ApprovalValiditySeconds: valid, StepUpMaxAgeSeconds: stepUp,
-			PrincipalRemediesPerDay: count, PrincipalMagnitudePerDay: perPrincipal, TenantMagnitudePerDay: perTenant},
+			PrincipalRemediesPerDay: count, PrincipalMagnitudePerDay: perPrincipal, TenantMagnitudePerDay: perTenant, WatchWindowSeconds: watch},
 		Envelope: envelope, RevocabilityWindowSeconds: revocability, LateArrivalWatchSeconds: watch, ContactCoolingOffSeconds: cooling, ValuesVersion: version,
 	}, true
 }

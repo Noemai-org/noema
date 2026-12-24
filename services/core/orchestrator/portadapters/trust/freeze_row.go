@@ -200,7 +200,7 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	}
 	set, ok := v.Open(reconcile.CauseContradiction)
 	if !ok {
-		return ErrClearingDecision // only a reversal freeze is open: it is never lifted by a Trust escalation or resolution (A794); only an operator-resolved decision lifts it, written by `admin` (A802)
+		return ErrClearingDecision // only a compensation freeze is open: it is never lifted by a Trust escalation or resolution (A794); only an operator-resolved decision lifts it, written by `admin` (A802)
 	}
 	if !decisionFollows(rows, set, c.DecisionID) {
 		return ErrClearingDecision
@@ -271,8 +271,8 @@ type freezeSet struct {
 	cause reconcile.FreezeCause
 }
 
-// freezeView is every freeze row of one target read as the union of its open SET rows (A831): a later contradiction freeze never masks an uncleared reversal freeze, and clearing a
-// contradiction never clears a reversal.
+// freezeView is every freeze row of one target read as the union of its open SET rows (A831): a later contradiction freeze never masks an uncleared compensation freeze, and clearing a
+// contradiction never clears a compensation.
 type freezeView struct {
 	open []freezeSet
 	seen bool
@@ -343,7 +343,7 @@ func (v *freezeView) liftNamed(r chain.Row) {
 	}
 	cut := int64(-1)
 	for _, o := range v.open {
-		if o.row.EventID == named && o.cause == reconcile.CauseReversal {
+		if o.row.EventID == named && o.cause == reconcile.CauseCompensation {
 			cut = o.row.Seq
 		}
 	}
@@ -352,7 +352,7 @@ func (v *freezeView) liftNamed(r chain.Row) {
 	}
 	kept := v.open[:0:0]
 	for _, o := range v.open {
-		if !(o.cause == reconcile.CauseReversal && o.row.Seq <= cut) {
+		if !(o.cause == reconcile.CauseCompensation && o.row.Seq <= cut) {
 			kept = append(kept, o)
 		}
 	}

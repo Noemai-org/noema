@@ -43,6 +43,7 @@ class IntentNodeV2SlotsItemResolution(StrEnum):
     """IntentNodeV2SlotsItemResolution Source: intent-node.v2.json#/properties/slots/items/properties/resolution"""
 
     CANDIDATE_SEARCH = 'candidate_search'
+    PRINCIPAL_HELD = 'principal_held'
 
 
 class IntentNodeV2SlotsItemType(StrEnum):

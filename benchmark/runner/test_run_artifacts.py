@@ -20,7 +20,7 @@ Json = dict[str, Any]
 
 def small() -> Suite:
     s = suite()
-    return Suite(s.root, s.manifest, [plain_case(), pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))], [])
+    return Suite(s.root, s.manifest, [plain_case(), pick(lambda x: x.plan is not None and any(f["effect"] == "STALE_READ" for f in x.plan["faults"]))], [])
 
 
 def run_with_recorder(rig: Rig, out: Path) -> RequestRecorder:
@@ -45,7 +45,7 @@ class Artifacts(unittest.TestCase):
             self.assertEqual(correlations[completed], line["correlation_id"])
             self.assertIs(int, type(line["status"]))
             self.assertIn(line["kind"], ("case", "reconstruction"))
-        self.assertEqual(1, sum(1 for x in lines if x["kind"] == "reconstruction" and x["status"] == 200))
+        self.assertEqual(2, sum(1 for x in lines if x["kind"] == "reconstruction" and x["status"] == 200))  # A1293: the settle wait reads the Record, and the case end reads it
         self.assertEqual(["/v1/conversations"], [x["path"] for x in lines if x["method"] == "POST"][:1])
         self.assertTrue(all("{" in x["path"] or x["path"] == "/v1/conversations" for x in lines))  # templates only
 
@@ -115,7 +115,7 @@ class AuditReads(unittest.TestCase):
             env = RunEnv(**{**rig.env.__dict__, "sessions": sessions})
             run_suite(env, Suite(suite().root, suite().manifest, [plain_case(), plain_case()], []), Path(tmp), commit_sha=None, providers=[], suite_manifest_bytes=b"{}")
         principals = [p for p, r in sessions.asked if r == ("audit",)]
-        self.assertEqual(2, len(principals))
+        self.assertEqual(4, len(principals))  # A1293: two reads of the Record per case, each by its own audit principal
         self.assertEqual(len(principals), len(set(principals)))
         self.assertTrue(all(re.fullmatch(r"usr_[a-z]{20}", p) for p in principals))
 

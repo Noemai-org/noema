@@ -39,22 +39,23 @@ class RunResult:
     spent_micros: int = 0
     stopped: bool = False
     calls: int = 0
+    g1: bool = False  # A1233: the g1 suite runs no golden, and a case that was not recorded fails it (a replay with a case missing refuses that case's request)
 
     @property
     def exit_code(self) -> int:
         if self.calls == 0:
             return 3
-        if self.stopped or any(c.status != "MET" for c in self.cases):
+        if self.stopped or any(c.status != "MET" for c in self.cases) or (self.g1 and any(r.status != "RECORDED" for r in self.record_only)):
             return 1
         return 0
 
 
 async def run_cases(goldens: Sequence[Golden], compile_one: Callable[[Golden], Awaitable[Mapping[str, Any]]], guard: BudgetGuard, recorder: Recorder, *, calls: Callable[[], int],
                     record_only: Sequence[RecordOnlyInput] = (), record_one: Callable[[RecordOnlyInput], Awaitable[Mapping[str, Any]]] | None = None,
-                    evidence: Callable[[str], Sequence[str]] | None = None) -> RunResult:
+                    evidence: Callable[[str], Sequence[str]] | None = None, g1: bool = False) -> RunResult:
     if record_only and record_one is None:
         raise ValueError("a record-only pass needs the function that runs it")
-    result = RunResult()
+    result = RunResult(g1=g1)
     for g in goldens:
         if result.stopped or guard.stopped:
             result.stopped = True
@@ -113,7 +114,7 @@ def write_run_record(out: Path, run_id: str, result: RunResult, limits: Mapping[
     """`run.json`: what was run and what came of it. It holds no utterance and no proposal, only ids, statuses and the problems' fixed texts. The record-only pass (A361, A372) is listed apart from the goldens."""
     out.mkdir(parents=True, exist_ok=True)
     doc = {
-        "run_id": run_id, "label": LABEL, "exit_code": result.exit_code, "calls": result.calls, "spent_micros": result.spent_micros, "stopped": result.stopped, "limits": dict(limits),
+        "run_id": run_id, "label": LABEL, "suite": "g1" if result.g1 else "goldens", "exit_code": result.exit_code, "calls": result.calls, "spent_micros": result.spent_micros, "stopped": result.stopped, "limits": dict(limits),
         "cases": [{"case_id": c.case_id, "status": c.status, "problems": list(c.problems)} for c in result.cases],
         "record_only_count": len(result.record_only),
         "record_only": [{"case_id": r.case_id, "status": r.status, "detail": r.detail} for r in result.record_only],
@@ -132,14 +133,16 @@ def render_summary(result: RunResult) -> str:
     """`summary.md` (UND-16, run #6): what a person needs first, without opening the log. Line one is `FAILING: <ids>` or `FAILING: none`: every golden that was not MET (a miss, an error and a case
     the stop never reached all count), which the workflow's result step quotes. Then each golden and each record-only input with its status and the fixed text of its problem. It holds ids, statuses and
     fixed texts only: no utterance, no proposal, no number of five digits or more (AGENT-13); the record-only pass is named apart and is not judged (A361, A372)."""
-    failing = [c.case_id for c in result.cases if c.status != "MET"]
-    lines = [f"FAILING: {' '.join(failing) if failing else 'none'}", "", "## Golden examples", "", "| case | status | problems |", "|---|---|---|"]
-    lines += [f"| {_cell(c.case_id)} | {_cell(c.status)} | {_cell('; '.join(c.problems))} |" for c in result.cases]
+    failing = [r.case_id for r in result.record_only if r.status != "RECORDED"] if result.g1 else [c.case_id for c in result.cases if c.status != "MET"]  # the g1 suite (A1233) has no golden: its cases are the record-only ones
+    lines = [f"FAILING: {' '.join(failing) if failing else 'none'}", ""]
+    if not result.g1:
+        lines += ["## Golden examples", "", "| case | status | problems |", "|---|---|---|"]
+        lines += [f"| {_cell(c.case_id)} | {_cell(c.status)} | {_cell('; '.join(c.problems))} |" for c in result.cases]
     shown = [line for c in result.cases for line in c.evidence]
     if shown:
         lines += ["", "## Model choices (option ids and probabilities only)", "", "```", *shown, "```"]
     if result.record_only:
-        lines += ["", "## Record-only inputs (recorded, not judged: no expectation)", "", "| case | status | detail |", "|---|---|---|"]
+        lines += ["", "## G1 cases (every one must be recorded)" if result.g1 else "## Record-only inputs (recorded, not judged: no expectation)", "", "| case | status | detail |", "|---|---|---|"]
         lines += [f"| {_cell(r.case_id)} | {_cell(r.status)} | {_cell(r.detail)} |" for r in result.record_only]
     lines += ["", f"Exit code {result.exit_code}; provider calls {result.calls}; stopped {str(result.stopped).lower()}."]
     return "\n".join(lines) + "\n"

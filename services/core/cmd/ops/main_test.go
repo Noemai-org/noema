@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -44,5 +47,22 @@ func TestAnInvalidSettingNamesTheSettingAndNotTheValue(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), bad) {
 			t.Errorf("%s=%q: error %v; want it to name the setting and not the value", name, bad, err)
 		}
+	}
+}
+
+// REQ-OPS-002, INV-29 (A1368): the DSN file the init step writes ends in a newline; the pool maker must read it as the core's reader does (trimmed), so a file as written parses.
+func TestAPoolIsMadeFromADSNFileThatEndsInANewline(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ten_alpha"), []byte("postgres://record_emitter__ten_alpha__admin:0123456789abcdef0123@postgres:5432/noema\n"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	env := Env{Getenv: func(string) string { return "" }, ReadDir: os.ReadDir}
+	p, closeAll, err := loadPools(context.Background(), env, dir)
+	if err != nil {
+		t.Fatalf("a DSN file as the init step writes it must parse: %v", err)
+	}
+	defer closeAll()
+	if _, err := p.For("ten_alpha"); err != nil {
+		t.Fatalf("the tenant has a pool: %v", err)
 	}
 }

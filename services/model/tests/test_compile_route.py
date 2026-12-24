@@ -26,7 +26,7 @@ ROUTE = "/internal/v1/understanding:compile"
 FIXTURES = Path(__file__).resolve().parents[3] / "contracts" / "fixtures" / "valid" / "canonical-input.v2"
 CANONICAL = {**json.loads((FIXTURES / "text_request.json").read_text()), "principal_ref": "usr_88213"}  # the core sets principal_ref from the session
 PACK_REF = "fintech@1.0.0"
-NODE = "fin.payments.exception.investigate"
+NODE = "sim.payments.exception.investigate"
 
 
 def proposal() -> dict[str, Any]:
@@ -37,7 +37,7 @@ def proposal() -> dict[str, Any]:
         "principal": {"principal_id": "usr_88213", "authn_ref": CANONICAL["session_id"]},
         "source": {"mode": "MODE_1", "channel": "text", "locale_detected": ["en-NG"], "asr_confidence": None, "raw_ref": "inp_abc123"},
         "pack": {"pack_id": "fintech", "pack_version": "1.0.0"}, "intent_node": NODE,
-        "slots": {"amount": {"type": "Quantity", "value": 2000000, "unit": "NGN", "surface_form": "20k", "confidence": 9300}},
+        "slots": {"amount": {"type": "Quantity", "value": 2000000, "unit": "XTA", "surface_form": "20k", "confidence": 9300}},
         "ambiguity_flags": [], "desired_outcome_refs": [], "status": "EXTRACTED",
     }
 

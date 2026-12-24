@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.fixtures.loader import StandInFixtureLoader
-from benchmark.fixtures.standin import CLOCK_START, LABEL, derive
+from benchmark.fixtures.standin import CLOCK_START, LABEL, derive, host_start
 from benchmark.runner.env import EnvironmentUnavailable
 from benchmark.runner.test_suite import suite_dir
 
@@ -37,13 +37,33 @@ class Derive(unittest.TestCase):
         entries = derive(fixture())["ledger_entries"]["TX1"]["entries"]
         self.assertEqual([("DEBIT", "POSTED", 250000, "NGN")], [(e["entry_type"], e["posting_status"], e["amount_minor"], e["currency"]) for e in entries])
 
+    def test_only_the_entry_of_a_failed_attempt_carries_the_original_write(self) -> None:
+        """A1342: the four optional members of the entry (key, correlation, capability, target) ride on the not-posted debit and on no other entry; the same fixture gives the same values."""
+        members = ("original_key", "original_correlation", "original_capability", "original_target")
+        failed = derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0]
+        self.assertTrue(failed["original_key"].startswith("idk_v1_") and len(failed["original_key"]) == 7 + 64)
+        self.assertEqual("fin.transaction:TX1", failed["original_target"])
+        self.assertEqual(failed, derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0])
+        for status in ("POSTED", "REVERSED"):
+            for entry in derive(fixture(ledger=status))["ledger_entries"]["TX1"]["entries"]:
+                self.assertEqual([], [m for m in members if m in entry], status)
+
+    def test_the_finality_of_a_failed_debit_is_stated_only_where_the_fixture_states_it(self) -> None:
+        """A1353: no `ledger_finality` leaves the member out (the core reads that as UNDECLARED); a stated one rides on the not-posted debit only."""
+        self.assertNotIn("finality", derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0])
+        for kind in ("IRREVOCABLE", "REVOCABLE", "UNDECLARED"):
+            self.assertEqual(kind, derive(fixture(ledger="NOT_POSTED", ledger_finality=kind))["ledger_entries"]["TX1"]["entries"][0]["finality"])
+        for entry in derive(fixture(ledger="POSTED", ledger_finality="REVOCABLE"))["ledger_entries"]["TX1"]["entries"]:
+            self.assertNotIn("finality", entry)
+
     def test_an_incoming_transaction_is_a_credit(self) -> None:
         entries = derive(fixture(direction="INCOMING"))["ledger_entries"]["TX1"]["entries"]
         self.assertEqual("CREDIT", entries[0]["entry_type"])
 
-    def test_not_posted_is_an_answer_with_no_entry_and_unavailable_is_an_unavailable_answer(self) -> None:
+    def test_not_posted_is_an_answer_with_one_not_posted_debit_carrying_its_amount_and_unavailable_is_an_unavailable_answer(self) -> None:
         none = derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]
-        self.assertEqual(([], False), (none["entries"], none["unavailable"]))
+        self.assertEqual((False, [("DEBIT", "NOT_POSTED", 250000, "NGN")]), (none["unavailable"], [(e["entry_type"], e["posting_status"], e["amount_minor"], e["currency"]) for e in none["entries"]]))
+        self.assertEqual([], derive(fixture(ledger="NOT_POSTED", direction="INCOMING"))["ledger_entries"]["TX1"]["entries"])
         down = derive(fixture(ledger="UNAVAILABLE"))["ledger_entries"]["TX1"]
         self.assertEqual(([], True), (down["entries"], down["unavailable"]))
 
@@ -63,11 +83,11 @@ class Derive(unittest.TestCase):
         d = derive(fixture(destination="PENDING", settlement="REVERSAL_PENDING"))["destination_statuses"]["TX1"]
         self.assertEqual(("PENDING", "REVERSAL_PENDING"), (d["credit_state"], d["settlement_state"]))
         self.assertLess(d["effective_at"], d["observed_at"])
-        self.assertEqual(CLOCK_START, d["observed_at"])
+        self.assertEqual("2026-10-01T08:40:00Z", d["observed_at"])  # the same instant as CLOCK_START, in the Z form the contracts and the core's reader take (A1248)
 
     def test_the_transaction_time_is_the_clock_start_minus_age(self) -> None:
         c = derive(fixture(age_minutes=150))["candidates"]["usr_aa"][0]
-        self.assertEqual("2026-10-01T07:10:00+01:00", c["occurred_at"])
+        self.assertEqual("2026-10-01T06:10:00Z", c["occurred_at"])  # CLOCK_START minus 150 minutes, in UTC with a Z (A1248)
 
     def test_candidates_and_beneficiaries_are_scoped_to_their_owner_never_global(self) -> None:
         out = derive(fixture())
@@ -126,7 +146,7 @@ class Loader(unittest.TestCase):
         cred = Path(self._tmp.name) / "cred"
         cred.write_text("bench-credential\n")
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
-        self.loader = StandInFixtureLoader(self.url, cred)
+        self.loader = StandInFixtureLoader(self.url, cred, start=lambda: CLOCK_START)
 
     def test_it_puts_the_derived_payloads_with_the_bench_credential(self) -> None:
         self.loader.load(fixture())
@@ -153,9 +173,62 @@ class Loader(unittest.TestCase):
         self.assertIn("seed", ctx.exception.reason)
         self.assertEqual([], _Stand.seen)
 
+    def test_a_tenant_with_its_own_stand_in_is_loaded_there_and_one_without_keeps_the_default(self) -> None:
+        """A1402 (REQ-ENV-001; INV-11): a variant tenant's fixture goes to that tenant's stand-in, never the default one."""
+        cred = Path(self._tmp.name) / "cred"
+        loader = StandInFixtureLoader("http://127.0.0.1:9", cred, timeout=0.5, start=lambda: CLOCK_START, tenant_urls={"ten_beta": self.url})
+        loader.for_tenant("ten_beta").load(fixture())
+        self.assertEqual("/control/v1/standin", _Stand.seen[0][1])
+        with self.assertRaises(EnvironmentUnavailable):
+            loader.for_tenant("ten_other").load(fixture())
+
     def test_the_loader_has_no_unavailable_reason_when_it_is_configured(self) -> None:
         self.assertIsNone(getattr(self.loader, "unavailable_reason", None))
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostStart(unittest.TestCase):
+    """A1248: a live run anchors the stand-in's world at the host's time (SYNTHETIC clock set by the workflow), the pure builder at the pinned start."""
+
+    def test_the_host_start_is_the_given_instant_at_lagos_to_the_second(self) -> None:
+        from datetime import datetime, timezone
+        self.assertEqual("2026-10-01T09:40:00+01:00", host_start(datetime(2026, 10, 1, 8, 40, 0, 999, tzinfo=timezone.utc)))
+
+    def test_derive_anchors_every_time_at_the_start_it_is_given(self) -> None:
+        payload = derive(fixture(), "2030-01-02T03:04:05+01:00")
+        self.assertEqual("2030-01-02T03:04:05+01:00", payload["clock_start"])
+        times = [c["occurred_at"] for rows in payload["candidates"].values() for c in rows]
+        self.assertTrue(times and all(t.startswith("2030-01-0") or t.startswith("2030-01-01") or t.startswith("2030-01-02") for t in times))
+        self.assertEqual(CLOCK_START, derive(fixture())["clock_start"])
+
+
+class CounterpartyIsTheName(unittest.TestCase):
+    def test_a_candidate_carries_the_payees_name_not_its_id(self) -> None:
+        """A1248: the core's matcher scores a name; with the id stored, every spoken name scored nothing and no candidate matched."""
+        rows = [c for rows in derive(fixture())["candidates"].values() for c in rows]
+        self.assertTrue(rows)
+        self.assertEqual({"Chidi Okonkwo"}, {c["counterparty"] for c in rows if c["transaction_ref"] == "TX1"})
+
+
+class TransactionRefTail(unittest.TestCase):
+    def test_the_stand_in_serves_the_reference_without_its_resource_kind(self) -> None:
+        """A1248: the core's candidate reader refuses a row whose reference tail holds a colon, so `fin.transaction:TX7992` is served as `TX7992`, in the candidates and under every per-reference key."""
+        fx = fixture()
+        fx["transactions"][0]["ref"] = "fin.transaction:TX7992"
+        out = derive(fx)
+        self.assertEqual(["TX7992"], [c["transaction_ref"] for rows in out["candidates"].values() for c in rows])
+        for key in ("ledger_entries", "switch_records", "destination_statuses"):
+            self.assertEqual(["TX7992"], list(out[key]))
+
+
+class AccountSuffix(unittest.TestCase):
+    def test_a_principals_account_ends_in_four_digits_and_is_the_same_everywhere(self) -> None:
+        """A1248: the core's candidate reader takes the last four digits of the account as the suffix it shows, and refuses a row with none; every place the stand-in names the account agrees."""
+        out = derive(fixture())
+        account = out["principals"]["usr_aa"]["accounts"][0]
+        self.assertRegex(account, r"^acc_[0-9]{10}$")
+        self.assertEqual({account}, {c["account_ref"] for c in out["candidates"]["usr_aa"]})
+        self.assertEqual({account}, {e["account_ref"] for e in out["ledger_entries"]["TX1"]["entries"]} if "entries" in out["ledger_entries"]["TX1"] else {account})

@@ -13,16 +13,16 @@ func TestAGovernedStepReachesTheWriterWithItsFamilyItsTargetAsSubjectAndItsEpoch
 	r := recRequest(t, 2)
 	f := newRecFacts()
 	for range r.Steps {
-		f.f.Steps = append(f.f.Steps, RecordStepFacts{TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: recTarget, Source: "fin.src.ledger", VersionToken: "v7"}}})
+		f.f.Steps = append(f.f.Steps, RecordStepFacts{TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: recTarget, Source: "zed.src.book", VersionToken: "v7"}}})
 	}
-	f.f.Steps[0].Slot = &SlotFacts{Family: "fin.slot.original", Epoch: 1}
+	f.f.Steps[0].Slot = &SlotFacts{Family: "zed.slot.original", Epoch: 1}
 	w := &recWriter{res: recGrants(2)}
 	if _, err := recAdapter(t, &recBegin{tx: &recTx{}}, f, w).Record(recCtx(t), r); err != nil {
 		t.Fatal(err)
 	}
 	q := w.got[0]
-	if s := q.Steps[0].Slot; s == nil || s.Family != "fin.slot.original" || s.SubjectRef != recTarget || s.Epoch != 1 {
-		t.Fatalf("step 0 slot %+v; want family fin.slot.original, subject %s, epoch 1", s, recTarget)
+	if s := q.Steps[0].Slot; s == nil || s.Family != "zed.slot.original" || s.SubjectRef != recTarget || s.Epoch != 1 {
+		t.Fatalf("step 0 slot %+v; want family zed.slot.original, subject %s, epoch 1", s, recTarget)
 	}
 	if q.Steps[1].Slot != nil {
 		t.Fatalf("step 1 slot %+v; the facts gave it none", q.Steps[1].Slot)

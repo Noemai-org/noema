@@ -14,7 +14,7 @@ import (
 )
 
 func slot() grants.GovernedSlot {
-	return grants.GovernedSlot{Family: "fin.slot.original_debit", SubjectRef: "fin.transaction:TX88213", Epoch: 1}
+	return grants.GovernedSlot{Family: "zed.slot.original_debit", SubjectRef: "zed.transaction:TX88213", Epoch: 1}
 }
 
 func TestAGovernedGrantCarriesTheSlotKeyTheDerivationGivesAndTheEpoch(t *testing.T) {
@@ -26,7 +26,7 @@ func TestAGovernedGrantCarriesTheSlotKeyTheDerivationGivesAndTheEpoch(t *testing
 	if !strings.HasPrefix(g.SchemaVersion, "2.") || g.SlotKey == nil || g.SlotEpoch == nil {
 		t.Fatalf("version %q, slot key %v, epoch %v", g.SchemaVersion, g.SlotKey, g.SlotEpoch)
 	}
-	if string(*g.SlotKey) != "fin.slot.original_debit:fin.transaction:TX88213" || *g.SlotEpoch != 1 {
+	if string(*g.SlotKey) != "zed.slot.original_debit:zed.transaction:TX88213" || *g.SlotEpoch != 1 {
 		t.Fatalf("slot key %q epoch %d", *g.SlotKey, *g.SlotEpoch)
 	}
 	if err := k.VerifyV2(g); err != nil {
@@ -41,8 +41,8 @@ func TestTwoCapabilitiesThatCorrectTheSameOriginalShareOneSlotKey(t *testing.T) 
 		t.Fatal(err)
 	}
 	other := step()
-	other.CapabilityID = "fin.cap.record_investigation_evidence"
-	other.Permission = mustPermit("fin.cap.record_investigation_evidence")
+	other.CapabilityID = "zed.cap.record_investigation_evidence"
+	other.Permission = mustPermit("zed.cap.record_investigation_evidence")
 	second, err := issuer(t, k).IssueV2(decision(t, decide.Allow), other, slot())
 	if err != nil {
 		t.Fatal(err)
@@ -81,11 +81,11 @@ func TestAV2GrantSignatureIsNotAV1SignatureAndTheSlotIsSigned(t *testing.T) {
 func TestAGovernedGrantIsRefusedForAnySlotThatIsNotWholeOrNotAnAllow(t *testing.T) {
 	k := keys(t)
 	for name, s := range map[string]grants.GovernedSlot{
-		"no family":        {SubjectRef: "fin.transaction:TX1", Epoch: 1},
-		"no subject":       {Family: "fin.slot.f", Epoch: 1},
-		"epoch zero":       {Family: "fin.slot.f", SubjectRef: "fin.transaction:TX1"},
-		"negative epoch":   {Family: "fin.slot.f", SubjectRef: "fin.transaction:TX1", Epoch: -1},
-		"subject with gap": {Family: "fin.slot.f", SubjectRef: "fin.transaction:T X1", Epoch: 1},
+		"no family":        {SubjectRef: "zed.transaction:TX1", Epoch: 1},
+		"no subject":       {Family: "zed.slot.f", Epoch: 1},
+		"epoch zero":       {Family: "zed.slot.f", SubjectRef: "zed.transaction:TX1"},
+		"negative epoch":   {Family: "zed.slot.f", SubjectRef: "zed.transaction:TX1", Epoch: -1},
+		"subject with gap": {Family: "zed.slot.f", SubjectRef: "zed.transaction:T X1", Epoch: 1},
 	} {
 		if _, err := issuer(t, k).IssueV2(decision(t, decide.Allow), step(), s); !errors.Is(err, grants.ErrSlot) {
 			t.Errorf("%s: err %v; want ErrSlot", name, err)

@@ -120,5 +120,80 @@ class RecordAccessed(unittest.TestCase):
         self.assertEqual(self.check(self.GOOD + ['RECORD_ACCESSED not json'])[0], 1)
 
 
+class RoleOnTheLine(unittest.TestCase):
+    """REC-19 (A1110) writes the principal's role on the access line (A1270). The roles accepted are the session roles of services/core/edge/session/session.go, read from it."""
+
+    def run_with(self, session_go: Path | None = None, **extra: str) -> subprocess.CompletedProcess:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "core.log").write_text(line("corr_a", "SERVED", **extra) + "\n", encoding="utf-8")
+            (t / "cor.json").write_text(json.dumps({"c1": "corr_a"}), encoding="utf-8")
+            (t / "req.jsonl").write_text(json.dumps(request("corr_a")) + "\n", encoding="utf-8")
+            argv = [sys.executable, "-I", str(SCRIPT), "--core-log", str(t / "core.log"), "--correlations", str(t / "cor.json"), "--requests", str(t / "req.jsonl")]
+            if session_go is not None:
+                argv += ["--session-go", str(session_go)]
+            return subprocess.run(argv, capture_output=True, text=True)
+
+    def test_each_of_the_four_session_roles_is_met(self) -> None:
+        for role in ("customer", "ops", "approver", "audit"):
+            self.assertEqual(0, self.run_with(role=role).returncode, role)
+
+    def test_a_role_that_is_not_a_session_role_is_not_met(self) -> None:
+        for role in ("admin", "Audit", "audit 1"):
+            self.assertEqual(1, self.run_with(role=role).returncode, role)
+
+    def test_a_role_that_is_a_list_or_an_object_is_a_not_met_line_and_not_a_crash(self) -> None:
+        for value in (["audit"], {"a": "audit"}, 7, None):
+            done = self.run_with(role=value)  # type: ignore[arg-type]
+            self.assertEqual(1, done.returncode, repr(value))
+            self.assertIn("NOT MET: line 1: a RECORD_ACCESSED line's role is not a session role", done.stdout)
+            self.assertNotIn("Traceback", done.stderr)
+
+    def test_any_other_extra_key_is_not_met(self) -> None:
+        self.assertEqual(1, self.run_with(amount="word").returncode)
+
+    def test_a_line_with_no_role_is_still_met(self) -> None:
+        self.assertEqual(0, self.run_with().returncode)
+
+    def test_the_set_follows_session_go(self) -> None:
+        """A hard-coded copy of the four would fail here: the file given has a different set."""
+        with tempfile.TemporaryDirectory() as tmp:
+            go = Path(tmp) / "session.go"
+            go.write_text('package session\n\nconst (\n\tRoleEndUser  Role = "customer"\n\tRoleSteward  Role = "steward"\n)\n', encoding="utf-8")
+            self.assertEqual(0, self.run_with(go, role="steward").returncode)
+            self.assertEqual(1, self.run_with(go, role="audit").returncode)
+
+    def test_a_session_go_that_names_no_role_is_not_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            go = Path(tmp) / "session.go"
+            go.write_text("package session\n", encoding="utf-8")
+            self.assertEqual(3, self.run_with(go, role="audit").returncode)
+
+
+class JobLogCopy(unittest.TestCase):
+    def run_in(self, tmp: Path, served: int) -> subprocess.CompletedProcess:
+        (tmp / "service-logs").mkdir()
+        (tmp / "joblog").mkdir()
+        (tmp / "service-logs" / "core.log").write_text("".join(line("corr_a", "SERVED") + "\n" for _ in range(served)), encoding="utf-8")
+        (tmp / "cor.json").write_text(json.dumps({"c1": "corr_a"}), encoding="utf-8")
+        (tmp / "req.jsonl").write_text(json.dumps(request("corr_a")) + "\n", encoding="utf-8")
+        return subprocess.run([sys.executable, "-I", str(SCRIPT), "--core-log", str(tmp / "service-logs" / "core.log"), "--correlations", str(tmp / "cor.json"), "--requests", str(tmp / "req.jsonl")],
+                              capture_output=True, text=True)
+
+    def test_a_not_met_is_also_written_to_the_job_log_directory_beside_the_service_logs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done = self.run_in(Path(tmp), served=3)
+            self.assertEqual(1, done.returncode)
+            copy = (Path(tmp) / "joblog" / "record-accessed.log").read_text(encoding="utf-8")
+            self.assertIn("corr_a: 3 SERVED lines, the request record says 1 answered reconstruction requests", copy)
+            self.assertEqual(done.stdout, copy)
+
+    def test_a_met_check_leaves_the_same_copy_and_the_same_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done = self.run_in(Path(tmp), served=1)
+            self.assertEqual(0, done.returncode)
+            self.assertIn("record accessed: MET", (Path(tmp) / "joblog" / "record-accessed.log").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

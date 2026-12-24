@@ -275,6 +275,18 @@ class TargetStateWiring(unittest.TestCase):
                 self.assertEqual(2, code, values)
                 self.assertIn("--target-state", out.getvalue())
 
+    def test_a_tenants_own_target_is_named_with_its_tenant_and_only_for_a_known_target(self) -> None:
+        """A1480: `mock-ledger@ten_beta` is the ledger of that tenant, read beside the others; the tenant is a tenant id, the name is not repeated and an unknown target has none."""
+        import tempfile
+        from pathlib import Path
+
+        from benchmark.oracle_client.target_snapshots import split_target
+        self.assertEqual(split_target("mock-ledger"), ("mock-ledger", None))
+        self.assertEqual(split_target("mock-ledger@ten_beta"), ("mock-ledger", "ten_beta"))
+        for bad in ("fineract@ten_beta", "mock-ledger@", "mock-ledger@BETA", "@ten_beta", "mock-ledger@ten_beta@ten_gamma"):
+            with self.assertRaises(ValueError, msg=bad):
+                split_target(bad)
+
 
 class PerServiceCredentials(unittest.TestCase):
     """G1 stack (bench-runner): mock-case, the stand-in and the hostility proxy each generate their own bench credential, so one `--bench-credential-file` cannot serve all three.

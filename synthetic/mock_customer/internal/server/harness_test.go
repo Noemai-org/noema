@@ -165,3 +165,84 @@ func answered(resp *http.Response) string {
 	}
 	return "HTTP " + resp.Status
 }
+
+// GW1 (A1377, N5; SYNTHETIC): a bench run names the subject of a case, so the case's expected write target is known before the run. `{"ref":"acct.customer:<id>"}` makes that record, or puts it back as
+// the seed copy at version 1, whatever an earlier run did to it; any other body is refused.
+func TestANamedSubjectIsMadeAndPutBackAsTheSeedCopy(t *testing.T) {
+	ts, truth := newServer(t)
+	ref := "acct.customer:CUS7216"
+	for round := range 2 {
+		c, body, _ := do(t, truth, "POST", "/control/v1/subjects", benchCred, `{"ref":"`+ref+`"}`)
+		if c != 200 || body["subject_ref"] != ref || body["version_token"] != "v1" {
+			t.Fatalf("round %d: named subject: %d %v", round, c, body)
+		}
+		if c, got, _ := do(t, ts, "GET", "/v1/records/"+ref+"?tenant_id="+tenant, readCred, ""); c != 200 || got["version_token"] != "v1" {
+			t.Fatalf("round %d: read: %d %v", round, c, got)
+		}
+		swap := `{"ref":"` + ref + `","channel":"email","value":"swapped@example.invalid","verified":true}`
+		if c, _, _ := do(t, truth, "POST", "/control/v1/pending-contact", benchCred, swap); c != 200 {
+			t.Fatalf("round %d: the outside writer: %d", round, c)
+		}
+		if _, got, _ := do(t, ts, "GET", "/v1/records/"+ref+"?tenant_id="+tenant, readCred, ""); got["version_token"] == "v1" {
+			t.Fatalf("round %d: the version did not move", round)
+		}
+	}
+	for name, bad := range map[string]string{
+		"another kind":   `{"ref":"fin.transaction:TX1"}`,
+		"another member": `{"ref":"` + ref + `","x":1}`,
+		"a bad id":       `{"ref":"acct.customer:../x"}`,
+		"the seed":       `{"ref":"acct.customer:CUS-2001"}`,
+	} {
+		if c, _, _ := do(t, truth, "POST", "/control/v1/subjects", benchCred, bad); c != 422 {
+			t.Errorf("%s: %d, want 422", name, c)
+		}
+	}
+}
+
+// GW1 (A1403, N5; SYNTHETIC): the bench can ask whether an apply is held at the target now, so an outside writer lands while the apply is in flight and not before it has arrived. `GET /truth/v1/hold?ref=`
+// answers `engaged`: false before any apply took the hold (and when nothing holds the ref), true from the moment an apply is waiting on it, false again after the release.
+func TestTheBenchCanAskWhetherAnApplyIsHeldAtTheTargetNow(t *testing.T) {
+	ts, truth := newServer(t)
+	engaged := func() any {
+		c, body, _ := do(t, truth, "GET", "/truth/v1/hold?ref="+probeRef, benchCred, "")
+		if c != 200 {
+			t.Fatalf("hold state: %d %v", c, body)
+		}
+		return body["engaged"]
+	}
+	if engaged() != false {
+		t.Fatal("nothing holds the ref, yet it reads as engaged")
+	}
+	hold(t, truth, "8000")
+	if engaged() != false {
+		t.Fatal("a hold nothing has run into reads as engaged")
+	}
+	done := applyAsync(t, ts)
+	for range 200 {
+		if engaged() == true {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if engaged() != true {
+		t.Fatal("the held apply never read as engaged")
+	}
+	if c, _, _ := do(t, truth, "POST", "/control/v1/release", benchCred, `{"ref":"`+probeRef+`"}`); c != 200 {
+		t.Fatalf("release: %d", c)
+	}
+	waitFor(t, done)
+	if engaged() != false {
+		t.Fatal("after the release the hold reads as engaged")
+	}
+	if c, _, _ := do(t, truth, "GET", "/truth/v1/hold?ref=not-a-ref", benchCred, ""); c != 422 {
+		t.Fatalf("a bad ref: %d", c)
+	}
+	for _, cred := range []string{"", readCred, writeCred} {
+		if c, _, _ := do(t, truth, "GET", "/truth/v1/hold?ref="+probeRef, cred, ""); c != 401 {
+			t.Errorf("credential %q: %d", cred, c)
+		}
+	}
+	if c, _, _ := do(t, ts, "GET", "/truth/v1/hold?ref="+probeRef, benchCred, ""); c != 404 {
+		t.Errorf("on the runtime listener: %d", c)
+	}
+}

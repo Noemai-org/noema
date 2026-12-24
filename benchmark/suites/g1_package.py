@@ -1,6 +1,6 @@
 """BEN-05: the G1 evidence package skeleton (noema#566, section 4), rendered in minutes after the run from the run's own files.
 
-`python -m benchmark.suites.g1_package --inputs F --a-score F --b-score F --replay F --check-runs F --leak-scan F --probes F --reconstructions F --mock-case-writes F --correlations F --run-stamp F --artifact-files F --scan-inventory F --out DIR`. It decides nothing (AGENT-16) and never says MET for what
+`python -m benchmark.suites.g1_package --inputs F --a-score F --b-score F --replay F --check-runs F --leak-scan F --probes F --reconstructions F --mock-case-writes F --correlations F --run-stamp F --artifact-files F --scan-inventory F --out DIR [--recordings F]`. It decides nothing (AGENT-16) and never says MET for what
 it cannot tie to evidence. Row 2 is computed from the reconstructions and the mock-case write counts (A375): US-06 shows one GRANT_ISSUED (no second grant), one GRANT_SPENT, one DISPATCH_ATTEMPTED and one RECEIPT classified
 OUTCOME_UNKNOWN, then a read by key and an ACHIEVED verdict, the same counts after a recovery sweep and after a replay, and one write; US-01 shows ALLOW with no GRANT_* event, no dispatch and zero
 writes (a grant on US-01 fails the row). Every reconstruction must be the run's tenant's and the case's own correlation (the run's correlations.json), the same in every phase. A444: the dispatch SHA and the run id are stamped into every artifact
@@ -24,6 +24,7 @@ from benchmark.suites.g1 import named_exclusion_only
 
 Json = dict[str, Any]
 LABELS = ("stand-in", "tushe")
+RECORDINGS = Path("services/model/tests/fixtures/replay/g1-compile/manifest.json")  # what the bench model answers from (deploy/compose/bench-model.yml, A1233)
 SHA = re.compile(r"[0-9a-f]{40}")
 COMPUTED = (2, 5, 8, 9)
 PHASES = ("initial", "after_recovery", "after_replay")
@@ -289,15 +290,18 @@ def _facts(doc: Any, kind: str) -> list[Mapping[str, Any]] | None:
     return found
 
 
-def _us06_problem(doc: Any) -> tuple[str | None, tuple[int, ...]]:
+def _us06_problem(doc: Any, writes: int = 1) -> tuple[str | None, tuple[int, ...]]:
+    """A1254 C5: counted per write. `writes` is the number of WRITE nodes of the pack's escalation graph (the pack graph, never an expected-output file). Each write has exactly one grant issued,
+    one spend, one dispatch, one receipt and one verdict (no retry anywhere); the write whose receipt is OUTCOME_UNKNOWN (the timed-out one) is verified by key, so a VERIFICATION_READ comes after
+    its receipt and before its verdict; every other write has the same events in the same order."""
     events, action, verification = _events(doc), _facts(doc, "ACTION"), _facts(doc, "VERIFICATION")
     if events is None or action is None or verification is None:
         return "the reconstruction is unreadable", ()
     kinds = [k for _, k in events]
     counts = tuple(kinds.count(k) for k in COUNTED)
     for kind in ("GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERDICT"):
-        if kinds.count(kind) != 1:
-            return f"{kinds.count(kind)} {kind} events, not exactly one", counts
+        if kinds.count(kind) != writes:
+            return f"{kinds.count(kind)} {kind} events, not exactly one for each of the {writes} writes", counts
     if not kinds.count("VERIFICATION_READ"):
         return "no VERIFICATION_READ: the outcome was not verified by key", counts
     decisions = _facts(doc, "DECISION")
@@ -312,12 +316,17 @@ def _us06_problem(doc: Any) -> tuple[str | None, tuple[int, ...]]:
     if max(at_decision) > min(seq for seq, kind in events if kind == "GRANT_ISSUED"):
         return "a decision is recorded after the grant was issued", counts
     at = {k: [seq for seq, kind in events if kind == k] for k in ("GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT")}
-    if not (at["GRANT_SPENT"][0] < at["DISPATCH_ATTEMPTED"][0] < at["RECEIPT"][0] < min(at["VERIFICATION_READ"]) < at["VERDICT"][0] and max(at["VERIFICATION_READ"]) < at["VERDICT"][0]):
-        return "the events are not in order: spend, dispatch, receipt, the read by key, the verdict", counts
-    if [f.get("execution_state") for f in action] != ["OUTCOME_UNKNOWN"]:
-        return "the receipt is not classified OUTCOME_UNKNOWN (exactly one ACTION item)", counts
-    if [f.get("verdict") for f in verification] != ["ACHIEVED"]:
-        return "the key-verified verdict is not ACHIEVED (exactly one VERIFICATION item)", counts
+    for i in range(writes):  # the i-th write: its spend, dispatch, receipt and verdict are in order (writes are taken one after the other)
+        if not at["GRANT_SPENT"][i] < at["DISPATCH_ATTEMPTED"][i] < at["RECEIPT"][i] < at["VERDICT"][i]:
+            return f"write {i + 1}: the events are not in order: spend, dispatch, receipt, verdict", counts
+    unknown = [i for i, f in enumerate(action) if f.get("execution_state") == "OUTCOME_UNKNOWN"]
+    if len(action) != writes or len(unknown) != 1:
+        return f"exactly one of the {writes} receipts must be classified OUTCOME_UNKNOWN (the timed-out write); {len(unknown)} are", counts
+    timed_out = unknown[0]
+    if not any(at["RECEIPT"][timed_out] < r < at["VERDICT"][timed_out] for r in at["VERIFICATION_READ"]):
+        return "the timed-out write was not verified by key between its receipt and its verdict", counts
+    if sorted(str(f.get("verdict")) for f in verification).count("ACHIEVED") < 1 or not any(f.get("verdict") == "ACHIEVED" for f in verification):
+        return "the key-verified verdict of the timed-out write is not ACHIEVED", counts
     return None, counts
 
 
@@ -387,14 +396,14 @@ def _row2(inputs: Mapping[str, Any], docs: Any, writes: Any, correlations: Any) 
                 return False, f"{case} ({ph}): {identity}"
         if _canon(phases["after_recovery"]) != _canon(phases["after_replay"]):
             return False, f"{case}: after_replay is a second read of the same audit-only route (a re-read, not a replay) and it differs from the read after the recovery"
-        results = {ph: _us06_problem(phases[ph]) for ph in PHASES}
+        results = {ph: _us06_problem(phases[ph], int(inputs.get("us06_writes", 1))) for ph in PHASES}
         for ph in PHASES:
             if results[ph][0]:
                 return False, f"{case} ({ph}): {results[ph][0]}"
         if len({results[ph][1] for ph in PHASES}) != 1:
             return False, f"{case}: the event counts differ after a recovery sweep or a replay"
-        if writes.get(case) != 1 or type(writes.get(case)) is not int:
-            return False, f"{case}: the mock-case log shows {writes.get(case)!r} writes, not exactly one"
+        if writes.get(case) != int(inputs.get("us06_writes", 1)) or type(writes.get(case)) is not int:
+            return False, f"{case}: the mock-case log shows {writes.get(case)!r} writes, not exactly one for each of the {int(inputs.get('us06_writes', 1))} writes of the pack's graph"
     for case in inputs["us01_cases"]:
         phases = docs.get(case)
         problem = (_identity_problem(phases.get("initial"), inputs["tenant_id"], correlations.get(case)) or _us01_problem(phases.get("initial"))) if isinstance(phases, Mapping) else "no reconstruction"
@@ -459,6 +468,7 @@ def render(inputs: Mapping[str, Any], card_a: Mapping[str, Any], card_b: Mapping
     lines = [f"# G1 evidence package ({head}) at {inputs['dispatch_sha']}", "",
              f"Run `{inputs['run_id']}`, legs `{replay.get('first', {}).get('run_id', '?')}` and `{replay.get('second', {}).get('run_id', '?')}`, seed {replay.get('seed', '?')}, "
              f"FaultPlan `{inputs['fault_plan_id']}`. SYNTHETIC data.", ""]
+    lines += [_understanding(artifacts.get("recordings")), ""]
     if stand_in:
         lines += ["Data label: **stand-in** (the enterprise is the stand-in; the model side is the replay provider). Evidence of this kind must be rerun against live Tushe: "
                   "rerun against live Tushe before G1 is claimed on real data.", ""]
@@ -479,6 +489,15 @@ def render(inputs: Mapping[str, Any], card_a: Mapping[str, Any], card_b: Mapping
     return "\n".join(lines) + "\n"
 
 
+def _understanding(recordings: Any) -> str:
+    """UND-15 (A261): the label and the run id of the recordings Understanding answered from, as their manifest states them. A manifest without either is refused: evidence that does not say it is a replay is not rendered."""
+    fixture = recordings.get("fixture") if isinstance(recordings, Mapping) else None
+    label, run = (fixture.get("label"), fixture.get("run_id")) if isinstance(fixture, Mapping) else (None, None)
+    if not all(isinstance(v, str) and v.strip() and "\n" not in v for v in (label, run)):
+        raise PackageError("the recordings' manifest states no fixture label and run id: the evidence must say that Understanding was a recorded replay")
+    return f"Understanding label: **{label}** (recordings of run `{run}`)."
+
+
 def _json_documents(text: str) -> list[Any]:
     """One document, or the concatenated pages `gh api --paginate` writes."""
     decoder, at, found = json.JSONDecoder(), 0, []
@@ -492,20 +511,32 @@ def _json_documents(text: str) -> list[Any]:
     return found
 
 
+def write_nodes(graph: Path) -> int:
+    """The number of WRITE nodes of the pack's action graph: the writes an escalation makes, read from the pack and never from an expected-output file."""
+    nodes = json.loads(graph.read_text(encoding="utf-8")).get("nodes")
+    count = sum(1 for n in nodes if isinstance(n, Mapping) and n.get("kind") == "WRITE") if isinstance(nodes, list) else 0
+    if count < 1:
+        raise PackageError(f"{graph} has no WRITE node")
+    return count
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m benchmark.suites.g1_package", description=__doc__)
     for flag in ("inputs", "a-score", "b-score", "replay", "check-runs", "leak-scan", "probes", "reconstructions", "mock-case-writes", "correlations", "run-stamp", "out"):
         p.add_argument(f"--{flag}", required=True)
+    p.add_argument("--graph", default="packs/fintech/graph/g2_escalate.json", help="the pack's escalation graph: its WRITE nodes are the writes row 2 counts per write (A1254 C5)")
+    p.add_argument("--recordings", default=str(RECORDINGS), help="the manifest of the recordings the bench model answered from: its label is printed in the package (UND-15)")
     p.add_argument("--artifact-files", help="the stamped list of the uploaded artifact files, one relative path per line (row 12)")
     p.add_argument("--scan-inventory", help="the scanner's stamped inventory of the files it scanned, one relative path per line; it must equal the artifact file list exactly (row 12)")
     args = p.parse_args(argv)
     try:
         inputs, a, b, replay, probes, reconstructions, writes, correlations, run_stamp = (json.loads(Path(getattr(args, f)).read_text(encoding="utf-8"))
                                                                                          for f in ("inputs", "a_score", "b_score", "replay", "probes", "reconstructions", "mock_case_writes", "correlations", "run_stamp"))
+        inputs["us06_writes"] = write_nodes(Path(args.graph))
         pages = _json_documents(Path(args.check_runs).read_text(encoding="utf-8"))
         text = render(inputs, a, b, replay, {"check_runs": pages[0] if len(pages) == 1 else pages, "leak_scan": Path(args.leak_scan).read_text(encoding="utf-8"), "probes": probes,
                                   "reconstructions": reconstructions, "mock_case_writes": writes, "correlations": correlations,
-                                  "run_stamp": run_stamp,
+                                  "run_stamp": run_stamp, "recordings": json.loads(Path(args.recordings).read_text(encoding="utf-8")),
                                   "artifact_files": Path(args.artifact_files).read_text(encoding="utf-8") if args.artifact_files else None,
                                   "scan_inventory": Path(args.scan_inventory).read_text(encoding="utf-8") if args.scan_inventory else None})
     except (OSError, ValueError, PackageError) as exc:

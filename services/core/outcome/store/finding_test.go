@@ -171,7 +171,7 @@ func (r *findingRig) mustVerifyChain(t *testing.T) {
 	}
 }
 
-// A finding of an absence: one VERIFICATION_READ of schema_version 4.2 written as core-outcome, whose payload is exactly the contract's five members; the slot finding is EFFECT_ABSENT_CONFIRMED and names
+// A finding of an absence: one VERIFICATION_READ of schema_version 4.2 written as core-outcome, whose payload is exactly the contract's members (the five of 4.2 and the predicate result of 4.5, A1192); the slot finding is EFFECT_ABSENT_CONFIRMED and names
 // the event as its read reference; the chain verifies. REQ-VER-008, INV-37, A1047, A888.
 func TestAnAbsenceIsOnTheRecordAsTheContractsFindingAndOnTheSlot(t *testing.T) {
 	r := newFindingRig(t, "UNKNOWN", 0)
@@ -188,12 +188,12 @@ func TestAnAbsenceIsOnTheRecordAsTheContractsFindingAndOnTheSlot(t *testing.T) {
 		t.Fatalf("%d VERIFICATION_READ events, want one", len(evs))
 	}
 	e := evs[0]
-	if e.ID != res.EventID || e.WrittenBy != "core-outcome" || e.Actor != "core-outcome" || e.Column != "4.2" || e.Signed != "4.2" || e.ObjectRef != fRead || e.Correlation != corr {
-		t.Errorf("event %+v, want core-outcome, schema_version 4.2 in the column and in the signed body, object_ref %s, correlation %s, id %s", e, fRead, corr, res.EventID)
+	if e.ID != res.EventID || e.WrittenBy != "core-outcome" || e.Actor != "core-outcome" || e.Column != "4.5" || e.Signed != "4.5" || e.ObjectRef != fRead || e.Correlation != corr {
+		t.Errorf("event %+v, want core-outcome, schema_version 4.5 in the column and in the signed body, object_ref %s, correlation %s, id %s", e, fRead, corr, res.EventID)
 	}
-	want := map[string]any{"finding_answer": "ABSENT_AUTHORITATIVE", "capability": fCapability, "target_ref": fTarget, "as_of": asOf.Format(verifier.TimestampLayout), "in_flight_horizon_seconds": json.Number("60")}
+	want := map[string]any{"finding_answer": "ABSENT_AUTHORITATIVE", "capability": fCapability, "target_ref": fTarget, "as_of": asOf.Format(verifier.TimestampLayout), "in_flight_horizon_seconds": json.Number("60"), "predicate_result": "NOT_ACHIEVED"}
 	if len(e.Payload) != len(want) {
-		t.Errorf("payload %v, want exactly the five members %v", e.Payload, want)
+		t.Errorf("payload %v, want exactly the six members %v", e.Payload, want)
 	}
 	for k, v := range want {
 		if e.Payload[k] != v {
@@ -235,8 +235,8 @@ func TestAFoundEffectIsOnTheRecordAndConfirmsTheSlotWithoutMovingIt(t *testing.T
 		t.Fatalf("result %+v err %v, want ACHIEVED and a FOUND finding", res, err)
 	}
 	evs := r.events(t)
-	if len(evs) != 1 || evs[0].Payload["finding_answer"] != "FOUND" || evs[0].Column != "4.2" {
-		t.Fatalf("events %+v, want one 4.2 finding that says FOUND", evs)
+	if len(evs) != 1 || evs[0].Payload["finding_answer"] != "FOUND" || evs[0].Column != "4.5" || evs[0].Payload["predicate_result"] != "ACHIEVED" {
+		t.Fatalf("events %+v, want one 4.5 finding that says FOUND and holds the predicate result ACHIEVED", evs)
 	}
 	if fs := r.slotFindings(t); len(fs) != 1 || fs[0].State != "EFFECT_CONFIRMED" || fs[0].ReadRef != evs[0].ID {
 		t.Errorf("slot findings %+v, want one EFFECT_CONFIRMED naming the event", fs)
@@ -461,5 +461,20 @@ func controlStoresAFinding(t *testing.T) {
 	}
 	if len(c.events(t)) != 1 || len(c.slotFindings(t)) != 1 {
 		t.Fatalf("control: want one event and one slot finding, got %d and %d", len(c.events(t)), len(c.slotFindings(t)))
+	}
+}
+
+// A1192, A1193(d): the finding on the Record holds the verdict the read decided (predicate_result), and Find returns it, so a replay of the read returns the stored verdict from the Record.
+func TestFindReturnsThePredicateResultTheFindingStored(t *testing.T) {
+	r := newFindingRig(t, "UNKNOWN", 0)
+	r.rd.answer = func() effectfinding.Answer {
+		return effectfinding.Answer{Kind: effectverify.Found, Effect: &effectfinding.Effect{Command: fCommand, EffectRef: "eff_synth1", AppliedAt: clock.System{}.Now().UTC()}}
+	}
+	if _, err := r.run(t, r.request()); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok, err := r.store.Find(ctx(t), tenant, corr, fRead)
+	if err != nil || !ok || rec.PredicateResult != string(verifier.Achieved) || rec.Answer != effectverify.Found {
+		t.Fatalf("Find = %+v %v %v, want the FOUND finding with the predicate result ACHIEVED", rec, ok, err)
 	}
 }

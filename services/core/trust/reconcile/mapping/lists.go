@@ -2,7 +2,7 @@ package mapping
 
 // List entities of the evidence mapping, version 2 (ruling A438, interim; A407, A411; REQ-RES-001, REQ-CTX-001; INV-19, INV-21).
 //
-// The reconciliation rows of the mapping describe one thing a source says (a debit is posted). A case system says a list: its cases, its complaints. A list entity has one row per element of a
+// The reconciliation rows of the mapping describe one thing a source says (an item is posted). A case system says a list: its cases, its complaints. A list entity has one row per element of a
 // payload list (`rows_from`), and a marker member (`complete`) that says whether the list is the whole answer. "No such case" is concluded only from a list marked complete: an empty list that is
 // not marked complete, or a marker that is missing or not the boolean true, is not "none" but UNKNOWN (ErrIncomplete). Even a list with rows is UNKNOWN when it is not marked complete, because the
 // next page may hold the row that changes the answer. A field an element does not give, or gives as a value the mapping cannot read, is left UNSET (absence is never a negative fact, INV-19).
@@ -203,4 +203,30 @@ func wholeNumber(raw any) (int64, bool) {
 		return 0, false
 	}
 	return n, true
+}
+
+// ListOnly says whether every row the mapping gives for the source is a list entity: the source feeds the reconciliation rule set nothing, and Rows gives none for it (A1254, A1).
+func (m *Mapping) ListOnly(source string) bool {
+	found := false
+	for _, spec := range m.rows {
+		if spec.Source == source {
+			if spec.RowsFrom == "" {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+// ListEntities gives the names of the list entities the mapping has for the source, sorted.
+func (m *Mapping) ListEntities(source string) []string {
+	var out []string
+	for _, l := range m.lists {
+		if l.source == source {
+			out = append(out, l.entity)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

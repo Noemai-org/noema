@@ -5,7 +5,7 @@
 // INV-19 (an absent, unavailable or unreadable answer is never a fact), INV-23 (the freshness limit is the pack's), AGENT-25 (the synthetic label
 // travels from the adapter's provenance to the Record).
 //
-// May import: adapters (read ports), evidence/layer, platform/clock.
+// May import: adapters (read ports), evidence/layer, platform/clock, platform/sourceread (the port's Scope, for PortScoped only; EVD-07 slice 1).
 //
 // Must never: write to an enterprise system, decide, derive a status (layer.AssignStatus does), read a pack file (the caller passes the descriptors it
 // took from the pack), or name an industry in a literal (the resource kind comes from the pack descriptor).

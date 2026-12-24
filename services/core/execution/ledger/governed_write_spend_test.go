@@ -7,11 +7,13 @@ package ledger_test
 // means no spend, no event and no dispatch. The grant stays ISSUED. The slot key and epoch are those of the grant (decision-grant.v2).
 
 import (
+	"encoding/json"
 	"fmt"
 	"sync"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // slotGrant issues a decision-grant.v2 grant for a governed write on the slot `key`: its own target, so every grant has its own dispatch key (the key's budget never answers in place of the slot).
@@ -251,5 +253,125 @@ func TestConcurrentGovernedSpendsOfOneSlotSpendExactlyOneGrant(t *testing.T) {
 	}
 	if n := w.countOf(t, `SELECT count(*) FROM effect_slot WHERE tenant_id = $1 AND slot_key = 'orig:TX1'`, tenant); n != 1 {
 		t.Fatalf("effect_slot rows = %d, want 1", n)
+	}
+}
+
+// UND-GW1, A1662 (record-event.v4 minor 4.6; REQ-EXE-009, REQ-EXE-010; INV-31, INV-32, INV-34; PERD 32.4). SYNTHETIC data only.
+//
+// The spend of a governed write records EFFECT_SLOT_DISPATCHED in its own transaction, before anything is sent: the slot, the grant, the capability, the decision, and what the tier gate read at
+// E7 (its need, the tier it read and whether that qualification was current) with the descriptor's correction flag. A spend that reserves nothing, or that is refused by a held slot, records
+// no such event. rests_on_absence (true only for a slot epoch after the first) is tested in rollback_internal_test.go.
+
+func (w *world) slotDispatchedEvents(t *testing.T, grantID string) (versions []string, payloads []contracts.RecordEventV4EffectSlotDispatchedPayload) {
+	t.Helper()
+	rows, err := w.admin.Query(ctx(t), `SELECT schema_version, payload FROM record_event WHERE tenant_id = $1 AND object_ref = $2 AND event_type = 'EFFECT_SLOT_DISPATCHED' ORDER BY seq`, tenant, grantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var version string
+		var raw []byte
+		if err := rows.Scan(&version, &raw); err != nil {
+			t.Fatal(err)
+		}
+		var p contracts.RecordEventV4EffectSlotDispatchedPayload
+		if err := json.Unmarshal(raw, &p); err != nil { // the generated type refuses a payload outside the contract (closed object, enums, types)
+			t.Fatalf("the payload is not the contract's: %v", err)
+		}
+		versions, payloads = append(versions, version), append(payloads, p)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return versions, payloads
+}
+
+func TestAGovernedSpendRecordsWhatTheTierGateReadOnEffectSlotDispatched(t *testing.T) {
+	w := newWorld(t)
+	g := slotGrant(w, t, 1, "orig:TX1")
+	cmd := governedSpend(g, "REVERSE_FAILED_DEBIT")
+	cmd.Facts = &controller.DispatchFacts{Mode: "APPROVED", QualifiedTier: "B", QualificationCurrent: true, Correction: true}
+	if res, err := w.led.Spend(ctx(t), cmd); err != nil || !res.Spent {
+		t.Fatalf("result %+v, %v", res, err)
+	}
+	versions, got := w.slotDispatchedEvents(t, g.GrantID)
+	if len(got) != 1 || versions[0] != "4.6" {
+		t.Fatalf("EFFECT_SLOT_DISPATCHED events %v at versions %v; want one, at 4.6", got, versions)
+	}
+	p := got[0]
+	if string(p.SlotKey) != "orig:TX1" || p.SlotEpoch != 1 || string(p.GrantId) != g.GrantID || string(p.CapabilityId) != g.CapabilityID {
+		t.Fatalf("the slot members %+v are not the grant's", p)
+	}
+	if p.DecisionId == nil || string(*p.DecisionId) != g.DecisionID {
+		t.Fatalf("decision_id %v, want the grant's %s", p.DecisionId, g.DecisionID)
+	}
+	if p.Mode == nil || *p.Mode != "APPROVED" || p.QualifiedTier == nil || *p.QualifiedTier != "B" || p.QualificationCurrent == nil || !*p.QualificationCurrent ||
+		p.Correction == nil || !*p.Correction || p.RestsOnAbsence == nil || *p.RestsOnAbsence {
+		t.Fatalf("the gate's facts were not recorded as read: %+v", p)
+	}
+}
+
+func TestTheEventIsInTheSpendTransactionBeforeTheDispatchEvents(t *testing.T) { // PERD 32.4: the Record comes first; the event commits with the spend, in its sequence
+	w := newWorld(t)
+	g := slotGrant(w, t, 1, "orig:TX1")
+	cmd := governedSpend(g, "REVERSE_FAILED_DEBIT")
+	cmd.Facts = &controller.DispatchFacts{Mode: "AUTONOMOUS", QualifiedTier: "A", QualificationCurrent: true}
+	if res, err := w.led.Spend(ctx(t), cmd); err != nil || !res.Spent {
+		t.Fatalf("result %+v, %v", res, err)
+	}
+	var order []string
+	rows, err := w.admin.Query(ctx(t), `SELECT event_type FROM record_event WHERE tenant_id = $1 AND object_ref = $2 AND event_type IN ('EFFECT_SLOT_DISPATCHED','GRANT_SPENT','DISPATCH_ATTEMPTED') ORDER BY seq`, tenant, g.GrantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			t.Fatal(err)
+		}
+		order = append(order, e)
+	}
+	if len(order) != 3 || order[0] != "EFFECT_SLOT_DISPATCHED" {
+		t.Fatalf("events in order %v; want EFFECT_SLOT_DISPATCHED, then GRANT_SPENT and DISPATCH_ATTEMPTED", order)
+	}
+}
+
+func TestASpendThatIsNotAGovernedStepRecordsTheSlotWithoutTheGatesFacts(t *testing.T) { // A1005: the slot is reserved; what the gate did not read is left out, never defaulted
+	w := newWorld(t)
+	g := slotGrant(w, t, 1, "orig:TX1")
+	cmd := controller.SpendCommand{Grant: g, IdempotencyKey: "idem-" + g.GrantID, LogicalAction: "REVERSE_FAILED_DEBIT"}
+	if res, err := w.led.Spend(ctx(t), cmd); err != nil || !res.Spent {
+		t.Fatalf("result %+v, %v", res, err)
+	}
+	_, got := w.slotDispatchedEvents(t, g.GrantID)
+	if len(got) != 1 {
+		t.Fatalf("events %v; want one", got)
+	}
+	if p := got[0]; p.Mode != nil || p.QualifiedTier != nil || p.QualificationCurrent != nil || p.Correction != nil || p.RestsOnAbsence == nil {
+		t.Fatalf("payload %+v; want no gate facts and rests_on_absence set", p)
+	}
+}
+
+func TestAnOrdinarySpendOrAHeldSlotRecordsNoEffectSlotDispatched(t *testing.T) {
+	w := newWorld(t)
+	plain := w.issue(t, 1)
+	if res, err := w.led.Spend(ctx(t), spendOf(plain)); err != nil || !res.Spent {
+		t.Fatalf("result %+v, %v", res, err)
+	}
+	if _, got := w.slotDispatchedEvents(t, plain.GrantID); len(got) != 0 {
+		t.Fatalf("an ordinary spend recorded %v", got)
+	}
+	first := slotGrant(w, t, 2, "orig:TX1")
+	if res, err := w.led.Spend(ctx(t), governedSpend(first, "REVERSE_FAILED_DEBIT")); err != nil || !res.Spent {
+		t.Fatalf("the first holder: %+v, %v", res, err)
+	}
+	second := slotGrant(w, t, 3, "orig:TX1")
+	if res, err := w.led.Spend(ctx(t), governedSpend(second, "REVERSE_FAILED_DEBIT")); err != nil || res.SlotAnswer == "" {
+		t.Fatalf("the second holder: %+v, %v", res, err)
+	}
+	if _, got := w.slotDispatchedEvents(t, second.GrantID); len(got) != 0 {
+		t.Fatalf("a refused spend recorded %v", got)
 	}
 }

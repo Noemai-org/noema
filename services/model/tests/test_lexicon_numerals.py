@@ -236,3 +236,9 @@ def test_a_single_hyphen_between_two_numeral_words_still_reads(surface: str, min
 
 def test_a_minus_sign_before_digits_and_before_words_agree() -> None:
     assert read("I sent -20k", "-20k").amount_minor is None and read("I sent -twenty thousand", "-twenty thousand").amount_minor is None
+
+
+def test_the_models_quote_of_an_amount_one_minor_unit_over_the_limit_reads_as_that_amount() -> None:  # A1564 (BEN-AUTH-0951): the trace of the quote the carve-out lets through
+    text = "The N1,000,000.01 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am"
+    result = read(text, "N1,000,000.01")
+    assert (result.amount_minor, result.amount_uncertain) == (100000001, False) and result.currency == read("The N1 wey I send", "N1").currency

@@ -18,6 +18,8 @@ type RunnableQuery struct {
 	IntentVersion int
 	IntentNode    string
 	SnapshotID    string
+	// CapabilityID is the step's capability, set only by a continuation (A1258): the step is asked about its own node, never about the whole graph. Empty for a first evaluation.
+	CapabilityID string
 	// Facts are the caller's facts for the continuation (for example case_id), the same ones the plan request carries.
 	Facts map[string]string
 	// EvidencePacket is the evidence packet hash a graph precondition may read (A694). Optional: empty means none. It is the continuation's own packet, the value the plan request carries

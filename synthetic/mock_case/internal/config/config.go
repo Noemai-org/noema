@@ -30,6 +30,8 @@ type Config struct {
 	BenchToken   string // the benchmark runner
 	// ReadToken, when set (MOCK_CASE_READ_TOKEN_FILE, A1094), is the core's own read credential: GET on the case API and nothing else. Never the runtime or the bench credential.
 	ReadToken string
+	// ExecutionToken, when set (MOCK_CASE_EXECUTION_TOKEN_FILE, A1223), is the core's execution credential: GET on the case API and the two case writes its connector makes (create, route). Never the runtime, the read or the bench credential.
+	ExecutionToken string
 	// TenantTokens, when set (MOCK_CASE_TENANT_TOKEN_FILES), gives each tenant its own runtime credential (Architect ruling R4, 8 Nov 2026). The credential names
 	// the tenant, and the single RuntimeToken then opens nothing. Empty means the legacy single runtime credential.
 	TenantTokens map[string]string
@@ -112,6 +114,9 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (*C
 	if err = loadReadToken(getenv, readFile, c); err != nil {
 		return nil, err
 	}
+	if err = loadExecutionToken(getenv, readFile, c); err != nil {
+		return nil, err
+	}
 	if err = loadWebhook(getenv, readFile, c); err != nil {
 		return nil, err
 	}
@@ -142,6 +147,30 @@ func loadReadToken(getenv func(string) string, readFile func(string) ([]byte, er
 	return nil
 }
 
+// loadExecutionToken reads the optional execution credential (A1223): long enough, and different from every other credential mock-case holds. Its value is never in an error.
+func loadExecutionToken(getenv func(string) string, readFile func(string) ([]byte, error), c *Config) error {
+	if getenv("MOCK_CASE_EXECUTION_TOKEN_FILE") == "" {
+		return nil
+	}
+	token, err := readSecret(getenv, readFile, "MOCK_CASE_EXECUTION_TOKEN_FILE")
+	if err != nil {
+		return err
+	}
+	if len(token) < MinTokenBytes {
+		return fmt.Errorf("the execution token must be at least %d bytes", MinTokenBytes)
+	}
+	if token == c.RuntimeToken || token == c.BenchToken || token == c.ReadToken {
+		return errors.New("the execution token must differ from the runtime, the bench and the read token (TEN-01)")
+	}
+	for tenant, v := range c.TenantTokens {
+		if token == v {
+			return fmt.Errorf("the execution token must differ from the credential of tenant %s", tenant)
+		}
+	}
+	c.ExecutionToken = token
+	return nil
+}
+
 // loadWebhook reads the two webhook settings (A682): the target URL and the file of the signing secret, both or neither. The secret must differ from every credential mock-case holds,
 // so the key that signs a delivery can never also open a listener. Its value is never in an error.
 func loadWebhook(getenv func(string) string, readFile func(string) ([]byte, error), c *Config) error {
@@ -156,7 +185,7 @@ func loadWebhook(getenv func(string) string, readFile func(string) ([]byte, erro
 	if err != nil {
 		return err
 	}
-	for name, v := range map[string]string{"runtime token": c.RuntimeToken, "bench token": c.BenchToken, "read token": c.ReadToken} {
+	for name, v := range map[string]string{"runtime token": c.RuntimeToken, "bench token": c.BenchToken, "read token": c.ReadToken, "execution token": c.ExecutionToken} {
 		if v != "" && secret == v {
 			return fmt.Errorf("the webhook signing secret must differ from the %s", name)
 		}

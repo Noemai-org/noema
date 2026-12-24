@@ -276,6 +276,22 @@ class Cli(unittest.TestCase):
             doc = json.loads((run / "mock-case-writes.json").read_text(encoding="utf-8"))
             self.assertEqual({"stamp": {"sha": SHA, "run_id": RUN}, "writes": {"BEN-CLEAN-0001": 0, "BEN-TMO-0001": 1}}, doc)
 
+    def test_its_output_holds_no_run_of_more_than_four_digits_whatever_the_run_id_and_the_sha_are(self) -> None:
+        """A1268: the success line used to print the dispatch SHA and the run id; the run id of a workflow run is eleven digits and the leak scan refuses a run of five. The stamp is in the files."""
+        import contextlib
+        import io
+        import re
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = new_run(Path(tmp), [result("BEN-CLEAN-0001"), result("BEN-TMO-0001", [{"capability": "c", "target": "t", "count": 1}])])
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = main(["--run", str(run), "--sha", "1234567890" * 4, "--run-id", "49169557283"])
+            self.assertEqual(0, code)
+            for text in (out.getvalue(), err.getvalue()):
+                self.assertIsNone(re.search(r"[0-9](?:[^0-9A-Za-z]*[0-9]){4}", text), text)
+            self.assertEqual({"sha": "1234567890" * 4, "run_id": "49169557283"}, json.loads((run / "stamp.json").read_text(encoding="utf-8")))
+
     def test_it_stamps_the_reconstructions_file_and_exits_two_before_writing_anything_when_it_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             run = new_run(Path(tmp), [result("BEN-CLEAN-0001")], {"BEN-CLEAN-0001": {"initial": {"events": [], "sections": []}}})

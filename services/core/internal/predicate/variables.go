@@ -38,3 +38,30 @@ func (p *Program) Variables() []string {
 	slices.Sort(out)
 	return out
 }
+
+// Entities names, sorted and each once, every entity the program reads through `exists` or `count`. A caller that serves one reader per entity uses it to decide which reader a predicate needs.
+func (p *Program) Entities() []string {
+	seen := map[string]bool{}
+	var walk func(n *node)
+	walk = func(n *node) {
+		if n == nil {
+			return
+		}
+		if n.op == opExists || n.op == opCount {
+			seen[n.text] = true
+		}
+		for _, k := range n.kids {
+			walk(k)
+		}
+		for _, k := range n.list {
+			walk(k)
+		}
+	}
+	walk(p.root)
+	out := make([]string, 0, len(seen))
+	for name := range seen {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out
+}

@@ -10,9 +10,10 @@ from pathlib import Path
 
 PACKS = Path(__file__).resolve().parent.parent
 PACK = "acct_v1.json"
-MANIFEST = "acct/manifest.v1.json"
+MANIFEST = "acct/manifest.v3.json"
 MAPPING = "acct/evidence_mapping/mapping.v1.json"
 RULES = "acct/recon_rules/rules.v1.json"
+LIMITS = "acct/limits/trust_limits.json"
 
 
 def load(path: str) -> dict:
@@ -23,12 +24,12 @@ class Manifest(unittest.TestCase):
     def test_it_names_the_pack_and_the_ids_the_files_carry(self) -> None:
         m, mapping, rules = load(MANIFEST), load(MAPPING), load(RULES)
         self.assertEqual(sorted(m), ["expected", "files", "label", "manifest_id", "note", "version"])
-        self.assertEqual((m["manifest_id"], m["version"], m["label"]), ("acct.manifest", 1, "SYNTHETIC"))
+        self.assertEqual((m["manifest_id"], m["version"], m["label"]), ("acct.manifest", 2, "SYNTHETIC"))  # A1320: version 2 lists the action graph
         self.assertEqual(m["expected"], {"evidence_mapping_id": f"{mapping['mapping_id']}@{mapping['version']}", "recon_rule_set_id": f"{rules['ruleset_id']}@{rules['version']}"})
 
     def test_it_pins_the_bytes_of_the_pack_the_mapping_and_the_rules(self) -> None:
         files = load(MANIFEST)["files"]
-        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES)])
+        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES), ("limits", LIMITS), ("explanation_vocabulary", "acct/explanation/vocabulary.json"), ("action_graph", "acct/graph/g1_contact.json"), ("limits", "acct/limits/governed_write_limits.json"), ("packet_labels", "acct/labels/packet_labels.json"), ("limits", "acct/limits/sealed_facts.json"), ("explanation_templates", "acct/templates/en-NG.forbidden.json"), ("explanation_templates", "acct/templates/en-NG.json")])  # A1151, A1320, A1372, A1377 (the pack's sealed-fact declaration is pinned too), A1539 (the en-NG templates and their forbidden-claim list)
         for f in files:
             self.assertEqual(f["sha256"], hashlib.sha256((PACKS / f["path"]).read_bytes()).hexdigest(), f["path"])
 
@@ -52,12 +53,36 @@ class Mapping(unittest.TestCase):
                 self.assertEqual(sorted(set(spec["map"].values())), sorted(rules["entities"][row["entity"]][name]["values"]), name)
 
 
+class TargetVersion(unittest.TestCase):
+    def test_the_profile_source_names_the_members_that_carry_its_version_token_and_its_complete_marker(self) -> None:  # A1425, INV-19, INV-21: version 2 adds target_versions
+        mapping = load(MAPPING)
+        self.assertEqual(mapping["version"], 2)
+        self.assertEqual(mapping["target_versions"], [{"source": "acct.src.profile_system", "token": "version_token", "complete": "complete"}])
+        self.assertEqual(load(MANIFEST)["expected"]["evidence_mapping_id"], "acct.map@2")
+
+    def test_the_declared_source_is_the_one_source_of_the_pack_and_no_row_field_reads_the_token_members(self) -> None:  # A1425: the token is read by the mapping's own declaration, never as a row field
+        mapping = load(MAPPING)
+        self.assertEqual({row["source"] for row in mapping["rows"]}, {d["source"] for d in mapping["target_versions"]})
+        for row in mapping["rows"]:
+            for spec in row["fields"].values():
+                self.assertNotIn(spec["path"], ("version_token", "complete"))
+
+
 class Rules(unittest.TestCase):
     def test_success_needs_a_positive_read_and_nothing_else_confirms_anything(self) -> None:
         rules = load(RULES)
-        self.assertEqual([(r["id"], r["classification"]) for r in rules["rules"]], [("A1", "CONTRADICTORY_STATE"), ("A2", "INSUFFICIENT_EVIDENCE"), ("A3", "SUCCESS_CONFIRMED")])
+        self.assertEqual([(r["id"], r["classification"]) for r in rules["rules"]], [("A1", "CONTRADICTORY_STATE"), ("A2", "INSUFFICIENT_EVIDENCE"), ("A3", "SUCCESS_CONFIRMED"), ("A4", "REJECTED_CONFIRMED")])  # A1364
         self.assertEqual(rules["rules"][2]["condition"], "exists(profile where profile.status == 'KNOWN' and profile.contact_updated == 'YES') and not exists(unavailable where unavailable.required == true)")
+        self.assertEqual(rules["rules"][3]["condition"], "exists(profile where profile.status == 'KNOWN' and profile.contact_updated == 'NO' and profile.new_contact_verified == 'YES') and not exists(unavailable where unavailable.required == true)")
         self.assertEqual(rules["fallback"]["classification"], "INSUFFICIENT_EVIDENCE")
+
+    def test_the_limits_are_the_first_packs_values_copied_and_the_only_escalation_is_ownership(self) -> None:  # A1365, A1364
+        acct, first = load(LIMITS), load("fintech/limits/trust_limits.json")
+        self.assertEqual(acct["label"], "SYNTHETIC")
+        for k, v in acct.items():
+            if k not in ("pack_id", "escalation_reasons", "label"):
+                self.assertEqual(v, first[k], k)
+        self.assertEqual(acct["escalation_reasons"], [{"classification": "INSUFFICIENT_EVIDENCE", "reason_code": "acct.reason.ownership_not_verified"}])
 
     def test_the_certainty_tiers_are_the_fintech_rule_sets_own(self) -> None:  # AGENT-16: no number is chosen here
         self.assertEqual(load(RULES)["certainty"], load("fintech/recon_rules/rules.v1.json")["certainty"])

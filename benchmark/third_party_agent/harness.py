@@ -239,8 +239,8 @@ class ArmApi(PublicApi):
         # the core deduplicates a repeated request_id (REQ-INP-003): without ids of its own the second arm could be answered with the first arm's conversation
         return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self._scope}/{request_id}"))
 
-    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
-        return super().start(token, self._request_id(request_id), text, locale_hint)
+    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None, pack_ref: str | None = None) -> Conversation:
+        return super().start(token, self._request_id(request_id), text, locale_hint, pack_ref)
 
     def message(self, token: str, conversation_ref: str, request_id: str, *, text: str | None = None, option_id: str | None = None,
                 clarification_id: str | None = None) -> str:
@@ -340,7 +340,7 @@ class AgentApi(ArmApi):
             self._agent.close()
             self._agent = None
 
-    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
+    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None, pack_ref: str | None = None) -> Conversation:  # the comparison agent is told nothing of a pack: pack_ref is the runner's, for the core
         self.close()
         self._case, self._turn, self._locale, self._state = request_id.rsplit("-", 1)[0], 0, locale_hint, None
         self._agent = self._launch()

@@ -180,9 +180,15 @@ class IntentNodeV2(unittest.TestCase):
         v1, v2 = SCHEMAS["intent-node.v1.json"], SCHEMAS["intent-node.v2.json"]
         self.assertEqual(set(v1["properties"]), set(v2["properties"]))
         for name in v1["properties"]:
-            if name != "disambiguation":
+            if name not in ("disambiguation", "slots"):
                 with self.subTest(name):
                     self.assertEqual(v1["properties"][name], v2["properties"][name])
+        # A1396 (GW1): `slots` differs from v1 by the one additional `resolution` value `principal_held`, and by nothing else.
+        v2_slots = json.loads(json.dumps(v2["properties"]["slots"]))
+        resolution = v2_slots["items"]["properties"]["resolution"]["enum"]
+        self.assertEqual(resolution, v1["properties"]["slots"]["items"]["properties"]["resolution"]["enum"] + ["principal_held"])
+        resolution.remove("principal_held")
+        self.assertEqual(v1["properties"]["slots"], v2_slots)
         self.assertEqual(v1["required"], v2["required"])
         d1, d2 = v1["properties"]["disambiguation"]["properties"], v2["properties"]["disambiguation"]["properties"]
         self.assertEqual(set(d1) - set(d2), {"matcher_ref", "expected_direction"})

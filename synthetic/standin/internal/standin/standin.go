@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 const (
@@ -425,7 +426,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request, c *loaded, who s
 		case q.Get("account") != "" && cand.AccountRef != q.Get("account"),
 			hasFrom && cand.at.Before(from), hasTo && cand.at.After(to),
 			hasLo && cand.amount < lo, hasHi && cand.amount > hi,
-			counterparty != "" && cand.Counterparty != counterparty:
+			counterparty != "" && !hasAllWords(cand.Counterparty, counterparty):
 			continue
 		}
 		items = append(items, cand)
@@ -453,4 +454,23 @@ func (s *Server) perRef(pick func(*loaded) map[string]map[string]any) scopedHand
 		out["data_source"], out["synthetic"], out["tenant_id"] = Label, true, s.opt.TenantID
 		jsonOut(w, 200, out)
 	}
+}
+
+// hasAllWords reports whether every word of filter (letters and digits, case folded) is a word of name: the stand-in's counterparty search. It is a word match, not equality, so "Chidi" finds a payee
+// stored as "Chidi Okonkwo"; the core's matcher scores the name itself (A1248).
+func hasAllWords(name, filter string) bool {
+	words := func(text string) []string {
+		return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	}
+	have := map[string]bool{}
+	for _, w := range words(name) {
+		have[w] = true
+	}
+	want := words(filter)
+	for _, w := range want {
+		if !have[w] {
+			return false
+		}
+	}
+	return len(want) > 0
 }

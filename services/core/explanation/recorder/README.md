@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built and tested; the Explainer's Record writer
 
 ## What this is for
 
-`Recorder.AppendExplanation` appends one explanation event to the Record as `core-edge`, in its own transaction, so that a failed append stores nothing and the Explainer returns no text. The reconstruction reads the events it writes.
+`Recorder.AppendExplanation` appends one explanation event to the Record as `core-explainer` (A787), in its own transaction, so that a failed append stores nothing and the Explainer returns no text. The reconstruction reads the events it writes.
 
 ## Tasks and requirements
 
@@ -15,7 +15,7 @@ Date: 2026-12-06 · Status: built and tested; the Explainer's Record writer
 ## What is done
 
 - `EXPLANATION_RENDERED`: payload `claims` (`text` 1 to 300 characters, `bound_fact_status` KNOWN or explicit null, optional `fact_id`, `disclosed_refs` empty), `validator_result` PASSED, `template_id`, `template_version`. `EXPLANATION_BLOCKED`: `rule` and sorted `rules`, never text.
-- `written_by` and `actor` are `core-edge`; `object_ref` is `exp_` plus the correlation suffix (deterministic, INV-21); the tenant is the login's, bound by the database.
+- `written_by` and `actor` are `core-explainer`; `object_ref` is `exp_` plus the correlation suffix (deterministic, INV-21); the tenant is the login's, bound by the database.
 - Refused before writing: text over 300 characters or none, an unmasked digit run over 4 in any script (A154), a rendered event without template id and version or with rules, a repeated or malformed fact id, a blocked event without an upper-case rule or carrying text, and a correlation id that is not `corr_...`.
 - `recorder_callers_test.go` (in the parent folder) fails if any code other than the Explainer calls it, because `AppendExplanation` writes `PASSED` for any text within bounds.
 - Tests: `build_test.go` (no database) and `recorder_test.go` (PostgreSQL with pgsodium).
@@ -31,7 +31,7 @@ Date: 2026-12-06 · Status: built and tested; the Explainer's Record writer
 
 ## What it needs
 
-The tenant's `core-edge` emitter login; decisions on the open points above.
+The tenant's `core-explainer` emitter login; decisions on the open points above.
 
 ## Works with
 

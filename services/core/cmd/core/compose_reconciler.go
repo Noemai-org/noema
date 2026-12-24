@@ -27,10 +27,14 @@ func buildReconcilerInput(in trustInputsIn) (intake.Reconciler, error) {
 	if err != nil {
 		return nil, err
 	}
-	if doc.EscalationReasons == nil || doc.AllowedUnderFreeze == nil {
+	if doc.EscalationReasons == nil {
 		return nil, nil
 	}
-	pack := limitsPack{reasons: map[reconcile.Classification]string{}, allowed: *doc.AllowedUnderFreeze}
+	var allowed []string
+	if doc.AllowedUnderFreeze != nil { // an absent allowance is none (A1373 D4): nothing is allowed on a frozen target that the pack did not say
+		allowed = *doc.AllowedUnderFreeze
+	}
+	pack := limitsPack{reasons: map[reconcile.Classification]string{}, allowed: allowed}
 	for _, e := range *doc.EscalationReasons {
 		c, ok := reconcile.ParseClassification(string(e.Classification)) // a limits file that still names an old classification (A1067) is read as the new name
 		if !ok {
@@ -46,8 +50,12 @@ func buildReconcilerInput(in trustInputsIn) (intake.Reconciler, error) {
 	if err != nil {
 		return nil, inputsFail("the payload reader cannot be built", err)
 	}
+	sealed, err := newSealedFactsReader(in.Verified.Limits, payloads)
+	if err != nil {
+		return nil, inputsFail("the sealed facts the pack declares cannot be read", err)
+	}
 	a, err := reconcileradapter.New(reconcileradapter.Config{
-		Snapshots: store, Classifiers: reconcileradapter.ReconcilerAt(evidencereconciler.Config{RuleSet: in.RuleSet, Mapping: in.Mapping, Payloads: payloads}), Pack: pack, Timeout: in.ReconcileTimeout,
+		Original: newOriginalReader(in.Verified.Limits, payloads), SealedFacts: sealed, Snapshots: store, Classifiers: reconcileradapter.ReconcilerAt(evidencereconciler.Config{RuleSet: in.RuleSet, Mapping: in.Mapping, Payloads: payloads}), Pack: pack, Timeout: in.ReconcileTimeout,
 	})
 	if err != nil {
 		return nil, inputsFail("the Reconciler adapter cannot be built", err)

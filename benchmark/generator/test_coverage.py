@@ -4,7 +4,7 @@ import unittest
 
 from benchmark.generator import catalogue
 from benchmark.generator.coverage import PackCapabilities, load_pack_capabilities, report
-from benchmark.generator.generate import Suite, generate
+from benchmark.generator.generate import Suite, generate, gw1_covers
 
 SEED = 20261020
 
@@ -19,7 +19,7 @@ class Coverage(unittest.TestCase):
         cls.pack = load_pack_capabilities()
 
     def test_default_suite_has_no_gaps(self) -> None:
-        result = report(self.suite.manifest, self.pack, self.suite.cases)
+        result = report(self.suite.manifest, self.pack, self.suite.cases, gw1_covers(SEED))
         self.assertEqual(result.gaps, [], "\n".join(result.gaps))
 
     def test_the_rule_names_what_it_checks(self) -> None:

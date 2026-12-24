@@ -125,6 +125,15 @@ type world struct {
 	rec  *recorder
 	save *saver
 	adm  *admissions
+
+	stalled []stall
+}
+
+// stall is what the port said about a turn that needs the user (A1401): the node, the required slots that are not resolved, and how many ambiguity flags the intent carries.
+type stall struct {
+	node       string
+	unresolved []string
+	flags      int
 }
 
 func pack(t *testing.T) []byte {
@@ -156,7 +165,10 @@ func newWorld(t *testing.T, out []byte) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.port, err = interpreterport.New(interpreterport.Config{Sessions: w.sess, Interpreter: in, Clock: clock.NewManual(now), PackRef: packRef, Required: required, Admissions: w.adm})
+	w.port, err = interpreterport.New(interpreterport.Config{Sessions: w.sess, Interpreter: in, Clock: clock.NewManual(now), PackRef: packRef, Required: required, Admissions: w.adm,
+		Stalled: func(node string, unresolved []string, flags int) {
+			w.stalled = append(w.stalled, stall{node, unresolved, flags})
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,4 +553,27 @@ func TestPropertyTheSavedRawRefIsAlwaysTheRecordedOne(t *testing.T) {
 			rt.Fatalf("saved raw_ref %q (%v) for model value %q, want %q", doc.Source.RawRef, err, model, objectRef)
 		}
 	})
+}
+
+// A1401 (GW1; AGENT-13): a turn that needs the user says which required slots of which node are not resolved, by name, and how many flags there are; it says it for no turn that is admitted, and it changes nothing.
+func TestATurnThatNeedsTheUserSaysWhichRequiredSlotIsNotResolved(t *testing.T) {
+	w := newWorld(t, proposal(func(m map[string]any) { unresolve(m, "UNRESOLVED") }))
+	got, err := w.port.Interpret(context.Background(), tenant, turn("hello"))
+	if err != nil || got.Kind != orchestrator.NeedsClarification {
+		t.Fatalf("got %+v, err %v", got, err)
+	}
+	if len(w.stalled) != 1 || w.stalled[0].node == "" || len(w.stalled[0].unresolved) != 1 || w.stalled[0].unresolved[0] != "subject_resource:UNRESOLVED" || w.stalled[0].flags != 0 {
+		t.Fatalf("said %+v", w.stalled)
+	}
+	flagged := newWorld(t, proposal(func(m map[string]any) { m["ambiguity_flags"] = []any{"COUNTERPARTY_MULTIPLE_MATCH"} }))
+	if got, err := flagged.port.Interpret(context.Background(), tenant, turn("hello")); err != nil || got.Kind != orchestrator.NeedsClarification {
+		t.Fatalf("got %+v, err %v", got, err)
+	}
+	if len(flagged.stalled) != 1 || len(flagged.stalled[0].unresolved) != 1 || flagged.stalled[0].unresolved[0] != "flag:COUNTERPARTY_MULTIPLE_MATCH" || flagged.stalled[0].flags != 1 {
+		t.Fatalf("said %+v", flagged.stalled)
+	}
+	admitted := newWorld(t, proposal(nil))
+	if _, err := admitted.port.Interpret(context.Background(), tenant, turn("hello")); err != nil || len(admitted.stalled) != 0 {
+		t.Fatalf("an admitted turn said %+v, err %v", admitted.stalled, err)
+	}
 }

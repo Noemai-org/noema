@@ -43,7 +43,7 @@ func TestTheQuantityGateAcceptsTheCodesOfTheCurrencyTableAndNoOther(t *testing.T
 			t.Errorf("%s is in the currency table and the gate refuses it", code)
 		}
 	}
-	for _, code := range []string{"", "ZZZ", "zzz", "XX", "ABCD", "usd", "A1B", "\n", "fin.unit.points"} {
+	for _, code := range []string{"", "ZZZ", "zzz", "XX", "ABCD", "usd", "A1B", "\n", "x.unit.points"} {
 		if currencyUnit(code) {
 			t.Errorf("%q is not in the currency table and the gate accepts it as a currency", code)
 		}

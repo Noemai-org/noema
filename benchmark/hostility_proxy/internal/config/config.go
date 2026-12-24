@@ -25,7 +25,9 @@ type Config struct {
 	ControlListen     string // bound literally, or ...
 	ControlBindVia    string // ... bound to the local address in the subnet of this host (bench_net only)
 	ControlPort       string
+	AgentBindVia      string // a host on the third-party agent's network only: requests arriving on the proxy's address there pass only if GET (A1032)
 	RoutesFile        string
+	EnvironmentFile   string // optional; the run's environment record
 	FixturesDir       string
 	NumberKey         []byte
 	BenchToken        string
@@ -46,6 +48,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (*C
 		ControlListen:     getenv("HOSTILITY_PROXY_CONTROL_LISTEN"),
 		ControlBindVia:    getenv("HOSTILITY_PROXY_CONTROL_BIND_VIA"),
 		ControlPort:       def("HOSTILITY_PROXY_CONTROL_PORT", "8081"),
+		AgentBindVia:      getenv("HOSTILITY_PROXY_AGENT_BIND_VIA"),
 		RoutesFile:        getenv("HOSTILITY_PROXY_ROUTES_FILE"),
 		FixturesDir:       getenv("HOSTILITY_PROXY_FIXTURES_DIR"),
 		upstreamEnvPrefix: "HOSTILITY_PROXY_UPSTREAM_",
@@ -61,6 +64,10 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (*C
 	}
 	if !routesFileRE.MatchString(c.RoutesFile) || strings.Contains(c.RoutesFile, "..") {
 		return nil, fmt.Errorf("HOSTILITY_PROXY_ROUTES_FILE is %q: it must be a file name directly inside %s (letters, digits, dot, dash, underscore; no path elements)", c.RoutesFile, RoutesDir)
+	}
+	c.EnvironmentFile = getenv("HOSTILITY_PROXY_ENVIRONMENT_FILE")
+	if c.EnvironmentFile != "" && (!routesFileRE.MatchString(c.EnvironmentFile) || strings.Contains(c.EnvironmentFile, "..")) {
+		return nil, fmt.Errorf("HOSTILITY_PROXY_ENVIRONMENT_FILE is %q: it must be a file name directly inside %s", c.EnvironmentFile, RoutesDir)
 	}
 	key, err := readSecret(getenv, readFile, "HOSTILITY_PROXY_NUMBER_KEY_FILE")
 	if err != nil {

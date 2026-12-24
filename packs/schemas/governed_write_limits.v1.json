@@ -18,7 +18,7 @@
   },
   "properties": {
     "schema_version": {"const": "1.0"},
-    "pack_id": {"const": "fin"},
+    "pack_id": {"type": "string", "pattern": "^(fin|acct)$"},
     "label": {"const": "SYNTHETIC"},
     "owner": {"const": "Founder"},
     "values_version": {"type": "integer", "minimum": 1},

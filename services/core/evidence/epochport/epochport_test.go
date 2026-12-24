@@ -61,7 +61,7 @@ func (s *caseSource) calls() int { s.mu.Lock(); defer s.mu.Unlock(); return len(
 const (
 	epTenant    = "ten_aa"
 	epPrincipal = "usr_ops1"
-	epKind      = "fin.transaction"
+	epKind      = "sim.transaction"
 )
 
 func epCase(id, txn, status string, epoch int64) adapters.CaseRecord {
@@ -120,7 +120,7 @@ func TestEpochOfIsUnknownNotOneWhenTheListCannotBeRelied(t *testing.T) {
 
 // A subject that is not `<this kind>:<id>` is refused before the case system is asked.
 func TestEpochOfRefusesASubjectItCannotTurnIntoATransaction(t *testing.T) {
-	for _, subject := range []string{"", "txn_1", epKind + ":", ":txn_1", "fin.other:txn_1", epKind + ":txn_1:x", epKind + ":a b"} {
+	for _, subject := range []string{"", "txn_1", epKind + ":", ":txn_1", "sim.other:txn_1", epKind + ":txn_1:x", epKind + ":a b"} {
 		src := &caseSource{complete: true}
 		got, err := epAdapter(t, src).EpochOf(context.Background(), epTenant, epPrincipal, subject)
 		if err == nil || got != 0 || src.calls() != 0 {

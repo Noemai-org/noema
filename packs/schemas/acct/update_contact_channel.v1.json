@@ -4,21 +4,36 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "subject_ref",
     "channel",
-    "value"
+    "value",
+    "value_hash"
   ],
   "properties": {
+    "subject_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
     "channel": {
       "type": "string",
       "enum": [
-        "email",
-        "phone"
+        "EMAIL",
+        "PHONE"
       ]
     },
     "value": {
       "type": "string",
       "minLength": 1,
       "maxLength": 254
+    },
+    "value_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
     }
   }
 }

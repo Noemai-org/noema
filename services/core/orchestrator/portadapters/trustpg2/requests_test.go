@@ -109,6 +109,14 @@ func (w *reqWorld) newReq(plan string, ttl time.Duration, supersedes string) tru
 		TTL: ttl, Supersedes: supersedes}
 }
 
+// packet stores the packet of a request: an ACCEPT answers a stored packet (migration 0053, A1012), so a test that accepts a request stores one first (testpg.StorePacket).
+func (w *reqWorld) packet(t *testing.T, id string) {
+	t.Helper()
+	if err := testpg.StorePacket(reqCtx(t), w.admin, w.a.Pool, "ten_aa", id); err != nil {
+		t.Fatalf("the packet of %s: %v", id, err)
+	}
+}
+
 // waitExpired blocks on the DATABASE clock until the request has expired.
 func (w *reqWorld) waitExpired(t *testing.T, id string) {
 	t.Helper()
@@ -203,6 +211,7 @@ func TestAnAnswerIsStoredOnceAndAReplayReturnsTheSameEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, id)
 	in := trustpg2.AnswerInput{TenantID: "ten_aa", ApproverKind: "approver", RequestID: id, ApproverID: "prn_2", Roles: []string{"reviewer", "ops"}, Response: confirm.Accept}
 	ev1, err := w.a.Answer(reqCtx(t), in)
 	if err != nil || ev1 == "" {
@@ -256,6 +265,7 @@ func TestTwoConcurrentAnswersStoreOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, id)
 	in := trustpg2.AnswerInput{TenantID: "ten_aa", ApproverKind: "approver", RequestID: id, ApproverID: "prn_2", Roles: []string{"reviewer"}, Response: confirm.Accept}
 	var wg sync.WaitGroup
 	evs := make([]string, 2)
@@ -280,6 +290,7 @@ func TestTwoApproversAnsweringAtOnceStoreTheFirstOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, id)
 	approvers := []string{"prn_2", "prn_3"}
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
@@ -313,6 +324,7 @@ func TestAnAnswerIsRefusedWithoutARecordOrWithoutItsRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, id)
 	in := trustpg2.AnswerInput{TenantID: "ten_aa", ApproverKind: "approver", RequestID: id, ApproverID: "prn_2", Roles: []string{"reviewer"}, Response: confirm.Accept}
 	w.sink.fail = true
 	if _, err := w.a.Answer(reqCtx(t), in); err == nil {
@@ -430,6 +442,7 @@ func TestAnAnswerAfterTheExpiryOrTheSupersessionIsTyped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, first)
 	in := trustpg2.AnswerInput{TenantID: "ten_aa", ApproverKind: "approver", RequestID: first, ApproverID: "prn_2", Roles: []string{"reviewer"}, Response: confirm.Accept}
 	w.waitExpired(t, first)
 	if _, err := w.a.Answer(reqCtx(t), in); !errors.Is(err, trustpg2.ErrRequestExpired) {
@@ -439,6 +452,7 @@ func TestAnAnswerAfterTheExpiryOrTheSupersessionIsTyped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, second)
 	if _, err := w.a.Answer(reqCtx(t), in); !errors.Is(err, trustpg2.ErrRequestSuperseded) {
 		t.Fatalf("an answer to a superseded request: %v, want ErrRequestSuperseded", err)
 	}
@@ -458,6 +472,7 @@ func TestAReplayAfterTheExpiryReturnsTheStoredEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.packet(t, id)
 	in := trustpg2.AnswerInput{TenantID: "ten_aa", ApproverKind: "approver", RequestID: id, ApproverID: "prn_2", Roles: []string{"reviewer"}, Response: confirm.Accept}
 	ev, err := w.a.Answer(reqCtx(t), in)
 	if err != nil {
@@ -466,5 +481,24 @@ func TestAReplayAfterTheExpiryReturnsTheStoredEvent(t *testing.T) {
 	w.waitExpired(t, id)
 	if again, err := w.a.Answer(reqCtx(t), in); err != nil || again != ev {
 		t.Fatalf("a replay after the expiry: %q %v, want the stored event %q", again, err, ev)
+	}
+}
+
+// Case 8, INV-25: IntentOf gives the correlation and intent reference the request was made for, read from the stored row; another tenant's and an unknown request are not found.
+func TestIntentOfGivesTheCorrelationAndIntentOfTheStoredRequest(t *testing.T) {
+	w := newReqWorld(t)
+	id, err := w.a.Open(reqCtx(t), w.newReq("sha256:i1", time.Hour, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	corr, ref, found, err := w.a.IntentOf(reqCtx(t), "ten_aa", id)
+	if err != nil || !found || corr != "cor_1" || ref != "int_1@1" {
+		t.Fatalf("IntentOf = %q, %q, %v, %v; want cor_1, int_1@1, found", corr, ref, found, err)
+	}
+	if _, _, found, err := w.a.IntentOf(reqCtx(t), "ten_bb", id); err != nil || found {
+		t.Errorf("another tenant: found=%v err=%v; want not found", found, err)
+	}
+	if _, _, found, err := w.a.IntentOf(reqCtx(t), "ten_aa", "cfr_ZZ99"); err != nil || found {
+		t.Errorf("unknown request: found=%v err=%v; want not found", found, err)
 	}
 }
