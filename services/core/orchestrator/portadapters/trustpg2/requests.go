@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/principalid"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 )
 
@@ -30,7 +31,10 @@ var (
 	ErrRequestForm = errors.New("trustpg2: the request or answer is not in the contract's form")
 	// ErrPrincipalColon: a principal or approver id holds a colon. The Record's actor is <kind>:<id> (A761), so such an id cannot be recorded as an actor: the store refuses it, and the caller can tell
 	// this refusal from any other form error (TRU-25, A1836). It is an ErrRequestForm too.
-	ErrPrincipalColon = fmt.Errorf("%w: a principal id holds a colon, which the actor <kind>:<id> cannot carry (A761)", ErrRequestForm)
+	ErrPrincipalColon = fmt.Errorf("%w: a principal id holds a colon, which the actor <kind>:<id> cannot carry (A761)", ErrPrincipalForm)
+	// ErrPrincipalForm: a principal or approver id is outside the one principal id format (platform/principalid), a colon included (ErrPrincipalColon is one of these). The route refuses it explicitly and never
+	// reports it as an outage (TRU-RELEASE-2). It is an ErrRequestForm too.
+	ErrPrincipalForm = fmt.Errorf("%w: a principal id is outside the principal id format", ErrRequestForm)
 	// ErrRequestExpired: the request had already expired on the DATABASE clock when the answer arrived (A368 (iv)). Nothing was recorded.
 	ErrRequestExpired = errors.New("trustpg2: the request has expired")
 	// ErrRequestSuperseded: a newer request replaced this one, so an answer to it is refused (A368 (iv)). Nothing was recorded.
@@ -309,7 +313,10 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if strings.Contains(a.ApproverID, ":") {
 		return "", ErrPrincipalColon
 	}
-	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !safeRe.MatchString(a.ApproverID) ||
+	if a.ApproverID != "" && !principalid.Valid(a.ApproverID) {
+		return "", ErrPrincipalForm
+	}
+	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !principalid.Valid(a.ApproverID) ||
 		(a.Response != confirm.Accept && a.Response != confirm.Decline) {
 		return "", ErrRequestForm
 	}
@@ -398,7 +405,10 @@ func (r Requests) NoteRefusal(ctx context.Context, in RefusalInput) (bool, error
 	if strings.Contains(in.PrincipalID, ":") {
 		return false, ErrPrincipalColon
 	}
-	if !hasDeadline(ctx) || !safeRe.MatchString(in.TenantID) || !requestIDRe.MatchString(in.RequestID) || !safeRe.MatchString(in.PrincipalID) ||
+	if in.PrincipalID != "" && !principalid.Valid(in.PrincipalID) {
+		return false, ErrPrincipalForm
+	}
+	if !hasDeadline(ctx) || !safeRe.MatchString(in.TenantID) || !requestIDRe.MatchString(in.RequestID) || !principalid.Valid(in.PrincipalID) ||
 		!kindRe.MatchString(in.PrincipalKind) || in.Reason != confirm.RefusalApproverNotEligible {
 		return false, ErrRequestForm
 	}
