@@ -18,6 +18,7 @@ import (
 
 const (
 	eventClarificationRequested = "CLARIFICATION_REQUESTED"
+	eventClarificationAnswered  = "CLARIFICATION_ANSWERED"
 	eventCandidatesResolved     = "CANDIDATES_RESOLVED"
 )
 

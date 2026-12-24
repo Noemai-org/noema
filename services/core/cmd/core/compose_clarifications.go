@@ -38,7 +38,7 @@ func composeClarifications(in clarificationsIn, svc *intake.Service) error {
 	if in.Records == nil || in.IDs == nil || svc == nil || isNilValue(svc.Ports.Candidates) {
 		return errClarificationsConfig
 	}
-	svc.Clarifications = trustport.NewClarifyHistory(trustport.ClarifyHistoryConfig{
+	history := trustport.NewClarifyHistory(trustport.ClarifyHistoryConfig{
 		Reads: func(tenantID string) chain.Queryer {
 			db, err := in.Records.For(tenantID)
 			if err != nil {
@@ -49,6 +49,7 @@ func composeClarifications(in clarificationsIn, svc *intake.Service) error {
 		},
 		Expiry: questionLifetimes(in),
 	})
+	svc.Clarifications, svc.Choices = history, history // the same Record says what was asked and what the person chose (A1969)
 	svc.Ports.Candidates = namedSets{base: svc.Ports.Candidates, ids: in.IDs}
 	return nil
 }

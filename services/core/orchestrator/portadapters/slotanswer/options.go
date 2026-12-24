@@ -160,7 +160,11 @@ func (h OptionHandler) question(ctx context.Context, s understanding.Session, cl
 
 // save builds v(N+1), has the gate admit it, saves it with the clarification it answers and runs Trust again.
 func (h OptionHandler) save(ctx context.Context, s understanding.Session, prior Prior, q trustpg2.Asked, ref string, now time.Time) (Result, error) {
-	doc, err := understanding.SupersedeWithReference(prior.Intent, q.Slot, q.CandidateSetID, ref, now)
+	var settled []string
+	if h.Settled != nil {
+		settled = h.Settled(s.TenantID, prior.IntentNode)
+	}
+	doc, err := understanding.SupersedeWithReference(prior.Intent, q.Slot, q.CandidateSetID, ref, now, settled...)
 	if err != nil {
 		return Result{}, fmt.Errorf("slotanswer: build the next version: %w", err)
 	}

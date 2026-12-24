@@ -145,7 +145,7 @@ func newAnsWorld(t *testing.T) *ansWorld {
 	w.seed(node, gate, rec.stores[clzTenant])
 	a.c = Components{TrustLogins: w.trust}
 	a.c.Ports.Trust, a.c.Ports.Evidence = trustport.Port{Evaluator: w.svc, Intents: stored, Records: ansNoRecords{}}, a.evidence
-	a.c.Understanding.Packs = newPackRegistry(packParts{Ref: "synthetic", View: view, Gate: gate, Required: required, Subject: understanding.SubjectOf(view), Epochs: a.epochs})
+	a.c.Understanding.Packs = newPackRegistry(packParts{Ref: "synthetic", Pack: raw, View: view, Gate: gate, Required: required, Subject: understanding.SubjectOf(view), Epochs: a.epochs})
 	env := envMap{EnvInvestigationWorkers: "1", EnvInvestigationQueue: "1", EnvInvestigationRunTimeoutMS: "30000", EnvInvestigationStartTimeoutMS: "1000", EnvStoreTimeoutMS: "5000"}
 	clar := clarificationsIn{Records: w.records, Verified: w.pack, IDs: gen}
 	a.in = ansParts{Env{Getenv: env.get}, clar, TrustParts{Service: w.svc}, rec}
@@ -183,6 +183,9 @@ func (w *clzWorld) seed(node string, gate *understanding.Gate, store *investigat
 			ID       string   `json:"node_id"`
 			Outcomes []string `json:"outcome_definitions"`
 		} `json:"intent_nodes"`
+		Understanding struct {
+			StateFlags map[string]string `json:"state_flags"`
+		} `json:"understanding"`
 	}
 	if err := json.Unmarshal(w.pack.Pack, &head); err != nil {
 		w.t.Fatal(err)
@@ -204,7 +207,8 @@ func (w *clzWorld) seed(node string, gate *understanding.Gate, store *investigat
 			"when":             map[string]any{"type": "TimeRef", "surface_form": "this morning", "window": []any{"2026-11-18T06:00:00Z", "2026-11-18T11:00:00Z"}},
 			"amount":           map[string]any{"type": "Quantity", "value": 2000000, "unit": packUnit, "surface_form": "20k"},
 			"counterparty":     map[string]any{"type": "Party", "surface_form": "Synthetic Person"}},
-		"ambiguity_flags": []any{}, "desired_outcome_refs": []any{outcome}, "status": "VALIDATED", "sig": map[string]any{"key_id": "unsigned", "value": "unsigned"},
+		"ambiguity_flags":      []any{head.Understanding.StateFlags["AMBIGUOUS"]}, // as the model service raises it for two like transactions
+		"desired_outcome_refs": []any{outcome}, "status": "VALIDATED", "sig": map[string]any{"key_id": "unsigned", "value": "unsigned"},
 	})
 	adm, err := gate.Admit(doc, understanding.Session{PrincipalID: clzUser, TenantID: clzTenant, AuthnRef: "ses_7a1b", PrincipalType: "end_user", AssertedBy: "synthetic_idp"}, ansCorr)
 	if err != nil {
