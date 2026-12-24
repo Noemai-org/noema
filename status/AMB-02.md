@@ -80,3 +80,9 @@ Overlap: `cmd/core/compose_candidates.go` is changed by four lines; `trust/recor
 - Exact next step: the answer (AMB-03) is stacked on this branch.
 - Open questions (owner): should `overlay-card.v1` allow a grouped amount with a minor part (contract owner)?
 - Do not touch: migration 0085 after merge.
+
+# Session 2026-12-24 (second) · AMB-02 · hand mutants
+
+- 17 hand mutants of the lifetime, label format and round code (one wrong attempt repeated): 14 were caught by the tests that stood; 3 were not and now are.
+- Tests added for those three: `TestAMB02TheLabelsFormatIsThePacksAndNeverAGuess` (a pack with two locale formats or no zone is refused, and the zone is the pack's), the turn of the year in the pack's zone in `TestTimesAndAmountsAreWrittenInThePacksLocalFormat`, and `TestTheMinorMarkIsWhatThePatternPutsBetweenTheTwoParts`. The code was right in all three; no non-test code changed.
+- The index of migration 0085 made not unique is caught twice: by its named test and by two turns at once on real PostgreSQL.
