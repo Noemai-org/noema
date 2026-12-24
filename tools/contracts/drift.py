@@ -164,7 +164,8 @@ GOVERNED_EVENT_ROW = "Record event types (governed writes)"
 # Event types a record-event.v4 minor added after the sixteen of section 11, in order, each with the ruling that added it. They are not governed-write types, so section 11 does not
 # list them; record-event.v4 must be v3, then exactly the section 11 types, then exactly these. TRIPWIRE_FIRED: minor 4.9, a tripwire firing written by Execution (A1768, Interim; EXE-13).
 # TRUST_REFUSED: minor 4.11, a Trust refusal written by Trust (A205 Q4, Interim; TRU-14).
-MINOR_EVENT_TYPES = ["TRIPWIRE_FIRED", "TRUST_REFUSED"]
+# HANDOFF_OPENED: minor 4.13, an operator's opening of a console-only handoff (A1891, Interim; EXE-18).
+MINOR_EVENT_TYPES = ["TRIPWIRE_FIRED", "TRUST_REFUSED", "HANDOFF_OPENED"]
 # Grant-void reasons a record-event.v4 minor added after the nine of v3, in order, each with what added it. CIRCUIT_OPEN: minor 4.14, a void because the capability's circuit is open (CAP-01).
 MINOR_GRANT_VOID_REASONS = ["CIRCUIT_OPEN"]
 
@@ -219,6 +220,7 @@ PAYLOAD_MINOR = {
     "PolicyEvaluatedPayload": "4.10",  # A1593 (Interim): POLICY_EVALUATED, a type of v3 whose payload 4.10 defines (test_tru08_record_event_v410.py)
     "TrustRefusedPayload": "4.11",  # A205 Q4 (Interim): TRUST_REFUSED, a new type of minor 4.11 (test_tru14_record_event_v411.py)
     "SlaEvaluatedPayload": "4.12",  # A1862, A1887 (Interim): SLA_EVALUATED, a type of v3 whose payload 4.12 defines (test_tru06_record_event_v412.py)
+    "HandoffOpenedPayload": "4.13",  # A1891 (Interim): HANDOFF_OPENED, a new type of minor 4.13 (test_exe18_record_event_v413.py)
     "PlanCreatedPayload": "4.14",  # A1956 (Interim): PLAN_CREATED (test_g2_record_event_v414.py)
     "ConfirmationReceivedPayload": "4.14",  # TRU-15: CONFIRMATION_RECEIVED, with the optional signed approval (test_g2_record_event_v414.py)
     "ExplanationRenderedPayload": "4.14",  # A1957 (Interim): EXPLANATION_RENDERED, with the optional structured answer (test_g2_record_event_v414.py)

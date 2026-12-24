@@ -516,6 +516,32 @@ V5_ADDITIVE_MINORS = (
              ]
          }
      }''')),
+    ("4.13", "A1891, A1828", "/description", "text",
+     " Minor 4.13 (A1879, A1891, Interim; AGENT-15, additive; EXE-18): a new event type, HANDOFF_OPENED, the last of RecordEventType, with its payload Hando"
+     "ffOpenedPayload. An authorised operator opened a console-only handoff, the act that verifies its delivery (REQ-TRU-010, REQ-AUD-001): the actor is the"
+     " operator of the verified session and at is the time, so the payload is the handoff's reference alone. The type is not in record-event.v3, so no v3 ev"
+     "ent changes; no event of the type existed before, so no stored event is invalidated. record-event.v5 carries the same type and definitions byte for by"
+     "te (A1062)."),
+    ("4.13", "A1891, A1828", "/$defs/RecordEventType/enum", "item", "HANDOFF_OPENED"),
+    ("4.13", "A1891, A1828", "/$defs/HandoffOpenedPayload", "member", json.loads(r'''{
+         "description": "The payload of a HANDOFF_OPENED event: an authorised operator opened a handoff (EXE-18; REQ-TRU-010, REQ-AUD-001; A1879, A1891, Interim). Minor 4.13 of record-event.v4 (AGENT-15). Written by the operator service (admin) for an operator, only by the explicit authorised action, never by loading or listing. The first opening counts: a handoff has at most one event of the type. A SHADOW handoff has none. handoff_ref is the handoff, the event's own object_ref. The operator is the event's actor and the time is its at, both in the hashed event body, so neither is repeated here. No owner, queue, priority, category or service level (A1854), no channel (A1900), no tenant (the event's own), no free text (AGENT-09, AGENT-13).",
+         "type": "object",
+         "properties": {
+             "handoff_ref": {
+                 "description": "The handoff that was opened.",
+                 "$ref": "#/$defs/HandoffRef"
+             }
+         },
+         "required": [
+             "handoff_ref"
+         ],
+         "additionalProperties": false
+     }''')),
+    ("4.13", "A1891, A1828", "/$defs/HandoffRef", "member", json.loads(r'''{
+         "description": "The reference of a handoff: hof_ and a ULID-compatible body, the shape of WatchId. One handoff has one reference, opaque to every reader; it names no person and no destination ([REC]: PERD 32.3 names no prefix for it).",
+         "type": "string",
+         "pattern": "^hof_[0-9A-Za-z]{2,32}$"
+     }''')),
     ("4.14", "A1956, A1957, A1960, A1828", "/description", "text",
      " Minor 4.14 (A1956, A1957, A1960, Interim; TRU-15; CAP-01; AGENT-15, additive): the payloads of three types no minor defined,"
      " PlanCreatedPayload for PLAN_CREATED, ConfirmationReceivedPayload for CONFIRMATION_RECEIVED (with the optional signed approval"
