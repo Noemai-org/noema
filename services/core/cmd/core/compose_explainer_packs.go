@@ -93,7 +93,10 @@ func extraSources(sets map[string]packset.Set, primaryID, locale string, zone *t
 		if err != nil {
 			return nil, errors.New("cmd/core: the fact kinds or locale formats of a pack of a set cannot be used")
 		}
-		advice, _ := adviceOfPack(raw) // REQ-RES-003: the pack's own; a pack that lists none advises nothing
+		advice, err := adviceOfPack(raw) // REQ-RES-003: the pack's own; a pack that lists none advises nothing
+		if err != nil {
+			return nil, err
+		}
 		opens, err := archetypesOf(raw)
 		if err != nil {
 			return nil, err

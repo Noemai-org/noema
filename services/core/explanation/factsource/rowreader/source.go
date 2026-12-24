@@ -55,6 +55,9 @@ type Config struct {
 	// Declines is, for each intent node the pack explains no outcome for, the set of reason codes of a Trust REJECT the pack words (US-10, PUS-03): its templates are keyed
 	// `<node>/REJECT_<REASON>`. Such a decision was made before any evidence was read, so the text carries no fact. Pack data with no default; a reason not listed is not explained.
 	Declines map[string]map[string]bool
+	// ExplainsHandoffs is the set of stored state names in which a handoff also tells the person what is known (A1974): the pack's text for NoWriteOutcome and the state. The composition gives Trust's
+	// five unclear states; empty: no ESCALATE is explained.
+	ExplainsHandoffs map[string]bool
 	// Outcomes is the set of outcome ids this source answers for (A1649): the outcomes of the pack whose fact kinds Facts holds. A decision whose outcome is another's is ErrOtherOutcome, and the
 	// caller asks the source of that pack. Pack data with no default; empty means this source answers for every outcome.
 	Outcomes map[string]bool
@@ -107,8 +110,13 @@ func NewSource(cfg Config, reader RowsReader, movements Movements, locales Local
 			return nil, ErrConfig
 		}
 	}
-	if len(cfg.ExplainsRejects) > 0 && cfg.NoWriteOutcome == "" {
+	if (len(cfg.ExplainsRejects) > 0 || len(cfg.ExplainsHandoffs) > 0) && cfg.NoWriteOutcome == "" {
 		return nil, ErrConfig
+	}
+	for state := range cfg.ExplainsHandoffs {
+		if !classificationRe.MatchString(state) {
+			return nil, ErrConfig
+		}
 	}
 	for reason := range cfg.ExplainsRejects {
 		if !classificationRe.MatchString(reason) {
@@ -232,6 +240,8 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	reject := ""
 	if reason, ok := s.explainableReject(rows); ok {
 		outcome, reject, err = s.cfg.NoWriteOutcome, rejectPrefix+reason, nil
+	} else if s.explainableHandoff(rows) {
+		outcome, err = s.cfg.NoWriteOutcome, nil
 	}
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err

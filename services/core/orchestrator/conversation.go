@@ -139,7 +139,7 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}
-		return res, u.startEscalation(in.IntentRef, d)
+		return u.handedOff(in.IntentRef, d)
 	}
 	if d.Outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		return u.result(""), fmt.Errorf("%w: decision outcome %q", ErrBadPortAnswer, d.Outcome)

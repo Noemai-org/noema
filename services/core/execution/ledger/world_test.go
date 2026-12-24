@@ -132,7 +132,6 @@ func (r reval) Revalidate(context.Context, controller.Grant, controller.PlanStep
 type world struct {
 	dsn    string
 	admin  *pgxpool.Pool
-	dsn    string
 	exec   *pgxpool.Pool
 	clk    *tickClock
 	keys   *sigtest.Ring

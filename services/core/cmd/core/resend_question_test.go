@@ -51,14 +51,14 @@ func rqAsk(t *testing.T, w *rqWorld, before, now reconcile.Classification) orche
 }
 
 func TestRESTheQuestionForcesAFreshReadAndAttemptsNoWriteForEveryStateClass(t *testing.T) {
-	advice, ok := adviceOfPack(wpPackBytes(t))
-	if !ok {
+	advice, err := adviceOfPack(wpPackBytes(t))
+	if err != nil || len(advice) == 0 {
 		t.Fatal("the pack lists no advice")
 	}
 	if n := len(rqClasses()); n != 12 {
 		t.Fatalf("%d classes, want the twelve", n)
 	}
-	advised, answered := 0, 0
+	advised, answered, handedOff := 0, 0, 0
 	for _, now := range rqClasses() {
 		// The earlier read says the one state in which sending again could look safe; a run that reused it would answer from it.
 		before := reconcile.RejectedConfirmed
@@ -83,13 +83,21 @@ func TestRESTheQuestionForcesAFreshReadAndAttemptsNoWriteForEveryStateClass(t *t
 			if res.Investigation.State != "COMPLETED" || strings.Contains(res.Answer, rqAdviceText) != (len(codes) > 0) {
 				t.Errorf("%s: state %s, answer %q; want the stand-in advice in it exactly when the pack lists one (%v)", now, res.Investigation.State, res.Answer, codes)
 			}
-		case contracts.EnumsV1DecisionOutcomeESCALATE, contracts.EnumsV1DecisionOutcomeUNKNOWN: // handed to a person or held: never an answer
-			if res.Answer != "" {
+		case contracts.EnumsV1DecisionOutcomeESCALATE: // A1974: handed to a person, and the person who asked is told what is known, with the advice
+			handedOff++
+			if !unclearStates()[string(now)] || res.Investigation.State != "ESCALATING" || w.explained != string(now) || !strings.Contains(res.Answer, rqSummary) || !strings.Contains(res.Answer, rqAdviceText) {
+				t.Errorf("%s: handed off in %s with the answer %q about %q", now, res.Investigation.State, res.Answer, w.explained)
+			}
+		case contracts.EnumsV1DecisionOutcomeUNKNOWN: // held: never an answer
+			if res.Answer != "" || now != reconcile.Partial {
 				t.Errorf("%s: %s with the answer %q", now, d.Outcome, res.Answer)
 			}
 		default:
 			t.Errorf("%s: Trust answered %s to a question", now, d.Outcome)
 		}
+	}
+	if handedOff != 5 {
+		t.Errorf("%d states were handed off with a text; want the five unclear ones", handedOff)
 	}
 	if advised != len(advice) || advised == 0 || answered == 0 {
 		t.Errorf("%d classes of the table are advised and the pack lists %d; %d were answered", advised, len(advice), answered)
@@ -103,12 +111,16 @@ func TestRESWithNoAdviceTextEachAdvisedClassIsBlockedAndNeverAnsweredWithoutIt(t
 	for _, now := range rqClasses() {
 		w := newRQWorld(t, rqStandInTemplates(t, false))
 		res := rqAsk(t, w, reconcile.RejectedConfirmed, now)
-		if w.decision.Outcome != contracts.EnumsV1DecisionOutcomeALLOW || len(advice[packName(t, now)]) == 0 {
+		if len(advice[packName(t, now)]) == 0 {
 			continue
 		}
 		blocked++
-		if res.Investigation.State != "EXPLAINING_BLOCKED" || res.Answer != "" {
-			t.Errorf("%s: state %s, answer %q; want EXPLAINING_BLOCKED and no text", now, res.Investigation.State, res.Answer)
+		want := orchestrator.State("EXPLAINING_BLOCKED")
+		if w.decision.Outcome == contracts.EnumsV1DecisionOutcomeESCALATE {
+			want = "ESCALATING" // the handoff stands without the text
+		}
+		if res.Investigation.State != want || res.Answer != "" {
+			t.Errorf("%s: state %s, answer %q; want %s and no text", now, res.Investigation.State, res.Answer, want)
 		}
 		if len(w.events) != 1 || w.events[0].Rendered || !slices.Equal(w.events[0].Rules, []string{"NO_ADVICE_TEMPLATE"}) {
 			t.Errorf("%s: events %+v; want one EXPLANATION_BLOCKED by NO_ADVICE_TEMPLATE", now, w.events)

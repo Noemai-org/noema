@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
@@ -187,5 +188,32 @@ func TestACommonBoundLocaleIsNeededForTheFactsSourceAndIsNeverDefaulted(t *testi
 	}
 	if got, gap := commonBoundLocale(logins, sets("en-NG", "yo")); got != "" || gap != "explainer: one bound locale for all tenants" {
 		t.Errorf("two locales: %q, %q", got, gap)
+	}
+}
+
+// A1974: the built explainer asks the rows whether a handoff is told, so an unreachable store is an error; without a no-write outcome no state has a text and nothing is asked.
+func TestRESTheBuiltExplainerIsAskedAboutHandoffs(t *testing.T) {
+	node, _ := twWriteNode(t)
+	outcome, _ := rqNode(t, node)
+	for name, set := range map[string]bool{"with an outcome for no write": true, "without": false} {
+		settings := explainerSettingsFor(t)
+		delete(settings, EnvExplainerNoWriteOutcome)
+		if set {
+			settings[EnvExplainerNoWriteOutcome] = outcome
+		}
+		ex, _, closer, err := buildExplainer(context.Background(), explainerInput(t, settings))
+		if closer != nil {
+			defer closer()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		asker, ok := ex.(explainerport.HandoffAsker)
+		if !ok {
+			t.Fatal("the built explainer cannot be asked about a handoff")
+		}
+		if yes, err := asker.ExplainsHandoff(context.Background(), explanation.Subject{TenantID: "ten_aa", PrincipalID: "usr_synthetic"}, "dec_synthetic01"); yes || (err != nil) != set {
+			t.Errorf("%s: %v, %v", name, yes, err)
+		}
 	}
 }

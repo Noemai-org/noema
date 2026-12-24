@@ -122,3 +122,35 @@ Overlap: noema#1672 edits this status file, not `check_templates`.
 - Open questions (owner): the sentences (Founder).
 - Files to read first: `choice_question_keys` in `tools/packcheck/checks.py`.
 - Do not touch: `packs/*/templates` in the same pull request as core.
+
+
+# Session 2026-12-24 · RES-03 · G2 (A1974)
+
+## Audit
+
+| Item | Before | What this adds | What is missing |
+|---|---|---|---|
+| The five unclear states give the pack's fallback text and a handoff | Two escalated, three stopped as an internal error; none gave a text ("Open" 2 above) | Each is handed off, with the pack's reason or, where the pack names none, `INSUFFICIENT_EVIDENCE` (`trust/intake/unclear.go`); the person is then told what is known (`orchestrator/handoffanswer.go`; `cmd/core/resend_question_test.go`) | The sentences: they are in the wording pull request (PCK-08), not here |
+| A read about a contradiction gives no settled answer | A frozen target's read went on | It is handed off when the state is unclear and no write was asked for. This narrows A225 and A254 for reads, on A1974 | Nothing |
+| A question "should I send it again?" reads the state afresh | Built | Unchanged; asserted for all twelve classes | Nothing |
+| A contradictory required fact stops a settled answer | REC-14's branch (`4cc34cc46`) builds it | Nothing: not repeated here | That branch must merge |
+| An advice list that cannot be read | Counted as "no advice" | An error at the start | Nothing |
+
+Overlap: `runwrite.go` and `steps_t10_t12.go` are changed by other open branches; this branch changes one line and one step there.
+
+## Session summary
+- Why: A1974 answers "Open" 2 above. "Open" 3 (a blocked explanation leads to an ESCALATE) is not in that ruling and stays not built.
+- Risks, and how they are contained: a text could be taken for a delivered handoff. The state stays ESCALATING, the handoff starts first, and a text that fails never stops it.
+- Tests added (REQ-RES-003, REQ-RES-001, INV-04, INV-07, INV-12, INV-20): `orchestrator/handoffanswer_test.go`, `explanation/handoff_test.go`, `TestRESTheBuiltExplainerIsAskedAboutHandoffs`, and cases in the tests named above.
+- Debt entries: none. Conflicts raised: none.
+
+## QA
+- Red `c31efce7d` (tests, and stubs that answer "no"), local: `steps_t10_t12_test.go:279: ... UNKNOWN [INTERNAL_ERROR], want ESCALATE [INSUFFICIENT_EVIDENCE]`; `resend_question_test.go:88: EXECUTION_OUTCOME_UNKNOWN: handed off in ESCALATING with the answer ""`. Green `9aa299430`.
+- Two expectations changed on A1974: a read on a frozen target in an unclear state is handed off and no longer continues; the classes the pack maps to nothing are handed off and no longer an internal error.
+- Hand mutants: 14 run, 14 killed, four of them after a test was added for them.
+
+## Pre-work for the next agent
+- Exact next step: merge the wording first (without it these answers are blocked, with no text), then this branch.
+- Open questions (owner): none new.
+- Files to read first: `services/core/orchestrator/handoffanswer.go`.
+- Do not touch: the order in `handedOff` (the handoff, then the text).

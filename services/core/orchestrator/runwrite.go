@@ -240,7 +240,7 @@ func (u *wrun) evaluate(intentRef string) (Result, error) {
 		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
 			return res, err
 		}
-		return res, u.startEscalation(intentRef, d)
+		return u.handedOff(intentRef, d)
 	}
 	if d.Outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		return u.result(""), fmt.Errorf("%w: decision outcome %q", ErrBadPortAnswer, d.Outcome)

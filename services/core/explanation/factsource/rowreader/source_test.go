@@ -915,3 +915,51 @@ func TestAnEarlyRejectIsExplainedByThePacksDeclineAndNoFactIsRead(t *testing.T) 
 		}
 	}
 }
+
+// A1974, INV-04: a handoff on a configured unclear state is explained as that state, with the no-write outcome; any other state, a decision with a grant of its own and any other outcome are not.
+func TestRESAHandoffOnAnUnclearStateIsExplainedAsThatState(t *testing.T) {
+	with := func(c *rowreader.Config) {
+		withNoWrite(c)
+		c.ExplainsHandoffs = map[string]bool{"EXECUTION_OUTCOME_UNKNOWN": true}
+	}
+	rowsOf := func(outcome, class string, own bool) rowreader.Rows {
+		r := noWriteRows()
+		r.DecisionOutcome, r.Classification = outcome, class
+		if own {
+			r.Executions = []rowreader.Execution{{GrantID: "grt_0001", CapabilityID: caseCap, OwnGrant: true}}
+		}
+		return r
+	}
+	for name, c := range map[string]struct {
+		rows rowreader.Rows
+		want bool
+	}{
+		"unclear":                 {rowsOf("ESCALATE", "EXECUTION_OUTCOME_UNKNOWN", false), true},
+		"a state not configured":  {rowsOf("ESCALATE", "SUCCESS_CONFIRMED", false), false},
+		"a grant of its own":      {rowsOf("ESCALATE", "EXECUTION_OUTCOME_UNKNOWN", true), false},
+		"a hold is not a handoff": {rowsOf("WAIT", "EXECUTION_OUTCOME_UNKNOWN", false), false},
+	} {
+		w := newWorld(t, c.rows, with)
+		yes, err := w.s.ExplainsHandoff(t.Context(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
+		f, ferr := askFacts(t, w)
+		if err != nil || yes != c.want {
+			t.Errorf("%s: %v, %v; want %v", name, yes, err, c.want)
+		}
+		if c.want && (ferr != nil || string(f.OutcomeId) != noWriteOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN") {
+			t.Errorf("%s: facts %+v, %v", name, f, ferr)
+		}
+		if !c.want && !errors.Is(ferr, rowreader.ErrNoVerdict) {
+			t.Errorf("%s: facts %+v, %v; want none", name, f, ferr)
+		}
+	}
+	w := newWorld(t, rowsOf("ESCALATE", "EXECUTION_OUTCOME_UNKNOWN", false), with)
+	w.r.err = errors.New("synthetic: no store")
+	if yes, err := w.s.ExplainsHandoff(t.Context(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); yes || err == nil {
+		t.Errorf("a store that fails: %v, %v; want an error", yes, err)
+	}
+	c := cfg()
+	c.ExplainsHandoffs = map[string]bool{"EXECUTION_OUTCOME_UNKNOWN": true}
+	if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		t.Errorf("no outcome to explain them with: %v", err)
+	}
+}
