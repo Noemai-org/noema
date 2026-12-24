@@ -22,8 +22,9 @@ This is Outcome's door to the database. It loads the receipt a verification star
 - `FindingStore.Find` and `FindingStore.Record` (`finding.go`; OUT-06 slice 2, A1091): `Record` is one transaction on Outcome's own login that appends the `VERIFICATION_READ` (4.2, `core-outcome`) first and then calls `effect_slot_record_effect_finding` with the event as its read reference; if either fails, both are rolled back, and a duplicate of the finding id is `effectfinding.ErrAlreadyRecorded`. `Find` reads the tenant's chain as its `record_read` login, verifies it and answers from the event. Tests: `finding_test.go`.
 - `Store.LoadReceipt`, `FindVerdict`, `RecordVerdict` (`store.go`); `VerdictsByCorrelation` (`verdicts.go`, A1181: the tenant's verdicts of one correlation, oldest first, read-only); `Reader.Load` builds the request facts (`reader.go`).
 - The database function `outcome_record_verdict` is the only write path (`doc.go`); a login not mapped to a tenant stores nothing (`boundary_test.go`, `tenant_binding_test.go`).
+- The operator alert (RCV-02; PERD 30.2, A1964): a verdict of UNKNOWN, or one whose reason is POSTCONDITION_UNVERIFIED, writes one `OPS_ALERT_RAISED` event in the verdict's transaction, after RECOVERY_REQUESTED. It names the verdict (`object_ref`) and has no payload, so no contract changes. If it cannot be written, nothing is (EC-E16). Any other verdict raises none (`ops_alert_test.go`). Who receives it, and how, is not built (OD-P-71, DEBT-02).
 - Migration 0048 reads the intent epoch for the verification (A798, `migration_test.go`).
-- Tests: `remedy_watch_test.go`, `flow_test.go`, `cleanup_test.go`, `main_test.go`, `world_test.go`, `reader_test.go`.
+- Tests: `ops_alert_test.go`, `remedy_watch_test.go`, `flow_test.go`, `cleanup_test.go`, `main_test.go`, `world_test.go`, `reader_test.go`.
 
 ## What is not done
 

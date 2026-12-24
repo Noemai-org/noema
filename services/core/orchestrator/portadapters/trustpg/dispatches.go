@@ -44,30 +44,9 @@ func NewKeyDispatches(dbs RecordDBs) (*KeyDispatches, error) {
 
 // Used counts the dispatches of the key. A key with an empty part, a missing reader or a chain that does not verify is an error, never zero.
 func (k *KeyDispatches) Used(ctx context.Context, key intake.DispatchKey) (int, error) {
-	if k == nil || k.dbs == nil {
-		return 0, ErrConfig
-	}
-	if key.TenantID == "" || key.CorrelationID == "" || key.CapabilityID == "" || key.TargetRef == "" {
-		return 0, ErrBadKey
-	}
-	if _, ok := ctx.Deadline(); !ok {
-		return 0, fmt.Errorf("%w: the context needs a deadline", ErrConfig)
-	}
-	db, err := k.dbs.For(key.TenantID)
+	rows, err := k.rows(ctx, key)
 	if err != nil {
-		return 0, fmt.Errorf("%w: %v", ErrNoPool, err)
-	}
-	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return 0, errors.New("trustpg: the Record read failed")
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	rows, err := chain.ReadChain(ctx, tx)
-	if err != nil {
-		return 0, errors.New("trustpg: the Record read failed")
-	}
-	if _, err := chain.VerifyRows(key.TenantID, rows); err != nil {
-		return 0, fmt.Errorf("trustpg: the Record does not verify: %w", err)
+		return 0, err
 	}
 	n := 0
 	for _, r := range rows {
@@ -76,6 +55,36 @@ func (k *KeyDispatches) Used(ctx context.Context, key intake.DispatchKey) (int, 
 		}
 	}
 	return n, nil
+}
+
+// rows is the key's tenant's chain, verified from genesis in one read-only REPEATABLE READ transaction of the tenant's own record_read login.
+func (k *KeyDispatches) rows(ctx context.Context, key intake.DispatchKey) ([]chain.Row, error) {
+	if k == nil || k.dbs == nil {
+		return nil, ErrConfig
+	}
+	if key.TenantID == "" || key.CorrelationID == "" || key.CapabilityID == "" || key.TargetRef == "" {
+		return nil, ErrBadKey
+	}
+	if _, ok := ctx.Deadline(); !ok {
+		return nil, fmt.Errorf("%w: the context needs a deadline", ErrConfig)
+	}
+	db, err := k.dbs.For(key.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrNoPool, err)
+	}
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, errors.New("trustpg: the Record read failed")
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	rows, err := chain.ReadChain(ctx, tx)
+	if err != nil {
+		return nil, errors.New("trustpg: the Record read failed")
+	}
+	if _, err := chain.VerifyRows(key.TenantID, rows); err != nil {
+		return nil, fmt.Errorf("trustpg: the Record does not verify: %w", err)
+	}
+	return rows, nil
 }
 
 // countsAgainst is the rule of dispatch_budget_count (migration 0023): the payload names this key's capability and target, or it is not an object with both.

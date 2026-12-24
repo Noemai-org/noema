@@ -16,6 +16,11 @@ import (
 // reasonNoRunnable is the core reason code of a first evaluation with no runnable capability (A531).
 const reasonNoRunnable = "NO_RUNNABLE_CAPABILITY"
 
+// reasonUnverifiedWrite is the reason of the ESCALATE of a write that was acknowledged and whose postcondition is not verified (PERD 30.2, A1549 D-2). The closed list of core reasons has no
+// code of its own for it, and adding one is a contract change (AGENT-15); this one states the truth without claiming more: what is on the Record does not establish the effect. The Record's
+// VERDICT and RECOVERY_REQUESTED events of the correlation carry the exact reason, POSTCONDITION_UNVERIFIED.
+const reasonUnverifiedWrite = "INSUFFICIENT_EVIDENCE"
+
 // Errors of T10 to T12. None is a decision: the evaluation turns each into UNKNOWN INTERNAL_ERROR at the step (INV-16).
 var (
 	errNotReady   = errors.New("intake: the step ran before the evaluation held what it needs")
@@ -426,6 +431,7 @@ func (e *evaluation) noRunnable(ctx context.Context, r decide.ResolvedIntent) (r
 // noema#572). Trust itself decides ESCALATE DISPATCH_BUDGET_EXHAUSTED; the runner's refusal is only the backstop. It runs here, where an ESCALATE may end the evaluation (the stop
 // sets of PERD 23.3 give T14 none), and asks for every capability of the authorized set, the only ones a plan may use, so no step can receive an ALLOW grant for a capability whose
 // budget is spent. It is fail closed and may escalate for a capability the plan would not use. A read asks nothing. The intake holds no limit: the ledger answers both numbers.
+// It is also the PERD 30.2 row of a write the target acknowledged and whose effect it does not show (A1549 D-2; REQ-RCV-001): ESCALATE before the budget is looked at.
 func (e *evaluation) dispatchBudget(ctx context.Context, r decide.ResolvedIntent) decide.StepResult {
 	if e.intent == nil || e.intent.TargetRef == "" || (e.capability == nil && !e.late.needsWrite) {
 		return decide.Continue()
@@ -442,8 +448,15 @@ func (e *evaluation) dispatchBudget(ctx context.Context, r decide.ResolvedIntent
 		if c.Limit < 1 || c.Used < 0 {
 			return decide.FailStep(errAnswer)
 		}
-		if c.Used >= c.Limit {
-			res := escalateCore(r, "DISPATCH_BUDGET_EXHAUSTED", passed())
+		reason := ""
+		switch {
+		case c.PostconditionUnverified:
+			reason = reasonUnverifiedWrite // PERD 30.2: any retry safety, any number of attempts
+		case c.Used >= c.Limit:
+			reason = "DISPATCH_BUDGET_EXHAUSTED"
+		}
+		if reason != "" {
+			res := escalateCore(r, reason, passed())
 			// A1436: the A1405 rule covers every ESCALATE of a governed write, whatever its cause. The governed gate of T11 has said the write is governed, so this ESCALATE is a Record-only
 			// handoff as well, and no escalation workflow follows it. The flag is read only for a result that is an ESCALATE (intake.go), so a step that failed is not marked.
 			e.late.governedEscalate = e.late.governedWrite
