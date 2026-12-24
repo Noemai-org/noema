@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.0",
+  "schema_version": "3.1",
   "pack_id": "fin",
   "pack_version": "1.0.0",
   "name": "Noema Fintech Pack v1 (SYNTHETIC)",
@@ -3410,5 +3410,12 @@
       "source_role": "PARTY_ORDINAL",
       "value_type": "STRING"
     }
-  ]
+  ],
+  "handoff": {
+    "steps": [],
+    "destinations": [
+      "CONSOLE"
+    ],
+    "destination_has_status": false
+  }
 }
