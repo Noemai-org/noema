@@ -77,7 +77,7 @@ The route is on the `ops` process, the only holder of the tenant's `admin` emitt
 There is no second approver, so the containment is structural:
 
 1. **Caps.** The effective mode is the minimum of the request, the pack's cap, the connector qualification tier's cap and Trust policy's cap. An operator cannot raise a capability above any of them. A capability is inactive until enabled; loading a pack never activates execution.
-2. **No silent downgrade, and an evidence gate.** Setting GOVERNED on a real tenant needs the capability evidence record (D-25) or a recorded Founder waiver. Neither comes from the request: the core reads them from committed data. Without them the change is refused with a clear reason and the capability keeps its prior mode.
+2. **No silent downgrade, and an evidence gate.** Setting GOVERNED on a real tenant needs the committed capability evidence record (D-25), the only route. It does not come from the request: the core reads it from committed data. Without it the change is refused with a clear reason and the capability keeps its prior mode.
 3. **The Record.** Every change is a Record event (`CONFIG_CHANGED`): who (the token's `sub`, never a body field), the config before and after, the config version. The operator cannot change the Record. A refused change is returned to the operator and is not a Record event until the Founders and the Architect decide an event for it (section 9, item 5; no existing kind fits).
 4. **The version.** The config version is bound into each authorisation and revalidated at dispatch. A change takes effect for in-flight work consistently, and a lowering makes pending approvals and unspent grants refuse to dispatch.
 5. **The kill switch**, held by other credentials, overrides every mode.

@@ -1,7 +1,7 @@
 package modesource_test
 
-// TRU-22 (REQ-TRU-017, REQ-SEC-004, REQ-EXE-010; INV-12, INV-34; SoT v1.18 §39): what the store's three sources answer, and the end-to-end rule "GOVERNED on a real tenant needs a committed evidence record or a
-// Founder waiver". SYNTHETIC.
+// TRU-22 (REQ-TRU-017, REQ-SEC-004, REQ-EXE-010; INV-12, INV-34; SoT v1.18 §39): what the store's three sources answer, and the end-to-end rule "GOVERNED on a real tenant needs the committed capability evidence record
+// (no waiver route, A1895)". SYNTHETIC.
 
 import (
 	"os"

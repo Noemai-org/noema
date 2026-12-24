@@ -4,8 +4,8 @@
 //   - Caps: the pack's, the connector qualification tier's and Trust policy's. The rules are modegate.PackCaps's (one place states them); the qualification is read through the control plane's own login and one
 //     function of the database (migration 0083).
 //   - Governed: the committed capability evidence record of the capability (the data in an Evidence), with the pack version, the connector and the qualified tier it runs under now. The records are plain data,
-//     committed in the repository and read once at start, strictly; the runtime never writes one. The default is no record at all, so GOVERNED on a real tenant is refused until one is committed or a Founder
-//     waiver is recorded in it.
+//     committed in the repository and read once at start, strictly; the runtime never writes one. The default is no record at all, so GOVERNED on a real tenant is refused until one is committed (there is no
+//     waiver route, A1895).
 //   - SyntheticTenant: whether the tenant was provisioned as synthetic (the table tenant_class, migration 0083, which only the migrating role writes). A tenant with no row is real.
 //
 // An error from any source is a fault: the store writes nothing (fail closed).

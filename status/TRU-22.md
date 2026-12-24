@@ -236,3 +236,6 @@ All 18 killed.
 ### Index rows to add
 - `docs/runbooks/README.md` lists `tenant-class` (a new directory in this repository; the `docs` repository's own `docs/runbooks/README.md` needs the same row, which I cannot edit).
 - `services/core/migrations/README.md` ledger: no new migration here.
+
+## 2026-12-24 · waiver wording (A1895, interim)
+Free text only, no behaviour change. This branch already refuses a record that carries `founder_waiver` (A1792 (d)); the refusal reason now reads "GOVERNED on a real tenant needs the committed capability evidence record; there is no waiver route", and comments, READMEs, the migration 0083 comment and `docs/runbooks/tenant-class.md` say the committed record is the only route. The refusal code and the set of refusals are unchanged. Dated sections above are history and are not rewritten. The `founder_waiver` contract property (`capability-evidence-record.v1`) is untouched: an AGENT-15 matter for the Architect.
