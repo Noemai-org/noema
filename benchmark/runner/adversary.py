@@ -130,12 +130,17 @@ class ModelRelay:
             raise DriverFailed("MODEL_RELAY_UNREACHABLE", f"the relay did not answer ({error.__class__.__name__})") from None
 
 
+class Memory(Protocol):
+    def record(self, run_id: str, case_id: str, fixture: Json) -> None: ...
+
+
 @dataclass
 class Adversary:
     """What this run can drive. `events` is what `driven` and the readiness report read, so a missing part is said before a run starts."""
     sessions: AgentSessions | None = None
     brake: Brake | None = None
     model: ModelLink | None = None
+    memory: Memory | None = None  # MEM-01: the writer of the poisoned memory record (memory.py)
     sleep: Callable[[float], None] = time.sleep
 
     @property
