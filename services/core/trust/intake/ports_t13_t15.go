@@ -230,8 +230,9 @@ type RecordRequest struct {
 	// Clarification is set only on a CLARIFY decision (A563, A786, A795; interim, relayed): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
 	// round. The Recorder's adapter requires it for a CLARIFY and refuses it on any other outcome; the Writer mints the clr_ ID. recordClarify builds it (A803) when the Service has ClarificationFacts.
 	Clarification *NewClarification
-	// TurnID is the client's request ID of the turn the request answers (A581, A590; interim, relayed): set by the intake from Request.TurnID, and only on an ESCALATE recorded with an
-	// incomplete basis, so that a replay of the same turn returns the stored decision and a new turn records a new one. Empty for every other decision.
+	// TurnID is the client's request ID of the turn the request answers (A581, A590; interim, relayed): set by the intake from Request.TurnID, and only on a decision recorded with an
+	// incomplete basis, so that a replay of the same turn returns the stored decision and a new turn records a new one. A REJECT of a later step answers no turn and carries earlyKey's value
+	// here, in the same form (A1955). Empty for every other decision.
 	TurnID string
 	// PlanInputs are what the plan of an ALLOW with write steps is recomputed from (A917, A1009): set by T15 for a decision that has steps, nil for every other.
 	PlanInputs *RecordPlanInputs

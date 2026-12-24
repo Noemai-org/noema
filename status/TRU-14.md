@@ -39,3 +39,113 @@ State: in progress. Two changes: the contract (record-event minor 4.11), then th
 - Open questions (owner): whether the payload needs the gate step or another member (Architect).
 - Files to read first: `contracts/README.md` (minor 4.11), `tools/contracts/test_tru14_record_event_v411.py`.
 - Do not touch: `V5_SHA256`; the 4.9 and 4.10 entries.
+
+# Session 2026-12-23 · TRU-14 · G2 (the writer)
+
+## Session summary
+- What changed: `trust/recorder/trust_refused.go` appends one `TRUST_REFUSED` for each decision whose outcome is REJECT, by one call in `Write`. Stacked on the clocks change (TRU-06); the contract branch is merged in.
+- Why: the plan row: "a refusal appends one TRUST_REFUSED event with its reason code"; A205 (Q4).
+- Order: the step events, `POLICY_EVALUATED`, `SLA_EVALUATED`, `DECISION_MADE`, the `SECURITY_EVENT` of a refused ACCEPT, then `TRUST_REFUSED`. It names the decision, so it follows it, as `CLARIFICATION_REQUESTED` and `GRANT_ISSUED` do; all are in one transaction (PERD 32.4, EC-E16, A1290). The `SECURITY_EVENT` keeps its place right after the decision.
+- Which refusals: every recorded REJECT. That is T1, T2, T4, T5 and T6 in the null-basis form, a policy refusal (T11), a decline and a refused ACCEPT (T13). REJECT is the one outcome PERD 23.1 defines as "not permitted".
+- Left out, with the reason:
+  - UNKNOWN (for example writes disabled at T3), ESCALATE, CLARIFY, CONFIRM, WAIT: PERD 23.1 gives each its own meaning, none "not permitted". An early UNKNOWN is not recorded at all today (`ErrNoEvaluatedBasis`).
+  - An error of the writer itself (a bad request, the kill switch at the write): the whole write fails, so there is no decision to name.
+  - A refusal before Trust (`INTENT_REJECTED_AT_GATE`, `MODE_NOT_ENABLED`): not written by this package.
+- Risks, and how they are contained: one more append for each refusal; its latency is not measured. If it fails, the refusal is not recorded and the caller gets an error: no grant exists either way.
+- Tests added (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001, REQ-SEC-004, INV-03, EC-E16): `trust_refused_test.go`, `trust_refused_contract_test.go`.
+- Tests changed openly, each an exact event list or count that includes a REJECT, each now exact with one event more: `TestAnEarlyRejectIsRecordedWithTheBasisNullAndNoGrant` (now names both events), `TestPUS06ADecisionWithNoStepStillRecordsWhileTheSwitchIsOn`, `TestADecisionOverTwoPolicyVersionsRecordsEachVersionWithItsOwnRules`, `TestARetryWritesNoSecondPolicyEvaluated`, `TestConcurrentWritersOfOneInputRecordItsPolicyOnce`, `TestOnlyAnAllowIssuesGrants`, `TestEachEvaluatedClockIsOneSLAEvaluatedOfTheDecisionInTheContractsForm`, `TestREQTRU009DeclineNamingTheRequestTheConfirmMintedIsAcceptedAndReferencesIt`, `TestRecordOfANonAllowWritesTheDecisionAndItsEventOnly`.
+- Regression cases added: none (no defect).
+- Debt entries: none.
+- Conflicts raised: the plan row's "and nothing else" against A680, A745 and REQ-TRU-001, which record a refusal with `DECISION_MADE`. Safer reading applied: both events, and "nothing else" means no grant, no plan and no dispatch. The block is in the pull request.
+
+### Audit
+| done_when item | What `main` satisfies | What this adds | What is missing |
+|---|---|---|---|
+| a refusal appends one `TRUST_REFUSED` with its reason code | nothing | the event for every recorded REJECT, `trust_refused_test.go` | nothing |
+| and nothing else | a REJECT has no grant, plan or dispatch | the test counts the rows of five tables and the whole event list | the Architect's reading |
+| the event type is in the contract with a migration note | no | the contract change, on which this is stacked | the PERD 32.2 table (a docs change, the Steward) |
+| regenerated models | no | the contract change | nothing |
+
+### Overlap
+- `trust/recorder/recorder.go`: noema#1622, #1625, #1629, #1637 and #1590, and the TRU-06 and TRU-08 changes below this one. This adds one call (three lines) and one phrase of a comment.
+- The changed tests are also in the TRU-06 and TRU-08 changes, which are merged in here. `confirmrow_e2e_test.go` and `recorder_test.go` are also in noema#1590 and #1625.
+
+### Adversarial QA (AGENTS §12)
+- Red: `trust_refused_test.go:97: T4, a prohibited one: 0 TRUST_REFUSED events, want one`; `append 9: got <nil>, want the failure of TRUST_REFUSED`. Seen locally; nothing was pushed.
+- Hand mutants, sixteen, each caught by a test: never called; also for UNKNOWN, ESCALATE or CLARIFY; not for a turn-keyed refusal; not for a decline; before `DECISION_MADE`; before the `SECURITY_EVENT`; the error swallowed in the caller, or in the append; version 4.10, or none; a step added to the payload; the first reason only; the intent as the object; written twice.
+- Crash at each step: a failed append at each of the nine events leaves no record, no grant and no event. A rollback leaves nothing.
+- Replayed and concurrent: four writers of one refusal and a later replay leave one `DECISION_MADE` and one `TRUST_REFUSED`, for an early refusal and for a policy one.
+- Wrong tenant: a refusal that names another tenant is refused by the database and leaves nothing. Wrong identity: the event names no person; its actor is always `core-trust`.
+- Empty: a REJECT with no reason cannot be built (`trust/decide`). Huge: no limit on the reasons, as for 4.10 (AGENT-16); not run.
+- Try to break: a reason that is free text is not a `ReasonCode`, so it cannot reach the payload; the caller of `Write` cannot ask for the event or stop it, because it follows the outcome only.
+
+## Pre-work for the next agent
+- Exact next step: the Architect rules on the conflict; the Steward adds the type to the PERD 32.2 table through a docs change.
+- Open questions (owner): whether "refusal" also means UNKNOWN `WRITES_DISABLED` (Architect); whether the payload needs the gate step, which `decide.Decision` does not carry (Architect).
+- Files to read first: `trust/recorder/trust_refused.go`, `contracts/README.md` (minor 4.11).
+- Do not touch: the order of the events in `Write`.
+
+# Session 2026-12-24 16:00 WAT · TRU-14 · G2 (every REJECT, A1955)
+
+## Session summary
+- What changed: `trust/intake` records two kinds of REJECT it returned with no record. (1) A REJECT reached after the policy was read (T11) in a request that names no turn: every step a worker asks for after a handoff. Such a decision is keyed by its evidence and policy and needs no turn, but the turn was asked for first. (2) T1, when a newer version replaced the intent: the stored intent is now verified first, so the REJECT can name it.
+- Why: A1955: every Trust REJECT writes one `TRUST_REFUSED` beside `DECISION_MADE`. With no record there was neither.
+- The conflict of the last session is decided by A1955: both events. "Nothing else" means no grant, no plan and no dispatch.
+- The kill switch: T3 ends UNKNOWN `WRITES_DISABLED`, and PERD 23.3 fixes that outcome. It is not relabelled, so it writes no `TRUST_REFUSED`. No code gives a REJECT for the switch today; if one is added, it goes through the same path and has the event. A stop by Execution keeps its own event (`GRANT_VOIDED`).
+- Risks, and how they are contained: a REJECT that cannot be recorded is now UNKNOWN in these two cases too, as in every other. No grant exists either way. T1 calls `Verify` for a replaced intent, one more check in memory.
+- Tests added (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; INV-16, INV-25, EC-E16): `trust/intake/every_reject_recorded_test.go` (15 cases, each recorded once and each UNKNOWN when the Record fails; the kill switch; a source scan of the places that build a REJECT). Three rows in `trust/recorder/trust_refused_test.go` on PostgreSQL (T8, over the rate, no rule at all).
+- Tests changed openly: five pinned that such a REJECT is not recorded. `TestContinuationIsRefusedByThePolicyOfThatStepAlone` and `TestT11AGraphCapabilityDeniedByPolicyWhileTheRootIsPermittedIsNotAllowed` now ask for one record (stricter). `TestT11PolicyParamsAreKeptOnlyForAMatchedPermitWithParams` gives its Recorder a decision with no grant. `TestA534ARejectIsNotRecordedByTheEscalateRule` and `TestT15RecordIsNotCalledWhenAnEarlierStepStopped` keep their assertion and now use the basis a T5 refusal really has (none).
+- Regression cases added: the same table. Debt entries: none. Conflicts raised: none.
+
+### Audit
+| done_when item | What the branch had | What this adds | What is missing |
+|---|---|---|---|
+| a refusal appends one `TRUST_REFUSED` with its reason code | for every recorded REJECT | the two kinds above are recorded | a REJECT with nothing to key it (below) |
+| and nothing else | five tables counted after each refusal | the same for T8, the rate and no rule | nothing |
+| in the contract, migration note, regenerated models | yes, minor 4.11 | nothing | the PERD 32.2 row (docs) |
+
+### What has no record, and why
+| REJECT | Why | Reached in the composition |
+|---|---|---|
+| T1: a malformed reference, an unknown intent, another tenant's, one that no longer verifies, another correlation | there is no verified intent to name; a decision record needs its hash | the port reads the intent first and gives an error, except one that no longer verifies |
+The second kind named here before, a later step refused before the policy, is recorded since the session below.
+
+### Adversarial QA
+- Red: `a policy rule refuses, with no turn: recorded 0 times, decision "", grants []; want one record, its ID and no grant`.
+- Hand mutants, each killed: the turn asked for first; the recording skipped; a replaced intent let through; an UNKNOWN recorded as a refusal.
+- Replayed, two at once, a failed append at each event, wrong tenant: `trust_refused_test.go`, unchanged.
+- Overlap: `trust/intake/gates_t13_t15.go` is also changed by the BEN-39 branches, in `t13Declined`, `newRequest`, `t15` and `planWhy`; none of them changes `recordRefusal`.
+
+## Pre-work for the next agent
+- Exact next step: a ruling on the key of a later step's early refusal.
+- Open questions (owner): that key (Architect).
+- Files to read first: `trust/intake/gates_t13_t15.go` (`recordRefusal`), `trust/intake/every_reject_recorded_test.go`.
+- Do not touch: the outcome of T3.
+
+# Session 2026-12-24 18:00 WAT · TRU-14 · G2 (a later step refused before the policy)
+
+## Session summary
+- What changed: a REJECT that a later step reaches at T1, T2, T4 to T6, T8, the rate, or a policy with no rule is recorded once, with its `TRUST_REFUSED`, before it is returned (`trust/intake/early_key.go`).
+- Why: A1955 says every Trust REJECT. Such a refusal has a null basis, and a null-basis decision is keyed by a person's turn (A581), which a step has not.
+- The key: the SHA-256 of the tenant, the verified principal, the correlation, the intent and its version, the step's capability, its facts and the ESCALATE decision it follows, written in the turn's column as a UUID version 8. The evidence is left out: a retry reads fresh evidence and is the same step. No migration, no contract change, and number 0103 is not used.
+- Example: one step refused five times gives one decision. The same step after another ESCALATE decision, or for another target, gives another.
+- Risks, and how they are contained: the turn's column now also holds values that no client sent; the version (8) tells them apart. One step refused again for another reason is UNKNOWN, never the first record and never a second one (A581's rule for a turn). A REJECT that cannot be recorded is UNKNOWN. No grant exists in any of these.
+- Tests added (REQ-TRU-001, REQ-TRU-002, REQ-AUD-001; INV-12, INV-25, EC-E16): in `every_reject_recorded_test.go`, every early case again for a later step, `TestALaterStepRefusedBeforeThePolicyIsRecordedUnderAKeyOfItsOwn`, `TestATurnsIDIsTheKeyOfItsFirstEvaluationAndOfNoStep`, `TestARefusalWithNoAdmittedIntentIsNotRecorded`; on PostgreSQL, `cmd/core/tru14_later_step_test.go`.
+- Tests changed: none that existed before this branch.
+- Regression cases added: the same table. Debt entries: none. Conflicts raised: none. The key and the refusal with no intent go to the [OPEN] register (draft text with G2).
+
+### What still has no record
+- A refusal with no admitted intent (the first row of the table above).
+- A first evaluation that names no well-formed turn and is refused before the policy: A680 keeps it unrecorded. Every caller of the composition names the turn of the admitted input.
+
+### Adversarial QA
+- Red, commit `403444fef`: `a later step ...: recorded 0 times, decision ""; want one record and its ID`; `tru14_later_step_test.go:61: <nil> REJECT "" []; want a recorded REJECT with no grant`. Seen locally; nothing was pushed. One name in the red, "no turn at all", tested a first evaluation with no turn; it became the later step's case in the green, because A680 pins the other.
+- Hand mutants, twelve, each killed by a named test: a step keyed by its turn; the tenant, the principal, the correlation, the intent, the version, the capability, the facts or the prior decision left out of the key; the evidence ID or the evidence packet put into it; a step's refusal returned with no record.
+- Concurrent, replayed: several callers of one step at once and a later retry leave one `DECISION_MADE` and one `TRUST_REFUSED`. Wrong tenant: another tenant's session is given no record and leaves none, and the tenant is in the key.
+- Try to break: a client that knew every input of a step, the ESCALATE decision's ID among them, could send its key as a request ID on the same intent. The result is UNKNOWN or the record of an equal refusal of the same person, never a grant.
+
+## Pre-work for the next agent
+- Exact next step: the Architect rules on the [OPEN] entry.
+- Open questions (owner): a column of its own for the key, or this form (Architect).
+- Files to read first: `trust/intake/early_key.go`, `recordRefusal` in `trust/intake/gates_t13_t15.go`.
+- Do not touch: the members of the key: a change of them records a refused step twice.

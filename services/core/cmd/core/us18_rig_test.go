@@ -109,6 +109,7 @@ type us18World struct {
 	iss             *edgetest.Issuer
 	stores          confirmationStores
 	terms           trustport.ConfirmationPolicy
+	svc             *intake.Service
 
 	mu               sync.Mutex
 	snap             string
@@ -142,7 +143,8 @@ func newUS18World(t *testing.T, terms trustport.ConfirmationPolicy) *us18World {
 		t.Fatal(err)
 	}
 	rec := &orchestratorRecorder{stores: map[string]*investigations.Store{confTenant: st}}
-	w.wire(rec, w.service(app, gen))
+	w.svc = w.service(app, gen)
+	w.wire(rec, w.svc)
 	return w
 }
 

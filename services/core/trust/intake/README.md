@@ -35,6 +35,7 @@ The intake assembles the fifteen evaluation steps T1 to T15 of PERD §23.3 into 
 
 - Import rules in `doc.go`: only `trust/decide`, `trust/clocks`, `trust/policy`, `trust/reconcile`, `internal/contracts`, `platform/clock` and the standard library; never execution, outcome, evidence, understanding, orchestrator, a provider or a model.
 - Refuse before read (REQ-TRU-002): nothing about a target is read before T7. No floats; thresholds are pack data (REQ-OPS-003).
+- Every REJECT is recorded once, before it is returned, and the Recorder writes `DECISION_MADE` and `TRUST_REFUSED` for it (TRU-14, A1955). For example, a policy rule that refuses a later step of a handoff is recorded, though that step answers no turn. A later step refused before the policy is keyed by the step itself (`early_key.go`): its tenant, principal, correlation, intent, capability, facts and prior decision. A retry gives the same record. Two kinds are returned with no record: a request that names no intent Trust can verify, and a first evaluation that names no turn and is refused before the policy. An UNKNOWN, the kill switch included, is never recorded as a REJECT. `every_reject_recorded_test.go` lists every place.
 - INV-14: the core holds no capability ID or pack ID. `/services/core/trust/` is protected in CODEOWNERS (Tier 1).
 - Never push a test that names a `ses_` reference without running the pinned secret scan first (AGENTS.md section 15).
 - Trust is deterministic, uses no model and no float for anything it decides on, and reads time only through `platform/clock` (INV-21).

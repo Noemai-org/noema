@@ -76,6 +76,7 @@ func TestA534AnEscalateThatCannotBeRecordedIsUnknown(t *testing.T) {
 func TestA534ARejectIsNotRecordedByTheEscalateRule(t *testing.T) {
 	f := newFake13()
 	ev := newEval13(t, f)
+	ev.bb = freshBuilder(t, false, false) // what a refusal at T5 has read; the request names no turn, so it has no key
 	steps := ev.lateSteps()
 	steps[decide.T5Scope-1] = func(context.Context) decide.StepResult {
 		d, err := decide.FailAtGate(decide.T5Scope, ev.version)
