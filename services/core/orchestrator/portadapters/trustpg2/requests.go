@@ -299,7 +299,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if !kindRe.MatchString(a.ApproverKind) {
 		return "", ErrRequestForm
 	}
-	if a.Approval != nil && (!a.Approval.Valid() || a.Response != confirm.Accept || a.ApprovalJTI == "") {
+	if (a.Approval == nil) != (a.ApprovalJTI == "") || (a.Approval != nil && (!a.Approval.Valid() || a.Response != confirm.Accept)) { // a token is stored with its evidence, or neither is
 		return "", ErrRequestForm
 	}
 	roles := make([]string, 0, len(a.Roles))

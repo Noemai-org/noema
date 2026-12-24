@@ -54,3 +54,11 @@ State: built. Branch `feat/TRU-15-approval-signed`, stacked on noema#1610 (`feat
 - Open questions (owner): the policy values, the factors, the channel id and the threshold of each pack (Founder).
 - Files to read first: `cmd/core/compose_approval_policies.go`, `cmd/core/approval_threshold_test.go`.
 - Do not touch: the signed members, which the contract lists.
+
+# Session 2026-12-24 19:10 WAT · TRU-15 (SR2's condition 4)
+
+## Session summary
+- What changed (PR noema#1762): the store refuses a once-only id with no evidence, as it already refused evidence with no once-only id. Red `d7a6023c6`.
+- The once-only id is in no event and not in the signed evidence: the row of `confirmation_answer` is the only place that holds it (SR2's condition 5; also in `trust/confirm/README.md`).
+- Tests changed: three tests of the once-only id now give the evidence with it, as the approval gate does; no assertion changed.
+- Regression cases added: the new line of `TestAnApprovalIsStoredWithItsSignedEvidenceOrNotAtAll`. Debt entries: none. Conflicts raised: none.

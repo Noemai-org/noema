@@ -16,7 +16,7 @@ Some actions need a person to approve them. This package defines what the approv
 
 - `BindingHash(BindingInput)` computes the binding over the values of SoT §43.2a.
 - `Resolve(req, event, fresh)` decides whether a reply can proceed; `Resolution.MayLeadToGrant` is true only for `Proceed`.
-- `CheckEvidence` judges a verified approval token against the request and the pack's `EvidencePolicy` (`LoadEvidencePolicy`; no document refuses every approval). `ApprovalFacts` is what the Record keeps of an approval it admitted: method, login time, channel, binding hash (TRU-15).
+- `CheckEvidence` judges a verified approval token against the request and the pack's `EvidencePolicy` (`LoadEvidencePolicy`; no document refuses every approval). `ApprovalFacts` is what the Record keeps of an approval it admitted: method, login time, channel, binding hash (TRU-15). The token's once-only id is not in the signed evidence or in the event: the row in `confirmation_answer` is the only place that holds it.
 - Tests: `confirm_test.go`, `maker_checker_role_test.go` (maker-checker role rule).
 
 ## What is not done
