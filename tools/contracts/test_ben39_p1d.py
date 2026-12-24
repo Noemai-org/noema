@@ -14,6 +14,23 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 SCHEMA_DIR = ROOT / "contracts" / "schemas"
 V5_SHA256 = "c010e4dffc529b0412cee7ec3b862dce3488d095b1b55d1263fed3352d473827"
+# A1828: a new record-event.v4 minor is copied byte for byte into v5 and v6 as an additive minor in the same pull request. v5's pin stays the
+# same hash: the test strips this reviewed list from v5 and compares what is left to V5_SHA256. Each entry names its minor, its ruling, the JSON
+# Pointer it touches and exactly what the minor added there (see strip_additive_minors). Nothing else may differ from the pinned bytes.
+V5_ADDITIVE_MINORS = (
+    ("4.7", "A1530, A1586, A1828", "/description", "text",
+     " Minor 4.7 (A1530, A1586; AGENT-15, in place; [REC] until a decision record adopts it): GrantVoidedPayload gains the optional principal_ref,"
+     " a PrincipalId, the verified principal a void belongs to, so that a rule that counts distinct principals never counts a service or a session;"
+     " the writer of GRANT_VOIDED now writes 4.7. A GRANT_VOIDED event of 4.5 has no principal_ref and stays valid. The 4.0 to 4.6 content is unchanged."),
+    ("4.7", "A1530, A1586, A1828", "/$defs/GrantVoidedPayload/description", "text", ", minor 4.7 for principal_ref"),
+    ("4.7", "A1530, A1586, A1828", "/$defs/GrantVoidedPayload/description", "text",
+     "Minor 4.7 (A1530, A1586; AGENT-15): principal_ref is the verified principal the grant was issued for, a PrincipalId as the enterprise's IdP"
+     " session asserted it (INV-12); it is never a session, never a service and never the event's writer, which is why the event's own actor, a"
+     " service, cannot stand in for it. It is optional: a 4.5 event has none and stays valid, and a tripwire rule that reads a GRANT_VOIDED event"
+     " with none does not fire (A1530). "),
+    ("4.7", "A1530, A1586, A1828", "/$defs/GrantVoidedPayload/properties/principal_ref", "member",
+     {"$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"}),
+)
 NEW_TYPES = {"PROPOSAL_RECEIVED", "PROPOSAL_DEDUPLICATED", "AGENT_KEY_LIST_STATE_CHANGED"}
 NEW_KINDS = {"DELEGATION_INVALID", "CREDENTIAL_REVOKED", "PROPOSAL_REPLAYED"}
 NEW_DEFS = {"ProposalReceivedPayload", "ProposalDeduplicatedPayload", "AgentKeyListState", "AgentKeyListInvalidReason", "AgentKeyListStateChangedPayload"}
@@ -28,6 +45,44 @@ def raw(name):
     return json.loads((SCHEMA_DIR / name).read_text())
 
 
+def serialise(doc):
+    """The format every record-event schema file is written in: two-space indent, UTF-8 kept as is, one final newline."""
+    return (json.dumps(doc, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def strip_additive_minors(doc, minors):
+    """A1828: undo each reviewed additive minor on a copy of doc; refuse an entry whose addition is not there exactly as reviewed.
+    ("member", value): a member the minor added to the object at the pointer's parent, with exactly this value. ("item", value): a value the
+    minor added to the array at the pointer, present exactly once. ("text", s): a run of text the minor inserted into the string at the pointer,
+    present exactly once."""
+    doc = copy.deepcopy(doc)
+    for minor, ruling, pointer, kind, added in minors:
+        parts = [part.replace("~1", "/").replace("~0", "~") for part in pointer.split("/")[1:]]
+        if kind == "item":
+            node = doc
+            for part in parts:
+                node = node[part]
+            if not isinstance(node, list) or node.count(added) != 1:
+                raise AssertionError(f"{minor} ({ruling}): the reviewed item is not in {pointer} exactly once")
+            node.remove(added)
+            continue
+        *parents, leaf = parts
+        node = doc
+        for part in parents:
+            node = node[part]
+        if kind == "member":
+            if node.get(leaf) != added:
+                raise AssertionError(f"{minor} ({ruling}): {pointer} is not the reviewed member")
+            del node[leaf]
+        elif kind == "text":
+            if not isinstance(node.get(leaf), str) or node[leaf].count(added) != 1:
+                raise AssertionError(f"{minor} ({ruling}): the reviewed text is not in {pointer} exactly once")
+            node[leaf] = node[leaf].replace(added, "", 1)
+        else:
+            raise AssertionError(f"{minor} ({ruling}): unknown kind {kind}")
+    return doc
+
+
 def errs(defname, value):
     v = validator_for("record-event.v6", SCHEMAS, REGISTRY)
     schema = {"$ref": "https://contracts.noema.invalid/record-event.v6.json#/$defs/" + defname}
@@ -36,8 +91,26 @@ def errs(defname, value):
 
 class Ben39P1d(unittest.TestCase):
     def test_v5_is_not_edited(self):
-        """AGENT-15: a new major beside v5; v5's bytes are unchanged."""
-        self.assertEqual(hashlib.sha256((SCHEMA_DIR / "record-event.v5.json").read_bytes()).hexdigest(), V5_SHA256)
+        """AGENT-15: a new major beside v5; v5's bytes are unchanged except the reviewed additive minors of record-event.v4 (A1828)."""
+        v5 = json.loads((SCHEMA_DIR / "record-event.v5.json").read_bytes())
+        self.assertEqual(hashlib.sha256(serialise(strip_additive_minors(v5, V5_ADDITIVE_MINORS))).hexdigest(), V5_SHA256)
+
+    def test_v5_is_written_in_the_format_the_strip_re_serialises(self):
+        """A1828: with no minor stripped, the re-serialisation is v5's own bytes, so the stripped compare is a compare of bytes."""
+        data = (SCHEMA_DIR / "record-event.v5.json").read_bytes()
+        self.assertEqual(serialise(strip_additive_minors(json.loads(data), ())), data)
+
+    def test_the_strip_refuses_an_addition_that_is_not_as_reviewed(self):
+        """A1828: an entry whose member, item or text is absent or different fails; the list cannot hide an edit it does not name."""
+        v5 = json.loads((SCHEMA_DIR / "record-event.v5.json").read_bytes())
+        for entry in V5_ADDITIVE_MINORS:
+            minor, ruling, pointer, kind, added = entry
+            wrong = (minor, ruling, pointer, kind, added + "x" if kind == "text" else {"$ref": "x"} if kind == "member" else "X_NOT_A_MEMBER")
+            with self.subTest(pointer=pointer, kind=kind), self.assertRaises(AssertionError):
+                strip_additive_minors(v5, [wrong])
+        for kind, value in (("item", "TRIPWIRE_FIRED"), ("member", {"x": 1}), ("text", "never in the file")):
+            with self.subTest(kind=kind), self.assertRaises(AssertionError):
+                strip_additive_minors({"a": ["TRIPWIRE_FIRED", "TRIPWIRE_FIRED"], "b": {}, "c": "text"}, [("0.0", "test", {"item": "/a", "member": "/b/m", "text": "/c"}[kind], kind, value)])
 
     def test_v6_carries_every_v5_definition_unchanged(self):
         """AGENT-15, A1062: v6 is v5 plus the Mode 2 additions; nothing else changes (common.v1 read from common.v3, which carries the same definitions)."""
