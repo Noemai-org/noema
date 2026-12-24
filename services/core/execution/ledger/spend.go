@@ -151,12 +151,13 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if _, err := tx.Exec(ctx, `UPDATE decision_grant SET status = 'SPENT' WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID); err != nil {
 		return controller.SpendResult{}, fixed("the grant could not be marked spent", err)
 	}
-	// SR condition (3) on noema#1584: an agent's grant is checked before its slot is reserved, so a revoked agent is voided whatever the slot answers; the same check
-	// runs again below as the last read before the commit. DelegationStatus has no side effect (A1674), so reading it twice changes nothing but the answer's freshness.
-	if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
-		return refused, nil
-	}
 	if cmd.GovernedWrite || g.SlotKey != "" {
+		// SR condition (3) on noema#1584: an agent's grant is checked before its slot is reserved, so a revoked agent is voided whatever the slot answers; the same
+		// check runs again below as the last read before the commit. DelegationStatus has no side effect (A1674), so the second read changes nothing but the answer's
+		// freshness. A grant with no slot reads the list once, at the end, as before.
+		if refused := agentRefusal(ctx, l.AgentKeys, g, now); refused != (controller.SpendResult{}) {
+			return refused, nil
+		}
 		// A1005: a decision-grant.v2 grant that names a slot key needs its slot whatever the plan step says. A943, A888: the slot of a governed write is reserved in the transaction that spends the grant (the database checks that the grant_spend row above is this transaction's own).
 		// Any answer but RESERVED means the write must not be sent: the result is returned with nothing spent, which rolls the whole transaction back (spendWithRetry) and leaves the grant ISSUED.
 		answer, err := reserveSlot(ctx, tx, cmd)
