@@ -153,6 +153,11 @@ func (s *g2pTrust) issue(ctx context.Context, capability, action string, params 
 		VALUES ($1, $2, $3, $4, $5::jsonb, $6, '1', $7, $8, $9)`, g.GrantID, g2pTenant, g.DecisionID, g.Nonce, string(canon), g2pPolicy, g.ExpiresAt, g2pKeyID, sig); err != nil {
 		return "", fmt.Errorf("store grant: %w", err)
 	}
+	// TRU-21: the stand-in binds the grant to the capability's mode setting as trust_rw does (migration 0081). A grant with no binding is refused at E6b.
+	if _, err := s.pool.Exec(ctx, `INSERT INTO grant_mode_binding (tenant_id, grant_id, capability_id, segment, config_version, effective_mode) VALUES ($1, $2, $3, '', 1, 'GOVERNED')`,
+		g2pTenant, g.GrantID, capability); err != nil {
+		return "", fmt.Errorf("bind the grant to its mode setting: %w", err)
+	}
 	s.mu.Lock()
 	s.plans[g.GrantID] = controller.PlanStep{PlanHash: g.PlanHash, Step: g.PlanStep, CapabilityID: capability, Registered: true, AdapterExists: true, Params: params, TimeoutMS: g2pDispatchMS,
 		Conditional: conditional, KeyFields: controller.KeyFields{SubjectRef: g2pKeySubject, LogicalAction: action, ReasonCode: packReasons[0], PolicyScope: g2pPolicy, LogicalResolutionEpoch: "1"}}
@@ -210,6 +215,13 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	// Outcome reads at least one settle window later than Execution writes: its clock starts an hour after Execution's, so no real time is waited (both SYNTHETIC).
 	execClk := &g2pClock{now: time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)}
 	outClk := &g2pClock{now: execClk.now.Add(time.Hour)}
+	// TRU-21: a synthetic GOVERNED setting for each write of the plan, made through the control plane's one function.
+	adminLogin := testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin")
+	for _, capability := range []string{bridge.CapCreateEscalationCase, bridge.CapRecordInvestigationEvidence, bridge.CapRouteToInternalOwner} {
+		if _, err := adminLogin.Exec(ctx, `SELECT capability_mode_apply_t($1, '', 0, true, 'GOVERNED', NULL, NULL, 'operator:op_rcv04', $2)`, capability, execClk.now.Add(-time.Hour)); err != nil {
+			t.Fatalf("seed the mode setting of %s: %v", capability, err)
+		}
+	}
 	execGen, outGen := ids.New(execClk, nil), ids.New(outClk, nil)
 
 	// Signing: core-execution's receipts, core-outcome's verdicts (from the key directory the verifier's setting names), the other Record identities, the grant HMAC, the qualification key.
@@ -316,7 +328,7 @@ func newG2PWorld(t *testing.T) *g2pWorld {
 	}
 	// Trust's ESCALATE disposition, bound to a tenant setting that names a channel: the case is what is delivered there (until DELIVER_HANDOFF replaces it), so its ACHIEVED verdict is the delivery.
 	trustRec := &chain.Appender{Clock: execClk, IDs: execGen, Signers: signers}
-	version := setHandoff(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "admin"), trustRec, g2pTenant, g2pCorr, 0, toChannel)
+	version := setHandoff(t, adminLogin, trustRec, g2pTenant, g2pCorr, 0, toChannel)
 	appendHandoffDecision(t, testpg.EmitterLogin(t, admin, dsn, g2pTenant, "core-trust"), trustRec, g2pTenant, g2pCorr, strings.TrimPrefix(g2pDisposition, "dec_"), version, nil)
 	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		VALUES ($1, $2, jsonb_set($3::jsonb, '{outcome}', '"ESCALATE"'), 'ESCALATE', $4, '[]', 'k1', 'aa')`,
