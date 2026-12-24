@@ -141,7 +141,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sink := h.sink()
-	res, err := BuildWith(ctx, db, caller.TenantID, corr, Options{Payloads: sink != nil && mayReadPayloads(caller)})
+	res, err := BuildWith(ctx, db, caller.TenantID, corr, Options{Payloads: sink != nil && mayReadPayloads(caller), Policies: h.Policies})
 	switch {
 	case err == nil:
 		// The line is written before anything is served, and nothing is served when it cannot be written (A1110, SR condition 2): a read the log cannot show is not served.

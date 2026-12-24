@@ -150,7 +150,7 @@ func apiRoutes(c Components, ids session.IDs) []edge.Route {
 		routes = append(routes, edge.Route{
 			Pattern: reconstruct.Route,
 			Roles:   rolesAudit,
-			Handler: &reconstruct.Handler{DBs: c.Records, Auth: reconstruct.SessionAuthorizer{}, IDs: ids, Log: c.AccessLog},
+			Handler: &reconstruct.Handler{DBs: c.Records, Auth: reconstruct.SessionAuthorizer{}, IDs: ids, Log: c.AccessLog, Policies: c.PolicyDocuments},
 		})
 	}
 	return routes
@@ -459,6 +459,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 			c.PackSets = wired.PackSets
+			if c.PolicyDocuments, err = heldPolicyDocuments(env, d.Pack, wired.PackSets); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			if c.EventLabels, err = eventLabelsOf(verified.PacketLabels, wired.PackSets); err != nil { // A1573: the single pack's labels and every pack of every tenant's set
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
