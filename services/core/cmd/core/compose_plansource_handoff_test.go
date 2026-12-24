@@ -9,11 +9,14 @@ import (
 	"os"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -135,6 +138,13 @@ func TestTheHandoffsPinsAreReadFromTheTenantsOwnRecord(t *testing.T) {
 		}
 	}
 	w.seed(t, "inv_pin0001", endCorrelation, "ESCALATING")
+	if _, err := w.admin.Exec(endCtx(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_other', 'Synthetic')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.admin.Exec(endCtx(t), `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref)
+		SELECT 'ten_other', 'inv_pin0099', input_received_ref, correlation_id, 'RECEIVED', 0, principal_ref, principal_role, authn_ref FROM investigation WHERE investigation_id = 'inv_pin0001'`); err != nil {
+		t.Fatal(err) // another tenant's investigation with the same correlation
+	}
 	ref := w.decide(t, endCorrelation, "pin0001", toChannel, map[string]any{"mode": "GOVERNED"})
 	step := allow(endCorrelation, "pin0002", "dec_pin0001", nil)
 	want := handoffPins{HandoffRef: ref, ConnectorID: "synthetic_channel", InvestigationID: "inv_pin0001"}
@@ -145,6 +155,12 @@ func TestTheHandoffsPinsAreReadFromTheTenantsOwnRecord(t *testing.T) {
 	none("a decision that is not there", "dec_pin0009")
 	none("a step that was not allowed", allow(endCorrelation, "pin0003", "dec_pin0001", map[string]any{"decision_outcome": "ESCALATE"}))
 	none("an ALLOW that follows no handoff", allow(endCorrelation, "pin0004", "dec_pin0002", nil))
+	inTx(t, w.adm, func(tx pgx.Tx) error { // another identity writes what only Trust may decide
+		_, err := w.rec.Append(endCtx(t), tx, chain.Event{TenantID: endTenant, CorrelationID: endCorrelation, WrittenBy: "admin", Actor: "admin", EventType: "DECISION_MADE", ObjectRef: "dec_pin0012",
+			SchemaVersion: "3.0", Payload: map[string]any{"decision_id": "dec_pin0012", "decision_outcome": "ALLOW", "disposition_decision_id": "dec_pin0001"}})
+		return err
+	})
+	none("an ALLOW that Trust did not write", "dec_pin0012")
 	none("a step of another correlation", allow("corr_esc0002", "pin0005", "dec_pin0001", nil))
 	if _, err := (storePlanInputs{pools: map[string]rowQuerier{"ten_other": exec}}).HandoffStep(endCtx(t), "ten_other", step); !errors.Is(err, errNoHandoffStep) {
 		t.Errorf("the login of one tenant asked for another: %v; want none", err)
