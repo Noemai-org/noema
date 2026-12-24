@@ -14,6 +14,7 @@ This is the part of the explainer's facts source that reads the database. `Reade
 ## What is done
 
 - A case reference needs an ACKNOWLEDGED receipt with its acknowledgement and an ACHIEVED verdict. The outcome comes from the verdict's own definition; the classification from the sealed snapshot.
+- A handoff that Trust decided on the state itself (T10) names no snapshot (A663). Its state is that of the snapshot its own evaluation sealed (`early_class.go`); a handoff made earlier has no state and is not explained.
 - Which row explains (A727): a verdict row of the decision's own grant wins (the latest verdict of a receipt; two differing verdicts at one instant refuse the whole read). With no verdict, only an ALLOW record with no grant of its own and a configured no-write outcome (`Config.NoWriteOutcome`) is explained from the record. A decision with its own grant and no verdict is `ErrNoVerdict`; a record outcome outside the seven is `ErrMismatch`.
 - It does not re-check signatures (INV-29). Payment facts and locale come from seams the composition fills; the locale must be one of `Config.Locales`, the set the pack allows (`explanation-facts.v3`). Tests: `read_db_test.go` (database), `source_test.go`, `main_test.go`.
 
