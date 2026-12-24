@@ -731,6 +731,7 @@
             "EXPOSURE_RESERVED",
             "GRANT_SPENT",
             "GRANT_VOIDED",
+            "HANDOFF_OPENED",
             "INCIDENT_OPENED",
             "POLICY_EVALUATED",
             "POST_REMEDY_WATCH_CLOSED",
@@ -1269,6 +1270,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/SlaEvaluatedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "HANDOFF_OPENED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/HandoffOpenedPayload"
               }
             }
           }
