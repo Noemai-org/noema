@@ -38,11 +38,11 @@ These two criteria are observed at one commit. The deciders need them again at t
 | US-21 | 2 | 0 | 2 | Needs #1643 and the hostility proxy |
 | US-22 | 1 | 1 | 1 | only the run itself |
 
-**The smoke run itself is blocked.** It needs TST-02, which A1775 holds, and model recordings, which only the Founder may order. OD-P-255 to OD-P-262 are in docs#429, and OD-P-263 to OD-P-279 in docs#431, both open.
+**The smoke run itself is blocked.** It needs TST-02, which A1775 holds, and model recordings, which only the Founder may order. OD-P-255 to OD-P-279 are on docs `main` (docs#429 and docs#431, merged on 24 Dec 2026). All of them are open.
 
 ## What was built for the gaps
 
-The audit of all 74 tasks is #1641: 27 complete, 30 with a gap, 4 in flight with an owner, 4 waiting for a decision, 9 not agent work. No task below is Done: none of these pull requests has merged.
+The audit of all 74 tasks is `status/G2.md` (#1641, merged on 24 Dec 2026): 27 complete, 30 with a gap, 4 in flight with an owner, 4 waiting for a decision, 9 not agent work. No task below is Done: none of these pull requests has merged.
 
 | Task | Pull request | Still missing after it merges |
 |---|---|---|
@@ -83,7 +83,7 @@ ENV-16 waits for Tushe's load endpoint or a ruling. SEC-04 waits for a ruling (r
 
 ## Merge order
 
-**docs#426 first:** it commits A1828, which allows the event minors of #1668, #1677 and #1688 to be copied into v5 and v6. Each chain merges from the left. After each merge, the next pull request retargets to `main`.
+docs#426 merged on 24 Dec 2026. It commits A1828, which allows the event minors of #1668, #1677 and #1688 to be copied into v5 and v6. Each chain merges from the left. After each merge, the next pull request retargets to `main`.
 
 - #1640, #1642, #1643, #1675, #1683
 - #1630, then #1684, and #1648 with #1652 after it
@@ -91,7 +91,6 @@ ENV-16 waits for Tushe's load endpoint or a ruling. SEC-04 waits for a ruling (r
 - #1666, #1670, then #1676 and #1679; after #1679: #1680
 - #1601, #1667
 - #1590, #1671 (after IL's replay)
-- docs#429, docs#431
 
 Held: #1656 (must not merge), #1674 (A1887, until SR2 has read its final green head; #1658 and #1668 are not held by it), #1672 (after the wording), and #1669 or #1680, whichever comes second (after the ruling in risk 6). The other pull requests target `main` and depend on none of these.
 
@@ -146,5 +145,5 @@ On 23 Dec 2026 all the code pull requests above were merged in a local scratch c
 ## Pre-work for the next agent
 - Exact next step: bring the table up to date as pull requests merge, then add the smoke run's ID.
 - Open questions: the open-decision entries named above, each with its owner.
-- Files to read first: `status/G2.md` (#1641), then this file.
+- Files to read first: `status/G2.md`, then this file.
 - Do not touch: the gate record.
