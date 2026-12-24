@@ -18,7 +18,7 @@ func harness(r *rig) authtest.Harness {
 		case authtest.CaseValid:
 			return r.p.Mint(tok), true
 		case authtest.CaseValidOtherPrincipal:
-			return r.p.Mint(r.token("usr-other", tenantB, "grp-customers")), true
+			return r.p.Mint(r.token("usr-other", tenantB, "grp-endusers")), true
 		case authtest.CaseForgedSignature:
 			return r.p.Forge(tok), true
 		case authtest.CaseExpired:

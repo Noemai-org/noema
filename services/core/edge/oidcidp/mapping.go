@@ -17,7 +17,7 @@ type Subject struct {
 	Role   session.Role
 }
 
-// Mapping is the provider-specific part of the session: how the provider's claims name the tenant and the role (A1812: what is specific to a customer's provider is behind an interface). It returns an error
+// Mapping is the provider-specific part of the session: how the provider's claims name the tenant and the role (A1812: what is specific to an enterprise's provider is behind an interface). It returns an error
 // for anything it cannot map, and exactly one role or none (a person in two roles is an error, never a choice). GroupMapping is the one generic implementation.
 type Mapping interface {
 	Resolve(c Claims) (Subject, error)

@@ -56,13 +56,19 @@ func TestAProviderThatCannotAnswerRefuses(t *testing.T) {
 		r := newRig(t, options{})
 		r.p.SetActive(tenantA, "usr-1", true)
 		r.p.SetFault(f)
-		start := time.Now()
-		in, err := r.inForce(tenantA, "usr-1")
-		if err == nil || in {
-			t.Errorf("%s: in force %v, err %v", name, in, err)
+		type answer struct {
+			in  bool
+			err error
 		}
-		if f == idptest.FaultHang && time.Since(start) > 5*timeout {
-			t.Errorf("silence took %v, the bound is %v", time.Since(start), timeout)
+		done := make(chan answer, 1)
+		go func() { in, err := r.inForce(tenantA, "usr-1"); done <- answer{in, err} }()
+		select {
+		case a := <-done:
+			if a.err == nil || a.in {
+				t.Errorf("%s: in force %v, err %v", name, a.in, a.err)
+			}
+		case <-time.After(5 * timeout):
+			t.Errorf("%s: no answer within five times the bound %v", name, timeout)
 		}
 	}
 }

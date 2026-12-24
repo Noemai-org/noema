@@ -24,7 +24,7 @@ const (
 	timeout = 400 * time.Millisecond // the bound on one question to the provider, real time (the transport is a loopback socket)
 )
 
-var groupRoles = map[string]session.Role{"grp-approvers": session.RoleApprover, "grp-customers": session.RoleEndUser, "grp-ops": session.RoleOps, "grp-audit": session.RoleAudit}
+var groupRoles = map[string]session.Role{"grp-approvers": session.RoleApprover, "grp-endusers": session.RoleEndUser, "grp-ops": session.RoleOps, "grp-audit": session.RoleAudit}
 
 type rig struct {
 	t    *testing.T
