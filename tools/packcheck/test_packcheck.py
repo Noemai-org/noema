@@ -338,11 +338,15 @@ class TemplateCoverage(unittest.TestCase):
         bare = [n["node_id"] for n in pack["intent_nodes"] if not n["outcome_definitions"]]
         bound = [n["node_id"] for n in pack["intent_nodes"] if n["outcome_definitions"]]
         self.assertTrue(bare and bound)
-        for key in (f"{bare[0]}/REJECT_SYN_REASON", f"{bare[0]}/REJECT_SYN_REASON/advice_do"):
-            with tempfile.TemporaryDirectory() as tmp:
-                self.pack_dir(Path(tmp), extra=("en-NG", key))
-                self.assertEqual(checks.check_templates(pack, Path(tmp)), [], key)
-        for key in (f"{bound[0]}/REJECT_SYN_REASON", f"{bare[0]}/SYN_REASON", f"{bare[0]}/REJECT_syn", f"{bare[0]}/EVENT_ORDER_UNCERTAIN"):
+        decline = f"{bare[0]}/REJECT_SYN_REASON"
+        with tempfile.TemporaryDirectory() as tmp:
+            self.pack_dir(Path(tmp), extra=("en-NG", decline))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+            path = Path(tmp) / "fintech/templates/en-NG.json"
+            path.write_text(json.dumps(json.loads(path.read_text()) | {f"{decline}/advice_do": "SYNTHETIC alternative"}))
+            self.assertEqual(checks.check_templates(pack, Path(tmp)), [])
+        for key in (f"{decline}/advice_do",  # a part with no summary beside it, as for an outcome's own refusal
+                    f"{bound[0]}/REJECT_SYN_REASON", f"{bare[0]}/SYN_REASON", f"{bare[0]}/REJECT_syn", f"{bare[0]}/EVENT_ORDER_UNCERTAIN"):
             with tempfile.TemporaryDirectory() as tmp:
                 self.pack_dir(Path(tmp), extra=("en-NG", key))
                 self.assertEqual(len(checks.check_templates(pack, Path(tmp))), 1, key)
