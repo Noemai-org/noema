@@ -347,3 +347,6 @@ func classifyStatus(status int, data []byte) outcome {
 // NewForTest is New with an endpoint, for the tests of other packages that run a Signer against the in-process double (platform/signer/keyservicetest). Production code never calls it: a test in this
 // package fails if any non-test file outside this package and keyservicetest names it, so no credential can be pointed at another host.
 func NewForTest(c Config, endpoint string) (*Signer, error) { return newAt(c, endpoint) }
+
+// Backend says where this Signer's keys live: in a managed key service. trust/keycustody reads it to decide whether GOVERNED may stand on a real tenant (A1894).
+func (s *Signer) Backend() string { return "managed" }

@@ -5,11 +5,15 @@ package keycustody_test
 // mode check (trust/modes.CheckGoverned, at the set-time and at issuance) calls it. SYNTHETIC identities and times, AGENT-25.
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/signer"
+	"github.com/Noemai-org/noema/services/core/platform/signer/keyservicetest"
+	"github.com/Noemai-org/noema/services/core/platform/signer/managed"
 	"github.com/Noemai-org/noema/services/core/platform/sigverify/sigtest"
 	"github.com/Noemai-org/noema/services/core/trust/keycustody"
 )
@@ -23,7 +27,7 @@ type managedLike struct{ signer.Signer }
 func (managedLike) Backend() string { return "managed" }
 
 func goodInputs() keycustody.Inputs {
-	in := keycustody.Inputs{Now: now, RotationInterval: 90 * 24 * time.Hour, AnchorInterval: time.Hour, AnchorTolerance: 2 * time.Hour,
+	in := keycustody.Inputs{Now: now, Identities: identities, RotationInterval: 90 * 24 * time.Hour, AnchorInterval: time.Hour, AnchorTolerance: 2 * time.Hour,
 		Signers: map[string]signer.Signer{}, ActiveKeyCreated: map[string]time.Time{}, NewestAnchor: now.Add(-30 * time.Minute), AnchorFound: true}
 	for _, id := range identities {
 		in.Signers[id] = managedLike{}
@@ -52,9 +56,11 @@ func TestARealTenantIsAllowedGOVERNEDOnlyWithAllThreeParts(t *testing.T) {
 		mutate func(*keycustody.Inputs)
 		want   string
 	}{
-		"one identity on a key file": {func(in *keycustody.Inputs) { in.Signers["core-outcome"] = sigtest.NewRing(t, "kc", "core-outcome.ed25519.1") }, "managed key service"},
+		"one identity on a key file": {func(in *keycustody.Inputs) {
+			in.Signers["core-outcome"] = sigtest.NewRing(t, "kc", "core-outcome.ed25519.1")
+		}, "managed key service"},
 		"one identity missing":       {func(in *keycustody.Inputs) { delete(in.Signers, "admin") }, "managed key service"},
-		"no identities":              {func(in *keycustody.Inputs) { in.Signers = nil }, "managed key service"},
+		"no identities":              {func(in *keycustody.Inputs) { in.Identities, in.Signers = nil, nil }, "managed key service"},
 		"rotation lapsed":            {func(in *keycustody.Inputs) { in.ActiveKeyCreated["trust"] = now.Add(-91 * 24 * time.Hour) }, "rotation"},
 		"rotation unknown":           {func(in *keycustody.Inputs) { delete(in.ActiveKeyCreated, "core-edge") }, "rotation"},
 		"rotation interval not set":  {func(in *keycustody.Inputs) { in.RotationInterval = 0 }, "rotation"},
@@ -115,5 +121,25 @@ func TestASyntheticTenantIsNotRefused(t *testing.T) {
 func TestThereIsNoWaiver(t *testing.T) {
 	if err := keycustody.Refusal(false, keycustody.Inputs{Now: now}); err == nil {
 		t.Fatal("empty inputs allowed GOVERNED on a real tenant")
+	}
+}
+
+type credsStub struct{}
+
+func (credsStub) Credentials(context.Context) (managed.Credentials, error) {
+	return managed.Credentials{AccessKeyID: "x", SecretAccessKey: "y"}, nil
+}
+
+// The real managed signer, built the way the composition builds it, reads as managed: the fact is its type.
+func TestTheRealManagedSignerReadsAsManaged(t *testing.T) {
+	svc := keyservicetest.New(t, "kc", "<ref>")
+	s, err := managed.NewForTest(managed.Config{KeyID: "trust.ed25519.1", ProviderKey: "<ref>", Public: svc.Public("<ref>"), Region: "eu-west-1",
+		Settings: managed.Settings{Label: "SYNTHETIC", CallTimeout: time.Second, Attempts: 1, Backoff: time.Millisecond, MaxMessageBytes: 4096, CredentialMaxAge: time.Minute},
+		Creds:    credsStub{}, Clock: clock.NewManual(now)}, svc.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keycustody.BackendOf(s) != keycustody.Managed {
+		t.Fatal("the managed signer does not read as managed")
 	}
 }
