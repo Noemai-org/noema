@@ -30,6 +30,11 @@ def stale(**fault: Any) -> LoadedCase:
     return LoadedCase(copy.deepcopy(lc.case), copy.deepcopy(lc.fixture), plan, lc.entry)
 
 
+def fault_of(lc: LoadedCase) -> Json:
+    assert lc.plan is not None
+    return dict(lc.plan["faults"][0])
+
+
 def play(lc: LoadedCase, *, fails: bool = False, mover: bool = True) -> tuple[Json, list[str]]:
     log: list[str] = []
     with Rig(Script(reconstruction=reconstruction("ALLOW"), sse=[("confirmation", {"confirmation_request_id": "cnf_0001"})])) as rig:
@@ -45,7 +50,7 @@ class InARun(unittest.TestCase):
     def test_the_source_moves_then_the_time_passes_then_the_customer_answers(self) -> None:
         lc = stale()
         result, log = play(lc)
-        self.assertEqual(log, ["load", f"credit {lc.fixture['transactions'][0]['ref']}", f"wait {lc.plan['faults'][0]['params']['seconds']}", "confirm"], result.get("error"))
+        self.assertEqual(log, ["load", f"credit {lc.fixture['transactions'][0]['ref']}", f"wait {fault_of(lc)['params']['seconds']}", "confirm"], result.get("error"))
         self.assertEqual(result["status"], "COMPLETED")
 
     def test_a_source_that_did_not_change_is_an_error_and_nothing_is_confirmed(self) -> None:
@@ -79,8 +84,9 @@ class InThePlan(unittest.TestCase):
         self.assertEqual(reasons_for(stale()), {"fault: mock-destination STALE_READ"}, "without a stand-in the case is not run")
 
     def test_another_target_or_match_is_refused(self) -> None:
-        ref = stale().plan["faults"][0]["match"]["transaction_ref"]
-        for fault in ({"target": "mock-ledger", "operation": "get_transaction"}, {"match": {}}, {"match": {"transaction_ref": ref, "nth_call": 2}}):
+        ref = fault_of(stale())["match"]["transaction_ref"]
+        others: list[Json] = [{"target": "mock-ledger", "operation": "get_transaction"}, {"match": {}}, {"match": {"transaction_ref": ref, "nth_call": 2}}]
+        for fault in others:
             self.assertFalse(self.ages(stale(**fault)), fault)
 
 

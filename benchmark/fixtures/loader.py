@@ -7,6 +7,7 @@ refused. Generated layer only (INV-22)."""
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
+from benchmark.fixtures.credit import credited
 from benchmark.fixtures.reversal import digest, landed
 from benchmark.fixtures.standin import derive, host_start
 from benchmark.oracle_client.transport import HttpError, JsonClient, TransportError, read_secret
@@ -61,17 +62,24 @@ class StandInFixtureLoader:
     def land_reversal(self, ref: str) -> None:
         """US-18 (BEN-12): the reversal of `ref` lands now, in the world this loader loaded. The stand-in is read back before and after through its control side: before, it must still hold the world the case began with, and
         after, exactly the reversed one. Anything else is an unavailable loader, never a reversal that is only said to have landed."""
+        self._land(landed, ref, "reversal")
+
+    def land_credit(self, ref: str) -> None:
+        """US-15 (BEN-12, A1961): the payment `ref` is credited now, in the world this loader loaded, read back the same way."""
+        self._land(credited, ref, "credit")
+
+    def _land(self, change: Callable[[Json, str, str, str], Json], ref: str, what: str) -> None:
         if self._world is None:
-            raise EnvironmentUnavailable(self.component, "no world is loaded, so no reversal can land in it")
+            raise EnvironmentUnavailable(self.component, f"no world is loaded, so no {what} can land in it")
         fixture, start = self._world
         try:
-            after = landed(fixture, ref, start, self._now())
+            after = change(fixture, ref, start, self._now())
         except ValueError as error:
             raise EnvironmentUnavailable(self.component, str(error)) from None
         self._world = None  # one landing for each load; a failure below leaves a world nothing more may land in
         self._must_hold(derive(fixture, start), "the stand-in does not hold the world the case began with")
         self._ask("PUT", after)
-        self._must_hold(after, "the stand-in does not show the reversal after it was loaded")
+        self._must_hold(after, f"the stand-in does not show the {what} after it was loaded")
 
     def _must_hold(self, payload: Json, otherwise: str) -> None:
         shown, _ = self._ask("GET")

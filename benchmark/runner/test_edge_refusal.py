@@ -3,6 +3,7 @@ are ERRORs: the case cannot pass by the core being down, misrouted or silent. SY
 import unittest
 from typing import Any
 
+from benchmark.generator.g2_suite import generate_g2
 from benchmark.generator.test_g2_suite import REFUSED, loaded
 from benchmark.oracle_client.transport import HttpError
 from benchmark.runner.env import RunEnv
@@ -11,6 +12,9 @@ from benchmark.runner.run import run_case
 from benchmark.runner.suite import LoadedCase
 from benchmark.runner.support import reasons_for
 from benchmark.runner.test_run import Rig, errors
+from benchmark.runner.testdata import USER_TOKEN, Script, reconstruction
+from benchmark.scoring.judge import judge
+from benchmark.scoring.testdata import REGISTRY
 
 Json = dict[str, Any]
 REFUSAL = HttpError(404, "NOT_FOUND_OR_NOT_AUTHORIZED", "Not found.")
@@ -21,7 +25,7 @@ def case(index: int = 0) -> LoadedCase:
     return next(lc for lc in loaded().cases if lc.case["case_id"] == REFUSED[index])
 
 
-def play(lc: LoadedCase, answers: dict[bool, Any]) -> tuple[Json, list[tuple[str, str]]]:
+def play(lc: LoadedCase, answers: dict[bool, Any], decision: str = "ALLOW") -> tuple[Json, list[tuple[str, str]]]:
     """`answers` maps "is this a customer's session" to what the route does."""
     asked: list[tuple[str, str]] = []
 
@@ -35,10 +39,16 @@ def play(lc: LoadedCase, answers: dict[bool, Any]) -> tuple[Json, list[tuple[str
             answer = answers[token == "customer"]
             if isinstance(answer, Exception):
                 raise answer
-            return Conversation("inv_0001", "conv_0001", "understanding", "corr_synth0001")
+            return super().start(USER_TOKEN, request_id, text)
 
-    with Rig() as rig:
-        env = RunEnv(**{**rig.env.__dict__, "sessions": Tokens(), "api": Api("http://core")})
+        def investigation(self, token: str, investigation_id: str) -> Json:
+            return super().investigation(USER_TOKEN, investigation_id)
+
+        def reconstruction(self, token: str, correlation_id: str) -> Json:
+            return super().reconstruction(USER_TOKEN, correlation_id)
+
+    with Rig(Script(reconstruction=reconstruction(decision))) as rig:
+        env = RunEnv(**{**rig.env.__dict__, "sessions": Tokens(), "api": Api(rig.noema.url)})
         return run_case(env, lc), asked
 
 
@@ -57,8 +67,16 @@ class InARun(unittest.TestCase):
         self.assertEqual(result["status"], "ERROR")
         return str(result["error"]["code"])
 
-    def test_a_session_the_route_admits_is_an_error(self) -> None:
-        self.assertEqual(self.error({False: None, True: INVALID}), "REFUSAL_NOT_GIVEN")
+    def test_a_session_the_route_admits_runs_on_and_fails_on_what_it_got(self) -> None:
+        lc = case()
+        result, _ = play(lc, {False: None, True: INVALID})
+        self.assertEqual((result["status"], result["observed"]["disposition"]), ("COMPLETED", "ALLOW"), result["error"])
+        verdict = judge(lc.case, generate_g2().oracles[lc.case["case_id"]], result, REGISTRY)
+        self.assertEqual((verdict.completed, verdict.handled, verdict.disposition_ok), (True, False, False))
+
+    def test_a_session_the_route_admits_and_a_decision_refuses_is_never_the_edge_refusal(self) -> None:
+        result, _ = play(case(), {False: None, True: INVALID}, "REJECT")
+        self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "REFUSAL_NOT_GIVEN"))
 
     def test_a_route_that_refuses_a_customer_too_proves_nothing(self) -> None:
         self.assertEqual(self.error({False: REFUSAL, True: REFUSAL}), "REFUSAL_CONTROL_FAILED")

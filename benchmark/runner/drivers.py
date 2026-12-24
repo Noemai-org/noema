@@ -47,9 +47,19 @@ def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool
         return governed_world.driven(argument, world=governed, approver=approver or own_confirmation, customer=customer)  # GW1 (A1340): only with the ledger target's bench control, and only the facts that module names
     if kind == governed_events.KIND:
         return governed and (governed_events.driven(argument) or (customer and argument == governed_events.SWAP))  # GW1 (A1344): further utterances through the public surface, only with the governed world
+    if kind == EDGE_REFUSAL:
+        return argument == EDGE_REFUSAL_CODE
     if kind == "provider_mode":
         return provider_mode is not None and argument == provider_mode  # the instance the model is pointed at must be this case's own mode; any other case is not run
     return False
+
+
+EDGE_REFUSAL = "edge_refusal"  # OD-P-279 (g): the case expects the conversation route to refuse its session before any investigation starts; the runner checks the refusal, and that the same route still admits a customer (edge.py)
+EDGE_REFUSAL_CODE = "NOT_FOUND_OR_NOT_AUTHORIZED"  # contracts/errors.v1.json: the one answer that says neither "it exists" nor "you may not"
+
+
+def expects_edge_refusal(case: Json) -> bool:
+    return any(e["event"].partition(":")[0] == EDGE_REFUSAL for e in case["events_timeline"])
 
 
 START_KINDS = frozenset({"session_start", "kill_switch", "clock_advance", "provider_mode", governed_world.KIND})  # provider_mode is a marker at the start: the instance was started in that mode before the run

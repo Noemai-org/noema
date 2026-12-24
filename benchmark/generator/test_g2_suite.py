@@ -1,5 +1,7 @@
 """BEN-12 (A1961, OD-P-260, OD-P-279 g): the G2 suite: the cases of the fifteen G2 stories, with the ones that could not start corrected. `generated-v1`, which the G1 and GW1 inputs pin, does not move by a byte.
 A corrected case keeps its id and carries version 2; every other case is byte for byte the one `generated-v1` holds. SYNTHETIC; generated layer only (INV-22). Seen failing first: no module."""
+import copy
+import functools
 import json
 import tempfile
 import unittest
@@ -22,10 +24,16 @@ REVERSAL, STALE, REFUSED = ("BEN-STATE-0006", "BEN-STATE-0026"), ("BEN-STATE-001
 ALL_DRIVERS = dict(webhooks=True, policy=True, proxy=True, standin=True, evil=True)
 
 
-def loaded() -> Suite:
+@functools.cache
+def _loaded() -> Suite:
     with tempfile.TemporaryDirectory() as d:
         write(generate_g2(), Path(d))
         return load_suite(Path(d))
+
+
+def loaded() -> Suite:
+    """A copy of its own for each caller, so a test may change a case."""
+    return copy.deepcopy(_loaded())
 
 
 class TheSuite(unittest.TestCase):
