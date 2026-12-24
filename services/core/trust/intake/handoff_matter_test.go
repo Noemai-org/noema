@@ -202,13 +202,23 @@ func TestEveryPlaceThatEscalatesHasARow(t *testing.T) {
 // What a masked target may be: the kind and the last four, and nothing at all of an identifier so short that four characters would be the whole of it.
 func TestAMaskedTargetNeverShowsAWholeIdentifier(t *testing.T) {
 	for ref, want := range map[string]string{mTarget: mMasked, "syn.item:A-1-2-3-4": "syn.item:****1234", "syn.item:12345": "syn.item:****2345", "syn.item:8213": "", "syn.item:8-2-1-3": "", "syn.item:": "", "syn.item:----": "",
-		"TX88213": "", "two words:TX88213": "", "Syn.item:TX88213": "", "": ""} {
+		"TX88213": "", "two words:TX88213": "", "Syn.item:TX88213": ""} {
 		m := newMatterRig(t)
 		m.ev.intent.TargetRef = ref
 		m.f.pol = decided(policy.Escalate, "syn.reason.synthetic")
 		if got := m.matter("syn.reason.synthetic"); got.TargetMasked != want || !got.TargetConfirmed {
 			t.Errorf("%q: %+v, want %q", ref, got, want)
 		}
+	}
+}
+
+// An intent that names no target has none to confirm.
+func TestNoTargetIsNeverAConfirmedOne(t *testing.T) {
+	m := newMatterRig(t)
+	m.ev.intent.TargetRef = ""
+	m.f.pol = decided(policy.Escalate, "syn.reason.synthetic")
+	if got := m.matter("syn.reason.synthetic"); got != (HandoffMatter{Unresolved: mRequested}) {
+		t.Errorf("%+v", got)
 	}
 }
 

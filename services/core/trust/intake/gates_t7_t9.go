@@ -157,7 +157,6 @@ func (e *evaluation) t8(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	if owned {
-		e.owned = true
 		return decide.Continue()
 	}
 	reason, err := decide.Core("NOT_FOUND_OR_NOT_AUTHORIZED")
@@ -228,7 +227,7 @@ func (e *evaluation) t9(ctx context.Context) decide.StepResult {
 	if _, err := e.bb.Basis(); err != nil {
 		return decide.FailStep(ErrBadEvidence) // what was recorded is not a set the Decision Record can hold
 	}
-	e.targetConfirmed = e.owned
+	e.targetConfirmed = e.intent.TargetRef != "" // T8 found it the principal's, or T9 would not run
 	return decide.Continue()
 }
 
