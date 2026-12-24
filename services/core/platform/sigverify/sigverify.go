@@ -44,7 +44,9 @@ const (
 	ConfirmationRequestV1 Kind = "noema/confirmation-request/v1"
 	ReceiptV1             Kind = "noema/receipt/v1"
 	RecordEventV1         Kind = "noema/record-event/v1"
-	OutcomeVerdictV1      Kind = "noema/outcome-verdict/v1"
+	// RecordEventV6 is the Record event of major 6, which has its own label (A1680); every other major is signed under RecordEventV1's.
+	RecordEventV6    Kind = "noema/record-event/v6"
+	OutcomeVerdictV1 Kind = "noema/outcome-verdict/v1"
 )
 
 // Purpose says why the caller verifies. Only PurposeAuthorise may lead to a grant being accepted or a write dispatched.
@@ -204,6 +206,7 @@ var rules = map[Kind]rule{
 	DecisionRecordV3:      {message: labelled(crypto.DecisionRecordLabelV3), algs: both, edIdentity: IdentityTrust},
 	ReceiptV1:             {message: tagged("noema/receipt/v1\n"), algs: edOnly, edIdentity: "core-execution"},
 	RecordEventV1:         {message: tagged("noema/record-event/v1\n"), algs: edOnly},
+	RecordEventV6:         {message: tagged("noema/record-event/v6\n"), algs: edOnly},
 	OutcomeVerdictV1:      {message: tagged("noema/outcome-verdict/v1\n"), algs: edOnly, edIdentity: "core-outcome"},
 }
 
