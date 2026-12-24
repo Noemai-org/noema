@@ -107,3 +107,22 @@ test("A516: the initial POST deadline also covers a response body that never fin
   });
   assert.equal(posts, 1, "a timed-out POST is never retried");
 });
+
+test("REQ-UI-001 A654: the first POST is also bounded by the polling ceiling when the host asks for longer", async () => {
+  const body = await fixture("conversation-response/accepted");
+  const terminal = await fixture("investigation-response/completed_with_answer");
+  const request = await fixture("message-request/start_text");
+  const real = globalThis.setTimeout, asked = [];
+  await runServer((req, res) => {
+    // The delays asked before the POST arrives are those of the POST alone.
+    if (req.method === "POST") { asked.push("POST received"); res.writeHead(202, { "content-type": "application/json" }).end(JSON.stringify(body)); }
+    else res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(terminal));
+  }, async (baseUrl) => {
+    globalThis.setTimeout = (fn, ms, ...rest) => { asked.push(ms); return real(fn, ms, ...rest); };
+    try {
+      assert.equal(await startConversationAndPoll({ baseUrl, sessionToken: "synthetic-session", request, maxPollingMs: 900_000, onState: () => {} }), undefined);
+    } finally { globalThis.setTimeout = real; }
+  });
+  assert.deepEqual(asked.slice(0, asked.indexOf("POST received")), [60_000]);
+  assert.ok(!asked.some((ms) => ms > 60_000), `a delay above the ceiling was asked: ${asked}`);
+});
