@@ -25,6 +25,8 @@ type workflowClient interface {
 type EscalationStart struct {
 	Session                                                           orchestrator.Session
 	CorrelationID, DispositionDecisionID, CreateGrantID, PlannedQueue string
+	// InvestigationID is the investigation the case hands off at its end (RCV-06 gap 4, A1434): the run's own, from the orchestrator's EscalationRequest.
+	InvestigationID string
 }
 
 // StartedEscalation names the workflow that runs the escalation.
@@ -69,13 +71,13 @@ func (s *EscalationStarter) Start(ctx context.Context, r EscalationStart) (Start
 	if r.Session.TenantID == "" || r.Session.PrincipalID == "" {
 		return StartedEscalation{}, fmt.Errorf("%w: the session has no tenant or no principal", ErrEscalationStart)
 	}
-	for name, v := range map[string]string{"correlation": r.CorrelationID, "disposition": r.DispositionDecisionID, "create grant": r.CreateGrantID, "queue": r.PlannedQueue} {
+	for name, v := range map[string]string{"correlation": r.CorrelationID, "disposition": r.DispositionDecisionID, "create grant": r.CreateGrantID, "queue": r.PlannedQueue, "investigation": r.InvestigationID} {
 		if v == "" {
 			return StartedEscalation{}, fmt.Errorf("%w: no %s", ErrEscalationStart, name)
 		}
 	}
 	in := workflows.EscalateInput{TenantID: r.Session.TenantID, CorrelationID: r.CorrelationID, CreateGrantID: r.CreateGrantID, PlannedQueue: r.PlannedQueue,
-		DispositionDecisionID: r.DispositionDecisionID, RecordEvidence: true, ActivityTimeout: s.w.ActivityTimeout}
+		DispositionDecisionID: r.DispositionDecisionID, RecordEvidence: true, ActivityTimeout: s.w.ActivityTimeout, InvestigationID: r.InvestigationID}
 	run, err := s.c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: escalationWorkflowID(r.Session.TenantID, r.DispositionDecisionID), TaskQueue: s.w.TaskQueue,
 		WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE},
 		workflows.EscalateWorkflowName, in)

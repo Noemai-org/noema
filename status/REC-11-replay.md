@@ -35,3 +35,38 @@ Updated 2026-12-02. All data is SYNTHETIC. State: library and tests in review (s
 - Exact next step: the real `Source` adapter fills `Recorded.SnapshotID` and each query's `SnapshotID` from the same Record row; a mismatch is `ErrInput`.
 - Do not touch: `changed` (Codex 4776428327 relies on it).
 
+
+# Session 2026-12-18 18:20 WAT · REC-11 (C2, A1477: audit, then the one missing test)
+
+## Audit (A1477 §1) against `done_when`, main `ae9161e2a`
+
+`done_when`: "Library and tests only, no command-line polish (A830): one decision replays to the same outcome from its sealed snapshot and pinned policy, and a set replays against a candidate policy and reports the differences, each with tests; the library writes nothing and publishes nothing".
+
+| `done_when` item | What main already satisfies (noema#1154, merge `91874f61f`) | What was missing |
+|---|---|---|
+| One decision replays to the same outcome from its sealed snapshot and the pinned policy | `record/replay/replay.go:84` `Replayer.Replay`, `replayOne` (queries run through `intake.Policies`, answers combined by `intake.CombinePolicies`, stage by `stageOf` = T11's own rule, composite version bound by `decide.CompositePolicyVersion`). Tests `replay_test.go:18` (ALLOW under the pinned version), `:27` (a refusal replays to the same outcome and reason), `:36` (several capabilities), `:45` (a different outcome is reported with what differs), `:55` (another policy version is a difference), `:64`, `:79` (no policy stage: NOT_REPLAYABLE), `:95` (cannot be evaluated: UNKNOWN, never SAME), `:116` (a query of another snapshot is refused), `:135` (the tenant is the caller's), `:167` (deterministic) | nothing |
+| A set replays against a candidate and reports the differences | `replay.go:229` `ReplaySet`, `candidate.go` `NewCandidatePolicies` (a candidate pack loaded in memory); `Report{Rows, Changed, NotReplayable, Unknown, Replayed, Failed}`. Tests `set_test.go:28`, `:72`, `:88`, `:108`, `:123` (a loosened candidate is reported Changed), `:142`, `:159` | nothing |
+| Library writes nothing and publishes nothing | `Source` has no write method; `readonly_test.go:26` `TestThePackageImportsNoWriter` (import allowlist), `set_test.go:55` `TestACandidateIsNeverPublishedAndTheReplayReadsOnly`; `Report` has no signature or ID and is not a Decision Record | nothing |
+| "Library and tests only, no command-line polish" | no command exists | nothing |
+| A source that answers another decision than the one asked | the guard exists at `replay.go:117-118` (`ErrInput`) | **no test** (hand mutant R11 survived the audit run) |
+
+Not a gap of this card: the production `Source` over `decision_record` and the Record, the capability set of T11 per decision (A839; the pre-work above; Architect and C1). Overlap with #1516: none of `record/replay/**` is in the integ/gw1 diff; cut from `origin/main`, not stacked.
+
+## Session summary
+- What changed (PR links): `record/replay/source_answer_test.go` (new, test only) and this section.
+- Why: the audit's hand-mutant pass found one guard that no test holds.
+- Risks, and how they are contained: test only; no code, contract, threshold or behaviour changes.
+- Tests added (INV-12, INV-16, REQ-AUD-007): `TestASourceThatAnswersAnotherDecisionIsRefused` (`Replay` and `ReplaySet`; a set refused with no row).
+- Regression cases added: the same test (it holds R11).
+- Debt entries: none. Conflicts raised: none.
+
+## Adversarial QA (A1477 §4)
+- (a) Hand mutants of `replay.go` (script: scratchpad `mut_rec11.py`): 16 run. Before this PR 15 killed and 1 survived: R11 (the source answering another decision accepted). With this PR 16 of 16 killed. The killed ones: a failed evaluation reads SAME; another tenant's decision accepted; the policy version never compared; a stage change not a change; unknown counted as replayed; a decision given twice accepted; reason codes not compared; a WAIT at now accepted; a PERMIT with no rule continues; another snapshot's query accepted; a clarification replayed; the candidate compares the version; not-replayable not counted; no deadline accepted; a CONFIRM without a PERMIT confirms.
+- (b) Boundary and fault cases already in the suite: empty set, duplicates, no deadline, no source, wrong tenant, a failing source, an unevaluable policy, a WAIT in the past, a clarification, no snapshot, no query, a loosened and a tightened candidate. (c) Try-to-break: a record that names another tenant or decision, a query of another snapshot, a candidate that permits what the pinned policy refused. (d) `git diff --stat`: one test file and this status file. (e) gitleaks, (f) CI, (g) trace check: in the PR.
+
+## Not done
+- A production `Source` and Admissions/FactSource (A839; outside "library and tests only").
+
+## Pre-work for the next agent
+- Exact next step: unchanged from the section above (the production `Source`, once the capability set of T11 is recorded).
+- Do not touch: `trust/intake/steps_t10_t12.go`.
