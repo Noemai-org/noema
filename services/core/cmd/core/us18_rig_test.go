@@ -32,6 +32,7 @@ import (
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/explanation"
+	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -42,10 +43,12 @@ import (
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -147,7 +150,8 @@ func newUS18WorldWith(t *testing.T, terms trustport.ConfirmationPolicy, packText
 	}
 	w := &us18World{t: t, admin: admin, explainerDSN: us18ExplainerDSN(t, admin, dsn), clk: clock.NewManual(apiEpoch), iss: edgetest.NewIssuer(t), terms: terms, packTextsOnly: packTextsOnly,
 		trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", confTenant), evidence: testpg.TenantLogin(t, admin, dsn, "evidence_rw", confTenant)}
-	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode + `"}`
+	doc := `{"intent_id":"` + us18Intent + `","tenant_id":"` + confTenant + `","correlation_id":"` + us18Corr + `","version":1,"status":"VALIDATED","intent_node":"` + us18Pack.IntentNode +
+		`","slots":{"subject_resource":{"type":"Resource","status":"RESOLVED","resolved_ref":"` + us18Pack.Target + `"}}}`
 	if _, err := admin.Exec(ctx, `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, created_at) VALUES ($1, $2, 1, $3, $4, $5, $6::jsonb, $7)`,
 		confTenant, us18Intent, us18Pack.IntentNode, us18Hash("intent"), us18Corr, doc, apiEpoch.Add(-5*time.Minute)); err != nil {
 		t.Fatal(err)
@@ -325,6 +329,18 @@ func us18ExplainerDSN(t *testing.T, admin *pgxpool.Pool, dsn string) string {
 	return testpg.EmitterLogin(t, admin, dsn, confTenant, explainerIdentity).Config().ConnString()
 }
 
+// us18Payment answers the read of the story's payment, so that a sentence of the pack that names it has its facts (A1641). SYNTHETIC values.
+type us18Payment struct{}
+
+func (us18Payment) Resolved(_ context.Context, tenant string, ref contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
+	if string(ref) != us18Pack.Target {
+		return factsource.CandidateItem{}, false, nil
+	}
+	c := fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: "cand_us18", ResourceRef: ref, AmountMinor: 2000000, Currency: "NGN", OccurredAt: "2026-12-01T09:42:00Z", CounterpartyRef: "cp_1", AccountLast4: "4321",
+		Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING})
+	return factsource.CandidateItem{TenantID: tenant, Candidate: c, Status: contracts.EnumsV1FactStatusKNOWN, ReadAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), SourceLabel: "SYNTHETIC"}, true, nil
+}
+
 // explainer is the composed explainer over the pack's own templates and the tenant's real Trust rows.
 func (w *us18World) explainer() orchestrator.Explainer {
 	e := explainerSettingsFor(w.t)
@@ -339,6 +355,7 @@ func (w *us18World) explainer() orchestrator.Explainer {
 	in.IDs = ids.New(w.clk, rand.New(rand.NewSource(19)))
 	in.TrustLogins = map[string]*pgxpool.Pool{confTenant: w.trust}
 	if !w.packTextsOnly {
+		in.Seams.Candidates, in.Seams.Facts = us18Payment{}, factsFromVerified(func(Env) (packload.Pack, error) { return tiVerified(w.t), nil }) // the pack's own facts
 		in.Seams.Templates = us18Templates(tiVerified(w.t).Limits)
 	}
 	ex, gaps, closer, err := buildExplainer(context.Background(), in)
