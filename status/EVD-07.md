@@ -237,14 +237,14 @@ Final stays the connector's own judgement (A1254, A1800 answer 5). A switch time
 ## Adversarial QA (AGENTS section 12)
 - Red, noema#1744 `0ea84020e`, read in CI (run 51602420039): `tests (0)` fails ten tests of `evidence/portread` and `TestAPageThatIsWholeAndNamesANextOneIsUnknown` (`outcome/verifier`); `tests (1)` fails `evidence/effectread` and `TestAWholeListThatNamesANextPageProvesNothing` (`execution/bridge`); `tests (2)` fails two tests of `platform/sourceread` and two of `cmd/core`, and the three release tests named below.
 - Red, noema#1756 `8df8cce85` and noema#1757 `f5333742f`: seen failing locally; their CI test jobs were still queued when this was written.
-- Hand mutants: 29, all built and killed: 10 of the reader, 8 of the connector, 4 of the search, 1 of the bridge, 1 of the verifier, 2 of `effectread`, 2 of `cmd/core`, 1 of the version read.
+- Hand mutants: 33, all built and killed: 4 of the wiring (one of them, two sources swapped, only by the builder's own test in `standinsource`, not by the composed one), 10 of the reader, 8 of the connector, 4 of the search, 1 of the bridge, 1 of the verifier, 2 of `effectread`, 2 of `cmd/core`, 1 of the version read.
 - Boundary and fault cases: an empty ledger, a cut list, a missing time, a clock that jumps back, a fraction and a number over 2^53-1, a target that stops answering in the middle of a read, a refused record, a repeated, missing or extra fill, another subject's record, a request for a source this connector does not have.
 - Try to break it: a source that calls a pending value final; whole with a next page; another principal's intent, another tenant's session and another principal's transaction give nothing KNOWN (composed test).
 - Not run here: the G1 and GW1 stack jobs (dispatched by hand only).
 
 ## Found on the way, not changed
 - A source that cannot answer has no effective time, and `evidence/reconciler` refuses such an item, so `readseal` returns an error and seals nothing. Its own comment says the snapshot is sealed with the source marked unavailable. The base does the same (the composed test was run on it). It is the safe direction, but the turn ends in an error.
-- `TestRCV04AG2Partial…`, `TestSTM04A5xx…` and `TestEXE10TheRunning…` in `cmd/core` fail on the release branch `03665efbd` itself. They are fixed on `feat/EXE-18-console-handoff` (`d46b10e90`, `5dd9f5803`) and are not fixed again here: `tests (2)` of these pull requests stays red on those three until that branch is in the release.
+- `TestRCV04AG2Partial…`, `TestSTM04A5xx…` and `TestEXE10TheRunning…` in `cmd/core` fail on the release branch `03665efbd` itself. They are fixed on `feat/EXE-18-console-handoff` (`d46b10e90`, `5dd9f5803`) and are not fixed again here (a local merge of `5dd9f5803` into this branch passes all three and the EVD-07 tests): `tests (2)` of these pull requests stays red on those three until that branch is in the release.
 
 ## Pre-work for the next agent
 - Exact next step: after noema#1744, #1756 and #1757 merge in that order, slice 4: the case lists and the epoch as pack-declared list roles (NEU-08 rows 28 and 29), then delete the exemptions with their imports.
