@@ -35,7 +35,7 @@ func TestEveryStatusIsJudgedByThePacksWordsOnBothPaths(t *testing.T) {
 			h.complaints.Items = nil
 			sys := system(h)
 			sys.Finished = words
-			old := bridge.CaseRevalidator{Case: h, Records: h, Finished: func(string) packdoc.FinishedStatuses { return words }}
+			old := CaseRevalidator{Case: h, Records: h, Finished: func(string) packdoc.FinishedStatuses { return words }}
 			generic := bridge.ConnectorRevalidator{Table: packTable(t), Scope: scopeOf(t, sys), Unread: caseconnector.Unread()}
 			for _, capability := range capabilities {
 				aPassed, aChanged, aFailed := verdictOf(old, capability)
@@ -45,7 +45,7 @@ func TestEveryStatusIsJudgedByThePacksWordsOnBothPaths(t *testing.T) {
 				}
 				finished := words.Has(status)
 				want := !finished && status != "" // a follow-up goes on
-				if capability == bridge.CapCreateEscalationCase {
+				if capability == CapCreateEscalationCase {
 					want = finished // the listed case is over, so the subject has no open one
 				}
 				if bPassed != want || bFailed {
@@ -76,8 +76,8 @@ func TestAnUnknownStatusBesideAFinishedOneStillStopsTheCreate(t *testing.T) {
 			row.Status = status
 			h.cases.Items = append(h.cases.Items, row)
 		}
-		passed, changed, failed := verdictOf(bridge.ConnectorRevalidator{Table: packTable(t), Scope: scopeOf(t, system(h)), Unread: caseconnector.Unread()}, bridge.CapCreateEscalationCase)
-		if passed || failed || !reflect.DeepEqual(changed, []string{bridge.FactOpenCases}) {
+		passed, changed, failed := verdictOf(bridge.ConnectorRevalidator{Table: packTable(t), Scope: scopeOf(t, system(h)), Unread: caseconnector.Unread()}, CapCreateEscalationCase)
+		if passed || failed || !reflect.DeepEqual(changed, []string{FactOpenCases}) {
 			t.Errorf("%v: passed %v, changed %v, failed %v; want open_cases changed", order, passed, changed, failed)
 		}
 	}

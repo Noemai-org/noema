@@ -9,7 +9,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
 
@@ -106,7 +105,7 @@ func TestAnAcknowledgementWithAReferenceTheContractCannotCarryIsUnknown(t *testi
 	old, generic := bothPaths(t, g)
 	for _, capability := range capabilities {
 		status := 201
-		if capability == bridge.CapRouteToInternalOwner {
+		if capability == CapRouteToInternalOwner {
 			status = 200
 		}
 		s := ackWith(status, nil, map[string]any{"reference": "CMP 1/<b>", "attachment_id": "att 1", "complaint_ref": "cmp 1"})
@@ -128,7 +127,7 @@ func paramCases(capability string) []paramCase {
 	set := func(k string, v any) func(map[string]any) { return func(p map[string]any) { p[k] = v } }
 	cs := []paramCase{{name: "as planned", change: func(map[string]any) {}}, {name: "an unknown parameter", change: set("amount_minor", int64(5))}, {name: "no parameter", change: func(p map[string]any) { clear(p) }}}
 	for k := range paramsOf(capability) {
-		optional := k == "owner_queue" && capability == bridge.CapCreateEscalationCase || k == "priority"
+		optional := k == "owner_queue" && capability == CapCreateEscalationCase || k == "priority"
 		cs = append(cs, paramCase{name: k + " absent", change: func(p map[string]any) { delete(p, k) }}, paramCase{name: k + " empty", change: set(k, "")})
 		for kind, v := range map[string]any{"a boolean": true, "null": nil} {
 			c := paramCase{name: k + " is " + kind, change: set(k, v)}
@@ -143,7 +142,7 @@ func paramCases(capability string) []paramCase {
 		}
 		cs = append(cs, c)
 	}
-	if capability == bridge.CapCreateEscalationCase {
+	if capability == CapCreateEscalationCase {
 		for _, e := range []any{"0", int64(0), int64(7), int64(-1), "9007199254740991", "9007199254740992", "01", "+1", "-1", " 1", "1.0", "1e3", "99999999999999999999", 1, 1.0} {
 			cs = append(cs, paramCase{name: "epoch " + jsonOf(e) + " " + reflect.TypeOf(e).String(), change: set("epoch", e)})
 		}
@@ -287,7 +286,7 @@ func TestParityOfTheRevalidationAcrossEveryAnswerOfTheTarget(t *testing.T) {
 					t.Errorf("%s, %s: the epoch as an integer reads otherwise than as text:\n old     %+v %+v\n generic %+v %+v", capability, name, a, a2, b, b2)
 				}
 			}
-			if c.strict != "" && capability == bridge.CapCreateEscalationCase {
+			if c.strict != "" && capability == CapCreateEscalationCase {
 				if !a.passed || !b.failed || b.passed || !reflect.DeepEqual(a.wire, b.wire) {
 					t.Errorf("%s, %s: listed as stricter (%s) but old %+v, generic %+v", capability, name, c.strict, a, b)
 				}
@@ -333,10 +332,10 @@ func TestTheGenericRevalidationReadsTheEpochAsThePlanCarriesIt(t *testing.T) {
 		epoch          any
 		passed, failed bool
 	}{"text": {epoch: "2"}, "integer": {epoch: int64(2)}, "another epoch": {epoch: "3", passed: true}, "epoch 0": {epoch: "0", passed: true}, "a leading zero": {epoch: "02", failed: true}, "null": {epoch: nil, failed: true}, "empty": {epoch: "", failed: true}} {
-		params := paramsOf(bridge.CapCreateEscalationCase)
+		params := paramsOf(CapCreateEscalationCase)
 		params["epoch"] = c.epoch
-		got := revalidate(g, generic, bridge.CapCreateEscalationCase, params, s)
-		if got.passed != c.passed || got.failed != c.failed || (!c.passed && !c.failed && !reflect.DeepEqual(got.changed, []string{bridge.FactOpenCases})) {
+		got := revalidate(g, generic, CapCreateEscalationCase, params, s)
+		if got.passed != c.passed || got.failed != c.failed || (!c.passed && !c.failed && !reflect.DeepEqual(got.changed, []string{FactOpenCases})) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
@@ -352,7 +351,7 @@ func TestAStepThatCannotBeWrittenDoesNotRevalidate(t *testing.T) {
 			"unknown parameter": func(p map[string]any) { p["amount_minor"] = int64(1) },
 			"another subject or no case": func(p map[string]any) {
 				p["transaction_ref"] = "sim.transaction:TX2"
-				if capability != bridge.CapCreateEscalationCase {
+				if capability != CapCreateEscalationCase {
 					clear(p)
 				}
 			},

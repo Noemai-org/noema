@@ -13,7 +13,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
 
@@ -129,7 +128,7 @@ func TestPropertyTheTwoPathsRevalidateTheSame(t *testing.T) {
 			verdicts["passed"]++
 		case reflect.DeepEqual(a, b):
 			verdicts["changed"]++
-		case b.failed && !b.passed && foreign && capability == bridge.CapCreateEscalationCase && reflect.DeepEqual(a.wire, b.wire):
+		case b.failed && !b.passed && foreign && capability == CapCreateEscalationCase && reflect.DeepEqual(a.wire, b.wire):
 			verdicts["foreign row"]++
 		default:
 			rt.Fatalf("%s:\n old     %+v\n generic %+v", capability, a, b)

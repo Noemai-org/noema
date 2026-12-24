@@ -1,7 +1,7 @@
 package caseconnector_test
 
 // The harness of the parity proof (EXE-16, A1860): one SYNTHETIC case system over HTTP, the real client of it, and the two paths over that client: the old per-capability CaseDispatcher and
-// CaseRevalidator, and the generic ConnectorDispatcher and ConnectorRevalidator over this package's connector, bound by the real pack's descriptors.
+// CaseRevalidator (frozen in oldpath_*_test.go), and the generic ConnectorDispatcher and ConnectorRevalidator over this package's connector, bound by the real pack's descriptors.
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ const (
 
 var key = "idk_v1_" + strings.Repeat("ab", 32)
 
-var capabilities = []string{bridge.CapCreateEscalationCase, bridge.CapRouteToInternalOwner, bridge.CapRecordInvestigationEvidence, bridge.CapLogComplaintReference}
+var capabilities = []string{CapCreateEscalationCase, CapRouteToInternalOwner, CapRecordInvestigationEvidence, CapLogComplaintReference}
 
 // reply is what the target does with one request.
 type reply struct {
@@ -125,7 +125,7 @@ func (g *target) during(script func(*http.Request, []byte) reply, f func()) []st
 	return append([]string(nil), g.wire...)
 }
 
-// packTable is the binding table of the real pack's case capabilities, with one synthetic binding for the complaint, which the pack does not bind.
+// packTable is the binding table of the real pack's case capabilities, with a SYNTHETIC binding for the complaint while the pack has none of its own.
 func packTable(t testing.TB) *binding.Table {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
@@ -144,10 +144,7 @@ func packTable(t testing.TB) *binding.Table {
 		if err := json.Unmarshal(rc, &d); err != nil {
 			t.Fatal(err)
 		}
-		if string(d.CapabilityId) == bridge.CapLogComplaintReference {
-			if d.AdapterBinding != nil {
-				t.Fatal("the pack binds the complaint now: use its own binding here and drop the listed difference")
-			}
+		if string(d.CapabilityId) == CapLogComplaintReference && d.AdapterBinding == nil {
 			d.AdapterBinding = &contracts.CapabilityDescriptorV3AdapterBinding{ConnectorRef: "fin_case_system", Command: caseconnector.CommandComplaint, ParamMap: map[string]string{"case_id": "case_id"}}
 		}
 		if d.AdapterBinding == nil || d.AdapterBinding.ConnectorRef != "fin_case_system" {
@@ -225,17 +222,17 @@ func bothPaths(t testing.TB, g *target) (old, generic path) {
 	}
 	table := packTable(t)
 	scope := scopeOf(t, caseconnector.System{Case: c, Records: c, Clock: clock.NewManual(time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))}) // SYNTHETIC clock
-	return path{bridge.CaseDispatcher{Case: c, Records: c}, bridge.CaseRevalidator{Case: c, Records: c}},
+	return path{CaseDispatcher{Case: c, Records: c}, CaseRevalidator{Case: c, Records: c}},
 		path{bridge.ConnectorDispatcher{Table: table, Scope: scope}, bridge.ConnectorRevalidator{Table: table, Scope: scope, Unread: caseconnector.Unread()}}
 }
 
 func paramsOf(capability string) map[string]any {
 	switch capability {
-	case bridge.CapCreateEscalationCase:
+	case CapCreateEscalationCase:
 		return map[string]any{"transaction_ref": subject, "reason_code": "REASON_ONE", "created_by_intent": "int_01", "epoch": "2", "owner_queue": "q_one", "priority": "HIGH"}
-	case bridge.CapRouteToInternalOwner:
+	case CapRouteToInternalOwner:
 		return map[string]any{"case_id": caseID, "reason_code": "REASON_ONE", "owner_queue": "q_two"}
-	case bridge.CapRecordInvestigationEvidence:
+	case CapRecordInvestigationEvidence:
 		return map[string]any{"case_id": caseID, "reason_code": "REASON_ONE", "payload": "{\"note\":\"<seen> & \u2028 kept\"}"}
 	}
 	return map[string]any{"case_id": caseID}
