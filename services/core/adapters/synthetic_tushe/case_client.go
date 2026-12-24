@@ -19,6 +19,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 )
@@ -160,8 +162,18 @@ func strict(raw []byte, v any) error {
 	return nil
 }
 
+// maxStatusLength is the longest status a pack can declare (pack.v3, terminal_statuses), in characters.
+const maxStatusLength = 64
+
+// plainWord is whether the target's status is a word at all: 1 to 64 characters, not blank, and every one printable, so no control, hidden or broken character passes. The word itself goes through
+// unchanged and is never judged here: which one means finished is the pack's to say, and every other counts as open (EXE-18, A2036). A status that is no word refuses the whole answer.
+func plainWord(s string) bool {
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maxStatusLength &&
+		!strings.ContainsFunc(s, func(c rune) bool { return c == utf8.RuneError || !unicode.IsPrint(c) })
+}
+
 func (w wireCase) record() (adapters.CaseRecord, bool) {
-	ok := w.CaseID != "" && w.Reference != "" && w.VersionToken != "" && (w.Status == "OPEN" || w.Status == "ROUTED")
+	ok := w.CaseID != "" && w.Reference != "" && w.VersionToken != "" && plainWord(w.Status)
 	return adapters.CaseRecord{CaseID: w.CaseID, Reference: w.Reference, Status: w.Status, OwnerQueue: w.OwnerQueue,
 		Priority: w.Priority, IdempotencyKey: w.IdempotencyKey, RouteIdempotencyKey: w.RouteKey, VersionToken: w.VersionToken, CreatedAt: w.CreatedAt,
 		TenantID: w.TenantID, PrincipalID: w.PrincipalID, TransactionRef: w.TransactionRef, ReasonCode: w.ReasonCode,
