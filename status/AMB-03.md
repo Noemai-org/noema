@@ -103,3 +103,42 @@ Overlap: `cmd/core/compose_messages.go` and `trust/intake/gates_t7_t9.go`; no op
 - Exact next step: the continuation after the answer is AMB-05, stacked on this branch.
 - Files to read first: `trust/intake/gates_t7_t9.go`, `orchestrator/portadapters/trust/recorded_choice.go`.
 - Do not touch: the A1297 check for a reference nobody chose.
+
+# Session 2026-12-24 (typed answer) · AMB-03 · G2
+
+## Session summary
+- What changed: a person can answer "which one?" in their own words ("The one ending 8372"). `trust/decide/optiontext.go` (the pure match), `trustport.OptionTargets.Described`, `slotanswer/optiontext.go`, `cmd/core/answer_words.go`, the optional `answer_words` of intent-node.v2 (AGENT-15: `contracts/INVENTORY.md`), and `INVESTIGATION_RESUMED` in the answer's own transaction when another session answers.
+- Why: the question asks by one attribute, people answer with another, and today every typed answer is compiled as a new message (rehearsal cases AMB-0014, AMB-0032, SESS-0001, SESS-0007).
+- The rule: every word is a filler word of the pack or a word of a label; at least one is a label word; exactly one offered candidate holds all the label words. The labels are read again as this session's person. A match is saved through the same `OptionHandler.Answer` path as a click, so life, set version and superseding stay one path. Anything else is a follow-up message, never a silent choice.
+- Risks, and how they are contained: a changed, missing or below-floor candidate means no match. "not the one ending 8372" holds the unknown word "not" and is no match. No word list is in the core: without `answer_words` only label words count.
+- Tests added: `TestAMB03WordsNameTheOneCandidateWhoseLabelsHoldThem`, the rapid property `TestAMB03AMatchIsTheOnlyCandidateThatHoldsEveryWord`, and ten composed tests in `cmd/core/answer_words_test.go` (REQ-AMB-005, REQ-INT-004, US-02, INV-06, INV-12); `services/model/tests/test_compile_answer_words.py` compares every provider request with and without the words.
+- Tests changed: the a905 pin names the new member. The answer worlds use the real session reference; no assertion changed.
+- Debt entries: none. Conflicts raised: none.
+
+## Audit
+| Item | Now | Missing |
+|---|---|---|
+| typed answer, `clarification_id` given or not | chooses the one option; nothing is compiled | the pack's words (pack owner) |
+| resumed or new session of the same person | answered, and `INVESTIGATION_RESUMED` is recorded | nothing here |
+| expired options | a new question, no choice | nothing here |
+
+## QA evidence
+- 24 hand mutants, all killed. Three survived the first run and got a test: words compared with the wrong version (two), and a message that names no option while a saved answer is still to run.
+- Tried: wrong person and tenant, expired options, two answers at once, both candidates holding the word, a label word with an unknown word, digits that match a time and an account, a crash after the save, the same message sent twice.
+- CI has not run on these commits.
+
+Known limits: "none of these" in words is not matched. When there is no match the text becomes a follow-up message, where the PERD's table counts a round and asks again. Each new token of a person counts as another session, so `INVESTIGATION_RESUMED` can be recorded more than once.
+
+Overlap: `contracts/INVENTORY.md`, `cmd/core/README.md`, `cmd/core/compose_messages.go`, `cmd/core/followups.go`.
+
+## Pre-work for the next agent
+- Exact next step: the pack owner adds the same `answer_words` to every candidate node.
+- Files to read first: `trust/decide/optiontext.go`, `cmd/core/answer_words.go`.
+- Do not touch: the rule that every word must be known.
+
+# Session 2026-12-25 01:10 WAT · AMB-03 · G2 (a number is one word)
+
+- What changed: `services/core/trust/decide/optiontext.go`, `wordsOf`. A hostile reading found that a number was split at its separators, so "10,000" was "10" and "000" and could name a payment of 5,000 made at 10:20, an amount nobody had offered. A number is now one word with its separators, and its commas are left out.
+- Red: `7aa121406` (`TestAMB03ANumberIsComparedWholeNeverByItsParts`), seen failing locally; its CI run is on the pull request.
+- Hand mutants: the old splitting is the red itself. Limit: "1.5" does not name "1.50", and "3pm" does not name "15:00"; both are no match, never a guess.
+- Next: the pack's `answer_words` come in the follow-up pack pull request, after this contract is on `main`.

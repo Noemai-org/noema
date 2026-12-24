@@ -44,6 +44,9 @@ func (a *slotContinuation) Answer(ctx context.Context, s understanding.Session, 
 		return slotanswer.Result{}, err
 	}
 	h := held.handler
+	if offersOptions(held.question.Mode) {
+		return held.inWords(ctx, s, text)
+	}
 	words := slotWords{a: a, held: held, requestID: orchestrator.TurnIDFrom(ctx)}
 	res, err := slotanswer.Handler{Questions: h.Questions, Interpreter: words, Intents: h.Intents, Gate: h.Gate, Intake: h.Intake, Clock: h.Clock, MaxTextBytes: maxMessageBody}.Answer(ctx, s, clarificationID, text)
 	return res, taken409(err)

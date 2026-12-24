@@ -5,6 +5,7 @@ package trustport_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/slotanswer"
@@ -85,5 +86,40 @@ func TestAMB03TheChosenCandidateIsReadAgainAndMustStillReadAsTheOptionDid(t *tes
 	}
 	if _, _, err := (trustport.OptionTargets{}).TargetOf(tctx(t), s, intentID, 1, choice); err == nil {
 		t.Error("no ports: no error")
+	}
+}
+
+// AMB-03 (REQ-AMB-005, REQ-CTX-006; INV-06, INV-12): the words of a person are compared with every label of the candidates that were offered, read as the session, and only while all of them still stand.
+func TestAMB03TheOfferedCandidatesAreDescribedByEveryLabelWhileAllOfThemStand(t *testing.T) {
+	s := understanding.Session{TenantID: tenantA, PrincipalID: user}
+	for name, c := range map[string]struct {
+		mut func(*optTargets)
+		ok  bool
+		err bool
+	}{
+		"as they were":      {func(*optTargets) {}, true, false},
+		"one below floor":   {func(o *optTargets) { o.tc.Ranked[1].Score = 49 }, false, false},
+		"one gone":          {func(o *optTargets) { o.tc.Ranked = o.tc.Ranked[:2] }, false, false},
+		"a failed read":     {func(o *optTargets) { o.err = errors.New("synthetic") }, false, true},
+		"another principal": {func(o *optTargets) { o.a.PrincipalID = "usr_other" }, false, true},
+		"another tenant":    {func(o *optTargets) { o.a.TenantID = "ten_other" }, false, true},
+		"another version":   {func(o *optTargets) { o.a.Version = 2 }, false, true},
+	} {
+		o := &optTargets{a: intake.AdmittedIntent{TenantID: tenantA, IntentID: intentID, Version: 1, PrincipalID: user, View: decide.IntentView{Version: 1, RequiredSlots: map[string]decide.SlotStatus{"subject_resource": decide.SlotAmbiguous}}},
+			tc: intake.TargetCandidates{Disambiguation: intake.Disambiguation{Floor: 50, AnswerWords: []string{"one"}, AttributeOrder: []decide.AttributeSpec{{Name: "day", LabelTemplate: "on {value}"}, {Name: "place", LabelTemplate: "at {value}"}}},
+				Ranked: []intake.RankedCandidate{{Candidate: decide.Candidate{ID: "cand_x", Display: "never offered"}, Score: 95},
+					{Candidate: decide.Candidate{ID: "cand_a", Display: "10 on Monday", Attrs: map[string]string{"day": "Monday", "place": "Yaba"}}, Score: 50},
+					{Candidate: decide.Candidate{ID: "cand_b", Display: "10 on Friday", Attrs: map[string]string{"day": "Friday"}}, Score: 80}}}}
+		c.mut(o)
+		got, words, ok, err := trustport.OptionTargets{Intents: o, Candidates: o}.Described(tctx(t), s, intentID, 1, "subject_resource", []string{"cand_b", "cand_a"})
+		if ok != c.ok || (err != nil) != c.err {
+			t.Errorf("%s: %v %v; want %v, error %v", name, ok, err, c.ok, c.err)
+		}
+		if want := []decide.Described{{ID: "cand_b", Labels: []string{"10 on Friday", "on Friday"}}, {ID: "cand_a", Labels: []string{"10 on Monday", "on Monday", "at Yaba"}}}; c.ok && (!reflect.DeepEqual(got, want) || !reflect.DeepEqual(words, []string{"one"})) {
+			t.Errorf("%s: %+v %v; want %+v", name, got, words, want)
+		}
+		if !c.ok && (got != nil || words != nil) {
+			t.Errorf("%s: %+v %v with no match possible", name, got, words)
+		}
 	}
 }

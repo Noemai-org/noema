@@ -6,6 +6,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -139,11 +142,18 @@ func newResWorld(t *testing.T, edits ...func(pack string) string) *resWorld {
 	w.mount()
 
 	if _, err := w.admin.Exec(clzCtx(t), `INSERT INTO investigation (tenant_id, investigation_id, input_received_ref, correlation_id, state, state_version, principal_ref, principal_role, authn_ref, asserted_by)
-		VALUES ($1, $2, $3, $4, 'RECEIVED', 0, $5, $6, $7, 'synthetic_idp')`, clzTenant, resInv, resInput, ansCorr, clzUser, string(session.RoleEndUser), "ses_"+strings.Repeat("a", 32)); err != nil {
+		VALUES ($1, $2, $3, $4, 'RECEIVED', 0, $5, $6, $7, 'synthetic_idp')`, clzTenant, resInv, resInput, ansCorr, clzUser, string(session.RoleEndUser), resSession(clzUser, apiEpoch.Unix())); err != nil {
 		t.Fatal(err)
 	}
 	w.append("INPUT_RECEIVED", "obj_input", nil)
 	return w
+}
+
+// resSession is the reference of a session as the edge makes it (session.authnRef): of the key, the person and the time of the token.
+func resSession(user string, issued int64) string {
+	raw, _ := json.Marshal([]any{apiKid, user, issued}) // two texts and a number always marshal
+	sum := sha256.Sum256(raw)
+	return "ses_" + hex.EncodeToString(sum[:])[:32]
 }
 
 type clzInputs struct{}
