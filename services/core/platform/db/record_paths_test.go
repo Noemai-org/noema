@@ -108,6 +108,7 @@ func TestExactlyTheExpectedRolesCallEachRecordFunction(t *testing.T) {
 		"record_insert_t":        powers,
 		"record_lock_head_t":     powers,
 		"record_read_chain_t":    {"record_append", "record_read"},
+		"record_read_freezes_t":  {"record_append", "record_read"},
 		"record_login_tenant":    {"record_append"},
 		"provision_tenant_login": {"record_append"},
 	}

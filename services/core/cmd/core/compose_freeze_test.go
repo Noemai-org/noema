@@ -22,12 +22,14 @@ import (
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	reconcileradapter "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/reconciler"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/db"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -44,6 +46,7 @@ const (
 	fzHash            = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 	fzTurn            = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"
 	fzSecondTurn      = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b51"
+	fzThirdTurn       = "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b52"
 )
 
 var fzNow = time.Unix(1_800_000_000, 0).UTC()
@@ -63,6 +66,7 @@ func (r fzReads) For(tenant string) (reconstruct.TxBeginner, error) {
 type fzPorts struct {
 	intent     intake.AdmittedIntent
 	capability string
+	content    string // the content digest of the evidence, as the Evidence port gives it
 }
 
 func (p *fzPorts) Get(context.Context, string, string, int) (intake.AdmittedIntent, error) {
@@ -96,7 +100,7 @@ func (p *fzPorts) OwnsTarget(context.Context, string, string, intake.AdmittedInt
 	return true, nil
 }
 func (p *fzPorts) SnapshotFreshness(context.Context, string, string) (intake.SnapshotEvidence, error) {
-	return intake.SnapshotEvidence{IntentID: p.intent.IntentID, IntentVersion: p.intent.Version, Items: []intake.SourceItem{{Status: contracts.EnumsV1FactStatusKNOWN,
+	return intake.SnapshotEvidence{IntentID: p.intent.IntentID, IntentVersion: p.intent.Version, ConfirmationBindingEvidenceHash: p.content, Items: []intake.SourceItem{{Status: contracts.EnumsV1FactStatusKNOWN,
 		Freshness: decide.Freshness{EvidenceID: "evd_a", EffectiveAt: fzNow.Unix() - 30, Source: fzPack.FreshnessSource, AgeSeconds: 30, EffectiveLimitSeconds: 900, LimitSetBy: decide.LimitBySource}}}}, nil
 }
 func (p *fzPorts) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
@@ -172,6 +176,7 @@ func fzReconciler(t *testing.T, name string) intake.Reconciler {
 
 type fzWorld struct {
 	admin   *pgxpool.Pool
+	dsn     string
 	reads   fzReads
 	in      decisionInputs
 	ports   *fzPorts
@@ -185,7 +190,7 @@ func newFzWorld(t *testing.T, rec intake.Reconciler) *fzWorld {
 	if _, err := db.Migrate(tiDeadline(t), admin, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
-	w := &fzWorld{admin: admin, reads: fzReads{}}
+	w := &fzWorld{admin: admin, dsn: dsn, reads: fzReads{}}
 	logins := trustBegin{}
 	for _, tenant := range []string{fzTenant, fzOther} {
 		if _, err := admin.Exec(tiDeadline(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, tenant); err != nil {
@@ -374,4 +379,40 @@ func TestADecisionWhoseFreezeCannotBeReadIsNotRecordedThroughTheComposedCore(t *
 			t.Errorf("%s: events %s, want none", name, got)
 		}
 	}
+}
+
+// A1966 (REQ-RES-002, INV-20): an operator cleared the target. The next decision on the same facts writes no freeze row, and one on other facts writes a new one. The derived freeze is not the row: while
+// the classification says so, a write on the target is refused in both cases.
+func TestAnOperatorsClearingHoldsUntilTheEvidenceDiffersThroughTheComposedCore(t *testing.T) {
+	rs, _ := tiParts(t, tiVerified(t))
+	w := newFzWorld(t, fzCompensated{rs})
+	w.ports.capability, w.ports.content = fzPack.Capability, "sha256:"+strings.Repeat("a", 64)
+	frozen := func(turn, want string) {
+		t.Helper()
+		if r := w.evaluate(t, turn); r.Decision.Outcome() != decide.Escalate || len(r.GrantIDs) != 0 || r.Decision.Reasons()[0].String() != "TARGET_FROZEN" {
+			t.Fatalf("outcome %s %v, grants %v; want ESCALATE TARGET_FROZEN", r.Decision.Outcome(), r.Decision.Reasons(), r.GrantIDs)
+		}
+		if got := fzTypes(w.chain(t, fzTenant)); got != want {
+			t.Fatalf("events %s, want %s", got, want)
+		}
+	}
+	frozen(fzTurn, fzFrozenChain)
+	set := w.chain(t, fzTenant)[1]
+	tx, err := testpg.EmitterLogin(t, w.admin, w.dsn, fzTenant, "admin").Begin(tiDeadline(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk := clock.NewManual(fzNow)
+	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, w.admin, "freeze-operator", nil, "admin")}
+	if _, err := app.Append(tiDeadline(t), tx, chain.Event{TenantID: fzTenant, CorrelationID: fzCorrelation, WrittenBy: "admin", Actor: "admin:ops-synthetic", EventType: "CONTRADICTION_FREEZE_CLEARED", ObjectRef: set.EventID,
+		Payload: map[string]any{"freeze_event_id": set.EventID, "decision_id": "dec_SYNTH0001", "cleared_by": "OPERATOR"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(tiDeadline(t)); err != nil {
+		t.Fatal(err)
+	}
+	cleared := fzFrozenChain + ",CONTRADICTION_FREEZE_CLEARED"
+	frozen(fzSecondTurn, cleared+",STATE_RECONCILED,DECISION_MADE")
+	w.ports.content = "sha256:" + strings.Repeat("b", 64)
+	frozen(fzThirdTurn, cleared+",STATE_RECONCILED,DECISION_MADE,"+fzFrozenChain)
 }

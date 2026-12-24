@@ -4,6 +4,7 @@ package intake
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -77,6 +78,18 @@ func TestT10FailsClosedWhenAFreezingReconciliationHasNoBasis(t *testing.T) {
 		ev, d := runFreeze(t, Reconciliation{Classification: reconcile.ContradictoryState, FactStatus: "KNOWN", EscalateReason: "syn.reason.x", FreezeBasis: basis}, "syn.item:T1")
 		if d.Outcome() != decide.Unknown || ev.freeze != nil {
 			t.Errorf("a basis %s: outcome %s, freeze %+v; want UNKNOWN and none", name, d.Outcome(), ev.freeze)
+		}
+	}
+}
+
+// A1966: the row says which evidence the freeze was found on: the content digest T9 read, the one value that is the same for the same facts under new evidence IDs. An empty one stays empty.
+func TestTheFreezeNamesTheContentOfTheEvidenceItWasFoundOn(t *testing.T) {
+	for _, content := range []string{"sha256:" + strings.Repeat("a", 64), ""} {
+		ev := newEv(t, &fake{rec: Reconciliation{Classification: reconcile.CompensationConfirmed, FactStatus: "KNOWN", FreezeBasis: freezeBasis(reconcile.CompensationConfirmed)}})
+		ev.intent.TargetRef, ev.intent.CorrelationID, ev.confirmationBindingEvidenceHash = "syn.item:T1", "corr_synth0001", content
+		run(t, ev, decide.T10Reconciliation)
+		if ev.freeze == nil || ev.freeze.EvidenceContentHash != content {
+			t.Errorf("freeze %+v, want the evidence content %q", ev.freeze, content)
 		}
 	}
 }
