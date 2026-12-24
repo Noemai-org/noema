@@ -16,9 +16,9 @@ type CompensationReader interface {
 
 // Precedence is the Revalidator of E7 with compensation precedence in front of an inner Revalidator (REQ-RES-004, US-13).
 type Precedence struct {
-	Inner                    Revalidator
-	Compensations            CompensationReader
-	AllowedAfterCompensation []string
+	Inner          Revalidator
+	Compensations  CompensationReader
+	AllowedInDoubt []string
 }
 
 var _ Revalidator = Precedence{}
@@ -30,7 +30,7 @@ func (p Precedence) Revalidate(ctx context.Context, g Grant, step PlanStep) (Rev
 	if p.Inner == nil || p.Compensations == nil {
 		return Revalidation{}, errors.New(errPrefix + "compensation precedence needs an inner revalidator and a compensation reader")
 	}
-	for _, c := range p.AllowedAfterCompensation {
+	for _, c := range p.AllowedInDoubt {
 		if c == step.CapabilityID {
 			return p.Inner.Revalidate(ctx, g, step)
 		}

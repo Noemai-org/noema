@@ -58,7 +58,7 @@ func writePathRevalidatorOf(next controller.Revalidator, evidence orchestrator.E
 	}
 	allowed := map[string][]string{}
 	for _, p := range packs {
-		list, err := allowedAfterCompensation(p)
+		list, err := allowedInDoubt(p)
 		if err != nil {
 			return nil, err
 		}
@@ -70,8 +70,8 @@ func writePathRevalidatorOf(next controller.Revalidator, evidence orchestrator.E
 	return compensationRevalidator{inner: next, targets: freshTargetsOf(evidence), allowed: allowed}, nil
 }
 
-// allowedAfterCompensation is the pack's one allow-list for a frozen target (`allowed_under_freeze`, A794). A pack with no limits files, or whose limits name no list, allows nothing.
-func allowedAfterCompensation(p *trustpack.Pack) ([]string, error) {
+// allowedInDoubt is the pack's one allow-list for a frozen target (`allowed_under_freeze`, A794). A pack with no limits files, or whose limits name no list, allows nothing.
+func allowedInDoubt(p *trustpack.Pack) ([]string, error) {
 	files := p.LimitsFiles()
 	if len(files) == 0 {
 		return nil, nil
@@ -122,7 +122,7 @@ func (r compensationRevalidator) Revalidate(ctx context.Context, g controller.Gr
 		return controller.Revalidation{}, errCompensationPack
 	}
 	read := &targetRead{grant: g, from: r.targets[g.TenantID]}
-	return controller.Precedence{Inner: movedTarget{read: read, inner: r.inner}, Compensations: read, AllowedAfterCompensation: allowed}.Revalidate(ctx, g, step)
+	return controller.Precedence{Inner: movedTarget{read: read, inner: r.inner}, Compensations: read, AllowedInDoubt: allowed}.Revalidate(ctx, g, step)
 }
 
 // targetRead is the fresh read of one grant's target.

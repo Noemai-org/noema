@@ -26,7 +26,7 @@ func (p passRevalidator) Revalidate(context.Context, controller.Grant, controlle
 	return controller.Revalidation{Passed: true}, nil
 }
 
-// With no Evidence composed the target cannot be read, so every write that is not allowed after a compensation is an error at E7 (the grant is then void), never a pass.
+// With no Evidence composed the target cannot be read, so every write the pack does not list is an error at E7 (the grant is then void), never a pass.
 func TestTheComposedWritePathReadsTheCompensationBeforeTheRevalidator(t *testing.T) {
 	calls := 0
 	in, st := wpEnv(wpIn(t, "ten_aa", "ten_bb")), sideStub{}
@@ -75,7 +75,7 @@ func compGrant() controller.Grant {
 		TargetVersions: []controller.TargetVersion{{ResourceRef: "acme.thing:T1", Source: "acme.src.primary", VersionToken: "7"}}}
 }
 
-// REQ-RES-004, INV-19: what each fresh read means for a write the pack does not allow after a compensation. Only a settled, unmoved target reaches the inner revalidator.
+// REQ-RES-004, INV-19: what each fresh read means for a write the pack does not list. Only a settled, unmoved target reaches the inner revalidator.
 func TestWhatAFreshReadMeansForTheWrite(t *testing.T) {
 	status := func(i int, s contracts.EnumsV1FactStatus) func(*readseal.FreshRead) {
 		return func(r *readseal.FreshRead) { r.Items[i].Status = s }
@@ -154,7 +154,7 @@ func TestWhatAFreshReadMeansForTheWrite(t *testing.T) {
 	}
 }
 
-// A789: an allow-listed write reads nothing; a governed write whose target moved is left to its own revalidator, which names the pack's facts; a second reader's doubt or compensation counts.
+// A1965: a listed write is stopped by an observed compensation and by nothing else the read finds; a governed write whose target moved is left to its own revalidator, which names the pack's facts; a second reader's doubt or compensation counts.
 func TestTheAllowListTheGovernedWriteAndASecondReader(t *testing.T) {
 	calls, asked := 0, []orchestrator.Session{}
 	target := func(m func(*readseal.FreshRead)) kindReads {
@@ -169,8 +169,22 @@ func TestTheAllowListTheGovernedWriteAndASecondReader(t *testing.T) {
 	}
 	ctx, g, write := context.Background(), compGrant(), controller.PlanStep{CapabilityID: "acme.cap.write"}
 
-	if rev, err := with(target(reversed)).Revalidate(ctx, g, controller.PlanStep{CapabilityID: "acme.cap.ok"}); err != nil || !rev.Passed || calls != 1 || len(asked) != 0 {
-		t.Errorf("allow-listed: %+v, %v, %d inner calls, %d reads; want the inner answer and no read", rev, err, calls, len(asked))
+	listed := controller.PlanStep{CapabilityID: "acme.cap.ok"}
+	if rev, err := with(target(reversed)).Revalidate(ctx, g, listed); err != nil || rev.Passed || calls != 0 || !slices.Equal(rev.ChangedFacts, []string{controller.FactCompensation}) {
+		t.Errorf("listed, compensated: %+v, %v, %d inner calls; want a changed state", rev, err, calls)
+	}
+	if rev, err := with(target(doubtful), target(reversed)).Revalidate(ctx, g, listed); err != nil || rev.Passed || calls != 0 {
+		t.Errorf("listed, a doubt then a compensation: %+v, %v; want a changed state", rev, err)
+	}
+	unread := target(nil)
+	unread.reads = fakeTarget{err: errors.New("synthetic"), asked: &asked}
+	for name, k := range map[string]kindReads{"doubtful": target(doubtful), "moved": target(moved), "settled": target(nil), "not readable": unread} {
+		if rev, err := with(k).Revalidate(ctx, g, listed); err != nil || !rev.Passed || calls != 1 || len(asked) != 1 {
+			t.Errorf("listed, %s: %+v, %v, %d inner calls, %d reads; want one read and the inner answer", name, rev, err, calls, len(asked))
+		}
+	}
+	if rev, err := with().Revalidate(ctx, g, listed); err != nil || !rev.Passed || calls != 1 {
+		t.Errorf("listed, nothing reads the target: %+v, %v; want the inner answer", rev, err)
 	}
 	governed := controller.PlanStep{CapabilityID: "acme.cap.write", GovernedWrite: true}
 	if rev, err := with(target(moved)).Revalidate(ctx, g, governed); err != nil || !rev.Passed || calls != 1 {

@@ -26,6 +26,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
@@ -151,6 +152,66 @@ type r4Words struct {
 	Primary    string         `json:"primary_source"`
 	Finality   string         `json:"finality_source"`
 	MappingRow map[string]any `json:"mapping_row"`
+
+	RouteCollection   string             `json:"route_collection"`
+	RouteField        string             `json:"route_field"`
+	ArrivalCollection string             `json:"arrival_collection"`
+	ArrivalField      string             `json:"arrival_field"`
+	Doubts            map[string]r4Doubt `json:"doubts"` // by the classification the rule set gives them
+}
+
+type r4Doubt struct {
+	Route   string `json:"route"`
+	Arrival string `json:"arrival"`
+}
+
+// r4Capability is the one capability the shipped pack binds to the archetype (A1949).
+func r4Capability(t *testing.T, archetype string) string {
+	t.Helper()
+	var doc struct {
+		Bindings []struct {
+			CapabilityID string `json:"capability_id"`
+			Archetype    string `json:"archetype"`
+		} `json:"archetype_bindings"`
+	}
+	if err := json.Unmarshal(wpPackBytes(t), &doc); err != nil {
+		t.Fatal(err)
+	}
+	found := []string{}
+	for _, b := range doc.Bindings {
+		if b.Archetype == archetype {
+			found = append(found, b.CapabilityID)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d capabilities of %s; want one", len(found), archetype)
+	}
+	return found[0]
+}
+
+// r4Listed adds capabilities to the steps the pack allows on a frozen target, in a copy of its limits in memory: the list is the pack's own data, and the shipped one does not hold LOG_REFERENCE yet (A1965).
+func r4Listed(t *testing.T, limits map[string][]byte, capabilities ...string) map[string][]byte {
+	t.Helper()
+	const member = "allowed_under_freeze"
+	out := map[string][]byte{}
+	for path, raw := range limits {
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if list, ok := doc[member].([]any); ok {
+			for _, c := range capabilities {
+				list = append(list, c)
+			}
+			doc[member] = list
+			var err error
+			if raw, err = json.Marshal(doc); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out[path] = raw
+	}
+	return out
 }
 
 func r4Load(t *testing.T) r4Words {
@@ -186,6 +247,15 @@ func (s *r4Source) compensate(t *testing.T, status string) {
 	s.load(t)
 }
 
+// disagree sets what the two other sources of the subject say, in the target's own words: the state of the subject is then a contradiction or an unknown outcome.
+func (s *r4Source) disagree(t *testing.T, d r4Doubt) {
+	t.Helper()
+	words := r4Load(t)
+	s.doc[words.RouteCollection].(map[string]any)[g2pKeySubject].(map[string]any)[words.RouteField] = d.Route
+	s.doc[words.ArrivalCollection].(map[string]any)[g2pKeySubject].(map[string]any)[words.ArrivalField] = d.Arrival
+	s.load(t)
+}
+
 // unavailable makes the subject's primary source answer that it cannot say.
 func (s *r4Source) unavailable(t *testing.T) {
 	t.Helper()
@@ -202,7 +272,11 @@ type r4World struct {
 	src    *r4Source
 	tg     g2pTarget
 	pack   *trustpack.Pack
-	caseID string
+	opened string // the target system's id of what openTarget opened
+	parts  *executionParts
+	clk    *g2pClock
+	gen    *ids.Generator
+	outDir string // the key directory Outcome signs its verdicts from
 }
 
 // r4Mapping is the pack's evidence mapping; with reads it also has the row the pack does not ship, which reads a posted compensation entry as the rule set's own entity for it (SYNTHETIC).
@@ -225,7 +299,8 @@ func r4Mapping(t *testing.T, raw []byte, reads bool) []byte {
 	return out
 }
 
-func newR4World(t *testing.T, readsCompensation bool) *r4World {
+// newR4World builds the stack. listed are capabilities a copy of the pack also allows on a frozen target.
+func newR4World(t *testing.T, readsCompensation bool, listed ...string) *r4World {
 	t.Helper()
 	ctx := g2pCtx(t)
 	start := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
@@ -246,7 +321,17 @@ func newR4World(t *testing.T, readsCompensation bool) *r4World {
 	gen := ids.New(clk, nil)
 	ring := signingtest.Ring(t, 1)
 	signingtest.Register(t, admin, ring)
-	signers := recordsig.All(t, admin, "res04", map[string]chain.Signer{executionWriter: ring})
+	w.clk, w.gen, w.outDir = clk, gen, outcomeKeyDir(t)
+	verdicts, err := signing.LoadRing(outcomeIdentity, w.outDir, signing.Options{MaxActive: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, pub := range verdicts.PublicKeys() {
+		if _, err := admin.Exec(ctx, `SELECT key_register($1, 1, $2)`, outcomeIdentity, []byte(pub)); err != nil {
+			t.Fatalf("register %s: %v", id, err)
+		}
+	}
+	signers := recordsig.All(t, admin, "res04", map[string]chain.Signer{executionWriter: ring, outcomeIdentity: verdicts})
 	if _, err := pools["trust_rw"].Exec(ctx, `INSERT INTO policy_publication (tenant_id, policy_id, version, version_key, published_by, published_at, document_hash) VALUES ($1, $2, '1.0', policy_version_key('1.0'), 'adm_res04', now() - interval '1 hour', 'sha256:' || repeat('4', 64))`,
 		g2pTenant, g2pPolicy); err != nil {
 		t.Fatal(err)
@@ -255,6 +340,7 @@ func newR4World(t *testing.T, readsCompensation bool) *r4World {
 	// The Evidence adapter, over the stand-in and the pack's own rule set.
 	v := tiVerified(t)
 	v.EvidenceMapping = r4Mapping(t, v.EvidenceMapping, readsCompensation)
+	v.Limits = r4Listed(t, v.Limits, listed...)
 	pack, err := trustpack.LoadVerifiedWithLimits(v.Pack, v.ActionGraphs, v.Limits)
 	if err != nil {
 		t.Fatal(err)
@@ -293,7 +379,7 @@ func newR4World(t *testing.T, readsCompensation bool) *r4World {
 	if err != nil || len(side.Gaps) > 0 {
 		t.Fatalf("execution side: %v %v", err, side)
 	}
-	w.ctl = side.Controllers[g2pTenant]
+	w.ctl, w.parts = side.Controllers[g2pTenant], parts
 	return w
 }
 

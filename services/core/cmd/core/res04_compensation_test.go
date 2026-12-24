@@ -60,24 +60,36 @@ func (w *r4World) execute(t *testing.T, grantID string) controller.Outcome {
 	return out
 }
 
-// openCase creates the case the later writes act on: an allow-listed write, dispatched while the target is as it was at the seal.
-func (w *r4World) openCase(t *testing.T) {
+// opening is a grant for the write that opens what the later writes act on; the shipped pack lists it.
+func (w *r4World) opening(t *testing.T) string {
 	t.Helper()
-	out := w.execute(t, w.issue(t, firstPackID("cap.create_escalation_case"), "ESCALATE_CASE", map[string]any{"transaction_ref": g2pSubject(), "reason_code": packReasons[0], "created_by_intent": g2pIntent, "epoch": int64(1)}, false))
-	if out.Void != "" || out.Receipt == nil {
-		t.Fatalf("the case was not created: %+v", out)
-	}
-	cases := w.tg.state(t).Cases
-	if len(cases) != 1 {
-		t.Fatalf("%d cases; want 1", len(cases))
-	}
-	w.caseID = cases[0].CaseID
+	return w.issue(t, r4Capability(t, "CREATE_WORK_ITEM"), "ESCALATE_CASE", map[string]any{"transaction_ref": g2pSubject(), "reason_code": packReasons[0], "created_by_intent": g2pIntent, "epoch": int64(1)}, false)
 }
 
-// complaint is a write the pack does not allow after a compensation.
-func (w *r4World) complaint(t *testing.T) string {
+// openTarget sends the opening write while the target is as it was at the seal.
+func (w *r4World) openTarget(t *testing.T) {
 	t.Helper()
-	return w.issue(t, firstPackID("cap.log_complaint_reference"), "LOG_COMPLAINT", map[string]any{"case_id": w.caseID}, true)
+	out := w.execute(t, w.opening(t))
+	if out.Void != "" || out.Receipt == nil {
+		t.Fatalf("the opening write was not sent: %+v", out)
+	}
+	held := w.tg.state(t).Cases
+	if len(held) != 1 {
+		t.Fatalf("the target system holds %d; want 1", len(held))
+	}
+	w.opened = held[0].CaseID
+}
+
+// reference is a grant to log a reference: a write the shipped pack does not list.
+func (w *r4World) reference(t *testing.T) string {
+	t.Helper()
+	return w.issue(t, r4Capability(t, "LOG_REFERENCE"), "LOG_REFERENCE", map[string]any{"case_id": w.opened}, true)
+}
+
+// evidence is a grant to add evidence: a write the shipped pack lists.
+func (w *r4World) evidence(t *testing.T) string {
+	t.Helper()
+	return w.issue(t, r4Capability(t, "APPEND_EVIDENCE"), "RECORD_EVIDENCE", map[string]any{"case_id": w.opened, "payload": g2pPayload}, false)
 }
 
 func (w *r4World) commands(t *testing.T, operation string) int {
@@ -103,8 +115,8 @@ func (w *r4World) count(t *testing.T, q string, args ...any) int {
 // mustBeVoid checks a write that was stopped at E7: the reason, one GRANT_VOIDED on the Record, nothing spent for it and no command at the target.
 func (w *r4World) mustBeVoid(t *testing.T, grantID string, out controller.Outcome, want controller.VoidReason, changedFact string) {
 	t.Helper()
-	if n := w.commands(t, "create_complaint"); n != 0 {
-		t.Fatalf("the target received %d complaint commands; want none: the write was dispatched (outcome %+v)", n, out)
+	if n := w.commands(t, "create_complaint") + w.commands(t, "append_evidence"); n != 0 {
+		t.Fatalf("the target received %d commands; want none: the write was dispatched (outcome %+v)", n, out)
 	}
 	if out.Void != want || out.Receipt != nil {
 		t.Fatalf("outcome %+v; want the grant void as %s", out, want)
@@ -115,9 +127,23 @@ func (w *r4World) mustBeVoid(t *testing.T, grantID string, out controller.Outcom
 	if n := w.count(t, `SELECT count(*) FROM grant_spend WHERE tenant_id = $1 AND grant_id = $2`, g2pTenant, grantID); n != 0 {
 		t.Errorf("the grant was spent")
 	}
+	if changedFact == "" {
+		return
+	}
 	failed := w.count(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'REVALIDATION_FAILED' AND payload->>'changed_fact' = $2`, g2pTenant, changedFact)
-	if changedFact != "" && failed != 1 {
+	if failed != 1 {
 		t.Errorf("%d REVALIDATION_FAILED events that name %s; want 1", failed, changedFact)
+	}
+}
+
+// stoppedByCompensation presents the grant: it is void as a changed state, the Record holds that once, nothing is spent for it and the target got no follow-up command.
+func (w *r4World) stoppedByCompensation(t *testing.T, grantID string) {
+	t.Helper()
+	const observed = `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type = 'REVALIDATION_FAILED' AND payload->>'changed_fact' = $2`
+	before := w.count(t, observed, g2pTenant, controller.FactCompensation)
+	w.mustBeVoid(t, grantID, w.execute(t, grantID), controller.VoidStateChanged, "")
+	if n := w.count(t, observed, g2pTenant, controller.FactCompensation) - before; n != 1 {
+		t.Errorf("%d REVALIDATION_FAILED events that name the compensation; want 1", n)
 	}
 }
 
@@ -130,13 +156,13 @@ func (w *r4World) revalidationReads(t *testing.T) int {
 // US-13, REQ-RES-004: the compensation posts after the grant was issued and before the write is dispatched. The write is stopped, the Record says why, and the target receives no command.
 func TestACompensationThatLandsAfterTheGrantVoidsTheWrite(t *testing.T) {
 	w := newR4World(t, true)
-	w.openCase(t)
-	grant := w.complaint(t)
+	w.openTarget(t)
+	grant, before := w.reference(t), w.revalidationReads(t)
 
 	w.src.compensate(t, "POSTED")
 
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidStateChanged, controller.FactCompensation)
-	if n := w.revalidationReads(t); n != 4 {
+	if n := w.revalidationReads(t) - before; n != 4 {
 		t.Errorf("%d evidence items read for the revalidation; want the target's four, read fresh", n)
 	}
 	if n := w.count(t, `SELECT count(*) FROM context_snapshot WHERE tenant_id = $1`, g2pTenant); n != 0 {
@@ -151,12 +177,13 @@ func TestACompensationThatLandsAfterTheGrantVoidsTheWrite(t *testing.T) {
 // REQ-RES-004: with no compensation the same write is dispatched, once.
 func TestWithNoCompensationTheWriteIsDispatched(t *testing.T) {
 	w := newR4World(t, true)
-	w.openCase(t)
-	out := w.execute(t, w.complaint(t))
+	w.openTarget(t)
+	before := w.revalidationReads(t)
+	out := w.execute(t, w.reference(t))
 	if out.Void != "" || out.Receipt == nil || w.commands(t, "create_complaint") != 1 {
 		t.Fatalf("outcome %+v; want one dispatched write", out)
 	}
-	if n := w.revalidationReads(t); n != 4 {
+	if n := w.revalidationReads(t) - before; n != 4 {
 		t.Errorf("%d evidence items read for the revalidation; want 4", n)
 	}
 }
@@ -164,8 +191,8 @@ func TestWithNoCompensationTheWriteIsDispatched(t *testing.T) {
 // INV-19: a source that cannot answer is never "no compensation". The grant is void and nothing is sent.
 func TestAReadThatCannotBeMadeVoidsTheWrite(t *testing.T) {
 	w := newR4World(t, true)
-	w.openCase(t)
-	grant := w.complaint(t)
+	w.openTarget(t)
+	grant := w.reference(t)
 	w.src.unavailable(t)
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidRevalidationFailed, "")
 }
@@ -173,31 +200,27 @@ func TestAReadThatCannotBeMadeVoidsTheWrite(t *testing.T) {
 // INV-19: a compensation that is still pending can go either way, so the state is not known and the grant is void.
 func TestACompensationStillPendingVoidsTheWrite(t *testing.T) {
 	w := newR4World(t, true)
-	w.openCase(t)
-	grant := w.complaint(t)
+	w.openTarget(t)
+	grant := w.reference(t)
 	w.src.compensate(t, "PENDING")
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidRevalidationFailed, "")
 }
 
-// REQ-RES-004, A789: a write the pack allows after a compensation is dispatched, with the compensation posted.
-func TestAnAllowListedWriteIsDispatchedAfterTheCompensation(t *testing.T) {
-	w := newR4World(t, true)
-	w.openCase(t)
+// A1965: after a confirmed compensation no further write is made, a write the pack lists for a frozen target included.
+func TestAListedWriteIsStoppedByTheCompensationToo(t *testing.T) {
+	w := newR4World(t, true, r4Capability(t, "LOG_REFERENCE"))
+	w.openTarget(t)
+	evidence, reference := w.evidence(t), w.reference(t)
 	w.src.compensate(t, "POSTED")
-	out := w.execute(t, w.issue(t, firstPackID("cap.record_investigation_evidence"), "RECORD_EVIDENCE", map[string]any{"case_id": w.caseID, "payload": g2pPayload}, false))
-	if out.Void != "" || out.Receipt == nil || w.commands(t, "append_evidence") != 1 {
-		t.Fatalf("outcome %+v; want the allow-listed write dispatched", out)
-	}
-	if n := w.revalidationReads(t); n != 0 {
-		t.Errorf("%d evidence items read; an allow-listed write needs none", n)
-	}
+	w.stoppedByCompensation(t, evidence)
+	w.stoppedByCompensation(t, reference)
 }
 
 // INV-17, INV-19: the pack that ships reads no compensation, so its reconciliation cannot show one. The target's version still moved after the seal, so the write is stopped as a changed state.
 func TestWithTheShippedMappingACompensationStillStopsTheWriteAsAChangedTarget(t *testing.T) {
 	w := newR4World(t, false)
-	w.openCase(t)
-	grant := w.complaint(t)
+	w.openTarget(t)
+	grant := w.reference(t)
 	w.src.compensate(t, "POSTED")
 	w.mustBeVoid(t, grant, w.execute(t, grant), controller.VoidStateChanged, "target_version")
 }
