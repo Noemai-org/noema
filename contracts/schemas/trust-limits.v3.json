@@ -55,6 +55,11 @@
       "type": "integer",
       "minimum": 1
     },
+    "speech_confidence_threshold_bp": {
+      "description": "A1970 (interim; OD-P-270): the adopted speech confidence threshold, in basis points (REQ-AMB-007, the key-slot threshold of the PERD's provisional defaults for resolution, adopted by DEC-2026-10-17, OD-P-30, as 'tighten-only'): speech heard at or above it is treated like typed text, and speech under it is unclear. Optional: absent means the pack has stored no threshold, and a consumer then treats no speech as heard well. Integer, 8500 to 10000: a pack may raise the threshold and never lower it, and 0 is refused because a threshold of 0 passes all speech.",
+      "minimum": 8500,
+      "$ref": "https://contracts.noema.invalid/intent-slot.v2.json#/$defs/BasisPoints"
+    },
     "escalation_reasons": {
       "description": "A544 (interim): the pack reason code (`<vertical>.reason.<name>`) a transaction classification is escalated with, as the Reconciler's T10 mapping (PERD v1.23 23.1 and 23.3). A classification not listed is routed nowhere, which is UNKNOWN. Absent means none. At most one entry per classification (checked by packcheck).",
       "type": "array",
